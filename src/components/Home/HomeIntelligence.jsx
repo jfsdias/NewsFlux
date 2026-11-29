@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from "react"
 
 import { projectDuplicates } from "@/utils/duplicate-projection"
 import {
-  buildBriefing,
   getEditorialTitle,
   groupHomeStories,
   projectFocus,
+  selectBriefing,
 } from "@/utils/home-editorial-intelligence"
 import buildSourceReview from "@/utils/source-review"
 
@@ -59,12 +59,12 @@ const HomeIntelligence = ({ articleActivation, entries, polyglot }) => {
   const focused = useMemo(() => projectFocus(loaded, activeFeedId), [loaded, activeFeedId])
   const briefing = useMemo(
     () =>
-      buildBriefing(focused, {
+      selectBriefing(enabled, focused, {
         preferences: preferences.sources,
         categoryPreferences: preferences.categories,
         now,
       }),
-    [focused, preferences, now],
+    [enabled, focused, preferences, now],
   )
   const allStories = useMemo(() => (enabled ? groupHomeStories(loaded) : []), [enabled, loaded])
   const stories = useMemo(
