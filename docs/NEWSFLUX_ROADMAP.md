@@ -38,6 +38,16 @@ This live snapshot supersedes the 2026-11-08 snapshot below and Section 24 for c
 
 Quality and product context: [2026-11-26 Quality & Product Design Review](./reviews/2026-11-26-quality-product-review.md), including its execution addendum. Simulated device smoke: [S0 simulated smoke record](./qa/S0_SIMULATED_SMOKE_2026-11-26.md).
 
+### Reconciliation addendum (2026-11-29; post-PR #328)
+
+This addendum records changes after the snapshot above; the snapshot stays the verified 2026-11-26 authority until the Project State document is re-verified with it.
+
+- **Main:** `2bcdd3bcb9658c8ad7d758227ba4ee78f6a40df5`, the merge of #328 (NF-0903 production wiring). #327 (NF-0903 client) merged as `193b3ae1`; #326 (NF-0902 service) merged earlier.
+- **Open PRs (verified on GitHub 2026-11-29):** none before this documentation PR. Closed on 2026-11-29 as stalled drafts, branches kept and reopenable: #318 (superseded by #319), #313 (NF-CONTENT-EXTRACTION-R1 scope, not adopted), #294 (cost-authority evidence restore; NF-0001 is COMPLETED and the owner decision of 2026-11-21 stands), #260 (local-only consent; NF-0002 stays HOLD_ARCHITECTURE).
+- **Production (OPERATOR_REPORTED 2026-11-28/29):** Reader release `193b3ae1` deployed with all release checks passing; the reading-signals sidecar deployed from `2bcdd3bc` and healthy; the Reader Caddyfile changed to the #328 version; the reading-signals health route answers through the TLS edge. Learning stays off until the owner turns on the setting. Live parity remains NOT_VERIFIED.
+- **Next track:** NF-0904 ("Your reading" transparency page, in review), then closing the partial NF-E05 items from #301; NF-0905 only after the 14-day owner validation.
+- **Authorization:** merges and PR closures need explicit owner authorization; deployments are run by the operator.
+
 **Integration candidate (2026-11-26):** branch `qd/integration` at `b2633a99`. It is not merged to `main` and is not a PR. It merges the workstreams `qd/docs-reconcile` (canonical state to post-#321 and the S0–S8 queue), `qd/english-only`, `qd/home-vitruvian`, `qd/dedup-295-validation`, `qd/optimize` and `qd/repo-separation`, plus coordinator commits (E2E contract v23, removal of the unused `markDuplicatesAsRead` path, removal of the upstream-only translator workflow, a module-private Home tools panel id, and the simulated device-matrix harness). Gates were run on `fa56a12b`, as listed in the table above. Any merge requires explicit owner GO.
 
 **Checkpoints:** S0 COMPLETED (closed with simulated smoke by owner instruction on 2026-11-26). S1 COMPLETED with NF-E01 evidence (14 E2E scenarios, 3 store tests, `markDuplicatesAsRead` removed).
@@ -64,6 +74,7 @@ Grouped by epic or theme. PR numbers are verified from commit subjects in local 
 - **PWA foreground updates:** #312, squash commit `22ffa6b7` (`NF-PWA-R1: check for updates when the app returns to foreground`), verified on GitHub 2026-11-26.
 - **Fetch content presentation and open-access DOI:** #315 (explicit DOI bibliographic identity), #316 (editorial caption line breaks), #321.
 - **Optional optimized reading:** #319 (NF-READABILITY-R3), an optional presentation.
+- **NF-E08 learned source affinity:** #326 (NF-0902 reading-signals service), #327 (NF-0903 client instrumentation, `193b3ae1`), #328 (NF-0903 production wiring, `2bcdd3bc`). Opt-in, off by default; no ranking change.
 - **Personalization V2 evaluation:** #190 merged as an offline evaluation only. It is not a V2 adoption or ranking change.
 - **Interface language:** #287 English-only interface. The owner reconfirmed this on 2026-11-26 (see the queue below).
 
