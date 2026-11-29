@@ -15,17 +15,24 @@ test("NNW-03 CHROME-01: FooterPanel preserves Content ownership and provides acc
     "utf8",
   )
 
+  // The status filter now lives in a shared component used by the footer and the compact header.
+  const filterSource = fs.readFileSync(
+    path.join(repoRoot, "src/components/Article/ArticleStatusFilter.jsx"),
+    "utf8",
+  )
+
   // FOOTERPANEL_OWNERSHIP=Content and FOOTERPANEL_PORTAL=PROHIBITED
   assert.ok(contentSource.includes("<FooterPanel"))
   assert.ok(!footerSource.includes("createPortal"))
 
   // Status filter Radio.Group must expose an explicit aria-label and hide from AT on history
+  assert.ok(footerSource.includes("<ArticleStatusFilter"))
   assert.ok(
-    footerSource.includes('aria-label={polyglot.t("article_list.filter_status_group_label")}'),
+    filterSource.includes('aria-label={polyglot.t("article_list.filter_status_group_label")}'),
     "FooterPanel Radio.Group must provide localized aria-label",
   )
   assert.ok(
-    footerSource.includes('aria-hidden={source === "history" || undefined}'),
+    filterSource.includes('aria-hidden={source === "history" || undefined}'),
     "FooterPanel Radio.Group must set aria-hidden when hidden on history surface",
   )
 })
