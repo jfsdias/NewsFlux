@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test"
 
 const harnessBasePath = process.env.PILOT_READER_HARNESS_PATH?.replace(/\/$/, "") ?? ""
 const harnessUrl = (query) =>
-  `${harnessBasePath}/scripts/tests/content-fallback-reader.html?${query}`
+  `${harnessBasePath}/scripts/tests/reader-summary-harness.html?${query}`
 
 test("opening and navigating articles never starts inference", async ({ page, request }) => {
   const summaryRequests = []
@@ -13,8 +13,8 @@ test("opening and navigating articles never starts inference", async ({ page, re
     }
   })
   await request.post("/__pilot/mode/success")
-  await page.goto(harnessUrl("mode=disabled&article_summary=pilot-http"))
-  await expect(page.getByTestId("reader-recovery-report")).toHaveAttribute("data-status", "pass")
+  await page.goto(harnessUrl("article_summary=pilot-http"))
+  await expect(page.getByTestId("reader-harness-report")).toHaveAttribute("data-status", "pass")
   await page.evaluate(() => globalThis.__articleIntelligenceHarness.navigateToOther())
   await expect(page.getByText("Original body for entry 502.")).toBeVisible()
   const metrics = await (await request.get("/__pilot/metrics")).json()
@@ -34,8 +34,8 @@ test("explicit Reader action reaches the real Summary API and synthetic gateway 
     }
   })
   await request.post("/__pilot/mode/success")
-  await page.goto(harnessUrl("mode=disabled&article_summary=pilot-http"))
-  await expect(page.getByTestId("reader-recovery-report")).toHaveAttribute("data-status", "pass")
+  await page.goto(harnessUrl("article_summary=pilot-http"))
+  await expect(page.getByTestId("reader-harness-report")).toHaveAttribute("data-status", "pass")
   expect((await (await request.get("/__pilot/metrics")).json()).inference_calls).toBe(0)
   expect(summaryRequests).toEqual([])
   await page.setExtraHTTPHeaders({ "X-Forwarded-Proto": "http" })
@@ -70,8 +70,8 @@ for (const scenario of [
 ]) {
   test(`explicit request handles ${scenario.mode} without prefetch`, async ({ page, request }) => {
     await request.post(`/__pilot/mode/${scenario.mode}`)
-    await page.goto(harnessUrl("mode=disabled&article_summary=pilot-http"))
-    await expect(page.getByTestId("reader-recovery-report")).toHaveAttribute("data-status", "pass")
+    await page.goto(harnessUrl("article_summary=pilot-http"))
+    await expect(page.getByTestId("reader-harness-report")).toHaveAttribute("data-status", "pass")
     const before = await (await request.get("/__pilot/metrics")).json()
     expect(before.inference_calls).toBe(0)
     await page.getByRole("button", { name: "Summarize with AI" }).click()
@@ -84,8 +84,8 @@ for (const scenario of [
 
 test("navigation discards a late real API response", async ({ page, request }) => {
   await request.post("/__pilot/mode/delayed")
-  await page.goto(harnessUrl("mode=disabled&article_summary=pilot-http"))
-  await expect(page.getByTestId("reader-recovery-report")).toHaveAttribute("data-status", "pass")
+  await page.goto(harnessUrl("article_summary=pilot-http"))
+  await expect(page.getByTestId("reader-harness-report")).toHaveAttribute("data-status", "pass")
   const pendingSummaryRequest = page.waitForRequest(
     (event) => event.url().includes("/api/ai/v1/entries/") && event.method() === "POST",
   )
@@ -107,8 +107,8 @@ test("navigation discards a late real API response", async ({ page, request }) =
 
 test("session change discards a late real API response", async ({ page, request }) => {
   await request.post("/__pilot/mode/delayed")
-  await page.goto(harnessUrl("mode=disabled&article_summary=pilot-http"))
-  await expect(page.getByTestId("reader-recovery-report")).toHaveAttribute("data-status", "pass")
+  await page.goto(harnessUrl("article_summary=pilot-http"))
+  await expect(page.getByTestId("reader-harness-report")).toHaveAttribute("data-status", "pass")
   const pendingSummaryRequest = page.waitForRequest(
     (event) => event.url().includes("/api/ai/v1/entries/") && event.method() === "POST",
   )

@@ -1,5 +1,7 @@
 # Content Fallback Runtime 01 — isolated validation record
 
+> **Retired (2026-11-29).** The server-side content fallback service (WallHop path B) described here was retired and its code removed; see `docs/adr/0001-content-fallback-service.md`. This document is kept as a historical record only.
+
 ## Scope and disposition
 
 - Repository: `jfsdias/NewsFlux`

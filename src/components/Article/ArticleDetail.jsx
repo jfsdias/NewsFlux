@@ -33,7 +33,6 @@ import useArticleSummary from "@/hooks/useArticleSummary"
 import { updateEntriesStatusOptimistically } from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
 import usePhotoSlider from "@/hooks/usePhotoSlider"
-import useReaderContentRecovery from "@/hooks/useReaderContentRecovery"
 import useReaderContinuity from "@/hooks/useReaderContinuity"
 import useReadingSignalReader from "@/hooks/useReadingSignalReader"
 import useScreenWidth, {
@@ -383,38 +382,6 @@ const ArticleDetail = forwardRef((_, ref) => {
   const activeContent = useStore(activeContentState)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const scrollContainerRef = useRef(null)
-  const recoveryScrollPositionRef = useRef(null)
-  const recoveryActionRef = useRef(null)
-  const restoreRecoveryFocusRef = useRef(false)
-  const rememberRecoveryFocusIntent = useCallback(() => {
-    restoreRecoveryFocusRef.current =
-      typeof document !== "undefined" && document.activeElement === recoveryActionRef.current
-  }, [])
-  const rememberRecoveryScrollPosition = useCallback(() => {
-    const scrollElement = scrollContainerRef.current?.getScrollElement()
-    if (scrollElement) {
-      recoveryScrollPositionRef.current = {
-        articleId: activeContent?.id ?? null,
-        scrollTop: scrollElement.scrollTop,
-      }
-    }
-    if (typeof document !== "undefined" && document.activeElement === recoveryActionRef.current) {
-      restoreRecoveryFocusRef.current = true
-    }
-  }, [activeContent?.id])
-  const readerRecovery = useReaderContentRecovery({
-    activeContent,
-    onBeforeContentChange: rememberRecoveryScrollPosition,
-    onRecoveryStart: rememberRecoveryFocusIntent,
-    routeEntryId,
-    routePath: location.pathname,
-  })
-  useEffect(() => {
-    // Keyboard flow: the consent confirmation receives focus when it appears.
-    if (readerRecovery.status === "confirming") {
-      recoveryActionRef.current?.focus({ preventScroll: true })
-    }
-  }, [readerRecovery.status])
   const articleSummary = useArticleSummary({
     activeContent,
     routeEntryId,
@@ -433,7 +400,7 @@ const ArticleDetail = forwardRef((_, ref) => {
     activeContent.title,
     polyglot.t("article_card.untitled_article"),
   )
-  const activeContentHtml = readerRecovery.contentHtml ?? activeContent.content ?? ""
+  const activeContentHtml = activeContent.content ?? ""
   const deferredContentHtml = useDeferredValue(activeContentHtml, "")
   const isArticleBodyPending = deferredContentHtml !== activeContentHtml
   const continuityIdentity = useStore(homeIdentityState)
@@ -453,36 +420,6 @@ const ArticleDetail = forwardRef((_, ref) => {
     pending: isArticleBodyPending,
   })
   const renderableContentHtml = isArticleBodyPending ? "" : deferredContentHtml
-  useLayoutEffect(() => {
-    const savedPosition = recoveryScrollPositionRef.current
-    if (!savedPosition) {
-      return
-    }
-    if (savedPosition.articleId !== activeContent?.id) {
-      recoveryScrollPositionRef.current = null
-      return
-    }
-    if (deferredContentHtml !== activeContentHtml) {
-      return
-    }
-
-    const scrollElement = scrollContainerRef.current?.getScrollElement()
-    if (scrollElement) {
-      const maximumScrollTop = Math.max(0, scrollElement.scrollHeight - scrollElement.clientHeight)
-      scrollElement.scrollTop = Math.min(savedPosition.scrollTop, maximumScrollTop)
-    }
-    recoveryScrollPositionRef.current = null
-  }, [activeContent?.id, activeContentHtml, deferredContentHtml])
-  useLayoutEffect(() => {
-    if (
-      !restoreRecoveryFocusRef.current ||
-      (!readerRecovery.hasRecovery && readerRecovery.status !== "failed")
-    ) {
-      return
-    }
-    recoveryActionRef.current?.focus({ preventScroll: true })
-    restoreRecoveryFocusRef.current = false
-  }, [readerRecovery.hasRecovery, readerRecovery.isOriginalShown, readerRecovery.status])
   const {
     articleWidth,
     contentBrowsingDirection,
@@ -502,8 +439,7 @@ const ArticleDetail = forwardRef((_, ref) => {
   const [hasOpenedPhotoSlider, setHasOpenedPhotoSlider] = useState(false)
   const [optimizedReadingKey, setOptimizedReadingKey] = useState(null)
   const optimizedReadingScope = `${sessionRevision}:${location.key}:${activeContent.id}`
-  const canOptimizeReading =
-    !isArticleBodyPending && !readerRecovery.hasRecovery && Boolean(renderableContentHtml)
+  const canOptimizeReading = !isArticleBodyPending && Boolean(renderableContentHtml)
   const optimizedReading = canOptimizeReading && optimizedReadingKey === optimizedReadingScope
 
   useEffect(() => {
@@ -866,105 +802,6 @@ const ArticleDetail = forwardRef((_, ref) => {
               <Divider />
             </div>
           </div>
-          {readerRecovery.canRecover && (
-            <div
-              aria-live="polite"
-              className="reader-content-recovery"
-              style={{ maxWidth: responsiveMaxWidth }}
-            >
-              {readerRecovery.hasRecovery ? (
-                <>
-                  <span className="reader-content-recovery__source" role="status">
-                    {polyglot.t(
-                      readerRecovery.isOriginalShown
-                        ? readerRecovery.contentOrigin === "wallhop"
-                          ? "content.original_restored_from_wallhop"
-                          : "content.original_restored_from_miniflux_scraper"
-                        : readerRecovery.contentOrigin === "wallhop"
-                          ? "content.recovered_from_wallhop"
-                          : "content.recovered_from_miniflux_scraper",
-                    )}
-                  </span>
-                  <button
-                    ref={recoveryActionRef}
-                    aria-busy={readerRecovery.status === "loading" || undefined}
-                    className="reader-content-recovery__action"
-                    type="button"
-                    onClick={() =>
-                      readerRecovery.isOriginalShown
-                        ? readerRecovery.showRecoveredContent()
-                        : readerRecovery.showOriginalContent()
-                    }
-                  >
-                    {polyglot.t(
-                      readerRecovery.isOriginalShown
-                        ? "content.show_recovered_text"
-                        : "content.show_original_text",
-                    )}
-                  </button>
-                </>
-              ) : readerRecovery.status === "confirming" ? (
-                <div
-                  aria-label={polyglot.t("content.recovery_consent_title")}
-                  className="reader-content-recovery__consent"
-                  role="group"
-                >
-                  <p>{polyglot.t("content.recovery_consent_notice")}</p>
-                  <div className="reader-content-recovery__consent-actions">
-                    <button
-                      ref={recoveryActionRef}
-                      className="reader-content-recovery__action"
-                      type="button"
-                      onClick={() => void readerRecovery.recover()}
-                    >
-                      {polyglot.t("content.recovery_consent_confirm")}
-                    </button>
-                    <button
-                      className="reader-content-recovery__action reader-content-recovery__action--secondary"
-                      type="button"
-                      onClick={readerRecovery.dismissConsent}
-                    >
-                      {polyglot.t("content.recovery_cancel")}
-                    </button>
-                  </div>
-                </div>
-              ) : readerRecovery.status === "loading" ? (
-                <>
-                  <span className="reader-content-recovery__source" role="status">
-                    {polyglot.t("content.recovering_full_text")}
-                  </span>
-                  <button
-                    ref={recoveryActionRef}
-                    aria-busy
-                    className="reader-content-recovery__action reader-content-recovery__action--secondary"
-                    type="button"
-                    onClick={readerRecovery.cancel}
-                  >
-                    {polyglot.t("content.recovery_cancel")}
-                  </button>
-                </>
-              ) : (
-                <button
-                  ref={recoveryActionRef}
-                  className="reader-content-recovery__action"
-                  type="button"
-                  onClick={readerRecovery.requestConsent}
-                >
-                  {polyglot.t("content.recover_full_text")}
-                </button>
-              )}
-              {readerRecovery.status === "failed" && (
-                <span className="reader-content-recovery__error" role="status">
-                  {polyglot.t("content.recovery_failed")}
-                </span>
-              )}
-              {readerRecovery.status === "cancelled" && (
-                <span className="reader-content-recovery__source" role="status">
-                  {polyglot.t("content.recovery_cancelled")}
-                </span>
-              )}
-            </div>
-          )}
           {articleSummary.canSummarize && !isArticleBodyPending && (
             <section
               aria-busy={articleSummary.status === "loading" || undefined}
@@ -973,11 +810,6 @@ const ArticleDetail = forwardRef((_, ref) => {
               data-testid="article-intelligence-summary"
               style={{ maxWidth: responsiveMaxWidth }}
             >
-              {readerRecovery.hasRecovery && !readerRecovery.isOriginalShown && (
-                <p className="article-intelligence-summary__status">
-                  {polyglot.t("article_intelligence.original_source_notice")}
-                </p>
-              )}
               {articleSummary.status === "idle" && (
                 <p className="article-intelligence-summary__notice">
                   {polyglot.t(

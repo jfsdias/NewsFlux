@@ -1,6 +1,10 @@
-"""Read-only, on-demand article content recovery for NewsFlux."""
+"""Shared pinned-DNS HTTP client and content assessment helpers.
+
+The server-side content fallback service (WallHop path B) was retired; these
+modules remain only because other services import them. See
+docs/adr/0001-content-fallback-service.md.
+"""
 
 from services.content_fallback.content import ContentAssessment, assess_content
-from services.content_fallback.policy import DomainPolicy, PolicyRegistry
 
-__all__ = ["ContentAssessment", "DomainPolicy", "PolicyRegistry", "assess_content"]
+__all__ = ["ContentAssessment", "assess_content"]

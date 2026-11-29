@@ -48,9 +48,9 @@ test("the HTTPS edge overwrites a client-supplied forwarded protocol", async ({
   await request.post("/__pilot/mode/success")
   await page.setExtraHTTPHeaders({ "X-Forwarded-Proto": "http" })
   await page.goto(
-    "/pilot-test/scripts/tests/content-fallback-reader.html?mode=disabled&article_summary=pilot-http",
+    "/pilot-test/scripts/tests/reader-summary-harness.html?article_summary=pilot-http",
   )
-  await expect(page.getByTestId("reader-recovery-report")).toHaveAttribute("data-status", "pass")
+  await expect(page.getByTestId("reader-harness-report")).toHaveAttribute("data-status", "pass")
   await page.getByRole("button", { name: "Summarize with AI" }).click()
   await expect(page.getByText("Synthetic pilot summary.")).toBeVisible()
   const metricsResponse = await request.get("/__pilot/metrics")
@@ -92,9 +92,9 @@ test("internal provider credentials never reach browser requests or rendered con
   page.on("request", (event) => observedHeaders.push(event.allHeaders()))
   await request.post("/__pilot/mode/success")
   await page.goto(
-    "/pilot-test/scripts/tests/content-fallback-reader.html?mode=disabled&article_summary=pilot-http",
+    "/pilot-test/scripts/tests/reader-summary-harness.html?article_summary=pilot-http",
   )
-  await expect(page.getByTestId("reader-recovery-report")).toHaveAttribute("data-status", "pass")
+  await expect(page.getByTestId("reader-harness-report")).toHaveAttribute("data-status", "pass")
   await page.getByRole("button", { name: "Summarize with AI" }).click()
   await expect(page.getByText("Synthetic pilot summary.")).toBeVisible()
 

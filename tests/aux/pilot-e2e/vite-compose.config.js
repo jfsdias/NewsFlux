@@ -13,7 +13,7 @@ export default mergeConfig(baseConfig({ mode: "production" }), {
     outDir: process.env.PILOT_HARNESS_BUILD_DIR || "/tmp/newsflux-pilot-reader-harness",
     emptyOutDir: true,
     rollupOptions: {
-      input: path.join(root, "scripts/tests/content-fallback-reader.html"),
+      input: path.join(root, "scripts/tests/reader-summary-harness.html"),
     },
   },
 })

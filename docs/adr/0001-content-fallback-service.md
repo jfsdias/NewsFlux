@@ -1,6 +1,10 @@
 # ADR 0001: Isolated, read-only content fallback
 
-- Status: proposed in P0 draft PR
+- Status: Retired (2026-11-29)
+- Retirement rationale:
+  - Not incorporable: WallHop's code is not available to incorporate, and the only linked upstream is a GPL-3.0 proxy.
+  - Paywall-bypass posture conflicts with the project's no-bypass rule.
+  - Miniflux's native per-feed crawler ("Fetch original content", scraper rules) covers public teaser-only feeds.
 - Date: 2026-11-07
 - Decision owners: NewsFlux maintainers
 

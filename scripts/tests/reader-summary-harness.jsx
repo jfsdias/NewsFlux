@@ -9,7 +9,6 @@ import { MemoryRouter, Route, Routes, useNavigate } from "react-router"
 
 import pilotArticle from "../../tests/aux/pilot-e2e/article.json"
 
-import { fingerprintArticleUrl } from "@/apis/content-fallback-reader"
 import ArticleDetail from "@/components/Article/ArticleDetail"
 import { ContextProvider } from "@/components/Content/ContentContext"
 import AppDataContext from "@/contexts/app-data-context"
@@ -32,7 +31,6 @@ import "@/components/Article/ReaderStyles.css"
 import "@/components/Article/littlefoot.css"
 import "@/components/Content/Content.css"
 
-const mode = new URLSearchParams(location.search).get("mode") ?? "success"
 const articleSummaryMode = new URLSearchParams(location.search).get("article_summary")
 const autoSummary = new URLSearchParams(location.search).get("auto_summary") === "1"
 const polyglot = new Polyglot({ phrases, locale: "en-US" })
@@ -49,7 +47,7 @@ const feed = {
 feedIconsState.setKey(1, defaultIcon)
 const firstEntry = {
   id: 501,
-  title: "Synthetic recovery article",
+  title: "Synthetic reader article",
   status: "unread",
   starred: true,
   feed,
@@ -95,24 +93,11 @@ contentState.set({
   isArticleLoading: false,
 })
 
-let pendingResolve = null
 let pendingSummaryResolve = null
 let pendingCatalogResolve = null
 let delayedCatalogUsed = false
-const requestLedger = []
 const otherRequestLedger = []
 const articleSummaryLedger = []
-const responseFor = async (entry = firstEntry, changes = {}) => ({
-  status: "recovered",
-  entry_id: entry.id,
-  url_fingerprint: await fingerprintArticleUrl(entry.url),
-  content_html: "<p>Recovered synthetic full text.</p><p>Second safe paragraph.</p>",
-  content_origin: "wallhop",
-  validation: { state: "SUFFICIENT", word_count: 190, sentence_count: 6, paragraph_count: 4 },
-  provenance: { provider: "wallhop.io", fetched_at: "2026-11-01T12:00:00+00:00" },
-  ...changes,
-})
-
 const syntheticModelCatalog = {
   schema_version: "1",
   default_model_id: "s5-free",
@@ -262,54 +247,21 @@ globalThis.fetch = async (url, options = {}) => {
     }
     return Response.json(payload, { status: 200 })
   }
-  if (!requestUrl.includes("/reader/v1/entries/")) {
-    otherRequestLedger.push({
-      url: requestUrl,
-      method: String(options.method ?? "GET").toUpperCase(),
-    })
-    return Response.json({})
-  }
-  requestLedger.push({ url: String(url), ...options, headers: { ...options.headers } })
-  if (mode === "failure") {
-    throw new TypeError("Synthetic network failure")
-  }
-  if (mode === "malformed") {
-    return new Response("{invalid", {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    })
-  }
-  if (mode === "http-error") {
-    return new Response("unavailable", { status: 503, headers: { "content-type": "text/plain" } })
-  }
-  const body = await responseFor(
-    firstEntry,
-    mode === "wrong-entry"
-      ? { entry_id: 777 }
-      : mode === "wrong-fingerprint"
-        ? { url_fingerprint: "0".repeat(64) }
-        : mode === "insufficient"
-          ? { status: "incomplete", validation: { state: "INSUFFICIENT" } }
-          : {},
-  )
-  if (["stale", "session-stale", "logout"].includes(mode)) {
-    return new Promise((resolve) => {
-      pendingResolve = () => resolve(Response.json(body, { status: 200 }))
-    })
-  }
-  return Response.json(body, { status: 200 })
+  otherRequestLedger.push({
+    url: requestUrl,
+    method: String(options.method ?? "GET").toUpperCase(),
+  })
+  return Response.json({})
 }
 
 const results = {}
 const report = () => {
-  const output = document.querySelector("[data-testid='reader-recovery-report']")
+  const output = document.querySelector("[data-testid='reader-harness-report']")
   const minifluxWrites = otherRequestLedger.filter((request) =>
     ["POST", "PUT", "PATCH", "DELETE"].includes(request.method),
   ).length
   output.textContent = JSON.stringify({
-    mode,
     results,
-    requestCount: requestLedger.length,
     articleSummaryRequestCount: articleSummaryLedger.length,
     minifluxWrites,
     viewport: { width: window.innerWidth, height: window.innerHeight },
@@ -317,13 +269,8 @@ const report = () => {
   })
   performance.mark("reader-report-published")
   output.dataset.status = Object.values(results).every(Boolean) ? "pass" : "fail"
-  globalThis.__contentFallbackReaderReport = {
-    mode,
+  globalThis.__readerHarnessReport = {
     results: { ...results },
-    requests: requestLedger.map(({ headers, ...request }) => ({
-      ...request,
-      headerNames: Object.keys(headers ?? {}).toSorted(),
-    })),
     articleSummaryRequests: articleSummaryLedger.map((request) => ({ ...request })),
     minifluxWrites,
   }
@@ -348,7 +295,7 @@ const driveChecks = async () => {
     )
     const actionReady = articleSummaryMode
       ? document.querySelector(".article-intelligence-summary__action")
-      : mode === "disabled" || document.querySelector(".reader-content-recovery__action")
+      : true
     return originalReady && actionReady
   })
   if (document.body.textContent.includes("Original Miniflux body stays visible on failure.")) {
@@ -357,7 +304,6 @@ const driveChecks = async () => {
   const originalVisible = document.body.textContent.includes(
     "Original Miniflux body stays visible on failure.",
   )
-  const action = document.querySelector(".reader-content-recovery__action")
   results.NO_HORIZONTAL_OVERFLOW = document.documentElement.scrollWidth <= window.innerWidth
   results.READ_STAR_STATE_PRESERVED =
     contentState.get().activeContent?.status === "unread" &&
@@ -378,132 +324,7 @@ const driveChecks = async () => {
     report()
     return
   }
-  if (mode === "disabled") {
-    results.ORIGINAL_CONTENT_VISIBLE = originalVisible
-    results.RECOVERY_ACTION_ABSENT = action === null
-    results.NO_REQUESTS = requestLedger.length === 0
-    report()
-    return
-  }
-
   results.ORIGINAL_CONTENT_VISIBLE = originalVisible
-  results.EXPLICIT_ACTION_PRESENT = Boolean(action)
-  if (!action) {
-    report()
-    return
-  }
-
-  if (mode === "interactive") {
-    results.NATIVE_BUTTON_AND_ACCESSIBLE_NAME =
-      action.tagName === "BUTTON" && action.textContent.trim() === "Recover full text"
-    results.NO_RECOVERY_BEFORE_ACTIVATION = requestLedger.length === 0
-    action.addEventListener(
-      "click",
-      async () => {
-        results.KEYBOARD_ACTIVATION_RECOVERS = await waitFor(() =>
-          document.body.textContent.includes("Recovered synthetic full text."),
-        )
-        results.MINIFLUX_WRITES_ZERO = otherRequestLedger.every(
-          (request) => !["POST", "PUT", "PATCH", "DELETE"].includes(request.method),
-        )
-        report()
-      },
-      { once: true },
-    )
-    report()
-    return
-  }
-
-  action.click()
-  await waitFor(() => document.querySelector(".reader-content-recovery__consent"))
-  results.CONSENT_BEFORE_REQUEST = requestLedger.length === 0
-  const confirm = document.querySelector(
-    ".reader-content-recovery__consent .reader-content-recovery__action",
-  )
-  confirm?.click()
-  confirm?.click()
-  if (mode === "stale") {
-    const requestStarted = await waitFor(() => requestLedger.length > 0 && Boolean(pendingResolve))
-    results.REQUEST_STARTED_ONCE = requestStarted && requestLedger.length === 1
-    document.querySelector("[data-testid='navigate-other']").click()
-    const secondArticleLoaded = await waitFor(() =>
-      document.body.textContent.includes("Original body for entry 502."),
-    )
-    pendingResolve?.()
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    results.NAVIGATION_CONTENT_PRESERVED =
-      secondArticleLoaded && document.body.textContent.includes("Original body for entry 502.")
-    results.STALE_RESPONSE_NOT_DISPLAYED = !document.body.textContent.includes(
-      "Recovered synthetic full text.",
-    )
-    report()
-    return
-  }
-
-  if (mode === "session-stale" || mode === "logout") {
-    const requestStarted = await waitFor(() => requestLedger.length > 0 && Boolean(pendingResolve))
-    results.REQUEST_STARTED_ONCE = requestStarted && requestLedger.length === 1
-    if (mode === "session-stale") {
-      dataState.set({ ...dataState.get(), sessionRevision: 5 })
-    } else {
-      authState.set({ ...authState.get(), token: "", apiKeyId: null })
-    }
-    pendingResolve?.()
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    results.STALE_RESPONSE_NOT_DISPLAYED =
-      document.body.textContent.includes("Original Miniflux body stays visible on failure.") &&
-      !document.body.textContent.includes("Recovered synthetic full text.")
-    report()
-    return
-  }
-
-  if (
-    [
-      "failure",
-      "wrong-entry",
-      "wrong-fingerprint",
-      "insufficient",
-      "malformed",
-      "http-error",
-    ].includes(mode)
-  ) {
-    const failureVisible = await waitFor(() =>
-      document.body.textContent.includes("original content is still shown"),
-    )
-    results.FAILURE_KEEPS_ORIGINAL =
-      failureVisible &&
-      document.body.textContent.includes("Original Miniflux body stays visible on failure.")
-    results.NO_RECOVERED_BODY = !document.body.textContent.includes(
-      "Recovered synthetic full text.",
-    )
-    results.MINIFLUX_WRITES_ZERO = otherRequestLedger.every(
-      (request) => !["POST", "PUT", "PATCH", "DELETE"].includes(request.method),
-    )
-    report()
-    return
-  }
-
-  const recovered = await waitFor(() =>
-    document.body.textContent.includes("Recovered synthetic full text."),
-  )
-  results.RECOVERED_BODY_DISPLAYED = recovered
-  results.ORIGINAL_MINIFLUX_RECORD_UNCHANGED = firstEntry.content.includes("Original Miniflux body")
-  results.SINGLE_REQUEST_NO_RETRY = requestLedger.length === 1
-  const request = requestLedger[0]
-  results.NO_COOKIES_OR_SERVICE_TOKEN =
-    request?.credentials === "omit" &&
-    request?.headers?.Authorization === undefined &&
-    request?.headers?.["X-Miniflux-API-Key"] === "synthetic-user-api-key" &&
-    !JSON.stringify(request).includes("synthetic-internal-service-token")
-  results.MINIFLUX_WRITES_ZERO = otherRequestLedger.every(
-    (request) => !["POST", "PUT", "PATCH", "DELETE"].includes(request.method),
-  )
-  results.READ_STAR_STATE_PRESERVED =
-    contentState.get().activeContent?.status === "unread" &&
-    contentState.get().activeContent?.starred === true
-  results.SOURCE_LABEL_SHOWN = document.body.textContent.includes(
-    "Full text recovered from WallHop",
-  )
   report()
 }
 
@@ -584,9 +405,9 @@ const HarnessPage = () => (
           <div className="article-container article-container-full-size content-wrapper">
             <ControlledArticle />
           </div>
-          <aside hidden aria-label="Content Fallback Reader report">
-            <h2>Content Fallback Reader gate</h2>
-            <output data-testid="reader-recovery-report">RUNNING</output>
+          <aside hidden aria-label="Reader harness report">
+            <h2>Reader harness</h2>
+            <output data-testid="reader-harness-report">RUNNING</output>
           </aside>
         </ContextProvider>
       </ReaderCommandsContext.Provider>
