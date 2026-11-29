@@ -597,10 +597,12 @@ bundle_flags() { # minified JS on stdin -> READER_AI_ENABLED / READER_WALLHOP_EX
   ai="$(grep -oE '[(]'"$id"'=`[01]?`[)]=>'"$id"'===`1`' <<<"$js" | sort -u || true)"
   wallhop="$(grep -oE '[(]'"$id"'=`(true)?`[)]=>'"$id"'===`true`' <<<"$js" | sort -u || true)"
   recovery="$(grep -oE '[(]'"$id"'=(void 0|`[^`]*`)[)]=>typeof '"$id"'!=`string`[|][|]!'"$id"'[?]null' <<<"$js" | sort -u || true)"
-  [[ "$(grep -c . <<<"$ai")" -eq 1 && "$(grep -c . <<<"$wallhop")" -eq 1 && "$(grep -c . <<<"$recovery")" -eq 1 ]] || return 1
+  # Builds after the content-fallback retirement (#331) no longer contain the recovery helper at all;
+  # its absence means recovery is off, exactly like an unset build argument.
+  [[ "$(grep -c . <<<"$ai")" -eq 1 && "$(grep -c . <<<"$wallhop")" -eq 1 && "$(grep -c . <<<"$recovery")" -le 1 ]] || return 1
   printf 'READER_AI_ENABLED=%s\n' "$(sed -E 's/^[(][^=]*=`([01]?)`.*$/\1/' <<<"$ai")"
   printf 'READER_WALLHOP_EXTERNAL_OPEN=%s\n' "$(sed -E 's/^[(][^=]*=`(true)?`.*$/\1/' <<<"$wallhop")"
-  if [[ "$recovery" == *"=void 0)"* ]]; then printf 'READER_RECOVERY_BASE_PATH=\n'
+  if [[ -z "$recovery" || "$recovery" == *"=void 0)"* ]]; then printf 'READER_RECOVERY_BASE_PATH=\n'
   else printf 'READER_RECOVERY_BASE_PATH=%s\n' "$(sed -E 's/^[(][^=]*=`([^`]*)`.*$/\1/' <<<"$recovery")"; fi
 }
 
