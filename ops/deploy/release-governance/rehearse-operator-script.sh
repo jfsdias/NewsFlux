@@ -62,16 +62,20 @@ cat >"$work/summary.Caddyfile" <<'EOF'
 	respond 404
 }
 EOF
-mk_image() { # tag revision kind [ai-flag wallhop-flag]
-  local dir="$work/img-$1-$3-${4-1}-${5-true}"; mkdir -p "$dir/assets"
+mk_image() { # tag revision kind [ai-flag wallhop-flag [norecovery]]
+  local dir="$work/img-$1-$3-${4-1}-${5-true}-${6-}"; mkdir -p "$dir/assets"
   if [[ "$3" == summary ]]; then
     cp "$work/summary.Caddyfile" "$dir/Caddyfile"
     printf 'FROM %s\nLABEL org.opencontainers.image.revision=%s\nCOPY Caddyfile /etc/caddy/Caddyfile\nHEALTHCHECK --interval=1s --timeout=2s --retries=3 CMD wget -qO- http://127.0.0.1:8788/healthz | grep -q ok\n' "$CADDY_IMAGE" "$2" >"$dir/Dockerfile"
   else
     printf '<!doctype html><div id="root"></div><!-- %s -->\n' "$3" >"$dir/index.html"
     # Minified shapes of the three Reader build flags, as Vite emits them (Reader-only release reads these).
-    printf 'const a=(e=`%s`)=>e===`1`,b=(e=`%s`)=>e===`true`,c=(e=void 0)=>typeof e!=`string`||!e?null:d(e,1)?e:null;\n' \
-      "${4-1}" "${5-true}" >"$dir/assets/app.js"
+    if [[ "${6-}" == norecovery ]]; then # builds after the content-fallback retirement have no recovery helper
+      printf 'const a=(e=`%s`)=>e===`1`,b=(e=`%s`)=>e===`true`;\n' "${4-1}" "${5-true}" >"$dir/assets/app.js"
+    else
+      printf 'const a=(e=`%s`)=>e===`1`,b=(e=`%s`)=>e===`true`,c=(e=void 0)=>typeof e!=`string`||!e?null:d(e,1)?e:null;\n' \
+        "${4-1}" "${5-true}" >"$dir/assets/app.js"
+    fi
     printf 'FROM %s\nLABEL org.opencontainers.image.revision=%s\nENV REACTFLUX_BASE_PATH=/\nCOPY index.html /srv/index.html\nCOPY assets /srv/assets\n' "$CADDY_IMAGE" "$2" >"$dir/Dockerfile"
   fi
   docker build -q -t "$1" "$dir" >/dev/null
@@ -189,8 +193,10 @@ if NEWSFLUX_REHEARSAL_SKIP_READER_BUILD=1 op build-reader >"$work/br-bad.out" 2>
 fi
 
 reset_reader_release
-mk_image "newsflux-reader:$SHA" "$SHA" reader-new 1 true
+# The candidate has no recovery helper (post-#331 build) while the live bundle still has an unset one: no flag change.
+mk_image "newsflux-reader:$SHA" "$SHA" reader-new 1 true norecovery
 NEWSFLUX_REHEARSAL_SKIP_READER_BUILD=1 op reader >"$work/reader.out" 2>&1 && ok READER_ONLY_RELEASE || { cat "$work/reader.out"; ko READER_ONLY_RELEASE; }
+grep -qx 'READER_FLAG_CHANGES=none' "$work/reader.out" && ok READER_ONLY_RELEASE_WITHOUT_RECOVERY_HELPER || ko READER_ONLY_RELEASE_WITHOUT_RECOVERY_HELPER
 grep -q '^SMOKE_READER=PASS$' "$work/reader.out" && ok SMOKE_READER || ko SMOKE_READER
 [[ "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$(docker inspect -f '{{.Image}}' newsflux)")" == "$SHA" ]] \
   && ok READER_ONLY_PROMOTED || ko READER_ONLY_PROMOTED
