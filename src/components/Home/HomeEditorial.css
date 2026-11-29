@@ -436,7 +436,8 @@
  * HOME-VITRUVIAN: on COMPACT and MEDIUM the lead cover is capped so at least two
  * Highlights headlines fit the first screen. The box keeps its aspect-ratio and is
  * clamped by max-height, so it is reserved before the image loads (no layout shift);
- * the cover keeps object-fit: contain, so no crop is introduced.
+ * the cover is cropped to the box (object-fit: cover, centered) for ordinary photo ratios, so
+ * portrait and wide images no longer show black bars; extreme ratios stay contained.
  */
 @media (max-width: 992px) {
   .home-highlights .home-highlight-primary .grid-card-media {

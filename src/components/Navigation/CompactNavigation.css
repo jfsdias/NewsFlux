@@ -122,3 +122,19 @@
   font-weight: 600;
   line-height: 1;
 }
+
+/* No backdrop blur (unsupported, or reduced transparency): use the opaque fill so content text
+   does not show through the bar. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .compact-nav-bar {
+    background-color: var(--nf-glass-fill-solid, var(--color-bg-2));
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .compact-nav-bar {
+    background-color: var(--nf-glass-fill-solid, var(--color-bg-2));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

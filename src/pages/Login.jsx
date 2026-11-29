@@ -107,9 +107,6 @@ const Login = () => {
       }
 
       const { currentUser } = result
-      Notification.success({
-        title: polyglot.t("login.success"),
-      })
       const identity = createHomeIdentity(server, currentUser.id)
       const { homePages, homePage: legacyHomePage } = settingsState.get()
       const postLoginPath = getPostLoginPath({

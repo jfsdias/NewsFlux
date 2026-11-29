@@ -573,6 +573,18 @@ body[arco-theme="dark"] .article-content :not(pre) > code {
   max-height: none;
 }
 
+/*
+ * The lead image is capped to about 16:9 of the viewport width (and 45vh) so a tall photo never
+ * fills a foldable's open screen; it is cropped with object-fit: cover and the lightbox still
+ * shows the full image. Images that are already shorter keep their natural shape, and in-body
+ * images keep the rule above.
+ */
+.article-body > :first-child .image-wrapper img:not(.icon-image) {
+  max-height: min(45vh, 56.25vw);
+  object-fit: cover;
+  object-position: center;
+}
+
 .article-header .article-title.arco-typography {
   font-size: 1.5rem;
   font-weight: 600;

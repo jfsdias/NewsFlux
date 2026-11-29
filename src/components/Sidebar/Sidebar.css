@@ -275,6 +275,24 @@
   cursor: pointer;
 }
 
+/*
+ * The header carries no left padding, so the absolutely positioned Arco icon used to sit on top of
+ * the category title. Keep the button in the flex flow instead: the title always starts after it,
+ * whatever size the compact/touch rules give the button.
+ */
+.arco-collapse-item-header.category-disclosure-header .category-disclosure-button {
+  position: relative;
+  top: auto;
+  left: auto;
+  flex: 0 0 auto;
+  transform: none;
+}
+
+.category-disclosure-header .category-title {
+  margin-left: 0;
+  padding-left: 4px;
+}
+
 .category-disclosure-button:focus-visible,
 .category-title:focus-visible {
   outline: 2px solid var(--nf-accent-focus, var(--nf-focus-ring, rgb(var(--primary-6))));
