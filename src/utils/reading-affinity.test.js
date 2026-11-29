@@ -1,0 +1,184 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import {
+  AFFINITY_MIN_IMPRESSIONS,
+  affinityReason,
+  affinityStateFromServer,
+  buildAffinityRows,
+  describeAffinityWindow,
+  exportFilename,
+  MAX_AFFINITY_ROWS,
+  REMOVED_SOURCE_NAME,
+  sanitizeExportPayload,
+} from "./reading-affinity.js" // eslint-disable-line import/extensions
+
+const source = (feedId, state, affinity, extra = {}) => ({
+  feed_id: feedId,
+  decayed_impressions: 40,
+  decayed_opens: 12,
+  decayed_read_to_end: 5,
+  decayed_stars: 0,
+  affinity,
+  read_to_end_rate: 0.4,
+  state,
+  weight: 1,
+  reason: "ignored",
+  ...extra,
+})
+
+const feeds = new Map([
+  ["1", { id: 1, title: "Alpha" }],
+  ["2", { id: 2, title: "Beta" }],
+  ["3", { id: 3, title: "Gamma" }],
+])
+
+test("maps server states to the labels shown to the reader", () => {
+  assert.equal(affinityStateFromServer("preferred"), "boosted")
+  assert.equal(affinityStateFromServer("neutral"), "neutral")
+  assert.equal(affinityStateFromServer("rarely_opened"), "rarely_opened")
+  assert.equal(affinityStateFromServer("learning"), "learning")
+  assert.equal(affinityStateFromServer("surprise"), "learning")
+  assert.equal(affinityStateFromServer(), "learning")
+})
+
+test("reason text is one shared function and matches the service wording", () => {
+  assert.equal(affinityReason("learning"), "Not enough reading yet to learn about this source.")
+  assert.equal(
+    affinityReason("neutral"),
+    "You open stories from this source about as often as from your other sources.",
+  )
+  assert.equal(
+    affinityReason("boosted"),
+    "You open more of the stories you see from this source than from your other sources.",
+  )
+  assert.equal(
+    affinityReason("rarely_opened"),
+    "You rarely open the stories you see from this source.",
+  )
+  assert.equal(affinityReason("unknown"), affinityReason("learning"))
+})
+
+test("rows resolve names from feeds, mark unknown IDs and round counts", () => {
+  const rows = buildAffinityRows(
+    {
+      sources: [
+        source(1, "neutral", 0.3, { decayed_impressions: 40.4, decayed_opens: 11.6 }),
+        source(99, "neutral", 0.2),
+      ],
+    },
+    feeds,
+  )
+  const alpha = rows.find((row) => row.feedId === 1)
+  assert.equal(alpha.name, "Alpha")
+  assert.equal(alpha.seen, 40)
+  assert.equal(alpha.opened, 12)
+  assert.equal(alpha.readToEnd, 5)
+  assert.equal(alpha.affinityPercent, 30)
+  assert.equal(alpha.state, "neutral")
+  assert.equal(alpha.reason, affinityReason("neutral"))
+  assert.equal(rows.find((row) => row.feedId === 99).name, REMOVED_SOURCE_NAME)
+  assert.equal(REMOVED_SOURCE_NAME, "Removed source")
+})
+
+test("sorts boosted, neutral, rarely opened, then learning; affinity descending inside a state", () => {
+  const rows = buildAffinityRows(
+    {
+      sources: [
+        source(1, "learning", 0.9),
+        source(2, "rarely_opened", 0.05),
+        source(3, "neutral", 0.2),
+        source(4, "preferred", 0.5),
+        source(5, "neutral", 0.3),
+        source(6, "preferred", 0.6),
+      ],
+    },
+    new Map(),
+  )
+  assert.deepEqual(
+    rows.map((row) => row.feedId),
+    [6, 4, 5, 3, 2, 1],
+  )
+})
+
+test("ties fall back to name then feed id so the order is stable", () => {
+  const rows = buildAffinityRows(
+    { sources: [source(3, "neutral", 0.2), source(2, "neutral", 0.2), source(1, "neutral", 0.2)] },
+    feeds,
+  )
+  assert.deepEqual(
+    rows.map((row) => row.feedId),
+    [1, 2, 3],
+  )
+})
+
+test("drops malformed sources and bounds the number of rows", () => {
+  const many = Array.from({ length: MAX_AFFINITY_ROWS + 25 }, (_, index) =>
+    source(index + 1, "neutral", 0.2),
+  )
+  const rows = buildAffinityRows(
+    {
+      sources: [
+        ...many,
+        { feed_id: "x" },
+        null,
+        source(-4, "neutral", 0.1),
+        source(7, "neutral", Number.NaN),
+      ],
+    },
+    new Map(),
+  )
+  assert.equal(rows.length, MAX_AFFINITY_ROWS)
+  assert.deepEqual(buildAffinityRows(null, new Map()), [])
+  assert.deepEqual(buildAffinityRows({ sources: "no" }, new Map()), [])
+})
+
+test("affinity percent is clamped to 0..100", () => {
+  const [high, low] = buildAffinityRows(
+    { sources: [source(1, "neutral", 1.7), source(2, "neutral", -0.2)] },
+    feeds,
+  )
+  assert.equal(high.affinityPercent, 100)
+  assert.equal(low.affinityPercent, 0)
+})
+
+test("window sentence names the half-life and the minimum evidence", () => {
+  assert.equal(AFFINITY_MIN_IMPRESSIONS, 30)
+  assert.equal(
+    describeAffinityWindow({ half_life_days: 30 }),
+    "Recent reading counts more: what you read counts half as much after 30 days. A source needs at least 30 stories seen before it leaves learning.",
+  )
+  assert.match(describeAffinityWindow({}), /after 30 days/)
+})
+
+test("export filename uses the UTC day", () => {
+  assert.equal(
+    exportFilename(new Date("2026-11-29T23:59:00Z")),
+    "newsflux-reading-signals-2026-11-29.json",
+  )
+})
+
+test("export keeps only schema and the six aggregate fields per row", () => {
+  const cleaned = sanitizeExportPayload({
+    schema: 1,
+    title: "leak",
+    rows: [
+      {
+        feed_id: 1,
+        day: "2026-11-28",
+        impressions: 3,
+        opens: 1,
+        read_to_end: 0,
+        stars: 0,
+        url: "x",
+      },
+      { feed_id: "bad" },
+      null,
+    ],
+  })
+  assert.deepEqual(cleaned, {
+    schema: 1,
+    rows: [{ feed_id: 1, day: "2026-11-28", impressions: 3, opens: 1, read_to_end: 0, stars: 0 }],
+  })
+  assert.equal(sanitizeExportPayload("nope"), null)
+})

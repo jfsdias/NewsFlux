@@ -1,0 +1,121 @@
+/* NF-0904 "Your reading": one compact list for every width, no table, no horizontal overflow. */
+.setting-row:has(.your-reading-actions) {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.setting-row:has(.your-reading-actions) .setting-control {
+  width: 100%;
+}
+
+.your-reading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.your-reading-button.arco-btn {
+  min-height: var(--mobile-form-control-size, 44px);
+  min-width: 44px;
+}
+
+.your-reading-note {
+  margin: 12px 0 0;
+  color: var(--color-text-2);
+  overflow-wrap: anywhere;
+}
+
+.your-reading-window.arco-typography {
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.your-reading-list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border-2);
+  border-radius: var(--border-radius-small);
+}
+
+.your-reading-row {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px;
+}
+
+.your-reading-row + .your-reading-row {
+  border-top: 1px solid var(--color-border-2);
+}
+
+.your-reading-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.your-reading-row__name {
+  min-width: 0;
+  color: var(--color-text-1);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.your-reading-row__state {
+  flex: 0 0 auto;
+}
+
+.your-reading-row__counts,
+.your-reading-row__reason,
+.your-reading-row__affinity {
+  color: var(--color-text-2);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.your-reading-row__meter-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.your-reading-meter {
+  flex: 1 1 auto;
+  height: 6px;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--color-fill-3);
+  border-radius: 3px;
+}
+
+.your-reading-meter__fill {
+  height: 100%;
+  background: var(--nf-accent, rgb(var(--primary-6)));
+  border-radius: 3px;
+}
+
+.your-reading-row__affinity {
+  flex: 0 0 auto;
+}
+
+@media screen and (min-width: 700px) {
+  .your-reading-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 16px;
+  }
+
+  .your-reading-row__head,
+  .your-reading-row__reason {
+    grid-column: 1;
+  }
+
+  .your-reading-row__counts,
+  .your-reading-row__meter-line {
+    grid-column: 2;
+  }
+}

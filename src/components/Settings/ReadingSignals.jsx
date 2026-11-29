@@ -4,6 +4,7 @@ import { useState } from "react"
 
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
+import YourReading from "./YourReading"
 
 import { probeReadingSignals } from "@/apis/reading-signals"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -70,6 +71,7 @@ const ReadingSignals = () => {
           onChange={handleChange}
         />
       </SettingItem>
+      <YourReading />
       <SettingItem
         description={polyglot.t("settings.learn_from_reading_reset_description")}
         title={polyglot.t("settings.learn_from_reading_reset_label")}
