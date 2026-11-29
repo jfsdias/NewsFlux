@@ -532,3 +532,237 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Compact list header (phones): title and count, Unread | All, search, and one options menu. */
+.search-and-sort-bar-compact {
+  display: block;
+  border-bottom: 1px solid var(--nf-separator-subtle, var(--color-border-2));
+  background-color: var(--nf-surface-content, var(--color-bg-1));
+  padding: env(safe-area-inset-top, 0px) 0 0;
+}
+
+.list-header-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 4px 0 16px;
+}
+
+.list-header-row-secondary {
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 16px 8px;
+}
+
+.list-header-selection {
+  justify-content: flex-end;
+  padding-block: 4px;
+}
+
+.list-header-title {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.list-header-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nf-text-primary, var(--color-text-1));
+  font: var(--nf-type-title-l);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-header-meta {
+  flex: none;
+  color: var(--nf-text-tertiary, var(--color-text-3));
+  font: var(--nf-type-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.list-header-updated {
+  min-width: 0;
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-header-date-anchor {
+  position: absolute;
+  top: 100%;
+  inset-inline-end: 16px;
+  width: 1px;
+  height: 1px;
+}
+
+/* Search and options are plain 44px icon buttons here, not glass controls. */
+.arco-btn.list-header-button {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background-color: transparent;
+  padding: 0;
+  color: var(--nf-text-primary, var(--color-text-1));
+  font-size: 20px;
+  line-height: 0;
+  touch-action: manipulation;
+}
+
+.arco-btn.list-header-button .arco-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.arco-btn.list-header-button:hover:not(.arco-btn-disabled) {
+  background-color: var(--nf-state-hover, var(--color-fill-1));
+  color: var(--nf-text-primary, var(--color-text-1));
+}
+
+.arco-btn.list-header-button.list-header-button-active {
+  color: var(--nf-accent, rgb(var(--primary-6)));
+}
+
+.arco-btn.list-header-button:focus-visible {
+  outline: 2px solid var(--nf-focus-ring, rgb(var(--primary-6)));
+  outline-offset: -2px;
+}
+
+/* Unread | All segmented control: 44px tall, accent pill, like the tab bar. */
+.list-status-segmented.arco-radio-group-type-button {
+  display: inline-flex;
+  flex: none;
+  box-sizing: border-box;
+  height: 44px;
+  margin: 0;
+  border-radius: 22px;
+  background-color: var(--nf-surface-raised, var(--color-fill-2));
+  padding: 0;
+  line-height: 44px;
+}
+
+.list-status-segmented .arco-radio-button {
+  position: relative;
+  display: inline-flex;
+  box-sizing: border-box;
+  height: 44px;
+  margin: 0;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  padding: 0;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font: var(--nf-type-label);
+  line-height: 44px;
+}
+
+.list-status-segmented .arco-radio-button::after,
+.list-status-segmented .arco-radio-button::before {
+  display: none;
+}
+
+.list-status-segmented .arco-radio-button-inner {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 18px;
+  line-height: 44px;
+}
+
+.list-status-segmented .arco-radio-button.arco-radio-checked {
+  background: transparent;
+  color: var(--nf-accent, rgb(var(--primary-6)));
+  font-weight: 600;
+}
+
+.list-status-segmented .list-status-segmented-label {
+  position: relative;
+}
+
+.list-status-segmented .arco-radio-button.arco-radio-checked .arco-radio-button-inner::before {
+  position: absolute;
+  inset: 4px;
+  border-radius: 18px;
+  background-color: var(--nf-surface-content, var(--color-bg-1));
+  box-shadow: var(--shadow);
+  content: "";
+}
+
+body[arco-theme="dark"]
+  .list-status-segmented
+  .arco-radio-button.arco-radio-checked:not(.arco-radio-disabled) {
+  border-color: transparent;
+  background: transparent;
+}
+
+body[arco-theme="dark"]
+  .list-status-segmented
+  .arco-radio-button.arco-radio-checked
+  .arco-radio-button-inner::before {
+  box-shadow: inset 0 0 0 1px var(--nf-accent-border);
+  background-color: var(--nf-accent-surface);
+}
+
+.list-status-segmented .arco-radio-button:focus-within {
+  outline: 2px solid var(--nf-accent-focus, var(--nf-focus-ring));
+  outline-offset: -2px;
+}
+
+/* Options menu (Arco dropdown with the shared mobile action menu rules). */
+.list-options-menu.arco-dropdown-menu {
+  min-width: 264px;
+  max-width: calc(100vw - 16px);
+  padding: 6px 0;
+}
+
+.list-options-menu .arco-dropdown-menu-item {
+  padding: 0 16px;
+  font: var(--nf-type-body);
+}
+
+.list-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.list-menu-item .arco-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font-size: 20px;
+}
+
+.list-menu-item-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-menu-item-value {
+  flex: none;
+  color: var(--nf-text-tertiary, var(--color-text-3));
+  font: var(--nf-type-meta);
+}
+
+.list-options-menu .list-menu-divider.arco-divider-horizontal {
+  margin: 6px 0;
+  border-bottom-color: var(--nf-separator-subtle, var(--color-border-2));
+}

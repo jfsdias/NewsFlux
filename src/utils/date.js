@@ -80,6 +80,31 @@ export const generateRelativeTime = (dateString, showDetailed) => {
     : polyglot.t("date.time_ago", { time: relativeTime })
 }
 
+// Short form for dense rows: "now", "18 min", "2 h", "3 d". Future dates read as "now".
+export const generateCompactRelativeTime = (dateString) => {
+  const { polyglot } = polyglotState.get()
+  const minutes = Math.max(0, dayjs().diff(dayjs(dateString), "minute"))
+
+  if (minutes < 1) {
+    return polyglot.t("date.short_now")
+  }
+  if (minutes < 60) {
+    return polyglot.t("date.short_minutes", { count: minutes })
+  }
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) {
+    return polyglot.t("date.short_hours", { count: hours })
+  }
+  const days = Math.floor(hours / 24)
+  if (days < 30) {
+    return polyglot.t("date.short_days", { count: days })
+  }
+  if (days < 365) {
+    return polyglot.t("date.short_months", { count: Math.floor(days / 30) })
+  }
+  return polyglot.t("date.short_years", { count: Math.floor(days / 365) })
+}
+
 export const generateReadingTime = (time) => {
   const { polyglot } = polyglotState.get()
 

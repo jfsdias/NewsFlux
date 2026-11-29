@@ -8,6 +8,20 @@ const LoadingCard = () => (
   </Card>
 )
 
+// Same geometry as the compact article row: source line, three title lines and a 76px thumbnail.
+const LoadingCompactRows = () => (
+  <div aria-busy="true" className="compact-loading-rows">
+    {Array.from({ length: 7 }, (_, index) => (
+      <div key={index} className="compact-loading-row">
+        <div className="compact-loading-copy">
+          <Skeleton animation text={{ rows: 4, width: ["40%", "100%", "92%", "60%"] }} />
+        </div>
+        <div className="compact-loading-thumb" />
+      </div>
+    ))}
+  </div>
+)
+
 const LoadingListRows = () => (
   <div aria-busy="true" className="list-loading-rows">
     {Array.from({ length: 8 }, (_, index) => (
@@ -37,9 +51,13 @@ const LoadingCardGrid = ({ columnCount }) => (
   </div>
 )
 
-const LoadingCards = ({ cardColumnCount = 1, layout = "column", loading }) => {
+const LoadingCards = ({ cardColumnCount = 1, compact = false, layout = "column", loading }) => {
   if (!loading) {
     return null
+  }
+
+  if (compact) {
+    return <LoadingCompactRows />
   }
 
   if (layout === "card") {

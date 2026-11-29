@@ -1,5 +1,5 @@
 import { Button, Divider, Typography } from "@arco-design/web-react"
-import { IconEmpty, IconExclamationCircle } from "@arco-design/web-react/icon"
+import { IconCheck, IconEmpty, IconExclamationCircle } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { forwardRef, useLayoutEffect } from "react"
 import { Virtualizer } from "virtua"
@@ -17,7 +17,9 @@ import useArticleCardActivation from "@/hooks/useArticleCardActivation"
 import useArticleListLayout from "@/hooks/useArticleListLayout"
 import { polyglotState } from "@/hooks/useLanguage"
 import useListContinuity from "@/hooks/useListContinuity"
+import usePullToRefresh from "@/hooks/usePullToRefresh"
 import useReadOnScroll from "@/hooks/useReadOnScroll"
+import useWindowClass from "@/hooks/useWindowClass"
 import articleListEmptyState from "@/store/articleListEmptyState"
 import {
   contentState,
@@ -28,7 +30,11 @@ import {
 } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
-import { articleListLayoutState, articleListRequestSettingsState } from "@/store/settingsState"
+import {
+  articleListLayoutState,
+  articleListRequestSettingsState,
+  updateSettings,
+} from "@/store/settingsState"
 import createArticleListSnapshotIdentity from "@/utils/article-list-snapshot-identity"
 import { formatLocalizedDate } from "@/utils/date"
 import { getHomeIdentityKey } from "@/utils/home-page"
@@ -85,6 +91,7 @@ const ArticleList = forwardRef(
       getEntries,
       handleEntryClick,
       cardsRef,
+      refreshArticleList,
       retryArticleList,
       selectionMode = false,
       selectedEntryIds = new Set(),
@@ -159,6 +166,8 @@ const ArticleList = forwardRef(
     const emptySummary = showEmptyState ? getEmptyStateSummary(emptyState.filters, polyglot) : null
     const EntryPresenter = ENTRY_PRESENTERS[articleListLayout] ?? ArticleCard
     const isCardLayout = articleListLayout === "card"
+    const { isCompact } = useWindowClass()
+    const isCompactRows = isCompact && articleListLayout === "column"
     const {
       cardColumnCount,
       scrollRootRevision,
@@ -172,6 +181,21 @@ const ArticleList = forwardRef(
       layout: articleListLayout,
       scrollRootRef: cardsRef,
     })
+
+    const pullToRefresh = usePullToRefresh({
+      enabled: isCompactRows && !selectionMode && Boolean(refreshArticleList),
+      onRefresh: () => (isArticleListReady ? refreshArticleList() : undefined),
+      scrollRef: cardsRef,
+      scrollRootRevision,
+    })
+    const pullToRefreshLabel = polyglot.t(
+      {
+        idle: "article_list.pull_to_refresh_pull",
+        pulling: "article_list.pull_to_refresh_pull",
+        ready: "article_list.pull_to_refresh_release",
+        refreshing: "article_list.pull_to_refresh_refreshing",
+      }[pullToRefresh.phase],
+    )
 
     const account = getHomeIdentityKey(useStore(homeIdentityState))
     const continuitySnapshot = createArticleListSnapshotIdentity({
@@ -200,6 +224,18 @@ const ArticleList = forwardRef(
         className={`entry-list entry-list-layout-${articleListLayout}`}
         scrollableNodeProps={{ ref: setScrollRoot, tabIndex: 0 }}
       >
+        {isCompactRows && (
+          <div
+            aria-live="polite"
+            className={`pull-to-refresh pull-to-refresh-${pullToRefresh.phase}`}
+            role="status"
+            style={{ "--pull-to-refresh-progress": Math.min(1, pullToRefresh.pull / 48) }}
+          >
+            {pullToRefresh.phase !== "idle" && (
+              <span className="pull-to-refresh-label">{pullToRefreshLabel}</span>
+            )}
+          </div>
+        )}
         {continuity.canResume && (
           <Button data-continuity-resume onClick={continuity.resume}>
             Resume list position
@@ -207,6 +243,7 @@ const ArticleList = forwardRef(
         )}
         <LoadingCards
           cardColumnCount={cardColumnCount}
+          compact={isCompactRows}
           layout={articleListLayout}
           loading={!hasCurrentSnapshot && (!isArticleListReady || isWaitingForCatalog)}
         />
@@ -232,7 +269,41 @@ const ArticleList = forwardRef(
             <Button onClick={() => void retryArticleList()}>{polyglot.t("actions.retry")}</Button>
           </div>
         )}
-        {canRenderResults && showEmptyState && !suppressEmptyState && (
+        {canRenderResults && showEmptyState && !suppressEmptyState && isCompactRows && (
+          <div className="article-list-state article-list-state-compact" role="status">
+            <div aria-hidden="true" className="article-list-state-halo">
+              {emptyState.reason === "no-unread-articles" ? <IconCheck /> : <IconEmpty />}
+            </div>
+            <div className="article-list-state-copy">
+              <Typography.Text className="article-list-empty-message">
+                {polyglot.t(
+                  emptyState.reason === "no-unread-articles"
+                    ? "article_list.no_unread_stories"
+                    : emptyMessageKey,
+                )}
+              </Typography.Text>
+              {emptyState.reason === "no-unread-articles" && (
+                <Typography.Text className="article-list-state-hint">
+                  {polyglot.t("article_list.no_unread_hint")}
+                </Typography.Text>
+              )}
+              {emptySummary && (
+                <Typography.Text className="article-list-state-summary">
+                  {emptySummary}
+                </Typography.Text>
+              )}
+            </div>
+            {emptyState.reason === "no-unread-articles" && (
+              <Button
+                className="article-list-state-action"
+                onClick={() => updateSettings({ showStatus: "all" })}
+              >
+                {polyglot.t("article_list.show_all")}
+              </Button>
+            )}
+          </div>
+        )}
+        {canRenderResults && showEmptyState && !suppressEmptyState && !isCompactRows && (
           <div className="article-list-state" role="status">
             <IconEmpty aria-hidden="true" className="article-list-state-icon" />
             <div className="article-list-state-copy">
@@ -312,6 +383,7 @@ const ArticleList = forwardRef(
           </FadeTransition>
         )}
         <LoadMoreSentinel getEntries={getEntries} scrollRootRef={cardsRef} />
+        {isCompactRows && <div aria-hidden="true" className="article-list-end-spacer" />}
       </AdaptiveScrollArea>
     )
   },

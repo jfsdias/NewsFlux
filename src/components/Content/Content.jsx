@@ -98,6 +98,8 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
   const requestSettings = useStore(articleListRequestSettingsState)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const [markAllReadJumpRequestKey, setMarkAllReadJumpRequestKey] = useState(null)
+  // "Mark older as read" is requested from the compact list menu and confirmed in the footer.
+  const [agePresetDays, setAgePresetDays] = useState(null)
   const { contentBrowsingDirection, enableSwipeGesture, swipeSensitivity } = useStore(
     contentGestureSettingsState,
   )
@@ -385,13 +387,16 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
                 selectionTriggerRef={selection.selectionTriggerRef}
                 onCancelSelection={selection.exitSelectionMode}
                 onEnterSelectionMode={selection.enterSelectionMode}
+                onMarkOlderRead={setAgePresetDays}
                 onMarkSelectedRead={markSelectedRead}
+                onRefresh={fetchArticleListWithRelatedData}
               />
               <ArticleList
                 ref={entryListRef}
                 cardsRef={cardsRef}
                 getEntries={getEntries}
                 handleEntryClick={handleEntryClick}
+                refreshArticleList={fetchArticleListWithRelatedData}
                 retryArticleList={fetchArticleList}
                 selectedEntryIds={selection.selectedIds}
                 selectionBusy={isMarkingSelectedRead}
@@ -401,10 +406,12 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
                 onToggleSelection={selection.toggleEntry}
               />
               <FooterPanel
+                agePresetDays={agePresetDays}
                 bulkOperationsDisabled={isMarkingSelectedRead}
                 getEntries={getEntries}
                 info={info}
                 refreshArticleList={fetchArticleListWithRelatedData}
+                onAgePresetDaysChange={setAgePresetDays}
                 onMarkAllReadJumpPendingChange={setMarkAllReadJumpRequestKey}
               />
             </>

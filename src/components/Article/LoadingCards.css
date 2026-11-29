@@ -57,3 +57,28 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.compact-loading-rows {
+  background-color: var(--nf-surface-content, var(--color-bg-1));
+}
+
+.compact-loading-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  column-gap: 12px;
+  box-sizing: border-box;
+  min-height: 100px;
+  border-bottom: 1px solid var(--nf-separator-subtle, var(--color-border-1));
+  padding: 12px 16px;
+}
+
+.compact-loading-row .arco-skeleton-text-row {
+  height: 14px;
+}
+
+.compact-loading-thumb {
+  width: 76px;
+  height: 76px;
+  border-radius: 8px;
+  background-color: var(--nf-surface-raised, var(--color-fill-2));
+}

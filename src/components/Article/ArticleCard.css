@@ -1,8 +1,6 @@
 .card-author {
   color: var(--nf-text-tertiary, var(--color-text-3));
-  font-size: 0.8125rem;
-  font-weight: normal;
-  line-height: 1.4;
+  font: var(--nf-type-meta);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -69,8 +67,7 @@
   align-items: center;
   gap: 4px;
   color: var(--nf-text-tertiary, var(--color-text-3));
-  font-size: 0.8125rem;
-  line-height: 1.4;
+  font: var(--nf-type-meta);
   margin-bottom: 4px;
 }
 
@@ -92,9 +89,8 @@
   min-width: 0;
   overflow: hidden;
   color: var(--nf-text-secondary, var(--color-text-2));
-  font-size: 0.8125rem;
+  font: var(--nf-type-meta);
   font-weight: 500;
-  line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -126,9 +122,8 @@
 
 .card-time-wrapper {
   color: var(--nf-text-tertiary, var(--color-text-3));
-  font-size: 0.8125rem;
+  font: var(--nf-type-meta);
   font-variant-numeric: tabular-nums;
-  line-height: 1.4;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -136,9 +131,7 @@
 
 .card-title {
   color: var(--nf-text-primary, var(--color-text-2));
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.4;
+  font: var(--nf-type-card-title);
   margin: 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -164,18 +157,135 @@
 }
 
 @media screen and (max-width: 768px) {
-  .card-title {
-    font-size: 1.0625rem;
-  }
-
   .card-preview {
     font-size: 0.9375rem;
   }
+}
 
-  .card-author,
-  .card-reading-time,
-  .card-source-title,
-  .card-time-wrapper {
-    font-size: 0.875rem;
-  }
+/* Compact row (phones): the approved single article layout. */
+.app[data-window-class="COMPACT"] .entry-list-layout-column .card-wrapper {
+  padding: 0;
+  border-radius: 0;
+}
+
+.card-content-compact {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  column-gap: 12px;
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: start;
+  box-sizing: border-box;
+  min-height: 100px;
+  padding: 12px 16px;
+}
+
+.card-content-compact-no-thumb {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.card-compact-meta {
+  display: flex;
+  grid-column: 1;
+  grid-row: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-inline-end: 36px;
+  color: var(--nf-text-tertiary, var(--color-text-3));
+  font: var(--nf-type-meta);
+}
+
+.card-compact-meta .card-source-title {
+  flex: 0 1 auto;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+}
+
+.card-compact-meta .card-time,
+.card-compact-reading-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.card-compact-meta .feed-icon-compact {
+  width: 16px;
+  height: 16px;
+}
+
+.card-compact-meta .icon-starred {
+  flex: none;
+  font-size: 12px;
+}
+
+.card-content-compact .card-title {
+  grid-column: 1;
+  grid-row: 2;
+  margin-top: 6px;
+  padding-inline-start: 0;
+  font: var(--nf-type-card-title);
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.card-compact-thumb {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: start;
+  width: 76px;
+  height: 76px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.card-compact-thumb .card-thumbnail img {
+  border-radius: 0;
+  object-fit: cover;
+}
+
+.card-content-compact .card-quick-actions {
+  position: absolute;
+  top: 0;
+  inset-inline-end: calc(16px + 76px + 4px);
+  color: var(--nf-text-tertiary, var(--color-text-3));
+}
+
+.card-content-compact-no-thumb .card-quick-actions {
+  inset-inline-end: 4px;
+}
+
+/* The status dot sits inline before the title; read rows drop it and use the secondary colour. */
+.app[data-window-class="COMPACT"] .card-content-compact .article-entry-title::before {
+  position: static;
+  display: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 6px 2px 0;
+  vertical-align: middle;
+}
+
+.app[data-window-class="COMPACT"]
+  :is(.article-entry-card-shell, .article-entry).unread
+  .card-content-compact
+  .article-entry-title::before {
+  display: inline-block;
+}
+
+.app[data-window-class="COMPACT"]
+  :is(.article-entry-card-shell, .article-entry)
+  .card-content-compact
+  .article-entry-title {
+  color: var(--nf-text-primary, var(--color-text-1));
+  font-weight: 600;
+}
+
+.app[data-window-class="COMPACT"]
+  :is(.article-entry-card-shell, .article-entry).read
+  .card-content-compact
+  .article-entry-title {
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font-weight: 500;
 }
