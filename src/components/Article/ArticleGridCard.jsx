@@ -9,8 +9,10 @@ import { generateReadingTime, generateRelativeTime } from "@/utils/date"
 
 import "./ArticleGridCard.css"
 
-const MIN_COVER_ASPECT_RATIO = 3 / 2
-const MAX_COVER_ASPECT_RATIO = 2
+// Photos are cropped to the 16:9 frame (centered); only extreme ratios (tall infographics, thin
+// strips, logos) stay letterboxed so their content is never cut off.
+const MIN_COVER_ASPECT_RATIO = 2 / 3
+const MAX_COVER_ASPECT_RATIO = 3
 const MAX_CARD_DECK_LINES = 2
 const DECK_MEASUREMENT_CACHE_LIMIT = 1000
 const deckMeasurementCache = new Map()

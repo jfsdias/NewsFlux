@@ -7,7 +7,6 @@
     "counts_refresh_error": "Some counts could not be refreshed and may be temporarily out of date"
   },
   "login": {
-    "success": "Login successfully",
     "auth_error": "Please check your server address and credentials",
     "login_to_your_server": "Login to your server",
     "submit_error": "Please fill in all required fields",

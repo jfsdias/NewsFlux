@@ -33,7 +33,7 @@ const formatNavBadge = (count) => {
   if (!count || count <= 0) {
     return null
   }
-  return count > 999 ? "999+" : String(count)
+  return count > 99 ? "99+" : String(count)
 }
 
 const CompactNavigation = () => {
