@@ -8,16 +8,3 @@
 .notification-actions .arco-btn {
   min-height: 44px;
 }
-
-/*
- * COMPACT windows (the same width/height rule as the bottom tab bar): toasts sit above the tab bar
- * and its safe-area inset instead of covering the header. The doubled class beats Arco's single
- * position modifiers regardless of stylesheet order.
- */
-@media screen and (max-width: 599px) and (min-height: 480px) {
-  .arco-message-wrapper.arco-message-wrapper,
-  .arco-notification-wrapper.arco-notification-wrapper {
-    top: auto;
-    bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 8px);
-  }
-}
