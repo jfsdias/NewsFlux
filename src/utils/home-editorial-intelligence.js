@@ -14,7 +14,7 @@ const duplicate = (a, b) =>
   ["hash", "url", "title"].some(
     (key) => typeof a[key] === "string" && a[key].trim() && a[key] === b[key],
   )
-const related = (a, b) => {
+const related = (a, b, derived) => {
   if (
     duplicate(a, b) ||
     sourceId(a) == null ||
@@ -23,13 +23,13 @@ const related = (a, b) => {
   ) {
     return false
   }
-  const aTime = Date.parse(a.published_at)
-  const bTime = Date.parse(b.published_at)
+  const aTime = derived(a).time
+  const bTime = derived(b).time
   if (!Number.isFinite(aTime) || !Number.isFinite(bTime) || Math.abs(aTime - bTime) > 86_400_000) {
     return false
   }
-  const left = tokens(a.title)
-  const right = tokens(b.title)
+  const left = derived(a).tokens
+  const right = derived(b).tokens
   const common = [...left].filter((word) => right.has(word))
   return common.length >= 3 && common.length / Math.max(left.size, right.size) >= 0.6
 }
@@ -37,6 +37,16 @@ const related = (a, b) => {
 // Every member must directly match every other member; no transitive chaining.
 export const groupHomeStories = (entries) => {
   const groups = []
+  // Titles and dates are derived once per entry per call instead of once per compared pair.
+  const cache = new Map()
+  const derived = (entry) => {
+    let found = cache.get(entry)
+    if (found === undefined) {
+      found = { time: Date.parse(entry.published_at), tokens: tokens(entry.title) }
+      cache.set(entry, found)
+    }
+    return found
+  }
   for (const entry of entries) {
     if (
       entry?.id == null ||
@@ -44,7 +54,9 @@ export const groupHomeStories = (entries) => {
     ) {
       continue
     }
-    const match = groups.find((group) => group.entries.every((item) => related(item, entry)))
+    const match = groups.find((group) =>
+      group.entries.every((item) => related(item, entry, derived)),
+    )
     if (match) {
       match.entries.push(entry)
     } else {
@@ -56,6 +68,12 @@ export const groupHomeStories = (entries) => {
 
 export const projectFocus = (entries, feedId) =>
   feedId === "" ? entries : entries.filter((entry) => String(sourceId(entry)) === feedId)
+const EMPTY_BRIEFING = Object.freeze({
+  entries: Object.freeze([]),
+  recentCount: 0,
+  sourceCount: 0,
+  unreadCount: 0,
+})
 export const buildBriefing = (
   entries,
   { now = Date.now(), preferences = {}, categoryPreferences = {} } = {},
@@ -128,3 +146,7 @@ export const buildBriefing = (
     unreadCount: entries.filter((entry) => entry.status === "unread").length,
   }
 }
+
+// The briefing is only displayed while the editorial tools are enabled, so skip the work otherwise.
+export const selectBriefing = (enabled, entries, options, build = buildBriefing) =>
+  enabled ? build(entries, options) : EMPTY_BRIEFING
