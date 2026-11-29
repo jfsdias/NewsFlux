@@ -74,3 +74,27 @@ export const resetReadingSignalsOnServer = async () => {
   }
   return response.json()
 }
+
+const getJson = async (path, failure, signal) => {
+  const { headers, sessionKey } = authenticatedHeaders()
+  const response = await fetch(`${READING_SIGNALS_BASE_PATH}${path}`, {
+    ...baseRequest,
+    method: "GET",
+    headers,
+    signal,
+  })
+  if (getAuthSessionKey(authState.get()) !== sessionKey) {
+    throw new Error("Reading signals session changed")
+  }
+  if (!response.ok || !isJson(response)) {
+    throw new Error(failure)
+  }
+  return response.json()
+}
+
+// NF-0904: read-only. Only called while learning is on and the page is open.
+export const fetchReadingAffinity = ({ signal } = {}) =>
+  getJson("/v1/affinity", "Your reading could not be loaded", signal)
+
+export const fetchReadingExport = ({ signal } = {}) =>
+  getJson("/v1/export", "Your reading could not be exported", signal)
