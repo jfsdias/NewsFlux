@@ -10,11 +10,11 @@ test.skip(
 const openReader = async (page, mode, viewport, { auto = false } = {}) => {
   await page.setViewportSize(viewport)
   await page.goto(
-    `/scripts/tests/content-fallback-reader.html?mode=disabled&article_summary=${mode}${
+    `/scripts/tests/reader-summary-harness.html?article_summary=${mode}${
       auto ? "&auto_summary=1" : ""
     }`,
   )
-  await expect(page.getByTestId("reader-recovery-report")).toHaveAttribute("data-status", "pass")
+  await expect(page.getByTestId("reader-harness-report")).toHaveAttribute("data-status", "pass")
   await expect(page.getByTestId("article-intelligence-summary")).toBeVisible()
 }
 
@@ -26,7 +26,7 @@ test("explicit summary action renders grounded output without changing the artic
   await openReader(page, "success", { width: 390, height: 844 })
   await expect(page.getByText("Original Miniflux body stays visible on failure.")).toBeVisible()
   await expect(summaryButton(page)).toBeVisible()
-  await expect(page.getByTestId("reader-recovery-report")).toContainText(
+  await expect(page.getByTestId("reader-harness-report")).toContainText(
     '"NO_SUMMARY_BEFORE_ACTIVATION":true',
   )
 
@@ -48,7 +48,7 @@ test("explicit summary action renders grounded output without changing the artic
   await expect(page.getByText("This summary may cover only part of the article.")).toBeVisible()
   await expect(page.getByText("Original Miniflux body stays visible on failure.")).toBeVisible()
 
-  const report = await page.evaluate(() => globalThis.__contentFallbackReaderReport)
+  const report = await page.evaluate(() => globalThis.__readerHarnessReport)
   expect(report.minifluxWrites).toBe(0)
   expect(report.articleSummaryRequests).toHaveLength(1)
   expect(report.articleSummaryRequests[0].path).toBe("/api/ai/v1/entries/501/summary")
@@ -101,7 +101,7 @@ test("loading is announced; a safe error remains recoverable with the original b
   await expect(page.getByText("Synthetic AI summary for the current article.")).toBeVisible()
   await expect(page.getByText("Original Miniflux body stays visible on failure.")).toBeVisible()
 
-  const report = await page.evaluate(() => globalThis.__contentFallbackReaderReport)
+  const report = await page.evaluate(() => globalThis.__readerHarnessReport)
   expect(report.articleSummaryRequests).toHaveLength(2)
   expect(report.minifluxWrites).toBe(0)
 })
@@ -121,7 +121,7 @@ test("a late summary is discarded after navigating to another article", async ({
   await expect(page.getByText("Synthetic AI summary for the current article.")).toHaveCount(0)
   await expect(page.getByText("Original body for entry 502.")).toBeVisible()
 
-  const report = await page.evaluate(() => globalThis.__contentFallbackReaderReport)
+  const report = await page.evaluate(() => globalThis.__readerHarnessReport)
   expect(report.articleSummaryRequests).toHaveLength(1)
   expect(report.minifluxWrites).toBe(0)
 })
@@ -140,7 +140,7 @@ test("a late summary is discarded after the Miniflux account session changes", a
   await expect(page.getByText("Synthetic AI summary for the current article.")).toHaveCount(0)
   await expect(page.getByText("Original Miniflux body stays visible on failure.")).toBeVisible()
 
-  const report = await page.evaluate(() => globalThis.__contentFallbackReaderReport)
+  const report = await page.evaluate(() => globalThis.__readerHarnessReport)
   expect(report.articleSummaryRequests).toHaveLength(1)
   expect(report.minifluxWrites).toBe(0)
 })
@@ -150,7 +150,7 @@ test("automatic summaries start shortly after opening, once, without a click", a
   await expect(page.getByText("Synthetic AI summary for the current article.")).toBeVisible({
     timeout: 10_000,
   })
-  const report = await page.evaluate(() => globalThis.__contentFallbackReaderReport)
+  const report = await page.evaluate(() => globalThis.__readerHarnessReport)
   expect(report.articleSummaryRequests).toHaveLength(1)
   expect(report.minifluxWrites).toBe(0)
 })
@@ -174,7 +174,7 @@ test("revoking automatic consent during catalog wait blocks POST and restores ma
   expect(before).toHaveLength(0)
   await summaryButton(page).click()
   await expect(page.getByText("Synthetic AI summary for the current article.")).toBeVisible()
-  const report = await page.evaluate(() => globalThis.__contentFallbackReaderReport)
+  const report = await page.evaluate(() => globalThis.__readerHarnessReport)
   expect(report.articleSummaryRequests).toHaveLength(1)
   expect(report.minifluxWrites).toBe(0)
 })

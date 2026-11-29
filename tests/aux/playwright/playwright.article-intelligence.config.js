@@ -35,7 +35,7 @@ export default defineConfig({
     {
       command: `pnpm exec vite --host 127.0.0.1 --port ${appPort} --strictPort`,
       cwd: repositoryRoot,
-      url: `http://127.0.0.1:${appPort}/scripts/tests/content-fallback-reader.html?mode=disabled`,
+      url: `http://127.0.0.1:${appPort}/scripts/tests/reader-summary-harness.html`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },

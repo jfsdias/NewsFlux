@@ -2,14 +2,14 @@
 
 Product backends that ship with the NewsFlux reader. They are owned by the product, versioned with
 `src/`, and gated by the product CI (`quality.yaml`, `ai-settings-tests.yaml`,
-`article-intel-fallback-tests.yaml`, `story-candidate-ranking.yml`, `content-fallback-image.yaml`).
+`article-intel-fallback-tests.yaml`, `story-candidate-ranking.yml`).
 
-| Package                 | Role                                                            |
-| ----------------------- | --------------------------------------------------------------- |
-| `article_intel_auth`    | Shared authentication and origin checks for the AI services.    |
-| `article_intel_summary` | Article summary API, admin settings, budget and cost ledgers.   |
-| `content_fallback`      | Content fallback reader bridge and its egress-restricted relay. |
-| `story_ranker`          | Story candidate ranking.                                        |
+| Package                 | Role                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| `article_intel_auth`    | Shared authentication and origin checks for the AI services.                         |
+| `article_intel_summary` | Article summary API, admin settings, budget and cost ledgers.                        |
+| `content_fallback`      | Retired service; only the shared pinned-DNS HTTP client and content assessor remain. |
+| `story_ranker`          | Story candidate ranking.                                                             |
 
 Rules:
 

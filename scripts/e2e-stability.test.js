@@ -174,7 +174,7 @@ test("fewer than three runs cannot establish stability", () => {
   assert.match(result.problems.join("\n"), /at least 3 runs/)
 })
 
-test("contract preserves the 75 baseline identities and unique reviewed additions", () => {
+test("contract preserves the 69 baseline identities and unique reviewed additions", () => {
   assert.equal(
     EXPECTED_SCENARIOS.filter(
       ({ id }) =>
@@ -188,7 +188,7 @@ test("contract preserves the 75 baseline identities and unique reviewed addition
         !id.startsWith("NF-0301-") &&
         !id.startsWith("NF-0903-"),
     ).length,
-    75,
+    69,
   )
   assert.equal(new Set(EXPECTED_SCENARIOS.map(({ id }) => id)).size, EXPECTED_SCENARIOS.length)
   assert.ok(EXPECTED_SCENARIOS.every(({ id, state }) => id && state))
@@ -200,7 +200,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 25)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 26)
   assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === "NF-FETCH-1")?.state, "PASSED")
   for (const id of ["NF-READING-3-466", "NF-READING-3-884"]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
@@ -252,12 +252,6 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     "BULK-01C-6",
     "BULK-01C-7",
     "BULK-01C-8",
-    "READER-RECOVERY-R2-1",
-    "READER-RECOVERY-R2-2",
-    "READER-RECOVERY-R2-3",
-    "READER-RECOVERY-R2-4",
-    "READER-RECOVERY-R2-5",
-    "READER-RECOVERY-R2-6",
   ]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
