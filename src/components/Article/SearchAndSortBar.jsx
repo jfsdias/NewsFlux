@@ -1,18 +1,25 @@
-import { Button, Input, Tooltip, Typography } from "@arco-design/web-react"
+import { Button, Divider, Dropdown, Input, Menu, Tooltip, Typography } from "@arco-design/web-react"
 import {
   IconCalendar,
+  IconCheckSquare,
+  IconClockCircle,
+  IconHistory,
+  IconLeft,
+  IconMore,
   IconQuestionCircle,
+  IconRefresh,
   IconSearch,
   IconSortAscending,
   IconSortDescending,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
-import { Fragment, lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, lazy, memo, Suspense, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useHotkeys } from "react-hotkeys-hook"
 import { useNavigate, useParams } from "react-router"
 
 import ActiveSmartView from "./ActiveSmartView.jsx"
 import ArticleSelectionControls from "./ArticleSelectionControls.jsx"
+import ArticleStatusFilter from "./ArticleStatusFilter.jsx"
 import SidebarTrigger from "./SidebarTrigger.jsx"
 import SmartViews from "./SmartViews.jsx"
 
@@ -22,6 +29,7 @@ import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import useContentContext from "@/hooks/useContentContext"
 import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
+import useWindowClass from "@/hooks/useWindowClass"
 import {
   contentState,
   dynamicCountState,
@@ -32,6 +40,7 @@ import {
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import { duplicateHotkeysState, hotkeysState } from "@/store/hotkeysState"
 import { settingsState, updateSettings } from "@/store/settingsState"
+import { AGE_BASED_READ_PRESETS } from "@/utils/age-based-mark-read"
 import {
   isArticleListDateFilterActive,
   isArticleListDateFilterVisible,
@@ -41,7 +50,7 @@ import {
   resolveArticleListSearchInputValue,
 } from "@/utils/article-list-search-scope"
 import formatCategoryDisplayName from "@/utils/category-display-name"
-import { getStartOfToday } from "@/utils/date"
+import { formatLocalizedDate, generateRelativeTime, getStartOfToday } from "@/utils/date"
 import "./SearchAndSortBar.css"
 
 const SearchModal = memo(
@@ -131,16 +140,20 @@ const SearchModal = memo(
 )
 SearchModal.displayName = "SearchModal"
 
-const ActiveButton = ({ active, expanded, icon, tooltip, onClick }) => (
+const ActiveButton = ({ active, expanded, icon, plain = false, tooltip, onClick }) => (
   <CustomTooltip mini content={tooltip}>
     <Button
       aria-expanded={expanded}
       aria-haspopup="dialog"
       aria-label={tooltip}
-      className={`nf-glass-control${active ? " nf-glass-control-active" : ""}`}
       icon={icon}
       shape="circle"
       size="small"
+      className={
+        plain
+          ? `list-header-button${active ? " list-header-button-active" : ""}`
+          : `nf-glass-control${active ? " nf-glass-control-active" : ""}`
+      }
       onClick={onClick}
     />
   </CustomTooltip>
@@ -151,8 +164,11 @@ const ActiveButton = ({ active, expanded, icon, tooltip, onClick }) => (
 const loadDatePicker = () => import("@arco-design/web-react/es/DatePicker")
 const DatePicker = lazy(loadDatePicker)
 
-const DateFilter = ({ filterDate, from, polyglot }) => {
-  const [calendarVisible, setCalendarVisible] = useState(false)
+const DateFilter = ({ anchored = false, filterDate, from, polyglot, onVisibleChange, visible }) => {
+  // Anchored: the compact list menu owns the open state and the picker hangs off an invisible anchor.
+  const [ownVisible, setOwnVisible] = useState(false)
+  const calendarVisible = anchored ? visible : ownVisible
+  const setCalendarVisible = anchored ? onVisibleChange : setOwnVisible
   const selectDateLabel = polyglot.t("search.select_date")
 
   useEffect(() => {
@@ -167,22 +183,25 @@ const DateFilter = ({ filterDate, from, polyglot }) => {
     setCalendarVisible(false)
   }
 
-  const calendarTrigger = (onClick) => (
-    <CustomTooltip mini content={selectDateLabel}>
-      <Button
-        aria-expanded={calendarVisible}
-        aria-haspopup="dialog"
-        aria-label={selectDateLabel}
-        icon={<IconCalendar aria-hidden="true" />}
-        shape="circle"
-        size="small"
-        className={`nf-glass-control${
-          isArticleListDateFilterActive({ from, filterDate }) ? " nf-glass-control-active" : ""
-        }`}
-        onClick={onClick}
-      />
-    </CustomTooltip>
-  )
+  const calendarTrigger = (onClick) =>
+    anchored ? (
+      <span aria-hidden="true" className="list-header-date-anchor" />
+    ) : (
+      <CustomTooltip mini content={selectDateLabel}>
+        <Button
+          aria-expanded={calendarVisible}
+          aria-haspopup="dialog"
+          aria-label={selectDateLabel}
+          icon={<IconCalendar aria-hidden="true" />}
+          shape="circle"
+          size="small"
+          className={`nf-glass-control${
+            isArticleListDateFilterActive({ from, filterDate }) ? " nf-glass-control-active" : ""
+          }`}
+          onClick={onClick}
+        />
+      </CustomTooltip>
+    )
 
   return (
     // The fallback is the same trigger, so nothing shifts while the picker loads; a click made
@@ -190,7 +209,7 @@ const DateFilter = ({ filterDate, from, polyglot }) => {
     <Suspense fallback={calendarTrigger(() => setCalendarVisible(true))}>
       <DatePicker
         popupVisible={calendarVisible}
-        position="bottom"
+        position={anchored ? "br" : "bottom"}
         showNowBtn={false}
         triggerElement={calendarTrigger()}
         value={filterDate}
@@ -220,6 +239,246 @@ const DateFilter = ({ filterDate, from, polyglot }) => {
   )
 }
 
+// "Updated 2 minutes ago", refreshed every 30 seconds without touching the list itself.
+const UpdatedLabel = ({ polyglot, updatedAt }) => {
+  const [, setTick] = useState(0)
+
+  useEffect(() => {
+    const timer = globalThis.setInterval(() => setTick((tick) => tick + 1), 30_000)
+    return () => globalThis.clearInterval(timer)
+  }, [])
+
+  if (!updatedAt) {
+    return null
+  }
+
+  return (
+    <span className="list-header-meta list-header-updated">
+      {polyglot.t("article_list.updated_at", {
+        time: generateRelativeTime(new Date(updatedAt).toISOString(), false),
+      })}
+    </span>
+  )
+}
+
+const ListMenuItem = ({ icon, label, value }) => (
+  <div className="list-menu-item">
+    {icon}
+    <span className="list-menu-item-label">{label}</span>
+    {value && <span className="list-menu-item-value">{value}</span>}
+  </div>
+)
+
+// The compact list "more" menu. Mark all as read is deliberately not here: on phones it is the
+// single floating control.
+const ListOptionsMenu = ({
+  canMarkOlder,
+  canOpenHistory,
+  dateValue,
+  disabled,
+  polyglot,
+  selectionAvailable,
+  showDateFilter,
+  sortIcon,
+  sortValue,
+  triggerRef,
+  onEnterSelection,
+  onMarkOlderRead,
+  onOpenDate,
+  onOpenHistory,
+  onRefresh,
+  onToggleSort,
+}) => {
+  const [visible, setVisible] = useState(false)
+  const [view, setView] = useState("main")
+  const keepOpenRef = useRef(false)
+  const menuId = `list-options-menu-${useId()}`
+  const menuLabel = polyglot.t("article_list.menu_label")
+
+  useEffect(() => {
+    if (!visible) {
+      return
+    }
+    const frame = globalThis.requestAnimationFrame(() => {
+      document
+        .querySelector(`#${CSS.escape(menuId)}`)
+        ?.querySelector('[role="menuitem"]:not([aria-disabled="true"])')
+        ?.focus({ preventScroll: true })
+    })
+    return () => globalThis.cancelAnimationFrame(frame)
+  }, [menuId, view, visible])
+
+  useEffect(() => {
+    if (!visible) {
+      return
+    }
+    const handleEscape = (event) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        event.preventDefault()
+        setVisible(false)
+        setView("main")
+        globalThis.requestAnimationFrame(() => triggerRef?.current?.focus({ preventScroll: true }))
+      }
+    }
+    document.addEventListener("keydown", handleEscape)
+    return () => document.removeEventListener("keydown", handleEscape)
+  }, [triggerRef, visible])
+
+  const handleVisibleChange = (nextVisible) => {
+    if (!nextVisible && keepOpenRef.current) {
+      keepOpenRef.current = false
+      return
+    }
+    setVisible(nextVisible)
+    if (!nextVisible) {
+      setView("main")
+      globalThis.requestAnimationFrame(() => triggerRef?.current?.focus({ preventScroll: true }))
+    }
+  }
+
+  const handleClickItem = (key) => {
+    if (key === "older" || key === "back") {
+      keepOpenRef.current = true
+      setView(key === "older" ? "older" : "main")
+      return
+    }
+    setVisible(false)
+    setView("main")
+    switch (key) {
+      case "refresh": {
+        onRefresh()
+
+        break
+      }
+      case "select": {
+        onEnterSelection()
+
+        break
+      }
+      case "date": {
+        onOpenDate()
+
+        break
+      }
+      case "sort": {
+        onToggleSort()
+
+        break
+      }
+      case "history": {
+        onOpenHistory()
+
+        break
+      }
+      default: {
+        if (key.startsWith("older-")) {
+          onMarkOlderRead(Number(key.slice("older-".length)))
+        }
+      }
+    }
+  }
+
+  // Arco's Menu reads its direct children, so the items are plain arrays rather than fragments.
+  const mainItems = [
+    <Menu.Item key="refresh" disabled={disabled}>
+      <ListMenuItem
+        icon={<IconRefresh aria-hidden="true" />}
+        label={polyglot.t("article_list.refresh_tooltip")}
+      />
+    </Menu.Item>,
+    selectionAvailable && (
+      <Menu.Item key="select" disabled={disabled}>
+        <ListMenuItem
+          icon={<IconCheckSquare aria-hidden="true" />}
+          label={polyglot.t("article_selection.select_articles")}
+        />
+      </Menu.Item>
+    ),
+    <Divider key="divider-filters" className="list-menu-divider" />,
+    showDateFilter && (
+      <Menu.Item key="date">
+        <ListMenuItem
+          icon={<IconCalendar aria-hidden="true" />}
+          label={polyglot.t("article_list.menu_date")}
+          value={dateValue}
+        />
+      </Menu.Item>
+    ),
+    <Menu.Item key="sort">
+      <ListMenuItem
+        icon={sortIcon}
+        label={polyglot.t("article_list.menu_sort")}
+        value={sortValue}
+      />
+    </Menu.Item>,
+    canMarkOlder && (
+      <Menu.Item key="older" disabled={disabled}>
+        <ListMenuItem
+          icon={<IconClockCircle aria-hidden="true" />}
+          label={polyglot.t("article_list.mark_older_as_read_tooltip")}
+        />
+      </Menu.Item>
+    ),
+    canOpenHistory && <Divider key="divider-history" className="list-menu-divider" />,
+    canOpenHistory && (
+      <Menu.Item key="history">
+        <ListMenuItem
+          icon={<IconHistory aria-hidden="true" />}
+          label={polyglot.t("sidebar.history")}
+        />
+      </Menu.Item>
+    ),
+  ].filter(Boolean)
+  const olderItems = [
+    <Menu.Item key="back">
+      <ListMenuItem
+        icon={<IconLeft aria-hidden="true" />}
+        label={polyglot.t("article_list.menu_back")}
+      />
+    </Menu.Item>,
+    <Divider key="divider-presets" className="list-menu-divider" />,
+    ...AGE_BASED_READ_PRESETS.map((days) => (
+      <Menu.Item key={`older-${days}`}>
+        <ListMenuItem
+          label={polyglot.t("article_list.mark_older_as_read_preset", {
+            age: polyglot.t("date.days", days),
+          })}
+        />
+      </Menu.Item>
+    )),
+  ]
+
+  return (
+    <Dropdown
+      popupVisible={visible}
+      position="br"
+      trigger="click"
+      droplist={
+        <Menu
+          className="mobile-action-menu list-options-menu"
+          id={menuId}
+          onClickMenuItem={handleClickItem}
+        >
+          {view === "older" ? olderItems : mainItems}
+        </Menu>
+      }
+      onVisibleChange={handleVisibleChange}
+    >
+      <Button
+        ref={triggerRef}
+        aria-controls={visible ? menuId : undefined}
+        aria-expanded={visible}
+        aria-haspopup="menu"
+        aria-label={menuLabel}
+        className="list-header-button list-options-trigger mark-older-read-trigger"
+        icon={<IconMore aria-hidden="true" />}
+        shape="circle"
+        size="small"
+      />
+    </Dropdown>
+  )
+}
+
 const SearchAndSortBar = ({
   fullWidth = false,
   homeMode = false,
@@ -230,19 +489,29 @@ const SearchAndSortBar = ({
   selectionTriggerRef,
   onEnterSelectionMode,
   onCancelSelection,
+  onMarkOlderRead,
   onMarkSelectedRead,
+  onRefresh,
 }) => {
-  const { articleListError, filterDate, filterString, infoFrom, infoId, isArticleListReady } =
-    useStore(contentState, {
-      keys: [
-        "articleListError",
-        "filterDate",
-        "filterString",
-        "infoFrom",
-        "infoId",
-        "isArticleListReady",
-      ],
-    })
+  const {
+    articleListError,
+    articleListUpdatedAt,
+    filterDate,
+    filterString,
+    infoFrom,
+    infoId,
+    isArticleListReady,
+  } = useStore(contentState, {
+    keys: [
+      "articleListError",
+      "articleListUpdatedAt",
+      "filterDate",
+      "filterString",
+      "infoFrom",
+      "infoId",
+      "isArticleListReady",
+    ],
+  })
   const { orderDirection, showFeedIcon, showStatus } = useStore(settingsState, {
     keys: ["orderDirection", "showFeedIcon", "showStatus"],
   })
@@ -257,8 +526,11 @@ const SearchAndSortBar = ({
   const navigate = useNavigate()
   const { closeActiveContent, entryListRef } = useContentContext()
   const { isBelowMedium } = useScreenWidth()
+  const { isCompact } = useWindowClass()
+  const isCompactHeader = isCompact && !homeMode
 
   const [searchModalVisible, setSearchModalVisible] = useState(false)
+  const [calendarVisible, setCalendarVisible] = useState(false)
   const [modalDraft, setModalDraft] = useState({ scopeKey: null, query: null, value: "" })
   const searchScopeKey = createArticleListSearchScopeKey({
     from: infoFrom,
@@ -331,6 +603,16 @@ const SearchAndSortBar = ({
     setSearchModalVisible(false)
   }
 
+  const getCountLabel = () => {
+    if (infoFrom !== "history" && showStatus === "unread") {
+      return polyglot.t("article_list.header_count_unread", { count })
+    }
+    if (infoFrom === "starred" || showStatus === "starred") {
+      return polyglot.t("article_list.header_count_starred", { count })
+    }
+    return polyglot.t("article_list.header_count_stories", { smart_count: count })
+  }
+
   const handleConfirmSearch = (value) => {
     const normalizedQuery = value.trim()
     if (normalizedQuery !== filterString) {
@@ -342,6 +624,110 @@ const SearchAndSortBar = ({
     if (homeMode) {
       navigate("/all")
     }
+  }
+
+  if (isCompactHeader) {
+    const sortIcon =
+      orderDirection === "desc" ? (
+        <IconSortDescending aria-hidden="true" />
+      ) : (
+        <IconSortAscending aria-hidden="true" />
+      )
+
+    return (
+      <div
+        className={`search-and-sort-bar search-and-sort-bar-compact${selectionMode ? " search-and-sort-bar-selection" : ""}`}
+        style={{ width: "100%" }}
+      >
+        {selectionMode ? (
+          <div className="list-header-row list-header-selection">
+            <ArticleSelectionControls
+              available={selectionAvailable}
+              busy={selectionBusy}
+              disabled={!isArticleListReady || articleListError}
+              mode={selectionMode}
+              selectTriggerRef={selectionTriggerRef}
+              selectedCount={selectedCount}
+              onCancel={onCancelSelection}
+              onEnter={onEnterSelectionMode}
+              onMarkAsRead={onMarkSelectedRead}
+            />
+          </div>
+        ) : (
+          <>
+            <div className="list-header-row">
+              <div className="list-header-title">
+                <span className="list-header-name">{title}</span>
+                {isArticleListReady && !articleListError && count >= 0 && (
+                  <span className="list-header-meta">{getCountLabel()}</span>
+                )}
+              </div>
+              <ActiveButton
+                plain
+                active={!!filterString}
+                expanded={searchModalVisible}
+                icon={<IconSearch aria-hidden="true" />}
+                tooltip={searchLabel}
+                onClick={openSearchModal}
+              />
+              <ListOptionsMenu
+                canMarkOlder={infoFrom !== "history"}
+                canOpenHistory={infoFrom !== "history"}
+                disabled={!isArticleListReady || Boolean(articleListError)}
+                polyglot={polyglot}
+                selectionAvailable={selectionAvailable}
+                showDateFilter={showDateFilter}
+                sortIcon={sortIcon}
+                sortValue={sortLabel}
+                triggerRef={selectionTriggerRef}
+                dateValue={
+                  filterDate
+                    ? formatLocalizedDate(filterDate)
+                    : polyglot.t("article_list.menu_date_any")
+                }
+                onEnterSelection={onEnterSelectionMode}
+                onMarkOlderRead={onMarkOlderRead}
+                onOpenDate={() => setCalendarVisible(true)}
+                onOpenHistory={() => navigate("/history")}
+                onRefresh={() => void onRefresh?.()}
+                onToggleSort={toggleOrderDirection}
+              />
+              {showDateFilter && (
+                <DateFilter
+                  anchored
+                  filterDate={filterDate}
+                  from={infoFrom}
+                  polyglot={polyglot}
+                  visible={calendarVisible}
+                  onVisibleChange={setCalendarVisible}
+                />
+              )}
+            </div>
+            <div className="list-header-row list-header-row-secondary">
+              <ArticleStatusFilter source={infoFrom} variant="segmented" />
+              {isArticleListReady && !articleListError && (
+                <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
+              )}
+            </div>
+            <ActiveSmartView />
+          </>
+        )}
+        <SearchModal
+          filterDate={filterDate}
+          source={infoFrom}
+          sourceId={infoId}
+          value={modalInputValue}
+          visible={searchModalVisible}
+          onCancel={closeSearchModal}
+          onChange={handleModalInputChange}
+          onConfirm={handleConfirmSearch}
+          onOpenView={() => {
+            setActiveContent(null)
+            entryListRef.current?.getScrollElement()?.scroll({ top: 0 })
+          }}
+        />
+      </div>
+    )
   }
 
   return (

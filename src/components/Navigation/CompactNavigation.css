@@ -68,25 +68,40 @@
   outline-offset: -2px;
 }
 
+/* Active tab: accent icon and label with a soft pill behind the icon (no outlined box). */
 .compact-nav-item-active {
   color: var(--nf-accent);
-  background-color: var(--nf-accent-surface);
-  border-color: var(--nf-accent-border, transparent);
-  font-weight: 500;
+  background-color: transparent;
+  border-color: transparent;
+  font-weight: 600;
 }
 
 .compact-nav-item-active:hover {
   color: var(--nf-accent);
-  background-color: var(--nf-accent-hover, var(--nf-accent-surface));
+  background-color: transparent;
+}
+
+.compact-nav-item-active .compact-nav-icon-wrapper::before {
+  background-color: var(--nf-accent-soft);
 }
 
 .compact-nav-icon-wrapper {
   position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 24px;
   height: 24px;
+}
+
+.compact-nav-icon-wrapper::before {
+  position: absolute;
+  inset: -3px -16px;
+  z-index: -1;
+  border-radius: 15px;
+  background-color: transparent;
+  content: "";
 }
 
 .compact-nav-icon-wrapper .arco-icon {

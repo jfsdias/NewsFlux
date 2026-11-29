@@ -1,27 +1,40 @@
 import { IconClockCircle, IconStarFill } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
+import classNames from "classnames"
 import { memo, useState } from "react"
 
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import useWindowClass from "@/hooks/useWindowClass"
 import { articleCardSettingsState } from "@/store/settingsState"
 import { WIDE_IMAGE_RATIO } from "@/utils/constants"
-import { generateReadingTime, generateRelativeTime } from "@/utils/date"
+import {
+  generateCompactRelativeTime,
+  generateReadingTime,
+  generateRelativeTime,
+} from "@/utils/date"
 
 import "./ArticleCard.css"
 
-const ArticleCardImage = ({ coverDisplayMode, entry, isWideImage, onError, onLoad }) => {
-  const imageSize = isWideImage
-    ? { width: "100%", height: "100%" }
-    : { width: "80px", height: "80px" }
+const ArticleCardImage = ({
+  coverDisplayMode,
+  entry,
+  fill = false,
+  isWideImage,
+  onError,
+  onLoad,
+}) => {
+  const imageSize =
+    isWideImage || fill ? { width: "100%", height: "100%" } : { width: "80px", height: "80px" }
 
   const imageStyle = {
     width: imageSize.width,
     height: imageSize.height,
     // When set to banner mode, add maximum height limit and object-fit style
-    ...(coverDisplayMode === "banner" && {
-      maxHeight: "183px",
-      objectFit: "cover",
-    }),
+    ...(coverDisplayMode === "banner" &&
+      !fill && {
+        maxHeight: "183px",
+        objectFit: "cover",
+      }),
   }
 
   return (
@@ -78,6 +91,7 @@ const ArticleCard = ({
     showFeedIcon,
     summaryLines,
   } = useStore(articleCardSettingsState)
+  const { isCompact } = useWindowClass()
   const [coverState, setCoverState] = useState(() => getInitialCoverState(entry, coverDisplayMode))
   const shouldShowCover = coverDisplayMode !== "none" && Boolean(entry.coverSource)
   const isCurrentCover =
@@ -113,6 +127,51 @@ const ArticleCard = ({
       hasError: true,
       isWideImage: false,
     })
+  }
+
+  if (isCompact) {
+    // One compact row on phones: source line, up to three title lines and a 76px square thumbnail
+    // on the right. The summary is intentionally omitted here.
+    return (
+      <div
+        className={classNames("card-content", "card-content-compact", {
+          "card-content-compact-no-thumb": !shouldRenderCover,
+        })}
+      >
+        <div className="card-compact-meta">
+          {showFeedIcon && <FeedSourceMark className="feed-icon-compact" feed={feed} size={16} />}
+          <span className="card-source-title" id={sourceDescriptionId}>
+            {sourceName}
+          </span>
+          <span aria-hidden="true">·</span>
+          {entry.starred && <IconStarFill aria-hidden="true" className="icon-starred" />}
+          <time className="card-time" dateTime={entry.published_at}>
+            {showDetailedRelativeTime
+              ? generateRelativeTime(entry.published_at, true)
+              : generateCompactRelativeTime(entry.published_at)}
+          </time>
+          {showEstimatedReadingTime && (
+            <span className="card-compact-reading-time">
+              <span aria-hidden="true">·</span> {generateReadingTime(entry.reading_time)}
+            </span>
+          )}
+        </div>
+        {quickActions}
+        <h3 className="article-entry-title card-title">{displayTitle}</h3>
+        {shouldRenderCover && (
+          <div className="card-compact-thumb">
+            <ArticleCardImage
+              fill
+              coverDisplayMode={coverDisplayMode}
+              entry={entry}
+              isWideImage={false}
+              onError={handleCoverError}
+              onLoad={handleCoverLoad}
+            />
+          </div>
+        )}
+      </div>
+    )
   }
 
   return (

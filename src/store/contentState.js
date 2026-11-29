@@ -23,6 +23,7 @@ const defaultValue = {
   articleListRevision: 0,
   articleListSnapshotIdentity: null,
   articleListSnapshotRevision: 0,
+  articleListUpdatedAt: null, // Epoch ms of the last committed list response
   entries: [], // All articles returned by the API
   filterDate: null, // Search date
   filterString: "", // Search text
@@ -212,6 +213,7 @@ export const commitArticleListSnapshot = ({
     ...current,
     articleListSnapshotIdentity: snapshotIdentity,
     articleListSnapshotRevision: (current.articleListSnapshotRevision ?? 0) + 1,
+    articleListUpdatedAt: Date.now(),
     entries: nextEntries,
     loadMoreVisible,
     temporalPaginationState,

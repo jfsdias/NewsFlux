@@ -1,30 +1,17 @@
-import {
-  Button,
-  Dropdown,
-  Menu,
-  Notification,
-  Popconfirm,
-  Popover,
-  Radio,
-} from "@arco-design/web-react"
-import {
-  IconAlignLeft,
-  IconCheck,
-  IconClockCircle,
-  IconDragDot,
-  IconRecord,
-  IconRefresh,
-  IconStarFill,
-} from "@arco-design/web-react/icon"
+import { Button, Dropdown, Menu, Notification, Popconfirm, Popover } from "@arco-design/web-react"
+import { IconCheck, IconClockCircle, IconDragDot, IconRefresh } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 
 import { markEntriesAsReadInBatches, updateEntriesStatusInBatches } from "@/apis"
+import ArticleStatusFilter from "@/components/Article/ArticleStatusFilter"
 import AccessibleModal from "@/components/ui/AccessibleModal"
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import { polyglotState } from "@/hooks/useLanguage"
 import useRefreshCounts from "@/hooks/useRefreshCounts"
+import useWindowClass from "@/hooks/useWindowClass"
+import articleListEmptyState from "@/store/articleListEmptyState"
 import {
   contentState,
   invalidateArticleList,
@@ -77,9 +64,23 @@ const updateEntriesAsRead = (entryIds) => {
   setEntries((prev) => reconcileEntriesAfterMarkRead(prev, markedEntryIds, showStatus))
 }
 
-const handleFilterChange = (value) => {
-  updateSettings({ showStatus: value })
-}
+// Double check mark used by the phone pill; Arco has no equivalent glyph.
+const IconCheckAll = () => (
+  <svg
+    aria-hidden="true"
+    className="arco-icon"
+    fill="none"
+    height="1em"
+    stroke="currentColor"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    strokeWidth="2"
+    viewBox="0 0 24 24"
+    width="1em"
+  >
+    <path d="M2.5 12.5l4.5 4.5L16 8M12.2 16.3l.7.7L21.5 8.5" />
+  </svg>
+)
 
 const MARK_ALL_READ_POSITION_STORAGE_KEY = "newsflux:ux-reach-01:mark-all-read-position"
 const readPositionPreference = () => {
@@ -91,7 +92,15 @@ const readPositionPreference = () => {
     return null
   }
 }
-const MarkAllReadButton = ({ disabled, from, hidden = false, id, loading, onConfirm }) => {
+const MarkAllReadButton = ({
+  compact = false,
+  disabled,
+  from,
+  hidden = false,
+  id,
+  loading,
+  onConfirm,
+}) => {
   const { polyglot } = useStore(polyglotState)
   const { skipMarkAllReadConfirmation } = useStore(settingsState, {
     keys: ["skipMarkAllReadConfirmation"],
@@ -135,7 +144,7 @@ const MarkAllReadButton = ({ disabled, from, hidden = false, id, loading, onConf
       return null
     }
 
-    const actionButton = control.querySelector(".arco-btn-shape-circle")
+    const actionButton = control.querySelector(".mark-all-read-action")
     if (!actionButton) {
       return null
     }
@@ -529,14 +538,16 @@ const MarkAllReadButton = ({ disabled, from, hidden = false, id, loading, onConf
         aria-expanded={skipMarkAllReadConfirmation ? undefined : confirmVisible}
         aria-keyshortcuts={positionKeyboardShortcuts}
         aria-label={markAllReadLabel}
-        className="nf-glass-control"
+        className={`mark-all-read-action ${compact ? "mark-all-read-pill" : "nf-glass-control"}`}
         disabled={disabled || loading}
-        icon={<IconCheck aria-hidden="true" />}
+        icon={compact ? <IconCheckAll /> : <IconCheck aria-hidden="true" />}
         loading={loading}
         shape="circle"
         onClick={handleActionClick}
         onKeyDown={handleActionKeyDown}
-      />
+      >
+        {compact && <span className="mark-all-read-label">{markAllReadLabel}</span>}
+      </Button>
     </CustomTooltip>
   )
 
@@ -565,7 +576,7 @@ const MarkAllReadButton = ({ disabled, from, hidden = false, id, loading, onConf
     <div
       ref={floatingControlRef}
       aria-hidden={isHidden || undefined}
-      className={`mark-all-read-floating${isFloating ? " mark-all-read-floating--active" : ""}`}
+      className={`mark-all-read-floating${isFloating ? " mark-all-read-floating--active" : ""}${compact ? " mark-all-read-floating--compact" : ""}`}
       style={{
         ...(isFloating && position ? { left: `${position.x}px`, top: `${position.y}px` } : {}),
         visibility: isHidden ? "hidden" : undefined,
@@ -623,22 +634,25 @@ const MarkAllReadButton = ({ disabled, from, hidden = false, id, loading, onConf
 }
 
 const FooterPanel = ({
+  agePresetDays,
   getEntries,
   info,
   refreshArticleList,
   bulkOperationsDisabled = false,
+  onAgePresetDaysChange: setAgePresetDays,
   onMarkAllReadJumpPendingChange,
 }) => {
   const { from: source, id: sourceId } = info
   const { isArticleListReady } = useStore(contentState, { keys: ["isArticleListReady"] })
   const { activeContent } = useStore(contentState, { keys: ["activeContent"] })
+  const { isCompact } = useWindowClass()
+  const isListEmpty = useStore(articleListEmptyState)?.phase === "empty"
   const [markingAllRead, setMarkingAllRead] = useState(false)
   const markingAllReadRef = useRef(false)
   const [markingOlderRead, setMarkingOlderRead] = useState(false)
   const markingOlderReadRef = useRef(false)
   const [ageMenuVisible, setAgeMenuVisible] = useState(false)
   const ageMenuTriggerRef = useRef(null)
-  const [agePresetDays, setAgePresetDays] = useState(null)
   const listScopeRef = useRef({ from: source, id: sourceId })
 
   useEffect(() => {
@@ -1109,43 +1123,6 @@ const FooterPanel = ({
     </Menu>
   )
 
-  const baseFilterOptions = [
-    {
-      label: polyglot.t("article_list.filter_status_unread"),
-      value: "unread",
-      icon: <IconRecord aria-hidden="true" />,
-    },
-    {
-      label: polyglot.t("article_list.filter_status_all"),
-      value: "all",
-      icon: <IconAlignLeft aria-hidden="true" />,
-    },
-  ]
-
-  const starredOption = {
-    label: polyglot.t("article_list.filter_status_starred"),
-    value: "starred",
-    icon: <IconStarFill aria-hidden="true" />,
-  }
-
-  const filterOptions = ["category", "feed"].includes(source)
-    ? [starredOption, ...baseFilterOptions]
-    : baseFilterOptions
-
-  const renderRadioButton = (option) => {
-    const isSelected = showStatus === option.value
-    return (
-      <Radio key={option.value} value={option.value}>
-        {option.icon}
-        <span
-          className={`entry-panel-filter-label${isSelected ? "" : " entry-panel-filter-label-hidden"}`}
-        >
-          {option.label}
-        </span>
-      </Radio>
-    )
-  }
-
   useEffect(() => {
     if (showStatus === "starred" && ["all", "today", "starred"].includes(source)) {
       updateSettings({ showStatus: "all" })
@@ -1155,14 +1132,15 @@ const FooterPanel = ({
   return (
     <div className="entry-panel">
       <MarkAllReadButton
+        compact={isCompact}
         disabled={!isArticleListReady || bulkOperationsDisabled}
         from={source}
-        hidden={Boolean(activeContent)}
+        hidden={Boolean(activeContent) || (isCompact && isListEmpty)}
         id={sourceId}
         loading={markingAllRead}
         onConfirm={handleMarkAllAsRead}
       />
-      {source !== "history" && (
+      {!isCompact && source !== "history" && (
         <Dropdown
           droplist={agePresetMenu}
           popupVisible={ageMenuVisible}
@@ -1187,27 +1165,19 @@ const FooterPanel = ({
           </CustomTooltip>
         </Dropdown>
       )}
-      <Radio.Group
-        aria-hidden={source === "history" || undefined}
-        aria-label={polyglot.t("article_list.filter_status_group_label")}
-        className="nf-glass-group entry-panel-filter-group"
-        style={{ visibility: source === "history" ? "hidden" : "visible" }}
-        type="button"
-        value={showStatus}
-        onChange={handleFilterChange}
-      >
-        {filterOptions.map((option) => renderRadioButton(option))}
-      </Radio.Group>
-      <CustomTooltip mini content={refreshLabel}>
-        <Button
-          aria-label={refreshLabel}
-          className="nf-glass-control"
-          icon={<IconRefresh aria-hidden="true" />}
-          loading={!isArticleListReady}
-          shape="circle"
-          onClick={refreshArticleList}
-        />
-      </CustomTooltip>
+      {!isCompact && <ArticleStatusFilter source={source} />}
+      {!isCompact && (
+        <CustomTooltip mini content={refreshLabel}>
+          <Button
+            aria-label={refreshLabel}
+            className="nf-glass-control"
+            icon={<IconRefresh aria-hidden="true" />}
+            loading={!isArticleListReady}
+            shape="circle"
+            onClick={refreshArticleList}
+          />
+        </CustomTooltip>
+      )}
       <AccessibleModal
         className="mark-older-read-modal"
         closeLabel={polyglot.t("actions.close_dialog", { name: agePresetTitle })}

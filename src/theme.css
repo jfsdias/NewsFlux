@@ -6,7 +6,7 @@ body {
   --nf-surface-raised: #f3f5f7;
   --nf-text-primary: #1d2129;
   --nf-text-secondary: #4e5966;
-  --nf-text-tertiary: #66717d;
+  --nf-text-tertiary: #636e7a;
   --nf-text-muted: #7d8792;
   /* Off-state switch track: 3.3-3.9:1 against the panel surfaces (WCAG 1.4.11). */
   --nf-control-track-off: var(--nf-text-muted);
@@ -57,6 +57,16 @@ body {
   --mobile-navigation-secondary-font-size: 14px;
   --mobile-navigation-spacing: 4px;
   --mobile-action-menu-item-size: 48px;
+  --nf-font-ui:
+    -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "Helvetica Neue", Ubuntu, Roboto, Noto, "Segoe UI", Arial, sans-serif;
+  /* Type scale (UX/UI refinements spec). Use as `font: var(--nf-type-*)`. */
+  --nf-type-title-xl: 700 28px/34px var(--nf-font-ui);
+  --nf-type-title-l: 700 22px/28px var(--nf-font-ui);
+  --nf-type-card-title: 600 17px/22px var(--nf-font-ui);
+  --nf-type-body: 400 16px/24px var(--nf-font-ui);
+  --nf-type-meta: 400 13px/18px var(--nf-font-ui);
+  --nf-type-label: 500 14px/20px var(--nf-font-ui);
   --shadow:
     0 0 5px 0 rgba(0, 0, 0, 0.02), 0 2px 10px 0 rgba(0, 0, 0, 0.07), 0 0 1px 0 rgba(0, 0, 0, 0.3);
 }

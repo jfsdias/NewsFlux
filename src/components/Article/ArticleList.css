@@ -113,3 +113,100 @@
     width: 100%;
   }
 }
+
+/* Compact rows (phones): full-bleed list on the content surface, hairline separators. */
+.app[data-window-class="COMPACT"] .entry-col:has(.entry-list-layout-column) {
+  background-color: var(--nf-surface-content, var(--color-bg-1));
+}
+
+.app[data-window-class="COMPACT"] .entry-list-layout-column {
+  width: 100%;
+  padding: 0;
+}
+
+.app[data-window-class="COMPACT"]
+  .entry-list-layout-column
+  .article-list-divider.arco-divider-horizontal {
+  width: calc(100% - 16px);
+  min-width: 0;
+  margin: 0 0 0 16px;
+}
+
+.article-list-end-spacer {
+  height: calc(48px + 16px + 8px);
+}
+
+.article-list-state-compact {
+  gap: 0;
+  padding: 72px 32px 0;
+}
+
+.article-list-state-halo {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 16px;
+  border-radius: 50%;
+  background-color: var(--nf-accent-soft, var(--color-fill-2));
+  color: var(--nf-accent, rgb(var(--primary-6)));
+  font-size: 30px;
+}
+
+.article-list-state-compact .article-list-empty-message {
+  color: var(--nf-text-primary, var(--color-text-1));
+  font: var(--nf-type-card-title);
+}
+
+.article-list-state-compact .article-list-state-hint {
+  max-width: 30ch;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font: var(--nf-type-body);
+}
+
+.article-list-state-compact .article-list-state-summary {
+  font: var(--nf-type-meta);
+}
+
+.article-list-state-action.arco-btn {
+  min-height: 44px;
+  margin-top: 20px;
+  border: 1px solid var(--nf-accent-border, transparent);
+  border-radius: 22px;
+  background-color: var(--nf-accent-surface, var(--color-fill-2));
+  padding: 0 16px;
+  color: var(--nf-accent, rgb(var(--primary-6)));
+  font: var(--nf-type-label);
+  font-weight: 600;
+}
+
+/* Pull to refresh: a status pill that never takes layout space. */
+.pull-to-refresh {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  height: 0;
+  pointer-events: none;
+}
+
+.pull-to-refresh-label {
+  position: absolute;
+  top: 8px;
+  border: 1px solid var(--nf-separator-subtle, var(--color-border-2));
+  border-radius: 16px;
+  background-color: var(--nf-surface-elevated, var(--color-bg-2));
+  box-shadow: var(--shadow);
+  padding: 6px 14px;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font: var(--nf-type-label);
+  opacity: var(--pull-to-refresh-progress, 0);
+  white-space: nowrap;
+}
+
+.pull-to-refresh-ready .pull-to-refresh-label,
+.pull-to-refresh-refreshing .pull-to-refresh-label {
+  border-color: var(--nf-accent-border, var(--color-border-2));
+  color: var(--nf-accent, rgb(var(--primary-6)));
+}

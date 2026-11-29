@@ -8,6 +8,10 @@ const getMutationRequests = async (mock) => {
   return requests.filter((request) => request.startsWith("PUT /v1/entries"))
 }
 
+// Phones (COMPACT window class) dock the single tonal pill above the tab bar at the right edge, so
+// it is fixed rather than in the footer flow, and a drag can only move it away from that edge.
+const isCompactViewport = (width, height) => width < 600 && height >= 480
+
 const COARSE_VIEWPORTS = [
   { width: 390, height: 844 },
   { width: 449, height: 682 },
@@ -90,7 +94,10 @@ test("UX-REACH-01: coarse-pointer control stays reachable without blocking artic
     await expect(page.locator(".article-entry").first()).toBeVisible()
 
     const floating = page.locator(".mark-all-read-floating")
-    await expect(floating).toHaveCSS("position", "relative")
+    await expect(floating).toHaveCSS(
+      "position",
+      isCompactViewport(width, height) ? "fixed" : "relative",
+    )
     const bounds = await floating.boundingBox()
     const navBounds = await page
       .locator(".compact-nav-bar, .medium-navigation-rail, .desktop-sidebar-slot .sidebar")
@@ -200,11 +207,11 @@ test("UX-REACH-01: dragging moves the control but emits no bulk mutation or conf
   const start = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 }
   await page.mouse.move(start.x, start.y)
   await page.mouse.down()
-  await page.mouse.move(start.x + 72, start.y - 48, { steps: 6 })
+  await page.mouse.move(start.x - 72, start.y - 48, { steps: 6 })
   await page.mouse.up()
 
   const after = await page.locator(".mark-all-read-floating").boundingBox()
-  expect(after.x).toBeGreaterThan(before.x + 32)
+  expect(after.x).toBeLessThan(before.x - 32)
   expect(after.y).toBeLessThan(before.y - 16)
   expect(await getMutationRequests(mock)).toHaveLength(0)
   await expect(page.getByText("Mark all as read?", { exact: true })).toBeHidden()
@@ -251,7 +258,7 @@ test("UX-REACH-01: a real touch drag on the grip never activates Mark All", asyn
   })
   await client.send("Input.dispatchTouchEvent", {
     type: "touchMove",
-    touchPoints: [{ id: 1, x: start.x + 64, y: start.y - 40 }],
+    touchPoints: [{ id: 1, x: start.x - 64, y: start.y - 40 }],
   })
   await client.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
@@ -259,7 +266,7 @@ test("UX-REACH-01: a real touch drag on the grip never activates Mark All", asyn
   })
 
   const after = await floating.boundingBox()
-  expect(after.x).toBeGreaterThan(before.x + 32)
+  expect(after.x).toBeLessThan(before.x - 32)
   expect(after.y).toBeLessThan(before.y - 16)
   expect(await getMutationRequests(mock)).toHaveLength(0)
   await expect(page.getByText("Mark all as read?", { exact: true })).toBeHidden()
@@ -491,16 +498,16 @@ test("UX-REACH-01: skip-confirmation still executes once, and Undo restores the 
       return readIds.length
     })
     .toBeGreaterThan(0)
-  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible()
   const floatingBounds = await page.locator(".mark-all-read-floating").boundingBox()
-  const undoBounds = await page.getByRole("button", { name: "Undo" }).boundingBox()
+  const undoBounds = await page.getByRole("button", { name: "Undo", exact: true }).boundingBox()
   const toastOverlapsFloatingControl =
     floatingBounds.x < undoBounds.x + undoBounds.width &&
     floatingBounds.x + floatingBounds.width > undoBounds.x &&
     floatingBounds.y < undoBounds.y + undoBounds.height &&
     floatingBounds.y + floatingBounds.height > undoBounds.y
   expect(toastOverlapsFloatingControl).toBe(false)
-  await page.getByRole("button", { name: "Undo" }).click()
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
   await expect
     .poll(async () => {
       const readIds = await mock.readIds()
@@ -546,7 +553,7 @@ test("UX-REACH-01: a failed bulk request leaves the list unchanged and the actio
   await expect(page.getByText("Could not mark articles as read in All articles")).toBeVisible()
   await expect(action).toBeEnabled()
   expect(await mock.readIds()).toHaveLength(0)
-  await expect(page.getByRole("button", { name: "Undo" })).toBeHidden()
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeHidden()
   expect(failedMutationRequests).toBe(1)
   expect(await getMutationRequests(mock)).toHaveLength(0)
 
@@ -557,7 +564,7 @@ test("UX-REACH-01: a failed bulk request leaves the list unchanged and the actio
       return readIds.length
     })
     .toBeGreaterThan(0)
-  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible()
   expect(await getMutationRequests(mock)).toHaveLength(1)
 })
 
@@ -759,12 +766,19 @@ test("UX-REACH-01: fine-pointer desktop retains the existing conventional Footer
     const floating = page.locator(".mark-all-read-floating")
 
     await expect(action).toBeVisible()
-    await expect(floating).toHaveCSS("position", "relative")
+    await expect(floating).toHaveCSS(
+      "position",
+      isCompactViewport(width, height) ? "fixed" : "relative",
+    )
     await expect(floating).not.toHaveClass(/mark-all-read-floating--active/)
     await expect(handle).toBeVisible()
     const bounds = await action.boundingBox()
     const initialPosition = await floating.boundingBox()
-    expect(bounds.width).toBe(expectedControlSize)
+    if (isCompactViewport(width, height)) {
+      expect(bounds.width).toBeGreaterThanOrEqual(expectedControlSize)
+    } else {
+      expect(bounds.width).toBe(expectedControlSize)
+    }
     expect(bounds.height).toBe(expectedControlSize)
     expect(bounds.x).toBe(initialPosition.x)
     expect(bounds.y).toBe(initialPosition.y)
@@ -772,7 +786,8 @@ test("UX-REACH-01: fine-pointer desktop retains the existing conventional Footer
     const grip = await handle.boundingBox()
     await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
     await page.mouse.down()
-    await page.mouse.move(grip.x + grip.width / 2 + 72, grip.y + grip.height / 2 - 48, {
+    const dragX = isCompactViewport(width, height) ? -72 : 72
+    await page.mouse.move(grip.x + grip.width / 2 + dragX, grip.y + grip.height / 2 - 48, {
       steps: 6,
     })
     await page.mouse.up()
@@ -780,7 +795,11 @@ test("UX-REACH-01: fine-pointer desktop retains the existing conventional Footer
     await expect(floating).toHaveCSS("position", "fixed")
     await expect(floating).toHaveClass(/mark-all-read-floating--active/)
     const afterMouseDrag = await floating.boundingBox()
-    expect(afterMouseDrag.x).toBeGreaterThan(initialPosition.x + 32)
+    if (dragX > 0) {
+      expect(afterMouseDrag.x).toBeGreaterThan(initialPosition.x + 32)
+    } else {
+      expect(afterMouseDrag.x).toBeLessThan(initialPosition.x - 32)
+    }
     expect(afterMouseDrag.y).toBeLessThan(initialPosition.y - 16)
     expect(await getMutationRequests(mock)).toHaveLength(0)
     await expect(page.getByText("Mark all as read?", { exact: true })).toBeHidden()

@@ -5,6 +5,7 @@ import {
   IconBook,
   IconLaunch,
   IconMinusCircle,
+  IconMore,
   IconMoreVertical,
   IconRecord,
   IconSave,
@@ -20,6 +21,7 @@ import { polyglotState } from "@/hooks/useLanguage"
 import useLongPressContextMenu from "@/hooks/useLongPressContextMenu"
 import useMarkRelativeRead from "@/hooks/useMarkRelativeRead"
 import useReadingSignalImpression from "@/hooks/useReadingSignalImpression"
+import useWindowClass from "@/hooks/useWindowClass"
 import { contentState, createEntrySelectedState } from "@/store/contentState"
 import { catalogFeedsByIdState, hasIntegrationsState } from "@/store/dataState"
 import { articleEntryInteractionSettingsState } from "@/store/settingsState"
@@ -74,6 +76,7 @@ const ArticleEntry = ({
   const catalogFeedsById = useStore(catalogFeedsByIdState)
   const hasIntegrations = useStore(hasIntegrationsState)
   const { polyglot } = useStore(polyglotState)
+  const { isCompact } = useWindowClass()
   const selectedState = useMemo(() => createEntrySelectedState(entry.id), [entry.id])
   const isSelected = useStore(selectedState)
   const isUnread = entry.status === "unread"
@@ -137,7 +140,10 @@ const ArticleEntry = ({
   const accessibleLabel = isUnread
     ? polyglot.t("article_card.unread_article_aria_label", { title: displayTitle })
     : displayTitle
-  const cardActionsLabel = polyglot.t("article_card.card_quick_actions_tooltip")
+  const isCompactRow = isCompact && layout === "column"
+  const cardActionsLabel = isCompactRow
+    ? polyglot.t("article_card.more_actions_for", { title: displayTitle })
+    : polyglot.t("article_card.card_quick_actions_tooltip")
   const selectionCheckboxLabel = polyglot.t(
     bulkSelected ? "article_selection.deselect_article" : "article_selection.select_article",
     { title: displayTitle },
@@ -215,7 +221,7 @@ const ArticleEntry = ({
       onClick={handleOpenCardActions}
       onContextMenu={longPressProps.onContextMenu}
     >
-      <IconMoreVertical aria-hidden="true" />
+      {isCompactRow ? <IconMore aria-hidden="true" /> : <IconMoreVertical aria-hidden="true" />}
     </button>
   ) : null
   const cardActionTriggerProps = isEditorialCard
@@ -336,6 +342,7 @@ const ArticleEntry = ({
             ENTRY_CLASS_NAMES[layout],
             presentationClassName,
             entryStateClassNames,
+            { "article-entry-compact-row": isCompactRow },
           )}
         >
           {articleLink}
