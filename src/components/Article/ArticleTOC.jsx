@@ -1,10 +1,9 @@
-import { Button, Dropdown, Input, Menu, Typography } from "@arco-design/web-react"
-import { IconArrowLeft, IconUnorderedList } from "@arco-design/web-react/icon"
+import { Button, Input, Menu, Typography } from "@arco-design/web-react"
+import { IconArrowLeft } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
-import { memo, useState } from "react"
+import { useState } from "react"
 
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
-import CustomTooltip from "@/components/ui/CustomTooltip"
 import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import { articleHeadingsState } from "@/store/contentState"
@@ -88,40 +87,4 @@ const ArticleTOCPanel = ({ onBack, onClose }) => {
   )
 }
 
-const ArticleTOC = ({ onVisibleChange }) => {
-  const headings = useStore(articleHeadingsState)
-  const { polyglot } = useStore(polyglotState)
-  const label = polyglot.t("article_toc.tooltip") || "Table of Contents"
-  const [dropdownVisible, setDropdownVisible] = useState(false)
-
-  const handleVisibleChange = (visible) => {
-    setDropdownVisible(visible)
-    onVisibleChange?.(visible)
-  }
-
-  if (headings.length === 0) {
-    return null
-  }
-
-  return (
-    <Dropdown
-      droplist={<ArticleTOCPanel onClose={() => handleVisibleChange(false)} />}
-      popupVisible={dropdownVisible}
-      position="br"
-      trigger="click"
-      triggerProps={{
-        boundaryDistance: { bottom: 8, left: 8, right: 8, top: 8 },
-        className: "toc-dropdown",
-        escToClose: true,
-      }}
-      onVisibleChange={handleVisibleChange}
-    >
-      <CustomTooltip mini content={label}>
-        <Button aria-label={label} icon={<IconUnorderedList aria-hidden="true" />} shape="circle" />
-      </CustomTooltip>
-    </Dropdown>
-  )
-}
-
-export { ArticleTOCPanel }
-export default memo(ArticleTOC)
+export default ArticleTOCPanel

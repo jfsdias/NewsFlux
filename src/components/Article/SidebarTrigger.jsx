@@ -83,46 +83,4 @@ export default function SidebarTrigger() {
   )
 }
 
-export function ReaderSidebarTrigger({ placement = "overlay" } = {}) {
-  const { isCompact, isMedium } = useWindowClass()
-  const { isBelowMedium } = useScreenWidth()
-  const sidebarVisible = useStore(mobileSidebarVisibleState)
-  const { polyglot } = useStore(polyglotState)
-  const sidebarTriggerLabel = polyglot?.t("sidebar.open")
-
-  const isActionBarPlacement = placement === "actionbar"
-  const shouldRender = isActionBarPlacement || isCompact || (isBelowMedium && isMedium)
-
-  if (!shouldRender) {
-    return null
-  }
-
-  return (
-    <div
-      className={`brand ${isActionBarPlacement ? "reader-sidebar-trigger-actionbar" : "reader-sidebar-trigger-wrapper"}`}
-    >
-      <CustomTooltip mini content={sidebarTriggerLabel}>
-        <Button
-          aria-controls="mobile-sidebar-drawer"
-          aria-expanded={sidebarVisible}
-          aria-haspopup="dialog"
-          aria-label={sidebarTriggerLabel}
-          className="reader-sidebar-trigger trigger"
-          icon={<IconMenuUnfold aria-hidden="true" />}
-          shape="circle"
-          size="small"
-          type="secondary"
-          onClick={() => {
-            const nextVisible = !mobileSidebarVisibleState.get()
-            if (nextVisible) {
-              setMobileSidebarInvoker("header")
-            }
-            setMobileSidebarVisible(nextVisible)
-          }}
-        />
-      </CustomTooltip>
-    </div>
-  )
-}
-
 export { default as SidebarDrawerHost } from "./SidebarDrawerHost"

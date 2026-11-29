@@ -1,0 +1,304 @@
+/* "Aa" reader sheet. Bottom sheet on phones, centred floating sheet from 600px (Fold open). */
+.arco-modal-wrapper.reader-sheet-wrap .arco-modal {
+  position: fixed;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: 100% !important;
+  max-width: 100%;
+  max-height: calc(100dvh - 48px);
+  margin: 0;
+  overflow: auto;
+  border-radius: 16px 16px 0 0;
+  background: var(--nf-surface-elevated);
+  animation: reader-sheet-up var(--nf-motion-medium) ease-out both !important;
+}
+
+.arco-modal-wrapper.reader-sheet-wrap
+  .arco-modal:has(.accessible-modal-close-button)
+  .arco-modal-header {
+  height: 52px;
+  padding-inline: 16px 52px;
+  border-bottom: 0;
+}
+
+.reader-sheet-wrap .arco-modal-title {
+  font: var(--nf-type-card-title);
+  text-align: start;
+}
+
+.reader-sheet-wrap .arco-modal-content {
+  padding: 0 16px calc(env(safe-area-inset-bottom, 0px) + 12px);
+}
+
+@keyframes reader-sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@media (min-width: 600px) {
+  .arco-modal-wrapper.reader-sheet-wrap .arco-modal {
+    right: auto;
+    bottom: 16px;
+    left: 50%;
+    width: 520px !important;
+    margin-left: -260px;
+    border-radius: var(--nf-radius-surface);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arco-modal-wrapper.reader-sheet-wrap .arco-modal {
+    animation: none !important;
+  }
+}
+
+.reader-sheet__field {
+  padding: 10px 0;
+}
+
+.reader-sheet__label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-label);
+}
+
+.reader-sheet__value {
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.reader-sheet__fonts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.reader-sheet__fonts--more {
+  margin-top: 8px;
+}
+
+.reader-sheet-wrap button {
+  cursor: pointer;
+  font: inherit;
+  touch-action: manipulation;
+}
+
+.reader-sheet-wrap
+  :is(.reader-sheet__font, .reader-sheet__step, .reader-sheet__switch):focus-visible,
+.reader-sheet__segments button:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: 2px;
+}
+
+.reader-sheet__font {
+  display: flex;
+  min-height: 64px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1px solid transparent;
+  border-radius: var(--nf-radius-control);
+  background: var(--nf-surface-raised);
+  color: var(--nf-text-primary);
+}
+
+.reader-sheet__font b {
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 26px;
+}
+
+.reader-sheet__font span {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reader-sheet__font[aria-pressed="true"] {
+  border-color: var(--nf-accent-border);
+  background: var(--nf-accent-surface);
+}
+
+.reader-sheet__font[aria-pressed="true"] span {
+  color: var(--nf-accent);
+  font-weight: 600;
+}
+
+.reader-sheet__stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reader-sheet__step {
+  display: inline-flex;
+  width: 52px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--nf-radius-control);
+  background: var(--nf-surface-raised);
+  color: var(--nf-text-primary);
+  font-weight: 600;
+}
+
+.reader-sheet__step:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.reader-sheet__dots {
+  position: relative;
+  display: flex;
+  height: 44px;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+}
+
+.reader-sheet__dots::before {
+  position: absolute;
+  top: 21px;
+  right: 10px;
+  left: 10px;
+  height: 2px;
+  background: var(--nf-separator-subtle);
+  content: "";
+}
+
+.reader-sheet__dots i {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--nf-text-muted);
+}
+
+.reader-sheet__dots i.on {
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--nf-accent);
+  box-shadow: 0 0 0 4px var(--nf-accent-soft);
+}
+
+.reader-sheet__segments {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--nf-radius-control);
+  background: var(--nf-surface-raised);
+}
+
+.reader-sheet__segments button {
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--nf-radius-control) - 2px);
+  background: transparent;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-label);
+}
+
+.reader-sheet__segments button[aria-pressed="true"] {
+  border-color: var(--nf-accent-border);
+  background: var(--nf-accent-surface);
+  color: var(--nf-accent);
+  font-weight: 600;
+}
+
+.reader-sheet__row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 6px;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--nf-separator-subtle);
+}
+
+.reader-sheet__row-text span {
+  color: var(--nf-text-primary);
+  font: var(--nf-type-body);
+  font-weight: 500;
+}
+
+.reader-sheet__row-text p {
+  margin: 2px 0 0;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-meta);
+}
+
+/* The visual track stays compact; the button around it is the 44px touch target. */
+.reader-sheet__switch {
+  display: inline-flex;
+  min-width: 56px;
+  min-height: 44px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.reader-sheet__switch:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.reader-sheet__track {
+  position: relative;
+  display: block;
+  width: 48px;
+  height: 28px;
+  border-radius: 14px;
+  background: var(--nf-text-muted);
+  transition: background-color var(--nf-motion-fast) ease;
+}
+
+.reader-sheet__knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform var(--nf-motion-fast) ease;
+}
+
+.reader-sheet__switch[aria-checked="true"] .reader-sheet__track {
+  background: var(--nf-accent);
+}
+
+.reader-sheet__switch[aria-checked="true"] .reader-sheet__knob {
+  transform: translateX(20px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-sheet__track,
+  .reader-sheet__knob {
+    transition: none;
+  }
+}

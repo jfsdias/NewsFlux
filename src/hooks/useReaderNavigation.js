@@ -346,9 +346,20 @@ const useReaderNavigation = ({ source, sourceId, getEntries, homeProjection }) =
   const canNavigatePrevious = hasLoadedPrevious || canContinue("previous")
   const canNavigateNext = hasLoadedNext || (canContinue("next") && !provenEnds.has("article:next"))
 
+  const findLoadedEntry = (id) =>
+    displayedEntries.find((entry) => idsEqual(entry.id, id)) ??
+    content.entries.find((entry) => idsEqual(entry.id, id)) ??
+    null
+  const nextEntry = hasLoadedNext ? findLoadedEntry(sequenceIds[activeSequenceIndex + 1]) : null
+  const previousEntry = hasLoadedPrevious
+    ? findLoadedEntry(sequenceIds[activeSequenceIndex - 1])
+    : null
+
   return {
     canNavigateNext,
     canNavigatePrevious,
+    nextEntry,
+    previousEntry,
     isResolving,
     navigateToNextArticle: () => navigate("next", "article"),
     navigateToPreviousArticle: () => navigate("previous", "article"),

@@ -1,0 +1,253 @@
+/*
+ * READER-VISUAL-02A4 / R4: reader header (title + one-line meta), end-of-article blocks and the
+ * 44px targets inside the "more" menu. Imported last by ReaderStyles.css. Presentation only.
+ * Lead-image sizing is deliberately not touched here.
+ */
+
+/* ---------- title and meta ---------- */
+.article-content .article-header {
+  padding-top: 8px;
+}
+
+.article-content .article-header .article-header-column .article-title.arco-typography {
+  margin-block: 0;
+}
+
+/* Compact widths: left-aligned title on the spec's title-xl token, whatever the Title alignment setting says. */
+@container reader (max-width: 599.98px) {
+  .article-content .article-header {
+    text-align: start !important;
+  }
+
+  .article-content .article-header .article-header-column .article-title.arco-typography {
+    font: var(--nf-type-title-xl);
+    letter-spacing: -0.01em;
+    text-align: start;
+    text-wrap: pretty;
+  }
+}
+
+/* Title link keeps a 44px target even for one-line titles. */
+.article-content .article-header .article-title a {
+  display: inline-block;
+  padding-block: 5px;
+  margin-block: -5px;
+}
+
+.article-content .article-header[data-title-align="center"] .article-meta-line {
+  justify-content: center;
+}
+
+.article-meta-line .article-source-link {
+  text-decoration: none;
+}
+
+.article-meta-line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0;
+  margin-top: -2px;
+  overflow: hidden;
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-meta);
+  white-space: nowrap;
+}
+
+.article-meta-line .article-source {
+  min-width: 0;
+  flex: 0 1 auto;
+  font: inherit;
+}
+
+.article-meta-line .article-source-link {
+  gap: 6px;
+  max-width: 100%;
+}
+
+.article-meta-line .article-source-copy {
+  min-width: 0;
+}
+
+.article-meta-line .article-source-name {
+  overflow: hidden;
+  color: var(--nf-text-secondary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.article-meta-line .article-source-host {
+  display: none;
+}
+
+.article-meta-tail {
+  display: block;
+  min-width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.article-meta-line .article-date {
+  color: var(--nf-text-tertiary);
+  font: inherit;
+}
+
+.article-meta-separator {
+  margin-inline: 6px;
+}
+
+.article-content .article-meta {
+  margin-top: 4px;
+}
+
+/* The category tag keeps its look; a pseudo-element gives it a 44px hit area. */
+.article-content .article-meta .arco-tag {
+  position: relative;
+  margin-inline: 0;
+}
+
+.article-content .article-meta .arco-tag::after {
+  position: absolute;
+  inset: -11px -6px;
+  content: "";
+}
+
+/* ---------- end of article ---------- */
+.article-end {
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
+}
+
+.article-end__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0 16px;
+  border-bottom: 1px solid var(--nf-separator-subtle);
+}
+
+.article-end__from {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.article-end__original {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 6px;
+  color: var(--nf-accent);
+  font: var(--nf-type-label);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.article-end__original:focus-visible,
+.article-end__block:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: 2px;
+}
+
+.article-end__nav {
+  display: grid;
+  gap: 12px;
+  padding: 20px 0 24px;
+}
+
+.article-end__block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 20px;
+  width: 100%;
+  min-height: 88px;
+  align-items: center;
+  column-gap: 12px;
+  box-sizing: border-box;
+  padding: 14px 12px 14px 16px;
+  border: 0;
+  border-radius: var(--nf-radius-card);
+  background: var(--nf-surface-raised);
+  color: var(--nf-text-primary);
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+  touch-action: manipulation;
+}
+
+.article-end__block:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.article-end__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.article-end__kind {
+  color: var(--nf-accent);
+  font: var(--nf-type-label);
+  font-weight: 600;
+}
+
+.article-end__block--previous .article-end__kind {
+  color: var(--nf-text-secondary);
+}
+
+.article-end__title {
+  display: -webkit-box;
+  overflow: hidden;
+  font: var(--nf-type-card-title);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.article-end__meta {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.article-end__thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.article-end__chevron {
+  grid-column: 3;
+  color: var(--nf-text-tertiary);
+}
+
+@container reader (min-width: 600px) {
+  .article-end__nav {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .article-end__block--previous {
+    order: -1;
+  }
+}
+
+/* ---------- "more" menu: 44px rows at every width ---------- */
+.mobile-action-menu.arco-dropdown-menu-vertical .arco-dropdown-menu-item {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  box-sizing: border-box;
+  line-height: 1.5;
+}

@@ -12,7 +12,6 @@ import FooterPanel from "./FooterPanel"
 import { getEntry } from "@/apis"
 import ArticleList from "@/components/Article/ArticleList"
 import SearchAndSortBar from "@/components/Article/SearchAndSortBar"
-import { ReaderSidebarTrigger } from "@/components/Article/SidebarTrigger"
 import FadeTransition from "@/components/ui/FadeTransition"
 import ReaderCommandsContext from "@/contexts/reader-commands-context"
 import useAppData from "@/hooks/useAppData"
@@ -157,6 +156,8 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
     canNavigateNext: readerNavigation.canNavigateNext,
     canNavigatePrevious: readerNavigation.canNavigatePrevious,
     isResolving: readerNavigation.isResolving,
+    nextEntry: readerNavigation.nextEntry,
+    previousEntry: readerNavigation.previousEntry,
   }
   const { navigateToNextArticle, navigateToPreviousArticle } = readerCommands
 
@@ -422,7 +423,6 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
             className="article-container article-container-full-size content-wrapper"
             {...handlers}
           >
-            {activeContent && <ReaderSidebarTrigger />}
             {currentEntryLoadError ? (
               <div className="article-list-state article-load-error" role="alert">
                 <h1>{polyglot.t(`content.${getEntryLoadErrorKey(currentEntryLoadError)}`)}</h1>

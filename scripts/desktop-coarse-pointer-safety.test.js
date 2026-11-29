@@ -118,7 +118,6 @@ test("coarse-pointer navigation targets have a 48px minimum", () => {
 
   for (const selector of [
     ".mobile-sidebar-close.arco-btn",
-    ".reader-sidebar-trigger.arco-btn",
     ".trigger.arco-btn",
     ".desktop-sidebar-reopen.arco-btn",
   ]) {

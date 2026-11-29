@@ -8,7 +8,24 @@ import {
 import { expect, test } from "./support/fixtures.js"
 
 const closeArticle = (page) => page.getByRole("button", { name: "Close article" })
-const readToggle = (page) => page.getByRole("button", { name: /Mark as (un)?read/i }).first()
+// R4: the read/unread toggle lives in the reader's "More actions" menu, not in the top bar.
+const openReadToggle = async (page) => {
+  await page.getByRole("button", { name: "More actions" }).click()
+  const item = page.getByRole("menuitem", { name: /Mark as (un)?read/i })
+  await expect(item).toBeVisible()
+  return item
+}
+const toggleRead = async (page) => {
+  const item = await openReadToggle(page)
+  await item.click()
+}
+const readToggleLabel = async (page) => {
+  const item = await openReadToggle(page)
+  const label = (await item.textContent()) ?? ""
+  await page.keyboard.press("Escape")
+  await expect(item).toBeHidden()
+  return label
+}
 
 test.describe("F04 Opening and closing an article", () => {
   test("F04-1: [touch] a tapped card opens the reader and Close article is tappable", async ({
@@ -82,9 +99,9 @@ test.describe("F06 Read and unread", () => {
     const { page } = await openApp({ path: "/all" })
     await cards(page).nth(2).click()
     await expect.poll(() => mock.readIds()).toContain(3)
-    await expect(readToggle(page)).toHaveAttribute("aria-label", /Mark as unread/i)
+    expect(await readToggleLabel(page)).toMatch(/Mark as unread/i)
 
-    await readToggle(page).click()
+    await toggleRead(page)
 
     await expect.poll(() => mock.readIds()).not.toContain(3)
   })
@@ -94,14 +111,14 @@ test.describe("F06 Read and unread", () => {
     mock,
   }) => {
     const { page } = await openApp({ path: "/all/entry/13" })
-    await expect(readToggle(page)).toBeVisible()
+    await expect(page.getByRole("button", { name: "More actions" })).toBeVisible()
 
-    await readToggle(page).click()
-    await readToggle(page).click()
+    await toggleRead(page)
+    await toggleRead(page)
 
     await expect
       .poll(async () => {
-        const label = (await readToggle(page).getAttribute("aria-label")) ?? ""
+        const label = await readToggleLabel(page)
         const shownAsRead = /Mark as unread/i.test(label)
         const readIds = await mock.readIds()
         return shownAsRead === readIds.includes(13)
@@ -117,7 +134,7 @@ test.describe("F06 Read and unread", () => {
       .toEqual([{ entryIds: [14], status: "read", outcome: "applied" }])
     await expect.poll(() => mock.readIds()).toContain(14)
 
-    await readToggle(page).click()
+    await toggleRead(page)
     await expect.poll(() => mock.readIds()).not.toContain(14)
     await expect
       .poll(() => mock.mutations())
@@ -259,7 +276,7 @@ test.describe("F06 Read and unread", () => {
         outcome: "rejected",
       })
     await expect.poll(() => mock.readIds()).not.toContain(21)
-    await expect(readToggle(mutationFailure.page)).toHaveAttribute("aria-label", /Mark as read/i)
+    expect(await readToggleLabel(mutationFailure.page)).toMatch(/Mark as read/i)
     expect(mutationFailure.errors).toEqual([])
     expect(await mock.mutations()).toEqual([
       { entryIds: [14], status: "read", outcome: "applied" },
