@@ -24,13 +24,15 @@ for (const width of [466, 884]) {
       route.fulfill({ json: { ...entry, content: body } }),
     )
     await page.goto("/all/entry/1")
-    const toggle = page.getByRole("button", { name: "Optimized reading" })
+    const openSheet = () => page.getByRole("button", { name: "Text and reading options" }).click()
+    const toggle = page.getByRole("switch", { name: "Optimized reading" })
     const article = page.locator(".article-body")
     const prose = page.getByTestId("presentation-prose")
     const marker = prose.locator("[hidden]")
     const lead = prose.locator("p").first()
     await expect(prose).toBeVisible()
-    await expect(toggle).toHaveAttribute("aria-pressed", "false")
+    await openSheet()
+    await expect(toggle).toHaveAttribute("aria-checked", "false")
     await expect(marker).toBeHidden()
     const markup = await prose.innerHTML()
     const lineHeight = () =>
@@ -38,7 +40,7 @@ for (const width of [466, 884]) {
     const originalLeading = await lineHeight()
 
     await toggle.click()
-    await expect(toggle).toHaveAttribute("aria-pressed", "true")
+    await expect(toggle).toHaveAttribute("aria-checked", "true")
     await expect(article).toHaveAttribute("data-optimized-reading", "true")
     await expect.poll(lineHeight).toBeGreaterThan(originalLeading)
     expect(await prose.innerHTML()).toBe(markup)
@@ -47,7 +49,7 @@ for (const width of [466, 884]) {
     expect(await article.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
 
     await toggle.click()
-    await expect(toggle).toHaveAttribute("aria-pressed", "false")
+    await expect(toggle).toHaveAttribute("aria-checked", "false")
     await expect(article).not.toHaveAttribute("data-optimized-reading", "true")
     await expect.poll(lineHeight).toBe(originalLeading)
     expect(await prose.innerHTML()).toBe(markup)
@@ -55,7 +57,8 @@ for (const width of [466, 884]) {
 
     await toggle.click()
     await page.goto("/all/entry/2")
-    await expect(toggle).toHaveAttribute("aria-pressed", "false")
+    await openSheet()
+    await expect(toggle).toHaveAttribute("aria-checked", "false")
     expect(await mock.mutations()).toEqual([])
     expect(errors).toEqual([])
   })

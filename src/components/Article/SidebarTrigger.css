@@ -42,31 +42,7 @@
   }
 }
 
-.reader-sidebar-trigger-wrapper {
-  position: absolute;
-  top: calc(8px + env(safe-area-inset-top, 0px));
-  left: calc(var(--mobile-edge-spacing, 10px) + env(safe-area-inset-left, 0px));
-  z-index: 5;
-  margin-left: 0;
-}
-
-.reader-sidebar-trigger-actionbar {
-  display: none;
-  margin-left: 0;
-}
-
-@media screen and (min-width: 769px) and (max-width: 992px) {
-  .reader-sidebar-trigger-actionbar {
-    display: flex;
-  }
-}
-
-.reader-sidebar-trigger.arco-btn {
-  display: inline-flex;
-}
-
 .desktop-sidebar-reopen.arco-btn:focus-visible,
-.reader-sidebar-trigger.arco-btn:focus-visible,
 .trigger.arco-btn:focus-visible {
   outline: 2px solid var(--nf-focus-ring, rgb(var(--primary-6)));
   outline-offset: 1px;
@@ -81,7 +57,6 @@
 
 @media (any-pointer: coarse) {
   .sidebar-drawer .mobile-sidebar-close.arco-btn,
-  .reader-sidebar-trigger.arco-btn,
   .trigger.arco-btn,
   .desktop-sidebar-reopen.arco-btn {
     min-width: 48px;

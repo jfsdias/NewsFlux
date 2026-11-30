@@ -1,0 +1,186 @@
+import { expect, test } from "./support/fixtures.js"
+
+/**
+ * NF-R4: Reader chrome (top bar, "Aa" sheet, "more" menu, end-of-article navigation) at the phone
+ * (390x844) and Fold-open (884x1104) viewports, in the light and dark themes.
+ */
+const VIEWPORTS = [
+  { width: 390, height: 844, phone: true },
+  { width: 884, height: 1104, phone: false },
+]
+
+const box = async (locator) => {
+  const bounds = await locator.boundingBox()
+  expect(bounds, "the control must be rendered").not.toBeNull()
+  return bounds
+}
+
+const heightOf = async (locator) => {
+  const { height } = await box(locator)
+  return height
+}
+
+const scrollReader = (page, top) =>
+  page.evaluate((value) => {
+    const scroller =
+      document.querySelector(".article-content .simplebar-content-wrapper") ??
+      document.querySelector(".article-content .adaptive-scroll-area-native")
+    scroller.scrollTop = typeof value === "number" ? value : scroller.scrollHeight
+    return scroller.scrollTop
+  }, top)
+
+for (const { width, height, phone } of VIEWPORTS) {
+  for (const theme of ["light", "dark"]) {
+    test(`NF-R4-${width}-${theme}: reader top bar, Aa sheet, more menu and end-of-article navigation`, async ({
+      openApp,
+    }) => {
+      const { page, errors } = await openApp({
+        path: "/all/entry/3",
+        width,
+        height,
+        touch: true,
+        settings: { themeMode: theme, markReadBy: "manually" },
+      })
+      await page.emulateMedia({ colorScheme: theme })
+      const bar = page.locator(".action-buttons")
+      const close = page.getByRole("button", { name: "Close article" })
+      const star = page.getByRole("button", { name: /^(Star|Unstar)$/ })
+      const aa = page.getByRole("button", { name: "Text and reading options" })
+      const more = page.getByRole("button", { name: "More actions", exact: true })
+      await expect(close).toBeVisible()
+
+      await test.step("top bar: back, star, Aa and more are present with 44px targets", async () => {
+        for (const control of [close, star, aa, more]) {
+          const bounds = await box(control)
+          expect(bounds.width).toBeGreaterThanOrEqual(43.5)
+          expect(bounds.height).toBeGreaterThanOrEqual(43.5)
+        }
+        const [closeBox, starBox, aaBox, moreBox] = await Promise.all(
+          [close, star, aa, more].map((control) => box(control)),
+        )
+        expect(closeBox.x).toBeLessThan(starBox.x)
+        expect(starBox.x).toBeLessThan(aaBox.x)
+        expect(aaBox.x).toBeLessThan(moreBox.x)
+        // The stray sidebar icon is gone; prev/next stay in the bar only where swipe is not the way.
+        await expect(page.locator(".reader-sidebar-trigger")).toHaveCount(0)
+        await expect(page.getByRole("button", { name: "Next article" })).toHaveCount(phone ? 0 : 1)
+        await expect(page.getByRole("button", { name: "Previous article" })).toHaveCount(
+          phone ? 0 : 1,
+        )
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+        const title = await page.locator(".article-title").evaluate((element) => {
+          const style = getComputedStyle(element)
+          return { align: style.textAlign, size: style.fontSize, weight: style.fontWeight }
+        })
+        if (phone) {
+          expect(title).toEqual({ align: "start", size: "28px", weight: "700" })
+        }
+      })
+
+      await test.step("Aa sheet opens, toggles Optimized reading, closes with ESC and returns focus", async () => {
+        await aa.click()
+        const sheet = page.getByRole("dialog", { name: "Text" })
+        await expect(sheet).toBeVisible()
+        const optimized = sheet.getByRole("switch", { name: "Optimized reading" })
+        await expect(optimized).toHaveAttribute("aria-checked", "false")
+        expect(await heightOf(optimized)).toBeGreaterThanOrEqual(43.5)
+        for (const name of ["Smaller text", "Larger text", "Narrow", "Wide", "Close"]) {
+          const control = sheet.getByRole("button", { name, exact: true })
+          expect(await heightOf(control)).toBeGreaterThanOrEqual(43.5)
+        }
+        const sheetBox = await box(sheet)
+        if (phone) {
+          expect(sheetBox.width).toBeGreaterThan(width - 2)
+          expect(Math.round(sheetBox.y + sheetBox.height)).toBeGreaterThanOrEqual(height - 1)
+        } else {
+          expect(sheetBox.width).toBeLessThanOrEqual(521)
+          expect(Math.abs(sheetBox.x + sheetBox.width / 2 - width / 2)).toBeLessThan(2)
+        }
+
+        await optimized.click()
+        await expect(optimized).toHaveAttribute("aria-checked", "true")
+        await expect(page.locator(".article-body")).toHaveAttribute(
+          "data-optimized-reading",
+          "true",
+        )
+        await sheet.getByRole("button", { name: "Serif", exact: true }).click()
+        await expect(sheet.getByRole("button", { name: "Serif", exact: true })).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        )
+
+        await page.keyboard.press("Escape")
+        await expect(sheet).toBeHidden()
+        await expect(aa).toBeFocused()
+
+        await aa.click()
+        await expect(sheet).toBeVisible()
+        await expect(optimized).toHaveAttribute("aria-checked", "true")
+        await optimized.click()
+        await expect(page.locator(".article-body")).not.toHaveAttribute(
+          "data-optimized-reading",
+          "true",
+        )
+        await sheet.getByRole("button", { name: "Close", exact: true }).click()
+        await expect(sheet).toBeHidden()
+        await expect(aa).toBeFocused()
+      })
+
+      await test.step("more menu lists the article actions", async () => {
+        await more.click()
+        await expect(page.getByRole("menuitem", { name: /Mark as (un)?read/ })).toBeVisible()
+        await expect(
+          page.getByRole("menuitem", { name: "Open source link in new tab" }),
+        ).toBeVisible()
+        await expect(page.getByRole("menuitem", { name: /WallHop/ })).toHaveCount(0)
+        const items = page.getByRole("menuitem")
+        for (let index = 0; index < (await items.count()); index += 1) {
+          // The popup scales in; poll until it settles.
+          await expect.poll(() => heightOf(items.nth(index))).toBeGreaterThanOrEqual(43.5)
+        }
+        await page.keyboard.press("Escape")
+        await expect(page.getByRole("menuitem").first()).toBeHidden()
+      })
+
+      await test.step("the bar hides on scroll down and returns on scroll up", async () => {
+        // Focus inside the bar keeps it visible by design, so release it first.
+        await page.evaluate(() => document.activeElement?.blur())
+        await expect(bar).not.toHaveClass(/chrome-hidden/)
+        await scrollReader(page, 900)
+        await page.mouse.move(width / 2, height / 2)
+        await page.mouse.wheel(0, 400)
+        await expect(bar).toHaveClass(/chrome-hidden/)
+        await page.mouse.wheel(0, -300)
+        await expect(bar).not.toHaveClass(/chrome-hidden/)
+      })
+
+      await test.step("end of article: original link and Next/Previous blocks", async () => {
+        await scrollReader(page)
+        const next = page.getByTestId("article-end-next")
+        const previous = page.getByTestId("article-end-previous")
+        await expect(next).toBeVisible()
+        await expect(previous).toBeVisible()
+        await expect(page.getByRole("link", { name: "Open original" })).toHaveAttribute(
+          "href",
+          /example\.invalid/,
+        )
+        await expect(next.locator(".article-end__title")).not.toBeEmpty()
+        const [nextBox, previousBox] = await Promise.all([box(next), box(previous)])
+        expect(nextBox.height).toBeGreaterThanOrEqual(87)
+        if (phone) {
+          expect(nextBox.y).toBeLessThan(previousBox.y)
+          expect(Math.abs(nextBox.x - previousBox.x)).toBeLessThan(2)
+        } else {
+          expect(previousBox.x).toBeLessThan(nextBox.x)
+          expect(Math.abs(nextBox.y - previousBox.y)).toBeLessThan(2)
+        }
+        const before = new URL(page.url()).pathname
+        await next.click()
+        await expect.poll(() => new URL(page.url()).pathname).not.toBe(before)
+        await expect(page).toHaveURL(/\/all\/entry\/\d+$/)
+      })
+
+      expect(errors).toEqual([])
+    })
+  }
+}

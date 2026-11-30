@@ -1,4 +1,4 @@
-import { Divider, Message, Tag, Typography } from "@arco-design/web-react"
+import { Message, Tag, Typography } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 import ReactHtmlParser, { attributesToProps, domToReact } from "html-react-parser"
 import { littlefoot } from "littlefoot"
@@ -18,6 +18,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router"
 
 import ActionButtons from "./ActionButtons"
 import ArticleEnclosures from "./ArticleEnclosures"
+import ArticleEnd from "./ArticleEnd"
 import ArticleTable from "./ArticleTable"
 import DeferredCodeBlock from "./DeferredCodeBlock"
 import EnclosurePlayer from "./EnclosurePlayer"
@@ -49,7 +50,7 @@ import summaryErrorMessageKey from "@/utils/article-summary-errors"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import extractCodeContent from "@/utils/code-content"
 import { getCodeLanguage } from "@/utils/code-languages"
-import { generateReadableDate, generateReadingTime } from "@/utils/date"
+import { formatShortDate, generateReadingTime } from "@/utils/date"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import buildArticleImageModel from "@/utils/images"
@@ -715,46 +716,19 @@ const ArticleDetail = forwardRef((_, ref) => {
         <ActionButtons
           isPhotoSliderVisible={isPhotoSliderVisible}
           scrollContainerRef={scrollContainerRef}
+          optimizedReading={{
+            available: canOptimizeReading,
+            enabled: optimizedReading,
+            onChange: (enabled) => setOptimizedReadingKey(enabled ? optimizedReadingScope : null),
+          }}
         />
         <FadeTransition>
           <div
             className="article-header"
+            data-title-align={titleAlignment}
             style={{ maxWidth: responsiveMaxWidth, textAlign: titleAlignment }}
           >
             <div className="article-header-column">
-              {readerSourceIdentity.displayName && (
-                <div className="article-source">
-                  {sourceFeedPath ? (
-                    <Link className="article-source-link" to={sourceFeedPath}>
-                      {showFeedIcon && <FeedSourceMark feed={resolvedFeed} size={24} />}
-                      <span className="article-source-copy">
-                        <span className="article-source-name">
-                          {readerSourceIdentity.displayName}
-                        </span>
-                        {readerSourceIdentity.secondaryHostname && (
-                          <span className="article-source-host">
-                            {readerSourceIdentity.secondaryHostname}
-                          </span>
-                        )}
-                      </span>
-                    </Link>
-                  ) : (
-                    <div className="article-source-link article-source-link--static">
-                      {showFeedIcon && <FeedSourceMark feed={resolvedFeed} size={24} />}
-                      <span className="article-source-copy">
-                        <span className="article-source-name">
-                          {readerSourceIdentity.displayName}
-                        </span>
-                        {readerSourceIdentity.secondaryHostname && (
-                          <span className="article-source-host">
-                            {readerSourceIdentity.secondaryHostname}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
               <Typography.Title
                 className="article-title"
                 heading={1}
@@ -768,20 +742,72 @@ const ArticleDetail = forwardRef((_, ref) => {
                   displayTitle
                 )}
               </Typography.Title>
-              <div className="article-meta">
-                {activeContent.author && <Typography.Text>{activeContent.author}</Typography.Text>}
-                {categoryId && categoryTitle && (
+              <div className="article-meta-line">
+                {readerSourceIdentity.displayName && (
+                  <div className="article-source">
+                    {sourceFeedPath ? (
+                      <Link className="article-source-link" to={sourceFeedPath}>
+                        {showFeedIcon && <FeedSourceMark feed={resolvedFeed} size={16} />}
+                        <span className="article-source-copy">
+                          <span className="article-source-name">
+                            {readerSourceIdentity.displayName}
+                          </span>
+                          {readerSourceIdentity.secondaryHostname && (
+                            <span className="article-source-host">
+                              {readerSourceIdentity.secondaryHostname}
+                            </span>
+                          )}
+                        </span>
+                      </Link>
+                    ) : (
+                      <div className="article-source-link article-source-link--static">
+                        {showFeedIcon && <FeedSourceMark feed={resolvedFeed} size={16} />}
+                        <span className="article-source-copy">
+                          <span className="article-source-name">
+                            {readerSourceIdentity.displayName}
+                          </span>
+                          {readerSourceIdentity.secondaryHostname && (
+                            <span className="article-source-host">
+                              {readerSourceIdentity.secondaryHostname}
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+                <span className="article-meta-tail">
+                  {[
+                    activeContent.author,
+                    formatShortDate(activeContent.published_at),
+                    generateReadingTime(activeContent.reading_time),
+                  ]
+                    .filter(Boolean)
+                    .map((part, index) => (
+                      <span key={part} className="article-date">
+                        {(index > 0 || readerSourceIdentity.displayName) && (
+                          <span aria-hidden="true" className="article-meta-separator">
+                            ·
+                          </span>
+                        )}
+                        {part}
+                      </span>
+                    ))}
+                </span>
+              </div>
+              {categoryId && categoryTitle && (
+                <div className="article-meta">
                   <Typography.Text>
                     <Tag
                       size="small"
-                      style={{ marginLeft: "10px", cursor: "pointer" }}
+                      style={{ cursor: "pointer" }}
                       onClick={() => navigate(`/category/${categoryId}`)}
                     >
                       {categoryTitle}
                     </Tag>
                   </Typography.Text>
-                )}
-              </div>
+                </div>
+              )}
               {articleDoi && (
                 <div className="article-doi">
                   <Typography.Text>
@@ -792,14 +818,6 @@ const ArticleDetail = forwardRef((_, ref) => {
                   </Typography.Text>
                 </div>
               )}
-              <Typography.Text className="article-date">
-                {generateReadableDate(activeContent.published_at)}
-              </Typography.Text>
-              <br />
-              <Typography.Text className="article-date">
-                {generateReadingTime(activeContent.reading_time)}
-              </Typography.Text>
-              <Divider />
             </div>
           </div>
           {articleSummary.canSummarize && !isArticleBodyPending && (
@@ -897,20 +915,6 @@ const ArticleDetail = forwardRef((_, ref) => {
                 )}
             </section>
           )}
-          {canOptimizeReading && (
-            <div className="reader-presentation" style={{ maxWidth: responsiveMaxWidth }}>
-              <button
-                aria-pressed={optimizedReading}
-                className="reader-presentation__toggle"
-                type="button"
-                onClick={() =>
-                  setOptimizedReadingKey(optimizedReading ? null : optimizedReadingScope)
-                }
-              >
-                {polyglot.t("content.optimized_reading")}
-              </button>
-            </div>
-          )}
           <div
             key={activeContent.id}
             aria-busy={isArticleBodyPending || undefined}
@@ -959,6 +963,13 @@ const ArticleDetail = forwardRef((_, ref) => {
               </>
             )}
           </div>
+          {!isArticleBodyPending && (
+            <ArticleEnd
+              sourceName={readerSourceIdentity.displayName}
+              sourceUrl={sourceUrl}
+              style={{ maxWidth: responsiveMaxWidth }}
+            />
+          )}
         </FadeTransition>
       </AdaptiveScrollArea>
     </article>

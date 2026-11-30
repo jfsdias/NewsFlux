@@ -49,7 +49,7 @@ test.describe("F14 Fold and unfold", () => {
     openApp,
   }) => {
     const { page } = await openApp({ path: "/all/entry/20", width: 475, height: 687, touch: true })
-    await page.getByRole("button", { name: "More actions" }).first().tap()
+    await page.getByRole("button", { name: "More actions", exact: true }).tap()
     const menu = page.locator("[role=menu], .arco-dropdown, .arco-trigger-popup").first()
     await expect(menu).toBeVisible()
 

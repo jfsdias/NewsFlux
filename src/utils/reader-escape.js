@@ -1,4 +1,6 @@
 const READER_TRANSIENT_SELECTOR = ".article-content .arco-dropdown-popup-visible"
+// The Aa sheet is portalled out of .article-content; while it is mounted Escape belongs to it.
+const READER_SHEET_SELECTOR = ".reader-sheet-wrap"
 const DRAWER_ACTIVE_SELECTOR =
   ".sidebar-drawer:not(.arco-drawer-hide), #mobile-sidebar-drawer:not(.arco-drawer-hide)"
 
@@ -26,7 +28,8 @@ const shouldDeferReaderEscape = (event, context = globalThis.document) => {
   return Boolean(
     event?.defaultPrevented ||
     drawerVisible ||
-    documentRef?.querySelector?.(READER_TRANSIENT_SELECTOR),
+    documentRef?.querySelector?.(READER_TRANSIENT_SELECTOR) ||
+    documentRef?.querySelector?.(READER_SHEET_SELECTOR),
   )
 }
 

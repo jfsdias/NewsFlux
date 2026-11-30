@@ -152,6 +152,26 @@
     "no_next_unread_article": "No next unread article",
     "no_next_category": "No next category"
   },
+  "reader_chrome": {
+    "text_options": "Text and reading options",
+    "text_title": "Text",
+    "close": "Close",
+    "font": "Font",
+    "more": "More",
+    "size": "Size",
+    "smaller_text": "Smaller text",
+    "larger_text": "Larger text",
+    "line_width": "Line width",
+    "width_narrow": "Narrow",
+    "width_medium": "Medium",
+    "width_wide": "Wide",
+    "optimized_description": "Cleaner spacing and a comfortable line length for this article.",
+    "from_source": "From %{source}",
+    "open_original": "Open original",
+    "more_stories": "More stories",
+    "next": "Next",
+    "previous": "Previous"
+  },
   "article_card": {
     "reading_time": "%{time} read",
     "starred": "Marked as starred",

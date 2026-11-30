@@ -26,6 +26,11 @@ export const getDayEndTimestamp = (dateString) => dayjs(dateString).endOf("day")
 
 export const formatLocalizedDate = (dateString) => dayjs(dateString).format("LL")
 
+export const formatShortDate = (dateString) => {
+  const date = dayjs(dateString)
+  return date.format(date.isSame(dayjs(), "year") ? "MMM D" : "ll")
+}
+
 export const generateReadableDate = (dateString) => dayjs(dateString).format("dddd · LL · LT")
 
 export const generateRelativeTime = (dateString, showDetailed) => {

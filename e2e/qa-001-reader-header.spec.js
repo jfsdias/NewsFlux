@@ -3,11 +3,11 @@ import { expect, test } from "./support/fixtures.js"
 import { assertQa001CenterHit } from "./support/qa001-hit-test.js"
 
 /**
- * QA-001: with a coarse pointer the "Open sidebar" button can cover "Close article" in the reader
- * header. Viewports are ESTIMATES derived from the official physical resolutions and assumed device
+ * QA-001: with a coarse pointer a reader header control could cover "Close article". R4 removed the
+ * reader's sidebar trigger, so the back control owns the start of the bar at every breakpoint. Viewports are ESTIMATES derived from the official physical resolutions and assumed device
  * pixel ratios (see docs/qa/FINDINGS_REGISTER.md); they are not device measurements.
  *
- * The reader sidebar trigger and action bar must own separate hit regions at every breakpoint.
+ * Close article must keep receiving its own center at every breakpoint.
  * Foldable viewport values are estimates, not physical-device measurements.
  */
 const VIEWPORTS = [
@@ -19,38 +19,6 @@ const VIEWPORTS = [
   { width: 1024, height: 768, label: "tablet landscape" },
   { width: 1440, height: 900, label: "desktop with touch screen" },
 ]
-
-const readerControlsOverlap = async (page) =>
-  page.evaluate(() => {
-    const close = document.querySelector('[aria-label="Close article"]')
-    const sidebar = document.querySelector(".reader-sidebar-trigger")
-    if (!close || !sidebar) {
-      return false
-    }
-
-    // eslint-disable-next-line unicorn/consistent-function-scoping -- this helper must run in page.evaluate's browser context.
-    const hitBounds = (element) => {
-      const rect = element.getBoundingClientRect()
-      const after = getComputedStyle(element, "::after")
-      const hasPointerTarget = after.content !== "none" && after.display !== "none"
-      const inset = (value) => (hasPointerTarget ? Number.parseFloat(value) || 0 : 0)
-      return {
-        left: rect.left + inset(after.left),
-        top: rect.top + inset(after.top),
-        right: rect.right - inset(after.right),
-        bottom: rect.bottom - inset(after.bottom),
-      }
-    }
-
-    const closeBounds = hitBounds(close)
-    const sidebarBounds = hitBounds(sidebar)
-    return (
-      closeBounds.left < sidebarBounds.right &&
-      closeBounds.right > sidebarBounds.left &&
-      closeBounds.top < sidebarBounds.bottom &&
-      closeBounds.bottom > sidebarBounds.top
-    )
-  })
 
 test.describe("QA-001 Close article hit-testing with a coarse pointer", () => {
   for (const { width, height, label } of VIEWPORTS) {
@@ -67,26 +35,9 @@ test.describe("QA-001 Close article hit-testing with a coarse pointer", () => {
         contentType: "application/json",
       })
       assertQa001CenterHit(diagnostics)
-      expect(await readerControlsOverlap(page), `Controls overlap at ${width}x${height}`).toBe(
-        false,
-      )
+      await expect(page.locator(".reader-sidebar-trigger")).toHaveCount(0)
 
       if (width === 884) {
-        const sidebar = page.locator(".reader-sidebar-trigger")
-        const sidebarWrapper = sidebar.locator("xpath=..")
-
-        await test.step("the sidebar trigger remains reachable by touch", async () => {
-          expect(await elementAtCenter(sidebar)).toBe("Open sidebar")
-          const sidebarCenter = await center(sidebar)
-          await page.touchscreen.tap(sidebarCenter.x, sidebarCenter.y)
-
-          const drawerClose = page.locator(".sidebar-drawer .mobile-sidebar-close")
-          await expect(drawerClose).toBeVisible()
-          await drawerClose.click()
-          await expect(drawerClose).toBeHidden()
-          await expect(page).toHaveURL(/\/all\/entry\/3$/)
-        })
-
         await test.step("Close article remains keyboard reachable and activatable", async () => {
           let focusedLabel = ""
           for (let index = 0; index < 30 && focusedLabel !== "Close article"; index += 1) {
@@ -105,28 +56,12 @@ test.describe("QA-001 Close article hit-testing with a coarse pointer", () => {
         for (const boundaryWidth of [768, 769, 992, 993]) {
           await page.setViewportSize({ width: boundaryWidth, height })
           await expect(close).toBeVisible()
-          if (boundaryWidth <= 992) {
-            await expect(sidebar).toBeVisible()
-            await expect(sidebarWrapper).toHaveClass(
-              boundaryWidth <= 768
-                ? /reader-sidebar-trigger-wrapper/
-                : /reader-sidebar-trigger-actionbar/,
-            )
-            expect(await elementAtCenter(sidebar)).toBe("Open sidebar")
-          } else {
-            await expect(sidebar).toBeHidden()
-          }
-
           const boundaryDiagnostics = await inspectPointerAtCenter(close, "touch")
           await test.info().attach(`qa001-resize-${boundaryWidth}.json`, {
             body: Buffer.from(`${JSON.stringify(boundaryDiagnostics, null, 2)}\n`),
             contentType: "application/json",
           })
           assertQa001CenterHit(boundaryDiagnostics)
-          expect(
-            await readerControlsOverlap(page),
-            `Controls overlap at ${boundaryWidth}x${height}`,
-          ).toBe(false)
 
           if (boundaryWidth === 769 || boundaryWidth === 992) {
             const boundaryCenter = await center(close)

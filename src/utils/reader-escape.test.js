@@ -120,3 +120,11 @@ test("READER_DRAWER_ESCAPE_DOES_NOT_CLOSE_ARTICLE: reader Escape is deferred whe
     false,
   )
 })
+
+test("reader Escape is deferred while the Aa sheet is mounted", () => {
+  const documentRef = {
+    querySelector: (selector) => (selector === ".reader-sheet-wrap" ? {} : null),
+  }
+
+  assert.equal(shouldDeferReaderEscape({ defaultPrevented: false }, documentRef), true)
+})
