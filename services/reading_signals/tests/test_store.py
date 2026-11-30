@@ -173,6 +173,85 @@ class StoreTests(unittest.TestCase):
         store = SignalStore(path)
         self.assertTrue(store.add(ACCOUNT, parse_signals_payload(payload(row()), today=TODAY), "batch-0001"))
 
+    def stored_states(self, account=ACCOUNT):
+        with closing(sqlite3.connect(self.path)) as conn:
+            return {
+                r[0]: (r[1], r[2])
+                for r in conn.execute(
+                    "SELECT feed_id, state, updated_at FROM affinity_states WHERE account_digest = ?", (account,)
+                )
+            }
+
+    def test_states_round_trip_and_only_changes_are_written(self) -> None:
+        times = iter(datetime(2026, 11, 28, 12, minute, tzinfo=timezone.utc) for minute in range(60))
+        store = SignalStore(self.path, clock=lambda: next(times))
+        self.assertEqual(store.states(ACCOUNT), {})
+        self.assertEqual(store.save_states(ACCOUNT, {1: "neutral", 2: "preferred"}, {}), 2)
+        first = self.stored_states()
+        self.assertEqual(store.states(ACCOUNT), {1: "neutral", 2: "preferred"})
+        self.assertEqual(store.save_states(ACCOUNT, {1: "neutral", 2: "rarely_opened"}, store.states(ACCOUNT)), 1)
+        second = self.stored_states()
+        self.assertEqual(second[1], first[1])  # untouched row keeps its timestamp
+        self.assertEqual(second[2][0], "rarely_opened")
+        self.assertNotEqual(second[2][1], first[2][1])
+        self.assertEqual(store.states(OTHER), {})  # accounts are isolated
+
+    def test_unchanged_states_never_take_the_writer_lock(self) -> None:
+        self.store.save_states(ACCOUNT, {1: "neutral"}, {})
+        with self.store._lock:
+            self.assertEqual(self.store.save_states(ACCOUNT, {1: "neutral"}, {1: "neutral"}), 0)
+
+    def test_feeds_that_disappear_lose_their_state(self) -> None:
+        self.store.save_states(ACCOUNT, {1: "preferred", 2: "neutral"}, {})
+        self.assertEqual(self.store.save_states(ACCOUNT, {2: "neutral"}, {1: "preferred", 2: "neutral"}), 1)
+        self.assertEqual(self.store.states(ACCOUNT), {2: "neutral"})
+
+    def test_reset_and_purge_delete_states_too(self) -> None:
+        self.add(ACCOUNT, row(feed_id=1, impressions=2), row(feed_id=2, impressions=2))
+        self.add(OTHER, row(feed_id=1, impressions=2))
+        self.store.save_states(ACCOUNT, {1: "preferred", 2: "neutral", 3: "neutral"}, {})
+        self.store.save_states(OTHER, {1: "preferred"}, {})
+        self.store.purge_unsubscribed(ACCOUNT, {2})
+        self.assertEqual(self.store.states(ACCOUNT), {2: "neutral"})  # feed 3 had a state but no rows: gone as well
+        self.assertEqual(self.store.reset(ACCOUNT), 1)
+        self.assertEqual(self.store.states(ACCOUNT), {})
+        self.assertEqual(self.store.states(OTHER), {1: "preferred"})
+        self.assertEqual(len(self.store.export(OTHER)["rows"]), 1)
+
+    def test_purge_with_nothing_orphaned_takes_no_writer_lock(self) -> None:
+        self.add(ACCOUNT, row(feed_id=1, impressions=2))
+        self.store.save_states(ACCOUNT, {1: "neutral"}, {})
+        with self.store._lock:
+            self.assertEqual(self.store.purge_unsubscribed(ACCOUNT, {1, 2}), 0)
+
+    def test_counts_cache_is_untouched_by_state_writes_and_invalidated_by_reset(self) -> None:
+        mono = [0.0]
+        path = Path(self.tmp.name) / "c2.sqlite3"
+        store = SignalStore(path, monotonic=lambda: mono[0])
+        store.add(ACCOUNT, parse_signals_payload(payload(row(impressions=1)), today=TODAY))
+        self.assertEqual(store.counts(ACCOUNT)[0].impressions, 1)
+        with closing(sqlite3.connect(path)) as conn, conn:
+            conn.execute("UPDATE signals SET impressions = 50")  # visible only once the cache is invalidated
+        store.save_states(ACCOUNT, {1: "neutral"}, {})
+        self.assertEqual(store.counts(ACCOUNT)[0].impressions, 1)  # a state write keeps the cache
+        store.reset(ACCOUNT)
+        self.assertEqual(store.counts(ACCOUNT), [])
+
+    def test_existing_database_without_states_table_is_upgraded_in_place(self) -> None:
+        path = Path(self.tmp.name) / "legacy.sqlite3"
+        SignalStore(path).add(ACCOUNT, parse_signals_payload(payload(row(impressions=3)), today=TODAY))
+        with closing(sqlite3.connect(path)) as conn, conn:
+            conn.execute("DROP TABLE affinity_states")
+        store = SignalStore(path)
+        self.assertEqual(store.states(ACCOUNT), {})
+        self.assertEqual(store.counts(ACCOUNT)[0].impressions, 3)  # existing data is kept
+        self.assertEqual(store.save_states(ACCOUNT, {1: "neutral"}, {}), 1)
+
+    def test_states_table_holds_no_entry_level_data(self) -> None:
+        with closing(sqlite3.connect(self.path)) as conn:
+            columns = {r[1] for r in conn.execute("PRAGMA table_info(affinity_states)")}
+        self.assertEqual(columns, {"account_digest", "feed_id", "state", "updated_at"})
+
     def test_counts_for_affinity(self) -> None:
         self.add(ACCOUNT, row(impressions=4, opens=2))
         counts = self.store.counts(ACCOUNT)

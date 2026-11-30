@@ -2,7 +2,7 @@
 // `affinityReason` so Home cards (NF-0905) can show the exact same sentence.
 
 export const REMOVED_SOURCE_NAME = "Removed source"
-export const AFFINITY_MIN_IMPRESSIONS = 30 // keep in sync with services/reading_signals/affinity.py
+export const AFFINITY_MIN_IMPRESSIONS = 20 // keep in sync with services/reading_signals/affinity.py
 const AFFINITY_HALF_LIFE_DAYS = 30
 export const MAX_AFFINITY_ROWS = 500
 // The meter spans 0x to 3x the account average; the average sits at one third of the track.

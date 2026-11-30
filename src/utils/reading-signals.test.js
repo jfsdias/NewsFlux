@@ -4,6 +4,7 @@ import test from "node:test"
 import {
   buildSignalBatches,
   createSignalStorage,
+  dropExpiredRows,
   getReadToEndDwellMs,
   isReadToEnd,
   MAX_BATCH_ROWS,
@@ -12,6 +13,7 @@ import {
   recordSignal,
   removeSentRows,
   sanitizeSignalStorage,
+  SEEN_WINDOW_DAYS,
 } from "./reading-signals.js" // eslint-disable-line import/extensions
 
 const ACCOUNT = "a".repeat(64)
@@ -21,13 +23,14 @@ const DAY = 86_400_000
 const record = (storage, kind, entryId, feedId, nowMs = NOW) =>
   recordSignal(storage, { account: ACCOUNT, kind, entryId, feedId, nowMs })
 
-test("counts each kind once per entry per UTC day and keeps only per-feed daily counters", () => {
+test("counts each kind once per entry per seven-day window and keeps only per-feed daily counters", () => {
   let storage = createSignalStorage(ACCOUNT)
   storage = record(storage, "impressions", 1, 10)
   storage = record(storage, "impressions", 1, 10)
   storage = record(storage, "impressions", 2, 10)
   storage = record(storage, "opens", 1, 10)
-  storage = record(storage, "impressions", 1, 10, NOW + DAY)
+  storage = record(storage, "impressions", 1, 10, NOW + DAY) // same entry, next day: not counted again
+  storage = record(storage, "impressions", 3, 10, NOW + DAY)
   const [batch] = buildSignalBatches(storage, NOW + DAY)
   assert.deepEqual(batch, {
     schema: 1,
@@ -36,6 +39,35 @@ test("counts each kind once per entry per UTC day and keeps only per-feed daily 
       { feed_id: 10, day: "2026-11-29", impressions: 1, opens: 0, read_to_end: 0, stars: 0 },
     ],
   })
+})
+
+test("an entry counts again only after the seven-day window has passed", () => {
+  assert.equal(SEEN_WINDOW_DAYS, 7)
+  let storage = record(createSignalStorage(ACCOUNT), "impressions", 1, 10)
+  for (let offset = 1; offset <= 6; offset += 1) {
+    const next = record(storage, "impressions", 1, 10, NOW + offset * DAY)
+    assert.equal(next, storage, `day +${offset} must not count again`)
+  }
+  storage = record(storage, "impressions", 1, 10, NOW + 7 * DAY)
+  const rows = buildSignalBatches(storage, NOW + 7 * DAY).flatMap((batch) => batch.rows)
+  assert.deepEqual(
+    rows.map((row) => [row.day, row.impressions]),
+    [
+      ["2026-11-28", 1],
+      ["2026-12-05", 1],
+    ],
+  )
+  assert.deepEqual(storage.seen.impressions, { 1: "2026-12-05" }) // last counted day replaces the old one
+})
+
+test("each kind and each entry has its own window", () => {
+  let storage = record(createSignalStorage(ACCOUNT), "impressions", 1, 10)
+  storage = record(storage, "opens", 1, 10, NOW + DAY)
+  storage = record(storage, "read_to_end", 1, 10, NOW + 2 * DAY)
+  storage = record(storage, "impressions", 2, 10, NOW + 2 * DAY)
+  assert.deepEqual(storage.seen.impressions, { 1: "2026-11-28", 2: "2026-11-30" })
+  assert.deepEqual(storage.seen.opens, { 1: "2026-11-29" })
+  assert.deepEqual(storage.seen.read_to_end, { 1: "2026-11-30" })
 })
 
 test("rejects invalid kinds, ids and foreign accounts without changing state", () => {
@@ -60,15 +92,26 @@ test("rejects invalid kinds, ids and foreign accounts without changing state", (
   assert.deepEqual(buildSignalBatches(other, NOW)[0].rows.length, 1)
 })
 
-test("the per-day seen set is bounded and never stored beyond the current day", () => {
+test("the seen map is bounded: the newest entries are kept and counting continues", () => {
   let storage = createSignalStorage(ACCOUNT)
-  for (let id = 1; id <= MAX_SEEN_PER_KIND + 10; id += 1) {
+  for (let id = 1; id <= MAX_SEEN_PER_KIND; id += 1) {
     storage = record(storage, "impressions", id, 1)
   }
-  assert.equal(storage.seen.impressions.length, MAX_SEEN_PER_KIND)
-  storage = record(storage, "opens", 1, 1, NOW + DAY)
-  assert.equal(storage.seen.impressions.length, 0)
-  assert.equal(storage.day, "2026-11-29")
+  assert.equal(Object.keys(storage.seen.impressions).length, MAX_SEEN_PER_KIND)
+  storage = record(storage, "impressions", MAX_SEEN_PER_KIND + 1, 1, NOW + DAY)
+  assert.equal(Object.keys(storage.seen.impressions).length, MAX_SEEN_PER_KIND)
+  assert.equal(storage.seen.impressions[MAX_SEEN_PER_KIND + 1], "2026-11-29")
+  assert.equal(buildSignalBatches(storage, NOW + DAY)[0].rows.at(-1).impressions, 1)
+})
+
+test("entries leave the seen map once they are outside the window", () => {
+  let storage = record(createSignalStorage(ACCOUNT), "impressions", 1, 1)
+  storage = record(storage, "impressions", 2, 1, NOW + 3 * DAY)
+  storage = record(storage, "impressions", 3, 1, NOW + 7 * DAY) // entry 1 (day 0) is now 7 days old
+  assert.deepEqual(Object.keys(storage.seen.impressions), ["2", "3"])
+  const expired = dropExpiredRows(storage, NOW + 10 * DAY) // entry 2 is 7 days old, entry 3 is 3
+  assert.deepEqual(expired.seen.impressions, { 3: "2026-12-05" })
+  assert.deepEqual(expired.seen.opens, {})
 })
 
 test("rows older than seven days are dropped and batches respect the server row limit", () => {
@@ -103,7 +146,7 @@ test("sanitizes stored state and never keeps titles, URLs or unknown fields", ()
     version: 1,
     account: ACCOUNT,
     day: "2026-11-28",
-    seen: { impressions: [1, "x", -1], opens: [], read_to_end: [], stars: [], titles: ["t"] },
+    seen: { impressions: [1, "x", -1, 1], opens: [], read_to_end: [], stars: [], titles: ["t"] },
     rows: {
       "1|2026-11-28": { impressions: 2, opens: 0, read_to_end: 0, stars: 0, url: "https://x" },
       "bad|key": { impressions: 1, opens: 0, read_to_end: 0, stars: 0 },
@@ -111,7 +154,8 @@ test("sanitizes stored state and never keeps titles, URLs or unknown fields", ()
     title: "secret",
   }
   const clean = sanitizeSignalStorage(stored, ACCOUNT)
-  assert.deepEqual(clean.seen.impressions, [1])
+  assert.deepEqual(clean.seen.impressions, { 1: "2026-11-28" }) // the former shape is migrated
+  assert.equal("day" in clean, false)
   assert.deepEqual(Object.keys(clean.rows), ["1|2026-11-28"])
   assert.equal(JSON.stringify(clean).includes("secret"), false)
   assert.equal(JSON.stringify(clean).includes("https"), false)
@@ -182,22 +226,99 @@ test("merge: a disk value of another account is ignored", () => {
   )
 })
 
-test("merge: seen ids are unioned for the same day and bounded", () => {
+test("merge: seen ids are unioned with the newest day per id and bounded", () => {
   const base = createSignalStorage(ACCOUNT)
-  const withIds = (ids) => ({
+  const withIds = (ids, day = "2026-11-28") => ({
     ...base,
-    day: "2026-11-28",
-    seen: { ...base.seen, impressions: ids },
+    seen: { ...base.seen, impressions: Object.fromEntries(ids.map((id) => [id, day])) },
   })
   const disk = withIds(Array.from({ length: MAX_SEEN_PER_KIND - 1 }, (_, index) => index + 1))
   const memory = withIds([1, 2, MAX_SEEN_PER_KIND + 1, MAX_SEEN_PER_KIND + 2])
   const merged = mergeSignalStorage(disk, base, memory)
-  assert.equal(merged.seen.impressions.length, MAX_SEEN_PER_KIND)
-  assert.equal(new Set(merged.seen.impressions).size, MAX_SEEN_PER_KIND)
-  assert.ok(merged.seen.impressions.includes(MAX_SEEN_PER_KIND + 1))
-  // A newer local day wins over an older disk day.
-  const nextDay = { ...memory, day: "2026-11-29", seen: { ...base.seen, opens: [7] } }
-  assert.deepEqual(mergeSignalStorage(disk, base, nextDay).seen.opens, [7])
+  assert.equal(Object.keys(merged.seen.impressions).length, MAX_SEEN_PER_KIND)
+  assert.ok(MAX_SEEN_PER_KIND + 1 in merged.seen.impressions) // this tab's ids survive the cap
+  assert.ok(MAX_SEEN_PER_KIND + 2 in merged.seen.impressions)
+  assert.ok(!(3 in merged.seen.impressions)) // a disk-only id of the same day made room
+  // The newest day wins per id, whichever tab holds it; other kinds merge independently.
+  const older = {
+    ...withIds([7], "2026-11-27"),
+    seen: { ...base.seen, impressions: { 7: "2026-11-27" }, opens: { 5: "2026-11-28" } },
+  }
+  const newer = {
+    ...withIds([7, 8], "2026-11-29"),
+    seen: { ...base.seen, impressions: { 7: "2026-11-29", 8: "2026-11-28" } },
+  }
+  assert.deepEqual(mergeSignalStorage(older, base, newer).seen, {
+    ...base.seen,
+    impressions: { 7: "2026-11-29", 8: "2026-11-28" },
+    opens: { 5: "2026-11-28" },
+  })
+  assert.deepEqual(mergeSignalStorage(newer, base, older).seen.impressions, {
+    7: "2026-11-29",
+    8: "2026-11-28",
+  })
+})
+
+test("merge: an entry counted in another tab is not counted again by this tab's next record", () => {
+  const base = createSignalStorage(ACCOUNT)
+  const disk = record(base, "impressions", 1, 10) // tab A counted entry 1
+  const memory = record(base, "impressions", 2, 10) // tab B counted entry 2
+  const merged = mergeSignalStorage(disk, base, memory)
+  assert.deepEqual(merged.seen.impressions, { 1: "2026-11-28", 2: "2026-11-28" })
+  assert.equal(record(merged, "impressions", 1, 10, NOW + DAY), merged)
+  assert.equal(rowsOf(merged)[0].impressions, 2)
+})
+
+test("migration: the former seen shape is read without throwing and never counts more than before", () => {
+  const former = {
+    version: 1,
+    account: ACCOUNT,
+    day: "2026-11-28",
+    seen: { impressions: [5, 6], opens: [5], read_to_end: [], stars: [] },
+    rows: { "10|2026-11-28": { impressions: 2, opens: 1, read_to_end: 0, stars: 0 } },
+    pending: null,
+  }
+  const migrated = sanitizeSignalStorage(former, ACCOUNT)
+  assert.deepEqual(migrated.seen.impressions, { 5: "2026-11-28", 6: "2026-11-28" })
+  assert.deepEqual(migrated.seen.opens, { 5: "2026-11-28" })
+  assert.equal(rowsOf(migrated)[0].impressions, 2)
+  // Old behaviour counted entry 5 again on the next day; now it does not, until the window passes.
+  assert.equal(record(migrated, "impressions", 5, 10, NOW + DAY), migrated)
+  assert.notEqual(record(migrated, "impressions", 5, 10, NOW + 7 * DAY), migrated)
+  // Unreadable or partial old data degrades to an empty seen set instead of throwing.
+  for (const broken of [
+    { ...former, day: null },
+    { ...former, day: "yesterday" },
+    { ...former, seen: null },
+    { ...former, seen: { impressions: "5", opens: 7, read_to_end: { a: 1 } } },
+    {
+      ...former,
+      seen: { impressions: { __proto__: "2026-11-28", "1e3": "2026-11-28", 9: "bad" } },
+    },
+  ]) {
+    const clean = sanitizeSignalStorage(broken, ACCOUNT)
+    assert.deepEqual(Object.keys(clean.seen), ["impressions", "opens", "read_to_end", "stars"])
+    assert.deepEqual(clean.seen.impressions, {})
+  }
+  // The stored form is JSON text, so the round trip must go through it.
+  // eslint-disable-next-line unicorn/prefer-structured-clone
+  const roundTrip = sanitizeSignalStorage(JSON.parse(JSON.stringify(migrated)), ACCOUNT)
+  assert.deepEqual(roundTrip, migrated)
+})
+
+test("migration: a stored seen map larger than the cap is trimmed to the newest entries", () => {
+  const huge = Object.fromEntries(
+    Array.from({ length: MAX_SEEN_PER_KIND + 50 }, (_, index) => [
+      index + 1,
+      index < 50 ? "2026-11-22" : "2026-11-28",
+    ]),
+  )
+  const clean = sanitizeSignalStorage(
+    { version: 1, account: ACCOUNT, seen: { impressions: huge }, rows: {}, pending: null },
+    ACCOUNT,
+  )
+  assert.equal(Object.keys(clean.seen.impressions).length, MAX_SEEN_PER_KIND)
+  assert.ok(!("1" in clean.seen.impressions)) // the oldest day went first
 })
 
 test("merge: the flushing tab keeps its own pending, others take the disk one", () => {

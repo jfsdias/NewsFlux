@@ -41,7 +41,7 @@ What held: absolute opened items per source, and the bulk-cleared share as a noi
 
 | Signal              | Definition (client)                                                                                                                        | Use                                                     |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| Impression          | A list or Home card at least 50% visible for at least 1 s, counted once per entry per device per day                                       | Exposure denominator                                    |
+| Impression          | A list or Home card at least 50% visible for at least 1 s, counted once per entry per device per 7 days                                    | Exposure denominator                                    |
 | Open                | Reader opened for the entry                                                                                                                | Primary positive signal                                 |
 | Read to end         | Reader body scrolled to at least 85% with dwell at least 30% of the estimated reading time (reuses the reading-continuity scroll tracking) | Strong positive signal                                  |
 | Star                | Existing Miniflux star toggled on in NewsFlux                                                                                              | Explicit positive signal                                |
@@ -53,8 +53,8 @@ Impressions reuse the `IntersectionObserver` pattern of `useReadOnScroll`; read 
 ## Model
 
 - Per source and day, store counts: impressions, opens, read-to-end, stars.
-- Affinity = smoothed open rate: `(opens + k·p) / (impressions + k)`, where `p` is the account-wide open rate and `k = 20`, over a 30-day half-life exponential decay. Read-to-end rate is reported alongside and enters the weight as a secondary term after the NF-0904 validation.
-- Minimum evidence: a source needs at least 30 decayed impressions before it leaves neutral. Below that it is "learning" and gets no weight.
+- Affinity = smoothed open rate: `(opens + k·p) / (impressions + k)`, where `p` is the account-wide open rate and `k = 20`, over a 30-day half-life exponential decay. This is the mean of a Beta posterior; the labels use its 90% credible interval (see the service README), not the point estimate. Read-to-end rate is reported alongside and enters the weight as a secondary term after the NF-0904 validation.
+- Minimum evidence: a source needs at least 20 decayed impressions before it can be "neutral". Below that it is "learning" and gets no weight, unless the credible interval already excludes the account rate by the label thresholds.
 - Panorama sources (categories the owner marks as panorama) are excluded from affinity weighting.
 - Explicit preferences always win over learned weight.
 

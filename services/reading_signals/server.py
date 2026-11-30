@@ -184,7 +184,11 @@ def make_handler(*, store: SignalStore, auth, settings: ServerSettings, today: C
                     return HTTPStatus.BAD_REQUEST, {"error": "invalid_feeds"}
                 store.purge_unsubscribed(account, feed_ids)
             store.prune_if_due(today())
-            return HTTPStatus.OK, compute_affinity(store.counts(account), today=today())
+            previous = store.states(account)
+            result = compute_affinity(store.counts(account), today=today(), previous=previous)
+            # Persist only what changed, so a steady state never takes the writer lock.
+            store.save_states(account, {source["feed_id"]: source["state"] for source in result["sources"]}, previous)
+            return HTTPStatus.OK, result
 
         def _request_is_secure(self) -> bool:
             if isinstance(self.connection, ssl.SSLSocket):

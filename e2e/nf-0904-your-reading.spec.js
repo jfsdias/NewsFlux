@@ -171,13 +171,13 @@ test.describe("NF-0904 your reading", () => {
       await expect(rows.nth(4)).toContainText(names.get(4))
       await expect(rows.nth(4)).toContainText("Learning")
       await expect(rows.nth(4)).toContainText("Still learning")
-      await expect(rows.nth(4)).toContainText("8 of 30 stories seen so far")
+      await expect(rows.nth(4)).toContainText("8 of 20 stories seen so far")
       await expect(rows.nth(4)).toContainText("Not enough reading yet to learn about this source.")
       await expect(
         page.getByText(
           "Recent reading counts more: what you read counts half as much after 30 days.",
         ),
-      ).toContainText("at least 30 stories seen")
+      ).toContainText("at least 20 stories seen")
 
       expect(await hasHorizontalOverflow(page)).toBe(false)
       for (const name of ["Hide your reading", "Export my totals"]) {

@@ -144,10 +144,10 @@ test("affinity percent is clamped to 0..100", () => {
 })
 
 test("window sentence names the half-life and the minimum evidence", () => {
-  assert.equal(AFFINITY_MIN_IMPRESSIONS, 30)
+  assert.equal(AFFINITY_MIN_IMPRESSIONS, 20)
   assert.equal(
     describeAffinityWindow({ half_life_days: 30 }),
-    "Recent reading counts more: what you read counts half as much after 30 days. A source needs at least 30 stories seen before it leaves learning.",
+    "Recent reading counts more: what you read counts half as much after 30 days. A source needs at least 20 stories seen before it leaves learning.",
   )
   assert.match(describeAffinityWindow({}), /after 30 days/)
 })
