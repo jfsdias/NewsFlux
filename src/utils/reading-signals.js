@@ -30,7 +30,39 @@ export const createSignalStorage = (account) => ({
   day: null,
   seen: emptySeen(),
   rows: {},
+  pending: null,
 })
+
+const BATCH_ID = /^[A-Za-z0-9_-]{8,64}$/u
+
+// The batch already frozen for sending. It is only kept for the account it was recorded under.
+const sanitizePending = (value, account) => {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    value.account !== account ||
+    !BATCH_ID.test(value.batch_id ?? "") ||
+    !Array.isArray(value.rows)
+  ) {
+    return null
+  }
+  const rows = value.rows
+    .filter(
+      (row) =>
+        row &&
+        Number.isSafeInteger(row.feed_id) &&
+        row.feed_id > 0 &&
+        DAY.test(row.day ?? "") &&
+        SIGNAL_KINDS.some((kind) => isCount(row[kind]) && row[kind] > 0),
+    )
+    .slice(0, MAX_BATCH_ROWS)
+    .map((row) => ({
+      feed_id: row.feed_id,
+      day: row.day,
+      ...Object.fromEntries(SIGNAL_KINDS.map((kind) => [kind, isCount(row[kind]) ? row[kind] : 0])),
+    }))
+  return rows.length > 0 ? { batch_id: value.batch_id, account, rows } : null
+}
 
 export const sanitizeSignalStorage = (value, account) => {
   if (
@@ -60,7 +92,7 @@ export const sanitizeSignalStorage = (value, account) => {
       rows[key] = clean
     }
   }
-  return { version: 1, account, day, seen, rows }
+  return { version: 1, account, day, seen, rows, pending: sanitizePending(value.pending, account) }
 }
 
 export const recordSignal = (storage, { account, kind, entryId, feedId, nowMs }) => {

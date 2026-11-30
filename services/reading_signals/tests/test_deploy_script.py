@@ -26,8 +26,13 @@ FAKE_DOCKER = textwrap.dedent(r'''
         [[ "$3" == "${FAKE_MISSING_NETWORK:-}" ]] && exit 1
         exit 0 ;;
       build) echo "$FAKE_IMAGE"; exit 0 ;;
+      image) [[ "$3" == "${FAKE_MISSING_IMAGE:-}" ]] && exit 1; exit 0 ;;
       compose)
-        [[ "$*" == *" up "* ]] && touch "$FAKE_RUNNING"
+        if [[ "$*" == *" up "* ]]; then
+          env_file=""; prev=""
+          for arg in "$@"; do [[ "$prev" == "--env-file" ]] && env_file="$arg"; prev="$arg"; done
+          grep '^READING_SIGNALS_IMAGE=' "$env_file" | cut -d= -f2 >"$FAKE_RUNNING"
+        fi
         [[ "$*" == *" down "* || "$*" == *" down" ]] && rm -f "$FAKE_RUNNING"
         exit 0 ;;
       inspect)
@@ -38,7 +43,7 @@ FAKE_DOCKER = textwrap.dedent(r'''
         [[ "$*" == *"newsflux-reading-signals"* ]] || exit 1
         [[ -f "$FAKE_RUNNING" ]] || exit 1
         if [[ "$*" == *"State.Health"* ]]; then printf '%s\n' "${FAKE_HEALTH:-healthy}"; exit 0; fi
-        if [[ "$*" == *"{{.Image}}"* ]]; then printf '%s\n' "$FAKE_IMAGE"; exit 0; fi
+        if [[ "$*" == *"{{.Image}}"* ]]; then cat "$FAKE_RUNNING"; exit 0; fi
         exit 0 ;;
     esac
     exit 1
@@ -164,6 +169,39 @@ class DeployScriptTests(unittest.TestCase):
         code, out = self.run_script("status")
         self.assertEqual(code, 0, out)
         self.assertIn("STATE=absent", out)
+
+    def test_rollback_redeploys_the_saved_previous_image_with_the_same_settings(self):
+        old_image = "sha256:" + "cd" * 32
+        Path(self.env["FAKE_RUNNING"]).write_text(old_image + "\n")
+        code, out = self.run_script("apply")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"PREVIOUS_IMAGE={old_image}", out)
+        self.assertEqual((self.release / "previous-image").read_text().strip(), old_image)
+        self.assertEqual(Path(self.env["FAKE_RUNNING"]).read_text().strip(), IMAGE)
+        self.log.unlink()
+        code, out = self.run_script("rollback")
+        self.assertEqual(code, 0, out)
+        self.assertIn("ROLLBACK=PASS", out)
+        self.assertIn(f"IMAGE={old_image}", out)
+        self.assertEqual(Path(self.env["FAKE_RUNNING"]).read_text().strip(), old_image)
+        calls = self.docker_calls()
+        up = next(c for c in calls if c.startswith("compose ") and " up " in c)
+        self.assertIn("--no-build", up)
+        self.assertFalse(any(" down" in c for c in calls if c.startswith("compose ")))
+        rollback_env = self.release / "reading-signals.rollback.env"
+        self.assertEqual(stat.S_IMODE(rollback_env.stat().st_mode), 0o600)
+        lines = rollback_env.read_text().splitlines()
+        self.assertEqual(lines[0], f"READING_SIGNALS_IMAGE={old_image}")
+        self.assertIn("READING_SIGNALS_TRUSTED_PROXY_IPS=10.254.254.18", lines)
+        self.assertEqual(sum(line.startswith("READING_SIGNALS_IMAGE=") for line in lines), 1)
+
+    def test_rollback_refuses_a_previous_image_that_is_gone(self):
+        old_image = "sha256:" + "cd" * 32
+        Path(self.env["FAKE_RUNNING"]).write_text(old_image + "\n")
+        self.assertEqual(self.run_script("apply")[0], 0)
+        code, out = self.run_script("rollback", FAKE_MISSING_IMAGE=old_image)
+        self.assertNotEqual(code, 0)
+        self.assertIn("CODE=PREVIOUS_IMAGE_MISSING", out)
 
     def test_rollback_without_an_applied_release_is_refused(self):
         code, out = self.run_script("rollback")

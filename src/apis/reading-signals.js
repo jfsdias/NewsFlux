@@ -1,6 +1,7 @@
 import { authState } from "@/store/authState"
 import { getAuthSessionKey, hasProvisionedApiKey } from "@/utils/auth"
 import { READING_SIGNALS_BASE_PATH } from "@/utils/reading-signals"
+import { FLUSH_TIMEOUT_MS } from "@/utils/reading-signals-flush"
 
 // Same-origin sidecar (ADR 0002). POST must carry a real Origin header: under the page's
 // no-referrer policy browsers send `Origin: null`, which the service refuses.
@@ -41,24 +42,52 @@ export const probeReadingSignals = async ({ signal } = {}) => {
   }
 }
 
-export const sendReadingSignals = async (batch, { keepalive = false } = {}) => {
+// `status` lets the caller tell a batch the server will never accept (400) from a retryable failure.
+class ReadingSignalsHttpError extends Error {
+  constructor(status) {
+    super("Reading signals were not accepted")
+    this.status = status
+  }
+}
+
+// `canSend` runs right before the request: the batch belongs to one account and must never go out
+// with another account's credentials. `timeoutMs` aborts a request that never answers.
+export const sendReadingSignals = async (
+  batch,
+  { keepalive = false, canSend = () => true, timeoutMs = FLUSH_TIMEOUT_MS } = {},
+) => {
   const { headers, sessionKey } = authenticatedHeaders()
-  const response = await fetch(`${READING_SIGNALS_BASE_PATH}/v1/signals`, {
-    ...baseRequest,
-    method: "POST",
-    headers: { ...headers, "Content-Type": "application/json" },
-    body: JSON.stringify(batch),
-    keepalive,
-  })
-  if (getAuthSessionKey(authState.get()) !== sessionKey) {
-    throw new Error("Reading signals session changed")
+  if (!canSend()) {
+    throw new Error("Reading signals account changed")
   }
-  if (!response.ok || !isJson(response)) {
-    throw new Error("Reading signals were not accepted")
-  }
-  const payload = await response.json()
-  if (payload?.accepted !== batch.rows.length) {
-    throw new Error("Reading signals were not accepted")
+  const controller = new AbortController()
+  const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const response = await fetch(`${READING_SIGNALS_BASE_PATH}/v1/signals`, {
+      ...baseRequest,
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify(batch),
+      keepalive,
+      signal: controller.signal,
+    })
+    if (getAuthSessionKey(authState.get()) !== sessionKey) {
+      throw new Error("Reading signals session changed")
+    }
+    if (!response.ok) {
+      throw new ReadingSignalsHttpError(response.status)
+    }
+    if (!isJson(response)) {
+      throw new Error("Reading signals were not accepted")
+    }
+    // The server skips rows it rejects and reports counts; any 2xx acknowledges the whole batch.
+    const payload = await response.json()
+    if (!Number.isInteger(payload?.accepted)) {
+      throw new TypeError("Reading signals were not accepted")
+    }
+    return payload
+  } finally {
+    globalThis.clearTimeout(timer)
   }
 }
 

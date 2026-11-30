@@ -12,8 +12,10 @@
 # Reader's fixed address on the private network, write a 0600 env file, start the "reading-signals" profile
 # and wait until the container is healthy. Nothing else on the host changes; the Caddy route ships with
 # ai-functional-release.sh update-caddy.
-# rollback: stop and remove the sidecar container. The data volume is kept; deleting it is a separate,
-# explicit `docker volume rm newsflux-reading-signals_reading_signals_data`.
+# rollback: redeploy the image that ran before this apply (saved in previous-image) with the same settings and
+# wait until it is healthy. When nothing ran before (previous-image is "none"), stop and remove the sidecar
+# container instead. The data volume is kept; deleting it is a separate, explicit
+# `docker volume rm newsflux-reading-signals_reading_signals_data`.
 set -euo pipefail
 umask 077
 
@@ -45,14 +47,43 @@ SRC="$RELEASE_DIR/source"
 ENV_FILE="$RELEASE_DIR/reading-signals.env"
 compose() {
   docker compose -p "$PROJECT" -f "$SRC/ops/deploy/reading-signals/compose.yaml" \
-    --env-file "$ENV_FILE" --profile reading-signals "$@"
+    --env-file "${COMPOSE_ENV_FILE:-$ENV_FILE}" --profile reading-signals "$@"
+}
+wait_healthy() {
+  local deadline=$((SECONDS + HEALTH_TIMEOUT))
+  health=""
+  while (( SECONDS < deadline )); do
+    health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$CONTAINER" 2>/dev/null || true)"
+    [[ "$health" == healthy || "$health" == unhealthy ]] && break
+    sleep 2
+  done
 }
 
 if [[ "$COMMAND" == rollback ]]; then
   [[ -f "$ENV_FILE" && -d "$SRC" ]] || die ROLLBACK RELEASE_NOT_APPLIED
-  compose down --remove-orphans >/dev/null || die ROLLBACK COMPOSE_DOWN_FAILED
-  docker inspect "$CONTAINER" >/dev/null 2>&1 && die ROLLBACK CONTAINER_STILL_PRESENT
+  PREVIOUS_IMAGE="none"
+  [[ -f "$RELEASE_DIR/previous-image" ]] && PREVIOUS_IMAGE="$(head -n 1 "$RELEASE_DIR/previous-image")"
+  if [[ "$PREVIOUS_IMAGE" == none || -z "$PREVIOUS_IMAGE" ]]; then
+    # Nothing ran before this release: stop the sidecar. The data volume is kept.
+    compose down --remove-orphans >/dev/null || die ROLLBACK COMPOSE_DOWN_FAILED
+    docker inspect "$CONTAINER" >/dev/null 2>&1 && die ROLLBACK CONTAINER_STILL_PRESENT
+    gate ROLLBACK PASS
+    gate DATA_VOLUME KEPT
+    exit 0
+  fi
+  [[ "$PREVIOUS_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]] || die ROLLBACK PREVIOUS_IMAGE_INVALID
+  docker image inspect "$PREVIOUS_IMAGE" >/dev/null 2>&1 || die ROLLBACK PREVIOUS_IMAGE_MISSING
+  # Same settings as the applied release, with only the image swapped back.
+  ROLLBACK_ENV="$RELEASE_DIR/reading-signals.rollback.env"
+  { printf 'READING_SIGNALS_IMAGE=%s\n' "$PREVIOUS_IMAGE"; grep -v '^READING_SIGNALS_IMAGE=' "$ENV_FILE"; } >"$ROLLBACK_ENV"
+  chmod 0600 "$ROLLBACK_ENV"
+  COMPOSE_ENV_FILE="$ROLLBACK_ENV"
+  compose up -d --no-build >/dev/null || die ROLLBACK COMPOSE_UP_FAILED
+  wait_healthy
+  [[ "$health" == healthy ]] || die ROLLBACK "HEALTH_${health:-TIMEOUT}"
+  [[ "$(docker inspect -f '{{.Image}}' "$CONTAINER")" == "$PREVIOUS_IMAGE" ]] || die ROLLBACK RUNNING_IMAGE_MISMATCH
   gate ROLLBACK PASS
+  gate IMAGE "$PREVIOUS_IMAGE"
   gate DATA_VOLUME KEPT
   exit 0
 fi
@@ -117,13 +148,7 @@ printf '%s\n' "${PREVIOUS_IMAGE:-none}" >"$RELEASE_DIR/previous-image"
 
 # --- start and wait for health ---------------------------------------------------------------------------
 compose up -d --no-build >/dev/null || die APPLY COMPOSE_UP_FAILED
-deadline=$((SECONDS + HEALTH_TIMEOUT))
-health=""
-while (( SECONDS < deadline )); do
-  health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$CONTAINER" 2>/dev/null || true)"
-  [[ "$health" == healthy || "$health" == unhealthy ]] && break
-  sleep 2
-done
+wait_healthy
 [[ "$health" == healthy ]] || {
   echo "ROLLBACK=sudo -E APPROVED_SHA=$APPROVED_SHA bash $SRC/ops/deploy/reading-signals/deploy.sh rollback"
   die APPLY "HEALTH_${health:-TIMEOUT}"

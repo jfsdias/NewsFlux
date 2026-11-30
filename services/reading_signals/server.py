@@ -23,7 +23,7 @@ from services.article_intel_auth.auth import MinifluxAuthService
 from services.article_intel_auth.config import AuthSettings
 from services.article_intel_auth.errors import AuthError
 from services.reading_signals.affinity import compute_affinity
-from services.reading_signals.payload import MAX_FEED_ID, PayloadError, parse_signals_payload
+from services.reading_signals.payload import MAX_FEED_ID, PayloadError, parse_signals_batch
 from services.reading_signals.store import SignalStore
 
 LOGGER = logging.getLogger("newsflux.reading_signals")
@@ -94,6 +94,12 @@ def make_handler(*, store: SignalStore, auth, settings: ServerSettings, today: C
         def do_GET(self) -> None:  # noqa: N802
             path, query = self._route()
             if path == "/healthz":
+                try:
+                    store.ping()
+                except Exception:
+                    LOGGER.exception("Reading signals health check failed")
+                    self._write(HTTPStatus.SERVICE_UNAVAILABLE, {"status": "unavailable"})
+                    return
                 self._write(HTTPStatus.OK, {"status": "ok"})
             elif path == "/v1/affinity":
                 self._authenticated(lambda account: self._affinity(account, query))
@@ -153,10 +159,15 @@ def make_handler(*, store: SignalStore, auth, settings: ServerSettings, today: C
             body = self.rfile.read(length)
             try:
                 payload = json.loads(body.decode("utf-8"), object_pairs_hook=_unique_object)
-                rows = parse_signals_payload(payload, today=today())
+                batch = parse_signals_batch(payload, today=today())
             except (UnicodeDecodeError, ValueError, PayloadError):
                 return HTTPStatus.BAD_REQUEST, {"error": "invalid_signals"}
-            return HTTPStatus.OK, {"accepted": store.add(account, rows)}
+            # Rows that fail validation were skipped; a repeated batch_id succeeds without counting again.
+            stored = store.add(account, batch.rows, batch.batch_id)
+            result = {"accepted": len(batch.rows), "rejected": batch.rejected}
+            if not stored:
+                result["duplicate"] = True
+            return HTTPStatus.OK, result
 
         def _affinity(self, account: str, query: dict[str, list[str]]):
             raw_feeds = query.get("feeds")
@@ -172,7 +183,7 @@ def make_handler(*, store: SignalStore, auth, settings: ServerSettings, today: C
                 except ValueError:
                     return HTTPStatus.BAD_REQUEST, {"error": "invalid_feeds"}
                 store.purge_unsubscribed(account, feed_ids)
-            store.prune(today())
+            store.prune_if_due(today())
             return HTTPStatus.OK, compute_affinity(store.counts(account), today=today())
 
         def _request_is_secure(self) -> bool:
