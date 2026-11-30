@@ -23,6 +23,7 @@ import ArticleStatusFilter from "./ArticleStatusFilter.jsx"
 import SidebarTrigger from "./SidebarTrigger.jsx"
 import SmartViews from "./SmartViews.jsx"
 
+import HomeHeader from "@/components/Home/HomeHeader"
 import AccessibleModal from "@/components/ui/AccessibleModal"
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
@@ -526,8 +527,9 @@ const SearchAndSortBar = ({
   const navigate = useNavigate()
   const { closeActiveContent, entryListRef } = useContentContext()
   const { isBelowMedium } = useScreenWidth()
-  const { isCompact } = useWindowClass()
+  const { isCompact, isDesktop } = useWindowClass()
   const isCompactHeader = isCompact && !homeMode
+  const isHomeHeader = homeMode && !isDesktop
 
   const [searchModalVisible, setSearchModalVisible] = useState(false)
   const [calendarVisible, setCalendarVisible] = useState(false)
@@ -624,6 +626,40 @@ const SearchAndSortBar = ({
     if (homeMode) {
       navigate("/all")
     }
+  }
+
+  if (isHomeHeader) {
+    return (
+      <div className="search-and-sort-bar search-and-sort-bar-home search-and-sort-bar-home-header">
+        <HomeHeader
+          polyglot={polyglot}
+          search={
+            <ActiveButton
+              plain
+              active={!!filterString}
+              expanded={searchModalVisible}
+              icon={<IconSearch aria-hidden="true" />}
+              tooltip={searchLabel}
+              onClick={openSearchModal}
+            />
+          }
+        />
+        <SearchModal
+          filterDate={filterDate}
+          source="home"
+          sourceId={infoId}
+          value={modalInputValue}
+          visible={searchModalVisible}
+          onCancel={closeSearchModal}
+          onChange={handleModalInputChange}
+          onConfirm={handleConfirmSearch}
+          onOpenView={() => {
+            setActiveContent(null)
+            entryListRef.current?.getScrollElement()?.scroll({ top: 0 })
+          }}
+        />
+      </div>
+    )
   }
 
   if (isCompactHeader) {

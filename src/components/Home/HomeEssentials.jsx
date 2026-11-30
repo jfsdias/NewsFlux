@@ -1,0 +1,345 @@
+import { IconDown, IconInfoCircle, IconUp } from "@arco-design/web-react/icon"
+import { useStore } from "@nanostores/react"
+import { useEffect, useId, useMemo, useState } from "react"
+
+import HomeIntelligence from "./HomeIntelligence"
+import HomeSheet from "./HomeSheet"
+import HomeSourceRecommendations from "./HomeSourceRecommendations"
+import { HomeToolsSheet, HomeToolsTrigger } from "./HomeTools"
+
+import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import useWindowClass from "@/hooks/useWindowClass"
+import { catalogFeedsByIdState } from "@/store/dataState"
+import { homeEssentialsEnabledState, setHomeEssentialsEnabled } from "@/store/homeEssentialsState"
+import {
+  getEditorialTitle,
+  groupHomeStories,
+  projectFocus,
+  selectBriefing,
+} from "@/utils/home-editorial-intelligence"
+import {
+  buildEssentialItems,
+  countEssentialSources,
+  ESSENTIALS_PHONE_VISIBLE,
+  visibleEssentialItems,
+} from "@/utils/home-essentials"
+import { getSourceDisplayName } from "@/utils/source-identity"
+import buildSourceReview from "@/utils/source-review"
+
+import "./HomeEssentials.css"
+
+const LIMIT = 250
+const sourceId = (entry) => entry.feed_id ?? entry.feed?.id
+const INFO_KEYS = [1, 2, 3, 4, 5].map((number) => `home_page.essentials_info_${number}`)
+
+const useSourceNames = () => {
+  const catalogFeedsById = useStore(catalogFeedsByIdState)
+  return (entry) => {
+    const feed = catalogFeedsById.get(String(sourceId(entry))) ?? entry.feed ?? {}
+    return { feed, name: getSourceDisplayName(feed) || String(sourceId(entry) ?? "") }
+  }
+}
+
+const SourceChip = ({ feed, name }) => (
+  <span className="home-essentials-chip">
+    <FeedSourceMark className="home-essentials-chip-mark" feed={feed} size={16} />
+    <span className="home-essentials-chip-name">{name}</span>
+  </span>
+)
+
+const EssentialItem = ({ articleActivation, item, polyglot, resolveSource, title }) => {
+  const [open, setOpen] = useState(false)
+  const listId = useId()
+  const { feed, name } = resolveSource(item.entry)
+  const count = item.others.length
+  return (
+    <li className="home-essentials-item">
+      <span aria-hidden="true" className="home-essentials-number">
+        {item.number}
+      </span>
+      <div className="home-essentials-body">
+        <a {...articleActivation.getPrimaryLinkProps(item.entry)} className="home-essentials-title">
+          {title}
+        </a>
+        {count > 0 ? (
+          <button
+            aria-controls={listId}
+            aria-expanded={open}
+            className="home-essentials-sources"
+            type="button"
+            aria-label={polyglot.t("home_page.essentials_other_sources_label", {
+              smart_count: count,
+              source: name,
+            })}
+            onClick={() => setOpen((value) => !value)}
+          >
+            <SourceChip feed={feed} name={name} />
+            <span className="home-essentials-plus">
+              {polyglot.t("home_page.essentials_other_sources", { smart_count: count })}
+              {open ? <IconUp aria-hidden="true" /> : <IconDown aria-hidden="true" />}
+            </span>
+          </button>
+        ) : (
+          <span className="home-essentials-sources home-essentials-sources-static">
+            <SourceChip feed={feed} name={name} />
+          </span>
+        )}
+        {count > 0 && open && (
+          <ul className="home-essentials-others" id={listId}>
+            {item.others.map((other) => {
+              const otherSource = resolveSource(other)
+              return (
+                <li key={other.id}>
+                  <a {...articleActivation.getPrimaryLinkProps(other)}>
+                    <SourceChip feed={otherSource.feed} name={otherSource.name} />
+                    <span className="home-essentials-other-title">
+                      {getEditorialTitle(other, polyglot.t("article_card.untitled_article"))}
+                    </span>
+                  </a>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
+    </li>
+  )
+}
+
+const useEssentialsModel = ({ enabled, entries, toolsOpen }) => {
+  const [feedId, setFeedId] = useState("")
+  const [categoryId, setCategoryId] = useState("")
+  const [now, setNow] = useState(() => Date.now())
+  const [preferences, setPreferences] = useState({ sources: {}, categories: {} })
+  const [previousPreferences, setPreviousPreferences] = useState(null)
+  useEffect(() => {
+    if (!enabled) {
+      return
+    }
+    const timer = globalThis.setInterval(() => setNow(Date.now()), 60_000)
+    return () => globalThis.clearInterval(timer)
+  }, [enabled])
+  const loaded = useMemo(() => entries.slice(0, LIMIT), [entries])
+  const sources = useMemo(() => {
+    const found = new Map()
+    for (const entry of loaded) {
+      const id = sourceId(entry)
+      if (id != null && !found.has(String(id))) {
+        found.set(String(id), entry.feed?.title || String(id))
+      }
+    }
+    return [...found]
+  }, [loaded])
+  const categories = useMemo(() => {
+    const found = new Map()
+    for (const entry of loaded) {
+      const category = entry.feed?.category
+      if (category?.id != null && !found.has(String(category.id))) {
+        found.set(String(category.id), category.title || String(category.id))
+      }
+    }
+    return [...found]
+  }, [loaded])
+  const activeFeedId = sources.some(([id]) => id === feedId) ? feedId : ""
+  const activeCategoryId = categories.some(([id]) => id === categoryId) ? categoryId : ""
+  const focused = useMemo(() => projectFocus(loaded, activeFeedId), [loaded, activeFeedId])
+  // Performance (PR #332): the briefing and story groups are only computed while they are shown.
+  const briefing = useMemo(
+    () =>
+      selectBriefing(enabled, focused, {
+        preferences: preferences.sources,
+        categoryPreferences: preferences.categories,
+        now,
+      }),
+    [enabled, focused, preferences, now],
+  )
+  const needGroups = (enabled && briefing.entries.length > 0) || toolsOpen
+  const groups = useMemo(() => (needGroups ? groupHomeStories(loaded) : []), [needGroups, loaded])
+  const items = useMemo(() => buildEssentialItems(briefing.entries, groups), [briefing, groups])
+  const sourceReview = useMemo(
+    () => (enabled && toolsOpen ? buildSourceReview(loaded, groups) : []),
+    [enabled, toolsOpen, loaded, groups],
+  )
+  const updatePreferences = (next) => {
+    setPreviousPreferences(preferences)
+    setPreferences(next)
+  }
+  const controls = {
+    activeCategoryId,
+    activeFeedId,
+    canUndo: previousPreferences !== null,
+    preferences,
+    reset: () => updatePreferences({ sources: {}, categories: {} }),
+    setCategoryId,
+    setFeedId,
+    undo: () => {
+      setPreferences(previousPreferences)
+      setPreviousPreferences(null)
+    },
+    updatePreferences,
+  }
+  const refreshNow = () => setNow(Date.now())
+  return { categories, controls, items, refreshNow, sourceReview, sources }
+}
+
+const EssentialsList = ({ articleActivation, items, polyglot }) => {
+  const { isCompact } = useWindowClass()
+  const [expanded, setExpanded] = useState(false)
+  const resolveSource = useSourceNames()
+  const listId = useId()
+  const visible = visibleEssentialItems(items, { compact: isCompact, expanded })
+  const hiddenCount = items.length - ESSENTIALS_PHONE_VISIBLE
+  return (
+    <div className="home-essentials-card">
+      <ol
+        aria-label={polyglot.t("home_page.essentials")}
+        className="home-essentials-list"
+        id={listId}
+      >
+        {visible.map((item) => (
+          <EssentialItem
+            key={item.entry.id}
+            articleActivation={articleActivation}
+            item={item}
+            polyglot={polyglot}
+            resolveSource={resolveSource}
+            title={getEditorialTitle(item.entry, polyglot.t("article_card.untitled_article"))}
+          />
+        ))}
+      </ol>
+      {isCompact && hiddenCount > 0 && (
+        <button
+          aria-controls={listId}
+          aria-expanded={expanded}
+          className="home-essentials-expand"
+          type="button"
+          aria-label={
+            expanded
+              ? undefined
+              : polyglot.t("home_page.essentials_show_more_label", { count: hiddenCount })
+          }
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded
+            ? polyglot.t("home_page.essentials_show_fewer")
+            : polyglot.t("home_page.essentials_show_more", { count: hiddenCount })}
+        </button>
+      )}
+    </div>
+  )
+}
+
+const HomeEssentials = ({ articleActivation, entries, personalizationNote, polyglot }) => {
+  const enabled = useStore(homeEssentialsEnabledState)
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const [infoOpen, setInfoOpen] = useState(false)
+  const { categories, controls, items, refreshNow, sourceReview, sources } = useEssentialsModel({
+    enabled,
+    entries,
+    toolsOpen,
+  })
+  const headingId = useId()
+  const trigger = (
+    <HomeToolsTrigger open={toolsOpen} polyglot={polyglot} onToggle={() => setToolsOpen(true)} />
+  )
+  const sheets = (
+    <>
+      <HomeToolsSheet open={toolsOpen} polyglot={polyglot} onClose={() => setToolsOpen(false)}>
+        <HomeIntelligence
+          categories={categories}
+          controls={controls}
+          enabled={enabled}
+          personalizationNote={personalizationNote}
+          polyglot={polyglot}
+          sourceReview={sourceReview}
+          sources={sources}
+          onToggleEnabled={(next) => {
+            refreshNow()
+            setHomeEssentialsEnabled(next)
+          }}
+        />
+        <HomeSourceRecommendations entries={entries} polyglot={polyglot} />
+      </HomeToolsSheet>
+      <HomeSheet
+        title={polyglot.t("home_page.essentials_info_title")}
+        visible={infoOpen}
+        onClose={() => setInfoOpen(false)}
+      >
+        <ul className="home-essentials-info">
+          {INFO_KEYS.map((key) => (
+            <li key={key}>{polyglot.t(key)}</li>
+          ))}
+        </ul>
+      </HomeSheet>
+    </>
+  )
+
+  // The sheets live outside the on/off branches so switching Essentials off keeps the sheet open.
+  if (!enabled) {
+    return (
+      <>
+        <div className="home-essentials-off">
+          <span>{polyglot.t("home_page.essentials_hidden")}</span>
+          <button
+            type="button"
+            onClick={() => {
+              refreshNow()
+              setHomeEssentialsEnabled(true)
+            }}
+          >
+            {polyglot.t("home_page.essentials_show")}
+          </button>
+          {trigger}
+        </div>
+        {sheets}
+      </>
+    )
+  }
+
+  const sourceCount = countEssentialSources(items)
+  return (
+    <>
+      <section aria-labelledby={headingId} className="home-essentials">
+        <div className="home-section-head">
+          <div>
+            <h2 className="home-section-heading" id={headingId}>
+              {polyglot.t("home_page.essentials")}
+            </h2>
+            {items.length > 0 && (
+              <span className="home-section-sub">
+                {polyglot.t("home_page.essentials_summary", {
+                  sources: polyglot.t("home_page.essentials_sources", { smart_count: sourceCount }),
+                  stories: polyglot.t("home_page.essentials_stories", {
+                    smart_count: items.length,
+                  }),
+                })}
+              </span>
+            )}
+          </div>
+          <div className="home-section-actions">
+            <button
+              aria-haspopup="dialog"
+              aria-label={polyglot.t("home_page.essentials_info_label")}
+              className="home-icon-button"
+              type="button"
+              onClick={() => setInfoOpen(true)}
+            >
+              <IconInfoCircle aria-hidden="true" />
+            </button>
+            {trigger}
+          </div>
+        </div>
+        {items.length === 0 ? (
+          <p className="home-essentials-empty" role="status">
+            {polyglot.t("home_page.essentials_empty")}
+          </p>
+        ) : (
+          <EssentialsList articleActivation={articleActivation} items={items} polyglot={polyglot} />
+        )}
+      </section>
+      {sheets}
+    </>
+  )
+}
+
+export default HomeEssentials

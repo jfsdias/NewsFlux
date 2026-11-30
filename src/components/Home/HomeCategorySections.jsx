@@ -1,26 +1,20 @@
+import { IconRight } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useMemo } from "react"
+import { Link } from "react-router"
 
+import ArticleCard from "@/components/Article/ArticleCard"
 import ArticleEntry from "@/components/Article/ArticleEntry"
-import ArticleGridCard from "@/components/Article/ArticleGridCard"
-import useArticleListLayout from "@/hooks/useArticleListLayout"
 import { polyglotState } from "@/hooks/useLanguage"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 
-import "@/components/Article/ArticleList.css"
-
-const HomeCategorySection = ({ articleActivation, entries, lane, observeRead, scrollRootRef }) => {
+const HomeCategorySection = ({ articleActivation, entries, lane, observeRead }) => {
   const { polyglot } = useStore(polyglotState)
   const entryById = useMemo(
     () => new Map(entries.map((entry) => [String(entry.id), entry])),
     [entries],
   )
   const sectionEntries = lane.entryIds.map((id) => entryById.get(String(id))).filter(Boolean)
-  const { cardColumnCount, virtualItems: rows } = useArticleListLayout({
-    entries: sectionEntries,
-    layout: "card",
-    scrollRootRef,
-  })
 
   if (sectionEntries.length === 0) {
     return null
@@ -40,42 +34,38 @@ const HomeCategorySection = ({ articleActivation, entries, lane, observeRead, sc
         category: displayCategoryTitle,
       })}
     >
-      <h2 className="home-section-heading" id={headingId}>
-        {displayCategoryTitle}
-      </h2>
-      <div role="list">
-        {rows.map((row) => (
-          <div
-            key={row[0].id}
-            className="article-card-grid-row"
-            role="presentation"
-            style={{ "--article-card-grid-columns": cardColumnCount }}
-          >
-            {row.map((entry) => (
-              <div key={entry.id} className="article-card-grid-cell" role="listitem">
-                <ArticleEntry
-                  articleActivation={articleActivation}
-                  entry={entry}
-                  layout="card"
-                  observeRead={observeRead}
-                  presenter={ArticleGridCard}
-                />
-              </div>
-            ))}
-          </div>
-        ))}
+      <div className="home-section-head">
+        <h2 className="home-section-heading" id={headingId}>
+          {displayCategoryTitle}
+        </h2>
+        <Link
+          aria-label={polyglot.t("home_page.see_all_label", { category: displayCategoryTitle })}
+          className="home-see-all"
+          to={`/category/${lane.categoryId}`}
+        >
+          {polyglot.t("home_page.see_all")}
+          <IconRight aria-hidden="true" />
+        </Link>
       </div>
+      <ul className="home-compact-rows home-rows home-tiles">
+        {sectionEntries.map((entry) => (
+          <li key={entry.id} className="home-row">
+            <ArticleEntry
+              compactRow
+              articleActivation={articleActivation}
+              entry={entry}
+              layout="column"
+              observeRead={observeRead}
+              presenter={ArticleCard}
+            />
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
 
-const HomeCategorySections = ({
-  articleActivation,
-  categoryLanes,
-  entries,
-  observeRead,
-  scrollRootRef,
-}) =>
+const HomeCategorySections = ({ articleActivation, categoryLanes, entries, observeRead }) =>
   categoryLanes.map((lane) => (
     <HomeCategorySection
       key={lane.categoryId}
@@ -83,7 +73,6 @@ const HomeCategorySections = ({
       entries={entries}
       lane={lane}
       observeRead={observeRead}
-      scrollRootRef={scrollRootRef}
     />
   ))
 

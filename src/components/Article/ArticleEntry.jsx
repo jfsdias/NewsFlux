@@ -67,6 +67,7 @@ const ArticleEntry = ({
   presenter: Presenter,
   selectionMode = false,
   bulkSelected = false,
+  compactRow = false,
   selectionDisabled = false,
   onToggleSelection,
   onSelectionCheckboxFocus,
@@ -140,7 +141,8 @@ const ArticleEntry = ({
   const accessibleLabel = isUnread
     ? polyglot.t("article_card.unread_article_aria_label", { title: displayTitle })
     : displayTitle
-  const isCompactRow = isCompact && layout === "column"
+  // `compactRow` lets Home use the same compact row at every width (strips, Fold open grid).
+  const isCompactRow = (isCompact || compactRow) && layout === "column"
   const cardActionsLabel = isCompactRow
     ? polyglot.t("article_card.more_actions_for", { title: displayTitle })
     : polyglot.t("article_card.card_quick_actions_tooltip")
@@ -348,6 +350,7 @@ const ArticleEntry = ({
           {articleLink}
           <div className="article-entry-card-content">
             <Presenter
+              compactRow={isCompactRow}
               displayTitle={displayTitle}
               entry={entry}
               feed={sourceFeed}

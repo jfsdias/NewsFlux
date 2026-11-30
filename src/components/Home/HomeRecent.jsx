@@ -1,9 +1,8 @@
 import { useStore } from "@nanostores/react"
 import { useEffect, useMemo } from "react"
 
+import ArticleCard from "@/components/Article/ArticleCard"
 import ArticleEntry from "@/components/Article/ArticleEntry"
-import ArticleGridCard from "@/components/Article/ArticleGridCard"
-import useArticleListLayout from "@/hooks/useArticleListLayout"
 import { polyglotState } from "@/hooks/useLanguage"
 import { contentState } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
@@ -19,18 +18,9 @@ import { getHomeIdentityKey } from "@/utils/home-page"
 import startHomeStoryCandidateRuntime from "@/utils/story-candidate-runtime"
 import { useHomeStoryProjection } from "@/utils/story-identity"
 
-import "@/components/Article/ArticleList.css"
-
 const STORY_CANDIDATE_RANKING_ENABLED = import.meta.env.VITE_STORY_CANDIDATE_RANKING === "1"
 
-const HomeRecent = ({
-  articleActivation,
-  entries,
-  highlightIds,
-  observeRead,
-  recentIds,
-  scrollRootRef,
-}) => {
+const HomeRecent = ({ articleActivation, entries, highlightIds, observeRead, recentIds }) => {
   const { polyglot } = useStore(polyglotState)
   const identity = useStore(homeIdentityState)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
@@ -71,12 +61,6 @@ const HomeRecent = ({
       )
     : recentEntries
 
-  const { cardColumnCount, virtualItems: rows } = useArticleListLayout({
-    entries: effectiveEntries,
-    layout: "card",
-    scrollRootRef,
-  })
-
   if (effectiveEntries.length === 0) {
     return null
   }
@@ -86,35 +70,28 @@ const HomeRecent = ({
       aria-label={polyglot.t("home_page.section_recent")}
       className="home-article-section home-recent"
     >
-      <h2 className="home-section-heading">{polyglot.t("home_page.section_recent")}</h2>
-      <div role="list">
-        {rows.map((row) => (
-          <div
-            key={row[0].id}
-            className="article-card-grid-row"
-            role="presentation"
-            style={{ "--article-card-grid-columns": cardColumnCount }}
-          >
-            {row.map((entry) => (
-              <div
-                key={entry.id}
-                className="article-card-grid-cell"
-                data-story-id={entry._storyData?.storyId}
-                data-story-member-count={entry._storyData?.memberCount}
-                role="listitem"
-              >
-                <ArticleEntry
-                  articleActivation={articleActivation}
-                  entry={entry}
-                  layout="card"
-                  observeRead={observeRead}
-                  presenter={ArticleGridCard}
-                />
-              </div>
-            ))}
-          </div>
-        ))}
+      <div className="home-section-head">
+        <h2 className="home-section-heading">{polyglot.t("home_page.section_recent")}</h2>
       </div>
+      <ul className="home-compact-rows home-rows home-tiles">
+        {effectiveEntries.map((entry) => (
+          <li
+            key={entry.id}
+            className="home-row"
+            data-story-id={entry._storyData?.storyId}
+            data-story-member-count={entry._storyData?.memberCount}
+          >
+            <ArticleEntry
+              compactRow
+              articleActivation={articleActivation}
+              entry={entry}
+              layout="column"
+              observeRead={observeRead}
+              presenter={ArticleCard}
+            />
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
