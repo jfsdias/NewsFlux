@@ -1,15 +1,18 @@
-import { Button, Message, Spin, Tag, Typography } from "@arco-design/web-react"
+import { Button, Message, Spin, Typography } from "@arco-design/web-react"
+import { IconClockCircle } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useEffect, useMemo, useState } from "react"
 
 import SettingItem from "./SettingItem"
 
 import { fetchReadingAffinity, fetchReadingExport } from "@/apis/reading-signals"
+import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import { polyglotState } from "@/hooks/useLanguage"
 import { catalogFeedsByIdState } from "@/store/dataState"
 import { learnFromReadingState } from "@/store/readingSignalsState"
 import { downloadFile } from "@/utils/file"
 import {
+  AFFINITY_MIN_IMPRESSIONS,
   AFFINITY_STATE_LABELS,
   buildAffinityRows,
   describeAffinityWindow,
@@ -20,46 +23,60 @@ import {
 import "./YourReading.css"
 
 const PAGE_SIZE = 30
-const TAG_COLORS = {
-  boosted: "green",
-  neutral: "gray",
-  rarely_opened: "orange",
-  learning: "arcoblue",
-}
-
-const SourceRow = ({ polyglot, row }) => (
-  <li className="your-reading-row">
-    <div className="your-reading-row__head">
-      <span className="your-reading-row__name">{row.name}</span>
-      <Tag className="your-reading-row__state" color={TAG_COLORS[row.state]} size="small">
-        {AFFINITY_STATE_LABELS[row.state]}
-      </Tag>
-    </div>
-    <div className="your-reading-row__counts">
-      {polyglot.t("settings.your_reading_seen_opened", {
-        opened: row.opened,
+const SourceRow = ({ feed, polyglot, row }) => {
+  const isLearning = row.state === "learning"
+  const text = isLearning
+    ? polyglot.t("settings.your_reading_still_learning")
+    : (row.relativeText ?? null)
+  const counts = isLearning
+    ? polyglot.t("settings.your_reading_learning_progress", {
+        min: AFFINITY_MIN_IMPRESSIONS,
         seen: row.seen,
-        readToEnd: row.readToEnd,
-      })}
-    </div>
-    <div className="your-reading-row__meter-line">
-      <div
-        aria-label={polyglot.t("settings.your_reading_affinity", { percent: row.affinityPercent })}
-        aria-valuemax={100}
-        aria-valuemin={0}
-        aria-valuenow={row.affinityPercent}
-        className="your-reading-meter"
-        role="meter"
-      >
-        <div className="your-reading-meter__fill" style={{ width: `${row.affinityPercent}%` }} />
+      })
+    : polyglot.t("settings.your_reading_recent", { opened: row.opened, seen: row.seen })
+  const meterProps = isLearning
+    ? {
+        "aria-valuemax": AFFINITY_MIN_IMPRESSIONS,
+        "aria-valuenow": Math.min(row.seen, AFFINITY_MIN_IMPRESSIONS),
+      }
+    : {
+        "aria-valuemax": 3,
+        "aria-valuenow": row.relative === null ? 0 : Math.round(row.relative * 10) / 10,
+      }
+  return (
+    <li className="your-reading-row">
+      <div className="your-reading-row__head">
+        {feed && <FeedSourceMark className="your-reading-row__mark" feed={feed} size={20} />}
+        <span className="your-reading-row__name">{row.name}</span>
+        <span className={`your-reading-pill your-reading-pill--${row.state}`}>
+          {isLearning && <IconClockCircle aria-hidden="true" />}
+          {AFFINITY_STATE_LABELS[row.state]}
+        </span>
       </div>
-      <span className="your-reading-row__affinity">
-        {polyglot.t("settings.your_reading_affinity", { percent: row.affinityPercent })}
-      </span>
-    </div>
-    <div className="your-reading-row__reason">{row.reason}</div>
-  </li>
-)
+      <div
+        aria-valuemin={0}
+        className={`your-reading-meter${isLearning ? " your-reading-meter--learning" : ""}`}
+        role="meter"
+        aria-label={polyglot.t("settings.your_reading_meter_label", {
+          name: row.name,
+          text: text ?? counts,
+        })}
+        {...meterProps}
+      >
+        {!isLearning && (
+          <div className="your-reading-meter__fill" style={{ width: `${row.meterPercent}%` }} />
+        )}
+        <span aria-hidden="true" className="your-reading-meter__average" />
+      </div>
+      <p className="your-reading-row__summary">
+        {text && <strong>{text}</strong>}
+        {text && " · "}
+        {counts}
+      </p>
+      <p className="your-reading-row__reason">{row.reason}</p>
+    </li>
+  )
+}
 
 const YourReadingPanel = ({ polyglot }) => {
   const feedsById = useStore(catalogFeedsByIdState)
@@ -115,9 +132,19 @@ const YourReadingPanel = ({ polyglot }) => {
       <Typography.Paragraph className="your-reading-window" type="secondary">
         {describeAffinityWindow(payload)}
       </Typography.Paragraph>
+      <div aria-hidden="true" className="your-reading-scale">
+        <span>0×</span>
+        <span>{polyglot.t("settings.your_reading_scale_average")}</span>
+        <span>3×</span>
+      </div>
       <ul aria-label={polyglot.t("settings.your_reading_sources")} className="your-reading-list">
         {rows.slice(0, visible).map((row) => (
-          <SourceRow key={row.feedId} polyglot={polyglot} row={row} />
+          <SourceRow
+            key={row.feedId}
+            feed={feedsById.get(String(row.feedId))}
+            polyglot={polyglot}
+            row={row}
+          />
         ))}
       </ul>
       {visible < rows.length && (

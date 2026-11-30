@@ -1,27 +1,18 @@
-import { IconInfoCircle } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
-import { useEffect, useRef, useState } from "react"
 
 import HomeHighlightCard from "./HomeHighlightCard"
 
+import ArticleCard from "@/components/Article/ArticleCard"
+import ArticleEntry from "@/components/Article/ArticleEntry"
 import { polyglotState } from "@/hooks/useLanguage"
 
-const HIGHLIGHT_SLOTS = ["primary", "secondary-1", "secondary-2"]
-
-const PERSONALIZATION_EXPLANATION_ID = "home-highlights-personalization-explanation"
-
-const HomeHighlights = ({
-  articleActivation,
-  entries,
-  highlightIds,
-  observeRead,
-  disclosureVisible = false,
-  toolsPanel = null,
-  toolsTrigger = null,
-}) => {
+/**
+ * One highlight card (the lead story) followed by the secondary stories as compact rows. The
+ * heading stays in the accessibility tree and the E2E contract but is not shown: the card is the
+ * first thing the eye lands on after Essentials.
+ */
+const HomeHighlights = ({ articleActivation, entries, highlightIds, observeRead }) => {
   const { polyglot } = useStore(polyglotState)
-  const [explanationOpen, setExplanationOpen] = useState(false)
-  const infoButtonRef = useRef(null)
   // Resolve each ID in place: a vacant slot never promotes a surviving Secondary.
   const entryById = new Map()
   for (const entry of entries) {
@@ -30,86 +21,47 @@ const HomeHighlights = ({
     }
   }
   const seen = new Set()
-  const slots = HIGHLIGHT_SLOTS.map((slot, index) => {
-    const id = highlightIds[index]
+  const [primary, ...secondaries] = highlightIds.map((id) => {
     const entry = id == null || seen.has(id) ? null : entryById.get(id)
-    if (!entry) {
-      return null
+    if (entry) {
+      seen.add(id)
     }
-    seen.add(id)
-    return (
-      <div key={slot} className={`home-highlight-slot home-highlight-slot-${slot}`}>
-        <HomeHighlightCard
-          articleActivation={articleActivation}
-          entry={entry}
-          observeRead={observeRead}
-          slot={slot}
-        />
-      </div>
-    )
+    return entry ?? null
   })
+  const secondaryEntries = secondaries.filter(Boolean)
 
-  useEffect(() => {
-    if (!explanationOpen) {
-      return
-    }
-
-    const closeOnEscape = (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault()
-        event.stopPropagation()
-        setExplanationOpen(false)
-        infoButtonRef.current?.focus()
-      }
-    }
-    globalThis.addEventListener("keydown", closeOnEscape)
-    return () => globalThis.removeEventListener("keydown", closeOnEscape)
-  }, [explanationOpen])
-
-  if (!slots.some(Boolean)) {
-    // Keep the tools reachable even when no story is projected.
-    return toolsTrigger ? (
-      <div className="home-tools-standalone">
-        <div className="home-highlights-actions">{toolsTrigger}</div>
-        {toolsPanel}
-      </div>
-    ) : null
+  if (!primary && secondaryEntries.length === 0) {
+    return null
   }
 
   return (
     <section aria-label={polyglot.t("home_page.section_highlights")} className="home-highlights">
-      <div className="home-highlights-heading-row">
-        <h2 className="home-section-heading">{polyglot.t("home_page.section_highlights")}</h2>
-        <div className="home-highlights-actions">
-          {disclosureVisible && (
-            <button
-              ref={infoButtonRef}
-              aria-controls={PERSONALIZATION_EXPLANATION_ID}
-              aria-expanded={explanationOpen}
-              aria-label={polyglot.t("home_page.personalization_info_label")}
-              className="home-personalization-info-button"
-              type="button"
-              onClick={() => setExplanationOpen((open) => !open)}
-            >
-              <IconInfoCircle aria-hidden="true" />
-            </button>
-          )}
-          {toolsTrigger}
-        </div>
-      </div>
-      {toolsPanel}
-      {disclosureVisible && (
-        <div
-          className="home-personalization-explanation"
-          hidden={!explanationOpen}
-          id={PERSONALIZATION_EXPLANATION_ID}
-        >
-          {polyglot.t("home_page.personalization_info")}
+      <h2 className="a11y-visually-hidden">{polyglot.t("home_page.section_highlights")}</h2>
+      {primary && (
+        <div className="home-highlight-slot home-highlight-slot-primary">
+          <HomeHighlightCard
+            articleActivation={articleActivation}
+            entry={primary}
+            observeRead={observeRead}
+            slot="primary"
+          />
         </div>
       )}
-      {slots[0]}
-      {slots.slice(1).some(Boolean) && (
-        <div className="home-highlight-secondaries">{slots.slice(1)}</div>
+      {secondaryEntries.length > 0 && (
+        <ul className="home-compact-rows home-rows home-highlight-secondaries">
+          {secondaryEntries.map((entry) => (
+            <li key={entry.id} className="home-row">
+              <ArticleEntry
+                compactRow
+                articleActivation={articleActivation}
+                entry={entry}
+                layout="column"
+                observeRead={observeRead}
+                presenter={ArticleCard}
+              />
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   )

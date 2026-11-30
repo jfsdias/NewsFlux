@@ -52,7 +52,7 @@ test("NNW-03 CHROME-01: every shipped locale define article_list.filter_status_g
   }
 })
 
-test("NNW-03 CHROME-01: Home personalization info button and Search syntax help enforce >=44x44px coarse pointer targets", () => {
+test("NNW-03 CHROME-01: Home icon buttons (Essentials info, Home tools) and Search syntax help enforce >=44x44px coarse pointer targets", () => {
   const homeCss = fs.readFileSync(
     path.join(repoRoot, "src/components/Home/HomeEditorial.css"),
     "utf8",
@@ -64,7 +64,7 @@ test("NNW-03 CHROME-01: Home personalization info button and Search syntax help 
 
   assert.match(
     homeCss,
-    /@media\s*\(pointer:\s*coarse\)[\s\S]*?\.home-personalization-info-button[\s\S]*?min-width:\s*44px[\s\S]*?min-height:\s*44px/,
+    /\.home-icon-button,\s*\.home-tools-trigger\s*\{[^}]*min-width:\s*44px[^}]*min-height:\s*44px/,
   )
   assert.match(
     searchBarCss,

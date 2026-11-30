@@ -33,414 +33,292 @@
 }
 
 .home-editorial-content {
+  --home-gutter: 16px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 0;
   width: 100%;
   max-width: 1440px;
   min-width: 0;
   margin-inline: auto;
-  padding: 24px 12px 32px;
+  padding: 0 var(--home-gutter) 32px;
+}
+
+@media (min-width: 600px) {
+  .home-editorial-content {
+    --home-gutter: 24px;
+  }
 }
 
 .home-highlights,
-.home-article-section {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+.home-article-section,
+.home-essentials {
   min-width: 0;
+}
+
+/* Section headers: title-l with an optional meta line and trailing 44px controls. */
+.home-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 16px 0 8px;
+}
+
+.home-essentials .home-section-head {
+  padding-top: 4px;
 }
 
 .home-section-heading {
   margin: 0;
   color: var(--nf-text-primary, var(--color-text-1));
-  font-size: 1.125rem;
-  font-weight: 600;
-  line-height: 1.35;
+  font: var(--nf-type-title-l);
 }
 
-.home-highlights-heading-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  grid-column: 1 / -1;
-  min-width: 0;
-  min-height: 44px;
+.home-section-sub {
+  display: block;
+  margin-top: 2px;
+  color: var(--nf-text-tertiary, var(--color-text-3));
+  font: var(--nf-type-meta);
 }
 
-.home-highlights-actions {
+.home-section-actions {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 4px;
+  margin-right: -10px;
 }
 
-.home-tools-standalone {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-}
-
-.home-tools-standalone > .home-highlights-actions {
-  justify-content: flex-end;
-}
-
+.home-icon-button,
 .home-tools-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  box-sizing: border-box;
+  width: 44px;
   min-width: 44px;
+  height: 44px;
   min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid transparent;
-  border-radius: var(--nf-radius-control, 8px);
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
   background: transparent;
   color: var(--nf-text-secondary, var(--color-text-2));
-  font: inherit;
-  font-size: 0.875rem;
+  font-size: 22px;
   cursor: pointer;
   touch-action: manipulation;
 }
 
+.home-icon-button:hover,
 .home-tools-trigger:hover,
 .home-tools-trigger[aria-expanded="true"] {
-  border-color: var(--nf-separator-subtle, var(--color-border-2));
-  background-color: var(--nf-surface-raised, var(--color-bg-3));
+  background-color: var(--nf-state-hover, var(--color-fill-1));
   color: var(--nf-text-primary, var(--color-text-1));
 }
 
-.home-tools-trigger:focus-visible {
+.home-icon-button:focus-visible,
+.home-tools-trigger:focus-visible,
+.home-see-all:focus-visible {
   outline: 2px solid var(--nf-focus-ring, var(--color-text-1));
-  outline-offset: 2px;
+  outline-offset: 0;
 }
 
-/* Opaque content surface: glass is reserved for chrome. */
-.home-tools-panel {
-  grid-column: 1 / -1;
-  box-sizing: border-box;
-  min-width: 0;
-  padding: 4px 16px;
-  border: 1px solid var(--nf-separator-subtle, var(--color-border-2));
-  border-radius: var(--nf-radius-card, 8px);
-  background-color: var(--nf-surface-elevated, var(--color-bg-2));
-}
-
-.home-tools-panel[hidden] {
-  display: none;
-}
-
-.home-tools-panel > .home-intelligence {
-  padding: 12px 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-}
-
-.home-tools-panel > .home-intelligence + .home-intelligence {
-  border-top: 1px solid var(--nf-separator-subtle, var(--color-border-2));
-}
-
-.home-tools-heading {
-  margin: 0;
-  color: var(--nf-text-primary, var(--color-text-1));
-  font-size: 1rem;
+.home-see-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  margin-right: -8px;
+  padding: 0 8px;
+  border-radius: 22px;
+  color: var(--nf-accent);
+  font: var(--nf-type-label);
   font-weight: 600;
-  line-height: 1.4;
+  text-decoration: none;
 }
 
-.home-personalization-info-button {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--nf-text-secondary, var(--color-text-2));
-  cursor: pointer;
-  touch-action: manipulation;
+.home-see-all .arco-icon {
+  font-size: 16px;
 }
 
-@media (pointer: coarse) {
-  .home-personalization-info-button {
-    min-width: 44px;
-    min-height: 44px;
-  }
+/* Rows: the compact article row inside one content surface (phone) or a grid of tiles (Fold open). */
+.home-rows {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  border-radius: var(--nf-radius-card, 8px);
+  background: var(--nf-surface-content, var(--color-bg-1));
 }
 
-.home-personalization-info-button:hover {
-  background-color: var(--nf-surface-raised, var(--color-bg-3));
-}
-
-.home-personalization-info-button:focus-visible {
-  outline: 2px solid var(--nf-text-secondary, var(--color-text-2));
-  outline-offset: 2px;
-}
-
-.home-personalization-explanation {
-  grid-column: 1 / -1;
-  padding: 10px 12px;
-  border: 1px solid var(--nf-separator-subtle, var(--color-border-2));
-  border-radius: 8px;
-  background-color: var(--nf-surface-elevated, var(--color-bg-2));
-  color: var(--nf-text-secondary, var(--color-text-2));
-  font-size: 0.875rem;
-  line-height: 1.45;
-}
-
-.home-highlight-slot,
-.home-highlight-secondaries,
-.home-highlight-secondaries > .home-highlight-slot,
-.home-article-section [role="list"],
-.home-article-section .article-card-grid-row,
-.home-article-section .article-card-grid-cell {
+.home-row {
+  position: relative;
   min-width: 0;
 }
 
-.home-highlight-secondaries {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+.home-row + .home-row::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  height: 1px;
+  background: var(--nf-separator-subtle, var(--color-border-2));
+  content: "";
+  pointer-events: none;
 }
 
-.home-article-section [role="list"] {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.home-category-section [role="list"] {
-  gap: 12px;
-}
-
-.home-article-section .article-card-grid-row {
+.home-row > .article-entry-card-shell {
   width: 100%;
 }
 
-.home-category-section .article-card-grid-row {
-  padding-bottom: 10px;
-}
-
-.home-article-section .article-card-grid-cell > .article-entry-card-shell {
-  flex: 1;
-  height: 100%;
-}
-
-@media (min-width: 700px) {
-  .home-highlight-secondaries {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1180px) {
-  .home-editorial-content {
-    gap: 32px;
-  }
-
-  .home-highlights,
-  .home-article-section {
-    gap: 20px;
-  }
-
-  .home-highlight-secondaries {
-    gap: 20px;
-  }
-}
-
-@media (min-width: 769px) and (max-width: 1179px) {
-  .home-category-section .article-card-grid-row {
-    gap: 8px;
-    padding-bottom: 10px;
-  }
-
-  .home-category-section .article-entry-card-shell.grid-card-wrapper {
-    min-height: 72px;
-  }
-
-  .home-category-section .grid-card-content {
-    min-height: 72px;
-    flex-direction: row;
-  }
-
-  .home-category-section .grid-card-media {
-    flex: 0 0 72px;
-    width: 72px;
-    height: 72px;
-    aspect-ratio: 1;
-  }
-
-  .home-category-section .grid-card-copy,
-  .home-category-section .grid-card-content-no-cover .grid-card-copy {
-    justify-content: center;
-    gap: 4px;
-    min-height: 72px;
-    padding: 6px 8px;
-  }
-
-  .home-category-section .grid-card-meta {
-    gap: 4px;
-    font-size: 0.6875rem;
-  }
-
-  .home-category-section .grid-card-feed-icon {
-    flex-basis: 16px;
-    width: 16px;
-    height: 16px;
-  }
-
-  .home-category-section .grid-card-title {
-    font-size: 0.9375rem;
-    line-height: 1.25;
-    -webkit-line-clamp: 1;
-    line-clamp: 1;
-  }
-
-  .home-category-section .grid-card-summary:not(.grid-card-summary-measure-probe) {
-    display: none;
-  }
-
-  .home-category-section .grid-card-footer {
-    min-height: 14px;
-    font-size: 0.6875rem;
-  }
-}
-
-/*
- * HOME-VISUAL-01: Primary editorial dominance.
- * Scoped to Highlights. Width tiers follow the Highlights container rather than
- * the viewport, because the desktop sidebar changes the available width.
- * Primary keeps the 16:9 editorial frame; Secondary thumbnails use a scoped 4:3
- * exception. Recent and the shared Grid card contract are unchanged.
- */
+/* Highlight card: 16:9 cover on top, text below on the card surface (nothing over the image). */
 .home-highlights {
-  container: home-highlights / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
 }
 
-/* Inline inset is a margin: the deck fitter sizes its probe from the copy clientWidth. */
-.home-highlights .home-highlight-card .grid-card-copy {
+.home-highlight-slot {
+  min-width: 0;
+}
+
+.article-entry-card-shell.grid-card-wrapper.home-highlight-card {
+  height: auto;
+  border: 0;
+}
+
+.home-highlight-card .grid-card-copy {
+  gap: 6px;
   margin-inline: 16px;
+  padding: 12px 0 16px;
+}
+
+.home-highlight-card .grid-card-meta {
+  min-height: 44px;
+  margin-block: -12px -6px;
+  font: var(--nf-type-meta);
+}
+
+.home-highlight-card .grid-card-source {
+  color: var(--nf-text-tertiary, var(--color-text-3));
+}
+
+.home-highlight-card .grid-card-feed-icon {
+  flex-basis: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.home-highlight-card .grid-card-title,
+.home-highlight-card .grid-card-content-no-cover .grid-card-title {
+  padding-inline-start: 0;
+  font: var(--nf-type-title-l);
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
+.home-highlight-card .grid-card-summary,
+.home-highlight-card .grid-card-footer:not(:has(.grid-card-reading-time)) {
+  display: none;
+}
+
+.home-highlight-card .grid-card-footer {
+  margin-top: 0;
+}
+
+.home-highlight-card .grid-card-content-no-cover .grid-card-copy {
   padding-inline: 0;
 }
 
-.home-highlights .home-highlight-primary .grid-card-copy {
+/* The unread dot sits inline before the title, like the compact row. */
+.home-highlight-card .article-entry-title::before {
+  position: static;
+  display: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 8px 3px 0;
+  vertical-align: middle;
+  opacity: 1;
+}
+
+.home-highlight-card.unread .article-entry-title::before {
+  display: inline-block;
+}
+
+/* Loading skeleton: same geometry as the real sections, so nothing jumps when data arrives. */
+.home-state-loading {
+  display: flex;
+  flex-direction: column;
   gap: 12px;
-  padding-block: 20px 12px;
+  padding-top: 4px;
 }
 
-.home-highlights .home-highlight-primary .grid-card-title {
-  max-width: 32em;
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
+.home-loading-essentials,
+.home-loading-card {
+  padding: 16px;
+  border-radius: var(--nf-radius-card, 8px);
+  background: var(--nf-surface-content, var(--color-bg-1));
 }
 
-.home-highlights .home-highlight-primary .grid-card-summary {
-  max-width: 68ch;
-  font-size: 1rem;
+.home-loading-card-media {
+  margin: -16px -16px 12px;
 }
 
-.home-highlights .home-highlight-secondaries .grid-card-title {
-  font-size: 1.0625rem;
-  line-height: 1.3;
+.home-loading-card-media .arco-skeleton-image {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 0;
 }
 
-.home-highlights .home-highlight-secondaries .grid-card-content:not(.grid-card-content-no-cover) {
-  display: grid;
-  grid-template-areas: "copy media";
-  grid-template-columns: minmax(0, 1fr) clamp(88px, 28%, 176px);
-  align-items: start;
-  column-gap: 12px;
-}
-
-.home-highlights
-  .home-highlight-secondaries
-  .grid-card-content:not(.grid-card-content-no-cover)
-  .grid-card-title {
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
-}
-
-.home-highlights
-  .home-highlight-secondaries
-  .grid-card-content:not(.grid-card-content-no-cover)
-  .grid-card-summary {
-  font-size: 0.875rem;
-  line-height: 1.45;
-}
-
-.home-highlights .home-highlight-secondaries .grid-card-media {
-  grid-area: media;
-  aspect-ratio: 4 / 3;
-  margin-block: 12px;
-  margin-inline-end: 12px;
-  border-radius: var(--nf-radius-control, 8px);
-}
-
-.home-highlights .home-highlight-secondaries .grid-card-media + .grid-card-copy {
-  grid-area: copy;
-  align-self: stretch;
-  margin-inline: 16px 0;
-  padding-block: 12px;
-}
-
-@container home-highlights (min-width: 600px) {
-  .home-highlights .home-highlight-primary .grid-card-copy {
-    gap: 14px;
-    margin-inline: 24px;
-    padding-block: 24px 16px;
-  }
-
-  .home-highlights .home-highlight-primary .grid-card-title {
-    font-size: 1.75rem;
-    line-height: 1.2;
-  }
-
-  .home-highlights .home-highlight-primary .grid-card-summary {
-    font-size: 1.0625rem;
-  }
-
-  .home-highlights .home-highlight-primary .grid-card-content:not(.grid-card-content-no-cover) {
+@media (min-width: 600px) {
+  .home-rows {
     display: grid;
-    grid-template-columns: minmax(0, 52fr) minmax(0, 48fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    overflow: visible;
+    background: none;
+    border-radius: 0;
+  }
+
+  .home-row {
+    overflow: hidden;
+    border-radius: var(--nf-radius-card, 8px);
+    background: var(--nf-surface-content, var(--color-bg-1));
+  }
+
+  .home-row + .home-row::before {
+    display: none;
+  }
+
+  /* An odd last tile spans both columns instead of leaving a hole. */
+  .home-row:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .article-entry-card-shell.grid-card-wrapper.home-highlight-card .grid-card-content {
+    flex-direction: row;
     align-items: center;
   }
 
-  .home-highlights .home-highlight-primary .grid-card-media + .grid-card-copy {
-    padding-top: 24px;
-  }
-}
-
-@container home-highlights (min-width: 960px) {
-  .home-highlights .home-highlight-primary .grid-card-copy {
-    margin-inline: 32px;
-    padding-block: 28px 20px;
+  .home-highlight-card .grid-card-media {
+    flex: 0 0 50%;
+    max-width: 50%;
   }
 
-  .home-highlights .home-highlight-primary .grid-card-title {
-    font-size: 2rem;
-    line-height: 1.1875;
+  .home-highlight-card .grid-card-copy {
+    margin-inline: 20px;
+    padding-block: 16px;
   }
 
-  .home-highlights .home-highlight-primary .grid-card-media + .grid-card-copy {
-    padding-top: 28px;
+  .home-highlight-card .grid-card-media + .grid-card-copy {
+    padding-top: 16px;
   }
-}
 
-/*
- * HOME-VITRUVIAN: on COMPACT and MEDIUM the lead cover is capped so at least two
- * Highlights headlines fit the first screen. The box keeps its aspect-ratio and is
- * clamped by max-height, so it is reserved before the image loads (no layout shift);
- * the cover is cropped to the box (object-fit: cover, centered) for ordinary photo ratios, so
- * portrait and wide images no longer show black bars; extreme ratios stay contained.
- */
-@media (max-width: 992px) {
-  .home-highlights .home-highlight-primary .grid-card-media {
-    max-height: 24vh;
+  .home-loading-card-media {
+    margin: 0 0 12px;
   }
 }

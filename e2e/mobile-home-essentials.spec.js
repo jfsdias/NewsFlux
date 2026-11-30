@@ -1,0 +1,355 @@
+import { expect, test } from "./support/fixtures.js"
+
+/*
+ * HOME-ESS — Home with Essentials (PR E of the mobile redesign, spec R5).
+ * Header (Today, date, search, account), Essentials (3 + "+2 more" on phones, 5 on the open Fold,
+ * "+N sources", the info sheet, the "Show Essentials" switch), the 16:9 highlight card and the
+ * compact row strips (2 columns on the open Fold, odd last item spans).
+ */
+
+const PHONE = { width: 390, height: 844, touch: true }
+const FOLD_OPEN = { width: 884, height: 1104, touch: false }
+const SETTINGS = { markReadBy: "manually" }
+
+const openHome = (openApp, { viewport = PHONE, scheme = "light", settings = {} } = {}) =>
+  openApp({ path: "/", ...viewport, settings: { ...SETTINGS, themeMode: scheme, ...settings } })
+
+const essentials = (page) => page.getByRole("region", { name: "Essentials", exact: true })
+const items = (page) => page.locator(".home-essentials-item")
+
+const hasHorizontalOverflow = (page) =>
+  page.evaluate(() => {
+    const root = document.documentElement
+    return root.scrollWidth > root.clientWidth + 1
+  })
+
+const box = async (locator) => {
+  const rect = await locator.boundingBox()
+  expect(rect).not.toBeNull()
+  return rect
+}
+
+for (const viewport of [
+  { name: "390", ...PHONE, expectedItems: 3 },
+  { name: "884", ...FOLD_OPEN, expectedItems: 5 },
+]) {
+  for (const scheme of ["light", "dark"]) {
+    test(`HOME-ESS-1-${viewport.name}-${scheme}: header, Essentials, highlight card and strips follow the design`, async ({
+      openApp,
+    }) => {
+      const { page, errors } = await openHome(openApp, { viewport, scheme })
+      const isPhone = viewport.width < 600
+      await expect(essentials(page)).toBeVisible()
+
+      // Header: Today with the date, search and the account button, all 44px targets.
+      await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible()
+      await expect(page.locator(".home-header-date")).toHaveText(
+        /^[A-Z][a-z]+, \d{1,2} [A-Z][a-z]+$/,
+      )
+      for (const name of ["Search", "Account and settings"]) {
+        const rect = await box(page.getByRole("button", { name }))
+        expect(rect.width).toBeGreaterThanOrEqual(44)
+        expect(rect.height).toBeGreaterThanOrEqual(44)
+      }
+
+      // Essentials: 3 headlines plus "+2 more" on phones, 5 on the open Fold.
+      await expect(items(page)).toHaveCount(viewport.expectedItems)
+      const more = page.getByRole("button", { name: "Show 2 more stories" })
+      if (isPhone) {
+        await expect(more).toBeVisible()
+        await expect(more).toHaveText("+2 more")
+        expect(await more.getAttribute("aria-expanded")).toBe("false")
+      } else {
+        await expect(more).toHaveCount(0)
+      }
+      await expect(essentials(page).locator(".home-section-sub")).toHaveText(
+        /^5 stories covered by \d+ sources?$/,
+      )
+
+      // No internal scores or preference numbers anywhere in the section.
+      const sectionText = await essentials(page).evaluate((element) => element.textContent)
+      expect(sectionText).not.toMatch(/preference|score|loaded entries|\bunread\b/i)
+
+      // Touch targets and the small-text colour rule.
+      const targets = await page.evaluate(() => {
+        const selectors = [
+          ".home-header button",
+          ".home-section-head button",
+          ".home-section-head a",
+          ".home-essentials-title",
+          ".home-essentials-sources:is(button)",
+          ".home-essentials-expand",
+        ]
+        return selectors.flatMap((selector) =>
+          [...document.querySelectorAll(selector)].map((element) => {
+            const rect = element.getBoundingClientRect()
+            return { selector, width: rect.width, height: rect.height }
+          }),
+        )
+      })
+      for (const target of targets) {
+        expect(target.height, target.selector).toBeGreaterThanOrEqual(43.5)
+        expect(target.width, target.selector).toBeGreaterThanOrEqual(43.5)
+      }
+      const colors = await page.evaluate(() => {
+        const probe = document.createElement("span")
+        probe.style.color = "var(--nf-text-muted)"
+        document.body.append(probe)
+        const muted = getComputedStyle(probe).color
+        probe.remove()
+        const colorOf = (selector) => {
+          const element = document.querySelector(selector)
+          return element ? getComputedStyle(element).color : null
+        }
+        return {
+          muted,
+          small: [
+            colorOf(".home-header-date"),
+            colorOf(".home-section-sub"),
+            colorOf(".card-compact-meta"),
+            colorOf(".home-highlight-card .grid-card-meta"),
+          ],
+        }
+      })
+      for (const color of colors.small) {
+        expect(color).not.toBeNull()
+        expect(color).not.toBe(colors.muted)
+      }
+
+      // Highlight card: 16:9 cover, nothing over the image, content-height card.
+      const card = page.locator(".home-highlight-card").first()
+      await expect(card).toBeVisible()
+      const media = await box(card.locator(".grid-card-media"))
+      const title = await box(card.locator(".grid-card-title"))
+      expect(Math.abs(media.width / media.height - 16 / 9)).toBeLessThan(0.03)
+      if (isPhone) {
+        expect(title.y).toBeGreaterThanOrEqual(media.y + media.height - 1)
+        expect(media.width).toBeGreaterThan(viewport.width - 40)
+      } else {
+        // Horizontal card: the image is on the left, the text on the right, side by side.
+        expect(title.x).toBeGreaterThanOrEqual(media.x + media.width - 1)
+        expect(media.x).toBeLessThan(title.x)
+      }
+      const cover = await card.locator(".grid-card-cover").evaluate((image) => ({
+        fit: getComputedStyle(image).objectFit,
+        height: getComputedStyle(image.closest(".home-highlight-card")).height,
+        inlineHeight: image.closest(".home-highlight-card").style.height,
+      }))
+      expect(cover.inlineHeight).toBe("")
+      expect(["cover", "contain"]).toContain(cover.fit)
+
+      // Strips: the compact row, 2 columns on the open Fold with the odd last item spanning.
+      const strips = await page.evaluate(() =>
+        [...document.querySelectorAll(".home-rows")].map((list) => {
+          const rows = [...list.children]
+          const listRect = list.getBoundingClientRect()
+          const last = rows.at(-1).getBoundingClientRect()
+          return {
+            count: rows.length,
+            columns: getComputedStyle(list).gridTemplateColumns.split(" ").length,
+            lastWidth: last.width,
+            listWidth: listRect.width,
+            fixedHeights: rows.some((row) => row.style.height !== ""),
+            compactRows: rows.every((row) => row.querySelector(".card-content-compact")),
+          }
+        }),
+      )
+      expect(strips.length).toBeGreaterThan(1)
+      for (const strip of strips) {
+        expect(strip.compactRows).toBe(true)
+        expect(strip.fixedHeights).toBe(false)
+        if (isPhone) {
+          expect(Math.abs(strip.lastWidth - strip.listWidth)).toBeLessThan(1)
+        } else {
+          expect(strip.columns).toBe(2)
+          if (strip.count % 2 === 1) {
+            expect(Math.abs(strip.lastWidth - strip.listWidth)).toBeLessThan(1)
+          } else {
+            expect(strip.lastWidth).toBeLessThan(strip.listWidth * 0.6)
+          }
+        }
+      }
+
+      expect(await hasHorizontalOverflow(page)).toBe(false)
+      expect(errors).toEqual([])
+    })
+  }
+}
+
+test("HOME-ESS-2: '+2 more' expands to five headlines and '+N sources' lists the other sources", async ({
+  openApp,
+}) => {
+  const { page, errors } = await openHome(openApp)
+  await expect(items(page)).toHaveCount(3)
+  const more = page.getByRole("button", { name: "Show 2 more stories" })
+  await more.click()
+  await expect(items(page)).toHaveCount(5)
+  const fewer = page.getByRole("button", { name: "Show fewer" })
+  await expect(fewer).toHaveAttribute("aria-expanded", "true")
+  await fewer.click()
+  await expect(items(page)).toHaveCount(3)
+
+  // "+N sources": touch opens an inline list of links right under the headline.
+  const toggle = items(page).first().locator("button.home-essentials-sources")
+  const label = await toggle.getAttribute("aria-label")
+  const count = Number(label.match(/and (\d+) more sources?/)[1])
+  expect(count).toBeGreaterThan(0)
+  await expect(toggle).toContainText(`+${count} source`)
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  const rect = await box(toggle)
+  expect(rect.height).toBeGreaterThanOrEqual(44)
+  await toggle.click()
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  const others = items(page).first().locator(".home-essentials-others a")
+  await expect(others).toHaveCount(count)
+  const listId = await toggle.getAttribute("aria-controls")
+  await expect(page.locator(`#${listId}`)).toBeVisible()
+  for (let index = 0; index < count; index += 1) {
+    const link = others.nth(index)
+    const linkBox = await box(link)
+    expect(linkBox.height).toBeGreaterThanOrEqual(44)
+    expect(await link.getAttribute("href")).toMatch(/\/entry\/\d+/)
+  }
+  const headline = await box(items(page).first().locator(".home-essentials-title"))
+  const headlineBottom = headline.y
+  const firstOther = await box(others.first())
+  expect(firstOther.y).toBeGreaterThan(headlineBottom)
+  expect(await hasHorizontalOverflow(page)).toBe(false)
+  await toggle.click()
+  await expect(others).toHaveCount(0)
+
+  // Keyboard: Enter opens, Tab reaches the first other-source link, Enter on it opens the article.
+  await toggle.focus()
+  await page.keyboard.press("Enter")
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
+  await page.keyboard.press("Tab")
+  await expect(others.first()).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(page).toHaveURL(/\/entry\/\d+/)
+  expect(errors).toEqual([])
+})
+
+for (const scheme of ["light", "dark"]) {
+  test(`HOME-ESS-3-${scheme}: the info button opens a plain-language sheet that closes with Escape`, async ({
+    openApp,
+  }) => {
+    const { page } = await openHome(openApp, { scheme })
+    const info = page.getByRole("button", { name: "How Essentials are chosen" })
+    const infoBox = await box(info)
+    expect(infoBox.height).toBeGreaterThanOrEqual(44)
+    await info.click()
+    const dialog = page.getByRole("dialog", { name: "How Essentials are chosen" })
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText("last 24 hours")
+    await expect(dialog).toContainText("without AI")
+    await expect(dialog).not.toContainText(/score|rank/i)
+    const sheet = await box(dialog)
+    expect(sheet.x).toBeGreaterThanOrEqual(0)
+    expect(sheet.x + sheet.width).toBeLessThanOrEqual(390 + 1)
+    // The sheet slides in: wait for it to settle at the bottom edge.
+    await expect
+      .poll(async () => {
+        const settled = await box(dialog)
+        return Math.abs(settled.y + settled.height - 844)
+      })
+      .toBeLessThan(2)
+    await page.keyboard.press("Escape")
+    await expect(dialog).toBeHidden()
+    await expect(info).toBeFocused()
+  })
+}
+
+test("HOME-ESS-4: 'Show Essentials' is on by default, remembered, and preferences show no numbers", async ({
+  openApp,
+  mock,
+}) => {
+  const { page, errors } = await openHome(openApp)
+  const requestsBefore = await mock.requests()
+  await expect(essentials(page)).toBeVisible()
+  const tools = page.getByRole("button", { name: "Home tools" })
+  const toolsBox = await box(tools)
+  expect(toolsBox.height).toBeGreaterThanOrEqual(44)
+  await tools.click()
+  const sheet = page.getByRole("dialog", { name: "Home tools" })
+  await expect(sheet).toBeVisible()
+  const switchControl = sheet.getByRole("switch", { name: "Show Essentials" })
+  await expect(switchControl).toBeChecked()
+
+  const sources = sheet.getByLabel("Focus on source")
+  await expect.poll(() => sources.locator("option").count()).toBeGreaterThan(1)
+  await sources.selectOption({ index: 1 })
+  const more = sheet.getByRole("button", { name: "More from this source" })
+  await more.click()
+  await expect(more).toHaveAttribute("aria-pressed", "true")
+  await expect(sheet.getByText(/Preference: /)).toHaveCount(0)
+  await sheet.getByRole("button", { name: "Undo last change" }).click()
+  await expect(more).toHaveAttribute("aria-pressed", "false")
+
+  await switchControl.click()
+  await expect(switchControl).not.toBeChecked()
+  await page.keyboard.press("Escape")
+  await expect(essentials(page)).toHaveCount(0)
+  await expect(page.getByText("Essentials is hidden.")).toBeVisible()
+  await page.reload()
+  await expect(page.getByText("Essentials is hidden.")).toBeVisible()
+  await expect(essentials(page)).toHaveCount(0)
+  await page.getByRole("button", { name: "Show Essentials" }).click()
+  await expect(essentials(page)).toBeVisible()
+
+  // Works without AI and never writes: only Miniflux reads happen.
+  expect(await mock.mutations()).toEqual([])
+  expect(Object.keys(await mock.requests()).length).toBeGreaterThanOrEqual(
+    Object.keys(requestsBefore).length,
+  )
+  expect(errors).toEqual([])
+})
+
+test("HOME-ESS-5: the account button opens Settings and Escape returns focus", async ({
+  openApp,
+}) => {
+  const { page } = await openHome(openApp)
+  const avatar = page.getByRole("button", { name: "Account and settings" })
+  await avatar.click()
+  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog", { name: "Settings" })).toBeHidden()
+})
+
+test("HOME-ESS-6: loading, error and empty states for Essentials", async ({ openApp, mock }) => {
+  // Loading: a status with the Essentials skeleton while the first request is pending.
+  await mock.fault("entries", "slow")
+  const { page } = await openHome(openApp)
+  await expect(page.locator(".home-state-loading")).toBeVisible()
+  await expect(page.getByText("Loading Essentials")).toHaveCount(1)
+  await mock.fault("entries", "ok")
+  await expect(essentials(page)).toBeVisible()
+  await expect(page.locator(".home-state-loading")).toHaveCount(0)
+
+  // Error: never disguised as an empty list; Retry recovers.
+  const failing = await openHome(openApp)
+  await mock.fault("entries", "500")
+  await failing.page.reload()
+  await expect(failing.page.getByRole("alert")).toBeVisible()
+  await expect(essentials(failing.page)).toHaveCount(0)
+  await mock.fault("entries", "ok")
+  await failing.page.getByRole("button", { name: "Retry" }).click()
+  await expect(essentials(failing.page)).toBeVisible()
+
+  // Empty: nothing from the last 24 hours gives an explicit message, not a blank card.
+  const quiet = await openApp({
+    path: "/",
+    ...PHONE,
+    settings: { ...SETTINGS, themeMode: "light" },
+  })
+  await quiet.page.route("**/v1/entries?*", async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    for (const entry of body.entries ?? []) {
+      entry.published_at = "2020-01-01T00:00:00Z"
+    }
+    await route.fulfill({ response, json: body })
+  })
+  await quiet.page.reload()
+  await expect(quiet.page.getByText("No stories from the last 24 hours yet.")).toBeVisible()
+  await expect(items(quiet.page)).toHaveCount(0)
+})

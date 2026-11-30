@@ -3,42 +3,35 @@ import { useStore } from "@nanostores/react"
 
 import { polyglotState } from "@/hooks/useLanguage"
 
-const LoadingCard = ({ hasMedia = false, variant }) => (
-  <div className={`home-loading-card home-loading-card-${variant}`}>
+const LoadingCard = ({ hasMedia = false, rows = 2 }) => (
+  <div className="home-loading-card">
     {hasMedia && (
       <div className="home-loading-card-media">
         <Skeleton image animation={false} text={false} />
       </div>
     )}
-    <div className="home-loading-card-copy">
-      <Skeleton animation={false} text={{ rows: 2, width: ["72%", "92%"] }} />
-    </div>
+    <Skeleton animation={false} text={{ rows, width: ["92%", "72%", "60%"].slice(0, rows) }} />
   </div>
 )
 
-const HomeLoadingState = () => (
-  <div aria-busy="true" className="home-state-loading" role="status">
-    <div className="home-loading-highlights">
-      <LoadingCard hasMedia variant="primary" />
-      <div className="home-loading-secondaries">
-        {[true, false].map((hasMedia, slot) => (
-          <LoadingCard key={slot} hasMedia={hasMedia} variant={`secondary-${slot + 1}`} />
-        ))}
+// Same order as the loaded Home: Essentials, the lead card, then one strip of compact rows.
+const HomeLoadingState = () => {
+  const { polyglot } = useStore(polyglotState)
+  return (
+    <div aria-busy="true" className="home-state-loading" role="status">
+      <span className="a11y-visually-hidden">{polyglot.t("home_page.essentials_loading")}</span>
+      <div aria-hidden="true" className="home-loading-essentials">
+        <Skeleton animation={false} text={{ rows: 4, width: ["92%", "72%", "88%", "64%"] }} />
+      </div>
+      <div aria-hidden="true">
+        <LoadingCard hasMedia />
+      </div>
+      <div aria-hidden="true">
+        <LoadingCard />
       </div>
     </div>
-    <div
-      aria-hidden="true"
-      className="article-card-grid-row home-loading-recent"
-      style={{ "--article-card-grid-columns": 3 }}
-    >
-      {[true, false, false].map((hasMedia, slot) => (
-        <div key={slot} className="article-card-grid-cell" role="presentation">
-          <LoadingCard hasMedia={hasMedia} variant="recent" />
-        </div>
-      ))}
-    </div>
-  </div>
-)
+  )
+}
 
 const HomeStates = ({ initialError, isZeroUnread, refreshError, retryArticleList }) => {
   const { polyglot } = useStore(polyglotState)

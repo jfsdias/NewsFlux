@@ -1,0 +1,73 @@
+.search-and-sort-bar.search-and-sort-bar-home.search-and-sort-bar-home-header {
+  display: block;
+  padding: env(safe-area-inset-top, 0px) 0 0;
+  padding-inline: 0;
+  border-bottom: 0;
+}
+
+.home-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 10px 16px;
+}
+
+.home-header-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.home-header-title h1 {
+  margin: 0;
+  color: var(--nf-text-primary, var(--color-text-1));
+  font: var(--nf-type-title-xl);
+}
+
+.home-header-date {
+  display: block;
+  color: var(--nf-text-tertiary, var(--color-text-3));
+  font: var(--nf-type-meta);
+}
+
+.home-header .list-header-button {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  color: var(--nf-text-primary, var(--color-text-1));
+}
+
+.home-header-avatar {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.home-header-avatar > span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--nf-accent-soft);
+  color: var(--nf-accent);
+  font-size: 20px;
+}
+
+.home-header-avatar:focus-visible {
+  outline: 2px solid var(--nf-focus-ring, var(--color-text-1));
+  outline-offset: -2px;
+  border-radius: 50%;
+}
+
+@media (min-width: 600px) {
+  .home-header {
+    padding: 8px 16px 8px 24px;
+  }
+}

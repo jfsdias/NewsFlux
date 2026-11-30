@@ -258,7 +258,9 @@
 }
 
 /* The status dot sits inline before the title; read rows drop it and use the secondary colour. */
-.app[data-window-class="COMPACT"] .card-content-compact .article-entry-title::before {
+:is(.app[data-window-class="COMPACT"], .home-compact-rows)
+  .card-content-compact
+  .article-entry-title::before {
   position: static;
   display: none;
   width: 8px;
@@ -267,14 +269,14 @@
   vertical-align: middle;
 }
 
-.app[data-window-class="COMPACT"]
+:is(.app[data-window-class="COMPACT"], .home-compact-rows)
   :is(.article-entry-card-shell, .article-entry).unread
   .card-content-compact
   .article-entry-title::before {
   display: inline-block;
 }
 
-.app[data-window-class="COMPACT"]
+:is(.app[data-window-class="COMPACT"], .home-compact-rows)
   :is(.article-entry-card-shell, .article-entry)
   .card-content-compact
   .article-entry-title {
@@ -282,10 +284,16 @@
   font-weight: 600;
 }
 
-.app[data-window-class="COMPACT"]
+:is(.app[data-window-class="COMPACT"], .home-compact-rows)
   :is(.article-entry-card-shell, .article-entry).read
   .card-content-compact
   .article-entry-title {
   color: var(--nf-text-secondary, var(--color-text-2));
   font-weight: 500;
+}
+
+/* Home strips reuse the compact row at every width. */
+.home-compact-rows .card-wrapper {
+  padding: 0;
+  border-radius: 0;
 }

@@ -144,17 +144,21 @@ test.describe("NF-0904 your reading", () => {
       // Sorted by state (boosted, neutral, rarely opened, learning last), then affinity.
       await expect(rows.nth(0)).toContainText(names.get(1))
       await expect(rows.nth(0)).toContainText("Boosted")
-      await expect(rows.nth(0)).toContainText("Opened 25 of 40 seen · read to end 11")
-      await expect(rows.nth(0)).toContainText("Affinity 62%")
+      await expect(rows.nth(0)).toContainText("25 of 40 recent")
+      await expect(rows.nth(0)).toContainText("2.1× your average")
       await expect(rows.nth(0)).toContainText(
         "You open more of the stories you see from this source than from your other sources.",
       )
       await expect(rows.nth(1)).toContainText(names.get(2))
+      await expect(rows.nth(1)).toContainText("About your average")
       await expect(rows.nth(2)).toContainText("Removed source")
       await expect(rows.nth(3)).toContainText(names.get(3))
       await expect(rows.nth(3)).toContainText("Rarely opened")
+      await expect(rows.nth(3)).toContainText("0.3× your average")
       await expect(rows.nth(4)).toContainText(names.get(4))
       await expect(rows.nth(4)).toContainText("Learning")
+      await expect(rows.nth(4)).toContainText("Still learning")
+      await expect(rows.nth(4)).toContainText("8 of 30 stories seen so far")
       await expect(rows.nth(4)).toContainText("Not enough reading yet to learn about this source.")
       await expect(
         page.getByText(
@@ -230,4 +234,79 @@ test.describe("NF-0904 your reading", () => {
     }
     expect(await mock.mutations()).toEqual([])
   })
+
+  for (const scheme of ["light", "dark"]) {
+    test(`NF-0904-7-${scheme}: the meter shows the open rate relative to your average with soft state pills`, async ({
+      openApp,
+      mock,
+    }) => {
+      const { page } = await openApp({
+        path: "/all",
+        ...PHONE,
+        ...ON,
+        settings: { learnFromReading: true, themeMode: scheme },
+      })
+      await mockService(page)
+      const feeds = await mock.json("/v1/feeds")
+      const names = new Map(feeds.map((feed) => [feed.id, feed.title]))
+      await openReadingSettings(page)
+      await page.getByRole("button", { name: "Show your reading" }).click()
+      const rows = page
+        .getByRole("list", { name: "Sources, most opened first" })
+        .getByRole("listitem")
+      await expect(rows).toHaveCount(5)
+
+      // Relative meter: 0x to 3x with the average marked, numbers labelled "recent".
+      const boosted = rows.nth(0).getByRole("meter")
+      await expect(boosted).toHaveAttribute("aria-valuemax", "3")
+      await expect(boosted).toHaveAttribute("aria-valuenow", "2.1")
+      await expect(boosted).toHaveAccessibleName(`${names.get(1)}: 2.1× your average`)
+      const fill = await rows
+        .nth(0)
+        .locator(".your-reading-meter__fill")
+        .evaluate((element) => ({
+          fill: element.getBoundingClientRect().width,
+          track: element.parentElement.getBoundingClientRect().width,
+        }))
+      expect(Math.abs(fill.fill / fill.track - 2.07 / 3)).toBeLessThan(0.02)
+      await expect(rows.nth(3).getByRole("meter")).toHaveAttribute("aria-valuenow", "0.3")
+      await expect(page.locator(".your-reading-scale")).toContainText("0×")
+      await expect(page.locator(".your-reading-scale")).toContainText("3×")
+      await expect(rows.nth(0)).not.toContainText("%")
+
+      // Soft pills with text: green, grey, amber and a grey outline for Learning.
+      /* eslint-disable unicorn/consistent-function-scoping -- helpers must live inside page.evaluate */
+      const pills = await page.evaluate(() => {
+        const token = (name) => {
+          const probe = document.createElement("span")
+          probe.style.color = `var(${name})`
+          document.body.append(probe)
+          const { color } = getComputedStyle(probe)
+          probe.remove()
+          return color
+        }
+        const read = (selector) => {
+          const style = getComputedStyle(document.querySelector(selector))
+          return { background: style.backgroundColor, color: style.color }
+        }
+        return {
+          boosted: read(".your-reading-pill--boosted"),
+          neutral: read(".your-reading-pill--neutral"),
+          rarely: read(".your-reading-pill--rarely_opened"),
+          learning: read(".your-reading-pill--learning"),
+          okBg: token("--nf-ok-bg"),
+          okText: token("--nf-ok-text"),
+          warnBg: token("--nf-warn-bg"),
+          warnText: token("--nf-warn-text"),
+          raised: token("--nf-surface-raised"),
+        }
+      })
+      /* eslint-enable unicorn/consistent-function-scoping */
+      expect(pills.boosted).toEqual({ background: pills.okBg, color: pills.okText })
+      expect(pills.rarely).toEqual({ background: pills.warnBg, color: pills.warnText })
+      expect(pills.neutral.background).toBe(pills.raised)
+      expect(pills.learning.background).toBe("rgba(0, 0, 0, 0)")
+      expect(await hasHorizontalOverflow(page)).toBe(false)
+    })
+  }
 })

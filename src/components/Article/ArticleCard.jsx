@@ -76,6 +76,7 @@ const getInitialCoverState = (entry, coverDisplayMode) => {
 }
 
 const ArticleCard = ({
+  compactRow = false,
   displayTitle,
   entry,
   feed,
@@ -129,7 +130,7 @@ const ArticleCard = ({
     })
   }
 
-  if (isCompact) {
+  if (isCompact || compactRow) {
     // One compact row on phones: source line, up to three title lines and a 76px square thumbnail
     // on the right. The summary is intentionally omitted here.
     return (

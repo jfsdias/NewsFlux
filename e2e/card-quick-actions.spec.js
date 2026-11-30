@@ -656,11 +656,16 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
         cardHeights.filter(({ content, shell }) => content < shell - 2),
         `${path}: ${JSON.stringify(cardHeights)}`,
       ).toEqual([])
-      expect(footerGaps.length).toBeGreaterThan(0)
-      expect(
-        footerGaps.filter((gap) => gap > 1),
-        `${path}: ${JSON.stringify(footerGaps)}`,
-      ).toEqual([])
+      if (path === "/") {
+        // Home cards are content-height (no stretched grid rows): only the highlight is a grid card.
+        expect(footerGaps).toEqual([])
+      } else {
+        expect(footerGaps.length).toBeGreaterThan(0)
+        expect(
+          footerGaps.filter((gap) => gap > 1),
+          `${path}: ${JSON.stringify(footerGaps)}`,
+        ).toEqual([])
+      }
     }
   })
 })

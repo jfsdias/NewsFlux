@@ -7,6 +7,7 @@ import {
   affinityStateFromServer,
   buildAffinityRows,
   describeAffinityWindow,
+  describeRelative,
   exportFilename,
   MAX_AFFINITY_ROWS,
   REMOVED_SOURCE_NAME,
@@ -181,4 +182,44 @@ test("export keeps only schema and the six aggregate fields per row", () => {
     rows: [{ feed_id: 1, day: "2026-11-28", impressions: 3, opens: 1, read_to_end: 0, stars: 0 }],
   })
   assert.equal(sanitizeExportPayload("nope"), null)
+})
+
+test("meter shows the open rate relative to the account average", () => {
+  const rows = buildAffinityRows(
+    {
+      account_open_rate: 0.3,
+      sources: [
+        source(1, "preferred", 0.62),
+        source(2, "neutral", 0.3),
+        source(3, "rarely_opened", 0.15),
+        source(4, "rarely_opened", 0.1),
+        source(5, "learning", 0.9),
+        source(6, "preferred", 1),
+      ],
+    },
+    feeds,
+  )
+  const byId = new Map(rows.map((row) => [row.feedId, row]))
+  assert.equal(byId.get(1).relativeText, "2.1× your average")
+  assert.equal(byId.get(1).meterPercent, 69)
+  assert.equal(byId.get(2).relativeText, "About your average")
+  assert.equal(byId.get(2).meterPercent, 33)
+  assert.equal(byId.get(3).relativeText, "0.5× your average")
+  assert.equal(byId.get(4).relativeText, "0.3× your average")
+  assert.equal(byId.get(5).relative, null)
+  assert.equal(byId.get(5).relativeText, null)
+  assert.equal(byId.get(6).meterPercent, 100)
+  assert.equal(describeRelative(2), "2× your average")
+})
+
+test("without an account average there is nothing to compare against", () => {
+  for (const payload of [
+    { sources: [source(1, "neutral", 0.3)] },
+    { account_open_rate: 0, sources: [source(1, "neutral", 0.3)] },
+  ]) {
+    const [row] = buildAffinityRows(payload, feeds)
+    assert.equal(row.relative, null)
+    assert.equal(row.relativeText, null)
+    assert.equal(row.meterPercent, 0)
+  }
 })

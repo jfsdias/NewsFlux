@@ -1,65 +1,53 @@
 import { expect, test } from "./support/fixtures.js"
 
-test("NF-E05-1: Home editorial controls are opt-in, reversible and local to the session", async ({
+test("NF-E05-1: Essentials preferences are reversible, show no numbers and are local to the session", async ({
   openApp,
   mock,
 }) => {
   const { page, errors } = await openApp({ path: "/", settings: { markReadBy: "manually" } })
   await page.getByRole("button", { name: "Home tools" }).click()
-  const panel = page.getByRole("region", { name: "Editorial tools" })
+  const panel = page.getByRole("dialog", { name: "Home tools" })
   await expect(panel).toBeVisible()
-  await expect(panel.getByRole("heading", { name: "Briefing: recent coverage" })).toHaveCount(0)
-  await panel.getByRole("button", { name: "Enable editorial tools" }).click()
-  await expect(
-    panel.getByText(
-      "Uses up to 250 entries already loaded on Home. Editorial tools are optional and do not change your subscriptions.",
-    ),
-  ).toBeVisible()
-  await panel.getByText("How the editorial tools work").click()
-  await expect(panel.getByText(/Based only on up to the first 250 entries/)).toBeVisible()
+  // Essentials is on by default; the single visible switch controls it.
+  await expect(panel.getByRole("switch", { name: "Show Essentials" })).toBeChecked()
+  await expect(panel.getByText(/Preference: \d|score|Briefing/)).toHaveCount(0)
   const sources = panel.getByLabel("Focus on source")
   await expect.poll(() => sources.locator("option").count()).toBeGreaterThan(1)
   const source = await sources.locator("option").nth(1).getAttribute("value")
   await sources.selectOption(source)
-  await panel.getByRole("button", { name: "More from this source" }).click()
-  await expect(panel.getByText(/Preference: 1/)).toBeVisible()
+  const more = panel.getByRole("button", { name: "More from this source" })
+  await more.click()
+  await expect(more).toHaveAttribute("aria-pressed", "true")
   await panel.getByRole("button", { name: "Undo last change" }).click()
-  await expect(panel.getByText(/Preference: 0/)).toBeVisible()
+  await expect(more).toHaveAttribute("aria-pressed", "false")
   await sources.selectOption("")
   const categories = panel.getByLabel("Category preference")
   await expect.poll(() => categories.locator("option").count()).toBeGreaterThan(1)
   const category = await categories.locator("option").nth(1).getAttribute("value")
   await categories.selectOption(category)
-  await panel.getByRole("button", { name: "Less from this category" }).click()
-  await expect(panel.getByText(/Preference: -1/)).toBeVisible()
+  const less = panel.getByRole("button", { name: "Less from this category" })
+  await less.click()
+  await expect(less).toHaveAttribute("aria-pressed", "true")
   await panel.getByRole("button", { name: "Reset preferences" }).click()
-  await expect(panel.getByText(/Preference: 0/)).toBeVisible()
+  await expect(less).toHaveAttribute("aria-pressed", "false")
   expect(await mock.mutations()).toEqual([])
+  // Preferences are session-local: after a reload the sheet is closed and they are cleared.
   await page.reload()
-  await expect(page.getByRole("button", { name: "Home tools" })).toHaveAttribute(
-    "aria-expanded",
-    "false",
-  )
-  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole("dialog", { name: "Home tools" })).toHaveCount(0)
   await page.getByRole("button", { name: "Home tools" }).click()
-  await expect(panel.getByRole("button", { name: "Enable editorial tools" })).toBeVisible()
-  await expect(panel.getByRole("button", { name: "Enable editorial tools" })).toHaveAttribute(
-    "aria-pressed",
-    "false",
-  )
+  const reopened = page.getByRole("dialog", { name: "Home tools" })
+  await expect(reopened.getByRole("switch", { name: "Show Essentials" })).toBeChecked()
+  await expect(reopened.getByRole("button", { name: "More from this source" })).toHaveCount(0)
   expect(await mock.mutations()).toEqual([])
   expect(errors).toEqual([])
 })
 
-test("NF-E05-2: editorial entries use the normal explicit article link", async ({
+test("NF-E05-2: Essentials entries use the normal explicit article link", async ({
   openApp,
   mock,
 }) => {
   const { page } = await openApp({ path: "/", settings: { markReadBy: "manually" } })
-  await page.getByRole("button", { name: "Home tools" }).click()
-  const panel = page.getByRole("region", { name: "Editorial tools" })
-  await panel.getByRole("button", { name: "Enable editorial tools" }).click()
-  const link = panel.locator("ol a").first()
+  const link = page.locator(".home-essentials-title").first()
   await expect(link).toBeVisible()
   const href = await link.getAttribute("href")
   expect(href).toMatch(/\/entry\/\d+/)
@@ -69,7 +57,7 @@ test("NF-E05-2: editorial entries use the normal explicit article link", async (
   expect(await mock.mutations()).toEqual([])
 })
 
-test("NF-E05-3: Home tools are one collapsed, keyboard-operable entry that reaches both tools in two interactions", async ({
+test("NF-E05-3: Home tools are one keyboard-operable dialog that reaches both tools in two interactions", async ({
   openApp,
   mock,
 }) => {
@@ -77,48 +65,46 @@ test("NF-E05-3: Home tools are one collapsed, keyboard-operable entry that reach
   const trigger = page.getByRole("button", { name: "Home tools" })
   await expect(trigger).toBeVisible()
   await expect(trigger).toHaveAttribute("aria-expanded", "false")
-  const controls = await trigger.getAttribute("aria-controls")
-  expect(controls).toBeTruthy()
-  await expect(page.locator(`#${controls}`)).toBeHidden()
-  await expect(page.getByRole("region", { name: "Editorial tools" })).toHaveCount(0)
+  await expect(page.getByRole("dialog", { name: "Home tools" })).toHaveCount(0)
   await expect(page.getByRole("region", { name: "Recommend sources" })).toHaveCount(0)
-  // Stories come first: no tool control is rendered before the first Highlights story.
-  await expect(page.getByRole("heading", { name: "Highlights", level: 2 })).toBeVisible()
+  // Essentials leads Home; the Highlights heading stays in the page for assistive technology.
+  await expect(page.getByRole("heading", { name: "Essentials", level: 2 })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Highlights", level: 2 })).toHaveCount(1)
   const box = await trigger.boundingBox()
   expect(box.width).toBeGreaterThanOrEqual(44)
   expect(box.height).toBeGreaterThanOrEqual(44)
   await page.waitForLoadState("networkidle")
   const requestsBefore = await mock.requests()
 
-  // Interaction 1: keyboard open. Interaction 2: enable editorial tools.
+  // Interaction 1: keyboard open. Interaction 2: use the tool.
   await trigger.focus()
   await page.keyboard.press("Enter")
-  await expect(trigger).toHaveAttribute("aria-expanded", "true")
-  const editorial = page.getByRole("region", { name: "Editorial tools" })
-  await expect(editorial.getByRole("heading", { name: "Editorial tools", level: 3 })).toBeVisible()
-  await editorial.getByRole("button", { name: "Enable editorial tools" }).click()
-  await expect(editorial.getByRole("button", { name: "Disable editorial tools" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
-  // Sections inside the panel keep heading order (h2 Highlights, h3 tool, h4 content).
-  await expect(editorial.getByRole("heading", { name: /Briefing/, level: 4 })).toBeVisible()
+  const sheet = page.getByRole("dialog", { name: "Home tools" })
+  await expect(sheet).toBeVisible()
+  const editorial = sheet.getByRole("region", { name: "Essentials" })
+  await expect(editorial.getByRole("heading", { name: "Essentials", level: 3 })).toBeVisible()
+  await editorial.getByRole("switch", { name: "Show Essentials" }).click()
+  await expect(editorial.getByRole("switch", { name: "Show Essentials" })).not.toBeChecked()
+  await editorial.getByRole("switch", { name: "Show Essentials" }).click()
+  await expect(editorial.getByRole("heading", { name: "Your preferences", level: 4 })).toBeVisible()
 
   // Same two interactions for source recommendations.
-  const recommendations = page.getByRole("region", { name: "Recommend sources" })
+  const recommendations = sheet.getByRole("region", { name: "Recommend sources" })
   await recommendations.getByRole("button", { name: "Recommend sources" }).click()
   await expect(
     recommendations.getByRole("button", { name: "Turn off recommendations" }),
   ).toBeVisible()
 
-  // Escape closes the panel, returns focus to the trigger, and keeps opt-in state.
-  await editorial.getByRole("button", { name: "Disable editorial tools" }).focus()
+  // Escape closes the dialog and returns focus to the trigger.
   await page.keyboard.press("Escape")
-  await expect(trigger).toHaveAttribute("aria-expanded", "false")
+  await expect(sheet).toBeHidden()
   await expect(trigger).toBeFocused()
-  await expect(editorial).toHaveCount(0)
   await trigger.click()
-  await expect(editorial.getByRole("button", { name: "Disable editorial tools" })).toBeVisible()
+  await expect(
+    sheet.getByRole("region", { name: "Recommend sources" }).getByRole("button", {
+      name: "Turn off recommendations",
+    }),
+  ).toBeVisible()
 
   expect(await mock.requests()).toEqual(requestsBefore)
   expect(await mock.mutations()).toEqual([])
@@ -126,10 +112,10 @@ test("NF-E05-3: Home tools are one collapsed, keyboard-operable entry that reach
 })
 
 for (const viewport of [
-  { id: "NF-E05-4", name: "390", width: 390, height: 844, touch: true },
-  { id: "NF-E05-5", name: "884", width: 884, height: 1104, touch: false },
+  { id: "NF-E05-4", name: "390", width: 390, height: 844, touch: true, headlines: 3 },
+  { id: "NF-E05-5", name: "884", width: 884, height: 1104, touch: false, headlines: 5 },
 ]) {
-  test(`${viewport.id}: at ${viewport.name}px, at least two Highlights headlines are visible on the first screen with a reserved lead cover`, async ({
+  test(`${viewport.id}: at ${viewport.name}px, the Essentials headlines are on the first screen and the lead cover is reserved`, async ({
     openApp,
   }) => {
     const { page, errors } = await openApp({
@@ -139,19 +125,18 @@ for (const viewport of [
       touch: viewport.touch,
       settings: { markReadBy: "manually" },
     })
-    const titles = page.locator(".home-highlight-slot .grid-card-title")
-    await expect(titles.nth(1)).toBeVisible()
+    const titles = page.locator(".home-essentials-title")
+    await expect(titles).toHaveCount(viewport.headlines)
     // Reserve for the compact bottom navigation (about 56px) and the viewport edge.
     const limit = viewport.height - (viewport.width < 600 ? 64 : 0)
-    for (const index of [0, 1]) {
+    for (let index = 0; index < viewport.headlines; index += 1) {
       const rect = await titles.nth(index).boundingBox()
       expect(rect.y).toBeGreaterThan(0)
       expect(rect.y + rect.height).toBeLessThanOrEqual(limit)
     }
     const media = page.locator(".home-highlight-primary .grid-card-media").first()
-    await expect(media).toBeVisible()
+    await expect(media).toBeAttached()
     const before = await media.boundingBox()
-    expect(before.height).toBeLessThanOrEqual(viewport.height * 0.24 + 1)
     await page.waitForLoadState("networkidle")
     await page.waitForFunction(() =>
       [...document.querySelectorAll(".home-highlight-primary .grid-card-media img")].every(
@@ -159,6 +144,7 @@ for (const viewport of [
       ),
     )
     const after = await media.boundingBox()
+    // The 16:9 box is reserved before the image loads: no shift once it arrives.
     expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(0.5)
     expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(0.5)
     expect(errors).toEqual([])

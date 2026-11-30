@@ -5,6 +5,9 @@ export const REMOVED_SOURCE_NAME = "Removed source"
 export const AFFINITY_MIN_IMPRESSIONS = 30 // keep in sync with services/reading_signals/affinity.py
 const AFFINITY_HALF_LIFE_DAYS = 30
 export const MAX_AFFINITY_ROWS = 500
+// The meter spans 0x to 3x the account average; the average sits at one third of the track.
+const METER_MAX_RELATIVE = 3
+const ABOUT_AVERAGE_RANGE = [0.95, 1.05]
 
 const SERVER_STATES = Object.freeze({
   learning: "learning",
@@ -46,7 +49,27 @@ export const describeAffinityWindow = (payload) => {
   return `Recent reading counts more: what you read counts half as much after ${days} days. A source needs at least ${AFFINITY_MIN_IMPRESSIONS} stories seen before it leaves learning.`
 }
 
-const toRow = (source, feedsById) => {
+// Open rate of one source relative to the account average (1 = same as your other sources).
+// Learning sources and accounts without an average have no comparison yet.
+const relativeOpenRate = (affinity, accountOpenRate, state) =>
+  state !== "learning" && isCount(accountOpenRate) && accountOpenRate > 0
+    ? affinity / accountOpenRate
+    : null
+
+const formatMultiple = (value) => `${Number(value.toFixed(1))}×`
+
+// "2× your average", "0.5× your average" or "About your average" next to the average.
+export const describeRelative = (relative) => {
+  if (relative === null) {
+    return null
+  }
+  if (relative >= ABOUT_AVERAGE_RANGE[0] && relative <= ABOUT_AVERAGE_RANGE[1]) {
+    return "About your average"
+  }
+  return `${formatMultiple(relative)} your average`
+}
+
+const toRow = (source, feedsById, accountOpenRate) => {
   if (
     !isPlainObject(source) ||
     !isFeedId(source.feed_id) ||
@@ -60,6 +83,7 @@ const toRow = (source, feedsById) => {
   }
   const state = affinityStateFromServer(source.state)
   const title = feedsById.get(String(source.feed_id))?.title
+  const relative = relativeOpenRate(source.affinity, accountOpenRate, state)
   return {
     feedId: source.feed_id,
     name: typeof title === "string" && title.trim() ? title.trim() : REMOVED_SOURCE_NAME,
@@ -67,6 +91,14 @@ const toRow = (source, feedsById) => {
     opened: Math.round(source.decayed_opens),
     readToEnd: Math.round(source.decayed_read_to_end),
     affinityPercent: Math.round(Math.min(1, Math.max(0, source.affinity)) * 100),
+    relative,
+    relativeText: describeRelative(relative),
+    meterPercent:
+      relative === null
+        ? 0
+        : Math.round(
+            (Math.min(METER_MAX_RELATIVE, Math.max(0, relative)) / METER_MAX_RELATIVE) * 100,
+          ),
     state,
     reason: affinityReason(state),
   }
@@ -80,8 +112,9 @@ const compareRows = (a, b) =>
 
 export const buildAffinityRows = (payload, feedsById) => {
   const sources = Array.isArray(payload?.sources) ? payload.sources : []
+  const accountOpenRate = payload?.account_open_rate
   return sources
-    .map((source) => toRow(source, feedsById))
+    .map((source) => toRow(source, feedsById, accountOpenRate))
     .filter(Boolean)
     .toSorted(compareRows)
     .slice(0, MAX_AFFINITY_ROWS)
