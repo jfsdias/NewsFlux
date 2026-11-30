@@ -219,9 +219,8 @@
   font: var(--nf-type-meta);
 }
 
-/* R1: switches and selects sit at the end of the row, aligned with the title. */
-.settings-compact .setting-row:has(> .setting-control > .arco-switch),
-.settings-compact .setting-row:has(> .setting-control > .input-select) {
+/* R1: switches sit at the end of the row, aligned with the title. */
+.settings-compact .setting-row:has(> .setting-control > .arco-switch) {
   flex-direction: row;
   align-items: flex-start;
   gap: 12px;
@@ -233,9 +232,18 @@
   margin: -11px -2px -11px 0;
 }
 
-.settings-compact .setting-row > .setting-control:has(> .input-select) {
-  flex: none;
-  width: 148px;
+/* Selects join them only when the title keeps at least 120px; on phones they stay full width. */
+@media (min-width: 440px) {
+  .settings-compact .setting-row:has(> .setting-control > .input-select) {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .settings-compact .setting-row > .setting-control:has(> .input-select) {
+    flex: none;
+    width: 148px;
+  }
 }
 
 /* Data: destructive actions as plain rows inside the group card. */

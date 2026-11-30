@@ -1,6 +1,6 @@
 import { Tabs } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import SettingsCompact from "./SettingsCompact"
 import TAB_CONTENT from "./SettingsTabContent"
@@ -35,6 +35,10 @@ const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, on
   const { polyglot } = useStore(polyglotState)
   const { isBelowMedium } = useScreenWidth()
   const { isCompact } = useWindowClass()
+  // Without a controller (compactPage undefined) the compact layout opens the page of the active
+  // tab and keeps its own state, so hosts that only pass activeTab still reach every tab.
+  const [localPage, setLocalPage] = useState(() => resolveSettingsTab(activeTab, isBelowMedium))
+  const isCompactControlled = compactPage !== undefined
   const tabsRootRef = useRef(null)
   const focusedTabKeyRef = useRef(null)
   const visibleTabs = getVisibleSettingsTabs(isBelowMedium)
@@ -73,7 +77,11 @@ const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, on
 
   if (isCompact) {
     return (
-      <SettingsCompact page={compactPage} onClose={onClose} onPageChange={onCompactPageChange} />
+      <SettingsCompact
+        page={isCompactControlled ? compactPage : localPage}
+        onClose={onClose}
+        onPageChange={isCompactControlled ? onCompactPageChange : setLocalPage}
+      />
     )
   }
 
