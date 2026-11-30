@@ -358,3 +358,30 @@ test("HOME-ESS-6: loading, error and empty states for Essentials", async ({ open
   await expect(quiet.page.getByText("No stories from the last 24 hours yet.")).toBeVisible()
   await expect(items(quiet.page)).toHaveCount(0)
 })
+
+test("HOME-ESS-7: long headlines are shown whole on the Home, on phones and on the open Fold", async ({
+  openApp,
+  mock,
+}) => {
+  const headline =
+    "Supremo Tribunal Federal retoma julgamento sobre a responsabilidade das plataformas digitais por conteúdos publicados"
+  for (const feed of [1, 2, 3, 4]) {
+    await mock.inject(1, { title: headline, feed })
+  }
+  for (const viewport of [PHONE, FOLD_OPEN]) {
+    const { page, errors } = await openHome(openApp, { viewport })
+    await expect(essentials(page)).toBeVisible()
+    const titles = page.locator(".home-editorial .article-entry-title", { hasText: headline })
+    await expect(titles.first()).toBeVisible()
+    expect(await titles.count()).toBeGreaterThan(1)
+    // A clamped title is taller inside than its box; a whole one fits.
+    const clipped = await titles.evaluateAll((elements) =>
+      elements
+        .filter((element) => element.scrollHeight > element.clientHeight + 1)
+        .map((element) => element.className),
+    )
+    expect(clipped).toEqual([])
+    expect(await hasHorizontalOverflow(page)).toBe(false)
+    expect(errors).toEqual([])
+  }
+})
