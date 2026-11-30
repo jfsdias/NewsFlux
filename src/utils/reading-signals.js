@@ -176,3 +176,48 @@ export const getReadToEndDwellMs = (readingTimeMinutes) => {
 
 export const isReadToEnd = ({ progress, dwellMs, readingTimeMinutes }) =>
   progress >= READ_TO_END_PROGRESS && dwellMs >= getReadToEndDwellMs(readingTimeMinutes)
+
+const addCounts = (target, base, memory) => {
+  const merged = emptyCounts()
+  for (const kind of SIGNAL_KINDS) {
+    const delta = (memory?.[kind] ?? 0) - (base?.[kind] ?? 0)
+    merged[kind] = Math.min(MAX_COUNT, Math.max(0, (target?.[kind] ?? 0) + delta))
+  }
+  return merged
+}
+
+// Cross-tab merge used when the stored buffer changed under this tab: the result is what is on disk
+// plus this tab's own changes since it last loaded or wrote it (`base` -> `memory`). Rows another tab
+// already sent are therefore never brought back, and increments made in both tabs are summed.
+// All three inputs must be sanitized for the same account (a foreign disk value is sanitized to an
+// empty buffer before it gets here). The tab that is flushing keeps its own `pending`.
+export const mergeSignalStorage = (disk, base, memory, { ownPending = false } = {}) => {
+  const rows = { ...disk.rows }
+  for (const key of new Set([...Object.keys(base.rows), ...Object.keys(memory.rows)])) {
+    const merged = addCounts(rows[key], base.rows[key], memory.rows[key])
+    if (SIGNAL_KINDS.some((kind) => merged[kind] > 0)) {
+      rows[key] = merged
+    } else {
+      delete rows[key]
+    }
+  }
+  let { day, seen } = disk
+  if (memory.day && (!disk.day || memory.day > disk.day)) {
+    ;({ day, seen } = memory)
+  } else if (memory.day === disk.day) {
+    seen = Object.fromEntries(
+      SIGNAL_KINDS.map((kind) => [
+        kind,
+        [...new Set([...disk.seen[kind], ...memory.seen[kind]])].slice(0, MAX_SEEN_PER_KIND),
+      ]),
+    )
+  }
+  return {
+    version: 1,
+    account: memory.account,
+    day,
+    seen,
+    rows,
+    pending: ownPending ? memory.pending : disk.pending,
+  }
+}

@@ -7,6 +7,7 @@ import { selectStore } from "@/utils/nanostores"
 import {
   createSignalStorage,
   dropExpiredRows,
+  mergeSignalStorage,
   recordSignal,
   sanitizeSignalStorage,
 } from "@/utils/reading-signals"
@@ -33,13 +34,39 @@ export const learnFromReadingState = selectStore(
 let memory = null
 let dirty = false
 
+// Serialized value this tab last loaded from or wrote to disk. If the disk differs at write time,
+// another tab changed it, and this tab's changes are merged onto it instead of overwriting it.
+let baseRaw = null
+
 const readDisk = () => {
   try {
-    const raw = globalThis.localStorage?.getItem(STORAGE_KEY)
-    return raw ? JSON.parse(raw) : EMPTY
+    baseRaw = globalThis.localStorage?.getItem(STORAGE_KEY) ?? null
+    return baseRaw ? JSON.parse(baseRaw) : EMPTY
   } catch {
     return EMPTY
   }
+}
+
+const parseRaw = (raw, account) => {
+  try {
+    return sanitizeSignalStorage(raw ? JSON.parse(raw) : null, account)
+  } catch {
+    return createSignalStorage(account)
+  }
+}
+
+const mergeWithDisk = (local) => {
+  const account = local?.account
+  if (!account) {
+    return local // cleared: nothing to merge
+  }
+  const diskRaw = globalThis.localStorage?.getItem(STORAGE_KEY) ?? null
+  if (diskRaw === baseRaw) {
+    return local
+  }
+  return mergeSignalStorage(parseRaw(diskRaw, account), parseRaw(baseRaw, account), local, {
+    ownPending: flushing,
+  })
 }
 
 const writeDisk = () => {
@@ -47,7 +74,10 @@ const writeDisk = () => {
     return
   }
   try {
-    globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(memory ?? EMPTY))
+    memory = mergeWithDisk(memory ?? EMPTY)
+    const raw = JSON.stringify(memory)
+    globalThis.localStorage?.setItem(STORAGE_KEY, raw)
+    baseRaw = raw
     dirty = false
   } catch {
     // Storage full or blocked: the in-memory buffer still serves this session.

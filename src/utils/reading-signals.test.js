@@ -8,6 +8,7 @@ import {
   isReadToEnd,
   MAX_BATCH_ROWS,
   MAX_SEEN_PER_KIND,
+  mergeSignalStorage,
   recordSignal,
   removeSentRows,
   sanitizeSignalStorage,
@@ -128,4 +129,84 @@ test("read to end needs most of the body and a dwell scaled to reading time", ()
   assert.equal(isReadToEnd({ progress: 0.9, dwellMs: 80_000, readingTimeMinutes: 4 }), true)
   assert.equal(isReadToEnd({ progress: 0.8, dwellMs: 80_000, readingTimeMinutes: 4 }), false)
   assert.equal(isReadToEnd({ progress: 1, dwellMs: 10_000, readingTimeMinutes: 4 }), false)
+})
+
+const B_ACCOUNT = "b".repeat(64)
+const rowsOf = (storage) => buildSignalBatches(storage, NOW).flatMap((batch) => batch.rows)
+
+test("merge: rows another tab already sent are not resurrected, local increments are kept", () => {
+  const base = record(record(createSignalStorage(ACCOUNT), "impressions", 1, 10), "opens", 2, 10)
+  const memory = record(base, "impressions", 3, 11) // tab B, unsaved
+  // Tab A froze and sent feed 10, then recorded nothing else: rows empty, pending cleared.
+  const disk = { ...createSignalStorage(ACCOUNT), day: base.day, seen: base.seen }
+  const merged = mergeSignalStorage(disk, base, memory)
+  assert.deepEqual(
+    rowsOf(merged).map((row) => [row.feed_id, row.impressions, row.opens]),
+    [[11, 1, 0]],
+  )
+  assert.equal(merged.pending, null)
+})
+
+test("merge: increments made in both tabs are summed", () => {
+  const base = record(createSignalStorage(ACCOUNT), "impressions", 1, 10)
+  const disk = record(record(base, "impressions", 2, 10), "impressions", 3, 12) // tab A
+  const memory = record(base, "impressions", 4, 10) // tab B
+  const merged = mergeSignalStorage(disk, base, memory)
+  assert.deepEqual(
+    rowsOf(merged).map((row) => [row.feed_id, row.impressions]),
+    [
+      [10, 3],
+      [12, 1],
+    ],
+  )
+})
+
+test("merge: a disk value of another account is ignored", () => {
+  const base = record(createSignalStorage(ACCOUNT), "impressions", 1, 10)
+  const memory = record(base, "impressions", 2, 10)
+  const foreign = sanitizeSignalStorage(
+    recordSignal(createSignalStorage(B_ACCOUNT), {
+      account: B_ACCOUNT,
+      kind: "impressions",
+      entryId: 9,
+      feedId: 99,
+      nowMs: NOW,
+    }),
+    ACCOUNT,
+  )
+  const merged = mergeSignalStorage(foreign, base, memory)
+  assert.equal(merged.account, ACCOUNT)
+  assert.deepEqual(
+    rowsOf(merged).map((row) => [row.feed_id, row.impressions]),
+    [[10, 1]],
+  )
+})
+
+test("merge: seen ids are unioned for the same day and bounded", () => {
+  const base = createSignalStorage(ACCOUNT)
+  const withIds = (ids) => ({
+    ...base,
+    day: "2026-11-28",
+    seen: { ...base.seen, impressions: ids },
+  })
+  const disk = withIds(Array.from({ length: MAX_SEEN_PER_KIND - 1 }, (_, index) => index + 1))
+  const memory = withIds([1, 2, MAX_SEEN_PER_KIND + 1, MAX_SEEN_PER_KIND + 2])
+  const merged = mergeSignalStorage(disk, base, memory)
+  assert.equal(merged.seen.impressions.length, MAX_SEEN_PER_KIND)
+  assert.equal(new Set(merged.seen.impressions).size, MAX_SEEN_PER_KIND)
+  assert.ok(merged.seen.impressions.includes(MAX_SEEN_PER_KIND + 1))
+  // A newer local day wins over an older disk day.
+  const nextDay = { ...memory, day: "2026-11-29", seen: { ...base.seen, opens: [7] } }
+  assert.deepEqual(mergeSignalStorage(disk, base, nextDay).seen.opens, [7])
+})
+
+test("merge: the flushing tab keeps its own pending, others take the disk one", () => {
+  const base = record(createSignalStorage(ACCOUNT), "impressions", 1, 10)
+  const pending = (id) => ({ batch_id: id, account: ACCOUNT, rows: rowsOf(base) })
+  const memory = { ...base, rows: {}, pending: pending("batch-own-0001") }
+  const disk = { ...base, pending: pending("batch-disk-0001") }
+  const own = mergeSignalStorage(disk, base, memory, { ownPending: true })
+  assert.equal(own.pending.batch_id, "batch-own-0001")
+  assert.deepEqual(own.rows, {}) // the frozen rows leave rows, even though disk still has them
+  assert.equal(mergeSignalStorage(disk, base, memory).pending.batch_id, "batch-disk-0001")
 })
