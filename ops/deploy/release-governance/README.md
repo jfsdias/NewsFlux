@@ -42,6 +42,26 @@ sudo python3 ops/deploy/release-governance/release.py rollback --manifest <relea
   every `-f` file, so after a release the live sequence is "approved base + one release-owned override"; the tool
   accepts that only when the override is byte-identical to what the manifest generates. Recreating the service
   without that last override would silently revert the image — keep it, exactly as with R12F-06.
+- **Override-chain compaction (candidate sequence only)**: every release used to append one more
+  `candidate.override.json` to the label list, which therefore grew forever and had to be kept on disk forever
+  (`sha256_file` hashes the whole list). `plan` now builds the CANDIDATE sequence from `candidate_base` instead of the
+  full current list. A base file is dropped only when it is not the first file, parses as a JSON object, has only
+  `services` and `x-*` top-level keys, `services` holds exactly the released service, and that service sets nothing
+  but `image` and (optionally) `pull_policy: never`: the appended candidate override sets exactly those keys for the
+  same service, so such a file cannot affect the merged result. YAML, unparsable files, other services and anything
+  touching environment/volumes/networks (e.g. the D1 policy override) are always kept. Before recording the compacted
+  list, `plan` proves it at runtime: the target service section of `docker compose config --format json` must be
+  identical for (full base + extras + candidate override) and (compacted base + extras + candidate override); the
+  output stays in memory and the candidate override used as proof input is a temporary file removed afterwards. Any
+  mismatch or unreadable output falls back to the full base. `plan --no-compact` disables it, and `plan` prints
+  `COMPACTED=<dropped>/<total>` (and journals `plan_created`) without ever showing file contents.
+  `compose_files` stays the full current list with hashes, so PREVIOUS and rollback restore the exact full previous
+  sequence, and every file in it is still hashed (`CONFIGURATION_DRIFT`) while that manifest is live. The benefit is
+  that the _next_ release plans from the already-compacted live label list, so the chain stops growing and old
+  release directories become prunable once the release that listed them is superseded. A manifest written before
+  this change has no `candidate_base` and uses the full base exactly as before (an in-flight release rolls back
+  unchanged). Tests: `test_compact_chain.py` (rule, proof, compatibility, state, rollback, second promotion) and a
+  real-Compose second-promotion test in `test_release_docker.py`.
 - **Drift**: Compose/env file hashes, working directory, networks, mounts, published ports and the identity
   (container ID, image ID, config hash) of every `--protected` container are checked before and after.
 - **Concurrency**: a host-wide non-blocking `flock` (`/run/lock/newsflux-release.lock`); a second operation fails

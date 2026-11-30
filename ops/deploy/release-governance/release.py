@@ -223,6 +223,16 @@ class Docker:
         except (GateError, KeyError, IndexError, TypeError, json.JSONDecodeError):
             return None
 
+    def service_section(self, identity: ContainerIdentity, files: Sequence[str], service: str) -> dict | None:
+        """The service's section of the resolved Compose model for the given sequence, or None when unreadable.
+
+        Used only for in-memory comparison: config output may hold secrets and is never printed or stored."""
+        try:
+            section = json.loads(self.run([*self.compose_args(identity, files), "config", "--format", "json"]))["services"][service]
+        except (GateError, KeyError, TypeError, json.JSONDecodeError):
+            return None
+        return section if isinstance(section, dict) else None
+
     def exec_probe(self, container_id: str, argv: Sequence[str]) -> bool:
         try:
             self.run(["exec", container_id, *argv])
@@ -273,6 +283,64 @@ def candidate_mounts(current: list[list], added: list[list]) -> list[list]:
     return sorted([item for item in current if item[2] not in replaced] + added)
 
 
+COMPACTABLE_SERVICE_KEYS = frozenset({"image", "pull_policy"})
+
+
+def droppable_override(path: str, service: str) -> bool:
+    """True for an old release-owned override that the appended candidate override fully supersedes.
+
+    Only a JSON object whose top-level keys are `services` and `x-*`, whose `services` holds exactly the released
+    service, and whose service body sets nothing but `image` and (optionally) `pull_policy: never`. Anything else
+    (YAML, unparsable, other services, environment/volumes/networks, ...) is kept."""
+    try:
+        file = Path(path)
+        if not file.is_file() or file.is_symlink():
+            return False
+        document = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(document, dict):
+        return False
+    if any(key != "services" and not (isinstance(key, str) and key.startswith("x-")) for key in document):
+        return False
+    services = document.get("services")
+    if not isinstance(services, dict) or list(services) != [service]:
+        return False
+    body = services[service]
+    if not isinstance(body, dict) or not set(body) <= COMPACTABLE_SERVICE_KEYS:
+        return False
+    return "pull_policy" not in body or body["pull_policy"] == "never"
+
+
+def compact_base(base_files: Sequence[str], service: str) -> list[str]:
+    """Base sequence without the droppable overrides; the first file is always kept. Order is preserved."""
+    return [item for index, item in enumerate(base_files) if index == 0 or not droppable_override(item, service)]
+
+
+def proven_candidate_base(
+    docker: Docker, target: ContainerIdentity, base_files: Sequence[str], extras: Sequence[str],
+    service: str, candidate_image: str, release_dir: Path,
+) -> list[str]:
+    """Compacted base when the resolved target service is identical with and without the dropped files.
+
+    The proof input is the candidate override document written to a temporary file (it may not exist yet);
+    the Compose output stays in memory. Any doubt falls back to the full base."""
+    compacted = compact_base(base_files, service)
+    if len(compacted) == len(base_files):
+        return list(base_files)
+    proof = release_dir / f"compact-proof.{os.getpid()}.{os.urandom(4).hex()}.override.json"
+    try:
+        _atomic_write(proof, _override_document({"service": service}, candidate_image), 0o600)
+        full = docker.service_section(target, [*base_files, *extras, str(proof)], service)
+        reduced = docker.service_section(target, [*compacted, *extras, str(proof)], service)
+    except OSError:
+        return list(base_files)
+    finally:
+        with contextlib.suppress(OSError):
+            proof.unlink()
+    return compacted if full is not None and full == reduced else list(base_files)
+
+
 def build_manifest(
     docker: Docker,
     *,
@@ -287,6 +355,7 @@ def build_manifest(
     extra_overrides: Sequence[str] = (),
     networks_added: Sequence[str] = (),
     mounts_added: Sequence[str] = (),
+    compact: bool = True,
 ) -> dict:
     require((project, service) in policy, "SERVICE_NOT_AUTHORIZED")
     require(IMAGE_ID_RE.fullmatch(candidate_image), "CANDIDATE_IMAGE_NOT_IMMUTABLE")
@@ -324,6 +393,12 @@ def build_manifest(
     # Exact restoration: when the approved base sequence alone resolves to the current image,
     # rollback re-applies that sequence unchanged and must reproduce the original config hash.
     base_resolves = docker.resolved_service_image(target, base_files, service) == target.image_id
+    # Only the CANDIDATE sequence is compacted (and only with a runtime proof); `compose_files` stays the full
+    # current list, which PREVIOUS / rollback keep using unchanged.
+    candidate_base = (
+        proven_candidate_base(docker, target, base_files, [item["path"] for item in extras], service, candidate_image, release_dir)
+        if compact else list(base_files)
+    )
     manifest = {
         "version": MANIFEST_VERSION,
         "created_at": int(time.time()),
@@ -337,6 +412,7 @@ def build_manifest(
         "base_resolves_to_previous": base_resolves,
         "working_dir": target.working_dir,
         "compose_files": compose,
+        "candidate_base": candidate_base,
         "extra_overrides": extras,
         "env_files": env_files,
         "networks": list(target.networks),
@@ -360,6 +436,11 @@ def verify_manifest(manifest: dict, policy: set[tuple[str, str]]) -> None:
     require((manifest["project"], manifest["service"]) in policy, "SERVICE_NOT_AUTHORIZED")
     for key in ("candidate_image", "previous_image"):
         require(IMAGE_ID_RE.fullmatch(manifest[key]), "MANIFEST_INVALID")
+    if "candidate_base" in manifest:
+        base, kept = _base(manifest), manifest["candidate_base"]
+        require(isinstance(kept, list) and kept[:1] == base[:1], "MANIFEST_INVALID")
+        remaining = iter(base)
+        require(all(isinstance(item, str) and item in remaining for item in kept), "MANIFEST_INVALID")
 
 
 def _override_document(manifest: dict, image: str) -> str:
@@ -368,6 +449,11 @@ def _override_document(manifest: dict, image: str) -> str:
 
 def _base(manifest: dict) -> list[str]:
     return [item["path"] for item in manifest["compose_files"]]
+
+
+def _candidate_base(manifest: dict) -> list[str]:
+    """Base files of the CANDIDATE sequence; manifests without `candidate_base` use the full base, as before."""
+    return list(manifest.get("candidate_base", _base(manifest)))
 
 
 def _candidate_override(manifest: dict) -> str:
@@ -379,7 +465,7 @@ def _rollback_override(manifest: dict) -> str:
 
 
 def _candidate_files(manifest: dict) -> list[str]:
-    return _base(manifest) + [item["path"] for item in manifest["extra_overrides"]] + [_candidate_override(manifest)]
+    return _candidate_base(manifest) + [item["path"] for item in manifest["extra_overrides"]] + [_candidate_override(manifest)]
 
 
 def _state(manifest: dict, identity: ContainerIdentity) -> str:
@@ -737,6 +823,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_plan.add_argument("--extra-override", action="append", default=[], help="Approved configuration-only Compose override")
     p_plan.add_argument("--network-added", action="append", default=[], help="Network the extra override adds")
     p_plan.add_argument("--mount-added", action="append", default=[], help="SOURCE:TARGET read-only bind the extra override adds")
+    p_plan.add_argument("--no-compact", action="store_true", help="Keep the full current Compose file list in the candidate sequence")
     p_run = sub.add_parser("candidate-run")
     p_run.add_argument("--manifest", required=True)
     p_run.add_argument("argv", nargs=argparse.REMAINDER)
@@ -760,11 +847,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 extra_overrides=args.extra_override,
                 networks_added=args.network_added,
                 mounts_added=args.mount_added,
+                compact=not args.no_compact,
             )
             path = release_dir / "manifest.json"
             require(not path.exists(), "MANIFEST_ALREADY_EXISTS")
             _atomic_write(path, json.dumps(manifest, indent=2, sort_keys=True) + "\n", 0o444)
-            print(f"PLAN=PASS MANIFEST={path} MANIFEST_SHA256={manifest['manifest_sha256']}")
+            total = len(manifest["compose_files"])
+            dropped = total - len(manifest["candidate_base"])
+            _safe_journal(manifest, "plan_created", compacted_dropped=dropped, compacted_total=total)
+            print(f"PLAN=PASS MANIFEST={path} MANIFEST_SHA256={manifest['manifest_sha256']} COMPACTED={dropped}/{total}")
             return 0
         manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
         if args.command == "candidate-run":
