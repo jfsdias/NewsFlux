@@ -1,5 +1,3 @@
-import { persistentAtom } from "@nanostores/persistent"
-
 import { resetReadingSignalsOnServer, sendReadingSignals } from "@/apis/reading-signals"
 import { homeIdentityState } from "@/store/homePageState"
 import { settingsState, updateSettings } from "@/store/settingsState"
@@ -7,38 +5,108 @@ import { continuityFingerprint } from "@/utils/continuity-fingerprint"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import { selectStore } from "@/utils/nanostores"
 import {
-  buildSignalBatches,
   createSignalStorage,
   dropExpiredRows,
+  mergeSignalStorage,
   recordSignal,
-  removeSentRows,
   sanitizeSignalStorage,
 } from "@/utils/reading-signals"
+import { createDebouncedWriter, getBackoffMs, runFlush } from "@/utils/reading-signals-flush"
 
 // NF-0903 (ADR 0002): opt-in, off by default. While off, nothing is recorded and no request is made.
+//
+// Account binding (NF-0903c): the stored buffer, and the batch frozen for sending, carry the account
+// digest (Miniflux server + user) they were recorded under. A buffer of another account is discarded,
+// never sent: counters are tiny, and sending them under the wrong key would corrupt that account's
+// learning. A flush also re-checks the identity right before the request.
 const FLUSH_DELAY_MS = 30_000
+const STORAGE_KEY = "reading-signals-v1"
+const FLUSH_LOCK = "newsflux-reading-signals-flush"
 const EMPTY = createSignalStorage(null)
-
-const readingSignalsStorage = persistentAtom("reading-signals-v1", EMPTY, {
-  encode: (value) => JSON.stringify(value),
-  decode: (value) => {
-    try {
-      return JSON.parse(value)
-    } catch {
-      return EMPTY
-    }
-  },
-})
 
 export const learnFromReadingState = selectStore(
   settingsState,
   ({ learnFromReading }) => learnFromReading === true,
 )
 
+// The buffer lives in memory and reaches localStorage ~2 s after the last change (immediately when
+// the page is hidden or a batch is frozen/acknowledged), instead of on every impression.
+let memory = null
+let dirty = false
+
+// Serialized value this tab last loaded from or wrote to disk. If the disk differs at write time,
+// another tab changed it, and this tab's changes are merged onto it instead of overwriting it.
+let baseRaw = null
+
+const readDisk = () => {
+  try {
+    baseRaw = globalThis.localStorage?.getItem(STORAGE_KEY) ?? null
+    return baseRaw ? JSON.parse(baseRaw) : EMPTY
+  } catch {
+    return EMPTY
+  }
+}
+
+const parseRaw = (raw, account) => {
+  try {
+    return sanitizeSignalStorage(raw ? JSON.parse(raw) : null, account)
+  } catch {
+    return createSignalStorage(account)
+  }
+}
+
+const mergeWithDisk = (local) => {
+  const account = local?.account
+  if (!account) {
+    return local // cleared: nothing to merge
+  }
+  const diskRaw = globalThis.localStorage?.getItem(STORAGE_KEY) ?? null
+  if (diskRaw === baseRaw) {
+    return local
+  }
+  return mergeSignalStorage(parseRaw(diskRaw, account), parseRaw(baseRaw, account), local, {
+    ownPending: flushing,
+  })
+}
+
+const writeDisk = () => {
+  if (!dirty) {
+    return
+  }
+  try {
+    memory = mergeWithDisk(memory ?? EMPTY)
+    const raw = JSON.stringify(memory)
+    globalThis.localStorage?.setItem(STORAGE_KEY, raw)
+    baseRaw = raw
+    dirty = false
+  } catch {
+    // Storage full or blocked: the in-memory buffer still serves this session.
+  }
+}
+
+const persistence = createDebouncedWriter(writeDisk)
+
+const getStoredSignals = () => {
+  memory ??= readDisk()
+  return memory
+}
+
+const setStoredSignals = (value, { immediate = false } = {}) => {
+  memory = value
+  dirty = true
+  if (immediate) {
+    persistence.flush()
+  } else {
+    persistence.schedule()
+  }
+}
+
 let cachedAccount = { key: "", digest: null }
 let flushTimer = null
 let flushing = false
 let lifecycleInstalled = false
+let failures = 0
+let nextAttemptAt = 0
 
 const isEnabled = () => settingsState.get().learnFromReading === true
 
@@ -60,43 +128,70 @@ const clearFlushTimer = () => {
   }
 }
 
-const flushReadingSignals = async ({ keepalive = false } = {}) => {
-  clearFlushTimer()
-  if (flushing || !isEnabled()) {
-    return
-  }
-  const account = await resolveAccount()
-  if (!account) {
-    return
-  }
-  flushing = true
-  try {
-    let storage = dropExpiredRows(
-      sanitizeSignalStorage(readingSignalsStorage.get(), account),
-      Date.now(),
-    )
-    readingSignalsStorage.set(storage)
-    for (const batch of buildSignalBatches(storage, Date.now())) {
-      if (!isEnabled()) {
-        return
-      }
-      await sendReadingSignals(batch, { keepalive })
-      storage = removeSentRows(
-        sanitizeSignalStorage(readingSignalsStorage.get(), account),
-        batch.rows,
-      )
-      readingSignalsStorage.set(storage)
-    }
-  } catch {
-    // Kept locally for a later attempt (at most seven days); learning never blocks reading.
-  } finally {
-    flushing = false
+const scheduleFlush = (delayMs = FLUSH_DELAY_MS) => {
+  if (flushTimer === null) {
+    const wait = Math.max(delayMs, nextAttemptAt - Date.now())
+    flushTimer = globalThis.setTimeout(() => void flushReadingSignals(), wait)
   }
 }
 
-const scheduleFlush = () => {
-  if (flushTimer === null) {
-    flushTimer = globalThis.setTimeout(() => void flushReadingSignals(), FLUSH_DELAY_MS)
+// One tab flushes at a time; without Web Locks every tab flushes on its own.
+const withFlushLock = (task) => {
+  const locks = globalThis.navigator?.locks
+  if (typeof locks?.request !== "function") {
+    return task()
+  }
+  return locks.request(FLUSH_LOCK, { ifAvailable: true }, (lock) => (lock ? task() : undefined))
+}
+
+const flushForAccount = async (account, keepalive) => {
+  if (!dirty) {
+    memory = null // another tab may have changed the buffer: start from disk
+  }
+  const identityKey = cachedAccount.key
+  const readForAccount = () =>
+    dropExpiredRows(sanitizeSignalStorage(getStoredSignals(), account), Date.now())
+  const { failed } = await runFlush({
+    read: readForAccount,
+    write: setStoredSignals,
+    send: (batch) =>
+      sendReadingSignals(batch, {
+        keepalive,
+        canSend: () =>
+          getHomeIdentityKey(homeIdentityState.get()) === identityKey &&
+          cachedAccount.digest === account,
+      }),
+    now: Date.now,
+    isEnabled,
+  })
+  if (failed) {
+    failures += 1
+    nextAttemptAt = Date.now() + getBackoffMs(failures)
+    scheduleFlush(0)
+  } else {
+    failures = 0
+    nextAttemptAt = 0
+  }
+}
+
+const flushReadingSignals = async ({ keepalive = false } = {}) => {
+  if (flushing || !isEnabled() || Date.now() < nextAttemptAt) {
+    return // a retry timer is already pending while backing off
+  }
+  clearFlushTimer()
+  flushing = true
+  try {
+    const account = await resolveAccount()
+    if (account) {
+      await withFlushLock(() => flushForAccount(account, keepalive))
+    }
+  } catch {
+    // Kept locally for a later attempt (at most seven days); learning never blocks reading.
+    failures += 1
+    nextAttemptAt = Date.now() + getBackoffMs(failures)
+    scheduleFlush(0)
+  } finally {
+    flushing = false
   }
 }
 
@@ -107,7 +202,15 @@ const installLifecycleFlush = () => {
   lifecycleInstalled = true
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") {
+      persistence.flush()
       void flushReadingSignals({ keepalive: true })
+    }
+  })
+  globalThis.addEventListener?.("pagehide", () => persistence.flush())
+  // Another tab flushed or recorded: reload instead of overwriting its changes with a stale copy.
+  globalThis.addEventListener?.("storage", (event) => {
+    if (event.key === STORAGE_KEY && !dirty) {
+      memory = null
     }
   })
 }
@@ -126,18 +229,20 @@ export const recordReadingSignal = async (kind, entry) => {
   if (!account || !isEnabled()) {
     return
   }
-  const current = sanitizeSignalStorage(readingSignalsStorage.get(), account)
+  const current = sanitizeSignalStorage(getStoredSignals(), account)
   const next = recordSignal(current, { account, kind, entryId, feedId, nowMs: Date.now() })
   if (next !== current) {
-    readingSignalsStorage.set(next)
     installLifecycleFlush()
+    setStoredSignals(next)
     scheduleFlush()
   }
 }
 
 const clearLocalReadingSignals = () => {
   clearFlushTimer()
-  readingSignalsStorage.set(EMPTY)
+  failures = 0
+  nextAttemptAt = 0
+  setStoredSignals(EMPTY, { immediate: true })
 }
 
 // Turning learning on starts from a clean local state; turning it off discards unsent counters.

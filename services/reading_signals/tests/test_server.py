@@ -89,7 +89,7 @@ class ServerTests(unittest.TestCase):
         status, body, headers = self.post_rows(
             {"feed_id": 9, "day": "2026-11-28", "impressions": 40, "opens": 8, "read_to_end": 2, "stars": 0}
         )
-        self.assertEqual((status, body), (200, {"accepted": 1}))
+        self.assertEqual((status, body), (200, {"accepted": 1, "rejected": 0}))
         self.assertEqual(headers["Access-Control-Allow-Origin"], ORIGIN)
         self.assertEqual(headers["Cache-Control"], "no-store")
         status, body, _ = self.request("GET", "/v1/affinity")
@@ -114,8 +114,51 @@ class ServerTests(unittest.TestCase):
         status, body, _ = self.post_rows(
             {"feed_id": 1, "day": "2026-11-28", "impressions": 1, "opens": 0, "read_to_end": 0, "stars": 0, "entry_id": 5}
         )
-        self.assertEqual((status, body["error"]), (400, "invalid_signals"))
+        self.assertEqual((status, body), (200, {"accepted": 0, "rejected": 1}))
         self.assertEqual(self.store.export(self._digest(1))["rows"], [])
+
+    def test_bad_rows_are_skipped_without_rejecting_the_batch(self) -> None:
+        good = {"feed_id": 4, "day": "2026-11-28", "impressions": 2, "opens": 1, "read_to_end": 0, "stars": 0}
+        stale = {**good, "feed_id": 5, "day": "2026-10-01"}
+        status, body, _ = self.post_rows(stale, good, {"feed_id": "x"})
+        self.assertEqual((status, body), (200, {"accepted": 1, "rejected": 2}))
+        self.assertEqual([r["feed_id"] for r in self.store.export(self._digest(1))["rows"]], [4])
+
+    def test_malformed_envelopes_are_400(self) -> None:
+        for body in ({"schema": 2, "rows": []}, {"schema": 1}, {"schema": 1, "rows": {}}, [],
+                     {"schema": 1, "rows": [], "batch_id": "short"},
+                     {"schema": 1, "rows": [], "batch_id": 12345678}):
+            with self.subTest(body=body):
+                self.assertEqual(self.request("POST", "/v1/signals", body)[0], 400)
+
+    def test_repeated_batch_id_is_acknowledged_but_counted_once(self) -> None:
+        row = {"feed_id": 6, "day": "2026-11-28", "impressions": 3, "opens": 1, "read_to_end": 0, "stars": 0}
+        payload = {"schema": 1, "rows": [row], "batch_id": "11111111-2222-4333-8444-555555555555"}
+        first = self.request("POST", "/v1/signals", payload)
+        again = self.request("POST", "/v1/signals", payload)
+        self.assertEqual((first[0], first[1]), (200, {"accepted": 1, "rejected": 0}))
+        self.assertEqual((again[0], again[1]), (200, {"accepted": 1, "rejected": 0, "duplicate": True}))
+        self.assertEqual(self.store.export(self._digest(1))["rows"][0]["impressions"], 3)
+        # Another account may reuse the same id; without an id every post counts (old clients).
+        self.assertEqual(self.request("POST", "/v1/signals", payload, key="key-user-2")[1].get("duplicate"), None)
+        self.post_rows(row)
+        self.post_rows(row)
+        self.assertEqual(self.store.export(self._digest(1))["rows"][0]["impressions"], 9)
+
+    def test_healthz_is_503_when_the_database_fails(self) -> None:
+        def broken() -> None:
+            raise RuntimeError("db down")
+
+        self.store.ping = broken
+        status, body, _ = self.request("GET", "/healthz", key=None, headers={"Origin": ""})
+        self.assertEqual((status, body), (503, {"status": "unavailable"}))
+
+    def test_affinity_prunes_at_most_once_per_day(self) -> None:
+        calls = []
+        self.store.prune = lambda today: calls.append(today) or 0
+        for _ in range(3):
+            self.assertEqual(self.request("GET", "/v1/affinity")[0], 200)
+        self.assertEqual(len(calls), 1)
 
     def test_accounts_are_isolated_and_reset_is_scoped(self) -> None:
         row = {"feed_id": 1, "day": "2026-11-28", "impressions": 3, "opens": 1, "read_to_end": 0, "stars": 0}

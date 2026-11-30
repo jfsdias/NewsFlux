@@ -137,7 +137,9 @@ test.describe("NF-0903 reading signals", () => {
 
     const rows = batches.flatMap(({ body }) => body.rows)
     for (const { body, headers } of batches) {
-      expect(Object.keys(body).toSorted()).toEqual(["rows", "schema"])
+      // NF-0903c: a random batch_id makes resends idempotent; it carries no reading data.
+      expect(Object.keys(body).toSorted()).toEqual(["batch_id", "rows", "schema"])
+      expect(body.batch_id).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
       expect(body.schema).toBe(1)
       expect(headers["x-miniflux-api-key"]).toBe("e2e-token")
       expect(headers["x-newsflux-miniflux-server"]).toBe(mock.url)

@@ -4,7 +4,7 @@ import sqlite3
 import tempfile
 from contextlib import closing
 import unittest
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from services.reading_signals.payload import PayloadError, parse_signals_payload
@@ -108,6 +108,70 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(
             columns, {"account_digest", "feed_id", "day", "impressions", "opens", "read_to_end", "stars"}
         )
+
+    def test_batch_id_is_processed_once_per_account(self) -> None:
+        rows = parse_signals_payload(payload(row(impressions=2)), today=TODAY)
+        self.assertTrue(self.store.add(ACCOUNT, rows, "batch-0001"))
+        self.assertFalse(self.store.add(ACCOUNT, rows, "batch-0001"))
+        self.assertTrue(self.store.add(OTHER, rows, "batch-0001"))
+        self.assertEqual(self.store.export(ACCOUNT)["rows"][0]["impressions"], 2)
+
+    def test_batch_ids_are_kept_8_days_and_pruned_by_the_daily_prune(self) -> None:
+        now = [datetime(2026, 11, 28, 12, tzinfo=timezone.utc)]
+        mono = [0.0]
+        store = SignalStore(Path(self.tmp.name) / "b.sqlite3", clock=lambda: now[0], monotonic=lambda: mono[0])
+        rows = parse_signals_payload(payload(row(impressions=1)), today=TODAY)
+        store.add(ACCOUNT, rows, "batch-0001")
+        now[0] += timedelta(days=7, hours=23)  # still inside the 8-day window
+        self.assertTrue(store.prune_if_due(TODAY))
+        self.assertFalse(store.add(ACCOUNT, rows, "batch-0001"))
+        now[0] += timedelta(days=1)
+        mono[0] += 24 * 60 * 60
+        self.assertTrue(store.prune_if_due(TODAY))
+        self.assertTrue(store.add(ACCOUNT, rows, "batch-0001"))
+
+    def test_prune_if_due_runs_once_per_24_hours(self) -> None:
+        mono = [100.0]
+        store = SignalStore(Path(self.tmp.name) / "p.sqlite3", monotonic=lambda: mono[0])
+        self.assertTrue(store.prune_if_due(TODAY))
+        mono[0] += 24 * 60 * 60 - 1
+        self.assertFalse(store.prune_if_due(TODAY))
+        mono[0] += 1
+        self.assertTrue(store.prune_if_due(TODAY))
+
+    def test_counts_are_cached_briefly_and_invalidated_by_writes_to_that_account(self) -> None:
+        mono = [0.0]
+        store = SignalStore(Path(self.tmp.name) / "c.sqlite3", monotonic=lambda: mono[0])
+        store.add(ACCOUNT, parse_signals_payload(payload(row(impressions=1)), today=TODAY))
+        self.assertEqual(store.counts(ACCOUNT)[0].impressions, 1)
+        with closing(sqlite3.connect(Path(self.tmp.name) / "c.sqlite3")) as conn, conn:
+            conn.execute("UPDATE signals SET impressions = 50")  # outside the store: only visible after the TTL
+        self.assertEqual(store.counts(ACCOUNT)[0].impressions, 1)
+        store.add(OTHER, parse_signals_payload(payload(row(impressions=1)), today=TODAY))
+        self.assertEqual(store.counts(ACCOUNT)[0].impressions, 1)  # other account's write keeps this cache
+        store.add(ACCOUNT, parse_signals_payload(payload(row(impressions=1)), today=TODAY))
+        self.assertEqual(store.counts(ACCOUNT)[0].impressions, 51)
+        with closing(sqlite3.connect(Path(self.tmp.name) / "c.sqlite3")) as conn, conn:
+            conn.execute("UPDATE signals SET impressions = 7 WHERE account_digest = ?", (ACCOUNT,))
+        mono[0] += 60
+        self.assertEqual(store.counts(ACCOUNT)[0].impressions, 7)
+
+    def test_reads_do_not_wait_for_the_writer_lock(self) -> None:
+        self.add(ACCOUNT, row(impressions=2))
+        with self.store._lock:
+            self.assertEqual(self.store.counts(ACCOUNT)[0].impressions, 2)
+            self.assertEqual(len(self.store.export(ACCOUNT)["rows"]), 1)
+            self.store.ping()
+
+    def test_existing_database_without_batch_table_is_upgraded(self) -> None:
+        path = Path(self.tmp.name) / "old.sqlite3"
+        with closing(sqlite3.connect(path)) as conn, conn:
+            conn.execute("CREATE TABLE signals (account_digest TEXT NOT NULL, feed_id INTEGER NOT NULL, day TEXT NOT NULL, "
+                         "impressions INTEGER NOT NULL DEFAULT 0, opens INTEGER NOT NULL DEFAULT 0, "
+                         "read_to_end INTEGER NOT NULL DEFAULT 0, stars INTEGER NOT NULL DEFAULT 0, "
+                         "PRIMARY KEY (account_digest, feed_id, day))")
+        store = SignalStore(path)
+        self.assertTrue(store.add(ACCOUNT, parse_signals_payload(payload(row()), today=TODAY), "batch-0001"))
 
     def test_counts_for_affinity(self) -> None:
         self.add(ACCOUNT, row(impressions=4, opens=2))

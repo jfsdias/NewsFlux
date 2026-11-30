@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 from services.reading_signals.affinity import DailyCounts
@@ -16,6 +17,7 @@ MAX_FUTURE_DAYS = 1  # client time zones may be ahead of UTC
 COUNT_FIELDS = ("impressions", "opens", "read_to_end", "stars")
 _ROW_FIELDS = frozenset(("feed_id", "day", *COUNT_FIELDS))
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_BATCH_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
 
 class PayloadError(ValueError):
@@ -46,23 +48,50 @@ def _day(value: object, today: date) -> date:
     return parsed
 
 
-def parse_signals_payload(payload: object, *, today: date) -> list[DailyCounts]:
-    if not isinstance(payload, dict) or set(payload) != {"schema", "rows"}:
+def _parse_row(row: object, today: date) -> DailyCounts:
+    if not isinstance(row, dict) or set(row) != _ROW_FIELDS:
+        raise PayloadError("invalid row")
+    return DailyCounts(
+        feed_id=_positive_int(row["feed_id"], MAX_FEED_ID),
+        day=_day(row["day"], today),
+        **{field: _count(row[field]) for field in COUNT_FIELDS},
+    )
+
+
+@dataclass(frozen=True)
+class ParsedBatch:
+    batch_id: str | None
+    rows: list[DailyCounts]
+    rejected: int
+
+
+def _envelope(payload: object) -> tuple[str | None, list]:
+    if not isinstance(payload, dict) or not {"schema", "rows"} <= set(payload) <= {"schema", "rows", "batch_id"}:
         raise PayloadError("invalid payload")
     if payload["schema"] != SCHEMA_VERSION or isinstance(payload["schema"], bool):
         raise PayloadError("unsupported schema")
     rows = payload["rows"]
     if not isinstance(rows, list) or len(rows) > MAX_ROWS:
         raise PayloadError("invalid rows")
+    batch_id = payload.get("batch_id")
+    if "batch_id" in payload and (not isinstance(batch_id, str) or not _BATCH_ID.fullmatch(batch_id)):
+        raise PayloadError("invalid batch_id")
+    return batch_id, rows
+
+
+def parse_signals_batch(payload: object, *, today: date) -> ParsedBatch:
+    """Tolerant parse: a malformed envelope raises; a bad row (e.g. day outside the window) is skipped and counted."""
+    batch_id, raw_rows = _envelope(payload)
     parsed = []
-    for row in rows:
-        if not isinstance(row, dict) or set(row) != _ROW_FIELDS:
-            raise PayloadError("invalid row")
-        parsed.append(
-            DailyCounts(
-                feed_id=_positive_int(row["feed_id"], MAX_FEED_ID),
-                day=_day(row["day"], today),
-                **{field: _count(row[field]) for field in COUNT_FIELDS},
-            )
-        )
-    return parsed
+    for row in raw_rows:
+        try:
+            parsed.append(_parse_row(row, today))
+        except PayloadError:
+            continue
+    return ParsedBatch(batch_id, parsed, len(raw_rows) - len(parsed))
+
+
+def parse_signals_payload(payload: object, *, today: date) -> list[DailyCounts]:
+    """Strict parse: any invalid row rejects the whole payload."""
+    _, raw_rows = _envelope(payload)
+    return [_parse_row(row, today) for row in raw_rows]

@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import sqlite3
 import threading
-from collections.abc import Iterator
-from contextlib import contextmanager
-from datetime import date, timedelta
+import time
+from collections.abc import Callable, Iterator
+from contextlib import closing, contextmanager
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from services.reading_signals.affinity import DailyCounts
 from services.reading_signals.payload import COUNT_FIELDS, MAX_COUNT, SCHEMA_VERSION
 
 RETENTION_DAYS = 180
+BATCH_RETENTION_DAYS = 8  # clients keep unsent rows for 7 days; ids outlive that by one day
+PRUNE_INTERVAL_SECONDS = 24 * 60 * 60
+CACHE_TTL_SECONDS = 5.0
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS signals (
     account_digest TEXT NOT NULL CHECK (length(account_digest) = 64),
@@ -23,18 +27,47 @@ CREATE TABLE IF NOT EXISTS signals (
     read_to_end INTEGER NOT NULL DEFAULT 0,
     stars INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (account_digest, feed_id, day)
-) WITHOUT ROWID
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS processed_batches (
+    account_digest TEXT NOT NULL CHECK (length(account_digest) = 64),
+    batch_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (account_digest, batch_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS processed_batches_created_at ON processed_batches (created_at)
 """
 _CAP = f"MIN({MAX_COUNT} * 10, {{0}} + excluded.{{0}})"  # bounded counters per feed and day
 
 
 class SignalStore:
-    def __init__(self, path: str | Path) -> None:
+    def __init__(
+        self,
+        path: str | Path,
+        *,
+        clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        monotonic: Callable[[], float] = time.monotonic,
+    ) -> None:
         self._path = str(path)
-        self._lock = threading.Lock()
+        self._clock = clock
+        self._monotonic = monotonic
+        self._lock = threading.Lock()  # serialises writers only; WAL lets readers run concurrently
+        self._cache_lock = threading.Lock()
+        self._cache: dict[str, tuple[float, list[DailyCounts]]] = {}
+        self._versions: dict[str, int] = {}  # bumped by every write, so a read that raced a write is not cached
+        self._last_prune: float | None = None
         with self._connect() as conn:
             conn.execute("PRAGMA journal_mode=WAL")
-            conn.execute(_SCHEMA)
+            conn.executescript(_SCHEMA)
+
+    def ping(self) -> None:
+        """Raises when the database cannot answer a trivial query."""
+        with closing(sqlite3.connect(self._path, timeout=2)) as conn:
+            conn.execute("SELECT 1").fetchone()
+
+    def _invalidate(self, account: str) -> None:
+        with self._cache_lock:
+            self._cache.pop(account, None)
+            self._versions[account] = self._versions.get(account, 0) + 1
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -46,9 +79,10 @@ class SignalStore:
         finally:
             conn.close()
 
-    def add(self, account: str, rows: list[DailyCounts]) -> int:
-        if not rows:
-            return 0
+    def add(self, account: str, rows: list[DailyCounts], batch_id: str | None = None) -> bool:
+        """Adds the rows once. Returns False when `batch_id` was already processed (nothing is counted again)."""
+        if batch_id is None and not rows:
+            return True
         updates = ", ".join(f"{field} = {_CAP.format(field)}" for field in COUNT_FIELDS)
         sql = (
             f"INSERT INTO signals (account_digest, feed_id, day, {', '.join(COUNT_FIELDS)}) "
@@ -59,17 +93,36 @@ class SignalStore:
             for row in rows
         ]
         with self._lock, self._connect() as conn:
+            if batch_id is not None:
+                # Same transaction as the counters: either both are stored or neither.
+                inserted = conn.execute(
+                    "INSERT OR IGNORE INTO processed_batches (account_digest, batch_id, created_at) VALUES (?, ?, ?)",
+                    (account, batch_id, self._clock().astimezone(timezone.utc).isoformat()),
+                ).rowcount
+                if not inserted:
+                    return False
             conn.executemany(sql, values)
-        return len(rows)
+        self._invalidate(account)
+        return True
 
     def counts(self, account: str) -> list[DailyCounts]:
-        with self._lock, self._connect() as conn:
+        now = self._monotonic()
+        with self._cache_lock:
+            cached = self._cache.get(account)
+            if cached and cached[0] > now:
+                return list(cached[1])
+            version = self._versions.get(account, 0)
+        with closing(sqlite3.connect(self._path, timeout=10)) as conn:  # read-only use: no writer lock
             result = conn.execute(
                 "SELECT feed_id, day, impressions, opens, read_to_end, stars FROM signals "
                 "WHERE account_digest = ? ORDER BY feed_id, day",
                 (account,),
             ).fetchall()
-        return [DailyCounts(r[0], date.fromisoformat(r[1]), r[2], r[3], r[4], r[5]) for r in result]
+        counts = [DailyCounts(r[0], date.fromisoformat(r[1]), r[2], r[3], r[4], r[5]) for r in result]
+        with self._cache_lock:
+            if self._versions.get(account, 0) == version:
+                self._cache[account] = (now + CACHE_TTL_SECONDS, counts)
+        return list(counts)
 
     def export(self, account: str) -> dict:
         return {
@@ -89,18 +142,42 @@ class SignalStore:
 
     def reset(self, account: str) -> int:
         with self._lock, self._connect() as conn:
-            return conn.execute("DELETE FROM signals WHERE account_digest = ?", (account,)).rowcount
+            deleted = conn.execute("DELETE FROM signals WHERE account_digest = ?", (account,)).rowcount
+        self._invalidate(account)
+        return deleted
 
     def purge_unsubscribed(self, account: str, subscribed_feed_ids: set[int]) -> int:
-        with self._lock, self._connect() as conn:
+        with closing(sqlite3.connect(self._path, timeout=10)) as conn:
             existing = {r[0] for r in conn.execute("SELECT DISTINCT feed_id FROM signals WHERE account_digest = ?", (account,))}
-            orphaned = sorted(existing - set(subscribed_feed_ids))
+        orphaned = sorted(existing - set(subscribed_feed_ids))
+        if not orphaned:
+            return 0  # nothing to delete: the writer lock is never taken
+        with self._lock, self._connect() as conn:
             conn.executemany(
                 "DELETE FROM signals WHERE account_digest = ? AND feed_id = ?", [(account, feed_id) for feed_id in orphaned]
             )
+        self._invalidate(account)
         return len(orphaned)
 
     def prune(self, today: date) -> int:
+        """Deletes expired rows and batch ids older than BATCH_RETENTION_DAYS."""
         cutoff = (today - timedelta(days=RETENTION_DAYS)).isoformat()
+        batch_cutoff = (self._clock().astimezone(timezone.utc) - timedelta(days=BATCH_RETENTION_DAYS)).isoformat()
         with self._lock, self._connect() as conn:
-            return conn.execute("DELETE FROM signals WHERE day < ?", (cutoff,)).rowcount
+            deleted = conn.execute("DELETE FROM signals WHERE day < ?", (cutoff,)).rowcount
+            conn.execute("DELETE FROM processed_batches WHERE created_at < ?", (batch_cutoff,))
+        if deleted:
+            with self._cache_lock:
+                self._cache.clear()
+                self._versions = {k: v + 1 for k, v in self._versions.items()}
+        return deleted
+
+    def prune_if_due(self, today: date) -> bool:
+        """Runs `prune` at most once per 24 hours (per process, first call included)."""
+        with self._cache_lock:
+            now = self._monotonic()
+            if self._last_prune is not None and now - self._last_prune < PRUNE_INTERVAL_SECONDS:
+                return False
+            self._last_prune = now
+        self.prune(today)
+        return True
