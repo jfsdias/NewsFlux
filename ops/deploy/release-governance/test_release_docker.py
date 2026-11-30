@@ -249,6 +249,38 @@ class DockerReleaseRehearsal(unittest.TestCase):
         self.assertEqual(raised.exception.code, "PROMOTION_FAILED_ROLLED_BACK:READINESS_FAILED")
         self.assertEqual(self.web().image_id, self.web_previous)
 
+    def test_second_promotion_does_not_grow_the_override_chain(self) -> None:
+        """An old release-owned override is dropped from the candidate sequence (runtime-proven); rollback is still full."""
+        old = self.release_dir.parent / "old" / "candidate.override.json"
+        old.parent.mkdir(parents=True)
+        old.write_text(json.dumps({"services": {"summary-api": {"image": self.previous, "pull_policy": "never"}}}), encoding="utf-8")
+        compose = [*self.compose, "-f", str(old)]
+        docker(*compose, "up", "-d", "--no-deps", "--force-recreate", "--wait", "summary-api")
+        full_previous = [str(self.base), str(self.overlay), str(old)]
+        self.assertEqual(list(self.current().config_files), full_previous)
+        first = self.plan(self.candidate, self.sha_candidate)
+        self.assertEqual(first["candidate_base"], [str(self.base), str(self.overlay)])
+        self.assertEqual([item["path"] for item in first["compose_files"]], full_previous)
+        release.promote(self.client, first, self.policy, lock=self.lock)
+        after_first = list(self.current().config_files)
+        self.assertEqual(after_first, [str(self.base), str(self.overlay), str(self.release_dir / "candidate.override.json")])
+        second_dir = self.release_dir.parent / "release-2"
+        second = release.build_manifest(
+            self.client, project=self.project, service="summary-api", candidate_image=self.other, approved_sha="d" * 40,
+            protected=self.protected, policy=self.policy, release_dir=second_dir,
+        )
+        self.assertEqual(second["candidate_base"], [str(self.base), str(self.overlay)])
+        release.promote(self.client, second, self.policy, lock=self.lock)
+        self.assertEqual(len(self.current().config_files), len(after_first))          # did not grow
+        self.assertEqual(self.current().image_id, self.other)
+        release.rollback(self.client, second, self.policy, lock=self.lock)
+        self.assertEqual(list(self.current().config_files), after_first)               # full previous sequence
+        self.assertEqual(self.current().image_id, self.candidate)
+        release.rollback(self.client, first, self.policy, lock=self.lock)
+        self.assertEqual(list(self.current().config_files), full_previous)
+        self.assertEqual(self.current().image_id, self.previous)
+        self.assert_protected_unchanged()
+
     def test_configuration_only_override_applies_and_rolls_back_exactly(self) -> None:
         policy = self.release_dir.parent / "policy.override.json"
         policy.write_text(json.dumps({"services": {"summary-api": {"environment": {"FEATURE_ENABLED": "true"}}}}), encoding="utf-8")
