@@ -1,0 +1,573 @@
+import { cards } from "./support/app.js"
+import { expect, test } from "./support/fixtures.js"
+
+/*
+ * MOBILE-SETTINGS / MOBILE-SOURCES: Settings as a list of categories with subpages and Sources as
+ * a full page on compact widths (R6, R8). Phones (width < 600, height >= 480) get the new layout;
+ * the Fold open width (884) keeps the Settings tabs and the Sources drawer.
+ */
+
+const PHONE = { width: 390, height: 844, touch: true }
+const FOLD_OPEN = { width: 884, height: 1104 }
+const SCHEMES = ["light", "dark"]
+const MIN_TARGET = 44
+
+const openPhone = async (openApp, { path = "/all", settings = {}, ...rest } = {}) => {
+  const app = await openApp({
+    path,
+    ...PHONE,
+    settings: { showStatus: "all", ...settings },
+    ...rest,
+  })
+  if (path) {
+    await expect(cards(app.page).first()).toBeVisible()
+  }
+  return app
+}
+
+const openSources = async (page) => {
+  await page.getByTestId("compact-nav-sources").click()
+  await expect(page.getByRole("heading", { name: "Sources", level: 1 })).toBeVisible()
+}
+
+const openSettings = async (page) => {
+  await openSources(page)
+  await page.getByRole("button", { name: "User menu" }).click()
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible()
+}
+
+const openSettingsPage = async (page, name) => {
+  await openSettings(page)
+  await page.locator(`[data-settings-tab-key="${name}"]`).click()
+}
+
+const hasHorizontalOverflow = (page) =>
+  page.evaluate(() => {
+    const root = document.documentElement
+    const scroller = document.querySelector(".settings-compact-scroll, .sources-page")
+    return (
+      root.scrollWidth > root.clientWidth + 1 ||
+      (scroller ? scroller.scrollWidth > scroller.clientWidth + 1 : false)
+    )
+  })
+
+// Feeds with a health problem: one stale (checked nine days ago), one with a provider error.
+const routeUnhealthyFeeds = (page, mockUrl) =>
+  page.route(`${mockUrl}/v1/feeds`, async (route) => {
+    const response = await route.fetch()
+    const feeds = await response.json()
+    const stale = new Date(Date.now() - 9 * 24 * 60 * 60 * 1000).toISOString()
+    Object.assign(feeds[3], { checked_at: stale }) // Delta Ciência
+    Object.assign(feeds[1], {
+      parsing_error_count: 3,
+      parsing_error_message: "Fixture parse error",
+    }) // Beta Mundo
+    await route.fulfill({ response, json: feeds })
+  })
+
+const sourcesCategory = (page, name) =>
+  page.locator("section.sources-category").filter({ has: page.getByRole("heading", { name }) })
+
+const categoryToggle = (page, name) =>
+  sourcesCategory(page, name).locator("button.sources-category-toggle")
+
+const SIGNALS = "**/api/reading-signals/**"
+const learningService = (page, { sources }) =>
+  page.route(SIGNALS, async (route) => {
+    const { pathname } = new URL(route.request().url())
+    const body = pathname.endsWith("/v1/affinity")
+      ? { half_life_days: 30, account_open_rate: 0.3, sources }
+      : { status: "ok" }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    })
+  })
+
+test.describe("MOBILE-SETTINGS compact Settings list", () => {
+  for (const scheme of SCHEMES) {
+    test(`MOBILE-SETTINGS-1-${scheme}: the category list opens a subpage and back returns to it`, async ({
+      openApp,
+    }, testInfo) => {
+      const { page } = await openPhone(openApp, { settings: { themeMode: scheme } })
+      await openSettings(page)
+      const dialog = page.getByRole("dialog", { name: "Settings" })
+      await expect(dialog).toBeVisible()
+
+      // One row per category, no horizontal tab strip, desktop-only tabs stay out.
+      const rows = dialog.locator("[data-settings-tab-key]")
+      await expect(rows).toHaveText([/General/, /Reading/, /Appearance/, /Categories/])
+      await expect(page.getByRole("tab")).toHaveCount(0)
+      await expect(rows.nth(2)).toContainText(scheme === "dark" ? "Dark" : "Light")
+      for (const row of await rows.all()) {
+        const box = await row.boundingBox()
+        expect(box.height).toBeGreaterThanOrEqual(MIN_TARGET)
+      }
+      expect(await hasHorizontalOverflow(page)).toBe(false)
+      await page.screenshot({ path: testInfo.outputPath(`settings-list-${scheme}.png`) })
+
+      // Into a subpage: large title takes focus, back is a 44px target.
+      await rows.nth(1).click()
+      const title = dialog.getByRole("heading", { name: "Reading", level: 1 })
+      await expect(title).toBeFocused()
+      const back = dialog.getByRole("button", { name: "Back to Settings" })
+      const backBox = await back.boundingBox()
+      expect(backBox.width).toBeGreaterThanOrEqual(MIN_TARGET)
+      expect(backBox.height).toBeGreaterThanOrEqual(MIN_TARGET)
+      await expect(dialog.getByRole("heading", { name: "Article list" })).toBeVisible()
+      expect(await hasHorizontalOverflow(page)).toBe(false)
+      await page.screenshot({ path: testInfo.outputPath(`settings-reading-${scheme}.png`) })
+
+      // Back returns to the list with focus on the row that opened the subpage.
+      await back.click()
+      await expect(dialog.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible()
+      await expect(rows.nth(1)).toBeFocused()
+
+      // Escape steps back from a subpage first and closes Settings from the list.
+      await rows.nth(2).click()
+      await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeFocused()
+      await page.keyboard.press("Escape")
+      await expect(dialog.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible()
+      await page.keyboard.press("Escape")
+      await expect(dialog).toBeHidden()
+      await expect(page.getByRole("button", { name: "User menu" })).toBeFocused()
+    })
+  }
+
+  test("MOBILE-SETTINGS-2: switches sit at the end of the row and toggle from their own control", async ({
+    openApp,
+  }) => {
+    const { page } = await openPhone(openApp)
+    await openSettingsPage(page, "reading")
+    const toggle = page.getByRole("switch", { name: /scrolled off screen/ })
+    await toggle.scrollIntoViewIfNeeded()
+    const row = page.locator(".setting-row").filter({ has: toggle })
+    const [rowBox, switchBox, titleBox] = await Promise.all([
+      row.boundingBox(),
+      toggle.boundingBox(),
+      row.locator(".setting-row-header .arco-typography").first().boundingBox(),
+    ])
+    expect(switchBox.x + switchBox.width).toBeGreaterThan(rowBox.x + rowBox.width - 24)
+    expect(switchBox.x).toBeGreaterThan(titleBox.x + titleBox.width - 1)
+    expect(switchBox.height).toBeGreaterThanOrEqual(MIN_TARGET - 20) // visual track; hit area below
+    const hits = await toggle.evaluate((element, min) => {
+      const box = element.getBoundingClientRect()
+      const probe = (y) =>
+        document.elementFromPoint(box.left + box.width / 2, y)?.closest('[role="switch"]') ===
+        element
+      return [
+        probe(box.top + box.height / 2 - (min / 2 - 1)),
+        probe(box.top + box.height / 2 + (min / 2 - 1)),
+      ]
+    }, MIN_TARGET)
+    expect(hits).toEqual([true, true])
+
+    const before = await toggle.getAttribute("aria-checked")
+    await toggle.click()
+    await expect(toggle).toHaveAttribute("aria-checked", before === "true" ? "false" : "true")
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("settings")))
+    expect(stored.markReadOnScroll).toBe(before !== "true")
+    await toggle.click()
+    await expect(toggle).toHaveAttribute("aria-checked", before)
+  })
+
+  test("MOBILE-SETTINGS-3: the Data group ends Reading and every action confirms first", async ({
+    openApp,
+  }) => {
+    const { page } = await openPhone(openApp)
+    await openSettingsPage(page, "reading")
+    const panel = page.locator('[data-settings-panel-key="reading"]')
+    const sections = panel.locator("section.setting-section")
+    await expect(sections.last().getByRole("heading", { name: "Data" })).toBeVisible()
+
+    const clear = panel.getByRole("button", { name: "Clear reading positions" })
+    const learning = panel.getByRole("button", { name: /^Reset learning/ })
+    const resetAll = panel.getByRole("button", { name: "Reset all settings" })
+    await expect(learning).toBeDisabled() // learning is off
+    await expect(learning).toContainText("Off")
+    for (const action of [clear, resetAll]) {
+      await action.scrollIntoViewIfNeeded()
+      const actionBox = await action.boundingBox()
+      expect(actionBox.height).toBeGreaterThanOrEqual(MIN_TARGET)
+    }
+
+    // Clear reading positions: confirmation, cancel keeps everything.
+    await clear.click()
+    const confirm = page.locator(".app-confirm-modal")
+    await expect(confirm.getByText("Clear reading positions?")).toBeVisible()
+    await confirm.getByRole("button", { name: "Cancel" }).click()
+    await expect(confirm).toBeHidden()
+
+    // Reset all settings: change a setting, confirm the reset, the default is back.
+    const toggle = page.getByRole("switch", { name: /scrolled off screen/ })
+    const initial = await toggle.getAttribute("aria-checked")
+    await toggle.click()
+    await expect(toggle).not.toHaveAttribute("aria-checked", initial)
+    await resetAll.scrollIntoViewIfNeeded()
+    await resetAll.click()
+    await expect(confirm.getByText("Confirm Reset")).toBeVisible()
+    await confirm.getByRole("button", { name: "Cancel" }).click()
+    await expect(toggle).not.toHaveAttribute("aria-checked", initial)
+    await resetAll.click()
+    await confirm.getByRole("button", { name: "Reset all settings" }).click()
+    await expect(toggle).toHaveAttribute("aria-checked", initial)
+  })
+
+  test("MOBILE-SETTINGS-4: Reset learning follows the learning data and keeps its confirmation", async ({
+    openApp,
+  }) => {
+    const { page } = await openPhone(openApp, {
+      provisionedApiKey: true,
+      settings: { learnFromReading: true },
+      path: "",
+    })
+    const resets = []
+    await page.route(SIGNALS, async (route) => {
+      const { pathname } = new URL(route.request().url())
+      if (pathname.endsWith("/v1/signals/reset")) {
+        resets.push(pathname)
+      }
+      const body = pathname.endsWith("/v1/affinity")
+        ? {
+            half_life_days: 30,
+            account_open_rate: 0.3,
+            sources: [
+              {
+                feed_id: 1,
+                decayed_impressions: 40,
+                decayed_opens: 12,
+                decayed_read_to_end: 5,
+                decayed_stars: 0,
+                affinity: 0.3,
+                read_to_end_rate: 0.4,
+                state: "neutral",
+                weight: 1,
+                reason: "service text",
+              },
+            ],
+          }
+        : { status: "ok", reset: true }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(body),
+      })
+    })
+    await page.goto("/all")
+    await expect(cards(page).first()).toBeVisible()
+    await openSettingsPage(page, "reading")
+    const learning = page.getByRole("button", { name: /^Reset learning/ })
+    await learning.scrollIntoViewIfNeeded()
+    await expect(learning).toBeEnabled()
+    await expect(learning).toContainText("1 source")
+    await learning.click()
+    const confirm = page.locator(".app-confirm-modal")
+    await expect(confirm.getByText("Reset learning?")).toBeVisible()
+    await confirm.getByRole("button", { name: "Cancel" }).click()
+    await expect(confirm).toBeHidden()
+    expect(resets).toEqual([])
+    await learning.click()
+    await confirm.getByRole("button", { name: "Reset learning" }).click()
+    await expect(page.getByText("Learning was reset.")).toBeVisible()
+    expect(resets).toHaveLength(1)
+
+    // With nothing stored the action is disabled and says so.
+    const empty = await openApp({
+      path: "",
+      ...PHONE,
+      provisionedApiKey: true,
+      settings: { learnFromReading: true },
+    })
+    await learningService(empty.page, { sources: [] })
+    await empty.page.goto("/all")
+    await openSettingsPage(empty.page, "reading")
+    const emptyLearning = empty.page.getByRole("button", { name: /^Reset learning/ })
+    await emptyLearning.scrollIntoViewIfNeeded()
+    await expect(emptyLearning).toBeDisabled()
+    await expect(emptyLearning).toContainText("No data yet")
+  })
+
+  test("MOBILE-SETTINGS-5: copy, and the account menu no longer holds the destructive actions", async ({
+    openApp,
+  }) => {
+    const { page } = await openPhone(openApp)
+    await openSettingsPage(page, "reading")
+    await expect(page.getByText("Group duplicate stories")).toBeVisible()
+    await expect(page.getByText("Remove duplicate articles")).toHaveCount(0)
+    const description = await page
+      .locator(".setting-row")
+      .filter({ hasText: "Learn from my reading" })
+      .locator(".arco-typography-secondary")
+      .first()
+      .textContent()
+    expect(description.match(/[.!?](\s|$)/g)).toHaveLength(2)
+    await page.keyboard.press("Escape")
+    await page.keyboard.press("Escape")
+    await page.getByRole("button", { name: "User menu" }).click()
+    await expect(page.getByRole("menuitem", { name: "Settings", exact: true })).toBeVisible()
+    await expect(page.getByRole("menuitem", { name: "Clear reading positions" })).toHaveCount(0)
+    await expect(page.getByRole("menuitem", { name: /Reset/ })).toHaveCount(0)
+  })
+
+  test("MOBILE-SETTINGS-6: the Fold open width keeps the Settings tabs and ends Reading with Data", async ({
+    openApp,
+  }) => {
+    const { page } = await openApp({ path: "/all", ...FOLD_OPEN })
+    await expect(cards(page).first()).toBeVisible()
+    await page
+      .getByRole("button", { name: /^Feeds/ })
+      .first()
+      .click()
+    await page.getByRole("button", { name: "User menu" }).click()
+    await expect(page.getByRole("menuitem", { name: "Clear reading positions" })).toHaveCount(0)
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
+    const dialog = page.getByRole("dialog", { name: "Settings" })
+    await expect(dialog.getByRole("tab", { name: "General", exact: true })).toBeVisible()
+    await expect(dialog.locator(".settings-compact")).toHaveCount(0)
+    await dialog.getByRole("tab", { name: "Reading", exact: true }).click()
+    await expect(dialog.getByRole("button", { name: "Reset all settings" })).toBeVisible()
+    await expect(dialog.getByText("Group duplicate stories")).toBeVisible()
+  })
+})
+
+test.describe("MOBILE-SOURCES compact Sources page", () => {
+  for (const scheme of SCHEMES) {
+    test(`MOBILE-SOURCES-1-${scheme}: the tab opens a Sources page with collapsible categories`, async ({
+      openApp,
+    }, testInfo) => {
+      const { page } = await openPhone(openApp, { settings: { themeMode: scheme } })
+      const tab = page.getByTestId("compact-nav-sources")
+      await expect(tab).toContainText("Sources")
+      await expect(tab).not.toHaveAttribute("aria-haspopup", /.+/)
+      await tab.click()
+      await expect(page).toHaveURL(/\/sources$/)
+      await expect(tab).toHaveAttribute("aria-current", "page")
+      await expect(page.getByRole("heading", { name: "Sources", level: 1 })).toBeFocused()
+      await expect(page.locator("#mobile-sidebar-drawer")).toBeHidden()
+
+      // Items that are already tabs are not repeated.
+      const body = page.getByTestId("sources-page")
+      for (const name of ["All", "Today", "Starred", "History"]) {
+        await expect(body.getByRole("link", { name, exact: true })).toHaveCount(0)
+      }
+
+      // Categories: counts in the meta line, chevron at the far right, collapsed until opened.
+      const science = sourcesCategory(page, "Ciência")
+      const toggle = categoryToggle(page, "Ciência")
+      await expect(toggle).toHaveAttribute("aria-expanded", "false")
+      await expect(science.locator(".sources-category-meta")).toContainText(/2 feeds · \d+ unread/)
+      const [chevron, name, cardBox] = await Promise.all([
+        science.locator(".sources-category-chevron").boundingBox(),
+        science.locator(".sources-category-name").boundingBox(),
+        science.boundingBox(),
+      ])
+      expect(chevron.x).toBeGreaterThan(name.x + name.width)
+      expect(chevron.x + chevron.width).toBeGreaterThan(cardBox.x + cardBox.width - 24)
+      await toggle.click()
+      await expect(toggle).toHaveAttribute("aria-expanded", "true")
+      await expect(science.getByRole("link", { name: /Delta Ciência/ })).toBeVisible()
+      await expect(science.getByRole("link", { name: /Theta Lab/ })).toBeVisible()
+      await toggle.click()
+      await expect(science.getByRole("link", { name: /Delta Ciência/ })).toBeHidden()
+      await toggle.click()
+
+      // Every target is at least 44px and nothing overflows horizontally.
+      const small = await page.getByTestId("sources-page").evaluate((root, min) => {
+        const targets = root.querySelectorAll("a[href], button, input")
+        return [...targets]
+          .filter((element) => element.getClientRects().length > 0)
+          .map((element) => {
+            const { height, width } = element.getBoundingClientRect()
+            return {
+              height,
+              label: element.getAttribute("aria-label") ?? element.textContent?.trim(),
+              width,
+            }
+          })
+          .filter(({ height }) => height < min - 0.5)
+      }, MIN_TARGET)
+      expect(small).toEqual([])
+      expect(await hasHorizontalOverflow(page)).toBe(false)
+      await page.screenshot({ path: testInfo.outputPath(`sources-${scheme}.png`) })
+    })
+  }
+
+  test("MOBILE-SOURCES-2: health pills carry text and the chips filter stale and error sources", async ({
+    openApp,
+    mock,
+  }, testInfo) => {
+    const { page } = await openApp({
+      path: "",
+      ...PHONE,
+      settings: { showStatus: "all", themeMode: "dark" },
+    })
+    await routeUnhealthyFeeds(page, mock.url)
+    await page.goto("/all")
+    await expect(cards(page).first()).toBeVisible()
+    await openSources(page)
+    for (const name of ["Ciência", "Mundo", "Tecnologia"]) {
+      await categoryToggle(page, name).click()
+    }
+    await categoryToggle(page, "Economia").click()
+
+    const stale = page.locator('li.sources-feed[data-source-health="stale"]')
+    const error = page.locator('li.sources-feed[data-source-health="error"]')
+    await expect(stale).toHaveCount(1)
+    await expect(stale).toContainText("Delta Ciência")
+    await expect(stale.locator(".source-pill")).toHaveText("Stale")
+    await expect(stale).toContainText("Not checked for 9 days")
+    await expect(error).toHaveCount(1)
+    await expect(
+      error.getByRole("button", { name: /Feed update error for Beta Mundo/ }),
+    ).toContainText("Error")
+    await expect(
+      page.locator('li.sources-feed[data-source-health="ok"] .source-pill').first(),
+    ).toHaveText("OK")
+    await page.screenshot({ path: testInfo.outputPath("sources-health-dark.png") })
+
+    // Error pill opens the provider's message with a retry.
+    await error.getByRole("button", { name: /Feed update error/ }).click()
+    const details = page.getByRole("dialog", { name: /Feed update error: Beta Mundo/ })
+    await expect(details).toContainText("Fixture parse error")
+    await expect(details.getByRole("button", { name: "Refresh Feed" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(details).toBeHidden()
+    await expect(error.getByRole("button", { name: /Feed update error/ })).toBeFocused()
+
+    // Chips: counts, single selection, categories without a match disappear.
+    const chips = page.getByRole("group", { name: "Filter sources" })
+    await expect(chips.getByRole("button", { name: /Stale 1/ })).toBeVisible()
+    await expect(chips.getByRole("button", { name: /Error 1/ })).toBeVisible()
+    await chips.getByRole("button", { name: /Stale/ }).click()
+    await expect(chips.getByRole("button", { name: /Stale/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    await expect(page.locator("li.sources-feed")).toHaveCount(1)
+    await expect(page.locator("li.sources-feed")).toContainText("Delta Ciência")
+    await expect(page.locator("section.sources-category")).toHaveCount(1)
+    await chips.getByRole("button", { name: /Error/ }).click()
+    await expect(page.locator("li.sources-feed")).toHaveCount(1)
+    await expect(page.locator("li.sources-feed")).toContainText("Beta Mundo")
+    await chips.getByRole("button", { name: /All/ }).click()
+    await expect(page.locator("li.sources-feed")).toHaveCount(8)
+  })
+
+  test("MOBILE-SOURCES-3: search narrows the list, clears with Escape and reports no match", async ({
+    openApp,
+  }) => {
+    const { page } = await openPhone(openApp)
+    await openSources(page)
+    const search = page.getByRole("searchbox", { name: "Search sources" })
+    await search.fill("zeta")
+    await expect(page.locator("li.sources-feed")).toHaveCount(1)
+    await expect(page.locator("li.sources-feed")).toContainText("Zeta Brasil")
+    await expect(page.locator("section.sources-category")).toHaveCount(1)
+    await search.fill("nothing matches this")
+    await expect(page.getByRole("status").filter({ hasText: "No sources match" })).toBeVisible()
+    await page.getByRole("button", { name: "Clear filters" }).click()
+    await expect(search).toHaveValue("")
+    await expect(page.locator("section.sources-category")).toHaveCount(4)
+    await search.fill("eta")
+    await search.press("Escape")
+    await expect(search).toHaveValue("")
+
+    // Unread chip keeps the drawer's Unread | All mode.
+    const chips = page.getByRole("group", { name: "Filter sources" })
+    await chips.getByRole("button", { name: /Unread/ }).click()
+    await expect(chips.getByRole("button", { name: /Unread/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+    await chips.getByRole("button", { name: /^All/ }).click()
+    await expect(chips.getByRole("button", { name: /^All/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
+  })
+
+  test("MOBILE-SOURCES-4: Add feed in the header opens the existing dialog and focus returns", async ({
+    openApp,
+  }) => {
+    const { page } = await openPhone(openApp)
+    await openSources(page)
+    const add = page.getByRole("button", { name: "Add feed", exact: true })
+    const addBox = await add.boundingBox()
+    expect(addBox.height).toBeGreaterThanOrEqual(MIN_TARGET)
+    await add.click()
+    const dialog = page.getByRole("dialog", { name: "Add Feed" })
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole("textbox").first()).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(dialog).toBeHidden()
+    await expect(add).toBeFocused()
+  })
+
+  test("MOBILE-SOURCES-5: nothing the drawer offered is lost: row and category menus, options, account", async ({
+    openApp,
+  }) => {
+    const { page } = await openPhone(openApp)
+    await openSources(page)
+    const science = sourcesCategory(page, "Ciência")
+    await categoryToggle(page, "Ciência").click()
+
+    // Feed row menu: edit, refresh, mark all as read, delete, home page.
+    await science.getByRole("button", { name: "Actions for Delta Ciência" }).click()
+    for (const name of ["Edit feed", "Refresh feed", "Mark all as read", "Delete feed"]) {
+      await expect(page.getByRole("menuitem", { name: new RegExp(name, "i") })).toBeVisible()
+    }
+    await page.getByRole("menuitem", { name: /Edit feed/i }).click()
+    const editDialog = page.getByRole("dialog", { name: "Edit Feed" })
+    await expect(editDialog).toBeVisible()
+    await page.getByRole("button", { name: "Close Edit Feed" }).click()
+    await expect(editDialog).toBeHidden()
+
+    // Category menu opens the category list and offers the category actions.
+    await science.getByRole("button", { name: "Actions for Ciência" }).click()
+    for (const name of ["Edit category", "Refresh category", "Mark all as read"]) {
+      await expect(page.getByRole("menuitem", { name: new RegExp(name, "i") })).toBeVisible()
+    }
+    await page.getByRole("menuitem", { name: "Open category" }).click()
+    await expect(page).toHaveURL(/\/category\/\d+$/)
+    await expect(cards(page).first()).toBeVisible()
+
+    // A feed link opens its list; History is in the list menu; the account menu is on the page.
+    await openSources(page)
+    // The expanded category is remembered across visits.
+    await expect(categoryToggle(page, "Ciência")).toHaveAttribute("aria-expanded", "true")
+    await science.getByRole("link", { name: /Delta Ciência/ }).click()
+    await expect(page).toHaveURL(/\/feed\/4$/)
+    await page.getByRole("button", { name: "More list options" }).click()
+    await expect(page.getByRole("menuitem", { name: "History" })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await openSources(page)
+    await page.getByRole("button", { name: "More feed options", exact: true }).click()
+    for (const name of [/hidden items/, /Import OPML/, /Export OPML/]) {
+      await expect(page.getByRole("menuitem", { name })).toBeVisible()
+    }
+    await page.keyboard.press("Escape")
+    await page.getByRole("button", { name: "User menu" }).click()
+    await expect(page.getByRole("menuitem", { name: "Settings", exact: true })).toBeVisible()
+    await expect(page.getByRole("menuitem", { name: "About" })).toBeVisible()
+  })
+
+  test("MOBILE-SOURCES-6: the Fold open width keeps the drawer and sends /sources home", async ({
+    openApp,
+  }) => {
+    const { page } = await openApp({ path: "/all", ...FOLD_OPEN })
+    await expect(cards(page).first()).toBeVisible()
+    await page
+      .getByRole("button", { name: /^Feeds/ })
+      .first()
+      .click()
+    const drawer = page.locator("#mobile-sidebar-drawer")
+    await expect(drawer).toBeVisible()
+    await expect(drawer.getByRole("link", { name: /^All/ })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await page.goto("/sources")
+    await expect(page).not.toHaveURL(/\/sources/)
+    await expect(page.getByTestId("sources-page")).toHaveCount(0)
+  })
+})

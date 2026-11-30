@@ -51,7 +51,12 @@ for (const viewport of viewports) {
         await page
           .getByTestId(viewport.width <= 768 ? "compact-nav-sources" : "medium-nav-sources")
           .click()
-        await page.locator(".sidebar-drawer .sidebar-profile-trigger").click()
+        // Phones keep the account menu on the Sources page; wider layouts keep it in the drawer.
+        await (
+          viewport.width <= 768
+            ? page.getByRole("button", { name: "User menu" })
+            : page.locator(".sidebar-drawer .sidebar-profile-trigger")
+        ).click()
       } else {
         await page.locator(".sidebar-profile-trigger:visible").first().click()
       }

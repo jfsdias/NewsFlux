@@ -3,7 +3,7 @@ import { Children, Fragment, useId } from "react"
 
 import "./SettingSection.css"
 
-const SettingSection = ({ title, children }) => {
+const SettingSection = ({ title, footer = null, children }) => {
   const titleId = `${useId()}-title`
   const settingItems = Children.toArray(children)
 
@@ -20,6 +20,7 @@ const SettingSection = ({ title, children }) => {
           </Fragment>
         ))}
       </div>
+      {footer}
     </section>
   )
 }

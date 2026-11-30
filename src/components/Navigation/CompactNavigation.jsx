@@ -15,12 +15,6 @@ import useWindowClass from "@/hooks/useWindowClass"
 import { contentState, setActiveContent } from "@/store/contentState"
 import { dataState, unreadTotalState } from "@/store/dataState"
 import {
-  mobileSidebarInvokerState,
-  mobileSidebarVisibleState,
-  setMobileSidebarInvoker,
-  setMobileSidebarVisible,
-} from "@/store/sidebarState"
-import {
   COMPACT_NAV_DESTINATIONS,
   resolveCompactNavActiveKey,
   shouldRenderCompactNavigation,
@@ -51,7 +45,6 @@ const CompactNavigation = () => {
   const { starredCount, unreadTodayCount } = useStore(dataState, {
     keys: ["starredCount", "unreadTodayCount"],
   })
-  const sidebarVisible = useStore(mobileSidebarVisibleState)
 
   const activeKey = useMemo(
     () => resolveCompactNavActiveKey(location.pathname),
@@ -65,14 +58,6 @@ const CompactNavigation = () => {
     },
     [navigate],
   )
-
-  const handleToggleSources = useCallback(() => {
-    const nextVisible = !mobileSidebarVisibleState.get()
-    if (nextVisible) {
-      setMobileSidebarInvoker("compact-sources")
-    }
-    setMobileSidebarVisible(nextVisible)
-  }, [])
 
   if (!isVisible || !polyglot) {
     return null
@@ -121,14 +106,13 @@ const CompactNavigation = () => {
     },
     {
       key: COMPACT_NAV_DESTINATIONS.SOURCES,
-      label: polyglot.t("sidebar.feeds"),
+      label: polyglot.t("sidebar.sources"),
       Icon: IconFolder,
-      onClick: handleToggleSources,
+      onClick: () => handleNavigate("/sources"),
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.SOURCES,
       badge: null,
       count: 0,
       countType: "unread",
-      isDialogTrigger: true,
     },
   ]
 
@@ -143,8 +127,7 @@ const CompactNavigation = () => {
     >
       <div className="compact-nav-items">
         {items.map((item) => {
-          const { Icon, badge, count, countType, isActive, isDialogTrigger, key, label, onClick } =
-            item
+          const { Icon, badge, count, countType, isActive, key, label, onClick } = item
           const accessibleName = formatNavigationCountLabel(label, count, {
             countType,
             polyglot,
@@ -153,10 +136,7 @@ const CompactNavigation = () => {
           return (
             <button
               key={key}
-              aria-controls={isDialogTrigger ? "mobile-sidebar-drawer" : undefined}
               aria-current={isActive ? "page" : undefined}
-              aria-expanded={isDialogTrigger ? sidebarVisible : undefined}
-              aria-haspopup={isDialogTrigger ? "dialog" : undefined}
               aria-label={accessibleName}
               data-nav-key={key}
               data-testid={`compact-nav-${key}`}

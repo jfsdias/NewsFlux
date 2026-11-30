@@ -33,7 +33,11 @@ export const resolveCompactNavActiveKey = (pathname) => {
   if (cleanPath === "/starred" || cleanPath.startsWith("/starred/")) {
     return COMPACT_NAV_DESTINATIONS.STARRED
   }
-  if (cleanPath.startsWith("/feed/") || cleanPath.startsWith("/category/")) {
+  if (
+    cleanPath === "/sources" ||
+    cleanPath.startsWith("/feed/") ||
+    cleanPath.startsWith("/category/")
+  ) {
     return COMPACT_NAV_DESTINATIONS.SOURCES
   }
   return null

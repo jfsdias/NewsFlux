@@ -7,7 +7,6 @@ import {
   IconLink,
   IconMoonFill,
   IconPoweroff,
-  IconRefresh,
   IconSettings,
   IconSunFill,
   IconUser,
@@ -20,14 +19,9 @@ import AboutModal from "@/components/About/AboutModal"
 import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle from "@/hooks/useModalToggle"
 import { authState } from "@/store/authState"
-import { resetSettings } from "@/store/contentBrowsingDirectionState"
-import { homeIdentityState } from "@/store/homePageState"
-import { clearReadingContinuity } from "@/store/readingContinuityState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { confirmDialogProps, destructiveConfirmButtonProps } from "@/utils/confirm-dialog"
 import { PRODUCT_GITHUB_REPO_PATH } from "@/utils/constants"
-import { continuityFingerprint } from "@/utils/continuity-fingerprint"
-import { getHomeIdentityKey } from "@/utils/home-page"
 import { logoutSession } from "@/utils/session"
 import { preloadSettingsTabs } from "@/utils/settings-loader"
 import { THEME_MODE_OPTIONS } from "@/utils/settings-options"
@@ -43,7 +37,6 @@ export default function Profile() {
   const navigate = useNavigate()
   const { server } = useStore(authState)
   const { polyglot } = useStore(polyglotState)
-  const identity = useStore(homeIdentityState)
 
   const { themeMode } = useStore(settingsState, { keys: ["themeMode"] })
 
@@ -56,49 +49,6 @@ export default function Profile() {
     if (isVisible) {
       preloadSettingsTabs()
     }
-  }
-
-  const handleResetSettings = () => {
-    Modal.confirm({
-      ...confirmDialogProps,
-      cancelText: polyglot.t("search.cancel"),
-      content: <p>{polyglot.t("sidebar.settings_reset_description")}</p>,
-      icon: <IconInfoCircleFill />,
-      okButtonProps: { ...destructiveConfirmButtonProps, status: "danger" },
-      okText: polyglot.t("sidebar.reset_settings"),
-      title: polyglot.t("sidebar.settings_reset_confirm"),
-      onOk: () => {
-        const { conflicts } = resetSettings()
-        if (conflicts.length > 0) {
-          Notification.error({
-            title: polyglot.t("settings.content_browsing_direction_conflict_title"),
-            content: polyglot.t("settings.settings_reset_hotkey_conflict_description", {
-              keys: conflicts.join(", "),
-            }),
-          })
-        }
-      },
-    })
-  }
-
-  const handleClearContinuity = () => {
-    const key = getHomeIdentityKey(identity)
-    if (!key) {
-      return
-    }
-    Modal.confirm({
-      ...confirmDialogProps,
-      title: "Clear reading positions?",
-      content: <p>Remove saved reader and list positions for this account on this browser.</p>,
-      okText: "Clear positions",
-      cancelText: polyglot.t("search.cancel"),
-      onOk: async () => {
-        const account = await continuityFingerprint(key)
-        if (account) {
-          clearReadingContinuity(account)
-        }
-      },
-    })
   }
 
   const handleLogout = () => {
@@ -186,14 +136,6 @@ export default function Profile() {
                   {polyglot.t("sidebar.about")}
                 </Menu.Item>
                 <Divider style={{ margin: "4px 0" }} />
-                <Menu.Item key="clear-reading-positions" onClick={handleClearContinuity}>
-                  <IconRefresh aria-hidden="true" className="icon-right" />
-                  Clear reading positions
-                </Menu.Item>
-                <Menu.Item key="reset-settings" onClick={handleResetSettings}>
-                  <IconRefresh aria-hidden="true" className="icon-right" />
-                  {polyglot.t("sidebar.reset_settings")}
-                </Menu.Item>
                 <Menu.Item key="logout" onClick={handleLogout}>
                   <IconPoweroff aria-hidden="true" className="icon-right" />
                   {polyglot.t("sidebar.logout")}

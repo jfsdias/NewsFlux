@@ -243,16 +243,21 @@ for (const scheme of ["light", "dark"]) {
     await expect(dialog).toContainText("last 24 hours")
     await expect(dialog).toContainText("without AI")
     await expect(dialog).not.toContainText(/score|rank/i)
-    const sheet = await box(dialog)
-    expect(sheet.x).toBeGreaterThanOrEqual(0)
-    expect(sheet.x + sheet.width).toBeLessThanOrEqual(390 + 1)
-    // The sheet slides in: wait for it to settle at the bottom edge.
+    // The sheet animates in: wait for it to settle at the bottom edge before measuring its bounds,
+    // so a frame captured mid-animation (scaled) is never asserted.
     await expect
       .poll(async () => {
         const settled = await box(dialog)
         return Math.abs(settled.y + settled.height - 844)
       })
       .toBeLessThan(2)
+    // The zoom-in animation settles the sides after the bottom edge; poll until it is fully inside.
+    await expect
+      .poll(async () => {
+        const settled = await box(dialog)
+        return settled.x >= 0 && settled.x + settled.width <= 390 + 1
+      })
+      .toBe(true)
     await page.keyboard.press("Escape")
     await expect(dialog).toBeHidden()
     await expect(info).toBeFocused()

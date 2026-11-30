@@ -43,6 +43,7 @@ const router = createBrowserRouter(
           lazy: loadAuthenticatedRoute,
           children: [
             ...routes,
+            { path: "sources", lazy: lazyRoute(() => import("./pages/Sources")) },
             { path: "*", lazy: lazyRoute(() => import("./pages/ErrorPage")) },
             {
               path: "/",

@@ -175,7 +175,7 @@ test.describe("NF-0301 Smart View polish", () => {
     ).toBeVisible()
     await expect(shortcut).toHaveAttribute("aria-current", "true")
 
-    // Compact navigation: Feeds opens the drawer, one tap on the view opens it and closes the drawer.
+    // Compact navigation: Sources opens the page, one tap on the saved view opens it.
     const compact = await openApp({
       path: "/feed/1",
       width: 390,
@@ -193,7 +193,7 @@ test.describe("NF-0301 Smart View polish", () => {
     await expect(
       page.getByRole("region", { name: "Active Smart View: Compact view" }),
     ).toBeVisible()
-    await expect(page.locator("#mobile-sidebar-drawer")).toBeHidden()
+    await expect(page.getByTestId("sources-page")).toHaveCount(0)
     expect(await mock.mutations()).toEqual([])
   })
 

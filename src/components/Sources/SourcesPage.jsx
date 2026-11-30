@@ -1,0 +1,471 @@
+import { Button, Dropdown, Skeleton } from "@arco-design/web-react"
+import { IconMoreVertical, IconPlus, IconRight, IconSearch } from "@arco-design/web-react/icon"
+import { useStore } from "@nanostores/react"
+import classNames from "classnames"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { Link, useNavigate } from "react-router"
+
+import { SourceErrorPill, SourceHealthPill } from "./SourceHealthPill"
+
+import MoreOptionsDropdown from "@/components/Sidebar/MoreOptionsDropdown"
+import Profile from "@/components/Sidebar/Profile"
+import SavedViewsNav from "@/components/Sidebar/SavedViewsNav"
+import SourceActionModals from "@/components/Sidebar/SourceActionModals"
+import { buildCategoryActionsMenu, buildFeedActionsMenu } from "@/components/Sidebar/SourceMenus"
+import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import useAppData from "@/hooks/useAppData"
+import { polyglotState } from "@/hooks/useLanguage"
+import useModalToggle from "@/hooks/useModalToggle"
+import useSourceActions from "@/hooks/useSourceActions"
+import { setActiveContent } from "@/store/contentState"
+import {
+  dataState,
+  feedsGroupedByIdState,
+  visibleCategoriesState,
+  visibleFeedsState,
+} from "@/store/dataState"
+import { settingsState, updateSettings } from "@/store/settingsState"
+import { expandedCategoriesState, setExpandedCategories } from "@/store/sidebarState"
+import sourceHealthByFeedIdState from "@/store/sourceHealthState"
+import formatCategoryDisplayName from "@/utils/category-display-name"
+import { createEntityHomeTarget, isSameHomeTarget } from "@/utils/home-page"
+import {
+  formatShortAge,
+  matchesSourceHealthFilter,
+  SOURCE_HEALTH_FILTERS,
+} from "@/utils/source-health"
+import { getVisibleFeedSearchMatches } from "@/utils/source-navigation"
+
+import "./SourcesPage.css"
+
+const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`
+
+const feedMeta = ({ feed, health }) => {
+  const parts = []
+  switch (health.status) {
+    case "error": {
+      parts.push("Update failed")
+
+      break
+    }
+    case "stale": {
+      parts.push(`Not checked for ${plural(health.days, "day", "days")}`)
+
+      break
+    }
+    case "paused": {
+      parts.push("Paused")
+
+      break
+    }
+    case "unchecked": {
+      parts.push("Not checked yet")
+
+      break
+    }
+    default: {
+      parts.push(`Updated ${formatShortAge(health.checkedAt)}`)
+    }
+  }
+  if (feed.unreadCount > 0) {
+    parts.push(`${feed.unreadCount} unread`)
+  }
+  return parts.join(" · ")
+}
+
+const FilterChip = ({ count, label, pressed, testId, tone, onClick }) => (
+  <button
+    aria-pressed={pressed}
+    className={classNames("sources-chip", tone && `sources-chip--${tone}`)}
+    data-testid={testId}
+    type="button"
+    onClick={onClick}
+  >
+    <span>
+      {label} <b>{count}</b>
+    </span>
+  </button>
+)
+
+const FeedRow = ({ actions, feed, health, homeTarget, polyglot }) => {
+  const feedTarget = createEntityHomeTarget("feed", feed.id)
+  const isHomePage = isSameHomeTarget(homeTarget, feedTarget)
+  const retrying = actions.retryingFeedIds?.has(String(feed.id)) ?? false
+
+  return (
+    <li className="sources-feed" data-source-health={health.status}>
+      <Link
+        className="sources-feed-link"
+        data-feed-edit-id={feed.id}
+        to={`/feed/${feed.id}`}
+        onClick={() => setActiveContent(null)}
+      >
+        <FeedSourceMark className="sources-feed-icon" feed={feed} size={20} />
+        <span className="sources-feed-text">
+          <span className="sources-feed-title">{feed.title}</span>
+          <span className="sources-feed-meta">{feedMeta({ feed, health })}</span>
+        </span>
+      </Link>
+      {health.status === "error" ? (
+        <SourceErrorPill
+          feed={feed}
+          polyglot={polyglot}
+          retrying={retrying}
+          onRetry={actions.retryFeedHealth}
+        />
+      ) : (
+        <SourceHealthPill status={health.status} />
+      )}
+      <Dropdown
+        position="br"
+        trigger="click"
+        droplist={buildFeedActionsMenu({
+          feed,
+          homePageReady: actions.homePageReady,
+          isHomePage,
+          polyglot,
+          onDelete: actions.handleDeleteFeed,
+          onEdit: actions.handleEditFeed,
+          onMarkAllAsRead: actions.handleMarkAllAsReadFeed,
+          onRefresh: actions.handleRefreshFeed,
+          onSetHomePage: () => actions.handleSetHomePage(feedTarget, feed.title),
+        })}
+      >
+        <button
+          aria-haspopup="menu"
+          aria-label={`Actions for ${feed.title}`}
+          className="sources-more"
+          type="button"
+        >
+          <IconMoreVertical aria-hidden="true" />
+        </button>
+      </Dropdown>
+    </li>
+  )
+}
+
+const CategoryCard = ({
+  actions,
+  category,
+  expandable,
+  expanded,
+  feeds,
+  healthByFeed,
+  polyglot,
+  totalFeeds,
+  onToggle,
+}) => {
+  const navigate = useNavigate()
+  const name = formatCategoryDisplayName(category)
+  const contentId = `sources-category-${category.id}`
+  const unread = feeds.reduce((sum, feed) => sum + feed.unreadCount, 0)
+  const categoryTarget = createEntityHomeTarget("category", category.id)
+  const isHomePage = isSameHomeTarget(actions.homeTarget, categoryTarget)
+  const stale = feeds.filter((feed) => healthByFeed.get(feed.id)?.status === "stale").length
+  const errors = feeds.filter((feed) => healthByFeed.get(feed.id)?.status === "error").length
+  const meta = `${plural(totalFeeds, "feed", "feeds")} · ${unread} unread`
+  const summary = (
+    <>
+      <span className="sources-category-text">
+        <span className="sources-category-name">{name}</span>
+        <span className="sources-category-meta">{meta}</span>
+      </span>
+      {!expanded && errors > 0 && (
+        <span className="source-pill source-pill--error">{plural(errors, "error", "errors")}</span>
+      )}
+      {!expanded && stale > 0 && (
+        <span className="source-pill source-pill--stale">{plural(stale, "stale", "stale")}</span>
+      )}
+      {expandable && <IconRight aria-hidden="true" className="sources-category-chevron" />}
+    </>
+  )
+
+  return (
+    <section
+      aria-labelledby={`${contentId}-heading`}
+      className="sources-category"
+      data-expanded={expanded}
+    >
+      <div className="sources-category-header">
+        <h2 className="sources-category-heading" id={`${contentId}-heading`}>
+          {expandable ? (
+            <button
+              aria-controls={contentId}
+              aria-expanded={expanded}
+              className="sources-category-toggle"
+              data-category-disclosure={category.id}
+              type="button"
+              onClick={onToggle}
+            >
+              {summary}
+            </button>
+          ) : (
+            <div className="sources-category-toggle">{summary}</div>
+          )}
+        </h2>
+        <Dropdown
+          position="br"
+          trigger="click"
+          droplist={buildCategoryActionsMenu({
+            canDelete: totalFeeds === 0,
+            category,
+            homePageReady: actions.homePageReady,
+            isHomePage,
+            polyglot,
+            onDelete: actions.handleDeleteCategory,
+            onEdit: actions.handleEditCategory,
+            onMarkAllAsRead: actions.handleMarkAllAsReadCategory,
+            onOpen: () => {
+              setActiveContent(null)
+              navigate(`/category/${category.id}`)
+            },
+            onRefresh: actions.handleRefreshCategory,
+            onSetHomePage: () => actions.handleSetHomePage(categoryTarget, name),
+          })}
+        >
+          <button
+            aria-haspopup="menu"
+            aria-label={`Actions for ${name}`}
+            className="sources-more sources-category-more"
+            data-category-edit-id={category.id}
+            type="button"
+          >
+            <IconMoreVertical aria-hidden="true" />
+          </button>
+        </Dropdown>
+      </div>
+      <ul
+        aria-labelledby={`${contentId}-heading`}
+        className="sources-feed-list"
+        hidden={!expanded}
+        id={contentId}
+      >
+        {feeds.map((feed) => (
+          <FeedRow
+            key={feed.id}
+            actions={actions}
+            feed={feed}
+            health={healthByFeed.get(feed.id)}
+            homeTarget={actions.homeTarget}
+            polyglot={polyglot}
+          />
+        ))}
+        {feeds.length === 0 && (
+          <li className="sources-feed-empty">No feeds in this category yet.</li>
+        )}
+      </ul>
+    </section>
+  )
+}
+
+// Sources as a full page on compact widths (R8): replaces the drawer there. The desktop and Fold
+// open layouts keep the sidebar. Every drawer feature has a place here: search, unread and health
+// filters, collapsible categories, category and feed actions, Smart Views, OPML and hidden feeds.
+const SourcesPage = () => {
+  const { polyglot } = useStore(polyglotState)
+  const { loadState } = useStore(dataState, { keys: ["loadState"] })
+  const { catalog } = loadState
+  const categories = useStore(visibleCategoriesState)
+  const visibleFeeds = useStore(visibleFeedsState)
+  const feedsGroupedById = useStore(feedsGroupedByIdState)
+  const expandedCategories = useStore(expandedCategoriesState)
+  const { showUnreadFeedsOnly } = useStore(settingsState, { keys: ["showUnreadFeedsOnly"] })
+  const { setAddFeedModalVisible } = useModalToggle()
+  const { refreshFeedData } = useAppData()
+  const actions = useSourceActions({ containerSelector: ".sources-page" })
+
+  const [query, setQuery] = useState("")
+  const [healthFilter, setHealthFilter] = useState(SOURCE_HEALTH_FILTERS.ALL)
+  const titleRef = useRef(null)
+
+  // Opening the page from the tab bar moves focus to its heading.
+  useEffect(() => {
+    titleRef.current?.focus({ preventScroll: true })
+  }, [])
+
+  const healthByFeed = useStore(sourceHealthByFeedIdState)
+  const counts = useMemo(() => {
+    const result = { stale: 0, error: 0, unread: 0 }
+    for (const feed of visibleFeeds) {
+      const { status } = healthByFeed.get(feed.id)
+      if (status === "stale" || status === "error") {
+        result[status] += 1
+      }
+      if (feed.unreadCount > 0) {
+        result.unread += 1
+      }
+    }
+    return result
+  }, [healthByFeed, visibleFeeds])
+
+  const unreadOnly = showUnreadFeedsOnly && healthFilter === SOURCE_HEALTH_FILTERS.ALL
+  const isFiltering =
+    query.trim() !== "" || healthFilter !== SOURCE_HEALTH_FILTERS.ALL || unreadOnly
+
+  const groups = useMemo(() => {
+    const result = []
+    for (const category of categories) {
+      const allFeeds = feedsGroupedById[category.id] ?? []
+      const feeds = getVisibleFeedSearchMatches(allFeeds, query).filter(
+        (feed) =>
+          matchesSourceHealthFilter(healthByFeed.get(feed.id), healthFilter) &&
+          (!unreadOnly || feed.unreadCount > 0),
+      )
+      if (!isFiltering || feeds.length > 0) {
+        result.push({ category, feeds, totalFeeds: allFeeds.length })
+      }
+    }
+    return result
+  }, [categories, feedsGroupedById, healthByFeed, healthFilter, isFiltering, query, unreadOnly])
+
+  const selectFilter = (filter) => {
+    updateSettings({ showUnreadFeedsOnly: filter === "unread" })
+    setHealthFilter(filter === "unread" ? SOURCE_HEALTH_FILTERS.ALL : filter)
+  }
+  const activeFilter = unreadOnly ? "unread" : healthFilter
+
+  const toggleCategory = (categoryPath) => {
+    const expanded = expandedCategoriesState.get()
+    setExpandedCategories(
+      expanded.includes(categoryPath)
+        ? expanded.filter((key) => key !== categoryPath)
+        : [...expanded, categoryPath],
+    )
+  }
+
+  const clearFilters = () => {
+    setQuery("")
+    selectFilter(SOURCE_HEALTH_FILTERS.ALL)
+  }
+
+  const loading = !catalog.hasSnapshot && !catalog.error
+  const failed = !catalog.hasSnapshot && catalog.error
+  const empty = catalog.hasSnapshot && categories.length === 0 && visibleFeeds.length === 0
+
+  return (
+    <div className="sources-page" data-testid="sources-page">
+      <header className="sources-header">
+        <div className="sources-title-row">
+          <div className="sources-title-block">
+            <h1 ref={titleRef} className="sources-title" tabIndex={-1}>
+              Sources
+            </h1>
+            {catalog.hasSnapshot && (
+              <span className="sources-count">{plural(visibleFeeds.length, "feed", "feeds")}</span>
+            )}
+          </div>
+          <Button
+            aria-haspopup="dialog"
+            className="sources-add"
+            data-testid="sources-add-feed"
+            icon={<IconPlus aria-hidden="true" />}
+            shape="round"
+            onClick={() => setAddFeedModalVisible(true)}
+          >
+            Add feed
+          </Button>
+          <MoreOptionsDropdown buttonClassName="sources-icon-button" buttonStyle={{ margin: 0 }} />
+          <Profile />
+        </div>
+        <label className="sources-search">
+          <IconSearch aria-hidden="true" />
+          <input
+            aria-label="Search sources"
+            autoComplete="off"
+            data-testid="source-search"
+            placeholder="Search sources"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && query) {
+                event.preventDefault()
+                setQuery("")
+              }
+            }}
+          />
+        </label>
+        <div aria-label="Filter sources" className="sources-chips" role="group">
+          <FilterChip
+            count={visibleFeeds.length}
+            label="All"
+            pressed={activeFilter === SOURCE_HEALTH_FILTERS.ALL}
+            testId="mode-all"
+            onClick={() => selectFilter(SOURCE_HEALTH_FILTERS.ALL)}
+          />
+          <FilterChip
+            count={counts.unread}
+            label="Unread"
+            pressed={activeFilter === "unread"}
+            testId="mode-unread"
+            onClick={() => selectFilter("unread")}
+          />
+          <FilterChip
+            count={counts.stale}
+            label="Stale"
+            pressed={activeFilter === SOURCE_HEALTH_FILTERS.STALE}
+            testId="filter-stale"
+            tone="warn"
+            onClick={() => selectFilter(SOURCE_HEALTH_FILTERS.STALE)}
+          />
+          <FilterChip
+            count={counts.error}
+            label="Error"
+            pressed={activeFilter === SOURCE_HEALTH_FILTERS.ERROR}
+            testId="filter-error"
+            tone="err"
+            onClick={() => selectFilter(SOURCE_HEALTH_FILTERS.ERROR)}
+          />
+        </div>
+      </header>
+
+      <nav aria-label="Sources" className="sources-body">
+        <Skeleton animation loading={loading} text={{ rows: 6 }} />
+        {failed && (
+          <div className="sources-state" role="alert">
+            <p>{polyglot.t("sidebar.load_error")}</p>
+            <Button onClick={() => refreshFeedData().catch(() => null)}>
+              {polyglot.t("actions.retry")}
+            </Button>
+          </div>
+        )}
+        {empty && (
+          <div className="sources-state" role="status">
+            <p>No sources yet. Add a feed to start reading.</p>
+            <Button type="primary" onClick={() => setAddFeedModalVisible(true)}>
+              Add feed
+            </Button>
+          </div>
+        )}
+        {catalog.hasSnapshot && !empty && (
+          <div aria-busy={catalog.activity === "refreshing"}>
+            {!isFiltering && <SavedViewsNav variant="page" />}
+            {groups.map(({ category, feeds, totalFeeds }) => (
+              <CategoryCard
+                key={category.id}
+                actions={actions}
+                category={category}
+                expandable={!isFiltering}
+                expanded={isFiltering || expandedCategories.includes(`/category/${category.id}`)}
+                feeds={feeds}
+                healthByFeed={healthByFeed}
+                polyglot={polyglot}
+                totalFeeds={totalFeeds}
+                onToggle={() => toggleCategory(`/category/${category.id}`)}
+              />
+            ))}
+            {groups.length === 0 && (
+              <div className="sources-state" role="status">
+                <p>No sources match.</p>
+                <Button onClick={clearFilters}>Clear filters</Button>
+              </div>
+            )}
+          </div>
+        )}
+      </nav>
+      <SourceActionModals {...actions.modalProps} />
+    </div>
+  )
+}
+
+export default SourcesPage
