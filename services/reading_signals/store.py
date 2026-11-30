@@ -34,7 +34,14 @@ CREATE TABLE IF NOT EXISTS processed_batches (
     created_at TEXT NOT NULL,
     PRIMARY KEY (account_digest, batch_id)
 ) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS processed_batches_created_at ON processed_batches (created_at)
+CREATE INDEX IF NOT EXISTS processed_batches_created_at ON processed_batches (created_at);
+CREATE TABLE IF NOT EXISTS affinity_states (
+    account_digest TEXT NOT NULL CHECK (length(account_digest) = 64),
+    feed_id INTEGER NOT NULL CHECK (feed_id > 0),
+    state TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (account_digest, feed_id)
+) WITHOUT ROWID
 """
 _CAP = f"MIN({MAX_COUNT} * 10, {{0}} + excluded.{{0}})"  # bounded counters per feed and day
 
@@ -124,6 +131,34 @@ class SignalStore:
                 self._cache[account] = (now + CACHE_TTL_SECONDS, counts)
         return list(counts)
 
+    def states(self, account: str) -> dict[int, str]:
+        """Last reported affinity state per feed (hysteresis input). Read-only: no writer lock."""
+        with closing(sqlite3.connect(self._path, timeout=10)) as conn:
+            rows = conn.execute("SELECT feed_id, state FROM affinity_states WHERE account_digest = ?", (account,)).fetchall()
+        return {feed_id: state for feed_id, state in rows}
+
+    def save_states(self, account: str, current: dict[int, str], previous: dict[int, str]) -> int:
+        """Writes only the difference between `previous` and `current`; takes the writer lock only when there is one.
+
+        Feeds that no longer appear in `current` lose their stored state. Returns the number of changed rows.
+        """
+        changed = {feed_id: state for feed_id, state in current.items() if previous.get(feed_id) != state}
+        removed = sorted(set(previous) - set(current))
+        if not changed and not removed:
+            return 0
+        now = self._clock().astimezone(timezone.utc).isoformat()
+        with self._lock, self._connect() as conn:
+            conn.executemany(
+                "INSERT INTO affinity_states (account_digest, feed_id, state, updated_at) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT (account_digest, feed_id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at",
+                [(account, feed_id, state, now) for feed_id, state in changed.items()],
+            )
+            conn.executemany(
+                "DELETE FROM affinity_states WHERE account_digest = ? AND feed_id = ?",
+                [(account, feed_id) for feed_id in removed],
+            )
+        return len(changed) + len(removed)
+
     def export(self, account: str) -> dict:
         return {
             "schema": SCHEMA_VERSION,
@@ -143,19 +178,23 @@ class SignalStore:
     def reset(self, account: str) -> int:
         with self._lock, self._connect() as conn:
             deleted = conn.execute("DELETE FROM signals WHERE account_digest = ?", (account,)).rowcount
+            conn.execute("DELETE FROM affinity_states WHERE account_digest = ?", (account,))
         self._invalidate(account)
         return deleted
 
     def purge_unsubscribed(self, account: str, subscribed_feed_ids: set[int]) -> int:
         with closing(sqlite3.connect(self._path, timeout=10)) as conn:
             existing = {r[0] for r in conn.execute("SELECT DISTINCT feed_id FROM signals WHERE account_digest = ?", (account,))}
+            existing |= {r[0] for r in conn.execute("SELECT feed_id FROM affinity_states WHERE account_digest = ?", (account,))}
         orphaned = sorted(existing - set(subscribed_feed_ids))
         if not orphaned:
             return 0  # nothing to delete: the writer lock is never taken
         with self._lock, self._connect() as conn:
-            conn.executemany(
-                "DELETE FROM signals WHERE account_digest = ? AND feed_id = ?", [(account, feed_id) for feed_id in orphaned]
-            )
+            for table in ("signals", "affinity_states"):
+                conn.executemany(
+                    f"DELETE FROM {table} WHERE account_digest = ? AND feed_id = ?",
+                    [(account, feed_id) for feed_id in orphaned],
+                )
         self._invalidate(account)
         return len(orphaned)
 

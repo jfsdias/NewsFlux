@@ -51,7 +51,7 @@ Not accepted or stored: entry IDs, titles, URLs, content, search text, timestamp
 ## Answers to the §6 questions
 
 1. **Source of truth:** the sidecar is canonical for behavioral aggregates only. Miniflux stays canonical for feeds, categories, entries, read and starred state.
-2. **Devices and conflicts:** multi-device by design. Clients send increments, which commute, so there are no write conflicts. Each device deduplicates impressions per entry per day locally, keeping the current day's entry IDs in browser storage only and discarding them at day change; the same entry seen on two devices counts twice, a bounded inflation documented in the epic.
+2. **Devices and conflicts:** multi-device by design. Clients send increments, which commute, so there are no write conflicts. Each device deduplicates every signal kind per entry within a rolling 7-day window locally, keeping the entry IDs and the day they were last counted in browser storage only and discarding them after 7 days; the same entry seen on two devices counts once on each, a bounded inflation documented in the epic (removing it would need entry IDs on the server, which this ADR forbids).
 3. **Privacy:** opt-in, off by default; aggregates per source per day only; runs on the owner's private network; no third parties, no remote model. Reset deletes server rows; export returns them.
 4. **Referential identity:** keyed by account digest and Miniflux feed ID. On each affinity request the client sends the current feed ID set; rows for feed IDs no longer subscribed are purged. A different Miniflux server or user produces a different digest and starts empty.
 5. **Export/portability:** `GET /v1/export` JSON with a schema version. Import is out of scope.

@@ -110,6 +110,58 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.request("GET", "/v1/affinity?feeds=")[0], 400)
         self.assertEqual(len(self.request("GET", "/v1/export")[1]["rows"]), 1)
 
+    def feed_row(self, feed_id, impressions, opens):
+        return {"feed_id": feed_id, "day": "2026-11-28", "impressions": impressions, "opens": opens, "read_to_end": 0, "stars": 0}
+
+    def feed_three(self):
+        status, body, _ = self.request("GET", "/v1/affinity")
+        self.assertEqual(status, 200)
+        return next(source for source in body["sources"] if source["feed_id"] == 3)
+
+    def test_affinity_persists_states_and_applies_hysteresis_across_requests(self) -> None:
+        # Four ordinary feeds at 5%; feed 3 enters "preferred" at 56 opens in 600, then slides back.
+        reference = [self.feed_row(feed_id, 600, 30) for feed_id in (1, 2, 4, 5)]
+        self.post_rows(*reference, self.feed_row(3, 600, 56))
+        self.assertEqual(self.feed_three()["state"], "preferred")
+        self.assertEqual(self.store.states(self.account())[3], "preferred")
+        for extra, expected in ((40, "preferred"), (40, "preferred"), (40, "neutral")):
+            self.post_rows(self.feed_row(3, extra, 0))  # more impressions, no more opens
+            self.assertEqual(self.feed_three()["state"], expected)
+        self.assertEqual(self.store.states(self.account())[3], "neutral")
+        # Without the stored state the same counts at 680 impressions would never have entered.
+
+    def account(self):
+        from services.reading_signals.server import account_digest
+
+        return account_digest(BASE, 1)
+
+    def test_steady_state_requests_do_not_write_or_take_the_writer_lock(self) -> None:
+        self.post_rows(self.feed_row(1, 60, 3), self.feed_row(2, 60, 3))
+        self.assertEqual(self.request("GET", "/v1/affinity")[0], 200)
+        saved = []
+        original = self.store.save_states
+        self.store.save_states = lambda *args: saved.append(original(*args)) or saved[-1]
+        with self.store._lock:  # a second request must not need the writer lock
+            self.assertEqual(self.request("GET", "/v1/affinity")[0], 200)
+        self.assertEqual(saved, [0])
+
+    def test_response_has_the_credible_interval(self) -> None:
+        self.post_rows(self.feed_row(1, 60, 3), self.feed_row(2, 60, 3))
+        source = self.request("GET", "/v1/affinity")[1]["sources"][0]
+        self.assertLess(source["open_rate_low"], source["affinity"])
+        self.assertGreater(source["open_rate_high"], source["affinity"])
+        self.assertIn("weight", source)
+
+    def test_reset_and_unsubscribe_clear_states(self) -> None:
+        self.post_rows(self.feed_row(1, 60, 3), self.feed_row(2, 60, 3))
+        self.request("GET", "/v1/affinity")
+        self.assertEqual(set(self.store.states(self.account())), {1, 2})
+        self.request("GET", "/v1/affinity?feeds=2")
+        self.assertEqual(set(self.store.states(self.account())), {2})
+        self.request("POST", "/v1/signals/reset")
+        self.assertEqual(self.store.states(self.account()), {})
+        self.assertEqual(self.request("GET", "/v1/affinity")[1]["sources"], [])
+
     def test_entry_level_fields_are_rejected(self) -> None:
         status, body, _ = self.post_rows(
             {"feed_id": 1, "day": "2026-11-28", "impressions": 1, "opens": 0, "read_to_end": 0, "stars": 0, "entry_id": 5}

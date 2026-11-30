@@ -1,14 +1,18 @@
 // NF-0903 reading signals (ADR 0002): per-feed, per-UTC-day counters only. Pure and storage-safe.
-// The current day's entry IDs are kept only to count each entry once per day, and are dropped at
-// the next day change. Titles, URLs and content are never accepted.
+// Entry IDs are kept on the device only to count an entry once per kind within a rolling seven-day
+// window (`seen[kind][entryId] = last counted UTC day`), and are dropped when they leave it. They are
+// never sent: the same entry seen on two devices still counts on each. Titles, URLs and content are
+// never accepted.
 
 export const READING_SIGNALS_BASE_PATH = "/api/reading-signals"
 const SIGNAL_KINDS = Object.freeze(["impressions", "opens", "read_to_end", "stars"])
 export const MAX_SEEN_PER_KIND = 5000
+export const SEEN_WINDOW_DAYS = 7 // an entry counts at most once per kind in this many UTC days
 export const MAX_BATCH_ROWS = 200 // server limit per POST
 const MAX_PENDING_DAYS = 7 // server accepts today − 7 … today + 1
 const MAX_COUNT = 100_000
 const DAY_MS = 86_400_000
+const ENTRY_KEY = /^[1-9]\d{0,15}$/u
 const ROW_KEY = /^([1-9]\d{0,15})\|(\d{4}-\d{2}-\d{2})$/u
 const DAY = /^\d{4}-\d{2}-\d{2}$/u
 const ACCOUNT = /^[a-f0-9]{64}$/u
@@ -21,17 +25,67 @@ const DWELL_SHARE_OF_READING_TIME = 0.3
 const isPositiveId = (value) => Number.isSafeInteger(value) && value > 0
 const isCount = (value) => Number.isSafeInteger(value) && value >= 0 && value <= MAX_COUNT
 const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10)
-const emptySeen = () => Object.fromEntries(SIGNAL_KINDS.map((kind) => [kind, []]))
+const emptySeen = () => Object.fromEntries(SIGNAL_KINDS.map((kind) => [kind, {}]))
+// First UTC day (inclusive) on which a counted entry still blocks a new count.
+const windowStart = (nowMs) => utcDay(nowMs - (SEEN_WINDOW_DAYS - 1) * DAY_MS)
 const emptyCounts = () => Object.fromEntries(SIGNAL_KINDS.map((kind) => [kind, 0]))
 
 export const createSignalStorage = (account) => ({
   version: 1,
   account,
-  day: null,
   seen: emptySeen(),
   rows: {},
   pending: null,
 })
+
+// Keeps the newest `MAX_SEEN_PER_KIND` pairs; among equal days the later ones in `pairs` win.
+const capSeen = (pairs) =>
+  pairs.length <= MAX_SEEN_PER_KIND
+    ? pairs
+    : pairs.toSorted((a, b) => a[1].localeCompare(b[1])).slice(-MAX_SEEN_PER_KIND)
+
+// Reads one kind of stored seen data: the current `{ entryId: day }` map, or the former array of IDs
+// counted on the former top-level `day` (each ID is taken as counted on that day).
+const sanitizeSeenKind = (stored, legacyDay) => {
+  if (Array.isArray(stored)) {
+    return legacyDay
+      ? capSeen(
+          [...new Set(stored.filter((id) => isPositiveId(id)))].map((id) => [
+            String(id),
+            legacyDay,
+          ]),
+        )
+      : []
+  }
+  if (!stored || typeof stored !== "object") {
+    return []
+  }
+  return capSeen(
+    Object.entries(stored).filter(
+      ([id, day]) => ENTRY_KEY.test(id) && isPositiveId(Number(id)) && DAY.test(day ?? ""),
+    ),
+  )
+}
+
+const sanitizeSeen = (value) => {
+  const legacyDay = typeof value.day === "string" && DAY.test(value.day) ? value.day : null
+  return Object.fromEntries(
+    SIGNAL_KINDS.map((kind) => [
+      kind,
+      Object.fromEntries(sanitizeSeenKind(value.seen?.[kind], legacyDay)),
+    ]),
+  )
+}
+
+const pruneSeen = (seen, nowMs) => {
+  const start = windowStart(nowMs)
+  return Object.fromEntries(
+    SIGNAL_KINDS.map((kind) => [
+      kind,
+      Object.fromEntries(Object.entries(seen[kind]).filter(([, day]) => day >= start)),
+    ]),
+  )
+}
 
 const BATCH_ID = /^[A-Za-z0-9_-]{8,64}$/u
 
@@ -74,14 +128,7 @@ export const sanitizeSignalStorage = (value, account) => {
   ) {
     return createSignalStorage(account)
   }
-  const day = typeof value.day === "string" && DAY.test(value.day) ? value.day : null
-  const seen = emptySeen()
-  if (day) {
-    for (const kind of SIGNAL_KINDS) {
-      const ids = Array.isArray(value.seen?.[kind]) ? value.seen[kind] : []
-      seen[kind] = [...new Set(ids.filter((id) => isPositiveId(id)))].slice(0, MAX_SEEN_PER_KIND)
-    }
-  }
+  const seen = sanitizeSeen(value)
   const rows = {}
   for (const [key, counts] of Object.entries(value.rows ?? {})) {
     if (ROW_KEY.test(key) && counts && typeof counts === "object") {
@@ -92,7 +139,7 @@ export const sanitizeSignalStorage = (value, account) => {
       rows[key] = clean
     }
   }
-  return { version: 1, account, day, seen, rows, pending: sanitizePending(value.pending, account) }
+  return { version: 1, account, seen, rows, pending: sanitizePending(value.pending, account) }
 }
 
 export const recordSignal = (storage, { account, kind, entryId, feedId, nowMs }) => {
@@ -106,18 +153,23 @@ export const recordSignal = (storage, { account, kind, entryId, feedId, nowMs })
   }
   const base = storage?.account === account ? storage : createSignalStorage(account)
   const day = utcDay(nowMs)
-  const seen = base.day === day ? base.seen : emptySeen()
-  if (seen[kind].includes(entryId) || seen[kind].length >= MAX_SEEN_PER_KIND) {
-    return base
+  const start = windowStart(nowMs)
+  const key = String(entryId)
+  const lastCounted = base.seen[kind][key]
+  if (lastCounted !== undefined && lastCounted >= start) {
+    return base // already counted within the window
   }
-  const key = `${feedId}|${day}`
-  const counts = { ...(base.rows[key] ?? emptyCounts()) }
+  const kept = Object.entries(base.seen[kind]).filter(
+    ([id, counted]) => counted >= start && id !== key,
+  )
+  const seenKind = Object.fromEntries(capSeen([...kept, [key, day]]))
+  const rowKey = `${feedId}|${day}`
+  const counts = { ...(base.rows[rowKey] ?? emptyCounts()) }
   counts[kind] = Math.min(MAX_COUNT, counts[kind] + 1)
   return {
     ...base,
-    day,
-    seen: { ...seen, [kind]: [...seen[kind], entryId] },
-    rows: { ...base.rows, [key]: counts },
+    seen: { ...base.seen, [kind]: seenKind },
+    rows: { ...base.rows, [rowKey]: counts },
   }
 }
 
@@ -162,7 +214,7 @@ export const dropExpiredRows = (storage, nowMs) => {
   const rows = Object.fromEntries(
     Object.entries(storage.rows).filter(([key]) => (ROW_KEY.exec(key)?.[2] ?? "") >= oldest),
   )
-  return { ...storage, rows }
+  return { ...storage, seen: pruneSeen(storage.seen, nowMs), rows }
 }
 
 export const getReadToEndDwellMs = (readingTimeMinutes) => {
@@ -201,21 +253,23 @@ export const mergeSignalStorage = (disk, base, memory, { ownPending = false } = 
       delete rows[key]
     }
   }
-  let { day, seen } = disk
-  if (memory.day && (!disk.day || memory.day > disk.day)) {
-    ;({ day, seen } = memory)
-  } else if (memory.day === disk.day) {
-    seen = Object.fromEntries(
-      SIGNAL_KINDS.map((kind) => [
-        kind,
-        [...new Set([...disk.seen[kind], ...memory.seen[kind]])].slice(0, MAX_SEEN_PER_KIND),
-      ]),
-    )
-  }
+  // Entry IDs are a set, not counters: union them, newest day per ID, and keep the newest on overflow.
+  const seen = Object.fromEntries(
+    SIGNAL_KINDS.map((kind) => {
+      const merged = new Map(Object.entries(disk.seen[kind]))
+      for (const [id, day] of Object.entries(memory.seen[kind])) {
+        const existing = merged.get(id)
+        if (existing === undefined || day >= existing) {
+          merged.delete(id)
+          merged.set(id, day) // this tab's own entries rank last, so they survive a cap overflow
+        }
+      }
+      return [kind, Object.fromEntries(capSeen([...merged]))]
+    }),
+  )
   return {
     version: 1,
     account: memory.account,
-    day,
     seen,
     rows,
     pending: ownPending ? memory.pending : disk.pending,
