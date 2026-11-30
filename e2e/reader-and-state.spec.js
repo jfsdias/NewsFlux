@@ -10,7 +10,7 @@ import { expect, test } from "./support/fixtures.js"
 const closeArticle = (page) => page.getByRole("button", { name: "Close article" })
 // R4: the read/unread toggle lives in the reader's "More actions" menu, not in the top bar.
 const openReadToggle = async (page) => {
-  await page.getByRole("button", { name: "More actions" }).click()
+  await page.getByRole("button", { name: "More actions", exact: true }).click()
   const item = page.getByRole("menuitem", { name: /Mark as (un)?read/i })
   await expect(item).toBeVisible()
   return item
@@ -111,7 +111,7 @@ test.describe("F06 Read and unread", () => {
     mock,
   }) => {
     const { page } = await openApp({ path: "/all/entry/13" })
-    await expect(page.getByRole("button", { name: "More actions" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "More actions", exact: true })).toBeVisible()
 
     await toggleRead(page)
     await toggleRead(page)

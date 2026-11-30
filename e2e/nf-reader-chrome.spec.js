@@ -46,7 +46,7 @@ for (const { width, height, phone } of VIEWPORTS) {
       const close = page.getByRole("button", { name: "Close article" })
       const star = page.getByRole("button", { name: /^(Star|Unstar)$/ })
       const aa = page.getByRole("button", { name: "Text and reading options" })
-      const more = page.getByRole("button", { name: "More actions" })
+      const more = page.getByRole("button", { name: "More actions", exact: true })
       await expect(close).toBeVisible()
 
       await test.step("top bar: back, star, Aa and more are present with 44px targets", async () => {
