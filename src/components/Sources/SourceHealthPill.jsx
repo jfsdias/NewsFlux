@@ -1,0 +1,99 @@
+import { Button, Popover } from "@arco-design/web-react"
+import { useRef, useState } from "react"
+
+import { generateReadableDate } from "@/utils/date"
+
+const LABELS = {
+  error: "Error",
+  ok: "OK",
+  paused: "Paused",
+  stale: "Stale",
+  unchecked: "Pending",
+}
+
+// Soft status pill. Always carries text: colour alone never says what is wrong.
+export const SourceHealthPill = ({ status }) => (
+  <span className={`source-pill source-pill--${status}`}>{LABELS[status]}</span>
+)
+
+// The Error pill is a button: it opens the provider's error message with a retry, as the
+// sidebar's feed-health indicator does.
+export const SourceErrorPill = ({ feed, polyglot, retrying, onRetry }) => {
+  const [visible, setVisible] = useState(false)
+  const triggerRef = useRef(null)
+  const detailsId = `source-health-details-${feed.id}`
+  const detailsLabel = polyglot.t("sidebar.feed_update_error")
+
+  const changeVisibility = (nextVisible) => {
+    setVisible(nextVisible)
+    if (!nextVisible) {
+      globalThis.requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }))
+    }
+  }
+
+  return (
+    <Popover
+      className="feed-health-popover"
+      escToClose={false}
+      getPopupContainer={() => document.body}
+      popupVisible={visible}
+      position="bottom"
+      trigger="click"
+      content={
+        <div
+          aria-label={`${detailsLabel}: ${feed.title}`}
+          className="feed-health-details"
+          data-testid={detailsId}
+          id={detailsId}
+          role="dialog"
+          onKeyDownCapture={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault()
+              event.stopPropagation()
+              changeVisibility(false)
+            }
+          }}
+        >
+          <div className="feed-health-details-title">{detailsLabel}</div>
+          <div className="feed-health-error-message">{feed.parsing_error_message}</div>
+          {feed.checked_at && (
+            <div className="feed-health-checked-at">
+              <span>{polyglot.t("feed_table.table_checked_at")}</span>
+              <time dateTime={feed.checked_at}>{generateReadableDate(feed.checked_at)}</time>
+            </div>
+          )}
+          <Button
+            className="feed-health-retry"
+            disabled={retrying}
+            loading={retrying}
+            type="button"
+            onClick={() => onRetry(feed)}
+          >
+            {polyglot.t("sidebar.context_menu.refresh_feed")}
+          </Button>
+        </div>
+      }
+      onVisibleChange={changeVisibility}
+    >
+      <button
+        ref={triggerRef}
+        aria-controls={detailsId}
+        aria-expanded={visible}
+        aria-haspopup="dialog"
+        aria-label={polyglot.t("sidebar.feed_update_error_for_feed", { feed: feed.title })}
+        className="source-pill-button"
+        data-feed-health-trigger={feed.id}
+        type="button"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && visible) {
+            event.preventDefault()
+            event.stopPropagation()
+            changeVisibility(false)
+          }
+        }}
+      >
+        <SourceHealthPill status="error" />
+      </button>
+    </Popover>
+  )
+}

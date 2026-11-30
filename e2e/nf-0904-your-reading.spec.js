@@ -83,13 +83,22 @@ const watchSignalRequests = (page) => {
 
 const openReadingSettings = async (page) => {
   const userMenu = page.getByRole("button", { name: "User menu" })
-  if (!(await userMenu.isVisible())) {
-    // Narrow layouts keep the account menu inside the Feeds drawer of the bottom navigation.
+  const compact = page.viewportSize().width < 600
+  if (compact) {
+    // Phones keep the account menu on the Sources page of the bottom navigation.
+    await page.getByTestId("compact-nav-sources").click()
+  } else if (!(await userMenu.isVisible())) {
+    // Medium layouts keep it inside the Feeds drawer.
     await page.getByRole("button", { name: "Feeds", exact: true }).click()
   }
   await userMenu.click()
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
-  await page.getByRole("tab", { name: "Reading", exact: true }).click()
+  // Compact Settings is a list of categories; wider layouts keep the tabs.
+  await (
+    compact
+      ? page.locator('[data-settings-tab-key="reading"]')
+      : page.getByRole("tab", { name: "Reading", exact: true })
+  ).click()
 }
 
 const hasHorizontalOverflow = (page) =>
@@ -139,7 +148,11 @@ test.describe("NF-0904 your reading", () => {
       await expect(list).toBeVisible()
       const rows = list.getByRole("listitem")
       await expect(rows).toHaveCount(5)
-      expect(paths.filter((path) => path.endsWith("/v1/affinity"))).toHaveLength(1)
+      // The panel reads the service once; the Data group below it reads it once more for its
+      // "Reset learning" count when it scrolls into view, never before.
+      const affinityRequests = paths.filter((path) => path.endsWith("/v1/affinity")).length
+      expect(affinityRequests).toBeGreaterThanOrEqual(1)
+      expect(affinityRequests).toBeLessThanOrEqual(2)
 
       // Sorted by state (boosted, neutral, rarely opened, learning last), then affinity.
       await expect(rows.nth(0)).toContainText(names.get(1))
@@ -206,11 +219,10 @@ test.describe("NF-0904 your reading", () => {
     const toggle = page.getByRole("switch", { name: "Learn from my reading" })
     await expect(toggle).toBeChecked()
     await expect(page.getByRole("button", { name: "Reset learning" }).first()).toBeVisible()
-    await page.getByRole("tab", { name: "Appearance", exact: true }).click()
-    await expect(page.getByRole("tab", { name: "Appearance", exact: true })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    )
+    // Back to the category list, then open another page.
+    await page.getByRole("button", { name: "Back to Settings" }).click()
+    await page.locator('[data-settings-tab-key="appearance"]').click()
+    await expect(page.getByRole("heading", { name: "Appearance", level: 1 })).toBeFocused()
   })
 
   test("NF-0904-6: export downloads only aggregate fields and never writes to Miniflux", async ({

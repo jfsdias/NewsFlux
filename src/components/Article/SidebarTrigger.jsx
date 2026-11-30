@@ -2,12 +2,14 @@ import { Button } from "@arco-design/web-react"
 import { IconMenuUnfold } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useRef } from "react"
+import { useNavigate } from "react-router"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import useDesktopSidebar from "@/hooks/useDesktopSidebar"
 import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
+import { setActiveContent } from "@/store/contentState"
 import {
   mobileSidebarVisibleState,
   setMobileSidebarInvoker,

@@ -13,8 +13,8 @@ import { getHomeIdentityKey } from "@/utils/home-page"
 import { canOpenSmartView, getSmartViews } from "@/utils/smart-views"
 
 // One-interaction shortcuts to the saved Smart Views of the current account. Rendered by the
-// shared Sidebar, so the desktop sidebar and the compact Feeds drawer both show it.
-const SavedViewsNav = ({ onNavigate }) => {
+// shared Sidebar and by the compact Sources page (variant "page").
+const SavedViewsNav = ({ onNavigate, variant = "sidebar" }) => {
   const headingId = useId()
   const identity = useStore(homeIdentityState)
   const storage = useStore(smartViewsState)
@@ -37,7 +37,10 @@ const SavedViewsNav = ({ onNavigate }) => {
   }
 
   return (
-    <section aria-labelledby={headingId} className="saved-views-nav">
+    <section
+      aria-labelledby={headingId}
+      className={classNames("saved-views-nav", { "saved-views-nav--page": variant === "page" })}
+    >
       <Typography.Title
         className="section-title"
         heading={6}

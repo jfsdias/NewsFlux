@@ -61,11 +61,13 @@ class SettingsTabsBoundary extends Component {
     const {
       activeTab,
       closeLabel,
+      compactPage,
       errorDescription,
       errorTitle,
       loadingLabel,
       retryLabel,
       onClose,
+      onCompactPageChange,
       onTabChange,
     } = this.props
     const { hasError, LazySettingsTabs } = this.state
@@ -85,18 +87,31 @@ class SettingsTabsBoundary extends Component {
 
     return (
       <Suspense fallback={<SettingsLoadingState label={loadingLabel} />}>
-        <LazySettingsTabs activeTab={activeTab} onTabChange={onTabChange} />
+        <LazySettingsTabs
+          activeTab={activeTab}
+          compactPage={compactPage}
+          onClose={onClose}
+          onCompactPageChange={onCompactPageChange}
+          onTabChange={onTabChange}
+        />
       </Suspense>
     )
   }
 }
 
-const SettingsModalContent = ({ activeTab, onClose, onTabChange }) => {
+const SettingsModalContent = ({
+  activeTab,
+  compactPage,
+  onClose,
+  onCompactPageChange,
+  onTabChange,
+}) => {
   const { polyglot } = useStore(polyglotState)
 
   return (
     <SettingsTabsBoundary
       activeTab={activeTab}
+      compactPage={compactPage}
       errorDescription={polyglot.t("settings.load_error_description")}
       errorTitle={polyglot.t("settings.load_error")}
       loadingLabel={polyglot.t("settings.loading")}
@@ -105,6 +120,7 @@ const SettingsModalContent = ({ activeTab, onClose, onTabChange }) => {
         name: polyglot.t("sidebar.settings"),
       })}
       onClose={onClose}
+      onCompactPageChange={onCompactPageChange}
       onTabChange={onTabChange}
     />
   )

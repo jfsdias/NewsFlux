@@ -47,7 +47,7 @@ const paintedPanelBackground = (locator) =>
   })
 
 const openReadingSettings = async (page, { compact }) => {
-  // The user menu lives in the Sources drawer, opened from the tab bar (390) or the rail (884).
+  // The user menu lives on the Sources page (390) or in the Sources drawer opened from the rail (884).
   await (
     compact
       ? page.getByTestId("compact-nav-sources")
@@ -55,7 +55,12 @@ const openReadingSettings = async (page, { compact }) => {
   ).click()
   await page.getByRole("button", { name: "User menu" }).click()
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
-  await page.getByRole("tab", { name: "Reading", exact: true }).click()
+  // Compact Settings is a list of categories; wider layouts keep the tabs.
+  await (
+    compact
+      ? page.locator('[data-settings-tab-key="reading"]')
+      : page.getByRole("tab", { name: "Reading", exact: true })
+  ).click()
   return page.getByRole("switch", { name: "Learn from my reading" })
 }
 
@@ -129,17 +134,21 @@ test.describe("NF-VISUAL off-state switches", () => {
 
 test.describe("NF-VISUAL Sources drawer disclosure icon", () => {
   for (const themeMode of THEMES) {
-    test(`NF-VISUAL-2-${themeMode}: category titles start after the disclosure icon at 390px`, async ({
+    // The phone no longer uses the drawer (MOBILE-SOURCES-1 checks the page chevron at 390); the
+    // drawer remains the Sources navigation at the Fold open width.
+    test(`NF-VISUAL-2-${themeMode}: category titles start after the disclosure icon in the 884px drawer`, async ({
       openApp,
     }) => {
       const { page } = await openApp({
         path: "/all",
-        ...PHONE,
-        touch: true,
+        ...FOLD_OPEN,
         settings: { themeMode },
       })
       await expect(cards(page).first()).toBeVisible()
-      await page.getByTestId("compact-nav-sources").click()
+      await page
+        .getByRole("button", { name: /^Feeds/ })
+        .first()
+        .click()
       const headers = page.locator(".sidebar-drawer .category-disclosure-header")
       await expect(headers.first()).toBeVisible()
 

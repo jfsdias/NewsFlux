@@ -153,19 +153,20 @@ test("NAV-PR1-R2: invoker tracking atom state transitions", async () => {
   assert.equal(testInvokerState.get(), null)
 })
 
-test("NAV-PR1-R2: CompactNavigation aria-controls and invoker contract", () => {
+test("MOBILE-SOURCES: CompactNavigation opens the Sources page, not the drawer", () => {
   const componentPath = path.resolve("src/components/Navigation/CompactNavigation.jsx")
   const componentSource = fs.readFileSync(componentPath, "utf8")
 
-  // Must have aria-controls for dialog triggers pointing to mobile-sidebar-drawer
-  assert.ok(
-    componentSource.includes(
-      'aria-controls={isDialogTrigger ? "mobile-sidebar-drawer" : undefined}',
-    ),
-  )
+  // The Sources tab is page navigation: no dialog semantics and no drawer invoker.
+  assert.ok(componentSource.includes('handleNavigate("/sources")'))
+  assert.ok(!componentSource.includes("mobile-sidebar-drawer"))
+  assert.ok(!componentSource.includes("aria-haspopup"))
+  assert.ok(!componentSource.includes("setMobileSidebarInvoker"))
+  assert.ok(componentSource.includes('polyglot.t("sidebar.sources")'))
+})
 
-  // Must record invoker as 'compact-sources' when opening
-  assert.ok(componentSource.includes('setMobileSidebarInvoker("compact-sources")'))
+test("MOBILE-SOURCES: /sources keeps the Sources tab active", () => {
+  assert.equal(resolveCompactNavActiveKey("/sources"), COMPACT_NAV_DESTINATIONS.SOURCES)
 })
 
 test("NAV-PR1-R4: stable Drawer host decoupled from trigger and owned by App shell", () => {

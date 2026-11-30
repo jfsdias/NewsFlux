@@ -1,25 +1,14 @@
 import { Tabs } from "@arco-design/web-react"
-import {
-  IconBook,
-  IconCommand,
-  IconFile,
-  IconFolder,
-  IconSettings,
-  IconSkin,
-} from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useEffect, useRef } from "react"
 
-import Appearance from "./Appearance"
-import CategoryList from "./CategoryList"
-import FeedList from "./FeedList"
-import General from "./General"
-import Hotkeys from "./Hotkeys"
-import Reading from "./Reading"
+import SettingsCompact from "./SettingsCompact"
+import TAB_CONTENT from "./SettingsTabContent"
 
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
+import useWindowClass from "@/hooks/useWindowClass"
 import {
   getVisibleSettingsTabs,
   resolveSettingsTab,
@@ -27,15 +16,6 @@ import {
 } from "@/utils/settings-navigation"
 
 import "./SettingsTabs.css"
-
-const TAB_CONTENT = {
-  [SETTINGS_TAB_KEYS.GENERAL]: { Component: General, Icon: IconSettings },
-  [SETTINGS_TAB_KEYS.READING]: { Component: Reading, Icon: IconBook },
-  [SETTINGS_TAB_KEYS.APPEARANCE]: { Component: Appearance, Icon: IconSkin },
-  [SETTINGS_TAB_KEYS.FEEDS]: { Component: FeedList, Icon: IconFile },
-  [SETTINGS_TAB_KEYS.CATEGORIES]: { Component: CategoryList, Icon: IconFolder },
-  [SETTINGS_TAB_KEYS.HOTKEYS]: { Component: Hotkeys, Icon: IconCommand },
-}
 
 const CustomTabTitle = ({ Icon, tabKey, title }) => (
   <div
@@ -51,9 +31,10 @@ const CustomTabTitle = ({ Icon, tabKey, title }) => (
   </div>
 )
 
-const SettingsTabs = ({ activeTab, onTabChange }) => {
+const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, onTabChange }) => {
   const { polyglot } = useStore(polyglotState)
   const { isBelowMedium } = useScreenWidth()
+  const { isCompact } = useWindowClass()
   const tabsRootRef = useRef(null)
   const focusedTabKeyRef = useRef(null)
   const visibleTabs = getVisibleSettingsTabs(isBelowMedium)
@@ -89,6 +70,12 @@ const SettingsTabs = ({ activeTab, onTabChange }) => {
       })
     }
   }, [activeTab, onTabChange, resolvedActiveTab])
+
+  if (isCompact) {
+    return (
+      <SettingsCompact page={compactPage} onClose={onClose} onPageChange={onCompactPageChange} />
+    )
+  }
 
   return (
     <AdaptiveScrollArea className="settings-tabs-scroll">

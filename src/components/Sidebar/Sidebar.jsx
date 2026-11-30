@@ -1,32 +1,12 @@
-import {
-  Button,
-  Divider,
-  Dropdown,
-  Form,
-  Menu,
-  Modal,
-  Notification,
-  Popover,
-  Skeleton,
-  Typography,
-} from "@arco-design/web-react"
+import { Button, Dropdown, Menu, Popover, Skeleton, Typography } from "@arco-design/web-react"
 import {
   IconCalendar,
-  IconDelete,
-  IconDownload,
-  IconEdit,
   IconExclamationCircle,
-  IconEye,
-  IconEyeInvisible,
   IconHistory,
-  IconHome,
-  IconMinusCircle,
-  IconMoreVertical,
   IconRefresh,
   IconRight,
   IconStar,
   IconUnorderedList,
-  IconUpload,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
@@ -37,78 +17,41 @@ import { Virtualizer } from "virtua"
 const SidebarNavigationContext = createContext(null)
 
 import AddFeed from "./AddFeed.jsx"
+import MoreOptionsDropdown from "./MoreOptionsDropdown.jsx"
 import Profile from "./Profile.jsx"
 import SavedViewsNav from "./SavedViewsNav.jsx"
+import SourceActionModals from "./SourceActionModals.jsx"
+import { buildCategoryActionsMenu, buildFeedActionsMenu } from "./SourceMenus.jsx"
 
-import {
-  exportOPML,
-  getCategoryEntries,
-  getFeedEntries,
-  importOPML,
-  markEntriesAsReadInBatches,
-  updateEntriesStatusInBatches,
-} from "@/apis"
-import { refreshCategoryFeed } from "@/apis/categories"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import CustomTooltip from "@/components/ui/CustomTooltip"
-import EditCategoryModal from "@/components/ui/EditCategoryModal"
-import EditFeedModal from "@/components/ui/EditFeedModal"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import useAppData from "@/hooks/useAppData"
-import useCategoryOperations from "@/hooks/useCategoryOperations"
-import { useFeedOperations } from "@/hooks/useFeedOperations"
-import useHomePage from "@/hooks/useHomePage"
 import { polyglotState } from "@/hooks/useLanguage"
 import useLongPressContextMenu from "@/hooks/useLongPressContextMenu"
-import useRefreshCounts from "@/hooks/useRefreshCounts"
 import useScreenWidth from "@/hooks/useScreenWidth"
-import {
-  contentState,
-  invalidateArticleList,
-  invalidateArticleListForFeed,
-  setActiveContent,
-  setEntries,
-} from "@/store/contentState"
+import useSourceActions from "@/hooks/useSourceActions"
+import { contentState, setActiveContent } from "@/store/contentState"
 import {
   dataState,
   feedsGroupedByIdState,
-  getDataSessionRevision,
-  isEntryScopeFullyVisible,
   unreadTotalState,
   visibleCategoriesState,
   visibleFeedsState,
 } from "@/store/dataState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { expandedCategoriesState, setExpandedCategories } from "@/store/sidebarState"
-import { createBulkReadFeedback, getBulkReadScopeLabel } from "@/utils/bulk-read-feedback"
 import formatCategoryDisplayName from "@/utils/category-display-name"
-import { confirmDialogProps } from "@/utils/confirm-dialog"
 import { PRODUCT_NAME } from "@/utils/constants"
 import { generateReadableDate } from "@/utils/date"
-import { runEntryMutation } from "@/utils/entry-mutation-state"
 import hasProviderReportedFeedError from "@/utils/feed-health"
-import { downloadFile, readFileAsText } from "@/utils/file"
 import { createEntityHomeTarget, isSameHomeTarget } from "@/utils/home-page"
-import {
-  getMarkAllReadUndoNotificationId,
-  MARK_ALL_READ_UNDO_DURATION_MS,
-  markAllReadOperationCoordinator,
-  markAllReadUndoActions,
-  performCoordinatedMarkAllReadUndo,
-} from "@/utils/mark-all-read-undo"
-import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
-import {
-  isSidebarSourceListAffected,
-  markSidebarSourceEntriesAsRead,
-  requestSidebarMarkAllRead,
-} from "@/utils/sidebar-mark-all-read"
 import {
   formatNavigationCountLabel,
   getCurrentZeroUnreadSource,
   getGroupedUnreadNavigationFeeds,
   getMatchingCategories,
   getSearchExpandedCategoryKeys,
-  getUnreadNavigationFeeds,
   getVisibleFeedSearchMatches,
 } from "@/utils/source-navigation"
 
@@ -156,64 +99,18 @@ const CategoryTitle = ({
       {...dropdownProps}
       position="bl"
       trigger="contextMenu"
-      droplist={
-        <Menu className="mobile-action-menu">
-          <MenuItem key="edit-category" onClick={() => onEditCategory(category)}>
-            <div className="settings-menu-item">
-              <span>{polyglot.t("sidebar.context_menu.edit_category")}</span>
-              <IconEdit />
-            </div>
-          </MenuItem>
-
-          <MenuItem key="refresh-category" onClick={() => onRefreshCategory(category)}>
-            <div className="settings-menu-item">
-              <span>{polyglot.t("sidebar.context_menu.refresh_category")}</span>
-              <IconRefresh />
-            </div>
-          </MenuItem>
-
-          <MenuItem key="mark-all-as-read" onClick={() => onMarkAllAsRead(category)}>
-            <div className="settings-menu-item">
-              <span>{polyglot.t("sidebar.context_menu.mark_all_as_read")}</span>
-              <IconMinusCircle />
-            </div>
-          </MenuItem>
-
-          {canDelete && (
-            <>
-              <Divider style={{ margin: "4px 0" }} />
-
-              <MenuItem key="delete-category" onClick={() => onDeleteCategory(category)}>
-                <div className="settings-menu-item">
-                  <span style={{ color: "var(--color-danger-light-4)" }}>
-                    {polyglot.t("sidebar.context_menu.delete_category")}
-                  </span>
-                  <IconDelete style={{ color: "var(--color-danger-light-4)" }} />
-                </div>
-              </MenuItem>
-            </>
-          )}
-
-          <Divider style={{ margin: "4px 0" }} />
-
-          <MenuItem
-            key="set-home-page"
-            disabled={!homePageReady || isHomePage}
-            onClick={() => onSetHomePage(categoryTarget, displayCategoryTitle)}
-          >
-            <div className="settings-menu-item">
-              <span>
-                {polyglot.t(
-                  isHomePage
-                    ? "sidebar.context_menu.current_home_page"
-                    : "sidebar.context_menu.set_as_home_page",
-                )}
-              </span>
-              <IconHome aria-hidden="true" />
-            </div>
-          </MenuItem>
-        </Menu>
-      }
+      droplist={buildCategoryActionsMenu({
+        canDelete,
+        category,
+        homePageReady,
+        isHomePage,
+        polyglot,
+        onDelete: onDeleteCategory,
+        onEdit: onEditCategory,
+        onMarkAllAsRead,
+        onRefresh: onRefreshCategory,
+        onSetHomePage: () => onSetHomePage(categoryTarget, displayCategoryTitle),
+      })}
     >
       <Link
         {...longPressProps}
@@ -489,60 +386,17 @@ const FeedMenuItem = ({
       {...dropdownProps}
       position="bl"
       trigger="contextMenu"
-      droplist={
-        <Menu className="mobile-action-menu">
-          <MenuItem key="edit-feed" onClick={() => onEditFeed(feed)}>
-            <div className="settings-menu-item">
-              <span>{polyglot.t("sidebar.context_menu.edit_feed")}</span>
-              <IconEdit />
-            </div>
-          </MenuItem>
-
-          <MenuItem key="refresh-feed" onClick={() => onRefreshFeed(feed)}>
-            <div className="settings-menu-item">
-              <span>{polyglot.t("sidebar.context_menu.refresh_feed")}</span>
-              <IconRefresh />
-            </div>
-          </MenuItem>
-
-          <MenuItem key="mark-all-as-read" onClick={() => onMarkAllAsRead(feed)}>
-            <div className="settings-menu-item">
-              <span>{polyglot.t("sidebar.context_menu.mark_all_as_read")}</span>
-              <IconMinusCircle />
-            </div>
-          </MenuItem>
-
-          <Divider style={{ margin: "4px 0" }} />
-
-          <MenuItem key="delete-feed" onClick={() => onDeleteFeed(feed)}>
-            <div className="settings-menu-item">
-              <span style={{ color: "var(--color-danger-light-4)" }}>
-                {polyglot.t("sidebar.context_menu.delete_feed")}
-              </span>
-              <IconDelete style={{ color: "var(--color-danger-light-4)" }} />
-            </div>
-          </MenuItem>
-
-          <Divider style={{ margin: "4px 0" }} />
-
-          <MenuItem
-            key="set-home-page"
-            disabled={!homePageReady || isHomePage}
-            onClick={() => onSetHomePage(feedTarget, feed.title)}
-          >
-            <div className="settings-menu-item">
-              <span>
-                {polyglot.t(
-                  isHomePage
-                    ? "sidebar.context_menu.current_home_page"
-                    : "sidebar.context_menu.set_as_home_page",
-                )}
-              </span>
-              <IconHome aria-hidden="true" />
-            </div>
-          </MenuItem>
-        </Menu>
-      }
+      droplist={buildFeedActionsMenu({
+        feed,
+        homePageReady,
+        isHomePage,
+        polyglot,
+        onDelete: onDeleteFeed,
+        onEdit: onEditFeed,
+        onMarkAllAsRead,
+        onRefresh: onRefreshFeed,
+        onSetHomePage: () => onSetHomePage(feedTarget, feed.title),
+      })}
     >
       <div className="feed-menu-item-row">
         <Link
@@ -814,127 +668,6 @@ const CategoryGroup = ({
   })
 }
 
-const MoreOptionsDropdown = () => {
-  const { showHiddenFeeds } = useStore(settingsState, {
-    keys: ["showHiddenFeeds"],
-  })
-  const { polyglot } = useStore(polyglotState)
-  const [menuVisible, setMenuVisible] = useState(false)
-
-  const { refreshFeedData } = useAppData()
-  const refreshCounts = useRefreshCounts()
-
-  const handleToggleFeedsVisibility = () => {
-    updateSettings({ showHiddenFeeds: !showHiddenFeeds })
-    void refreshCounts({ force: true })
-  }
-
-  const handleImportOPML = async (e) => {
-    const file = e.target.files[0]
-    if (!file) {
-      return
-    }
-
-    try {
-      const fileContent = await readFileAsText(file)
-      const response = await importOPML(fileContent)
-
-      if (response.status === 201) {
-        Notification.success({
-          title: polyglot.t("sidebar.import_opml_success"),
-        })
-        await refreshFeedData({ force: true }).catch((error) => {
-          console.error("Failed to refresh data after OPML import:", error)
-        })
-      } else {
-        Notification.error({
-          title: polyglot.t("sidebar.import_opml_error"),
-        })
-      }
-    } catch {
-      Notification.error({
-        title: polyglot.t("sidebar.import_opml_error"),
-      })
-    }
-  }
-
-  const handleExportOPML = async () => {
-    try {
-      const opmlContent = await exportOPML()
-      downloadFile(opmlContent, "feeds.opml", "text/xml")
-      Notification.success({
-        title: polyglot.t("sidebar.export_opml_success"),
-      })
-    } catch {
-      Notification.error({
-        title: polyglot.t("sidebar.export_opml_error"),
-      })
-    }
-  }
-
-  return (
-    <>
-      <Dropdown
-        popupVisible={menuVisible}
-        position="br"
-        trigger="click"
-        droplist={
-          <Menu className="mobile-action-menu">
-            <MenuItem key="1" onClick={handleToggleFeedsVisibility}>
-              {showHiddenFeeds ? (
-                <IconEyeInvisible className="icon-right" />
-              ) : (
-                <IconEye className="icon-right" />
-              )}
-              {showHiddenFeeds
-                ? polyglot.t("sidebar.hide_hidden_sources")
-                : polyglot.t("sidebar.show_hidden_sources")}
-            </MenuItem>
-            <Divider style={{ margin: "4px 0" }} />
-            <MenuItem key="2" onClick={() => document.querySelector("#opmlInput").click()}>
-              <IconUpload className="icon-right" />
-              {polyglot.t("sidebar.import_opml")}
-            </MenuItem>
-            <MenuItem key="3" onClick={handleExportOPML}>
-              <IconDownload className="icon-right" />
-              {polyglot.t("sidebar.export_opml")}
-            </MenuItem>
-          </Menu>
-        }
-        onVisibleChange={setMenuVisible}
-      >
-        <Button
-          aria-expanded={menuVisible}
-          aria-haspopup="menu"
-          aria-label={polyglot.t("sidebar.more_options")}
-          className="sidebar-section-action"
-          icon={<IconMoreVertical aria-hidden="true" />}
-          shape="circle"
-          size="small"
-          style={{ marginTop: "1em", marginBottom: "0.5em" }}
-        />
-      </Dropdown>
-      <input
-        accept=".opml,.xml"
-        id="opmlInput"
-        style={{ display: "none" }}
-        type="file"
-        onChange={handleImportOPML}
-      />
-    </>
-  )
-}
-
-const updateEntriesAsRead = (entryIds) => {
-  const { activeContent } = contentState.get()
-  const { showStatus } = settingsState.get()
-  const markedEntryIds = new Set(entryIds)
-  if (activeContent && markedEntryIds.has(activeContent.id)) {
-    setActiveContent({ ...activeContent, status: "read" })
-  }
-  setEntries((previous) => reconcileEntriesAfterMarkRead(previous, markedEntryIds, showStatus))
-}
-
 const Sidebar = ({ headerAction, isDrawer = false, onNavigate }) => {
   const { catalog: catalogLoadState } = useStore(dataState, { keys: ["loadState"] }).loadState
   const { polyglot } = useStore(polyglotState)
@@ -945,16 +678,22 @@ const Sidebar = ({ headerAction, isDrawer = false, onNavigate }) => {
   const feedsGroupedById = useStore(feedsGroupedByIdState)
 
   const [sourceQuery, setSourceQuery] = useState("")
-  const [categoryModalVisible, setCategoryModalVisible] = useState(false)
-  const [feedModalVisible, setFeedModalVisible] = useState(false)
-  const [selectedCategory, setSelectedCategory] = useState(null)
-  const [selectedFeed, setSelectedFeed] = useState(null)
-  const [categoryForm] = Form.useForm()
-  const [feedForm] = Form.useForm()
-
-  const { refreshSingleFeed, retryFeedHealth, retryingFeedIds, handleDeleteFeed } =
-    useFeedOperations(true)
-  const { handleDeleteCategory } = useCategoryOperations(true)
+  const {
+    handleDeleteCategory,
+    handleDeleteFeed,
+    handleEditCategory,
+    handleEditFeed,
+    handleMarkAllAsReadCategory,
+    handleMarkAllAsReadFeed,
+    handleRefreshCategory,
+    handleRefreshFeed,
+    handleSetHomePage,
+    homePageReady,
+    homeTarget,
+    modalProps,
+    retryFeedHealth,
+    retryingFeedIds,
+  } = useSourceActions({ containerSelector: ".sidebar-container" })
 
   const location = useLocation()
   const navigate = useNavigate()
@@ -1037,257 +776,6 @@ const Sidebar = ({ headerAction, isDrawer = false, onNavigate }) => {
   )
 
   const { refreshFeedData } = useAppData()
-  const refreshCounts = useRefreshCounts()
-  const {
-    identityReady: homeIdentityReady,
-    setTarget: setHomePageTarget,
-    target: homeTarget,
-    visibilityReady: homeVisibilityReady,
-  } = useHomePage()
-  const homePageReady = homeIdentityReady && homeVisibilityReady
-
-  const isCurrentListAffected = (scope, sourceId) => {
-    const { infoFrom, infoId } = contentState.get()
-    return isSidebarSourceListAffected({
-      scope,
-      sourceId,
-      infoFrom,
-      infoId,
-      feedsByCategory: feedsGroupedByIdState.get(),
-    })
-  }
-
-  const handleUndoMarkAllRead = async (token) => {
-    await performCoordinatedMarkAllReadUndo({
-      token,
-      getCurrentSessionRevision: getDataSessionRevision,
-      updateEntriesStatusInBatches,
-      refreshCounts,
-      invalidateArticleList,
-      onConsume: (consumedToken) =>
-        Notification.remove(getMarkAllReadUndoNotificationId(consumedToken)),
-      onError: () => {
-        Notification.error({
-          title: polyglot.t("article_list.mark_all_as_read_error"),
-        })
-      },
-    })
-  }
-
-  const performSidebarMarkAllAsRead = async (scope, source) => {
-    const sourceId = source.id
-    const scopeLabel = getBulkReadScopeLabel({
-      from: scope,
-      id: sourceId,
-      categories: visibleCategories,
-      feeds: visibleFeeds,
-      polyglot,
-    })
-    const sessionRevision = getDataSessionRevision()
-    const operationLease = markAllReadOperationCoordinator.acquire(sessionRevision)
-    if (operationLease === null) {
-      return
-    }
-
-    const markedEntryIds = new Set()
-    const isCurrentSession = () => sessionRevision === getDataSessionRevision()
-
-    try {
-      await runEntryMutation(() =>
-        markSidebarSourceEntriesAsRead({
-          scope,
-          sourceId,
-          isEntryScopeFullyVisible,
-          getFeedEntries,
-          getCategoryEntries,
-          markEntriesAsReadInBatches,
-          onBatchMarkedRead: (entryIds) => {
-            for (const entryId of entryIds) {
-              markedEntryIds.add(entryId)
-            }
-            if (isCurrentSession() && isCurrentListAffected(scope, sourceId)) {
-              updateEntriesAsRead(entryIds)
-            }
-          },
-        }),
-      )
-
-      if (!isCurrentSession()) {
-        return
-      }
-
-      invalidateArticleList()
-      await refreshCounts({ force: true })
-      if (!isCurrentSession()) {
-        return
-      }
-
-      const previousUndoToken = markAllReadUndoActions.getCurrentToken()
-      markAllReadUndoActions.clear()
-      if (previousUndoToken !== null) {
-        Notification.remove(getMarkAllReadUndoNotificationId(previousUndoToken))
-      }
-
-      const entryIds = [...markedEntryIds]
-      const feedback = createBulkReadFeedback({
-        operation: "markAll",
-        status: "success",
-        acknowledgedIds: entryIds,
-        scope: scopeLabel,
-      })
-      if (entryIds.length > 0) {
-        let token
-        token = markAllReadUndoActions.replace(
-          { entryIds, sessionRevision },
-          {
-            durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-            onExpire: () => Notification.remove(getMarkAllReadUndoNotificationId(token)),
-          },
-        )
-        Notification.success({
-          id: getMarkAllReadUndoNotificationId(token),
-          title: polyglot.t(feedback.titleKey, feedback.titleParams),
-          duration: MARK_ALL_READ_UNDO_DURATION_MS,
-          btn: (
-            <Button size="small" onClick={() => void handleUndoMarkAllRead(token)}>
-              {polyglot.t("actions.undo")}
-            </Button>
-          ),
-          onClose: () => markAllReadUndoActions.clear(token),
-        })
-      } else {
-        Notification.success({
-          title: polyglot.t(feedback.titleKey, feedback.titleParams),
-        })
-      }
-    } catch (error) {
-      if (!isCurrentSession()) {
-        return
-      }
-      console.error(`Failed to mark Sidebar ${scope} entries as read:`, error)
-      invalidateArticleList()
-      await refreshCounts({ force: true })
-      if (isCurrentSession()) {
-        const feedback = createBulkReadFeedback({
-          operation: "markAll",
-          status: "failure",
-          acknowledgedIds: [...markedEntryIds],
-          scope: scopeLabel,
-          operationLabel: polyglot.t("sidebar.context_menu.mark_all_as_read"),
-        })
-        if (feedback.notificationType === "warning") {
-          const previousUndoToken = markAllReadUndoActions.getCurrentToken()
-          markAllReadUndoActions.clear()
-          if (previousUndoToken !== null) {
-            Notification.remove(getMarkAllReadUndoNotificationId(previousUndoToken))
-          }
-          let token
-          token = markAllReadUndoActions.replace(
-            { entryIds: feedback.undoEntryIds, sessionRevision },
-            {
-              durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-              onExpire: () => Notification.remove(getMarkAllReadUndoNotificationId(token)),
-            },
-          )
-          Notification.warning({
-            id: getMarkAllReadUndoNotificationId(token),
-            title: polyglot.t(feedback.titleKey, feedback.titleParams),
-            duration: MARK_ALL_READ_UNDO_DURATION_MS,
-            content: error.message,
-            btn: (
-              <Button size="small" onClick={() => void handleUndoMarkAllRead(token)}>
-                {polyglot.t("actions.undo")}
-              </Button>
-            ),
-            onClose: () => markAllReadUndoActions.clear(token),
-          })
-        } else {
-          Notification.error({
-            title: polyglot.t(feedback.titleKey, feedback.titleParams),
-            content: error.message,
-          })
-        }
-      }
-    } finally {
-      markAllReadOperationCoordinator.release(operationLease)
-    }
-  }
-
-  const requestSidebarMarkAllAsRead = (scope, source) =>
-    requestSidebarMarkAllRead({
-      scope,
-      skipConfirmation: settingsState.get().skipMarkAllReadConfirmation,
-      confirm: (onConfirm) =>
-        Modal.confirm({
-          ...confirmDialogProps,
-          cancelText: polyglot.t("search.cancel"),
-          okText: polyglot.t("sidebar.context_menu.mark_all_as_read"),
-          title: polyglot.t("article_list.mark_all_as_read_confirm"),
-          onOk: onConfirm,
-        }),
-      onConfirm: () => performSidebarMarkAllAsRead(scope, source),
-    })
-
-  const handleEditCategory = (category) => {
-    setSelectedCategory(category)
-    setCategoryModalVisible(true)
-    categoryForm.setFieldsValue({
-      title: category.title,
-      hidden: category.hide_globally,
-    })
-  }
-
-  const handleRefreshCategory = async (category) => {
-    try {
-      await refreshCategoryFeed(category.id)
-      Notification.success({
-        title: polyglot.t("sidebar.refresh_category_success"),
-      })
-      await refreshFeedData({ force: true }).catch((error) => {
-        console.error("Failed to refresh data after category refresh:", error)
-      })
-    } catch {
-      Notification.error({
-        title: polyglot.t("sidebar.refresh_category_error"),
-      })
-    }
-  }
-
-  const handleMarkAllAsReadCategory = (category) =>
-    requestSidebarMarkAllAsRead("category", category)
-
-  const handleEditFeed = (feed) => {
-    setSelectedFeed(feed)
-    setFeedModalVisible(true)
-    feedForm.setFieldsValue({
-      title: feed.title,
-      categoryId: feed.category.id,
-      siteUrl: feed.site_url,
-      feedUrl: feed.feed_url,
-      hidden: feed.hide_globally,
-      disabled: feed.disabled,
-      crawler: feed.crawler,
-    })
-  }
-
-  const handleRefreshFeed = async (feed) => {
-    if (!(await refreshSingleFeed(feed))) {
-      return
-    }
-
-    invalidateArticleListForFeed(feed)
-    await refreshCounts({ force: true })
-  }
-
-  const handleMarkAllAsReadFeed = (feed) => requestSidebarMarkAllAsRead("feed", feed)
-
-  const handleSetHomePage = (target, name) => {
-    if (setHomePageTarget(target)) {
-      Notification.success({
-        title: polyglot.t("home_page.set_success", { name }),
-      })
-    }
-  }
 
   const homePageActionLabel = polyglot.t("home_page.go_to", {
     name: polyglot.t("settings.post_login_page_option_home"),
@@ -1493,27 +981,7 @@ const Sidebar = ({ headerAction, isDrawer = false, onNavigate }) => {
           </Menu>
         </AdaptiveScrollArea>
 
-        {selectedCategory && (
-          <EditCategoryModal
-            categoryForm={categoryForm}
-            fallbackFocusSelector={`.sidebar-container [data-category-edit-id="${selectedCategory.id}"], .sidebar-profile-trigger`}
-            selectedCategory={selectedCategory}
-            setVisible={setCategoryModalVisible}
-            useNotification={true}
-            visible={categoryModalVisible}
-          />
-        )}
-
-        {selectedFeed && (
-          <EditFeedModal
-            fallbackFocusSelector={`.sidebar-container [data-feed-edit-id="${selectedFeed.id}"], .sidebar-profile-trigger`}
-            feedForm={feedForm}
-            selectedFeed={selectedFeed}
-            setVisible={setFeedModalVisible}
-            useNotification={true}
-            visible={feedModalVisible}
-          />
-        )}
+        <SourceActionModals {...modalProps} />
       </nav>
     </SidebarNavigationContext.Provider>
   )

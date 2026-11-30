@@ -1,5 +1,6 @@
 import { Button, Form, Input, Message, Radio, Select, Switch } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
+import classNames from "classnames"
 import { Fragment, useEffect, useRef, useState } from "react"
 import { Outlet, useLocation, useNavigate } from "react-router"
 
@@ -11,6 +12,7 @@ import useAppData from "@/hooks/useAppData"
 import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle from "@/hooks/useModalToggle"
 import useScreenWidth from "@/hooks/useScreenWidth"
+import useWindowClass from "@/hooks/useWindowClass"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { discoverAndSubscribeFeed } from "@/utils/feed-discovery"
@@ -74,12 +76,15 @@ const SettingsModal = () => {
   const { polyglot } = useStore(polyglotState)
 
   const { isBelowMedium } = useScreenWidth()
+  const { isCompact } = useWindowClass()
   const {
     setSettingsModalVisible,
     setSettingsTabsActiveTab,
     settingsModalVisible,
     settingsTabsActiveTab,
   } = useModalToggle()
+  // Compact Settings is a list of categories (null) that opens one subpage at a time.
+  const [compactPage, setCompactPage] = useState(null)
   const previousPathnameRef = useRef(location.pathname)
 
   useEffect(() => {
@@ -89,6 +94,7 @@ const SettingsModal = () => {
     if (hasPathnameChanged && isBelowMedium && settingsModalVisible) {
       setSettingsModalVisible(false)
       setSettingsTabsActiveTab(DEFAULT_SETTINGS_TAB)
+      setCompactPage(null)
     }
   }, [
     isBelowMedium,
@@ -103,25 +109,40 @@ const SettingsModal = () => {
   const handleClose = () => {
     setSettingsModalVisible(false)
     setSettingsTabsActiveTab(DEFAULT_SETTINGS_TAB)
+    setCompactPage(null)
+  }
+
+  // Escape (and any other cancel) steps back from a subpage before it closes Settings.
+  const handleCancel = () => {
+    if (isCompact && compactPage) {
+      setCompactPage(null)
+      return
+    }
+    handleClose()
   }
 
   return (
     <AccessibleModal
       unmountOnExit
       alignCenter={false}
-      className="settings-modal"
+      className={classNames("settings-modal", { "settings-modal--compact": isCompact })}
+      closable={!isCompact}
       closeLabel={polyglot.t("actions.close_dialog", { name: settingsTitle })}
       dialogLabel={settingsTitle}
       fallbackFocusSelector=".sidebar-profile-trigger"
       footer={null}
       title={null}
       visible={settingsModalVisible}
-      wrapClassName="settings-modal-wrapper"
-      onCancel={handleClose}
+      wrapClassName={classNames("settings-modal-wrapper", {
+        "settings-modal-wrapper--compact": isCompact,
+      })}
+      onCancel={handleCancel}
     >
       <SettingsModalContent
         activeTab={settingsTabsActiveTab}
+        compactPage={compactPage}
         onClose={handleClose}
+        onCompactPageChange={setCompactPage}
         onTabChange={setSettingsTabsActiveTab}
       />
     </AccessibleModal>

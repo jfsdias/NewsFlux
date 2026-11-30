@@ -33,7 +33,11 @@ const openAddFeed = async (page, width) => {
   if (width <= 992) {
     await page.getByTestId(width <= 768 ? "compact-nav-sources" : "medium-nav-sources").click()
   }
-  await page.getByRole("button", { name: "Add a feed" }).first().click()
+  // The compact Sources page names its header button "Add feed"; the sidebar says "Add a feed".
+  await page
+    .getByRole("button", { name: width <= 768 ? "Add feed" : "Add a feed", exact: true })
+    .first()
+    .click()
   return page.getByRole("dialog", { name: "Add Feed" })
 }
 
