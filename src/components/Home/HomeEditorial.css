@@ -34,6 +34,7 @@
 
 .home-editorial-content {
   --home-gutter: 16px;
+  --home-title-max-lines: 6;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -173,6 +174,13 @@
   width: 100%;
 }
 
+/* Home headlines are shown whole: a news headline cut with "…" loses its point. The cap only guards
+   against feeds that put a whole paragraph in the title. */
+.home-row .card-content-compact .card-title {
+  -webkit-line-clamp: var(--home-title-max-lines);
+  line-clamp: var(--home-title-max-lines);
+}
+
 /* Highlight card: 16:9 cover on top, text below on the card surface (nothing over the image). */
 .home-highlights {
   display: flex;
@@ -216,8 +224,8 @@
 .home-highlight-card .grid-card-content-no-cover .grid-card-title {
   padding-inline-start: 0;
   font: var(--nf-type-title-l);
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
+  -webkit-line-clamp: var(--home-title-max-lines);
+  line-clamp: var(--home-title-max-lines);
 }
 
 .home-highlight-card .grid-card-summary,

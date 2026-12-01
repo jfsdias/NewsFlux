@@ -152,8 +152,8 @@ button.home-essentials-sources {
   overflow: hidden;
   font: var(--nf-type-body);
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: var(--home-title-max-lines);
+  line-clamp: var(--home-title-max-lines);
   overflow-wrap: anywhere;
 }
 
