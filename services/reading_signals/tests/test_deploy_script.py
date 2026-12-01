@@ -195,6 +195,21 @@ class DeployScriptTests(unittest.TestCase):
         self.assertIn("READING_SIGNALS_TRUSTED_PROXY_IPS=10.254.254.18", lines)
         self.assertEqual(sum(line.startswith("READING_SIGNALS_IMAGE=") for line in lines), 1)
 
+    def test_reapplying_the_running_release_keeps_the_rollback_target(self):
+        old_image = "sha256:" + "cd" * 32
+        Path(self.env["FAKE_RUNNING"]).write_text(old_image + "\n")
+        code, out = self.run_script("apply")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("REAPPLY=", out)
+        code, out = self.run_script("apply")
+        self.assertEqual(code, 0, out)
+        self.assertIn("REAPPLY=ROLLBACK_TARGET_KEPT", out)
+        self.assertIn(f"PREVIOUS_IMAGE={old_image}", out)
+        self.assertEqual((self.release / "previous-image").read_text().strip(), old_image)
+        code, out = self.run_script("rollback")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(Path(self.env["FAKE_RUNNING"]).read_text().strip(), old_image)
+
     def test_rollback_refuses_a_previous_image_that_is_gone(self):
         old_image = "sha256:" + "cd" * 32
         Path(self.env["FAKE_RUNNING"]).write_text(old_image + "\n")

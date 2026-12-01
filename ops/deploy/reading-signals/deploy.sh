@@ -134,6 +134,11 @@ gate IMAGE "$IMAGE_ID"
 
 # --- env file (no secrets: URLs, origins, network names, the image id and the trusted IP) ----------------
 PREVIOUS_IMAGE="$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null || true)"
+# Re-applying the release that is already running must not make it its own rollback target.
+if [[ "$PREVIOUS_IMAGE" == "$IMAGE_ID" && -s "$RELEASE_DIR/previous-image" ]]; then
+  PREVIOUS_IMAGE="$(head -n 1 "$RELEASE_DIR/previous-image")"
+  gate REAPPLY ROLLBACK_TARGET_KEPT
+fi
 {
   printf 'READING_SIGNALS_IMAGE=%s\n' "$IMAGE_ID"
   printf 'READING_SIGNALS_ENABLED=true\n'
