@@ -58,3 +58,9 @@ The coordinating PM reports partial static analysis of the FreshRSS artifact ide
 
 ### Subsequent authorized reload
 The coordinating PM reports that an explicitly authorized reload of the authenticated tab opened Home normally, without a warning or error. The cause of the earlier session/version incompatibility remains unknown; the reload does not establish its cause or whether it will recur.
+
+
+## Addendum — user device-priority update
+**Shared event ID:** `2026-12-02/NEWSFLUX/PM-CONTINUITY-AUDIT`
+
+The coordinating PM reports the user's current design/QA priority as mobile foldable devices designated “Z Fold 8,” “iPhone Duo,” and “iPhone Air.” These are user-reported device designations; model specifications and device identities have not been independently verified. No viewport dimensions, pixel density, browser/device rendering behavior, or device-specific test results are established by this priority update. Keep viewport details unknown until measured. Recommendations and QA outcomes are pending the coordinating PM's forthcoming results. No implementation or merge is authorized by this addendum.
