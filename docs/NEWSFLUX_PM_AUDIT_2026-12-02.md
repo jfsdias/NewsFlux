@@ -94,3 +94,17 @@ Proposed QA scenario for the prioritized mobile devices and fold states:
 4. Capture the exact result and screenshots per case. Treat missing candidates/fallback logic as an open question until behavior is directly observed or source coverage is complete.
 
 The coordinating PM reports that an offline harness attempt failed without producing a usable result. This is `NO_RESULT`, not PASS or FAIL evidence for product behavior. No viewport QA PASS, physical-device PASS, or upstream fallback coverage is claimed. No implementation or merge is authorized by this addendum.
+
+
+## Addendum — user-reported Docker metadata
+**Shared event ID:** `2026-12-02/NEWSFLUX/PM-CONTINUITY-AUDIT`
+
+The user supplied the following `docker inspect` output for `/newsflux`; it is recorded as `REPORTED`, not independently collected or verified by this PM:
+
+- Container state: `running`.
+- Image ID: `sha256:3b19f56d66e0ecc6aad569a399cc12df41fd8544ec6d964fb57e4ee4b588ce7f`.
+- Started at: `2026-12-01T00:25:10.819605018Z`.
+- Image label revision: `45963b0d041a66750a0060bbbb372344c38a533c`.
+- Health metadata: `not-configured` (no configured Docker healthcheck was reported). This is not a health PASS and does not establish application health.
+
+The label is image metadata only; it is not independent proof that the deployed image was built from or matches the source commit. Runtime source parity and service health remain unverified. No additional Docker action or production change was performed by this PM.
