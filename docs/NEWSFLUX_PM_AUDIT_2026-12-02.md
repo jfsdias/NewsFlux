@@ -80,3 +80,17 @@ Recommended QA evidence for the forthcoming device pass:
 - Record device/OS/browser, viewport CSS pixels, DPR, state/orientation, route/scenario, screenshot, observed result, and any failure. Do not claim device QA PASS until the corresponding physical-device evidence exists.
 
 No viewport value, physical-device QA result, implementation, or merge is claimed by this addendum.
+
+
+## Addendum — image-loading research and QA proposal
+**Shared event ID:** `2026-12-02/NEWSFLUX/PM-CONTINUITY-AUDIT`
+
+The coordinating PM reports a comparative static research finding: NetNewsWire selects image behavior according to its display mode and tries candidate images. In NewsFlux, article imagery uses lazy loading and aspect-ratio handling. Upstream coverage of NewsFlux fallback behavior has not been established; do not assume that a candidate-image fallback or equivalent retry exists.
+
+Proposed QA scenario for the prioritized mobile devices and fold states:
+1. Exercise an article with a valid lead image, an absent lead image, a broken/unavailable candidate followed by another candidate, and a text-only item.
+2. Observe loading, fallback, crop/aspect ratio, layout stability, and scroll behavior in NewsFlux; compare expected behavior by display mode against the reported NetNewsWire model.
+3. Repeat on physical devices when available, using actual browser CSS viewport measurements and recording DPR separately; for foldables test open and closed states and transition between them.
+4. Capture the exact result and screenshots per case. Treat missing candidates/fallback logic as an open question until behavior is directly observed or source coverage is complete.
+
+The coordinating PM reports that an offline harness attempt failed without producing a usable result. This is `NO_RESULT`, not PASS or FAIL evidence for product behavior. No viewport QA PASS, physical-device PASS, or upstream fallback coverage is claimed. No implementation or merge is authorized by this addendum.
