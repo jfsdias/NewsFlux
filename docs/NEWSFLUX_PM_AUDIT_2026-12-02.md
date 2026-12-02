@@ -17,19 +17,36 @@ GitHub API readback confirms:
 | #11 | dedicated upstream sync | merged | `cef9d8faf543d297e3393b1de314c57b01d99af9` |
 | #12 | Phase 2B.2C-01 rounded editorial cards | merged | `47e44158e0adad8c2d85c907569b620473685d62` |
 
-Commit `fc3d110b1363552255d134a89e94d134d7791959` exists and merges PR #343. The coordinating PM reports this as current HEAD and reports zero open PRs during an ongoing audit; the current branch ref and zero-open-PR snapshot should be independently verified before treating them as confirmed.
+Commit `fc3d110b1363552255d134a89e94d134d7791959` exists and merges PR #343. The coordinating PM reports this as current HEAD and reports zero open PRs during an ongoing audit; independently verify the current ref and open-PR list before treating them as confirmed.
 
 ## Production and roadmap status
 
-Production parity is **UNVERIFIED**. The Home Server ledger's latest NewsFlux production entry available to this audit is operator-reported Reader deployment on 2026-11-27 at `68a936d2479b0fa4f4d17e31376c00b83028025a`, image `sha256:6260fea7…026d`; live device/owner confirmation was pending. Do not infer that production has advanced to current main.
+Production parity is **UNVERIFIED**. The Home Server ledger's latest NewsFlux production entry available to this audit is operator-reported Reader deployment on 2026-11-27 at `68a936d2479b0fa4f4d17e31376c00b83028025a`, image `sha256:6260fea7…026d`; device/owner confirmation was pending. Current production SHA and service health remain unverified.
 
-The ledger sequence was PR #9 closeout → dedicated upstream sync → Phase 2B.2C → Phase 2C → Phase 2D. The confirmed merge sequence adds PR #10 (R3) between #9 and #11, then #12 as 2B.2C-01. PR #12 is merged. This audit does not establish 2B.2C-02/03, Phase 2C, or Phase 2D completion. Consult the current roadmap before selecting the next step. Preserve separate PRs for design, upstream sync, and functionality; retain mark-all-read regression gates.
+The confirmed merge sequence is #9 → #10 → #11 → #12 (2B.2C-01). This audit does not establish 2B.2C-02/03, Phase 2C, or Phase 2D completion. Preserve separate design, upstream-sync, and functional PRs; retain mark-all-read regression gates.
 
 ## Gates and recording
 
-- No production, Miniflux, container, Compose, or persistent product change was performed.
-- No PR merge is authorized by this record.
-- Original PR #9 body recorded device perceptual validation/screenshots as pending at that time; merged status does not prove subsequent device-gate completion.
+- No production, Miniflux, container, Compose, or persistent product change is claimed.
+- No PR merge is authorized.
+- PR #9's original description recorded real-device validation/screenshots as pending; merged status does not prove subsequent completion.
 - Shared ledger record: `2026-12-02/NEWSFLUX/PM-CONTINUITY-AUDIT` in `homeserver/ledger/changes/2026-12-02-newsflux-pm-continuity-audit.md`.
-- `NEXT_GATE`: independently read back both documentation PRs; verify current main, open PR list, exact remaining 2B.2C scope, and current production evidence before proposing further work.
+- `NEXT_GATE`: reconcile current main/open-PR state, remaining 2B.2C scope, and production identity/health evidence.
 - `DUAL_SYNC=PENDING` until both records are merged/committed and independently read back.
+
+## Addendum — live read-only and REA evidence
+**Shared event ID:** `2026-12-02/NEWSFLUX/PM-CONTINUITY-AUDIT`
+
+The coordinating PM reports these observations from the subsequent live audit session; this record does not independently reproduce the host session:
+
+- SSH authentication to the server succeeded. A Docker permission check was denied for that account; this establishes neither Docker access nor elevated permissions.
+- Read-only HTTP requests returned 200 at the root, `/all`, and the manifest endpoint; a requested nonexistent resource returned 404.
+- The authenticated Home view showed an update-ready notice. Opening About showed a session/version incompatibility with the version served; cause is unknown.
+- The audit performed reads only and no intentional write actions. Whether automatic telemetry or other background writes occurred is unknown.
+- Production SHA and service health were not verified. HTTP/UI observations do not establish deployed source SHA, container identity, or health.
+- REA produced partial static evidence for the FreshRSS web artifact; no runtime observation was collected. Static evidence does not establish live behavior or production identity.
+- No private titles or user data are included. No production or persistent application mutation is claimed. Keep production parity and health `UNVERIFIED`.
+
+
+
+Additional session observations reported by the coordinating PM: the original tab reappeared in Home without a warning; cause is unknown and the auditor did not reload it. A private window remained loading for more than 10 seconds without completing. `sw.js` returned HTTP 200; no `Cache-Control` value was observed. These observations do not establish a fix, persistence, or cause.
