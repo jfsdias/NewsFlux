@@ -27,14 +27,30 @@ const entries = [
   buildEntry(1, [candidate(missing), candidate(valid)]),
   buildEntry(2, [candidate(missing)]),
   buildEntry(3, [candidate(valid)]),
+  buildEntry(3, [candidate("/scripts/tests/fixtures/valid-horizontal.svg")]),
 ]
 function Harness() {
-  polyglotState.setKey("polyglot", new Polyglot({ phrases: englishPhrases, locale: "en-US" }))
   const [index, setIndex] = useState(0)
+  const [mountKey, setMountKey] = useState(0)
   return (
     <>
-      <button onClick={() => setIndex((index + 1) % entries.length)}>Next</button>
-      <ArticleCard displayTitle="Test" entry={entries[index]} sourceName="Test feed" />
+      <button onClick={() => setIndex(1)}>Exhaust</button>
+      <button onClick={() => setIndex(2)}>New entry</button>
+      <button onClick={() => setIndex(3)}>Changed candidates</button>
+      <button
+        onClick={() => {
+          setIndex(0)
+          setMountKey(mountKey + 1)
+        }}
+      >
+        Remount
+      </button>
+      <ArticleCard
+        key={mountKey}
+        displayTitle="Test"
+        entry={entries[index]}
+        sourceName="Test feed"
+      />
     </>
   )
 }
