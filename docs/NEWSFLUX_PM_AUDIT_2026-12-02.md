@@ -64,3 +64,19 @@ The coordinating PM reports that an explicitly authorized reload of the authenti
 **Shared event ID:** `2026-12-02/NEWSFLUX/PM-CONTINUITY-AUDIT`
 
 The coordinating PM reports the user's current design/QA priority as mobile foldable devices designated “Z Fold 8,” “iPhone Duo,” and “iPhone Air.” These are user-reported device designations; model specifications and device identities have not been independently verified. No viewport dimensions, pixel density, browser/device rendering behavior, or device-specific test results are established by this priority update. Keep viewport details unknown until measured. Recommendations and QA outcomes are pending the coordinating PM's forthcoming results. No implementation or merge is authorized by this addendum.
+
+
+## Addendum — device models, QA states, and viewport evidence
+**Shared event ID:** `2026-12-02/NEWSFLUX/PM-CONTINUITY-AUDIT`
+
+This addendum supersedes the earlier statement that the device specifications were unverified: official manufacturer pages were checked and confirm the named product models/designations Galaxy Z Fold8, iPhone Duo, and iPhone Air. Sources: [Samsung Galaxy Z Fold8 official announcement](https://news.samsung.com/global/samsung-galaxy-z-fold8-ultra-fold8-and-flip8foldables-perfected-for-every-way-of-living), [Apple iPhone Duo technical specifications](https://www.apple.com/iphone-duo/specs/), and [Apple iPhone Air technical specifications](https://www.apple.com/iphone-air/specs/).
+
+The user explicitly prioritizes mobile QA, with the Z Fold8 and iPhone Duo tested in both open and closed states; iPhone Air is also a priority device. This is a test-priority statement, not evidence that physical devices were available or tested. Manufacturer panel dimensions/resolutions are physical hardware specifications and must not be treated as CSS viewport sizes. No CSS viewport measurements are established in this record.
+
+Recommended QA evidence for the forthcoming device pass:
+- Capture actual browser CSS viewport width/height for every tested state, and record device pixel ratio separately. Do not derive CSS viewport from physical panel pixels or diagonal size.
+- Test folded/closed and unfolded/open modes separately on each foldable, including navigation, reading/list scrolling, overlays, controls, orientation changes, keyboard interaction, and transitions between states.
+- Test iPhone Air as the narrow mobile baseline, with portrait and landscape behavior captured from the running browser.
+- Record device/OS/browser, viewport CSS pixels, DPR, state/orientation, route/scenario, screenshot, observed result, and any failure. Do not claim device QA PASS until the corresponding physical-device evidence exists.
+
+No viewport value, physical-device QA result, implementation, or merge is claimed by this addendum.
