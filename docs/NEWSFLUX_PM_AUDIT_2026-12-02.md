@@ -148,3 +148,13 @@ No merge or deployment occurred or is authorized by this record. Recheck the PR 
 **Shared event ID:** `2026-12-02/NEWSFLUX/PM-CONTINUITY-AUDIT`
 
 GitHub Actions readback for PR #345 head `e59725052106c11f13abced0447d1909239cd73c` (run `46961630193`) confirms the workflow is still `in_progress`. Within the Playwright scenarios job, the step **Test list cover fallback** completed successfully; the following **Run the e2e scenarios** step is still in progress. This verifies the dedicated fallback step on this head only; it is not a completed E2E workflow or a physical-device gate. Do not report the overall CI suite as complete or PASS yet.
+
+
+## Addendum — authorized merge policy and PR #345 code merge
+**Shared event ID:** `2026-12-02/NEWSFLUX/PM-CONTINUITY-AUDIT`
+
+The user explicitly authorized merging the approved NewsFlux code change after accepting CI and synthetic-browser qualification as sufficient for merge. The user also made physical-device testing a required gate before any deployment and will perform deployment; no deployment or runtime operation is authorized to this PM by that instruction.
+
+GitHub confirms PR [#345](https://github.com/jfsdias/NewsFlux/pull/345) merged at `2026-12-02T21:45:57Z`, merge commit `5d3584e786a1096e37922972a9b561435d03d67c`, from head `e59725052106c11f13abced0447d1909239cd73c`. The merge commit is current NewsFlux `main` in this readback. GitHub Actions for that exact head reported the integrated Playwright cover-fallback workflow, tests, builds, lint/static checks, and simulation/pilot gates passing; selected workflow jobs were skipped. This validates the synthetic Chromium scenario only; physical-device QA remains pending before deployment.
+
+Documentation reconciliation remains open: Home Server PR #37 and NewsFlux PR #344 are still Draft. At the last checks read, PR #344's Static checks and lint failed because the audit Markdown was not Prettier-formatted; other listed test/build/browser jobs passed. Correct formatting and recheck the exact PR head. Proposed merge order after clean status/integration verification: merge NewsFlux source record #344, read it back on NewsFlux `main`, then update/read back and merge central ledger #37. Keep `DUAL_SYNC=PENDING` until both merged records are independently read back. No PR #344/#37 merge is recorded as performed in this addendum.
