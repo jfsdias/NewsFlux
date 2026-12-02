@@ -54,3 +54,7 @@ Additional session observations reported by the coordinating PM: the original ta
 
 ### REA static review details (partial)
 The coordinating PM reports partial static analysis of the FreshRSS artifact identifying saved-search configuration scoped per user, boolean composition of search criteria, mutating rule behavior guarded by gates, and extension points through hooks. These are static findings only; coverage is partial, and no runtime behavior or production configuration was observed. No implementation or modification was performed.
+
+
+### Subsequent authorized reload
+The coordinating PM reports that an explicitly authorized reload of the authenticated tab opened Home normally, without a warning or error. The cause of the earlier session/version incompatibility remains unknown; the reload does not establish its cause or whether it will recur.
