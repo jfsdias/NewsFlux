@@ -142,3 +142,9 @@ This update supersedes the earlier PR #345 head and harness description. GitHub 
 The reported Chromium harness at 884×1104 covers fallback from a broken first image to a valid next candidate, candidate exhaustion (image removed), reset when switching entries or candidates, and retry after remount. The PR description reports the integrated test fails on the base and passes with the fix; `pnpm run test`, targeted ESLint, and production build are also reported passing. These are PR-reported engineering/harness results. CI remains in progress, and the real-device gate remains PENDING. The 884×1104 value is a synthetic harness viewport, not a physical-device CSS viewport measurement.
 
 No merge or deployment occurred or is authorized by this record. Recheck the PR head, CI, and physical-device evidence before any later readiness decision.
+
+
+## Addendum — live GitHub E2E job progress for PR #345
+**Shared event ID:** `2026-12-02/NEWSFLUX/PM-CONTINUITY-AUDIT`
+
+GitHub Actions readback for PR #345 head `e59725052106c11f13abced0447d1909239cd73c` (run `46961630193`) confirms the workflow is still `in_progress`. Within the Playwright scenarios job, the step **Test list cover fallback** completed successfully; the following **Run the e2e scenarios** step is still in progress. This verifies the dedicated fallback step on this head only; it is not a completed E2E workflow or a physical-device gate. Do not report the overall CI suite as complete or PASS yet.
