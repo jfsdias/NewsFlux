@@ -124,3 +124,11 @@ The two-commit difference includes PR #343's deploy-script safeguard: reapplying
 The coordinating PM reports a confirmed static code finding: `ArticleCard` hides its cover image after the first candidate fails, while `ArticleGridCard` tries subsequent candidates. An existing grid fixture exercises the latter behavior. This finding describes source behavior and fixture coverage only; it has not been reproduced in a browser and does not establish how often the issue occurs in real use.
 
 The mobile harness build was interrupted and yielded no result. There is no mobile/browser QA PASS from this attempt. A narrowly isolated implementation is under investigation; no implementation change or merge is claimed here.
+
+
+## Addendum — PR #345 list-card cover fallback
+**Shared event ID:** `2026-12-02/NEWSFLUX/PM-CONTINUITY-AUDIT`
+
+GitHub readback confirms NewsFlux PR [#345](https://github.com/jfsdias/NewsFlux/pull/345) is OPEN and Draft, based on `fc3d110b1363552255d134a89e94d134d7791959`, currently headed at `f510e3e0477133400909322ecb3b3dfbde7ca86e`. The head may change; recheck it before any later gate. The PR scope is list-card cover fallback. Its description reports a local synthetic reproduction and Chromium harness at 884×1104 covering fallback to the next candidate, exhaustion hiding the image, and state reset for the next entry. It also reports the test suite, targeted lint, and production build passing. These validation results are reported in the PR description; CI was still in progress at this audit.
+
+The real-device gate remains PENDING; no physical-device verification is reported. The synthetic viewport is a harness setting and does not establish a device CSS viewport or physical-device QA PASS. No merge or deployment occurred or is authorized by this record. Recheck current head, CI, and device evidence before any merge-readiness decision.
