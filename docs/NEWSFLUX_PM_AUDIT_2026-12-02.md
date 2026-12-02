@@ -108,3 +108,11 @@ The user supplied the following `docker inspect` output for `/newsflux`; it is r
 - Health metadata: `not-configured` (no configured Docker healthcheck was reported). This is not a health PASS and does not establish application health.
 
 The label is image metadata only; it is not independent proof that the deployed image was built from or matches the source commit. Runtime source parity and service health remain unverified. No additional Docker action or production change was performed by this PM.
+
+
+## Addendum — GitHub source comparison for reported image revision
+**Shared event ID:** `2026-12-02/NEWSFLUX/PM-CONTINUITY-AUDIT`
+
+GitHub comparison of reported image-label revision `45963b0d041a66750a0060bbbb372344c38a533c` to NewsFlux `main` at `fc3d110b1363552255d134a89e94d134d7791959` was independently read through the GitHub API: `main` is ahead by 2 commits, with 0 commits behind. The only changed paths in the comparison are `ops/deploy/reading-signals/deploy.sh` and `services/reading_signals/tests/test_deploy_script.py`; no frontend paths changed. This is a source history comparison, not proof that the reported image was built from the label revision or that production currently runs that image.
+
+The two-commit difference includes PR #343's deploy-script safeguard: reapplying an already-running reading-signals image keeps the recorded rollback target for a future release. It does not retroactively restore or repair a rollback target overwritten by an earlier application. The image label remains user-reported metadata, and Docker health metadata remains `not-configured`; neither establishes complete application health. A single HTTP 200 response is only a point observation and is not a full health validation.
