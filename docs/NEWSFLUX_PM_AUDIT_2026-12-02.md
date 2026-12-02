@@ -50,3 +50,7 @@ The coordinating PM reports these observations from the subsequent live audit se
 
 
 Additional session observations reported by the coordinating PM: the original tab reappeared in Home without a warning; cause is unknown and the auditor did not reload it. A private window remained loading for more than 10 seconds without completing. `sw.js` returned HTTP 200; no `Cache-Control` value was observed. These observations do not establish a fix, persistence, or cause.
+
+
+### REA static review details (partial)
+The coordinating PM reports partial static analysis of the FreshRSS artifact identifying saved-search configuration scoped per user, boolean composition of search criteria, mutating rule behavior guarded by gates, and extension points through hooks. These are static findings only; coverage is partial, and no runtime behavior or production configuration was observed. No implementation or modification was performed.
