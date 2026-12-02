@@ -132,3 +132,13 @@ The mobile harness build was interrupted and yielded no result. There is no mobi
 GitHub readback confirms NewsFlux PR [#345](https://github.com/jfsdias/NewsFlux/pull/345) is OPEN and Draft, based on `fc3d110b1363552255d134a89e94d134d7791959`, currently headed at `f510e3e0477133400909322ecb3b3dfbde7ca86e`. The head may change; recheck it before any later gate. The PR scope is list-card cover fallback. Its description reports a local synthetic reproduction and Chromium harness at 884×1104 covering fallback to the next candidate, exhaustion hiding the image, and state reset for the next entry. It also reports the test suite, targeted lint, and production build passing. These validation results are reported in the PR description; CI was still in progress at this audit.
 
 The real-device gate remains PENDING; no physical-device verification is reported. The synthetic viewport is a harness setting and does not establish a device CSS viewport or physical-device QA PASS. No merge or deployment occurred or is authorized by this record. Recheck current head, CI, and device evidence before any merge-readiness decision.
+
+
+## Addendum — PR #345 integrated browser harness update
+**Shared event ID:** `2026-12-02/NEWSFLUX/PM-CONTINUITY-AUDIT`
+
+This update supersedes the earlier PR #345 head and harness description. GitHub readback confirms the current Draft PR #345 head is `e59725052106c11f13abced0447d1909239cd73c` on base `fc3d110b1363552255d134a89e94d134d7791959`; the head remains subject to change. The scope remains list-card cover fallback. The PR description reports that the isolated browser test is now integrated with Playwright and Vite and is invoked by the E2E workflow.
+
+The reported Chromium harness at 884×1104 covers fallback from a broken first image to a valid next candidate, candidate exhaustion (image removed), reset when switching entries or candidates, and retry after remount. The PR description reports the integrated test fails on the base and passes with the fix; `pnpm run test`, targeted ESLint, and production build are also reported passing. These are PR-reported engineering/harness results. CI remains in progress, and the real-device gate remains PENDING. The 884×1104 value is a synthetic harness viewport, not a physical-device CSS viewport measurement.
+
+No merge or deployment occurred or is authorized by this record. Recheck the PR head, CI, and physical-device evidence before any later readiness decision.
