@@ -93,15 +93,33 @@ const ArticleCard = ({
     summaryLines,
   } = useStore(articleCardSettingsState)
   const { isCompact } = useWindowClass()
-  const [coverState, setCoverState] = useState(() => getInitialCoverState(entry, coverDisplayMode))
-  const shouldShowCover = coverDisplayMode !== "none" && Boolean(entry.coverSource)
+  const candidates = entry.coverCandidates?.length
+    ? entry.coverCandidates
+    : entry.coverSource
+      ? [{ src: entry.coverSource, width: entry.coverWidth, height: entry.coverHeight }]
+      : []
+  const candidateKey = JSON.stringify([entry.id, candidates.map(({ src }) => src)])
+  const [failureState, setFailureState] = useState({ candidateKey, failedSources: [] })
+  const failedSources = failureState.candidateKey === candidateKey ? failureState.failedSources : []
+  const currentCover = candidates.find(({ src }) => !failedSources.includes(src))
+  const coverEntry = {
+    ...entry,
+    coverSource: currentCover?.src,
+    coverWidth: currentCover?.width,
+    coverHeight: currentCover?.height,
+  }
+  const [coverState, setCoverState] = useState(() =>
+    getInitialCoverState(coverEntry, coverDisplayMode),
+  )
+  const shouldShowCover = coverDisplayMode !== "none" && Boolean(currentCover)
   const isCurrentCover =
-    coverState.coverDisplayMode === coverDisplayMode && coverState.coverSource === entry.coverSource
+    coverState.coverDisplayMode === coverDisplayMode &&
+    coverState.coverSource === coverEntry.coverSource
   const currentCoverState = isCurrentCover
     ? coverState
-    : getInitialCoverState(entry, coverDisplayMode)
-  const { aspectRatio, hasError, isWideImage } = currentCoverState
-  const shouldRenderCover = shouldShowCover && !hasError
+    : getInitialCoverState(coverEntry, coverDisplayMode)
+  const { aspectRatio, isWideImage } = currentCoverState
+  const shouldRenderCover = shouldShowCover
 
   const handleCoverLoad = ({ currentTarget }) => {
     const width = currentTarget.naturalWidth
@@ -112,7 +130,7 @@ const ArticleCard = ({
     setCoverState({
       aspectRatio: nextAspectRatio,
       coverDisplayMode,
-      coverSource: entry.coverSource,
+      coverSource: coverEntry.coverSource,
       hasError: false,
       isWideImage:
         coverDisplayMode === "banner" ||
@@ -121,13 +139,15 @@ const ArticleCard = ({
   }
 
   const handleCoverError = () => {
-    setCoverState({
-      aspectRatio: null,
-      coverDisplayMode,
-      coverSource: entry.coverSource,
-      hasError: true,
-      isWideImage: false,
-    })
+    setFailureState((previous) => ({
+      candidateKey,
+      failedSources: [
+        ...new Set([
+          ...(previous.candidateKey === candidateKey ? previous.failedSources : []),
+          currentCover.src,
+        ]),
+      ],
+    }))
   }
 
   if (isCompact || compactRow) {
@@ -164,7 +184,7 @@ const ArticleCard = ({
             <ArticleCardImage
               fill
               coverDisplayMode={coverDisplayMode}
-              entry={entry}
+              entry={coverEntry}
               isWideImage={false}
               onError={handleCoverError}
               onLoad={handleCoverLoad}
@@ -215,7 +235,7 @@ const ArticleCard = ({
           <ArticleCardImage
             isWideImage
             coverDisplayMode={coverDisplayMode}
-            entry={entry}
+            entry={coverEntry}
             onError={handleCoverError}
             onLoad={handleCoverLoad}
           />
@@ -243,7 +263,7 @@ const ArticleCard = ({
           <div className="card-image-mini">
             <ArticleCardImage
               coverDisplayMode={coverDisplayMode}
-              entry={entry}
+              entry={coverEntry}
               isWideImage={false}
               onError={handleCoverError}
               onLoad={handleCoverLoad}

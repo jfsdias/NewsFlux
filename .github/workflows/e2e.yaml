@@ -62,6 +62,9 @@ jobs:
           fi
           echo "CHROMIUM_DEPENDENCIES=PASS"
 
+      - name: Test list cover fallback
+        run: pnpm test:list-cover
+
       - name: Run the e2e scenarios
         run: pnpm test:e2e:stability
 
