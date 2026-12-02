@@ -160,10 +160,10 @@ GitHub confirms PR [#345](https://github.com/jfsdias/NewsFlux/pull/345) merged a
 
 Documentation reconciliation remains open: Home Server PR #37 and NewsFlux PR #344 are still Draft. At the last checks read, PR #344's Static checks and lint failed because the audit Markdown was not Prettier-formatted; other listed test/build/browser jobs passed. Correct formatting and recheck the exact PR head. Proposed merge order after clean status/integration verification: merge NewsFlux source record #344, read it back on NewsFlux `main`, then update/read back and merge central ledger #37. Keep `DUAL_SYNC=PENDING` until both merged records are independently read back. No PR #344/#37 merge is recorded as performed in this addendum.
 
-
 ## Addendum — docs PR base synchronization and check rerun
+
 **Shared event ID:** `2026-12-02/NEWSFLUX/PM-CONTINUITY-AUDIT`
 
 After PR #345 merged to NewsFlux `main` at `5d3584e786a1096e37922972a9b561435d03d67c`, the first #344 Exact-source Docker Compose pilot gate failed at its source-identity preflight: the PR still recorded base `fc3d110b1363552255d134a89e94d134d7791959`, while live `main` had advanced to `5d3584e786a1096e37922972a9b561435d03d67c`. The gate stopped before building or starting the isolated pilot; subsequent pilot steps were skipped. This was a stale-base identity failure, not evidence of a runtime or product defect.
 
-The NewsFlux docs task branch was then updated from current `main` with GitHub's non-force branch update; no change was made to `main`. Current PR #344 head is `16f2012e76f18fe8d4efb487b97cb83c6260fef9`, based on `5d3584e786a1096e37922972a9b561435d03d67c`. CI has restarted. Keep #344 and #37 unmerged until the current source branch is reconciled and relevant checks show no failure. #345's physical-device gate remains required before deployment; no deploy was performed by this PM.
+The NewsFlux docs task branch was then updated from current `main` with GitHub's non-force branch update; no change was made to `main`. The branch now includes #345's merge commit as its base, and GitHub restarted checks for the synchronized branch. Read the exact current PR head from GitHub before any merge. Keep #344 and #37 unmerged until the current source branch is reconciled and relevant checks show no failure. #345's physical-device gate remains required before deployment; no deploy was performed by this PM.
