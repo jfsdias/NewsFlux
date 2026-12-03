@@ -43,7 +43,7 @@ test("grid uses native picture selection across resize", async ({ page }) => {
 test("picture candidates reject unsafe URLs", async ({ page }) => {
   await page.goto("/scripts/tests/list-cover-fallback.html")
   const candidates = await page.evaluate(async () => {
-    const { default: prepareEntry } = await import("/src/utils/entry-presentation.js")
+    const prepareEntry = globalThis.__prepareEntry
     return prepareEntry({
       id: 42,
       title: "Test",
@@ -56,7 +56,7 @@ test("picture candidates reject unsafe URLs", async ({ page }) => {
   expect(JSON.stringify(candidates)).not.toContain("tracker.gif")
   expect(candidates[0].picture.sources[0].srcSet).toContain("https://example.test/ok.jpg")
   const trackingFallback = await page.evaluate(async () => {
-    const { default: prepareEntry } = await import("/src/utils/entry-presentation.js")
+    const prepareEntry = globalThis.__prepareEntry
     return prepareEntry({
       id: 43,
       title: "Test",
@@ -76,4 +76,51 @@ test("failed picture group falls back to the next editorial image in list and gr
   await expect(image).toHaveAttribute("src", /valid-hero\.svg$/)
   await page.getByRole("button", { name: "Toggle grid" }).click()
   await expect(page.locator(".grid-card-cover")).toHaveAttribute("src", /valid-hero\.svg$/)
+})
+
+test("resize to a failed picture source falls back to the next image", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/scripts/tests/list-cover-fallback.html")
+  await page.getByRole("button", { name: "Fail after resize" }).click()
+  const image = page.locator(".card-thumbnail img")
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-horizontal.svg")
+  await page.setViewportSize({ width: 1200, height: 844 })
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-hero.svg")
+})
+
+test("safe responsive srcset survives placeholder fallback and tiny width sources are rejected", async ({
+  page,
+}) => {
+  await page.goto("/scripts/tests/list-cover-fallback.html")
+  const results = await page.evaluate(async () => {
+    const prepareEntry = globalThis.__prepareEntry
+    const entry = (content) =>
+      prepareEntry({ id: 99, title: "Test", enclosures: [], content }).coverCardCandidates
+    return {
+      picture: entry(
+        `<picture><source media="(min-width: 1000px)" srcset="https://example.test/large.jpg 1200w"><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAUEBA==" srcset="https://example.test/small.jpg 400w, https://example.test/large2.jpg 1200w" width="800" height="450"></picture>`,
+      ),
+      standalone: entry(
+        `<img src="https://example.test/small.jpg" srcset="https://example.test/small.jpg 400w, https://example.test/large.jpg 1200w" width="800" height="450">`,
+      ),
+      tiny: entry(
+        `<picture><source sizes="1px" srcset="https://example.test/tiny.jpg 1w, https://example.test/photo.jpg 1200w"><img src="https://example.test/photo.jpg" width="800" height="450"></picture>`,
+      ),
+    }
+  })
+  expect(results.picture[0].picture.srcSet).toContain("small.jpg")
+  expect(results.standalone[0].picture.srcSet).toContain("large.jpg")
+  expect(results.tiny[0].picture.sources[0].srcSet).not.toContain("tiny.jpg")
+})
+
+test("placeholder and standalone srcset follow the viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/scripts/tests/list-cover-fallback.html")
+  const image = page.locator(".card-thumbnail img")
+  await page.getByRole("button", { name: "Placeholder" }).click()
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-hero.svg")
+  await page.setViewportSize({ width: 1200, height: 844 })
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-horizontal.svg")
+  await page.getByRole("button", { name: "Standalone srcset" }).click()
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-horizontal.svg")
 })

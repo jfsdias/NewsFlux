@@ -446,8 +446,9 @@ const safeSrcset = (value, context) =>
   typeof value === "string"
     ? parseSrcSetCandidates(value)
         .filter(
-          ({ source }) =>
+          ({ source, descriptor }) =>
             isSafeImageSource(source) &&
+            (descriptor.type !== "w" || descriptor.value >= 64) &&
             !DECORATIVE_IMAGE_PATTERN.test(
               `${source} ${context.alt} ${context.tokens}`.toLowerCase(),
             ),
@@ -480,6 +481,9 @@ const createImageCandidate = ({
     tokens,
     width,
   })
+
+const isEligibleFallback = (src, context) =>
+  createImageCandidate({ ...context, src }).rejectionReasons.length === 0
 
 const extractImageCandidates = (doc, attachments, preferredImageSource = "") => {
   const scoredCandidates = []
@@ -522,14 +526,17 @@ const extractImageCandidates = (doc, attachments, preferredImageSource = "") => 
       width: getPositiveDimension(image, "width"),
     }
     const pictureSources = image.closest("picture")?.querySelectorAll("source") ?? []
-    const fallbackSource = image.getAttribute("src") ?? ""
-    if (pictureSources.length > 0) {
+    const imageSrcset = safeSrcset(image.getAttribute("srcset"), imageContext)
+    const hasResponsiveSources = pictureSources.length > 0 || Boolean(imageSrcset)
+    if (hasResponsiveSources) {
       pictureGroups.set(position, null)
     }
-    const fallbackEligible =
-      pictureSources.length > 0 &&
-      createImageCandidate({ ...imageContext, src: fallbackSource }).rejectionReasons.length === 0
-    if (fallbackEligible) {
+    const declaredFallback = image.getAttribute("src") ?? ""
+    const fallbackSource = isEligibleFallback(declaredFallback, imageContext)
+      ? declaredFallback
+      : (parseSrcSetCandidates(imageSrcset).find(({ source }) => isEligibleFallback(source))
+          ?.source ?? "")
+    if (hasResponsiveSources && fallbackSource) {
       const sources = [...pictureSources]
         .slice(0, MAX_PICTURE_SOURCES)
         .map((source) => ({
@@ -545,7 +552,7 @@ const extractImageCandidates = (doc, attachments, preferredImageSource = "") => 
       pictureGroups.set(position, {
         sources,
         src: fallbackSource,
-        srcSet: safeSrcset(image.getAttribute("srcset"), imageContext) || undefined,
+        srcSet: imageSrcset || undefined,
         sizes: image.getAttribute("sizes") || undefined,
       })
     }
