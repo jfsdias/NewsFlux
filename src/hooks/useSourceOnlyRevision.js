@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
+import subscribeMediaQuery from "@/utils/media-query-subscription"
+
 const useSourceOnlyRevision = (candidates) => {
   const [revision, setRevision] = useState(0)
   const widthRef = useRef(globalThis.innerWidth)
@@ -19,20 +21,10 @@ const useSourceOnlyRevision = (candidates) => {
     }
     const invalidate = () => setRevision((previous) => previous + 1)
     const cleanups = []
-    if (typeof globalThis.matchMedia === "function") {
-      for (const media of JSON.parse(mediaKey)) {
-        try {
-          const query = globalThis.matchMedia(media)
-          if (typeof query.addEventListener === "function") {
-            query.addEventListener("change", invalidate)
-            cleanups.push(() => query.removeEventListener("change", invalidate))
-          } else if (typeof query.addListener === "function") {
-            query.addListener(invalidate)
-            cleanups.push(() => query.removeListener(invalidate))
-          }
-        } catch {
-          // An invalid or unsupported query cannot be observed here.
-        }
+    for (const media of JSON.parse(mediaKey)) {
+      const cleanup = subscribeMediaQuery(media, invalidate)
+      if (cleanup) {
+        cleanups.push(cleanup)
       }
     }
     if (cleanups.length === 0 && typeof globalThis.addEventListener === "function") {
