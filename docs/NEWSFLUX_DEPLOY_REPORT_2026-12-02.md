@@ -50,4 +50,13 @@ This is a proposed next evidence-gathering gate, not authorization for a code ch
 
 Synthetic cases at 390×844 reportedly select a source from a `min-width: 1200px` media candidate, and also select a candidate with an invalid MIME type. These results describe synthetic candidate selection only. They do not establish frequency or impact in real feeds, browsers, or physical devices.
 
-A fix depends on an explicit architecture decision for the cover-source contract (`pictureSources` versus `coverSource`). That decision is pending approval. No implementation or runtime change is included or authorized by this record. Next gate: decide and document the source contract, then validate the selected behavior with synthetic cases and the physical-device QA matrix. `DUAL_SYNC=PENDING` until both records are merged and read back.
+A fix depended on an explicit architecture decision for the cover-source contract. At the time of this finding, that decision was pending; the later user approval below supersedes that status. No implementation or runtime change is included in this record. `DUAL_SYNC=PENDING` until both records are merged and read back.
+
+## User-approved responsive image source contract
+
+**Shared event ID:** `2026-12-03/NEWSFLUX/RESPONSIVE-COVER-CONTRACT-APPROVED`
+**Evidence class:** `CONFIRMED_USER` — explicit user approval reported on 2026-12-03.
+
+The user approved the responsive image candidate contract using `pictureSources` with fallback, scoped to list and grid cards. This decision introduces no persistent state. It resolves the earlier open choice between `pictureSources` and `coverSource` for this scope. No behavior beyond this approved scope is implied.
+
+This records a product/architecture decision only; no code was changed or merged here. Implementation, synthetic retesting, and physical-device validation remain separate gates. The real-world impact of the previously reported synthetic candidate-selection cases remains unknown. `DUAL_SYNC=PENDING` until both repository records are merged and read back.
