@@ -16,3 +16,64 @@ test("list cards retry, exhaust and reset covers", async ({ page }) => {
   await expect(image).toHaveAttribute("src", /valid-hero\.svg$/)
   await expect.poll(() => image.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0)
 })
+
+test("picture sources follow media and type when the viewport changes", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/scripts/tests/list-cover-fallback.html")
+  await page.getByRole("button", { name: "Responsive" }).click()
+  const image = page.locator(".card-thumbnail img")
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-hero.svg")
+  await page.setViewportSize({ width: 1200, height: 844 })
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-horizontal.svg")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-hero.svg")
+})
+
+test("grid uses native picture selection across resize", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/scripts/tests/list-cover-fallback.html")
+  await page.getByRole("button", { name: "Responsive" }).click()
+  await page.getByRole("button", { name: "Toggle grid" }).click()
+  const image = page.locator(".grid-card-cover")
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-hero.svg")
+  await page.setViewportSize({ width: 1200, height: 844 })
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-horizontal.svg")
+})
+
+test("picture candidates reject unsafe URLs", async ({ page }) => {
+  await page.goto("/scripts/tests/list-cover-fallback.html")
+  const candidates = await page.evaluate(async () => {
+    const { default: prepareEntry } = await import("/src/utils/entry-presentation.js")
+    return prepareEntry({
+      id: 42,
+      title: "Test",
+      enclosures: [],
+      content: `<picture><source srcset="javascript:alert(1) 2000w, data:image/png;base64,AAAA 1x, https://example.test/tracker.gif 1200w, https://example.test/ok.jpg 800w"><img src="https://example.test/fallback.jpg" width="800" height="450"></picture>`,
+    }).coverCardCandidates
+  })
+  expect(JSON.stringify(candidates)).not.toContain("javascript:")
+  expect(JSON.stringify(candidates)).not.toContain("AAAA")
+  expect(JSON.stringify(candidates)).not.toContain("tracker.gif")
+  expect(candidates[0].picture.sources[0].srcSet).toContain("https://example.test/ok.jpg")
+  const trackingFallback = await page.evaluate(async () => {
+    const { default: prepareEntry } = await import("/src/utils/entry-presentation.js")
+    return prepareEntry({
+      id: 43,
+      title: "Test",
+      enclosures: [],
+      content: `<picture><source srcset="https://example.test/photo.jpg 2000w"><img src="https://example.test/tracker.gif" width="800" height="450"></picture>`,
+    }).coverCardCandidates
+  })
+  expect(trackingFallback).toHaveLength(0)
+})
+
+test("failed picture group falls back to the next editorial image in list and grid", async ({
+  page,
+}) => {
+  await page.goto("/scripts/tests/list-cover-fallback.html")
+  await page.getByRole("button", { name: "Failed picture" }).click()
+  const image = page.locator(".card-thumbnail img")
+  await expect(image).toHaveAttribute("src", /valid-hero\.svg$/)
+  await page.getByRole("button", { name: "Toggle grid" }).click()
+  await expect(page.locator(".grid-card-cover")).toHaveAttribute("src", /valid-hero\.svg$/)
+})

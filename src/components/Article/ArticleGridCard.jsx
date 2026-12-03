@@ -3,6 +3,8 @@ import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { memo, useLayoutEffect, useRef, useState } from "react"
 
+import ResponsiveCover from "./ResponsiveCover"
+
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import { articleGridCardSettingsState } from "@/store/settingsState"
 import { generateReadingTime, generateRelativeTime } from "@/utils/date"
@@ -129,11 +131,13 @@ const shouldCropCover = (aspectRatio) =>
   aspectRatio <= MAX_COVER_ASPECT_RATIO
 
 const getCoverCandidates = (entry) =>
-  entry.coverCandidates?.length
-    ? entry.coverCandidates
-    : entry.coverSource
-      ? [{ height: entry.coverHeight, src: entry.coverSource, width: entry.coverWidth }]
-      : []
+  Array.isArray(entry.coverCardCandidates)
+    ? entry.coverCardCandidates
+    : entry.coverCandidates?.length
+      ? entry.coverCandidates
+      : entry.coverSource
+        ? [{ height: entry.coverHeight, src: entry.coverSource, width: entry.coverWidth }]
+        : []
 
 const ArticleGridCard = ({
   displayTitle,
@@ -145,8 +149,9 @@ const ArticleGridCard = ({
 }) => {
   const { showCardSummary, showDetailedRelativeTime, showEstimatedReadingTime, showFeedIcon } =
     useStore(articleGridCardSettingsState)
+  const candidateKey = JSON.stringify([entry.id, getCoverCandidates(entry)])
   const [coverState, setCoverState] = useState(() => ({
-    entryId: entry.id,
+    candidateKey,
     failedSources: [],
     loaded: null,
   }))
@@ -155,9 +160,9 @@ const ArticleGridCard = ({
   const deckMeasurementProbeRef = useRef(null)
   const candidates = getCoverCandidates(entry)
   const activeCoverState =
-    coverState.entryId === entry.id
+    coverState.candidateKey === candidateKey
       ? coverState
-      : { entryId: entry.id, failedSources: [], loaded: null }
+      : { candidateKey, failedSources: [], loaded: null }
   const currentCover =
     candidates.find(({ src }) => !activeCoverState.failedSources.includes(src)) ?? null
   const loadedCover =
@@ -228,17 +233,17 @@ const ArticleGridCard = ({
     const { naturalHeight, naturalWidth } = currentTarget
 
     setCoverState((previous) => ({
-      entryId: entry.id,
-      failedSources: previous.entryId === entry.id ? previous.failedSources : [],
+      candidateKey,
+      failedSources: previous.candidateKey === candidateKey ? previous.failedSources : [],
       loaded: { height: naturalHeight, src: currentCover.src, width: naturalWidth },
     }))
   }
 
   const handleCoverError = () => {
     setCoverState((previous) => ({
-      entryId: entry.id,
+      candidateKey,
       failedSources:
-        previous.entryId === entry.id
+        previous.candidateKey === candidateKey
           ? [...new Set([...previous.failedSources, currentCover.src])]
           : [currentCover.src],
       loaded: null,
@@ -249,20 +254,24 @@ const ArticleGridCard = ({
     <div className={classNames("grid-card-content", { "grid-card-content-no-cover": !hasCover })}>
       {hasCover && (
         <div className="grid-card-media">
-          <img
-            alt=""
-            decoding="async"
-            height={currentCover.height || undefined}
-            loading="lazy"
-            src={currentCover.src}
-            width={currentCover.width || undefined}
-            className={classNames("grid-card-cover", {
-              "grid-card-cover-ready": isReady,
-              "grid-card-cover-cropped": shouldCrop,
-            })}
-            onError={handleCoverError}
-            onLoad={handleCoverLoad}
-          />
+          <ResponsiveCover picture={currentCover.picture}>
+            <img
+              alt=""
+              decoding="async"
+              height={currentCover.height || undefined}
+              loading="lazy"
+              sizes={currentCover.picture?.sizes}
+              src={currentCover.src}
+              srcSet={currentCover.picture?.srcSet}
+              width={currentCover.width || undefined}
+              className={classNames("grid-card-cover", {
+                "grid-card-cover-ready": isReady,
+                "grid-card-cover-cropped": shouldCrop,
+              })}
+              onError={handleCoverError}
+              onLoad={handleCoverLoad}
+            />
+          </ResponsiveCover>
         </div>
       )}
 

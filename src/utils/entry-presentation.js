@@ -1,4 +1,5 @@
 import { extractHeadingsFromDocument } from "@/utils/dom"
+import { parseSrcSetCandidates } from "@/utils/images"
 
 // Keep this allowlist aligned with Miniflux's reader/sanitizer/url.go.
 const ALLOWED_URI_SCHEMES = new Set([
@@ -48,6 +49,7 @@ const EMBEDDABLE_URI_SCHEMES = new Set(["http", "https"])
 const IMAGE_FILE_EXTENSION = /\.(?:avif|gif|jpe?g|png|webp)$/i
 const FILE_SIZE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"]
 const MAX_COVER_CANDIDATES = 12
+const MAX_PICTURE_SOURCES = 16
 const MAX_PREVIEW_LENGTH = 320
 const MIN_ELIGIBLE_PREVIEW_LENGTH = 45
 const IDEAL_SUBSTANTIVE_PREVIEW_LENGTH = 80
@@ -440,6 +442,20 @@ const scoreImageCandidate = (candidate) => {
   }
 }
 
+const safeSrcset = (value, context) =>
+  typeof value === "string"
+    ? parseSrcSetCandidates(value)
+        .filter(
+          ({ source }) =>
+            isSafeImageSource(source) &&
+            !DECORATIVE_IMAGE_PATTERN.test(
+              `${source} ${context.alt} ${context.tokens}`.toLowerCase(),
+            ),
+        )
+        .map(({ source, descriptor }) => `${source} ${descriptor.value}${descriptor.type}`)
+        .join(", ")
+    : ""
+
 const createImageCandidate = ({
   alt = "",
   decorativeContext = false,
@@ -469,6 +485,7 @@ const extractImageCandidates = (doc, attachments, preferredImageSource = "") => 
   const scoredCandidates = []
   const rejectedReasons = {}
   const seenSources = new Map()
+  const pictureGroups = new Map()
   let position = 0
 
   const addCandidate = (candidate) => {
@@ -505,6 +522,33 @@ const extractImageCandidates = (doc, attachments, preferredImageSource = "") => 
       width: getPositiveDimension(image, "width"),
     }
     const pictureSources = image.closest("picture")?.querySelectorAll("source") ?? []
+    const fallbackSource = image.getAttribute("src") ?? ""
+    if (pictureSources.length > 0) {
+      pictureGroups.set(position, null)
+    }
+    const fallbackEligible =
+      pictureSources.length > 0 &&
+      createImageCandidate({ ...imageContext, src: fallbackSource }).rejectionReasons.length === 0
+    if (fallbackEligible) {
+      const sources = [...pictureSources]
+        .slice(0, MAX_PICTURE_SOURCES)
+        .map((source) => ({
+          srcSet: safeSrcset(source.getAttribute("srcset"), {
+            ...imageContext,
+            tokens: `${imageContext.tokens} ${source.getAttribute("class") ?? ""} ${source.getAttribute("id") ?? ""}`,
+          }),
+          media: source.getAttribute("media") || undefined,
+          type: source.getAttribute("type") || undefined,
+          sizes: source.getAttribute("sizes") || undefined,
+        }))
+        .filter(({ srcSet }) => srcSet)
+      pictureGroups.set(position, {
+        sources,
+        src: fallbackSource,
+        srcSet: safeSrcset(image.getAttribute("srcset"), imageContext) || undefined,
+        sizes: image.getAttribute("sizes") || undefined,
+      })
+    }
     const sourceCandidates = [...pictureSources].flatMap((source) =>
       parseSrcset(source.getAttribute("srcset")).map((candidate) => ({
         ...imageContext,
@@ -563,16 +607,39 @@ const extractImageCandidates = (doc, attachments, preferredImageSource = "") => 
     position += 1
   }
 
-  const candidates = scoredCandidates
-    .toSorted((left, right) => right.score - left.score || left.position - right.position)
+  const ranked = scoredCandidates.toSorted(
+    (left, right) => right.score - left.score || left.position - right.position,
+  )
+  const candidates = ranked
     .slice(0, MAX_COVER_CANDIDATES)
     .map(({ decorativeContext, position: _position, rejectionReasons, tokens: _tokens, ...item }) =>
       // Keep only presentation metadata on each entry; large source HTML and DOM nodes stay out.
       ({ ...item, rejectionReasons }),
     )
 
+  const seenGroups = new Set()
+  const cardCandidates = []
+  for (const candidate of ranked) {
+    const picture = pictureGroups.get(candidate.position)
+    if (pictureGroups.has(candidate.position) && !picture) {
+      continue
+    }
+    if (picture) {
+      if (seenGroups.has(candidate.position)) {
+        continue
+      }
+      seenGroups.add(candidate.position)
+    }
+    const { decorativeContext, position: _position, tokens: _tokens, ...item } = candidate
+    cardCandidates.push(picture ? { ...item, src: picture.src, picture } : item)
+    if (cardCandidates.length === MAX_COVER_CANDIDATES) {
+      break
+    }
+  }
+
   return {
     candidates,
+    cardCandidates,
     candidateCount: scoredCandidates.length,
     rejectedReasons,
     reason: candidates[0]?.reason ?? "no-eligible-image-candidate",
@@ -1217,6 +1284,7 @@ const prepareEntry = (entry) => {
     attachments,
     headings: extractHeadingsFromDocument(doc),
     coverCandidates: imageSelection.candidates,
+    coverCardCandidates: imageSelection.cardCandidates,
     coverSource: cover?.src ?? null,
     coverWidth: cover?.width ?? null,
     coverHeight: cover?.height ?? null,
