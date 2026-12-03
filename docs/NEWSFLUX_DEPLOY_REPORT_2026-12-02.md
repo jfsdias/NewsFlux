@@ -122,4 +122,4 @@ GitHub readback confirms PR #348 remains OPEN and Draft at revised head `447b1e6
 
 `PR_REPORTED`: a local focused test set passed 13/13, and listener sharing was tested with 100 subscribers. A risk of repeated requests remains under investigation. This is local/synthetic evidence, not a real-device result or a benchmark proving performance in production. GitHub Actions for this exact head were pending at the latest read. Physical-device validation remains pending, and the PR is still Draft pending review; do not call it final. No merge or deployment occurred.
 
-The user’s conditional merge authorization (“if safe”) remains in effect only as a condition; it does not waive the physical-device gate. The operator is responsible for deployment. `DUAL_SYNC=PENDING` until both records are merged and read back.
+The current merge/deploy decision is defined in the `PR #348 — updated user merge and deployment gate` section above: automated CI must finish and pass for merge; physical-device testing remains required before deployment; the operator is responsible for deployment. `DUAL_SYNC=PENDING` until both records are merged and read back.
