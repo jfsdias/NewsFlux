@@ -187,3 +187,28 @@ The user reports that all effective CI checks passed for this merge. This is rec
 The current `tasks/todo.md` at the merge commit still marks NF-0401 `IN_PROGRESS`; this record does not mark it complete. Production deployment of #349 is not reported. The earlier f39 deployment remains OPERATOR_REPORTED only, and no post-deploy device PASS is recorded. The physical QA plan remains pending; this code merge does not satisfy that gate.
 
 Documentation PRs #38 and #347 remain OPEN/Draft. No merge of either docs PR is authorized by the PR #349 merge request. Do not merge them in this update. `DUAL_SYNC=PENDING` until the source and central ledger entries are merged and independently read back.
+
+## NF-0402 readiness review — matching, duplicate visibility, privacy, and gates
+
+**Shared event ID:** `2026-12-03/NEWSFLUX/NF-0402-GATES-READINESS`
+
+Readback is based on NewsFlux main `789434fbbcfb63e02143560441c2cc262ace0b65`. In `tasks/todo.md`, NF-0402 is still marked `IN_PROGRESS` (partially delivered by #301), depends on NF-0401, and its stated scope is Home presentation: group conservative matches, show source count and expanded individual articles, preserve non-grouped entries and original state, test representative fixtures, deterministic order, and zero canonical writes. NF-0401 also remains `IN_PROGRESS` in that checklist despite #349's merge.
+
+### Evidence and boundaries
+
+- The merged [NF-0401 inventory](https://github.com/jfsdias/NewsFlux/blob/789434fbbcfb63e02143560441c2cc262ace0b65/docs/research/NF-0401_STORY_RESEARCH_INVENTORY.md) distinguishes Home Essentials title/date heuristics from the optional Story Identity projection in HomeRecent. Its current characterization of the Essentials related heuristic is: distinct source IDs; valid timestamps within 24 hours; at least 3 shared normalized title tokens of 4+ characters; overlap ratio at least 0.6; greedy grouping in input order with each new member matching every member; and up to 250 loaded entries. This is existing behavior and characterization, not an approved general-purpose SAME_EVENT rule.
+- The same inventory says related-coverage matching excludes a pair when nonempty hashes, URLs, or titles are identical. Exact-copy presentation has separate paths, but it did not verify that every such copy remains discoverable through Essentials. Synthetic exact-title copies yielded no related group.
+- The inventory's fabricated contradictory-title fixture groups the pair, and an A/B/C input permutation changes a partition. Those observations expose an unresolved semantic/ordering decision; they are not evidence that the pair is a true event, not prevalence estimates, and not acceptance behavior.
+- The older research contract defines `SAME_EVENT` around a coherent developing episode and a primary editorial subject; multi-topic inheritance is rejected, same subject is not automatically same event, `RELATED_TOPIC` is a critical hard negative, and false merge cost exceeds false split cost. It rejects unrestricted union-find. The current NF-0401 decision gate still asks to resolve contradictory developments, input-order ambiguity, and exact-copy discoverability before changing matching.
+- PR #190 is an offline Personalization V2 evaluation and provides no Story-identity validation. Do not reuse user stars, read state, profile scores, history, or source affinity to define event boundaries.
+- Miniflux remains source of truth for feeds, entries, read and starred state. No new production persistent state is authorized; cluster-wide mark-read/read cascade is prohibited. All and Unread must remain chronological, article-level, and unclustered. The optional Story and candidate-ranking paths are distinct; live flags/provider/runtime were not inspected and must not be enabled or called under this task. The private gold corpus was not read for this review.
+
+### Required gates before an NF-0402 implementation
+
+1. Treat the scope as presentation over an explicitly supplied, already-approved set of matches. Do not change the matcher, timeframe, threshold, scorer, provider, ranker, or persistence as incidental NF-0402 work. If the implementation needs new match semantics, stop for NF-0401/product decision.
+2. Preserve each article as individually reachable and retain its own read/star state; expanding a group must reveal every included source. Exact copies excluded from related groups must remain reachable through the existing explicit article/list paths; verify rather than assume Essentials includes them.
+3. Preserve ungrouped items and their state, deterministic display order for a fixed input, chronological unclustered All/Unread, and zero Miniflux writes or hidden read cascades. Do not select a representative based on personalized or read-state signals.
+4. Characterize the relevant positives, contradictory and same-topic hard negatives, exact copies, temporal boundaries, and input permutations. Report false-positive/false-negative counts for the defined fixtures; synthetic results are not real-world accuracy evidence. Keep the 250-entry Essentials scope explicit if reusing that path.
+5. Keep UI/device validation separate from this offline gate: keyboard/touch accessibility, group provenance and reversibility belong to NF-0403; physical device checks need measured CSS viewport/DPR and open/closed fold state where applicable. The post-deployment physical QA remains pending.
+
+This review is evidence and gate guidance only. No implementation, runtime flag change, provider call, Miniflux read/write, deployment, or merge was performed. The Home Server and source records share this event ID; `DUAL_SYNC=PENDING` until both docs drafts are merged and independently read back.
