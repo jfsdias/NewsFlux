@@ -73,6 +73,6 @@ Validation is `PR_REPORTED` unless attributed to the GitHub state above:
 - The PR reports isolated component SSR works without `matchMedia`; this is not evidence that the full application supports SSR.
 - Targeted ESLint, Prettier, and production build are reported PASS after final changes.
 - `pnpm run test` is reported as passing during final review, but its run began before the final fallback-safety check. The full suite on the exact final head is therefore not confirmed.
-- GitHub CI for head `b497c60e41b254d0114b864b13a255de7cdbe419` was still pending in the latest read. Physical-device validation is pending; no physical devices or real feeds were used in the reported synthetic cases.
+- GitHub Actions readback for exact head `b497c60e41b254d0114b864b13a255de7cdbe419`: static checks, lint, Node 22/24 tests and builds, Python tests, focused Chromium scenarios, image, synthetic-reader, and exact-source pilot reported success. `knip (accepted baseline)` concluded FAILURE with one annotation at `.github:11` and generic exit code 1; the root cause is not established. The Playwright scenarios job was still in progress, so overall CI was not complete. Physical-device validation is pending; no physical devices or real feeds were used in the reported synthetic cases.
 
 No implementation result is independently verified by this ledger entry. Do not infer real-world impact, complete CI, physical-device acceptance, merge, or deployment. `DUAL_SYNC=PENDING` until this record and the central ledger are merged and read back.
