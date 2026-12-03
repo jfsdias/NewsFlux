@@ -94,3 +94,23 @@ GitHub readback confirms PR [#348](https://github.com/jfsdias/NewsFlux/pull/348)
 At the latest GitHub check read, the exact head had Node 24 production build, image, and knip passing; CI jobs including Playwright, Node 22 build, unit tests, static checks, lint, Python, focused browser tests, synthetic reader, and pilot were still pending. Physical-device validation remains pending. The prior-head knip failure recorded above is historical; the revised head's knip check passed. PR remains Draft and not final pending review. No merge or deployment is claimed.
 
 `DUAL_SYNC=PENDING` until both repository records are merged and read back.
+
+## PR #348 — synthetic performance audit and conditional merge authorization
+
+**Shared event ID:** `2026-12-03/NEWSFLUX/PR348-SYNTHETIC-AUDIT-AUTHORIZATION`
+
+`PR_REPORTED` synthetic Chromium fixture: 100 cards, 20% source-only cards, and cleanup of 20 listeners. The event counts were reported as 37 → 45 → 53 with 45 URLs. Resource Timing reported a +600 byte difference in a fixture compatible with revalidation. These results are specific to this synthetic fixture; they do not establish device performance, the number of bytes transferred on a real network, or real-user impact. Variation and a possible cost regression remain under investigation. This is not a performance PASS or optimization claim.
+
+The user authorized merging PR #348 **conditionally, if safe**. This is not unconditional approval and does not waive physical-device QA. The operator is responsible for deployment. GitHub readback currently shows PR #348 OPEN/Draft, head `377ac2927f12f966a4cd90da2c6e306b9f552aef`, `CLEAN/MERGEABLE`; that structural status alone does not establish safety. CI remains in progress and the physical-device gate is pending. No merge or deployment occurred in this record.
+
+Next decision: assess the completed exact-head checks, test/review evidence, synthetic cost variation, and required device evidence before deciding whether the conditional merge criterion is met. Until then, keep #348 Draft and record no merge. `DUAL_SYNC=PENDING` until both repository records are merged and read back.
+
+## PR #348 — listener-sharing and revised-head snapshot
+
+**Shared event ID:** `2026-12-03/NEWSFLUX/PR348-SYNTHETIC-AUDIT-AUTHORIZATION`
+
+GitHub readback confirms PR #348 remains OPEN and Draft at revised head `447b1e688dafd6738042a505b30e57b35d073f48`, based on `7be12df57c9a4802ced5b7e8abfe3cb5fda04b19`. The previous `377ac292…` snapshot above is superseded by this head.
+
+`PR_REPORTED`: a local focused test set passed 13/13, and listener sharing was tested with 100 subscribers. A risk of repeated requests remains under investigation. This is local/synthetic evidence, not a real-device result or a benchmark proving performance in production. GitHub Actions for this exact head were pending at the latest read. Physical-device validation remains pending, and the PR is still Draft pending review; do not call it final. No merge or deployment occurred.
+
+The user’s conditional merge authorization (“if safe”) remains in effect only as a condition; it does not waive the physical-device gate. The operator is responsible for deployment. `DUAL_SYNC=PENDING` until both records are merged and read back.
