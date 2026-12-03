@@ -175,3 +175,15 @@ Read-only source inspection found distinct paths: `HomeRecent` invokes `useHomeS
 The PR's additional synthetic characterization reports that contradictory titles can be grouped and input permutations can change ordering; these are artificial fixtures, not estimates of production frequency or evidence of user impact. Do not promote these observed partitions as required product behavior. PR #190 is an offline Personalization V2 evaluation over synthetic starred-profile data and does not validate Story identity or real-world event matching. The open hard-negative research promotion gate remains separate. NF-0401 is not complete until its read-only inventory and fixture findings are reconciled; no matcher, provider, ranking, persistent state, product UI, or runtime change is authorized or claimed here.
 
 Recommended order: (1) finish the #349 inventory/characterization review and reconcile the stale roadmap status without changing runtime; (2) collect the user's post-deploy physical QA when available, recording device/browser, open/closed state and measured CSS viewport separately from DPR; (3) only then decide on any separate Story matching implementation and its gates. No merge or deploy is performed by this PM. `DUAL_SYNC=PENDING` until both documentation records are merged and independently read back.
+
+## Addendum — PR #349 merge readback
+
+**Shared event ID:** `2026-12-03/NEWSFLUX/NF-0401-PR349-MERGED`
+
+Git readback confirms NewsFlux `main` now points to merge commit `789434fbbcfb63e02143560441c2cc262ace0b65`, with parents `f39d5c6a24b26720af77ef7031f2b9166450a35c` and PR #349 head `e40322049c7765e2341827e1e698cd424e51fdf7`. Commit subject is `Merge pull request #349 from jfsdias/codex/nf-0401-story-inventory`. The merged files are `docs/research/NF-0401_STORY_RESEARCH_INVENTORY.md` and `src/utils/home-story-inventory.test.js`; no runtime matcher or product UI change is included in the merge.
+
+The user reports that all effective CI checks passed for this merge. This is recorded as user-reported CI evidence, not independently rechecked by this PM in this update. The test suite characterizes behavior on synthetic fixtures; it does not establish Story matching accuracy, prevalence, or product quality. PR #190 remains an offline Personalization V2 evaluation and is not Story Identity validation.
+
+The current `tasks/todo.md` at the merge commit still marks NF-0401 `IN_PROGRESS`; this record does not mark it complete. Production deployment of #349 is not reported. The earlier f39 deployment remains OPERATOR_REPORTED only, and no post-deploy device PASS is recorded. The physical QA plan remains pending; this code merge does not satisfy that gate.
+
+Documentation PRs #38 and #347 remain OPEN/Draft. No merge of either docs PR is authorized by the PR #349 merge request. Do not merge them in this update. `DUAL_SYNC=PENDING` until the source and central ledger entries are merged and independently read back.
