@@ -3,7 +3,10 @@ import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { memo, useState } from "react"
 
+import ResponsiveCover from "./ResponsiveCover"
+
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import useSourceOnlyRevision from "@/hooks/useSourceOnlyRevision"
 import useWindowClass from "@/hooks/useWindowClass"
 import { articleCardSettingsState } from "@/store/settingsState"
 import { WIDE_IMAGE_RATIO } from "@/utils/constants"
@@ -12,6 +15,7 @@ import {
   generateReadingTime,
   generateRelativeTime,
 } from "@/utils/date"
+import EMPTY_PICTURE_SRC from "@/utils/responsive-cover-placeholder"
 
 import "./ArticleCard.css"
 
@@ -39,17 +43,21 @@ const ArticleCardImage = ({
 
   return (
     <div className="card-thumbnail">
-      <img
-        alt=""
-        decoding="async"
-        height={entry.coverHeight || undefined}
-        loading="lazy"
-        src={entry.coverSource}
-        style={imageStyle}
-        width={entry.coverWidth || undefined}
-        onError={onError}
-        onLoad={onLoad}
-      />
+      <ResponsiveCover picture={entry.coverPicture}>
+        <img
+          alt=""
+          decoding="async"
+          height={entry.coverHeight || undefined}
+          loading="lazy"
+          sizes={entry.coverPicture?.sizes}
+          src={entry.coverSource}
+          srcSet={entry.coverPicture?.srcSet}
+          style={imageStyle}
+          width={entry.coverWidth || undefined}
+          onError={onError}
+          onLoad={onLoad}
+        />
+      </ResponsiveCover>
     </div>
   )
 }
@@ -93,12 +101,15 @@ const ArticleCard = ({
     summaryLines,
   } = useStore(articleCardSettingsState)
   const { isCompact } = useWindowClass()
-  const candidates = entry.coverCandidates?.length
-    ? entry.coverCandidates
-    : entry.coverSource
-      ? [{ src: entry.coverSource, width: entry.coverWidth, height: entry.coverHeight }]
-      : []
-  const candidateKey = JSON.stringify([entry.id, candidates.map(({ src }) => src)])
+  const candidates = Array.isArray(entry.coverCardCandidates)
+    ? entry.coverCardCandidates
+    : entry.coverCandidates?.length
+      ? entry.coverCandidates
+      : entry.coverSource
+        ? [{ src: entry.coverSource, width: entry.coverWidth, height: entry.coverHeight }]
+        : []
+  const sourceOnlyRevision = useSourceOnlyRevision(candidates)
+  const candidateKey = JSON.stringify([entry.id, candidates, sourceOnlyRevision])
   const [failureState, setFailureState] = useState({ candidateKey, failedSources: [] })
   const failedSources = failureState.candidateKey === candidateKey ? failureState.failedSources : []
   const currentCover = candidates.find(({ src }) => !failedSources.includes(src))
@@ -107,6 +118,7 @@ const ArticleCard = ({
     coverSource: currentCover?.src,
     coverWidth: currentCover?.width,
     coverHeight: currentCover?.height,
+    coverPicture: currentCover?.picture,
   }
   const [coverState, setCoverState] = useState(() =>
     getInitialCoverState(coverEntry, coverDisplayMode),
@@ -122,6 +134,13 @@ const ArticleCard = ({
   const shouldRenderCover = shouldShowCover
 
   const handleCoverLoad = ({ currentTarget }) => {
+    if (
+      currentCover?.picture?.emptyFallback &&
+      currentTarget.currentSrc.startsWith(EMPTY_PICTURE_SRC)
+    ) {
+      handleCoverError()
+      return
+    }
     const width = currentTarget.naturalWidth
     const height = currentTarget.naturalHeight
     const nextAspectRatio = width > 0 && height > 0 ? width / height : null
