@@ -142,3 +142,20 @@ Physical-device testing remains explicitly required before deployment. No physic
 The user changed the prior gate: the operator is authorized to deploy the already-merged NewsFlux PR #348 at exact SHA `f39d5c6a24b26720af77ef7031f2b9166450a35c`. Physical testing is planned after deployment, when the user uses the app before going to sleep; it is no longer a prerequisite to deploy. This supersedes the preceding pre-deploy physical-device requirement.
 
 This record does not establish that installation or deployment has happened, and does not report a physical test result or PASS. The operator performs deployment; no PM runtime action occurred. Documentation PRs #38 and #347 remain open, so `DUAL_SYNC=PENDING` until both records are merged and independently read back.
+
+## Operator-reported deployment of merged PR #348
+
+**Shared event ID:** `2026-12-03/NEWSFLUX/DEPLOY-f39d5c6a`
+**Evidence class:** `OPERATOR_REPORTED`; the PM did not independently inspect runtime or artifacts.
+
+The operator reports deployment of approved NewsFlux source SHA `f39d5c6a24b26720af77ef7031f2b9166450a35c` (PR #348), with `PREPARE`, `PREFLIGHT`, `BUILD`, `PLAN`, `PROMOTE`, and `SMOKE` reported PASS.
+
+Reported runtime details:
+
+- New Reader image: `sha256:ac41b82e0c52426d5e429a0106885038ade867aea53573eb2f88465a1a890e24` (reported running).
+- Previous Reader image: `sha256:d99fbcc70a31227316d7e6a77f77cd6e8e1545acc26e71b73736bea41c1ae647`.
+- Manifest SHA-256: `beb296039523e8dbd258def3812c27ce81fddc947d74c20641942affbdd9fcdc`.
+- `AI=1` and `WALLHOP_EXTERNAL_OPEN=true` reported unchanged.
+- Summary reported unchanged and healthy; Miniflux and its database reported protected.
+
+The post-deployment physical-device test remains pending. This report does not claim the physical test occurred or passed, and does not independently verify image/source parity, service health, flags, or protected-service state. No PM runtime action was performed. Documentation PRs #38 and #347 remain open; `DUAL_SYNC=PENDING` until both updated records are merged and read back.
