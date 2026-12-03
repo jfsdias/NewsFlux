@@ -37,7 +37,7 @@ Reported artifact and state:
 
 ### Source and roadmap readback
 
-GitHub readback on 2026-12-03 shows NewsFlux `main` at `7be12df57c9a4802ced5b7e8abfe3cb5fda04b19`, the documentation-only merge #346. PR #347 is the only currently open NewsFlux PR in this readback; it remains Draft and its reported deployment-record checks passed. The source code deployed by report remains the previously approved code SHA `5d3584e786a1096e37922972a9b561435d03d67c`; this source readback does not independently verify runtime parity.
+GitHub readback on 2026-12-03 shows NewsFlux `main` at `7be12df57c9a4802ced5b7e8abfe3cb5fda04b19`, the documentation-only merge #346. PR #347 was the only open NewsFlux PR in that readback and remained Draft. PR checks are head-specific and do not establish production runtime parity. The source code deployed by report remains the previously approved code SHA `5d3584e786a1096e37922972a9b561435d03d67c`; this source readback does not independently verify runtime parity.
 
 The roadmap's last dated candidate list is the 2026-11-26 review. It names physical-device smoke on iPhone Duo and Galaxy Z Fold 8 with measured viewports as an `EVIDENCE_GAP`, followed by Safari/WebKit hypotheses. It is a stale planning snapshot relative to later user priorities. For the next QA gate, use the user's more recent priority for iPhone Duo, iPhone Air, and Galaxy Z Fold 8, capture actual CSS viewport measurements and open/closed fold states where applicable. Physical devices, states, and scope exercised by the 2026-12-03 usage report are unspecified; do not count that report as matrix coverage. Pixel dimensions are not CSS viewport measurements.
 
