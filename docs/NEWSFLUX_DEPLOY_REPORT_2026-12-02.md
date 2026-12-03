@@ -61,7 +61,7 @@ The user approved the responsive image candidate contract using `pictureSources`
 
 This records a product/architecture decision only; no code was changed or merged here. Implementation, synthetic retesting, and physical-device validation remain separate gates. The real-world impact of the previously reported synthetic candidate-selection cases remains unknown. `DUAL_SYNC=PENDING` until both repository records are merged and read back.
 
-## PR #348 — responsive cover implementation candidate
+## PR #348 — initial responsive cover snapshot (superseded below)
 
 **Shared event ID:** `2026-12-03/NEWSFLUX/PR348-RESPONSIVE-COVER-UPDATE`
 
@@ -76,3 +76,21 @@ Validation is `PR_REPORTED` unless attributed to the GitHub state above:
 - GitHub Actions readback for exact head `b497c60e41b254d0114b864b13a255de7cdbe419`: static checks, lint, Node 22/24 tests and builds, Python tests, focused Chromium scenarios, image, synthetic-reader, and exact-source pilot reported success. `knip (accepted baseline)` concluded FAILURE with one annotation at `.github:11` and generic exit code 1; the root cause is not established. The Playwright scenarios job was still in progress, so overall CI was not complete. Physical-device validation is pending; no physical devices or real feeds were used in the reported synthetic cases.
 
 No implementation result is independently verified by this ledger entry. Do not infer real-world impact, complete CI, physical-device acceptance, merge, or deployment. `DUAL_SYNC=PENDING` until this record and the central ledger are merged and read back.
+
+## PR #348 — revised head and validation snapshot
+
+**Shared event ID:** `2026-12-03/NEWSFLUX/PR348-RESPONSIVE-COVER-UPDATE`
+
+GitHub readback confirms PR [#348](https://github.com/jfsdias/NewsFlux/pull/348) remains OPEN and Draft at head `377ac2927f12f966a4cd90da2c6e306b9f552aef`, based on `7be12df57c9a4802ced5b7e8abfe3cb5fda04b19`. This supersedes the previous `b497c60e…` status snapshot. The scope remains the approved responsive `pictureSources` + fallback contract for list/grid card covers, without persistent state.
+
+`PR_REPORTED` validation for the revised work:
+
+- The focused Chromium harness passed 13/13 cases. Coverage includes source-only fallback, media/type selection, resize transitions, unsafe `srcset`, list/grid fallback, delayed responses, and operation without `matchMedia`.
+- Reported source-only fallback uses an inert image when no picture source matches, then proceeds to the next card candidate. This is implementation coverage reported by the PR; no real feed was used.
+- `pnpm run test` reportedly passed after the source-only code change; a later SSR test-only addition was checked separately. Exact-final-head full-suite status is not concluded here while CI is pending.
+- SSR evidence applies only to the isolated picture component without `matchMedia`; the full application still requires `document` through its browser router.
+- The implementation adds media-query listeners for distinct queries; no benchmark exists for large lists. Environments without `matchMedia` retry only on resize.
+
+At the latest GitHub check read, the exact head had Node 24 production build, image, and knip passing; CI jobs including Playwright, Node 22 build, unit tests, static checks, lint, Python, focused browser tests, synthetic reader, and pilot were still pending. Physical-device validation remains pending. The prior-head knip failure recorded above is historical; the revised head's knip check passed. PR remains Draft and not final pending review. No merge or deployment is claimed.
+
+`DUAL_SYNC=PENDING` until both repository records are merged and read back.
