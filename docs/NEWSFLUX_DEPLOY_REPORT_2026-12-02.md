@@ -95,7 +95,7 @@ At the latest GitHub check read, the exact head had Node 24 production build, im
 
 `DUAL_SYNC=PENDING` until both repository records are merged and read back.
 
-## PR #348 — synthetic performance audit and conditional merge authorization
+## PR #348 — synthetic performance audit and initial conditional merge authorization (superseded below)
 
 **Shared event ID:** `2026-12-03/NEWSFLUX/PR348-SYNTHETIC-AUDIT-AUTHORIZATION`
 
@@ -104,6 +104,15 @@ At the latest GitHub check read, the exact head had Node 24 production build, im
 The user authorized merging PR #348 **conditionally, if safe**. This is not unconditional approval and does not waive physical-device QA. The operator is responsible for deployment. GitHub readback currently shows PR #348 OPEN/Draft, head `377ac2927f12f966a4cd90da2c6e306b9f552aef`, `CLEAN/MERGEABLE`; that structural status alone does not establish safety. CI remains in progress and the physical-device gate is pending. No merge or deployment occurred in this record.
 
 Next decision: assess the completed exact-head checks, test/review evidence, synthetic cost variation, and required device evidence before deciding whether the conditional merge criterion is met. Until then, keep #348 Draft and record no merge. `DUAL_SYNC=PENDING` until both repository records are merged and read back.
+
+## PR #348 — updated user merge and deployment gate
+
+**Shared event ID:** `2026-12-03/NEWSFLUX/PR348-MERGE-GATE-DECISION`
+**Evidence class:** `CONFIRMED_USER` — decision reported on 2026-12-03.
+
+The user accepts automated tests as sufficient evidence for merging PR #348 when the automated CI gates are complete and pass. Physical-device testing remains a required gate before deployment and is not waived. The user reports the Fold device cannot connect now; this means the physical-device gate remains pending, not passed. The operator will perform deployment.
+
+At latest check read, PR #348 was OPEN/Draft at head `447b1e688dafd6738042a505b30e57b35d073f48`. Its listed checks passed except Playwright scenarios, which remained pending. No merge or deployment was performed in this update. Do not treat the earlier conditional “if safe” language as a waiver or as evidence that merge criteria have already passed. `DUAL_SYNC=PENDING` until both documentation records are merged and read back.
 
 ## PR #348 — listener-sharing and revised-head snapshot
 
