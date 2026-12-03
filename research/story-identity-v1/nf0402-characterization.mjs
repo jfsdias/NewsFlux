@@ -16,6 +16,7 @@ export const fixtures = [
   {
     id: "same-overlap",
     label: "SAME_EVENT",
+    premise: "Both headlines report the same agreement at the same summit.",
     entries: [
       a(1, "Major climate agreement reaches global summit"),
       a(2, "Global summit reaches major climate agreement today"),
@@ -24,6 +25,8 @@ export const fixtures = [
   {
     id: "same-paraphrase",
     label: "SAME_EVENT",
+    premise:
+      "Both headlines report the same city council vote on the same climate bill; the titles alone do not establish that fact.",
     entries: [a(1, "Council passes climate bill"), a(2, "Environmental law clears city vote")],
   },
   // Fixture premise: separate votes on separate bills, despite similar headlines.
@@ -54,7 +57,8 @@ export const fixtures = [
   },
   {
     id: "exact-title",
-    label: "EXACT_COPY",
+    label: "EXACT_TITLE",
+    premise: "The titles are identical; copy and event identity are unknown.",
     entries: [
       a(1, "Court approves climate bill parliament vote"),
       a(2, "Court approves climate bill parliament vote"),
@@ -64,6 +68,8 @@ export const fixtures = [
   {
     id: "same-after-window",
     label: "SAME_EVENT",
+    premise:
+      "Both headlines report the same continuing summit agreement despite publication more than 24 hours apart.",
     entries: [
       a(1, "Major climate agreement reaches global summit"),
       a(2, "Global summit reaches major climate agreement today", "2026-01-02T12:00:00.001Z"),
