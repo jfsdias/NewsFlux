@@ -27,7 +27,7 @@ Reported artifact and state:
 
 **Scope and actions:** This document records the operator's report only. The PM performed no runtime, container, database, or deployment action and did not independently verify the new image, manifest, flags, Miniflux state, or smoke behavior. No rollback is reported here.
 
-**Next:** Await operator usage feedback/bug report and physical-device QA evidence; preserve exact-SHA deployment discipline for any future release. `DUAL_SYNC=PENDING` until this entry is merged and independently read back in both repositories.
+**Next at initial report:** Await operator usage feedback and physical-device QA evidence; preserve exact-SHA deployment discipline for any future release. The usage feedback was later received and is recorded in the addendum below. Physical-device evidence remains pending. `DUAL_SYNC=PENDING` until this entry is merged and independently read back in both repositories.
 
 ## Post-deployment use feedback
 
