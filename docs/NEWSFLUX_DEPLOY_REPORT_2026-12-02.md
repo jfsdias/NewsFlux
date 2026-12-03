@@ -124,7 +124,7 @@ GitHub readback confirms PR #348 remains OPEN and Draft at revised head `447b1e6
 
 The current merge/deploy decision is defined in the `PR #348 — updated user merge and deployment gate` section above: automated CI must finish and pass for merge; physical-device testing remains required before deployment; the operator is responsible for deployment. `DUAL_SYNC=PENDING` until both records are merged and read back.
 
-## PR #348 merge readback
+## PR #348 merge readback at initial deploy gate (superseded below)
 
 **Shared event ID:** `2026-12-03/NEWSFLUX/PR348-MERGED`
 
@@ -133,3 +133,12 @@ GitHub readback confirms NewsFlux PR [#348](https://github.com/jfsdias/NewsFlux/
 All applicable exact-head CI checks passed, including Playwright scenarios (23m38s), static checks, lint, Node 22/24 tests and builds, Python, focused Chromium scenarios, image, synthetic-reader, and exact-source Docker Compose pilot. Some workflow jobs were skipped. This satisfies the user's automated-test acceptance for merge; the merge does not satisfy or waive physical-device QA.
 
 Physical-device testing remains explicitly required before deployment. No physical-device acceptance or production deployment is claimed here; the operator is responsible for deployment. The older pre-merge snapshots above are historical and superseded by this merge readback. The Home Server and NewsFlux documentation PRs remain unmerged, so `DUAL_SYNC=PENDING` until those records are merged and read back.
+
+## User decision — deploy authorization and post-deployment physical test
+
+**Shared event ID:** `2026-12-03/NEWSFLUX/POSTDEPLOY-PHYSICAL-QA`
+**Evidence class:** `CONFIRMED_USER` — decision communicated on 2026-12-03.
+
+The user changed the prior gate: the operator is authorized to deploy the already-merged NewsFlux PR #348 at exact SHA `f39d5c6a24b26720af77ef7031f2b9166450a35c`. Physical testing is planned after deployment, when the user uses the app before going to sleep; it is no longer a prerequisite to deploy. This supersedes the preceding pre-deploy physical-device requirement.
+
+This record does not establish that installation or deployment has happened, and does not report a physical test result or PASS. The operator performs deployment; no PM runtime action occurred. Documentation PRs #38 and #347 remain open, so `DUAL_SYNC=PENDING` until both records are merged and independently read back.
