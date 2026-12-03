@@ -60,3 +60,19 @@ A fix depended on an explicit architecture decision for the cover-source contrac
 The user approved the responsive image candidate contract using `pictureSources` with fallback, scoped to list and grid cards. This decision introduces no persistent state. It resolves the earlier open choice between `pictureSources` and `coverSource` for this scope. No behavior beyond this approved scope is implied.
 
 This records a product/architecture decision only; no code was changed or merged here. Implementation, synthetic retesting, and physical-device validation remain separate gates. The real-world impact of the previously reported synthetic candidate-selection cases remains unknown. `DUAL_SYNC=PENDING` until both repository records are merged and read back.
+
+## PR #348 — responsive cover implementation candidate
+
+**Shared event ID:** `2026-12-03/NEWSFLUX/PR348-RESPONSIVE-COVER-UPDATE`
+
+GitHub readback confirms NewsFlux PR [#348](https://github.com/jfsdias/NewsFlux/pull/348) is OPEN and Draft, branch `codex/mobile-responsive-cover`, based on `7be12df57c9a4802ced5b7e8abfe3cb5fda04b19`, headed at `b497c60e41b254d0114b864b13a255de7cdbe419`. The scope is responsive picture candidates and fallback for list/grid card covers, following the approved no-persistent-state contract. No merge or deployment is recorded.
+
+Validation is `PR_REPORTED` unless attributed to the GitHub state above:
+
+- The PR reports `pnpm test:list-cover` passed 5/5 Chromium cases, including #345 fallback, media/type handling, 390→1200→390 resize, unsafe `srcset` filtering, and failed picture-group fallback for list and grid. It also reports the responsive case fails on the base as expected.
+- The PR reports isolated component SSR works without `matchMedia`; this is not evidence that the full application supports SSR.
+- Targeted ESLint, Prettier, and production build are reported PASS after final changes.
+- `pnpm run test` is reported as passing during final review, but its run began before the final fallback-safety check. The full suite on the exact final head is therefore not confirmed.
+- GitHub CI for head `b497c60e41b254d0114b864b13a255de7cdbe419` was still pending in the latest read. Physical-device validation is pending; no physical devices or real feeds were used in the reported synthetic cases.
+
+No implementation result is independently verified by this ledger entry. Do not infer real-world impact, complete CI, physical-device acceptance, merge, or deployment. `DUAL_SYNC=PENDING` until this record and the central ledger are merged and read back.
