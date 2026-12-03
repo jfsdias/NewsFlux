@@ -77,7 +77,7 @@ Validation is `PR_REPORTED` unless attributed to the GitHub state above:
 
 No implementation result is independently verified by this ledger entry. Do not infer real-world impact, complete CI, physical-device acceptance, merge, or deployment. `DUAL_SYNC=PENDING` until this record and the central ledger are merged and read back.
 
-## PR #348 — revised head and validation snapshot
+## PR #348 — pre-merge head snapshot (superseded below)
 
 **Shared event ID:** `2026-12-03/NEWSFLUX/PR348-RESPONSIVE-COVER-UPDATE`
 
@@ -105,7 +105,7 @@ The user authorized merging PR #348 **conditionally, if safe**. This is not unco
 
 Next decision: assess the completed exact-head checks, test/review evidence, synthetic cost variation, and required device evidence before deciding whether the conditional merge criterion is met. Until then, keep #348 Draft and record no merge. `DUAL_SYNC=PENDING` until both repository records are merged and read back.
 
-## PR #348 — updated user merge and deployment gate
+## PR #348 — user merge/deployment gate at pre-merge snapshot (superseded below)
 
 **Shared event ID:** `2026-12-03/NEWSFLUX/PR348-MERGE-GATE-DECISION`
 **Evidence class:** `CONFIRMED_USER` — decision reported on 2026-12-03.
@@ -114,7 +114,7 @@ The user accepts automated tests as sufficient evidence for merging PR #348 when
 
 At latest check read, PR #348 was OPEN/Draft at head `447b1e688dafd6738042a505b30e57b35d073f48`. Its listed checks passed except Playwright scenarios, which remained pending. No merge or deployment was performed in this update. Do not treat the earlier conditional “if safe” language as a waiver or as evidence that merge criteria have already passed. `DUAL_SYNC=PENDING` until both documentation records are merged and read back.
 
-## PR #348 — listener-sharing and revised-head snapshot
+## PR #348 — listener-sharing pre-merge snapshot (superseded below)
 
 **Shared event ID:** `2026-12-03/NEWSFLUX/PR348-SYNTHETIC-AUDIT-AUTHORIZATION`
 
@@ -123,3 +123,13 @@ GitHub readback confirms PR #348 remains OPEN and Draft at revised head `447b1e6
 `PR_REPORTED`: a local focused test set passed 13/13, and listener sharing was tested with 100 subscribers. A risk of repeated requests remains under investigation. This is local/synthetic evidence, not a real-device result or a benchmark proving performance in production. GitHub Actions for this exact head were pending at the latest read. Physical-device validation remains pending, and the PR is still Draft pending review; do not call it final. No merge or deployment occurred.
 
 The current merge/deploy decision is defined in the `PR #348 — updated user merge and deployment gate` section above: automated CI must finish and pass for merge; physical-device testing remains required before deployment; the operator is responsible for deployment. `DUAL_SYNC=PENDING` until both records are merged and read back.
+
+## PR #348 merge readback
+
+**Shared event ID:** `2026-12-03/NEWSFLUX/PR348-MERGED`
+
+GitHub readback confirms NewsFlux PR [#348](https://github.com/jfsdias/NewsFlux/pull/348) merged at `2026-12-03T22:13:32Z`, merge commit `f39d5c6a24b26720af77ef7031f2b9166450a35c`, from head `447b1e688dafd6738042a505b30e57b35d073f48` on base `7be12df57c9a4802ced5b7e8abfe3cb5fda04b19`. GitHub `main` readback matches merge commit `f39d5c6a24b26720af77ef7031f2b9166450a35c`.
+
+All applicable exact-head CI checks passed, including Playwright scenarios (23m38s), static checks, lint, Node 22/24 tests and builds, Python, focused Chromium scenarios, image, synthetic-reader, and exact-source Docker Compose pilot. Some workflow jobs were skipped. This satisfies the user's automated-test acceptance for merge; the merge does not satisfy or waive physical-device QA.
+
+Physical-device testing remains explicitly required before deployment. No physical-device acceptance or production deployment is claimed here; the operator is responsible for deployment. The older pre-merge snapshots above are historical and superseded by this merge readback. The Home Server and NewsFlux documentation PRs remain unmerged, so `DUAL_SYNC=PENDING` until those records are merged and read back.
