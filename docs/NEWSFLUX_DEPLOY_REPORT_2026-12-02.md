@@ -28,3 +28,26 @@ Reported artifact and state:
 **Scope and actions:** This document records the operator's report only. The PM performed no runtime, container, database, or deployment action and did not independently verify the new image, manifest, flags, Miniflux state, or smoke behavior. No rollback is reported here.
 
 **Next:** Await operator usage feedback/bug report and physical-device QA evidence; preserve exact-SHA deployment discipline for any future release. `DUAL_SYNC=PENDING` until this entry is merged and independently read back in both repositories.
+
+## Post-deployment use feedback
+
+**Shared event ID:** `2026-12-02/NEWSFLUX/DEPLOY-5d3584e786a1`
+
+`OPERATOR_REPORTED` on 2026-12-03: use after deployment worked without apparent bugs so far. The operator did not specify the device(s), browser(s), usage scope, or duration. This is an early feedback report; it does not establish absence of defects or completion of any device matrix. Physical-device QA remains unconfirmed.
+
+### Source and roadmap readback
+
+GitHub readback on 2026-12-03 shows NewsFlux `main` at `7be12df57c9a4802ced5b7e8abfe3cb5fda04b19`, the documentation-only merge #346. PR #347 is the only currently open NewsFlux PR in this readback; it remains Draft and its reported deployment-record checks passed. The source code deployed by report remains the previously approved code SHA `5d3584e786a1096e37922972a9b561435d03d67c`; this source readback does not independently verify runtime parity.
+
+The roadmap's last dated candidate list is the 2026-11-26 review. It names physical-device smoke on iPhone Duo and Galaxy Z Fold 8 with measured viewports as an `EVIDENCE_GAP`, followed by Safari/WebKit hypotheses. It is a stale planning snapshot relative to later user priorities. For the next QA gate, use the user's more recent priority for iPhone Duo, iPhone Air, and Galaxy Z Fold 8, capture actual CSS viewport measurements and open/closed fold states where applicable. Physical devices, states, and scope exercised by the 2026-12-03 usage report are unspecified; do not count that report as matrix coverage. Pixel dimensions are not CSS viewport measurements.
+
+This is a proposed next evidence-gathering gate, not authorization for a code change or deployment. No runtime action was performed by the PM. `DUAL_SYNC=PENDING` until the updated source and central ledger entries are merged and read back.
+
+## MOBILE-RESPONSIVE-COVER finding
+
+**Shared event ID:** `2026-12-03/NEWSFLUX/MOBILE-RESPONSIVE-COVER`
+**Evidence class:** synthetic test findings reported by the coordinating PM; real-world impact is unknown.
+
+Synthetic cases at 390×844 reportedly select a source from a `min-width: 1200px` media candidate, and also select a candidate with an invalid MIME type. These results describe synthetic candidate selection only. They do not establish frequency or impact in real feeds, browsers, or physical devices.
+
+A fix depends on an explicit architecture decision for the cover-source contract (`pictureSources` versus `coverSource`). That decision is pending approval. No implementation or runtime change is included or authorized by this record. Next gate: decide and document the source contract, then validate the selected behavior with synthetic cases and the physical-device QA matrix. `DUAL_SYNC=PENDING` until both records are merged and read back.
