@@ -64,7 +64,8 @@ test("picture candidates reject unsafe URLs", async ({ page }) => {
       content: `<picture><source srcset="https://example.test/photo.jpg 2000w"><img src="https://example.test/tracker.gif" width="800" height="450"></picture>`,
     }).coverCardCandidates
   })
-  expect(trackingFallback).toHaveLength(0)
+  expect(JSON.stringify(trackingFallback)).not.toContain("tracker.gif")
+  expect(trackingFallback[0].picture.emptyFallback).toBe(true)
 })
 
 test("failed picture group falls back to the next editorial image in list and grid", async ({
@@ -122,5 +123,79 @@ test("placeholder and standalone srcset follow the viewport", async ({ page }) =
   await page.setViewportSize({ width: 1200, height: 844 })
   await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-horizontal.svg")
   await page.getByRole("button", { name: "Standalone srcset" }).click()
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-horizontal.svg")
+})
+
+test("source-only picture falls back when unmatched and retries after resize", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/scripts/tests/list-cover-fallback.html")
+  await page.getByRole("button", { name: "Source only" }).click()
+  const image = page.locator(".card-thumbnail img")
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-hero.svg")
+  await page.setViewportSize({ width: 1200, height: 844 })
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-horizontal.svg")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-hero.svg")
+})
+
+test("source-only picture re-evaluates in grid without a supported matching source", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/scripts/tests/list-cover-fallback.html")
+  await page.getByRole("button", { name: "Source only" }).click()
+  await page.getByRole("button", { name: "Toggle grid" }).click()
+  const image = page.locator(".grid-card-cover")
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-hero.svg")
+  await page.setViewportSize({ width: 1200, height: 844 })
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-horizontal.svg")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-hero.svg")
+})
+
+test("a slow matching source does not prematurely fall back", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 844 })
+  let releaseSource
+  let started = false
+  const gate = new Promise((resolve) => {
+    releaseSource = resolve
+  })
+  await page.route("**/valid-horizontal.svg", async (route) => {
+    started = true
+    await gate
+    await route.continue()
+  })
+  await page.goto("/scripts/tests/list-cover-fallback.html")
+  await page.getByRole("button", { name: "Source only" }).click()
+  await expect.poll(() => started).toBe(true)
+  await expect(page.locator(".card-thumbnail img")).not.toHaveAttribute("src", /valid-hero\.svg$/)
+  releaseSource()
+  await expect
+    .poll(() => page.locator(".card-thumbnail img").evaluate((img) => img.currentSrc))
+    .toContain("valid-horizontal.svg")
+})
+
+test("source-only media re-evaluates when color preference changes without resizing", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" })
+  await page.goto("/scripts/tests/list-cover-fallback.html")
+  await page.getByRole("button", { name: "Theme media" }).click()
+  const image = page.locator(".card-thumbnail img")
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-hero.svg")
+  await page.emulateMedia({ colorScheme: "dark" })
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-horizontal.svg")
+})
+
+test("source-only responds to resize when matchMedia is unavailable", async ({ page }) => {
+  await page.addInitScript(() => {
+    globalThis.matchMedia = undefined
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto("/scripts/tests/list-cover-fallback.html")
+  await page.getByRole("button", { name: "Source only" }).click()
+  const image = page.locator(".card-thumbnail img")
+  await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-hero.svg")
+  await page.setViewportSize({ width: 1200, height: 844 })
   await expect.poll(() => image.evaluate((img) => img.currentSrc)).toContain("valid-horizontal.svg")
 })

@@ -6,6 +6,7 @@ import { memo, useState } from "react"
 import ResponsiveCover from "./ResponsiveCover"
 
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import useSourceOnlyRevision from "@/hooks/useSourceOnlyRevision"
 import useWindowClass from "@/hooks/useWindowClass"
 import { articleCardSettingsState } from "@/store/settingsState"
 import { WIDE_IMAGE_RATIO } from "@/utils/constants"
@@ -14,6 +15,7 @@ import {
   generateReadingTime,
   generateRelativeTime,
 } from "@/utils/date"
+import EMPTY_PICTURE_SRC from "@/utils/responsive-cover-placeholder"
 
 import "./ArticleCard.css"
 
@@ -106,7 +108,8 @@ const ArticleCard = ({
       : entry.coverSource
         ? [{ src: entry.coverSource, width: entry.coverWidth, height: entry.coverHeight }]
         : []
-  const candidateKey = JSON.stringify([entry.id, candidates])
+  const sourceOnlyRevision = useSourceOnlyRevision(candidates)
+  const candidateKey = JSON.stringify([entry.id, candidates, sourceOnlyRevision])
   const [failureState, setFailureState] = useState({ candidateKey, failedSources: [] })
   const failedSources = failureState.candidateKey === candidateKey ? failureState.failedSources : []
   const currentCover = candidates.find(({ src }) => !failedSources.includes(src))
@@ -131,6 +134,13 @@ const ArticleCard = ({
   const shouldRenderCover = shouldShowCover
 
   const handleCoverLoad = ({ currentTarget }) => {
+    if (
+      currentCover?.picture?.emptyFallback &&
+      currentTarget.currentSrc.startsWith(EMPTY_PICTURE_SRC)
+    ) {
+      handleCoverError()
+      return
+    }
     const width = currentTarget.naturalWidth
     const height = currentTarget.naturalHeight
     const nextAspectRatio = width > 0 && height > 0 ? width / height : null

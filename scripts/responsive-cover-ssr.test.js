@@ -21,6 +21,9 @@ const vite = await createServer({
   root,
   server: { middlewareMode: true, ws: { server: hmrServer } },
 })
+const { default: useSourceOnlyRevision } = await vite.ssrLoadModule(
+  "/src/hooks/useSourceOnlyRevision.js",
+)
 const { default: ResponsiveCover } = await vite.ssrLoadModule(
   "/src/components/Article/ResponsiveCover.jsx",
 )
@@ -50,4 +53,17 @@ test("responsive cover renders without matchMedia", () => {
   assert.match(markup, /<picture/)
   assert.match(markup, /media="\(min-width: 1000px\)"/)
   assert.match(markup, /fallback\.jpg/)
+})
+
+test("source-only revision renders without browser globals", () => {
+  assert.equal(typeof globalThis.matchMedia, "undefined")
+  const Probe = () =>
+    React.createElement(
+      "span",
+      null,
+      useSourceOnlyRevision([
+        { picture: { emptyFallback: true, sources: [{ media: "(min-width: 1000px)" }] } },
+      ]),
+    )
+  assert.match(renderToStaticMarkup(React.createElement(Probe)), /<span>0<\/span>/)
 })

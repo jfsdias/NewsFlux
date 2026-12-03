@@ -6,8 +6,10 @@ import { memo, useLayoutEffect, useRef, useState } from "react"
 import ResponsiveCover from "./ResponsiveCover"
 
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import useSourceOnlyRevision from "@/hooks/useSourceOnlyRevision"
 import { articleGridCardSettingsState } from "@/store/settingsState"
 import { generateReadingTime, generateRelativeTime } from "@/utils/date"
+import EMPTY_PICTURE_SRC from "@/utils/responsive-cover-placeholder"
 
 import "./ArticleGridCard.css"
 
@@ -149,7 +151,11 @@ const ArticleGridCard = ({
 }) => {
   const { showCardSummary, showDetailedRelativeTime, showEstimatedReadingTime, showFeedIcon } =
     useStore(articleGridCardSettingsState)
-  const candidateKey = JSON.stringify([entry.id, getCoverCandidates(entry)])
+  const candidateKey = JSON.stringify([
+    entry.id,
+    getCoverCandidates(entry),
+    useSourceOnlyRevision(getCoverCandidates(entry)),
+  ])
   const [coverState, setCoverState] = useState(() => ({
     candidateKey,
     failedSources: [],
@@ -230,6 +236,13 @@ const ArticleGridCard = ({
   }, [cardDeckCandidates, entry.cardDeckFallback, hasCardDeckCandidates, showCardSummary])
 
   const handleCoverLoad = ({ currentTarget }) => {
+    if (
+      currentCover?.picture?.emptyFallback &&
+      currentTarget.currentSrc.startsWith(EMPTY_PICTURE_SRC)
+    ) {
+      handleCoverError()
+      return
+    }
     const { naturalHeight, naturalWidth } = currentTarget
 
     setCoverState((previous) => ({

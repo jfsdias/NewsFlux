@@ -1,5 +1,6 @@
 import { extractHeadingsFromDocument } from "@/utils/dom"
 import { parseSrcSetCandidates } from "@/utils/images"
+import EMPTY_PICTURE_SRC from "@/utils/responsive-cover-placeholder"
 
 // Keep this allowlist aligned with Miniflux's reader/sanitizer/url.go.
 const ALLOWED_URI_SCHEMES = new Set([
@@ -536,7 +537,7 @@ const extractImageCandidates = (doc, attachments, preferredImageSource = "") => 
       ? declaredFallback
       : (parseSrcSetCandidates(imageSrcset).find(({ source }) => isEligibleFallback(source))
           ?.source ?? "")
-    if (hasResponsiveSources && fallbackSource) {
+    if (hasResponsiveSources) {
       const sources = [...pictureSources]
         .slice(0, MAX_PICTURE_SOURCES)
         .map((source) => ({
@@ -549,12 +550,16 @@ const extractImageCandidates = (doc, attachments, preferredImageSource = "") => 
           sizes: source.getAttribute("sizes") || undefined,
         }))
         .filter(({ srcSet }) => srcSet)
-      pictureGroups.set(position, {
-        sources,
-        src: fallbackSource,
-        srcSet: imageSrcset || undefined,
-        sizes: image.getAttribute("sizes") || undefined,
-      })
+      if (fallbackSource || sources.length > 0) {
+        const emptyFallback = !fallbackSource
+        pictureGroups.set(position, {
+          sources,
+          src: fallbackSource || `${EMPTY_PICTURE_SRC}#picture-${position}`,
+          emptyFallback,
+          srcSet: imageSrcset || undefined,
+          sizes: image.getAttribute("sizes") || undefined,
+        })
+      }
     }
     const sourceCandidates = [...pictureSources].flatMap((source) =>
       parseSrcset(source.getAttribute("srcset")).map((candidate) => ({

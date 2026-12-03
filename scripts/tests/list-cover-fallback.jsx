@@ -56,6 +56,16 @@ const entries = [
     enclosures: [],
     content: `<img src="/scripts/tests/fixtures/valid-hero.svg" srcset="/scripts/tests/fixtures/valid-hero.svg 400w, /scripts/tests/fixtures/valid-horizontal.svg 1200w" sizes="100vw" width="800" height="450">`,
   }),
+  prepareEntry({
+    ...buildEntry(9, []),
+    enclosures: [],
+    content: `<picture><source type="image/unsupported-example" srcset="/scripts/tests/fixtures/broken-image.jpg 2400w"><source media="(min-width: 1000px)" srcset="/scripts/tests/fixtures/valid-horizontal.svg 2000w"><img width="1800" height="1000"></picture><img src="/scripts/tests/fixtures/valid-hero.svg" width="600" height="400">`,
+  }),
+  prepareEntry({
+    ...buildEntry(10, []),
+    enclosures: [],
+    content: `<picture><source media="(prefers-color-scheme: dark)" srcset="/scripts/tests/fixtures/valid-horizontal.svg 2000w"><img width="1800" height="1000"></picture><img src="/scripts/tests/fixtures/valid-hero.svg" width="600" height="400">`,
+  }),
 ]
 function Harness() {
   const [index, setIndex] = useState(0)
@@ -68,6 +78,8 @@ function Harness() {
       <button onClick={() => setIndex(6)}>Fail after resize</button>
       <button onClick={() => setIndex(7)}>Placeholder</button>
       <button onClick={() => setIndex(8)}>Standalone srcset</button>
+      <button onClick={() => setIndex(9)}>Source only</button>
+      <button onClick={() => setIndex(10)}>Theme media</button>
       <button onClick={() => setGrid(!grid)}>Toggle grid</button>
       <button onClick={() => setIndex(1)}>Exhaust</button>
       <button onClick={() => setIndex(2)}>New entry</button>
