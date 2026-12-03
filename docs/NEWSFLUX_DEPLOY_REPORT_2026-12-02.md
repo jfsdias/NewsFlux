@@ -212,3 +212,15 @@ Readback is based on NewsFlux main `789434fbbcfb63e02143560441c2cc262ace0b65`. I
 5. Keep UI/device validation separate from this offline gate: keyboard/touch accessibility, group provenance and reversibility belong to NF-0403; physical device checks need measured CSS viewport/DPR and open/closed fold state where applicable. The post-deployment physical QA remains pending.
 
 This review is evidence and gate guidance only. No implementation, runtime flag change, provider call, Miniflux read/write, deployment, or merge was performed. The Home Server and source records share this event ID; `DUAL_SYNC=PENDING` until both docs drafts are merged and independently read back.
+
+## Addendum — PR #350 Draft: NF-0402 criteria research
+
+**Shared event ID:** `2026-12-03/NEWSFLUX/NF-0402-PR350-DRAFT`
+
+GitHub confirms [PR #350](https://github.com/jfsdias/NewsFlux/pull/350) is OPEN/Draft, base `789434fbbcfb63e02143560441c2cc262ace0b65`, head `adb3321e96d2a8f31e8ea40ca498e7a759deac02`. Scope: proposal of same-event/uncertain/exact-copy/order/time criteria and comparison of existing behavior in seven fabricated cases. Changed files: `docs/research/NF-0402_STORY_CRITERIA_PROPOSAL.md`, `research/story-identity-v1/nf0402-characterization.mjs`, and its test. The PR states no matcher, ranking, provider, persistence, or UI behavior changes.
+
+`PR_REPORTED`: `pnpm test:research` 59/59, focused ESLint/Prettier, and `pnpm knip:check` pass; GitHub CI is pending. The seven-case comparator is synthetic and read-only: one related-topic case was linked and two of three same-event cases were missed in this tiny fixture set; uncertain and exact-copy cases remain separate. These are finite examples, not accuracy estimates or evidence of real-world prevalence. No real/private corpus, production data, network, provider, or Miniflux was used according to the PR description.
+
+The proposal remains non-binding; the existing Story Identity research contract remains authoritative, including its conservative loss policy and hard-negative promotion gate. Contradictory reporting, copy discoverability, partition ordering, and temporal boundaries remain decision risks before any future matcher change. No code/runtime/provider/persistent-state behavior changed in this draft. All/Unread remain chronological and untouched. Future user-facing work still needs its independent product, accessibility, and device gates.
+
+No merge or deployment is authorized or claimed. The earlier f39 deployment remains only operator-reported; this PR is not reported deployed and has no physical-device result. Documentation PRs #38/#347 remain open drafts. `DUAL_SYNC=PENDING` until both records are merged and independently read back.
