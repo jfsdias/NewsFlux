@@ -327,3 +327,13 @@ The current PR #352 head is reported as `824e87c604eba006610311c6edbf727cc7147d2
 **Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-PR352-DRAFT`
 
 The exact-head Playwright CI result is reported as 1 failure in 3 repetitions of scenario `NF-0402-LOADED-390`, with React error #185; the other 2 repetitions passed. Investigation is active. This is a failing/flaky CI result, not a passing gate; no cause or origin is inferred. Retain the existing report that React 185 also appeared in the synthetic 260-icon fixture, but do not assert those observations share a cause. PR #352 is not CI-cleared. No merge/deployment claim. `DUAL_SYNC=PENDING`.
+
+## Addendum — separate PR #353 Draft: Home reader projection publication deduplication
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-PR353-DRAFT`
+
+GitHub readback confirms [PR #353](https://github.com/jfsdias/NewsFlux/pull/353) is OPEN/Draft and mergeable, base `789434fbbcfb63e02143560441c2cc262ace0b65`, exact head `98efa1cd36c57cac29d4c2869c18bd349827ebd0` (supersedes the abbreviated `98efa1c`). Scope is to avoid republishing an unchanged Home reader projection; no grouping, ranking, persistence, or provider change is claimed. The PR body lists `HomeEditorial.jsx` and the reader-projection equality helper/test as changed files.
+
+The draft reports 35 focused projection/session tests and targeted ESLint passing. Its description also reports five sequential synthetic Chromium development runs on the final committed code passing, while the requested final stress/CI and real-device gates remain pending. In the corresponding synthetic base fixture, maximum-update-depth warnings reportedly occurred in 2/5 runs; varying icon IDs were assigned to entries that shared source IDs. A development stack reportedly traced publication through HomeEditorial to Content. This establishes a synthetic fragility in that fixture only; it does not establish real-world frequency or explain the separate PR #352 CI failure (`NF-0402-LOADED-390`, React #185). The exact fatal CI stack/cause remains unconfirmed.
+
+PR #352 remains a separate failing/investigation track; its CI result is not cleared by #353. No merge or deployment is claimed or authorized. `DUAL_SYNC=PENDING` until both documentation drafts are merged and independently read back.
