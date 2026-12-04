@@ -355,3 +355,11 @@ GitHub confirms PR #353 remains OPEN/Draft, base `789434fbbcfb63e02143560441c2cc
 `PR_REPORTED`: a local composition identified as `74814a`, with reported parents #352 head `824e87c604eba006610311c6edbf727cc7147d29` and #353 head `14c472cca09d044fa513d25bc24bb7a3c4b30ecb`, passed a synthetic 260-entry fixture 10/10, Home checks 36/36, and hook checks 3/3. This is a locally reported composition, not the current PR head or final GitHub CI result; exact composition metadata is not independently established here. It does not prove causality for PR #352's React #185 failure or establish final combined CI.
 
 PR #352 remains separately failing: exact-head Playwright scenario `NF-0402-LOADED-390` reported React #185 in 1/3 repetitions and passed in 2/3; investigation continues without confirmed cause. No merge or deployment is claimed. `DUAL_SYNC=PENDING`.
+
+## Addendum — frozen composition stability rounds
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-COMPOSED-STABILITY`
+
+`OPERATOR_REPORTED`: local composition SHA `f79b74ff22d7f34a7aabcc2ba6b0a36afaa7ea39`, with parents PR #352 head `824e87c604eba006610311c6edbf727cc7147d29` and PR #353 head `f571572f112888c4a7f0cdbd1d387038c71bbbfe`; the test lock is reported frozen. These are synthetic stability rounds: round 1 passed 169/169; round 2 passed 168/169 and timed out after 60 seconds on `NF0903-5`, where modal reset was absent after a click. Cause is unknown. Round 3 is still in progress. Do not call the stability gate PASS or infer a regression from these observations.
+
+PR #352's previous exact-head CI failure remains recorded: `NF-0402-LOADED-390` had React #185 in 1/3 repetitions, 2/3 passed; investigation is active and cause remains unconfirmed. No merge or deployment is claimed. `DUAL_SYNC=PENDING`.
