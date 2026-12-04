@@ -321,3 +321,9 @@ PR #352 current head is reported as `f0b914a65e830c228935ef3a187ec498b5aa9c2b`; 
 **Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-PR352-DRAFT`
 
 The current PR #352 head is reported as `824e87c604eba006610311c6edbf727cc7147d29`, superseding `f0b914a65e830c228935ef3a187ec498b5aa9c2b`. The reported change makes list SourceChip show text to avoid fetching icons in that list path. `PR_REPORTED`: a synthetic check with 210 uncached icons observed no requests, and 18/18 focused checks reportedly passed. These are synthetic/report-only results and do not establish a general network or performance gate PASS. A React 185 error was observed in a 260-icon fixture and remains under investigation; its cause is not established. Do not claim an origin or a passing result for that fixture. CI and device/performance gates remain pending unless separately confirmed. No merge or deployment is claimed; `DUAL_SYNC=PENDING`.
+
+## Exact-head CI addendum — PR #352 head 824e87c
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-PR352-DRAFT`
+
+The exact-head Playwright CI result is reported as 1 failure in 3 repetitions of scenario `NF-0402-LOADED-390`, with React error #185; the other 2 repetitions passed. Investigation is active. This is a failing/flaky CI result, not a passing gate; no cause or origin is inferred. Retain the existing report that React 185 also appeared in the synthetic 260-icon fixture, but do not assert those observations share a cause. PR #352 is not CI-cleared. No merge/deployment claim. `DUAL_SYNC=PENDING`.
