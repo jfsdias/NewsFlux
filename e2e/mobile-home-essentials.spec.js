@@ -268,6 +268,7 @@ test("HOME-ESS-4: 'Show Essentials' is on by default, remembered, and preference
   await expect(switchControl).not.toBeChecked()
   await page.keyboard.press("Escape")
   await expect(essentials(page)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "View loaded articles" })).toHaveCount(0)
   await expect(page.getByText("Essentials is hidden.")).toBeVisible()
   await page.reload()
   await expect(page.getByText("Essentials is hidden.")).toBeVisible()
@@ -381,7 +382,12 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
         url: "https://example.test/shared",
         hash: "same-hash",
         feed_id: (index % 7) + 900,
-        feed: { ...template.feed, id: (index % 7) + 900, title: `Source ${(index % 7) + 1}` },
+        feed: {
+          ...template.feed,
+          id: (index % 7) + 900,
+          title: `Source ${(index % 7) + 1}`,
+          icon: { icon_id: index < 50 ? 0 : 10_000 + index },
+        },
         published_at:
           index === 258
             ? "2020-01-01T00:00:00Z"
@@ -397,6 +403,8 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
     await expect(trigger).toBeVisible()
     await page.waitForLoadState("networkidle")
     const requestsBefore = await mock.requests()
+    const newRequests = []
+    page.on("request", (request) => newRequests.push(request.url()))
     await trigger.focus()
     await page.keyboard.press("Enter")
     const dialog = page.getByRole("dialog", { name: "Loaded articles" })
@@ -416,6 +424,7 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
     )
     expect(await hasHorizontalOverflow(page)).toBe(false)
     expect(await mock.requests()).toEqual(requestsBefore)
+    expect(newRequests).toEqual([])
     expect(await mock.mutations()).toEqual([])
     await links.last().focus()
     await expect(links.last()).toBeFocused()

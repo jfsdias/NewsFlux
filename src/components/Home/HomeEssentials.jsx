@@ -274,14 +274,14 @@ const HomeEssentials = ({ articleActivation, entries, personalizationNote, polyg
           ) : (
             <ul className="home-essentials-loaded-list">
               {entries.map((entry, index) => {
-                const { feed, name } = resolveSource(entry)
+                const { name } = resolveSource(entry)
                 return (
                   <li key={`${entry.id}-${index}`}>
                     <a {...articleActivation.getPrimaryLinkProps(entry)}>
                       <span>
                         {getEditorialTitle(entry, polyglot.t("article_card.untitled_article"))}
                       </span>
-                      <SourceChip feed={feed} name={name} />
+                      <span className="home-essentials-loaded-source">{name}</span>
                     </a>
                   </li>
                 )

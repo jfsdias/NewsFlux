@@ -283,3 +283,8 @@ button.home-essentials-sources {
   outline: 2px solid var(--nf-focus-ring, var(--color-text-1));
   outline-offset: -2px;
 }
+
+.home-essentials-loaded-source {
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font: var(--nf-type-label);
+}
