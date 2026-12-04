@@ -309,3 +309,9 @@ GitHub readback confirms PR #352 remains OPEN/Draft, base `789434fbbcfb63e021435
 **Shared event ID:** `2026-12-04/NEWSFLUX/ESSENTIALS-SUMMARY-ON-DEMAND`
 
 `CONFIRMED_USER`: Essentials should remain a summary, with a button available on demand to view the articles that were loaded. The user approved execution of PR #352. This records the product direction and execution authorization only; detailed interaction criteria and implementation are not specified or verified here. It does not establish that every article is currently accessible, clear `ACCESS_ALL_GATE`, or authorize merge or deployment. CI/device status and other #352 gates remain as previously recorded. `DUAL_SYNC=PENDING` until both documentation drafts are merged and independently read back.
+
+## Revision addendum — PR #352 head f0b914a
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-PR352-DRAFT`
+
+PR #352 current head is reported as `f0b914a65e830c228935ef3a187ec498b5aa9c2b`; this supersedes the previously recorded head. The user-approved product direction remains Essentials as a summary with an on-demand article list. `PR_REPORTED`: emulated/mock coverage described as 260 links at widths 390 and 884, with no network requests during open/close; suite total 1187 and 18 focused tests. These are reported automated results, not device observations or proof of performance/accessibility. Performance and physical-device gates remain pending. CI is pending. A local E2E result has no provenance and was not run/verified for this record; do not count it as a pass. `ACCESS_ALL_GATE` remains pending unless separately demonstrated for all loaded articles. No merge or deployment is claimed. `DUAL_SYNC=PENDING` until both documentation drafts are merged and independently read back.
