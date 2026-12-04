@@ -278,4 +278,18 @@ GitHub readback confirms #350 remains OPEN/Draft at `288a92b4a18b59dca29af217caa
 
 Exact-head Actions readback: for both #350 and #351, Linter, Article Intelligence pilot image, Quality, and E2E completed successfully; Dependabot auto-merge completed as `skipped`. No applicable failing or pending workflow was present at this read. #351's earlier CI-pending note is superseded. These gates verify the drafts' reported offline research/test changes; they do not establish matching accuracy, human evaluation, or production readiness.
 
+## Addendum — PR #352 Draft: conservative Home fallback and access gate
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-PR352-DRAFT`
+
+GitHub confirms [PR #352](https://github.com/jfsdias/NewsFlux/pull/352) is OPEN/Draft, base `789434fbbcfb63e02143560441c2cc262ace0b65`, head `b0a7a45a08c6bf1d53d8bafdee00681a125f2cfc`. Scope: leave Home related coverage ungrouped until there is a separately verified event-identity source; stop suppressing distinct-source briefing candidates solely by equal title, URL or hash; report related-source review as unavailable instead of an unsupported zero. The PR states no scorer promotion, All/Unread ranking, provider, persistence, or read/star behavior change. Existing source-diversity and five-item briefing limits remain; briefing composition can change.
+
+`PR_REPORTED` local validation: `pnpm test` passed with src 868, scripts 259, ops 2, research 58; focused ESLint, Prettier, Knip, and production build passed. Five synthetic Home Chromium scenarios reportedly passed at 390px/884px with mock data, covering unavailable source-review text and zero mock mutations. The initial focused invocation with the full-inventory reporter exited 1 because no inventory output path was supplied; rerun with line reporter passed 5/5. This is not a complete E2E gate. CI, full E2E, and real-device QA remain pending.
+
+The PR's comparison against the revised #351 synthetic matrix reports that the fallback leaves all 6/6 constructed SAME_EVENT cases separate and links none of the RELATED_TOPIC or DIFFERENT_EVENT negatives. These are deliberately adversarial fabricated inputs, not population estimates or real accuracy evidence.
+
+**ACCESS_ALL_GATE=PENDING.** Essentials still has a five-item cap, one item per source, and compact three-item initial view. Some test pairs with matching title or URL/hash appear together when they fit, but the tests do not establish that every loaded article/source remains individually accessible from Essentials. This gate is required by the user's approved policy that each source/article remain accessible. Therefore #352 is not NF-0402 completion or merge-ready. The fallback's reduced grouping may also change briefing composition; no impact evaluation is reported.
+
+The user-approved conservative Story Groups criteria recorded under `2026-12-04/NEWSFLUX/STORY-GROUPS-CONSERVATIVE-POLICY` are product criteria only; they do not authorize merging #350/#351 or #352. PRs #350 and #351 remain OPEN/Draft despite their exact-head CI passes. No merge or deployment is claimed or authorized here. `DUAL_SYNC=PENDING` until both documentation records are merged and independently read back.
+
 The synthetic matrix/protocol in #351 remains an evaluation proposal; no human evaluation is complete. No merge/deploy is claimed. The decision and CI result are recorded in both repository drafts under this shared event; `DUAL_SYNC=PENDING` until both documents are merged and independently read back.
