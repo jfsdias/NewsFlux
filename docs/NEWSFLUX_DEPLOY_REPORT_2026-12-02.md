@@ -224,3 +224,23 @@ GitHub confirms [PR #350](https://github.com/jfsdias/NewsFlux/pull/350) is OPEN/
 The proposal remains non-binding; the existing Story Identity research contract remains authoritative, including its conservative loss policy and hard-negative promotion gate. Contradictory reporting, copy discoverability, partition ordering, and temporal boundaries remain decision risks before any future matcher change. No code/runtime/provider/persistent-state behavior changed in this draft. All/Unread remain chronological and untouched. Future user-facing work still needs its independent product, accessibility, and device gates.
 
 No merge or deployment is authorized or claimed. The earlier f39 deployment remains only operator-reported; this PR is not reported deployed and has no physical-device result. Documentation PRs #38/#347 remain open drafts. `DUAL_SYNC=PENDING` until both records are merged and independently read back.
+
+## CI/readback addendum — PR #350 head 288a92b
+
+**Shared event ID:** `2026-12-03/NEWSFLUX/NF-0402-PR350-DRAFT`
+
+Current GitHub readback confirms PR #350 remains OPEN/Draft, structurally mergeable, base `789434fbbcfb63e02143560441c2cc262ace0b65`, head `288a92b4a18b59dca29af217caa48d3f016839be`. This supersedes the preceding statement that exact-head CI was pending.
+
+GitHub Actions for this exact head now show the applicable workflows completed successfully: Linter, Article Intelligence pilot image, Quality, and E2E. Dependabot auto-merge completed as `skipped` and is not an applicable product validation gate. Combined commit status has no separate statuses. No failing or pending applicable workflow was observed in this readback. PR-reported local research tests remain 60/60.
+
+The fixture correction remains in force: `EXACT_TITLE` proves title equality only; copy identity is unknown. Same-event labels depend on explicit synthetic premises. Fixture counts do not establish real-world matching accuracy. This CI result does not make the proposal binding, clear the research hard-negative promotion gate, authorize a matcher/runtime change, or imply merge or deployment.
+
+## Revision addendum — PR #350 head 288a92b
+
+**Shared event ID:** `2026-12-03/NEWSFLUX/NF-0402-PR350-DRAFT`
+
+This supersedes the prior PR #350 head and fixture interpretation above. GitHub readback confirms PR #350 remains OPEN/Draft and mergeable, base `789434fbbcfb63e02143560441c2cc262ace0b65`, current head `288a92b4a18b59dca29af217caa48d3f016839be`.
+
+`PR_REPORTED`: research tests now pass 60/60, with focused ESLint, Prettier, and knip passing; CI for this head is pending. The seven comparison cases remain fabricated. Same-event labels rely on explicit constructed premises (including that paraphrases refer to the same vote and bill); they do not independently establish semantic truth. The `EXACT_TITLE` fixture establishes identical title text only; copy identity is unknown, so it must not be described as an exact-copy proof. The PR reports one related-topic fixture linked and two of three same-event fixtures not linked; these tiny counts are examples, not general accuracy metrics. Uncertain and identical-title/copy-identity-unknown cases remain separate.
+
+No matcher, ranking, provider, persistence, or UI behavior change is claimed. The existing research contract and hard-negative promotion gate remain authoritative. No merge/deploy or physical-device result is claimed. `DUAL_SYNC=PENDING` until both docs PRs are merged and read back.
