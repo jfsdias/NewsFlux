@@ -363,3 +363,13 @@ PR #352 remains separately failing: exact-head Playwright scenario `NF-0402-LOAD
 `OPERATOR_REPORTED`: local composition SHA `f79b74ff22d7f34a7aabcc2ba6b0a36afaa7ea39`, with parents PR #352 head `824e87c604eba006610311c6edbf727cc7147d29` and PR #353 head `f571572f112888c4a7f0cdbd1d387038c71bbbfe`; the test lock is reported frozen. These are synthetic stability rounds: round 1 passed 169/169; round 2 passed 168/169 and timed out after 60 seconds on `NF0903-5`, where modal reset was absent after a click. Cause is unknown. Round 3 is still in progress. Do not call the stability gate PASS or infer a regression from these observations.
 
 PR #352's previous exact-head CI failure remains recorded: `NF-0402-LOADED-390` had React #185 in 1/3 repetitions, 2/3 passed; investigation is active and cause remains unconfirmed. No merge or deployment is claimed. `DUAL_SYNC=PENDING`.
+
+## Stability gate outcome and exact-head CI readback
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-COMPOSED-STABILITY`
+
+`OPERATOR_REPORTED`: frozen local composition `f79b74ff22d7f34a7aabcc2ba6b0a36afaa7ea39` ended with stability gate FAIL. Three synthetic rounds: 169/169; 168/169 with `NF0903-5` modal reset absent after click and a 60s timeout (cause unknown); 169/169. Provenance checks passed 3/3. Environment reported: Node 26, pnpm 11, Chromium 153, macOS. Focal base/candidate comparison remains in progress. Do not infer regression or cause from these results.
+
+GitHub Actions readback for PR #352 head `824e87c604eba006610311c6edbf727cc7147d29`: E2E failed; Linter, Quality, NewsFlux AI settings isolated gates, and Article Intelligence pilot image succeeded; Dependabot was skipped. The reported Playwright scenario failure remains `NF-0402-LOADED-390`, React #185 in 1/3 repetitions (2/3 passed), investigation ongoing.
+
+GitHub Actions readback for PR #353 head `f571572f112888c4a7f0cdbd1d387038c71bbbfe`: E2E, Linter, Quality, and Article Intelligence pilot image succeeded; Dependabot was skipped. These PR-level workflow results do not turn the separate local composed stability gate into PASS and do not prove #353 causes or fixes #352's React #185 failure. No merge or deployment is claimed. `DUAL_SYNC=PENDING`.
