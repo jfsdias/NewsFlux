@@ -345,3 +345,13 @@ PR #352 remains a separate failing/investigation track; its CI result is not cle
 GitHub confirms PR #353 remains OPEN/Draft, base `789434fbbcfb63e02143560441c2cc262ace0b65`, exact head `14c472cca09d044fa513d25bc24bb7a3c4b30ecb`; this supersedes `98efa1cd36c57cac29d4c2869c18bd349827ebd0`. The updated behavioral React test covers initial callback publication, callback changes, null transitions, and callback replacement, and is incorporated as an isolated step in the E2E workflow. PR-reported focused unit tests: 35 passing. PR-reported synthetic Chromium stress: 3/3 sequential runs passed after hook extraction. An earlier overlapping Vite test timed out once while waiting for network idle; cause unproven. These results do not establish completed CI or combined/full E2E success; CI remains pending.
 
 The synthetic base-fixture reproduction remains limited to that fixture. Neither the new behavioral test nor the 3/3 stress runs prove that PR #353 caused or fixes PR #352's independent Playwright React #185 failure, or that tests have run in a combined integration setup. The exact #352 fatal cause remains unconfirmed. No merge or deployment is claimed. `DUAL_SYNC=PENDING`.
+
+## Revision addendum — PR #353 head f571572
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-PR353-DRAFT`
+
+GitHub confirms PR #353 remains OPEN/Draft, base `789434fbbcfb63e02143560441c2cc262ace0b65`, exact head `f571572f112888c4a7f0cdbd1d387038c71bbbfe`; this supersedes `14c472cca09d044fa513d25bc24bb7a3c4b30ecb`. The PR body reports that 14c failed a static Prettier check on an HTML fixture; f571572 formats it, and CI for this new head is pending.
+
+`PR_REPORTED`: a local composition identified as `74814a`, with reported parents #352 head `824e87c604eba006610311c6edbf727cc7147d29` and #353 head `14c472cca09d044fa513d25bc24bb7a3c4b30ecb`, passed a synthetic 260-entry fixture 10/10, Home checks 36/36, and hook checks 3/3. This is a locally reported composition, not the current PR head or final GitHub CI result; exact composition metadata is not independently established here. It does not prove causality for PR #352's React #185 failure or establish final combined CI.
+
+PR #352 remains separately failing: exact-head Playwright scenario `NF-0402-LOADED-390` reported React #185 in 1/3 repetitions and passed in 2/3; investigation continues without confirmed cause. No merge or deployment is claimed. `DUAL_SYNC=PENDING`.
