@@ -179,7 +179,7 @@ const useEssentialsModel = ({ enabled, entries, toolsOpen }) => {
     updatePreferences,
   }
   const refreshNow = () => setNow(Date.now())
-  return { categories, controls, items, refreshNow, sourceReview, sources }
+  return { categories, controls, items, now, refreshNow, sourceReview, sources }
 }
 
 const EssentialsList = ({ articleActivation, items, polyglot }) => {
@@ -233,11 +233,13 @@ const HomeEssentials = ({ articleActivation, entries, personalizationNote, polyg
   const enabled = useStore(homeEssentialsEnabledState)
   const [toolsOpen, setToolsOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
+  const [articlesOpen, setArticlesOpen] = useState(false)
   const { categories, controls, items, refreshNow, sourceReview, sources } = useEssentialsModel({
     enabled,
     entries,
     toolsOpen,
   })
+  const resolveSource = useSourceNames()
   const headingId = useId()
   const trigger = (
     <HomeToolsTrigger open={toolsOpen} polyglot={polyglot} onToggle={() => setToolsOpen(true)} />
@@ -260,6 +262,33 @@ const HomeEssentials = ({ articleActivation, entries, personalizationNote, polyg
         />
         <HomeSourceRecommendations entries={entries} polyglot={polyglot} />
       </HomeToolsSheet>
+      <HomeSheet
+        title={polyglot.t("home_page.essentials_loaded_title")}
+        visible={articlesOpen}
+        onClose={() => setArticlesOpen(false)}
+      >
+        <p>{polyglot.t("home_page.essentials_loaded_explanation")}</p>
+        {articlesOpen &&
+          (entries.length === 0 ? (
+            <p role="status">{polyglot.t("home_page.essentials_loaded_empty")}</p>
+          ) : (
+            <ul className="home-essentials-loaded-list">
+              {entries.map((entry, index) => {
+                const { feed, name } = resolveSource(entry)
+                return (
+                  <li key={`${entry.id}-${index}`}>
+                    <a {...articleActivation.getPrimaryLinkProps(entry)}>
+                      <span>
+                        {getEditorialTitle(entry, polyglot.t("article_card.untitled_article"))}
+                      </span>
+                      <SourceChip feed={feed} name={name} />
+                    </a>
+                  </li>
+                )
+              })}
+            </ul>
+          ))}
+      </HomeSheet>
       <HomeSheet
         title={polyglot.t("home_page.essentials_info_title")}
         visible={infoOpen}
@@ -336,6 +365,17 @@ const HomeEssentials = ({ articleActivation, entries, personalizationNote, polyg
         ) : (
           <EssentialsList articleActivation={articleActivation} items={items} polyglot={polyglot} />
         )}
+        <button
+          aria-haspopup="dialog"
+          className="home-essentials-expand"
+          type="button"
+          onClick={() => {
+            refreshNow()
+            setArticlesOpen(true)
+          }}
+        >
+          {polyglot.t("home_page.essentials_loaded_button")}
+        </button>
       </section>
       {sheets}
     </>

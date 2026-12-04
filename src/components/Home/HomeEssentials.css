@@ -256,3 +256,30 @@ button.home-essentials-sources {
   color: var(--nf-accent);
   font-weight: 600;
 }
+
+.home-essentials-loaded-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-essentials-loaded-list li + li {
+  border-top: 1px solid var(--nf-separator-subtle, var(--color-border-2));
+}
+
+.home-essentials-loaded-list a {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 44px;
+  padding: 12px 0;
+  color: var(--nf-text-primary, var(--color-text-1));
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.home-essentials-loaded-list a:focus-visible {
+  outline: 2px solid var(--nf-focus-ring, var(--color-text-1));
+  outline-offset: -2px;
+}

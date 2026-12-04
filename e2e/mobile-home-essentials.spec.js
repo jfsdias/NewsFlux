@@ -331,6 +331,10 @@ test("HOME-ESS-6: loading, error and empty states for Essentials", async ({ open
   await quiet.page.reload()
   await expect(quiet.page.getByText("No articles from the last 24 hours yet.")).toBeVisible()
   await expect(items(quiet.page)).toHaveCount(0)
+  await quiet.page.getByRole("button", { name: "View loaded articles" }).click()
+  const loaded = quiet.page.getByRole("dialog", { name: "Loaded articles" })
+  await expect(loaded.locator(".home-essentials-loaded-list a").first()).toBeVisible()
+  await quiet.page.keyboard.press("Escape")
 })
 
 test("HOME-ESS-7: long headlines are shown whole on the Home, on phones and on the open Fold", async ({
@@ -359,3 +363,72 @@ test("HOME-ESS-7: long headlines are shown whole on the Home, on phones and on t
     expect(errors).toEqual([])
   }
 })
+
+for (const viewport of [PHONE, FOLD_OPEN]) {
+  test(`NF-0402-LOADED-${viewport.width}: loaded articles are accessible without truncation or extra requests`, async ({
+    openApp,
+    mock,
+  }) => {
+    const { page, errors } = await openHome(openApp, { viewport })
+    await page.route("**/v1/entries?*", async (route) => {
+      const response = await route.fetch()
+      const body = await response.json()
+      const template = body.entries[0]
+      body.entries = Array.from({ length: 260 }, (_, index) => ({
+        ...template,
+        id: 80_000 + index,
+        title: index < 2 ? "Same title" : `Loaded article ${index}`,
+        url: "https://example.test/shared",
+        hash: "same-hash",
+        feed_id: (index % 7) + 900,
+        feed: { ...template.feed, id: (index % 7) + 900, title: `Source ${(index % 7) + 1}` },
+        published_at:
+          index === 258
+            ? "2020-01-01T00:00:00Z"
+            : index === 259
+              ? "invalid"
+              : new Date().toISOString(),
+      }))
+      body.total = body.entries.length
+      await route.fulfill({ response, json: body })
+    })
+    await page.reload()
+    const trigger = page.getByRole("button", { name: "View loaded articles" })
+    await expect(trigger).toBeVisible()
+    await page.waitForLoadState("networkidle")
+    const requestsBefore = await mock.requests()
+    await trigger.focus()
+    await page.keyboard.press("Enter")
+    const dialog = page.getByRole("dialog", { name: "Loaded articles" })
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText("Articles not yet loaded are not shown")
+    const links = dialog.locator(".home-essentials-loaded-list a")
+    await expect(links).toHaveCount(260)
+    await expect(links.nth(0)).toContainText("Same title")
+    await expect(links.nth(1)).toContainText("Same title")
+    await expect(links.nth(258)).toContainText("Loaded article 258")
+    await expect(links.nth(259)).toContainText("Loaded article 259")
+    for (let i = 1; i <= 7; i++) {
+      await expect(dialog.getByText(`Source ${i}`, { exact: true }).first()).toBeAttached()
+    }
+    expect(await links.nth(0).getAttribute("href")).not.toEqual(
+      await links.nth(1).getAttribute("href"),
+    )
+    expect(await hasHorizontalOverflow(page)).toBe(false)
+    expect(await mock.requests()).toEqual(requestsBefore)
+    expect(await mock.mutations()).toEqual([])
+    await links.last().focus()
+    await expect(links.last()).toBeFocused()
+    expect(
+      await links.last().evaluate((element) => {
+        const bounds = element.getBoundingClientRect()
+        const container = element.closest(".arco-modal-content").getBoundingClientRect()
+        return bounds.bottom <= container.bottom + 1 && bounds.top >= container.top - 1
+      }),
+    ).toBe(true)
+    await page.keyboard.press("Escape")
+    await expect(dialog).toBeHidden()
+    await expect(trigger).toBeFocused()
+    expect(errors).toEqual([])
+  })
+}
