@@ -293,3 +293,13 @@ The PR's comparison against the revised #351 synthetic matrix reports that the f
 The user-approved conservative Story Groups criteria recorded under `2026-12-04/NEWSFLUX/STORY-GROUPS-CONSERVATIVE-POLICY` are product criteria only; they do not authorize merging #350/#351 or #352. PRs #350 and #351 remain OPEN/Draft despite their exact-head CI passes. No merge or deployment is claimed or authorized here. `DUAL_SYNC=PENDING` until both documentation records are merged and independently read back.
 
 The synthetic matrix/protocol in #351 remains an evaluation proposal; no human evaluation is complete. No merge/deploy is claimed. The decision and CI result are recorded in both repository drafts under this shared event; `DUAL_SYNC=PENDING` until both documents are merged and independently read back.
+
+## Revision addendum — PR #352 head a84817b
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-PR352-DRAFT`
+
+GitHub readback confirms PR #352 remains OPEN/Draft, base `789434fbbcfb63e02143560441c2cc262ace0b65`, current head `a84817bdef240f295ced85d9a38a885ce70629ef`. This supersedes the previous `b0a7a45` head. The reported copy/help and count wording now refers to “articles.”
+
+`PR_REPORTED`: the Home UI test count is 16 emulated tests; the existing suite reports src/scripts/ops/research `868/259/2/58`. These reports do not establish HomeRecent behavior: HomeRecent remains unvalidated. No real-device result is reported. GitHub exact-head Linter, Quality, NewsFlux AI settings isolated gates, E2E, and Article Intelligence pilot image are all `in_progress`; Dependabot auto-merge is `skipped`. CI and device validation therefore remain pending.
+
+**ACCESS_ALL_GATE=PENDING.** The five-article cap still prevents this evidence from proving individual access to every relevant article/source; do not infer the gate passed. PR #352 remains a draft and is not NF-0402 completion or merge-ready. No merge or deployment is claimed. `DUAL_SYNC=PENDING` until both documentation drafts are merged and independently read back.
