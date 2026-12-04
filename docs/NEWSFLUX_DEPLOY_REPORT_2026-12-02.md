@@ -235,6 +235,18 @@ GitHub Actions for this exact head now show the applicable workflows completed s
 
 The fixture correction remains in force: `EXACT_TITLE` proves title equality only; copy identity is unknown. Same-event labels depend on explicit synthetic premises. Fixture counts do not establish real-world matching accuracy. This CI result does not make the proposal binding, clear the research hard-negative promotion gate, authorize a matcher/runtime change, or imply merge or deployment.
 
+## Addendum — PR #351 Draft: NF-0402 synthetic matrix and evaluation protocol
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-PR351-DRAFT`
+
+GitHub confirms [PR #351](https://github.com/jfsdias/NewsFlux/pull/351) is OPEN/Draft, mergeable, base `789434fbbcfb63e02143560441c2cc262ace0b65`, head `34a3908d5e7c65b28ef93d221de60f25bd8438c1`. Scope: 22 explicitly premised synthetic pairs, a six-permutation structural probe, an offline comparator, integrity tests, and a proposed independent evaluation protocol. Changed files: `docs/research/NF-0402_SYNTHETIC_MATRIX_PROTOCOL.md`, `research/story-identity-v1/nf0402-matrix.mjs`, and `research/story-identity-v1/nf0402-matrix.test.js`. The PR states no product matcher, ranking, provider, persistence, or UI behavior changed.
+
+`PR_REPORTED`: research tests 60/60 and focused ESLint, Prettier, and knip pass; CI for this head is pending. In the synthetic matrix, 14 eligible labeled fixtures yielded 3/7 same-event premises missed, 4/4 related-topic premises linked, and 2/3 different-event premises linked; uncertain, identical-title, and ineligible cases remain separate. These are counts within a deliberately adversarial, single-author synthetic matrix, not population metrics, an accuracy claim, or an independently reviewed gold set. No human evaluation is reported complete.
+
+The proposed future protocol calls for blinded independent reviewers, episode/article-disjoint splits, frozen criteria, and separate reporting of false merges and missed groups. It is a proposal, not completed evaluation or authorization to change matching. The existing hard-negative promotion gate remains failed. No production data, private corpus, provider, Miniflux, network, or runtime was used according to the PR report.
+
+PR #350 remains OPEN/Draft despite its applicable exact-head CI passing; its CI success does not validate #351 or authorize merge. Neither PR is deployed; no production, physical-device, or human-evaluation PASS is claimed here. No merge or deployment is authorized. `DUAL_SYNC=PENDING` until both documentation records are merged and independently read back.
+
 ## Revision addendum — PR #350 head 288a92b
 
 **Shared event ID:** `2026-12-03/NEWSFLUX/NF-0402-PR350-DRAFT`
