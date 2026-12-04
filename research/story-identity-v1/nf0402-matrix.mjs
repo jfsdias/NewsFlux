@@ -81,7 +81,7 @@ export const fixtures = [
     "Same evolving event, published one millisecond beyond 24 hours.",
     "Major climate agreement reaches global summit",
     "Global summit reaches major climate agreement today",
-    { rightTime: "2026-01-02T12:00:00.001Z" },
+    { rightTime: "2026-01-02T12:00:00.001Z", comparable: false },
   ),
   pair(
     "r01",
@@ -98,6 +98,7 @@ export const fixtures = [
     "Separate elections in different years.",
     "City election commission releases first results",
     "City election commission releases later results",
+    { rightTime: "2027-01-01T12:00:00.000Z", comparable: false },
   ),
   pair(
     "r03",
@@ -106,6 +107,7 @@ export const fixtures = [
     "One launch and a separate recall months later.",
     "Orion phone launch announced by company",
     "Orion phone recall announced by company",
+    { rightTime: "2026-04-01T12:00:00.000Z", comparable: false },
   ),
   pair(
     "r04",
