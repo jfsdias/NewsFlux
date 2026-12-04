@@ -337,3 +337,11 @@ GitHub readback confirms [PR #353](https://github.com/jfsdias/NewsFlux/pull/353)
 The draft reports 35 focused projection/session tests and targeted ESLint passing. Its description also reports five sequential synthetic Chromium development runs on the final committed code passing, while the requested final stress/CI and real-device gates remain pending. In the corresponding synthetic base fixture, maximum-update-depth warnings reportedly occurred in 2/5 runs; varying icon IDs were assigned to entries that shared source IDs. A development stack reportedly traced publication through HomeEditorial to Content. This establishes a synthetic fragility in that fixture only; it does not establish real-world frequency or explain the separate PR #352 CI failure (`NF-0402-LOADED-390`, React #185). The exact fatal CI stack/cause remains unconfirmed.
 
 PR #352 remains a separate failing/investigation track; its CI result is not cleared by #353. No merge or deployment is claimed or authorized. `DUAL_SYNC=PENDING` until both documentation drafts are merged and independently read back.
+
+## Revision addendum — PR #353 head 14c472c
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-PR353-DRAFT`
+
+GitHub confirms PR #353 remains OPEN/Draft, base `789434fbbcfb63e02143560441c2cc262ace0b65`, exact head `14c472cca09d044fa513d25bc24bb7a3c4b30ecb`; this supersedes `98efa1cd36c57cac29d4c2869c18bd349827ebd0`. The updated behavioral React test covers initial callback publication, callback changes, null transitions, and callback replacement, and is incorporated as an isolated step in the E2E workflow. PR-reported focused unit tests: 35 passing. PR-reported synthetic Chromium stress: 3/3 sequential runs passed after hook extraction. An earlier overlapping Vite test timed out once while waiting for network idle; cause unproven. These results do not establish completed CI or combined/full E2E success; CI remains pending.
+
+The synthetic base-fixture reproduction remains limited to that fixture. Neither the new behavioral test nor the 3/3 stress runs prove that PR #353 caused or fixes PR #352's independent Playwright React #185 failure, or that tests have run in a combined integration setup. The exact #352 fatal cause remains unconfirmed. No merge or deployment is claimed. `DUAL_SYNC=PENDING`.
