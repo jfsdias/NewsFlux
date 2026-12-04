@@ -52,7 +52,7 @@ const SourceReview = ({ polyglot, rows }) => (
                 <span className="visually-hidden">
                   {polyglot.t("home_intelligence.source_review_related")}:{" "}
                 </span>
-                {source.relatedCount}
+                {source.relatedCount ?? polyglot.t("home_intelligence.source_review_unavailable")}
               </span>
             </li>
           ))}

@@ -157,8 +157,8 @@ const useEssentialsModel = ({ enabled, entries, toolsOpen }) => {
   const groups = useMemo(() => (needGroups ? groupHomeStories(loaded) : []), [needGroups, loaded])
   const items = useMemo(() => buildEssentialItems(briefing.entries, groups), [briefing, groups])
   const sourceReview = useMemo(
-    () => (enabled && toolsOpen ? buildSourceReview(loaded, groups) : []),
-    [enabled, toolsOpen, loaded, groups],
+    () => (enabled && toolsOpen ? buildSourceReview(loaded, null) : []),
+    [enabled, toolsOpen, loaded],
   )
   const updatePreferences = (next) => {
     setPreviousPreferences(preferences)

@@ -1,70 +1,10 @@
 // Local, view-only calculations over the entries already loaded on Home.
 export const getEditorialTitle = (entry, fallback) =>
   typeof entry?.title === "string" && entry.title.trim() ? entry.title : fallback
-const tokens = (title) =>
-  new Set(
-    String(title ?? "")
-      .toLocaleLowerCase("en-US")
-      .normalize("NFKD")
-      .replaceAll(/\p{M}/gu, "")
-      .match(/[\p{L}\p{N}]{4,}/gu),
-  )
 const sourceId = (entry) => entry.feed_id ?? entry.feed?.id
-const duplicate = (a, b) =>
-  ["hash", "url", "title"].some(
-    (key) => typeof a[key] === "string" && a[key].trim() && a[key] === b[key],
-  )
-const related = (a, b, derived) => {
-  if (
-    duplicate(a, b) ||
-    sourceId(a) == null ||
-    sourceId(b) == null ||
-    sourceId(a) === sourceId(b)
-  ) {
-    return false
-  }
-  const aTime = derived(a).time
-  const bTime = derived(b).time
-  if (!Number.isFinite(aTime) || !Number.isFinite(bTime) || Math.abs(aTime - bTime) > 86_400_000) {
-    return false
-  }
-  const left = derived(a).tokens
-  const right = derived(b).tokens
-  const common = [...left].filter((word) => right.has(word))
-  return common.length >= 3 && common.length / Math.max(left.size, right.size) >= 0.6
-}
-
-// Every member must directly match every other member; no transitive chaining.
-export const groupHomeStories = (entries) => {
-  const groups = []
-  // Titles and dates are derived once per entry per call instead of once per compared pair.
-  const cache = new Map()
-  const derived = (entry) => {
-    let found = cache.get(entry)
-    if (found === undefined) {
-      found = { time: Date.parse(entry.published_at), tokens: tokens(entry.title) }
-      cache.set(entry, found)
-    }
-    return found
-  }
-  for (const entry of entries) {
-    if (
-      entry?.id == null ||
-      groups.some((group) => group.entries.some((item) => item.id === entry.id))
-    ) {
-      continue
-    }
-    const match = groups.find((group) =>
-      group.entries.every((item) => related(item, entry, derived)),
-    )
-    if (match) {
-      match.entries.push(entry)
-    } else {
-      groups.push({ entries: [entry] })
-    }
-  }
-  return groups.filter((group) => group.entries.length > 1)
-}
+// The current Home data has no verified event identity. Leave coverage ungrouped until a
+// separately evaluated source of same-event evidence is available.
+export const groupHomeStories = () => []
 
 export const projectFocus = (entries, feedId) =>
   feedId === "" ? entries : entries.filter((entry) => String(sourceId(entry)) === feedId)
@@ -114,7 +54,6 @@ export const buildBriefing = (
       const story = storyById.get(item.entry.id)
       if (
         chosen.includes(item.entry) ||
-        chosen.some((existing) => duplicate(existing, item.entry)) ||
         (source != null && usedSources.has(source)) ||
         (story != null && usedStories.has(story)) ||
         (requireNewCategory && category != null && usedCategories.has(category))

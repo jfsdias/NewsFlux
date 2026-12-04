@@ -17,18 +17,12 @@ const entry = (id, feed, title, date = "2026-01-01T00:00:00Z") => ({
   published_at: date,
   status: "unread",
 })
-test("related coverage requires overlap, different sources and valid nearby dates", () => {
+test("title overlap without event evidence stays ungrouped", () => {
   const a = entry(1, 1, "Major climate agreement reaches global summit")
   const b = entry(2, 2, "Global summit reaches major climate agreement today")
-  assert.deepEqual(
-    groupHomeStories([a, b]).map((g) => g.entries.map((e) => e.id)),
-    [[1, 2]],
-  )
-  assert.equal(groupHomeStories([a, { ...b, title: a.title }]).length, 0)
-  assert.equal(groupHomeStories([a, { ...b, feed_id: 1 }]).length, 0)
-  assert.equal(groupHomeStories([a, { ...b, published_at: "bad" }]).length, 0)
-  assert.equal(groupHomeStories([a, { ...b, published_at: "2026-01-04T00:00:00Z" }]).length, 0)
+  assert.deepEqual(groupHomeStories([a, b]), [])
 })
+
 test("focus and briefing preserve order and do not mutate input", () => {
   const entries = [entry(1, 1, "one"), entry(2, 2, "two"), entry(3, 1, "three")]
   const snapshot = structuredClone(entries)
@@ -53,7 +47,7 @@ test("focus and briefing preserve order and do not mutate input", () => {
   assert.deepEqual(entries, snapshot)
 })
 
-test("briefing honors source preference, source diversity and related-coverage cap", () => {
+test("briefing honors source preference while unverified coverage stays separate", () => {
   const now = Date.parse("2026-01-01T12:00:00Z")
   const entries = [
     entry(1, 1, "Major climate agreement reaches global summit"),
@@ -64,30 +58,22 @@ test("briefing honors source preference, source diversity and related-coverage c
   const result = buildBriefing(entries, { now, preferences: { 2: 1 } })
   assert.deepEqual(
     result.entries.map((item) => item.id),
-    [2, 3],
+    [2, 1, 3],
   )
   assert.deepEqual(
     buildBriefing(entries, { now }).entries.map((item) => item.id),
-    [1, 3],
+    [1, 2, 3],
   )
 })
 
-test("groups require direct support from every member and never chain a bridge", () => {
+test("candidate groups never chain unverified coverage", () => {
   const entries = [
     entry(1, 1, "alpha bravo charlie delta"),
     entry(2, 2, "alpha bravo charlie echo"),
-    entry(3, 3, "alpha bravo charlie foxtrot"),
-    entry(4, 4, "bravo charlie echo foxtrot"),
+    entry(3, 3, "bravo charlie echo foxtrot"),
   ]
-  const groups = groupHomeStories(entries)
-  assert.deepEqual(
-    groups.map((group) => group.entries.map((item) => item.id)),
-    [[1, 2, 3]],
-  )
-  assert.deepEqual(
-    groupHomeStories([entries[0], entry(5, 5, "alpha unrelated remote different")]),
-    [],
-  )
+  assert.deepEqual(groupHomeStories(entries), [])
+  assert.deepEqual(groupHomeStories(entries.toReversed()), [])
 })
 
 test("category preference changes within-category choice without changing entries or source state", () => {
@@ -107,7 +93,7 @@ test("category preference changes within-category choice without changing entrie
 // eslint-disable-next-line import/extensions
 const { projectHomePersonalization } = await import("./home-personalization-projection.js")
 
-test("briefing avoids exact copies and surfaces a rarer source relative to affinity V1", () => {
+test("briefing preserves distinct sources with matching hashes and surfaces a rarer source", () => {
   const now = Date.parse("2026-01-01T12:00:00Z")
   const entries = [
     { ...entry(1, 1, "Dominant one"), hash: "same", feed: { id: 1, category: { id: 1 } } },
@@ -122,7 +108,7 @@ test("briefing avoids exact copies and surfaces a rarer source relative to affin
   ]
   const result = buildBriefing(entries, { now })
   assert.equal(result.entries[0].id, 4)
-  assert.notEqual(result.entries.filter((item) => item.hash === "same").length, 2)
+  assert.equal(result.entries.filter((item) => item.hash === "same").length, 2)
   const v1 = projectHomePersonalization({
     entries,
     baselineHighlightIds: [1, 2, 3],
