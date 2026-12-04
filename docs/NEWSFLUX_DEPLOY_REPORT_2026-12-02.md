@@ -266,3 +266,16 @@ GitHub confirms PR #351 remains OPEN/Draft and structurally mergeable, base `789
 `PR_REPORTED`: `pnpm test:research` passes 61/61. In the revised artificial fixture set, 11 pairs are eligible: 2/6 constructed SAME_EVENT cases are omitted, 2/2 RELATED_TOPIC cases are linked, and 2/3 DIFFERENT_EVENT cases are linked. These are counts over explicitly constructed synthetic premises only, not population metrics, real-world accuracy, or human-adjudicated labels. No human evaluation is complete.
 
 GitHub Actions exact-head readback: Article Intelligence pilot image, E2E, Quality, and Linter are `in_progress`; Dependabot auto-merge is `skipped`. Therefore applicable CI remains pending. The research protocol remains proposed; no algorithm, provider, ranking, production, or persistence change is claimed, and no merge/deploy is authorized.
+
+## User decision — conservative Home Story Groups policy and exact-head CI
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/STORY-GROUPS-CONSERVATIVE-POLICY`
+**Evidence class:** `CONFIRMED_USER` — explicit policy approval reported on 2026-12-04.
+
+The user approved the conservative Home Story Groups policy: group articles only when there is sufficient evidence they report the same real-world event; keep uncertain cases separate; preserve individual access to every source/article; grouping must not change read or starred state; identical titles alone do not prove that two entries are copies. This is a product decision about Home grouping criteria, not a claim that an implementation or human evaluation is complete. All and Unread remain chronological and ungrouped; Miniflux remains the source of truth. The decision does not authorize experimental ranker/provider activation, new persistent state, merge, or deployment.
+
+GitHub readback confirms #350 remains OPEN/Draft at `288a92b4a18b59dca29af217caa48d3f016839be` and #351 remains OPEN/Draft at `720270cee52792b05166a8be1a81685d04e0be0e`, both based on `789434fbbcfb63e02143560441c2cc262ace0b65`.
+
+Exact-head Actions readback: for both #350 and #351, Linter, Article Intelligence pilot image, Quality, and E2E completed successfully; Dependabot auto-merge completed as `skipped`. No applicable failing or pending workflow was present at this read. #351's earlier CI-pending note is superseded. These gates verify the drafts' reported offline research/test changes; they do not establish matching accuracy, human evaluation, or production readiness.
+
+The synthetic matrix/protocol in #351 remains an evaluation proposal; no human evaluation is complete. No merge/deploy is claimed. The decision and CI result are recorded in both repository drafts under this shared event; `DUAL_SYNC=PENDING` until both documents are merged and independently read back.
