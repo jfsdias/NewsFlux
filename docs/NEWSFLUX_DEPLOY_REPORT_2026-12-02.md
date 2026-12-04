@@ -303,3 +303,9 @@ GitHub readback confirms PR #352 remains OPEN/Draft, base `789434fbbcfb63e021435
 `PR_REPORTED`: the Home UI test count is 16 emulated tests; the existing suite reports src/scripts/ops/research `868/259/2/58`. These reports do not establish HomeRecent behavior: HomeRecent remains unvalidated. No real-device result is reported. GitHub exact-head Linter, Quality, NewsFlux AI settings isolated gates, E2E, and Article Intelligence pilot image are all `in_progress`; Dependabot auto-merge is `skipped`. CI and device validation therefore remain pending.
 
 **ACCESS_ALL_GATE=PENDING.** The five-article cap still prevents this evidence from proving individual access to every relevant article/source; do not infer the gate passed. PR #352 remains a draft and is not NF-0402 completion or merge-ready. No merge or deployment is claimed. `DUAL_SYNC=PENDING` until both documentation drafts are merged and independently read back.
+
+## User decision — Essentials summary with on-demand article access
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/ESSENTIALS-SUMMARY-ON-DEMAND`
+
+`CONFIRMED_USER`: Essentials should remain a summary, with a button available on demand to view the articles that were loaded. The user approved execution of PR #352. This records the product direction and execution authorization only; detailed interaction criteria and implementation are not specified or verified here. It does not establish that every article is currently accessible, clear `ACCESS_ALL_GATE`, or authorize merge or deployment. CI/device status and other #352 gates remain as previously recorded. `DUAL_SYNC=PENDING` until both documentation drafts are merged and independently read back.
