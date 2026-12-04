@@ -65,6 +65,9 @@ jobs:
       - name: Test list cover fallback
         run: pnpm test:list-cover
 
+      - name: Test Home reader projection publisher
+        run: pnpm exec playwright test --config=tests/aux/home-reader-projection/playwright.config.js
+
       - name: Run the e2e scenarios
         run: pnpm test:e2e:stability
 
