@@ -256,3 +256,13 @@ This supersedes the prior PR #350 head and fixture interpretation above. GitHub 
 `PR_REPORTED`: research tests now pass 60/60, with focused ESLint, Prettier, and knip passing; CI for this head is pending. The seven comparison cases remain fabricated. Same-event labels rely on explicit constructed premises (including that paraphrases refer to the same vote and bill); they do not independently establish semantic truth. The `EXACT_TITLE` fixture establishes identical title text only; copy identity is unknown, so it must not be described as an exact-copy proof. The PR reports one related-topic fixture linked and two of three same-event fixtures not linked; these tiny counts are examples, not general accuracy metrics. Uncertain and identical-title/copy-identity-unknown cases remain separate.
 
 No matcher, ranking, provider, persistence, or UI behavior change is claimed. The existing research contract and hard-negative promotion gate remain authoritative. No merge/deploy or physical-device result is claimed. `DUAL_SYNC=PENDING` until both docs PRs are merged and read back.
+
+## Revision addendum — PR #351 head 720270c (supersedes earlier matrix counts)
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-PR351-DRAFT`
+
+GitHub confirms PR #351 remains OPEN/Draft and structurally mergeable, base `789434fbbcfb63e02143560441c2cc262ace0b65`, current head `720270cee52792b05166a8be1a81685d04e0be0e`. The prior head `34a3908d5e7c65b28ef93d221de60f25bd8438c1` and its reported 14-eligible-fixture counts are superseded after review corrected fixture dates and the denominator.
+
+`PR_REPORTED`: `pnpm test:research` passes 61/61. In the revised artificial fixture set, 11 pairs are eligible: 2/6 constructed SAME_EVENT cases are omitted, 2/2 RELATED_TOPIC cases are linked, and 2/3 DIFFERENT_EVENT cases are linked. These are counts over explicitly constructed synthetic premises only, not population metrics, real-world accuracy, or human-adjudicated labels. No human evaluation is complete.
+
+GitHub Actions exact-head readback: Article Intelligence pilot image, E2E, Quality, and Linter are `in_progress`; Dependabot auto-merge is `skipped`. Therefore applicable CI remains pending. The research protocol remains proposed; no algorithm, provider, ranking, production, or persistence change is claimed, and no merge/deploy is authorized.
