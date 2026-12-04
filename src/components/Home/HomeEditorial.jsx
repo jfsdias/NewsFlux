@@ -43,6 +43,7 @@ import {
 } from "@/utils/home-personalization-generation"
 import { createHomePersonalizationProfile } from "@/utils/home-personalization-profile"
 import { projectHomePersonalization } from "@/utils/home-personalization-projection"
+import equalHomeReaderProjection from "@/utils/home-reader-projection-equality"
 
 import "./HomeEditorial.css"
 
@@ -90,6 +91,7 @@ const HomeEditorial = ({
   const generationRef = useRef(null)
   const generationIdRef = useRef(0)
   const committedProjectionRef = useRef(null)
+  const publishedReaderProjectionRef = useRef(null)
 
   useEffect(() => {
     let disposed = false
@@ -409,21 +411,35 @@ const HomeEditorial = ({
   const activeSession = session?.requestKey === requestKey ? session : null
   const projection = activeSession ? projectHomeSession(activeSession, entries) : null
   useEffect(() => {
-    onReaderProjectionChange?.(
-      projection
-        ? {
-            requestKey: createArticleListRequestKey({
-              content: contentState.get(),
-              settings: settingsState.get(),
-              info: { from: "home", id: "" },
-              sessionRevision: getDataSessionRevision(),
-            }),
-            sessionRevision,
-            highlightIds: projection.highlightIds,
-            recentIds: projection.readerRecentIds,
-          }
-        : null,
-    )
+    if (!onReaderProjectionChange) {
+      publishedReaderProjectionRef.current = null
+      return
+    }
+    const nextProjection = projection
+      ? {
+          requestKey: createArticleListRequestKey({
+            content: contentState.get(),
+            settings: settingsState.get(),
+            info: { from: "home", id: "" },
+            sessionRevision: getDataSessionRevision(),
+          }),
+          sessionRevision,
+          highlightIds: projection.highlightIds,
+          recentIds: projection.readerRecentIds,
+        }
+      : null
+    const published = publishedReaderProjectionRef.current
+    if (
+      published?.callback === onReaderProjectionChange &&
+      equalHomeReaderProjection(published.projection, nextProjection)
+    ) {
+      return
+    }
+    publishedReaderProjectionRef.current = {
+      callback: onReaderProjectionChange,
+      projection: nextProjection,
+    }
+    onReaderProjectionChange(nextProjection)
   }, [onReaderProjectionChange, projection, sessionRevision])
   const hasProjectedEntries =
     projection?.highlightIds.some((id) => id != null) || projection?.recentIds.length > 0
