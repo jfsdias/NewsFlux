@@ -3,7 +3,7 @@ import { expect, test } from "./support/fixtures.js"
 /*
  * HOME-ESS — Home with Essentials (PR E of the mobile redesign, spec R5).
  * Header (Today, date, search, account), Essentials (3 + "+2 more" on phones, 5 on the open Fold,
- * "+N sources", the info sheet, the "Show Essentials" switch), the 16:9 highlight card and the
+ * individual article links, the info sheet, the "Show Essentials" switch), the 16:9 highlight card and the
  * compact row strips (2 columns on the open Fold, odd last item spans).
  */
 
@@ -54,7 +54,7 @@ for (const viewport of [
 
       // Essentials: 3 headlines plus "+2 more" on phones, 5 on the open Fold.
       await expect(items(page)).toHaveCount(viewport.expectedItems)
-      const more = page.getByRole("button", { name: "Show 2 more stories" })
+      const more = page.getByRole("button", { name: "Show 2 more articles" })
       if (isPhone) {
         await expect(more).toBeVisible()
         await expect(more).toHaveText("+2 more")
@@ -63,7 +63,7 @@ for (const viewport of [
         await expect(more).toHaveCount(0)
       }
       await expect(essentials(page).locator(".home-section-sub")).toHaveText(
-        /^5 stories covered by \d+ sources?$/,
+        /^5 articles from \d+ sources?$/,
       )
 
       // No internal scores or preference numbers anywhere in the section.
@@ -176,56 +176,26 @@ for (const viewport of [
   }
 }
 
-test("HOME-ESS-2: '+2 more' expands to five headlines and '+N sources' lists the other sources", async ({
+test("HOME-ESS-2: expanding shows individual article links without unverified groups", async ({
   openApp,
+  mock,
 }) => {
   const { page, errors } = await openHome(openApp)
   await expect(items(page)).toHaveCount(3)
-  const more = page.getByRole("button", { name: "Show 2 more stories" })
-  await more.click()
+  await page.getByRole("button", { name: "Show 2 more articles" }).click()
   await expect(items(page)).toHaveCount(5)
-  const fewer = page.getByRole("button", { name: "Show fewer" })
-  await expect(fewer).toHaveAttribute("aria-expanded", "true")
-  await fewer.click()
-  await expect(items(page)).toHaveCount(3)
-
-  // "+N sources": touch opens an inline list of links right under the headline.
-  const toggle = items(page).first().locator("button.home-essentials-sources")
-  const label = await toggle.getAttribute("aria-label")
-  const count = Number(label.match(/and (\d+) more sources?/)[1])
-  expect(count).toBeGreaterThan(0)
-  await expect(toggle).toContainText(`+${count} source`)
-  await expect(toggle).toHaveAttribute("aria-expanded", "false")
-  const rect = await box(toggle)
-  expect(rect.height).toBeGreaterThanOrEqual(44)
-  await toggle.click()
-  await expect(toggle).toHaveAttribute("aria-expanded", "true")
-  const others = items(page).first().locator(".home-essentials-others a")
-  await expect(others).toHaveCount(count)
-  const listId = await toggle.getAttribute("aria-controls")
-  await expect(page.locator(`#${listId}`)).toBeVisible()
-  for (let index = 0; index < count; index += 1) {
-    const link = others.nth(index)
-    const linkBox = await box(link)
-    expect(linkBox.height).toBeGreaterThanOrEqual(44)
+  await expect(items(page).locator("button.home-essentials-sources")).toHaveCount(0)
+  for (const link of await page.locator(".home-essentials-title").all()) {
     expect(await link.getAttribute("href")).toMatch(/\/entry\/\d+/)
   }
-  const headline = await box(items(page).first().locator(".home-essentials-title"))
-  const headlineBottom = headline.y
-  const firstOther = await box(others.first())
-  expect(firstOther.y).toBeGreaterThan(headlineBottom)
   expect(await hasHorizontalOverflow(page)).toBe(false)
-  await toggle.click()
-  await expect(others).toHaveCount(0)
-
-  // Keyboard: Enter opens, Tab reaches the first other-source link, Enter on it opens the article.
-  await toggle.focus()
-  await page.keyboard.press("Enter")
-  await expect(toggle).toHaveAttribute("aria-expanded", "true")
-  await page.keyboard.press("Tab")
-  await expect(others.first()).toBeFocused()
+  await page.getByRole("button", { name: "Show fewer" }).click()
+  await expect(items(page)).toHaveCount(3)
+  const firstLink = items(page).first().locator(".home-essentials-title")
+  await firstLink.focus()
   await page.keyboard.press("Enter")
   await expect(page).toHaveURL(/\/entry\/\d+/)
+  expect(await mock.mutations()).toEqual([])
   expect(errors).toEqual([])
 })
 
@@ -242,6 +212,10 @@ for (const scheme of ["light", "dark"]) {
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText("last 24 hours")
     await expect(dialog).toContainText("without AI")
+    await expect(dialog).toContainText(
+      "Entries are shown individually; Essentials does not group related coverage.",
+    )
+    await expect(dialog).not.toContainText("share one headline")
     await expect(dialog).not.toContainText(/score|rank/i)
     // The sheet animates in: wait for it to settle at the bottom edge before measuring its bounds,
     // so a frame captured mid-animation (scaled) is never asserted.
@@ -355,7 +329,7 @@ test("HOME-ESS-6: loading, error and empty states for Essentials", async ({ open
     await route.fulfill({ response, json: body })
   })
   await quiet.page.reload()
-  await expect(quiet.page.getByText("No stories from the last 24 hours yet.")).toBeVisible()
+  await expect(quiet.page.getByText("No articles from the last 24 hours yet.")).toBeVisible()
   await expect(items(quiet.page)).toHaveCount(0)
 })
 
