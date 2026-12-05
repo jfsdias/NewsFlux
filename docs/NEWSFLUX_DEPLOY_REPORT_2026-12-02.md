@@ -443,3 +443,13 @@ For the question of deploying merged PR #352, current recommendation is to wait 
 **Shared event ID:** `2026-12-05/NEWSFLUX/NF-0402-PR354-FOCUS`
 
 GitHub readback confirms PR #354 remains OPEN/Draft, head `30947a9136219af32b3f61b9b472f1e5e47abe15`. Applicable exact-head workflows passed: E2E (24m37 reported), Quality, Article Intelligence pilot image, and Linter; Dependabot auto-merge was skipped. This does not replace physical-device QA, which remains pending. The merged #352 remains undeployed. No merge or deployment is claimed or performed. `DUAL_SYNC=PENDING`.
+
+## Milestone — PR #354 merged; deployment not confirmed
+
+**Shared event ID:** `2026-12-05/NEWSFLUX/PR354-MERGED`
+
+GitHub confirms PR #354 merged to main as `73a217b6b1a2f40cd24db6255f5f8eca557de5b3`, from head `30947a9136219af32b3f61b9b472f1e5e47abe15`, base `f2619bbb520312d818e729c32a84d9ca5971991f`, at 2026-12-05 16:52:57Z (GitHub commit timestamp). Exact-head applicable workflows passed: E2E, Quality, Article Intelligence pilot image, and Linter; Dependabot was skipped. Tree identity with the head is reported.
+
+The operator was given a command to deploy the merged #352/#354 state at the appropriate time. Providing that command does not confirm execution or production state. No deployment is confirmed in this record. Physical-device QA remains pending. The focus regression was reproduced in synthetic Chromium before the fix and reported passing after it; no physical-device result follows from CI.
+
+The roadmap's next candidate remains NF-0403 (group provenance, keyboard/touch accessibility, false-match controls, Home diversity/performance) after NF-0402 validation/closeout, including the pending device gate and deployment decision. The main checklist still marks NF-0401/0402 IN_PROGRESS and NF-0403 PLANNED; current main roadmap/project-state snapshots remain stale. No NF-0403 implementation started. Documentation PRs #347/#38 remain drafts; `DUAL_SYNC=PENDING`.
