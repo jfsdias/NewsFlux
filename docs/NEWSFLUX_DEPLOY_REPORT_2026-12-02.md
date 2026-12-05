@@ -411,3 +411,11 @@ GitHub readback confirms PR #352 remains OPEN and unmerged, base `c5a660883673ba
 GitHub Actions readback confirms the applicable workflows for head `c1bd7997066e46d09b2ca0bc73494661a85eae21` passed: E2E (Playwright; reported duration 23m26), Linter, Quality, NewsFlux AI settings isolated gates, and Article Intelligence pilot image. Dependabot auto-merge was skipped. The real-device QA gate remains pending; this CI result does not imply physical-device validation or authorize merge/deployment.
 
 The earlier local composed stability gate result for `NF0903-5` remains recorded as a historical FAIL: composition f79 had one no-modal run in 10 and the base passed 10/10. It is a separate, small synthetic sample and does not establish the cause of prior #352 CI behavior or override this head's CI result. No merge or deployment is claimed. `DUAL_SYNC=PENDING`.
+
+## Milestone — PR #352 merged, not deployed
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/PR352-MERGED`
+
+GitHub readback confirms PR #352 merged as `f2619bbb520312d818e729c32a84d9ca5971991f`, from head `c1bd7997066e46d09b2ca0bc73494661a85eae21`, base `c5a660883673baee622750e7d7f79b0659ed2529`. The user explicitly authorized merge with physical QA pending and the local timeout unresolved. GitHub exact-head applicable workflows passed; E2E is reported as 169/169 across three runs on the synthetic tree reported identical to the local composition.
+
+Keep the local NF0903-5 timeout/failure as unresolved historical evidence; the CI E2E success does not retroactively clear or explain it. Physical-device QA remains pending. No deployment has occurred or is claimed. Documentation PRs #347/#38 remain unmerged. `DUAL_SYNC=PENDING`.
