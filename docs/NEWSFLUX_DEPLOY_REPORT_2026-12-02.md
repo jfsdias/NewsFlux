@@ -490,6 +490,16 @@ GitHub Actions log for #347 head `634b5225ab5a4dda025d52ec0384835d604f96da` show
 
 `CONFIRMED_GITHUB`: #356 changed from head `0702a46d64b03f04002170061bb04a0121512287` to `a21bbe195f60560fc30c450697e254de7dc1bcee`, base remains `73a217b6b1a2f40cd24db6255f5f8eca557de5b3`. The prior head's checks passed, but do not apply to this new head. The new PR-reported local run covers 260-entry Tab traversal and reports 2/2; script tests 259/259 are reported. For head `a21bbe1`, GitHub reports Playwright scenarios and the Exact-source Docker Compose pilot gate in progress; other applicable checks shown so far passed. The PR remains `UNSTABLE`. Physical-device, WebKit, and screen-reader checks remain pending; no merge or product behavior change is claimed.
 
+## Current CI and ledger readback
+
+**Shared event ID:** `2026-12-05/NEWSFLUX/CI-AND-LEDGER-CURRENT-READBACK`
+
+GitHub now reports #347 at base `73a217b6b1a2f40cd24db6255f5f8eca557de5b3`, head `ac14fd9c5cfe29de8a0c48f74b2fcab306982cad`: Exact-source Docker Compose gate PASS; all observed Quality, lint and reader checks PASS; Playwright E2E remains `IN_PROGRESS`, so PR is `UNSTABLE`. This resolves the earlier exact-source failure on the stale-base head; no overall CI PASS is claimed yet. #356 remains head `a21bbe195f60560fc30c450697e254de7dc1bcee`: Exact-source and all observed checks PASS except Playwright E2E `IN_PROGRESS`; PR remains `UNSTABLE`. New-head local Tab results remain PR-reported (2/2, 260 entries; scripts 259/259). Device, WebKit, and screen-reader gates remain pending. Both PRs are OPEN/Draft and test/docs scoped; no merge.
+
+`LOCAL_WEBKIT_REPORTED` for #356 head `a21bbe1`: a focused local WebKit run at 390/884 failed 2/2 on Tab focus movement from the first to second link. A possible browser/keyboard-navigation configuration issue on macOS is only a hypothesis; cause is unknown, and this is not evidence of a product defect. This local test is distinct from physical Safari/device QA, which remains pending, as does screen-reader validation. Chromium CI is still in progress.
+
+Homeserver #38 is OPEN/Draft with merge state `CLEAN`, base `6bb1394aa7bc96434ae873935e0db4e338335391`, head `6d02b7523c574a7bb9c4d3590df062cdbfd06882`, and no checks reported. Current Homeserver `main` is `a6ed6ff63de12fd439441ff01efc466c0b50dc8c`; the PR branch is 186 commits behind and 51 ahead, with three documentation files in its PR diff. Clean merge state is not a current-base confirmation; do not merge until the old base is reconciled under authorization. No branch update or merge was done here. `DUAL_SYNC=PENDING`.
+
 ## Roadmap reconciliation — next step after the reported #354 deployment
 
 **Shared event ID:** `2026-12-05/NEWSFLUX/POSTDEPLOY-NEXT-STEP-AUDIT`
