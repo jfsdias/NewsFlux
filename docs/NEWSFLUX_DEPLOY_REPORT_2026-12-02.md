@@ -437,3 +437,9 @@ GitHub confirms [PR #354](https://github.com/jfsdias/NewsFlux/pull/354) is OPEN/
 `PR_REPORTED`: the focus regression reproduced before the fix at emulated 390×844 and 884×1104 and passed after the fix; focused scenario/results 2/2 and the two affected Chromium suites 18/18 are reported. The existing scenario uses 260 synthetic articles. Node suite 1188 passed; focused lint, Prettier, and production build passed. CI remains pending on this head; full verified E2E and physical-device QA are pending. These results do not establish physical behavior or clear the wider NF-0402 identity/access gates.
 
 For the question of deploying merged PR #352, current recommendation is to wait for #354 review/CI and the required physical-device QA, given the reported post-merge focus issue. This is a recommendation only, not deployment authorization; no deploy command was issued and no deployment occurred. No merge of #354 is claimed. `DUAL_SYNC=PENDING`.
+
+## Exact-head CI update — PR #354
+
+**Shared event ID:** `2026-12-05/NEWSFLUX/NF-0402-PR354-FOCUS`
+
+GitHub readback confirms PR #354 remains OPEN/Draft, head `30947a9136219af32b3f61b9b472f1e5e47abe15`. Applicable exact-head workflows passed: E2E (24m37 reported), Quality, Article Intelligence pilot image, and Linter; Dependabot auto-merge was skipped. This does not replace physical-device QA, which remains pending. The merged #352 remains undeployed. No merge or deployment is claimed or performed. `DUAL_SYNC=PENDING`.
