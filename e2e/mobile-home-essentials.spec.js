@@ -366,51 +366,6 @@ test("HOME-ESS-7: long headlines are shown whole on the Home, on phones and on t
 })
 
 for (const viewport of [PHONE, FOLD_OPEN]) {
-  test(`NF-0402-SOURCE-CHIP-${viewport.width}: summary uses the matching article source name`, async ({
-    openApp,
-    mock,
-  }) => {
-    const { page, errors } = await openHome(openApp, { viewport })
-    await page.route("**/v1/feeds", async (route) => {
-      const response = await route.fetch()
-      const feeds = await response.json()
-      for (const feed of feeds) {
-        feed.title = ""
-        feed.site_url = ""
-        feed.feed_url = ""
-        feed.icon = { icon_id: 0 }
-      }
-      await route.fulfill({ response, json: feeds })
-    })
-    await page.route("**/v1/entries?*", async (route) => {
-      const response = await route.fetch()
-      const body = await response.json()
-      const entry = body.entries[0]
-      body.entries = [
-        {
-          ...entry,
-          title: "Fallback article",
-          feed: {
-            ...entry.feed,
-            id: entry.feed_id,
-            title: "Matching source",
-            icon: { icon_id: 0 },
-          },
-          published_at: new Date().toISOString(),
-        },
-      ]
-      body.total = 1
-      await route.fulfill({ response, json: body })
-    })
-    await page.reload()
-    const chip = items(page).first().locator(".home-essentials-chip")
-    await expect(chip).toBeVisible()
-    await expect(chip.locator(".home-essentials-chip-name")).toHaveText("Matching source")
-    await expect(chip).toMatchAriaSnapshot(`- text: Matching source`)
-    expect(await mock.mutations()).toEqual([])
-    expect(errors).toEqual([])
-  })
-
   test(`NF-0402-LOADED-${viewport.width}: loaded articles are accessible without truncation or extra requests`, async ({
     openApp,
     mock,
@@ -546,6 +501,45 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
     await expect(dialog).toBeHidden()
     await expect(trigger).toBeFocused()
     expect(newRequests).toEqual([])
+    expect(await mock.mutations()).toEqual([])
+    expect(errors).toEqual([])
+
+    await page.route("**/v1/feeds", async (route) => {
+      const response = await route.fetch()
+      const feeds = await response.json()
+      for (const feed of feeds) {
+        feed.title = ""
+        feed.site_url = ""
+        feed.feed_url = ""
+        feed.icon = { icon_id: 0 }
+      }
+      await route.fulfill({ response, json: feeds })
+    })
+    await page.route("**/v1/entries?*", async (route) => {
+      const response = await route.fetch()
+      const body = await response.json()
+      const entry = body.entries[0]
+      body.entries = [
+        {
+          ...entry,
+          title: "Fallback article",
+          feed: {
+            ...entry.feed,
+            id: entry.feed_id,
+            title: "Matching source",
+            icon: { icon_id: 0 },
+          },
+          published_at: new Date().toISOString(),
+        },
+      ]
+      body.total = 1
+      await route.fulfill({ response, json: body })
+    })
+    await page.reload()
+    const chip = items(page).first().locator(".home-essentials-chip")
+    await expect(chip).toBeVisible()
+    await expect(chip.locator(".home-essentials-chip-name")).toHaveText("Matching source")
+    await expect(chip).toMatchAriaSnapshot(`- text: Matching source`)
     expect(await mock.mutations()).toEqual([])
     expect(errors).toEqual([])
   })
