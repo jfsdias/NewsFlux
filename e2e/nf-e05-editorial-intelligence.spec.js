@@ -11,6 +11,11 @@ test("NF-E05-1: Essentials preferences are reversible, show no numbers and are l
   // Essentials is on by default; the single visible switch controls it.
   await expect(panel.getByRole("switch", { name: "Show Essentials" })).toBeChecked()
   await expect(panel.getByText(/Preference: \d|score|Briefing/)).toHaveCount(0)
+  const review = panel.locator("details").filter({ hasText: "Review sources in this sample" })
+  await review.locator("summary").click()
+  await expect(review.getByText("Unavailable").first()).toBeVisible()
+  await expect(review.getByText(/Related coverage is unavailable/)).toBeVisible()
+  expect(await mock.mutations()).toEqual([])
   const sources = panel.getByLabel("Focus on source")
   await expect.poll(() => sources.locator("option").count()).toBeGreaterThan(1)
   const source = await sources.locator("option").nth(1).getAttribute("value")
