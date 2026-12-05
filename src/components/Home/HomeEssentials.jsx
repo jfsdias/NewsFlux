@@ -1,6 +1,6 @@
 import { IconDown, IconInfoCircle, IconUp } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
-import { useEffect, useId, useMemo, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 
 import HomeIntelligence from "./HomeIntelligence"
 import HomeSheet from "./HomeSheet"
@@ -234,6 +234,7 @@ const HomeEssentials = ({ articleActivation, entries, personalizationNote, polyg
   const [toolsOpen, setToolsOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
   const [articlesOpen, setArticlesOpen] = useState(false)
+  const articlesTriggerRef = useRef(null)
   const { categories, controls, items, refreshNow, sourceReview, sources } = useEssentialsModel({
     enabled,
     entries,
@@ -263,6 +264,7 @@ const HomeEssentials = ({ articleActivation, entries, personalizationNote, polyg
         <HomeSourceRecommendations entries={entries} polyglot={polyglot} />
       </HomeToolsSheet>
       <HomeSheet
+        returnFocusRef={articlesTriggerRef}
         title={polyglot.t("home_page.essentials_loaded_title")}
         visible={articlesOpen}
         onClose={() => setArticlesOpen(false)}
@@ -366,6 +368,7 @@ const HomeEssentials = ({ articleActivation, entries, personalizationNote, polyg
           <EssentialsList articleActivation={articleActivation} items={items} polyglot={polyglot} />
         )}
         <button
+          ref={articlesTriggerRef}
           aria-haspopup="dialog"
           className="home-essentials-expand"
           type="button"
