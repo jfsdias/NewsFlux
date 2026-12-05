@@ -427,3 +427,13 @@ Keep the local NF0903-5 timeout/failure as unresolved historical evidence; the C
 `OPERATOR_REPORTED`: synthetic Chromium QA on main `f2619bbb520312d818e729c32a84d9ca5971991f`, at 390 CSS px with 260 simulated entries, found a focus-return inconsistency. After the first open-and-Escape cycle, focus returned as expected. On the second and third cycles, focus returned to “Home tools” instead of “View loaded articles.” The same run reportedly found no mutations and no overflow. This is a synthetic browser observation; behavior is under investigation, cause unknown, and physical-device QA has not been performed.
 
 The user requested a deploy command when appropriate. That request is not deployment authorization and does not establish that the pending physical gate is satisfied. No deploy command was run and no deployment is claimed. `DUAL_SYNC=PENDING`.
+
+## Addendum — PR #354 Draft: loaded-articles focus restoration
+
+**Shared event ID:** `2026-12-05/NEWSFLUX/NF-0402-PR354-FOCUS`
+
+GitHub confirms [PR #354](https://github.com/jfsdias/NewsFlux/pull/354) is OPEN/Draft and structurally mergeable, base `f2619bbb520312d818e729c32a84d9ca5971991f`, head `30947a9136219af32b3f61b9b472f1e5e47abe15`. Scope: restore focus to the loaded-articles button after closing that sheet, with the existing fallback; other dialogs unchanged. The PR says no added requests or article/read mutations.
+
+`PR_REPORTED`: the focus regression reproduced before the fix at emulated 390×844 and 884×1104 and passed after the fix; focused scenario/results 2/2 and the two affected Chromium suites 18/18 are reported. The existing scenario uses 260 synthetic articles. Node suite 1188 passed; focused lint, Prettier, and production build passed. CI remains pending on this head; full verified E2E and physical-device QA are pending. These results do not establish physical behavior or clear the wider NF-0402 identity/access gates.
+
+For the question of deploying merged PR #352, current recommendation is to wait for #354 review/CI and the required physical-device QA, given the reported post-merge focus issue. This is a recommendation only, not deployment authorization; no deploy command was issued and no deployment occurred. No merge of #354 is claimed. `DUAL_SYNC=PENDING`.
