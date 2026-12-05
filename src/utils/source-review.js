@@ -14,10 +14,13 @@ const buildSourceReview = (entries, groups) => {
         id,
         name: entry.feed?.title || id,
         entryCount: 0,
-        relatedCount: 0,
+        relatedCount: groups === null ? null : 0,
       })
     }
     sources.get(id).entryCount += 1
+  }
+  if (groups === null) {
+    return [...sources.values()]
   }
   const relatedIds = new Set(groups.flatMap((group) => group.entries.map((entry) => entry.id)))
   const counted = new Set()

@@ -229,4 +229,5 @@ const buildArticleImageModel = (htmlString, attachmentItems = EMPTY_ATTACHMENT_I
   return model
 }
 
+export { parseSrcSetCandidates }
 export default buildArticleImageModel
