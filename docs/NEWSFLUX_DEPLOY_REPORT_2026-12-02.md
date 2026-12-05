@@ -498,6 +498,8 @@ GitHub now reports #347 at base `73a217b6b1a2f40cd24db6255f5f8eca557de5b3`, head
 
 `LOCAL_WEBKIT_REPORTED` for #356 head `a21bbe1`: a focused local WebKit run at 390/884 failed 2/2 on Tab focus movement from the first to second link. A possible browser/keyboard-navigation configuration issue on macOS is only a hypothesis; cause is unknown, and this is not evidence of a product defect. This local test is distinct from physical Safari/device QA, which remains pending, as does screen-reader validation. Chromium CI is still in progress.
 
+Follow-up local keyboard/WebKit report: Option+Tab traversed 260 links, but the run failed its `errors[]` assertion after CORS/locale errors during reload were reported. This is not a WebKit PASS; the cause remains unconfirmed and no product defect is inferred. Base comparison remains in progress.
+
 Homeserver #38 is OPEN/Draft with merge state `CLEAN`, base `6bb1394aa7bc96434ae873935e0db4e338335391`, head `6d02b7523c574a7bb9c4d3590df062cdbfd06882`, and no checks reported. Current Homeserver `main` is `a6ed6ff63de12fd439441ff01efc466c0b50dc8c`; the PR branch is 186 commits behind and 51 ahead, with three documentation files in its PR diff. Clean merge state is not a current-base confirmation; do not merge until the old base is reconciled under authorization. No branch update or merge was done here. `DUAL_SYNC=PENDING`.
 
 ## Roadmap reconciliation — next step after the reported #354 deployment
