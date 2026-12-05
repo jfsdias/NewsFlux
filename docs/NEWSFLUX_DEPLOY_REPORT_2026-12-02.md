@@ -500,6 +500,16 @@ GitHub now reports #347 at base `73a217b6b1a2f40cd24db6255f5f8eca557de5b3`, head
 
 Follow-up local keyboard/WebKit report: Option+Tab traversed 260 links, but the run failed its `errors[]` assertion after CORS/locale errors during reload were reported. This is not a WebKit PASS; the cause remains unconfirmed and no product defect is inferred. Base comparison remains in progress.
 
+## Final CI and WebKit diagnostic readback — 2026-12-05
+
+**Shared event ID:** `2026-12-05/NEWSFLUX/CI-WEBKIT-POSTDEPLOY-READBACK`
+
+`CONFIRMED_GITHUB` at readback: #347 head `fe596d1e97b94422baa46de2a0722f530ed0ff32` (base `73a217b6b1a2f40cd24db6255f5f8eca557de5b3`) is `CLEAN`; applicable CI passed, including Exact-source Docker Compose (`2026-12-05T18:56:02Z`) and Playwright E2E (`2026-12-05T19:12:20Z`). #356 head `a21bbe195f60560fc30c450697e254de7dc1bcee` is `CLEAN`; applicable checks passed, including Exact-source and Playwright E2E (`2026-12-05T18:56:34Z`). These are Chromium/CI results and do not validate the separate local WebKit or physical Safari/device behavior.
+
+`LOCAL_WEBKIT_REPORTED`: on macOS WebKit, the Tab-navigation behavior was reproduced in a plain HTML fixture as well as the app. Option+Tab reached all 260 links, but a reload assertion failed after CORS/locale errors were observed in both base and candidate; this does not establish cause or a product regression and is not a WebKit PASS. `networkidle` completed at 884 CSS px; at 390 CSS px a late Workbox request was observed. Base comparison is still in progress. Physical Safari/device and screen-reader checks remain pending.
+
+Homeserver #38 at readback was `CLEAN`, base `6bb1394aa7bc96434ae873935e0db4e338335391`, head `4760c5f83aa803cc6b5cbc9e45abadd2d36705b2`, with no checks. It remained 186 commits behind and 53 ahead of current Homeserver `main` `a6ed6ff63de12fd439441ff01efc466c0b50dc8c`; no branch update or merge was done. This audit does not infer merge authorization or physical QA PASS. `DUAL_SYNC=PENDING`.
+
 Homeserver #38 is OPEN/Draft with merge state `CLEAN`, base `6bb1394aa7bc96434ae873935e0db4e338335391`, head `6d02b7523c574a7bb9c4d3590df062cdbfd06882`, and no checks reported. Current Homeserver `main` is `a6ed6ff63de12fd439441ff01efc466c0b50dc8c`; the PR branch is 186 commits behind and 51 ahead, with three documentation files in its PR diff. Clean merge state is not a current-base confirmation; do not merge until the old base is reconciled under authorization. No branch update or merge was done here. `DUAL_SYNC=PENDING`.
 
 ## Roadmap reconciliation — next step after the reported #354 deployment
