@@ -453,3 +453,13 @@ GitHub confirms PR #354 merged to main as `73a217b6b1a2f40cd24db6255f5f8eca557de
 The operator was given a command to deploy the merged #352/#354 state at the appropriate time. Providing that command does not confirm execution or production state. No deployment is confirmed in this record. Physical-device QA remains pending. The focus regression was reproduced in synthetic Chromium before the fix and reported passing after it; no physical-device result follows from CI.
 
 The roadmap's next candidate remains NF-0403 (group provenance, keyboard/touch accessibility, false-match controls, Home diversity/performance) after NF-0402 validation/closeout, including the pending device gate and deployment decision. The main checklist still marks NF-0401/0402 IN_PROGRESS and NF-0403 PLANNED; current main roadmap/project-state snapshots remain stale. No NF-0403 implementation started. Documentation PRs #347/#38 remain drafts; `DUAL_SYNC=PENDING`.
+
+## Addendum — PR #355 Draft: NF-0403 offline Home UX audit
+
+**Shared event ID:** `2026-12-05/NEWSFLUX/NF0403-PR355-DRAFT`
+
+GitHub confirms PR #355 is OPEN/Draft and structurally mergeable, base `73a217b6b1a2f40cd24db6255f5f8eca557de5b3`, head `a494bcd47997b79e610bbc24057bf92138ce43f7`. Docs-only scope: offline audit of current Home Essentials/loaded-articles access before attempting group-specific NF-0403 UX. The PR states no grouping, ranking, persistence, or product behavior change. It notes same-event groups, provenance explanations, and false-match controls are unavailable in this path.
+
+`PR_REPORTED`: synthetic Chromium touch simulation at 390/884 passed 2/2 on a mock backend, with 260 entries. Exploratory desktop timings were 144–164 ms for 260 entries and 460–535 ms for 1,000 entries; these are uncalibrated observations, not a benchmark, performance threshold, or device result. The audit also reports one full verified 169/169 run on the exact #354 head. GitHub Actions for this docs-only head currently show E2E, Linter, Quality and Article Intelligence pilot image `in_progress`; Dependabot is `skipped`. Physical-device and WebKit validation remain pending.
+
+NF-0402 event-identity validation and NF-0403 group-specific UX remain open. This draft does not close either item or authorize merge/deployment. The merged #352/#354 code remains without a confirmed deployment; no deploy is performed here. `DUAL_SYNC=PENDING`.
