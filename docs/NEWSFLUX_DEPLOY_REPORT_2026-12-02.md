@@ -373,3 +373,11 @@ PR #352's previous exact-head CI failure remains recorded: `NF-0402-LOADED-390` 
 GitHub Actions readback for PR #352 head `824e87c604eba006610311c6edbf727cc7147d29`: E2E failed; Linter, Quality, NewsFlux AI settings isolated gates, and Article Intelligence pilot image succeeded; Dependabot was skipped. The reported Playwright scenario failure remains `NF-0402-LOADED-390`, React #185 in 1/3 repetitions (2/3 passed), investigation ongoing.
 
 GitHub Actions readback for PR #353 head `f571572f112888c4a7f0cdbd1d387038c71bbbfe`: E2E, Linter, Quality, and Article Intelligence pilot image succeeded; Dependabot was skipped. These PR-level workflow results do not turn the separate local composed stability gate into PASS and do not prove #353 causes or fixes #352's React #185 failure. No merge or deployment is claimed. `DUAL_SYNC=PENDING`.
+
+## Focal comparison addendum — NF0903-5
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-COMPOSED-STABILITY`
+
+`OPERATOR_REPORTED`: on Node 26/macOS/Chromium, the frozen composition `f79b74ff22d7f34a7aabcc2ba6b0a36afaa7ea39` passed NF0903-5 in 9/10 runs; the one failure had no modal. The base `789434fbbcfb63e02143560441c2cc262ace0b65` passed 10/10. No retries were performed and the test was not altered. This is a small sample and does not prove a regression or exclusivity to either build; cause remains under investigation. The composed stability gate remains FAIL given the observed miss.
+
+GitHub Actions exact-head readback: PR #353 `f571572f112888c4a7f0cdbd1d387038c71bbbfe` E2E, Linter, Quality, and Article Intelligence pilot image PASS; Dependabot skipped. PR #352 `824e87c604eba006610311c6edbf727cc7147d29` E2E FAIL, with Linter, Quality, isolated AI gates, and pilot image PASS; Dependabot skipped. The #352 CI failure remains separate and its cause is not attributed to this comparison. No merge or deployment is claimed. `DUAL_SYNC=PENDING`.
