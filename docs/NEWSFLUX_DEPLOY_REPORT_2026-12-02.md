@@ -381,3 +381,11 @@ GitHub Actions readback for PR #353 head `f571572f112888c4a7f0cdbd1d387038c71bbb
 `OPERATOR_REPORTED`: on Node 26/macOS/Chromium, the frozen composition `f79b74ff22d7f34a7aabcc2ba6b0a36afaa7ea39` passed NF0903-5 in 9/10 runs; the one failure had no modal. The base `789434fbbcfb63e02143560441c2cc262ace0b65` passed 10/10. No retries were performed and the test was not altered. This is a small sample and does not prove a regression or exclusivity to either build; cause remains under investigation. The composed stability gate remains FAIL given the observed miss.
 
 GitHub Actions exact-head readback: PR #353 `f571572f112888c4a7f0cdbd1d387038c71bbbfe` E2E, Linter, Quality, and Article Intelligence pilot image PASS; Dependabot skipped. PR #352 `824e87c604eba006610311c6edbf727cc7147d29` E2E FAIL, with Linter, Quality, isolated AI gates, and pilot image PASS; Dependabot skipped. The #352 CI failure remains separate and its cause is not attributed to this comparison. No merge or deployment is claimed. `DUAL_SYNC=PENDING`.
+
+## Diagnostic addendum — NF0903-5 gate remains FAIL
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-COMPOSED-STABILITY`
+
+`OPERATOR_REPORTED`: prior focal counts remain composition `f79b74ff22d7f34a7aabcc2ba6b0a36afaa7ea39` 9/10 (one no-modal result) and base `789434fbbcfb63e02143560441c2cc262ace0b65` 10/10. The sample is small and does not prove regression. A trace showed a position change near the click; any causal interpretation remains a hypothesis. Separate instrumentation passed 8/8; pointer coordinates landed on the button and `scroll-behavior: auto` was observed. Cause remains open; the combined gate remains FAIL.
+
+GitHub exact-head readback: PR #353 at `f571572f112888c4a7f0cdbd1d387038c71bbbfe` has applicable CI workflows PASS; independent review reported no demonstrated defect in that PR. This does not clear the composed gate or prove it solves the observed behavior. PR #352 at `824e87c604eba006610311c6edbf727cc7147d29` remains CI FAIL on React #185 in `NF-0402-LOADED-390`. No causal relationship is established. No merge or deployment is claimed. `DUAL_SYNC=PENDING`.
