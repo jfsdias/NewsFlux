@@ -412,19 +412,28 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
     await expect(dialog).toContainText("Articles not yet loaded are not shown")
     const links = dialog.locator(".home-essentials-loaded-list a")
     await expect(links).toHaveCount(260)
-    // Start at the first link, then use native keyboard navigation through the sheet.
-    await links.first().focus()
+    // Reach the first link from the opening focus using only keyboard navigation.
+    await expect
+      .poll(() => dialog.evaluate((node) => node.contains(document.activeElement)))
+      .toBe(true)
+    for (
+      let attempt = 0;
+      attempt < 261 && !(await links.first().evaluate((node) => node === document.activeElement));
+      attempt++
+    ) {
+      await page.keyboard.press("Tab")
+    }
     await expect(links.first()).toBeFocused()
-    await page.keyboard.press("Shift+Tab")
-    await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused()
-    await page.keyboard.press("Tab")
-    await expect(links.first()).toBeFocused()
-    for (let index = 1; index < 12; index++) {
+    for (let index = 1; index < 260; index++) {
       await page.keyboard.press("Tab")
       await expect(links.nth(index)).toBeFocused()
     }
+    await page.keyboard.press("Tab")
+    await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(links.first()).toBeFocused()
     await page.keyboard.press("Shift+Tab")
-    await expect(links.nth(10)).toBeFocused()
+    await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused()
     await expect(links.first()).toHaveAccessibleName("Same title Source 1")
     await expect(links.nth(0)).toContainText("Same title")
     await expect(links.nth(1)).toContainText("Same title")
