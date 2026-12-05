@@ -569,3 +569,8 @@ Estado `PARTIAL` durante implementação; riscos residuais: dados e viewports si
 ### PR #357 updated head — `96ccd52b8604f4de04f545dc9b144839aeb76919`
 
 `CONFIRMED_GITHUB`: this is the reported new head of open Draft #357; its CI is pending. `PR_REPORTED`: the focused loaded-list checks now report 4/4 passing at 390 and 884 CSS px. The update also covers the source-name summary chip and its accessible presentation. No claim is made that the chip is universally network-free. Physical-device, WebKit and screen-reader gates remain pending. This head update supersedes the earlier #357 head snapshot; no merge/deployment is recorded. `2026-12-05/NEWSFLUX/PR357-SOURCE-NAME-FALLBACK` remains `PARTIAL`.
+
+
+### PR #357 head update — `1d74c440778124814f52ae30fdead6b1e9820192`
+
+`PR_REPORTED`: the earlier Node 22/24 CI run failed when an additional scenario was not inventoried. The added summary-chip checks are now integrated into existing scenarios without changing the frozen scenario baseline; local inventory verification reports 20/20 and focused Chromium reports 2/2. The PR reports exit 0 for the focused run with the line reporter. These are local/synthetic results, not full CI. `CONFIRMED_GITHUB`: on this exact head, Linter, E2E, Quality and pilot-image workflow runs are currently `in_progress`; Dependabot is skipped. This supersedes the 96ccd52 head snapshot. The chip is covered for text and accessibility; no universal no-network claim is made. Physical-device, WebKit and screen-reader gates remain pending. No merge/deployment; `2026-12-05/NEWSFLUX/PR357-SOURCE-NAME-FALLBACK` remains `PARTIAL`.
