@@ -574,3 +574,8 @@ Estado `PARTIAL` durante implementação; riscos residuais: dados e viewports si
 ### PR #357 head update — `1d74c440778124814f52ae30fdead6b1e9820192`
 
 `PR_REPORTED`: the earlier Node 22/24 CI run failed when an additional scenario was not inventoried. The added summary-chip checks are now integrated into existing scenarios without changing the frozen scenario baseline; local inventory verification reports 20/20 and focused Chromium reports 2/2. The PR reports exit 0 for the focused run with the line reporter. These are local/synthetic results, not full CI. `CONFIRMED_GITHUB`: on this exact head, Linter, E2E, Quality and pilot-image workflow runs are currently `in_progress`; Dependabot is skipped. This supersedes the 96ccd52 head snapshot. The chip is covered for text and accessibility; no universal no-network claim is made. Physical-device, WebKit and screen-reader gates remain pending. No merge/deployment; `2026-12-05/NEWSFLUX/PR357-SOURCE-NAME-FALLBACK` remains `PARTIAL`.
+
+
+### PR #357 — exact-head CI PASS
+
+`CONFIRMED_GITHUB`: head `1d74c440778124814f52ae30fdead6b1e9820192` has successful Linter, Quality, E2E and Article Intelligence pilot-image workflows; Dependabot auto-merge was skipped. The E2E duration was reported as 21m35s. This exact-head CI PASS supersedes the earlier Node 22/24 failure in the previous run, which remains part of the history and was attributed to an extra scenario absent from the frozen inventory. The scenario was subsequently integrated into existing cases without changing that baseline. Physical-device, WebKit and screen-reader checks remain pending. PR #357 remains OPEN/Draft; no merge or deployment. `2026-12-05/NEWSFLUX/PR357-SOURCE-NAME-FALLBACK` remains `PARTIAL` pending the remaining gates.
