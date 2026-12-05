@@ -389,3 +389,11 @@ GitHub Actions exact-head readback: PR #353 `f571572f112888c4a7f0cdbd1d387038c71
 `OPERATOR_REPORTED`: prior focal counts remain composition `f79b74ff22d7f34a7aabcc2ba6b0a36afaa7ea39` 9/10 (one no-modal result) and base `789434fbbcfb63e02143560441c2cc262ace0b65` 10/10. The sample is small and does not prove regression. A trace showed a position change near the click; any causal interpretation remains a hypothesis. Separate instrumentation passed 8/8; pointer coordinates landed on the button and `scroll-behavior: auto` was observed. Cause remains open; the combined gate remains FAIL.
 
 GitHub exact-head readback: PR #353 at `f571572f112888c4a7f0cdbd1d387038c71bbbfe` has applicable CI workflows PASS; independent review reported no demonstrated defect in that PR. This does not clear the composed gate or prove it solves the observed behavior. PR #352 at `824e87c604eba006610311c6edbf727cc7147d29` remains CI FAIL on React #185 in `NF-0402-LOADED-390`. No causal relationship is established. No merge or deployment is claimed. `DUAL_SYNC=PENDING`.
+
+## Milestone — PR #353 merged, not deployed
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/PR353-MERGED`
+
+GitHub readback confirms PR #353 merged to main as `c5a660883673baee622750e7d7f79b0659ed2529`, from head `f571572f112888c4a7f0cdbd1d387038c71bbbfe`, base `789434fbbcfb63e02143560441c2cc262ace0b65`. User explicitly authorized the code merge while physical QA remains pending. Exact-head applicable CI had passed before merge. No deployment has occurred or is claimed; physical-device QA remains pending.
+
+PR #352 remains a separate failure/investigation track. Its prior exact-head CI at `824e87c604eba006610311c6edbf727cc7147d29` had E2E FAIL with React #185 in `NF-0402-LOADED-390`; its branch is expected to be updated from current main. No causal link is established between #353 and that failure. The local composed stability gate remains recorded as FAIL pending further evidence. Documentation PRs #347/#38 remain unmerged. `DUAL_SYNC=PENDING`.
