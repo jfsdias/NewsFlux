@@ -403,3 +403,11 @@ PR #352 remains a separate failure/investigation track. Its prior exact-head CI 
 **Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-PR352-DRAFT`
 
 GitHub readback confirms PR #352 remains OPEN and unmerged, base `c5a660883673baee622750e7d7f79b0659ed2529`, current head `c1bd7997066e46d09b2ca0bc73494661a85eae21`. The reported tree SHA is `d59a38d84b0eb00cc3b708c884189149da62ea93`, stated to be identical to frozen composition `f79b74ff22d7f34a7aabcc2ba6b0a36afaa7ea39`; this tree identity is recorded as reported. Exact-head GitHub Actions readback: Linter, E2E, NewsFlux AI settings isolated gates, Quality, and Article Intelligence pilot image are `in_progress`; Dependabot is `skipped`. Physical-device gate remains pending. This update does not clear the previously recorded composed stability gate FAIL or imply merge/deployment. `DUAL_SYNC=PENDING`.
+
+## Exact-head CI result — PR #352 head c1bd799
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-PR352-DRAFT`
+
+GitHub Actions readback confirms the applicable workflows for head `c1bd7997066e46d09b2ca0bc73494661a85eae21` passed: E2E (Playwright; reported duration 23m26), Linter, Quality, NewsFlux AI settings isolated gates, and Article Intelligence pilot image. Dependabot auto-merge was skipped. The real-device QA gate remains pending; this CI result does not imply physical-device validation or authorize merge/deployment.
+
+The earlier local composed stability gate result for `NF0903-5` remains recorded as a historical FAIL: composition f79 had one no-modal run in 10 and the base passed 10/10. It is a separate, small synthetic sample and does not establish the cause of prior #352 CI behavior or override this head's CI result. No merge or deployment is claimed. `DUAL_SYNC=PENDING`.
