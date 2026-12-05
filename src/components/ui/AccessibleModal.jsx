@@ -29,6 +29,7 @@ const AccessibleModal = ({
   dialogLabel,
   fallbackFocusSelector,
   modalRender,
+  returnFocusRef,
   visible,
   ...props
 }) => {
@@ -46,7 +47,7 @@ const AccessibleModal = ({
   const handleAfterClose = () => {
     afterClose?.()
 
-    const focusCandidates = [restoreFocusRef.current]
+    const focusCandidates = [returnFocusRef?.current, restoreFocusRef.current]
     if (fallbackFocusSelector) {
       focusCandidates.push(...document.querySelectorAll(fallbackFocusSelector))
     }
