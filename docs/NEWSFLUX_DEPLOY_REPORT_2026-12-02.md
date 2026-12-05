@@ -564,3 +564,8 @@ Current documentation PR readback: NewsFlux #347 is OPEN/Draft, base `73a217b6b1
 `PR_REPORTED`: diagnóstico sintético pré-fix falhou em 390 e 884 CSS px. ESLint focado e build de produção passaram. Chromium sintético em 390/884 reportou 2 testes passantes por execução, cobrindo precedência do catálogo, IDs iguais/diferentes, URLs seguras/inseguras, nome acessível, navegação por teclado, 260 links e ausência de pedidos/mutações extras; ambas as execuções terminaram com código diferente de zero porque o repórter de inventário exige suíte completa e identificador de execução. Portanto, isto não é PASS do harness completo. CI/harness completo, WebKit, leitor de tela e dispositivo físico continuam pendentes.
 
 Estado `PARTIAL` durante implementação; riscos residuais: dados e viewports sintéticos não demonstram acessibilidade em dispositivo real. Nenhuma merge ou implantação está autorizada ou registrada. [PR #357](https://github.com/jfsdias/NewsFlux/pull/357). Registro sincronizado com o ledger central em `DUAL_SYNC=PENDING` até merge/readback dos PRs documentais #347/#38.
+
+
+### PR #357 updated head — `96ccd52b8604f4de04f545dc9b144839aeb76919`
+
+`CONFIRMED_GITHUB`: this is the reported new head of open Draft #357; its CI is pending. `PR_REPORTED`: the focused loaded-list checks now report 4/4 passing at 390 and 884 CSS px. The update also covers the source-name summary chip and its accessible presentation. No claim is made that the chip is universally network-free. Physical-device, WebKit and screen-reader gates remain pending. This head update supersedes the earlier #357 head snapshot; no merge/deployment is recorded. `2026-12-05/NEWSFLUX/PR357-SOURCE-NAME-FALLBACK` remains `PARTIAL`.
