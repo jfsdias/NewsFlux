@@ -419,3 +419,11 @@ The earlier local composed stability gate result for `NF0903-5` remains recorded
 GitHub readback confirms PR #352 merged as `f2619bbb520312d818e729c32a84d9ca5971991f`, from head `c1bd7997066e46d09b2ca0bc73494661a85eae21`, base `c5a660883673baee622750e7d7f79b0659ed2529`. The user explicitly authorized merge with physical QA pending and the local timeout unresolved. GitHub exact-head applicable workflows passed; E2E is reported as 169/169 across three runs on the synthetic tree reported identical to the local composition.
 
 Keep the local NF0903-5 timeout/failure as unresolved historical evidence; the CI E2E success does not retroactively clear or explain it. Physical-device QA remains pending. No deployment has occurred or is claimed. Documentation PRs #347/#38 remain unmerged. `DUAL_SYNC=PENDING`.
+
+## Post-merge QA residual — loaded-articles dialog focus
+
+**Shared event ID:** `2026-12-05/NEWSFLUX/PR352-POSTMERGE-FOCUS`
+
+`OPERATOR_REPORTED`: synthetic Chromium QA on main `f2619bbb520312d818e729c32a84d9ca5971991f`, at 390 CSS px with 260 simulated entries, found a focus-return inconsistency. After the first open-and-Escape cycle, focus returned as expected. On the second and third cycles, focus returned to “Home tools” instead of “View loaded articles.” The same run reportedly found no mutations and no overflow. This is a synthetic browser observation; behavior is under investigation, cause unknown, and physical-device QA has not been performed.
+
+The user requested a deploy command when appropriate. That request is not deployment authorization and does not establish that the pending physical gate is satisfied. No deploy command was run and no deployment is claimed. `DUAL_SYNC=PENDING`.
