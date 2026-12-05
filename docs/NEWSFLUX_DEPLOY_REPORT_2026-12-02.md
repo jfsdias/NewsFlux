@@ -397,3 +397,9 @@ GitHub exact-head readback: PR #353 at `f571572f112888c4a7f0cdbd1d387038c71bbbfe
 GitHub readback confirms PR #353 merged to main as `c5a660883673baee622750e7d7f79b0659ed2529`, from head `f571572f112888c4a7f0cdbd1d387038c71bbbfe`, base `789434fbbcfb63e02143560441c2cc262ace0b65`. User explicitly authorized the code merge while physical QA remains pending. Exact-head applicable CI had passed before merge. No deployment has occurred or is claimed; physical-device QA remains pending.
 
 PR #352 remains a separate failure/investigation track. Its prior exact-head CI at `824e87c604eba006610311c6edbf727cc7147d29` had E2E FAIL with React #185 in `NF-0402-LOADED-390`; its branch is expected to be updated from current main. No causal link is established between #353 and that failure. The local composed stability gate remains recorded as FAIL pending further evidence. Documentation PRs #347/#38 remain unmerged. `DUAL_SYNC=PENDING`.
+
+## PR #352 branch update — head c1bd799
+
+**Shared event ID:** `2026-12-04/NEWSFLUX/NF-0402-PR352-DRAFT`
+
+GitHub readback confirms PR #352 remains OPEN and unmerged, base `c5a660883673baee622750e7d7f79b0659ed2529`, current head `c1bd7997066e46d09b2ca0bc73494661a85eae21`. The reported tree SHA is `d59a38d84b0eb00cc3b708c884189149da62ea93`, stated to be identical to frozen composition `f79b74ff22d7f34a7aabcc2ba6b0a36afaa7ea39`; this tree identity is recorded as reported. Exact-head GitHub Actions readback: Linter, E2E, NewsFlux AI settings isolated gates, Quality, and Article Intelligence pilot image are `in_progress`; Dependabot is `skipped`. Physical-device gate remains pending. This update does not clear the previously recorded composed stability gate FAIL or imply merge/deployment. `DUAL_SYNC=PENDING`.
