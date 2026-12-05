@@ -510,6 +510,14 @@ Follow-up local keyboard/WebKit report: Option+Tab traversed 260 links, but the 
 
 Homeserver #38 at readback was `CLEAN`, base `6bb1394aa7bc96434ae873935e0db4e338335391`, head `4760c5f83aa803cc6b5cbc9e45abadd2d36705b2`, with no checks. It remained 186 commits behind and 53 ahead of current Homeserver `main` `a6ed6ff63de12fd439441ff01efc466c0b50dc8c`; no branch update or merge was done. This audit does not infer merge authorization or physical QA PASS. `DUAL_SYNC=PENDING`.
 
+## Controlled local WebKit diagnostic — 2026-12-05
+
+**Shared event ID:** `2026-12-05/NEWSFLUX/WEBKIT-CONTROLLED-DIAGNOSTIC`
+
+`LOCAL_WEBKIT_REPORTED`: one modified macOS WebKit diagnostic ran on baseline `73a217b6b1a2f40cd24db6255f5f8eca557de5b3` and PR #356 head `a21bbe195f60560fc30c450697e254de7dc1bcee`; both reportedly passed 2/2 at 390/884 CSS px using Option+Tab, fixed 5-second waits before and after reload, and `networkidle`. The diagnostic blocked service-worker behavior by default, left CORS configuration unchanged, and used 260 mock links; no requests or mutations were reported. This was one modified diagnostic round. It does not explain the earlier failure, establish the cause, or prove physical Safari/device or screen-reader behavior; do not treat it as broad WebKit validation or a release gate PASS.
+
+At this GitHub readback, #356 head `a21bbe1` was `CLEAN` with all applicable checks passing, including Chromium Playwright at `2026-12-05T18:56:34Z`. #347 head `c0729927` was `UNSTABLE`; Exact-source and Playwright were still in progress after the docs update. Homeserver #38 head `8bc3184f` was `UNKNOWN`, no checks, base `6bb1394…`. No merge or deploy was performed. `DUAL_SYNC=PENDING`.
+
 Homeserver #38 is OPEN/Draft with merge state `CLEAN`, base `6bb1394aa7bc96434ae873935e0db4e338335391`, head `6d02b7523c574a7bb9c4d3590df062cdbfd06882`, and no checks reported. Current Homeserver `main` is `a6ed6ff63de12fd439441ff01efc466c0b50dc8c`; the PR branch is 186 commits behind and 51 ahead, with three documentation files in its PR diff. Clean merge state is not a current-base confirmation; do not merge until the old base is reconciled under authorization. No branch update or merge was done here. `DUAL_SYNC=PENDING`.
 
 ## Roadmap reconciliation — next step after the reported #354 deployment
