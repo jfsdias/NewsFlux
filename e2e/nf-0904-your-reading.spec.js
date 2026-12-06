@@ -149,6 +149,13 @@ test.describe("NF-0904 your reading", () => {
         }
       })
       const paths = await mockService(page)
+      // Rows the service skipped in earlier batches (kept as counts on this device).
+      await page.addInitScript(() =>
+        localStorage.setItem(
+          "reading-signals-rejected-v1",
+          JSON.stringify({ total: 3, reasons: { out_of_range: 2, invalid: 1 } }),
+        ),
+      )
       await page.goto("/all")
       const feeds = await mock.json("/v1/feeds")
       const names = new Map(feeds.map((feed) => [feed.id, feed.title]))
@@ -191,6 +198,11 @@ test.describe("NF-0904 your reading", () => {
           "Recent reading counts more: what you read counts half as much after 30 days.",
         ),
       ).toContainText("at least 20 stories seen")
+      await expect(
+        page.getByText(
+          "Some recent readings were not counted (2 outside the accepted dates, 1 not valid). No action is needed.",
+        ),
+      ).toBeVisible()
 
       expect(await hasHorizontalOverflow(page)).toBe(false)
       for (const name of ["Hide your reading", "Export my totals"]) {

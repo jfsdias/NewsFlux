@@ -2,9 +2,11 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
+  addRejected,
   buildSignalBatches,
   createSignalStorage,
   dropExpiredRows,
+  EMPTY_REJECTED,
   getReadToEndDwellMs,
   isReadToEnd,
   MAX_BATCH_ROWS,
@@ -12,6 +14,7 @@ import {
   mergeSignalStorage,
   recordSignal,
   removeSentRows,
+  sanitizeRejected,
   sanitizeSignalStorage,
   SEEN_WINDOW_DAYS,
 } from "./reading-signals.js" // eslint-disable-line import/extensions
@@ -330,4 +333,58 @@ test("merge: the flushing tab keeps its own pending, others take the disk one", 
   assert.equal(own.pending.batch_id, "batch-own-0001")
   assert.deepEqual(own.rows, {}) // the frozen rows leave rows, even though disk still has them
   assert.equal(mergeSignalStorage(disk, base, memory).pending.batch_id, "batch-disk-0001")
+})
+
+test("rejected rows are summed per reason group across acknowledged batches", () => {
+  let current = EMPTY_REJECTED
+  current = addRejected(current, {
+    accepted: 1,
+    rejected: 3,
+    rejected_reasons: { day_out_of_range: 2, invalid_row: 1 },
+  })
+  current = addRejected(current, {
+    accepted: 0,
+    rejected: 2,
+    rejected_reasons: { invalid_count: 1, invalid_day: 1 },
+  })
+  assert.deepEqual(current, { total: 5, reasons: { out_of_range: 2, invalid: 3 } })
+})
+
+test("an older service that names no reasons still has its rejected rows counted", () => {
+  assert.deepEqual(addRejected(EMPTY_REJECTED, { accepted: 1, rejected: 2 }), {
+    total: 2,
+    reasons: { other: 2 },
+  })
+  assert.deepEqual(
+    addRejected(EMPTY_REJECTED, {
+      accepted: 1,
+      rejected: 3,
+      rejected_reasons: { surprise: 1, day_out_of_range: 1 },
+    }),
+    { total: 3, reasons: { out_of_range: 1, other: 2 } },
+  )
+})
+
+test("nothing rejected, a repeated batch or a malformed answer changes nothing", () => {
+  const current = { total: 1, reasons: { invalid: 1 } }
+  for (const payload of [
+    { accepted: 3, rejected: 0 },
+    { accepted: 3, rejected: 2, duplicate: true, rejected_reasons: { invalid_row: 2 } },
+    { accepted: 3, rejected: -1 },
+    { accepted: 3, rejected: 1.5 },
+    { accepted: 3 },
+    null,
+    undefined,
+  ]) {
+    assert.equal(addRejected(current, payload), current)
+  }
+})
+
+test("stored rejected totals are sanitized and bounded", () => {
+  assert.deepEqual(sanitizeRejected(null), EMPTY_REJECTED)
+  assert.deepEqual(sanitizeRejected({ total: 99, reasons: { invalid: 2, bogus: 5, other: -1 } }), {
+    total: 2,
+    reasons: { invalid: 2 },
+  })
+  assert.deepEqual(sanitizeRejected({ reasons: { invalid: 2 ** 60 } }), EMPTY_REJECTED)
 })

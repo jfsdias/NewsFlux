@@ -275,3 +275,55 @@ export const mergeSignalStorage = (disk, base, memory, { ownPending = false } = 
     pending: ownPending ? memory.pending : disk.pending,
   }
 }
+
+// Rows the service skipped (it answers `rejected` and `rejected_reasons`, counts per reason code, never
+// row content). Kept as a small running total so Settings can say so instead of the rows vanishing.
+// Reason codes mirror services/reading_signals/payload.py; anything else is folded into "other".
+export const REJECTED_REASON_CODES = Object.freeze(["out_of_range", "invalid", "other"])
+const REJECTED_REASON_GROUPS = Object.freeze({
+  day_out_of_range: "out_of_range",
+  invalid_day: "invalid",
+  invalid_count: "invalid",
+  invalid_feed_id: "invalid",
+  invalid_row: "invalid",
+})
+const MAX_REJECTED_TOTAL = 1_000_000_000
+export const EMPTY_REJECTED = Object.freeze({ total: 0, reasons: Object.freeze({}) })
+
+const isRejectedCount = (value) =>
+  Number.isSafeInteger(value) && value > 0 && value <= MAX_REJECTED_TOTAL
+
+export const sanitizeRejected = (value) => {
+  const reasons = {}
+  for (const code of REJECTED_REASON_CODES) {
+    if (isRejectedCount(value?.reasons?.[code])) {
+      reasons[code] = value.reasons[code]
+    }
+  }
+  const total = Object.values(reasons).reduce((sum, count) => sum + count, 0)
+  return total > 0 ? { total, reasons } : EMPTY_REJECTED
+}
+
+// Adds what one acknowledged POST rejected. A repeated batch (`duplicate`) was already counted once.
+export const addRejected = (current, payload) => {
+  if (payload?.duplicate === true || !isRejectedCount(payload?.rejected)) {
+    return current
+  }
+  const reasons = { ...sanitizeRejected(current).reasons }
+  let explained = 0
+  for (const [code, count] of Object.entries(payload.rejected_reasons ?? {})) {
+    if (isRejectedCount(count)) {
+      const group = REJECTED_REASON_GROUPS[code] ?? "other"
+      reasons[group] = (reasons[group] ?? 0) + count
+      explained += count
+    }
+  }
+  if (explained < payload.rejected) {
+    reasons.other = (reasons.other ?? 0) + payload.rejected - explained // an older service names no reasons
+  }
+  return sanitizeRejected({
+    reasons: Object.fromEntries(
+      Object.entries(reasons).map(([code, count]) => [code, Math.min(count, MAX_REJECTED_TOTAL)]),
+    ),
+  })
+}
