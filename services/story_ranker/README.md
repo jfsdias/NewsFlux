@@ -24,8 +24,16 @@ The service refuses an Ollama embedding model whose digest does not match the fr
 
 The service listens on port `8787` and exposes:
 
-- `GET /healthz`
-- `POST /v1/rank`
+- `GET /healthz`: liveness plus the model provenance receipt, built once at startup and not on every call.
+- `POST /v1/rank`: authenticated ranking.
+
+`POST /v1/rank` is CPU-heavy, so it is gated like the reading-signals sidecar. The caller must send its own Miniflux API key (`X-Miniflux-API-Key`) and the Miniflux server (`X-NewsFlux-Miniflux-Server`); the service validates them with Miniflux through `services/article_intel_auth`, requires an allowed web `Origin`, and treats the request as HTTPS only when it comes from a trusted proxy IP that sent `X-Forwarded-Proto: https`. Required environment:
+
+- `NEWSFLUX_AI_MINIFLUX_BASE_URL`: the HTTPS Miniflux API base.
+- `NEWSFLUX_AI_ALLOWED_WEB_ORIGINS`: the exact NewsFlux web origin(s).
+- `STORY_RANKER_TRUSTED_PROXY_IPS`: the reverse proxy IP(s) allowed to vouch for HTTPS.
+
+Limits: bodies over 256 KiB or without `Content-Length` are refused before authentication; each socket read times out after 15 s; one request ranks at a time, at most `STORY_RANKER_MAX_WAITING` (default 2) wait for up to `STORY_RANKER_QUEUE_WAIT_SECONDS` (default 20), and one account holds at most one place. Everything else gets `429` with `Retry-After` (`STORY_RANKER_RETRY_AFTER_SECONDS`, default 10) instead of holding a connection. The image runs as the non-root user `10001` and has a `HEALTHCHECK` on `/healthz`.
 
 `POST /v1/rank` accepts at most 200 entries containing only:
 
@@ -38,7 +46,7 @@ The response contains only ranked entry pairs and model provenance. It deliberat
 
 `OLLAMA_BASE_URL` must point to the approved Ollama runtime. No database or persistent volume is used by this service.
 
-The Caddy frontend route `/api/story-candidates/v1/rank` proxies to `{$STORY_RANKER_UPSTREAM}`; the default upstream is `story-ranker:8787`. If the sidecar is unavailable, Home fails open and keeps its existing projection.
+The Caddy frontend route accepts only `POST /api/story-candidates/v1/rank` with an `X-Miniflux-API-Key` header and a body of at most 256 KB, refuses the rest of the prefix with `403`, and proxies to `{$STORY_RANKER_UPSTREAM}`; the default upstream is `story-ranker:8787`. If the sidecar is unavailable, Home fails open and keeps its existing projection.
 
 The frontend runtime is disabled by default. A deployment must explicitly build NewsFlux with `VITE_STORY_CANDIDATE_RANKING=1` after the sidecar/upstream has passed its deployment gates. This PR does not enable or deploy the runtime.
 

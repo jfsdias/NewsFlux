@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react"
 import ArticleCard from "@/components/Article/ArticleCard"
 import ArticleEntry from "@/components/Article/ArticleEntry"
 import { polyglotState } from "@/hooks/useLanguage"
+import { authState } from "@/store/authState"
 import { contentState } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
@@ -15,10 +16,14 @@ import {
 } from "@/store/storyCandidateState"
 import { projectRecentEntries } from "@/utils/home-editorial-projection"
 import { getHomeIdentityKey } from "@/utils/home-page"
+import { getStoryCandidates } from "@/utils/story-candidate-api"
 import startHomeStoryCandidateRuntime from "@/utils/story-candidate-runtime"
 import { useHomeStoryProjection } from "@/utils/story-identity"
 
 const STORY_CANDIDATE_RANKING_ENABLED = import.meta.env.VITE_STORY_CANDIDATE_RANKING === "1"
+
+const getAuthenticatedStoryCandidates = (entries, options) =>
+  getStoryCandidates(entries, { ...options, auth: authState.get() })
 
 const HomeRecent = ({ articleActivation, entries, highlightIds, observeRead, recentIds }) => {
   const { polyglot } = useStore(polyglotState)
@@ -34,6 +39,7 @@ const HomeRecent = ({ articleActivation, entries, highlightIds, observeRead, rec
       contentStore: contentState,
       identityKey,
       sessionRevision,
+      getCandidates: getAuthenticatedStoryCandidates,
       onPending: setStoryCandidatePending,
       onReady: setStoryCandidateReady,
       onFailed: setStoryCandidateFailed,

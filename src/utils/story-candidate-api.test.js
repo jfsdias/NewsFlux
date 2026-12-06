@@ -21,6 +21,7 @@ const entries = [
   },
 ]
 
+const auth = { server: "https://miniflux.example", token: "synthetic-key" }
 const unavailableFetch = async () => ({ ok: false, status: 503 })
 
 test("posts only minimal article metadata to the same-origin rank endpoint", async () => {
@@ -42,11 +43,18 @@ test("posts only minimal article metadata to the same-origin rank endpoint", asy
     }
   }
 
-  const result = await getStoryCandidates(entries, { fetchImpl })
+  const result = await getStoryCandidates(entries, { fetchImpl, auth })
 
   assert.equal(calls.length, 1)
   assert.equal(calls[0][0], "/api/story-candidates/v1/rank")
   assert.equal(calls[0][1].method, "POST")
+  assert.equal(calls[0][1].credentials, "omit")
+  assert.equal(calls[0][1].referrerPolicy, "strict-origin")
+  assert.deepEqual(calls[0][1].headers, {
+    "content-type": "application/json",
+    "X-Miniflux-API-Key": "synthetic-key",
+    "X-NewsFlux-Miniflux-Server": "https://miniflux.example",
+  })
   assert.deepEqual(JSON.parse(calls[0][1].body), {
     entries: [
       { id: 2, feed_id: 20, published_at: "2026-10-23T13:00:00Z", title: "Headline B" },
@@ -57,5 +65,27 @@ test("posts only minimal article metadata to the same-origin rank endpoint", asy
 })
 
 test("throws on service failure so Home can fail open without changing its projection", async () => {
-  await assert.rejects(() => getStoryCandidates(entries, { fetchImpl: unavailableFetch }), /503/)
+  await assert.rejects(
+    () => getStoryCandidates(entries, { fetchImpl: unavailableFetch, auth }),
+    /503/,
+  )
+})
+
+test("refuses to call the sidecar without the Miniflux credential", async () => {
+  let called = false
+  const fetchImpl = async () => {
+    called = true
+    return { ok: true }
+  }
+  await assert.rejects(() => getStoryCandidates(entries, { fetchImpl }), /Miniflux API key/)
+  await assert.rejects(
+    () => getStoryCandidates(entries, { fetchImpl, auth: { server: "https://miniflux.example" } }),
+    /Miniflux API key/,
+  )
+  assert.equal(called, false)
+})
+
+test("does not need a credential when there is nothing to rank", async () => {
+  const result = await getStoryCandidates([], { fetchImpl: unavailableFetch })
+  assert.deepEqual(result.candidates, [])
 })

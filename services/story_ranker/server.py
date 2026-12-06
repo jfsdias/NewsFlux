@@ -1,12 +1,27 @@
+"""HTTP API of the NewsFlux story-candidate ranker sidecar.
+
+Routes: GET /healthz, POST /v1/rank. Ranking authenticates the caller's existing Miniflux API key (the
+same gate as the reading-signals sidecar) and runs through a bounded, per-account fair queue, because one
+ranking request keeps the CPU busy for a long time.
+"""
+
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 import os
+import ssl
 import threading
+import time
+from collections import deque
+from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from services.article_intel_auth.auth import AuthenticatedPrincipal, MinifluxAuthService
+from services.article_intel_auth.config import AuthSettings
+from services.article_intel_auth.errors import AuthError
 from services.story_ranker.adapters import (
     QWEN_EMBEDDING_DIGEST,
     QWEN_EMBEDDING_MODEL,
@@ -21,20 +36,87 @@ from services.story_ranker.core import CANDIDATE_K, PAIR_WINDOW_HOURS, rank_stor
 
 MAX_ENTRIES = 200
 MAX_REQUEST_BYTES = 256 * 1024
-HOST = os.environ.get("STORY_RANKER_HOST", "0.0.0.0")
-PORT = int(os.environ.get("STORY_RANKER_PORT", "8787"))
-
-configure_deterministic_cpu_runtime()
-_EMBEDDER = OllamaEmbedder()
-_RERANKER = QwenReranker()
-_INFERENCE_LOCK = threading.Lock()
+# Socket timeout for every read of a request (headers and body): a client that drips bytes is dropped.
+REQUEST_READ_TIMEOUT_SECONDS = 15
 _LOGGER = logging.getLogger("newsflux.story_ranker")
+
+
+@dataclass(frozen=True)
+class ServerSettings:
+    trusted_proxy_ips: frozenset[str]
+    host: str = "0.0.0.0"
+    port: int = 8787
+    # Requests allowed to wait for the single inference slot, and how long each may wait.
+    max_waiting: int = 2
+    queue_wait_seconds: float = 20.0
+    retry_after_seconds: int = 10
+
+    @classmethod
+    def from_env(cls, environ: dict[str, str] | None = None) -> ServerSettings:
+        values = os.environ if environ is None else environ
+        raw_ips = [item.strip() for item in values.get("STORY_RANKER_TRUSTED_PROXY_IPS", "").split(",") if item.strip()]
+        if not raw_ips:
+            raise ValueError("STORY_RANKER_TRUSTED_PROXY_IPS must contain at least one IP")
+        try:
+            ips = frozenset(ipaddress.ip_address(item).compressed for item in raw_ips)
+        except ValueError:
+            raise ValueError("STORY_RANKER_TRUSTED_PROXY_IPS must contain IP addresses") from None
+        return cls(
+            trusted_proxy_ips=ips,
+            host=values.get("STORY_RANKER_HOST", cls.host),
+            port=int(values.get("STORY_RANKER_PORT", str(cls.port))),
+            max_waiting=int(values.get("STORY_RANKER_MAX_WAITING", str(cls.max_waiting))),
+            queue_wait_seconds=float(values.get("STORY_RANKER_QUEUE_WAIT_SECONDS", str(cls.queue_wait_seconds))),
+            retry_after_seconds=int(values.get("STORY_RANKER_RETRY_AFTER_SECONDS", str(cls.retry_after_seconds))),
+        )
+
+
+class InferenceGate:
+    """One inference slot, a short FIFO waiting room and at most one request per account.
+
+    Callers never hold a lock while waiting: a full room, a repeated account or a wait that exceeds
+    `wait_seconds` is refused at once so the HTTP layer can answer 429 with Retry-After.
+    """
+
+    def __init__(self, *, max_waiting: int, wait_seconds: float) -> None:
+        self._max_waiting = max_waiting
+        self._wait_seconds = wait_seconds
+        self._condition = threading.Condition()
+        self._queue: deque[object] = deque()
+        self._accounts: set[str] = set()
+        self._active = False
+
+    def acquire(self, account: str) -> bool:
+        with self._condition:
+            if account in self._accounts or len(self._queue) >= self._max_waiting:
+                return False
+            ticket = object()
+            self._queue.append(ticket)
+            self._accounts.add(account)
+            deadline = time.monotonic() + self._wait_seconds
+            while self._active or self._queue[0] is not ticket:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self._queue.remove(ticket)
+                    self._accounts.discard(account)
+                    self._condition.notify_all()
+                    return False
+                self._condition.wait(remaining)
+            self._queue.popleft()
+            self._active = True
+            return True
+
+    def release(self, account: str) -> None:
+        with self._condition:
+            self._active = False
+            self._accounts.discard(account)
+            self._condition.notify_all()
 
 
 def _model_contract(
     *,
-    embedder: OllamaEmbedder | None = _EMBEDDER,
-    reranker: QwenReranker | None = _RERANKER,
+    embedder: OllamaEmbedder | None = None,
+    reranker: QwenReranker | None = None,
 ) -> dict:
     return {
         "candidate_generator": QWEN_EMBEDDING_MODEL,
@@ -51,95 +133,194 @@ def _model_contract(
     }
 
 
-class StoryRankerHandler(BaseHTTPRequestHandler):
-    server_version = "NewsFluxStoryRanker/1"
+class ModelContract:
+    """Provenance receipt built once, not per request (it hashes the reranker snapshot and probes torch).
 
-    def _write_json(self, status: HTTPStatus, payload: dict) -> None:
-        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        self.send_response(status.value)
-        self.send_header("content-type", "application/json; charset=utf-8")
-        self.send_header("cache-control", "no-store")
-        self.send_header("content-length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+    The receipt changes only while the models are still unverified: a successful ranking verifies both
+    lazily, so `settle()` rebuilds it until both flags are true and is free afterwards.
+    """
 
-    def do_GET(self) -> None:  # noqa: N802
-        if self.path != "/healthz":
-            self._write_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
-            return
-        self._write_json(
-            HTTPStatus.OK,
-            {
-                "status": "ok",
-                "model": _model_contract(),
-                "persistent_state": False,
-            },
-        )
+    def __init__(self, *, embedder: OllamaEmbedder, reranker: QwenReranker) -> None:
+        self._embedder = embedder
+        self._reranker = reranker
+        self._lock = threading.Lock()
+        self._value: dict | None = None
 
-    def do_POST(self) -> None:  # noqa: N802
-        if self.path != "/v1/rank":
-            self._write_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
-            return
+    def get(self) -> dict:
+        with self._lock:
+            if self._value is None:
+                self._value = _model_contract(embedder=self._embedder, reranker=self._reranker)
+            return self._value
 
-        try:
-            content_length = int(self.headers.get("content-length", "0"))
-        except ValueError:
-            content_length = 0
-        if content_length <= 0 or content_length > MAX_REQUEST_BYTES:
-            self._write_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "invalid_body_size"})
-            return
+    def settle(self) -> None:
+        with self._lock:
+            provenance = (self._value or {}).get("runtime_provenance", {})
+            if not (provenance.get("embedding_digest_verified") and provenance.get("reranker_offline_snapshot_verified")):
+                self._value = _model_contract(embedder=self._embedder, reranker=self._reranker)
 
-        try:
-            payload = json.loads(self.rfile.read(content_length))
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            self._write_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_json"})
-            return
 
-        entries = payload.get("entries") if isinstance(payload, dict) else None
-        if not isinstance(entries, list) or len(entries) > MAX_ENTRIES:
-            self._write_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_entries"})
-            return
-        if not _INFERENCE_LOCK.acquire(blocking=False):
-            self._write_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "ranker_busy"})
-            return
+def make_handler(
+    *,
+    auth,
+    settings: ServerSettings,
+    embedder,
+    reranker,
+    contract: ModelContract,
+    gate: InferenceGate,
+):
+    class StoryRankerHandler(BaseHTTPRequestHandler):
+        server_version = "NewsFluxStoryRanker/1"
+        sys_version = ""
+        timeout = REQUEST_READ_TIMEOUT_SECONDS
 
-        try:
-            candidates = rank_story_candidates(
-                entries,
-                embedder=_EMBEDDER,
-                reranker=_RERANKER,
-                candidate_k=CANDIDATE_K,
-                window_hours=PAIR_WINDOW_HOURS,
-            )
-        except ValueError as exc:
+        def _write_json(self, status: HTTPStatus, payload: dict, headers: dict[str, str] | None = None) -> None:
+            self._last_status = int(status)
+            body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            self.send_response(status.value)
+            self.send_header("content-type", "application/json; charset=utf-8")
+            self.send_header("cache-control", "no-store")
+            self.send_header("x-content-type-options", "nosniff")
+            self.send_header("content-length", str(len(body)))
+            for name, value in (headers or {}).items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self) -> None:  # noqa: N802
+            if self.path != "/healthz":
+                self._write_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+                return
             self._write_json(
-                HTTPStatus.BAD_REQUEST,
-                {"error": "invalid_entries", "detail": str(exc)},
+                HTTPStatus.OK,
+                {"status": "ok", "model": contract.get(), "persistent_state": False},
             )
-            return
-        except RuntimeError:
-            self._write_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "model_unavailable"})
-            return
-        except Exception:
-            _LOGGER.exception("unexpected story ranking failure")
-            self._write_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "ranking_failed"})
-            return
-        finally:
-            _INFERENCE_LOCK.release()
 
-        self._write_json(
-            HTTPStatus.OK,
-            {
-                "candidates": candidates,
-                "model": _model_contract(),
-                "persistent_state": False,
-            },
-        )
+        def do_POST(self) -> None:  # noqa: N802
+            if self.path != "/v1/rank":
+                self._write_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+                return
+
+            content_type = self.headers.get("content-type", "").split(";", 1)[0].strip().casefold()
+            if content_type != "application/json":
+                self._write_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "json_required"})
+                return
+            raw_length = self.headers.get("content-length", "")
+            if self.headers.get("transfer-encoding") or not raw_length.isdecimal():
+                self._write_json(HTTPStatus.LENGTH_REQUIRED, {"error": "length_required"})
+                return
+            content_length = int(raw_length)
+            if content_length <= 0 or content_length > MAX_REQUEST_BYTES:
+                self._write_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "invalid_body_size"})
+                return
+
+            # Authenticate before the body is read or any CPU is spent.
+            try:
+                principal: AuthenticatedPrincipal = auth.authenticate(
+                    api_key=self.headers.get("X-Miniflux-API-Key"),
+                    claimed_miniflux_base_url=self.headers.get("X-NewsFlux-Miniflux-Server"),
+                    request_origin=self.headers.get("Origin"),
+                    request_is_secure=self._request_is_secure(),
+                )
+            except AuthError as exc:
+                self._write_json(HTTPStatus(exc.status_code), {"error": exc.code})
+                return
+            except Exception:  # never leak internals
+                _LOGGER.exception("story ranker authentication failed unexpectedly")
+                self._write_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "internal_error"})
+                return
+
+            try:
+                payload = json.loads(self.rfile.read(content_length))
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                self._write_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_json"})
+                return
+
+            entries = payload.get("entries") if isinstance(payload, dict) else None
+            if not isinstance(entries, list) or len(entries) > MAX_ENTRIES:
+                self._write_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_entries"})
+                return
+
+            account = f"{principal.miniflux_base_url}\n{principal.user_id}"
+            if not gate.acquire(account):
+                self._write_json(
+                    HTTPStatus.TOO_MANY_REQUESTS,
+                    {"error": "ranker_busy"},
+                    {"retry-after": str(settings.retry_after_seconds)},
+                )
+                return
+
+            try:
+                candidates = rank_story_candidates(
+                    entries,
+                    embedder=embedder,
+                    reranker=reranker,
+                    candidate_k=CANDIDATE_K,
+                    window_hours=PAIR_WINDOW_HOURS,
+                )
+            except ValueError as exc:
+                self._write_json(
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": "invalid_entries", "detail": str(exc)},
+                )
+                return
+            except RuntimeError:
+                self._write_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "model_unavailable"})
+                return
+            except Exception:
+                _LOGGER.exception("unexpected story ranking failure")
+                self._write_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "ranking_failed"})
+                return
+            finally:
+                gate.release(account)
+
+            contract.settle()
+            self._write_json(
+                HTTPStatus.OK,
+                {"candidates": candidates, "model": contract.get(), "persistent_state": False},
+            )
+
+        def _request_is_secure(self) -> bool:
+            if isinstance(self.connection, ssl.SSLSocket):
+                return True
+            try:
+                peer = ipaddress.ip_address(str(self.client_address[0])).compressed
+            except ValueError:
+                return False
+            return peer in settings.trusted_proxy_ips and (
+                self.headers.get("X-Forwarded-Proto", "").strip().casefold() == "https"
+            )
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            # Route and status only: never query strings, headers or bodies.
+            _LOGGER.info(
+                "Story ranker HTTP request",
+                extra={"method": self.command, "path": self.path.split("?", 1)[0], "status": getattr(self, "_last_status", None)},
+            )
+
+    return StoryRankerHandler
 
 
 def main() -> None:
-    server = ThreadingHTTPServer((HOST, PORT), StoryRankerHandler)
-    print(f"NewsFlux story ranker listening on {HOST}:{PORT}", flush=True)
+    logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(), format="%(message)s")
+    settings = ServerSettings.from_env()
+    auth = MinifluxAuthService(AuthSettings.from_env())
+    configure_deterministic_cpu_runtime()
+    embedder = OllamaEmbedder()
+    reranker = QwenReranker()
+    contract = ModelContract(embedder=embedder, reranker=reranker)
+    contract.get()  # provenance is computed once here, so /healthz never does the work
+    gate = InferenceGate(max_waiting=settings.max_waiting, wait_seconds=settings.queue_wait_seconds)
+    handler = make_handler(
+        auth=auth,
+        settings=settings,
+        embedder=embedder,
+        reranker=reranker,
+        contract=contract,
+        gate=gate,
+    )
+    server = ThreadingHTTPServer((settings.host, settings.port), handler)
+    server.daemon_threads = True
+    print(f"NewsFlux story ranker listening on {settings.host}:{settings.port}", flush=True)
     server.serve_forever()
 
 

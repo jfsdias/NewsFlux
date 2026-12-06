@@ -10,8 +10,23 @@ header {
 # Story candidate ranking is an optional stateless sidecar. The React client is
 # fail-open, so an unavailable upstream must not change the existing Home
 # projection. The deployment may override this without rebuilding the app.
-handle_path /api/story-candidates/* {
+# Ranking is CPU-heavy: only the rank call is routed, and only with a Miniflux API
+# key, which the sidecar validates with Miniflux (this is a cheap pre-filter, not
+# the authentication). Everything else under the prefix is refused here.
+@storyRank {
+	path /api/story-candidates/v1/rank
+	method POST
+	header X-Miniflux-API-Key *
+}
+handle @storyRank {
+	request_body {
+		max_size 256KB
+	}
+	uri strip_prefix /api/story-candidates
 	reverse_proxy {$STORY_RANKER_UPSTREAM:story-ranker:8787}
+}
+handle /api/story-candidates/* {
+	respond 403
 }
 
 @staticFiles file {path} {path}/
