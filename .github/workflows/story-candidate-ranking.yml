@@ -8,6 +8,7 @@ on:
       - "src/store/storyCandidateState.js"
       - "src/components/Home/HomeRecent.jsx"
       - "services/story_ranker/**"
+      - "services/article_intel_auth/**"
       - "Caddyfile"
       - ".github/workflows/story-candidate-ranking.yml"
 
