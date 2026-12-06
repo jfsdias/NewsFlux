@@ -691,3 +691,17 @@ Record actual device/model, OS and browser/PWA versions, exact app/build SHA, da
 
 No physical round has been run by this record. Physical-device validation remains pending; the roadmap decision does not assert `QA_PASSED` or authorize merge, deployment, upstream work, ranking, or access to real data. Source and central records remain in Draft PRs #347 and #38; `DUAL_SYNC=PENDING`.
 
+
+
+## 2026-12-06 — PR #359 fixes loaded-article sheet over Reader
+
+**Shared event ID:** `2026-12-06/NEWSFLUX/PR359-SHEET-READER-CLOSURE`
+
+`CONFIRMED_GITHUB`: NewsFlux PR [#359](https://github.com/jfsdias/NewsFlux/pull/359) is OPEN/Draft, base `4966dcf7513bbf862ef9aed3224f359f779ad456`, head `d608e798e9ca16a5a6105102cab1e1416717c217`. Scope is the loaded-article sheet and Reader navigation in `HomeEssentials.jsx`, `HomeSheet.jsx`, `AccessibleModal.jsx` and the existing mobile Home E2E spec. It closes the sheet for internal article navigation, returns focus to Reader after the close transition, and retains trigger-focus restoration on ordinary dismissal; modified and external links retain their behavior. No ranking, storage, flags or runtime deployment change.
+
+`PR_REPORTED`: before the fix, synthetic touch reproduction failed at 390 and 884 CSS px because the sheet remained above the Reader and intercepted controls. Afterward, focused Chromium reports 2/2 at those widths, covering touch-to-Reader/back, Reader focus, reopening and ordinary dismissal, modified/external link behavior, external network blocked and zero synthetic Miniflux mutations. Production build, focused ESLint/Prettier and 23 inventory/modal tests are also reported passing.
+
+`CONFIRMED_GITHUB`: exact-head CI on #359 completed successfully for Linter, Quality, Article Intelligence pilot-image and E2E; Dependabot auto-merge was skipped. Exact-head CI on test-only PR #358 (`8825745812491279da0c6130893c2602480879f4`) also completed successfully for those same four workflows; Dependabot was skipped. Both PRs remain OPEN/Draft. These results are automated evidence only.
+
+The owner-directed consolidated physical mobile round remains pending until the authorized mobile roadmap wave is ready and an exact candidate/build is selected. WebKit/physical iPhone Safari, installed-PWA and Fold results are not implied by CI or Chromium. The round does not authorize merge, deployment or upstream synchronization. No physical QA PASS or new deployment is claimed. `DUAL_SYNC=PENDING`.
+
