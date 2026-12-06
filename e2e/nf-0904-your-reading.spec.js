@@ -114,17 +114,23 @@ const hasHorizontalOverflow = (page) =>
 test.describe("NF-0904 your reading", () => {
   test("NF-0904-1: with learning off nothing is requested and the page explains why", async ({
     openApp,
+    mock,
   }) => {
-    const { page } = await openApp({ path: "/all", ...FOLDABLE })
-    const requests = watchSignalRequests(page)
-    await openReadingSettings(page)
-    await expect(
-      page.getByText("Learning is off, so nothing is collected or requested."),
-    ).toBeVisible()
-    await expect(page.getByRole("button", { name: "Show your reading" })).toBeDisabled()
-    await expect(page.getByRole("button", { name: "Export my totals" })).toBeDisabled()
-    await page.waitForTimeout(500)
-    expect(requests).toEqual([])
+    for (const viewport of [PHONE, FOLDABLE]) {
+      const { page } = await openApp({ path: null, ...viewport })
+      const requests = watchSignalRequests(page)
+      await page.goto("/all")
+      await openReadingSettings(page)
+      await expect(
+        page.getByText("Learning is off, so nothing is collected or requested."),
+      ).toBeVisible()
+      await expect(page.getByRole("button", { name: "Show your reading" })).toBeDisabled()
+      await expect(page.getByRole("button", { name: "Export my totals" })).toBeDisabled()
+      await page.waitForTimeout(500)
+      expect(await hasHorizontalOverflow(page)).toBe(false)
+      expect(requests).toEqual([])
+      expect(await mock.mutations()).toEqual([])
+    }
   })
 
   for (const viewport of [
@@ -135,8 +141,15 @@ test.describe("NF-0904 your reading", () => {
       openApp,
       mock,
     }) => {
-      const { page } = await openApp({ path: "/all", ...viewport, ...ON })
+      const { page } = await openApp({ path: null, ...viewport, ...ON })
+      const signalMethods = []
+      page.on("request", (request) => {
+        if (new URL(request.url()).pathname.startsWith("/api/reading-signals")) {
+          signalMethods.push(request.method())
+        }
+      })
       const paths = await mockService(page)
+      await page.goto("/all")
       const feeds = await mock.json("/v1/feeds")
       const names = new Map(feeds.map((feed) => [feed.id, feed.title]))
       await expect(cards(page).first()).toBeVisible()
@@ -195,17 +208,26 @@ test.describe("NF-0904 your reading", () => {
         expect(box.left).toBeGreaterThanOrEqual(0)
         expect(box.right).toBeLessThanOrEqual(viewport.width)
       }
+      expect(signalMethods.length).toBeGreaterThan(0)
+      expect(signalMethods.every((method) => method === "GET")).toBe(true)
+      expect(await mock.mutations()).toEqual([])
     })
   }
 
-  test("NF-0904-4: an empty response shows the first-run message", async ({ openApp }) => {
-    const { page } = await openApp({ path: "/all", ...PHONE, ...ON })
-    await mockService(page, { affinity: { half_life_days: 30, account_open_rate: 0, sources: [] } })
-    await openReadingSettings(page)
-    await page.getByRole("button", { name: "Show your reading" }).click()
-    await expect(
-      page.getByText("No data yet — learning starts after you browse with learning on."),
-    ).toBeVisible()
+  test("NF-0904-4: an empty response shows the first-run message", async ({ openApp, mock }) => {
+    for (const viewport of [PHONE, FOLDABLE]) {
+      const { page } = await openApp({ path: "/all", ...viewport, ...ON })
+      await mockService(page, {
+        affinity: { half_life_days: 30, account_open_rate: 0, sources: [] },
+      })
+      await openReadingSettings(page)
+      await page.getByRole("button", { name: "Show your reading" }).click()
+      await expect(
+        page.getByText("No data yet — learning starts after you browse with learning on."),
+      ).toBeVisible()
+      expect(await hasHorizontalOverflow(page)).toBe(false)
+      expect(await mock.mutations()).toEqual([])
+    }
   })
 
   test("NF-0904-5: a service error is shown without breaking Settings", async ({ openApp }) => {
