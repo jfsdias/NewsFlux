@@ -624,3 +624,15 @@ WebKit strict checks reported 0/4, with CORS errors reported separately for `/v1
 
 No product or runtime change is made by this record. Current source and central ledger records remain in Draft PRs #347 and #38; no merge was performed. `DUAL_SYNC=PENDING`.
 
+
+
+## 2026-12-06 — local WebKit A/B diagnostic reported by Terra
+
+**Shared event ID:** `2026-12-06/NEWSFLUX/WEBKIT-LOCAL-AB-TERRA`
+
+`REPORTED_BY_TERRA`: controlled local WebKit same-origin A/B reported 4/4 for the candidate app SHA `4966dcf7513bbf862ef9aed3224f359f779ad456` and 4/4 for baseline `73a217b6b1a2f40cd24db6255f5f8eca557de5b3`, using fresh contexts at 390 and 884 CSS px. In the reported service-worker modes, `block` had zero uncontrolled registrations and `allow` had one service-worker-controlled case. Touch interaction reported no page errors, failed requests, or mutations.
+
+This diagnostic uses different interception/reload scenarios from the prior failed WebKit runs; it does not resolve their cause. It is local WebKit evidence, not physical Safari validation and not a keyboard-traversal PASS. Physical-device QA remains pending. PM has not independently rerun this diagnostic.
+
+`CONFIRMED_GITHUB`: NewsFlux `main` is `4966dcf7513bbf862ef9aed3224f359f779ad456`, matching the application SHA previously reported by the operator as deployed. This readback does not establish a new deployment; none is claimed here. The source and central ledger entries remain in Draft PRs #347 and #38. No merge or `STATUS.md` change was made. `DUAL_SYNC=PENDING`.
+
