@@ -88,7 +88,7 @@ Miniflux remains the source of truth for feeds, categories, read/unread and star
 
 Owner endorsed the Red Team / RSS benchmark audit and requested its conversion into epics and sprints. This queue supersedes the older **recommended execution order**, not the recorded historical evidence or the standing architecture and production gates. Source reconciled at `664e404197e1eb9d9aeb52f921690a95b6559190` (post-#321). Live production SHA, flags and parity remain unverified. Planning approval is not implementation, merge, deployment, provider activation or persistent-state authorization.
 
-**Execution plan:** [epics, dependencies, acceptance gates and baseline](../tasks/plan.md). **Task register:** [sprint backlog](../tasks/todo.md). Both files are carried from PR #291 with statuses reconciled to `main`.
+**Execution plan:** [epics, dependencies, acceptance gates and baseline](../archive/tasks/plan.md). **Task register:** [sprint backlog](../tasks/todo.md). Both files are carried from PR #291 with statuses reconciled to `main`.
 
 | Sprint        | Epic                               | Priority            | Delivery                                                                                                    | Status (2026-11-26)                                                                                                                                                              |
 | ------------- | ---------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -786,7 +786,7 @@ The existing Article width control remains the only control. Prose uses `clamp(4
 
 ### PWA FOUNDATION — remaining decisions before future phases
 
-The PM inputs below gate future PWA phases (details and owners in `PWA_ARCHITECTURE.md` §12): **D1** manifest `id`; **D2** `theme_color`/`background_color` policy for an OLED-first app; **D3** maskable icon art direction; **D4** production topology — **partially resolved (`PM_REPORTED`)**: `https://news.jfsdias.ddns.net/` behind Nginx Proxy Manager, Docker network `npm-proxyyml_default`, internal `http://newsflux:2000`, exact `newsflux-local:<shortcommit>` image contract; the Miniflux origin remains user-configurable and must not be assumed same-origin without measurement; **D5** `ID-DEPLOY-01` or a waiver for serving-contract changes; **D6** update policy — **RESOLVED by PR #90** as `USER_CONTROLLED_UPDATE_PROMPT`; **D7** third-party icon fallback; **D8** token-only authentication guidance vs retained plaintext password in `localStorage`; **D9** whether offline reading is ever wanted (it triggers the Section 6 architecture gate).
+The PM inputs below gate future PWA phases (details and owners in `PWA_ARCHITECTURE.md` §12): **D1** manifest `id`; **D2** `theme_color`/`background_color` policy for an OLED-first app; **D3** maskable icon art direction; **D4** production topology — **partially resolved (`PM_REPORTED`)**: `https://reader.example.com/` behind Nginx Proxy Manager, Docker network `npm-proxyyml_default`, internal `http://newsflux:2000`, exact `newsflux-local:<shortcommit>` image contract; the Miniflux origin remains user-configurable and must not be assumed same-origin without measurement; **D5** `ID-DEPLOY-01` or a waiver for serving-contract changes; **D6** update policy — **RESOLVED by PR #90** as `USER_CONTROLLED_UPDATE_PROMPT`; **D7** third-party icon fallback; **D8** token-only authentication guidance vs retained plaintext password in `localStorage`; **D9** whether offline reading is ever wanted (it triggers the Section 6 architecture gate).
 
 ### NetNewsWire UX tracks — product decisions
 
@@ -1278,7 +1278,7 @@ SOURCE_IDENTITY_DEFINITION=CONFIRMED_PUBLISHER_FEED_SOURCE_LEVEL_VISUAL_IDENTITY
 STORY_IDENTITY_IN_NNW01=NO
 
 PRODUCTION_TOPOLOGY=PARTIALLY_RESOLVED_PM_REPORTED
-PUBLIC_ORIGIN=https://news.jfsdias.ddns.net/
+PUBLIC_ORIGIN=https://reader.example.com/
 TLS_REVERSE_PROXY=NGINX_PROXY_MANAGER
 DOCKER_NETWORK=npm-proxyyml_default
 INTERNAL_SERVICE=http://newsflux:2000
@@ -1653,7 +1653,7 @@ PRODUCTION_MUTATIONS=NO
 
 ## 21. Historical canonical state: post-PR #114 (2026-10-24; superseded by Section 22)
 
-GitHub `main` is `bf1f911f0e2d405dbf84a04414a04cc0bc6530c9` after PR #114 merged. Production has been deployed and verified live via read-only SSH container inspection to the same commit (`newsflux-local:bf1f911f0e2d`, OCI revision `bf1f911f0e2d405dbf84a04414a04cc0bc6530c9`, image ID `sha256:368310dd4e8080571eb8ab72500cce4b6ac27524f4c04e891bc7d45295b8ba2f`, canonical compose SHA `8cac8c8c2a9ceecdbd5f9cad4a3b026b3e65bb6024fc88123e41843b4549a8f4`, container `newsflux`, 0 restarts, internal HTTP 200, public root HTTP 200 at `https://news.jfsdias.ddns.net/`, public `/all` SPA fallback HTTP 200, PWA manifest HTTP 200, static 404 canary HTTP 404, story ranker port 8000 absent). Main and production are in full parity (`MAIN_PRODUCTION_PARITY=YES`). Prior to this reconciliation PR (#118, currently Draft), there were zero open pull requests on GitHub (`OPEN_PRS_BEFORE_RECONCILIATION=NONE`, `OPEN_OTHER_PRS=NONE`). PR #118 is expected to close upon merge, restoring a clean queue.
+GitHub `main` is `bf1f911f0e2d405dbf84a04414a04cc0bc6530c9` after PR #114 merged. Production has been deployed and verified live via read-only SSH container inspection to the same commit (`newsflux-local:bf1f911f0e2d`, OCI revision `bf1f911f0e2d405dbf84a04414a04cc0bc6530c9`, image ID `sha256:368310dd4e8080571eb8ab72500cce4b6ac27524f4c04e891bc7d45295b8ba2f`, canonical compose SHA `8cac8c8c2a9ceecdbd5f9cad4a3b026b3e65bb6024fc88123e41843b4549a8f4`, container `newsflux`, 0 restarts, internal HTTP 200, public root HTTP 200 at `https://reader.example.com/`, public `/all` SPA fallback HTTP 200, PWA manifest HTTP 200, static 404 canary HTTP 404, story ranker port 8000 absent). Main and production are in full parity (`MAIN_PRODUCTION_PARITY=YES`). Prior to this reconciliation PR (#118, currently Draft), there were zero open pull requests on GitHub (`OPEN_PRS_BEFORE_RECONCILIATION=NONE`, `OPEN_OTHER_PRS=NONE`). PR #118 is expected to close upon merge, restoring a clean queue.
 
 ```text
 DOCS_DATE=2026-10-24

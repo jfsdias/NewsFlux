@@ -15,7 +15,7 @@ The existing layout supports a **constrained fine-pointer desktop density study*
 
 - GitHub `main` was read live from the `refs/heads/main` API and matched the expected base exactly. PR #103 was closed and merged at this base. The live open-PR search returned no open PRs at audit time.
 - Static source and documents were inspected from the exact base above.
-- UI observations used the authenticated NewsFlux browser session at `https://news.jfsdias.ddns.net/history`. The About revision was not captured; therefore the browser runtime SHA is **unverified**. UI measurements are observations from that live session, not proof that production served the exact audited source SHA.
+- UI observations used the authenticated NewsFlux browser session at `https://reader.example.com/history`. The About revision was not captured; therefore the browser runtime SHA is **unverified**. UI measurements are observations from that live session, not proof that production served the exact audited source SHA.
 - Viewport, color-scheme, and pointer/touch emulation were temporary browser overrides. They were reset after measurement. The route was restored to `/history`; no article, read state, feed, category, or Miniflux data was mutated.
 - A category disclosure was expanded and collapsed through the UI, returning it to its original collapsed state. No new preference or storage key was added.
 - No screenshots are committed. Measurements below are approximate where stated and depend on the live content snapshot.

@@ -12,7 +12,7 @@ OLD_BASE=326f9be1dbc1c41d75cc3f76e149cc6bfa7db6c1
 FINAL_BASE=68b39798fa6d823b2e5b1286aa42d4309c21c2ca
 PR87_PWA_INFRA_IMPACT=NONE_IDENTIFIED                     # REPO_VERIFIED by diff: only nine Home pagination files changed
 PWA_00_RESULT=LOCAL_AND_REPO_BASELINE_RECORDED__PUBLIC_ORIGIN_NOT_MEASURED
-PUBLIC_ORIGIN_REACHABLE_FROM_MEASUREMENT_ENVIRONMENT=NO   # egress policy denied news.jfsdias.ddns.net:443
+PUBLIC_ORIGIN_REACHABLE_FROM_MEASUREMENT_ENVIRONMENT=NO   # egress policy denied reader.example.com:443
 MID_READING_UPDATE_DISRUPTION=CONFIRMED                   # LOCAL_EXPERIMENT; production frequency NOT_MEASURED
 PWA_03A_PRIORITY_RECOMMENDATION=YES                       # recommendation only
 NEXT_RECOMMENDED=PWA-03A
@@ -37,7 +37,7 @@ DEPLOY_AUTHORIZED=NO
 2. **A second, independent reload path exists and can fire first.** After a deploy, opening a feature whose lazy chunk was never loaded requests a chunk that no longer exists. Caddy answers `index.html` with HTTP 200, the browser rejects it as a module, `vite:preloadError` reloads the page, and the service worker update then reloads it again a few seconds later (§6.5).
 3. **The runtime cache stores that HTML under the `.js` URL** (`CacheFirst`, 30 days) and keeps serving it after the real file exists again (§6.5). This is a new finding (`I1`), not previously classified.
 4. **The reported build-metadata anomaly does not touch the update mechanisms.** A missing commit date changes one field in the About dialog. It does not disable the in-app update check and it does not affect the service worker (§6.8). The warning text printed by the build was true until 2026-10-15 and has been stale since commit `07989972`, which removed the date guard (§6.8).
-5. **The public origin could not be measured.** The measurement environment's egress policy denies `news.jfsdias.ddns.net`. Everything about Nginx Proxy Manager, the real Miniflux origin and the production headers is `NOT_MEASURED`; §4.4 is an exact runbook to close it.
+5. **The public origin could not be measured.** The measurement environment's egress policy denies `reader.example.com`. Everything about Nginx Proxy Manager, the real Miniflux origin and the production headers is `NOT_MEASURED`; §4.4 is an exact runbook to close it.
 6. **No real-device evidence exists.** iOS and Android gates are `NOT_RUN`.
 
 ## 2. Baseline, environment and method
@@ -85,7 +85,7 @@ Evidence is reported in tiers:
 | Miniflux       | A synthetic local server (60 entries, long articles), on a **different origin and port**, answering CORS preflights. Only synthetic credentials were used. No endpoint used by the PR #87 Home code was missing from it.       |
 | Secure context | `http://127.0.0.1` is a secure context, so service workers run. Production is HTTPS (`PM_REPORTED`); TLS behavior is not exercised.                                                                                            |
 
-**Egress.** The container reaches the internet through a policy-enforcing proxy. `https://news.jfsdias.ddns.net/` returned `403` on `CONNECT`; the proxy status endpoint recorded `connect_rejected` for `news.jfsdias.ddns.net:443`, and a second attempt after the baseline advance failed the same way. This is a property of the measurement environment, not a finding about production. It was not worked around.
+**Egress.** The container reaches the internet through a policy-enforcing proxy. `https://reader.example.com/` returned `403` on `CONNECT`; the proxy status endpoint recorded `connect_rejected` for `reader.example.com:443`, and a second attempt after the baseline advance failed the same way. This is a property of the measurement environment, not a finding about production. It was not worked around.
 
 ### 2.4 Method
 
@@ -151,7 +151,7 @@ Caddy (`Caddyfile`): existing file → `file_server`; everything else under the 
 ### 4.1 Public origin and Nginx Proxy Manager
 
 ```text
-PUBLIC_HTTP_GATE=NOT_MEASURED   # egress policy denied news.jfsdias.ddns.net:443 (two attempts, one after the baseline advance)
+PUBLIC_HTTP_GATE=NOT_MEASURED   # egress policy denied reader.example.com:443 (two attempts, one after the baseline advance)
 NPM_HEADER_BEHAVIOR=NOT_MEASURED
 PUBLIC_VS_INTERNAL_COMPARISON=NOT_MEASURED
 ```
@@ -193,7 +193,7 @@ NPM_HEADER_BEHAVIOR=NOT_MEASURED
 Run from any machine that can reach the origin. Nothing here changes production.
 
 ```bash
-O=https://news.jfsdias.ddns.net
+O=https://reader.example.com
 H() { curl -sS -o /dev/null -D - -H 'Accept-Encoding: gzip, br' "$@" \
   | grep -iE '^(HTTP/|content-type|cache-control|etag|last-modified|age|vary|service-worker-allowed|content-encoding|via|x-cache|server|strict-transport-security)'; }
 HTML=$(curl -sS "$O/")
@@ -379,7 +379,7 @@ Both runtime `theme-color` entries (the light and the dark `media` variants) are
 ## 8. Phase F — topology and Miniflux origin
 
 ```text
-NEWSFLUX_ORIGIN=https://news.jfsdias.ddns.net   # PM_REPORTED; not reached
+NEWSFLUX_ORIGIN=https://reader.example.com   # PM_REPORTED; not reached
 MINIFLUX_ORIGIN=NOT_MEASURED                     # the configured value lives in each user's localStorage; no real session was accessible
 ORIGIN_RELATION=NOT_MEASURED
 CORS_BASELINE=APP_SIDE_CONTRACT_ONLY
