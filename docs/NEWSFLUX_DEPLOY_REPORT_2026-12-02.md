@@ -600,3 +600,15 @@ Documentation readback: NewsFlux #347 remains OPEN/Draft at base `73a217b6b1a2f4
 
 This is an operator report, not independent runtime/container verification by PM. No physical-device QA result is claimed. Local NF-0402 research artifacts remain unpublished and unchanged. The records remain in Draft PRs #347 and #38; no documentation merge was performed and `DUAL_SYNC=PENDING`.
 
+
+
+## 2026-12-06 — NF-0402 UTF-8 and duplicate-JSON guard
+
+**Shared event ID:** `2026-12-06/NEWSFLUX/NF0402-UTF8-DUPLICATE-JSON-GUARD`
+
+`CONFIRMED_LOCAL`: isolated checkout `/private/tmp/nf0402-independent-eval`, local HEAD `3eb6ca4768281d91e9081cb8c26e2bfb5b17e0e6`. The frozen-input loader now decodes bytes explicitly as UTF-8 after checking the caller-supplied digest, rejecting UTF-16 JSON even when its supplied hash matches. Duplicate JSON members are rejected in nested manifest/evidence objects, and the split-preflight CLI fails closed on a nested duplicate member. The current `blind_packets.py` SHA-256 was independently recomputed as `da1c564c6886526054df5a85a5a3031fe005ed633a5514944cffdef7575034ee`.
+
+`LOCAL_TESTS`: PM reran `python3 -B -m unittest -v test_blind_packets.py` — 9/9 passed; and `node --test adjudication.test.js rehearsal.test.js` — 10/10 passed. Checks used synthetic fixtures only. `BLIND_PACKETS.md` now records the current generator hash, relevant behavior, commands and counts.
+
+This is structural input-integrity evidence only; it does not authenticate freeze authority, establish custody or reviewer independence, validate semantic labels, or permit scoring/promotion. No real data, human review, Miniflux, production access, or product/runtime change. NF-0402 code remains local and unpublished; pre-existing untracked files were preserved. The hard-negative promotion gate stays failed. These three records are in Draft PRs; no documentation merge was performed. `DUAL_SYNC=PENDING`.
+
