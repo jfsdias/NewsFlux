@@ -54,10 +54,12 @@ from services.article_intel_summary.litellm_adapter import (
     _read_bool,
     _read_decimal,
     _read_int,
+    _read_prices,
     _read_private_secret_file,
     _valid_gateway_base_url,
     _valid_model_alias,
     create_configured_inference_adapter,
+    dispatch_requested,
     load_gateway_settings,
     load_litellm_settings,
     valid_catalog_model_id,
@@ -172,6 +174,7 @@ def _legacy_policy(values: Mapping[str, str]) -> tuple[PolicyModel, ...]:
         (MODEL_CHOICE_MISTRAL_SMALL, "NEWSFLUX_AI_LITELLM_MISTRAL_SMALL", "NEWSFLUX_AI_LITELLM_MISTRAL_SMALL_ALIAS"),
     ):
         alias = values.get(alias_name)
+        prices = _read_prices(values, prefix)
         entries.append(
             PolicyModel(
                 model_id=model_id,
@@ -179,8 +182,8 @@ def _legacy_policy(values: Mapping[str, str]) -> tuple[PolicyModel, ...]:
                 label=LEGACY_LABELS[model_id],
                 provider="LiteLLM",
                 compatible_for_summary=True,
-                input_price=_read_decimal(values.get(f"{prefix}_INPUT_USD_PER_MILLION")),
-                output_price=_read_decimal(values.get(f"{prefix}_OUTPUT_USD_PER_MILLION")),
+                input_price=prices[0],
+                output_price=prices[1],
                 paid_authorized=True,  # the global NEWSFLUX_AI_ALLOW_PAID_INFERENCE still decides
                 transfer_authorized=True,
                 legacy=True,
@@ -742,7 +745,7 @@ def create_model_router(
     discovery = GatewayDiscovery.from_environment(values, getter=discovery_getter)
     gateway = load_gateway_settings(
         values,
-        read_key=_read_bool(values, "NEWSFLUX_AI_INFERENCE_ENABLED") and _read_bool(values, "NEWSFLUX_AI_ALLOW_EXTERNAL_ARTICLE_TRANSFER"),
+        read_key=dispatch_requested(values),
     )
 
     ledger = base_adapter.ledger if base_adapter is not None else None
@@ -805,10 +808,7 @@ def create_model_router(
                     managed_key = active_values.get("__newsflux_managed_virtual_key")
                     active_gateway = load_gateway_settings(
                         active_values,
-                        read_key=bool(
-                            _read_bool(active_values, "NEWSFLUX_AI_INFERENCE_ENABLED")
-                            and _read_bool(active_values, "NEWSFLUX_AI_ALLOW_EXTERNAL_ARTICLE_TRANSFER")
-                        )
+                        read_key=dispatch_requested(active_values),
                     )
                     if managed_key is not None:
                         if not isinstance(managed_key, str) or not managed_key.startswith("sk-"):

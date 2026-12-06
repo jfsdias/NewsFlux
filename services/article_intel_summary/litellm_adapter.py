@@ -182,6 +182,43 @@ def valid_catalog_model_id(value: object) -> bool:
     )
 
 
+def dispatch_requested(values: Mapping[str, str]) -> bool:
+    """Inference is switched on and article transfer to the gateway is authorized (the key may then be read)."""
+    return _read_bool(values, "NEWSFLUX_AI_INFERENCE_ENABLED") and _read_bool(
+        values, "NEWSFLUX_AI_ALLOW_EXTERNAL_ARTICLE_TRANSFER"
+    )
+
+
+def _read_prices(values: Mapping[str, str], prefix: str | None) -> tuple[Decimal | None, Decimal | None]:
+    if prefix is None:
+        return None, None
+    return (
+        _read_decimal(values.get(f"{prefix}_INPUT_USD_PER_MILLION")),
+        _read_decimal(values.get(f"{prefix}_OUTPUT_USD_PER_MILLION")),
+    )
+
+
+def _read_shared_settings(values: Mapping[str, str]) -> dict[str, Any]:
+    """The one place that reads the gateway, budget and limit variables every model shares.
+
+    Both loaders below build on it, so a flag is read, parsed and defaulted in a single spot.
+    """
+    return {
+        "gateway_base_url": values.get("NEWSFLUX_AI_LITELLM_BASE_URL"),
+        "private_docker_peer": values.get("NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER") or None,
+        "enabled": _read_bool(values, "NEWSFLUX_AI_INFERENCE_ENABLED"),
+        "external_transfer_authorized": _read_bool(values, "NEWSFLUX_AI_ALLOW_EXTERNAL_ARTICLE_TRANSFER"),
+        "paid_inference_authorized": _read_bool(values, "NEWSFLUX_AI_ALLOW_PAID_INFERENCE"),
+        "monthly_budget_usd": _read_decimal(values.get("NEWSFLUX_AI_MONTHLY_BUDGET_USD")),
+        "max_input_tokens": _read_int(values.get("NEWSFLUX_AI_MAX_INPUT_TOKENS")),
+        "max_output_tokens": _read_int(values.get("NEWSFLUX_AI_MAX_OUTPUT_TOKENS")),
+        "requests_per_minute": _read_int(values.get("NEWSFLUX_AI_MAX_REQUESTS_PER_MINUTE")),
+        "tokens_per_minute": _read_int(values.get("NEWSFLUX_AI_MAX_TOKENS_PER_MINUTE")),
+        "timeout_seconds": _read_float(values.get("NEWSFLUX_AI_INFERENCE_TIMEOUT_SECONDS"), default=15.0),
+        "usage_database_path": values.get("NEWSFLUX_AI_USAGE_DATABASE_PATH"),
+    }
+
+
 def load_gateway_settings(environ: Mapping[str, str] | None = None, *, read_key: bool) -> LiteLLMSettings:
     """Model-independent gateway, budget and limit settings shared by every catalog model.
 
@@ -189,34 +226,18 @@ def load_gateway_settings(environ: Mapping[str, str] | None = None, *, read_key:
     only for an HTTPS gateway. Model choice, alias and prices are filled per catalog entry.
     """
     values = os.environ if environ is None else environ
-    base_url = values.get("NEWSFLUX_AI_LITELLM_BASE_URL")
+    shared = _read_shared_settings(values)
     virtual_key = (
         _read_private_secret_file(values.get("NEWSFLUX_AI_LITELLM_VIRTUAL_KEY_FILE"))
-        if read_key and _valid_gateway_base_url(base_url)
+        if read_key and _valid_gateway_base_url(shared["gateway_base_url"])
         else None
     )
-    return LiteLLMSettings(
-        gateway_base_url=base_url,
-        private_docker_peer=values.get("NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER") or None,
-        virtual_key=virtual_key,
-        enabled=_read_bool(values, "NEWSFLUX_AI_INFERENCE_ENABLED"),
-        external_transfer_authorized=_read_bool(values, "NEWSFLUX_AI_ALLOW_EXTERNAL_ARTICLE_TRANSFER"),
-        paid_inference_authorized=_read_bool(values, "NEWSFLUX_AI_ALLOW_PAID_INFERENCE"),
-        monthly_budget_usd=_read_decimal(values.get("NEWSFLUX_AI_MONTHLY_BUDGET_USD")),
-        max_input_tokens=_read_int(values.get("NEWSFLUX_AI_MAX_INPUT_TOKENS")),
-        max_output_tokens=_read_int(values.get("NEWSFLUX_AI_MAX_OUTPUT_TOKENS")),
-        requests_per_minute=_read_int(values.get("NEWSFLUX_AI_MAX_REQUESTS_PER_MINUTE")),
-        tokens_per_minute=_read_int(values.get("NEWSFLUX_AI_MAX_TOKENS_PER_MINUTE")),
-        timeout_seconds=_read_float(values.get("NEWSFLUX_AI_INFERENCE_TIMEOUT_SECONDS"), default=15.0),
-        usage_database_path=values.get("NEWSFLUX_AI_USAGE_DATABASE_PATH"),
-    )
+    return LiteLLMSettings(**shared, virtual_key=virtual_key)
 
 
 def load_litellm_settings(environ: Mapping[str, str] | None = None) -> LiteLLMSettings:
     values = os.environ if environ is None else environ
-    enabled = _read_bool(values, "NEWSFLUX_AI_INFERENCE_ENABLED")
-    external_transfer = _read_bool(values, "NEWSFLUX_AI_ALLOW_EXTERNAL_ARTICLE_TRANSFER")
-    paid_inference = _read_bool(values, "NEWSFLUX_AI_ALLOW_PAID_INFERENCE")
+    shared = _read_shared_settings(values)
     choice = values.get("NEWSFLUX_AI_LITELLM_MODEL_CHOICE")
     s5_alias = values.get("NEWSFLUX_AI_LITELLM_S5_FREE_ALIAS")
     mistral_alias = values.get("NEWSFLUX_AI_LITELLM_MISTRAL_SMALL_ALIAS")
@@ -234,14 +255,14 @@ def load_litellm_settings(environ: Mapping[str, str] | None = None) -> LiteLLMSe
         if choice == MODEL_CHOICE_MISTRAL_SMALL
         else None
     )
-    input_price = _read_decimal(values.get(f"{price_prefix}_INPUT_USD_PER_MILLION")) if price_prefix else None
-    output_price = _read_decimal(values.get(f"{price_prefix}_OUTPUT_USD_PER_MILLION")) if price_prefix else None
+    input_price, output_price = _read_prices(values, price_prefix)
+    paid_inference = shared["paid_inference_authorized"]
     dispatch_configured = (
-        enabled
-        and external_transfer
+        shared["enabled"]
+        and shared["external_transfer_authorized"]
         and choice in SUPPORTED_MODEL_CHOICES
         and _valid_model_alias(model_alias)
-        and _valid_gateway_base_url(values.get("NEWSFLUX_AI_LITELLM_BASE_URL"))
+        and _valid_gateway_base_url(shared["gateway_base_url"])
         and _nonnegative_decimal(input_price)
         and _nonnegative_decimal(output_price)
         and (paid_inference or choice != MODEL_CHOICE_MISTRAL_SMALL)
@@ -250,28 +271,22 @@ def load_litellm_settings(environ: Mapping[str, str] | None = None) -> LiteLLMSe
             or ((input_price or Decimal("0")) == 0 and (output_price or Decimal("0")) == 0)
         )
     )
-    secret_path = values.get("NEWSFLUX_AI_LITELLM_VIRTUAL_KEY_FILE")
-    virtual_key = _read_private_secret_file(secret_path) if dispatch_configured else None
+    virtual_key = (
+        _read_private_secret_file(values.get("NEWSFLUX_AI_LITELLM_VIRTUAL_KEY_FILE")) if dispatch_configured else None
+    )
+    if choice == MODEL_CHOICE_S5_FREE:  # the free model has its own output cap, defaulting to the shared one
+        shared["max_output_tokens"] = _read_int(
+            values.get("NEWSFLUX_AI_S5_MAX_OUTPUT_TOKENS", values.get("NEWSFLUX_AI_MAX_OUTPUT_TOKENS"))
+        )
     return LiteLLMSettings(
-        gateway_base_url=values.get("NEWSFLUX_AI_LITELLM_BASE_URL"),
-        private_docker_peer=values.get("NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER") or None,
+        **shared,
         virtual_key=virtual_key,
         model_choice=choice,
         model_id=model_alias,
         s5_free_model_alias=s5_alias,
         mistral_small_model_alias=mistral_alias,
-        enabled=enabled,
-        external_transfer_authorized=external_transfer,
-        paid_inference_authorized=paid_inference,
         input_price_usd_per_million=input_price,
         output_price_usd_per_million=output_price,
-        monthly_budget_usd=_read_decimal(values.get("NEWSFLUX_AI_MONTHLY_BUDGET_USD")),
-        max_input_tokens=_read_int(values.get("NEWSFLUX_AI_MAX_INPUT_TOKENS")),
-        max_output_tokens=_read_int(values.get("NEWSFLUX_AI_S5_MAX_OUTPUT_TOKENS", values.get("NEWSFLUX_AI_MAX_OUTPUT_TOKENS")) if choice == MODEL_CHOICE_S5_FREE else values.get("NEWSFLUX_AI_MAX_OUTPUT_TOKENS")),
-        requests_per_minute=_read_int(values.get("NEWSFLUX_AI_MAX_REQUESTS_PER_MINUTE")),
-        tokens_per_minute=_read_int(values.get("NEWSFLUX_AI_MAX_TOKENS_PER_MINUTE")),
-        timeout_seconds=_read_float(values.get("NEWSFLUX_AI_INFERENCE_TIMEOUT_SECONDS"), default=15.0),
-        usage_database_path=values.get("NEWSFLUX_AI_USAGE_DATABASE_PATH"),
     )
 
 
@@ -288,8 +303,7 @@ def create_configured_inference_adapter(environ: Mapping[str, str] | None = None
     paid_settings: LiteLLMSettings | None = None
     if fallback_requested:
         paid_alias = settings.mistral_small_model_alias
-        paid_input = _read_decimal(values.get("NEWSFLUX_AI_LITELLM_MISTRAL_SMALL_INPUT_USD_PER_MILLION"))
-        paid_output = _read_decimal(values.get("NEWSFLUX_AI_LITELLM_MISTRAL_SMALL_OUTPUT_USD_PER_MILLION"))
+        paid_input, paid_output = _read_prices(values, "NEWSFLUX_AI_LITELLM_MISTRAL_SMALL")
         if not (
             settings.model_choice == MODEL_CHOICE_S5_FREE
             and settings.paid_inference_authorized

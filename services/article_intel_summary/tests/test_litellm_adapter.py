@@ -17,6 +17,8 @@ from services.article_intel_summary.litellm_adapter import (
     LiteLLMInferenceAdapter,
     LiteLLMSettings,
     create_configured_inference_adapter,
+    dispatch_requested,
+    load_gateway_settings,
     load_litellm_settings,
     _build_messages,
     _estimate_input_tokens,
@@ -282,6 +284,39 @@ class LiteLLMAdapterTests(unittest.TestCase):
         self.assertEqual(load_litellm_settings(values).max_output_tokens, 2048)
         values["NEWSFLUX_AI_LITELLM_MODEL_CHOICE"] = MODEL_CHOICE_MISTRAL_SMALL
         self.assertEqual(load_litellm_settings(values).max_output_tokens, 512)
+
+    def test_both_loaders_read_the_shared_flags_through_one_reader(self) -> None:
+        values = approved_environment(self.database_path)
+        values.update(
+            {
+                "NEWSFLUX_AI_LITELLM_MODEL_CHOICE": MODEL_CHOICE_MISTRAL_SMALL,
+                "NEWSFLUX_AI_ALLOW_PAID_INFERENCE": "true",
+                "NEWSFLUX_AI_INFERENCE_TIMEOUT_SECONDS": "12.5",
+                "NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER": "npm",
+            }
+        )
+        gateway = load_gateway_settings(values, read_key=False)
+        model = load_litellm_settings(values)
+        shared = (
+            "gateway_base_url", "private_docker_peer", "enabled", "external_transfer_authorized",
+            "paid_inference_authorized", "monthly_budget_usd", "max_input_tokens", "max_output_tokens",
+            "requests_per_minute", "tokens_per_minute", "timeout_seconds", "usage_database_path",
+        )
+        for name in shared:
+            self.assertEqual(getattr(gateway, name), getattr(model, name), name)
+        self.assertEqual((gateway.timeout_seconds, gateway.private_docker_peer), (12.5, "npm"))
+        # Only the model-specific fields differ: the gateway loader leaves them for the catalog entry.
+        self.assertIsNone(gateway.model_choice)
+        self.assertEqual(model.model_choice, MODEL_CHOICE_MISTRAL_SMALL)
+        self.assertIsNotNone(model.input_price_usd_per_million)
+        self.assertIsNone(gateway.input_price_usd_per_million)
+
+    def test_dispatch_requires_inference_and_article_transfer_to_be_switched_on(self) -> None:
+        on = {"NEWSFLUX_AI_INFERENCE_ENABLED": "true", "NEWSFLUX_AI_ALLOW_EXTERNAL_ARTICLE_TRANSFER": "TRUE"}
+        self.assertTrue(dispatch_requested(on))
+        self.assertFalse(dispatch_requested({**on, "NEWSFLUX_AI_INFERENCE_ENABLED": "yes"}))
+        self.assertFalse(dispatch_requested({"NEWSFLUX_AI_INFERENCE_ENABLED": "true"}))
+        self.assertFalse(dispatch_requested({}))
 
     def test_s5_inference_timeout_cannot_exceed_25_seconds(self) -> None:
         s5 = replace(self.settings, model_choice="s5-free", model_id=S5_ALIAS,

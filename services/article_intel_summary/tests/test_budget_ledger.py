@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from services.article_intel_summary.budget import BudgetBlocked, BudgetLedger, UsageLedgerError, LedgerOwner
+from services.article_intel_summary.budget import SCHEMA_VERSION, BudgetBlocked, BudgetLedger, UsageLedgerError, LedgerOwner
 
 
 class BudgetLedgerTests(unittest.TestCase):
@@ -33,6 +33,38 @@ class BudgetLedgerTests(unittest.TestCase):
         }
         values.update(overrides)
         return self.ledger.reserve(**values)
+
+    def test_a_ledger_made_before_versioning_is_adopted_in_place(self) -> None:
+        legacy = Path(self.tempdir.name) / "legacy.sqlite3"
+        with closing(sqlite3.connect(legacy)) as connection, connection:
+            # The schema exactly as the releases before PRAGMA user_version created it.
+            connection.execute(
+                "CREATE TABLE inference_usage (reservation_id TEXT PRIMARY KEY, budget_month TEXT NOT NULL, "
+                "minute_bucket INTEGER NOT NULL, reserved_input_tokens INTEGER NOT NULL, "
+                "reserved_output_tokens INTEGER NOT NULL, estimated_cost_usd TEXT NOT NULL, actual_cost_usd TEXT, "
+                "state TEXT NOT NULL CHECK (state IN ('in_flight', 'settled', 'uncertain')), "
+                "created_at INTEGER NOT NULL, lease_until INTEGER NOT NULL)"
+            )
+            connection.execute("CREATE INDEX inference_usage_month_idx ON inference_usage (budget_month)")
+            connection.execute("CREATE INDEX inference_usage_minute_idx ON inference_usage (minute_bucket)")
+            connection.execute(
+                "INSERT INTO inference_usage VALUES ('r1', '2026-11', 1, 10, 5, '0.10', '0.04', 'settled', 1, 0)"
+            )
+        legacy.chmod(0o600)
+        for _ in range(2):  # opening it again is a no-op
+            ledger = BudgetLedger(legacy)
+            self.assertEqual(ledger.current_month_spend(now=self.now), Decimal("0.04"))
+            with closing(sqlite3.connect(legacy)) as connection:
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+
+    def test_a_new_ledger_records_the_schema_version_and_a_newer_one_is_refused(self) -> None:
+        with closing(sqlite3.connect(self.path)) as connection:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+            connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
+        with self.assertRaises(UsageLedgerError):
+            BudgetLedger(self.path)
+        with closing(sqlite3.connect(self.path)) as connection:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION + 1)
 
     def test_ledger_file_is_created_with_owner_only_permissions(self) -> None:
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
