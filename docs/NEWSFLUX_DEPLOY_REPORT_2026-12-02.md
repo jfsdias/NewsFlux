@@ -707,3 +707,14 @@ No physical round has been run by this record. Physical-device validation remain
 
 The owner-directed consolidated physical mobile round remains pending until the authorized mobile roadmap wave is ready and an exact candidate/build is selected. WebKit/physical iPhone Safari, installed-PWA and Fold results are not implied by CI or Chromium. The round does not authorize merge, deployment or upstream synchronization. No physical QA PASS or new deployment is claimed. `DUAL_SYNC=PENDING`.
 
+## 2026-12-06 follow-up — roadmap reconciliation and foldable card continuity
+
+**Shared event ID:** `2026-12-06/NEWSFLUX/ROADMAP-MOBILE-360-361`
+
+`CONFIRMED_GITHUB`: PR #360 is OPEN/Draft, base `4966dcf7513bbf862ef9aed3224f359f779ad456`, head `b2c9df41b967be10ea25fa98c0c23cc2c291d77a`, one changed file (`tasks/todo.md`). It records #330 as delivered NF-0904, retains the 14-day owner-validation gate before NF-0905 affinity ranking, leaves NF-0402/0403 acceptance open, and keeps the final physical round pending. At this readback, Linter, Quality and Article Intelligence pilot-image checks succeeded; E2E remained in progress and Dependabot auto-merge was skipped. No merge or deploy.
+
+`CONFIRMED_GITHUB`: PR #361 is OPEN/Draft, base `4966dcf7513bbf862ef9aed3224f359f779ad456`, head `cd0adbf40eae9d21d360839d1a2a1e19224b8e31`; scope is `ArticleList.jsx` card-row initial virtualizer estimate plus `list-continuity.spec.js`. At this readback, Linter, Quality, E2E and Article Intelligence pilot-image checks were still in progress; Dependabot auto-merge was skipped. Do not report exact-head CI as complete.
+
+`TERRA_REPORTED` (local synthetic validation for #361): the original phone↔fold reproduction passed 5/5 after setting a 250 px initial estimate for card rows; deep text-only/image-card transitions passed 4/4 in both directions; other list/column layouts passed 2/2; persistent regression passed 3/3; frozen inventory 20/20; focused lint, formatting and build passed. No simulated read mutations were reported.
+
+The root cause of the intermittent position jump is not conclusively established. The 250 px estimate does not prove preservation for all card heights or devices. Exact-head CI was still running; WebKit, physical foldable, visual/performance and long-list diversity checks remain pending. The owner-directed single consolidated physical round remains a separate gate after the authorized mobile roadmap wave. No merge, deployment or upstream sync is authorized. `DUAL_SYNC=PENDING`.
