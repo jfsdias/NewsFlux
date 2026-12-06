@@ -636,3 +636,21 @@ This diagnostic uses different interception/reload scenarios from the prior fail
 
 `CONFIRMED_GITHUB`: NewsFlux `main` is `4966dcf7513bbf862ef9aed3224f359f779ad456`, matching the application SHA previously reported by the operator as deployed. This readback does not establish a new deployment; none is claimed here. The source and central ledger entries remain in Draft PRs #347 and #38. No merge or `STATUS.md` change was made. `DUAL_SYNC=PENDING`.
 
+
+
+## 2026-12-06 — NF-0904 PR #358: mobile-first regression coverage
+
+**Shared event ID:** `2026-12-06/NEWSFLUX/NF0904-PR358-MOBILE-TESTS`
+
+`CONFIRMED_GITHUB`: NewsFlux PR [#358](https://github.com/jfsdias/NewsFlux/pull/358) is OPEN/Draft, base `4966dcf7513bbf862ef9aed3224f359f779ad456`, head `8825745812491279da0c6130893c2602480879f4`. The change is test-only in `e2e/nf-0904-your-reading.spec.js`; it changes no product behavior, ranking, storage, runtime, or flags.
+
+`PR_REPORTED`: four existing focused Chromium scenarios pass at 390×844 and 884×1104, covering learning-off and empty states, no horizontal overflow, no synthetic Miniflux mutations, and requests observed from initial load. Learning-off makes no reading-signals calls; enabled/opened views use only GETs to the synthetic reading-signals service. The PR reports inventory 20/20, focused ESLint/Prettier, and production build passing. No real user data was used.
+
+`CONFIRMED_GITHUB`: exact-head CI currently has Quality, Linter, E2E and Article Intelligence pilot-image workflows `in_progress`; Dependabot auto-merge is skipped. WebKit and physical mobile/foldable validation remain pending. The synthetic results establish neither a physical-device PASS nor 14-day owner validation.
+
+### Roadmap reconciliation
+
+PR #330 already merged the NF-0904 “Your reading” transparency page; its per-source display ordering is a transparency-table presentation, not the Home “For you” story ranking. The public roadmap task list still labels NF-0904 `IN_PROGRESS` despite #330 being merged; that snapshot was last reconciled 2026-11-29. NF-0905 (Home “For you” weighting) remains `PLANNED`. The 14-day owner-validation wording gates any ranking/influence of affinity, not delivery of the NF-0904 transparency page. No real signals or runtime data were inspected in this reconciliation, so no owner validation is claimed.
+
+The approved signal contract remains opt-in and aggregate-only: per-source daily impressions, opens, read-to-end, and stars; no titles, URLs, article text, or per-entry server history; Miniflux remains source of truth and is not written by learning. Unseen bulk-read is not a preference signal. This PR changes only synthetic test coverage. These source and central-ledger entries remain in Draft PRs #347 and #38; no merge was performed. `DUAL_SYNC=PENDING`.
+
