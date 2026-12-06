@@ -750,3 +750,13 @@ The prior candidate-preparation note said integrated Terra validation was pendin
 `OPERATOR_REPORTED`: an exact-SHA Reader-only command is prepared for `023ed2862f85b8dc7f30acbf49fa626bb59c2a3f`, with preflight for image identity, source revision and wrapper identity. The operator will perform the deployment. This record does not say the command was run, the preflight passed, or that deployment occurred.
 
 The owner-directed consolidated physical QA round remains pending; no device PASS is claimed. The draft documentation PRs #347 and #38 remain OPEN/Draft and unmerged. No `STATUS.md` edit was made. `DUAL_SYNC=PENDING`.
+
+## 2026-12-06 — operator-reported Reader deployment at main #361
+
+**Shared event ID:** `2026-12-06/NEWSFLUX/DEPLOY-023ed2862f85`
+
+**Evidence class:** `OPERATOR_REPORTED`; this record is not independent runtime verification.
+
+The operator reports deploying Reader source SHA `023ed2862f85b8dc7f30acbf49fa626bb59c2a3f`. Reported preflight, build, promotion and smoke: PASS. Reported new image: `sha256:8c8931ced3d66dc7a94d564f70868bf3800104ff369ef9fd0c7295d627aba33e`; previous image: `sha256:061902eb41865915498df823c7a1f70665867d3be30525aa42ef7d5a47d2865e`; final manifest: `2568da90aa0dade357db2c1f107e58834e336406b188520cfce9154968095546`. The operator reports feature flags unchanged, Summary healthy and unchanged, and Miniflux protected.
+
+The owner-directed consolidated physical QA round remains pending; this deployment report does not include physical-device evidence or a device PASS. No independent live runtime inspection or production command by PM is claimed. The source and ledger records remain in Draft PRs #347 and #38. No `STATUS.md` change or documentation merge was made. `DUAL_SYNC=PENDING`.
