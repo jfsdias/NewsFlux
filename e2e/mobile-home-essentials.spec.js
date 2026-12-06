@@ -542,5 +542,42 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
     await expect(chip).toMatchAriaSnapshot(`- text: Matching source`)
     expect(await mock.mutations()).toEqual([])
     expect(errors).toEqual([])
+
+    // Selecting a loaded article must dismiss the sheet and leave the reader usable.
+    const journey = await openHome(openApp, { viewport: { ...viewport, touch: true } })
+    const journeyTrigger = journey.page.getByRole("button", { name: "View loaded articles" })
+    await journeyTrigger.tap()
+    const journeyDialog = journey.page.getByRole("dialog", { name: "Loaded articles" })
+    const article = journeyDialog.locator(".home-essentials-loaded-list a").first()
+    await expect(article).toBeVisible()
+    await article.click({ modifiers: ["Control"] })
+    await expect(journeyDialog).toBeVisible()
+    await expect(journey.page).toHaveURL(/\/$/)
+    await article.tap()
+    await expect(journeyDialog).toBeHidden()
+    const reader = journey.page.locator(".article-content")
+    await expect(reader).toBeVisible()
+    await expect(reader).toBeFocused()
+    await journey.page.getByRole("button", { name: "Close article" }).tap()
+    await expect(journeyTrigger).toBeVisible()
+    await journeyTrigger.tap()
+    await expect(journeyDialog).toBeVisible()
+    await journeyDialog.getByRole("button", { name: "Close" }).tap()
+    await expect(journeyTrigger).toBeFocused()
+    expect(await mock.mutations()).toEqual([])
+    expect(journey.errors).toEqual([])
+
+    const external = await openHome(openApp, {
+      viewport: { ...viewport, touch: true },
+      settings: { openSourceOnCardClick: true },
+    })
+    await external.page.getByRole("button", { name: "View loaded articles" }).tap()
+    const externalDialog = external.page.getByRole("dialog", { name: "Loaded articles" })
+    const externalLink = externalDialog.locator(".home-essentials-loaded-list a").first()
+    await expect(externalLink).toHaveAttribute("target", "_blank")
+    await external.context.route("https://**", (route) => route.abort())
+    await externalLink.dispatchEvent("click", { button: 0 })
+    await expect(externalDialog).toBeVisible()
+    await expect(external.page).toHaveURL(/\/$/)
   })
 }

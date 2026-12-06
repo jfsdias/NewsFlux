@@ -241,6 +241,7 @@ const HomeEssentials = ({ articleActivation, entries, personalizationNote, polyg
   const [toolsOpen, setToolsOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
   const [articlesOpen, setArticlesOpen] = useState(false)
+  const [restoreArticlesFocus, setRestoreArticlesFocus] = useState(true)
   const articlesTriggerRef = useRef(null)
   const { categories, controls, items, refreshNow, sourceReview, sources } = useEssentialsModel({
     enabled,
@@ -271,9 +272,15 @@ const HomeEssentials = ({ articleActivation, entries, personalizationNote, polyg
         <HomeSourceRecommendations entries={entries} polyglot={polyglot} />
       </HomeToolsSheet>
       <HomeSheet
+        restoreFocus={restoreArticlesFocus}
         returnFocusRef={articlesTriggerRef}
         title={polyglot.t("home_page.essentials_loaded_title")}
         visible={articlesOpen}
+        afterClose={() => {
+          if (!restoreArticlesFocus) {
+            document.querySelector(".article-content")?.focus({ preventScroll: true })
+          }
+        }}
         onClose={() => setArticlesOpen(false)}
       >
         <p>{polyglot.t("home_page.essentials_loaded_explanation")}</p>
@@ -284,9 +291,20 @@ const HomeEssentials = ({ articleActivation, entries, personalizationNote, polyg
             <ul className="home-essentials-loaded-list">
               {entries.map((entry, index) => {
                 const { name } = resolveSource(entry)
+                const linkProps = articleActivation.getPrimaryLinkProps(entry)
                 return (
                   <li key={`${entry.id}-${index}`}>
-                    <a {...articleActivation.getPrimaryLinkProps(entry)}>
+                    <a
+                      {...linkProps}
+                      onClick={(event) => {
+                        const wasPrevented = event.defaultPrevented
+                        linkProps.onClick(event)
+                        if (!wasPrevented && event.defaultPrevented) {
+                          setRestoreArticlesFocus(false)
+                          setArticlesOpen(false)
+                        }
+                      }}
+                    >
                       <span>
                         {getEditorialTitle(entry, polyglot.t("article_card.untitled_article"))}
                       </span>
@@ -381,6 +399,7 @@ const HomeEssentials = ({ articleActivation, entries, personalizationNote, polyg
           type="button"
           onClick={() => {
             refreshNow()
+            setRestoreArticlesFocus(true)
             setArticlesOpen(true)
           }}
         >
