@@ -579,3 +579,14 @@ Estado `PARTIAL` durante implementação; riscos residuais: dados e viewports si
 ### PR #357 — exact-head CI PASS
 
 `CONFIRMED_GITHUB`: head `1d74c440778124814f52ae30fdead6b1e9820192` has successful Linter, Quality, E2E and Article Intelligence pilot-image workflows; Dependabot auto-merge was skipped. The E2E duration was reported as 21m35s. This exact-head CI PASS supersedes the earlier Node 22/24 failure in the previous run, which remains part of the history and was attributed to an extra scenario absent from the frozen inventory. The scenario was subsequently integrated into existing cases without changing that baseline. Physical-device, WebKit and screen-reader checks remain pending. PR #357 remains OPEN/Draft; no merge or deployment. `2026-12-05/NEWSFLUX/PR357-SOURCE-NAME-FALLBACK` remains `PARTIAL` pending the remaining gates.
+
+
+## 2026-12-06 — PR #357 merged; deploy and physical QA pending
+
+**Shared event ID:** `2026-12-06/NEWSFLUX/PR357-MERGED`
+
+`CONFIRMED_GITHUB`: NewsFlux PR #357 was merged at 2026-12-06T15:13:17Z as merge commit `4966dcf7513bbf862ef9aed3224f359f779ad456`, from head `1d74c440778124814f52ae30fdead6b1e9820192` (base `e904a61814c8fd6fb7e54df0dc5adedff48f6cc8`). On the exact head, Linter, Quality, E2E and Article Intelligence pilot-image workflows succeeded; Dependabot auto-merge was skipped. The 21m35s E2E duration is PR-reported. This supersedes earlier open/Draft and pending-CI snapshots; the previous Node 22/24 failure remains historical.
+
+The product code is merged. Deployment is not confirmed by this event and remains pending; physical-device QA remains pending. WebKit and screen-reader validation also remain pending. No deployment, QA pass, or runtime change is claimed here.
+
+Documentation readback: NewsFlux #347 remains OPEN/Draft at base `73a217b6b1a2f40cd24db6255f5f8eca557de5b3`, head `ef8ded6e7c2cd3bbfad7b2afff5d0d45e4946068`; Home Server #38 remains OPEN/Draft at base `6bb1394aa7bc96434ae873935e0db4e338335391`, head `aa7d3e4898334785dae05346924272f3b7c86823`. These records are still unmerged and no documentary merge was performed. `DUAL_SYNC=PENDING` until both draft records are reviewed, merged with authorization, and read back. Local NF-0402 research artifacts remain unpublished and unchanged.
