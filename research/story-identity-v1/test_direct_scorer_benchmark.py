@@ -451,7 +451,7 @@ class TestDirectScorerBenchmark(unittest.TestCase):
 
     def test_d0_raw_pipeline_execution(self):
         """Verifies D0 raw pipeline runs end-to-end on Home-200 with cross-feed enforcement."""
-        corpus_path = Path("/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl")
+        corpus_path = Path("private-data/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl")
         if not corpus_path.exists():
             self.skipTest(f"Corpus file not found at {corpus_path}")
 
@@ -498,7 +498,7 @@ class TestDirectScorerBenchmark(unittest.TestCase):
             """
             import fs from 'node:fs';
             import { executeD0Pipeline } from './scripts/research/story-identity-v1/node/direct-story-pipeline.js';
-            const corpus = fs.readFileSync('/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl', 'utf8').trim().split('\\n').map(l => JSON.parse(l));
+            const corpus = fs.readFileSync('private-data/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl', 'utf8').trim().split('\\n').map(l => JSON.parse(l));
             const res = executeD0Pipeline(corpus, { threshold: 0.3541 });
             console.log(JSON.stringify(res.stats));
             """,
@@ -506,7 +506,7 @@ class TestDirectScorerBenchmark(unittest.TestCase):
         proc = subprocess.run(node_cmd, capture_output=True, text=True, check=True)
         node_stats = json.loads(proc.stdout)
 
-        corpus_path = Path("/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl")
+        corpus_path = Path("private-data/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl")
         with open(corpus_path, "r", encoding="utf-8") as f:
             raw_articles = [json.loads(l) for l in f if l.strip()]
         _, py_stats, _ = execute_d0_raw_pipeline_on_home200(raw_articles, threshold=0.3541)

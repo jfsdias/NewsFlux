@@ -889,27 +889,27 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Story Identity V1 Research Harness")
     parser.add_argument(
         "--corpus-path",
-        default="/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl",
+        default="private-data/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl",
         help="Path to frozen home-200.jsonl"
     )
     parser.add_argument(
         "--qwen-embeddings-path",
-        default="/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/qwen-embeddings.json",
+        default="private-data/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/qwen-embeddings.json",
         help="Path to Qwen embeddings JSON"
     )
     parser.add_argument(
         "--mistral-embeddings-dir",
-        default="/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1",
+        default="private-data/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1",
         help="Directory containing Mistral batch JSON files"
     )
     parser.add_argument(
         "--pairs-csv-path",
-        default="/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/all-crossfeed-168h-pairs.csv",
+        default="private-data/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/all-crossfeed-168h-pairs.csv",
         help="Path to candidate pairs CSV"
     )
     parser.add_argument(
         "--reranker-csv-path",
-        default="/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/r3b-qwen3-reranker-0.6b-top250/r3b-qwen3-reranker-top250.csv",
+        default="private-data/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/r3b-qwen3-reranker-0.6b-top250/r3b-qwen3-reranker-top250.csv",
         help="Path to reranker top-250 CSV"
     )
     parser.add_argument(

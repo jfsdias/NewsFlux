@@ -504,7 +504,7 @@ Tests:
 **Last authorized deploy:** `12929fbabe603ec24dcc700c8393f1f6bc7bbf60`. This was the exact-main
 release after `GO-MERGE-PR270`, with the receipt in
 [PR #270 comment 7025312981](https://github.com/jfsdias/NewsFlux/pull/270#issuecomment-7025312981)
-and in the homeserver ledger (`3f211e24`, 2026-11-19).
+and in the private ledger (`3f211e24`, 2026-11-19).
 
 - **Summary image:** `sha256:6cee8366be056e84893b32dd6708248d983f1d3a939261af6cfe27db8572adc3`.
 - **Recorded revision:** `12929fb`.

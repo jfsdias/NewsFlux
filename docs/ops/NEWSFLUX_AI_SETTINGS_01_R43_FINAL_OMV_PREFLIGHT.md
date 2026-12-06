@@ -95,7 +95,7 @@ Each HOLD is classified by the predicate key that raised it, read-only, without 
 
 ## Gate E — ledger
 
-Source: this file on #261. Central: `jfsdias/homeserver` branch `claude/intelligent-edison-5053ez` (not on main). `DUAL_SYNC=PENDING`, `REASON=CENTRAL_LEDGER_MERGE_NOT_AUTHORIZED`.
+Source: this file on #261. Central: `the private ledger repository` branch `claude/intelligent-edison-5053ez` (not on main). `DUAL_SYNC=PENDING`, `REASON=CENTRAL_LEDGER_MERGE_NOT_AUTHORIZED`.
 
 ## Decision
 

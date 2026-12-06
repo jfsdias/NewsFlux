@@ -13,7 +13,7 @@
 | Code and tests           | Clean clone at `664e404`; `pnpm install --frozen-lockfile`; `pnpm test:src` = **796/796 PASS**; `pnpm build` = OK                                                     | E2E was not re-run (the ledger reports 94/94 ×3 on PR #320/#321). Prettier and Knip were red on the base, already recorded in the ledger. |
 | Browser (synthetic)      | Production build served with the repository's own Miniflux mock. Login by API token, Home at 319×907 (foldable closed) and 884×1104 (foldable open), reading an entry | Synthetic data ("News N", flat images). Does not measure real images, Fetch Content on real sites, nor Safari/iOS.                        |
 | Physical devices         | **None.**                                                                                                                                                             | iPhone and Galaxy Fold were not tested. The ledger records "physical device smoke pending" for #312 and #320/#321.                        |
-| Documentation and ledger | Repository Roadmap/Project State, NewsFlux card and decisions in `jfsdias/homeserver` (private, read via gh), PR #290 and #291 (drafts)                               | The repository's canonical documents stop at 2026-11-08 (#193).                                                                           |
+| Documentation and ledger | Repository Roadmap/Project State, NewsFlux card and decisions in `the private ledger repository` (private, read via gh), PR #290 and #291 (drafts)                    | The repository's canonical documents stop at 2026-11-08 (#193).                                                                           |
 | Benchmark                | External research (WebSearch/WebFetch) on Feedly, Inoreader, Readwise Reader, NetNewsWire, Reeder, Fluent Reader and Safari Reader                                    | Items marked UNVERIFIED were not confirmed (see section 5).                                                                               |
 
 Production was not inspected live. No deployment, merge, push or service change was made.
@@ -209,7 +209,7 @@ Recommended order: ▲ Home first fold can start now, in parallel with S0, becau
 - **CI debts recorded in the ledger:** Prettier red on 10 base files plus a new spec; Knip with 5 base findings. Not introduced by #321.
 - **Golden rule preserved:** Miniflux as source of truth; All and Unread chronological; no new persistent state.
 
-**Record (pending authorization):** this document was saved locally. To record it in the NewsFlux repository and in the central ledger, explicit authorization is still needed for push or PR (public repository) and for writing to `jfsdias/homeserver` (private). No push was made.
+**Record (pending authorization):** this document was saved locally. To record it in the NewsFlux repository and in the central ledger, explicit authorization is still needed for push or PR (public repository) and for writing to `the private ledger repository` (private). No push was made.
 
 ---
 

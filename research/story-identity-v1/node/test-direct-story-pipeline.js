@@ -31,7 +31,7 @@ import {
   STOPWORDS,
 } from "./direct-story-pipeline.js"
 
-const CORPUS_PATH = "/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl"
+const CORPUS_PATH = "private-data/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl"
 
 function testTokenExtractionEdgeCases() {
   console.log("Testing Token Extraction Edge Cases...")

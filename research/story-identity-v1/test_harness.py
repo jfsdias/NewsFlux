@@ -382,11 +382,11 @@ class TestStoryIdentityHarness(unittest.TestCase):
 
     def test_live_corpus_and_artifacts(self):
         """Validates real frozen artifacts if present on the runner filesystem."""
-        corpus_path = "/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl"
-        qwen_path = "/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/qwen-embeddings.json"
-        mistral_dir = "/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1"
-        pairs_path = "/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/all-crossfeed-168h-pairs.csv"
-        reranker_path = "/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/r3b-qwen3-reranker-0.6b-top250/r3b-qwen3-reranker-top250.csv"
+        corpus_path = "private-data/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl"
+        qwen_path = "private-data/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/qwen-embeddings.json"
+        mistral_dir = "private-data/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1"
+        pairs_path = "private-data/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/all-crossfeed-168h-pairs.csv"
+        reranker_path = "private-data/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/r3b-qwen3-reranker-0.6b-top250/r3b-qwen3-reranker-top250.csv"
 
         if not os.path.exists(corpus_path):
             self.skipTest(f"Frozen corpus not present at {corpus_path}")

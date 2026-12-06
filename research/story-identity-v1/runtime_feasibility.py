@@ -36,7 +36,7 @@ if str(CUR_DIR) not in sys.path:
 
 from harness import normalize_title
 
-CORPUS_PATH = "/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl"
+CORPUS_PATH = "private-data/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl"
 C3_PROJ_PATH = "/tmp/newsflux-story01b-private/c3/story01b-c3-story-projection-v1.json"
 RETRIEVAL_BENCHMARK_PATH = "/tmp/newsflux-story01b-private/overnight-v2/retrieval/story01b-c5-retrieval-benchmark-v1.json"
 ABLATION_REPORT_PATH = "/tmp/newsflux-story02-a0/production-feature-ablation-v1.json"

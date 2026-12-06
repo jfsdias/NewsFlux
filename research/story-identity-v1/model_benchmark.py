@@ -105,15 +105,15 @@ DEFAULT_SEED = 20261025
 
 DEFAULT_CORPUS_PATH = os.environ.get(
     "STORY01B_CORPUS_PATH",
-    "/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl"
+    "private-data/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl"
 )
 DEFAULT_PAIRS_PATH = os.environ.get(
     "STORY01B_PAIRS_PATH",
-    "/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/all-crossfeed-168h-pairs.csv"
+    "private-data/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/all-crossfeed-168h-pairs.csv"
 )
 DEFAULT_RERANKER_PATH = os.environ.get(
     "STORY01B_RERANKER_PATH",
-    "/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/r3b-qwen3-reranker-0.6b-top250/r3b-qwen3-reranker-top250.csv"
+    "private-data/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/r3b-qwen3-reranker-0.6b-top250/r3b-qwen3-reranker-top250.csv"
 )
 DEFAULT_PRIVATE_M1_DIR = os.environ.get(
     "STORY01B_M1_OUTDIR",

@@ -33,10 +33,10 @@ from component_search import search_components, validate_witness
 
 
 DEFAULT_PRIVATE = V2_PRIVATE_ROOT
-DEFAULT_GOLD = Path("/Users/jfsdias/NewsFlux-STORY00/private-p4/story02-gold-v2/story-identity-gold-v2.csv")
-DEFAULT_HUMAN_LABEL_HASH_ONLY = Path("/Users/jfsdias/NewsFlux-STORY00/private-p4/story02-gold-v2/human-labels-v1.csv")
-DEFAULT_HOME = Path("/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl")
-DEFAULT_PAIRS = Path("/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/all-crossfeed-168h-pairs.csv")
+DEFAULT_GOLD = Path("private-data/NewsFlux-STORY00/private-p4/story02-gold-v2/story-identity-gold-v2.csv")
+DEFAULT_HUMAN_LABEL_HASH_ONLY = Path("private-data/NewsFlux-STORY00/private-p4/story02-gold-v2/human-labels-v1.csv")
+DEFAULT_HOME = Path("private-data/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl")
+DEFAULT_PAIRS = Path("private-data/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/all-crossfeed-168h-pairs.csv")
 
 
 def aggregate_pack(rows: list[dict], groups: list[dict]) -> dict:
