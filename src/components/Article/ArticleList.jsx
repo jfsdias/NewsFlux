@@ -41,6 +41,9 @@ import { getHomeIdentityKey } from "@/utils/home-page"
 
 import "./ArticleList.css"
 
+// A realistic initial row size avoids remounting the grid with tiny 40px estimates.
+const CARD_ROW_ESTIMATED_HEIGHT = 250
+
 const ENTRY_PRESENTERS = {
   card: ArticleGridCard,
   column: ArticleCard,
@@ -325,6 +328,7 @@ const ArticleList = forwardRef(
               ref={virtualizerRef}
               bufferSize={300}
               data={virtualItems}
+              itemSize={isCardLayout ? CARD_ROW_ESTIMATED_HEIGHT : undefined}
               scrollRef={cardsRef}
               onScroll={handleVirtualizerScroll}
             >
