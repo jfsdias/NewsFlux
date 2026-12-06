@@ -1,0 +1,265 @@
+from __future__ import annotations
+
+import json
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from unittest import mock
+
+from services.article_intel_auth.auth import AuthenticatedPrincipal
+from services.article_intel_auth.errors import AuthError
+from services.article_intel_auth.origin import OriginPolicy
+from services.story_ranker import server as ranker_server
+from services.story_ranker.server import InferenceGate, ModelContract, ServerSettings, make_handler
+
+ORIGIN = "https://newsflux.example"
+BASE = "https://miniflux.example"
+ENTRIES = [
+    {"id": 1, "feed_id": 10, "published_at": "2026-10-20T00:00:00Z", "title": "Alpha Tech ships a phone"},
+    {"id": 2, "feed_id": 20, "published_at": "2026-10-20T01:00:00Z", "title": "Alpha Tech phone launch"},
+]
+
+
+class FakeAuth:
+    def __init__(self) -> None:
+        self.origin_policy = OriginPolicy([ORIGIN])
+        self.calls = 0
+
+    def authenticate(self, *, api_key, claimed_miniflux_base_url, request_origin, request_is_secure, **_):
+        self.calls += 1
+        if request_is_secure is not True:
+            raise AuthError("https_required", 400)
+        self.origin_policy.validate_origin(request_origin)
+        if claimed_miniflux_base_url != BASE:
+            raise AuthError("miniflux_origin_not_authorized", 403)
+        users = {"key-user-1": 1, "key-user-2": 2}
+        if api_key not in users:
+            raise AuthError("unauthenticated", 401)
+        return AuthenticatedPrincipal(miniflux_base_url=BASE, user_id=users[api_key], username="u", is_admin=False)
+
+
+class ServerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.auth = FakeAuth()
+        self.rank_calls: list[int] = []
+        self.release_rank = threading.Event()
+        self.release_rank.set()
+        self.contract_builds = 0
+
+        def fake_contract(*, embedder, reranker):
+            self.contract_builds += 1
+            return {
+                "candidate_k": 250,
+                "runtime_provenance": {
+                    "embedding_digest_verified": self.contract_builds > 1,
+                    "reranker_offline_snapshot_verified": self.contract_builds > 1,
+                },
+            }
+
+        def fake_rank(entries, **_):
+            self.rank_calls.append(len(entries))
+            self.release_rank.wait(5)
+            return [{"entry_a_id": 1, "entry_b_id": 2, "rank": 1, "qwen_score": 0.9, "reranker_score": 4.0}]
+
+        patches = [
+            mock.patch.object(ranker_server, "_model_contract", fake_contract),
+            mock.patch.object(ranker_server, "rank_story_candidates", fake_rank),
+        ]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.settings = ServerSettings(
+            trusted_proxy_ips=frozenset({"127.0.0.1"}),
+            max_waiting=1,
+            queue_wait_seconds=0.3,
+            retry_after_seconds=7,
+        )
+        self.gate = InferenceGate(max_waiting=1, wait_seconds=0.3)
+        self.contract = ModelContract(embedder=object(), reranker=object())
+        handler = make_handler(
+            auth=self.auth,
+            settings=self.settings,
+            embedder=object(),
+            reranker=object(),
+            contract=self.contract,
+            gate=self.gate,
+        )
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.addCleanup(self.release_rank.set)
+
+    def request(self, method, path, body=None, key="key-user-1", headers=None, raw=None):
+        all_headers = {
+            "Origin": ORIGIN,
+            "X-Forwarded-Proto": "https",
+            "X-NewsFlux-Miniflux-Server": BASE,
+            "Content-Type": "application/json",
+            **({"X-Miniflux-API-Key": key} if key else {}),
+            **(headers or {}),
+        }
+        data = raw if raw is not None else (None if body is None else json.dumps(body).encode())
+        request = urllib.request.Request(self.base + path, data=data, method=method, headers=all_headers)
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return response.status, json.loads(response.read() or b"null"), response.headers
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, json.loads(error.read() or b"null"), error.headers
+
+    def test_rank_requires_a_valid_miniflux_key(self):
+        status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES}, key=None)
+        self.assertEqual((status, body["error"]), (401, "unauthenticated"))
+        status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES}, key="wrong")
+        self.assertEqual((status, body["error"]), (401, "unauthenticated"))
+        self.assertEqual(self.rank_calls, [])
+
+    def test_rank_rejects_wrong_server_origin_and_plain_http(self):
+        status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES}, headers={"X-NewsFlux-Miniflux-Server": "https://other.example"})
+        self.assertEqual((status, body["error"]), (403, "miniflux_origin_not_authorized"))
+        status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES}, headers={"Origin": "https://evil.example"})
+        self.assertEqual((status, body["error"]), (403, "request_origin_not_allowed"))
+        status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES}, headers={"X-Forwarded-Proto": "http"})
+        self.assertEqual((status, body["error"]), (400, "https_required"))
+        self.assertEqual(self.rank_calls, [])
+
+    def test_untrusted_peer_cannot_claim_https(self):
+        untrusted = ServerSettings(trusted_proxy_ips=frozenset({"10.0.0.9"}))
+        handler = make_handler(
+            auth=self.auth, settings=untrusted, embedder=object(), reranker=object(), contract=self.contract, gate=self.gate
+        )
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.base = f"http://127.0.0.1:{server.server_address[1]}"
+        status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES})
+        self.assertEqual((status, body["error"]), (400, "https_required"))
+
+    def test_authenticated_rank_returns_candidates_and_model_contract(self):
+        status, body, headers = self.request("POST", "/v1/rank", {"entries": ENTRIES})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["candidates"][0]["rank"], 1)
+        self.assertEqual(body["model"]["candidate_k"], 250)
+        self.assertFalse(body["persistent_state"])
+        self.assertEqual(headers["cache-control"], "no-store")
+        self.assertEqual(self.rank_calls, [2])
+
+    def test_request_shape_limits_are_checked_before_authentication(self):
+        status, body, _ = self.request("POST", "/v1/rank", raw=b"{}", headers={"Content-Type": "text/plain"})
+        self.assertEqual((status, body["error"]), (415, "json_required"))
+        status, body, _ = self.request("POST", "/v1/rank", raw=b"x" * (ranker_server.MAX_REQUEST_BYTES + 1))
+        self.assertEqual((status, body["error"]), (413, "invalid_body_size"))
+        status, body, _ = self.request("POST", "/v1/rank", raw=b"")
+        self.assertEqual((status, body["error"]), (413, "invalid_body_size"))
+        self.assertEqual(self.auth.calls, 0)
+
+    def test_invalid_payloads_are_rejected_without_ranking(self):
+        status, body, _ = self.request("POST", "/v1/rank", raw=b"{not json")
+        self.assertEqual((status, body["error"]), (400, "invalid_json"))
+        status, body, _ = self.request("POST", "/v1/rank", {"entries": "nope"})
+        self.assertEqual((status, body["error"]), (400, "invalid_entries"))
+        status, body, _ = self.request("POST", "/v1/rank", {"entries": [ENTRIES[0]] * (ranker_server.MAX_ENTRIES + 1)})
+        self.assertEqual((status, body["error"]), (400, "invalid_entries"))
+        self.assertEqual(self.rank_calls, [])
+
+    def test_unknown_routes_are_not_found(self):
+        self.assertEqual(self.request("GET", "/v1/rank")[0], 404)
+        self.assertEqual(self.request("POST", "/healthz", {})[0], 404)
+        self.assertEqual(self.request("POST", "/v1/other", {})[0], 404)
+
+    def test_busy_ranker_answers_429_with_retry_after_instead_of_holding_the_connection(self):
+        self.release_rank.clear()
+        results: dict[str, tuple] = {}
+
+        def call(name, key):
+            results[name] = self.request("POST", "/v1/rank", {"entries": ENTRIES}, key=key)
+
+        first = threading.Thread(target=call, args=("first", "key-user-1"))
+        first.start()
+        deadline = time.monotonic() + 3
+        while not self.rank_calls and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertEqual(self.rank_calls, [2])
+
+        # A second account waits in the room, but gives up after the bounded wait.
+        started = time.monotonic()
+        status, body, headers = self.request("POST", "/v1/rank", {"entries": ENTRIES}, key="key-user-2")
+        self.assertEqual((status, body["error"], headers["retry-after"]), (429, "ranker_busy", "7"))
+        self.assertLess(time.monotonic() - started, 3)
+
+        # The account that already holds the slot cannot queue a second request at all.
+        started = time.monotonic()
+        status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES}, key="key-user-1")
+        self.assertEqual((status, body["error"]), (429, "ranker_busy"))
+        self.assertLess(time.monotonic() - started, 0.25)
+
+        self.release_rank.set()
+        first.join(5)
+        self.assertEqual(results["first"][0], 200)
+        self.assertEqual(self.request("POST", "/v1/rank", {"entries": ENTRIES}, key="key-user-2")[0], 200)
+
+    def test_healthz_builds_provenance_once(self):
+        self.assertEqual(self.request("GET", "/healthz")[0], 200)
+        self.assertEqual(self.request("GET", "/healthz")[0], 200)
+        status, body, _ = self.request("GET", "/healthz")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["status"], "ok")
+        self.assertEqual(self.contract_builds, 1)
+
+    def test_provenance_is_refreshed_only_until_both_models_are_verified(self):
+        self.contract.get()  # startup warm-up
+        self.assertEqual(self.contract_builds, 1)
+        self.assertEqual(self.request("POST", "/v1/rank", {"entries": ENTRIES})[0], 200)
+        # Rebuilt once after the lazy model verification, then stable.
+        self.assertEqual(self.contract_builds, 2)
+        for _ in range(3):
+            self.assertEqual(self.request("POST", "/v1/rank", {"entries": ENTRIES})[0], 200)
+        self.assertEqual(self.contract_builds, 2)
+
+
+class ServerSettingsTests(unittest.TestCase):
+    def test_trusted_proxy_ips_are_required_and_validated(self):
+        with self.assertRaises(ValueError):
+            ServerSettings.from_env({})
+        with self.assertRaises(ValueError):
+            ServerSettings.from_env({"STORY_RANKER_TRUSTED_PROXY_IPS": "not-an-ip"})
+        settings = ServerSettings.from_env({"STORY_RANKER_TRUSTED_PROXY_IPS": "172.20.0.2, 172.20.0.2"})
+        self.assertEqual(settings.trusted_proxy_ips, frozenset({"172.20.0.2"}))
+        self.assertEqual((settings.port, settings.max_waiting), (8787, 2))
+
+
+class InferenceGateTests(unittest.TestCase):
+    def test_waiters_are_served_in_order_and_one_account_holds_one_place(self):
+        gate = InferenceGate(max_waiting=2, wait_seconds=2)
+        order: list[str] = []
+        self.assertTrue(gate.acquire("a"))
+        self.assertFalse(gate.acquire("a"))
+
+        def waiter(name):
+            if gate.acquire(name):
+                order.append(name)
+                gate.release(name)
+
+        threads = []
+        for name in ("b", "c"):
+            thread = threading.Thread(target=waiter, args=(name,))
+            thread.start()
+            threads.append(thread)
+            time.sleep(0.1)
+        self.assertFalse(gate.acquire("d"), "the waiting room is full")
+        gate.release("a")
+        for thread in threads:
+            thread.join(3)
+        self.assertEqual(order, ["b", "c"])
+        self.assertTrue(gate.acquire("a"), "a released account may queue again")
+
+
+if __name__ == "__main__":
+    unittest.main()
