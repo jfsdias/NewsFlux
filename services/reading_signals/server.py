@@ -11,7 +11,9 @@ import ipaddress
 import json
 import logging
 import os
+import socket
 import ssl
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
@@ -22,13 +24,16 @@ from urllib.parse import parse_qs, urlsplit
 from services.article_intel_auth.auth import MinifluxAuthService
 from services.article_intel_auth.config import AuthSettings
 from services.article_intel_auth.errors import AuthError
-from services.reading_signals.affinity import compute_affinity
+from services.reading_signals.logfmt import JsonFormatter
+from services.reading_signals.maintenance import MaintenanceSettings, MaintenanceWorker
 from services.reading_signals.payload import MAX_FEED_ID, PayloadError, parse_signals_batch
 from services.reading_signals.store import SignalStore
 
 LOGGER = logging.getLogger("newsflux.reading_signals")
 MAX_BODY_BYTES = 64 * 1024
 MAX_FEED_FILTER = 5000
+DEFAULT_SOCKET_TIMEOUT_SECONDS = 10.0  # per read or write on a connection
+DEFAULT_REQUEST_DEADLINE_SECONDS = 30.0  # wall clock for the whole request, whatever the client trickles
 _JSON_HEADERS = {"Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 
@@ -38,6 +43,8 @@ class ServerSettings:
     host: str = "0.0.0.0"
     port: int = 8791
     database_path: str = "/data/reading-signals.sqlite3"
+    socket_timeout_seconds: float = DEFAULT_SOCKET_TIMEOUT_SECONDS
+    request_deadline_seconds: float = DEFAULT_REQUEST_DEADLINE_SECONDS
 
     @classmethod
     def from_env(cls, environ: dict[str, str] | None = None) -> ServerSettings:
@@ -49,11 +56,20 @@ class ServerSettings:
             ips = frozenset(ipaddress.ip_address(item).compressed for item in raw_ips)
         except ValueError:
             raise ValueError("READING_SIGNALS_TRUSTED_PROXY_IPS must contain IP addresses") from None
+        try:
+            socket_timeout = float(values.get("READING_SIGNALS_SOCKET_TIMEOUT_SECONDS", cls.socket_timeout_seconds))
+            deadline = float(values.get("READING_SIGNALS_REQUEST_DEADLINE_SECONDS", cls.request_deadline_seconds))
+        except ValueError:
+            raise ValueError("READING_SIGNALS_SOCKET_TIMEOUT_SECONDS and READING_SIGNALS_REQUEST_DEADLINE_SECONDS must be numbers") from None
+        if not 0 < socket_timeout <= deadline <= 300:
+            raise ValueError("the socket timeout must be positive and at most the request deadline (at most 300 seconds)")
         return cls(
             trusted_proxy_ips=ips,
             host=values.get("READING_SIGNALS_HOST", cls.host),
             port=int(values.get("READING_SIGNALS_PORT", str(cls.port))),
             database_path=values.get("READING_SIGNALS_DB_PATH", cls.database_path),
+            socket_timeout_seconds=socket_timeout,
+            request_deadline_seconds=deadline,
         )
 
 
@@ -78,6 +94,26 @@ def make_handler(*, store: SignalStore, auth, settings: ServerSettings, today: C
     class ReadingSignalsHandler(BaseHTTPRequestHandler):
         server_version = "NewsFluxReadingSignals/1"
         sys_version = ""
+        timeout = settings.socket_timeout_seconds  # StreamRequestHandler applies it to the connection socket
+
+        def setup(self) -> None:
+            super().setup()
+            # Total deadline: closing the socket wakes any blocked read or write, so a client that sends one
+            # byte at a time, or never reads the answer, cannot hold a thread past it. One request per connection
+            # (HTTP/1.0), so the timer is cancelled in finish().
+            self._deadline = threading.Timer(settings.request_deadline_seconds, self._expire)
+            self._deadline.daemon = True
+            self._deadline.start()
+
+        def _expire(self) -> None:
+            try:
+                self.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+        def finish(self) -> None:
+            self._deadline.cancel()
+            super().finish()
 
         def do_OPTIONS(self) -> None:  # noqa: N802
             try:
@@ -156,7 +192,12 @@ def make_handler(*, store: SignalStore, auth, settings: ServerSettings, today: C
             length = int(raw_length)
             if length > MAX_BODY_BYTES:
                 return HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "payload_too_large"}
-            body = self.rfile.read(length)
+            try:
+                body = self.rfile.read(length)
+                if len(body) != length:
+                    raise ValueError("truncated body")
+            except (OSError, ValueError):  # timeout, reset, or a short body: no partial batch is ever counted
+                return HTTPStatus.REQUEST_TIMEOUT, {"error": "request_timeout"}
             try:
                 payload = json.loads(body.decode("utf-8"), object_pairs_hook=_unique_object)
                 batch = parse_signals_batch(payload, today=today())
@@ -164,7 +205,9 @@ def make_handler(*, store: SignalStore, auth, settings: ServerSettings, today: C
                 return HTTPStatus.BAD_REQUEST, {"error": "invalid_signals"}
             # Rows that fail validation were skipped; a repeated batch_id succeeds without counting again.
             stored = store.add(account, batch.rows, batch.batch_id)
-            result = {"accepted": len(batch.rows), "rejected": batch.rejected}
+            result: dict[str, object] = {"accepted": len(batch.rows), "rejected": batch.rejected}
+            if batch.rejected:
+                result["rejected_reasons"] = batch.rejected_reasons  # counts per reason code, never row content
             if not stored:
                 result["duplicate"] = True
             return HTTPStatus.OK, result
@@ -183,12 +226,7 @@ def make_handler(*, store: SignalStore, auth, settings: ServerSettings, today: C
                 except ValueError:
                     return HTTPStatus.BAD_REQUEST, {"error": "invalid_feeds"}
                 store.purge_unsubscribed(account, feed_ids)
-            store.prune_if_due(today())
-            previous = store.states(account)
-            result = compute_affinity(store.counts(account), today=today(), previous=previous)
-            # Persist only what changed, so a steady state never takes the writer lock.
-            store.save_states(account, {source["feed_id"]: source["state"] for source in result["sources"]}, previous)
-            return HTTPStatus.OK, result
+            return HTTPStatus.OK, store.affinity(account, today())
 
         def _request_is_secure(self) -> bool:
             if isinstance(self.connection, ssl.SSLSocket):
@@ -216,19 +254,28 @@ def make_handler(*, store: SignalStore, auth, settings: ServerSettings, today: C
             # Route and status only: never query strings, headers or bodies.
             LOGGER.info(
                 "Reading signals HTTP request",
-                extra={"method": self.command, "path": self.path.split("?", 1)[0], "status": getattr(self, "_last_status", None)},
+                extra={
+                    # A connection can time out before a request line was parsed: no method or path yet.
+                    "method": getattr(self, "command", None),
+                    "path": getattr(self, "path", "").split("?", 1)[0],
+                    "status": getattr(self, "_last_status", None),
+                },
             )
 
     return ReadingSignalsHandler
 
 
 def main() -> None:
-    logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(), format="%(message)s")
+    handler = logging.StreamHandler()
+    handler.setFormatter(JsonFormatter())
+    logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(), handlers=[handler])
     if os.environ.get("READING_SIGNALS_ENABLED", "false").strip().casefold() != "true":
         raise SystemExit("Reading signals are disabled. Set READING_SIGNALS_ENABLED=true to start the service.")
     settings = ServerSettings.from_env()
     auth = MinifluxAuthService(AuthSettings.from_env())
-    store = SignalStore(settings.database_path)
+    maintenance = MaintenanceSettings.from_env()
+    store = SignalStore(settings.database_path, backup_dir=maintenance.resolved_backup_dir)
+    MaintenanceWorker(store, maintenance, today=_utc_today).start()
     server = ThreadingHTTPServer((settings.host, settings.port), make_handler(store=store, auth=auth, settings=settings))
     server.daemon_threads = True
     LOGGER.info("NewsFlux reading signals listening", extra={"host": settings.host, "port": settings.port})

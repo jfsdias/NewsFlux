@@ -5,44 +5,99 @@ from __future__ import annotations
 import sqlite3
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from services.reading_signals.affinity import DailyCounts
+from services.reading_signals.affinity import DailyCounts, compute_affinity
+from services.reading_signals.maintenance import backup_database
 from services.reading_signals.payload import COUNT_FIELDS, MAX_COUNT, SCHEMA_VERSION
 
 RETENTION_DAYS = 180
 BATCH_RETENTION_DAYS = 8  # clients keep unsent rows for 7 days; ids outlive that by one day
 PRUNE_INTERVAL_SECONDS = 24 * 60 * 60
 CACHE_TTL_SECONDS = 5.0
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS signals (
-    account_digest TEXT NOT NULL CHECK (length(account_digest) = 64),
-    feed_id INTEGER NOT NULL CHECK (feed_id > 0),
-    day TEXT NOT NULL,
-    impressions INTEGER NOT NULL DEFAULT 0,
-    opens INTEGER NOT NULL DEFAULT 0,
-    read_to_end INTEGER NOT NULL DEFAULT 0,
-    stars INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (account_digest, feed_id, day)
-) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS processed_batches (
-    account_digest TEXT NOT NULL CHECK (length(account_digest) = 64),
-    batch_id TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    PRIMARY KEY (account_digest, batch_id)
-) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS processed_batches_created_at ON processed_batches (created_at);
-CREATE TABLE IF NOT EXISTS affinity_states (
-    account_digest TEXT NOT NULL CHECK (length(account_digest) = 64),
-    feed_id INTEGER NOT NULL CHECK (feed_id > 0),
-    state TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    PRIMARY KEY (account_digest, feed_id)
-) WITHOUT ROWID
-"""
+AFFINITY_CACHE_TTL_SECONDS = 300.0  # a safety net: every write for the account invalidates the entry sooner
+MAX_CACHED_ACCOUNTS = 256
+JOURNAL_SIZE_LIMIT_BYTES = 32 * 1024 * 1024  # the WAL file is truncated back to this size after a checkpoint
+
+# Versioned schema (PRAGMA user_version). Entry N (1-based) upgrades a database from version N-1 to N and must be
+# idempotent. Version 1 is the schema the first releases created without a version, so a database made by them
+# (user_version 0) is adopted in place: every statement is IF NOT EXISTS and no data is touched. Append new
+# entries; never edit an existing one. Releases that predate a version ignore `user_version`, so a rollback to
+# them keeps working as long as an entry only adds objects.
+_MIGRATIONS: tuple[tuple[str, ...], ...] = (
+    (
+        """CREATE TABLE IF NOT EXISTS signals (
+            account_digest TEXT NOT NULL CHECK (length(account_digest) = 64),
+            feed_id INTEGER NOT NULL CHECK (feed_id > 0),
+            day TEXT NOT NULL,
+            impressions INTEGER NOT NULL DEFAULT 0,
+            opens INTEGER NOT NULL DEFAULT 0,
+            read_to_end INTEGER NOT NULL DEFAULT 0,
+            stars INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (account_digest, feed_id, day)
+        ) WITHOUT ROWID""",
+        """CREATE TABLE IF NOT EXISTS processed_batches (
+            account_digest TEXT NOT NULL CHECK (length(account_digest) = 64),
+            batch_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (account_digest, batch_id)
+        ) WITHOUT ROWID""",
+        "CREATE INDEX IF NOT EXISTS processed_batches_created_at ON processed_batches (created_at)",
+        """CREATE TABLE IF NOT EXISTS affinity_states (
+            account_digest TEXT NOT NULL CHECK (length(account_digest) = 64),
+            feed_id INTEGER NOT NULL CHECK (feed_id > 0),
+            state TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (account_digest, feed_id)
+        ) WITHOUT ROWID""",
+    ),
+)
+DB_VERSION = len(_MIGRATIONS)
+
+
+class SchemaTooNewError(RuntimeError):
+    """The database was upgraded by a newer release; this one must not touch it."""
+
+
+class _BoundedCache:
+    """LRU with a TTL and a hard size limit. Not thread-safe: callers hold the store's cache lock."""
+
+    def __init__(self, max_entries: int, ttl: float) -> None:
+        self._max = max_entries
+        self._ttl = ttl
+        self._items: OrderedDict[object, tuple[float, object]] = OrderedDict()
+
+    def get(self, key: object, now: float):
+        item = self._items.get(key)
+        if item is None:
+            return None
+        if item[0] <= now:
+            del self._items[key]
+            return None
+        self._items.move_to_end(key)
+        return item[1]
+
+    def put(self, key: object, value: object, now: float) -> None:
+        self._items[key] = (now + self._ttl, value)
+        self._items.move_to_end(key)
+        while len(self._items) > self._max:
+            self._items.popitem(last=False)
+
+    def pop_account(self, account: str) -> None:
+        for key in [k for k in self._items if k == account or (isinstance(k, tuple) and k[0] == account)]:
+            del self._items[key]
+
+    def clear(self) -> None:
+        self._items.clear()
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+
 _CAP = f"MIN({MAX_COUNT} * 10, {{0}} + excluded.{{0}})"  # bounded counters per feed and day
 
 
@@ -53,28 +108,65 @@ class SignalStore:
         *,
         clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         monotonic: Callable[[], float] = time.monotonic,
+        backup_dir: str | Path | None = None,
     ) -> None:
         self._path = str(path)
         self._clock = clock
         self._monotonic = monotonic
+        self._backup_dir = Path(backup_dir) if backup_dir is not None else Path(self._path).parent / "backups"
         self._lock = threading.Lock()  # serialises writers only; WAL lets readers run concurrently
         self._cache_lock = threading.Lock()
-        self._cache: dict[str, tuple[float, list[DailyCounts]]] = {}
-        self._versions: dict[str, int] = {}  # bumped by every write, so a read that raced a write is not cached
-        self._last_prune: float | None = None
-        with self._connect() as conn:
+        self._counts_cache = _BoundedCache(MAX_CACHED_ACCOUNTS, CACHE_TTL_SECONDS)
+        self._affinity_cache = _BoundedCache(MAX_CACHED_ACCOUNTS, AFFINITY_CACHE_TTL_SECONDS)
+        self._generation = 0  # bumped by every write, so a read that raced a write is not cached
+        self._migrate()
+
+    def _migrate(self) -> None:
+        """Brings the database to DB_VERSION in one transaction; a snapshot is taken first when data is upgraded."""
+        with closing(sqlite3.connect(self._path, timeout=10, isolation_level=None)) as conn:
             conn.execute("PRAGMA journal_mode=WAL")
-            conn.executescript(_SCHEMA)
+            conn.execute(f"PRAGMA journal_size_limit={JOURNAL_SIZE_LIMIT_BYTES}")
+            current = conn.execute("PRAGMA user_version").fetchone()[0]
+            if current > DB_VERSION:
+                raise SchemaTooNewError(f"database schema {current} is newer than this release ({DB_VERSION})")
+            if current == DB_VERSION:
+                return
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'signals'").fetchone():
+                backup_database(
+                    self._path, self._backup_dir, prefix=f"pre-migration-v{current}", keep=3, now=self._clock()
+                )
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                current = conn.execute("PRAGMA user_version").fetchone()[0]  # re-read under the write lock
+                for statements in _MIGRATIONS[current:]:
+                    for statement in statements:
+                        conn.execute(statement)
+                conn.execute(f"PRAGMA user_version = {DB_VERSION}")
+                conn.execute("COMMIT")
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+
+    def schema_version(self) -> int:
+        with closing(sqlite3.connect(self._path, timeout=2)) as conn:
+            return conn.execute("PRAGMA user_version").fetchone()[0]
 
     def ping(self) -> None:
         """Raises when the database cannot answer a trivial query."""
         with closing(sqlite3.connect(self._path, timeout=2)) as conn:
             conn.execute("SELECT 1").fetchone()
 
+    def checkpoint(self) -> None:
+        """Folds the WAL into the database file and truncates it (skipped silently while a reader holds it)."""
+        with closing(sqlite3.connect(self._path, timeout=10)) as conn:
+            conn.execute("PRAGMA optimize")  # may write statistics, so it runs before the checkpoint
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+
     def _invalidate(self, account: str) -> None:
         with self._cache_lock:
-            self._cache.pop(account, None)
-            self._versions[account] = self._versions.get(account, 0) + 1
+            self._counts_cache.pop_account(account)
+            self._affinity_cache.pop_account(account)
+            self._generation += 1
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -115,10 +207,10 @@ class SignalStore:
     def counts(self, account: str) -> list[DailyCounts]:
         now = self._monotonic()
         with self._cache_lock:
-            cached = self._cache.get(account)
-            if cached and cached[0] > now:
-                return list(cached[1])
-            version = self._versions.get(account, 0)
+            cached = self._counts_cache.get(account, now)
+            if cached is not None:
+                return list(cached)
+            generation = self._generation
         with closing(sqlite3.connect(self._path, timeout=10)) as conn:  # read-only use: no writer lock
             result = conn.execute(
                 "SELECT feed_id, day, impressions, opens, read_to_end, stars FROM signals "
@@ -127,9 +219,32 @@ class SignalStore:
             ).fetchall()
         counts = [DailyCounts(r[0], date.fromisoformat(r[1]), r[2], r[3], r[4], r[5]) for r in result]
         with self._cache_lock:
-            if self._versions.get(account, 0) == version:
-                self._cache[account] = (now + CACHE_TTL_SECONDS, counts)
+            if self._generation == generation:
+                self._counts_cache.put(account, counts, now)
         return list(counts)
+
+    def affinity(self, account: str, today: date) -> dict:
+        """Affinity of every source, cached until a write for the account (or a prune) changes its inputs.
+
+        Computing it is the expensive part of a request (about 2 s for 500 sources over 180 days); the stored
+        states it also persists are a fixed point of the computation, so a cached answer equals a fresh one.
+        The result is shared between requests: callers must treat it as read-only.
+        """
+        key = (account, today)
+        now = self._monotonic()
+        with self._cache_lock:
+            cached = self._affinity_cache.get(key, now)
+            if cached is not None:
+                return cached
+            generation = self._generation
+        previous = self.states(account)
+        result = compute_affinity(self.counts(account), today=today, previous=previous)
+        # Persist only what changed, so a steady state never takes the writer lock.
+        self.save_states(account, {source["feed_id"]: source["state"] for source in result["sources"]}, previous)
+        with self._cache_lock:
+            if self._generation == generation:
+                self._affinity_cache.put(key, result, now)
+        return result
 
     def states(self, account: str) -> dict[int, str]:
         """Last reported affinity state per feed (hysteresis input). Read-only: no writer lock."""
@@ -207,16 +322,7 @@ class SignalStore:
             conn.execute("DELETE FROM processed_batches WHERE created_at < ?", (batch_cutoff,))
         if deleted:
             with self._cache_lock:
-                self._cache.clear()
-                self._versions = {k: v + 1 for k, v in self._versions.items()}
+                self._counts_cache.clear()
+                self._affinity_cache.clear()
+                self._generation += 1
         return deleted
-
-    def prune_if_due(self, today: date) -> bool:
-        """Runs `prune` at most once per 24 hours (per process, first call included)."""
-        with self._cache_lock:
-            now = self._monotonic()
-            if self._last_prune is not None and now - self._last_prune < PRUNE_INTERVAL_SECONDS:
-                return False
-            self._last_prune = now
-        self.prune(today)
-        return True

@@ -53,7 +53,7 @@ Impressions reuse the `IntersectionObserver` pattern of `useReadOnScroll`; read 
 ## Model
 
 - Per source and day, store counts: impressions, opens, read-to-end, stars.
-- Affinity = smoothed open rate: `(opens + k·p) / (impressions + k)`, where `p` is the account-wide open rate and `k = 20`, over a 30-day half-life exponential decay. This is the mean of a Beta posterior; the labels use its 90% credible interval (see the service README), not the point estimate. Read-to-end rate is reported alongside and enters the weight as a secondary term after the NF-0904 validation.
+- Affinity = smoothed open rate: `(opens + k·p) / (impressions + k)`, where `p` is the open rate of the account's _other_ sources (leave-one-out: a source is never compared with a rate its own opens helped set) and `k = 20`, over a 30-day half-life exponential decay. This is the mean of a Beta posterior; the labels use its 90% credible interval (see the service README), not the point estimate. Read-to-end rate is reported alongside and enters the weight as a secondary term after the NF-0904 validation.
 - Minimum evidence: a source needs at least 20 decayed impressions before it can be "neutral". Below that it is "learning" and gets no weight, unless the credible interval already excludes the account rate by the label thresholds.
 - Panorama sources (categories the owner marks as panorama) are excluded from affinity weighting.
 - Explicit preferences always win over learned weight.

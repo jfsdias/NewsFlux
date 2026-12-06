@@ -6,7 +6,7 @@
 #     READING_SIGNALS_EGRESS_NETWORK=<network the Summary API uses to reach Miniflux> \
 #     READING_SIGNALS_MINIFLUX_BASE_URL=https://<miniflux host> \
 #     READING_SIGNALS_ALLOWED_WEB_ORIGINS=https://<newsflux host> \
-#     bash deploy.sh apply | rollback | status
+#     bash deploy.sh apply | rollback | status | backup
 #
 # apply: clone the approved commit, build the sidecar image from it, take the one trusted proxy IP from the
 # Reader's fixed address on the private network, write a 0600 env file, start the "reading-signals" profile
@@ -16,6 +16,11 @@
 # wait until it is healthy. When nothing ran before (previous-image is "none"), stop and remove the sidecar
 # container instead. The data volume is kept; deleting it is a separate, explicit
 # `docker volume rm newsflux-reading-signals_reading_signals_data`.
+# backup: take an online SQLite backup now (no downtime, no APPROVED_SHA needed) into the data volume under
+# /data/backups, keeping the newest READING_SIGNALS_BACKUP_KEEP (default 7). The sidecar also takes one daily by
+# itself. A release that upgrades the database schema first saves a pre-migration-v<N>-<time>.sqlite3 snapshot
+# there. Schema upgrades only add objects and the sidecar records the version in `PRAGMA user_version`, which older
+# images ignore, so `rollback` keeps working across a migration. See services/reading_signals/README.md (Backups).
 set -euo pipefail
 umask 077
 
@@ -30,7 +35,14 @@ COMMAND="${1:-}"
 die() { echo "GATE=BLOCKED STEP=$1 CODE=$2"; exit 1; }
 gate() { echo "$1=$2"; }
 
-[[ "$COMMAND" =~ ^(apply|rollback|status)$ ]] || die USAGE COMMAND_REQUIRED
+[[ "$COMMAND" =~ ^(apply|rollback|status|backup)$ ]] || die USAGE COMMAND_REQUIRED
+if [[ "$COMMAND" == backup ]]; then
+  docker inspect "$CONTAINER" >/dev/null 2>&1 || die BACKUP SIDECAR_NOT_RUNNING
+  BACKUP_FILE="$(docker exec "$CONTAINER" python -m services.reading_signals.maintenance backup)" || die BACKUP BACKUP_FAILED
+  gate BACKUP PASS
+  gate BACKUP_FILE "$BACKUP_FILE"
+  exit 0
+fi
 if [[ "$COMMAND" == status ]]; then
   if docker inspect "$CONTAINER" >/dev/null 2>&1; then
     docker inspect -f 'STATE={{.State.Status}} HEALTH={{if .State.Health}}{{.State.Health.Status}}{{end}} IMAGE={{.Image}} REVISION={{index .Config.Labels "org.opencontainers.image.revision"}}' "$CONTAINER"

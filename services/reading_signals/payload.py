@@ -21,36 +21,40 @@ _BATCH_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
 
 class PayloadError(ValueError):
-    """The batch is not a valid aggregate payload; never echoes client content."""
+    """The batch is not a valid aggregate payload; never echoes client content.
+
+    For a skipped row the message is a fixed reason code (`invalid_row`, `invalid_feed_id`, `invalid_count`,
+    `invalid_day`, `day_out_of_range`) that the server reports back as a count.
+    """
 
 
 def _positive_int(value: object, maximum: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= maximum:
-        raise PayloadError("invalid integer")
+        raise PayloadError("invalid_feed_id")
     return value
 
 
 def _count(value: object) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_COUNT:
-        raise PayloadError("invalid count")
+        raise PayloadError("invalid_count")
     return value
 
 
 def _day(value: object, today: date) -> date:
     if not isinstance(value, str) or not _DAY.fullmatch(value):
-        raise PayloadError("invalid day")
+        raise PayloadError("invalid_day")
     try:
         parsed = date.fromisoformat(value)
     except ValueError:
-        raise PayloadError("invalid day") from None
+        raise PayloadError("invalid_day") from None
     if not today - timedelta(days=MAX_PAST_DAYS) <= parsed <= today + timedelta(days=MAX_FUTURE_DAYS):
-        raise PayloadError("day out of range")
+        raise PayloadError("day_out_of_range")
     return parsed
 
 
 def _parse_row(row: object, today: date) -> DailyCounts:
     if not isinstance(row, dict) or set(row) != _ROW_FIELDS:
-        raise PayloadError("invalid row")
+        raise PayloadError("invalid_row")
     return DailyCounts(
         feed_id=_positive_int(row["feed_id"], MAX_FEED_ID),
         day=_day(row["day"], today),
@@ -63,6 +67,7 @@ class ParsedBatch:
     batch_id: str | None
     rows: list[DailyCounts]
     rejected: int
+    rejected_reasons: dict[str, int]
 
 
 def _envelope(payload: object) -> tuple[str | None, list]:
@@ -83,12 +88,13 @@ def parse_signals_batch(payload: object, *, today: date) -> ParsedBatch:
     """Tolerant parse: a malformed envelope raises; a bad row (e.g. day outside the window) is skipped and counted."""
     batch_id, raw_rows = _envelope(payload)
     parsed = []
+    reasons: dict[str, int] = {}
     for row in raw_rows:
         try:
             parsed.append(_parse_row(row, today))
-        except PayloadError:
-            continue
-    return ParsedBatch(batch_id, parsed, len(raw_rows) - len(parsed))
+        except PayloadError as exc:
+            reasons[str(exc)] = reasons.get(str(exc), 0) + 1
+    return ParsedBatch(batch_id, parsed, len(raw_rows) - len(parsed), dict(sorted(reasons.items())))
 
 
 def parse_signals_payload(payload: object, *, today: date) -> list[DailyCounts]:

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date
 
 HALF_LIFE_DAYS = 30
-PRIOR_STRENGTH = 20  # pseudo-impressions at the account-wide open rate (Beta prior strength K)
+PRIOR_STRENGTH = 20  # pseudo-impressions at the open rate of the account's other sources (Beta prior strength K)
 MIN_DECAYED_IMPRESSIONS = 20  # below this a source without a confident verdict is still "learning"
 PREFERRED_RATIO = 1.25  # enter "preferred" when the credible interval's lower bound is this far above the account rate
 RARELY_OPENED_RATIO = 0.5  # enter "rarely_opened" when the upper bound is at most this share of the account rate
@@ -155,6 +155,18 @@ def weight_for(ratio_low: float, ratio_high: float) -> float:
     return 1.0 + max(-MAX_WEIGHT_DELTA, min(MAX_WEIGHT_DELTA, MAX_WEIGHT_DELTA * math.log2(effective)))
 
 
+def _leave_one_out_prior(other_impressions: float, other_opens: float, account_rate: float) -> float:
+    """Open rate of the account's *other* sources, so a source is never compared with itself.
+
+    A prior that includes the source being estimated pulls its own verdict toward "average". When the others
+    give no usable rate (the source is the only one, or none of the others was ever opened) the account-wide
+    rate is used: it is the only evidence there is, and it keeps the verdict near neutral.
+    """
+    if other_impressions > 1e-9 and other_opens > 1e-9:  # subtraction residue is not evidence
+        return min(1.0, other_opens / other_impressions)
+    return account_rate
+
+
 def compute_affinity(rows: list[DailyCounts], *, today: date, previous: dict[int, str] | None = None) -> dict:
     """Pure. `previous` maps feed_id to the state last reported for it (hysteresis); None means no history."""
     previous = previous or {}
@@ -173,8 +185,9 @@ def compute_affinity(rows: list[DailyCounts], *, today: date, previous: dict[int
 
     sources = []
     for feed_id, (impressions, opens, read_to_end, stars) in totals.items():
-        if prior > 0:
-            assessment = assess(impressions, opens, prior)
+        source_prior = _leave_one_out_prior(seen - impressions, opened - opens, prior)
+        if source_prior > 0:
+            assessment = assess(impressions, opens, source_prior)
             affinity = assessment.mean
             state = classify(impressions, assessment.ratio_low, assessment.ratio_high, previous.get(feed_id))
             weight = 1.0 if state == "learning" else weight_for(assessment.ratio_low, assessment.ratio_high)
