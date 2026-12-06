@@ -654,3 +654,40 @@ PR #330 already merged the NF-0904 “Your reading” transparency page; its per
 
 The approved signal contract remains opt-in and aggregate-only: per-source daily impressions, opens, read-to-end, and stars; no titles, URLs, article text, or per-entry server history; Miniflux remains source of truth and is not written by learning. Unseen bulk-read is not a preference signal. This PR changes only synthetic test coverage. These source and central-ledger entries remain in Draft PRs #347 and #38; no merge was performed. `DUAL_SYNC=PENDING`.
 
+
+
+## 2026-12-06 — owner direction: one consolidated physical mobile round after the mobile roadmap wave
+
+**Shared event ID:** `2026-12-06/NEWSFLUX/OWNER-MOBILE-QA-ONE-ROUND`
+
+`OWNER_DECISION` (recorded by the PM): proceed with the authorized mobile-relevant roadmap work, then run one consolidated physical QA round across the completed wave. This is a sequencing decision, not a blanket waiver: each change still needs its own scope, code/CI/harness gates and independent review; merge, deployment and upstream synchronization require their separate authorization. No ranking activation or real-corpus use is authorized by this plan.
+
+### Roadmap reconciliation and dependencies
+
+- The main `tasks/todo.md` snapshot is last reconciled 2026-11-29. It still marks NF-0904 `IN_PROGRESS`, although PR #330 merged the “Your reading” transparency page on 2026-11-29. PR #358 is a separate test-only draft. NF-0005's simulated S0 smoke is complete; physical iPhone/PWA/Fold verification remains an `EVIDENCE_GAP`.
+- NF-0401/0402 Story identity and related-coverage work precede NF-0403 group UX. Drafts #350/#351 remain synthetic research; their premises are not independent labels and the hard-negative promotion gate remains failed. Do not include Story ranking or corpus evaluation in this round.
+- NF-0904 transparency precedes planned NF-0905 Home “For you” weighting. The 14-day owner-validation requirement gates ranking/influence of affinity, not delivery of the transparency page. NF-0906 depends on NF-E05 Story Groups. No ranking, real signals, or corpus is part of this physical QA plan.
+- Mobile UI/PWA checks reuse the existing [QA Charter](https://github.com/jfsdias/NewsFlux/blob/main/docs/qa/QA_CHARTER.md), [QA report template](https://github.com/jfsdias/NewsFlux/blob/main/docs/qa/QA_REPORT_TEMPLATE.md), [device-matrix method](https://github.com/jfsdias/NewsFlux/blob/main/tests/aux/device-matrix/README.md), and [S0 simulated-smoke record](https://github.com/jfsdias/NewsFlux/blob/main/docs/qa/S0_SIMULATED_SMOKE_2026-11-26.md). The existing viewport profiles are derived/emulated; measure hardware rather than treating those dimensions as physical evidence.
+
+### Consolidated physical run
+
+Use an owner-approved, isolated build and synthetic fixture/service only. The exact candidate SHA and test environment must be selected at run time; no deployment or live account is presumed.
+
+| Profile | Required journeys |
+| --- | --- |
+| iPhone, Safari | Cold launch/reload; Home and Essentials; loaded-articles sheet; open/close Reader; Settings/Sources; “Your reading” learning-off and empty states; VoiceOver and text-size/zoom smoke. |
+| Same iPhone, installed PWA | Install/open, cold launch, resume after backgrounding, navigation and Reader; service-worker update/offline checks when the candidate changes PWA behavior. |
+| Fold, closed | Home/Essentials first screen and scroll; loaded-articles sheet; Reader open/close; touch targets, reachability and no overflow. |
+| Same Fold, open | Repeat core Home/Reader journeys; verify layout and single-pane behavior; close/open transition without lost context, clipping or accidental actions. |
+
+Across profiles, check visible source labels, scroll and tap behavior, empty/error recovery, accessibility names, orientation/layout stability, and the tested color modes. When the approved candidate includes learning UI, learning-off must make no reading-signals requests; any enabled-state check must use only a synthetic service, GET-only reads, and zero Miniflux writes. Do not enable real-data ranking or inspect real feeds.
+
+Record actual device/model, OS and browser/PWA versions, exact app/build SHA, date, test fixture, display mode, orientation, measured CSS `innerWidth/innerHeight`, DPR, color scheme, text scaling, scenario, expected/observed result, and sanitized screenshot/video/log artifact paths with hashes. Capture page/console errors, failed requests, request methods and mutation counts. An independent reviewer who did not implement the tested changes must attempt to falsify the result.
+
+- **PASS:** every declared scenario passes on its named device/profile and exact SHA; no unexpected overflow, inaccessible or unreachable controls, crashes, unexplained errors, unintended requests or mutations.
+- **FAIL:** any required expectation fails or an unintended write/activation occurs. Keep the failure scoped to its device, flow and SHA; fix and rerun the affected gate.
+- **BLOCKED / insufficient evidence:** no exact candidate SHA, approved synthetic environment, device, or required reviewer; never count this as a pass.
+- Report only the hardware, OS, browser, mode and flows actually tested. The existing WebKit diagnostics remain distinct historical evidence with unresolved causes; neither emulation nor a prior local pass substitutes for this round.
+
+No physical round has been run by this record. Physical-device validation remains pending; the roadmap decision does not assert `QA_PASSED` or authorize merge, deployment, upstream work, ranking, or access to real data. Source and central records remain in Draft PRs #347 and #38; `DUAL_SYNC=PENDING`.
+
