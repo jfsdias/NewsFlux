@@ -371,6 +371,21 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
     mock,
   }) => {
     const { page, errors } = await openHome(openApp, { viewport })
+    await page.route("**/v1/feeds", async (route) => {
+      const response = await route.fetch()
+      const feeds = await response.json()
+      for (const id of [900, 902, 903, 904, 905]) {
+        feeds.push({
+          ...feeds[0],
+          id,
+          title: id === 902 ? "Catalog source 3" : " ".repeat(3),
+          site_url: "",
+          feed_url: "",
+          icon: { icon_id: 0 },
+        })
+      }
+      await route.fulfill({ response, json: feeds })
+    })
     await page.route("**/v1/entries?*", async (route) => {
       const response = await route.fetch()
       const body = await response.json()
@@ -384,8 +399,10 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
         feed_id: (index % 7) + 900,
         feed: {
           ...template.feed,
-          id: (index % 7) + 900,
-          title: `Source ${(index % 7) + 1}`,
+          id: (index % 7) + (index % 7 === 5 ? 901 : 900),
+          title: index % 7 === 3 || index % 7 === 4 ? " ".repeat(3) : `Source ${(index % 7) + 1}`,
+          site_url: index % 7 === 3 ? "https://fallback.example.test/feed" : "javascript:alert(1)",
+          feed_url: "",
           icon: { icon_id: index < 50 ? 0 : 10_000 + index },
         },
         published_at:
@@ -439,8 +456,17 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
     await expect(links.nth(1)).toContainText("Same title")
     await expect(links.nth(258)).toContainText("Loaded article 258")
     await expect(links.nth(259)).toContainText("Loaded article 259")
-    for (let i = 1; i <= 7; i++) {
-      await expect(dialog.getByText(`Source ${i}`, { exact: true }).first()).toBeAttached()
+    const expectedSources = [
+      "Source 1",
+      "Source 2",
+      "Catalog source 3",
+      "fallback.example.test",
+      "904",
+      "905",
+      "Source 7",
+    ]
+    for (const [index, name] of expectedSources.entries()) {
+      await expect(links.nth(index).locator(".home-essentials-loaded-source")).toHaveText(name)
     }
     expect(await links.nth(0).getAttribute("href")).not.toEqual(
       await links.nth(1).getAttribute("href"),
@@ -475,6 +501,45 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
     await expect(dialog).toBeHidden()
     await expect(trigger).toBeFocused()
     expect(newRequests).toEqual([])
+    expect(await mock.mutations()).toEqual([])
+    expect(errors).toEqual([])
+
+    await page.route("**/v1/feeds", async (route) => {
+      const response = await route.fetch()
+      const feeds = await response.json()
+      for (const feed of feeds) {
+        feed.title = ""
+        feed.site_url = ""
+        feed.feed_url = ""
+        feed.icon = { icon_id: 0 }
+      }
+      await route.fulfill({ response, json: feeds })
+    })
+    await page.route("**/v1/entries?*", async (route) => {
+      const response = await route.fetch()
+      const body = await response.json()
+      const entry = body.entries[0]
+      body.entries = [
+        {
+          ...entry,
+          title: "Fallback article",
+          feed: {
+            ...entry.feed,
+            id: entry.feed_id,
+            title: "Matching source",
+            icon: { icon_id: 0 },
+          },
+          published_at: new Date().toISOString(),
+        },
+      ]
+      body.total = 1
+      await route.fulfill({ response, json: body })
+    })
+    await page.reload()
+    const chip = items(page).first().locator(".home-essentials-chip")
+    await expect(chip).toBeVisible()
+    await expect(chip.locator(".home-essentials-chip-name")).toHaveText("Matching source")
+    await expect(chip).toMatchAriaSnapshot(`- text: Matching source`)
     expect(await mock.mutations()).toEqual([])
     expect(errors).toEqual([])
   })

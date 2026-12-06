@@ -35,8 +35,15 @@ const INFO_KEYS = [1, 2, 3, 4, 5].map((number) => `home_page.essentials_info_${n
 const useSourceNames = () => {
   const catalogFeedsById = useStore(catalogFeedsByIdState)
   return (entry) => {
-    const feed = catalogFeedsById.get(String(sourceId(entry))) ?? entry.feed ?? {}
-    return { feed, name: getSourceDisplayName(feed) || String(sourceId(entry) ?? "") }
+    const id = sourceId(entry)
+    const catalogFeed = catalogFeedsById.get(String(id))
+    const entryFeed =
+      id != null && entry.feed?.id != null && String(entry.feed.id) === String(id)
+        ? entry.feed
+        : null
+    const feed = catalogFeed ?? entryFeed ?? {}
+    const name = getSourceDisplayName(catalogFeed ?? {}) || getSourceDisplayName(entryFeed ?? {})
+    return { feed, name: name || String(id ?? "") }
   }
 }
 
