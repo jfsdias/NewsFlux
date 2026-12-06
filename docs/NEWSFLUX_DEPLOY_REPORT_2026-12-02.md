@@ -612,3 +612,15 @@ This is an operator report, not independent runtime/container verification by PM
 
 This is structural input-integrity evidence only; it does not authenticate freeze authority, establish custody or reviewer independence, validate semantic labels, or permit scoring/promotion. No real data, human review, Miniflux, production access, or product/runtime change. NF-0402 code remains local and unpublished; pre-existing untracked files were preserved. The hard-negative promotion gate stays failed. These three records are in Draft PRs; no documentation merge was performed. `DUAL_SYNC=PENDING`.
 
+
+
+## 2026-12-06 — mobile QA diagnostics reported by Terra
+
+**Shared event ID:** `2026-12-06/NEWSFLUX/MOBILE-QA-TERRA-REPORT`
+
+`REPORTED_BY_TERRA`: local QA targeted app SHA prefix `4966dcf` (the merged app SHA is `4966dcf7513bbf862ef9aed3224f359f779ad456`). Synthetic Chromium touch checks at 390 and 884 CSS px: 4/4 reported passing. A separate isolated 260-article observation reported 2/2 passing for source-name, item-count, touch assertions and zero mutations; page errors were recorded. This is narrow synthetic evidence and does not establish general network, accessibility, or physical-device behavior.
+
+WebKit strict checks reported 0/4, with CORS errors involving `/v1/version/import` and locale; the cause is undetermined. A separate official sequential-Tab run reported 0/2, also without a determined cause. Do not infer a product defect from these diagnostics, but do not mark WebKit as passing. No physical-device QA PASS is reported; device QA remains pending. PM has not independently rerun these Terra-reported diagnostics.
+
+No product or runtime change is made by this record. Current source and central ledger records remain in Draft PRs #347 and #38; no merge was performed. `DUAL_SYNC=PENDING`.
+
