@@ -736,3 +736,17 @@ The root cause of the intermittent position jump is not conclusively established
 `TERRA_REPORTED`: local integration candidate tree `84f86391a462a9fd921e9db81a59376b36dc1d4b`; 8/8 audited blobs reportedly match the corresponding heads, 7/7 Chromium scenarios, inventory/modal 23/23, and local build/lint/format passed. This remains a reported local candidate; integrated Terra validation is still pending, so candidate approval is not claimed.
 
 The owner-directed consolidated physical round remains pending. The recorded strict WebKit run failed 8/8 on both base and head; the separate A/B matrix result does not replace that strict result or physical device QA. No merge, release, deployment or upstream sync is authorized here. `RELEASE_APPROVAL=PENDING_INTEGRATED_TERRA_VALIDATION_AND_PHYSICAL_QA`; `DUAL_SYNC=PENDING`.
+
+## 2026-12-06 — mobile roadmap merges and Reader-only command preparation
+
+**Shared event ID:** `2026-12-06/NEWSFLUX/MOBILE-ROADMAP-MERGES-READER-PREP`
+
+`COORDINATOR_REPORTED_OWNER_AUTHORIZATION`: the coordinating PM reports owner authorization for the four scoped mobile roadmap PR merges recorded below. This is distinct from deployment authorization or confirmation; this PM did not run any production command.
+
+`CONFIRMED_GITHUB`: PR #358 merged as `3b6b6f5157a493435de0103c4acbea447afc47c4`; #359 as `25032bafdad25a5c8f33a7b45726110e1d27e2f5`; #360 as `f31384e499a08d86241e119ccf715a06b3c6dd60`; and #361 as `023ed2862f85b8dc7f30acbf49fa626bb59c2a3f`. GitHub readback confirms current NewsFlux `main` is `023ed2862f85b8dc7f30acbf49fa626bb59c2a3f`, whose tree is `84f86391a462a9fd921e9db81a59376b36dc1d4b`, equal to the previously reported integrated local candidate tree. This confirms tree identity, not independent rerunning of its local tests or physical-device acceptance.
+
+The prior candidate-preparation note said integrated Terra validation was pending. This GitHub tree readback supersedes that integration-status statement: the merged `main` tree now matches the reported integrated tree. The earlier evidence remains `TERRA_REPORTED`: 8/8 audited blobs, Chromium 7/7, inventory/modal 23/23, and local build/lint/format PASS.
+
+`OPERATOR_REPORTED`: an exact-SHA Reader-only command is prepared for `023ed2862f85b8dc7f30acbf49fa626bb59c2a3f`, with preflight for image identity, source revision and wrapper identity. The operator will perform the deployment. This record does not say the command was run, the preflight passed, or that deployment occurred.
+
+The owner-directed consolidated physical QA round remains pending; no device PASS is claimed. The draft documentation PRs #347 and #38 remain OPEN/Draft and unmerged. No `STATUS.md` edit was made. `DUAL_SYNC=PENDING`.
