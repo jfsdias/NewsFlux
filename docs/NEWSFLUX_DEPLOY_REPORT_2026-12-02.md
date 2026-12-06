@@ -590,3 +590,13 @@ Estado `PARTIAL` durante implementação; riscos residuais: dados e viewports si
 The product code is merged. Deployment is not confirmed by this event and remains pending; physical-device QA remains pending. WebKit and screen-reader validation also remain pending. No deployment, QA pass, or runtime change is claimed here.
 
 Documentation readback: NewsFlux #347 remains OPEN/Draft at base `73a217b6b1a2f40cd24db6255f5f8eca557de5b3`, head `ef8ded6e7c2cd3bbfad7b2afff5d0d45e4946068`; Home Server #38 remains OPEN/Draft at base `6bb1394aa7bc96434ae873935e0db4e338335391`, head `aa7d3e4898334785dae05346924272f3b7c86823`. These records are still unmerged and no documentary merge was performed. `DUAL_SYNC=PENDING` until both draft records are reviewed, merged with authorization, and read back. Local NF-0402 research artifacts remain unpublished and unchanged.
+
+
+## 2026-12-06 — operator-reported deployment after PR #357
+
+**Shared event ID:** `2026-12-06/NEWSFLUX/PR357-OPERATOR-DEPLOY`
+
+`OPERATOR_REPORTED` (not independently verified by this record): deployed application SHA `4966dcf7513bbf862ef9aed3224f359f779ad456`; new image `sha256:061902eb41865915498df823c7a1f70665867d3be30525aa42ef7d5a47d2865e`; final manifest SHA `0e3d5d87cfc6b0b26923b7c6527152eef66e37e487da50c11d86160f9a7f6af8`. The operator reports `PROMOTE_READER=PASS` and `SMOKE_READER=PASS`; flags unchanged; Summary unchanged and healthy; Miniflux protected. Physical-device QA remains pending.
+
+This is an operator report, not independent runtime/container verification by PM. No physical-device QA result is claimed. Local NF-0402 research artifacts remain unpublished and unchanged. The records remain in Draft PRs #347 and #38; no documentation merge was performed and `DUAL_SYNC=PENDING`.
+
