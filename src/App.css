@@ -176,9 +176,6 @@
     display: flex !important;
     top: 12px;
   }
-  .trigger {
-    display: block !important;
-  }
 }
 
 @media screen and (max-width: 768px) {
@@ -199,9 +196,6 @@
   }
   .page-layout {
     display: block !important;
-  }
-  .sidebar-drawer {
-    width: 80% !important;
   }
 
   .mobile-action-menu.arco-dropdown-menu {

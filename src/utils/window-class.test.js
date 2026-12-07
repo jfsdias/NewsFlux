@@ -2,8 +2,14 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 const windowClassModule = await import(new URL("window-class.js", import.meta.url))
-const { classifyWindowClass, isCompactClass, isDesktopClass, isMediumClass, WINDOW_CLASSES } =
-  windowClassModule
+const {
+  classifyWindowClass,
+  isCompactClass,
+  isDesktopClass,
+  isMediumClass,
+  isSplitViewWidth,
+  WINDOW_CLASSES,
+} = windowClassModule
 
 test("WINDOW-CLASS: frozen constants integrity", () => {
   assert.equal(WINDOW_CLASSES.COMPACT, "COMPACT")
@@ -60,4 +66,25 @@ test("WINDOW-CLASS: common device profiles matrix", () => {
   // 1280x800 => DESKTOP (laptop / monitor)
   assert.equal(classifyWindowClass(1280, 800), WINDOW_CLASSES.DESKTOP)
   assert.ok(isDesktopClass(classifyWindowClass(1280, 800)))
+})
+
+const split = (width, height, sidebarCollapsed = false) =>
+  isSplitViewWidth({ width, windowClass: classifyWindowClass(width, height), sidebarCollapsed })
+
+test("WINDOW-CLASS: split view needs 840px of content beside the navigation", () => {
+  // Medium rail (80px): from 920px. The open Duo (951x669) splits, the open Fold (884x1104) not.
+  assert.equal(split(951, 669), true)
+  assert.equal(split(920, 700), true)
+  assert.equal(split(919, 700), false)
+  assert.equal(split(884, 1104), false)
+
+  // Expanded desktop sidebar (240px): from 1080px. Collapsed: the content is the whole window.
+  assert.equal(split(1024, 768), false)
+  assert.equal(split(1079, 768), false)
+  assert.equal(split(1080, 768), true)
+  assert.equal(split(1024, 768, true), true)
+  assert.equal(split(993, 768, true), true)
+
+  // Phones never split.
+  assert.equal(split(390, 844), false)
 })

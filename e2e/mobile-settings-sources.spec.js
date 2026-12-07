@@ -3,8 +3,8 @@ import { expect, test } from "./support/fixtures.js"
 
 /*
  * MOBILE-SETTINGS / MOBILE-SOURCES: Settings as a list of categories with subpages and Sources as
- * a full page on compact widths (R6, R8). Phones (width < 600, height >= 480) get the new layout;
- * the Fold open width (884) keeps the Settings tabs and the Sources drawer.
+ * a full page (R6, R8). Phones (width < 600, height >= 480) get the compact Settings; the Fold open
+ * width (884) keeps the Settings tabs and opens the same Sources page from the rail.
  */
 
 const PHONE = { width: 390, height: 844, touch: true }
@@ -316,10 +316,7 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
   }) => {
     const { page } = await openApp({ path: "/all", ...FOLD_OPEN })
     await expect(cards(page).first()).toBeVisible()
-    await page
-      .getByRole("button", { name: /^Feeds/ })
-      .first()
-      .click()
+    await page.getByTestId("medium-nav-sources").click()
     await page.getByRole("button", { name: "User menu" }).click()
     await expect(page.getByRole("menuitem", { name: "Clear reading positions" })).toHaveCount(0)
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
@@ -553,21 +550,19 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     await expect(page.getByRole("menuitem", { name: "About" })).toBeVisible()
   })
 
-  test("MOBILE-SOURCES-6: the Fold open width keeps the drawer and sends /sources home", async ({
+  test("MOBILE-SOURCES-6: the Fold open rail opens the same Sources page under the same name", async ({
     openApp,
   }) => {
     const { page } = await openApp({ path: "/all", ...FOLD_OPEN })
     await expect(cards(page).first()).toBeVisible()
-    await page
-      .getByRole("button", { name: /^Feeds/ })
-      .first()
-      .click()
-    const drawer = page.locator("#mobile-sidebar-drawer")
-    await expect(drawer).toBeVisible()
-    await expect(drawer.getByRole("link", { name: /^All/ })).toBeVisible()
-    await page.keyboard.press("Escape")
-    await page.goto("/sources")
-    await expect(page).not.toHaveURL(/\/sources/)
-    await expect(page.getByTestId("sources-page")).toHaveCount(0)
+    const railItem = page.getByTestId("medium-nav-sources")
+    await expect(railItem).toContainText("Sources")
+    await expect(railItem).not.toHaveAttribute("aria-haspopup", /.+/)
+    await railItem.click()
+    await expect(page).toHaveURL(/\/sources$/)
+    await expect(railItem).toHaveAttribute("aria-current", "page")
+    await expect(page.getByTestId("sources-page")).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Sources", level: 1 })).toBeFocused()
+    await expect(page.locator("#mobile-sidebar-drawer")).toHaveCount(0)
   })
 })

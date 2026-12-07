@@ -6,7 +6,6 @@ import { useCallback, useEffect, useMemo, useRef } from "react"
 
 import "./App.css"
 import AppNotifications from "./AppNotifications"
-import SidebarDrawerHost from "./components/Article/SidebarDrawerHost"
 import HomePageManager from "./components/HomePageManager"
 import Main from "./components/Main/Main"
 import CompactNavigation from "./components/Navigation/CompactNavigation"
@@ -22,10 +21,9 @@ import useWindowClass from "./hooks/useWindowClass"
 import { contentState } from "./store/contentState"
 import { settingsState } from "./store/settingsState"
 import { desktopSidebarCollapsedState, toggleDesktopSidebar } from "./store/sidebarState"
+import { readerDockedState } from "./store/splitViewState"
 import hideSpinner from "./utils/loading"
-import { WINDOW_CLASSES } from "./utils/window-class"
-
-const EXPANDED_SIDEBAR_WIDTH = 240
+import { DESKTOP_SIDEBAR_WIDTH, MEDIUM_RAIL_WIDTH, WINDOW_CLASSES } from "./utils/window-class"
 
 const canReceiveFocus = (element) =>
   Boolean(
@@ -57,11 +55,14 @@ const App = () => {
 
   const { polyglot } = useStore(polyglotState)
   const isDesktopSidebarCollapsed = useStore(desktopSidebarCollapsedState)
+  const isReaderDocked = useStore(readerDockedState)
   const sidebarCollapseLabel = polyglot?.t("sidebar.collapse")
-  const sidebarWidth = isDesktopSidebarCollapsed ? 0 : EXPANDED_SIDEBAR_WIDTH
+  const sidebarWidth = isDesktopSidebarCollapsed ? 0 : DESKTOP_SIDEBAR_WIDTH
   const desktopSidebarColumnWidth = isBelowLarge ? 0 : sidebarWidth
   const mediumNavigationColumnWidth =
-    windowClass === WINDOW_CLASSES.MEDIUM && !activeContent ? 80 : 0
+    windowClass === WINDOW_CLASSES.MEDIUM && (!activeContent || isReaderDocked)
+      ? MEDIUM_RAIL_WIDTH
+      : 0
 
   const collapseButtonRef = useRef(null)
   const detailCloseButtonRef = useRef(null)
@@ -147,7 +148,7 @@ const App = () => {
                   breakpoint="lg"
                   collapsible={false}
                   trigger={null}
-                  width={EXPANDED_SIDEBAR_WIDTH}
+                  width={DESKTOP_SIDEBAR_WIDTH}
                   className={`sidebar ${
                     isDesktopSidebarCollapsed ? "sidebar-collapsed" : "sidebar-expanded"
                   }`}
@@ -181,7 +182,6 @@ const App = () => {
             <Main />
             <MediumNavigation />
             <CompactNavigation />
-            <SidebarDrawerHost />
           </div>
         </DesktopSidebarContext.Provider>
       </ConfigProvider>

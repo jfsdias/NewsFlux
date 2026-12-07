@@ -258,8 +258,8 @@ const CategoryCard = ({
   )
 }
 
-// Sources as a full page on compact widths (R8): replaces the drawer there. The desktop and Fold
-// open layouts keep the sidebar. Every drawer feature has a place here: search, unread and health
+// Sources as a full page at every width (R8): the tab bar and the rail open it; the desktop sidebar
+// keeps its own Sources section. Every navigation feature has a place here: search, unread and health
 // filters, collapsible categories, category and feed actions, Smart Views, OPML and hidden feeds.
 const SourcesPage = () => {
   const { polyglot } = useStore(polyglotState)

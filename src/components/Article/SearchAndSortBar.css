@@ -389,6 +389,44 @@
   }
 }
 
+/*
+ * Touch screens wider than a phone (Duo and Fold open, touch desktops): the header controls are
+ * full 44px targets, as on phones, instead of 28px circles with an invisible hit extension.
+ */
+@media (pointer: coarse) and (min-width: 769px) {
+  .search-and-sort-bar .button-group {
+    gap: 8px;
+  }
+
+  .search-and-sort-bar .arco-btn-shape-circle {
+    display: inline-flex;
+    flex: 0 0 var(--mobile-navigation-control-size);
+    align-items: center;
+    justify-content: center;
+    width: var(--mobile-navigation-control-size);
+    height: var(--mobile-navigation-control-size);
+    padding: 0;
+    font-size: var(--mobile-navigation-icon-size);
+    line-height: 0;
+  }
+
+  .search-and-sort-bar .arco-btn-shape-circle .arco-icon {
+    width: var(--mobile-navigation-icon-size);
+    height: var(--mobile-navigation-icon-size);
+  }
+
+  .search-and-sort-bar .article-selection-controls > .arco-btn,
+  .search-and-sort-bar .article-selection-trigger.arco-btn {
+    min-height: var(--mobile-navigation-control-size);
+  }
+
+  .search-and-sort-bar .arco-btn-shape-circle::after,
+  .search-and-sort-bar .article-selection-trigger.arco-btn::after,
+  .search-and-sort-bar .article-selection-controls > .arco-btn::after {
+    content: none;
+  }
+}
+
 @media screen and (max-width: 359px) {
   .search-and-sort-bar .page-info .count-label {
     display: none;
