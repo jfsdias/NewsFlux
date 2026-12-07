@@ -126,7 +126,18 @@ const ALLOWED_TAGS = new Set([
 // Any other element (form, font, center, custom elements, html, body, ...) is unwrapped: the element
 // goes, its sanitized content stays.
 
-const GLOBAL_ATTRIBUTES = new Set(["class", "dir", "id", "lang", "role", "style", "title"])
+// `hidden` keeps author-hidden content hidden. data-* attributes are dropped: the reader keys its own
+// behaviour on some of them, and feed markup must not be able to spoof that.
+const GLOBAL_ATTRIBUTES = new Set([
+  "class",
+  "dir",
+  "hidden",
+  "id",
+  "lang",
+  "role",
+  "style",
+  "title",
+])
 
 const CELL_ATTRIBUTES = ["align", "valign", "width", "height"]
 const TAG_ATTRIBUTES = {
@@ -394,7 +405,7 @@ const sanitizeNode = (node) => {
 
 const sanitizeNodes = (nodes) => nodes.flatMap((node) => sanitizeNode(node))
 
-export const sanitizeArticleNodes = (nodes) => relinkChildren(null, sanitizeNodes(nodes ?? []))
+const sanitizeArticleNodes = (nodes) => relinkChildren(null, sanitizeNodes(nodes ?? []))
 
 // Same parser options html-react-parser uses by default.
 export const parseSanitizedArticleHtml = (html) =>

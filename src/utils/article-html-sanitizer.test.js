@@ -162,6 +162,7 @@ test("keeps what the technical reader needs", () => {
     '<div class="footnotes"><ol><li id="fn:1"><p>Note <a href="#fnref:1" class="reversefootnote">back</a></p></li></ol></div>',
     '<p><a href="https://docs.example.com/page">external</a> <a href="mailto:team@example.com">mail</a></p>',
     "<details open><summary>More</summary><p>Hidden</p></details>",
+    '<p hidden data-article-image-instance="spoof">Author-hidden</p>',
     '<blockquote cite="https://docs.example.com/q"><p>Quote</p></blockquote>',
   ].join("")
 
@@ -182,6 +183,7 @@ test("keeps what the technical reader needs", () => {
     '<a href="https://docs.example.com/page" rel="noopener noreferrer" target="_blank">external</a>',
     '<details open=""><summary>More</summary><p>Hidden</p></details>',
     '<blockquote cite="https://docs.example.com/q">',
+    '<p hidden="">Author-hidden</p>',
   ]) {
     assert.ok(markup.includes(expected), `missing ${expected} in ${markup}`)
   }
