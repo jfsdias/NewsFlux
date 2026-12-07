@@ -1,10 +1,10 @@
-import { startTransition, useState } from "react"
+import { useState } from "react"
 
 import {
-  getLoadedSourceMarkState,
+  analyzeLoadedImage,
   getSourceMonogram,
   isProviderIconUsable,
-  isSameSourceMarkState,
+  resolveAdaptivePlate,
 } from "@/utils/source-identity"
 
 import "./SourceMark.css"
@@ -46,18 +46,21 @@ const SourceMark = ({
   const showProviderIcon = Boolean(providerIconUrl) && !imageUnavailable
   const monogram = getSourceMonogram(feed)
 
-  // The plate is decoration. Home can load hundreds of icons in a burst; as urgent updates they
-  // kept interrupting its renders until React gave up with "Maximum update depth exceeded" (#185).
-  const settleImageState = (next) =>
-    startTransition(() =>
-      setImageState((previous) => (isSameSourceMarkState(previous, next) ? previous : next)),
-    )
+  const handleImageLoad = (event) => {
+    const { naturalWidth, naturalHeight } = event.currentTarget
+    if (!isProviderIconUsable(naturalWidth, naturalHeight)) {
+      setImageState({ url: providerIconUrl, unavailable: true, plate: "neutral" })
+      return
+    }
 
-  const handleImageLoad = (event) =>
-    settleImageState(getLoadedSourceMarkState(providerIconUrl, event.currentTarget))
+    const analysis = analyzeLoadedImage(event.currentTarget)
+    const plate = resolveAdaptivePlate(analysis) ?? "neutral"
+    setImageState({ url: providerIconUrl, unavailable: false, plate })
+  }
 
-  const handleImageError = () =>
-    settleImageState({ url: providerIconUrl, unavailable: true, plate: "neutral" })
+  const handleImageError = () => {
+    setImageState({ url: providerIconUrl, unavailable: true, plate: "neutral" })
+  }
 
   const plate = state?.plate ?? "neutral"
   const plateClass = `source-mark--${plate}`

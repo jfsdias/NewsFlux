@@ -179,30 +179,13 @@ const analyzeLoadedImage = (image, documentRef = globalThis.document) => {
   }
 }
 
-// What SourceMark keeps once its provider icon has loaded: an unusable image falls back to the
-// monogram, a usable one gets the plate that contrasts with it.
-const getLoadedSourceMarkState = (url, image, analyze = analyzeLoadedImage) => {
-  if (!isProviderIconUsable(image?.naturalWidth, image?.naturalHeight)) {
-    return { url, unavailable: true, plate: "neutral" }
-  }
-  return { url, unavailable: false, plate: resolveAdaptivePlate(analyze(image)) ?? "neutral" }
-}
-
-const isSameSourceMarkState = (left, right) =>
-  left === right ||
-  (left?.url === right?.url &&
-    left?.unavailable === right?.unavailable &&
-    left?.plate === right?.plate)
-
 export {
   analyzeImageData,
   analyzeLoadedImage,
-  getLoadedSourceMarkState,
   getReaderSourceIdentity,
   getSafeHostname,
   getSourceDisplayName,
   getSourceMonogram,
   isProviderIconUsable,
-  isSameSourceMarkState,
   resolveAdaptivePlate,
 }

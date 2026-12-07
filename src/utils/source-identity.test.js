@@ -4,12 +4,10 @@ import test from "node:test"
 const {
   analyzeImageData,
   analyzeLoadedImage,
-  getLoadedSourceMarkState,
   getSafeHostname,
   getSourceDisplayName,
   getSourceMonogram,
   isProviderIconUsable,
-  isSameSourceMarkState,
   resolveAdaptivePlate,
 } = await import(new URL("source-identity.js", import.meta.url))
 
@@ -135,35 +133,4 @@ test("unreadable or unexpectedly failing canvas analysis stays unavailable witho
     null,
   )
   assert.equal(analyzeLoadedImage(image, null), null)
-})
-
-test("a loaded provider icon settles to the plate that contrasts with it", () => {
-  const url = "data:image/png;base64,AAAA"
-  const image = { naturalWidth: 32, naturalHeight: 32 }
-  assert.deepEqual(
-    getLoadedSourceMarkState(url, image, () => "dark"),
-    { url, unavailable: false, plate: "light" },
-  )
-  assert.deepEqual(
-    getLoadedSourceMarkState(url, image, () => null),
-    { url, unavailable: false, plate: "neutral" },
-  )
-  assert.deepEqual(
-    getLoadedSourceMarkState(url, { naturalWidth: 4, naturalHeight: 32 }, () => {
-      throw new Error("an unusable icon is never analyzed")
-    }),
-    { url, unavailable: true, plate: "neutral" },
-  )
-})
-
-test("an icon that settles to the same state again is recognised as no change", () => {
-  const state = { url: "data:a", unavailable: false, plate: "dark" }
-  assert.equal(isSameSourceMarkState(state, { ...state }), true)
-  assert.equal(isSameSourceMarkState(state, { ...state, plate: "light" }), false)
-  assert.equal(isSameSourceMarkState(state, { ...state, url: "data:b" }), false)
-  assert.equal(isSameSourceMarkState(state, { ...state, unavailable: true }), false)
-  assert.equal(
-    isSameSourceMarkState({ url: null, unavailable: false, plate: "neutral" }, state),
-    false,
-  )
 })

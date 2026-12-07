@@ -5,26 +5,43 @@ import { getFeedIcon } from "@/apis"
 import { authState } from "@/store/authState"
 import { dataState, getDataSessionRevision } from "@/store/dataState"
 import { defaultIcon, feedIconsState } from "@/store/feedIconsState"
+import createBatchedWrites from "@/utils/batched-writes"
 
 const pendingIconRequests = new Map()
 
 const isCurrentIconRequest = (id, request) =>
   pendingIconRequests.get(id) === request && request.sessionRevision === getDataSessionRevision()
 
-const loadFeedIcon = async (id, request) => {
-  try {
-    const { data: iconData } = await getFeedIcon(id)
-    if (!isCurrentIconRequest(id, request)) {
-      return
-    }
+// Every icon written to the store is a synchronous React render of the marks that show it
+// (useSyncExternalStore). Home asks for hundreds of icons at once; written one response at a time,
+// those back-to-back synchronous commits tripped React's update-depth guard (#185). Loaded icons
+// are written together instead, a few times per second at most.
+const ICON_WRITE_WINDOW_MS = 100
 
-    feedIconsState.setKey(id, { ...defaultIcon, url: `data:${iconData}` })
-  } catch {
-    // FeedIcon falls back to the website icon when the API icon cannot be loaded.
-  } finally {
+const loadedIconWrites = createBatchedWrites((loaded) => {
+  for (const [id, { icon, request }] of loaded) {
+    if (isCurrentIconRequest(id, request)) {
+      feedIconsState.setKey(id, icon)
+    }
     if (pendingIconRequests.get(id) === request) {
       pendingIconRequests.delete(id)
     }
+  }
+}, ICON_WRITE_WINDOW_MS)
+
+const loadFeedIcon = async (id, request) => {
+  try {
+    const { data: iconData } = await getFeedIcon(id)
+    if (isCurrentIconRequest(id, request)) {
+      // The request stays pending until the write, so a mark mounted meanwhile does not ask again.
+      loadedIconWrites.queue(id, { icon: { ...defaultIcon, url: `data:${iconData}` }, request })
+      return
+    }
+  } catch {
+    // FeedIcon falls back to the website icon when the API icon cannot be loaded.
+  }
+  if (pendingIconRequests.get(id) === request) {
+    pendingIconRequests.delete(id)
   }
 }
 
