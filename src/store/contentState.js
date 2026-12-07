@@ -7,6 +7,7 @@ import {
   unreadTotalState,
   visibleFeedsState,
 } from "./dataState"
+import { muteClockState, muteScopeState, muteState } from "./muteState"
 import { settingsState } from "./settingsState"
 
 import { reconcileArticleListFilterScope } from "@/utils/article-list-filter-scope"
@@ -14,6 +15,7 @@ import { hasArticleListFilters } from "@/utils/article-list-filters"
 import createArticleListSnapshotIdentity from "@/utils/article-list-snapshot-identity"
 import { extractHeadings } from "@/utils/dom"
 import { projectDuplicates } from "@/utils/duplicate-projection"
+import { partitionMutedEntries } from "@/utils/mutes"
 import createSetter, { selectStore } from "@/utils/nanostores"
 
 const defaultValue = {
@@ -62,13 +64,25 @@ export const articleHeadingsState = selectStore(activeContentState, (activeConte
   return activeContent.headings ?? extractHeadings(activeContent.content)
 })
 
-export const filteredEntriesState = computed(contentState, (content) => content.entries)
+// Muted entries are hidden here, in the client only, before duplicates are projected. The raw
+// entries stay in `contentState` so paging, read state and counts reconcile with the server.
+// Starred and History are what the user saved or read on purpose, so mutes do not apply there.
+export const mutedProjectionState = computed(
+  [contentState, muteState, muteScopeState, muteClockState],
+  (content, mutes, scope, now) =>
+    partitionMutedEntries(
+      content.entries,
+      ["starred", "history"].includes(content.infoFrom) ? [] : mutes,
+      { now, scope },
+    ),
+)
+export const filteredEntriesState = computed(mutedProjectionState, ({ visible }) => visible)
 
 // Presentation state is shared by the list, relative actions and reader navigation.
 export const duplicateViewState = atom({ scope: null, ids: new Set(), selectionMode: false })
 export const duplicateProjectionState = computed(
-  [contentState, settingsState, dataState, duplicateViewState],
-  (content, settings, data, view) => {
+  [contentState, settingsState, dataState, duplicateViewState, filteredEntriesState],
+  (content, settings, data, view, entries) => {
     const identity = createArticleListSnapshotIdentity({
       content,
       settings,
@@ -81,7 +95,7 @@ export const duplicateProjectionState = computed(
       view.selectionMode || ["starred", "history"].includes(content.infoFrom)
         ? "none"
         : settings.removeDuplicates
-    return { ...projectDuplicates(content.entries, option, ids), scope, ids }
+    return { ...projectDuplicates(entries, option, ids), scope, ids }
   },
 )
 export const displayedEntriesState = computed(
@@ -104,7 +118,7 @@ export const setDuplicateSelectionMode = (selectionMode) => {
   }
 }
 
-export const dynamicCountState = computed(
+const serverCountState = computed(
   [contentState, dataState, unreadTotalState, settingsState, feedsState, visibleFeedsState],
   (content, data, unreadTotal, settings, feeds, visibleFeeds) => {
     const { infoFrom, total } = content
@@ -152,6 +166,19 @@ export const dynamicCountState = computed(
     }
 
     return total
+  },
+)
+
+// The server count minus the loaded entries hidden by mutes; entries not loaded yet cannot be
+// matched, so the count may still include some until they load.
+export const dynamicCountState = computed(
+  [serverCountState, mutedProjectionState, settingsState],
+  (count, { hidden }, { showStatus }) => {
+    const hiddenCount =
+      showStatus === "unread"
+        ? hidden.filter(({ entry }) => entry.status === "unread").length
+        : hidden.length
+    return Math.max(0, count - hiddenCount)
   },
 )
 

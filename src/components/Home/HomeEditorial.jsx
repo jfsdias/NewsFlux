@@ -10,12 +10,13 @@ import HomeStates from "./HomeStates"
 import { getStarredEntries } from "@/apis"
 import LoadMoreSentinel from "@/components/Article/LoadMoreSentinel"
 import SearchAndSortBar from "@/components/Article/SearchAndSortBar"
+import MutedNotice from "@/components/Mutes/MutedNotice"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import useArticleCardActivation from "@/hooks/useArticleCardActivation"
 import useHomeReaderProjectionPublisher from "@/hooks/useHomeReaderProjectionPublisher"
 import { polyglotState } from "@/hooks/useLanguage"
 import useReadOnScroll from "@/hooks/useReadOnScroll"
-import { contentState } from "@/store/contentState"
+import { contentState, mutedProjectionState } from "@/store/contentState"
 import { dataState, getDataSessionRevision, globallyHiddenFeedIdsState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
 import { settingsState } from "@/store/settingsState"
@@ -47,6 +48,8 @@ import { projectHomePersonalization } from "@/utils/home-personalization-project
 
 import "./HomeEditorial.css"
 
+const getVisibleEntries = () => mutedProjectionState.get().visible
+
 const currentHomeSessionKey = () => {
   const { pageSize, showHiddenFeeds } = settingsState.get()
   return createHomeSessionKey({
@@ -69,10 +72,11 @@ const HomeEditorial = ({
   refreshArticleList,
   retryArticleList,
 }) => {
-  const { articleListError, entries, isArticleListReady, loadMoreVisible, total } = useStore(
-    contentState,
-    { keys: ["articleListError", "entries", "isArticleListReady", "loadMoreVisible", "total"] },
-  )
+  const { articleListError, isArticleListReady, loadMoreVisible, total } = useStore(contentState, {
+    keys: ["articleListError", "isArticleListReady", "loadMoreVisible", "total"],
+  })
+  // Muted entries are hidden here and when a session is built, so a mute never becomes a highlight.
+  const { visible: entries } = useStore(mutedProjectionState)
   const { polyglot } = useStore(polyglotState)
   const articleActivation = useArticleCardActivation(handleEntryClick)
   const { observeRead } = useReadOnScroll(cardsRef)
@@ -177,14 +181,14 @@ const HomeEditorial = ({
       const baselineSession = createHomeEditorialSession({
         requestKey,
         sessionRevision: generation.sessionRevision,
-        entries: content.entries,
+        entries: getVisibleEntries(),
         scrollRoot: entryListRef.current?.contentWrapperEl ?? entryListRef.current?.el ?? null,
       })
-      const baselineProjection = projectHomeSession(baselineSession, content.entries)
+      const baselineProjection = projectHomeSession(baselineSession, getVisibleEntries())
       const personalizedProjection =
         generationRef.current.profileStatus === "ready"
           ? projectHomePersonalization({
-              entries: content.entries,
+              entries: getVisibleEntries(),
               baselineHighlightIds: baselineProjection.highlightIds,
               baselineRecentIds: baselineProjection.recentIds,
               profile: generationRef.current.profile,
@@ -194,10 +198,13 @@ const HomeEditorial = ({
       const personalizedSession = createHomeEditorialSession({
         requestKey,
         sessionRevision: generation.sessionRevision,
-        entries: content.entries,
+        entries: getVisibleEntries(),
         initialProjection: personalizedProjection,
       })
-      const personalizedFinalProjection = projectHomeSession(personalizedSession, content.entries)
+      const personalizedFinalProjection = projectHomeSession(
+        personalizedSession,
+        getVisibleEntries(),
+      )
       const disclosureVisible = hasHomeEditorialCompositionChanged(
         baselineProjection,
         personalizedFinalProjection,
@@ -218,7 +225,7 @@ const HomeEditorial = ({
         ...createHomeEditorialSession({
           requestKey,
           sessionRevision: generation.sessionRevision,
-          entries: content.entries,
+          entries: getVisibleEntries(),
           initialProjection: committed.generation.projectionApplied
             ? committed.projection
             : undefined,
@@ -250,11 +257,11 @@ const HomeEditorial = ({
             return previous
           }
           return {
-            ...appendHomeSessionEntries(previous, content.entries),
+            ...appendHomeSessionEntries(previous, getVisibleEntries()),
             snapshotRevision: content.articleListSnapshotRevision,
           }
         }
-        return appendHomeSessionEntries(previous, content.entries)
+        return appendHomeSessionEntries(previous, getVisibleEntries())
       })
 
       const canonicalRequestKey = getCanonicalRequestKey()
@@ -404,7 +411,7 @@ const HomeEditorial = ({
           if (previous?.requestKey !== requestKey) {
             return previous
           }
-          return transitionHomeSession(previous, event, contentState.get().entries)
+          return transitionHomeSession(previous, event, getVisibleEntries())
         })
       }),
     [requestKey],
@@ -434,6 +441,7 @@ const HomeEditorial = ({
   return (
     <div aria-busy={isInitialLoading} className="home-editorial">
       <SearchAndSortBar fullWidth homeMode />
+      <MutedNotice />
       <AdaptiveScrollArea
         ref={entryListRef}
         className="home-editorial-scroll"
