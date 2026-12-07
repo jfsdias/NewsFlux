@@ -102,7 +102,21 @@ export const test = base.extend({
       }
       const page = await context.newPage()
       const errors = []
-      page.on("pageerror", (error) => errors.push(error.message))
+      page.on("pageerror", (error) => {
+        errors.push(error.message)
+        // DIAGNOSTIC ONLY (debug/react-185).
+        console.log(`[R185-PAGEERROR ${Date.now()}] ${error.message}\n${error.stack}`)
+      })
+      page.on("console", (message) => {
+        const text = message.text()
+        if (
+          text.includes("[R185-DIAG]") ||
+          text.includes("[R185-TRACE]") ||
+          /Maximum update depth|185|nested update|setState/i.test(text)
+        ) {
+          console.log(`[R185-CONSOLE ${Date.now()} ${message.type()}] ${text}`)
+        }
+      })
       if (path) {
         await page.goto(path)
       }

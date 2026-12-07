@@ -47,7 +47,17 @@ if (isInstalledIOSApp) {
   globalThis.addEventListener("resize", syncInstalledAppViewportHeight)
 }
 
-ReactDOM.createRoot(document.querySelector("#root")).render(<RouterProvider router={router} />)
+// DIAGNOSTIC ONLY (debug/react-185, never merge): log React root errors with component stacks.
+const logRootError = (kind) => (error, errorInfo) => {
+  console.error(
+    `[R185-DIAG] ${kind}: ${error?.message}\n--- error stack ---\n${error?.stack}\n--- component stack ---${errorInfo?.componentStack}`,
+  )
+}
+ReactDOM.createRoot(document.querySelector("#root"), {
+  onUncaughtError: logRootError("uncaught"),
+  onCaughtError: logRootError("caught"),
+  onRecoverableError: logRootError("recoverable"),
+}).render(<RouterProvider router={router} />)
 
 const RUNTIME_ASSET_PATTERN = /\/(?:assets\/.*\.(?:css|js)|fonts\/.*\.woff2)$/
 

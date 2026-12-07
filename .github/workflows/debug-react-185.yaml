@@ -1,0 +1,84 @@
+name: DEBUG React 185 (temporary, never merge)
+
+# Temporary diagnostic for the intermittent "Maximum update depth exceeded" (React #185) in
+# NF-0402-LOADED-884. Builds the Reader without minification (and once with the React development
+# build), runs only that scenario many times and prints the captured stacks to the job log.
+
+on:
+  push:
+    branches: [debug/react-185]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: debug-react-185-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repeat:
+    name: NF-0402-LOADED-884 x${{ matrix.repeat }} (${{ matrix.variant }} ${{ matrix.shard }})
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: production-unminified
+            shard: a
+            repeat: 25
+            node_env: production
+            timeout: 90000
+          - variant: production-unminified
+            shard: b
+            repeat: 25
+            node_env: production
+            timeout: 90000
+          - variant: development
+            shard: a
+            repeat: 25
+            node_env: development
+            timeout: 240000
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Trust this ephemeral checkout for hook setup
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the Reader without minification
+        env:
+          NODE_ENV: ${{ matrix.node_env }}
+        run: |
+          pnpm run prebuild
+          pnpm exec vite build --minify false
+          grep -l "Minified React error" build/assets/*.js | head -3 || echo "no minified-error React bundle (development build)"
+
+      - name: Run NF-0402-LOADED-884 repeatedly
+        run: |
+          set +e
+          pnpm exec playwright test e2e/mobile-home-essentials.spec.js \
+            --grep "NF-0402-LOADED-884" --repeat-each=${{ matrix.repeat }} \
+            --reporter=list --timeout=${{ matrix.timeout }} 2>&1 | tee /tmp/repeat.log
+          status=${PIPESTATUS[0]}
+          echo "=================== R185 SUMMARY ==================="
+          echo "passed: $(grep -cE '^\s+✓' /tmp/repeat.log)"
+          echo "failed: $(grep -cE '^\s+✘' /tmp/repeat.log)"
+          echo "react185 pageerrors: $(grep -c 'R185-PAGEERROR' /tmp/repeat.log)"
+          exit $status
+        shell: bash

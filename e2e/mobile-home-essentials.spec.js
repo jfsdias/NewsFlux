@@ -23,6 +23,9 @@ const hasHorizontalOverflow = (page) =>
     return root.scrollWidth > root.clientWidth + 1
   })
 
+// DIAGNOSTIC ONLY (debug/react-185).
+const mark = (label) => console.log(`[R185-STEP ${Date.now()}] ${label}`)
+
 const box = async (locator) => {
   const rect = await locator.boundingBox()
   expect(rect).not.toBeNull()
@@ -404,6 +407,7 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
       body.total = body.entries.length
       await route.fulfill({ response, json: body })
     })
+    mark("reload")
     await page.reload()
     const trigger = page.getByRole("button", { name: "View loaded articles" })
     await expect(trigger).toBeVisible()
@@ -411,6 +415,7 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
     const requestsBefore = await mock.requests()
     const newRequests = []
     page.on("request", (request) => newRequests.push(request.url()))
+    mark("networkidle; open #1 with keyboard")
     await trigger.focus()
     await page.keyboard.press("Enter")
     const dialog = page.getByRole("dialog", { name: "Loaded articles" })
@@ -430,10 +435,12 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
       await page.keyboard.press("Tab")
     }
     await expect(links.first()).toBeFocused()
+    mark("first link focused; tabbing 259")
     for (let index = 1; index < 260; index++) {
       await page.keyboard.press("Tab")
       await expect(links.nth(index)).toBeFocused()
     }
+    mark("tab to Close and wrap")
     await page.keyboard.press("Tab")
     await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused()
     await page.keyboard.press("Tab")
@@ -464,6 +471,7 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
     expect(await mock.requests()).toEqual(requestsBefore)
     expect(newRequests).toEqual([])
     expect(await mock.mutations()).toEqual([])
+    mark("focus last link")
     await links.last().focus()
     await expect(links.last()).toBeFocused()
     expect(
@@ -473,22 +481,28 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
         return bounds.bottom <= container.bottom + 1 && bounds.top >= container.top - 1
       }),
     ).toBe(true)
+    mark("escape #1")
     await page.keyboard.press("Escape")
     await expect(dialog).toBeHidden()
     await expect(links).toHaveCount(0)
+    mark("closed #1; reopen with Enter")
     await expect(trigger).toBeFocused()
     await page.keyboard.press("Enter")
     await expect(dialog).toBeVisible()
+    mark("open #2 visible; focus last + escape")
     await links.last().focus()
     await page.keyboard.press("Escape")
     await expect(dialog).toBeHidden()
     await expect(trigger).toBeFocused()
+    mark("closed #2; focus Home tools, click trigger")
     await page.getByRole("button", { name: "Home tools" }).focus()
     await trigger.click()
     await expect(dialog).toBeVisible()
+    mark("open #3 visible; escape")
     await page.keyboard.press("Escape")
     await expect(dialog).toBeHidden()
     await expect(trigger).toBeFocused()
+    mark("closed #3; final checks")
     expect(newRequests).toEqual([])
     expect(await mock.mutations()).toEqual([])
     expect(errors).toEqual([])
