@@ -14,6 +14,7 @@ import {
   IconRecord,
   IconSave,
   IconShareExternal,
+  IconSound,
   IconStar,
   IconStarFill,
   IconUnorderedList,
@@ -24,9 +25,11 @@ import { memo, useRef, useState } from "react"
 import ArticleTOCPanel from "./ArticleTOC"
 import ReaderActionBar from "./ReaderActionBar"
 import ReaderActionSheet from "./ReaderActionSheet"
+import ReaderSpeechPlayer from "./ReaderSpeechPlayer"
 import ReaderTextSheet from "./ReaderTextSheet"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
+import useArticleSpeech, { SPEECH_STATUS } from "@/hooks/useArticleSpeech"
 import useDesktopSidebar from "@/hooks/useDesktopSidebar"
 import useEntryActions from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -102,6 +105,12 @@ const ActionButtons = ({
   })
 
   const hasHeadings = headings.length > 0
+  const speech = useArticleSpeech({
+    articleId: activeContent?.id,
+    scrollRef: scrollContainerRef,
+    title: activeContent?.title,
+  })
+  const isSpeechActive = speech.status !== SPEECH_STATUS.IDLE
 
   const {
     handleCopyLink,
@@ -143,6 +152,11 @@ const ActionButtons = ({
       : polyglot.t("article_card.mark_as_unread_tooltip"),
     text: polyglot.t("reader_chrome.text_options"),
   }
+
+  const listenLabel = isSpeechActive
+    ? polyglot.t("reader_chrome.listen_stop")
+    : polyglot.t("reader_chrome.listen")
+  const handleListen = isSpeechActive ? speech.stop : speech.start
 
   const isOriginalContentFetchDisabled = isOriginalContentFetched || isOriginalContentLoading
 
@@ -346,6 +360,16 @@ const ActionButtons = ({
                 key: "view-comments",
                 label: polyglot.t("article_card.view_comments_tooltip"),
                 onClick: handleViewComments,
+              },
+            ]
+          : []),
+        ...(speech.supported
+          ? [
+              {
+                Icon: IconSound,
+                key: "listen",
+                label: listenLabel,
+                onClick: handleListen,
               },
             ]
           : []),
@@ -555,6 +579,12 @@ const ActionButtons = ({
                 </Menu.Item>
               )}
 
+              {speech.supported && (
+                <Menu.Item key="listen" onClick={handleListen}>
+                  {menuItem(listenLabel, IconSound)}
+                </Menu.Item>
+              )}
+
               <Divider style={{ margin: "4px 0" }} />
 
               {hasHeadings && (
@@ -656,6 +686,28 @@ const ActionButtons = ({
             <ArticleTOCPanel onBack={() => setIsTocVisible(false)} onClose={handleMoreSheetClose} />
           </ReaderActionSheet>
         </>
+      )}
+      {isSpeechActive && (
+        <ReaderSpeechPlayer
+          aboveBar={showActionBar && isVisible}
+          paused={speech.status === SPEECH_STATUS.PAUSED}
+          labels={{
+            next: polyglot.t("reader_chrome.listen_next"),
+            pause: polyglot.t("reader_chrome.listen_pause"),
+            player: polyglot.t("reader_chrome.listen_player"),
+            previous: polyglot.t("reader_chrome.listen_previous"),
+            resume: polyglot.t("reader_chrome.listen_resume"),
+            stop: polyglot.t("reader_chrome.listen_stop"),
+          }}
+          position={polyglot.t("reader_chrome.listen_position", {
+            current: speech.block + 1,
+            total: speech.blockCount,
+          })}
+          onNext={() => speech.skip(1)}
+          onPrevious={() => speech.skip(-1)}
+          onStop={speech.stop}
+          onTogglePause={speech.togglePause}
+        />
       )}
       <ReaderTextSheet
         optimizedReading={optimizedReading}
