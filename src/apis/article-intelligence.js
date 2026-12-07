@@ -1,5 +1,6 @@
 import { authState } from "@/store/authState"
 import { getDataSessionRevision } from "@/store/dataState"
+import { parseTaskResponse } from "@/utils/ai-task-contract"
 import {
   buildArticleSummaryPath,
   parseArticleSummaryResponse,
@@ -135,6 +136,45 @@ const requestArticleSummary = async ({
     modelId: modelId && profile ? modelId : undefined,
     fallbackModelId: modelId && profile ? fallbackModelId : undefined,
   })
+  if (!isSameSession(revision, sessionKey)) {
+    return null
+  }
+  return result
+}
+
+// Contract v4 on-tap task (Essentials briefing or one translation chunk) on the summary route of
+// `entryId`. `body` holds closed identifiers only; `validate` checks the reply against the request.
+export const requestArticleTask = async ({ entryId, signal, buildBody, validate, options }) => {
+  const path = buildArticleSummaryPath(entryId)
+  const auth = authState.get()
+  const revision = getDataSessionRevision()
+  const sessionKey = getAuthSessionKey(auth)
+  if (!path || !auth.server || !hasProvisionedApiKey(auth)) {
+    throw new TypeError("Article task is unavailable")
+  }
+  const requestId = globalThis.crypto?.randomUUID?.()
+  if (typeof requestId !== "string") {
+    throw new TypeError("Article task is unavailable")
+  }
+  if (!isSameSession(revision, sessionKey)) {
+    return null
+  }
+  const response = await fetch(path, {
+    method: "POST",
+    mode: "same-origin",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeaders(auth),
+    },
+    body: JSON.stringify(buildBody(requestId)),
+    credentials: "omit",
+    cache: "no-store",
+    redirect: "error",
+    // A real Origin header is required by the API (see requestArticleSummary).
+    referrerPolicy: "strict-origin",
+    signal,
+  })
+  const result = await parseTaskResponse(response, validate, { ...options, requestId })
   if (!isSameSession(revision, sessionKey)) {
     return null
   }

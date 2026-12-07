@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://newsflux.example/schemas/article-summary-request-v4.json",
+  "title": "NewsFlux on-tap AI task request v4 (Essentials briefing, article translation)",
+  "description": "Closed identifiers only: one catalog model, the task and its closed options. Never prompts, aliases, article text or URLs. The route entry is the briefing's first entry or the entry to translate.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "request_id", "task", "model_id", "entry_ids", "language"],
+      "properties": {
+        "schema_version": { "const": "4" },
+        "request_id": { "type": "string", "format": "uuid" },
+        "task": { "const": "briefing" },
+        "model_id": { "$ref": "#/$defs/modelId" },
+        "entry_ids": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 }
+        },
+        "language": { "enum": ["pt-BR", "original"] }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "request_id",
+        "task",
+        "model_id",
+        "target_language",
+        "chunk_index"
+      ],
+      "properties": {
+        "schema_version": { "const": "4" },
+        "request_id": { "type": "string", "format": "uuid" },
+        "task": { "const": "translate" },
+        "model_id": { "$ref": "#/$defs/modelId" },
+        "target_language": { "enum": ["en", "pt-BR", "es", "fr", "de", "it"] },
+        "chunk_index": { "type": "integer", "minimum": 0, "maximum": 63 }
+      }
+    }
+  ],
+  "$defs": {
+    "modelId": {
+      "type": "string",
+      "pattern": "^(?!(?:auto|none)$)[a-z0-9][a-z0-9._-]{0,63}$"
+    }
+  }
+}

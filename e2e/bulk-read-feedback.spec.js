@@ -148,6 +148,62 @@ test("BULK-01C-1: Footer Mark All reports confirmed count and feed scope with us
   }
 })
 
+test("BULK-01C-9: the Undo banner sits above the bottom bar and never covers the first row title", async ({
+  openApp,
+  mock,
+}) => {
+  for (const viewport of [
+    { height: 844, width: 390 },
+    { height: 678, width: 466 },
+  ]) {
+    const { page } = await openApp({
+      path: "/feed/1",
+      ...viewport,
+      settings: { showStatus: "all" },
+    })
+    // The default layout on compact windows: dense rows whose first title sits near the top.
+    await expect(cards(page).first()).toBeVisible()
+    await confirmFooterMarkAll(page)
+    await expect(undoButton(page)).toBeVisible()
+
+    const notice = page.locator(".arco-notification").filter({ has: undoButton(page) })
+    // The slide-in animation settles above the list footer before the boxes are compared.
+    await expect
+      .poll(async () => {
+        const box = await notice.boundingBox()
+        const footer = await page.locator(".entry-panel").boundingBox()
+        return (
+          box !== null &&
+          footer !== null &&
+          box.y + box.height <= footer.y + 1 &&
+          box.x + box.width <= viewport.width + 1
+        )
+      })
+      .toBe(true)
+    const noticeBox = await notice.boundingBox()
+    const titleBox = await page.locator(".article-entry-title").first().boundingBox()
+    expect(noticeBox).not.toBeNull()
+    expect(titleBox).not.toBeNull()
+
+    const intersects =
+      noticeBox.x < titleBox.x + titleBox.width &&
+      titleBox.x < noticeBox.x + noticeBox.width &&
+      noticeBox.y < titleBox.y + titleBox.height &&
+      titleBox.y < noticeBox.y + noticeBox.height
+    expect(intersects, JSON.stringify({ viewport, noticeBox, titleBox })).toBe(false)
+    // Thumb zone: the banner ends above the bottom navigation and the docked list footer.
+    const footerBox = await page.locator(".entry-panel").boundingBox()
+    expect(footerBox).not.toBeNull()
+    expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(footerBox.y + 1)
+    expect(noticeBox.x + noticeBox.width).toBeLessThanOrEqual(viewport.width + 1)
+    const undoBox = await undoButton(page).boundingBox()
+    expect(undoBox.height).toBeGreaterThanOrEqual(44 - 1)
+    // Undo restores the synthetic unread state so the next viewport has entries to mark.
+    await undoButton(page).click()
+    await expect.poll(() => mock.readIds()).toEqual([])
+  }
+})
+
 test("BULK-01C-2: Sidebar category Mark All reports its confirmed count and supports Undo", async ({
   openApp,
   mock,
