@@ -42,8 +42,21 @@ Object.defineProperty(globalThis, "localStorage", {
   },
 })
 
-const { clearArticleListSnapshot, commitArticleListSnapshot, contentState, resetContent } =
-  await import(pathToFileURL(path.join(sourceRoot, "store/contentState.js")).href)
+// Headings are read from the fetched HTML; node has no DOMParser, so a heading-free document.
+globalThis.DOMParser ??= class {
+  parseFromString() {
+    return { querySelectorAll: () => [] }
+  }
+}
+
+const {
+  applyFetchedContent,
+  clearArticleListSnapshot,
+  commitArticleListSnapshot,
+  contentState,
+  resetContent,
+  setActiveContent,
+} = await import(pathToFileURL(path.join(sourceRoot, "store/contentState.js")).href)
 
 test("article snapshot entries and pagination metadata commit in one observable store update", () => {
   resetContent()
@@ -104,6 +117,70 @@ test("clearing an invalid or cross-scope snapshot resets its entries and cursor 
     assert.equal(updates[0].articleListSnapshotIdentity, null)
   } finally {
     unsubscribe()
+    resetContent()
+  }
+})
+
+const teaser = { id: 7, hash: "h7", content: "<p>Teaser.</p>", reading_time: 1 }
+const fetched = { content: "<p>The full article.</p>", reading_time: 4 }
+
+test("fetched content Miniflux saved replaces the open article and its list copy together", () => {
+  resetContent()
+  contentState.set({ ...contentState.get(), activeContent: teaser, entries: [teaser] })
+  const updates = []
+  const unsubscribe = contentState.listen((state) => updates.push(state))
+  try {
+    assert.equal(applyFetchedContent(7, fetched, { saved: true }), true)
+    assert.equal(updates.length, 1)
+    const [state] = updates
+    assert.equal(state.activeContent.content, fetched.content)
+    assert.equal(state.activeContent.reading_time, 4)
+    assert.deepEqual(state.activeContent.headings, [])
+    assert.equal(state.isOriginalContentFetched, true)
+    assert.equal(state.isFetchedContentSaved, true)
+    assert.equal(state.entries[0].content, fetched.content)
+  } finally {
+    unsubscribe()
+    resetContent()
+  }
+})
+
+test("fetched content that is not saved stays in the open article only", () => {
+  resetContent()
+  contentState.set({ ...contentState.get(), activeContent: teaser, entries: [teaser] })
+  try {
+    assert.equal(applyFetchedContent(7, fetched, { saved: false }), true)
+    const state = contentState.get()
+    assert.equal(state.activeContent.content, fetched.content)
+    assert.equal(state.isOriginalContentFetched, true)
+    assert.equal(state.isFetchedContentSaved, false)
+    assert.equal(state.entries[0], teaser)
+  } finally {
+    resetContent()
+  }
+})
+
+test("fetched content for an article that is no longer open is dropped", () => {
+  resetContent()
+  contentState.set({ ...contentState.get(), activeContent: teaser, entries: [teaser] })
+  try {
+    assert.equal(applyFetchedContent(8, fetched, { saved: true }), false)
+    assert.equal(contentState.get().activeContent, teaser)
+    assert.equal(contentState.get().isOriginalContentFetched, false)
+  } finally {
+    resetContent()
+  }
+})
+
+test("opening another article forgets the fetched and saved state", () => {
+  resetContent()
+  contentState.set({ ...contentState.get(), activeContent: teaser })
+  try {
+    applyFetchedContent(7, fetched, { saved: true })
+    setActiveContent({ id: 9, hash: "h9", content: "<p>Other.</p>" })
+    assert.equal(contentState.get().isOriginalContentFetched, false)
+    assert.equal(contentState.get().isFetchedContentSaved, false)
+  } finally {
     resetContent()
   }
 })
