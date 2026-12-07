@@ -136,7 +136,7 @@ try {
     "script-src 'self';",
     "connect-src 'self' https:;",
     "object-src 'none'",
-    "base-uri 'self'",
+    "base-uri 'none'",
     "frame-ancestors 'none'",
   ]) {
     assert.ok(csp.includes(directive), `CSP is missing ${directive}: ${csp}`)
@@ -144,6 +144,7 @@ try {
   assert.equal(secured.headers.get("cross-origin-opener-policy"), "same-origin")
   assert.equal(secured.headers.get("x-content-type-options"), "nosniff")
   assert.equal(secured.headers.get("x-frame-options"), "DENY")
+  assert.match(secured.headers.get("permissions-policy") ?? "", /camera=\(\)/)
   assert.equal(secured.headers.get("referrer-policy"), "strict-origin-when-cross-origin")
   assert.equal(secured.headers.get("strict-transport-security"), "max-age=31536000")
   // Existing catchall preserved: non-API static paths are still served by the SPA handlers.

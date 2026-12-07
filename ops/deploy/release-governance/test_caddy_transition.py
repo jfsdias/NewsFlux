@@ -180,11 +180,12 @@ class CaddyTransitionTests(unittest.TestCase):
         block = source.split("\nheader {", 1)[1].split("\n}", 1)[0]
         csp = next(line for line in block.splitlines() if line.strip().startswith("Content-Security-Policy"))
         for directive in ("default-src 'self'", "script-src 'self';", "object-src 'none'",
-                          "base-uri 'self'", "frame-ancestors 'none'",
+                          "base-uri 'none'", "frame-ancestors 'none'",
                           "connect-src 'self' {$NEWSFLUX_CSP_CONNECT_SRC:https:}"):
             self.assertIn(directive, csp)
         for header in ("X-Content-Type-Options nosniff", "Referrer-Policy strict-origin-when-cross-origin",
                        "Cross-Origin-Opener-Policy same-origin", "X-Frame-Options DENY",
+                       'Permissions-Policy "accelerometer=(), camera=(), geolocation=()',
                        'Strict-Transport-Security "max-age=31536000"'):
             self.assertIn(header, block)
         # Global (not inside a route), so it covers the SPA, static assets and proxied sidecars alike.

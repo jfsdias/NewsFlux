@@ -16,9 +16,10 @@ header {
 	#   besides 'self'. The default also allows http: for LAN Miniflux servers.
 	#   To narrow it, list the Miniflux origin, https://api.github.com (update check), https://cdn.plyr.io
 	#   (player icons) and any HLS video hosts, e.g. "https://miniflux.example.com https://api.github.com".
-	Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; frame-src https:; connect-src 'self' {$NEWSFLUX_CSP_CONNECT_SRC:https: http:}; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; frame-src https:; connect-src 'self' {$NEWSFLUX_CSP_CONNECT_SRC:https: http:}; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 	X-Frame-Options DENY
 	Cross-Origin-Opener-Policy same-origin
+	Permissions-Policy "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
 	# Ignored by browsers on plain-HTTP responses; effective behind the TLS edge. No
 	# includeSubDomains/preload, so it covers only the Reader host.
 	Strict-Transport-Security "max-age=31536000"
