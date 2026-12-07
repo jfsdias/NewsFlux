@@ -25,7 +25,7 @@ Before this change `pnpm knip` exited 1 with 56 unused files, 38 unused exports 
 
 (\*) The `/src/` unresolved import only appeared after the harness files became entries.
 
-The accepted findings are recorded in [`knip-baseline.json`](../../knip-baseline.json) (44 entries). `pnpm knip:check` (`scripts/check-knip-baseline.js`) fails when:
+The accepted findings are recorded in [`knip-baseline.json`](../../knip-baseline.json) (43 entries). `pnpm knip:check` (`scripts/check-knip-baseline.js`) fails when:
 
 1. any **blocking** finding appears (unused file, dependency, unlisted dependency, unresolved import, binary...);
 2. a **new** unused or duplicate export appears that is not in the baseline;
@@ -33,12 +33,12 @@ The accepted findings are recorded in [`knip-baseline.json`](../../knip-baseline
 
 To accept a reviewed change run `node scripts/check-knip-baseline.js --update`; the command refuses to record a baseline while blocking findings exist.
 
-## Classification of the 44 accepted entries
+## Classification of the 43 accepted entries
 
-| Category              | Entries | Notes                                                                                                                                                                                           |
-| --------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Story research / HOLD | 15      | `src/utils/story-identity/*` (default + named export pairs), `storyCandidateState`, `STORY_CANDIDATE_ENDPOINT`, and the Story harness. **Not removed:** the feature is held and off by default. |
-| Product API surface   | 29      | Utilities that expose helpers no other module imports today (for example `markCategoryAsRead`, `getUTCDate`, `isDarkMode`, `extractCardDeck`). None were removed in this phase.                 |
+| Category              | Entries | Notes                                                                                                                                                                           |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Story research / HOLD | 14      | `src/utils/story-identity/*` (default + named export pairs), `storyCandidateState`, and the Story harness. **Not removed:** the feature is held and off by default.             |
+| Product API surface   | 29      | Utilities that expose helpers no other module imports today (for example `markCategoryAsRead`, `getUTCDate`, `isDarkMode`, `extractCardDeck`). None were removed in this phase. |
 
 Each entry is a **candidate for a later, separately authorized cleanup**, not a defect. Removing an export can break tests that import it, so every removal needs its own change, the suite and the build.
 
