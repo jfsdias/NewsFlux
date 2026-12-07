@@ -10,6 +10,9 @@ on:
       - "services/story_ranker/**"
       - "services/article_intel_auth/**"
       - "Caddyfile"
+      - "Dockerfile"
+      - "ops/deploy/story-ranker/**"
+      - "ops/deploy/release-governance/ai-functional-release.sh"
       - ".github/workflows/story-candidate-ranking.yml"
 
 permissions:
@@ -52,8 +55,43 @@ jobs:
           src/store/storyCandidateState.js
           src/components/Home/HomeRecent.jsx
 
-      - name: Build frontend
+      # The Reader-only release reads the build flags back from the served bundle (bundle_flags). Build exactly as
+      # the Dockerfile does (ranking off by default), then with ranking on, and check the real minified output.
+      - name: Build frontend (Dockerfile defaults, ranking off)
+        env:
+          VITE_ARTICLE_INTELLIGENCE_ENABLED: "0"
+          VITE_CONTENT_FALLBACK_READER_BASE_PATH: ""
+          VITE_WALLHOP_EXTERNAL_OPEN_ENABLED: ""
+          VITE_STORY_CANDIDATE_RANKING: ""
         run: pnpm build
+
+      - name: Release tooling reads ranking off from the bundle
+        run: |
+          find build -path '*/assets/*.js' -type f -exec cat {} + \
+            | APPROVED_SHA="$(git rev-parse HEAD)" bash ops/deploy/release-governance/ai-functional-release.sh bundle-flags \
+            | tee "$RUNNER_TEMP/flags-off.txt"
+          grep -qx 'READER_STORY_RANKING=' "$RUNNER_TEMP/flags-off.txt"
+          grep -qx 'READER_AI_ENABLED=0' "$RUNNER_TEMP/flags-off.txt"
+          grep -qx 'READER_WALLHOP_EXTERNAL_OPEN=' "$RUNNER_TEMP/flags-off.txt"
+
+      - name: Build frontend (ranking on)
+        env:
+          VITE_ARTICLE_INTELLIGENCE_ENABLED: "0"
+          VITE_CONTENT_FALLBACK_READER_BASE_PATH: ""
+          VITE_WALLHOP_EXTERNAL_OPEN_ENABLED: ""
+          VITE_STORY_CANDIDATE_RANKING: "1"
+        run: pnpm build
+
+      - name: Release tooling reads ranking on from the bundle
+        run: |
+          find build -path '*/assets/*.js' -type f -exec cat {} + \
+            | APPROVED_SHA="$(git rev-parse HEAD)" bash ops/deploy/release-governance/ai-functional-release.sh bundle-flags \
+            | tee "$RUNNER_TEMP/flags-on.txt"
+          grep -qx 'READER_STORY_RANKING=1' "$RUNNER_TEMP/flags-on.txt"
+          grep -qx 'READER_AI_ENABLED=0' "$RUNNER_TEMP/flags-on.txt"
+
+      - name: Shellcheck the sidecar deploy script
+        run: shellcheck ops/deploy/story-ranker/deploy.sh
 
       - name: Setup Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0

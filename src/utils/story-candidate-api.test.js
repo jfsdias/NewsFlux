@@ -4,7 +4,7 @@ import test from "node:test"
 // Node's direct test runner requires the extension; Vite resolves the same module.
 // eslint-disable-next-line import/extensions
 const apiModule = await import("./story-candidate-api.js")
-const { getStoryCandidates } = apiModule
+const { getStoryCandidates, STORY_CANDIDATE_ENDPOINT, storyCandidateRankingEndpoint } = apiModule
 
 const entries = [
   {
@@ -23,6 +23,15 @@ const entries = [
 
 const auth = { server: "https://miniflux.example", token: "synthetic-key" }
 const unavailableFetch = async () => ({ ok: false, status: 503 })
+
+test("ranking is on only when the build flag is exactly 1", () => {
+  assert.equal(storyCandidateRankingEndpoint("1"), STORY_CANDIDATE_ENDPOINT)
+  for (const configured of [undefined, "", "0", "true", " 1", "1 "]) {
+    assert.equal(storyCandidateRankingEndpoint(configured), null, String(configured))
+  }
+  // Node has no import.meta.env: the default build is off.
+  assert.equal(storyCandidateRankingEndpoint(), null)
+})
 
 test("posts only minimal article metadata to the same-origin rank endpoint", async () => {
   const calls = []
