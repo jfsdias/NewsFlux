@@ -1,0 +1,179 @@
+import { useCallback, useEffect, useRef, useState } from "react"
+
+import {
+  buildSpeechQueue,
+  findQueueIndexForBlock,
+  isSpeechSupported,
+  selectSpeechVoice,
+} from "@/utils/article-speech"
+
+const BLOCK_SELECTOR = "p, h1, h2, h3, h4, h5, h6, li, figcaption"
+
+export const SPEECH_STATUS = { IDLE: "idle", PAUSED: "paused", PLAYING: "playing" }
+
+/**
+ * Text of the rendered (already sanitized) article, one entry per paragraph-like block. Code blocks
+ * are skipped, and so are containers of other blocks so nothing is read twice.
+ */
+const collectBlocks = (body) =>
+  [...body.querySelectorAll(BLOCK_SELECTOR)]
+    .filter((element) => !element.closest("pre") && !element.querySelector(BLOCK_SELECTOR))
+    .map((element) => element.textContent ?? "")
+
+// Only the article itself can tell its language; the page's own `lang` is the UI language.
+const detectLang = (body) =>
+  body.getAttribute("lang") || body.querySelector("[lang]")?.getAttribute("lang") || ""
+
+const cancelSpeech = (session) => {
+  session.token += 1
+  if (isSpeechSupported()) {
+    globalThis.speechSynthesis.cancel()
+  }
+}
+
+/**
+ * Speaks the chunk at `index` and chains to the next one when it ends. A new token invalidates the
+ * callbacks of whatever was speaking before (cancel() makes browsers fire end/error for it).
+ */
+function speakAt(session, index, { onChunk, onStop }) {
+  const item = session.queue[index]
+  if (!item) {
+    cancelSpeech(session)
+    onStop()
+    return
+  }
+  session.token += 1
+  const { token } = session
+  const synth = globalThis.speechSynthesis
+  // A pending utterance would otherwise queue behind the old one (and stalls iOS).
+  synth.cancel()
+  const utterance = new globalThis.SpeechSynthesisUtterance(item.text)
+  const voice = selectSpeechVoice(synth.getVoices?.() ?? [], session.lang)
+  if (voice) {
+    utterance.voice = voice
+    utterance.lang = voice.lang
+  } else if (session.lang) {
+    utterance.lang = session.lang
+  }
+  utterance.addEventListener("end", () => {
+    if (token === session.token) {
+      speakAt(session, index + 1, { onChunk, onStop })
+    }
+  })
+  utterance.addEventListener("error", (event) => {
+    // Our own cancel() reports "canceled"/"interrupted"; anything else ends the session.
+    if (token === session.token && event.error !== "canceled" && event.error !== "interrupted") {
+      cancelSpeech(session)
+      onStop()
+    }
+  })
+  session.index = index
+  onChunk(item.block)
+  synth.speak(utterance)
+}
+
+/**
+ * Reads the open article aloud with the Web Speech API.
+ *
+ * `start` must run inside a user gesture (iOS refuses to speak otherwise). Pausing cancels the
+ * current utterance and resumes from the start of its chunk, which is more dependable than
+ * `speechSynthesis.pause()` across Safari and Chrome. Speech stops when the article changes, the
+ * reader closes or the page is hidden.
+ *
+ * @param {{ articleId: string|number|undefined, scrollRef: import("react").RefObject, title?: string }} params
+ */
+export default function useArticleSpeech({ articleId, scrollRef, title }) {
+  const [supported] = useState(() => isSpeechSupported())
+  const [status, setStatus] = useState(SPEECH_STATUS.IDLE)
+  const [progress, setProgress] = useState({ block: 0, blockCount: 0 })
+  const sessionRef = useRef({ index: 0, lang: "", queue: [], token: 0 })
+
+  const stop = useCallback(() => {
+    cancelSpeech(sessionRef.current)
+    setStatus(SPEECH_STATUS.IDLE)
+  }, [])
+
+  const speak = useCallback((index) => {
+    speakAt(sessionRef.current, index, {
+      onChunk: (block) => {
+        setProgress((previous) => ({ ...previous, block }))
+        setStatus(SPEECH_STATUS.PLAYING)
+      },
+      onStop: () => setStatus(SPEECH_STATUS.IDLE),
+    })
+  }, [])
+
+  const start = useCallback(() => {
+    const body = scrollRef.current?.getScrollElement?.()?.querySelector(".article-body")
+    if (!body || !isSpeechSupported()) {
+      return
+    }
+    const { blockCount, queue } = buildSpeechQueue([title ?? "", ...collectBlocks(body)])
+    if (queue.length === 0) {
+      return
+    }
+    sessionRef.current = {
+      index: 0,
+      lang: detectLang(body),
+      queue,
+      token: sessionRef.current.token,
+    }
+    setProgress({ block: 0, blockCount })
+    speak(0)
+  }, [scrollRef, speak, title])
+
+  const togglePause = useCallback(() => {
+    if (status === SPEECH_STATUS.PLAYING) {
+      cancelSpeech(sessionRef.current)
+      setStatus(SPEECH_STATUS.PAUSED)
+    } else if (status === SPEECH_STATUS.PAUSED) {
+      speak(sessionRef.current.index)
+    }
+  }, [speak, status])
+
+  const skip = useCallback(
+    (delta) => {
+      const session = sessionRef.current
+      const current = session.queue[session.index]
+      if (!current) {
+        return
+      }
+      const target = findQueueIndexForBlock(session.queue, current.block + delta)
+      if (target >= 0) {
+        speak(target)
+      }
+    },
+    [speak],
+  )
+
+  // Another article (or closing the reader) ends the session.
+  useEffect(() => stop, [articleId, stop])
+
+  useEffect(() => {
+    if (!supported) {
+      return
+    }
+    const stopWhenHidden = () => {
+      if (document.visibilityState === "hidden") {
+        stop()
+      }
+    }
+    globalThis.addEventListener("pagehide", stop)
+    document.addEventListener("visibilitychange", stopWhenHidden)
+    return () => {
+      globalThis.removeEventListener("pagehide", stop)
+      document.removeEventListener("visibilitychange", stopWhenHidden)
+    }
+  }, [stop, supported])
+
+  return {
+    blockCount: progress.blockCount,
+    block: progress.block,
+    skip,
+    start,
+    status,
+    stop,
+    supported,
+    togglePause,
+  }
+}
