@@ -293,3 +293,17 @@ export const getEditorialModule = (result, entryId) => {
     ? EDITORIAL_MODULES.PAIR
     : decision
 }
+
+/**
+ * Keeps the last result per scope so callers (the list hook) get frozen decisions without holding
+ * the previous result themselves. A new `scopeKey` starts a fresh assignment.
+ */
+export const createEditorialLayoutSession = () => {
+  let last = null
+  return (entries, { scopeKey = null, ...options } = {}) => {
+    const previous = last !== null && last.scopeKey === scopeKey ? last.result : null
+    const result = assignEditorialLayout(entries, { ...options, previous })
+    last = { scopeKey, result }
+    return result
+  }
+}

@@ -26,6 +26,9 @@ export const getDayEndTimestamp = (dateString) => dayjs(dateString).endOf("day")
 
 export const formatLocalizedDate = (dateString) => dayjs(dateString).format("LL")
 
+// Day section headers in the editorial list: weekday and localized date.
+export const formatSectionDate = (dateString) => dayjs(dateString).format("dddd, LL")
+
 export const formatShortDate = (dateString) => {
   const date = dayjs(dateString)
   return date.format(date.isSame(dayjs(), "year") ? "MMM D" : "ll")

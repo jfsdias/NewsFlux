@@ -5,6 +5,7 @@ import { test } from "node:test"
 
 import {
   assignEditorialLayout,
+  createEditorialLayoutSession,
   EDITORIAL_RULES,
   getEditorialDayKey,
   getEditorialDayKind,
@@ -340,4 +341,25 @@ test("rules are frozen and tunable through the options", () => {
     { width: "narrow", rules },
   )
   assert.deepEqual(shape(result), ["section:2026-12-07", "lead:1", "row:2", "lead:3"])
+})
+
+test("a layout session freezes decisions within a scope and starts over on a new one", () => {
+  const assign = createEditorialLayoutSession()
+  const entries = [entry(1, { image: "strong" }), entry(2)]
+  assert.deepEqual(shape(assign(entries, { scopeKey: "a" })), [
+    "section:2026-12-07",
+    "lead:1",
+    "row:2",
+  ])
+  const read = entries.map((item) => ({ ...item, status: "read" }))
+  assert.deepEqual(shape(assign(read, { scopeKey: "a" })), [
+    "section:2026-12-07",
+    "lead:1",
+    "row:2",
+  ])
+  assert.deepEqual(shape(assign(read, { scopeKey: "b" })), [
+    "section:2026-12-07",
+    "brief:1",
+    "brief:2",
+  ])
 })

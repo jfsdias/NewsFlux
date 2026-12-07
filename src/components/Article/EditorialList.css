@@ -1,0 +1,239 @@
+/* Editorial list layout (docs/design/EDITORIAL_LIST_LAYOUT.md): opaque content surface, full bleed
+   on narrow panes, a centered 760 px column on wide panes. Geometry never depends on image load:
+   lead and tile media keep an aspect-ratio frame, row thumbnails are a fixed 76 px square. */
+
+.entry-col:has(.entry-list-layout-editorial) {
+  background-color: var(--nf-surface-content, var(--color-bg-1));
+}
+
+.entry-list.entry-list-layout-editorial {
+  width: 100%;
+  padding: 0;
+}
+
+.editorial-section,
+.editorial-item,
+.editorial-pair {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+/* Hairline separators inset like the compact rows. Virtualized rows are not siblings, so each row
+   draws its own bottom line. */
+.editorial-item,
+.editorial-pair {
+  position: relative;
+}
+
+.editorial-item::after,
+.editorial-pair::after {
+  position: absolute;
+  inset-inline: 16px 0;
+  bottom: 0;
+  height: 1px;
+  background-color: var(--nf-separator-subtle, var(--color-border-2));
+  content: "";
+  pointer-events: none;
+}
+
+/* Section headers: the day, as an h2 under the page h1 and above the item h3 headlines. */
+.editorial-section {
+  padding: 20px 16px 6px;
+}
+
+.editorial-section-title {
+  margin: 0;
+  color: var(--nf-text-primary, var(--color-text-1));
+  font: var(--nf-type-group);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Rows reuse the compact article row at every width. */
+.editorial-module.card-wrapper {
+  padding: 0;
+  border-radius: 0;
+}
+
+/* Leads and tiles reuse the card presenter without the card chrome. */
+.article-entry-card-shell.editorial-module.grid-card-wrapper,
+.article-entry.editorial-module.grid-card-wrapper {
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+.editorial-module .grid-card-media {
+  border-radius: var(--nf-radius-card, 8px);
+}
+
+.editorial-module .grid-card-title {
+  padding-inline-start: 12px;
+}
+
+/* Lead: big image, big headline, two-line dek. */
+.editorial-lead .grid-card-content {
+  padding: 16px 16px 12px;
+}
+
+.editorial-module.editorial-lead .grid-card-title {
+  font: var(--nf-type-title-l);
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.editorial-module.editorial-lead .grid-card-summary {
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+/* Brief: dense, text-only row for items already read when laid out. */
+.editorial-brief-content {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 10px 16px;
+}
+
+.editorial-brief-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-inline-end: 36px;
+  color: var(--nf-text-tertiary, var(--color-text-3));
+  font: var(--nf-type-meta);
+}
+
+.editorial-brief-source {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editorial-brief-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.editorial-brief-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.editorial-brief-meta .icon-starred {
+  flex: none;
+  font-size: 12px;
+}
+
+.editorial-brief-content .card-quick-actions {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 4px;
+  color: var(--nf-text-tertiary, var(--color-text-3));
+}
+
+:is(.article-entry-card-shell, .article-entry).editorial-module.editorial-brief
+  .editorial-brief-title {
+  display: -webkit-box;
+  margin: 0;
+  padding-inline-start: 0;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font: var(--nf-type-label);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+:is(.article-entry-card-shell, .article-entry).editorial-module.editorial-brief.unread
+  .editorial-brief-title {
+  color: var(--nf-text-primary, var(--color-text-1));
+  font-weight: 600;
+}
+
+.editorial-brief-title::before {
+  display: none;
+}
+
+/* Pairs (wide panes only): two tiles side by side. */
+.editorial-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 12px 16px;
+}
+
+.editorial-pair-cell {
+  display: flex;
+  min-width: 0;
+}
+
+.editorial-pair-cell > .article-entry-card-shell,
+.editorial-pair-cell > .article-entry-shell {
+  flex: 1;
+}
+
+.editorial-module.editorial-tile .grid-card-title {
+  font: var(--nf-type-card-title);
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+/* A pair that lost its partner (section break, mute) spans the row with the image beside the
+   copy, so it never leaves an empty half. */
+.editorial-pair-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.editorial-pair-single .editorial-tile .grid-card-content {
+  flex-direction: row;
+  gap: 16px;
+}
+
+.editorial-pair-single .editorial-tile .grid-card-media {
+  flex: 0 0 50%;
+}
+
+.editorial-pair-single .editorial-tile .grid-card-copy {
+  padding-top: 0;
+}
+
+/* Wide panes (the same >= 612 px threshold as the two-column card grid): a centered column with a
+   readable measure and a split lead. */
+@container article-list (min-width: 612px) {
+  .editorial-section,
+  .editorial-item,
+  .editorial-pair {
+    max-width: 760px;
+    margin-inline: auto;
+  }
+
+  .editorial-lead .grid-card-content {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 20px;
+  }
+
+  .editorial-lead .grid-card-media {
+    flex: 0 0 56%;
+    aspect-ratio: 3 / 2;
+  }
+
+  .editorial-lead .grid-card-media + .grid-card-copy {
+    padding-top: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editorial-module .grid-card-cover {
+    transition: none;
+  }
+}

@@ -7,11 +7,17 @@ export const ARTICLE_LIST_LAYOUT_OPTIONS = Object.freeze([
   { value: "column", labelKey: "appearance.article_list_layout_column" },
   { value: "list", labelKey: "appearance.article_list_layout_list" },
   { value: "card", labelKey: "appearance.article_list_layout_card" },
+  { value: "editorial", labelKey: "appearance.article_list_layout_editorial" },
 ])
 
 export const ARTICLE_LIST_LAYOUTS = Object.freeze(
   ARTICLE_LIST_LAYOUT_OPTIONS.map(({ value }) => value),
 )
+
+// Layouts whose list fills the content area; the reader opens over it instead of beside it.
+const FULL_WIDTH_ARTICLE_LIST_LAYOUTS = new Set(["card", "editorial", "list"])
+
+export const isFullWidthArticleListLayout = (layout) => FULL_WIDTH_ARTICLE_LIST_LAYOUTS.has(layout)
 
 const FONT_FAMILY_DEFINITIONS = Object.freeze([
   { value: "system-ui", labelKey: "appearance.font_family_system" },
