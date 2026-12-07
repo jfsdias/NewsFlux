@@ -529,8 +529,15 @@ test("MOBILE-LIST-13: the list ends clear of Mark all, whose grip is a labelled 
         element.scrollTop = element.scrollHeight
       })
       const pillBox = await pill.boundingBox()
-      const lastRow = await page.locator(".article-entry-card-shell").last().boundingBox()
-      return lastRow.y + lastRow.height <= pillBox.y
+      // The list is virtualised: measure the bottom-most rendered row, not the last in the DOM.
+      const lastRowBottom = await page.evaluate(() =>
+        Math.max(
+          ...[...document.querySelectorAll(".article-entry-card-shell")].map(
+            (row) => row.getBoundingClientRect().bottom,
+          ),
+        ),
+      )
+      return pillBox !== null && lastRowBottom > 0 && lastRowBottom <= pillBox.y
     })
     .toBe(true)
 })
