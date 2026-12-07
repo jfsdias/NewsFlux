@@ -6,7 +6,7 @@ import { Parser } from "htmlparser2"
 // sources) gets a small alias entry that names the stored URL.
 export const OFFLINE_IMAGE_CACHE_NAME = "newsflux-offline-images-v1"
 export const OFFLINE_IMAGE_ALIAS_PREFIX = "https://newsflux-offline.invalid/alias?url="
-export const MAX_IMAGES_PER_ENTRY = 6
+const MAX_IMAGES_PER_ENTRY = 6
 export const MAX_IMAGE_BYTES = 3 * 1024 * 1024
 
 const MAX_URL_LENGTH = 2048
