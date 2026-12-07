@@ -15,25 +15,12 @@ import {
   summaryCacheKey,
 } from "@/utils/article-summary-cache"
 import { automaticSummaryEnabled, maySendAutomaticSummary } from "@/utils/article-summary-consent"
+import { requestErrorCode } from "@/utils/article-summary-errors"
 import { getAuthSessionKey, hasProvisionedApiKey } from "@/utils/auth"
 
 // Opening an article summarizes it after this dwell time, so skimming quickly through
 // several articles does not spend the model's rate limit.
 const AUTO_SUMMARY_DELAY_MS = 1500
-
-// A thrown request: an HTTP status from the model catalog names the cause; anything else is
-// the network (fetch itself failed) or an unreadable catalog.
-const catchErrorCode = (error) => {
-  if (error?.status === 401 || error?.status === 403) {
-    return "UNAUTHENTICATED"
-  }
-  if (Number.isInteger(error?.status)) {
-    return "CATALOG_UNAVAILABLE"
-  }
-  return error?.name === "TypeError" && error?.message !== "Model catalog is unavailable"
-    ? "NETWORK"
-    : "CATALOG_UNAVAILABLE"
-}
 
 const idleState = (entryId, authSessionKey, sessionRevision) => ({
   entryId,
@@ -248,7 +235,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
             status: "error",
             summary: null,
             retryable: true,
-            errorCode: catchErrorCode(error),
+            errorCode: requestErrorCode(error),
           })
         }
       }

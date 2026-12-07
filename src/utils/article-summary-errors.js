@@ -20,4 +20,21 @@ const MESSAGE_BY_CODE = {
 
 const summaryErrorMessageKey = (code) => `article_intelligence.${MESSAGE_BY_CODE[code] ?? "error"}`
 
+// The same causes for the on-tap AI tasks (Essentials briefing, translation), worded for them.
+export const aiTaskErrorMessageKey = (code) => `ai_tasks.${MESSAGE_BY_CODE[code] ?? "error"}`
+
+// A thrown request: an HTTP status from the model catalog names the cause; anything else is
+// the network (fetch itself failed) or an unreadable catalog.
+export const requestErrorCode = (error) => {
+  if (error?.status === 401 || error?.status === 403) {
+    return "UNAUTHENTICATED"
+  }
+  if (Number.isInteger(error?.status)) {
+    return "CATALOG_UNAVAILABLE"
+  }
+  return error?.name === "TypeError" && error?.message !== "Model catalog is unavailable"
+    ? "NETWORK"
+    : "CATALOG_UNAVAILABLE"
+}
+
 export default summaryErrorMessageKey

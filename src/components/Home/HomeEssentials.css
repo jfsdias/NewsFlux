@@ -295,3 +295,149 @@ button.home-essentials-sources {
   color: var(--nf-text-secondary, var(--color-text-2));
   font: var(--nf-type-label);
 }
+
+/* Optional on-tap AI briefing under the Essentials (absent while AI is off). Tokens only, so
+   light and dark follow; no motion. */
+.home-briefing-start,
+.home-briefing {
+  margin-top: 8px;
+}
+
+.home-briefing-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.home-briefing-action,
+.home-briefing-hide {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--nf-accent-border, var(--color-border-2));
+  border-radius: 22px;
+  background: var(--nf-surface-content, var(--color-bg-1));
+  color: var(--nf-accent);
+  font: var(--nf-type-label);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.home-briefing-action .arco-icon {
+  font-size: 18px;
+}
+
+.home-briefing-hide {
+  border-color: transparent;
+  background: none;
+}
+
+.home-briefing-notice,
+.home-briefing-meta {
+  margin: 0;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font: var(--nf-type-meta);
+}
+
+.home-briefing {
+  padding: 4px 16px 12px;
+  border-radius: var(--nf-radius-card, 8px);
+  background: var(--nf-surface-content, var(--color-bg-1));
+}
+
+.home-briefing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.home-briefing-title {
+  margin: 0;
+  color: var(--nf-text-primary, var(--color-text-1));
+  font: var(--nf-type-card-title);
+  font-weight: 700;
+}
+
+.home-briefing-head .home-briefing-hide {
+  margin-right: -14px;
+}
+
+.home-briefing-status {
+  margin: 0 0 8px;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font: var(--nf-type-body);
+}
+
+.home-briefing-code {
+  font: var(--nf-type-meta);
+}
+
+.home-briefing-failure .home-briefing-action {
+  margin-top: 4px;
+}
+
+.home-briefing-bullets {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 8px;
+  padding-left: 18px;
+  color: var(--nf-text-primary, var(--color-text-1));
+  font: var(--nf-type-body);
+}
+
+.home-briefing-bullets p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.home-briefing-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 2px;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font: var(--nf-type-meta);
+}
+
+.home-briefing-sources-label {
+  margin-right: 4px;
+}
+
+/* A 44px target around a small numbered badge matching the Essentials numbers. */
+.home-briefing-cite {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -6px 0;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+
+.home-briefing-cite span {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 13px;
+  background: var(--nf-accent-surface, var(--color-fill-2));
+  color: var(--nf-accent);
+  font: var(--nf-type-label);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-briefing-action:focus-visible,
+.home-briefing-hide:focus-visible,
+.home-briefing-cite:focus-visible {
+  outline: 2px solid var(--nf-focus-ring, var(--color-text-1));
+  outline-offset: -2px;
+  border-radius: 22px;
+}

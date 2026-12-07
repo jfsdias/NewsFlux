@@ -1,0 +1,243 @@
+import process from "node:process"
+
+/* eslint import/extensions: off -- Shared E2E fixture is a native Node ESM module. */
+/* eslint import/no-relative-parent-imports: off -- Keep AI scenarios outside the frozen product inventory while reusing its synthetic fixtures. */
+import { expect, test } from "#e2e/support/fixtures.js"
+
+/*
+ * On-tap AI tasks with the Summary API mocked (contract v4). The default-off run is covered in
+ * the main suite by AI-TAP-1; these need the explicit build-time AI enablement.
+ */
+test.skip(
+  process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED !== "1",
+  "requires explicit build-time AI UI enablement",
+)
+
+const COMPACT = { width: 466, height: 678, touch: true }
+
+const catalog = {
+  schema_version: "1",
+  default_model_id: "s5-free",
+  profile_version: "summary-profile-v1",
+  default_profile: {},
+  models: [
+    {
+      id: "s5-free",
+      label: "S5",
+      provider: "LiteLLM",
+      available: true,
+      unavailable_reason: null,
+      requires_paid_authorization: false,
+      pricing: {
+        status: "operator_declared_zero",
+        input_usd_per_million: "0",
+        output_usd_per_million: "0",
+      },
+      limits: {
+        max_input_tokens: 4096,
+        max_output_tokens: 2048,
+        requests_per_minute: 5,
+        timeout_seconds: 25,
+      },
+      notices: ["ARTICLE_SENT_TO_MODEL_PROVIDER", "PRICE_DECLARED_BY_OPERATOR"],
+    },
+  ],
+}
+
+const provenance = (request, promptVersion) => ({
+  content_origin: "ORIGINAL_MINIFLUX",
+  content_fingerprint: "b".repeat(64),
+  provider_id: "litellm",
+  model_id: request.model_id,
+  effective_model_id: "synthetic-model",
+  prompt_version: promptVersion,
+  task_version: "ai-task-v1",
+  fallback_used: false,
+})
+
+const routeCatalog = (page) =>
+  page.route("**/api/ai/v1/models", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(catalog) }),
+  )
+
+// The first page of a run compiles on the Vite dev server; allow for that cold start.
+const COLD_START = { timeout: 30_000 }
+
+const json = (route, status, body) =>
+  route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) })
+
+const block = (id, kind, text, extra = {}) => ({
+  id,
+  kind,
+  level: null,
+  list: null,
+  continues: false,
+  text,
+  ...extra,
+})
+
+test("AI_TASKS_BRIEFING: Brief me runs only on tap and cites the Essentials it used", async ({
+  openApp,
+  mock,
+}) => {
+  const { page, errors } = await openApp({
+    path: "/",
+    ...COMPACT,
+    provisionedApiKey: true,
+    settings: { markReadBy: "manually" },
+  })
+  await routeCatalog(page)
+  const requests = []
+  await page.route("**/api/ai/v1/entries/*/summary", async (route) => {
+    const request = JSON.parse(route.request().postData() ?? "{}")
+    requests.push({ path: new URL(route.request().url()).pathname, body: request })
+    const [first, second, third = second] = request.entry_ids
+    await json(route, 200, {
+      schema_version: "4",
+      task: "briefing",
+      request_id: request.request_id,
+      entry_id: first,
+      entry_ids: request.entry_ids,
+      status: "partial",
+      language: request.language,
+      bullets: [
+        { text: "Synthetic briefing point one.", entry_ids: [first, second] },
+        { text: "Synthetic briefing point two.", entry_ids: [third] },
+        { text: "Synthetic briefing point three.", entry_ids: [second] },
+      ],
+      limitations: ["Built only from titles and short excerpts."],
+      provenance: provenance(request, "essentials-briefing-v1-litellm"),
+    })
+  })
+
+  const essentials = page.getByRole("region", { name: "Essentials", exact: true })
+  await expect(essentials).toBeVisible(COLD_START)
+  const brief = page.getByRole("button", { name: "Brief me" })
+  await expect(brief).toBeVisible()
+  const box = await brief.boundingBox()
+  expect(box.height).toBeGreaterThanOrEqual(43.5)
+  expect(requests).toEqual([])
+
+  await brief.click()
+  const panel = page.getByRole("region", { name: "AI briefing" })
+  await expect(panel.getByText("Synthetic briefing point one.")).toBeVisible()
+  await expect(panel.getByText("Synthetic briefing point three.")).toBeVisible()
+  expect(requests).toHaveLength(1)
+  const [{ path, body }] = requests
+  expect(Object.keys(body).toSorted()).toEqual([
+    "entry_ids",
+    "language",
+    "model_id",
+    "request_id",
+    "schema_version",
+    "task",
+  ])
+  expect(body.task).toBe("briefing")
+  expect(body.entry_ids.length).toBeGreaterThanOrEqual(2)
+  expect(body.entry_ids.length).toBeLessThanOrEqual(8)
+  expect(path).toBe(`/api/ai/v1/entries/${body.entry_ids[0]}/summary`)
+
+  // Hide and show again: served from the in-memory cache, no second request.
+  await panel.getByRole("button", { name: "Hide" }).click()
+  await page.getByRole("button", { name: "Show briefing" }).click()
+  await expect(panel.getByText("Synthetic briefing point one.")).toBeVisible()
+  expect(requests).toHaveLength(1)
+
+  const cite = panel.getByRole("link", { name: /^Open story 1:/u }).first()
+  const citeBox = await cite.boundingBox()
+  expect(citeBox.height).toBeGreaterThanOrEqual(43.5)
+  await cite.click()
+  await expect(page).toHaveURL(new RegExp(`/entry/${body.entry_ids[0]}$`, "u"))
+  expect(await mock.mutations()).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("AI_TASKS_TRANSLATE: Translate shows the article in place, keeps code, retries a failed chunk and restores the original", async ({
+  openApp,
+  mock,
+}) => {
+  const { page, errors } = await openApp({
+    path: "/all/entry/1",
+    ...COMPACT,
+    provisionedApiKey: true,
+    settings: { markReadBy: "manually" },
+  })
+  await expect(page.getByRole("heading", { name: "Subtítulo" })).toBeVisible(COLD_START)
+  await routeCatalog(page)
+  const requests = []
+  let failSecond = true
+  await page.route("**/api/ai/v1/entries/1/summary", async (route) => {
+    const request = JSON.parse(route.request().postData() ?? "{}")
+    requests.push(request)
+    if (request.chunk_index === 1 && failSecond) {
+      failSecond = false
+      await json(route, 429, {
+        schema_version: "1",
+        request_id: request.request_id,
+        error: { code: "SUMMARY_BUSY", retryable: true },
+      })
+      return
+    }
+    const base = {
+      schema_version: "4",
+      task: "translate",
+      request_id: request.request_id,
+      entry_id: 1,
+      status: "partial",
+      target_language: request.target_language,
+      chunk_index: request.chunk_index,
+      chunk_count: 2,
+      limitations: [],
+      provenance: provenance(request, "article-translation-v1-litellm"),
+    }
+    await json(route, 200, {
+      ...base,
+      blocks:
+        request.chunk_index === 0
+          ? [
+              block("b1", "heading", "Synthetic translated subtitle", { level: 2 }),
+              block("b2", "paragraph", "Synthetic translated paragraph."),
+            ]
+          : [block("b3", "code", "const x = 1")],
+    })
+  })
+
+  const bar = page.getByTestId("reader-action-bar")
+  await bar.getByRole("button", { name: "More actions", exact: true }).click()
+  const sheet = page.getByRole("dialog", { name: "More", exact: true })
+  await sheet.getByRole("button", { name: "Translate with AI" }).click()
+
+  const banner = page.getByTestId("article-translation-banner")
+  await expect(banner).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Synthetic translated subtitle" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Subtítulo" })).toHaveCount(0)
+  await expect(banner.getByText(/part of the article could not be translated/u)).toBeVisible()
+  await expect(page.getByText(/The rest of the article is not translated yet/u)).toBeVisible()
+  await banner.getByRole("button", { name: "Try again" }).click()
+  await expect(banner.getByText("Translated by AI", { exact: true })).toBeVisible()
+  await expect(page.locator(".article-body pre code")).toHaveText("const x = 1")
+  expect(requests.map((request) => request.chunk_index)).toEqual([0, 1, 1])
+  for (const request of requests) {
+    expect(Object.keys(request).toSorted()).toEqual([
+      "chunk_index",
+      "model_id",
+      "request_id",
+      "schema_version",
+      "target_language",
+      "task",
+    ])
+    expect(request.target_language).toBe("en")
+  }
+
+  await banner.getByRole("button", { name: "Show original" }).click()
+  await expect(banner).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: "Subtítulo" })).toBeVisible()
+
+  // Back to the translation: kept in memory, no new request.
+  await bar.getByRole("button", { name: "More actions", exact: true }).click()
+  await sheet.getByRole("button", { name: "Translate with AI" }).click()
+  await expect(page.getByRole("heading", { name: "Synthetic translated subtitle" })).toBeVisible()
+  expect(requests).toHaveLength(3)
+  expect(await mock.mutations()).toEqual([])
+  expect(errors).toEqual([])
+})
