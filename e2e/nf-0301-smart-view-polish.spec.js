@@ -13,19 +13,24 @@ const QUERY = "Notícia 4"
 const DESKTOP = { width: 1440, height: 900 }
 const ENTRY_PATH = /\/v1\/(?:entries|feeds\/\d+\/entries|categories\/\d+\/entries)$/
 
+// Wider layouts search in a dialog; compact lists search inline with saved views collapsed.
 const openSearch = async (page) => {
   await page
     .getByRole("button", { name: /^Search(?::|$)/ })
     .first()
     .click()
-  await expect(page.getByRole("dialog")).toBeVisible()
-  return page.getByLabel("Search article titles and content")
+  const input = page.getByLabel("Search article titles and content")
+  // Both surfaces move focus to the search field once open; wait for that first.
+  await expect(input).toBeFocused()
+  const savedViewsToggle = page.getByRole("button", { name: "Saved views", exact: true })
+  if ((await savedViewsToggle.count()) > 0) {
+    await savedViewsToggle.click()
+  }
+  return input
 }
 
 const saveView = async (page, { name = "", query = QUERY } = {}) => {
   const input = await openSearch(page)
-  // The dialog moves focus to the search field when it finishes opening; wait for that first.
-  await expect(input).toBeFocused()
   await input.fill(query)
   if (name) {
     await page.getByLabel("View name").fill(name)
@@ -33,7 +38,7 @@ const saveView = async (page, { name = "", query = QUERY } = {}) => {
   await page.getByRole("button", { name: "Save this search" }).click()
   await expect(page.getByText("View saved on this browser.")).toBeVisible()
   await page.getByRole("button", { name: "Cancel", exact: true }).click()
-  await expect(page.getByRole("dialog")).toBeHidden()
+  await expect(page.getByLabel("Search article titles and content")).toBeHidden()
 }
 
 const entryRequest = (page, predicate) =>
