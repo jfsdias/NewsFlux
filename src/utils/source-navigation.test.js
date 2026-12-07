@@ -3,6 +3,7 @@ import { test } from "node:test"
 
 /* eslint-disable import/extensions -- Node's native ESM runner requires explicit extensions. */
 import {
+  formatNavigationBadge,
   getCurrentZeroUnreadSource,
   getGroupedUnreadNavigationFeeds,
   getMatchingCategories,
@@ -207,4 +208,15 @@ test("getGroupedUnreadNavigationFeeds handles empty or missing inputs gracefully
   assert.deepEqual(getGroupedUnreadNavigationFeeds([], []), [])
   assert.deepEqual(getGroupedUnreadNavigationFeeds(testCategories, []), [])
   assert.deepEqual(getGroupedUnreadNavigationFeeds([], categorizedFeeds), [])
+})
+
+test("navigation badges share one cap across compact and medium navigation", () => {
+  assert.equal(formatNavigationBadge(0), null)
+  assert.equal(formatNavigationBadge(-3), null)
+  assert.equal(formatNavigationBadge(), null)
+  assert.equal(formatNavigationBadge(Number.NaN), null)
+  assert.equal(formatNavigationBadge(7), "7")
+  assert.equal(formatNavigationBadge(150), "150")
+  assert.equal(formatNavigationBadge(999), "999")
+  assert.equal(formatNavigationBadge(1000), "999+")
 })

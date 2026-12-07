@@ -114,7 +114,7 @@ test("BULK-01C-1: Footer Mark All reports confirmed count and feed scope with us
     expect(acknowledgedIds.length).toBeGreaterThan(0)
     await expect(
       page.getByText(
-        `${acknowledgedIds.length} ${articleWord(acknowledgedIds.length)} marked as read in Alfa Tech (Feed)`,
+        `${acknowledgedIds.length} ${articleWord(acknowledgedIds.length)} marked as read in Alfa Tech (Source)`,
       ),
     ).toBeVisible()
     await expect(page).toHaveURL(/\/feed\/1$/)
@@ -122,7 +122,7 @@ test("BULK-01C-1: Footer Mark All reports confirmed count and feed scope with us
 
     const notice = page
       .locator(".arco-notification")
-      .filter({ hasText: /marked as read in Alfa Tech \(Feed\)/ })
+      .filter({ hasText: /marked as read in Alfa Tech \(Source\)/ })
     await expect
       .poll(async () => {
         const currentBounds = await notice.boundingBox()
@@ -154,7 +154,7 @@ test("BULK-01C-2: Sidebar category Mark All reports its confirmed count and supp
     path: "/category/1",
     settings: { articleListLayout: "card", showStatus: "all" },
   })
-  await page.getByRole("button", { name: "Feeds", exact: true }).click()
+  await page.getByRole("button", { name: "Sources", exact: true }).click()
   const category = page.locator("#category-link-1")
   await expect(category).toBeVisible()
   await category.click({ button: "right" })
@@ -194,7 +194,7 @@ test("BULK-01C-7: Footer Mark All partial failure undoes only the acknowledged b
     page,
     mock,
     batchRequests,
-    expectedScope: "Alfa Tech (Feed)",
+    expectedScope: "Alfa Tech (Source)",
   })
   await expect
     .poll(async () => feedCounterRequestCount(mock))
@@ -215,7 +215,7 @@ test("BULK-01C-8: Sidebar category partial failure undoes only the acknowledged 
   const countersBeforeAction = await feedCounterRequestCount(mock)
   const batchRequests = await failSecondReadBatch(page)
 
-  await page.getByRole("button", { name: "Feeds", exact: true }).click()
+  await page.getByRole("button", { name: "Sources", exact: true }).click()
   const category = page.locator("#category-link-1")
   await expect(category).toBeVisible()
   await category.click({ button: "right" })
@@ -298,8 +298,10 @@ test("BULK-01C-5: full Footer Mark All failure shows scoped error without succes
   await expect(cards(page).first()).toBeVisible()
   await confirmFooterMarkAll(page)
 
-  await expect(page.getByText("Could not mark articles as read in Alfa Tech (Feed)")).toBeVisible()
-  await expect(page.getByText(/marked as read in Alfa Tech \(Feed\)/)).toBeHidden()
+  await expect(
+    page.getByText("Could not mark articles as read in Alfa Tech (Source)"),
+  ).toBeVisible()
+  await expect(page.getByText(/marked as read in Alfa Tech \(Source\)/)).toBeHidden()
   await expect(undoButton(page)).toHaveCount(0)
   expect(await mock.readIds()).toEqual([])
   await expect(page).toHaveURL(/\/feed\/1$/)

@@ -1,8 +1,6 @@
 // View model for the Home "Essentials" section. Pure, no I/O: it only reshapes what
 // `buildBriefing` and `groupHomeStories` already computed, so nothing here ranks or scores.
 
-export const ESSENTIALS_PHONE_VISIBLE = 3
-
 const sourceKey = (entry) => String(entry?.feed_id ?? entry?.feed?.id ?? "")
 
 // Each item is one headline plus the other sources that cover the same story (distinct sources,
@@ -39,9 +37,6 @@ export const countEssentialSources = (items) => {
   sources.delete("")
   return sources.size
 }
-
-export const visibleEssentialItems = (items, { compact, expanded }) =>
-  compact && !expanded ? items.slice(0, ESSENTIALS_PHONE_VISIBLE) : items
 
 export const formatHomeDate = (date = new Date()) => {
   const parts = Object.fromEntries(

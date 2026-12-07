@@ -100,8 +100,8 @@ for (const width of [466, 884]) {
       await panel.getByRole("button", { name: "Turn off recommendations" }).click()
       await expect(panel.getByText(/Uses up to 200 currently loaded entries/)).toHaveCount(0)
       await panel.getByRole("button", { name: "Recommend sources" }).click()
-      await panel.getByRole("button", { name: "Open Add Feed" }).first().click()
-      const dialog = page.getByRole("dialog", { name: "Add Feed" })
+      await panel.getByRole("button", { name: "Open Add Source" }).first().click()
+      const dialog = page.getByRole("dialog", { name: "Add Source" })
       await expect(dialog.getByPlaceholder("Enter a website or feed URL")).toHaveValue("")
       await dialog.getByPlaceholder("Enter a website or feed URL").fill(selected)
       expect(posts).toEqual([])
@@ -147,7 +147,7 @@ test("recommendations stay unavailable when the feed catalog fails", async ({ op
   await expect(panel.getByLabel("Feed URL (select and copy):")).toHaveCount(0)
 })
 
-test("empty recommendations offer Add Feed without a request or subscription", async ({
+test("empty recommendations offer Add Source without a request or subscription", async ({
   openApp,
 }) => {
   const { context, page } = await openApp({ path: null, settings: { markReadBy: "manually" } })
@@ -176,7 +176,7 @@ test("empty recommendations offer Add Feed without a request or subscription", a
   const panel = page.getByRole("region", { name: "Recommend sources" })
   await panel.getByRole("button", { name: "Recommend sources" }).click()
   await expect(panel.getByText(/No suggestions match/)).toBeVisible()
-  await panel.getByRole("button", { name: "Open Add Feed" }).click()
-  await expect(page.getByRole("dialog", { name: "Add Feed" })).toBeVisible()
+  await panel.getByRole("button", { name: "Open Add Source" }).click()
+  await expect(page.getByRole("dialog", { name: "Add Source" })).toBeVisible()
   expect(mutations).toEqual([])
 })

@@ -2,6 +2,7 @@
   margin-right: -20px;
   padding-right: 20px;
   max-height: 80vh;
+  max-height: 80dvh;
 }
 
 .settings-modal .custom-tabs {
