@@ -1,0 +1,328 @@
+"""Owner-run deploy script for the story ranker sidecar (ops/deploy/story-ranker/deploy.sh).
+
+Runs the real script against a fake `docker` on PATH and a local git origin. No Docker daemon, network or host
+path is used.
+"""
+from __future__ import annotations
+
+import json
+import os
+import stat
+import subprocess
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+SCRIPT = REPO / "ops/deploy/story-ranker/deploy.sh"
+IMAGE = "sha256:" + "ab" * 32
+OLD_IMAGE = "sha256:" + "cd" * 32
+DIGEST = "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d"
+CONTAINER = "newsflux-story-ranker"
+
+FAKE_DOCKER = textwrap.dedent(r'''
+    #!/usr/bin/env bash
+    set -u
+    echo "$*" >>"$FAKE_LOG"
+    args="$*"
+    last="${!#}"
+    case "$1" in
+      network)
+        [[ "$2" == connect ]] && exit 0
+        [[ "$3" == "${FAKE_MISSING_NETWORK:-}" ]] && exit 1
+        exit 0 ;;
+      build) echo "$FAKE_IMAGE"; exit 0 ;;
+      run)
+        [[ "$args" == *"--rm"* && "$args" == *"/api/tags"* ]] || exit 1
+        [[ -n "${FAKE_OLLAMA_DOWN:-}" ]] && exit 1
+        printf '%s\n' "$FAKE_TAGS"; exit 0 ;;
+      create) printf '%s\n' "$last" >"$FAKE_CREATED"; exit 0 ;;
+      start) mv "$FAKE_CREATED" "$FAKE_RUNNING"; exit 0 ;;
+      rm) rm -f "$FAKE_RUNNING"; exit 0 ;;
+      image) [[ "$last" == "${FAKE_MISSING_IMAGE:-}" ]] && exit 1; exit 0 ;;
+      exec)
+        if [[ "$2" == newsflux ]]; then echo '{"status":"ok","persistent_state":false}'; exit 0; fi
+        [[ -n "${FAKE_SIDECAR_OLLAMA_FAILS:-}" ]] && exit 1
+        exit 0 ;;
+      inspect)
+        case "$last" in
+          newsflux)
+            if [[ "$args" == *"NetworkSettings.Networks"* ]]; then printf '%s\n' "${FAKE_READER_IP:-}"; exit 0; fi
+            echo sha256:reader; exit 0 ;;
+          miniflux|miniflux-db) echo "id-$last img-$last 2026-12-01T00:00:00Z"; exit 0 ;;
+          newsflux-story-ranker)
+            state="$FAKE_RUNNING"
+            [[ -f "$state" ]] || state="$FAKE_CREATED"
+            [[ -f "$state" ]] || exit 1
+            if [[ "$args" == *"managed-by"* ]]; then printf '%s\n' "${FAKE_LABEL-story-ranker-deploy}"; exit 0; fi
+            if [[ "$args" == *"NetworkSettings.Networks"* ]]; then echo; exit 0; fi
+            if [[ "$args" == *"State.Health"* ]]; then printf '%s\n' "${FAKE_HEALTH:-healthy}"; exit 0; fi
+            if [[ "$args" == *"{{.Image}}"* ]]; then cat "$state"; exit 0; fi
+            exit 0 ;;
+        esac
+        exit 1 ;;
+    esac
+    exit 1
+''').lstrip()
+
+
+def git(*args, cwd):
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def tags(digest=DIGEST, name="qwen3-embedding:0.6b"):
+    return json.dumps({"models": [{"name": "other:latest", "digest": "00"}, {"name": name, "digest": digest}]})
+
+
+class StoryRankerDeployScriptTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        origin = root / "origin"
+        dockerfile = origin / "services/story_ranker/Dockerfile"
+        dockerfile.parent.mkdir(parents=True)
+        dockerfile.write_text("FROM scratch\n")
+        git("init", "-q", "-b", "main", cwd=origin)
+        git("-c", "user.email=t@t", "-c", "user.name=t", "add", "-A", cwd=origin)
+        git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "source", cwd=origin)
+        self.sha = git("rev-parse", "HEAD", cwd=origin)
+        bindir = root / "bin"
+        bindir.mkdir()
+        (bindir / "docker").write_text(FAKE_DOCKER)
+        (bindir / "docker").chmod(0o755)
+        meminfo = root / "meminfo"
+        meminfo.write_text("MemTotal:       16000000 kB\nMemAvailable:    8192000 kB\n")
+        self.meminfo = meminfo
+        self.log = root / "docker.log"
+        self.running = root / "running"
+        self.state = root / "state"
+        self.release = self.state / self.sha[:12]
+        self.env = {
+            **os.environ,
+            "PATH": f"{bindir}:{os.environ['PATH']}",
+            "APPROVED_SHA": self.sha,
+            "NEWSFLUX_REPO_URL": str(origin),
+            "STORY_RANKER_STATE_ROOT": str(self.state),
+            "STORY_RANKER_HEALTH_TIMEOUT": "4",
+            "STORY_RANKER_MEMINFO": str(meminfo),
+            "STORY_RANKER_READER_NETWORK": "newsflux_pilot_summary_private",
+            "STORY_RANKER_EGRESS_NETWORK": "ai_internal",
+            "STORY_RANKER_MINIFLUX_BASE_URL": "https://miniflux.example.test",
+            "STORY_RANKER_ALLOWED_WEB_ORIGINS": "https://news.example.test",
+            "OLLAMA_BASE_URL": "http://ollama.example.test:11434",
+            "STORY_RANKER_CPUS": "1",
+            "FAKE_LOG": str(self.log),
+            "FAKE_RUNNING": str(self.running),
+            "FAKE_CREATED": str(root / "created"),
+            "FAKE_IMAGE": IMAGE,
+            "FAKE_READER_IP": "10.254.254.18",
+            "FAKE_TAGS": tags(),
+        }
+        for name in ("STORY_RANKER_OLLAMA_NETWORK", "STORY_RANKER_MEMORY", "STORY_RANKER_PIDS"):
+            self.env.pop(name, None)
+
+    def run_script(self, command, **env):
+        result = subprocess.run(["bash", str(SCRIPT), command], env={**self.env, **env},
+                                capture_output=True, text=True, timeout=60)
+        return result.returncode, result.stdout + result.stderr
+
+    def docker_calls(self):
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def writes(self):
+        return [c for c in self.docker_calls() if c.startswith(("build", "create", "start", "rm", "network connect"))]
+
+    # --- preflight ----------------------------------------------------------------------------------------
+
+    def test_preflight_passes_read_only_and_prints_resources(self):
+        code, out = self.run_script("preflight", APPROVED_SHA="")
+        self.assertEqual(code, 0, out)
+        for line in ("TRUSTED_PROXY_IP=10.254.254.18", "OLLAMA_REACHABLE=PASS",
+                     f"OLLAMA_EMBEDDING_MODEL=qwen3-embedding:0.6b@{DIGEST[:12]}", "HOST_MEM_AVAILABLE_MB=8000",
+                     "LIMIT_MEMORY=4g", "LIMIT_CPUS=1", "LIMIT_PIDS=256", "CURRENT_SIDECAR_IMAGE=none",
+                     "PREFLIGHT=PASS"):
+            self.assertIn(line + "\n", out)
+        self.assertIn("HOST_CPUS=", out)
+        self.assertEqual(self.writes(), [])
+        self.assertFalse(self.state.exists())
+        probe = next(c for c in self.docker_calls() if c.startswith("run "))
+        for part in ("--rm", "--network ai_internal", "--read-only", "--cap-drop ALL",
+                     "http://ollama.example.test:11434/api/tags", "sha256:reader"):
+            self.assertIn(part, probe)
+
+    def test_preflight_probes_ollama_from_its_own_network_when_given(self):
+        code, out = self.run_script("preflight", STORY_RANKER_OLLAMA_NETWORK="llm_net")
+        self.assertEqual(code, 0, out)
+        probe = next(c for c in self.docker_calls() if c.startswith("run "))
+        self.assertIn("--network llm_net", probe)
+
+    def test_preflight_blockers(self):
+        Path(self.running).unlink(missing_ok=True)
+        cases = {
+            "OLLAMA_UNREACHABLE": {"FAKE_OLLAMA_DOWN": "1"},
+            "OLLAMA_MODEL_MISSING_PULL_qwen3-embedding:0.6b": {"FAKE_TAGS": tags(name="qwen3-embedding:4b")},
+            "OLLAMA_MODEL_DIGEST_MISMATCH": {"FAKE_TAGS": tags(digest="sha256:" + "ee" * 32)},
+            "OLLAMA_TAGS_INVALID": {"FAKE_TAGS": "<html>"},
+            "OLLAMA_BASE_URL_INVALID": {"OLLAMA_BASE_URL": "ollama:11434"},
+            "MINIFLUX_URL_INVALID": {"STORY_RANKER_MINIFLUX_BASE_URL": "http://miniflux.example.test"},
+            "ORIGINS_INVALID": {"STORY_RANKER_ALLOWED_WEB_ORIGINS": "https://news.example.test/path"},
+            "NETWORKS_MUST_DIFFER": {"STORY_RANKER_EGRESS_NETWORK": "newsflux_pilot_summary_private"},
+            "NETWORK_MISSING_ai_internal": {"FAKE_MISSING_NETWORK": "ai_internal"},
+            "READER_IP_NOT_FIXED": {"FAKE_READER_IP": ""},
+            "MEMORY_INVALID": {"STORY_RANKER_MEMORY": "4"},
+            "CPUS_INVALID": {"STORY_RANKER_CPUS": "0"},
+            "CPUS_EXCEED_HOST": {"STORY_RANKER_CPUS": "4096"},
+            "INSUFFICIENT_FREE_MEMORY": {"STORY_RANKER_MEMORY": "16g"},
+        }
+        for code_name, env in cases.items():
+            with self.subTest(code_name):
+                code, out = self.run_script("preflight", **env)
+                self.assertNotEqual(code, 0)
+                self.assertIn("PREFLIGHT=BLOCKED\n", out)
+                self.assertIn(f"CODE={code_name}\n", out)
+                self.assertEqual(self.writes(), [])
+
+    def test_a_container_with_the_name_that_this_script_does_not_manage_is_never_touched(self):
+        self.running.write_text(OLD_IMAGE + "\n")
+        code, out = self.run_script("apply", FAKE_LABEL="")
+        self.assertNotEqual(code, 0)
+        self.assertIn("CODE=CONTAINER_NAME_TAKEN_BY_UNMANAGED_CONTAINER", out)
+        self.assertEqual(self.writes(), [])
+
+    def test_apply_refuses_unless_preflight_passes(self):
+        code, out = self.run_script("apply", FAKE_OLLAMA_DOWN="1")
+        self.assertNotEqual(code, 0)
+        self.assertIn("CODE=OLLAMA_UNREACHABLE", out)
+        self.assertNotIn("PREFLIGHT=PASS", out)
+        self.assertEqual(self.writes(), [])
+        self.assertFalse(self.state.exists())
+
+    # --- apply ----------------------------------------------------------------------------------------------
+
+    def test_apply_builds_the_approved_commit_and_runs_a_limited_stateless_sidecar(self):
+        code, out = self.run_script("apply")
+        self.assertEqual(code, 0, out)
+        for line in ("PREFLIGHT=PASS", "SOURCE=PASS", "BUILD=PASS", f"IMAGE={IMAGE}", "OLLAMA_FROM_SIDECAR=PASS",
+                     "READER_REACHES_SIDECAR=PASS", "PREVIOUS_IMAGE=none", "APPLY=PASS"):
+            self.assertIn(line + "\n", out)
+        self.assertIn(f"ROLLBACK=sudo -E APPROVED_SHA={self.sha} bash", out)
+        self.assertEqual(stat.S_IMODE(self.release.stat().st_mode), 0o700)
+        for name in ("story-ranker.settings", "story-ranker.env"):
+            self.assertEqual(stat.S_IMODE((self.release / name).stat().st_mode), 0o600, name)
+        self.assertEqual((self.release / "story-ranker.env").read_text().splitlines(), [
+            "OLLAMA_BASE_URL=http://ollama.example.test:11434",
+            "NEWSFLUX_AI_MINIFLUX_BASE_URL=https://miniflux.example.test",
+            "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=https://news.example.test",
+            "STORY_RANKER_TRUSTED_PROXY_IPS=10.254.254.18",
+        ])
+        self.assertIn(f"IMAGE={IMAGE}", (self.release / "story-ranker.settings").read_text().splitlines())
+        self.assertEqual(git("rev-parse", "HEAD", cwd=self.release / "source"), self.sha)
+        calls = self.docker_calls()
+        build = next(c for c in calls if c.startswith("build "))
+        self.assertIn(f"org.opencontainers.image.revision={self.sha}", build)
+        self.assertIn("services/story_ranker/Dockerfile", build)
+        create = next(c for c in calls if c.startswith("create "))
+        for part in (f"--name {CONTAINER}", "--network newsflux_pilot_summary_private", "--network-alias story-ranker",
+                     "--user 10001:10001", "--read-only", "--cap-drop ALL", "--cpus 1", "--memory 4g",
+                     "--memory-swap 4g", "--pids-limit 256", "--restart unless-stopped", IMAGE):
+            self.assertIn(part, create)
+        for part in (" -v ", "--volume", "--mount", "-p ", "--publish"):
+            self.assertNotIn(part, create)
+        self.assertIn(f"network connect ai_internal {CONTAINER}", calls)
+        self.assertLess(calls.index(build), calls.index(create))
+        self.assertEqual((self.state / "CURRENT").read_text().strip(), self.sha)
+        receipt = (self.release / "receipt.txt").read_text()
+        self.assertIn("PROTECTED=miniflux id-miniflux", receipt)
+        # Only the sidecar is ever created, started, connected or removed; protected containers are only inspected.
+        for call in calls:
+            if "miniflux" in call.split()[-1]:
+                self.assertTrue(call.startswith("inspect "), call)
+            if call.startswith(("create", "start", "rm", "network connect")):
+                self.assertIn(CONTAINER, call)
+
+    def test_apply_joins_a_separate_ollama_network(self):
+        code, out = self.run_script("apply", STORY_RANKER_OLLAMA_NETWORK="llm_net")
+        self.assertEqual(code, 0, out)
+        calls = self.docker_calls()
+        self.assertIn(f"network connect ai_internal {CONTAINER}", calls)
+        self.assertIn(f"network connect llm_net {CONTAINER}", calls)
+
+    def test_unhealthy_sidecar_blocks_and_prints_the_rollback(self):
+        code, out = self.run_script("apply", FAKE_HEALTH="unhealthy")
+        self.assertNotEqual(code, 0)
+        self.assertIn("CODE=HEALTH_unhealthy", out)
+        self.assertIn("ROLLBACK=", out)
+        self.assertFalse((self.state / "CURRENT").exists())
+
+    def test_sidecar_that_cannot_verify_ollama_blocks_and_prints_the_rollback(self):
+        code, out = self.run_script("apply", FAKE_SIDECAR_OLLAMA_FAILS="1")
+        self.assertNotEqual(code, 0)
+        self.assertIn("CODE=OLLAMA_NOT_VERIFIED_FROM_SIDECAR", out)
+        self.assertIn("ROLLBACK=", out)
+        self.assertFalse((self.state / "CURRENT").exists())
+
+    # --- rollback and status --------------------------------------------------------------------------------
+
+    def test_rollback_removes_a_first_sidecar(self):
+        self.assertEqual(self.run_script("apply")[0], 0)
+        code, out = self.run_script("rollback")
+        self.assertEqual(code, 0, out)
+        self.assertIn("SIDECAR=absent\n", out)
+        self.assertIn("ROLLBACK=PASS\n", out)
+        self.assertFalse(self.running.exists())
+        self.assertFalse((self.state / "CURRENT").exists())
+        code, out = self.run_script("status", APPROVED_SHA="")
+        self.assertEqual(code, 0, out)
+        self.assertIn("STATE=absent", out)
+
+    def test_rollback_restores_the_previous_image_with_the_same_settings(self):
+        self.running.write_text(OLD_IMAGE + "\n")
+        code, out = self.run_script("apply")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"PREVIOUS_IMAGE={OLD_IMAGE}", out)
+        self.assertEqual(self.running.read_text().strip(), IMAGE)
+        self.log.unlink()
+        code, out = self.run_script("rollback")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"IMAGE={OLD_IMAGE}\n", out)
+        self.assertEqual(self.running.read_text().strip(), OLD_IMAGE)
+        create = next(c for c in self.docker_calls() if c.startswith("create "))
+        self.assertIn("--network-alias story-ranker", create)
+        self.assertTrue(create.endswith(OLD_IMAGE))
+
+    def test_reapplying_the_running_release_keeps_the_rollback_target(self):
+        self.running.write_text(OLD_IMAGE + "\n")
+        self.assertEqual(self.run_script("apply")[0], 0)
+        code, out = self.run_script("apply")
+        self.assertEqual(code, 0, out)
+        self.assertIn("REAPPLY=ROLLBACK_TARGET_KEPT", out)
+        self.assertEqual((self.release / "previous-image").read_text().strip(), OLD_IMAGE)
+        self.assertEqual(self.run_script("rollback")[0], 0)
+        self.assertEqual(self.running.read_text().strip(), OLD_IMAGE)
+
+    def test_rollback_refuses_a_previous_image_that_is_gone(self):
+        self.running.write_text(OLD_IMAGE + "\n")
+        self.assertEqual(self.run_script("apply")[0], 0)
+        code, out = self.run_script("rollback", FAKE_MISSING_IMAGE=OLD_IMAGE)
+        self.assertNotEqual(code, 0)
+        self.assertIn("CODE=PREVIOUS_IMAGE_MISSING", out)
+        self.assertEqual(self.running.read_text().strip(), IMAGE)
+
+    def test_rollback_without_an_applied_release_is_refused(self):
+        code, out = self.run_script("rollback")
+        self.assertNotEqual(code, 0)
+        self.assertIn("CODE=RELEASE_NOT_APPLIED", out)
+
+    def test_invalid_sha_and_command_are_refused(self):
+        code, out = self.run_script("apply", APPROVED_SHA="main")
+        self.assertIn("CODE=APPROVED_SHA_INVALID", out)
+        self.assertNotEqual(code, 0)
+        code, out = self.run_script("deploy")
+        self.assertIn("CODE=COMMAND_REQUIRED", out)
+        self.assertNotEqual(code, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
