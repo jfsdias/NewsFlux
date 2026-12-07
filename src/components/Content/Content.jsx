@@ -26,6 +26,7 @@ import useKeyHandlers from "@/hooks/useKeyHandlers"
 import { polyglotState } from "@/hooks/useLanguage"
 import useMarkSelectedRead from "@/hooks/useMarkSelectedRead"
 import useReaderNavigation from "@/hooks/useReaderNavigation"
+import useReaderSurface from "@/hooks/useReaderSurface"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import {
@@ -120,6 +121,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
       ? entryLoadError.category
       : null
   const { polyglot } = useStore(polyglotState)
+  const readerSurfaceProps = useReaderSurface(activeContent)
   const cardsRef = useRef(null)
   const entryRequestIdRef = useRef(0)
   const ignoreSwipeRef = useRef(false)
@@ -470,6 +472,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
               "article-container-full-size": !isReaderDocked,
             })}
             {...handlers}
+            {...readerSurfaceProps}
           >
             {currentEntryLoadError ? (
               <div className="article-list-state article-load-error" role="alert">
