@@ -44,6 +44,10 @@ This section is the current operational snapshot. It supersedes the 2026-11-08 p
 
 ---
 
+## Wave close addendum (2026-12-07; PRs #365–#383, #385–#389)
+
+The verified snapshot above is unchanged. On 2026-12-07 `main` advanced to `5bd2655c800a08a393caf7c22deae7fb2efd4d9b` (#388). Delivered work (security wave, offline reading, touch and wide layouts, reader themes and actions, Editorial layout, mutes, calibrated story grouping, show-each-story-once Home, on-tap AI briefing and translation) and the owner decisions still pending are listed in the Roadmap section "Wave close (2026-12-07; PRs #365–#383, #385–#389)". ADR 0003 (web push, #381) is PROPOSED; no implementation is started. Production parity remains NOT_VERIFIED.
+
 ## Historical state (verified GitHub main `e949fdd5fd1975cd3437d3981232b0dbe18a74e5`, post-PR #193, 2026-11-08)
 
 This section was the current operational snapshot until the 2026-11-26 reconciliation above. The dated post-PR #183 section below and all older snapshots are historical and do not override the current section.
