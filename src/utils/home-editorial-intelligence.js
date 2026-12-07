@@ -149,6 +149,9 @@ export const groupHomeStories = (entries, { duplicateOption = "none" } = {}) => 
 
 export const projectFocus = (entries, feedId) =>
   feedId === "" ? entries : entries.filter((entry) => String(sourceId(entry)) === feedId)
+// Feeds and servers disagree on the clock by a few minutes; an entry dated that little in the future
+// is new (age 0), not excluded. Further ahead it waits until its time comes.
+const FUTURE_TOLERANCE_MS = 15 * 60_000
 const EMPTY_BRIEFING = Object.freeze({
   entries: Object.freeze([]),
   recentCount: 0,
@@ -172,7 +175,11 @@ export const buildBriefing = (
 ) => {
   const recent = entries.filter((entry) => {
     const time = Date.parse(entry.published_at)
-    return Number.isFinite(time) && time <= now && now - time <= HOME_STORY_WINDOW_MS
+    return (
+      Number.isFinite(time) &&
+      time <= now + FUTURE_TOLERANCE_MS &&
+      now - time <= HOME_STORY_WINDOW_MS
+    )
   })
   const sourceFrequency = new Map()
   for (const entry of recent) {

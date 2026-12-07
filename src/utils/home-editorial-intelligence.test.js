@@ -107,6 +107,20 @@ test("with five or more sources every Essential comes from a different source", 
   assert.equal(new Set(sources).size, 5)
 })
 
+test("entries dated a few minutes ahead count as new; further ahead they wait", () => {
+  const now = Date.parse("2026-01-01T12:00:00Z")
+  const at = (minutes) => new Date(now + minutes * 60_000).toISOString()
+  const entries = [
+    entry(1, 1, "Slightly ahead of the device clock", at(10)),
+    entry(2, 2, "Hours ahead because of a wrong time zone", at(180)),
+    entry(3, 3, "An hour old", at(-60)),
+  ]
+  assert.deepEqual(
+    buildBriefing(entries, { now }).entries.map((item) => item.id),
+    [1, 3],
+  )
+})
+
 test("headlines that only share vocabulary never group or chain", () => {
   const entries = [
     entry(1, 1, "alpha bravo charlie delta"),

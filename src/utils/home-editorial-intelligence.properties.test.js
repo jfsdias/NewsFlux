@@ -196,7 +196,7 @@ test("the briefing holds at most five stories, one per story, one per source whe
         }
         for (const entry of result.entries) {
           const age = at - Date.parse(entry.published_at)
-          assert.ok(age >= 0 && age <= WINDOW_MS)
+          assert.ok(age >= -15 * 60_000 && age <= WINDOW_MS)
         }
       }
     }
