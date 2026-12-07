@@ -1,3 +1,4 @@
+import "@/arco-styles-settings"
 import { Tabs } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 import { useEffect, useRef, useState } from "react"

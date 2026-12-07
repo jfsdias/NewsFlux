@@ -27,6 +27,7 @@ import { polyglotState } from "@/hooks/useLanguage"
 import useMarkSelectedRead from "@/hooks/useMarkSelectedRead"
 import useReaderNavigation from "@/hooks/useReaderNavigation"
 import useScreenWidth from "@/hooks/useScreenWidth"
+import useWindowClass from "@/hooks/useWindowClass"
 import {
   contentState,
   setActiveContent,
@@ -74,6 +75,7 @@ const ENTRY_LOAD_ERROR_KEYS = {
   forbidden: "access_denied",
   "invalid-response": "invalid_response",
   network: "network_error",
+  offline: "offline_unavailable",
   "rate-limited": "rate_limited",
   server: "server_error",
 }
@@ -124,6 +126,9 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
   const swipeDirectionRef = useRef(null)
 
   const pageTitle = useDocumentTitle()
+  const { isDesktop } = useWindowClass()
+  // Home below desktop shows its own visible h1 (HomeHeader), so the page keeps exactly one h1.
+  const hasVisiblePageHeading = Boolean(ListContent) && !isDesktop
 
   const {
     entryDetailRef,
@@ -357,7 +362,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
       <>
         <ContentHotkeyRegistration handleRefreshArticleList={fetchArticleListWithRelatedData} />
         <MuteSourceDialog />
-        {!activeContent && (
+        {!activeContent && !hasVisiblePageHeading && (
           <h1 className="a11y-visually-hidden" tabIndex={-1}>
             {pageTitle}
           </h1>

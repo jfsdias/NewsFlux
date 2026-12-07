@@ -89,7 +89,7 @@ const openReadingSettings = async (page) => {
     await page.getByTestId("compact-nav-sources").click()
   } else if (!(await userMenu.isVisible())) {
     // Medium layouts keep it inside the Feeds drawer.
-    await page.getByRole("button", { name: "Feeds", exact: true }).click()
+    await page.getByRole("button", { name: "Sources", exact: true }).click()
   }
   await userMenu.click()
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click()

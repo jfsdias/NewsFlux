@@ -6,7 +6,8 @@ import { formatHomeDate } from "@/utils/home-essentials"
 import "./HomeHeader.css"
 
 /**
- * Home header for compact and medium widths: screen title with the date, then the search control
+ * Home header for compact and medium widths: the date as a small label above the page's only h1
+ * ("Home", the same name as the navigation tab; "Today" is a different list), then the search control
  * (passed in, it owns the search dialog) and an account button that opens Settings. The existing
  * Settings entry points (drawer profile menu, desktop sidebar) are unchanged.
  */
@@ -15,8 +16,8 @@ const HomeHeader = ({ polyglot, search }) => {
   return (
     <header className="home-header">
       <div className="home-header-title">
-        <h1>{polyglot.t("sidebar.today")}</h1>
         <span className="home-header-date">{formatHomeDate()}</span>
+        <h1 tabIndex={-1}>{polyglot.t("settings.post_login_page_option_home")}</h1>
       </div>
       {search}
       <button

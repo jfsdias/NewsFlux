@@ -82,11 +82,6 @@
   font: var(--nf-type-title-xl);
 }
 
-.settings-compact-title:focus-visible {
-  outline: 2px solid var(--nf-focus-ring);
-  outline-offset: -2px;
-}
-
 /* ---------- category list ---------- */
 .settings-compact-list {
   margin: 0 16px 24px;

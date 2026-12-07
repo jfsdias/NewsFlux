@@ -202,6 +202,12 @@ test("A11Y_SOURCE_H1_NORMALIZATION: source h1 nodes are rendered as h2", () => {
   assert.equal(childrenCall.arguments[0]?.property?.name, "children")
 })
 
+const isNegatedIdentifier = (node, name) =>
+  node?.type === "UnaryExpression" &&
+  node.operator === "!" &&
+  node.argument.type === "Identifier" &&
+  node.argument.name === name
+
 test("A11Y_CONTENT_VIEW_H1: Content renders its page h1 only outside article detail", () => {
   const content = parseJsx("src/components/Content/Content.jsx")
   const pageHeadings = jsxElements(content, "h1").filter(
@@ -213,16 +219,17 @@ test("A11Y_CONTENT_VIEW_H1: Content renders its page h1 only outside article det
       if (candidate.type !== "LogicalExpression" || candidate.operator !== "&&") {
         return false
       }
+      // `!activeContent && !hasVisiblePageHeading && <h1>` parses as `(a && b) && <h1>`.
       const condition = candidate.left
       return (
-        condition.type === "UnaryExpression" &&
-        condition.operator === "!" &&
-        condition.argument.type === "Identifier" &&
-        condition.argument.name === "activeContent" &&
+        condition.type === "LogicalExpression" &&
+        condition.operator === "&&" &&
+        isNegatedIdentifier(condition.left, "activeContent") &&
+        isNegatedIdentifier(condition.right, "hasVisiblePageHeading") &&
         jsxElements(candidate.right, "h1").length === 1
       )
     }).length > 0,
-    "the hidden page h1 is conditional on there being no active article",
+    "the hidden page h1 is conditional on there being no active article and no visible Home h1",
   )
   assert.ok(
     collect(

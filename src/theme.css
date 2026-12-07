@@ -7,8 +7,11 @@ body {
   --nf-text-primary: #1d2129;
   --nf-text-secondary: #4e5966;
   --nf-text-tertiary: #636e7a;
-  --nf-text-muted: #7d8792;
-  /* Off-state switch track: 3.3-3.9:1 against the panel surfaces (WCAG 1.4.11). */
+  /* Muted text still meets WCAG AA (4.5:1) on content, raised and canvas surfaces; see
+     src/theme-contrast.test.js. */
+  --nf-text-muted: #66707b;
+  /* Off-state switch track: reuses the muted token, so it clears 3:1 on the panel surfaces
+     (WCAG 1.4.11). */
   --nf-control-track-off: var(--nf-text-muted);
   --nf-separator-subtle: #e5e8ec;
   --nf-accent: #1864ab;
@@ -36,6 +39,9 @@ body {
   --nf-glass-shadow: 0 3px 12px rgb(16 24 40 / 12%);
   --nf-glass-blur: 24px;
   --nf-glass-fill-solid: #fff;
+  /* Bars that sit over scrolling photos (compact bottom navigation) need a denser fill than
+     floating glass controls so their labels stay readable over any image. */
+  --nf-glass-bar-fill: rgb(255 255 255 / 88%);
   --nf-surface-media: var(--nf-surface-raised);
   --border-radius-small: 8px;
   --border-radius-medium: 8px;
@@ -89,7 +95,7 @@ body[arco-theme="dark"] {
   --nf-text-primary: #f1f4f7;
   --nf-text-secondary: #b4bdc7;
   --nf-text-tertiary: #87919b;
-  --nf-text-muted: #6e7883;
+  --nf-text-muted: #848e98;
   --nf-control-track-off: var(--nf-text-muted);
   --nf-separator-subtle: #2a3037;
   --nf-accent: #5b8cff;
@@ -114,6 +120,7 @@ body[arco-theme="dark"] {
   --nf-glass-shadow: 0 3px 12px rgb(0 0 0 / 22%);
   --nf-glass-blur: 24px;
   --nf-glass-fill-solid: #15191e;
+  --nf-glass-bar-fill: rgb(21 25 30 / 88%);
   --nf-surface-media: var(--nf-surface-elevated);
   --nf-ok-text: #27c346;
   --nf-ok-bg: color-mix(in srgb, #27c346 14%, var(--nf-surface-content));
@@ -289,6 +296,7 @@ body[arco-theme="dark"]
   body,
   body[arco-theme="dark"] {
     --nf-glass-fill: var(--nf-glass-fill-solid);
+    --nf-glass-bar-fill: var(--nf-glass-fill-solid);
     --nf-glass-border: var(--nf-separator-subtle);
     --nf-glass-highlight: transparent;
     --nf-glass-shadow: none;

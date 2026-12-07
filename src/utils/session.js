@@ -4,6 +4,7 @@ import { commitIdentityData, resetData, setVerifiedServer } from "@/store/dataSt
 import { resetFeedIcons } from "@/store/feedIconsState"
 import { getAuthSessionKey } from "@/utils/auth"
 import { logoutWithKeyRevocation } from "@/utils/auth-apikey"
+import { clearOfflineData } from "@/utils/offline-reading"
 
 export const resetSessionData = () => {
   resetContent()
@@ -11,9 +12,11 @@ export const resetSessionData = () => {
   resetFeedIcons()
 }
 
+// Logging out, or losing the session, also removes the articles saved for offline reading.
 export const clearSession = () => {
   resetAuth()
   resetSessionData()
+  void clearOfflineData()
 }
 
 export const startSession = (auth, serverVersion, currentUser) => {

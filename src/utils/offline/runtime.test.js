@@ -1,0 +1,402 @@
+import assert from "node:assert/strict"
+import { existsSync } from "node:fs"
+import { registerHooks } from "node:module"
+import path from "node:path"
+import { test } from "node:test"
+import { fileURLToPath, pathToFileURL } from "node:url"
+
+const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    let target = null
+    if (specifier.startsWith("@/")) {
+      target = path.resolve(sourceRoot, specifier.slice(2))
+    } else if (
+      (specifier.startsWith("./") || specifier.startsWith("../")) &&
+      context.parentURL?.startsWith("file:") &&
+      !path.extname(specifier)
+    ) {
+      target = path.resolve(path.dirname(fileURLToPath(context.parentURL)), specifier)
+    }
+    if (target && !path.extname(target) && existsSync(`${target}.js`)) {
+      return nextResolve(pathToFileURL(`${target}.js`).href, context)
+    }
+    return nextResolve(specifier, context)
+  },
+})
+
+const { createMemoryStore } = await import(new URL("database.js", import.meta.url))
+const { parseEntryQuery, runEntryQuery } = await import(new URL("entry-query.js", import.meta.url))
+const { createOfflineRuntime } = await import(new URL("runtime.js", import.meta.url))
+
+const minute = (value) => new Date(Date.UTC(2026, 0, 1, 12, value)).toISOString()
+const feed = { id: 1, title: "Alpha Tech", category: { id: 10, title: "Tech" } }
+
+const makeEntry = (id, overrides = {}) => ({
+  id,
+  feed_id: 1,
+  feed,
+  status: "unread",
+  starred: false,
+  title: `Story ${id}`,
+  url: `https://example.com/story-${id}`,
+  content: `<p>Body ${id}</p><img src="https://example.com/img-${id}.jpg">`,
+  published_at: minute(id),
+  changed_at: minute(id),
+  ...overrides,
+})
+
+const networkError = () => Object.assign(new Error("Request failed"), { networkUnavailable: true })
+
+// A small Miniflux stand-in: entry lists are answered with the same query code the offline copy
+// uses, and updates bump `changed_at` like the server does.
+const createServer = (entries) => {
+  const server = {
+    entries: new Map(entries.map((entry) => [entry.id, entry])),
+    clock: 100,
+    puts: [],
+    gets: [],
+    fail: null,
+    get: async (requestPath) => {
+      server.gets.push(requestPath)
+      if (server.fail) {
+        throw server.fail(requestPath)
+      }
+      if (requestPath === "/v1/feeds") {
+        return [feed]
+      }
+      if (requestPath === "/v1/categories") {
+        return [feed.category]
+      }
+      if (requestPath === "/v1/feeds/counters") {
+        const unread = [...server.entries.values()].filter(({ status }) => status === "unread")
+        return { reads: {}, unreads: { 1: unread.length } }
+      }
+      if (requestPath === "/v1/me" || requestPath === "/v1/integrations/status") {
+        return {}
+      }
+      return runEntryQuery([...server.entries.values()], parseEntryQuery(requestPath))
+    },
+    put: async (requestPath, body) => {
+      if (server.fail) {
+        throw server.fail(requestPath)
+      }
+      server.puts.push(body)
+      const { entry_ids: entryIds, ...updates } = body
+      for (const id of entryIds) {
+        const entry = server.entries.get(id)
+        if (entry) {
+          server.clock += 1
+          server.entries.set(id, { ...entry, ...updates, changed_at: minute(server.clock) })
+        }
+      }
+    },
+  }
+  return server
+}
+
+const createImageCache = ({ bytes = 1000 } = {}) => {
+  const cache = {
+    stored: new Set(),
+    clears: 0,
+    download: async ({ url, aliases }) => {
+      cache.stored.add(url)
+      return { url, aliases, bytes }
+    },
+    remove: async (records) => {
+      for (const { url } of records) {
+        cache.stored.delete(url)
+      }
+    },
+    clear: async () => {
+      cache.clears += 1
+      cache.stored.clear()
+    },
+  }
+  return cache
+}
+
+const setup = ({ entries = [1, 2, 3].map((id) => makeEntry(id)), limit = 200, quota } = {}) => {
+  const server = createServer(entries)
+  const imageCache = createImageCache()
+  const published = { available: false, pending: new Map(), syncing: false }
+  const session = { key: "https://example.com|token-a" }
+  const settings = { offlineArticleLimit: limit, showHiddenFeeds: false }
+  const store = createMemoryStore()
+  const runtime = createOfflineRuntime({
+    openStore: async () => store,
+    imageCache,
+    api: {
+      get: (requestPath) => server.get(requestPath),
+      put: (requestPath, body) => server.put(requestPath, body),
+    },
+    getSessionKey: () => session.key,
+    digest: async (value) => `digest:${value}`,
+    getSettings: () => settings,
+    getServerVersion: () => "2.2.10",
+    storage: {
+      estimate: async () => (quota ? { usage: 0, quota } : null),
+      persisted: async () => false,
+      persist: async () => true,
+      shouldPersist: () => false,
+    },
+    publish: {
+      setAvailable: (value) => {
+        published.available = value
+      },
+      setPending: (value) => {
+        published.pending = value
+      },
+      setSyncing: (value) => {
+        published.syncing = value
+      },
+    },
+    now: () => 1000,
+  })
+  return { runtime, server, imageCache, published, session, settings, store }
+}
+
+test("nothing is served before the first sync", async () => {
+  const { runtime } = setup()
+
+  assert.equal(await runtime.isAvailable(), false)
+  assert.equal(await runtime.readEntryList("/v1/entries?status=unread"), undefined)
+  assert.equal(await runtime.readEntry(1), undefined)
+  assert.equal(await runtime.readSnapshot("/v1/feeds"), undefined)
+  assert.equal(await runtime.enqueueEntryUpdates([1], { status: "read" }), false)
+})
+
+test("a sync keeps the newest unread and the starred entries with sources and images", async () => {
+  const entries = [
+    makeEntry(1),
+    makeEntry(2),
+    makeEntry(3),
+    makeEntry(4, { status: "read" }),
+    makeEntry(5, { status: "read", starred: true }),
+  ]
+  const { runtime, imageCache, published } = setup({ entries, limit: 2 })
+
+  const result = await runtime.sync()
+
+  assert.deepEqual(result, { status: "synced", entryCount: 3 })
+  assert.equal(published.available, true)
+  assert.equal(published.syncing, false)
+  const list = await runtime.readEntryList("/v1/entries?order=published_at&direction=desc")
+  assert.equal(list.offline, true)
+  assert.deepEqual(
+    list.entries.map(({ id }) => id),
+    [5, 3, 2],
+  )
+  const entry = await runtime.readEntry(3)
+  assert.equal(entry.title, "Story 3")
+  assert.deepEqual(await runtime.readSnapshot("/v1/feeds"), [feed])
+  assert.deepEqual(
+    [...imageCache.stored].toSorted(),
+    [2, 3, 5].map((id) => `https://example.com/img-${id}.jpg`),
+  )
+  await assert.rejects(runtime.readEntry(1), { category: "offline", operation: "reader" })
+})
+
+test("entries and images that leave the server lists leave the copy", async () => {
+  const { runtime, server, imageCache } = setup()
+  await runtime.sync()
+
+  server.entries.set(1, { ...server.entries.get(1), status: "read" })
+  await runtime.sync()
+
+  await assert.rejects(runtime.readEntry(1), { category: "offline" })
+  assert.equal(imageCache.stored.has("https://example.com/img-1.jpg"), false)
+  const summary = await runtime.getSummary()
+  assert.equal(summary.entryCount, 2)
+})
+
+test("images stop at the storage budget", async () => {
+  // Half of a 5000-byte free quota leaves room for two 1000-byte images.
+  const { runtime, imageCache } = setup({ quota: 5000 })
+  await runtime.sync()
+
+  assert.equal(imageCache.stored.size, 2)
+  const summary = await runtime.getSummary()
+  assert.equal(summary.imageBytes, 2000)
+  assert.equal(summary.entryCount, 3)
+})
+
+test("changes made offline show at once, adjust counters and are sent on replay", async () => {
+  const { runtime, server, published } = setup()
+  await runtime.sync()
+
+  assert.equal(await runtime.enqueueEntryUpdates([1, 2], { status: "read" }), true)
+  assert.equal(await runtime.enqueueEntryUpdates([3], { starred: true }), true)
+
+  const readEntry = await runtime.readEntry(1)
+  assert.equal(readEntry.status, "read")
+  const unreadList = await runtime.readEntryList("/v1/entries?status=unread")
+  assert.deepEqual(
+    unreadList.entries.map(({ id }) => id),
+    [3],
+  )
+  const counters = await runtime.readSnapshot("/v1/feeds/counters")
+  assert.deepEqual(counters.unreads, { 1: 1 })
+  assert.equal(published.pending.size, 3)
+
+  const result = await runtime.replay()
+
+  assert.deepEqual(result, { sent: 3, conflicts: 0 })
+  assert.deepEqual(server.puts, [
+    { entry_ids: [1, 2], status: "read" },
+    { entry_ids: [3], starred: true },
+  ])
+  assert.equal(published.pending.size, 0)
+  assert.equal(server.entries.get(1).status, "read")
+})
+
+test("replaying again sends nothing: changes the server already has are settled", async () => {
+  const { runtime, server, published } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+  // Another device marked it read too, after the change made here.
+  server.entries.set(1, { ...server.entries.get(1), status: "read", changed_at: minute(90) })
+
+  assert.deepEqual(await runtime.replay(), { sent: 0, conflicts: 0 })
+  assert.deepEqual(server.puts, [])
+  assert.equal(published.pending.size, 0)
+})
+
+test("a newer change on the server wins over the change made offline", async () => {
+  const { runtime, server, published } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([2], { status: "read", starred: true })
+  // Meanwhile another device starred it and kept it unread.
+  server.entries.set(2, { ...server.entries.get(2), starred: true, changed_at: minute(90) })
+
+  const result = await runtime.replay()
+
+  assert.deepEqual(result, { sent: 0, conflicts: 1 })
+  assert.deepEqual(server.puts, [])
+  assert.equal(published.pending.size, 0)
+  const stored = await runtime.readEntry(2)
+  assert.equal(stored.status, "unread")
+  assert.equal(stored.starred, true)
+})
+
+test("replay stops without a connection and keeps the changes for later", async () => {
+  const { runtime, server, published } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+
+  server.fail = networkError
+  assert.deepEqual(await runtime.replay(), { sent: 0, conflicts: 0, stopped: true })
+  assert.deepEqual(await runtime.sync(), { status: "skipped" })
+  assert.equal(published.pending.size, 1)
+
+  server.fail = null
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0 })
+  assert.equal(published.pending.size, 0)
+})
+
+test("a change the server refuses is dropped instead of retried forever", async () => {
+  const { runtime, server, published } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+  server.put = async () => {
+    throw Object.assign(new Error("Request failed"), { status: 400 })
+  }
+
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0 })
+  assert.equal(published.pending.size, 0)
+})
+
+test("a rate limit or server error keeps the change for later", async () => {
+  const { runtime, server, published } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+  server.put = async () => {
+    throw Object.assign(new Error("Request failed"), { status: 503 })
+  }
+
+  const replayed = await runtime.replay()
+  assert.equal(replayed.stopped, true)
+  assert.equal(published.pending.size, 1)
+})
+
+test("an entry deleted on the server leaves the copy once its change is replayed", async () => {
+  const { runtime, server, published } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { starred: true })
+  server.entries.delete(1)
+
+  assert.deepEqual(await runtime.sync(), { status: "synced", entryCount: 2 })
+  assert.equal(published.pending.size, 0)
+  await assert.rejects(runtime.readEntry(1), { category: "offline" })
+})
+
+test("an online change discards the saved change of the same field", async () => {
+  const { runtime, published } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read", starred: true })
+
+  await runtime.discardChanges([1], { status: "unread" })
+
+  assert.deepEqual(published.pending.get(1), { starred: true })
+})
+
+test("another account or server on this browser wipes the copy", async () => {
+  const { runtime, session, imageCache, published } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+
+  session.key = "https://example.org|token-b"
+
+  assert.equal(await runtime.isAvailable(), false)
+  assert.equal(published.available, false)
+  assert.equal(published.pending.size, 0)
+  assert.equal(imageCache.clears, 1)
+
+  session.key = "https://example.com|token-a"
+  assert.equal(await runtime.isAvailable(), false)
+})
+
+test("signing out leaves nothing to read", async () => {
+  const { runtime, session } = setup()
+  await runtime.sync()
+
+  session.key = ""
+
+  assert.equal(await runtime.readEntryList("/v1/entries"), undefined)
+  assert.equal(await runtime.getServerVersionForResume(), null)
+})
+
+test("clearing removes entries, queued changes and images", async () => {
+  const { runtime, imageCache, published } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+
+  await runtime.clear()
+
+  assert.equal(await runtime.isAvailable(), false)
+  assert.equal(published.pending.size, 0)
+  assert.equal(imageCache.stored.size, 0)
+})
+
+test("the setting at zero keeps no copy", async () => {
+  const { runtime, server } = setup({ limit: 0 })
+
+  assert.deepEqual(await runtime.sync(), { status: "skipped" })
+  assert.deepEqual(server.gets, [])
+})
+
+test("the saved server version lets the app resume offline", async () => {
+  const { runtime } = setup()
+  assert.equal(await runtime.getServerVersionForResume(), null)
+  await runtime.sync()
+  assert.equal(await runtime.getServerVersionForResume(), "2.2.10")
+})
+
+test("concurrent sync requests share one run", async () => {
+  const { runtime, server } = setup()
+  const [first, second] = await Promise.all([runtime.sync(), runtime.sync()])
+
+  assert.equal(first, second)
+  assert.equal(server.gets.filter((requestPath) => requestPath === "/v1/feeds").length, 1)
+})
