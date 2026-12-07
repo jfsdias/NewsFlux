@@ -195,7 +195,8 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("NF-0402-LOADED-") &&
         !id.startsWith("HOME-ESS-") &&
         !id.startsWith("MOBILE-SETTINGS-") &&
-        !id.startsWith("MOBILE-SOURCES-"),
+        !id.startsWith("MOBILE-SOURCES-") &&
+        !id.startsWith("NF-STORY-"),
     ).length,
     69,
   )

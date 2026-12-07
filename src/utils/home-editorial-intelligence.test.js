@@ -17,10 +17,11 @@ const entry = (id, feed, title, date = "2026-01-01T00:00:00Z") => ({
   published_at: date,
   status: "unread",
 })
-test("title overlap without event evidence stays ungrouped", () => {
+test("the same headline from two sources within the window is one story", () => {
   const a = entry(1, 1, "Major climate agreement reaches global summit")
   const b = entry(2, 2, "Global summit reaches major climate agreement today")
-  assert.deepEqual(groupHomeStories([a, b]), [])
+  assert.deepEqual(groupHomeStories([a, b]), [{ entries: [a, b], reason: "headline" }])
+  assert.deepEqual(groupHomeStories([b, a]), [{ entries: [a, b], reason: "headline" }])
 })
 
 test("focus and briefing preserve order and do not mutate input", () => {
@@ -47,7 +48,7 @@ test("focus and briefing preserve order and do not mutate input", () => {
   assert.deepEqual(entries, snapshot)
 })
 
-test("briefing honors source preference while unverified coverage stays separate", () => {
+test("briefing shows one entry per story and the preferred source represents it", () => {
   const now = Date.parse("2026-01-01T12:00:00Z")
   const entries = [
     entry(1, 1, "Major climate agreement reaches global summit"),
@@ -55,18 +56,24 @@ test("briefing honors source preference while unverified coverage stays separate
     entry(3, 3, "Independent technology report"),
     entry(4, 3, "Another technology report"),
   ]
-  const result = buildBriefing(entries, { now, preferences: { 2: 1 } })
+  const groups = groupHomeStories(entries)
   assert.deepEqual(
-    result.entries.map((item) => item.id),
-    [2, 1, 3],
+    buildBriefing(entries, { now, groups, preferences: { 2: 1 } }).entries.map((item) => item.id),
+    [2, 3],
   )
+  // A story covered by another source outranks a single-source item of the same age.
+  assert.deepEqual(
+    buildBriefing(entries, { now, groups }).entries.map((item) => item.id),
+    [1, 3],
+  )
+  // Without groups (the kill switch) every entry stands alone.
   assert.deepEqual(
     buildBriefing(entries, { now }).entries.map((item) => item.id),
     [1, 2, 3],
   )
 })
 
-test("candidate groups never chain unverified coverage", () => {
+test("headlines that only share vocabulary never group or chain", () => {
   const entries = [
     entry(1, 1, "alpha bravo charlie delta"),
     entry(2, 2, "alpha bravo charlie echo"),
@@ -123,4 +130,24 @@ test("blank or missing titles get an accessible fallback", () => {
   assert.equal(getEditorialTitle({ title: "  " }, "Untitled article"), "Untitled article")
   assert.equal(getEditorialTitle({ title: null }, "Untitled article"), "Untitled article")
   assert.equal(getEditorialTitle({ title: "Named" }, "Untitled article"), "Named")
+})
+
+test("an entry matching two others that do not match each other joins one, in every order", () => {
+  const short = entry(1, 1, "Harbor storm closes main port terminal")
+  const left = entry(2, 2, "Harbor storm closes main port terminal tonight")
+  const right = entry(3, 3, "Harbor storm closes main port terminal indefinitely")
+  const orders = [
+    [short, left, right],
+    [short, right, left],
+    [left, short, right],
+    [left, right, short],
+    [right, short, left],
+    [right, left, short],
+  ]
+  for (const order of orders) {
+    assert.deepEqual(
+      groupHomeStories(order).map((group) => group.entries.map(({ id }) => id)),
+      [[1, 2]],
+    )
+  }
 })

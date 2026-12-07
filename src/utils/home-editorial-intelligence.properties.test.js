@@ -8,83 +8,9 @@ import {
   // eslint-disable-next-line import/extensions
 } from "./home-editorial-intelligence.js"
 
-// Independent reference for the conservative briefing policy.
+// Invariants of the Home story grouping and the Essentials briefing over varied synthetic corpora.
 const sourceId = (entry) => entry.feed_id ?? entry.feed?.id
-const oracleGroupHomeStories = () => []
-
-const projectFocus = (entries, feedId) =>
-  feedId === "" ? entries : entries.filter((entry) => String(sourceId(entry)) === feedId)
-const oracleBuildBriefing = (
-  entries,
-  { now = Date.now(), preferences = {}, categoryPreferences = {} } = {},
-) => {
-  const recent = entries.filter((entry) => {
-    const time = Date.parse(entry.published_at)
-    return Number.isFinite(time) && time <= now && now - time <= 86_400_000
-  })
-  const sourceFrequency = new Map()
-  for (const entry of recent) {
-    const source = sourceId(entry)
-    if (source != null) {
-      sourceFrequency.set(String(source), (sourceFrequency.get(String(source)) ?? 0) + 1)
-    }
-  }
-  const ranked = recent
-    .map((entry, index) => ({
-      entry,
-      index,
-      frequency: sourceFrequency.get(String(sourceId(entry))) ?? Number.POSITIVE_INFINITY,
-      score:
-        (preferences[String(sourceId(entry))] ?? 0) +
-        (categoryPreferences[String(entry.feed?.category?.id)] ?? 0),
-    }))
-    .toSorted((a, b) => b.score - a.score || a.frequency - b.frequency || a.index - b.index)
-  const chosen = []
-  const usedSources = new Set()
-  const usedCategories = new Set()
-  const stories = oracleGroupHomeStories(recent)
-  const storyById = new Map(
-    stories.flatMap((group, index) => group.entries.map((entry) => [entry.id, index])),
-  )
-  const usedStories = new Set()
-  for (const requireNewCategory of [true, false]) {
-    for (const item of ranked) {
-      const source = sourceId(item.entry)
-      const category = item.entry.feed?.category?.id
-      const story = storyById.get(item.entry.id)
-      if (
-        chosen.includes(item.entry) ||
-        (source != null && usedSources.has(source)) ||
-        (story != null && usedStories.has(story)) ||
-        (requireNewCategory && category != null && usedCategories.has(category))
-      ) {
-        continue
-      }
-      chosen.push(item.entry)
-      if (source != null) {
-        usedSources.add(source)
-      }
-      if (category != null) {
-        usedCategories.add(category)
-      }
-      if (story != null) {
-        usedStories.add(story)
-      }
-      if (chosen.length === 5) {
-        break
-      }
-    }
-    if (chosen.length === 5) {
-      break
-    }
-  }
-  return {
-    entries: chosen,
-    recentCount: recent.length,
-    sourceCount: new Set(entries.map((entry) => sourceId(entry)).filter((id) => id != null)).size,
-    unreadCount: entries.filter((entry) => entry.status === "unread").length,
-  }
-}
+const WINDOW_MS = 86_400_000
 
 // ---- Fixtures ----
 let seed = 12_345
@@ -175,25 +101,82 @@ const handwritten = [
   [entry(1, 1, "Café ção açúcar mundial"), entry(2, 2, "Cafe cao acucar mundial")],
 ]
 
-test("unverified related coverage remains separate for all synthetic corpora", () => {
+const shuffled = (entries, salt) =>
+  entries
+    .map((entry, index) => ({ entry, key: (index * 7919 + salt * 104_729) % 1_000_003 }))
+    .toSorted((left, right) => left.key - right.key)
+    .map(({ entry }) => entry)
+const ids = (groups) => groups.map((group) => group.entries.map(({ id }) => id))
+
+test("story groups are bounded, direct and independent of input order", () => {
+  const formed = { duplicate: 0, headline: 0 }
   for (const entries of [...handwritten, ...generated]) {
-    const before = structuredClone(entries)
-    assert.deepEqual(groupHomeStories(entries), [])
-    assert.deepEqual(entries, before)
+    for (const duplicateOption of ["none", "url", "hash", "title"]) {
+      const before = structuredClone(entries)
+      const groups = groupHomeStories(entries, { duplicateOption })
+      assert.deepEqual(entries, before)
+      const members = groups.flatMap((group) => group.entries.map(({ id }) => id))
+      assert.equal(new Set(members).size, members.length)
+      for (const group of groups) {
+        formed[group.reason] += 1
+        assert.ok(group.entries.length >= 2 && group.entries.length <= 10)
+        assert.ok(["duplicate", "headline"].includes(group.reason))
+        for (const [index, left] of group.entries.entries()) {
+          for (const right of group.entries.slice(index + 1)) {
+            const sameArticle =
+              duplicateOption !== "none" &&
+              typeof left[duplicateOption] === "string" &&
+              left[duplicateOption] === right[duplicateOption]
+            if (!sameArticle) {
+              // A headline match always needs two known, different sources inside the window.
+              assert.equal(group.reason, "headline")
+              assert.notEqual(sourceId(left), undefined)
+              assert.notEqual(String(sourceId(left)), String(sourceId(right)))
+              const gap = Math.abs(Date.parse(left.published_at) - Date.parse(right.published_at))
+              assert.ok(gap <= WINDOW_MS)
+            }
+          }
+        }
+      }
+      for (const salt of [1, 2, 3]) {
+        assert.deepEqual(
+          ids(groupHomeStories(shuffled(entries, salt), { duplicateOption })),
+          ids(groups),
+        )
+      }
+    }
   }
+  // The corpora exercise both kinds of evidence, not only the empty case.
+  assert.ok(formed.duplicate > 0 && formed.headline > 0, JSON.stringify(formed))
 })
 
-test("buildBriefing follows the conservative reference for varied inputs", () => {
+test("the briefing holds at most five stories, one per source and story, from the window", () => {
   const optionSets = [
     {},
     { preferences: { 3: 2, 5: -1 }, categoryPreferences: { 2: 1, 4: -1 } },
     { preferences: { 1: 5 } },
   ]
   for (const entries of [...handwritten, ...generated]) {
+    const groups = groupHomeStories(entries, { duplicateOption: "url" })
+    const storyOf = new Map(
+      groups.flatMap((group, index) => group.entries.map((entry) => [entry.id, index])),
+    )
     for (const options of optionSets) {
       for (const at of [now, now - 6 * 3_600_000, Date.parse("2026-01-01T12:00:00Z")]) {
-        const args = { ...options, now: at }
-        assert.deepEqual(buildBriefing(entries, args), oracleBuildBriefing(entries, args))
+        const args = { ...options, groups, now: at }
+        const before = structuredClone(entries)
+        const result = buildBriefing(entries, args)
+        assert.deepEqual(buildBriefing(entries, args), result)
+        assert.deepEqual(entries, before)
+        assert.ok(result.entries.length <= 5)
+        const sources = result.entries.map((entry) => sourceId(entry)).filter((id) => id != null)
+        assert.equal(new Set(sources).size, sources.length)
+        const stories = result.entries.map(({ id }) => storyOf.get(id)).filter((id) => id != null)
+        assert.equal(new Set(stories).size, stories.length)
+        for (const entry of result.entries) {
+          const age = at - Date.parse(entry.published_at)
+          assert.ok(age >= 0 && age <= WINDOW_MS)
+        }
       }
     }
   }
@@ -223,6 +206,6 @@ test("selectBriefing matches buildBriefing when enabled", () => {
   const options = { now, preferences: { 2: 1 } }
   const enabled = selectBriefing(true, generated[0], options, spy)
   assert.equal(calls, 1)
-  assert.deepEqual(enabled, oracleBuildBriefing(generated[0], options))
+  assert.deepEqual(enabled, buildBriefing(generated[0], options))
   assert.ok(enabled.entries.length > 0)
 })
