@@ -159,8 +159,9 @@ test("BULK-01C-9: the Undo banner sits above the bottom bar and never covers the
     const { page } = await openApp({
       path: "/feed/1",
       ...viewport,
-      settings: { articleListLayout: "card", showStatus: "all" },
+      settings: { showStatus: "all" },
     })
+    // The default layout on compact windows: dense rows whose first title sits near the top.
     await expect(cards(page).first()).toBeVisible()
     await confirmFooterMarkAll(page)
     await expect(undoButton(page)).toBeVisible()
