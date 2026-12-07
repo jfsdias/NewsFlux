@@ -55,6 +55,11 @@ const createMockClient = () => ({
 })
 
 export const test = base.extend({
+  // Home shows each story once, so Essentials takes the newest stories out of Highlights and Recent.
+  // Specs that assert Home cards by position run with Essentials off; specs about Essentials (or
+  // about how Home sections share stories) opt in with `test.use({ essentials: true })`.
+  essentials: [false, { option: true }],
+
   // eslint-disable-next-line no-empty-pattern
   mock: async ({}, use) => {
     const client = createMockClient()
@@ -63,7 +68,7 @@ export const test = base.extend({
     await client.reset()
   },
 
-  openApp: async ({ browser, baseURL, mock }, use) => {
+  openApp: async ({ browser, baseURL, essentials, mock }, use) => {
     const contexts = []
 
     const open = async ({
@@ -89,6 +94,11 @@ export const test = base.extend({
         storageState,
       })
       contexts.push(context)
+      await context.addInitScript((shown) => {
+        if (localStorage.getItem("home-essentials-enabled") === null) {
+          localStorage.setItem("home-essentials-enabled", shown ? "1" : "0")
+        }
+      }, essentials)
       if (authenticated) {
         await context.addInitScript(seedAuth, {
           server: mock.url,

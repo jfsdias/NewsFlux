@@ -1,5 +1,7 @@
 import { expect, test } from "./support/fixtures.js"
 
+test.use({ essentials: true })
+
 /*
  * HOME-ESS — Home with Essentials (PR E of the mobile redesign, spec R5).
  * Header (date label, the "Home" h1, search, account), Essentials (all 5 at every width,
@@ -339,9 +341,13 @@ test("HOME-ESS-7: long headlines are shown whole on the Home, on phones and on t
   for (const viewport of [PHONE, FOLD_OPEN]) {
     const { page, errors } = await openHome(openApp, { viewport })
     await expect(essentials(page)).toBeVisible()
-    const titles = page.locator(".home-editorial .article-entry-title", { hasText: headline })
+    // Home shows the story once (in Essentials, with "+3 sources"), so check every place it is.
+    const titles = page.locator(
+      ".home-editorial :is(.article-entry-title, .home-essentials-title)",
+      { hasText: headline },
+    )
     await expect(titles.first()).toBeVisible()
-    expect(await titles.count()).toBeGreaterThan(1)
+    expect(await titles.count()).toBeGreaterThanOrEqual(1)
     // A clamped title is taller inside than its box; a whole one fits.
     const clipped = await titles.evaluateAll((elements) =>
       elements
