@@ -121,16 +121,18 @@ export const getCurrentZeroUnreadSource = (
   )
 }
 
-// One visual rule for every navigation badge (compact bar and medium rail): the exact number up to
-// 999, then "999+". The accessible name always carries the exact count.
+// One visual rule for every navigation badge: the exact number up to a cap, then "<cap>+". The
+// compact bar caps at 999; the 80px medium rail at 99, so a badge stays inside the rail. The
+// accessible name always carries the exact count.
 const NAVIGATION_BADGE_MAX = 999
+export const RAIL_NAVIGATION_BADGE_MAX = 99
 
-export const formatNavigationBadge = (count) => {
+export const formatNavigationBadge = (count, { max = NAVIGATION_BADGE_MAX } = {}) => {
   const numericCount = Math.trunc(Number(count))
   if (!Number.isFinite(numericCount) || numericCount <= 0) {
     return null
   }
-  return numericCount > NAVIGATION_BADGE_MAX ? `${NAVIGATION_BADGE_MAX}+` : String(numericCount)
+  return numericCount > max ? `${max}+` : String(numericCount)
 }
 
 export const formatNavigationCountLabel = (
