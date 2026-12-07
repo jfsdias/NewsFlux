@@ -174,7 +174,7 @@
   width: 100%;
 }
 
-/* "+N sources" under a Home row: the same story from other sources, one tap away. */
+/* "+N more" under a Home row: the other articles of the same story, one tap away. */
 .home-other-sources {
   padding: 0 16px 4px;
 }
@@ -212,7 +212,11 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-top: 16px;
+}
+
+/* The heading sits as close to the lead card as the other section headings to their rows. */
+.home-highlights > .home-section-head {
+  margin-bottom: -12px;
 }
 
 .home-highlight-slot {
@@ -357,8 +361,15 @@
   }
 }
 
-/* Wide windows (the open Duo and up): three tiles per row, so the third is not left alone. */
-@media (min-width: 920px) {
+/* Category lanes measure their own width: the window alone misleads when a sidebar or rail takes
+   part of it (the open Duo is 951 wide but its lanes are not). */
+.home-category-section {
+  container: home-lane / inline-size;
+}
+
+/* Wide lanes (wide desktop): three tiles per row, so the third is not left alone. Narrower lanes
+   keep two, so a tile fits its source name and a headline in about three lines. */
+@container home-lane (min-width: 1100px) {
   .home-rows.home-tiles {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

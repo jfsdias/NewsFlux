@@ -1,4 +1,6 @@
 // eslint-disable-next-line import/extensions
+import { isThinHeadline } from "./home-headline-substance.js"
+// eslint-disable-next-line import/extensions
 import { getCandidatePreferenceSignals } from "./home-personalization-profile.js"
 
 const EMPTY_PROFILE = {
@@ -221,7 +223,10 @@ export const projectHomePersonalization = ({
     }
 
     const group = highlightGroups[groupById.get(idKey(baselineEntry.id))] ?? [baselineEntry]
-    const options = group.filter((entry) => !selectedIds.has(idKey(entry.id)))
+    // Like the baseline Highlights, a headline that names no event is never promoted.
+    const options = group.filter(
+      (entry) => !selectedIds.has(idKey(entry.id)) && !isThinHeadline(entry.title),
+    )
     const represented = representedBy(highlightEntries.filter(Boolean))
     const selected = selectSecondaryCandidate(options, baselineEntry, represented, signalsOf)
     highlightEntries.push(selected)

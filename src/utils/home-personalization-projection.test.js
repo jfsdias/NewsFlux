@@ -121,6 +121,20 @@ if (typeof projectHomePersonalization !== "function") {
     assertConserved(entries, result)
   })
 
+  test("a starred source never promotes a headline that names no event into Highlights", () => {
+    const entries = [
+      article(1, 0, 1, 1),
+      article(2, 0.2, 2, 2),
+      { ...article(3, 0.3, 3, 3, true), title: "Here's the latest." },
+      article(4, 0.4, 4, 4),
+    ]
+    const result = project(entries, [1, 2], [3, 4], makeProfile([entries[2]]))
+
+    assert.deepEqual(result.highlightIds, [1, 2])
+    assert.deepEqual(result.recentIds, [3, 4])
+    assertConserved(entries, result)
+  })
+
   test("keeps every Secondary slot filled when an earlier promotion selects a later baseline slot", () => {
     const entries = [
       article(1, 0, 1, 1),

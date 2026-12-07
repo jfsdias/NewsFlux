@@ -31,7 +31,8 @@ const moduleMocks = {
   "@/utils/date":
     "export const get24HoursAgoTimestamp = () => 0; export const getDayEndTimestamp = () => 0; export const getTimestamp = () => 0",
   "@/utils/entry-id-batches": "export const updateEntryIdsInBatches = async () => ({})",
-  "@/utils/home-entry-request": "export const buildHomeEntryRequest = () => ({})",
+  "@/utils/home-entry-request":
+    "export const buildHomeEntryRequest = () => ({}); export const buildHomeRecentReadRequest = () => ({})",
   "@/utils/auth":
     'export default () => true; export const getAuthHeaders = () => ({}); export const getSafeAuthErrorDetails = (error) => ({ message: error?.message ?? String(error ?? "Unknown error"), status: error?.status ?? error?.response?.status })',
   "@/utils/session": "export const clearSession = () => {}",
@@ -82,9 +83,15 @@ Object.defineProperty(globalThis, "localStorage", {
 
 const [
   { default: apiClient },
-  { deleteFeed, discoverFeeds, updateFeed },
+  { deleteFeed, discoverFeeds, getFeeds, updateFeed },
   { getAllEntries, getEntry, getOriginalContent, saveEntryContent },
-] = await Promise.all([import("./ofetch"), import("./feeds"), import("./entries")])
+  { takeRecentSnapshot },
+] = await Promise.all([
+  import("./ofetch"),
+  import("./feeds"),
+  import("./entries"),
+  import("./offline-snapshot"),
+])
 
 const validEntryResponse = (overrides = {}) => ({
   id: 42,
@@ -560,4 +567,22 @@ test("advanced entry filtering fields are never serialized by updateFeed", async
 
   assert.equal(Object.hasOwn(body, "block_filter_entry_rules"), false)
   assert.equal(Object.hasOwn(body, "keep_filter_entry_rules"), false)
+})
+
+test("the offline sync can reuse a snapshot answer only from the last minute and the same sign-in", async () => {
+  const feeds = [{ id: 1, title: "Alpha Tech" }]
+  fetchImplementation = async () => Response.json(feeds)
+  try {
+    assert.equal(takeRecentSnapshot("/v1/categories"), undefined)
+    assert.deepEqual(await getFeeds(), feeds)
+    assert.deepEqual(takeRecentSnapshot("/v1/feeds"), feeds)
+    assert.equal(takeRecentSnapshot("/v1/feeds", Date.now() + 61_000), undefined)
+
+    const previousAuth = globalThis.__testAuthState
+    globalThis.__testAuthState = { ...previousAuth, token: "another" }
+    assert.equal(takeRecentSnapshot("/v1/feeds"), undefined)
+    globalThis.__testAuthState = previousAuth
+  } finally {
+    fetchImplementation = null
+  }
 })

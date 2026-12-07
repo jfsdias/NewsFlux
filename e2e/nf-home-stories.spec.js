@@ -5,10 +5,10 @@ test.use({ essentials: true })
 
 /*
  * NF-STORY — conservative Home story grouping and default duplicate grouping.
- * One story reported by three synthetic sources appears as one Essentials item with "+2 sources";
+ * One story reported by three synthetic sources appears as one Essentials item with "+2 more";
  * expanding it explains why and reaches every source. The Settings kill switch restores one item per
  * article. URL duplicates are grouped by default in lists. Home shows a story once: not again below
- * Essentials, and as one row with "+ sources" in Highlights and Recent. Nothing here may change
+ * Essentials, and as one row with "+ more" in Highlights and Recent. Nothing here may change
  * read state.
  */
 
@@ -33,13 +33,13 @@ test("NF-STORY-1: one story from three sources is one Essentials item that reach
   await expect(item).toHaveCount(1)
   const sources = item.locator("button.home-essentials-sources")
   await expect(sources).toHaveAttribute("aria-expanded", "false")
-  await expect(sources).toContainText("+2 sources")
+  await expect(sources).toContainText("+2 more")
   const box = await sources.boundingBox()
   expect(box.height).toBeGreaterThanOrEqual(44)
 
   await sources.click()
   await expect(sources).toHaveAttribute("aria-expanded", "true")
-  await expect(item.getByText("Grouped because these sources ran matching headlines")).toBeVisible()
+  await expect(item.getByText("Grouped: the same story or the same article")).toBeVisible()
   const others = item.locator(".home-essentials-others a")
   await expect(others).toHaveCount(2)
   const hrefs = [
@@ -90,7 +90,7 @@ test("NF-STORY-2: the Settings kill switch shows each article on its own again",
     )
     .toBe(false)
 
-  // Home with the switch off: every article stands alone and nothing offers "+ sources".
+  // Home with the switch off: every article stands alone and nothing offers "+ more".
   const { page, errors } = await openApp({
     path: "/",
     settings: { ...SETTINGS, groupHomeStories: false },
@@ -140,7 +140,7 @@ test("NF-STORY-4: a story shown in Essentials is not repeated below it", async (
 test.describe("with Essentials hidden", () => {
   test.use({ essentials: false })
 
-  test("NF-STORY-5: one story from three sources is one Home row with +2 sources", async ({
+  test("NF-STORY-5: one story from three sources is one Home row with +2 more", async ({
     openApp,
     mock,
   }) => {
@@ -148,7 +148,7 @@ test.describe("with Essentials hidden", () => {
     const { page, errors } = await openApp({ path: "/", settings: SETTINGS })
     await expect(page.locator(".home-essentials-item")).toHaveCount(0)
     await expect(sectionTitles(page)).toHaveCount(1)
-    const more = page.getByRole("button", { name: "Also from 2 more sources" })
+    const more = page.getByRole("button", { name: "2 more articles on this story" })
     await expect(more).toHaveCount(1)
     await expect(more).toHaveAttribute("aria-expanded", "false")
     await more.click()
