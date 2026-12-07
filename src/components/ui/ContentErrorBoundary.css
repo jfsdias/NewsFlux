@@ -1,0 +1,40 @@
+.content-error-boundary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 12px 0;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border-2);
+  border-radius: 8px;
+  background-color: var(--color-fill-2);
+  color: var(--color-text-2);
+  font-size: 14px;
+}
+
+.content-error-boundary-title {
+  margin: 0;
+}
+
+.content-error-boundary-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.content-error-boundary-link {
+  color: rgb(var(--primary-6));
+}
+
+@media (pointer: coarse) {
+  .content-error-boundary-actions .arco-btn,
+  .content-error-boundary-link {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

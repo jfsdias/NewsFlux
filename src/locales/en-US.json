@@ -6,6 +6,9 @@
     "update_ready_description": "Reload to switch to the new version. Nothing changes until you choose.",
     "counts_refresh_error": "Some counts could not be refreshed and may be temporarily out of date"
   },
+  "content_error": {
+    "title": "This part couldn't be displayed"
+  },
   "login": {
     "auth_error": "Please check your server address and credentials",
     "login_to_your_server": "Login to your server",
