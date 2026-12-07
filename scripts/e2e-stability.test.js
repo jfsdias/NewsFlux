@@ -191,6 +191,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("NF-VISUAL-") &&
         !id.startsWith("MOBILE-LIST-") &&
         !id.startsWith("NF-R4-") &&
+        !id.startsWith("NF-READER-BAR-") &&
         !id.startsWith("NF-0402-LOADED-") &&
         !id.startsWith("HOME-ESS-") &&
         !id.startsWith("MOBILE-SETTINGS-") &&
@@ -225,6 +226,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-VISUAL-")).length, 7)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-LIST-")).length, 9)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-R4-")).length, 4)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-READER-BAR-")).length, 2)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HOME-ESS-")).length, 11)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-SETTINGS-")).length, 7)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-SOURCES-")).length, 7)
