@@ -59,6 +59,7 @@ test("NF-READER-EXTRAS-1: reading progress line grows with the scroll and respec
   })
   await page.emulateMedia({ reducedMotion: "reduce" })
   const bar = page.getByTestId("reading-progress")
+  await page.locator(".article-body").waitFor()
   // The synthetic body can be borderline short at this width; make it clearly long.
   await page.evaluate(() => {
     document.querySelector(".article-body").style.minHeight = "4000px"
@@ -70,7 +71,8 @@ test("NF-READER-EXTRAS-1: reading progress line grows with the scroll and respec
     const box = await bar.boundingBox()
     const actionBar = await page.getByTestId("reader-action-bar").boundingBox()
     expect(box.height).toBeLessThanOrEqual(4)
-    expect(box.y).toBeLessThan(2)
+    const content = await page.locator(".article-content").boundingBox()
+    expect(Math.abs(box.y - content.y)).toBeLessThan(1)
     expect(box.y + box.height).toBeLessThan(actionBar.y)
     expect(await fillScale(page)).toBe(0)
     const transition = await bar.evaluate((element) => getComputedStyle(element).transitionDuration)
