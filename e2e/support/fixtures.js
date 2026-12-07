@@ -23,9 +23,9 @@ const createMockClient = () => ({
   reset: () => control("/__e2e/reset"),
   fault: (target, kind) => control(`/__e2e/fault?target=${target}&kind=${kind}`),
   mode: (mode) => control(`/__e2e/mode?mode=${mode}`),
-  inject: (count = 3, { title, feed, age, starred, status } = {}) => {
+  inject: (count = 3, { title, feed, age, starred, status, url } = {}) => {
     const query = new URLSearchParams({ count: String(count) })
-    for (const [key, value] of Object.entries({ title, feed, age, starred, status })) {
+    for (const [key, value] of Object.entries({ title, feed, age, starred, status, url })) {
       if (value !== undefined) {
         query.set(key, String(value))
       }

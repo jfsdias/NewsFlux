@@ -1,16 +1,36 @@
+const DUPLICATE_OPTIONS = new Set(["hash", "title", "url"])
+
+// What makes an entry "the same" under a duplicate option, or null when it has no usable identity:
+// a missing value, "none", or a link to a site's front page (not one article).
+export const duplicateKey = (entry, option) => {
+  const value = DUPLICATE_OPTIONS.has(option) ? entry?.[option] : null
+  if (typeof value !== "string" || !value.trim()) {
+    return null
+  }
+  if (option === "url") {
+    try {
+      const { pathname, search, hash } = new URL(value)
+      return pathname === "/" && !search && !hash ? null : value
+    } catch {
+      return value
+    }
+  }
+  return value
+}
+
 // A view-only projection. Canonical entries and their order stay untouched.
 export const projectDuplicates = (entries, option, expandedIds = new Set()) => {
   const groups = new Map()
   const counts = new Map()
   const hiddenIds = new Set()
-  if (!["hash", "title", "url"].includes(option)) {
+  if (!DUPLICATE_OPTIONS.has(option)) {
     return { entries, counts }
   }
 
   for (const entry of entries) {
-    const value = entry[option]
+    const value = duplicateKey(entry, option)
     // Missing values cannot establish identity. Repeated page IDs are not duplicates.
-    if (typeof value !== "string" || !value.trim()) {
+    if (value === null) {
       continue
     }
     const group = groups.get(value)

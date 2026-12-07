@@ -1,0 +1,528 @@
+{
+  "version": 1,
+  "now": "2026-03-02T12:00:00.000Z",
+  "note": "Frozen synthetic golden set for the Home story score. All titles, sources, links and judgments are fabricated. gain: 3 = should lead, 2 = important, 1 = useful, 0 = should not be shown. story: the fixture's own premise of which entries are one story; it is never read by the ranker. Changing this file changes the measurement: update GOLDEN_SHA256 in home-story-score.test.js deliberately.",
+  "scenarios": [
+    {
+      "id": "multi-source-story",
+      "premise": "A story reported by three sources matters more than fresher single-source items; among the rest, fresher and more substantive items come first.",
+      "entries": [
+        {
+          "id": 1,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 3,
+          "title": "Port authority closes main harbor after storm damage",
+          "story": "harbor",
+          "gain": 3
+        },
+        {
+          "id": 2,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 2,
+          "title": "Port authority closes main harbor after storm damage today",
+          "story": "harbor",
+          "gain": 3
+        },
+        {
+          "id": 3,
+          "feed": 3,
+          "category": 3,
+          "ageHours": 1,
+          "title": "Port authority closes main harbor after storm damage",
+          "story": "harbor",
+          "gain": 3
+        },
+        {
+          "id": 4,
+          "feed": 4,
+          "category": 4,
+          "ageHours": 0.5,
+          "title": "City library extends weekend opening hours",
+          "story": "library",
+          "gain": 2
+        },
+        {
+          "id": 5,
+          "feed": 5,
+          "category": 5,
+          "ageHours": 1,
+          "title": "Local bakery wins regional pastry award",
+          "story": "bakery",
+          "gain": 1
+        },
+        {
+          "id": 6,
+          "feed": 6,
+          "category": 6,
+          "ageHours": 10,
+          "title": "Transit agency publishes quarterly ridership figures",
+          "story": "ridership",
+          "gain": 1
+        },
+        {
+          "id": 7,
+          "feed": 7,
+          "category": 7,
+          "ageHours": 20,
+          "title": "Weekend weather outlook for the coast",
+          "story": "weather",
+          "gain": 0
+        }
+      ]
+    },
+    {
+      "id": "source-flood",
+      "premise": "One prolific source posted six routine items in two hours; single items from quieter sources a few hours old are more useful than more of the flood.",
+      "entries": [
+        {
+          "id": 11,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 0.2,
+          "title": "Market ticker update number one",
+          "story": "flood-1",
+          "gain": 1
+        },
+        {
+          "id": 12,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 0.4,
+          "title": "Market ticker update number two",
+          "story": "flood-2",
+          "gain": 1
+        },
+        {
+          "id": 13,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 0.6,
+          "title": "Market ticker update number three",
+          "story": "flood-3",
+          "gain": 1
+        },
+        {
+          "id": 14,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 0.8,
+          "title": "Market ticker update number four",
+          "story": "flood-4",
+          "gain": 1
+        },
+        {
+          "id": 15,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 1.2,
+          "title": "Market ticker update number five",
+          "story": "flood-5",
+          "gain": 1
+        },
+        {
+          "id": 16,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 1.6,
+          "title": "Market ticker update number six",
+          "story": "flood-6",
+          "gain": 1
+        },
+        {
+          "id": 17,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 4,
+          "title": "Regional hospital opens new pediatric wing",
+          "story": "hospital",
+          "gain": 2
+        },
+        {
+          "id": 18,
+          "feed": 3,
+          "category": 3,
+          "ageHours": 5,
+          "title": "University researchers publish coastal erosion survey",
+          "story": "erosion",
+          "gain": 2
+        },
+        {
+          "id": 19,
+          "feed": 4,
+          "category": 4,
+          "ageHours": 6,
+          "title": "Volunteer group restores historic town garden",
+          "story": "garden",
+          "gain": 2
+        }
+      ]
+    },
+    {
+      "id": "starred-favorites",
+      "premise": "The reader starred many articles from source 3 and several from category 2; a recent item from source 3 is what they most want, category 2 helps a little.",
+      "starred": [
+        {
+          "feed": 3,
+          "category": 3,
+          "count": 6
+        },
+        {
+          "feed": 8,
+          "category": 2,
+          "count": 3
+        }
+      ],
+      "entries": [
+        {
+          "id": 21,
+          "feed": 3,
+          "category": 3,
+          "ageHours": 5,
+          "title": "Independent review of public battery recycling programs",
+          "story": "recycling",
+          "gain": 3
+        },
+        {
+          "id": 22,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 1,
+          "title": "Council schedules hearing on parking fees",
+          "story": "parking",
+          "gain": 2
+        },
+        {
+          "id": 23,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 4,
+          "title": "Museum announces spring photography exhibition",
+          "story": "museum",
+          "gain": 2
+        },
+        {
+          "id": 24,
+          "feed": 4,
+          "category": 4,
+          "ageHours": 3,
+          "title": "Ferry operator adds evening departures",
+          "story": "ferry",
+          "gain": 1
+        },
+        {
+          "id": 25,
+          "feed": 5,
+          "category": 5,
+          "ageHours": 8,
+          "title": "Community radio station marks anniversary",
+          "story": "radio",
+          "gain": 1
+        }
+      ]
+    },
+    {
+      "id": "explicit-less",
+      "premise": "The reader asked for less from source 2 in Home tools; its fresh item is the least wanted.",
+      "preferences": {
+        "2": -1
+      },
+      "entries": [
+        {
+          "id": 31,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 0.3,
+          "title": "Celebrity chef opens pop-up kitchen downtown",
+          "story": "chef",
+          "gain": 0
+        },
+        {
+          "id": 32,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 1,
+          "title": "School board approves new science curriculum",
+          "story": "curriculum",
+          "gain": 2
+        },
+        {
+          "id": 33,
+          "feed": 3,
+          "category": 3,
+          "ageHours": 2,
+          "title": "Water utility warns of planned maintenance outage",
+          "story": "outage",
+          "gain": 2
+        },
+        {
+          "id": 34,
+          "feed": 4,
+          "category": 4,
+          "ageHours": 6,
+          "title": "Cycling club maps new countryside route",
+          "story": "cycling",
+          "gain": 1
+        },
+        {
+          "id": 35,
+          "feed": 5,
+          "category": 5,
+          "ageHours": 9,
+          "title": "Theater company casts lead for winter play",
+          "story": "theater",
+          "gain": 1
+        }
+      ]
+    },
+    {
+      "id": "explicit-more",
+      "premise": "The reader asked for more from source 5 in Home tools; its item leads even though it is older.",
+      "preferences": {
+        "5": 1
+      },
+      "entries": [
+        {
+          "id": 41,
+          "feed": 5,
+          "category": 5,
+          "ageHours": 15,
+          "title": "Long read on the history of the canal locks",
+          "story": "canal",
+          "gain": 3
+        },
+        {
+          "id": 42,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 0.5,
+          "title": "Airport trials faster security lanes",
+          "story": "airport",
+          "gain": 2
+        },
+        {
+          "id": 43,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 2,
+          "title": "Farmers market moves to the river square",
+          "story": "market",
+          "gain": 2
+        },
+        {
+          "id": 44,
+          "feed": 3,
+          "category": 3,
+          "ageHours": 6,
+          "title": "Orchestra announces free park concert",
+          "story": "concert",
+          "gain": 1
+        },
+        {
+          "id": 45,
+          "feed": 4,
+          "category": 4,
+          "ageHours": 9,
+          "title": "Startup opens shared workshop space",
+          "story": "workshop",
+          "gain": 1
+        }
+      ]
+    },
+    {
+      "id": "learned-affinity",
+      "premise": "With learning on, the reader opens source 3 twice as often as average and rarely opens source 4; source 3's item is the most wanted and source 4's the least, despite its freshness.",
+      "learned": {
+        "account_open_rate": 0.2,
+        "sources": [
+          {
+            "feed_id": 3,
+            "state": "preferred",
+            "affinity": 0.4,
+            "decayed_impressions": 60,
+            "decayed_opens": 24,
+            "decayed_read_to_end": 10
+          },
+          {
+            "feed_id": 4,
+            "state": "rarely_opened",
+            "affinity": 0.08,
+            "decayed_impressions": 80,
+            "decayed_opens": 6,
+            "decayed_read_to_end": 1
+          }
+        ]
+      },
+      "entries": [
+        {
+          "id": 51,
+          "feed": 4,
+          "category": 4,
+          "ageHours": 0.5,
+          "title": "Gadget blog lists this week's phone deals",
+          "story": "deals",
+          "gain": 1
+        },
+        {
+          "id": 52,
+          "feed": 3,
+          "category": 3,
+          "ageHours": 6,
+          "title": "Investigation into regional water quality testing",
+          "story": "water",
+          "gain": 3
+        },
+        {
+          "id": 53,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 2,
+          "title": "Mayor presents draft budget for next year",
+          "story": "budget",
+          "gain": 2
+        },
+        {
+          "id": 54,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 3,
+          "title": "Hospital network expands telehealth hours",
+          "story": "telehealth",
+          "gain": 2
+        },
+        {
+          "id": 55,
+          "feed": 5,
+          "category": 5,
+          "ageHours": 4,
+          "title": "Botanical garden opens orchid house",
+          "story": "orchid",
+          "gain": 1
+        }
+      ]
+    },
+    {
+      "id": "recency",
+      "premise": "Five comparable single-source items: the fresher, the more useful.",
+      "entries": [
+        {
+          "id": 61,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 0.5,
+          "title": "Bridge inspection finds minor cracks",
+          "story": "bridge",
+          "gain": 3
+        },
+        {
+          "id": 62,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 3,
+          "title": "Library adds language learning classes",
+          "story": "classes",
+          "gain": 2
+        },
+        {
+          "id": 63,
+          "feed": 3,
+          "category": 3,
+          "ageHours": 7,
+          "title": "Stadium renovation reaches halfway point",
+          "story": "stadium",
+          "gain": 2
+        },
+        {
+          "id": 64,
+          "feed": 4,
+          "category": 4,
+          "ageHours": 13,
+          "title": "Bakery chain recalls batch of bread",
+          "story": "recall",
+          "gain": 1
+        },
+        {
+          "id": 65,
+          "feed": 5,
+          "category": 5,
+          "ageHours": 22,
+          "title": "Weekly roundup of neighborhood events",
+          "story": "roundup",
+          "gain": 0
+        }
+      ]
+    },
+    {
+      "id": "copies-and-hard-negative",
+      "premise": "Two sources carry the same wire article (same link) and a third the same headline: one story, the most important. A similar-sounding harbor ferry story is a different event.",
+      "entries": [
+        {
+          "id": 71,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 2,
+          "title": "Port authority closes main harbor after storm damage",
+          "story": "harbor",
+          "gain": 3,
+          "url": "https://wire.example.com/harbor-closure"
+        },
+        {
+          "id": 72,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 2.5,
+          "title": "Port authority closes main harbor after storm damage",
+          "story": "harbor",
+          "gain": 3,
+          "url": "https://wire.example.com/harbor-closure"
+        },
+        {
+          "id": 73,
+          "feed": 3,
+          "category": 3,
+          "ageHours": 1.5,
+          "title": "Port authority closes main harbor after storm damage",
+          "story": "harbor",
+          "gain": 3
+        },
+        {
+          "id": 74,
+          "feed": 4,
+          "category": 4,
+          "ageHours": 1,
+          "title": "Port authority opens new harbor ferry terminal",
+          "story": "ferry-terminal",
+          "gain": 1
+        },
+        {
+          "id": 75,
+          "feed": 5,
+          "category": 5,
+          "ageHours": 1,
+          "title": "Regional rail strike suspends commuter trains",
+          "story": "rail",
+          "gain": 2
+        },
+        {
+          "id": 76,
+          "feed": 6,
+          "category": 6,
+          "ageHours": 5,
+          "title": "Science center hosts robotics weekend",
+          "story": "robotics",
+          "gain": 1
+        },
+        {
+          "id": 77,
+          "feed": 7,
+          "category": 7,
+          "ageHours": 9,
+          "title": "Gardening tips for early spring",
+          "story": "gardening",
+          "gain": 1
+        }
+      ]
+    }
+  ]
+}
