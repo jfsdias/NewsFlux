@@ -473,6 +473,32 @@ test("NO_OTHER_KEYS_REVOKED: manual token session without apiKeyId never revokes
   assert.equal(authState.get().token, "")
 })
 
+test("LOGOUT_CLEARS_READING_DATA: sign-out removes reading continuity and unsent reading signals", async () => {
+  const { readingContinuityState } = await import("@/store/readingContinuityState")
+  const account = "a".repeat(64)
+  readingContinuityState.set({
+    version: 1,
+    records: [{ account, kind: "reader", scope: "b".repeat(64), entryId: 42, offset: 300 }],
+  })
+  localStorage.setItem(
+    "reading-signals-v1",
+    JSON.stringify({ version: 1, account, seen: {}, rows: { 7: { open: 1 } }, pending: null }),
+  )
+  startSession(
+    { server: SERVER_A, token: FIXTURE_TOKEN, apiKeyId: null, username: "", password: "" },
+    "2.3.4",
+    { id: 17, username: FIXTURE_USERNAME },
+  )
+
+  await logoutSession({ rawFetch: async () => ({ status: 204 }) })
+
+  assert.deepEqual(readingContinuityState.get(), { version: 1, records: [] })
+  const signals = JSON.parse(localStorage.getItem("reading-signals-v1"))
+  assert.equal(signals.account, null)
+  assert.deepEqual(signals.rows, {})
+  assert.equal(signals.pending, null)
+})
+
 test("LOGOUT_REVOKE_FAILURE_SAFE: clears local auth state even when key revocation fails", async () => {
   startSession(
     {

@@ -1,0 +1,61 @@
+.offline-status-region {
+  position: fixed;
+  z-index: 30;
+  bottom: max(16px, calc(env(safe-area-inset-bottom, 0px) + 12px));
+  left: 50%;
+  display: flex;
+  justify-content: center;
+  width: max-content;
+  max-width: calc(100vw - 160px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* Above the phone tab bar, and level with the floating "Mark all as read" control beside it. */
+.app[data-window-class="COMPACT"][data-reader-active="false"] .offline-status-region {
+  bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 20px);
+}
+
+.offline-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 36px;
+  max-width: 100%;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--nf-glass-border, var(--color-border-2));
+  border-radius: 999px;
+  background-color: var(--nf-glass-fill-solid, var(--color-bg-2));
+  box-shadow: var(--nf-glass-shadow, 0 2px 10px rgb(0 0 0 / 10%));
+  color: var(--color-text-1);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  animation: offline-status-in var(--nf-motion-fast, 0.15s) ease-out;
+}
+
+.offline-status span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.offline-status-icon {
+  flex: none;
+  color: var(--color-text-2);
+  font-size: 16px;
+}
+
+@keyframes offline-status-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .offline-status {
+    animation: none;
+  }
+}

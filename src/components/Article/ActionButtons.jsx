@@ -46,6 +46,7 @@ import {
   shouldShowReaderActionBar,
   shouldShowTopNavigation,
 } from "@/utils/reader-action-bar"
+import { getSafeExternalUrl, openExternalUrl } from "@/utils/url"
 import { wallhopExternalActionUrl } from "@/utils/wallhop-external"
 import "./ActionButtons.css"
 
@@ -172,7 +173,9 @@ const ActionButtons = ({
     }
   }
 
-  const handleViewComments = () => window.open(activeContent.comments_url, "_blank")
+  // Feed-supplied URL: only http(s), opened without an opener reference.
+  const commentsUrl = getSafeExternalUrl(activeContent.comments_url)
+  const handleViewComments = () => openExternalUrl(commentsUrl)
 
   const handleOpenViaWallhop = () => {
     if (
@@ -334,16 +337,16 @@ const ActionButtons = ({
               },
             ]
           : []),
-        ...(activeContent.comments_url === ""
-          ? []
-          : [
+        ...(commentsUrl
+          ? [
               {
                 Icon: IconMessage,
                 key: "view-comments",
                 label: polyglot.t("article_card.view_comments_tooltip"),
                 onClick: handleViewComments,
               },
-            ]),
+            ]
+          : []),
         ...(hasHeadings
           ? [
               {
@@ -528,7 +531,7 @@ const ActionButtons = ({
                 </Menu.Item>
               )}
 
-              {activeContent.comments_url !== "" && (
+              {commentsUrl && (
                 <Menu.Item key="view-comments" onClick={handleViewComments}>
                   {menuItem(polyglot.t("article_card.view_comments_tooltip"), IconMessage)}
                 </Menu.Item>

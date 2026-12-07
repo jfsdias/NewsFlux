@@ -72,10 +72,14 @@ test("HLS.js and Safari native-HLS fallback remain present and unchanged in beha
   assert.match(player, /hls\.attachMedia\(mediaElement\)/)
 })
 
-test("inline audio and iframe remain native article markup paths", () => {
+test("inline audio stays native and iframes reach the reader only through the sanitizer", () => {
   const article = readSource("src/components/Article/ArticleDetail.jsx")
+  const sanitizer = readSource("src/utils/article-html-sanitizer.js")
 
-  assert.match(article, /const handleIframe = \(node\) =>/)
-  assert.match(article, /loading=\{iframeProps\.loading \?\? "lazy"\}/)
+  assert.match(
+    article,
+    /domToReact\(parseSanitizedArticleHtml\(renderableContentHtml\), htmlParserOptions\)/,
+  )
+  assert.match(sanitizer, /loading: "lazy"/)
   assert.doesNotMatch(article, /case "audio":/)
 })

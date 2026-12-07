@@ -8,6 +8,10 @@ import { defineConfig, loadEnv } from "vite"
 import { VitePWA } from "vite-plugin-pwa"
 
 import {
+  isOfflineImageRequest,
+  offlineImageFallbackPlugin,
+} from "./src/utils/pwa-offline-image-route.js" // eslint-disable-line import/extensions
+import {
   RUNTIME_BUILD_ASSET_CACHE_NAME,
   runtimeBuildAssetCachePlugin,
 } from "./src/utils/pwa-runtime-asset-cache.js" // eslint-disable-line import/extensions
@@ -100,14 +104,9 @@ export default defineConfig(({ mode }) => {
           // A new worker waits for the user (see src/utils/pwa-update.js), so there is no skipWaiting.
           // Claiming clients keeps a first install in control of the page without a reload.
           clientsClaim: true,
-          globPatterns: [
-            "**/*.html",
-            "styles/*.css",
-            "assets/index-*.{js,css}",
-            "assets/react-*.js",
-            "assets/rolldown-runtime-*.js",
-            "assets/workbox-window*.js",
-          ],
+          // Every JavaScript and CSS file of the build, so any route opens offline, not only the
+          // ones visited before. Hashed names mean an update downloads only the files that changed.
+          globPatterns: ["**/*.html", "styles/*.css", "assets/*.{js,css}"],
           runtimeCaching: [
             {
               urlPattern: /\/assets\/.*\.(?:css|js)$/,
@@ -115,11 +114,18 @@ export default defineConfig(({ mode }) => {
               options: {
                 cacheName: RUNTIME_BUILD_ASSET_CACHE_NAME,
                 plugins: [runtimeBuildAssetCachePlugin],
+                // Holds files of other builds that a still-open page may ask for; room for about
+                // three builds of today's ~70 files.
                 expiration: {
                   maxAgeSeconds: 60 * 60 * 24 * 30,
-                  maxEntries: 80,
+                  maxEntries: 240,
                 },
               },
+            },
+            {
+              urlPattern: isOfflineImageRequest,
+              handler: "NetworkOnly",
+              options: { plugins: [offlineImageFallbackPlugin] },
             },
             {
               urlPattern: /\/fonts\/.*\.woff2$/,

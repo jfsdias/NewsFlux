@@ -4,6 +4,7 @@ const ERROR_CATEGORIES = new Set([
   "http",
   "invalid-response",
   "network",
+  "offline",
   "rate-limited",
   "server",
 ])
@@ -37,6 +38,11 @@ const getCategory = (error, status) => {
   return status === null ? "network" : "http"
 }
 
+// ofetch reports a request that never got a response (no connection, DNS, refused, CORS) as a
+// FetchError without `response`. An abort is the caller's own decision, not an outage.
+export const isUnansweredFetch = (error) =>
+  error?.name === "FetchError" && !error.response && error.cause?.name !== "AbortError"
+
 export const createSafeRequestError = (error, operation = "request") => {
   const status = getStatus(error)
   const safeError = new Error("Request failed")
@@ -46,7 +52,22 @@ export const createSafeRequestError = (error, operation = "request") => {
   if (status !== null) {
     safeError.status = status
   }
+  if (error?.networkUnavailable === true || (status === null && isUnansweredFetch(error))) {
+    safeError.networkUnavailable = true
+  }
   return safeError
+}
+
+// True only for a request the server never answered, the case the offline copy can stand in for.
+export const isNetworkUnavailableError = (error) => error?.networkUnavailable === true
+
+// The offline copy was consulted and does not hold what was asked for.
+export const createOfflineUnavailableError = (operation = "request") => {
+  const error = new Error("Not available offline")
+  error.name = "SafeRequestError"
+  error.category = "offline"
+  error.operation = SAFE_OPERATIONS.has(operation) ? operation : "request"
+  return error
 }
 
 export const createInvalidResponseError = (operation = "request") => {
