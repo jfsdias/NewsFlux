@@ -3,6 +3,7 @@ import {
   IconArrowDown,
   IconArrowUp,
   IconBook,
+  IconEyeInvisible,
   IconLaunch,
   IconMinusCircle,
   IconMore,
@@ -26,6 +27,7 @@ import { hasCoarsePointerState } from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import { contentState, createEntrySelectedState } from "@/store/contentState"
 import { catalogFeedsByIdState, hasIntegrationsState } from "@/store/dataState"
+import { requestMuteSource } from "@/store/muteState"
 import { articleEntryInteractionSettingsState } from "@/store/settingsState"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 import { getSwipeLabelKeys, getSwipeResult, SWIPE_ACTIONS } from "@/utils/entry-swipe"
@@ -400,6 +402,18 @@ const ArticleEntry = ({
               <div className="settings-menu-item">
                 <span>{polyglot.t("article_card.save_to_third_party_services_tooltip")}</span>
                 <IconSave aria-hidden="true" />
+              </div>
+            </Menu.Item>
+          )}
+
+          {entry.feed?.id && (
+            <Menu.Item
+              key="mute-source"
+              onClick={() => requestMuteSource({ id: entry.feed.id, title: entry.feed.title })}
+            >
+              <div className="settings-menu-item">
+                <span>{polyglot.t("article_card.mute_source")}</span>
+                <IconEyeInvisible aria-hidden="true" />
               </div>
             </Menu.Item>
           )}

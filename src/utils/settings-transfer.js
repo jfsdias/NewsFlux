@@ -1,9 +1,11 @@
 import { hotkeysState, replaceHotkeys } from "@/store/hotkeysState"
+import { muteState, replaceMutes } from "@/store/muteState"
 import { replaceSettings, settingsState, withoutActiveSmartView } from "@/store/settingsState"
 import { expandedCategoriesState, replaceExpandedCategories } from "@/store/sidebarState"
 import { CONTENT_BROWSING_DIRECTION_LTR } from "@/utils/content-browsing-direction"
 import { createDefaultHomePages } from "@/utils/home-page"
 import { createDefaultHotkeys, sanitizeHotkeys } from "@/utils/hotkeys-schema"
+import { getActiveMutes, sanitizeMutes } from "@/utils/mutes"
 import { createDefaultSettings, sanitizeSettings } from "@/utils/settings-schema"
 import { sanitizeExpandedCategories } from "@/utils/sidebar-schema"
 
@@ -43,7 +45,7 @@ export const formatSettingsBackupFilename = (date = new Date()) => {
 }
 
 const sanitizeSnapshot = (
-  { settings, hotkeys, expandedCategories },
+  { settings, hotkeys, expandedCategories, mutes },
   schemaVersion = SETTINGS_BACKUP_SCHEMA_VERSION,
 ) => {
   const fallbackSettings = createDefaultSettings(settings?.language)
@@ -63,6 +65,8 @@ const sanitizeSnapshot = (
     settings: sanitizedSettings,
     hotkeys: sanitizeHotkeys(hotkeys, fallbackHotkeys),
     expandedCategories: sanitizeExpandedCategories(expandedCategories),
+    // Backups from before mutes carry none: importing one leaves this device's mutes alone.
+    mutes: Array.isArray(mutes) ? getActiveMutes(sanitizeMutes(mutes), Date.now()) : undefined,
   }
 }
 
@@ -71,12 +75,16 @@ const getCurrentSnapshot = () =>
     settings: withoutActiveSmartView(settingsState.get()),
     hotkeys: hotkeysState.get(),
     expandedCategories: expandedCategoriesState.get(),
+    mutes: muteState.get(),
   })
 
-const replaceSnapshot = ({ settings, hotkeys, expandedCategories }) => {
+const replaceSnapshot = ({ settings, hotkeys, expandedCategories, mutes }) => {
   replaceSettings(settings)
   replaceHotkeys(hotkeys)
   replaceExpandedCategories(expandedCategories)
+  if (mutes) {
+    replaceMutes(mutes)
+  }
 }
 
 // Learning is consent-bound to this browser and is never carried by a backup (NF-0903).
@@ -87,7 +95,7 @@ const getExportableSettings = ({
 }) => exportableSettings
 
 export const buildSettingsBackup = () => {
-  const { settings, hotkeys, expandedCategories } = getCurrentSnapshot()
+  const { settings, hotkeys, expandedCategories, mutes } = getCurrentSnapshot()
   const backup = {
     format: SETTINGS_BACKUP_FORMAT,
     schemaVersion: SETTINGS_BACKUP_SCHEMA_VERSION,
@@ -97,6 +105,7 @@ export const buildSettingsBackup = () => {
       hotkeys,
       hotkeysRepresentation: HOTKEYS_REPRESENTATION,
       sidebar: { expandedCategories },
+      mutes,
     },
   }
 
@@ -138,6 +147,7 @@ export const parseSettingsBackup = (value) => {
       settings: data.settings,
       hotkeys: data.hotkeys,
       expandedCategories: data.sidebar.expandedCategories,
+      mutes: data.mutes,
     },
     backup.schemaVersion,
   )

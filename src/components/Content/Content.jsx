@@ -12,6 +12,8 @@ import FooterPanel from "./FooterPanel"
 import { getEntry } from "@/apis"
 import ArticleList from "@/components/Article/ArticleList"
 import SearchAndSortBar from "@/components/Article/SearchAndSortBar"
+import MutedNotice from "@/components/Mutes/MutedNotice"
+import MuteSourceDialog from "@/components/Mutes/MuteSourceDialog"
 import FadeTransition from "@/components/ui/FadeTransition"
 import ReaderCommandsContext from "@/contexts/reader-commands-context"
 import useAppData from "@/hooks/useAppData"
@@ -392,6 +394,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
     <ReaderCommandsContext.Provider value={readerCommands}>
       <>
         <ContentHotkeyRegistration handleRefreshArticleList={fetchArticleListWithRelatedData} />
+        <MuteSourceDialog />
         {!activeContent && !hasVisiblePageHeading && (
           <h1 className="a11y-visually-hidden" tabIndex={-1}>
             {pageTitle}
@@ -433,6 +436,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
                 onMarkSelectedRead={markSelectedRead}
                 onRefresh={fetchArticleListWithRelatedData}
               />
+              <MutedNotice />
               <ArticleList
                 ref={entryListRef}
                 cardsRef={cardsRef}

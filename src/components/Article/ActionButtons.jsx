@@ -3,10 +3,13 @@ import {
   IconArrowLeft,
   IconArrowRight,
   IconCloudDownload,
+  IconCopy,
+  IconEyeInvisible,
   IconLaunch,
   IconLeft,
   IconMessage,
   IconMinusCircle,
+  IconMore,
   IconMoreVertical,
   IconRecord,
   IconSave,
@@ -19,6 +22,8 @@ import { useStore } from "@nanostores/react"
 import { memo, useRef, useState } from "react"
 
 import ArticleTOCPanel from "./ArticleTOC"
+import ReaderActionBar from "./ReaderActionBar"
+import ReaderActionSheet from "./ReaderActionSheet"
 import ReaderTextSheet from "./ReaderTextSheet"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
@@ -28,14 +33,21 @@ import { polyglotState } from "@/hooks/useLanguage"
 import useReaderChromeVisibility from "@/hooks/useReaderChromeVisibility"
 import useReaderCommands from "@/hooks/useReaderCommands"
 import useScreenWidth from "@/hooks/useScreenWidth"
+import useWindowClass from "@/hooks/useWindowClass"
 import {
   articleHeadingsState,
   contentState,
   isOriginalContentLoadingState,
 } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
+import { requestMuteSource } from "@/store/muteState"
 import { settingsState } from "@/store/settingsState"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
+import {
+  resolveReaderNavigationItems,
+  shouldShowReaderActionBar,
+  shouldShowTopNavigation,
+} from "@/utils/reader-action-bar"
 import { getSafeExternalUrl, openExternalUrl } from "@/utils/url"
 import { wallhopExternalActionUrl } from "@/utils/wallhop-external"
 import "./ActionButtons.css"
@@ -70,12 +82,17 @@ const ActionButtons = ({
   const [dropdownVisible, setDropdownVisible] = useState(false)
   const [isTocVisible, setIsTocVisible] = useState(false)
   const [isTextSheetVisible, setIsTextSheetVisible] = useState(false)
+  const [isMoreSheetVisible, setIsMoreSheetVisible] = useState(false)
   const tocMenuItemRef = useRef(null)
   const moreButtonRef = useRef(null)
   const actionButtonsRef = useRef(null)
 
   const isForcedVisible =
-    dropdownVisible || isTocVisible || isTextSheetVisible || isPhotoSliderVisible
+    dropdownVisible ||
+    isTocVisible ||
+    isTextSheetVisible ||
+    isMoreSheetVisible ||
+    isPhotoSliderVisible
 
   const { isVisible, visibilityState } = useReaderChromeVisibility({
     actionButtonsRef,
@@ -87,6 +104,7 @@ const ActionButtons = ({
   const hasHeadings = headings.length > 0
 
   const {
+    handleCopyLink,
     handleFetchContent,
     handleSaveToThirdPartyServices,
     handleToggleStarred,
@@ -104,11 +122,14 @@ const ActionButtons = ({
   } = useReaderCommands()
 
   const { isBelowMedium } = useScreenWidth()
+  const { windowClass } = useWindowClass()
+  const showActionBar = shouldShowReaderActionBar(windowClass)
 
   const isUnread = activeContent.status === "unread"
   const isStarred = activeContent.starred
   const isBrowsingRightToLeft = isRightToLeftBrowsing(contentBrowsingDirection)
   const actionLabels = {
+    articleActions: polyglot.t("reader_chrome.article_actions"),
     close: polyglot.t("article_card.close_tooltip"),
     fetch: polyglot.t("article_card.fetch_original_tooltip"),
     more: polyglot.t("article_card.more_actions_tooltip"),
@@ -214,8 +235,194 @@ const ActionButtons = ({
   }
   const leftNavigation = isBrowsingRightToLeft ? nextNavigation : previousNavigation
   const rightNavigation = isBrowsingRightToLeft ? previousNavigation : nextNavigation
-  // Swipe stays the phone's way to move between articles; arrows return when it is off.
-  const showNavigation = !(isBelowMedium && enableSwipeGesture)
+  // Compact windows get previous/next in the bottom bar. Elsewhere below medium, swipe stays the
+  // way to move between articles and the arrows return when it is off.
+  const showNavigation = shouldShowTopNavigation({ enableSwipeGesture, isBelowMedium, windowClass })
+
+  const handleMoreSheetClose = () => {
+    setIsMoreSheetVisible(false)
+    setIsTocVisible(false)
+  }
+
+  const navigationItems = resolveReaderNavigationItems({
+    canNavigateNext,
+    canNavigatePrevious,
+    isResolving,
+    isRightToLeft: isBrowsingRightToLeft,
+  }).map(({ disabled, key }) => ({
+    disabled,
+    key,
+    label: key === "previous" ? actionLabels.previous : actionLabels.next,
+    onClick: key === "previous" ? navigateToPreviousArticle : navigateToNextArticle,
+  }))
+
+  const barNavigation = navigationItems.map(({ disabled, key, label, onClick }) => ({
+    ariaLabel: label,
+    disabled,
+    icon:
+      key === "previous" ? (
+        <IconArrowLeft aria-hidden="true" />
+      ) : (
+        <IconArrowRight aria-hidden="true" />
+      ),
+    key,
+    label:
+      key === "previous" ? polyglot.t("reader_chrome.previous") : polyglot.t("reader_chrome.next"),
+    onClick,
+  }))
+
+  // Tier 1 (max five slots): per-article actions only.
+  const barItems = [
+    ...barNavigation,
+    {
+      ariaLabel: actionLabels.star,
+      icon: isStarred ? (
+        <IconStarFill aria-hidden="true" style={{ color: "var(--nf-favorite)" }} />
+      ) : (
+        <IconStar aria-hidden="true" />
+      ),
+      key: "star",
+      label: actionLabels.star,
+      onClick: () => handleToggleStarred(activeContent),
+      pressed: Boolean(isStarred),
+    },
+    {
+      ariaLabel: actionLabels.text,
+      expanded: isTextSheetVisible,
+      icon: (
+        <span aria-hidden="true" className="reader-action-bar__aa">
+          Aa
+        </span>
+      ),
+      key: "text",
+      label: polyglot.t("reader_chrome.text_title"),
+      onClick: () => setIsTextSheetVisible(true),
+      popup: "dialog",
+      triggerAttr: { "data-reader-text-trigger": true },
+    },
+    {
+      ariaLabel: actionLabels.more,
+      expanded: isMoreSheetVisible,
+      icon: <IconMore aria-hidden="true" />,
+      key: "more",
+      label: polyglot.t("reader_chrome.more"),
+      onClick: () => setIsMoreSheetVisible(true),
+      popup: "dialog",
+    },
+  ]
+
+  // Tier 2: grouped "More" sheet. Rare or one-off actions live here, never in the bar.
+  const sheetGroups = [
+    {
+      key: "read",
+      label: polyglot.t("reader_chrome.group_read"),
+      items: [
+        {
+          Icon: isUnread ? IconRecord : IconMinusCircle,
+          key: "toggle-status",
+          label: actionLabels.status,
+          onClick: () => handleToggleStatus(activeContent),
+        },
+        {
+          Icon: IconLaunch,
+          key: "open-in-browser",
+          label: polyglot.t("article_card.open_link_externally_tooltip"),
+          onClick: () => handleOpenLinkExternally(activeContent),
+        },
+        ...(wallhopExternalUrl
+          ? [
+              {
+                Icon: IconLaunch,
+                key: "open-with-wallhop",
+                label: polyglot.t("article_card.open_with_wallhop"),
+                onClick: handleOpenViaWallhop,
+              },
+            ]
+          : []),
+        ...(commentsUrl
+          ? [
+              {
+                Icon: IconMessage,
+                key: "view-comments",
+                label: polyglot.t("article_card.view_comments_tooltip"),
+                onClick: handleViewComments,
+              },
+            ]
+          : []),
+        ...(hasHeadings
+          ? [
+              {
+                Icon: IconUnorderedList,
+                keepOpen: true,
+                key: "table-of-contents",
+                label: polyglot.t("article_toc.tooltip") || "Table of Contents",
+                onClick: () => setIsTocVisible(true),
+              },
+            ]
+          : []),
+        {
+          Icon: IconCloudDownload,
+          busy: isOriginalContentLoading,
+          disabled: isOriginalContentFetchDisabled,
+          key: "fetch_original",
+          label: actionLabels.fetch,
+          onClick: handleFetchOriginalContent,
+        },
+      ],
+    },
+    {
+      key: "share",
+      label: polyglot.t("reader_chrome.group_share"),
+      items: [
+        {
+          Icon: IconCopy,
+          key: "copy-link",
+          label: polyglot.t("article_card.copy_link_tooltip"),
+          onClick: () => handleCopyLink(activeContent),
+        },
+        ...(navigator.share
+          ? [
+              {
+                Icon: IconShareExternal,
+                key: "share",
+                label: polyglot.t("article_card.share_tooltip"),
+                onClick: handleShare,
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      key: "organize",
+      label: polyglot.t("reader_chrome.group_organize"),
+      items: [
+        ...(activeContent.feed?.id
+          ? [
+              {
+                Icon: IconEyeInvisible,
+                key: "mute_source",
+                label: polyglot.t("article_card.mute_source"),
+                onClick: () =>
+                  requestMuteSource({
+                    id: activeContent.feed.id,
+                    title: activeContent.feed.title,
+                  }),
+              },
+            ]
+          : []),
+        ...(hasIntegrations
+          ? [
+              {
+                Icon: IconSave,
+                key: "save_to_third_party_services",
+                label: polyglot.t("article_card.save_to_third_party_services_tooltip"),
+                onClick: () => handleSaveToThirdPartyServices(activeContent),
+              },
+            ]
+          : []),
+      ],
+    },
+  ]
 
   const startButtons = (
     <>
@@ -325,6 +532,10 @@ const ActionButtons = ({
                 </Menu.Item>
               )}
 
+              <Menu.Item key="copy-link" onClick={() => handleCopyLink(activeContent)}>
+                {menuItem(polyglot.t("article_card.copy_link_tooltip"), IconCopy)}
+              </Menu.Item>
+
               <Menu.Item
                 key="open-in-browser"
                 onClick={() => handleOpenLinkExternally(activeContent)}
@@ -364,6 +575,20 @@ const ActionButtons = ({
                 {menuItem(actionLabels.fetch, IconCloudDownload)}
               </Menu.Item>
 
+              {activeContent.feed?.id && (
+                <Menu.Item
+                  key="mute_source"
+                  onClick={() =>
+                    requestMuteSource({
+                      id: activeContent.feed.id,
+                      title: activeContent.feed.title,
+                    })
+                  }
+                >
+                  {menuItem(polyglot.t("article_card.mute_source"), IconEyeInvisible)}
+                </Menu.Item>
+              )}
+
               {hasIntegrations && (
                 <Menu.Item
                   key="save_to_third_party_services"
@@ -399,8 +624,39 @@ const ActionButtons = ({
         className={`action-buttons reader-chrome ${isBelowMedium ? "mobile" : ""} ${isVisible ? "" : "chrome-hidden"}`.trim()}
         data-chrome-state={visibilityState}
       >
-        <ReaderBar endButtons={endButtons} startButtons={startButtons} />
+        <ReaderBar endButtons={showActionBar ? null : endButtons} startButtons={startButtons} />
       </div>
+      {showActionBar && (
+        <ReaderActionBar
+          isVisible={isVisible}
+          items={barItems}
+          label={actionLabels.articleActions}
+          visibilityState={visibilityState}
+        />
+      )}
+      {/* An open sheet survives a fold/unfold resize across window classes. */}
+      {(showActionBar || isMoreSheetVisible) && (
+        <>
+          <ReaderActionSheet
+            closeLabel={polyglot.t("reader_chrome.close")}
+            groups={sheetGroups}
+            label={actionLabels.articleActions}
+            title={polyglot.t("reader_chrome.more")}
+            visible={isMoreSheetVisible && !isTocVisible}
+            onClose={handleMoreSheetClose}
+          />
+          <ReaderActionSheet
+            closeLabel={polyglot.t("reader_chrome.close")}
+            groups={[]}
+            label={polyglot.t("article_toc.tooltip")}
+            title={polyglot.t("article_toc.tooltip")}
+            visible={isMoreSheetVisible && isTocVisible}
+            onClose={handleMoreSheetClose}
+          >
+            <ArticleTOCPanel onBack={() => setIsTocVisible(false)} onClose={handleMoreSheetClose} />
+          </ReaderActionSheet>
+        </>
+      )}
       <ReaderTextSheet
         optimizedReading={optimizedReading}
         visible={isTextSheetVisible}

@@ -1,0 +1,65 @@
+import classNames from "classnames"
+import { memo } from "react"
+import { createPortal } from "react-dom"
+
+import "./ReaderActionBar.css"
+
+/**
+ * Compact-window bottom action bar of the reader (Tier 1 of docs/design/READER_ACTION_HIERARCHY.md).
+ * It takes the slot the compact bottom navigation leaves while an article is open and follows the
+ * top bar's scroll-hide state.
+ *
+ * Rendered into document.body so no reader ancestor can become its fixed-position containing block.
+ *
+ * @param {{ items: Array<{ key: string, label: string, ariaLabel?: string, icon: import("react").ReactNode, disabled?: boolean, pressed?: boolean, popup?: string, expanded?: boolean, triggerAttr?: Record<string, string|boolean>, onClick: () => void }> }} props
+ */
+const ReaderActionBar = ({ isVisible, items, label, visibilityState }) =>
+  createPortal(
+    <nav
+      aria-label={label}
+      className={classNames("reader-action-bar", { "reader-action-bar--hidden": !isVisible })}
+      data-chrome-state={visibilityState}
+      data-testid="reader-action-bar"
+    >
+      <div className="reader-action-bar__items">
+        {items.map(
+          ({
+            ariaLabel,
+            disabled,
+            expanded,
+            icon,
+            key,
+            label: itemLabel,
+            onClick,
+            popup,
+            pressed,
+            triggerAttr,
+          }) => (
+            <button
+              key={key}
+              aria-expanded={expanded}
+              aria-haspopup={popup}
+              aria-label={ariaLabel ?? itemLabel}
+              aria-pressed={pressed}
+              className="reader-action-bar__item"
+              data-action={key}
+              disabled={disabled}
+              type="button"
+              onClick={onClick}
+              {...triggerAttr}
+            >
+              {icon}
+              <span aria-hidden="true" className="reader-action-bar__label">
+                {itemLabel}
+              </span>
+            </button>
+          ),
+        )}
+      </div>
+    </nav>,
+    document.body,
+  )
+
+ReaderActionBar.displayName = "ReaderActionBar"
+
+export default memo(ReaderActionBar)
