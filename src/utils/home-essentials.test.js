@@ -9,18 +9,20 @@ const entry = (id, feedId) => ({
   feed: { id: feedId, title: `Feed ${feedId}` },
 })
 
-test("lists the other sources of a story once each and never the headline's own source", () => {
+test("lists every other article of a story once, copies from one source included", () => {
   const a = entry(1, 10)
   const b = entry(2, 11)
   const c = entry(3, 12)
   const sameSource = entry(4, 11)
+  const ownSource = entry(5, 10)
   const items = buildEssentialItems(
     [a, entry(9, 20)],
-    [{ entries: [a, b, sameSource, c], reason: "headline" }],
+    [{ entries: [a, b, sameSource, c, ownSource, b], reason: "headline" }],
   )
+  // Home hides every member elsewhere, so each must stay reachable from the Essential.
   assert.deepEqual(
     items[0].others.map((item) => item.id),
-    [2, 3],
+    [2, 4, 3, 5],
   )
   assert.equal(items[0].number, 1)
   assert.equal(items[0].reason, "headline")

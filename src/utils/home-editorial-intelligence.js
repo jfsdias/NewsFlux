@@ -11,31 +11,53 @@ export const getEditorialTitle = (entry, fallback) =>
 const sourceId = (entry) => entry.feed_id ?? entry.feed?.id
 
 // Conservative story grouping (NF-0402): precision over recall. Two entries are one story only
-// with direct evidence: the same article under the user's duplicate setting, or, from different
-// sources within the Home story window, headlines similar enough under the calibrated matcher in
-// story-headline-match.js (same event words, names and numbers; never opposite outcomes,
-// negations or template titles). Every member must match every other member (no chaining).
+// with direct evidence: the same article under the user's duplicate setting, or, within the Home
+// story window, headlines similar enough under the calibrated matcher in story-headline-match.js
+// (same event words, names and numbers; never opposite outcomes, negations or template titles).
+// Every member must match every other member (no chaining).
 // Chosen on the tune split of fixtures/story-grouping-calibration-v1.json: the lowest threshold on
 // the sweep at least 0.05 above the best-scoring false pair there, so precision keeps a margin
 // (story-grouping-calibration.test.js checks the choice and the precision and recall).
 export const HEADLINE_LINK_THRESHOLD = 0.4
+// One source runs one story once, so two of its headlines are one story only when nearly identical
+// (a republished or lightly edited headline), never on a looser rewrite.
+const SAME_SOURCE_LINK_THRESHOLD = 0.85
+
+// Signatures depend on the title only; Home regroups the same titles on every snapshot, load-more
+// and mute, so they are computed once and kept for a bounded number of titles.
+const SIGNATURE_CACHE_LIMIT = 5000
+const signatureCache = new Map()
+const signatureOf = (title) => {
+  const key = typeof title === "string" ? title : ""
+  let signature = signatureCache.get(key)
+  if (signature === undefined) {
+    if (signatureCache.size >= SIGNATURE_CACHE_LIMIT) {
+      signatureCache.clear()
+    }
+    signature = headlineSignature(key)
+    signatureCache.set(key, signature)
+  }
+  return signature
+}
 
 // "duplicate", "headline" or null: the direct evidence that two entries report one story.
-const storyLink = (left, right) => {
+const storyLink = (left, right, headlines) => {
   if (left.duplicate !== null && left.duplicate === right.duplicate) {
     return "duplicate"
   }
   if (
+    !headlines ||
     left.source === null ||
     right.source === null ||
-    left.source === right.source ||
     !Number.isFinite(left.time) ||
     !Number.isFinite(right.time) ||
     Math.abs(left.time - right.time) > HOME_STORY_WINDOW_MS
   ) {
     return null
   }
-  return headlineSimilarity(left.words, right.words) >= HEADLINE_LINK_THRESHOLD ? "headline" : null
+  const threshold =
+    left.source === right.source ? SAME_SOURCE_LINK_THRESHOLD : HEADLINE_LINK_THRESHOLD
+  return headlineSimilarity(left.words, right.words) >= threshold ? "headline" : null
 }
 
 const compareIds = (left, right) => {
@@ -55,53 +77,191 @@ const compareCanonical = (left, right) => {
   return leftTime === rightTime ? compareIds(left.entry, right.entry) : leftTime - rightTime
 }
 
-/**
- * Groups loaded entries into stories. Returns only groups of two or more entries, each
- * `{ entries, reason }` with entries oldest first and `reason` "duplicate" when every member is the
- * same article, otherwise "headline". Pure: entries are never mutated.
- */
-export const groupHomeStories = (entries, { duplicateOption = "none" } = {}) => {
-  const seen = new Set()
+const addToIndex = (index, key, groupIndex) => {
+  const found = index.get(key)
+  if (found) {
+    found.add(groupIndex)
+  } else {
+    index.set(key, new Set([groupIndex]))
+  }
+}
+
+// A headline link needs at least this many shared event words (see story-headline-match.js).
+const MIN_SHARED_FOR_LINK = 2
+
+// Each new entry joins the first group (in creation order) whose every member it links to, or
+// starts its own. It must link to the group's first member, so only groups whose first member
+// shares its duplicate key or two event words with it can qualify: an inverted index on those
+// keeps this far from comparing every pair.
+const placeCandidates = (index, entries) => {
   const candidates = []
   for (const entry of entries) {
-    if (entry?.id == null || seen.has(entry.id)) {
+    const id = entry?.id == null ? null : String(entry.id)
+    if (id === null || index.ids.has(id)) {
       continue
     }
-    seen.add(entry.id)
+    index.ids.add(id)
     const source = sourceId(entry)
     candidates.push({
       entry,
-      duplicate: duplicateKey(entry, duplicateOption),
+      duplicate: duplicateKey(entry, index.duplicateOption),
       source: source == null ? null : String(source),
       time: Date.parse(entry.published_at),
-      words: headlineSignature(entry.title),
+      words: signatureOf(entry.title),
     })
   }
-  const groups = []
   for (const candidate of candidates.toSorted(compareCanonical)) {
-    let joined = false
-    for (const group of groups) {
-      if (group.members.length >= HOME_STORY_MAX_SIZE) {
-        continue
+    const keys = index.headlines
+      ? [...candidate.words.tokens].filter(([, weight]) => weight > 0.25).map(([token]) => token)
+      : []
+    const options = new Set(
+      candidate.duplicate === null ? [] : index.byDuplicate.get(candidate.duplicate),
+    )
+    const sharedWords = new Map()
+    for (const key of keys) {
+      for (const groupIndex of index.byToken.get(key) ?? []) {
+        const shared = (sharedWords.get(groupIndex) ?? 0) + 1
+        sharedWords.set(groupIndex, shared)
+        if (shared >= MIN_SHARED_FOR_LINK) {
+          options.add(groupIndex)
+        }
       }
-      const links = group.members.map((member) => storyLink(member, candidate))
-      if (links.every(Boolean)) {
-        group.members.push(candidate)
-        group.headline ||= links.includes("headline")
-        joined = true
+    }
+    let target = -1
+    for (const groupIndex of [...options].toSorted((left, right) => left - right)) {
+      const group = index.groups[groupIndex]
+      if (
+        group.members.length < HOME_STORY_MAX_SIZE &&
+        group.members.every((member) => storyLink(member, candidate, index.headlines))
+      ) {
+        target = groupIndex
         break
       }
     }
-    if (!joined) {
-      groups.push({ members: [candidate], headline: false })
+    if (target === -1) {
+      target = index.groups.length
+      index.groups.push({ members: [candidate] })
+      for (const key of keys) {
+        addToIndex(index.byToken, key, target)
+      }
+      if (candidate.duplicate !== null) {
+        addToIndex(index.byDuplicate, candidate.duplicate, target)
+      }
+    } else {
+      index.groups[target].members.push(candidate)
     }
   }
-  return groups
-    .filter(({ members }) => members.length > 1)
-    .map(({ members, headline }) => ({
+  return index
+}
+
+/**
+ * The story index of a set of entries: every entry in a group (most alone), plus the lookups that
+ * let later entries join. `headlines: false` (the "Group stories" switch off) groups copies of
+ * one article only. Read with `storyGroupsOf`; grow with `extendStoryIndex`.
+ */
+export const createStoryIndex = (entries, { duplicateOption = "none", headlines = true } = {}) =>
+  placeCandidates(
+    {
+      duplicateOption,
+      headlines,
+      ids: new Set(),
+      groups: [],
+      byToken: new Map(),
+      byDuplicate: new Map(),
+    },
+    entries,
+  )
+
+/**
+ * A new index with `entries` added after the ones already indexed: earlier groups keep their
+ * members, so entries loaded later (load-more, a story that arrived after the Essentials snapshot)
+ * join the stories already shown instead of regrouping them. The given index is not changed.
+ */
+const extendStoryIndex = (index, entries) =>
+  placeCandidates(
+    {
+      ...index,
+      ids: new Set(index.ids),
+      groups: index.groups.map((group) => ({ members: [...group.members] })),
+      byToken: new Map([...index.byToken].map(([key, groups]) => [key, new Set(groups)])),
+      byDuplicate: new Map([...index.byDuplicate].map(([key, groups]) => [key, new Set(groups)])),
+    },
+    entries,
+  )
+
+/**
+ * The index's groups of two or more entries, each `{ entries, reason }` with entries oldest first
+ * and `reason` "duplicate" when every member is the same article, otherwise "headline". With
+ * `isLive`, members it rejects (muted, hidden) are left out first.
+ */
+const storyGroupsOf = (index, isLive = () => true) => {
+  const groups = []
+  for (const group of index.groups) {
+    const members = group.members.filter(({ entry }) => isLive(entry))
+    if (members.length < 2) {
+      continue
+    }
+    const [{ duplicate }] = members
+    groups.push({
       entries: members.map(({ entry }) => entry),
-      reason: headline ? "headline" : "duplicate",
-    }))
+      reason:
+        duplicate !== null && members.every((member) => member.duplicate === duplicate)
+          ? "duplicate"
+          : "headline",
+    })
+  }
+  return groups
+}
+
+/**
+ * Groups loaded entries into stories (see `createStoryIndex` and `storyGroupsOf`). Pure: entries
+ * are never mutated.
+ */
+export const groupHomeStories = (entries, options) =>
+  storyGroupsOf(createStoryIndex(entries, options))
+
+// Home asks again on every store update (reading on scroll included); the answer only changes
+// when the set of loaded entries does, so it is kept per index and membership.
+const projectionCache = new WeakMap()
+const PROJECTION_CACHE_LIMIT = 4
+
+/**
+ * Story groups over `entries`, built on `index` (an Essentials snapshot's): entries the index lacks
+ * join it as later entries, then members no longer in `entries` are left out. Returns the same
+ * array while the ids of `entries` stay the same, so a read-status change never regroups (members
+ * are the entry objects first seen: look up live ones by id).
+ */
+export const projectStoryGroups = (index, entries) => {
+  const live = new Set()
+  const later = []
+  for (const entry of entries) {
+    if (entry?.id == null) {
+      continue
+    }
+    const id = String(entry.id)
+    live.add(id)
+    if (!index.ids.has(id)) {
+      later.push(entry)
+    }
+  }
+  // Groups never depend on input order, so neither does the key.
+  const key = [...live].toSorted().join(",")
+  let cache = projectionCache.get(index)
+  if (!cache) {
+    cache = new Map()
+    projectionCache.set(index, cache)
+  }
+  const cached = cache.get(key)
+  if (cached) {
+    return cached
+  }
+  const extended = later.length === 0 ? index : extendStoryIndex(index, later)
+  const groups = storyGroupsOf(extended, (entry) => live.has(String(entry.id)))
+  if (cache.size >= PROJECTION_CACHE_LIMIT) {
+    cache.delete(cache.keys().next().value)
+  }
+  cache.set(key, groups)
+  return groups
 }
 
 export const projectFocus = (entries, feedId) =>

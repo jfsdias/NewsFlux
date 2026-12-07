@@ -8,8 +8,6 @@ import { selectBackfillCandidate } from "./home-editorial-projection.js"
 /* eslint-enable import/extensions */
 
 const ESSENTIALS_ENTRY_LIMIT = 250
-const ESSENTIAL = Symbol("essential")
-const NOT_SHOWN = Symbol("not shown")
 
 /**
  * The Home entries Essentials ranks for one snapshot (the session commit or a refresh): the
@@ -41,6 +39,7 @@ export const snapshotEntriesFor = (snapshot, key) => {
 }
 
 // Every identity an entry shares with others: its story group, its duplicate key, its own id.
+// Computed once per entry and call (a duplicate key may parse a URL).
 const createKeysOf = (groups, duplicateOption) => {
   const groupIndexById = new Map()
   for (const [index, { entries }] of groups.entries()) {
@@ -48,15 +47,21 @@ const createKeysOf = (groups, duplicateOption) => {
       groupIndexById.set(String(member.id), index)
     }
   }
+  const keysById = new Map()
   return (entry) => {
-    const keys = [`id:${entry.id}`]
-    const groupIndex = groupIndexById.get(String(entry.id))
-    if (groupIndex !== undefined) {
-      keys.push(`story:${groupIndex}`)
-    }
-    const duplicate = duplicateKey(entry, duplicateOption)
-    if (duplicate !== null) {
-      keys.push(`copy:${duplicate}`)
+    const id = String(entry.id)
+    let keys = keysById.get(id)
+    if (keys === undefined) {
+      keys = [`id:${id}`]
+      const groupIndex = groupIndexById.get(id)
+      if (groupIndex !== undefined) {
+        keys.push(`story:${groupIndex}`)
+      }
+      const duplicate = duplicateKey(entry, duplicateOption)
+      if (duplicate !== null) {
+        keys.push(`copy:${duplicate}`)
+      }
+      keysById.set(id, keys)
     }
     return keys
   }
@@ -64,12 +69,13 @@ const createKeysOf = (groups, duplicateOption) => {
 
 /**
  * Home sections without repeats. `projection` is the session's `{ highlightIds, categoryLanes,
- * latestIds }`; `groups` are Essentials' story groups (empty when grouping is off);
- * `essentialsIds` the headlines Essentials shows (empty when it is off). The first place a story
- * appears keeps it: Essentials, then Highlights, lanes and Recent. Later copies are dropped and
- * listed under the kept entry in `othersById` (copies of an Essential are already listed there).
- * Highlights emptied by Essentials are refilled from Recent with the session's diversity rule; a
- * Highlight id with no loaded entry stays a vacant slot, as in the session.
+ * latestIds }`; `groups` are the story groups of the loaded entries (copies only when grouping is
+ * off); `essentialsIds` the headlines Essentials shows (empty when it is off). The first place a
+ * story appears keeps it: Essentials, then Highlights, lanes and Recent. Later copies are dropped
+ * and listed in `othersById` under the id of the entry that kept the story, an Essential's
+ * included, so every dropped entry stays one tap away. Highlights emptied by Essentials are
+ * refilled from Recent with the session's diversity rule; a Highlight id with no loaded entry
+ * stays a vacant slot, as in the session.
  */
 export const composeHomeSections = ({
   projection,
@@ -94,10 +100,15 @@ export const composeHomeSections = ({
       }
     }
   }
-  // The kept entry this one repeats: its id, ESSENTIAL, or NOT_SHOWN when the story is new.
+  // The id of the kept entry this one repeats, or null when the story is new.
   const ownerOf = (item) => {
-    const key = keysOf(item).find((candidate) => ownerByKey.has(candidate))
-    return key === undefined ? NOT_SHOWN : ownerByKey.get(key)
+    for (const key of keysOf(item)) {
+      const owner = ownerByKey.get(key)
+      if (owner !== undefined) {
+        return owner
+      }
+    }
+    return null
   }
   const keep = (id) => {
     const item = entryById.get(String(id))
@@ -105,12 +116,17 @@ export const composeHomeSections = ({
       return true
     }
     const owner = ownerOf(item)
-    if (owner === NOT_SHOWN) {
+    if (owner === null) {
       claim(item, id)
       return true
     }
-    if (owner !== ESSENTIAL && String(owner) !== String(id)) {
-      othersById.set(owner, [...(othersById.get(owner) ?? []), item])
+    if (String(owner) !== String(id)) {
+      const listed = othersById.get(owner)
+      if (listed) {
+        listed.push(item)
+      } else {
+        othersById.set(owner, [item])
+      }
     }
     claim(item, owner)
     return false
@@ -119,19 +135,20 @@ export const composeHomeSections = ({
   for (const id of essentialsIds) {
     const item = entryById.get(String(id))
     if (item) {
-      claim(item, ESSENTIAL)
+      claim(item, id)
     }
   }
 
   const highlightIds = projection.highlightIds.filter((id) => keep(id))
   const laneIds = projection.categoryLanes.flatMap(({ entryIds }) => entryIds)
   const recentOrder = [...laneIds, ...projection.latestIds]
+    .map((id) => entryById.get(String(id)))
+    .filter(Boolean)
   const refilled = new Set()
   while (highlightIds.length < projection.highlightIds.length) {
-    const candidates = recentOrder
-      .filter((id) => !refilled.has(String(id)))
-      .map((id) => entryById.get(String(id)))
-      .filter((item) => item && ownerOf(item) === NOT_SHOWN)
+    const candidates = recentOrder.filter(
+      (item) => !refilled.has(String(item.id)) && ownerOf(item) === null,
+    )
     const surviving = highlightIds.map((id) => entryById.get(String(id))).filter(Boolean)
     const next = selectBackfillCandidate(candidates, surviving)
     if (!next) {
@@ -154,4 +171,25 @@ export const composeHomeSections = ({
     readerRecentIds: [...categoryLanes.flatMap(({ entryIds }) => entryIds), ...latestIds],
     othersById,
   }
+}
+
+/**
+ * Essentials items with the articles composition hid under them added to their "+N" list (copies
+ * under the duplicate setting that are not in the Essential's story group), each once. Returns
+ * `items` itself when nothing was added. A lone Essential that gains copies explains them as one
+ * article.
+ */
+export const withHiddenOthers = (items, othersById) => {
+  let changed = false
+  const merged = items.map((item) => {
+    const hidden = othersById.get(item.entry.id) ?? []
+    const seen = new Set([item.entry.id, ...item.others.map(({ id }) => id)])
+    const added = hidden.filter(({ id }) => !seen.has(id) && seen.add(id))
+    if (added.length === 0) {
+      return item
+    }
+    changed = true
+    return { ...item, others: [...item.others, ...added], reason: item.reason ?? "duplicate" }
+  })
+  return changed ? merged : items
 }

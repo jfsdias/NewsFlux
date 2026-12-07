@@ -6,8 +6,9 @@
  *
  * The file is an array of entries (a saved Miniflux `/v1/entries` response's `entries` also works):
  *   { "id": 1, "feed_id": 3, "published_at": "2026-03-02T09:00:00Z", "title": "...", "story": "a" }
- * Without `story` labels it lists the groups Home would form and the near misses, for you to label.
- * With labels on every entry it prints precision and recall at each threshold of the sweep.
+ * Without `story` labels it lists the groups Home would form, the linked pairs and the near misses,
+ * for you to label. With labels on every entry it prints precision and recall at each threshold of
+ * the sweep, and how many of Home's groups mix two stories.
  * Do not commit the input or paste real titles into issues: they are your reading data.
  */
 import { readFileSync, realpathSync } from "node:fs"
@@ -15,7 +16,7 @@ import path from "node:path"
 import process from "node:process"
 import { fileURLToPath } from "node:url"
 
-const { HEADLINE_LINK_THRESHOLD } = await import(
+const { HEADLINE_LINK_THRESHOLD, groupHomeStories } = await import(
   new URL("../src/utils/home-editorial-intelligence.js", import.meta.url)
 )
 const { headlineSignature, headlineSimilarity } = await import(
@@ -75,6 +76,9 @@ export const sweep = (pairs) =>
     }
   })
 
+// The groups Home forms from these entries (story window, same-source rule, no chaining).
+export const homeGroups = (entries) => groupHomeStories(entries).map((group) => group.entries)
+
 const describe = ({ left, right, score }) =>
   `${score.toFixed(2)}  [${left.id}] ${left.title}  |  [${right.id}] ${right.title}`
 
@@ -99,7 +103,14 @@ const main = (argv) => {
         `${threshold.toFixed(2)}  precision ${precision.toFixed(3)}  recall ${recall.toFixed(3)}`,
       )
     }
+    const groups = homeGroups(entries)
+    const mixed = groups.filter((members) => new Set(members.map(({ story }) => story)).size > 1)
+    console.log(`Home groups: ${groups.length}, mixing two stories: ${mixed.length}`)
     return 0
+  }
+  console.log("Groups Home would form:")
+  for (const members of homeGroups(entries)) {
+    console.log(members.map(({ id, title }) => `[${id}] ${title}`).join("  |  "))
   }
   const ordered = pairs.toSorted((left, right) => right.score - left.score)
   console.log(`Linked at ${HEADLINE_LINK_THRESHOLD} (label wrong ones with different "story"):`)

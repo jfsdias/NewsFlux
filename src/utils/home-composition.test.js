@@ -7,7 +7,10 @@ import {
   createEssentialsSnapshot,
   liveSnapshotKey,
   snapshotEntriesFor,
+  withHiddenOthers,
 } from "./home-composition.js"
+import { createStoryIndex, projectStoryGroups } from "./home-editorial-intelligence.js"
+import { buildEssentialItems } from "./home-essentials.js"
 /* eslint-enable import/extensions */
 
 const NOW = Date.parse("2026-03-02T12:00:00Z")
@@ -217,12 +220,6 @@ const createRandom = (seed) => {
   }
 }
 
-const linked = (byId, groups, left, right) =>
-  byId.get(left).url === byId.get(right).url ||
-  groups.some(({ entries: members }) =>
-    [left, right].every((member) => members.some((item) => item.id === member)),
-  )
-
 test("on generated accounts nothing is shown twice and nothing is silently lost", () => {
   for (let seed = 1; seed <= 200; seed += 1) {
     const random = createRandom(seed)
@@ -262,23 +259,102 @@ test("on generated accounts nothing is shown twice and nothing is silently lost"
     const byId = new Map(entries.map((item) => [item.id, item]))
     const urls = shown.map((id) => byId.get(id).url)
     assert.equal(new Set(urls).size, urls.length, `seed ${seed}: one link twice`)
-    // Every section entry is shown, listed under the entry that kept its story, or linked to an
-    // Essential through shared links and stories.
-    const listed = new Set([...result.othersById.values()].flat().map(({ id }) => id))
-    const reachable = new Set(essentialsIds)
-    for (let grew = true; grew;) {
-      grew = false
-      for (const id of ids) {
-        if (!reachable.has(id) && [...reachable].some((other) => linked(byId, groups, id, other))) {
-          reachable.add(id)
-          grew = true
-        }
+    // Every section entry is shown (as an Essential too) or listed under a shown entry that shares
+    // its link or story: nothing hidden is unreachable from Home.
+    const visible = new Set([...essentialsIds, ...shown])
+    const listedUnder = new Map()
+    for (const [owner, others] of result.othersById) {
+      assert.ok(visible.has(owner), `seed ${seed}: listed under hidden ${owner}`)
+      for (const { id } of others) {
+        assert.ok(!listedUnder.has(id), `seed ${seed}: ${id} listed twice`)
+        listedUnder.set(id, owner)
       }
     }
     for (const id of ids) {
-      const accounted = shown.includes(id) || listed.has(id)
-      const essentialCopy = reachable.has(id)
-      assert.ok(accounted || essentialCopy, `seed ${seed}: entry ${id} lost`)
+      assert.ok(visible.has(id) || listedUnder.has(id), `seed ${seed}: entry ${id} lost`)
     }
   }
+})
+
+test("copies hidden under an Essential are listed under it, with or without story grouping", () => {
+  const wire = "https://example.com/wire"
+  // Grouping off: no story groups, yet the duplicate setting hides the copies of the Essential.
+  const entries = [
+    entry(1, { url: wire }),
+    entry(2),
+    entry(3, { url: wire, feed_id: 1, feed: { id: 1, category: { id: 1 } } }),
+    entry(4, { url: wire }),
+  ]
+  const result = composeHomeSections({
+    projection: projection([2], [3, 4]),
+    entries,
+    groups: [],
+    duplicateOption: "url",
+    essentialsIds: [1],
+  })
+  assert.deepEqual(result.latestIds, [])
+  assert.deepEqual(
+    result.othersById.get(1).map(({ id }) => id),
+    [3, 4],
+  )
+  const items = withHiddenOthers(buildEssentialItems([entries[0]], []), result.othersById)
+  assert.deepEqual(
+    items[0].others.map(({ id }) => id),
+    [3, 4],
+  )
+  assert.equal(items[0].reason, "duplicate")
+  // Already listed members are not added twice, and items without hidden copies stay as they are.
+  const grouped = buildEssentialItems([entries[0]], [{ entries, reason: "duplicate" }])
+  assert.equal(withHiddenOthers(grouped, result.othersById), grouped)
+})
+
+const headline = (id, feedId, title, minutesAgo, extra = {}) =>
+  entry(id, {
+    feed_id: feedId,
+    feed: { id: feedId, category: { id: 1, title: "News" } },
+    title,
+    published_at: new Date(NOW - minutesAgo * 60_000).toISOString(),
+    ...extra,
+  })
+
+test("a story arriving after the Essentials snapshot or on load-more is never shown twice", () => {
+  const essential = headline(1, 10, "Kessel council approves new harbor budget", 30)
+  const snapshotEntries = [
+    essential,
+    headline(2, 11, "Storm warning issued for Northport coast", 40),
+    headline(3, 12, "Orbit unveils its first foldable phone", 50),
+  ]
+  const snapshot = createEssentialsSnapshot({ entries: snapshotEntries, now: NOW })
+  const index = createStoryIndex(snapshot.entries, { duplicateOption: "url" })
+  // After the snapshot: another source runs the Essential's story, then load-more brings two
+  // copies of a Recent story and the same headline again from the Essential's own source.
+  const later = [
+    headline(4, 13, "Harbor budget approved by Kessel council", 10),
+    headline(5, 14, "Northport coast under storm warning", 20),
+    headline(6, 10, "Kessel council approves new harbor budget", 5),
+    headline(7, 15, "Orbit's first foldable phone is here", 60, { url: "https://example.com/3" }),
+  ]
+  const entries = [...snapshotEntries, ...later]
+  const groups = projectStoryGroups(index, entries)
+  const result = composeHomeSections({
+    projection: projection([2], [4, 5, 3, 6, 7]),
+    entries,
+    groups,
+    duplicateOption: "url",
+    essentialsIds: [1],
+  })
+  assert.deepEqual(result.highlightIds, [2])
+  assert.deepEqual(result.latestIds, [3])
+  assert.deepEqual(
+    result.othersById.get(2).map(({ id }) => id),
+    [5],
+  )
+  assert.deepEqual(
+    result.othersById.get(3).map(({ id }) => id),
+    [7],
+  )
+  const items = withHiddenOthers(buildEssentialItems([essential], groups), result.othersById)
+  assert.deepEqual(items[0].others.map(({ id }) => id).toSorted(), [4, 6])
+  // Essentials' own story groups stay those of the snapshot.
+  assert.deepEqual(projectStoryGroups(index, snapshot.entries), [])
 })

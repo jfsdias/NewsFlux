@@ -1,16 +1,21 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
+/* eslint-disable import/extensions */
 import {
   buildBriefing,
   groupHomeStories,
+  HEADLINE_LINK_THRESHOLD,
   selectBriefing,
-  // eslint-disable-next-line import/extensions
 } from "./home-editorial-intelligence.js"
+import { headlineSignature, headlineSimilarity } from "./story-headline-match.js"
+/* eslint-enable import/extensions */
 
 // Invariants of the Home story grouping and the Essentials briefing over varied synthetic corpora.
 const sourceId = (entry) => entry.feed_id ?? entry.feed?.id
 const WINDOW_MS = 86_400_000
+// SAME_SOURCE_LINK_THRESHOLD in home-editorial-intelligence.js: one source's nearly identical headlines.
+const SAME_SOURCE_LINK_THRESHOLD = 0.85
 
 // ---- Fixtures ----
 let seed = 12_345
@@ -128,10 +133,15 @@ test("story groups are bounded, direct and independent of input order", () => {
               typeof left[duplicateOption] === "string" &&
               left[duplicateOption] === right[duplicateOption]
             if (!sameArticle) {
-              // A headline match always needs two known, different sources inside the window.
+              // A headline match needs two known sources inside the window, and a nearly identical
+              // headline when both are one source.
               assert.equal(group.reason, "headline")
               assert.notEqual(sourceId(left), undefined)
-              assert.notEqual(String(sourceId(left)), String(sourceId(right)))
+              const sameSource = String(sourceId(left)) === String(sourceId(right))
+              assert.ok(
+                headlineSimilarity(headlineSignature(left.title), headlineSignature(right.title)) >=
+                  (sameSource ? SAME_SOURCE_LINK_THRESHOLD : HEADLINE_LINK_THRESHOLD),
+              )
               const gap = Math.abs(Date.parse(left.published_at) - Date.parse(right.published_at))
               assert.ok(gap <= WINDOW_MS)
             }
@@ -148,6 +158,74 @@ test("story groups are bounded, direct and independent of input order", () => {
   }
   // The corpora exercise both kinds of evidence, not only the empty case.
   assert.ok(formed.duplicate > 0 && formed.headline > 0, JSON.stringify(formed))
+})
+
+// Reference grouping: every entry, oldest first, tries every earlier group in creation order. The
+// index in groupHomeStories only skips groups that cannot qualify, so both must agree exactly.
+const referenceTime = (item) => {
+  const value = Date.parse(item.published_at)
+  return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY
+}
+const referenceSignatures = new Map()
+const referenceSignature = (title) => {
+  if (!referenceSignatures.has(title)) {
+    referenceSignatures.set(title, headlineSignature(title))
+  }
+  return referenceSignatures.get(title)
+}
+const referenceGroups = (entries, duplicateOption) => {
+  const link = (left, right) => {
+    const sameArticle =
+      duplicateOption !== "none" &&
+      typeof left[duplicateOption] === "string" &&
+      left[duplicateOption].trim() !== "" &&
+      left[duplicateOption] === right[duplicateOption]
+    if (sameArticle) {
+      return true
+    }
+    const gap = Math.abs(Date.parse(left.published_at) - Date.parse(right.published_at))
+    if (sourceId(left) == null || sourceId(right) == null || !(gap <= WINDOW_MS)) {
+      return false
+    }
+    const sameSource = String(sourceId(left)) === String(sourceId(right))
+    return (
+      headlineSimilarity(referenceSignature(left.title), referenceSignature(right.title)) >=
+      (sameSource ? SAME_SOURCE_LINK_THRESHOLD : HEADLINE_LINK_THRESHOLD)
+    )
+  }
+  const seen = new Set()
+  const unique = entries.filter(
+    (item) => item?.id != null && !seen.has(item.id) && seen.add(item.id),
+  )
+  const ordered = unique.toSorted(
+    (left, right) =>
+      referenceTime(left) - referenceTime(right) || Number(left.id) - Number(right.id),
+  )
+  const groups = []
+  for (const item of ordered) {
+    const target = groups.find(
+      (members) => members.length < 10 && members.every((member) => link(member, item)),
+    )
+    if (target) {
+      target.push(item)
+    } else {
+      groups.push([item])
+    }
+  }
+  return groups
+    .filter((members) => members.length > 1)
+    .map((members) => members.map(({ id }) => id))
+}
+
+test("the indexed grouping forms exactly the groups of comparing every pair", () => {
+  for (const entries of [...handwritten, ...generated]) {
+    for (const duplicateOption of ["none", "url", "title"]) {
+      assert.deepEqual(
+        ids(groupHomeStories(entries, { duplicateOption })),
+        referenceGroups(entries, duplicateOption),
+      )
+    }
+  }
 })
 
 test("the briefing holds at most five stories, one per story, one per source when it can, from the window", () => {

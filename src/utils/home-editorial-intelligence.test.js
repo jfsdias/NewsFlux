@@ -4,9 +4,11 @@ import { test } from "node:test"
 // Node tests require the explicit extension.
 import {
   buildBriefing,
+  createStoryIndex,
   getEditorialTitle,
   groupHomeStories,
   projectFocus,
+  projectStoryGroups,
   // eslint-disable-next-line import/extensions
 } from "./home-editorial-intelligence.js"
 
@@ -218,4 +220,52 @@ test("an entry matching two others that do not match each other joins one, in ev
       [[1, 2]],
     )
   }
+})
+
+const at = (hour) => `2026-01-01T${String(hour).padStart(2, "0")}:00:00Z`
+
+test("later entries join the snapshot's stories without regrouping them, and mutes only hide", () => {
+  const first = entry(1, 1, "Kessel council approves new harbor budget", at(8))
+  const lone = entry(2, 2, "Orbit unveils its first foldable phone", at(9))
+  const other = entry(3, 3, "Storm warning issued for Northport coast", at(10))
+  const snapshot = [first, lone, other]
+  const index = createStoryIndex(snapshot)
+  assert.deepEqual(projectStoryGroups(index, snapshot), [])
+  const later = [
+    entry(4, 4, "Harbor budget approved by Kessel council", at(11)),
+    entry(5, 5, "Orbit's first foldable phone is here", at(7)),
+  ]
+  const groups = projectStoryGroups(index, [...snapshot, ...later])
+  assert.deepEqual(
+    groups.map((group) => group.entries.map(({ id }) => id)),
+    [
+      [1, 4],
+      [2, 5],
+    ],
+  )
+  // The snapshot's index is unchanged, and the same ids give the same groups, read or not.
+  assert.deepEqual(projectStoryGroups(index, snapshot), [])
+  const read = [...snapshot, ...later].map((item) => ({ ...item, status: "read" }))
+  assert.equal(projectStoryGroups(index, read.toReversed()), groups)
+  // A muted member leaves its story; a story left with one entry is no group.
+  assert.deepEqual(
+    projectStoryGroups(index, [first, lone, other, later[0]]).map((group) =>
+      group.entries.map(({ id }) => id),
+    ),
+    [[1, 4]],
+  )
+})
+
+test("with Group stories off only copies of one article are grouped", () => {
+  const url = "https://example.com/wire"
+  const entries = [
+    { ...entry(1, 1, "Major climate agreement reaches global summit"), url },
+    { ...entry(2, 2, "Global summit reaches major climate agreement today"), url: "x" },
+    { ...entry(3, 3, "Wire copy"), url },
+  ]
+  const off = createStoryIndex(entries, { duplicateOption: "url", headlines: false })
+  assert.deepEqual(projectStoryGroups(off, entries), [
+    { entries: [entries[0], entries[2]], reason: "duplicate" },
+  ])
+  assert.deepEqual(projectStoryGroups(createStoryIndex(entries, { headlines: false }), entries), [])
 })
