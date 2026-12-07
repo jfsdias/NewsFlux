@@ -36,9 +36,9 @@ import {
 } from "@/store/contentState"
 import { dataState, getDataSessionRevision } from "@/store/dataState"
 import {
-  articleListLayoutState,
   articleListRequestSettingsState,
   contentGestureSettingsState,
+  isFullWidthArticleListLayoutState,
 } from "@/store/settingsState"
 import { activeSmartViewState } from "@/store/smartViewsState"
 import { readerDockedState, splitViewState } from "@/store/splitViewState"
@@ -107,9 +107,8 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
   const { contentBrowsingDirection, enableSwipeGesture, swipeSensitivity } = useStore(
     contentGestureSettingsState,
   )
-  const articleListLayout = useStore(articleListLayoutState)
   const isBrowsingRightToLeft = isRightToLeftBrowsing(contentBrowsingDirection)
-  const isFullWidthLayout = articleListLayout === "card" || articleListLayout === "list"
+  const isFullWidthLayout = useStore(isFullWidthArticleListLayoutState)
 
   const [isSwipingLeft, setIsSwipingLeft] = useState(false)
   const [isSwipingRight, setIsSwipingRight] = useState(false)

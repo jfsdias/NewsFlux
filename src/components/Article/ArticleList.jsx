@@ -8,6 +8,7 @@ import ArticleCard from "./ArticleCard"
 import ArticleEntry from "./ArticleEntry"
 import ArticleGridCard from "./ArticleGridCard"
 import ArticleListItem from "./ArticleListItem"
+import EditorialListRow from "./EditorialListRow"
 import LoadingCards from "./LoadingCards"
 import LoadMoreSentinel from "./LoadMoreSentinel"
 
@@ -169,19 +170,32 @@ const ArticleList = forwardRef(
     const emptySummary = showEmptyState ? getEmptyStateSummary(emptyState.filters, polyglot) : null
     const EntryPresenter = ENTRY_PRESENTERS[articleListLayout] ?? ArticleCard
     const isCardLayout = articleListLayout === "card"
+    const isEditorialLayout = articleListLayout === "editorial"
     const { isCompact } = useWindowClass()
-    const isCompactRows = isCompact && articleListLayout === "column"
+    // Phones get the touch list chrome (pull to refresh, compact states) with rows or editorial.
+    const isCompactRows = isCompact && (articleListLayout === "column" || isEditorialLayout)
+    const account = getHomeIdentityKey(useStore(homeIdentityState))
+    const continuitySnapshot = createArticleListSnapshotIdentity({
+      content: listState,
+      settings: requestSettings,
+      info: { from: listState.infoFrom, id: listState.infoId },
+      sessionRevision: 0,
+    })
     const {
       cardColumnCount,
       scrollRootRevision,
       handleVirtualizerScroll,
       setScrollRoot,
+      toVirtualIndex,
       virtualItems,
       virtualizerKey,
       virtualizerRef,
     } = useArticleListLayout({
+      dateField: requestSettings.orderBy,
       entries: projection.entries,
       layout: articleListLayout,
+      // A refresh or any change of source, filter or sort starts a new editorial scope.
+      scopeKey: `${continuitySnapshot}|${sessionRevision}|${listState.articleListRevision}`,
       scrollRootRef: cardsRef,
     })
 
@@ -200,26 +214,35 @@ const ArticleList = forwardRef(
       }[pullToRefresh.phase],
     )
 
-    const account = getHomeIdentityKey(useStore(homeIdentityState))
-    const continuitySnapshot = createArticleListSnapshotIdentity({
-      content: listState,
-      settings: requestSettings,
-      info: { from: listState.infoFrom, id: listState.infoId },
-      sessionRevision: 0,
-    })
     const continuity = useListContinuity({
       account,
       snapshot: continuitySnapshot,
       ready: hasCurrentSnapshot && isArticleListReady,
       entries: projection.entries,
-      layout: articleListLayout,
-      columns: cardColumnCount,
+      toVirtualIndex,
       scrollRef: cardsRef,
       scrollRootRevision,
       virtualizerRef,
       suspendReadOnScroll,
       resumeReadOnScroll,
     })
+
+    const renderEditorialEntry = (entry, moduleProps) => (
+      <>
+        <ArticleEntry
+          {...moduleProps}
+          articleActivation={articleActivation}
+          bulkSelected={selectedEntryIds.has(entry.id)}
+          entry={entry}
+          observeRead={observeRead}
+          selectionDisabled={selectionBusy}
+          selectionMode={selectionMode}
+          onSelectionCheckboxFocus={onSelectionCheckboxFocus}
+          onToggleSelection={onToggleSelection}
+        />
+        {groupControl(entry)}
+      </>
+    )
 
     return (
       <AdaptiveScrollArea
@@ -333,6 +356,16 @@ const ArticleList = forwardRef(
               onScroll={handleVirtualizerScroll}
             >
               {(item, index) => {
+                if (isEditorialLayout) {
+                  return (
+                    <EditorialListRow
+                      key={item.key}
+                      renderEntry={renderEditorialEntry}
+                      row={item}
+                    />
+                  )
+                }
+
                 if (isCardLayout) {
                   return (
                     <div

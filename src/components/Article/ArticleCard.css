@@ -258,7 +258,7 @@
 }
 
 /* The status dot sits inline before the title; read rows drop it and use the secondary colour. */
-:is(.app[data-window-class="COMPACT"], .home-compact-rows)
+:is(.app[data-window-class="COMPACT"], .home-compact-rows, .entry-list-layout-editorial)
   .card-content-compact
   .article-entry-title::before {
   position: static;
@@ -269,14 +269,14 @@
   vertical-align: middle;
 }
 
-:is(.app[data-window-class="COMPACT"], .home-compact-rows)
+:is(.app[data-window-class="COMPACT"], .home-compact-rows, .entry-list-layout-editorial)
   :is(.article-entry-card-shell, .article-entry).unread
   .card-content-compact
   .article-entry-title::before {
   display: inline-block;
 }
 
-:is(.app[data-window-class="COMPACT"], .home-compact-rows)
+:is(.app[data-window-class="COMPACT"], .home-compact-rows, .entry-list-layout-editorial)
   :is(.article-entry-card-shell, .article-entry)
   .card-content-compact
   .article-entry-title {
@@ -284,7 +284,7 @@
   font-weight: 600;
 }
 
-:is(.app[data-window-class="COMPACT"], .home-compact-rows)
+:is(.app[data-window-class="COMPACT"], .home-compact-rows, .entry-list-layout-editorial)
   :is(.article-entry-card-shell, .article-entry).read
   .card-content-compact
   .article-entry-title {

@@ -191,4 +191,9 @@ export const EXPECTED_SCENARIOS = [
   { id: "WIDE-SOURCES-1", state: "PASSED" },
   { id: "NF-MUTE-1", state: "PASSED" },
   { id: "NF-MUTE-2", state: "PASSED" },
+  { id: "EDITORIAL-1-light", state: "PASSED" },
+  { id: "EDITORIAL-1-dark", state: "PASSED" },
+  { id: "EDITORIAL-2", state: "PASSED" },
+  { id: "EDITORIAL-3", state: "PASSED" },
+  { id: "EDITORIAL-4", state: "PASSED" },
 ]

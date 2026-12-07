@@ -137,13 +137,17 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
     const list = listScroller(page)
     await list.evaluate((node) => node.scrollTo(0, 900))
     await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(600)
-    const entryId = await list.evaluate((node) => {
-      const root = node.getBoundingClientRect()
-      return [...node.querySelectorAll("a.article-entry")].find((link) => {
-        const box = link.getBoundingClientRect()
-        return box.top >= root.top && box.bottom <= root.bottom
-      })?.dataset.entryId
-    })
+    // The virtualized list renders the rows for the new offset on a later frame; wait for one.
+    const fullyVisibleEntryId = () =>
+      list.evaluate((node) => {
+        const root = node.getBoundingClientRect()
+        return [...node.querySelectorAll("a.article-entry")].find((link) => {
+          const box = link.getBoundingClientRect()
+          return box.top >= root.top && box.bottom <= root.bottom
+        })?.dataset.entryId
+      })
+    await expect.poll(fullyVisibleEntryId).toBeTruthy()
+    const entryId = await fullyVisibleEntryId()
     expect(entryId).toBeTruthy()
     await page.locator(`a.article-entry[data-entry-id="${entryId}"]`).tap()
     await expect(page).toHaveURL(new RegExp(`/all/entry/${entryId}$`))

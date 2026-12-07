@@ -141,16 +141,26 @@ const getCoverCandidates = (entry) =>
         ? [{ height: entry.coverHeight, src: entry.coverSource, width: entry.coverWidth }]
         : []
 
+// `media`: "auto" shows the cover when one exists; "reserve" keeps the frame even when every
+// candidate fails (editorial leads and tiles never change height); "none" never shows media.
+// `deck`: "setting" follows the card summary setting; "always" / "never" decide it for the caller.
 const ArticleGridCard = ({
+  deck = "setting",
   displayTitle,
   entry,
   feed,
+  media = "auto",
   quickActions,
   sourceDescriptionId,
   sourceName,
 }) => {
-  const { showCardSummary, showDetailedRelativeTime, showEstimatedReadingTime, showFeedIcon } =
-    useStore(articleGridCardSettingsState)
+  const {
+    showCardSummary: showCardSummarySetting,
+    showDetailedRelativeTime,
+    showEstimatedReadingTime,
+    showFeedIcon,
+  } = useStore(articleGridCardSettingsState)
+  const showCardSummary = deck === "always" || (deck === "setting" && showCardSummarySetting)
   const candidateKey = JSON.stringify([
     entry.id,
     getCoverCandidates(entry),
@@ -179,7 +189,8 @@ const ArticleGridCard = ({
   )
   const isReady = aspectRatio !== null || loadedCover !== null
   const shouldCrop = shouldCropCover(aspectRatio)
-  const hasCover = currentCover !== null
+  const hasCover = media !== "none" && currentCover !== null
+  const showMedia = hasCover || media === "reserve"
   const cardDeckCandidates = Array.isArray(entry.cardDeckCandidates)
     ? entry.cardDeckCandidates
     : EMPTY_CARD_DECK_CANDIDATES
@@ -264,27 +275,29 @@ const ArticleGridCard = ({
   }
 
   return (
-    <div className={classNames("grid-card-content", { "grid-card-content-no-cover": !hasCover })}>
-      {hasCover && (
+    <div className={classNames("grid-card-content", { "grid-card-content-no-cover": !showMedia })}>
+      {showMedia && (
         <div className="grid-card-media">
-          <ResponsiveCover picture={currentCover.picture}>
-            <img
-              alt=""
-              decoding="async"
-              height={currentCover.height || undefined}
-              loading="lazy"
-              sizes={currentCover.picture?.sizes}
-              src={currentCover.src}
-              srcSet={currentCover.picture?.srcSet}
-              width={currentCover.width || undefined}
-              className={classNames("grid-card-cover", {
-                "grid-card-cover-ready": isReady,
-                "grid-card-cover-cropped": shouldCrop,
-              })}
-              onError={handleCoverError}
-              onLoad={handleCoverLoad}
-            />
-          </ResponsiveCover>
+          {hasCover && (
+            <ResponsiveCover picture={currentCover.picture}>
+              <img
+                alt=""
+                decoding="async"
+                height={currentCover.height || undefined}
+                loading="lazy"
+                sizes={currentCover.picture?.sizes}
+                src={currentCover.src}
+                srcSet={currentCover.picture?.srcSet}
+                width={currentCover.width || undefined}
+                className={classNames("grid-card-cover", {
+                  "grid-card-cover-ready": isReady,
+                  "grid-card-cover-cropped": shouldCrop,
+                })}
+                onError={handleCoverError}
+                onLoad={handleCoverLoad}
+              />
+            </ResponsiveCover>
+          )}
         </div>
       )}
 
