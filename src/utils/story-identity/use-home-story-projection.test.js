@@ -445,3 +445,41 @@ test("OLD_PROJECTION_CLEARED_ON_SESSION_CHANGE: session revision change invalida
   assert.equal(context.activeProjections, null)
   assert.equal(context.projectedItems, null)
 })
+
+test("SCORE_REVISION_INVALIDATES: a projection from older provider scores stops applying", () => {
+  const articles = [
+    { id: 1, title: "Title A", feedId: "f1", publishedAt: 100 },
+    { id: 2, title: "Title B", feedId: "f2", publishedAt: 200 },
+  ]
+  const revision = computeArticleRevision(articles)
+  const projections = [
+    {
+      storyId: "s1",
+      representativeArticleId: 1,
+      memberArticleIds: [1, 2],
+      alternativeArticleIds: [2],
+      placementIndex: 0,
+      memberCount: 2,
+    },
+  ]
+  const held = { projectionKey: `0_${revision}_ready:key-1`, projections }
+  const current = getHomeStoryProjectionContext({
+    recentEntries: articles,
+    sessionRevision: 0,
+    projectionState: held,
+    isFlagEnabled: true,
+    scoreRevision: "ready:key-1",
+  })
+  assert.equal(current.isCurrent, true)
+  assert.equal(current.projectedItems.length, 1)
+
+  const newer = getHomeStoryProjectionContext({
+    recentEntries: articles,
+    sessionRevision: 0,
+    projectionState: held,
+    isFlagEnabled: true,
+    scoreRevision: "failed:key-2",
+  })
+  assert.equal(newer.isCurrent, false)
+  assert.equal(newer.projectedItems, null, "flat Recent until the new scores are processed")
+})

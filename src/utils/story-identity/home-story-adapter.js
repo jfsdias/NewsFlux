@@ -126,4 +126,41 @@ export function applyStoryProjection(homeArticles, storyProjections = null) {
   return items
 }
 
+/**
+ * Home rows for HomeItems: `{ entry, others }`, where `others` is the "+N more" list under the
+ * row. A story row lists every alternative it hides, plus what Home composition already hid
+ * under the representative and under each alternative (`othersById`), each article once, so an
+ * article the story moves out of the list is always one tap away.
+ *
+ * @param {Array<HomeItem>} items
+ * @param {Map<number|string, Array<Object>>} [othersById]
+ * @returns {Array<{ entry: Object, others: Array<Object> }>}
+ */
+export function storyRows(items, othersById = new Map()) {
+  return items.map((item) => {
+    if (item.type !== "story") {
+      return { entry: item.data, others: othersById.get(item.data.id) ?? [] }
+    }
+    const entry = item.representative
+    const seen = new Set([String(entry.id)])
+    const others = []
+    const add = (article) => {
+      if (article && !seen.has(String(article.id))) {
+        seen.add(String(article.id))
+        others.push(article)
+      }
+    }
+    for (const article of othersById.get(entry.id) ?? []) {
+      add(article)
+    }
+    for (const alternative of item.alternatives) {
+      add(alternative)
+      for (const article of othersById.get(alternative.id) ?? []) {
+        add(article)
+      }
+    }
+    return { entry, others, story: item.data }
+  })
+}
+
 export default applyStoryProjection

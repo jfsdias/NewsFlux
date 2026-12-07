@@ -388,6 +388,15 @@ const hasConflict = (left, right) => {
   return false
 }
 
+/**
+ * True when the two signatures contradict each other in either direction: an opposite outcome, a
+ * negation in one only, different numbers, names or qualifiers, the same template filled in
+ * differently or swapped winner and loser. These are the matcher's "never link" vetoes, which hold
+ * whatever other evidence (a semantic ranker score) says the pair is one story.
+ */
+export const headlineConflict = (left, right) =>
+  hasConflict(left, right) || hasConflict(right, left)
+
 // Shared event words (not format words) needed: three, or two when one is a name or a number; names
 // alone (one place, "Vale Verde") are a topic, not an event.
 const MIN_SHARED_EVENT_WORDS = 3
@@ -422,8 +431,7 @@ export const headlineSimilarity = (left, right) => {
     total === 0 ||
     sharedEvent < (sharedAnchor ? MIN_SHARED_WITH_ANCHOR : MIN_SHARED_EVENT_WORDS) ||
     !sharedBeyondNames ||
-    hasConflict(left, right) ||
-    hasConflict(right, left)
+    headlineConflict(left, right)
   ) {
     return 0
   }

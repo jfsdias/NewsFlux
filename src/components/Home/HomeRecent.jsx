@@ -10,19 +10,35 @@ import { authState } from "@/store/authState"
 import { contentState } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
+import { settingsState } from "@/store/settingsState"
 import {
   resetStoryCandidateState,
   setStoryCandidateFailed,
   setStoryCandidatePending,
   setStoryCandidateReady,
+  storyCandidateState,
 } from "@/store/storyCandidateState"
 import { projectRecentEntries } from "@/utils/home-editorial-projection"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import { getStoryCandidates, storyCandidateRankingEndpoint } from "@/utils/story-candidate-api"
 import startHomeStoryCandidateRuntime from "@/utils/story-candidate-runtime"
-import { useHomeStoryProjection } from "@/utils/story-identity"
+import {
+  RankerScoreProvider,
+  StoryRequestController,
+  storyRows,
+  useHomeStoryProjection,
+} from "@/utils/story-identity"
 
 const STORY_CANDIDATE_RANKING_ENABLED = storyCandidateRankingEndpoint() !== null
+
+// With ranking on, Recent groups the ranker's same-story pairs (see ranker-score-provider.js) in
+// the story worker. Any missing, busy or failed ranker answer gives no pairs: Recent stays as is.
+const rankerStoryController = STORY_CANDIDATE_RANKING_ENABLED
+  ? new StoryRequestController({
+      isEnabled: () => true,
+      scoreProvider: new RankerScoreProvider({ readCandidates: () => storyCandidateState.get() }),
+    })
+  : null
 
 const getAuthenticatedStoryCandidates = (entries, options) =>
   getStoryCandidates(entries, { ...options, auth: authState.get() })
@@ -39,6 +55,8 @@ const HomeRecent = ({
   const identity = useStore(homeIdentityState)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const identityKey = getHomeIdentityKey(identity)
+  const { groupHomeStories } = useStore(settingsState, { keys: ["groupHomeStories"] })
+  const candidates = useStore(storyCandidateState, { keys: ["status", "requestKey"] })
 
   useEffect(() => {
     if (!STORY_CANDIDATE_RANKING_ENABLED) {
@@ -63,20 +81,26 @@ const HomeRecent = ({
     )
     return recentIds.map((id) => entryById.get(id)).filter(Boolean)
   }, [entries, highlightIds, recentIds])
-  const storyItems = useHomeStoryProjection({ recentEntries, sessionRevision })
-  const effectiveEntries = storyItems
-    ? storyItems.map((item) =>
-        item.type === "story"
-          ? {
-              ...item.representative,
-              _storyData: item.data,
-              _storyAlternatives: item.alternatives,
-            }
-          : item.data,
-      )
-    : recentEntries
+  // "Group stories" off groups copies only, so the ranker groups nothing either.
+  const rankerGrouping = rankerStoryController !== null && groupHomeStories !== false
+  const storyItems = useHomeStoryProjection({
+    recentEntries,
+    sessionRevision,
+    ...(rankerGrouping && {
+      enabled: true,
+      controller: rankerStoryController,
+      scoreRevision: `${candidates.status}:${candidates.requestKey ?? ""}`,
+    }),
+  })
+  const rows = useMemo(
+    () =>
+      storyItems
+        ? storyRows(storyItems, othersById)
+        : recentEntries.map((entry) => ({ entry, others: othersById?.get(entry.id) })),
+    [storyItems, recentEntries, othersById],
+  )
 
-  if (effectiveEntries.length === 0) {
+  if (rows.length === 0) {
     return null
   }
 
@@ -89,12 +113,12 @@ const HomeRecent = ({
         <h2 className="home-section-heading">{polyglot.t("home_page.section_recent")}</h2>
       </div>
       <ul className="home-compact-rows home-rows home-tiles">
-        {effectiveEntries.map((entry) => (
+        {rows.map(({ entry, others, story }) => (
           <li
             key={entry.id}
             className="home-row"
-            data-story-id={entry._storyData?.storyId}
-            data-story-member-count={entry._storyData?.memberCount}
+            data-story-id={story?.storyId}
+            data-story-member-count={story?.memberCount}
           >
             <ArticleEntry
               compactRow
@@ -106,7 +130,7 @@ const HomeRecent = ({
             />
             <HomeOtherSources
               articleActivation={articleActivation}
-              others={othersById?.get(entry.id)}
+              others={others}
               polyglot={polyglot}
             />
           </li>

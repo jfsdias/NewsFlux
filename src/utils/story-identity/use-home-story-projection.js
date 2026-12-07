@@ -5,6 +5,11 @@ import { applyStoryProjection } from "./home-story-adapter"
 import { getStoryRequestController } from "./request-controller"
 import { computeArticleRevision } from "./story-projection"
 
+const projectionKeyOf = (sessionRevision, articleRevision, scoreRevision) =>
+  scoreRevision
+    ? `${sessionRevision}_${articleRevision}_${scoreRevision}`
+    : `${sessionRevision}_${articleRevision}`
+
 /**
  * Pure lifecycle helper for Home Story Identity projection context (STORY-02-A1 R1).
  *
@@ -20,6 +25,8 @@ import { computeArticleRevision } from "./story-projection"
  * @param {number|string} params.sessionRevision
  * @param {Object|null} params.projectionState - { projectionKey, projections }
  * @param {boolean} [params.isFlagEnabled]
+ * @param {string} [params.scoreRevision] - Changes when the provider's scores do (a new ranker
+ *   answer), so projections computed from older scores stop applying.
  * @returns {Object}
  */
 export function getHomeStoryProjectionContext({
@@ -27,11 +34,14 @@ export function getHomeStoryProjectionContext({
   sessionRevision,
   projectionState,
   isFlagEnabled = isStoryIdentityEnabled(),
+  scoreRevision = "",
 }) {
   const isEnabled =
     Boolean(isFlagEnabled) && Array.isArray(recentEntries) && recentEntries.length > 0
   const articleRevision = isEnabled ? computeArticleRevision(recentEntries) : ""
-  const projectionKey = isEnabled ? `${sessionRevision}_${articleRevision}` : ""
+  const projectionKey = isEnabled
+    ? projectionKeyOf(sessionRevision, articleRevision, scoreRevision)
+    : ""
 
   const isCurrent =
     isEnabled &&
@@ -69,13 +79,24 @@ export function getHomeStoryProjectionContext({
  * @param {Object} params
  * @param {Array<Object>} params.recentEntries - Flat recent entries array
  * @param {number|string} params.sessionRevision - Current session revision
+ * @param {boolean} [params.enabled] - Defaults to the VITE_STORY_IDENTITY_ENABLED flag
+ * @param {string} [params.scoreRevision] - Recompute when the provider's scores change
+ * @param {import('./request-controller').StoryRequestController} [params.controller] - Defaults to
+ *   the global controller
  * @returns {Array<import('./home-story-adapter').HomeItem> | null}
  */
-export function useHomeStoryProjection({ recentEntries, sessionRevision }) {
-  const isEnabled =
-    isStoryIdentityEnabled() && Array.isArray(recentEntries) && recentEntries.length > 0
+export function useHomeStoryProjection({
+  recentEntries,
+  sessionRevision,
+  enabled = isStoryIdentityEnabled(),
+  scoreRevision = "",
+  controller = null,
+}) {
+  const isEnabled = Boolean(enabled) && Array.isArray(recentEntries) && recentEntries.length > 0
   const articleRevision = isEnabled ? computeArticleRevision(recentEntries) : ""
-  const currentProjectionKey = isEnabled ? `${sessionRevision}_${articleRevision}` : ""
+  const currentProjectionKey = isEnabled
+    ? projectionKeyOf(sessionRevision, articleRevision, scoreRevision)
+    : ""
 
   const recentEntriesRef = useRef(recentEntries)
   useEffect(() => {
@@ -90,11 +111,11 @@ export function useHomeStoryProjection({ recentEntries, sessionRevision }) {
     }
 
     let disposed = false
-    const controller = getStoryRequestController()
+    const activeController = controller ?? getStoryRequestController()
     const targetKey = currentProjectionKey
     const targetRevision = articleRevision
 
-    controller
+    activeController
       .processHomeArticles({
         articles: recentEntriesRef.current,
         sessionRevision,
@@ -127,13 +148,14 @@ export function useHomeStoryProjection({ recentEntries, sessionRevision }) {
     return () => {
       disposed = true
     }
-  }, [isEnabled, articleRevision, sessionRevision, currentProjectionKey])
+  }, [isEnabled, articleRevision, sessionRevision, currentProjectionKey, controller])
 
   const context = getHomeStoryProjectionContext({
     recentEntries,
     sessionRevision,
     projectionState,
     isFlagEnabled: isEnabled,
+    scoreRevision,
   })
 
   return context.projectedItems
