@@ -18,30 +18,40 @@ concurrency:
 
 jobs:
   repeat:
-    name: NF-0402-LOADED-884 x${{ matrix.repeat }} (${{ matrix.variant }} ${{ matrix.shard }})
+    name: R185 ${{ matrix.label }}
     runs-on: ubuntu-24.04
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
-    timeout-minutes: 45
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
         include:
-          - variant: production-unminified
-            shard: a
-            repeat: 25
-            node_env: production
-            timeout: 90000
-          - variant: production-unminified
-            shard: b
-            repeat: 25
-            node_env: production
-            timeout: 90000
-          - variant: development
-            shard: a
-            repeat: 25
-            node_env: development
-            timeout: 240000
+          - label: full suite x2 (a)
+            target: ""
+            grep: ""
+            repeat: 2
+            throttle: ""
+          - label: full suite x2 (b)
+            target: ""
+            grep: ""
+            repeat: 2
+            throttle: ""
+          - label: full suite x2 (c)
+            target: ""
+            grep: ""
+            repeat: 2
+            throttle: ""
+          - label: home essentials spec x8
+            target: e2e/mobile-home-essentials.spec.js
+            grep: ""
+            repeat: 8
+            throttle: ""
+          - label: 884 only, CPU x4, x20
+            target: e2e/mobile-home-essentials.spec.js
+            grep: NF-0402-LOADED-884
+            repeat: 20
+            throttle: "4"
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -62,23 +72,25 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build the Reader without minification
-        env:
-          NODE_ENV: ${{ matrix.node_env }}
         run: |
           pnpm run prebuild
           pnpm exec vite build --minify false
           grep -l "Minified React error" build/assets/*.js | head -3 || echo "no minified-error React bundle (development build)"
 
-      - name: Run NF-0402-LOADED-884 repeatedly
+      - name: Run the selected scenarios repeatedly
+        env:
+          R185_CPU_THROTTLE: ${{ matrix.throttle }}
         run: |
           set +e
-          pnpm exec playwright test e2e/mobile-home-essentials.spec.js \
-            --grep "NF-0402-LOADED-884" --repeat-each=${{ matrix.repeat }} \
-            --reporter=list --timeout=${{ matrix.timeout }} 2>&1 | tee /tmp/repeat.log
+          args=(--repeat-each=${{ matrix.repeat }} --reporter=list --timeout=120000)
+          if [ -n "${{ matrix.grep }}" ]; then args+=(--grep "${{ matrix.grep }}"); fi
+          pnpm exec playwright test ${{ matrix.target }} "${args[@]}" 2>&1 | tee /tmp/repeat.log
           status=${PIPESTATUS[0]}
           echo "=================== R185 SUMMARY ==================="
-          echo "passed: $(grep -cE '^\s+✓' /tmp/repeat.log)"
-          echo "failed: $(grep -cE '^\s+✘' /tmp/repeat.log)"
-          echo "react185 pageerrors: $(grep -c 'R185-PAGEERROR' /tmp/repeat.log)"
-          exit $status
+          echo "884 passed: $(grep -E '^\s+✓' /tmp/repeat.log | grep -c 'NF-0402-LOADED-884')"
+          echo "884 failed: $(grep -E '^\s+✘' /tmp/repeat.log | grep -c 'NF-0402-LOADED-884')"
+          echo "all failed: $(grep -cE '^\s+✘' /tmp/repeat.log)"
+          echo "react185 pageerrors: $(grep -c 'R185-PAGEERROR.*185' /tmp/repeat.log)"
+          grep -E '^\s+✘' /tmp/repeat.log || true
+          exit 0
         shell: bash

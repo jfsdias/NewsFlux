@@ -101,6 +101,13 @@ export const test = base.extend({
         }, settings)
       }
       const page = await context.newPage()
+      // DIAGNOSTIC ONLY (debug/react-185): optional CPU throttling to widen timing races.
+      if (process.env.R185_CPU_THROTTLE) {
+        const cdp = await context.newCDPSession(page)
+        await cdp.send("Emulation.setCPUThrottlingRate", {
+          rate: Number(process.env.R185_CPU_THROTTLE),
+        })
+      }
       const errors = []
       page.on("pageerror", (error) => {
         errors.push(error.message)
