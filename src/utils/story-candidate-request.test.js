@@ -105,6 +105,30 @@ test("rejects model provenance drift", () => {
   )
 })
 
+test("accepts a LiteLLM-served embedding only with the baseline dimension and no digest", () => {
+  const litellm = {
+    ...MODEL,
+    embedding_backend: "litellm",
+    embedding_digest: null,
+    embedding_dimension: 1024,
+  }
+  const normalized = normalizeStoryCandidateResponse({ candidates: [], model: litellm })
+  assert.equal(normalized.model.embeddingBackend, "litellm")
+  assert.equal(normalized.model.embeddingDigest, null)
+  for (const model of [
+    { ...litellm, embedding_dimension: 768 },
+    { ...litellm, embedding_dimension: undefined },
+    { ...litellm, embedding_digest: "claimed" },
+    { ...litellm, embedding_backend: "openai" },
+    { ...MODEL, embedding_backend: "ollama", embedding_digest: null, embedding_dimension: 1024 },
+  ]) {
+    assert.throws(
+      () => normalizeStoryCandidateResponse({ candidates: [], model }),
+      /model contract mismatch/i,
+    )
+  }
+})
+
 test("accepts ranked pairs only and freezes the normalized response", () => {
   const normalized = normalizeStoryCandidateResponse({
     candidates: [
@@ -131,6 +155,7 @@ test("accepts ranked pairs only and freezes the normalized response", () => {
   assert.deepEqual(normalized.model, {
     candidateK: 250,
     rerankerRevision: MODEL.reranker_revision,
+    embeddingBackend: "ollama",
     embeddingDigest: MODEL.embedding_digest,
   })
   assert.equal(Object.isFrozen(normalized), true)

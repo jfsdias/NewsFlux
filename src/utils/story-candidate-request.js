@@ -3,6 +3,9 @@ export const STORY_CANDIDATE_K = 250
 export const STORY_EMBEDDING_DIGEST =
   "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d"
 export const STORY_RERANKER_REVISION = "e61197ed45024b0ed8a2d74b80b4d909f1255473"
+// The R3C baseline's embedding size. A LiteLLM-served embedding has no digest the sidecar can check,
+// so it is accepted only with this dimension (services/story_ranker/adapters.py LiteLLMEmbedder).
+export const STORY_EMBEDDING_DIMENSION = 1024
 
 const FORBIDDEN_IDENTITY_FIELDS = new Set([
   "cluster_id",
@@ -106,13 +109,31 @@ const normalizeCandidate = (candidate) => {
   return Object.freeze({ entryAId, entryBId, rank, qwenScore, rerankerScore })
 }
 
+// "ollama" with the frozen digest, or "litellm" (a gateway alias, no digest) with the baseline
+// dimension; anything else is not the validated model.
+const embeddingBackendOf = (model) => {
+  const backend = model?.embedding_backend ?? "ollama"
+  if (backend === "ollama" && model?.embedding_digest === STORY_EMBEDDING_DIGEST) {
+    return backend
+  }
+  if (
+    backend === "litellm" &&
+    model?.embedding_digest == null &&
+    Number(model?.embedding_dimension) === STORY_EMBEDDING_DIMENSION
+  ) {
+    return backend
+  }
+  return null
+}
+
 export const normalizeStoryCandidateResponse = (response) => {
   if (!Array.isArray(response?.candidates)) {
     throw new TypeError("Invalid story candidate ranking response")
   }
+  const embeddingBackend = embeddingBackendOf(response?.model)
   if (
     Number(response?.model?.candidate_k) !== STORY_CANDIDATE_K ||
-    response?.model?.embedding_digest !== STORY_EMBEDDING_DIGEST ||
+    embeddingBackend === null ||
     response?.model?.reranker_revision !== STORY_RERANKER_REVISION
   ) {
     throw new TypeError("Story candidate model contract mismatch")
@@ -138,7 +159,8 @@ export const normalizeStoryCandidateResponse = (response) => {
   const model = Object.freeze({
     candidateK: STORY_CANDIDATE_K,
     rerankerRevision: STORY_RERANKER_REVISION,
-    embeddingDigest: STORY_EMBEDDING_DIGEST,
+    embeddingBackend,
+    embeddingDigest: embeddingBackend === "ollama" ? STORY_EMBEDDING_DIGEST : null,
   })
 
   return Object.freeze({ candidates: Object.freeze(candidates), model })

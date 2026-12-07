@@ -140,5 +140,3 @@ export class RankerScoreProvider extends ScoreProvider {
     }
   }
 }
-
-export default RankerScoreProvider

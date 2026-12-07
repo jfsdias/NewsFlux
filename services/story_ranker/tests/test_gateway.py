@@ -1,0 +1,306 @@
+"""LiteLLM (OpenAI-compatible) embedding backend and the deploy preflight's backend decision. No network is used."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+from services.story_ranker import gateway
+from services.story_ranker.adapters import (
+    QWEN_EMBEDDING_DIGEST,
+    LiteLLMEmbedder,
+    OllamaEmbedder,
+    build_embedder,
+)
+from services.story_ranker.gateway import GatewayClient, GatewayError, decide_backend, probe_litellm
+from services.story_ranker.server import ModelContract, _model_contract
+
+KEY = "sk-fixture-not-a-secret"
+BASE = "https://gateway.example.test"
+GATEWAY_FILE = Path(gateway.__file__)
+
+
+class FakeResponse:
+    def __init__(self, status: int, document: object) -> None:
+        self.status = status
+        self._body = json.dumps(document).encode()
+
+    def read(self, _limit: int) -> bytes:
+        return self._body
+
+
+class FakeGateway:
+    """Answers /v1/models and /v1/embeddings; records every connection and request."""
+
+    def __init__(self, *, models=("story-embed",), dimension=1024, status=200, unreachable=False) -> None:
+        self.models = list(models)
+        self.dimension = dimension
+        self.status = status
+        self.unreachable = unreachable
+        self.connections: list[tuple[str, int, str | None]] = []
+        self.requests: list[tuple[str, str, dict, object]] = []
+
+    def __call__(self, host, port, peer, timeout):
+        self.connections.append((host, port, peer))
+        fake = self
+
+        class Connection:
+            def request(self, method, path, body=None, headers=None):
+                if fake.unreachable:
+                    raise OSError("connection refused")
+                fake.requests.append((method, path, dict(headers or {}), None if body is None else json.loads(body)))
+                self._last = (method, path, None if body is None else json.loads(body))
+
+            def getresponse(self):
+                method, path, body = self._last
+                if fake.status != 200:
+                    return FakeResponse(fake.status, {"error": "nope"})
+                if path.endswith("/v1/models"):
+                    return FakeResponse(200, {"data": [{"id": name} for name in fake.models]})
+                texts = body["input"]
+                return FakeResponse(200, {"data": [
+                    {"index": index, "embedding": [0.5] * fake.dimension} for index in reversed(range(len(texts)))
+                ]})
+
+            def close(self):
+                pass
+
+        return Connection()
+
+
+def private_key_file(directory: str, content: str = KEY + "\n", mode: int = 0o600) -> str:
+    path = Path(directory) / "litellm.key"
+    path.write_text(content)
+    path.chmod(mode)
+    return str(path)
+
+
+class GatewayClientTests(unittest.TestCase):
+    def test_bearer_key_host_and_private_peer(self):
+        fake = FakeGateway()
+        client = GatewayClient(f"{BASE}/proxy/", KEY, private_peer="npm", connection_factory=fake)
+        self.assertEqual(client.list_models(), ["story-embed"])
+        vectors = client.embed("story-embed", ["a", "b"])
+        self.assertEqual([len(vector) for vector in vectors], [1024, 1024])
+        self.assertEqual(fake.connections[0], ("gateway.example.test", 443, "npm"))
+        method, path, headers, _ = fake.requests[0]
+        self.assertEqual((method, path), ("GET", "/proxy/v1/models"))
+        self.assertEqual(headers["Authorization"], f"Bearer {KEY}")
+        self.assertEqual(headers["Host"], "gateway.example.test")
+        method, path, _, body = fake.requests[1]
+        self.assertEqual((method, path), ("POST", "/proxy/v1/embeddings"))
+        self.assertEqual(body, {"model": "story-embed", "input": ["a", "b"], "encoding_format": "float"})
+
+    def test_refuses_plain_http_and_bad_peers(self):
+        for url in ("http://gateway.example.test", "https://user:pw@gateway.example.test", "gateway"):
+            with self.assertRaises(GatewayError):
+                GatewayClient(url, KEY)
+        with self.assertRaises(GatewayError):
+            GatewayClient(BASE, KEY, private_peer="npm;rm")
+
+    def test_errors_never_carry_the_key(self):
+        for fake, code in ((FakeGateway(status=401), "GATEWAY_KEY_REJECTED"), (FakeGateway(status=500), "GATEWAY_STATUS"),
+                           (FakeGateway(unreachable=True), "GATEWAY_UNREACHABLE")):
+            with self.subTest(code), self.assertRaises(GatewayError) as caught:
+                GatewayClient(BASE, KEY, connection_factory=fake).list_models()
+            self.assertEqual(caught.exception.code, code)
+            self.assertNotIn(KEY, str(caught.exception))
+
+
+class KeyFileTests(unittest.TestCase):
+    def test_reads_only_a_private_regular_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(gateway.read_private_key_file(private_key_file(tmp)), KEY)
+            self.assertIsNone(gateway.read_private_key_file(private_key_file(tmp, mode=0o644)))
+            self.assertIsNone(gateway.read_private_key_file(private_key_file(tmp, content="two words\n")))
+            self.assertIsNone(gateway.read_private_key_file(private_key_file(tmp, content="")))
+            link = Path(tmp) / "link"
+            link.symlink_to(private_key_file(tmp))
+            self.assertIsNone(gateway.read_private_key_file(str(link)))
+            self.assertIsNone(gateway.read_private_key_file("relative/key"))
+            self.assertIsNone(gateway.read_private_key_file(None))
+
+
+class LiteLLMEmbedderTests(unittest.TestCase):
+    def embedder(self, fake, **kwargs):
+        with tempfile.TemporaryDirectory() as tmp:
+            key_file = private_key_file(tmp)
+            embedder = LiteLLMEmbedder(base_url=BASE, model_alias="story-embed", api_key_file=key_file, **kwargs)
+            embedder._client = GatewayClient(BASE, KEY, connection_factory=fake)
+            return embedder
+
+    def test_provenance_is_alias_and_verified_dimension(self):
+        fake = FakeGateway()
+        embedder = self.embedder(fake)
+        self.assertFalse(embedder.verification_receipt()["embedding_verified"])
+        vectors = embedder.embed(["one", "two", "three"])
+        self.assertEqual(len(vectors), 3)
+        receipt = embedder.verification_receipt()
+        self.assertEqual(receipt["embedding_backend"], "litellm")
+        self.assertEqual(receipt["embedding_model"], "story-embed")
+        self.assertIsNone(receipt["embedding_digest"])
+        self.assertFalse(receipt["embedding_digest_verified"])
+        self.assertEqual(receipt["embedding_dimension"], 1024)
+        self.assertTrue(receipt["embedding_verified"])
+
+    def test_refuses_another_dimension_or_an_unlisted_alias(self):
+        with self.assertRaisesRegex(RuntimeError, "1024"):
+            self.embedder(FakeGateway(dimension=768)).verify_model()
+        with self.assertRaisesRegex(RuntimeError, "alias"):
+            self.embedder(FakeGateway(models=("other",))).verify_model()
+        with self.assertRaisesRegex(RuntimeError, "GATEWAY_KEY_REJECTED"):
+            self.embedder(FakeGateway(status=403)).verify_model()
+
+    def test_missing_key_file_fails_closed(self):
+        embedder = LiteLLMEmbedder(base_url=BASE, model_alias="story-embed", api_key_file="/nonexistent/key")
+        with self.assertRaisesRegex(RuntimeError, "key file"):
+            embedder.verify_model()
+
+    def test_backend_selection(self):
+        self.assertIsInstance(build_embedder({}), OllamaEmbedder)
+        self.assertIsInstance(build_embedder({"STORY_RANKER_EMBEDDING_BACKEND": "ollama"}), OllamaEmbedder)
+        litellm = build_embedder({
+            "STORY_RANKER_EMBEDDING_BACKEND": "litellm",
+            "STORY_RANKER_LITELLM_BASE_URL": BASE,
+            "STORY_RANKER_EMBEDDING_MODEL_ALIAS": "story-embed",
+            "STORY_RANKER_LITELLM_API_KEY_FILE": "/run/secrets/story-ranker-litellm-key",
+            "STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER": "npm",
+        })
+        self.assertIsInstance(litellm, LiteLLMEmbedder)
+        self.assertEqual(litellm.private_peer, "npm")
+        for env in ({"STORY_RANKER_EMBEDDING_BACKEND": "openai"},
+                    {"STORY_RANKER_EMBEDDING_BACKEND": "litellm", "STORY_RANKER_LITELLM_BASE_URL": "http://x"}):
+            with self.subTest(env), self.assertRaises(ValueError):
+                build_embedder(env)
+
+    def test_contract_reports_the_backend_and_settles_once_verified(self):
+        embedder = self.embedder(FakeGateway())
+        contract = _model_contract(embedder=embedder)
+        self.assertEqual(contract["embedding_backend"], "litellm")
+        self.assertEqual(contract["candidate_generator"], "story-embed")
+        self.assertIsNone(contract["embedding_digest"])
+        self.assertEqual(contract["embedding_dimension"], 1024)
+        ollama = _model_contract(embedder=OllamaEmbedder(base_url="http://127.0.0.1:11434"))
+        self.assertEqual(ollama["embedding_backend"], "ollama")
+        self.assertEqual(ollama["embedding_digest"], QWEN_EMBEDDING_DIGEST)
+
+        class Reranker:
+            device = "cpu"
+
+            def verification_receipt(self):
+                return {"reranker_model": "r", "reranker_revision": "v", "revision_verified": True,
+                        "offline_snapshot_verified": True, "manifest_sha256": "0" * 64}
+
+        holder = ModelContract(embedder=embedder, reranker=Reranker())
+        self.assertFalse(holder.get()["runtime_provenance"]["embedding_verified"])
+        embedder.verify_model()
+        holder.settle()
+        self.assertTrue(holder.get()["runtime_provenance"]["embedding_verified"])
+
+
+class ProbeTests(unittest.TestCase):
+    def env(self, tmp, **overrides):
+        return {
+            "STORY_RANKER_LITELLM_BASE_URL": BASE,
+            "STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER": "npm",
+            "STORY_RANKER_EMBEDDING_MODEL_ALIAS": "story-embed",
+            "STORY_RANKER_LITELLM_API_KEY_FILE": private_key_file(tmp),
+            **overrides,
+        }
+
+    def test_probe_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = FakeGateway()
+            lines = probe_litellm(self.env(tmp), connection_factory=fake)
+        self.assertEqual(lines, ["LITELLM_REACHABLE=PASS", "LITELLM_MODEL_LISTED=story-embed",
+                                 "LITELLM_EMBEDDING_DIMENSION=1024"])
+        self.assertEqual(fake.connections[0][2], "npm")
+        self.assertEqual(fake.requests[1][3]["input"], ["NewsFlux story ranker preflight"])
+
+    def test_probe_blockers(self):
+        cases = {
+            "LITELLM_UNREACHABLE": ({}, FakeGateway(unreachable=True)),
+            "LITELLM_KEY_REJECTED": ({}, FakeGateway(status=401)),
+            "LITELLM_MODEL_ALIAS_NOT_LISTED": ({}, FakeGateway(models=("chat-model",))),
+            "LITELLM_EMBEDDING_DIMENSION_768_NOT_1024": ({}, FakeGateway(dimension=768)),
+            "LITELLM_BASE_URL_INVALID": ({"STORY_RANKER_LITELLM_BASE_URL": "http://gateway"}, FakeGateway()),
+            "LITELLM_MODEL_ALIAS_INVALID": ({"STORY_RANKER_EMBEDDING_MODEL_ALIAS": ""}, FakeGateway()),
+            "LITELLM_KEY_FILE_UNREADABLE": ({"STORY_RANKER_LITELLM_API_KEY_FILE": "/nonexistent"}, FakeGateway()),
+        }
+        for code, (overrides, fake) in cases.items():
+            with self.subTest(code), tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaises(GatewayError) as caught:
+                    probe_litellm(self.env(tmp, **overrides), connection_factory=fake)
+                self.assertEqual(caught.exception.code, code)
+
+    def test_cli_prints_code_and_never_the_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {**os.environ, **self.env(tmp, STORY_RANKER_EMBEDDING_MODEL_ALIAS="bad alias")}
+            # As deploy.sh runs it: the file piped to an isolated interpreter.
+            result = subprocess.run([sys.executable, "-I", "-", "probe-litellm"], input=GATEWAY_FILE.read_text(),
+                                    env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "CODE=LITELLM_MODEL_ALIAS_INVALID\n")
+        self.assertNotIn(KEY, result.stdout + result.stderr)
+
+
+class HeadroomTests(unittest.TestCase):
+    def decide(self, **overrides):
+        values = dict(mem_available_mb=12000, ranker_memory_mb=4096, load=(0.5, 0.6), host_cpus=8, ranker_cpus=2,
+                      swap_total_mb=2048, swap_free_mb=2048)
+        values.update(overrides)
+        return decide_backend(**values)
+
+    def test_a_host_with_room_runs_the_embedding_locally(self):
+        self.assertEqual(self.decide(), ("ollama", []))
+
+    def test_each_shortage_recommends_litellm_with_a_reason(self):
+        cases = {
+            "MEMORY_AFTER_RANKER_AND_EMBEDDING_": {"mem_available_mb": 4096 + 1024 + 1023},
+            "LOAD5_": {"load": (1.0, 6.0)},
+            "LOAD1_": {"load": (9.0, 1.0)},
+            "CPUS_4_BELOW_LOAD5_PLUS_RANKER_PLUS_EMBEDDING": {"host_cpus": 4, "load": (1.5, 1.5)},
+            "SWAP_IN_USE_": {"swap_free_mb": 2048 - 300},
+            "MEMORY_UNKNOWN": {"mem_available_mb": None},
+            "LOAD_UNKNOWN": {"load": None},
+            "SWAP_UNKNOWN": {"swap_total_mb": None},
+        }
+        for reason, overrides in cases.items():
+            with self.subTest(reason):
+                backend, reasons = self.decide(**overrides)
+                self.assertEqual(backend, "litellm")
+                self.assertTrue(any(item.startswith(reason) for item in reasons), reasons)
+
+    def test_boundaries(self):
+        self.assertEqual(self.decide(mem_available_mb=4096 + 1024 + 1024)[0], "ollama")
+        self.assertEqual(self.decide(swap_free_mb=2048 - 256)[0], "ollama")
+        self.assertEqual(self.decide(host_cpus=4, load=(1.0, 1.0))[0], "ollama")
+
+    def test_cli_reads_meminfo_and_loadavg(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            meminfo = Path(tmp) / "meminfo"
+            meminfo.write_text("MemTotal: 16000000 kB\nMemAvailable: 3000000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n")
+            loadavg = Path(tmp) / "loadavg"
+            loadavg.write_text("0.40 0.50 0.60 1/200 99\n")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = gateway.main(["headroom", "--meminfo", str(meminfo), "--loadavg", str(loadavg),
+                                     "--host-cpus", "8", "--ranker-memory-mb", "4096", "--ranker-cpus", "2"])
+        self.assertEqual(code, 0)
+        lines = out.getvalue().splitlines()
+        self.assertIn("HOST_MEM_AFTER_RANKER_AND_EMBEDDING_MB=-2191", lines)
+        self.assertIn("HOST_LOAD_1_5=0.40/0.50", lines)
+        self.assertIn("HOST_SWAP_USED_MB=0", lines)
+        self.assertIn("RECOMMENDED_BACKEND=litellm", lines)
+        self.assertIn("RECOMMENDED_BACKEND_REASONS=MEMORY_AFTER_RANKER_AND_EMBEDDING_-2191MB_BELOW_1024MB", lines)
+
+
+if __name__ == "__main__":
+    unittest.main()
