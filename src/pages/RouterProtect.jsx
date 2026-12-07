@@ -22,7 +22,12 @@ import {
 } from "@/utils/miniflux-compatibility"
 import { resumeOfflineSession } from "@/utils/offline-reading"
 import { isNetworkUnavailableError } from "@/utils/safe-request-error"
-import { clearSession, logoutSession, resetSessionData } from "@/utils/session"
+import {
+  clearSession,
+  endSessionRevokingKey,
+  logoutSession,
+  resetSessionData,
+} from "@/utils/session"
 import "./RouterProtect.css"
 
 const INITIAL_CHECK_STATE = { status: "checking" }
@@ -267,18 +272,24 @@ const RouterProtect = () => {
         }
 
         if (result.status === "unsupported") {
-          clearSession()
-          void navigate("/login", {
-            replace: true,
-            state: {
-              compatibilityError: {
-                minimumVersion: result.minimumVersion,
-                reason: result.status,
-                server,
-                version: result.version,
-              },
-              from: currentLocation,
-            },
+          // The server answers but is too old for NewsFlux: sign out and delete this session's
+          // key (fail-open; a key that cannot be deleted now is deleted at the next sign-in).
+          await endSessionRevokingKey({
+            // Right after the session is cleared, in the same task, so the login page gets the
+            // compatibility error.
+            onAfterClear: () =>
+              void navigate("/login", {
+                replace: true,
+                state: {
+                  compatibilityError: {
+                    minimumVersion: result.minimumVersion,
+                    reason: result.status,
+                    server,
+                    version: result.version,
+                  },
+                  from: currentLocation,
+                },
+              }),
           })
           return
         }

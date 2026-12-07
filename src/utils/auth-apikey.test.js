@@ -74,13 +74,14 @@ const [
     hasProvisionedApiKey,
     isLegacyPasswordAuth,
   },
-  { clearSession, logoutSession, startSession },
+  { clearSession, endSessionRevokingKey, logoutSession, startSession },
   {
     AUTH_TRANSACTION_JOURNAL_DEFAULT_TTL_MS,
     AUTH_TRANSACTION_JOURNAL_SCHEMA_VERSION,
     AUTH_TRANSACTION_JOURNAL_STORAGE_KEY,
     buildDedicatedApiKeyDescription,
     clearAuthTransactionJournal,
+    deleteStaleApiKeys,
     logoutWithKeyRevocation,
     migrateLegacyPasswordSession,
     provisionDedicatedApiKeySession,
@@ -88,11 +89,13 @@ const [
     reconcileAuthTransactionJournal,
     writeAuthTransactionJournal,
   },
+  { readStaleApiKeys, rememberStaleApiKey, STALE_API_KEY_LIMIT, STALE_API_KEYS_STORAGE_KEY },
 ] = await Promise.all([
   import("@/store/authState"),
   import("@/utils/auth"),
   import("@/utils/session"),
   import("@/utils/auth-apikey"),
+  import("@/utils/stale-api-keys"),
 ])
 
 const SERVER_A = "https://miniflux-a.example.test"
@@ -109,8 +112,9 @@ const supportedCompatibilityStub = async () => ({
 
 beforeEach(() => {
   storageSetItemFailure = null
-  storageMap.clear()
   clearSession()
+  // After clearSession, which remembers the previous test's key id for the next sign-in.
+  storageMap.clear()
 })
 
 test("AUTH_CONSENT_REQUIRED: refuses to create an API key or drop password when consent is not granted", async () => {
@@ -2027,4 +2031,140 @@ test("AUTH_TRANSACTION_JOURNAL_01: (C) VALID_ID_MISSING_TOKEN_DELETE_SUCCESS and
     readAuthTransactionJournal({ server: SERVER_A, userId: 17, username: FIXTURE_USERNAME }).status,
     "pending",
   )
+})
+
+const installationSession = (apiKeyId, server = SERVER_A) =>
+  startSession(
+    { server, token: FIXTURE_TOKEN, apiKeyId, username: FIXTURE_USERNAME, password: "" },
+    "2.3.4",
+    { id: 17, username: FIXTURE_USERNAME },
+  )
+
+test("STALE_KEY_REMEMBERED: a session that ends without sign-out keeps only its key id", () => {
+  installationSession(501)
+  clearSession() // a 401, for example
+  assert.deepEqual(readStaleApiKeys(), [
+    { server: SERVER_A, username: FIXTURE_USERNAME, apiKeyId: 501 },
+  ])
+  const raw = localStorage.getItem(STALE_API_KEYS_STORAGE_KEY)
+  assert.equal(raw.includes(FIXTURE_TOKEN), false, "never a token")
+
+  // A pasted token (no installation key) adds nothing.
+  installationSession(null)
+  clearSession()
+  assert.equal(readStaleApiKeys().length, 1)
+})
+
+test("STALE_KEY_LIST_CAPPED: at most five ids, oldest dropped, no repeats", () => {
+  for (const id of [1, 2, 3, 4, 5, 6, 6]) {
+    rememberStaleApiKey({ server: SERVER_A, username: FIXTURE_USERNAME, apiKeyId: id })
+  }
+  assert.equal(STALE_API_KEY_LIMIT, 5)
+  assert.deepEqual(
+    readStaleApiKeys().map(({ apiKeyId }) => apiKeyId),
+    [2, 3, 4, 5, 6],
+  )
+  localStorage.setItem(STALE_API_KEYS_STORAGE_KEY, "{not json")
+  assert.deepEqual(readStaleApiKeys(), [])
+})
+
+test("STALE_KEY_FORGOTTEN_AFTER_SIGN_OUT: a revoked key is not kept; a failed revocation is", async () => {
+  installationSession(610)
+  await logoutSession({ rawFetch: async () => ({ status: 204 }) })
+  assert.deepEqual(readStaleApiKeys(), [])
+
+  installationSession(611)
+  await logoutSession({
+    rawFetch: async () => {
+      const error = new Error("Service Unavailable")
+      error.status = 503
+      throw error
+    },
+  })
+  assert.deepEqual(
+    readStaleApiKeys().map(({ apiKeyId }) => apiKeyId),
+    [611],
+  )
+})
+
+test("UNSUPPORTED_VERSION_SIGN_OUT: revokes the key, then clears and navigates in one step", async () => {
+  installationSession(620)
+  const events = []
+  const result = await endSessionRevokingKey({
+    rawFetch: async (url, options) => {
+      events.push(`${options.method} ${url} auth=${authState.get().apiKeyId}`)
+      return { status: 204 }
+    },
+    onAfterClear: () => events.push(`navigate auth=${authState.get().apiKeyId}`),
+  })
+  assert.equal(result.revoked, true)
+  assert.deepEqual(events, ["DELETE v1/api-keys/620 auth=620", "navigate auth=null"])
+  assert.deepEqual(readStaleApiKeys(), [])
+})
+
+test("DELETE_STALE_KEYS: deletes only this account's remembered ids, never the new key", async () => {
+  for (const id of [701, 702, 703]) {
+    rememberStaleApiKey({ server: SERVER_A, username: FIXTURE_USERNAME, apiKeyId: id })
+  }
+  rememberStaleApiKey({ server: SERVER_B, username: "other_user", apiKeyId: 801 })
+  rememberStaleApiKey({ server: `${SERVER_A}/`, username: FIXTURE_USERNAME, apiKeyId: 900 })
+
+  const requests = []
+  const deleted = await deleteStaleApiKeys({
+    auth: { server: SERVER_A, token: FIXTURE_TOKEN, apiKeyId: 900, username: FIXTURE_USERNAME },
+    rawFetch: async (url, options) => {
+      requests.push(`${options.method} ${url} ${options.headers["X-Auth-Token"] === FIXTURE_TOKEN}`)
+      if (url.endsWith("/702")) {
+        const error = new Error("Service Unavailable")
+        error.status = 503
+        throw error
+      }
+      return { status: url.endsWith("/703") ? 404 : 204 }
+    },
+  })
+
+  assert.deepEqual(requests, [
+    "DELETE v1/api-keys/701 true",
+    "DELETE v1/api-keys/702 true",
+    "DELETE v1/api-keys/703 true",
+  ])
+  assert.deepEqual(deleted, [701, 703], "404 means already gone")
+  assert.deepEqual(
+    readStaleApiKeys()
+      .map(({ apiKeyId }) => apiKeyId)
+      .toSorted(),
+    [702, 801, 900],
+    "a failed delete is retried at the next sign-in; other accounts are untouched",
+  )
+})
+
+test("PASSWORD_LOGIN_CLEANS_UP: a successful password sign-in deletes stale ids in the background", async () => {
+  rememberStaleApiKey({ server: SERVER_A, username: FIXTURE_USERNAME, apiKeyId: 41 })
+  const rawFetch = async (url, options = {}) => {
+    if (url === "v1/me") {
+      return { status: 200, _data: { id: 17, username: FIXTURE_USERNAME } }
+    }
+    if (url === "v1/api-keys" && options.method === "POST") {
+      return { status: 201, _data: { id: 42, user_id: 17, token: FIXTURE_TOKEN } }
+    }
+    throw new Error(`Unexpected request: ${options.method} ${url}`)
+  }
+  let cleanUp = null
+  const result = await provisionDedicatedApiKeySession(
+    { server: SERVER_A, username: FIXTURE_USERNAME, password: FIXTURE_PASSWORD, token: "" },
+    {
+      consent: true,
+      rawFetch,
+      checkCompatibility: supportedCompatibilityStub,
+      cleanUpStaleKeys: async (options) => {
+        cleanUp = options
+        throw new Error("never breaks sign-in")
+      },
+    },
+  )
+  assert.equal(result.status, "authenticated")
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(cleanUp.auth.apiKeyId, 42)
+  assert.equal(cleanUp.auth.token, FIXTURE_TOKEN)
+  assert.equal(cleanUp.rawFetch, rawFetch)
 })
