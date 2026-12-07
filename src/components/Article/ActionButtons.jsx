@@ -3,6 +3,7 @@ import {
   IconArrowLeft,
   IconArrowRight,
   IconCloudDownload,
+  IconCopy,
   IconLaunch,
   IconLeft,
   IconMessage,
@@ -19,6 +20,7 @@ import { useStore } from "@nanostores/react"
 import { memo, useRef, useState } from "react"
 
 import ArticleTOCPanel from "./ArticleTOC"
+import ReaderActionBar from "./ReaderActionBar"
 import ReaderTextSheet from "./ReaderTextSheet"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
@@ -28,6 +30,7 @@ import { polyglotState } from "@/hooks/useLanguage"
 import useReaderChromeVisibility from "@/hooks/useReaderChromeVisibility"
 import useReaderCommands from "@/hooks/useReaderCommands"
 import useScreenWidth from "@/hooks/useScreenWidth"
+import useWindowClass from "@/hooks/useWindowClass"
 import {
   articleHeadingsState,
   contentState,
@@ -36,6 +39,11 @@ import {
 import { dataState } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
+import {
+  resolveReaderNavigationItems,
+  shouldShowReaderActionBar,
+  shouldShowTopNavigation,
+} from "@/utils/reader-action-bar"
 import { wallhopExternalActionUrl } from "@/utils/wallhop-external"
 import "./ActionButtons.css"
 
@@ -86,6 +94,7 @@ const ActionButtons = ({
   const hasHeadings = headings.length > 0
 
   const {
+    handleCopyLink,
     handleFetchContent,
     handleSaveToThirdPartyServices,
     handleToggleStarred,
@@ -103,11 +112,14 @@ const ActionButtons = ({
   } = useReaderCommands()
 
   const { isBelowMedium } = useScreenWidth()
+  const { windowClass } = useWindowClass()
+  const showActionBar = shouldShowReaderActionBar(windowClass)
 
   const isUnread = activeContent.status === "unread"
   const isStarred = activeContent.starred
   const isBrowsingRightToLeft = isRightToLeftBrowsing(contentBrowsingDirection)
   const actionLabels = {
+    articleActions: polyglot.t("reader_chrome.article_actions"),
     close: polyglot.t("article_card.close_tooltip"),
     fetch: polyglot.t("article_card.fetch_original_tooltip"),
     more: polyglot.t("article_card.more_actions_tooltip"),
@@ -211,8 +223,21 @@ const ActionButtons = ({
   }
   const leftNavigation = isBrowsingRightToLeft ? nextNavigation : previousNavigation
   const rightNavigation = isBrowsingRightToLeft ? previousNavigation : nextNavigation
-  // Swipe stays the phone's way to move between articles; arrows return when it is off.
-  const showNavigation = !(isBelowMedium && enableSwipeGesture)
+  // Compact windows get previous/next in the bottom bar. Elsewhere below medium, swipe stays the
+  // way to move between articles and the arrows return when it is off.
+  const showNavigation = shouldShowTopNavigation({ enableSwipeGesture, isBelowMedium, windowClass })
+
+  const navigationItems = resolveReaderNavigationItems({
+    canNavigateNext,
+    canNavigatePrevious,
+    isResolving,
+    isRightToLeft: isBrowsingRightToLeft,
+  }).map(({ disabled, key }) => ({
+    disabled,
+    key,
+    label: key === "previous" ? actionLabels.previous : actionLabels.next,
+    onClick: key === "previous" ? navigateToPreviousArticle : navigateToNextArticle,
+  }))
 
   const startButtons = (
     <>
@@ -267,23 +292,25 @@ const ActionButtons = ({
 
   const endButtons = (
     <>
-      <CustomTooltip mini content={actionLabels.star}>
-        <Button
-          aria-label={actionLabels.star}
-          aria-pressed={Boolean(isStarred)}
-          className="reader-bar__button"
-          shape="circle"
-          type="text"
-          icon={
-            isStarred ? (
-              <IconStarFill aria-hidden="true" style={{ color: "var(--nf-favorite)" }} />
-            ) : (
-              <IconStar aria-hidden="true" />
-            )
-          }
-          onClick={() => handleToggleStarred(activeContent)}
-        />
-      </CustomTooltip>
+      {!showActionBar && (
+        <CustomTooltip mini content={actionLabels.star}>
+          <Button
+            aria-label={actionLabels.star}
+            aria-pressed={Boolean(isStarred)}
+            className="reader-bar__button"
+            shape="circle"
+            type="text"
+            icon={
+              isStarred ? (
+                <IconStarFill aria-hidden="true" style={{ color: "var(--nf-favorite)" }} />
+              ) : (
+                <IconStar aria-hidden="true" />
+              )
+            }
+            onClick={() => handleToggleStarred(activeContent)}
+          />
+        </CustomTooltip>
+      )}
       <CustomTooltip mini content={actionLabels.text}>
         <Button
           data-reader-text-trigger
@@ -321,6 +348,10 @@ const ActionButtons = ({
                   {menuItem(polyglot.t("article_card.share_tooltip"), IconShareExternal)}
                 </Menu.Item>
               )}
+
+              <Menu.Item key="copy-link" onClick={() => handleCopyLink(activeContent)}>
+                {menuItem(polyglot.t("article_card.copy_link_tooltip"), IconCopy)}
+              </Menu.Item>
 
               <Menu.Item
                 key="open-in-browser"
@@ -398,6 +429,21 @@ const ActionButtons = ({
       >
         <ReaderBar endButtons={endButtons} startButtons={startButtons} />
       </div>
+      {showActionBar && (
+        <ReaderActionBar
+          isStarred={Boolean(isStarred)}
+          isVisible={isVisible}
+          label={actionLabels.articleActions}
+          navigationItems={navigationItems}
+          openOriginalLabel={polyglot.t("reader_chrome.open_original")}
+          shareLabel={polyglot.t("article_card.share_tooltip")}
+          starLabel={actionLabels.star}
+          visibilityState={visibilityState}
+          onOpenOriginal={() => handleOpenLinkExternally(activeContent)}
+          onShare={navigator.share ? handleShare : null}
+          onToggleStar={() => handleToggleStarred(activeContent)}
+        />
+      )}
       <ReaderTextSheet
         optimizedReading={optimizedReading}
         visible={isTextSheetVisible}

@@ -1,0 +1,130 @@
+/*
+ * Reader bottom action bar (compact windows): previous, next, star, share, open original.
+ * Same slot and glass surface as the compact bottom navigation it replaces while an article is
+ * open. Hides on scroll down and returns on scroll up together with the top bar.
+ */
+.reader-action-bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 500;
+  box-sizing: border-box;
+  height: calc(56px + env(safe-area-inset-bottom, 0px));
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+  background-color: var(--nf-glass-fill, var(--color-bg-2));
+  border-top: 1px solid var(--nf-glass-border, var(--color-border-2));
+  box-shadow: var(--nf-glass-shadow, 0 -2px 10px rgba(0, 0, 0, 0.05));
+  -webkit-backdrop-filter: saturate(130%) blur(var(--nf-glass-blur, 16px));
+  backdrop-filter: saturate(130%) blur(var(--nf-glass-blur, 16px));
+  isolation: isolate;
+  user-select: none;
+  transition:
+    transform 160ms cubic-bezier(0, 0, 0.2, 1),
+    opacity 160ms ease;
+  will-change: transform, opacity;
+}
+
+.reader-action-bar--hidden:not(:focus-within) {
+  transform: translateY(100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.reader-action-bar--hidden:not(:focus-within) * {
+  pointer-events: none !important;
+}
+
+.reader-action-bar__items {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 600px;
+  height: 56px;
+  margin: 0 auto;
+  padding: 0 8px;
+  gap: 4px;
+}
+
+.reader-action-bar__item {
+  display: inline-flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 48px;
+  max-width: 88px;
+  height: 48px;
+  margin: 0;
+  padding: 4px 2px;
+  border: 1px solid transparent;
+  border-radius: var(--nf-radius-control, 8px);
+  background: transparent;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    color var(--nf-motion-fast, 0.15s) ease,
+    background-color var(--nf-motion-fast, 0.15s) ease;
+}
+
+.reader-action-bar__item .arco-icon {
+  font-size: 20px;
+}
+
+.reader-action-bar__item:hover:not(:disabled) {
+  color: var(--nf-text-primary, var(--color-text-1));
+  background-color: var(--color-fill-2);
+}
+
+.reader-action-bar__item:focus-visible {
+  outline: 2px solid var(--nf-accent-focus, var(--nf-focus-ring, rgb(var(--primary-6))));
+  outline-offset: -2px;
+}
+
+.reader-action-bar__item:disabled {
+  color: var(--nf-text-muted, var(--color-text-4));
+  cursor: default;
+}
+
+.reader-action-bar__label {
+  max-width: 100%;
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 14px;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Keep the end of the article clear of the fixed bar. */
+body:has(.reader-action-bar) .article-end {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px + 56px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-action-bar {
+    transition: none;
+  }
+}
+
+/* No backdrop blur (unsupported, or reduced transparency): use the opaque fill so article text
+   does not show through the bar. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .reader-action-bar {
+    background-color: var(--nf-glass-fill-solid, var(--color-bg-2));
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .reader-action-bar {
+    background-color: var(--nf-glass-fill-solid, var(--color-bg-2));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

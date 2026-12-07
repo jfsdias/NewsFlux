@@ -136,6 +136,7 @@
     "code_language_auto": "Auto-detect",
     "code_language_unknown": "The code language could not be detected. Please select it manually.",
     "copied": "Copied!",
+    "link_copied": "Link copied",
     "copy_failed": "Failed to copy, please try again later",
     "mark_as_read_error": "Failed to mark as read, please try again later",
     "invalid_source_link": "The source link is invalid",
@@ -155,6 +156,7 @@
   },
   "reader_chrome": {
     "text_options": "Text and reading options",
+    "article_actions": "Article actions",
     "text_title": "Text",
     "close": "Close",
     "font": "Font",
@@ -202,6 +204,7 @@
     "more_actions_for": "More actions for %{title}",
     "save_to_third_party_services_tooltip": "Save to third-party services",
     "share_tooltip": "Share",
+    "copy_link_tooltip": "Copy link",
     "view_comments_tooltip": "View comments"
   },
   "article_selection": {

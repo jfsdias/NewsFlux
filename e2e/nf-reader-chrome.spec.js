@@ -58,15 +58,20 @@ for (const { width, height, phone } of VIEWPORTS) {
         const [closeBox, starBox, aaBox, moreBox] = await Promise.all(
           [close, star, aa, more].map((control) => box(control)),
         )
-        expect(closeBox.x).toBeLessThan(starBox.x)
-        expect(starBox.x).toBeLessThan(aaBox.x)
+        expect(closeBox.x).toBeLessThan(aaBox.x)
         expect(aaBox.x).toBeLessThan(moreBox.x)
-        // The stray sidebar icon is gone; prev/next stay in the bar only where swipe is not the way.
+        if (phone) {
+          // Compact: star lives in the bottom action bar, not the top bar.
+          expect(starBox.y).toBeGreaterThan(height / 2)
+        } else {
+          expect(closeBox.x).toBeLessThan(starBox.x)
+          expect(starBox.x).toBeLessThan(aaBox.x)
+        }
+        // The stray sidebar icon is gone. prev/next are single controls: top bar on wide, bottom bar on compact.
         await expect(page.locator(".reader-sidebar-trigger")).toHaveCount(0)
-        await expect(page.getByRole("button", { name: "Next article" })).toHaveCount(phone ? 0 : 1)
-        await expect(page.getByRole("button", { name: "Previous article" })).toHaveCount(
-          phone ? 0 : 1,
-        )
+        await expect(page.getByRole("button", { name: "Next article" })).toHaveCount(1)
+        await expect(page.getByRole("button", { name: "Previous article" })).toHaveCount(1)
+        await expect(page.getByTestId("reader-action-bar")).toHaveCount(phone ? 1 : 0)
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
         const title = await page.locator(".article-title").evaluate((element) => {
           const style = getComputedStyle(element)
