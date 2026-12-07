@@ -14,9 +14,9 @@ import "./ReaderTextSheet.css"
 const QUICK_FONTS = ["system-ui", "serif", "sans-serif"]
 const FONT_SIZE_STEPS = [1, 1.1, 1.2, 1.3, 1.4, 1.5]
 const WIDTH_PRESETS = [
-  { key: "narrow", value: 60 },
-  { key: "medium", value: 75 },
-  { key: "wide", value: 90 },
+  { key: "narrow", value: 55 },
+  { key: "medium", value: 69 },
+  { key: "wide", value: 77 },
 ]
 
 const nearestIndex = (values, target) => {

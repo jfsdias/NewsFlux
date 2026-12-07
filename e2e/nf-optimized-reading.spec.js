@@ -36,8 +36,17 @@ for (const width of [466, 884]) {
     await expect(toggle).toHaveAttribute("aria-checked", "false")
     await expect(marker).toBeHidden()
     const markup = await prose.innerHTML()
+    // Optimized reading adds paragraph spacing and leading; at wide tiers the base leading already
+    // equals the optimized 1.7, so compare the vertical space one paragraph takes.
     const lineHeight = () =>
-      lead.evaluate((element) => Number.parseFloat(getComputedStyle(element).lineHeight))
+      lead.evaluate((element) => {
+        const style = getComputedStyle(element)
+        return (
+          Number.parseFloat(style.lineHeight) +
+          Number.parseFloat(style.marginTop) +
+          Number.parseFloat(style.marginBottom)
+        )
+      })
     const originalLeading = await lineHeight()
 
     await toggle.click()

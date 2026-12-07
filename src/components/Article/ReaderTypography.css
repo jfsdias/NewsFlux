@@ -7,10 +7,7 @@
 
 /* ---------- tokens ---------- */
 .article-content {
-  --reader-link: var(--nf-accent);
-}
-body[arco-theme="dark"] .article-content {
-  --reader-link: color-mix(in srgb, var(--nf-accent) 72%, #fff);
+  --reader-link: var(--nf-accent-text);
 }
 
 /* ---------- prose measure (READER-MEASURE-01) ----------
@@ -28,7 +25,7 @@ body[arco-theme="dark"] .article-content {
   max-width: min(100%, var(--reader-prose-measure));
   margin-inline: auto;
   font-family: var(--reader-family, inherit);
-  font-size: var(--reader-fs, 1.05rem);
+  font-size: var(--reader-fs, 1.125rem);
 }
 
 /* ---------- leading: only prose blocks, only below the 600px reader tier (>= 600px keeps READER-VISUAL-01's 1.7) ---------- */
@@ -43,8 +40,8 @@ body[arco-theme="dark"] .article-content {
 /* ---------- page title (existing header markup; size now follows the user's font size) ---------- */
 .article-content .article-header .article-title.arco-typography {
   font-size: clamp(
-    calc(var(--reader-fs, 1.05rem) * 1.25),
-    calc(var(--reader-fs, 1.05rem) * 1.55),
+    calc(var(--reader-fs, 1.125rem) * 1.25),
+    calc(var(--reader-fs, 1.125rem) * 1.55),
     2rem
   );
   font-weight: 650;
@@ -59,8 +56,8 @@ body[arco-theme="dark"] .article-content {
 @container reader (min-width: 600px) {
   .article-content .article-header .article-title.arco-typography {
     font-size: clamp(
-      calc(var(--reader-fs, 1.05rem) * 1.5),
-      calc(var(--reader-fs, 1.05rem) * 2),
+      calc(var(--reader-fs, 1.125rem) * 1.5),
+      calc(var(--reader-fs, 1.125rem) * 2),
       2.6rem
     );
     line-height: 1.16;
@@ -69,8 +66,8 @@ body[arco-theme="dark"] .article-content {
 @container reader (min-width: 960px) {
   .article-content .article-header .article-title.arco-typography {
     font-size: clamp(
-      calc(var(--reader-fs, 1.05rem) * 1.6),
-      calc(var(--reader-fs, 1.05rem) * 2.2),
+      calc(var(--reader-fs, 1.125rem) * 1.6),
+      calc(var(--reader-fs, 1.125rem) * 2.2),
       2.9rem
     );
     line-height: 1.14;
@@ -88,14 +85,14 @@ body[arco-theme="dark"] .article-content {
 }
 .article-content .article-body :is(h1, h2):not(:is(li, td, th, blockquote, figure) *) {
   font-size: clamp(
-    calc(var(--reader-fs, 1.05rem) * 1.08),
-    calc(var(--reader-fs, 1.05rem) * 1.32),
+    calc(var(--reader-fs, 1.125rem) * 1.08),
+    calc(var(--reader-fs, 1.125rem) * 1.32),
     1.6rem
   );
   margin-block: 1.9em 0.55em;
 }
 .article-content .article-body h3:not(:is(li, td, th, blockquote, figure) *) {
-  font-size: clamp(var(--reader-fs, 1.05rem), calc(var(--reader-fs, 1.05rem) * 1.15), 1.35rem);
+  font-size: clamp(var(--reader-fs, 1.125rem), calc(var(--reader-fs, 1.125rem) * 1.15), 1.35rem);
   margin-block: 1.6em 0.45em;
 }
 .article-content .article-body :is(h4, h5, h6):not(:is(li, td, th, blockquote, figure) *) {
@@ -105,8 +102,8 @@ body[arco-theme="dark"] .article-content {
 @container reader (min-width: 600px) {
   .article-content .article-body :is(h1, h2):not(:is(li, td, th, blockquote, figure) *) {
     font-size: clamp(
-      calc(var(--reader-fs, 1.05rem) * 1.08),
-      calc(var(--reader-fs, 1.05rem) * 1.4),
+      calc(var(--reader-fs, 1.125rem) * 1.08),
+      calc(var(--reader-fs, 1.125rem) * 1.4),
       1.75rem
     );
   }
@@ -165,13 +162,13 @@ body[arco-theme="dark"] .article-content .article-body :not(pre) > code {
 
 /* Optional presentation only: preserve the existing DOM, media and access state. The switch lives in the Aa sheet. */
 .article-content .article-body[data-optimized-reading="true"] {
-  --reader-prose-measure: clamp(36ch, calc(var(--article-width) * 0.75ch), 52ch);
+  --reader-prose-measure: clamp(36ch, calc(var(--article-width) * 0.75ch), 58ch);
 }
 
 .article-content
   .article-body[data-optimized-reading="true"]
   :is(p, li, dd, dt, blockquote):not(:is(figure, figcaption, table, pre, .footnotes) *) {
-  line-height: 1.85;
+  line-height: 1.7;
 }
 
 .article-content

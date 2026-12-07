@@ -7,13 +7,19 @@ body {
   --nf-text-primary: #1d2129;
   --nf-text-secondary: #4e5966;
   --nf-text-tertiary: #636e7a;
+  /* Long-form article body: between primary (headings, strong) and secondary, so running text is
+     calm but still reads at Lc 90+. Contrast is asserted in src/color-contrast.test.js. */
+  --nf-reader-text: #3e4856;
   /* Muted text still meets WCAG AA (4.5:1) on content, raised and canvas surfaces; see
      src/theme-contrast.test.js. */
   --nf-text-muted: #66707b;
+  /* Disabled controls only (WCAG exempts them); apart from muted so the text hierarchy survives. */
+  --nf-text-disabled: #7d8792;
   /* Off-state switch track: reuses the muted token, so it clears 3:1 on the panel surfaces
      (WCAG 1.4.11). */
   --nf-control-track-off: var(--nf-text-muted);
   --nf-separator-subtle: #e5e8ec;
+  --nf-separator-strong: #6f7a86;
   --nf-accent: #1864ab;
   --nf-accent-surface: #e7f5ff;
   --nf-accent-hover: #d0ebff;
@@ -22,6 +28,8 @@ body {
   --nf-accent-focus: #1c7ed6;
   --nf-accent-pressed: #134e85;
   --nf-accent-soft: color-mix(in srgb, var(--nf-accent) 12%, transparent);
+  /* Accent as running text (links). Light accents already clear 4.5:1 on white. */
+  --nf-accent-text: var(--nf-accent);
   --nf-favorite: #a66300;
   --nf-status-unread: #2162c4;
   --nf-state-hover: rgb(29 33 41 / 4%);
@@ -29,15 +37,17 @@ body {
   --nf-state-pressed: color-mix(in srgb, var(--nf-accent) 16%, transparent);
   --nf-focus-ring: #155eef;
   --nf-radius-control: 8px;
-  --nf-radius-card: 8px;
-  --nf-radius-surface: 8px;
+  --nf-radius-card: 12px;
+  --nf-radius-surface: 16px;
+  --nf-radius-inline: 6px;
   --nf-motion-fast: 180ms;
   --nf-motion-medium: 220ms;
-  --nf-glass-fill: rgb(255 255 255 / 54%);
+  --nf-glass-fill: rgb(255 255 255 / 72%);
   --nf-glass-border: rgb(29 33 41 / 11%);
   --nf-glass-highlight: rgb(255 255 255 / 22%);
   --nf-glass-shadow: 0 3px 12px rgb(16 24 40 / 12%);
   --nf-glass-blur: 24px;
+  --nf-glass-brightness: 1;
   --nf-glass-fill-solid: #fff;
   /* Bars that sit over scrolling photos (compact bottom navigation) need a denser fill than
      floating glass controls so their labels stay readable over any image. */
@@ -82,6 +92,20 @@ body {
   --nf-err-bg: #ffece8;
   --nf-err-text: #a1151e;
   --nf-danger-text: #cb2634;
+  /* Solid destructive fill: the white label reaches 5.5:1. */
+  --nf-danger-solid: #c9252d;
+  --nf-on-danger: #fff;
+  --nf-code-border: #d0d7de;
+  --nf-code-bg: #f6f8fa;
+  --nf-code-text: #24292f;
+  --nf-scrollbar-thumb: #959595;
+  --nf-source-mark-light-bg: #f2f3f5;
+  --nf-source-mark-light-text: #1d2129;
+  --nf-source-mark-dark-bg: #0b0d10;
+  --nf-source-mark-dark-text: #f1f4f7;
+  /* Bridge the Arco tertiary/quaternary text roles in light too (raw Arco values are 3.2:1/1.6:1). */
+  --color-text-3: var(--nf-text-tertiary);
+  --color-text-4: var(--nf-text-muted);
   --shadow:
     0 0 5px 0 rgba(0, 0, 0, 0.02), 0 2px 10px 0 rgba(0, 0, 0, 0.07), 0 0 1px 0 rgba(0, 0, 0, 0.3);
 }
@@ -96,8 +120,11 @@ body[arco-theme="dark"] {
   --nf-text-secondary: #b4bdc7;
   --nf-text-tertiary: #87919b;
   --nf-text-muted: #848e98;
+  --nf-reader-text: #d3d8de;
+  --nf-text-disabled: #6e7883;
   --nf-control-track-off: var(--nf-text-muted);
   --nf-separator-subtle: #2a3037;
+  --nf-separator-strong: #6b7480;
   --nf-accent: #5b8cff;
   --nf-accent-surface: #121c31;
   --nf-accent-hover: #1a2846;
@@ -106,19 +133,20 @@ body[arco-theme="dark"] {
   --nf-accent-focus: #9bbaff;
   --nf-accent-pressed: #203257;
   --nf-accent-soft: color-mix(in srgb, var(--nf-accent) 18%, transparent);
+  /* Lifts any accent to Lc 60+ as running text on the dark content surface. */
+  --nf-accent-text: color-mix(in srgb, var(--nf-accent) 55%, #fff);
   --nf-favorite: #ffc857;
   --nf-status-unread: #83aeff;
   --nf-state-hover: rgb(241 244 247 / 5%);
   --nf-state-selected: color-mix(in srgb, var(--nf-accent) 15%, transparent);
   --nf-state-pressed: color-mix(in srgb, var(--nf-accent) 22%, transparent);
   --nf-focus-ring: #a9c9ff;
-  --nf-radius-card: 12px;
-  --nf-radius-surface: 16px;
-  --nf-glass-fill: rgb(45 52 60 / 52%);
+  --nf-glass-fill: rgb(45 52 60 / 70%);
   --nf-glass-border: rgb(241 244 247 / 11%);
   --nf-glass-highlight: rgb(255 255 255 / 17%);
   --nf-glass-shadow: 0 3px 12px rgb(0 0 0 / 22%);
   --nf-glass-blur: 24px;
+  --nf-glass-brightness: 0.8;
   --nf-glass-fill-solid: #15191e;
   --nf-glass-bar-fill: rgb(21 25 30 / 88%);
   --nf-surface-media: var(--nf-surface-elevated);
@@ -129,6 +157,11 @@ body[arco-theme="dark"] {
   --nf-err-text: #f76965;
   --nf-err-bg: color-mix(in srgb, #f76965 14%, var(--nf-surface-content));
   --nf-danger-text: #f76965;
+  --nf-danger-solid: #ff8a87;
+  --nf-on-danger: #0b0d10;
+  --nf-code-border: #30363d;
+  --nf-code-bg: #161b22;
+  --nf-code-text: #c9d1d9;
   --shadow:
     0 0 5px 0 rgba(0, 0, 0, 0.05), 0 2px 10px 0 rgba(0, 0, 0, 0.2),
     inset 0 0 1px 0 hsla(0, 0%, 100%, 0.15), 0 0 1px 0 rgba(255, 255, 255, 0.7);
@@ -301,6 +334,24 @@ body[arco-theme="dark"]
     --nf-glass-highlight: transparent;
     --nf-glass-shadow: none;
     --nf-glass-blur: 0px;
+  }
+}
+
+/* Higher-contrast preference: solid chrome, stronger separators, body copy at primary strength. */
+@media (prefers-contrast: more) {
+  body,
+  body[arco-theme="dark"] {
+    --nf-glass-fill: var(--nf-glass-fill-solid);
+    --nf-glass-bar-fill: var(--nf-glass-fill-solid);
+    --nf-glass-brightness: 1;
+    --nf-glass-blur: 0px;
+    --nf-glass-highlight: transparent;
+    --nf-glass-border: var(--nf-separator-strong);
+    --nf-text-secondary: var(--nf-text-primary);
+    --nf-text-tertiary: var(--nf-text-primary);
+    --nf-text-muted: var(--nf-text-primary);
+    --nf-reader-text: var(--nf-text-primary);
+    --nf-separator-subtle: var(--nf-separator-strong);
   }
 }
 
