@@ -2,13 +2,13 @@ import { useStore } from "@nanostores/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { fetchModelCatalog, requestArticleTask } from "@/apis/article-intelligence"
-import { loadFetchedContent } from "@/hooks/useEntryActions"
+import { confirmAiSource, saveDisplayedContent } from "@/hooks/useEntryActions"
 import { authState } from "@/store/authState"
 import { contentState } from "@/store/contentState"
 import { settingsState } from "@/store/settingsState"
 import { setTranslationLanguage, translationLanguageState } from "@/store/translationLanguageState"
 import { buildTranslationBody, validateTranslationResponse } from "@/utils/ai-task-contract"
-import { settleTaskState } from "@/utils/ai-task-state"
+import { advanceTranslationRun, isRunVersionStale, settleTaskState } from "@/utils/ai-task-state"
 import isArticleIntelligenceEnabled from "@/utils/article-intelligence-feature"
 import { resolveSummaryModel } from "@/utils/article-intelligence-profile"
 import { requestErrorCode } from "@/utils/article-summary-errors"
@@ -67,8 +67,9 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
   const key = keyFor(targetLanguage)
   const [state, setState] = useState(IDLE)
   const controllerRef = useRef(null)
-  // The version a run saved in Miniflux itself, so that change does not cancel the run.
-  const savedVersionRef = useRef(null)
+  // The body version the run in flight translates; null while that run saves fetched content in
+  // Miniflux, which may change the version under it without making its chunks stale.
+  const runVersionRef = useRef(null)
 
   // Another article, session or sign-in cancels a translation in flight; the original shows.
   // The cancelled state is settled when it is read (see settleTaskState), never left "loading".
@@ -80,7 +81,7 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
 
   // Content fetched under a translation in flight: its chunks are of the older text, so stop it.
   useEffect(() => {
-    if (savedVersionRef.current !== contentVersion) {
+    if (isRunVersionStale(runVersionRef.current, contentVersion)) {
       controllerRef.current?.abort()
       controllerRef.current = null
     }
@@ -88,19 +89,27 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
 
   const run = useCallback(
     async (language) => {
-      let runKey = keyFor(language)
-      if (!canTranslate || !runKey) {
+      if (!canTranslate) {
+        return
+      }
+      // Fetched content Miniflux does not hold is translated only once the reader chose how.
+      if (mustSaveBeforeAi(contentState.get(), entryId) && !(await confirmAiSource(entryId))) {
+        return
+      }
+      // The body on screen now: choosing the short version above shows the stored body again.
+      let runVersion = displayedContentVersion(contentState.get().activeContent)
+      let runKey = keyFor(language, runVersion)
+      if (!runKey) {
         return
       }
       controllerRef.current?.abort()
       const controller = new AbortController()
       controllerRef.current = controller
+      runVersionRef.current = runVersion
       const isCurrent = () => controllerRef.current === controller && !controller.signal.aborted
       const update = (next) => {
         if (isCurrent()) {
-          setState((current) =>
-            current.key === runKey ? { ...current, ...next } : { ...IDLE, key: runKey, ...next },
-          )
+          setState((current) => advanceTranslationRun(current, runKey, next, IDLE))
         }
       }
       let progress = peekCachedTranslation(runKey)
@@ -140,19 +149,25 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
           stop({ status: "model_unavailable" })
           return
         }
-        // The server translates the Miniflux text; fetched content it does not hold is saved first.
+        // The server translates the Miniflux text; fetched content it does not hold is saved
+        // there first, exactly as shown.
         if (mustSaveBeforeAi(contentState.get(), entryId)) {
-          const saved = await loadFetchedContent(entryId, { save: true }).catch(() => false)
+          runVersionRef.current = null
+          const saved = await saveDisplayedContent(entryId).catch(() => false)
           if (!isCurrent()) {
             return
           }
           if (!saved) {
+            runVersionRef.current = runVersion
             stop({ status: "error", errorCode: "MINIFLUX_UNAVAILABLE" })
             return
           }
-          savedVersionRef.current = displayedContentVersion(contentState.get().activeContent)
-          runKey = keyFor(language, savedVersionRef.current)
+          // Miniflux may store the body sanitized: translate and key that version.
+          runVersion = displayedContentVersion(contentState.get().activeContent)
+          runVersionRef.current = runVersion
+          runKey = keyFor(language, runVersion)
           progress = peekCachedTranslation(runKey)
+          update({ status: "loading", progress, errorCode: null, controller })
         }
         let sent = 0
         for (let index = nextMissingChunk(progress); index !== null;) {

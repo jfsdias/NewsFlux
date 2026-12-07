@@ -4,10 +4,12 @@ import { batch } from "nanostores"
 
 import {
   getOriginalContent,
+  saveEntryContent,
   saveToThirdPartyServices,
   setEntriesStarred,
   updateEntriesStatus,
 } from "@/apis"
+import confirmFetchedContentForAi from "@/components/Article/FetchedContentAiConfirm"
 import { polyglotState } from "@/hooks/useLanguage"
 import {
   acquireOriginalContentRequest,
@@ -15,6 +17,7 @@ import {
   contentState,
   isOriginalContentRequestCurrent,
   releaseOriginalContentRequest,
+  restoreStoredContent,
   setActiveContent,
   setEntries,
 } from "@/store/contentState"
@@ -37,19 +40,18 @@ import {
   registerEntryMutationSessionReset,
 } from "@/utils/entry-mutation-state"
 import { publishEntryStatusMutationEvent } from "@/utils/entry-status-mutation-events"
+import { fetchedContentAiPlan, patchEntries } from "@/utils/fetched-content"
 import { copyTextToClipboard } from "@/utils/reader-action-bar"
 import { openExternalUrl } from "@/utils/url"
 
 /**
- * Fetches the full article through Miniflux and shows it in the open article. With `save`,
- * Miniflux stores it (its own `update_content`), so its server-side readers see it too. Resolves
- * true once shown; false when another fetch is running or the reader moved on. A failure throws
- * only while this article is still open.
+ * Fetches the full article through Miniflux and shows it in the open article. With "Auto-save
+ * fetched content" on, Miniflux stores it (its own `update_content`), so its server-side readers
+ * see it too. Resolves true once shown; false when another fetch is running or the reader moved
+ * on. A failure throws only while this article is still open.
  */
-export const loadFetchedContent = async (
-  entryId,
-  { save = getSettings("updateContentOnFetch") } = {},
-) => {
+const loadFetchedContent = async (entryId) => {
+  const save = getSettings("updateContentOnFetch")
   const requestToken = acquireOriginalContentRequest(entryId)
   if (requestToken === null) {
     return false
@@ -71,19 +73,71 @@ export const loadFetchedContent = async (
   }
 }
 
-const updateEntries = (entries, updatedEntries) => {
-  const updatedEntriesById = new Map(updatedEntries.map((entry) => [entry.id, entry]))
-  let hasChanges = false
-  const nextEntries = entries.map((entry) => {
-    const updatedEntry = updatedEntriesById.get(entry.id)
-    if (updatedEntry) {
-      hasChanges = true
-      return updatedEntry
-    }
-    return entry
-  })
+/**
+ * Saves the fetched content on screen as the entry's content in Miniflux, so its server-side
+ * readers (the AI tools) read exactly that body. Nothing is fetched from the origin again. Resolves
+ * true once saved; false when a fetch or save is already running or the reader moved on. A failure
+ * throws only while this article is still open.
+ */
+export const saveDisplayedContent = async (entryId) => {
+  const { activeContent } = contentState.get()
+  if (activeContent?.id !== entryId || typeof activeContent.content !== "string") {
+    return false
+  }
+  const requestToken = acquireOriginalContentRequest(entryId)
+  if (requestToken === null) {
+    return false
+  }
+  const { content } = activeContent
+  const isCurrent = () =>
+    isOriginalContentRequestCurrent(entryId, requestToken) &&
+    contentState.get().activeContent?.id === entryId
 
-  return hasChanges ? nextEntries : entries
+  try {
+    const stored = await saveEntryContent(entryId, content)
+    // Miniflux sanitizes what it stores; show that, so the screen is what the AI reads.
+    const storedContent =
+      typeof stored?.content === "string" && stored.content ? stored.content : content
+    return (
+      isCurrent() &&
+      applyFetchedContent(
+        entryId,
+        { content: storedContent, reading_time: stored?.reading_time },
+        { saved: true },
+      )
+    )
+  } catch (error) {
+    if (isCurrent()) {
+      throw error
+    }
+    return false
+  } finally {
+    releaseOriginalContentRequest(entryId, requestToken)
+  }
+}
+
+/**
+ * Before an AI tap reads the open article on the server. When it shows fetched content Miniflux
+ * does not hold and fetched content is not saved automatically, the reader chooses: save it, use
+ * the feed's short version (shown again, so the result is plainly about it) or cancel. Resolves
+ * false on cancel; the caller then saves the fetched content when it still must.
+ */
+export const confirmAiSource = async (entryId) => {
+  const plan = fetchedContentAiPlan(contentState.get(), entryId, {
+    autoSave: getSettings("updateContentOnFetch"),
+  })
+  if (plan !== "ask") {
+    return true
+  }
+  const { polyglot } = polyglotState.get()
+  const choice = await confirmFetchedContentForAi(polyglot)
+  if (choice === "cancel" || contentState.get().activeContent?.id !== entryId) {
+    return false
+  }
+  if (choice === "short" && restoreStoredContent(entryId)) {
+    Message.info(polyglot.t("ai_tasks.fetched_short_notice"))
+  }
+  return true
 }
 
 const handleEntriesStatusUpdate = (entries, newStatus) => {
@@ -105,12 +159,10 @@ const handleEntriesStatusUpdate = (entries, newStatus) => {
     unreadTodayCountChange += isRecent ? statusDelta : 0
   }
 
-  const updatedEntries = filteredEntries.map((entry) => ({
-    ...entry,
-    status: newStatus,
-  }))
+  // Only the status: the open article may hold fetched content Miniflux does not store.
+  const statusById = new Map(filteredEntries.map(({ id }) => [id, { status: newStatus }]))
   const { activeContent } = contentState.get()
-  const hasActiveEntry = updatedEntries.some((entry) => entry.id === activeContent?.id)
+  const hasActiveEntry = statusById.has(activeContent?.id)
 
   batch(() => {
     if (newStatus === "read") {
@@ -132,7 +184,7 @@ const handleEntriesStatusUpdate = (entries, newStatus) => {
     if (hasActiveEntry && activeContent?.status !== newStatus) {
       setActiveContent({ ...activeContent, status: newStatus })
     }
-    setEntries((prev) => updateEntries(prev, updatedEntries))
+    setEntries((prev) => patchEntries(prev, statusById))
   })
 }
 
@@ -357,12 +409,12 @@ const handleEntryStarredUpdate = (entry, newStarred) => {
     setUnreadStarredCount((prev) => Math.max(0, prev + starredCountChange))
   }
 
-  const updatedEntry = { ...entry, starred: newStarred }
   const currentActiveContent = contentState.get().activeContent
   if (currentActiveContent?.id === entry.id) {
     setActiveContent({ ...currentActiveContent, starred: newStarred })
   }
-  setEntries((prev) => updateEntries(prev, [updatedEntry]))
+  // Only the star: the open article may hold fetched content Miniflux does not store.
+  setEntries((prev) => patchEntries(prev, new Map([[entry.id, { starred: newStarred }]])))
 }
 
 const removeUnstarredEntryFromStarredList = (entryId) => {

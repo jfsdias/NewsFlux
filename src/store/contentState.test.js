@@ -55,8 +55,13 @@ const {
   commitArticleListSnapshot,
   contentState,
   resetContent,
+  restoreStoredContent,
   setActiveContent,
+  setEntries,
 } = await import(pathToFileURL(path.join(sourceRoot, "store/contentState.js")).href)
+const { displayedContentVersion, mustSaveBeforeAi, patchEntries } = await import(
+  pathToFileURL(path.join(sourceRoot, "utils/fetched-content.js")).href
+)
 
 test("article snapshot entries and pagination metadata commit in one observable store update", () => {
   resetContent()
@@ -180,6 +185,74 @@ test("opening another article forgets the fetched and saved state", () => {
     setActiveContent({ id: 9, hash: "h9", content: "<p>Other.</p>" })
     assert.equal(contentState.get().isOriginalContentFetched, false)
     assert.equal(contentState.get().isFetchedContentSaved, false)
+  } finally {
+    resetContent()
+  }
+})
+
+test("starring unsaved fetched content keeps the stored body in the list, so reopening is honest", () => {
+  resetContent()
+  contentState.set({ ...contentState.get(), activeContent: teaser, entries: [teaser] })
+  try {
+    applyFetchedContent(7, fetched, { saved: false })
+    // What the Reader's star and status actions do with the open article.
+    const { activeContent } = contentState.get()
+    setActiveContent({ ...activeContent, starred: true })
+    setEntries((entries) => patchEntries(entries, new Map([[7, { starred: true }]])))
+    assert.equal(
+      contentState.get().isOriginalContentFetched,
+      true,
+      "the open article stays fetched",
+    )
+
+    // Navigate away and back: the Reader reopens the list copy.
+    setActiveContent({ id: 9, hash: "h9", content: "<p>Other.</p>" })
+    setActiveContent(contentState.get().entries.find(({ id }) => id === 7))
+    const reopened = contentState.get()
+    assert.equal(reopened.activeContent.starred, true)
+    // Whenever the body on screen is what Miniflux stores, the AI may read Miniflux directly and
+    // its cache key is the stored body's.
+    assert.equal(reopened.activeContent.content, teaser.content)
+    assert.equal(mustSaveBeforeAi(reopened, 7), false)
+    assert.equal(displayedContentVersion(reopened.activeContent), displayedContentVersion(teaser))
+  } finally {
+    resetContent()
+  }
+})
+
+test("the stored body comes back when the reader chooses the short version", () => {
+  resetContent()
+  contentState.set({
+    ...contentState.get(),
+    activeContent: { ...teaser, headings: [], starred: true },
+    entries: [teaser],
+  })
+  try {
+    applyFetchedContent(7, fetched, { saved: false })
+    assert.equal(restoreStoredContent(8), false, "another article is left alone")
+    assert.equal(restoreStoredContent(7), true)
+    const state = contentState.get()
+    assert.equal(state.activeContent.content, teaser.content)
+    assert.equal(state.activeContent.reading_time, 1)
+    assert.deepEqual(state.activeContent.headings, [])
+    assert.equal(state.activeContent.starred, true, "fields other than the body are kept")
+    assert.equal(state.isOriginalContentFetched, false)
+    assert.equal(state.isFetchedContentSaved, false)
+    assert.equal(mustSaveBeforeAi(state, 7), false)
+    assert.equal(restoreStoredContent(7), false, "nothing is left to restore")
+  } finally {
+    resetContent()
+  }
+})
+
+test("saved fetched content has no stored body to restore", () => {
+  resetContent()
+  contentState.set({ ...contentState.get(), activeContent: teaser, entries: [teaser] })
+  try {
+    applyFetchedContent(7, fetched, { saved: false })
+    applyFetchedContent(7, fetched, { saved: true })
+    assert.equal(restoreStoredContent(7), false)
+    assert.equal(contentState.get().activeContent.content, fetched.content)
   } finally {
     resetContent()
   }

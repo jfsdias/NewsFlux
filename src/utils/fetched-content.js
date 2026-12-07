@@ -1,8 +1,9 @@
 // Fetched full content in the Reader. Pure and node-testable.
 // When a feed only carries a teaser, the Reader can ask Miniflux to fetch the full article. The
 // open article (`contentState.activeContent`) then holds that fetched body, and every tool reads
-// it from there: there is no second copy. The AI tools read the article on the server, from
-// Miniflux, so fetched content that Miniflux has not saved must be saved there first.
+// it from there. The list keeps what Miniflux stores, so it never carries an unsaved fetched
+// body. The AI tools read the article on the server, from Miniflux, so fetched content that
+// Miniflux has not saved must be saved there first, or the AI must use the stored text.
 
 // FNV-1a over the code points at each UTF-16 index: a cheap body identity, not a security digest.
 const bodyDigest = (text) => {
@@ -34,6 +35,36 @@ export const mustSaveBeforeAi = (state, entryId) =>
   state?.activeContent?.id === entryId &&
   state.isOriginalContentFetched === true &&
   state.isFetchedContentSaved !== true
+
+/**
+ * What an AI tap does with the open article: "direct" when Miniflux holds the body on screen;
+ * "save" when it does not and the reader saves fetched content automatically; otherwise "ask",
+ * because saving replaces the feed's text in every app that reads this Miniflux account.
+ */
+export const fetchedContentAiPlan = (state, entryId, { autoSave } = {}) => {
+  if (!mustSaveBeforeAi(state, entryId)) {
+    return "direct"
+  }
+  return autoSave === true ? "save" : "ask"
+}
+
+/**
+ * The list with only the given fields of each listed entry changed, e.g. its status or star.
+ * Callers often hold the open article, whose body may be fetched content Miniflux does not store;
+ * copying the whole entry would put that body in the list as if Miniflux held it.
+ */
+export const patchEntries = (entries, fieldsById) => {
+  let changed = false
+  const next = entries.map((entry) => {
+    const fields = fieldsById.get(entry.id)
+    if (!fields) {
+      return entry
+    }
+    changed = true
+    return { ...entry, ...fields }
+  })
+  return changed ? next : entries
+}
 
 // The list copy of an entry whose fetched content Miniflux saved, so reopening it shows that body
 // with its own headings (the list keeps them precomputed).

@@ -2,7 +2,7 @@ import { useStore } from "@nanostores/react"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import requestArticleSummary, { fetchModelCatalog } from "@/apis/article-intelligence"
-import { loadFetchedContent } from "@/hooks/useEntryActions"
+import { confirmAiSource, saveDisplayedContent } from "@/hooks/useEntryActions"
 import { authState } from "@/store/authState"
 import { contentState } from "@/store/contentState"
 import { getDataSessionRevision } from "@/store/dataState"
@@ -113,8 +113,12 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
       if (!canSummarize) {
         return
       }
-      // Fetched content Miniflux has not saved is summarized only on a tap (see below).
-      if (automatic === true && mustSaveBeforeAi(contentState.get(), entryId)) {
+      // Fetched content Miniflux has not saved is summarized only on a tap, and only once the
+      // reader chose how (see confirmAiSource).
+      if (
+        mustSaveBeforeAi(contentState.get(), entryId) &&
+        (automatic === true || !(await confirmAiSource(entryId)))
+      ) {
         return
       }
       requestRef.current?.controller.abort()
@@ -127,9 +131,14 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         phase: "catalog",
         requestId: globalThis.crypto?.randomUUID?.() ?? `request-${Date.now()}`,
         sessionRevision: getDataSessionRevision(),
-        contentVersion,
+        // The body on screen now: choosing the short version above shows the stored body again.
+        contentVersion: displayedContentVersion(contentState.get().activeContent),
       }
       requestRef.current = request
+      // A tap already summarizes this version: no automatic request may replace it.
+      if (!request.automatic) {
+        autoStartedRef.current = keyFor(request.contentVersion)
+      }
       const isCurrent = () => {
         const currentAuth = authState.get()
         const activeRequest = requestRef.current
@@ -185,9 +194,9 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
           return
         }
         // The server reads the article from Miniflux. Fetched content it does not hold yet is
-        // saved there first (Miniflux's own update_content), so the summary is of what is shown.
+        // saved there first, exactly as shown, so the summary is of what is on screen.
         if (mustSaveBeforeAi(contentState.get(), entryId)) {
-          const saved = await loadFetchedContent(entryId, { save: true }).catch(() => false)
+          const saved = await saveDisplayedContent(entryId).catch(() => false)
           if (!isCurrent()) {
             return
           }
@@ -204,6 +213,8 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
             })
             return
           }
+          // Miniflux may store the body sanitized: this request now stands for that version (the
+          // state below follows it, so the request stays on screen while it runs).
           request.contentVersion = displayedContentVersion(contentState.get().activeContent)
           // This request already summarizes the saved body: no automatic one on top of it.
           autoStartedRef.current = keyFor(request.contentVersion)
@@ -211,7 +222,9 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         const profile = buildSummaryProfile(settings)
         request.phase = "summary"
         setState((current) =>
-          current.requestId === request.requestId ? { ...current, phase: request.phase } : current,
+          current.requestId === request.requestId
+            ? { ...current, phase: request.phase, contentVersion: request.contentVersion }
+            : current,
         )
         const result = await requestArticleSummary({
           entryId,
@@ -282,7 +295,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         }
       }
     },
-    [authSessionKey, canSummarize, contentVersion, entryId, keyFor, settings],
+    [authSessionKey, canSummarize, entryId, keyFor, settings],
   )
 
   // Opening an article: show this tab's cached summary at once; otherwise, with automatic

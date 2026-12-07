@@ -2,7 +2,12 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { isLiveTask, settleTaskState } from "./ai-task-state.js"
+import {
+  advanceTranslationRun,
+  isLiveTask,
+  isRunVersionStale,
+  settleTaskState,
+} from "./ai-task-state.js"
 
 const IDLE = { key: null, view: "original", status: "idle" }
 const loading = (controller, progress = null) => ({
@@ -54,4 +59,36 @@ test("finished states are never touched", () => {
     const state = { status, controller: null }
     assert.equal(settleTaskState(state, IDLE), state)
   }
+})
+
+test("a translation run re-keyed by saving fetched content keeps showing the translation", () => {
+  // Tap Translate: the run shows "loading" under the key of the body on screen.
+  const controller = new AbortController()
+  let state = advanceTranslationRun(
+    IDLE,
+    "body-a",
+    { view: "translated", status: "loading", controller },
+    IDLE,
+  )
+  // Miniflux stored the body sanitized, so the run continues under the saved body's key.
+  state = advanceTranslationRun(state, "body-b", { progress: null }, IDLE)
+  assert.equal(state.key, "body-b")
+  assert.equal(state.view, "translated")
+  state = advanceTranslationRun(state, "body-b", { status: "done", controller: null }, IDLE)
+  assert.equal(state.view, "translated", "never silently back to the original")
+  assert.equal(state.status, "done")
+})
+
+test("a run on the same key keeps what it already set", () => {
+  const state = { ...IDLE, key: "body-a", view: "translated", status: "loading", errorCode: null }
+  assert.deepEqual(advanceTranslationRun(state, "body-a", { status: "paused" }, IDLE), {
+    ...state,
+    status: "paused",
+  })
+})
+
+test("a run is stale when other content is shown under it, but not while it saves its own", () => {
+  assert.equal(isRunVersionStale("v1", "v1"), false)
+  assert.equal(isRunVersionStale("v1", "v2"), true, "content fetched under the run")
+  assert.equal(isRunVersionStale(null, "v2"), false, "the run is saving the body on screen")
 })
