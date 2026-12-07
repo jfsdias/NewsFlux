@@ -34,7 +34,7 @@
     "tests/aux/**/*.{js,mjs}",
     "research/personalization-pilot/**/*.js"
   ],
-  "ignore": ["research/story-identity-v1/**"],
+  "ignore": ["research/story-identity-v1/**", "archive/**"],
   "ignoreIssues": {
     "scripts/tests/pwa-chunk-recovery-focus.js": ["unresolved"]
   }

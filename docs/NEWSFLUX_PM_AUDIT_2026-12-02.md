@@ -30,7 +30,7 @@ The confirmed merge sequence is #9 → #10 → #11 → #12 (2B.2C-01). This audi
 - No production, Miniflux, container, Compose, or persistent product change is claimed.
 - No PR merge is authorized.
 - PR #9's original description recorded real-device validation/screenshots as pending; merged status does not prove subsequent completion.
-- Shared ledger record: `2026-12-02/NEWSFLUX/PM-CONTINUITY-AUDIT` in `homeserver/ledger/changes/2026-12-02-newsflux-pm-continuity-audit.md`.
+- Shared ledger record: `2026-12-02/NEWSFLUX/PM-CONTINUITY-AUDIT` in `private-ledger-repository/ledger/changes/2026-12-02-newsflux-pm-continuity-audit.md`.
 - `NEXT_GATE`: reconcile current main/open-PR state, remaining 2B.2C scope, and production identity/health evidence.
 - `DUAL_SYNC=PENDING` until both records are merged/committed and independently read back.
 
@@ -158,7 +158,7 @@ The user explicitly authorized merging the approved NewsFlux code change after a
 
 GitHub confirms PR [#345](https://github.com/jfsdias/NewsFlux/pull/345) merged at `2026-12-02T21:45:57Z`, merge commit `5d3584e786a1096e37922972a9b561435d03d67c`, from head `e59725052106c11f13abced0447d1909239cd73c`. The merge commit is current NewsFlux `main` in this readback. GitHub Actions for that exact head reported the integrated Playwright cover-fallback workflow, tests, builds, lint/static checks, and simulation/pilot gates passing; selected workflow jobs were skipped. This validates the synthetic Chromium scenario only; physical-device QA remains pending before deployment.
 
-**Historical snapshot, superseded by the final reconciliation addendum below:** At an earlier read, Home Server PR #37 and NewsFlux PR #344 were still Draft, and PR #344's Static checks and lint had failed because its audit Markdown was not Prettier-formatted. Other listed test/build/browser jobs passed at that time. The source record and central ledger were subsequently corrected and merged as recorded below.
+**Historical snapshot, superseded by the final reconciliation addendum below:** At an earlier read, Private ledger repository PR #37 and NewsFlux PR #344 were still Draft, and PR #344's Static checks and lint had failed because its audit Markdown was not Prettier-formatted. Other listed test/build/browser jobs passed at that time. The source record and central ledger were subsequently corrected and merged as recorded below.
 
 ## Addendum — docs PR base synchronization and check rerun
 
@@ -174,4 +174,4 @@ The NewsFlux docs task branch was then updated from current `main` with GitHub's
 
 The subsequent check and merge readback supersedes earlier open-Draft status: NewsFlux PR [#344](https://github.com/jfsdias/NewsFlux/pull/344) merged at `2026-12-02T21:58:28Z`, squash commit `45dcfb8cf4224659a367d8a35d174701b223c3c4`, from head `79978fe4e7958c124a68cd3b8ae38aa9e06e4920`, based on `5d3584e786a1096e37922972a9b561435d03d67c`. Its only changed file was this audit document. Static checks, lint, and Exact-source Docker Compose pilot gate including source identity passed. The docs PR's Playwright scenarios check remained pending at merge; it was not treated as a required docs gate because code PR #345 had already passed the accepted CI and synthetic-browser gates. No failure was ignored.
 
-Home Server PR [#37](https://github.com/jfsdias/homeserver/pull/37) then merged at `2026-12-02T21:59:57Z`, squash commit `aee666d952e462e8a2fb9f40ffeed1f7ed986cbc`, from head `7c43c70e8e1cabfdc1152c400c8fc7172d7f7ecb`. Both records use the shared event ID above. Their main-branch readbacks confirm the source and central entries are present; `DUAL_SYNC=COMPLETE` for this audit record. This describes documentation synchronization only. Physical-device QA is still required before deployment, and no production deployment or runtime change was performed by this PM.
+Private ledger repository PR PR #37 in the private ledger repository then merged at `2026-12-02T21:59:57Z`, squash commit `aee666d952e462e8a2fb9f40ffeed1f7ed986cbc`, from head `7c43c70e8e1cabfdc1152c400c8fc7172d7f7ecb`. Both records use the shared event ID above. Their main-branch readbacks confirm the source and central entries are present; `DUAL_SYNC=COMPLETE` for this audit record. This describes documentation synchronization only. Physical-device QA is still required before deployment, and no production deployment or runtime change was performed by this PM.

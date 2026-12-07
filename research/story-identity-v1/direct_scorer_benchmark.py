@@ -55,8 +55,8 @@ from model_benchmark import (
 )
 from split_audit import ArticleGraph
 
-CORPUS_PATH = "/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl"
-PAIRS_CSV_PATH = "/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/all-crossfeed-168h-pairs.csv"
+CORPUS_PATH = "private-data/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl"
+PAIRS_CSV_PATH = "private-data/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/all-crossfeed-168h-pairs.csv"
 OUTPUT_DIR = Path("/tmp/newsflux-story02-a0-r4")
 
 R3_P3_MAX_TEMPORAL_SPAN_HOURS = 24.0

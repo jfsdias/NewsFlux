@@ -246,7 +246,7 @@ Contract: `docs/ops/NEWSFLUX_D1_LITELLM_AUTHORITY_CONTRACT.md` (#273). Not enabl
 | `NEWSFLUX_AI_MODEL_AUTHORITY=litellm_key`            | the virtual key's own model listing is the catalog; no NewsFlux allowlist, no admin approval or policy writes (`MODEL_AUTHORITY_IS_LITELLM_KEY`), no prices anywhere |
 | `NEWSFLUX_AI_LITELLM_COST_AUTHORITY`                 | `gateway_budget_enforced` or `explicit_unlimited`; anything else is unknown                                                                                          |
 | `NEWSFLUX_AI_LITELLM_COST_AUTHORITY_EVIDENCE_FILE`   | `/run/newsflux-d1/evidence.json`: evidence (schema v3) from one root capture on the OMV, bind-mounted **read-only**, root 0644                                       |
-| `NEWSFLUX_AI_LITELLM_COST_AUTHORITY_EVIDENCE_SHA256` | the evidence digest recorded in the homeserver ledger at capture time; no pin or another digest is `UNPROVEN`                                                        |
+| `NEWSFLUX_AI_LITELLM_COST_AUTHORITY_EVIDENCE_SHA256` | the evidence digest recorded in the private ledger at capture time; no pin or another digest is `UNPROVEN`                                                           |
 
 ### Cost-authority evidence (D1-R7-01)
 
@@ -261,8 +261,8 @@ release preflight judge it with the same code (`services/article_intel_summary/d
 | Receipt / exit                    | the auditor's stdout kept whole and judged by the verbatim admitted contract (`d1_receipt_contract.py`, sha256 checked), including exit-code coherence; exit code stored and must be 0                                                                                 |
 | Summary / gateway                 | identity lines (ID, image, start, restarts, state, compose labels) read before and after, byte-identical; LiteLLM image ID and repo digest pinned                                                                                                                      |
 | Policy                            | budget facts plus the non-financial gates from the same receipt: key identity and validity, explicit model scope, LLM routes only, not a management key, JWT auth off, no indirection, no object permissions, no fallback rules, callbacks within the allowed set      |
-| External witness                  | the evidence sha256, recorded in the homeserver ledger and pinned in the deployment config; re-dating or rebuilding changes the digest                                                                                                                                 |
-| Owner (`explicit_unlimited` only) | embedded decision with digest and a key-bound, expiring marker; byte-identical to the file at the pinned commit on the homeserver ledger's main line (checked with git at capture and in `d1-preflight`)                                                               |
+| External witness                  | the evidence sha256, recorded in the private ledger and pinned in the deployment config; re-dating or rebuilding changes the digest                                                                                                                                    |
+| Owner (`explicit_unlimited` only) | embedded decision with digest and a key-bound, expiring marker; byte-identical to the file at the pinned commit on the private ledger's main line (checked with git at capture and in `d1-preflight`)                                                                  |
 | File / mount                      | root-owned, not group/other-writable, `O_NOFOLLOW`, checked on the descriptor; in the container on a read-only mount (`/proc/self/mountinfo`)                                                                                                                          |
 
 Classifications: `GATEWAY_ENFORCEMENT_EVIDENCE` only for a key-level budget on a LiteLLM image whose enforcement was

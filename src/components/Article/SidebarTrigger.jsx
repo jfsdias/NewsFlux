@@ -84,5 +84,3 @@ export default function SidebarTrigger() {
     </div>
   )
 }
-
-export { default as SidebarDrawerHost } from "./SidebarDrawerHost"

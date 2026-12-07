@@ -70,7 +70,7 @@ from production_feature_ablation import (
 )
 
 # Canonical Paths & Hashes
-CANONICAL_HUMAN_LABELS_PATH = "/Users/jfsdias/NewsFlux-STORY00/private-p4/story02-gold-v2/human-labels-v1.csv"
+CANONICAL_HUMAN_LABELS_PATH = "private-data/NewsFlux-STORY00/private-p4/story02-gold-v2/human-labels-v1.csv"
 EXPECTED_HUMAN_LABELS_SHA256 = "7cff732171abf4f7e410c8a0f14425652ec49d8d52a11ba4268fd9262e96c88c"
 
 CANONICAL_ANNOTATION_PACK_PATH = "/tmp/newsflux-story01b-private/overnight-v2/annotation/annotation-pack-v1.csv"
@@ -82,13 +82,13 @@ EXPECTED_SIDECAR_SHA256 = "41bb677bf52c7cd3b8c2d0bbb55cfd8a83d49eb9cbd22bfa6907e
 CANONICAL_GOLD_V1_PATH = "/tmp/newsflux-story01b-private/checkpoints/story01b-gold-v1.csv"
 EXPECTED_GOLD_V1_SHA256 = "150db715c499835c5ec4d7b2d4d0ea5875913f5c4717aa30258af4dfed640b2b"
 
-CANONICAL_HOME200_PATH = "/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl"
+CANONICAL_HOME200_PATH = "private-data/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl"
 EXPECTED_HOME200_SHA256 = "0dbd48cdb37063f3a1683f7ef8fc9a2582196a2e8d42c34485b85e12242178f0"
 
-CANONICAL_CORPUS_PATH = "/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/corpus.jsonl"
-CANONICAL_PAIRS_PATH = "/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/all-crossfeed-168h-pairs.csv"
+CANONICAL_CORPUS_PATH = "private-data/NewsFlux-STORY00/private-p4/20261023-220212/corpus.jsonl"
+CANONICAL_PAIRS_PATH = "private-data/NewsFlux-STORY00/private-p4/20261023-220212/r3a-bakeoff-v1/all-crossfeed-168h-pairs.csv"
 
-GOLD_V2_DIR = Path("/Users/jfsdias/NewsFlux-STORY00/private-p4/story02-gold-v2")
+GOLD_V2_DIR = Path("private-data/NewsFlux-STORY00/private-p4/story02-gold-v2")
 GOLD_V2_CSV_PATH = GOLD_V2_DIR / "story-identity-gold-v2.csv"
 EXPECTED_GOLD_V2_SHA256 = "3851a1a6c6107b417e217eacb4d709f6a8b76a678fb0bfd53b7713bc0d6368f4"
 

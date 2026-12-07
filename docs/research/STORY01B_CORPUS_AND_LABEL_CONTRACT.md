@@ -34,7 +34,7 @@ The research baseline utilizes the frozen `Home-200` corpus snapshot:
 
 | Dimension                         | Value / Specification                                                                                                          |
 | :-------------------------------- | :----------------------------------------------------------------------------------------------------------------------------- |
-| **Corpus Snapshot Path**          | `/Users/jfsdias/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl`                                                    |
+| **Corpus Snapshot Path**          | `/path/to/NewsFlux-STORY00/private-p4/20261023-220212/home-200.jsonl`                                                          |
 | **Corpus Byte SHA256 (Disk)**     | `0dbd48cdb37063f3a1683f7ef8fc9a2582196a2e8d42c34485b85e12242178f0` (`CORPUS_FILE_SHA256`)                                      |
 | **Declared Corpus Fingerprint**   | `c12842f11c2bb3e941f182ed946e6a98ae6c70bb69ea8e7908285506af8a2ed8` (`DECLARED_CORPUS_FINGERPRINT`)                             |
 | **Fingerprint Derivation**        | `CORPUS_FINGERPRINT_DERIVATION=HISTORICAL_ARTIFACT_DECLARATION`                                                                |

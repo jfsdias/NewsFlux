@@ -418,7 +418,7 @@ At the live pre-edit check, there were no open PRs. PR #118, #119 and #120 are c
 
 ## Historical snapshot: post-PR #114 (2026-10-24; superseded by the current post-PR #120 state above)
 
-GitHub merge facts and production runtime state are verified live from the repository and read-only SSH container inspection. PR #114 is merged into `main` and promoted to production at SHA `bf1f911f0e2d405dbf84a04414a04cc0bc6530c9`. The production container `newsflux` is running `newsflux-local:bf1f911f0e2d` with OCI revision `bf1f911f0e2d405dbf84a04414a04cc0bc6530c9`, image ID `sha256:368310dd4e8080571eb8ab72500cce4b6ac27524f4c04e891bc7d45295b8ba2f`, compose configuration SHA `8cac8c8c2a9ceecdbd5f9cad4a3b026b3e65bb6024fc88123e41843b4549a8f4`, 0 restarts, internal HTTP 200, public root HTTP 200 (at `https://news.jfsdias.ddns.net/`), public `/all` SPA fallback HTTP 200, PWA webmanifest HTTP 200, and static 404 canary returning true 404. Story ranker port 8000 is absent and no story containers exist. Main and production have full parity (`MAIN_PRODUCTION_PARITY=YES`). Prior to this reconciliation PR (#118, currently Draft), there were zero open pull requests on GitHub (`OPEN_PRS_BEFORE_RECONCILIATION=NONE`, `OPEN_OTHER_PRS=NONE`). PR #118 is expected to close upon merge, restoring a clean queue.
+GitHub merge facts and production runtime state are verified live from the repository and read-only SSH container inspection. PR #114 is merged into `main` and promoted to production at SHA `bf1f911f0e2d405dbf84a04414a04cc0bc6530c9`. The production container `newsflux` is running `newsflux-local:bf1f911f0e2d` with OCI revision `bf1f911f0e2d405dbf84a04414a04cc0bc6530c9`, image ID `sha256:368310dd4e8080571eb8ab72500cce4b6ac27524f4c04e891bc7d45295b8ba2f`, compose configuration SHA `8cac8c8c2a9ceecdbd5f9cad4a3b026b3e65bb6024fc88123e41843b4549a8f4`, 0 restarts, internal HTTP 200, public root HTTP 200 (at `https://reader.example.com/`), public `/all` SPA fallback HTTP 200, PWA webmanifest HTTP 200, and static 404 canary returning true 404. Story ranker port 8000 is absent and no story containers exist. Main and production have full parity (`MAIN_PRODUCTION_PARITY=YES`). Prior to this reconciliation PR (#118, currently Draft), there were zero open pull requests on GitHub (`OPEN_PRS_BEFORE_RECONCILIATION=NONE`, `OPEN_OTHER_PRS=NONE`). PR #118 is expected to close upon merge, restoring a clean queue.
 
 ```text
 DOCS_DATE=2026-10-24
@@ -776,7 +776,7 @@ The historical `PWA_FOUNDATION=PLANNED` and current `NETNEWSWIRE_UX_REFERENCE=AC
 
 Operational evidence supplied by the PM; **not** verified from the repository. PWA-00 (2026-10-22) could not reach the public origin from its environment (egress policy), so this block stays `PM_REPORTED`; the runbook that closes it is `PWA_00_BASELINE.md` §4.4. Details and consequences: `PWA_ARCHITECTURE.md` §3.4.
 
-- Public NewsFlux origin: `https://news.jfsdias.ddns.net/`.
+- Public NewsFlux origin: `https://reader.example.com/`.
 - TLS / reverse proxy: Nginx Proxy Manager; Docker network `npm-proxyyml_default`; internal NewsFlux service `http://newsflux:2000`.
 - Production image contract: the exact `newsflux-local:<shortcommit>` SHA, never an implicit `latest` or a moving branch.
 - The Miniflux API origin remains user-configurable and is treated as potentially cross-origin. **NewsFlux and Miniflux are not assumed to share an origin** unless PWA-00 measures it.
