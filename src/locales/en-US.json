@@ -1136,6 +1136,7 @@
     "essentials_other_sources": "+%{smart_count} source |||| +%{smart_count} sources",
     "essentials_grouped_duplicate": "Grouped because these are the same article.",
     "essentials_grouped_headline": "Grouped because these sources ran matching headlines within 24 hours.",
+    "other_sources_label": "Also from %{smart_count} more source |||| Also from %{smart_count} more sources",
     "essentials_other_sources_label": "%{source} and %{smart_count} more source |||| %{source} and %{smart_count} more sources",
     "essentials_empty": "No articles from the last 24 hours yet. Essentials fills in as new articles arrive.",
     "essentials_loaded_button": "View loaded articles",
