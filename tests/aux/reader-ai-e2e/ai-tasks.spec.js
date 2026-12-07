@@ -60,6 +60,9 @@ const routeCatalog = (page) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(catalog) }),
   )
 
+// The first page of a run compiles on the Vite dev server; allow for that cold start.
+const COLD_START = { timeout: 30_000 }
+
 const json = (route, status, body) =>
   route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) })
 
@@ -77,7 +80,7 @@ test("AI_TASKS_BRIEFING: Brief me runs only on tap and cites the Essentials it u
   openApp,
   mock,
 }) => {
-  const { page } = await openApp({
+  const { page, errors } = await openApp({
     path: "/",
     ...COMPACT,
     provisionedApiKey: true,
@@ -108,7 +111,7 @@ test("AI_TASKS_BRIEFING: Brief me runs only on tap and cites the Essentials it u
   })
 
   const essentials = page.getByRole("region", { name: "Essentials", exact: true })
-  await expect(essentials).toBeVisible()
+  await expect(essentials).toBeVisible(COLD_START)
   const brief = page.getByRole("button", { name: "Brief me" })
   await expect(brief).toBeVisible()
   const box = await brief.boundingBox()
@@ -146,19 +149,20 @@ test("AI_TASKS_BRIEFING: Brief me runs only on tap and cites the Essentials it u
   await cite.click()
   await expect(page).toHaveURL(new RegExp(`/entry/${body.entry_ids[0]}$`, "u"))
   expect(await mock.mutations()).toEqual([])
+  expect(errors).toEqual([])
 })
 
 test("AI_TASKS_TRANSLATE: Translate shows the article in place, keeps code, retries a failed chunk and restores the original", async ({
   openApp,
   mock,
 }) => {
-  const { page } = await openApp({
+  const { page, errors } = await openApp({
     path: "/all/entry/1",
     ...COMPACT,
     provisionedApiKey: true,
     settings: { markReadBy: "manually" },
   })
-  await expect(page.getByRole("heading", { name: "Subtítulo" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Subtítulo" })).toBeVisible(COLD_START)
   await routeCatalog(page)
   const requests = []
   let failSecond = true
@@ -235,4 +239,5 @@ test("AI_TASKS_TRANSLATE: Translate shows the article in place, keeps code, retr
   await expect(page.getByRole("heading", { name: "Synthetic translated subtitle" })).toBeVisible()
   expect(requests).toHaveLength(3)
   expect(await mock.mutations()).toEqual([])
+  expect(errors).toEqual([])
 })
