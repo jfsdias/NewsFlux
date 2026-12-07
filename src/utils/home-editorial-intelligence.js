@@ -3,6 +3,7 @@
 import { duplicateKey } from "./duplicate-projection.js"
 import { scoreHomeStory } from "./home-story-score.js"
 import { HOME_STORY_MAX_SIZE, HOME_STORY_WINDOW_MS } from "./home-story-window.js"
+import { headlineSignature, headlineSimilarity } from "./story-headline-match.js"
 /* eslint-enable import/extensions */
 
 export const getEditorialTitle = (entry, fallback) =>
@@ -11,57 +12,13 @@ const sourceId = (entry) => entry.feed_id ?? entry.feed?.id
 
 // Conservative story grouping (NF-0402): precision over recall. Two entries are one story only
 // with direct evidence: the same article under the user's duplicate setting, or, from different
-// sources within the Home story window, one headline whose every content word appears in the other.
-// Topic, actor or vocabulary overlap alone never groups, and contradicting or negating words keep
-// headlines apart. Every member must match every other member (no chaining).
-const MIN_HEADLINE_WORDS = 4
-const MIN_HEADLINE_OVERLAP = 0.75
-// Function words (English, Portuguese, Spanish) and time fillers carry no event identity.
-const STOP_WORDS = new Set(
-  (
-    "a an and are as at be by for from has have in into is it its of on or that the this to was " +
-    "were will with after amid over today now ao aos as com da das de do dos e em na nas o os " +
-    "para pela pelas pelo pelos por que se sobre um uma hoje agora al del el en la las lo los " +
-    "un una y con hoy ahora"
-  ).split(" "),
-)
-// Extra words that negate or contradict the shorter headline mean a different claim, not a copy.
-const CONTRADICTIONS = new Set(
-  (
-    "not no never nor without cannot don doesn didn isn aren wasn weren won hasn haven couldn " +
-    "shouldn wouldn deny denies denied reject rejects rejected fail fails failed false fake hoax " +
-    "nao nunca nem sem nega negou rejeita rejeitou falso falsa ni sin niega nego rechaza rechazo"
-  ).split(" "),
-)
-
-const headlineWords = (title) =>
-  new Set(
-    (
-      String(title ?? "")
-        .toLocaleLowerCase("en-US")
-        .normalize("NFKD")
-        .replaceAll(/\p{M}/gu, "")
-        .match(/[\p{L}\p{N}]+/gu) ?? []
-    ).filter((word) => (word.length > 1 || /\d/u.test(word)) && !STOP_WORDS.has(word)),
-  )
-
-const sameHeadline = (left, right) => {
-  const [short, long] = left.size <= right.size ? [left, right] : [right, left]
-  if (short.size < MIN_HEADLINE_WORDS || short.size / long.size < MIN_HEADLINE_OVERLAP) {
-    return false
-  }
-  for (const word of short) {
-    if (!long.has(word)) {
-      return false
-    }
-  }
-  for (const word of long) {
-    if (!short.has(word) && CONTRADICTIONS.has(word)) {
-      return false
-    }
-  }
-  return true
-}
+// sources within the Home story window, headlines similar enough under the calibrated matcher in
+// story-headline-match.js (same event words, names and numbers; never opposite outcomes,
+// negations or template titles). Every member must match every other member (no chaining).
+// Chosen on the tune split of fixtures/story-grouping-calibration-v1.json: the lowest threshold on
+// the sweep at least 0.05 above the best-scoring false pair there, so precision keeps a margin
+// (story-grouping-calibration.test.js checks the choice and the precision and recall).
+export const HEADLINE_LINK_THRESHOLD = 0.4
 
 // "duplicate", "headline" or null: the direct evidence that two entries report one story.
 const storyLink = (left, right) => {
@@ -78,7 +35,7 @@ const storyLink = (left, right) => {
   ) {
     return null
   }
-  return sameHeadline(left.words, right.words) ? "headline" : null
+  return headlineSimilarity(left.words, right.words) >= HEADLINE_LINK_THRESHOLD ? "headline" : null
 }
 
 const compareIds = (left, right) => {
@@ -117,7 +74,7 @@ export const groupHomeStories = (entries, { duplicateOption = "none" } = {}) => 
       duplicate: duplicateKey(entry, duplicateOption),
       source: source == null ? null : String(source),
       time: Date.parse(entry.published_at),
-      words: headlineWords(entry.title),
+      words: headlineSignature(entry.title),
     })
   }
   const groups = []
