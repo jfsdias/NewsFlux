@@ -515,7 +515,7 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
 
     // Feed row menu: edit, refresh, mark all as read, delete, home page.
     await science.getByRole("button", { name: "Actions for Delta Ciência" }).click()
-    for (const name of ["Edit feed", "Refresh feed", "Mark all as read", "Delete feed"]) {
+    for (const name of ["Edit source", "Refresh source", "Mark all as read", "Delete source"]) {
       await expect(page.getByRole("menuitem", { name: new RegExp(name, "i") })).toBeVisible()
     }
     await page.getByRole("menuitem", { name: /Edit source/i }).click()
