@@ -6,7 +6,8 @@ export const ESSENTIALS_PHONE_VISIBLE = 3
 const sourceKey = (entry) => String(entry?.feed_id ?? entry?.feed?.id ?? "")
 
 // Each item is one headline plus the other sources that cover the same story (distinct sources,
-// never the headline's own source, in the order the story group lists them).
+// never the headline's own source, in the order the story group lists them) and why they were
+// grouped (`reason`, "duplicate" or "headline"; null for a lone article).
 export const buildEssentialItems = (briefingEntries, storyGroups) => {
   const groupByEntryId = new Map()
   for (const group of storyGroups) {
@@ -24,7 +25,12 @@ export const buildEssentialItems = (briefingEntries, storyGroups) => {
         others.push(member)
       }
     }
-    return { entry, number: index + 1, others }
+    return {
+      entry,
+      number: index + 1,
+      others,
+      reason: others.length > 0 ? (groupByEntryId.get(entry.id)?.reason ?? null) : null,
+    }
   })
 }
 

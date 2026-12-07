@@ -8,9 +8,11 @@ import HomeSourceRecommendations from "./HomeSourceRecommendations"
 import { HomeToolsSheet, HomeToolsTrigger } from "./HomeTools"
 
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import useHomeLearnedAffinity from "@/hooks/useHomeLearnedAffinity"
 import useWindowClass from "@/hooks/useWindowClass"
 import { catalogFeedsByIdState } from "@/store/dataState"
 import { homeEssentialsEnabledState, setHomeEssentialsEnabled } from "@/store/homeEssentialsState"
+import { settingsState } from "@/store/settingsState"
 import {
   getEditorialTitle,
   groupHomeStories,
@@ -30,7 +32,7 @@ import "./HomeEssentials.css"
 
 const LIMIT = 250
 const sourceId = (entry) => entry.feed_id ?? entry.feed?.id
-const INFO_KEYS = [1, 2, 3, 4, 5].map((number) => `home_page.essentials_info_${number}`)
+const INFO_KEYS = [1, 2, 3, 4, 5, 6].map((number) => `home_page.essentials_info_${number}`)
 
 const useSourceNames = () => {
   const catalogFeedsById = useStore(catalogFeedsByIdState)
@@ -92,33 +94,46 @@ const EssentialItem = ({ articleActivation, item, polyglot, resolveSource, title
           </span>
         )}
         {count > 0 && open && (
-          <ul className="home-essentials-others" id={listId}>
-            {item.others.map((other) => {
-              const otherSource = resolveSource(other)
-              return (
-                <li key={other.id}>
-                  <a {...articleActivation.getPrimaryLinkProps(other)}>
-                    <SourceChip feed={otherSource.feed} name={otherSource.name} />
-                    <span className="home-essentials-other-title">
-                      {getEditorialTitle(other, polyglot.t("article_card.untitled_article"))}
-                    </span>
-                  </a>
-                </li>
-              )
-            })}
-          </ul>
+          <div id={listId}>
+            <p className="home-essentials-grouped">
+              {polyglot.t(
+                item.reason === "duplicate"
+                  ? "home_page.essentials_grouped_duplicate"
+                  : "home_page.essentials_grouped_headline",
+              )}
+            </p>
+            <ul className="home-essentials-others">
+              {item.others.map((other) => {
+                const otherSource = resolveSource(other)
+                return (
+                  <li key={other.id}>
+                    <a {...articleActivation.getPrimaryLinkProps(other)}>
+                      <SourceChip feed={otherSource.feed} name={otherSource.name} />
+                      <span className="home-essentials-other-title">
+                        {getEditorialTitle(other, polyglot.t("article_card.untitled_article"))}
+                      </span>
+                    </a>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
         )}
       </div>
     </li>
   )
 }
 
-const useEssentialsModel = ({ enabled, entries, toolsOpen }) => {
+const useEssentialsModel = ({ enabled, entries, profile, toolsOpen }) => {
   const [feedId, setFeedId] = useState("")
   const [categoryId, setCategoryId] = useState("")
   const [now, setNow] = useState(() => Date.now())
   const [preferences, setPreferences] = useState({ sources: {}, categories: {} })
   const [previousPreferences, setPreviousPreferences] = useState(null)
+  const { groupHomeStories: grouping, removeDuplicates } = useStore(settingsState, {
+    keys: ["groupHomeStories", "removeDuplicates"],
+  })
+  const learnedAffinity = useHomeLearnedAffinity(enabled)
   useEffect(() => {
     if (!enabled) {
       return
@@ -151,21 +166,29 @@ const useEssentialsModel = ({ enabled, entries, toolsOpen }) => {
   const activeCategoryId = categories.some(([id]) => id === categoryId) ? categoryId : ""
   const focused = useMemo(() => projectFocus(loaded, activeFeedId), [loaded, activeFeedId])
   // Performance (PR #332): the briefing and story groups are only computed while they are shown.
+  const groups = useMemo(
+    () =>
+      grouping && (enabled || toolsOpen)
+        ? groupHomeStories(loaded, { duplicateOption: removeDuplicates })
+        : [],
+    [grouping, enabled, toolsOpen, loaded, removeDuplicates],
+  )
   const briefing = useMemo(
     () =>
       selectBriefing(enabled, focused, {
         preferences: preferences.sources,
         categoryPreferences: preferences.categories,
         now,
+        groups,
+        profile,
+        learnedAffinity,
       }),
-    [enabled, focused, preferences, now],
+    [enabled, focused, preferences, now, groups, profile, learnedAffinity],
   )
-  const needGroups = (enabled && briefing.entries.length > 0) || toolsOpen
-  const groups = useMemo(() => (needGroups ? groupHomeStories(loaded) : []), [needGroups, loaded])
   const items = useMemo(() => buildEssentialItems(briefing.entries, groups), [briefing, groups])
   const sourceReview = useMemo(
-    () => (enabled && toolsOpen ? buildSourceReview(loaded, null) : []),
-    [enabled, toolsOpen, loaded],
+    () => (enabled && toolsOpen ? buildSourceReview(loaded, grouping ? groups : null) : []),
+    [enabled, toolsOpen, loaded, grouping, groups],
   )
   const updatePreferences = (next) => {
     setPreviousPreferences(preferences)
@@ -236,7 +259,7 @@ const EssentialsList = ({ articleActivation, items, polyglot }) => {
   )
 }
 
-const HomeEssentials = ({ articleActivation, entries, personalizationNote, polyglot }) => {
+const HomeEssentials = ({ articleActivation, entries, personalizationNote, polyglot, profile }) => {
   const enabled = useStore(homeEssentialsEnabledState)
   const [toolsOpen, setToolsOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
@@ -246,6 +269,7 @@ const HomeEssentials = ({ articleActivation, entries, personalizationNote, polyg
   const { categories, controls, items, refreshNow, sourceReview, sources } = useEssentialsModel({
     enabled,
     entries,
+    profile,
     toolsOpen,
   })
   const resolveSource = useSourceNames()

@@ -206,11 +206,11 @@ const createMockMiniflux = ({ port }) => {
   }
 
   // Optional per-scenario shaping: a shared `title`, a 1-based `feed`, and an `age` in minutes
-  // (spaced by one second per entry so the order is deterministic), `starred` and `status`.
-  // Defaults keep the old shape.
+  // (spaced by one second per entry so the order is deterministic), `starred`, `status` and a shared
+  // article `url`. Defaults keep the old shape.
   const inject = (
     count,
-    { title, feedId = 1, age = 0, starred = false, status = "unread" } = {},
+    { title, feedId = 1, age = 0, starred = false, status = "unread", url } = {},
   ) => {
     const feed = feeds[feedId - 1] ?? feeds[0]
     for (let index = 0; index < count; index += 1) {
@@ -223,7 +223,7 @@ const createMockMiniflux = ({ port }) => {
         status,
         hash: `n${id}`,
         title: title ?? `NOVA ${id}`,
-        url: `https://x.invalid/${id}`,
+        url: url ?? `https://x.invalid/${id}`,
         published_at: stamp,
         created_at: stamp,
         changed_at: stamp,
@@ -262,6 +262,7 @@ const createMockMiniflux = ({ port }) => {
         age: Number(searchParams.get("age") ?? 0),
         starred: searchParams.get("starred") === "true",
         status: searchParams.get("status") ?? "unread",
+        url: searchParams.get("url") ?? undefined,
       })
     }
     send(response, 200, { faults, mode, state: state() })

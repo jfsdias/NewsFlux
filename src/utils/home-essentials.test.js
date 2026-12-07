@@ -20,13 +20,17 @@ test("lists the other sources of a story once each and never the headline's own 
   const b = entry(2, 11)
   const c = entry(3, 12)
   const sameSource = entry(4, 11)
-  const items = buildEssentialItems([a, entry(9, 20)], [{ entries: [a, b, sameSource, c] }])
+  const items = buildEssentialItems(
+    [a, entry(9, 20)],
+    [{ entries: [a, b, sameSource, c], reason: "headline" }],
+  )
   assert.deepEqual(
     items[0].others.map((item) => item.id),
     [2, 3],
   )
   assert.equal(items[0].number, 1)
-  assert.deepEqual(items[1], { entry: entry(9, 20), number: 2, others: [] })
+  assert.equal(items[0].reason, "headline")
+  assert.deepEqual(items[1], { entry: entry(9, 20), number: 2, others: [], reason: null })
 })
 
 test("counts distinct sources across headlines and their other sources", () => {
