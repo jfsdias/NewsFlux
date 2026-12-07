@@ -20,7 +20,11 @@ import ActionButtons from "./ActionButtons"
 import ArticleEnclosures from "./ArticleEnclosures"
 import ArticleEnd from "./ArticleEnd"
 import ArticleTable from "./ArticleTable"
-import { ArticleTranslationBanner, ArticleTranslationBody } from "./ArticleTranslation"
+import {
+  ArticleTranslationBanner,
+  ArticleTranslationBody,
+  ArticleTranslationPending,
+} from "./ArticleTranslation"
 import DeferredCodeBlock from "./DeferredCodeBlock"
 import EnclosurePlayer from "./EnclosurePlayer"
 import ImageLinkTag from "./ImageLinkTag"
@@ -959,13 +963,10 @@ const ArticleDetail = forwardRef((_, ref) => {
                     <>
                       <ArticleTranslationBody nodes={translatedNodes} />
                       {!articleTranslation.view.complete && (
-                        <p className="article-translation-pending">
-                          {polyglot.t(
-                            articleTranslation.status === "loading"
-                              ? "ai_tasks.translation_rest_loading"
-                              : "ai_tasks.translation_rest_missing",
-                          )}
-                        </p>
+                        <ArticleTranslationPending
+                          polyglot={polyglot}
+                          translation={articleTranslation}
+                        />
                       )}
                     </>
                   ) : (

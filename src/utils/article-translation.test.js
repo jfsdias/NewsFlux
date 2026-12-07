@@ -5,10 +5,12 @@ import { test } from "node:test"
 import {
   buildTranslationView,
   clearTranslationCache,
+  dropCachedTranslation,
   mergeTranslatedChunk,
   nextMissingChunk,
   peekCachedTranslation,
   storeCachedTranslation,
+  TRANSLATION_CHUNKS_PER_TAP,
   translationCacheKey,
 } from "./article-translation.js"
 
@@ -121,4 +123,32 @@ test("translations are cached in memory per session, article version, language a
   storeCachedTranslation(key, { chunkCount: 1, chunks: [[block("b1")]] })
   assert.equal(peekCachedTranslation(key).chunkCount, 1)
   clearTranslationCache()
+})
+
+test("a stale article drops its cached chunks, so Try again starts from the new version", () => {
+  clearTranslationCache()
+  const key = translationCacheKey({
+    authSessionKey: "session",
+    sessionRevision: 1,
+    entryId: 7,
+    entryVersion: "hash",
+    targetLanguage: "en",
+    modelPreference: "auto",
+  })
+  const cached = mergeTranslatedChunk(null, result(0, [block("b1")]))
+  storeCachedTranslation(key, cached)
+  assert.equal(nextMissingChunk(peekCachedTranslation(key)), 1)
+  // The next chunk comes from another snapshot of the same article: never merged.
+  const newer = result(1, [block("b2")], { provenance: { content_fingerprint: "c".repeat(64) } })
+  assert.equal(mergeTranslatedChunk(peekCachedTranslation(key), newer), null)
+  dropCachedTranslation(key)
+  assert.equal(peekCachedTranslation(key), null)
+  assert.equal(nextMissingChunk(peekCachedTranslation(key)), 0)
+  dropCachedTranslation(null)
+  clearTranslationCache()
+})
+
+test("one tap translates a bounded number of chunks", () => {
+  assert.ok(Number.isInteger(TRANSLATION_CHUNKS_PER_TAP))
+  assert.ok(TRANSLATION_CHUNKS_PER_TAP > 0 && TRANSLATION_CHUNKS_PER_TAP <= 24)
 })

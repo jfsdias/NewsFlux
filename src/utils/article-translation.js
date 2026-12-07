@@ -6,6 +6,10 @@
 const MAX_CACHED = 20
 const cache = new Map()
 
+// One tap translates at most this many chunks (one budgeted model request each); a longer article
+// stops after them with "Continue", so a single tap cannot drain the shared rate and token limits.
+export const TRANSLATION_CHUNKS_PER_TAP = 24
+
 export const translationCacheKey = ({
   authSessionKey,
   sessionRevision,
@@ -42,6 +46,15 @@ export const storeCachedTranslation = (key, value) => {
   cache.set(key, value)
   while (cache.size > MAX_CACHED) {
     cache.delete(cache.keys().next().value)
+  }
+}
+
+// The article changed under a translation (STALE_SNAPSHOT or a new server fingerprint): its cached
+// chunks describe another version and must never be reused or merged with new ones. The key uses
+// the Miniflux entry hash because the server fingerprint is only known after the first reply.
+export const dropCachedTranslation = (key) => {
+  if (key) {
+    cache.delete(key)
   }
 }
 

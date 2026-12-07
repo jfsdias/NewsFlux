@@ -6,6 +6,7 @@ import { authState } from "@/store/authState"
 import { dataState } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
 import { buildBriefingBody, validateBriefingResponse } from "@/utils/ai-task-contract"
+import { settleTaskState } from "@/utils/ai-task-state"
 import isArticleIntelligenceEnabled from "@/utils/article-intelligence-feature"
 import { buildSummaryProfile, resolveSummaryModel } from "@/utils/article-intelligence-profile"
 import { requestErrorCode } from "@/utils/article-summary-errors"
@@ -16,6 +17,9 @@ import {
   selectBriefingEntries,
   storeCachedBriefing,
 } from "@/utils/essentials-briefing"
+
+// A cancelled briefing goes back to the closed "Brief me" control for its snapshot.
+const idleFor = (key) => ({ key, visible: false, status: "idle" })
 
 const SETTING_KEYS = [
   "aiSummaryModel",
@@ -43,7 +47,8 @@ const useEssentialsBriefing = (items) => {
   const [state, setState] = useState({ key: null, status: "idle" })
   const controllerRef = useRef(null)
 
-  // A new snapshot (other stories, session or choice) cancels a request in flight.
+  // A new snapshot (other stories, session or choice) cancels a request in flight. Its state is
+  // settled when read (see settleTaskState), so coming back never shows a stuck "loading".
   useEffect(() => {
     controllerRef.current?.abort()
     controllerRef.current = null
@@ -69,10 +74,22 @@ const useEssentialsBriefing = (items) => {
         setState({ key, visible: true, ...next })
       }
     }
-    setState({ key, visible: true, status: "loading" })
+    // A session change answered with no result: cancel this run so its state settles.
+    const cancel = () => {
+      if (isCurrent()) {
+        controller.abort()
+        controllerRef.current = null
+        setState((current) => settleTaskState(current, idleFor(current.key)))
+      }
+    }
+    setState({ key, visible: true, status: "loading", controller })
     try {
       const catalog = await fetchModelCatalog({ signal: controller.signal })
-      if (!catalog || !isCurrent()) {
+      if (!catalog) {
+        cancel()
+        return
+      }
+      if (!isCurrent()) {
         return
       }
       // The saved summary model; an unavailable choice is an error, never another model.
@@ -91,7 +108,11 @@ const useEssentialsBriefing = (items) => {
         validate: validateBriefingResponse,
         options: { entryIds, modelId: selection.modelId, language },
       })
-      if (!result || !isCurrent()) {
+      if (!result) {
+        cancel()
+        return
+      }
+      if (!isCurrent()) {
         return
       }
       if (result.kind === "error") {
@@ -122,7 +143,7 @@ const useEssentialsBriefing = (items) => {
     setState((current) => ({ ...current, visible: false }))
   }, [])
 
-  const current = state.key === snapshotKey ? state : null
+  const current = state.key === snapshotKey ? settleTaskState(state, idleFor(state.key)) : null
   const cached = peekCachedBriefing(snapshotKey)
   // A briefing already made for this snapshot is shown again at once, without a new request.
   const view = current?.status === "loading" ? current : (cached ?? current)

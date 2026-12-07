@@ -54,6 +54,33 @@ export const ArticleTranslationBody = ({ nodes }) =>
   })
 
 /**
+ * Where the translated text stops: the rest is still loading, paused after the per-tap limit
+ * (Continue), or failed (Try again). The reader reaches this at the end of the translated part.
+ */
+export const ArticleTranslationPending = ({ polyglot, translation }) => {
+  const t = (key) => polyglot.t(`ai_tasks.${key}`)
+  const { status } = translation
+  const message =
+    { loading: "translation_rest_loading", paused: "translation_rest_paused" }[status] ??
+    "translation_rest_missing"
+  const resumable = ["paused", "partial", "error"].includes(status)
+  return (
+    <div className="article-translation-pending">
+      <p>{t(message)}</p>
+      {resumable && (
+        <button
+          className="article-translation-banner__button"
+          type="button"
+          onClick={translation.retry}
+        >
+          {t(status === "paused" ? "translation_continue" : "retry")}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/**
  * "Translated by AI · Show original" banner with the session-only target language, progress,
  * and the partial-failure / retry states. The Reader UI stays English; only the article changes.
  */
@@ -79,6 +106,7 @@ export const ArticleTranslationBanner = ({ polyglot, translation, style }) => {
             : t("translation_loading"))}
         {status === "done" && t("translated_by_ai")}
         {status === "partial" && t("translation_partial")}
+        {status === "paused" && t("translation_paused")}
         {status === "error" && polyglot.t(aiTaskErrorMessageKey(errorCode))}
         {status === "insufficient" && t("translation_insufficient")}
         {status === "model_unavailable" && t("model_unavailable")}
@@ -110,13 +138,13 @@ export const ArticleTranslationBanner = ({ polyglot, translation, style }) => {
             ))}
           </select>
         </label>
-        {failed && (
+        {(failed || status === "paused") && (
           <button
             className="article-translation-banner__button"
             type="button"
             onClick={translation.retry}
           >
-            {t("retry")}
+            {t(status === "paused" ? "translation_continue" : "retry")}
           </button>
         )}
         <button

@@ -87,6 +87,14 @@
 
 /* Where the rest of the article is still being translated, or could not be. */
 .article-translation-pending {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
   color: var(--nf-text-secondary, var(--color-text-2));
+}
+
+.article-translation-pending p {
+  margin: 0;
   font-style: italic;
 }

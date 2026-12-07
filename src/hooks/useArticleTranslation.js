@@ -6,15 +6,18 @@ import { authState } from "@/store/authState"
 import { settingsState } from "@/store/settingsState"
 import { setTranslationLanguage, translationLanguageState } from "@/store/translationLanguageState"
 import { buildTranslationBody, validateTranslationResponse } from "@/utils/ai-task-contract"
+import { settleTaskState } from "@/utils/ai-task-state"
 import isArticleIntelligenceEnabled from "@/utils/article-intelligence-feature"
 import { resolveSummaryModel } from "@/utils/article-intelligence-profile"
 import { requestErrorCode } from "@/utils/article-summary-errors"
 import {
   buildTranslationView,
+  dropCachedTranslation,
   mergeTranslatedChunk,
   nextMissingChunk,
   peekCachedTranslation,
   storeCachedTranslation,
+  TRANSLATION_CHUNKS_PER_TAP,
   translationCacheKey,
 } from "@/utils/article-translation"
 import { getAuthSessionKey, hasProvisionedApiKey } from "@/utils/auth"
@@ -26,6 +29,8 @@ const IDLE = { key: null, view: "original", status: "idle" }
  * then the server translates its own authorized Miniflux text one chunk per request (the article
  * is never fetched from its origin and no text leaves the browser). Translated chunks are kept in
  * memory, so "Show original" and back costs nothing; a failed chunk keeps what was translated.
+ * One tap sends at most TRANSLATION_CHUNKS_PER_TAP requests; a longer article pauses there with
+ * "Continue".
  */
 const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision }) => {
   const auth = useStore(authState)
@@ -57,6 +62,7 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
   const controllerRef = useRef(null)
 
   // Another article, session or sign-in cancels a translation in flight; the original shows.
+  // The cancelled state is settled when it is read (see settleTaskState), never left "loading".
   useEffect(() => {
     controllerRef.current?.abort()
     controllerRef.current = null
@@ -82,15 +88,33 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
       }
       let progress = peekCachedTranslation(runKey)
       const stop = (next) => {
-        update({ progress, ...next })
+        update({ progress, controller: null, ...next })
         if (isCurrent()) {
           controllerRef.current = null
         }
       }
-      update({ view: "translated", status: "loading", progress, errorCode: null })
+      // A session change answered with no result: cancel this run so its state settles.
+      const cancel = () => {
+        if (isCurrent()) {
+          controller.abort()
+          controllerRef.current = null
+          setState((current) => settleTaskState(current, IDLE))
+        }
+      }
+      // The article changed under the translation: never reuse or mix the older chunks.
+      const stale = () => {
+        dropCachedTranslation(runKey)
+        progress = null
+        stop({ status: "error", errorCode: "STALE_SNAPSHOT" })
+      }
+      update({ view: "translated", status: "loading", progress, errorCode: null, controller })
       try {
         const catalog = await fetchModelCatalog({ signal: controller.signal })
-        if (!catalog || !isCurrent()) {
+        if (!catalog) {
+          cancel()
+          return
+        }
+        if (!isCurrent()) {
           return
         }
         // The saved summary model; an unavailable choice is an error, never another model.
@@ -99,8 +123,14 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
           stop({ status: "model_unavailable" })
           return
         }
+        let sent = 0
         for (let index = nextMissingChunk(progress); index !== null;) {
+          if (sent >= TRANSLATION_CHUNKS_PER_TAP) {
+            stop({ status: "paused" })
+            return
+          }
           const chunkIndex = index
+          sent += 1
           const result = await requestArticleTask({
             entryId,
             signal: controller.signal,
@@ -114,16 +144,22 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
             validate: validateTranslationResponse,
             options: { entryId, modelId: selection.modelId, targetLanguage: language, chunkIndex },
           })
-          if (!result || !isCurrent()) {
+          if (!result) {
+            cancel()
+            return
+          }
+          if (!isCurrent()) {
             return
           }
           const partial = progress ? "partial" : "error"
           if (result.kind === "error") {
-            stop(
-              result.error.code.startsWith("MODEL_NOT_")
-                ? { status: "model_unavailable" }
-                : { status: partial, errorCode: result.error.code },
-            )
+            if (result.error.code === "STALE_SNAPSHOT") {
+              stale()
+            } else if (result.error.code.startsWith("MODEL_NOT_")) {
+              stop({ status: "model_unavailable" })
+            } else {
+              stop({ status: partial, errorCode: result.error.code })
+            }
             return
           }
           if (result.kind !== "result") {
@@ -140,17 +176,17 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
           }
           const merged = mergeTranslatedChunk(progress, result.result)
           if (!merged) {
-            // The article changed between chunks: never mix two versions.
-            stop({ status: partial, errorCode: "STALE_SNAPSHOT" })
+            stale()
             return
           }
           progress = { ...merged, modelLabel: selection.entry.label }
           storeCachedTranslation(runKey, progress)
           index = nextMissingChunk(progress)
-          update({ progress, status: index === null ? "done" : "loading" })
-        }
-        if (isCurrent()) {
-          controllerRef.current = null
+          if (index === null) {
+            stop({ status: "done" })
+            return
+          }
+          update({ progress })
         }
       } catch (error) {
         if (isCurrent()) {
@@ -161,14 +197,22 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
     [aiSummaryModel, canTranslate, entryId, keyFor],
   )
 
-  const translate = useCallback(() => {
-    const cached = peekCachedTranslation(key)
-    if (cached && nextMissingChunk(cached) === null) {
-      setState({ ...IDLE, key, view: "translated", status: "done", progress: cached })
-      return
+  const showCached = useCallback((nextKey) => {
+    const cached = peekCachedTranslation(nextKey)
+    if (!cached || nextMissingChunk(cached) !== null) {
+      return false
     }
-    void run(targetLanguage)
-  }, [key, run, targetLanguage])
+    controllerRef.current?.abort()
+    controllerRef.current = null
+    setState({ ...IDLE, key: nextKey, view: "translated", status: "done", progress: cached })
+    return true
+  }, [])
+
+  const translate = useCallback(() => {
+    if (!showCached(key)) {
+      void run(targetLanguage)
+    }
+  }, [key, run, showCached, targetLanguage])
 
   const showOriginal = useCallback(() => {
     // Stops any chunk still in flight; what was translated stays cached for this tab.
@@ -180,20 +224,14 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
   const changeLanguage = useCallback(
     (language) => {
       setTranslationLanguage(language)
-      const nextKey = keyFor(language)
-      const cached = peekCachedTranslation(nextKey)
-      if (cached && nextMissingChunk(cached) === null) {
-        controllerRef.current?.abort()
-        controllerRef.current = null
-        setState({ ...IDLE, key: nextKey, view: "translated", status: "done", progress: cached })
-        return
+      if (!showCached(keyFor(language))) {
+        void run(language)
       }
-      void run(language)
     },
-    [keyFor, run],
+    [keyFor, run, showCached],
   )
 
-  const current = canTranslate && state.key === key ? state : IDLE
+  const current = canTranslate && state.key === key ? settleTaskState(state, IDLE) : IDLE
   const progress = current.progress ?? null
   return {
     canTranslate,
@@ -207,6 +245,8 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
       : null,
     view: buildTranslationView(progress),
     translate,
+    // Try again after a failure, or Continue after a paused long article: both resume at the
+    // first chunk still missing.
     retry: () => void run(targetLanguage),
     showOriginal,
     changeLanguage,
