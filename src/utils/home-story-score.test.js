@@ -198,10 +198,12 @@ const GOLDEN_V2_URL = new URL("fixtures/home-ranking-golden-v2.json", import.met
 const GOLDEN_V2_SHA256 = "7286f58fe160ca3d2a30b3468ec51208e2db562b5bf2824ca9efdde3dcc7b598"
 const rawV2 = readFileSync(GOLDEN_V2_URL)
 const goldenV2 = JSON.parse(rawV2)
+// Story calibration v1 closed the templated-headline gap (it now meets the default floors) and
+// raised paraphrase recall from 0 to a third; the fixture's gap notes stay as recorded.
 const V2_FLOORS = {
-  ndcg: { "paraphrase-recall": 0.63, "templated-headline": 0.71 },
-  storyRecall: { "paraphrase-recall": 0 },
-  storyPrecision: { "templated-headline": 0 },
+  ndcg: { "paraphrase-recall": 0.94 },
+  storyRecall: { "paraphrase-recall": 0.33 },
+  storyPrecision: {},
   stability: { "pagination-stability": 0.66 },
 }
 

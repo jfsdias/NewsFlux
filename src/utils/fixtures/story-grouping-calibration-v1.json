@@ -1,0 +1,807 @@
+{
+  "version": 1,
+  "now": "2026-03-02T12:00:00.000Z",
+  "note": "Synthetic labelled headlines for calibrating Home story grouping (NF-0402, roadmap STORY-01). All names, places, sources and events are fabricated. story: entries with the same story label report one event; everything else is a different story (including the same headline 30 hours apart, template titles and opposite outcomes). group: a topic and its hard negatives; split: groups alternate between tune (used to choose thresholds) and holdout (only measured). Changing this file changes the measurement: update its hash in story-grouping-calibration.test.js deliberately.",
+  "entries": [
+    {
+      "id": 1,
+      "group": "rates",
+      "split": "tune",
+      "lang": "en",
+      "story": "rates-hike",
+      "feed": 1,
+      "ageHours": 2,
+      "title": "Central bank raises interest rates by a quarter point"
+    },
+    {
+      "id": 2,
+      "group": "rates",
+      "split": "tune",
+      "lang": "en",
+      "story": "rates-hike",
+      "feed": 2,
+      "ageHours": 2.5,
+      "title": "Central bank lifts rates 25 basis points, signals more increases"
+    },
+    {
+      "id": 3,
+      "group": "rates",
+      "split": "tune",
+      "lang": "en",
+      "story": "rates-hike",
+      "feed": 3,
+      "ageHours": 3,
+      "title": "Interest rates go up again as the central bank acts on inflation"
+    },
+    {
+      "id": 4,
+      "group": "rates",
+      "split": "tune",
+      "lang": "en",
+      "story": "rates-hold",
+      "feed": 4,
+      "ageHours": 2,
+      "title": "Central bank holds interest rates steady"
+    },
+    {
+      "id": 5,
+      "group": "rates",
+      "split": "tune",
+      "lang": "en",
+      "story": "rates-hold",
+      "feed": 5,
+      "ageHours": 3,
+      "title": "Central bank keeps rates unchanged for now"
+    },
+    {
+      "id": 6,
+      "group": "quake",
+      "split": "holdout",
+      "lang": "en",
+      "story": "quake",
+      "feed": 1,
+      "ageHours": 5,
+      "title": "Earthquake of magnitude 6.2 strikes Northport region"
+    },
+    {
+      "id": 7,
+      "group": "quake",
+      "split": "holdout",
+      "lang": "en",
+      "story": "quake",
+      "feed": 6,
+      "ageHours": 5.5,
+      "title": "Strong 6.2 quake hits Northport, buildings damaged"
+    },
+    {
+      "id": 8,
+      "group": "quake",
+      "split": "holdout",
+      "lang": "en",
+      "story": "quake",
+      "feed": 7,
+      "ageHours": 8,
+      "title": "Northport earthquake death toll rises to 14"
+    },
+    {
+      "id": 9,
+      "group": "acme",
+      "split": "tune",
+      "lang": "en",
+      "story": "acme-recall",
+      "feed": 2,
+      "ageHours": 4,
+      "title": "Acme Motors recalls 120,000 cars over brake defect"
+    },
+    {
+      "id": 10,
+      "group": "acme",
+      "split": "tune",
+      "lang": "en",
+      "story": "acme-recall",
+      "feed": 3,
+      "ageHours": 6,
+      "title": "Brake fault forces Acme Motors to recall 120,000 vehicles"
+    },
+    {
+      "id": 11,
+      "group": "acme",
+      "split": "tune",
+      "lang": "en",
+      "story": "acme-recall",
+      "feed": 8,
+      "ageHours": 7,
+      "title": "Acme recall: what owners of affected cars should do"
+    },
+    {
+      "id": 12,
+      "group": "acme",
+      "split": "tune",
+      "lang": "en",
+      "story": "acme-profit",
+      "feed": 4,
+      "ageHours": 4,
+      "title": "Acme Motors reports record quarterly profit"
+    },
+    {
+      "id": 13,
+      "group": "strike",
+      "split": "holdout",
+      "lang": "en",
+      "story": "strike",
+      "feed": 5,
+      "ageHours": 1,
+      "title": "Rail workers strike shuts down Easton commuter lines"
+    },
+    {
+      "id": 14,
+      "group": "strike",
+      "split": "holdout",
+      "lang": "en",
+      "story": "strike",
+      "feed": 6,
+      "ageHours": 1.5,
+      "title": "Easton commuter trains halted as rail staff walk out"
+    },
+    {
+      "id": 15,
+      "group": "strike",
+      "split": "holdout",
+      "lang": "en",
+      "story": "strike-off",
+      "feed": 9,
+      "ageHours": 10,
+      "title": "Rail strike in Easton called off after late-night deal"
+    },
+    {
+      "id": 16,
+      "group": "wildfire",
+      "split": "tune",
+      "lang": "en",
+      "story": "wildfire",
+      "feed": 1,
+      "ageHours": 3,
+      "title": "Wildfire forces evacuation of Pine Valley town"
+    },
+    {
+      "id": 17,
+      "group": "wildfire",
+      "split": "tune",
+      "lang": "en",
+      "story": "wildfire",
+      "feed": 7,
+      "ageHours": 3.2,
+      "title": "Thousands evacuated as wildfire nears Pine Valley"
+    },
+    {
+      "id": 18,
+      "group": "wildfire",
+      "split": "tune",
+      "lang": "en",
+      "story": "wildfire",
+      "feed": 10,
+      "ageHours": 6,
+      "title": "Pine Valley wildfire: evacuation orders expanded"
+    },
+    {
+      "id": 19,
+      "group": "election",
+      "split": "holdout",
+      "lang": "en",
+      "story": "riverland-vote",
+      "feed": 2,
+      "ageHours": 9,
+      "title": "Opposition wins Riverland regional election"
+    },
+    {
+      "id": 20,
+      "group": "election",
+      "split": "holdout",
+      "lang": "en",
+      "story": "riverland-vote",
+      "feed": 3,
+      "ageHours": 9.5,
+      "title": "Riverland vote: opposition party takes regional government"
+    },
+    {
+      "id": 21,
+      "group": "election",
+      "split": "holdout",
+      "lang": "en",
+      "story": "riverland-vote",
+      "feed": 8,
+      "ageHours": 10,
+      "title": "Ruling party loses Riverland election"
+    },
+    {
+      "id": 22,
+      "group": "stadium",
+      "split": "tune",
+      "lang": "en",
+      "story": "stadium-open",
+      "feed": 4,
+      "ageHours": 12,
+      "title": "City opens new Harbor Stadium after three years of work"
+    },
+    {
+      "id": 23,
+      "group": "stadium",
+      "split": "tune",
+      "lang": "en",
+      "story": "stadium-open",
+      "feed": 5,
+      "ageHours": 12.5,
+      "title": "Harbor Stadium opens its doors to fans"
+    },
+    {
+      "id": 24,
+      "group": "stadium",
+      "split": "tune",
+      "lang": "en",
+      "story": "stadium-close",
+      "feed": 6,
+      "ageHours": 13,
+      "title": "Harbor Stadium closes for safety inspection"
+    },
+    {
+      "id": 25,
+      "group": "merger",
+      "split": "holdout",
+      "lang": "en",
+      "story": "merger",
+      "feed": 1,
+      "ageHours": 14,
+      "title": "Telecom groups Nordlink and Westcom agree to merge"
+    },
+    {
+      "id": 26,
+      "group": "merger",
+      "split": "holdout",
+      "lang": "en",
+      "story": "merger",
+      "feed": 9,
+      "ageHours": 14.5,
+      "title": "Nordlink and Westcom announce 9 billion merger deal"
+    },
+    {
+      "id": 27,
+      "group": "merger",
+      "split": "holdout",
+      "lang": "en",
+      "story": "merger-review",
+      "feed": 10,
+      "ageHours": 20,
+      "title": "Regulator opens review of Nordlink and Westcom merger"
+    },
+    {
+      "id": 28,
+      "group": "vaccine",
+      "split": "tune",
+      "lang": "en",
+      "story": "vaccine-ok",
+      "feed": 2,
+      "ageHours": 7,
+      "title": "Health agency approves new flu vaccine for children"
+    },
+    {
+      "id": 29,
+      "group": "vaccine",
+      "split": "tune",
+      "lang": "en",
+      "story": "vaccine-ok",
+      "feed": 7,
+      "ageHours": 7.5,
+      "title": "Children's flu vaccine gets approval from health agency"
+    },
+    {
+      "id": 30,
+      "group": "vaccine",
+      "split": "tune",
+      "lang": "en",
+      "story": "vaccine-no",
+      "feed": 3,
+      "ageHours": 8,
+      "title": "Health agency rejects new flu vaccine for adults"
+    },
+    {
+      "id": 31,
+      "group": "templates",
+      "split": "holdout",
+      "lang": "en",
+      "story": "briefing-1",
+      "feed": 1,
+      "ageHours": 2,
+      "title": "Morning briefing: the stories you need to know"
+    },
+    {
+      "id": 32,
+      "group": "templates",
+      "split": "holdout",
+      "lang": "en",
+      "story": "briefing-2",
+      "feed": 4,
+      "ageHours": 4,
+      "title": "Morning briefing: the stories you need to know"
+    },
+    {
+      "id": 33,
+      "group": "templates",
+      "split": "holdout",
+      "lang": "en",
+      "story": "live-1",
+      "feed": 5,
+      "ageHours": 1,
+      "title": "Live updates: the latest news"
+    },
+    {
+      "id": 34,
+      "group": "templates",
+      "split": "holdout",
+      "lang": "en",
+      "story": "live-2",
+      "feed": 6,
+      "ageHours": 1.2,
+      "title": "Live updates: the latest news"
+    },
+    {
+      "id": 35,
+      "group": "templates",
+      "split": "holdout",
+      "lang": "en",
+      "story": "roundup-1",
+      "feed": 7,
+      "ageHours": 6,
+      "title": "Your weekly tech roundup"
+    },
+    {
+      "id": 36,
+      "group": "templates",
+      "split": "holdout",
+      "lang": "en",
+      "story": "roundup-2",
+      "feed": 8,
+      "ageHours": 6.5,
+      "title": "Your weekly tech roundup"
+    },
+    {
+      "id": 37,
+      "group": "dam",
+      "split": "tune",
+      "lang": "en",
+      "story": "dam",
+      "feed": 1,
+      "ageHours": 2,
+      "title": "Dam failure floods villages in Kessel valley"
+    },
+    {
+      "id": 38,
+      "group": "dam",
+      "split": "tune",
+      "lang": "en",
+      "story": "dam",
+      "feed": 2,
+      "ageHours": 2.2,
+      "title": "Dam failure floods villages in Kessel valley"
+    },
+    {
+      "id": 39,
+      "group": "dam",
+      "split": "tune",
+      "lang": "en",
+      "story": "dam",
+      "feed": 3,
+      "ageHours": 2.4,
+      "title": "Dam failure floods villages in Kessel valley"
+    },
+    {
+      "id": 40,
+      "group": "bridge",
+      "split": "holdout",
+      "lang": "en",
+      "story": "bridge-today",
+      "feed": 4,
+      "ageHours": 1,
+      "title": "Bridge closed after crack found in main span"
+    },
+    {
+      "id": 41,
+      "group": "bridge",
+      "split": "holdout",
+      "lang": "en",
+      "story": "bridge-earlier",
+      "feed": 5,
+      "ageHours": 31,
+      "title": "Bridge closed after crack found in main span"
+    },
+    {
+      "id": 42,
+      "group": "jobs",
+      "split": "tune",
+      "lang": "en",
+      "story": "jobs-down",
+      "feed": 6,
+      "ageHours": 3,
+      "title": "Unemployment falls to 4.1% in March"
+    },
+    {
+      "id": 43,
+      "group": "jobs",
+      "split": "tune",
+      "lang": "en",
+      "story": "jobs-down",
+      "feed": 7,
+      "ageHours": 3.5,
+      "title": "Jobless rate drops to 4.1 percent in March"
+    },
+    {
+      "id": 44,
+      "group": "jobs",
+      "split": "tune",
+      "lang": "en",
+      "story": "jobs-up",
+      "feed": 8,
+      "ageHours": 4,
+      "title": "Unemployment rises to 4.6% in Easton region"
+    },
+    {
+      "id": 45,
+      "group": "cup",
+      "split": "holdout",
+      "lang": "en",
+      "story": "cup-final",
+      "feed": 9,
+      "ageHours": 15,
+      "title": "Northport FC beats Easton United 3-1 in cup final"
+    },
+    {
+      "id": 46,
+      "group": "cup",
+      "split": "holdout",
+      "lang": "en",
+      "story": "cup-final",
+      "feed": 10,
+      "ageHours": 15.5,
+      "title": "Cup final: Northport FC lift trophy after 3-1 win over Easton United"
+    },
+    {
+      "id": 47,
+      "group": "cup",
+      "split": "holdout",
+      "lang": "en",
+      "story": "cup-coach",
+      "feed": 1,
+      "ageHours": 18,
+      "title": "Easton United sack coach after cup final defeat"
+    },
+    {
+      "id": 48,
+      "group": "phone",
+      "split": "tune",
+      "lang": "en",
+      "story": "phone-launch",
+      "feed": 2,
+      "ageHours": 5,
+      "title": "Orbit unveils its first foldable phone"
+    },
+    {
+      "id": 49,
+      "group": "phone",
+      "split": "tune",
+      "lang": "en",
+      "story": "phone-launch",
+      "feed": 3,
+      "ageHours": 5.5,
+      "title": "Orbit's first foldable phone is here"
+    },
+    {
+      "id": 50,
+      "group": "phone",
+      "split": "tune",
+      "lang": "en",
+      "story": "phone-delay",
+      "feed": 4,
+      "ageHours": 6,
+      "title": "Orbit delays foldable phone launch to next year"
+    },
+    {
+      "id": 51,
+      "group": "juros",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "juros-alta",
+      "feed": 11,
+      "ageHours": 2,
+      "title": "Banco Central eleva taxa de juros para 11,25%"
+    },
+    {
+      "id": 52,
+      "group": "juros",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "juros-alta",
+      "feed": 12,
+      "ageHours": 2.5,
+      "title": "Copom aumenta a Selic para 11,25% ao ano"
+    },
+    {
+      "id": 53,
+      "group": "juros",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "juros-alta",
+      "feed": 13,
+      "ageHours": 3,
+      "title": "Juros sobem para 11,25% em nova alta do Banco Central"
+    },
+    {
+      "id": 54,
+      "group": "juros",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "juros-mantem",
+      "feed": 14,
+      "ageHours": 3,
+      "title": "Banco Central mantém taxa de juros em 10,75%"
+    },
+    {
+      "id": 55,
+      "group": "enchente",
+      "split": "tune",
+      "lang": "pt",
+      "story": "enchente",
+      "feed": 11,
+      "ageHours": 4,
+      "title": "Chuvas causam enchentes e deixam desalojados em Vale Verde"
+    },
+    {
+      "id": 56,
+      "group": "enchente",
+      "split": "tune",
+      "lang": "pt",
+      "story": "enchente",
+      "feed": 15,
+      "ageHours": 4.5,
+      "title": "Enchente em Vale Verde deixa milhares de desalojados"
+    },
+    {
+      "id": 57,
+      "group": "greve",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "greve",
+      "feed": 12,
+      "ageHours": 6,
+      "title": "Professores de Porto Claro entram em greve"
+    },
+    {
+      "id": 58,
+      "group": "greve",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "greve",
+      "feed": 13,
+      "ageHours": 6.5,
+      "title": "Greve de professores paralisa escolas em Porto Claro"
+    },
+    {
+      "id": 59,
+      "group": "greve",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "greve-fim",
+      "feed": 14,
+      "ageHours": 20,
+      "title": "Professores de Porto Claro encerram greve após acordo"
+    },
+    {
+      "id": 60,
+      "group": "eleicao",
+      "split": "tune",
+      "lang": "pt",
+      "story": "serra-alta",
+      "feed": 15,
+      "ageHours": 8,
+      "title": "Candidata da oposição vence eleição em Serra Alta"
+    },
+    {
+      "id": 61,
+      "group": "eleicao",
+      "split": "tune",
+      "lang": "pt",
+      "story": "serra-alta",
+      "feed": 11,
+      "ageHours": 8.5,
+      "title": "Oposição vence disputa pela prefeitura de Serra Alta"
+    },
+    {
+      "id": 62,
+      "group": "acme-pt",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "acme-recall",
+      "feed": 13,
+      "ageHours": 5,
+      "title": "Montadora Acme anuncia recall de 120 mil carros por defeito no freio"
+    },
+    {
+      "id": 63,
+      "group": "resumo",
+      "split": "tune",
+      "lang": "pt",
+      "story": "resumo-1",
+      "feed": 12,
+      "ageHours": 1,
+      "title": "Resumo do dia: as principais notícias"
+    },
+    {
+      "id": 64,
+      "group": "resumo",
+      "split": "tune",
+      "lang": "pt",
+      "story": "resumo-2",
+      "feed": 14,
+      "ageHours": 1.5,
+      "title": "Resumo do dia: as principais notícias"
+    },
+    {
+      "id": 65,
+      "group": "transporte",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "transporte-sim",
+      "feed": 11,
+      "ageHours": 9,
+      "title": "Prefeitura aprova novo plano de transporte"
+    },
+    {
+      "id": 66,
+      "group": "transporte",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "transporte-nao",
+      "feed": 15,
+      "ageHours": 9.5,
+      "title": "Prefeitura rejeita novo plano de transporte"
+    },
+    {
+      "id": 67,
+      "group": "boj",
+      "split": "tune",
+      "lang": "ja",
+      "story": "boj-hike",
+      "feed": 16,
+      "ageHours": 2,
+      "title": "日本銀行が政策金利を引き上げ"
+    },
+    {
+      "id": 68,
+      "group": "boj",
+      "split": "tune",
+      "lang": "ja",
+      "story": "boj-hike",
+      "feed": 17,
+      "ageHours": 2.5,
+      "title": "日銀、政策金利の引き上げを決定"
+    },
+    {
+      "id": 69,
+      "group": "boj",
+      "split": "tune",
+      "lang": "ja",
+      "story": "boj-hold",
+      "feed": 18,
+      "ageHours": 3,
+      "title": "日本銀行が政策金利を据え置き"
+    },
+    {
+      "id": 70,
+      "group": "tokou",
+      "split": "holdout",
+      "lang": "ja",
+      "story": "tokou-quake",
+      "feed": 16,
+      "ageHours": 6,
+      "title": "東港市で地震、建物に被害"
+    },
+    {
+      "id": 71,
+      "group": "tokou",
+      "split": "holdout",
+      "lang": "ja",
+      "story": "tokou-quake",
+      "feed": 17,
+      "ageHours": 6.5,
+      "title": "東港市で強い地震 建物被害"
+    },
+    {
+      "id": 72,
+      "group": "robbery",
+      "split": "tune",
+      "lang": "en",
+      "story": "robbery-bank",
+      "feed": 1,
+      "ageHours": 3,
+      "title": "Police arrest suspect in Northport bank robbery"
+    },
+    {
+      "id": 73,
+      "group": "robbery",
+      "split": "tune",
+      "lang": "en",
+      "story": "robbery-bank",
+      "feed": 2,
+      "ageHours": 3.5,
+      "title": "Northport police arrest bank robbery suspect"
+    },
+    {
+      "id": 74,
+      "group": "robbery",
+      "split": "tune",
+      "lang": "en",
+      "story": "robbery-jewelry",
+      "feed": 3,
+      "ageHours": 4,
+      "title": "Police arrest suspect in Northport jewelry store robbery"
+    },
+    {
+      "id": 75,
+      "group": "fire",
+      "split": "holdout",
+      "lang": "en",
+      "story": "fire-warehouse",
+      "feed": 6,
+      "ageHours": 2,
+      "title": "Fire destroys warehouse in Easton port"
+    },
+    {
+      "id": 76,
+      "group": "fire",
+      "split": "holdout",
+      "lang": "en",
+      "story": "fire-warehouse",
+      "feed": 7,
+      "ageHours": 2.5,
+      "title": "Easton port warehouse destroyed by fire"
+    },
+    {
+      "id": 77,
+      "group": "fire",
+      "split": "holdout",
+      "lang": "en",
+      "story": "fire-school",
+      "feed": 8,
+      "ageHours": 3,
+      "title": "Fire destroys school gym in Easton"
+    },
+    {
+      "id": 78,
+      "group": "closures",
+      "split": "holdout",
+      "lang": "en",
+      "story": "closure-school",
+      "feed": 9,
+      "ageHours": 1,
+      "title": "Storm warning prompts school closures in Easton"
+    },
+    {
+      "id": 79,
+      "group": "closures",
+      "split": "holdout",
+      "lang": "en",
+      "story": "closure-road",
+      "feed": 10,
+      "ageHours": 1.5,
+      "title": "Storm warning prompts road closures in Easton"
+    },
+    {
+      "id": 80,
+      "group": "recall-trucks",
+      "split": "tune",
+      "lang": "en",
+      "story": "acme-trucks",
+      "feed": 5,
+      "ageHours": 9,
+      "title": "Acme Motors recalls 8,000 trucks over steering fault"
+    }
+  ]
+}

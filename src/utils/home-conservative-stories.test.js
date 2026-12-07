@@ -19,15 +19,11 @@ const a = (id, title, extra = {}) => ({
 })
 const ids = (groups) => groups.map((group) => group.entries.map(({ id }) => id))
 
-test("contradictions, inflections, short titles and shared vocabulary stay separate", () => {
+test("contradictions, negations, short titles and a different subject stay separate", () => {
   for (const entries of [
     [
       a(1, "Court approves climate bill parliament vote"),
       a(2, "Court rejects climate bill parliament vote"),
-    ],
-    [
-      a(1, "Huelga ferroviaria detiene trenes regionales"),
-      a(2, "Trenes regionales detenidos por huelga ferroviaria"),
     ],
     [a(1, "Senate passes harbor funding bill"), a(2, "Senate passes no harbor funding bill")],
     [a(1, "Same title"), a(2, "Same title")],
@@ -44,12 +40,20 @@ test("contradictions, inflections, short titles and shared vocabulary stay separ
 })
 
 test("a reordered headline from another source is one story in either input order", () => {
-  const entries = [
-    a(1, "Defesa civil alerta sobre enchente costeira"),
-    a(2, "Alerta de enchente costeira divulgado pela defesa civil"),
-  ]
-  assert.deepEqual(ids(groupHomeStories(entries)), [[1, 2]])
-  assert.deepEqual(ids(groupHomeStories(entries.toReversed())), [[1, 2]])
+  for (const entries of [
+    [
+      a(1, "Defesa civil alerta sobre enchente costeira"),
+      a(2, "Alerta de enchente costeira divulgado pela defesa civil"),
+    ],
+    // Grouped since story calibration v1: an inflected, reordered rewrite of one event.
+    [
+      a(1, "Huelga ferroviaria detiene trenes regionales"),
+      a(2, "Trenes regionales detenidos por huelga ferroviaria"),
+    ],
+  ]) {
+    assert.deepEqual(ids(groupHomeStories(entries)), [[1, 2]])
+    assert.deepEqual(ids(groupHomeStories(entries.toReversed())), [[1, 2]])
+  }
 })
 
 test("the same headline from one source or beyond 24 hours is not grouped", () => {

@@ -142,9 +142,10 @@ test("a read story still shows when it is clearly best; a close unread story com
 
 test("headlines that only share vocabulary never group or chain", () => {
   const entries = [
+    // 1 and 2 open alike and then differ; 2 and 3 share two plain words, short of three.
     entry(1, 1, "alpha bravo charlie delta"),
     entry(2, 2, "alpha bravo charlie echo"),
-    entry(3, 3, "bravo charlie echo foxtrot"),
+    entry(3, 3, "charlie echo foxtrot golf"),
   ]
   assert.deepEqual(groupHomeStories(entries), [])
   assert.deepEqual(groupHomeStories(entries.toReversed()), [])
