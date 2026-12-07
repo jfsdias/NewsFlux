@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import {
@@ -225,15 +226,16 @@ test("without an account average there is nothing to compare against", () => {
   }
 })
 
-test("the Home score's learned part is log2 of the relative open rate, clamped, learning excluded", () => {
+test("without a service weight the learned part is log2 of the relative open rate, clamped", () => {
+  const legacy = (feedId, state, value) => source(feedId, state, value, { weight: undefined })
   const affinity = learnedAffinityByFeed({
     account_open_rate: 0.2,
     sources: [
-      source(1, "preferred", 0.4),
-      source(2, "neutral", 0.2),
-      source(3, "rarely_opened", 0.05),
-      source(4, "preferred", 1),
-      source(5, "learning", 0.9),
+      legacy(1, "preferred", 0.4),
+      legacy(2, "neutral", 0.2),
+      legacy(3, "rarely_opened", 0.05),
+      legacy(4, "preferred", 1),
+      legacy(5, "learning", 0.9),
       { feed_id: "bad" },
     ],
   })
@@ -248,4 +250,43 @@ test("the Home score's learned part is log2 of the relative open rate, clamped, 
   )
   assert.equal(learnedAffinityByFeed({ sources: [source(1, "preferred", 0.4)] }).size, 0)
   assert.equal(learnedAffinityByFeed(null).size, 0)
+})
+
+test("the learned part follows the service's Home weight, so neutral sources count nothing", () => {
+  const affinity = learnedAffinityByFeed({
+    account_open_rate: 0.2,
+    sources: [
+      // Open rates well off the average, but the service is not confident: weight 1.
+      source(1, "neutral", 0.3, { weight: 1 }),
+      source(2, "neutral", 0.13, { weight: 1 }),
+      source(3, "preferred", 0.4, { weight: 1.12 }),
+      source(4, "rarely_opened", 0.05, { weight: 0.7 }),
+      source(5, "preferred", 0.9, { weight: 1.3 }),
+      source(6, "learning", 0.9, { weight: 1 }),
+      source(7, "preferred", 0.4, { weight: Number.NaN }),
+    ],
+  })
+  const rounded = [...affinity].map(([feed, value]) => [feed, Math.round(value * 1000) / 1000])
+  assert.deepEqual(rounded, [
+    ["1", 0],
+    ["2", 0],
+    ["3", 0.4],
+    ["4", -1],
+    ["5", 1],
+    // A malformed weight falls back to the relative open rate (0.4 / 0.2 = 2x).
+    ["7", 1],
+  ])
+})
+
+const readRepoFile = (path) => readFileSync(new URL(path, import.meta.url), "utf8")
+
+test("the Home weight range matches the reading-signals service", () => {
+  const service = readRepoFile("../../services/reading_signals/affinity.py").match(
+    /^MAX_WEIGHT_DELTA = ([\d.]+)/mu,
+  )?.[1]
+  const client = readRepoFile("./reading-affinity.js").match(
+    /HOME_WEIGHT_MAX_DELTA = ([\d.]+)/u,
+  )?.[1]
+  assert.ok(service && client)
+  assert.equal(Number(client), Number(service))
 })
