@@ -45,15 +45,13 @@ import { copyTextToClipboard } from "@/utils/reader-action-bar"
 import { openExternalUrl } from "@/utils/url"
 
 /**
- * Fetches the full article through Miniflux and shows it in the open article. With `save`,
- * Miniflux stores it (its own `update_content`), so its server-side readers see it too. Resolves
- * true once shown; false when another fetch is running or the reader moved on. A failure throws
- * only while this article is still open.
+ * Fetches the full article through Miniflux and shows it in the open article. With "Auto-save
+ * fetched content" on, Miniflux stores it (its own `update_content`), so its server-side readers
+ * see it too. Resolves true once shown; false when another fetch is running or the reader moved
+ * on. A failure throws only while this article is still open.
  */
-export const loadFetchedContent = async (
-  entryId,
-  { save = getSettings("updateContentOnFetch") } = {},
-) => {
+const loadFetchedContent = async (entryId) => {
+  const save = getSettings("updateContentOnFetch")
   const requestToken = acquireOriginalContentRequest(entryId)
   if (requestToken === null) {
     return false
