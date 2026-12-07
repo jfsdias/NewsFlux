@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 // Catches mutable All/Unread preferences leaking into Home's server query.
-const { buildHomeEntryRequest, buildHomeRecentReadRequest, HOME_RECENT_READ_LIMIT } = await import(
+const { buildHomeEntryRequest, buildHomeRecentReadRequest } = await import(
   new URL("home-entry-request.js", import.meta.url)
 )
 
@@ -102,7 +102,6 @@ test("uses the same query/visibility with pageSize=1 and no cursor for count rec
 test("asks for at most 100 entries read in the last 24 hours, newest first, with Home visibility", () => {
   const now = Date.parse("2026-12-07T12:00:00.900Z")
   const nowSeconds = Math.floor(now / 1000)
-  assert.equal(HOME_RECENT_READ_LIMIT, 100)
   assert.deepEqual(buildHomeRecentReadRequest({ now, showHiddenFeeds: false }), {
     status: "read",
     order: "published_at",

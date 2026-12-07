@@ -2,7 +2,7 @@
 import { HOME_STORY_WINDOW_HOURS } from "./home-story-window.js"
 
 // The most read entries Home asks for as Essentials candidates (one request per Home snapshot).
-export const HOME_RECENT_READ_LIMIT = 100
+const HOME_RECENT_READ_LIMIT = 100
 
 // Page and count reconciliation share this fixed Home query and visibility policy.
 // Named contract shared by the page adapter and pure request tests.
