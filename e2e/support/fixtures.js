@@ -95,6 +95,32 @@ export const test = base.extend({
           apiKeyId: provisionedApiKey ? 9 : null,
         })
       }
+      // DIAGNOSTIC ONLY (debug/react-185): count consecutive React commits that leave
+      // Sync/InputContinuous/Default work pending, the condition React 19.3 counts as nested
+      // updates before it throws #185 at 50.
+      await context.addInitScript(() => {
+        const stats = { commits: 0, chain: 0, maxChain: 0 }
+        globalThis.__r185 = stats
+        globalThis.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
+          supportsFiber: true,
+          isDisabled: false,
+          renderers: new Map(),
+          inject: () => 1,
+          checkDCE: () => {},
+          onScheduleFiberRoot: () => {},
+          onCommitFiberUnmount: () => {},
+          onPostCommitFiberRoot: () => {},
+          onCommitFiberRoot: (_id, root) => {
+            stats.commits++
+            if (root.pendingLanes & 42) {
+              stats.chain++
+              stats.maxChain = Math.max(stats.maxChain, stats.chain)
+            } else {
+              stats.chain = 0
+            }
+          },
+        }
+      })
       if (settings) {
         await context.addInitScript((value) => {
           localStorage.setItem("settings", JSON.stringify(value))

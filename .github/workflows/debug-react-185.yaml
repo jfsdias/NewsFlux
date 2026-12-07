@@ -6,7 +6,7 @@ name: DEBUG React 185 (temporary, never merge)
 
 on:
   push:
-    branches: [debug/react-185]
+    branches: [debug/react-185, debug/react-185-fix]
   workflow_dispatch:
 
 permissions:
@@ -27,31 +27,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: full suite x2 (a)
-            target: ""
-            grep: ""
-            repeat: 2
-            throttle: ""
-          - label: full suite x2 (b)
-            target: ""
-            grep: ""
-            repeat: 2
-            throttle: ""
-          - label: full suite x2 (c)
-            target: ""
-            grep: ""
-            repeat: 2
-            throttle: ""
-          - label: home essentials spec x8
+          - label: home essentials spec x8 (a)
             target: e2e/mobile-home-essentials.spec.js
             grep: ""
             repeat: 8
             throttle: ""
-          - label: 884 only, CPU x4, x20
+          - label: home essentials spec x8 (b)
             target: e2e/mobile-home-essentials.spec.js
-            grep: NF-0402-LOADED-884
-            repeat: 20
-            throttle: "4"
+            grep: ""
+            repeat: 8
+            throttle: ""
+          - label: home essentials spec x8 (c)
+            target: e2e/mobile-home-essentials.spec.js
+            grep: ""
+            repeat: 8
+            throttle: ""
+          - label: NF-0402-LOADED x15
+            target: e2e/mobile-home-essentials.spec.js
+            grep: NF-0402-LOADED
+            repeat: 15
+            throttle: ""
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,6 +86,12 @@ jobs:
           echo "884 failed: $(grep -E '^\s+✘' /tmp/repeat.log | grep -c 'NF-0402-LOADED-884')"
           echo "all failed: $(grep -cE '^\s+✘' /tmp/repeat.log)"
           echo "react185 pageerrors: $(grep -c 'R185-PAGEERROR.*185' /tmp/repeat.log)"
+          echo "LOADED passed: $(grep -E '^\s+✓' /tmp/repeat.log | grep -c 'NF-0402-LOADED')"
+          echo "LOADED failed: $(grep -E '^\s+✘' /tmp/repeat.log | grep -c 'NF-0402-LOADED')"
           grep -E '^\s+✘' /tmp/repeat.log || true
+          echo "maxChain after load (sorted):"
+          grep -oE 'R185-CHAIN after-load [0-9]+\] .*' /tmp/repeat.log | grep -oE '"maxChain":[0-9]+' | cut -d: -f2 | sort -n | tr '\n' ' '; echo
+          echo "maxChain whole test (sorted):"
+          grep -oE 'R185-CHAIN end [0-9]+\] .*' /tmp/repeat.log | grep -oE '"maxChain":[0-9]+' | cut -d: -f2 | sort -n | tr '\n' ' '; echo
           exit 0
         shell: bash

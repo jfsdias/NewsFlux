@@ -415,6 +415,9 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
     const requestsBefore = await mock.requests()
     const newRequests = []
     page.on("request", (request) => newRequests.push(request.url()))
+    console.log(
+      `[R185-CHAIN after-load ${viewport.width}] ${JSON.stringify(await page.evaluate(() => globalThis.__r185))}`,
+    )
     mark("networkidle; open #1 with keyboard")
     await trigger.focus()
     await page.keyboard.press("Enter")
@@ -503,6 +506,9 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
     await expect(dialog).toBeHidden()
     await expect(trigger).toBeFocused()
     mark("closed #3; final checks")
+    console.log(
+      `[R185-CHAIN end ${viewport.width}] ${JSON.stringify(await page.evaluate(() => globalThis.__r185))}`,
+    )
     expect(newRequests).toEqual([])
     expect(await mock.mutations()).toEqual([])
     expect(errors).toEqual([])
