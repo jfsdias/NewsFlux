@@ -1,13 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import {
-  buildEssentialItems,
-  countEssentialSources,
-  ESSENTIALS_PHONE_VISIBLE,
-  formatHomeDate,
-  visibleEssentialItems,
-} from "./home-essentials.js" // eslint-disable-line import/extensions
+import { buildEssentialItems, countEssentialSources, formatHomeDate } from "./home-essentials.js" // eslint-disable-line import/extensions
 
 const entry = (id, feedId) => ({
   id,
@@ -41,14 +35,6 @@ test("counts distinct sources across headlines and their other sources", () => {
   )
   assert.equal(countEssentialSources(items), 3)
   assert.equal(countEssentialSources([]), 0)
-})
-
-test("phones show three headlines until expanded, wider screens always show every item", () => {
-  const items = Array.from({ length: 5 }, (_, index) => ({ number: index + 1 }))
-  assert.equal(ESSENTIALS_PHONE_VISIBLE, 3)
-  assert.equal(visibleEssentialItems(items, { compact: true, expanded: false }).length, 3)
-  assert.equal(visibleEssentialItems(items, { compact: true, expanded: true }).length, 5)
-  assert.equal(visibleEssentialItems(items, { compact: false, expanded: false }).length, 5)
 })
 
 test("formats the Home date as weekday, day and month", () => {

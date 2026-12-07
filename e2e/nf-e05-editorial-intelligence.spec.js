@@ -116,7 +116,7 @@ test("NF-E05-3: Home tools are one keyboard-operable dialog that reaches both to
 })
 
 for (const viewport of [
-  { id: "NF-E05-4", name: "390", width: 390, height: 844, touch: true, headlines: 3 },
+  { id: "NF-E05-4", name: "390", width: 390, height: 844, touch: true, headlines: 5 },
   { id: "NF-E05-5", name: "884", width: 884, height: 1104, touch: false, headlines: 5 },
 ]) {
   test(`${viewport.id}: at ${viewport.name}px, the Essentials headlines are on the first screen and the lead cover is reserved`, async ({
