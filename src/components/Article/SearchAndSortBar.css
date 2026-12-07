@@ -557,6 +557,75 @@
   padding: 0 16px 8px;
 }
 
+/* The secondary row (Unread | All, "Updated …") folds away while the list scrolls down, like the
+   reader's top bar; the title row with search and options always stays. */
+.list-header-collapsible {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--nf-motion-medium, 220ms) ease,
+    visibility 0s linear 0s;
+}
+
+.list-header-collapsible-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.list-header-collapsed .list-header-collapsible:not(:focus-within) {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--nf-motion-medium, 220ms) ease,
+    visibility 0s linear var(--nf-motion-medium, 220ms);
+}
+
+/* Compact inline search: the field at the top of the list, saved views collapsed below it. */
+.list-search-panel {
+  padding: 0 16px 8px;
+}
+
+.list-search-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.list-search-row .arco-input-inner-wrapper {
+  min-height: 44px;
+  border-radius: 22px;
+}
+
+.list-search-row .arco-input {
+  font-size: 16px;
+}
+
+.arco-btn.list-search-cancel,
+.arco-btn.list-search-views-toggle {
+  flex: none;
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--nf-accent, rgb(var(--primary-6)));
+  font: var(--nf-type-label);
+  touch-action: manipulation;
+}
+
+.arco-btn.list-search-views-toggle {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding-inline: 0;
+  color: var(--nf-text-secondary, var(--color-text-2));
+}
+
+.list-search-panel .smart-views {
+  max-height: 50vh;
+  max-height: 50dvh;
+  overflow-y: auto;
+}
+
 .list-header-selection {
   justify-content: flex-end;
   padding-block: 4px;

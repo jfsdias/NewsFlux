@@ -171,8 +171,19 @@ test("MOBILE-LIST-2: the header shows title, unread count, Unread | All, search 
     expect(target.height).toBeGreaterThanOrEqual(44)
   }
 
-  await page.getByRole("button", { name: "Search", exact: true }).click()
-  await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible()
+  // Search opens in place at the top of the list (no dialog) with saved views collapsed below.
+  const searchButton = page.getByRole("button", { name: "Search", exact: true })
+  await searchButton.click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  const searchField = page.getByLabel("Search article titles and content")
+  await expect(searchField).toBeFocused()
+  await expect(page.getByRole("button", { name: "Saved views" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  )
+  await searchField.press("Escape")
+  await expect(searchField).toHaveCount(0)
+  await expect(searchButton).toBeFocused()
 })
 
 test("MOBILE-LIST-3: the options menu holds list commands and never Mark all", async ({
