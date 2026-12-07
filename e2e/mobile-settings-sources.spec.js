@@ -317,7 +317,7 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
     const { page } = await openApp({ path: "/all", ...FOLD_OPEN })
     await expect(cards(page).first()).toBeVisible()
     await page
-      .getByRole("button", { name: /^Feeds/ })
+      .getByRole("button", { name: /^Sources/ })
       .first()
       .click()
     await page.getByRole("button", { name: "User menu" }).click()
@@ -420,7 +420,7 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     await expect(stale).toContainText("Not checked for 9 days")
     await expect(error).toHaveCount(1)
     await expect(
-      error.getByRole("button", { name: /Feed update error for Beta Mundo/ }),
+      error.getByRole("button", { name: /Source update error for Beta Mundo/ }),
     ).toContainText("Error")
     await expect(
       page.locator('li.sources-feed[data-source-health="ok"] .source-pill').first(),
@@ -428,13 +428,13 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     await page.screenshot({ path: testInfo.outputPath("sources-health-dark.png") })
 
     // Error pill opens the provider's message with a retry.
-    await error.getByRole("button", { name: /Feed update error/ }).click()
-    const details = page.getByRole("dialog", { name: /Feed update error: Beta Mundo/ })
+    await error.getByRole("button", { name: /Source update error/ }).click()
+    const details = page.getByRole("dialog", { name: /Source update error: Beta Mundo/ })
     await expect(details).toContainText("Fixture parse error")
-    await expect(details.getByRole("button", { name: "Refresh Feed" })).toBeVisible()
+    await expect(details.getByRole("button", { name: "Refresh Source" })).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(details).toBeHidden()
-    await expect(error.getByRole("button", { name: /Feed update error/ })).toBeFocused()
+    await expect(error.getByRole("button", { name: /Source update error/ })).toBeFocused()
 
     // Chips: counts, single selection, categories without a match disappear.
     const chips = page.getByRole("group", { name: "Filter sources" })
@@ -488,16 +488,16 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     )
   })
 
-  test("MOBILE-SOURCES-4: Add feed in the header opens the existing dialog and focus returns", async ({
+  test("MOBILE-SOURCES-4: Add source in the header opens the existing dialog and focus returns", async ({
     openApp,
   }) => {
     const { page } = await openPhone(openApp)
     await openSources(page)
-    const add = page.getByRole("button", { name: "Add feed", exact: true })
+    const add = page.getByRole("button", { name: "Add source", exact: true })
     const addBox = await add.boundingBox()
     expect(addBox.height).toBeGreaterThanOrEqual(MIN_TARGET)
     await add.click()
-    const dialog = page.getByRole("dialog", { name: "Add Feed" })
+    const dialog = page.getByRole("dialog", { name: "Add Source" })
     await expect(dialog).toBeVisible()
     await expect(dialog.getByRole("textbox").first()).toBeVisible()
     await page.keyboard.press("Escape")
@@ -518,10 +518,10 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     for (const name of ["Edit feed", "Refresh feed", "Mark all as read", "Delete feed"]) {
       await expect(page.getByRole("menuitem", { name: new RegExp(name, "i") })).toBeVisible()
     }
-    await page.getByRole("menuitem", { name: /Edit feed/i }).click()
-    const editDialog = page.getByRole("dialog", { name: "Edit Feed" })
+    await page.getByRole("menuitem", { name: /Edit source/i }).click()
+    const editDialog = page.getByRole("dialog", { name: "Edit Source" })
     await expect(editDialog).toBeVisible()
-    await page.getByRole("button", { name: "Close Edit Feed" }).click()
+    await page.getByRole("button", { name: "Close Edit Source" }).click()
     await expect(editDialog).toBeHidden()
 
     // Category menu opens the category list and offers the category actions.
@@ -543,7 +543,7 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     await expect(page.getByRole("menuitem", { name: "History" })).toBeVisible()
     await page.keyboard.press("Escape")
     await openSources(page)
-    await page.getByRole("button", { name: "More feed options", exact: true }).click()
+    await page.getByRole("button", { name: "More source options", exact: true }).click()
     for (const name of [/hidden items/, /Import OPML/, /Export OPML/]) {
       await expect(page.getByRole("menuitem", { name })).toBeVisible()
     }
@@ -559,7 +559,7 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     const { page } = await openApp({ path: "/all", ...FOLD_OPEN })
     await expect(cards(page).first()).toBeVisible()
     await page
-      .getByRole("button", { name: /^Feeds/ })
+      .getByRole("button", { name: /^Sources/ })
       .first()
       .click()
     const drawer = page.locator("#mobile-sidebar-drawer")
