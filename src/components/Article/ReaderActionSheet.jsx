@@ -4,7 +4,8 @@ import "./ReaderActionSheet.css"
 
 /**
  * Tier 2 of the reader action hierarchy on compact windows: the grouped "More" bottom sheet.
- * Every item is icon + text with a 44px target. Choosing an item closes the sheet first.
+ * Every item is icon + text with a 44px target. Choosing an item closes the sheet first. Opening
+ * it focuses the title, not an item: a tap lands nowhere, and screen readers start at the top.
  *
  * @param {{ groups: Array<{ key: string, label: string, items: Array<{ key: string, label: string, Icon: import("react").ElementType, disabled?: boolean, busy?: boolean, keepOpen?: boolean, onClick: () => void }> }> }} props
  */
@@ -16,9 +17,14 @@ const ReaderActionSheet = ({ children, closeLabel, groups, label, onClose, title
     closeLabel={closeLabel}
     dialogLabel={label}
     footer={null}
-    title={title}
     visible={visible}
     wrapClassName="reader-sheet-wrap"
+    title={
+      // Not in the tab order; the focus lock picks it first (data-autofocus).
+      <span data-autofocus className="reader-action-sheet__title" tabIndex={-1}>
+        {title}
+      </span>
+    }
     onCancel={onClose}
   >
     {children ??
