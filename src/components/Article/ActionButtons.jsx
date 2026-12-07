@@ -110,6 +110,7 @@ const ActionButtons = ({
   const hasHeadings = headings.length > 0
   const speech = useArticleSpeech({
     articleId: activeContent?.id,
+    content: activeContent?.content,
     scrollRef: scrollContainerRef,
     title: activeContent?.title,
   })

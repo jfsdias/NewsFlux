@@ -11,9 +11,9 @@ import {
 import { polyglotState } from "@/hooks/useLanguage"
 import {
   acquireOriginalContentRequest,
+  applyFetchedContent,
   contentState,
   isOriginalContentRequestCurrent,
-  markOriginalContentFetched,
   releaseOriginalContentRequest,
   setActiveContent,
   setEntries,
@@ -26,8 +26,8 @@ import {
   setUnreadTodayCount,
 } from "@/store/dataState"
 import { recordReadingSignal } from "@/store/readingSignalsState"
+import { getSettings } from "@/store/settingsState"
 import { checkIsInLast24Hours } from "@/utils/date"
-import { extractHeadings } from "@/utils/dom"
 import {
   getEntryMutationSessionRevision,
   notifyEntryMutationIdle,
@@ -39,6 +39,37 @@ import {
 import { publishEntryStatusMutationEvent } from "@/utils/entry-status-mutation-events"
 import { copyTextToClipboard } from "@/utils/reader-action-bar"
 import { openExternalUrl } from "@/utils/url"
+
+/**
+ * Fetches the full article through Miniflux and shows it in the open article. With `save`,
+ * Miniflux stores it (its own `update_content`), so its server-side readers see it too. Resolves
+ * true once shown; false when another fetch is running or the reader moved on. A failure throws
+ * only while this article is still open.
+ */
+export const loadFetchedContent = async (
+  entryId,
+  { save = getSettings("updateContentOnFetch") } = {},
+) => {
+  const requestToken = acquireOriginalContentRequest(entryId)
+  if (requestToken === null) {
+    return false
+  }
+  const isCurrent = () =>
+    isOriginalContentRequestCurrent(entryId, requestToken) &&
+    contentState.get().activeContent?.id === entryId
+
+  try {
+    const response = await getOriginalContent(entryId, { save })
+    return isCurrent() && applyFetchedContent(entryId, response, { saved: save })
+  } catch (error) {
+    if (isCurrent()) {
+      throw error
+    }
+    return false
+  } finally {
+    releaseOriginalContentRequest(entryId, requestToken)
+  }
+}
 
 const updateEntries = (entries, updatedEntries) => {
   const updatedEntriesById = new Map(updatedEntries.map((entry) => [entry.id, entry]))
@@ -465,48 +496,16 @@ const useEntryActions = () => {
       return false
     }
 
-    const { id: entryId } = activeContent
-    const requestToken = acquireOriginalContentRequest(entryId)
-    if (requestToken === null) {
-      return false
-    }
-
     try {
-      const { content: newContent, reading_time: readingTime } = await getOriginalContent(entryId)
-      if (!isOriginalContentRequestCurrent(entryId, requestToken)) {
-        return false
+      const fetched = await loadFetchedContent(activeContent.id)
+      if (fetched) {
+        Message.success(polyglot.t("actions.fetched_content_success"))
       }
-
-      const currentActiveContent = contentState.get().activeContent
-      if (currentActiveContent?.id !== entryId) {
-        return false
-      }
-
-      const newReadingTime = readingTime ?? currentActiveContent.reading_time
-      const updatedActiveContent = {
-        ...currentActiveContent,
-        content: newContent,
-        headings: extractHeadings(newContent),
-        reading_time: newReadingTime,
-      }
-      batch(() => {
-        setActiveContent(updatedActiveContent)
-        markOriginalContentFetched(entryId)
-      })
-      Message.success(polyglot.t("actions.fetched_content_success"))
-      return true
+      return fetched
     } catch (error) {
-      if (
-        !isOriginalContentRequestCurrent(entryId, requestToken) ||
-        contentState.get().activeContent?.id !== entryId
-      ) {
-        return false
-      }
       console.error("Failed to fetch content:", error)
       Message.error(polyglot.t("actions.fetched_content_error"))
       return false
-    } finally {
-      releaseOriginalContentRequest(entryId, requestToken)
     }
   }
 

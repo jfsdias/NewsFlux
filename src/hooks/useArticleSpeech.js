@@ -80,9 +80,9 @@ function speakAt(session, index, { onChunk, onStop }) {
  * `speechSynthesis.pause()` across Safari and Chrome. Speech stops when the article changes, the
  * reader closes or the page is hidden.
  *
- * @param {{ articleId: string|number|undefined, scrollRef: import("react").RefObject, title?: string }} params
+ * @param {{ articleId: string|number|undefined, content?: string, scrollRef: import("react").RefObject, title?: string }} params
  */
-export default function useArticleSpeech({ articleId, scrollRef, title }) {
+export default function useArticleSpeech({ articleId, content, scrollRef, title }) {
   const [supported] = useState(() => isSpeechSupported())
   const [status, setStatus] = useState(SPEECH_STATUS.IDLE)
   const [progress, setProgress] = useState({ block: 0, blockCount: 0 })
@@ -146,8 +146,9 @@ export default function useArticleSpeech({ articleId, scrollRef, title }) {
     [speak],
   )
 
-  // Another article (or closing the reader) ends the session.
-  useEffect(() => stop, [articleId, stop])
+  // Another article (or closing the reader) ends the session, and so does new content in this
+  // one (the full article fetched on demand): the queue holds the text that was on screen.
+  useEffect(() => stop, [articleId, content, stop])
 
   useEffect(() => {
     if (!supported) {

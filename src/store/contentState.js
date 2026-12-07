@@ -15,6 +15,7 @@ import { hasArticleListFilters } from "@/utils/article-list-filters"
 import createArticleListSnapshotIdentity from "@/utils/article-list-snapshot-identity"
 import { extractHeadings } from "@/utils/dom"
 import { projectDuplicates } from "@/utils/duplicate-projection"
+import { withFetchedContent } from "@/utils/fetched-content"
 import { partitionMutedEntries } from "@/utils/mutes"
 import createSetter, { selectStore } from "@/utils/nanostores"
 
@@ -34,7 +35,8 @@ const defaultValue = {
   infoId: null, // Feed or category id
   isArticleListReady: false, // Whether the article list has finished loading
   isArticleLoading: false, // Whether an article is loading
-  isOriginalContentFetched: false,
+  isOriginalContentFetched: false, // The open article shows content fetched on demand
+  isFetchedContentSaved: false, // ...and Miniflux saved it, so the server-side AI reads it too
   originalContentRequestTokens: {},
   temporalPaginationState: null,
   loadMoreError: false,
@@ -218,6 +220,7 @@ export const setActiveContent = (updater) => {
     ...state,
     activeContent: nextActiveContent,
     isOriginalContentFetched: activeEntryChanged ? false : state.isOriginalContentFetched,
+    isFetchedContentSaved: activeEntryChanged ? false : state.isFetchedContentSaved,
   })
 }
 export const setArticleListError = createSetter(contentState, "articleListError")
@@ -330,13 +333,29 @@ export const setIsArticleListReady = createSetter(contentState, "isArticleListRe
 export const setIsArticleLoading = createSetter(contentState, "isArticleLoading")
 const setOriginalContentRequestTokens = createSetter(contentState, "originalContentRequestTokens")
 
-export const markOriginalContentFetched = (entryId) => {
-  const { activeContent, isOriginalContentFetched } = contentState.get()
-  if (activeContent?.id !== entryId || isOriginalContentFetched) {
+/**
+ * Shows content fetched on demand in the open article, the one copy every Reader tool reads.
+ * Content Miniflux saved also replaces the list copy, so reopening the article shows it again.
+ */
+export const applyFetchedContent = (entryId, { content, reading_time: readingTime }, { saved }) => {
+  const state = contentState.get()
+  const { activeContent } = state
+  if (activeContent?.id !== entryId) {
     return false
   }
 
-  contentState.setKey("isOriginalContentFetched", true)
+  const fetched = { content, headings: extractHeadings(content), reading_time: readingTime }
+  contentState.set({
+    ...state,
+    activeContent: {
+      ...activeContent,
+      ...fetched,
+      reading_time: readingTime ?? activeContent.reading_time,
+    },
+    entries: saved ? withFetchedContent(state.entries, entryId, fetched) : state.entries,
+    isOriginalContentFetched: true,
+    isFetchedContentSaved: saved === true,
+  })
   return true
 }
 
