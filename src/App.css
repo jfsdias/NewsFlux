@@ -122,7 +122,7 @@
 
 .simplebar-scrollbar::before {
   transition-delay: 1s;
-  background-color: #959595;
+  background-color: var(--nf-scrollbar-thumb);
   min-height: 30px;
 }
 
@@ -434,15 +434,15 @@ body[arco-theme="dark"] .app-confirm-modal .arco-modal-footer > .arco-btn-second
 .app-confirm-modal .destructive-confirm-action.arco-btn-primary:not(.arco-btn-disabled),
 .app-confirm-modal .arco-btn-primary.arco-btn-status-danger:not(.arco-btn-disabled) {
   border-color: transparent;
-  color: #fff;
-  background-color: rgb(var(--danger-6));
+  color: var(--nf-on-danger);
+  background-color: var(--nf-danger-solid);
 }
 
 .app-confirm-modal
   .destructive-confirm-action.arco-btn-primary:not(.arco-btn-disabled):not(.arco-btn-loading):hover,
 .app-confirm-modal
   .arco-btn-primary.arco-btn-status-danger:not(.arco-btn-disabled):not(.arco-btn-loading):hover {
-  background-color: rgb(var(--danger-5));
+  background-color: color-mix(in srgb, var(--nf-danger-solid) 88%, var(--nf-text-primary));
 }
 
 .app-confirm-modal
@@ -451,7 +451,7 @@ body[arco-theme="dark"] .app-confirm-modal .arco-modal-footer > .arco-btn-second
   ):active,
 .app-confirm-modal
   .arco-btn-primary.arco-btn-status-danger:not(.arco-btn-disabled):not(.arco-btn-loading):active {
-  background-color: rgb(var(--danger-7));
+  background-color: color-mix(in srgb, var(--nf-danger-solid) 76%, var(--nf-text-primary));
 }
 
 .app-confirm-modal .destructive-confirm-action.arco-btn-primary:focus-visible,
@@ -463,6 +463,6 @@ body[arco-theme="dark"] .app-confirm-modal .arco-modal-footer > .arco-btn-second
 .app-confirm-modal .destructive-confirm-action.arco-btn-primary.arco-btn-disabled,
 .app-confirm-modal .arco-btn-primary.arco-btn-status-danger.arco-btn-disabled {
   border-color: transparent;
-  color: #fff;
-  background-color: var(--color-danger-light-3);
+  color: var(--nf-on-danger);
+  background-color: color-mix(in srgb, var(--nf-danger-solid) 45%, var(--nf-surface-content));
 }

@@ -129,7 +129,7 @@ const SETTINGS_SCHEMA = {
   aiSummaryFallbackAllowPaid: booleanSetting(false),
   aiSummaryFallbackAllowCrossProvider: booleanSetting(false),
   articleListLayout: enumSetting("column", ARTICLE_LIST_LAYOUTS),
-  articleWidth: numberSetting(75, MIN_ARTICLE_WIDTH, MAX_ARTICLE_WIDTH, { precision: 2 }),
+  articleWidth: numberSetting(69, MIN_ARTICLE_WIDTH, MAX_ARTICLE_WIDTH, { precision: 2 }),
   checkForUpdates: booleanSetting(false),
   compactSidebarGroups: booleanSetting(true),
   contentBrowsingDirection: enumSetting(
@@ -141,7 +141,7 @@ const SETTINGS_SCHEMA = {
   enableContextMenu: booleanSetting(true),
   enableSwipeGesture: booleanSetting(true),
   fontFamily: enumSetting("system-ui", FONT_FAMILIES, FONT_FAMILY_MIGRATIONS),
-  fontSize: numberSetting(1.05, MIN_ARTICLE_FONT_SIZE, MAX_ARTICLE_FONT_SIZE, {
+  fontSize: numberSetting(1.125, MIN_ARTICLE_FONT_SIZE, MAX_ARTICLE_FONT_SIZE, {
     precision: 2,
   }),
   // Legacy migration/import input only. Post-login targets and migration markers use homePages.
