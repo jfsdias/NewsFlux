@@ -112,12 +112,15 @@ export const test = base.extend({
           onPostCommitFiberRoot: () => {},
           onCommitFiberRoot: (_id, root) => {
             stats.commits++
-            if (root.pendingLanes & 42) {
-              stats.chain++
-              stats.maxChain = Math.max(stats.maxChain, stats.chain)
-            } else {
-              stats.chain = 0
-            }
+            // React decides after flushing sync passive effects; look once that has happened.
+            queueMicrotask(() => {
+              if (root.pendingLanes & 42) {
+                stats.chain++
+                stats.maxChain = Math.max(stats.maxChain, stats.chain)
+              } else {
+                stats.chain = 0
+              }
+            })
           },
         }
       })

@@ -37,12 +37,22 @@ jobs:
             grep: ""
             repeat: 8
             throttle: ""
-          - label: home essentials spec x8 (c)
+          - label: NF-0402-LOADED x15 (a)
             target: e2e/mobile-home-essentials.spec.js
-            grep: ""
-            repeat: 8
+            grep: NF-0402-LOADED
+            repeat: 15
             throttle: ""
-          - label: NF-0402-LOADED x15
+          - label: NF-0402-LOADED x15 (b)
+            target: e2e/mobile-home-essentials.spec.js
+            grep: NF-0402-LOADED
+            repeat: 15
+            throttle: ""
+          - label: NF-0402-LOADED x15 (c)
+            target: e2e/mobile-home-essentials.spec.js
+            grep: NF-0402-LOADED
+            repeat: 15
+            throttle: ""
+          - label: NF-0402-LOADED x15 (d)
             target: e2e/mobile-home-essentials.spec.js
             grep: NF-0402-LOADED
             repeat: 15
