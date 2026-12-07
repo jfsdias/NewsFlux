@@ -137,10 +137,14 @@ export const markEntriesAsReadInBatches = async (
   }
 }
 
-export const getOriginalContent = async (entryId) => {
-  const updateContentOnFetch = getSettings("updateContentOnFetch")
-  const queryParams = updateContentOnFetch ? "?update_content=true" : ""
-  const requestOptions = updateContentOnFetch ? { retry: false } : undefined
+// `save` stores the fetched content in Miniflux (its own `update_content`); by default the
+// "Auto-save fetched content" setting decides.
+export const getOriginalContent = async (
+  entryId,
+  { save = getSettings("updateContentOnFetch") } = {},
+) => {
+  const queryParams = save ? "?update_content=true" : ""
+  const requestOptions = save ? { retry: false } : undefined
   return apiClient.get(`/v1/entries/${entryId}/fetch-content${queryParams}`, requestOptions)
 }
 
