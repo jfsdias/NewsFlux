@@ -1,0 +1,57 @@
+// Fetched full content in the Reader. Pure and node-testable.
+// When a feed only carries a teaser, the Reader can ask Miniflux to fetch the full article. The
+// open article (`contentState.activeContent`) then holds that fetched body, and every tool reads
+// it from there: there is no second copy. The AI tools read the article on the server, from
+// Miniflux, so fetched content that Miniflux has not saved must be saved there first.
+
+// FNV-1a over the code points at each UTF-16 index: a cheap body identity, not a security digest.
+const bodyDigest = (text) => {
+  let hash = 0x81_1c_9d_c5
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.codePointAt(index)
+    hash = Math.imul(hash, 0x01_00_01_93)
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0")
+}
+
+/**
+ * Identity of the body on screen, for in-memory AI caches. Miniflux keeps an entry's hash when
+ * its content is fetched, so the hash alone would reuse a result made from the teaser.
+ */
+export const displayedContentVersion = (entry) => {
+  if (!entry) {
+    return ""
+  }
+  const content = typeof entry.content === "string" ? entry.content : ""
+  return `${entry.hash ?? ""}:${content.length}:${bodyDigest(content)}`
+}
+
+/**
+ * True when the open article shows fetched content that Miniflux does not hold: the server-side
+ * AI would read the teaser, so the fetched content must be saved in Miniflux first.
+ */
+export const mustSaveBeforeAi = (state, entryId) =>
+  state?.activeContent?.id === entryId &&
+  state.isOriginalContentFetched === true &&
+  state.isFetchedContentSaved !== true
+
+// The list copy of an entry whose fetched content Miniflux saved, so reopening it shows that body
+// with its own headings (the list keeps them precomputed).
+export const withFetchedContent = (
+  entries,
+  entryId,
+  { content, headings, reading_time: readingTime },
+) => {
+  const index = entries.findIndex((entry) => entry.id === entryId)
+  if (index === -1) {
+    return entries
+  }
+  const next = [...entries]
+  next[index] = {
+    ...entries[index],
+    content,
+    headings,
+    reading_time: readingTime ?? entries[index].reading_time,
+  }
+  return next
+}
