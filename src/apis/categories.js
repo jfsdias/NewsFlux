@@ -1,6 +1,7 @@
 import apiClient from "./ofetch"
+import getWithOfflineSnapshot from "./offline-snapshot"
 
-export const getCategories = async () => apiClient.get("/v1/categories")
+export const getCategories = async () => getWithOfflineSnapshot("/v1/categories")
 
 export const refreshCategoryFeed = async (id) =>
   apiClient.raw(`/v1/categories/${id}/refresh`, { method: "PUT" })

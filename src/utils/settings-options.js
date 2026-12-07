@@ -54,6 +54,10 @@ export const TITLE_ALIGNMENTS = Object.freeze(TITLE_ALIGNMENT_OPTIONS.map(({ val
 
 export const SWIPE_SENSITIVITIES = Object.freeze([0.5, 0.75, 1, 1.25, 1.5])
 
+// Newest unread articles kept for offline reading (starred articles are kept too, up to the same
+// number). 0 turns offline reading off.
+export const OFFLINE_ARTICLE_LIMITS = Object.freeze([0, 50, 100, 200, 500])
+
 export const createFontFamilyOptions = (polyglot) =>
   FONT_FAMILY_DEFINITIONS.map(({ label, labelKey, value }) => ({
     label: labelKey ? polyglot.t(labelKey) : label,

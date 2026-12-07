@@ -1,5 +1,6 @@
 import { ofetch } from "ofetch"
 
+import { isUnansweredFetch } from "@/utils/safe-request-error"
 import compareVersions from "@/utils/version"
 
 export const MINIMUM_MINIFLUX_VERSION = "2.3.2"
@@ -17,6 +18,9 @@ export const createCompatibilityRequestError = (error) => {
   const requestError = new Error("Compatibility request failed")
   requestError.name = "MinifluxCompatibilityError"
   requestError.status = error?.response?.status ?? error?.status
+  if (isUnansweredFetch(error)) {
+    requestError.networkUnavailable = true
+  }
   return requestError
 }
 
