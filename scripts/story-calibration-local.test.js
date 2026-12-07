@@ -4,7 +4,7 @@ import path from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 
-import { isInsideRepo, scorePairs, sweep } from "./story-calibration-local.js"
+import { homeGroups, isInsideRepo, scorePairs, sweep } from "./story-calibration-local.js"
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 
@@ -50,4 +50,17 @@ test("the local calibration script scores comparable pairs and sweeps thresholds
     assert.ok(precision >= 0 && precision <= 1)
     assert.ok(recall >= 0 && recall <= 1)
   }
+})
+
+test("the local calibration script lists the groups Home would form", () => {
+  const at = "2026-03-02T09:00:00Z"
+  const entries = [
+    { id: 1, feed_id: 1, published_at: at, title: "Alpha Tech recalls 5,000 routers" },
+    { id: 2, feed_id: 2, published_at: at, title: "Alpha Tech recalls 5,000 routers" },
+    { id: 3, feed_id: 3, published_at: at, title: "Beta Foods opens new plant in Easton" },
+  ]
+  assert.deepEqual(
+    homeGroups(entries).map((members) => members.map(({ id }) => id)),
+    [[1, 2]],
+  )
 })

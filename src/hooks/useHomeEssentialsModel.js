@@ -4,7 +4,12 @@ import { useMemo, useState } from "react"
 import useHomeLearnedAffinity from "@/hooks/useHomeLearnedAffinity"
 import { settingsState } from "@/store/settingsState"
 import { liveSnapshotKey, snapshotEntriesFor } from "@/utils/home-composition"
-import { groupHomeStories, projectFocus, selectBriefing } from "@/utils/home-editorial-intelligence"
+import {
+  createStoryIndex,
+  projectFocus,
+  projectStoryGroups,
+  selectBriefing,
+} from "@/utils/home-editorial-intelligence"
 import { buildEssentialItems } from "@/utils/home-essentials"
 
 const sourceId = (entry) => entry.feed_id ?? entry.feed?.id
@@ -21,9 +26,10 @@ const initialControls = (sessionKey) => ({
 /**
  * Essentials for one Home snapshot. It ranks the entries, time and read state the snapshot
  * recorded (see createEssentialsSnapshot), so it only changes on a refresh or when the reader
- * uses Home tools; reading, load-more and the clock leave it as it is. Live entries are used only
- * to drop what a mute hides and to show the current read state. Home tools choices last for the
- * session: they reset when `sessionKey` changes.
+ * uses Home tools; reading, load-more and the clock leave it as it is. Live entries are used to
+ * drop what a mute hides, to show the current read state and to add entries loaded later to the
+ * story groups (`groups`), which keep one story from repeating anywhere on Home. Home tools
+ * choices last for the session: they reset when `sessionKey` changes.
  */
 const useHomeEssentialsModel = ({ enabled, entries, profile, sessionKey, snapshot }) => {
   const frozen = snapshot ?? EMPTY_SNAPSHOT
@@ -39,7 +45,7 @@ const useHomeEssentialsModel = ({ enabled, entries, profile, sessionKey, snapsho
     keys: ["groupHomeStories", "removeDuplicates"],
   })
   const learnedAffinity = useHomeLearnedAffinity(enabled)
-  const liveKey = liveSnapshotKey(frozen, entries)
+  const liveKey = useMemo(() => liveSnapshotKey(frozen, entries), [frozen, entries])
   const loaded = useMemo(() => snapshotEntriesFor(frozen, liveKey), [frozen, liveKey])
   const sources = useMemo(() => {
     const found = new Map()
@@ -66,12 +72,21 @@ const useHomeEssentialsModel = ({ enabled, entries, profile, sessionKey, snapsho
     ? current.categoryId
     : ""
   const focused = useMemo(() => projectFocus(loaded, activeFeedId), [loaded, activeFeedId])
-  // Story groups also keep one story from repeating in Highlights, lanes and Recent, so they are
-  // computed whenever grouping is on, once per snapshot.
-  const groups = useMemo(
-    () => (grouping ? groupHomeStories(loaded, { duplicateOption: removeDuplicates }) : []),
-    [grouping, loaded, removeDuplicates],
+  // Stories are grouped once per snapshot, mutes included (a mute only hides members). With
+  // "Group stories" off only copies of one article (the duplicate setting) are grouped.
+  const storyIndex = useMemo(
+    () =>
+      createStoryIndex(frozen.entries, {
+        duplicateOption: removeDuplicates,
+        headlines: grouping,
+      }),
+    [frozen, grouping, removeDuplicates],
   )
+  // Essentials ranks the snapshot's stories; every other place on Home uses the stories of all
+  // loaded entries, later ones joined to the snapshot's. Both keep their identity while only read
+  // states change.
+  const snapshotGroups = useMemo(() => projectStoryGroups(storyIndex, loaded), [storyIndex, loaded])
+  const groups = useMemo(() => projectStoryGroups(storyIndex, entries), [storyIndex, entries])
   const { preferences } = current
   const briefing = useMemo(
     () =>
@@ -79,12 +94,12 @@ const useHomeEssentialsModel = ({ enabled, entries, profile, sessionKey, snapsho
         preferences: preferences.sources,
         categoryPreferences: preferences.categories,
         now: frozen.now,
-        groups,
+        groups: snapshotGroups,
         profile,
         learnedAffinity,
         readEntryIds: frozen.readEntryIds,
       }),
-    [enabled, focused, preferences, frozen, groups, profile, learnedAffinity],
+    [enabled, focused, preferences, frozen, snapshotGroups, profile, learnedAffinity],
   )
   // Rank on the snapshot; show the live entry so read state and stars stay current.
   const items = useMemo(() => {

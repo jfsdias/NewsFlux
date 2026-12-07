@@ -1,7 +1,7 @@
 {
   "version": 1,
   "now": "2026-03-02T12:00:00.000Z",
-  "note": "Synthetic labelled headlines for calibrating Home story grouping (NF-0402, roadmap STORY-01). All names, places, sources and events are fabricated. story: entries with the same story label report one event; everything else is a different story (including the same headline 30 hours apart, template titles and opposite outcomes). group: a topic and its hard negatives; split: groups alternate between tune (used to choose thresholds) and holdout (only measured). Changing this file changes the measurement: update its hash in story-grouping-calibration.test.js deliberately.",
+  "note": "Synthetic labelled headlines for calibrating Home story grouping (NF-0402, roadmap STORY-01). All names, places, sources and events are fabricated. story: entries with the same story label report one event; everything else is a different story (including the same headline 30 hours apart, template titles and opposite outcomes). group: a topic and its hard negatives; split: groups alternate between tune (used to choose thresholds) and holdout (only measured). Entries 81-110 (added after the post-release audit) are Title Case headlines, one template filled in with a different name, and swapped winner and loser, each next to a true rewrite. Public figures and clubs appear only as test strings. Changing this file changes the measurement: update its hash in story-grouping-calibration.test.js deliberately.",
   "entries": [
     {
       "id": 1,
@@ -802,6 +802,306 @@
       "feed": 5,
       "ageHours": 9,
       "title": "Acme Motors recalls 8,000 trucks over steering fault"
+    },
+    {
+      "id": 81,
+      "group": "tariffs-tc",
+      "split": "tune",
+      "lang": "en",
+      "story": "tariff-china",
+      "feed": 19,
+      "ageHours": 2,
+      "title": "Trump Signs Executive Order on Tariffs for China"
+    },
+    {
+      "id": 82,
+      "group": "tariffs-tc",
+      "split": "tune",
+      "lang": "en",
+      "story": "tariff-china",
+      "feed": 20,
+      "ageHours": 2.5,
+      "title": "Trump signs executive order raising tariffs on China"
+    },
+    {
+      "id": 83,
+      "group": "tariffs-tc",
+      "split": "tune",
+      "lang": "en",
+      "story": "tariff-canada",
+      "feed": 21,
+      "ageHours": 3,
+      "title": "Trump Signs Executive Order on Tariffs for Canada"
+    },
+    {
+      "id": 84,
+      "group": "layoffs-tc",
+      "split": "holdout",
+      "lang": "en",
+      "story": "layoffs-cloud",
+      "feed": 22,
+      "ageHours": 4,
+      "title": "Orbit Announces Layoffs in Cloud Division"
+    },
+    {
+      "id": 85,
+      "group": "layoffs-tc",
+      "split": "holdout",
+      "lang": "en",
+      "story": "layoffs-cloud",
+      "feed": 23,
+      "ageHours": 4.5,
+      "title": "Layoffs hit Orbit's Cloud division"
+    },
+    {
+      "id": 86,
+      "group": "layoffs-tc",
+      "split": "holdout",
+      "lang": "en",
+      "story": "layoffs-hardware",
+      "feed": 24,
+      "ageHours": 5,
+      "title": "Orbit Announces Layoffs in Hardware Division"
+    },
+    {
+      "id": 87,
+      "group": "fire-tc",
+      "split": "tune",
+      "lang": "en",
+      "story": "fire-port-warehouse",
+      "feed": 25,
+      "ageHours": 1,
+      "title": "Fire Destroys Warehouse In Kessel Port"
+    },
+    {
+      "id": 88,
+      "group": "fire-tc",
+      "split": "tune",
+      "lang": "en",
+      "story": "fire-port-warehouse",
+      "feed": 19,
+      "ageHours": 1.5,
+      "title": "Fire destroys warehouse in Kessel port"
+    },
+    {
+      "id": 89,
+      "group": "fire-tc",
+      "split": "tune",
+      "lang": "en",
+      "story": "fire-port-school",
+      "feed": 20,
+      "ageHours": 2,
+      "title": "Fire Destroys School In Kessel Port"
+    },
+    {
+      "id": 90,
+      "group": "meeting-tc",
+      "split": "holdout",
+      "lang": "en",
+      "story": "meeting-ruiz",
+      "feed": 21,
+      "ageHours": 6,
+      "title": "Mayor Lin Meets Governor Ruiz In Harbor City"
+    },
+    {
+      "id": 91,
+      "group": "meeting-tc",
+      "split": "holdout",
+      "lang": "en",
+      "story": "meeting-ruiz",
+      "feed": 22,
+      "ageHours": 6.5,
+      "title": "Mayor Lin meets Governor Ruiz in Harbor City"
+    },
+    {
+      "id": 92,
+      "group": "meeting-tc",
+      "split": "holdout",
+      "lang": "en",
+      "story": "meeting-ortega",
+      "feed": 23,
+      "ageHours": 7,
+      "title": "Mayor Lin Meets Governor Ortega In Harbor City"
+    },
+    {
+      "id": 93,
+      "group": "derby",
+      "split": "tune",
+      "lang": "pt",
+      "story": "derby-a",
+      "feed": 11,
+      "ageHours": 10,
+      "title": "Corinthians vence Palmeiras no Allianz"
+    },
+    {
+      "id": 94,
+      "group": "derby",
+      "split": "tune",
+      "lang": "pt",
+      "story": "derby-a",
+      "feed": 12,
+      "ageHours": 10.5,
+      "title": "Corinthians vence o Palmeiras no Allianz Parque"
+    },
+    {
+      "id": 95,
+      "group": "derby",
+      "split": "tune",
+      "lang": "pt",
+      "story": "derby-b",
+      "feed": 13,
+      "ageHours": 11,
+      "title": "Palmeiras vence Corinthians no Allianz"
+    },
+    {
+      "id": 96,
+      "group": "veredito",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "veredito-condena",
+      "feed": 14,
+      "ageHours": 12,
+      "title": "Ex-prefeito de Vale Verde é condenado pelo tribunal"
+    },
+    {
+      "id": 97,
+      "group": "veredito",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "veredito-condena",
+      "feed": 15,
+      "ageHours": 12.5,
+      "title": "Tribunal condena ex-prefeito de Vale Verde"
+    },
+    {
+      "id": 98,
+      "group": "veredito",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "veredito-absolve",
+      "feed": 11,
+      "ageHours": 13,
+      "title": "Ex-prefeito de Vale Verde é absolvido pelo tribunal"
+    },
+    {
+      "id": 99,
+      "group": "operacao",
+      "split": "tune",
+      "lang": "pt",
+      "story": "operacao-inss",
+      "feed": 12,
+      "ageHours": 14,
+      "title": "Polícia Federal faz operação contra fraude no INSS"
+    },
+    {
+      "id": 100,
+      "group": "operacao",
+      "split": "tune",
+      "lang": "pt",
+      "story": "operacao-inss",
+      "feed": 13,
+      "ageHours": 14.5,
+      "title": "PF deflagra operação contra fraude no INSS"
+    },
+    {
+      "id": 101,
+      "group": "operacao",
+      "split": "tune",
+      "lang": "pt",
+      "story": "operacao-bolsa",
+      "feed": 14,
+      "ageHours": 15,
+      "title": "Polícia Federal faz operação contra fraude no Bolsa Família"
+    },
+    {
+      "id": 102,
+      "group": "dolar",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "dolar-sobe",
+      "feed": 15,
+      "ageHours": 3,
+      "title": "Dólar sobe e fecha a R$ 5,80"
+    },
+    {
+      "id": 103,
+      "group": "dolar",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "dolar-sobe",
+      "feed": 11,
+      "ageHours": 3.5,
+      "title": "Dólar fecha em alta, cotado a R$ 5,80"
+    },
+    {
+      "id": 104,
+      "group": "dolar",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "dolar-cai",
+      "feed": 12,
+      "ageHours": 4,
+      "title": "Dólar cai e fecha a R$ 5,80"
+    },
+    {
+      "id": 105,
+      "group": "ajuste",
+      "split": "tune",
+      "lang": "pt",
+      "story": "ajuste-80",
+      "feed": 13,
+      "ageHours": 5,
+      "title": "Governo apresenta 2ª etapa de ajuste com impacto de até R$ 80 bi em 2027; veja medidas"
+    },
+    {
+      "id": 106,
+      "group": "ajuste",
+      "split": "tune",
+      "lang": "pt",
+      "story": "ajuste-80",
+      "feed": 14,
+      "ageHours": 5.5,
+      "title": "Governo anuncia nova rodada de ajuste fiscal com impacto de R$ 80 bilhões"
+    },
+    {
+      "id": 107,
+      "group": "ajuste",
+      "split": "tune",
+      "lang": "pt",
+      "story": "ajuste-30",
+      "feed": 15,
+      "ageHours": 6,
+      "title": "Governo anuncia nova rodada de ajuste fiscal com impacto de R$ 30 bilhões"
+    },
+    {
+      "id": 108,
+      "group": "lakeview-tc",
+      "split": "holdout",
+      "lang": "en",
+      "story": "lakeview-opposition",
+      "feed": 19,
+      "ageHours": 16,
+      "title": "Opposition Wins Lakeview Mayoral Race"
+    },
+    {
+      "id": 109,
+      "group": "lakeview-tc",
+      "split": "holdout",
+      "lang": "en",
+      "story": "lakeview-opposition",
+      "feed": 20,
+      "ageHours": 16.5,
+      "title": "Opposition candidate wins Lakeview mayoral race"
+    },
+    {
+      "id": 110,
+      "group": "lakeview-tc",
+      "split": "holdout",
+      "lang": "en",
+      "story": "lakeview-ruling",
+      "feed": 21,
+      "ageHours": 17,
+      "title": "Ruling Party Wins Lakeview Mayoral Race"
     }
   ]
 }

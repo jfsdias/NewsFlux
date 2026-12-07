@@ -56,9 +56,20 @@ test("a reordered headline from another source is one story in either input orde
   }
 })
 
-test("the same headline from one source or beyond 24 hours is not grouped", () => {
+test("one source groups only a nearly identical headline; beyond 24 hours nothing groups", () => {
   const title = "Major climate agreement reaches global summit"
-  assert.deepEqual(groupHomeStories([a(1, title), a(2, title, { feed_id: 1 })]), [])
+  // A source that runs one headline twice (republished, another feed of it) shows it once.
+  assert.deepEqual(ids(groupHomeStories([a(1, title), a(2, title, { feed_id: 1 })])), [[1, 2]])
+  // A looser rewrite (it would link across sources) stays apart within one source.
+  assert.deepEqual(
+    groupHomeStories([
+      a(1, title),
+      a(2, "Global summit reaches major climate agreement on emissions after long talks", {
+        feed_id: 1,
+      }),
+    ]),
+    [],
+  )
   assert.deepEqual(
     groupHomeStories([a(1, title), a(2, title, { published_at: "2026-01-02T12:00:00.001Z" })]),
     [],

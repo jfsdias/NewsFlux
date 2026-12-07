@@ -3,9 +3,10 @@
 
 const sourceKey = (entry) => String(entry?.feed_id ?? entry?.feed?.id ?? "")
 
-// Each item is one headline plus the other sources that cover the same story (distinct sources,
-// never the headline's own source, in the order the story group lists them) and why they were
-// grouped (`reason`, "duplicate" or "headline"; null for a lone article).
+// Each item is one headline plus every other article of the same story (other sources and copies
+// from its own source alike, in the order the story group lists them, each once) and why they were
+// grouped (`reason`, "duplicate" or "headline"; null for a lone article). Home hides those
+// articles elsewhere, so this list is how they stay reachable.
 export const buildEssentialItems = (briefingEntries, storyGroups) => {
   const groupByEntryId = new Map()
   for (const group of storyGroups) {
@@ -14,12 +15,11 @@ export const buildEssentialItems = (briefingEntries, storyGroups) => {
     }
   }
   return briefingEntries.map((entry, index) => {
-    const seen = new Set([sourceKey(entry)])
+    const seen = new Set([entry.id])
     const others = []
     for (const member of groupByEntryId.get(entry.id)?.entries ?? []) {
-      const key = sourceKey(member)
-      if (member.id !== entry.id && !seen.has(key)) {
-        seen.add(key)
+      if (!seen.has(member.id)) {
+        seen.add(member.id)
         others.push(member)
       }
     }
