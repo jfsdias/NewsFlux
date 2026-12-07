@@ -1,5 +1,7 @@
 import { expect, test } from "./support/fixtures.js"
 
+test.use({ essentials: true })
+
 /*
  * AI-TAP — on-tap AI tasks (Essentials "Brief me", reader "Translate with AI").
  * The main suite runs the production build with AI disabled: even with a provisioned key, Home

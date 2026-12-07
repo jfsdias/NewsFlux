@@ -1,13 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import {
-  buildEssentialItems,
-  countEssentialSources,
-  formatHomeDate,
-  readAtFirstSight,
-  rememberFirstSeenStatus,
-} from "./home-essentials.js" // eslint-disable-line import/extensions
+import { buildEssentialItems, countEssentialSources, formatHomeDate } from "./home-essentials.js" // eslint-disable-line import/extensions
 
 const entry = (id, feedId) => ({
   id,
@@ -45,30 +39,4 @@ test("counts distinct sources across headlines and their other sources", () => {
 
 test("formats the Home date as weekday, day and month", () => {
   assert.equal(formatHomeDate(new Date(2026, 10, 29, 12)), "Sunday, 29 November")
-})
-
-test("an entry keeps the status it had when it first loaded, for ranking", () => {
-  const first = rememberFirstSeenStatus(new Map(), [
-    { id: 1, status: "unread" },
-    { id: 2, status: "read" },
-  ])
-  // Reading entry 1 later changes nothing; a newly loaded entry is remembered as it arrives.
-  const same = rememberFirstSeenStatus(first, [
-    { id: 1, status: "read" },
-    { id: 2, status: "read" },
-  ])
-  assert.equal(same, first)
-  const grown = rememberFirstSeenStatus(first, [
-    { id: 1, status: "read" },
-    { id: 3, status: "read" },
-  ])
-  assert.notEqual(grown, first)
-  assert.deepEqual(
-    [...first],
-    [
-      [1, "unread"],
-      [2, "read"],
-    ],
-  )
-  assert.deepEqual([...readAtFirstSight(grown)].toSorted(), [2, 3])
 })

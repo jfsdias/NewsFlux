@@ -13,15 +13,18 @@ import SearchAndSortBar from "@/components/Article/SearchAndSortBar"
 import MutedNotice from "@/components/Mutes/MutedNotice"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import useArticleCardActivation from "@/hooks/useArticleCardActivation"
+import useHomeEssentialsModel from "@/hooks/useHomeEssentialsModel"
 import useHomeReaderProjectionPublisher from "@/hooks/useHomeReaderProjectionPublisher"
 import { polyglotState } from "@/hooks/useLanguage"
 import useReadOnScroll from "@/hooks/useReadOnScroll"
 import { contentState, mutedProjectionState } from "@/store/contentState"
 import { dataState, getDataSessionRevision, globallyHiddenFeedIdsState } from "@/store/dataState"
+import { homeEssentialsEnabledState } from "@/store/homeEssentialsState"
 import { homeIdentityState } from "@/store/homePageState"
 import { settingsState } from "@/store/settingsState"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
 import { subscribeEntryStatusMutationEvents } from "@/utils/entry-status-mutation-events"
+import { composeHomeSections, createEssentialsSnapshot } from "@/utils/home-composition"
 import {
   appendHomeSessionEntries,
   createHomeEditorialSession,
@@ -234,6 +237,11 @@ const HomeEditorial = ({
           scrollRoot: entryListRef.current?.contentWrapperEl ?? entryListRef.current?.el ?? null,
         }),
         snapshotRevision: content.articleListSnapshotRevision,
+        // Essentials ranks this snapshot until the next refresh (no clock, no re-rank on scroll).
+        essentialsSnapshot: createEssentialsSnapshot({
+          entries: getVisibleEntries(),
+          now: Date.now(),
+        }),
         // The starred-entries profile also feeds the Essentials score (only when it was ready).
         profile:
           committed.generation.profileStatus === "ready" ? committed.generation.profile : null,
@@ -259,6 +267,10 @@ const HomeEditorial = ({
           return {
             ...appendHomeSessionEntries(previous, getVisibleEntries()),
             snapshotRevision: content.articleListSnapshotRevision,
+            essentialsSnapshot: createEssentialsSnapshot({
+              entries: getVisibleEntries(),
+              now: Date.now(),
+            }),
           }
         }
         return appendHomeSessionEntries(previous, getVisibleEntries())
@@ -419,7 +431,27 @@ const HomeEditorial = ({
 
   const activeSession = session?.requestKey === requestKey ? session : null
   const projection = activeSession ? projectHomeSession(activeSession, entries) : null
-  const nextReaderProjection = projection
+  const essentialsEnabled = useStore(homeEssentialsEnabledState)
+  const essentialsModel = useHomeEssentialsModel({
+    enabled: essentialsEnabled,
+    entries,
+    profile: activeSession?.profile ?? null,
+    sessionKey: requestKey,
+    snapshot: activeSession?.essentialsSnapshot,
+  })
+  // Owner decision: a story appears once on Home. Essentials keeps its stories; Highlights, lanes
+  // and Recent drop them and collapse copies and same-story articles into one row.
+  const essentialsIds = essentialsEnabled ? essentialsModel.items.map(({ entry }) => entry.id) : []
+  const composition = projection
+    ? composeHomeSections({
+        projection,
+        entries,
+        groups: essentialsModel.groups,
+        duplicateOption: essentialsModel.removeDuplicates,
+        essentialsIds,
+      })
+    : null
+  const nextReaderProjection = composition
     ? {
         requestKey: createArticleListRequestKey({
           content: contentState.get(),
@@ -428,8 +460,8 @@ const HomeEditorial = ({
           sessionRevision: getDataSessionRevision(),
         }),
         sessionRevision,
-        highlightIds: projection.highlightIds,
-        recentIds: projection.readerRecentIds,
+        highlightIds: [...essentialsIds, ...composition.highlightIds],
+        recentIds: composition.readerRecentIds,
       }
     : null
   useHomeReaderProjectionPublisher(nextReaderProjection, onReaderProjectionChange)
@@ -457,8 +489,8 @@ const HomeEditorial = ({
                 key={requestKey}
                 articleActivation={articleActivation}
                 entries={entries}
+                model={essentialsModel}
                 polyglot={polyglot}
-                profile={activeSession.profile ?? null}
                 personalizationNote={
                   activeSession.disclosureVisible
                     ? polyglot.t("home_page.personalization_info")
@@ -468,21 +500,24 @@ const HomeEditorial = ({
               <HomeHighlights
                 articleActivation={articleActivation}
                 entries={entries}
-                highlightIds={projection.highlightIds}
+                highlightIds={composition.highlightIds}
                 observeRead={observeRead}
+                othersById={composition.othersById}
               />
               <HomeCategorySections
                 articleActivation={articleActivation}
-                categoryLanes={projection.categoryLanes}
+                categoryLanes={composition.categoryLanes}
                 entries={entries}
                 observeRead={observeRead}
+                othersById={composition.othersById}
               />
               <HomeRecent
                 articleActivation={articleActivation}
                 entries={entries}
-                highlightIds={projection.highlightIds}
+                highlightIds={composition.highlightIds}
                 observeRead={observeRead}
-                recentIds={projection.latestIds}
+                othersById={composition.othersById}
+                recentIds={composition.latestIds}
               />
               <LoadMoreSentinel getEntries={getEntries} scrollRootRef={cardsRef} />
             </>

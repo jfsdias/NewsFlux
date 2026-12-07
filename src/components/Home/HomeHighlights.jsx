@@ -1,6 +1,7 @@
 import { useStore } from "@nanostores/react"
 
 import HomeHighlightCard from "./HomeHighlightCard"
+import HomeOtherSources from "./HomeOtherSources"
 
 import ArticleCard from "@/components/Article/ArticleCard"
 import ArticleEntry from "@/components/Article/ArticleEntry"
@@ -11,7 +12,7 @@ import { polyglotState } from "@/hooks/useLanguage"
  * heading stays in the accessibility tree and the E2E contract but is not shown: the card is the
  * first thing the eye lands on after Essentials.
  */
-const HomeHighlights = ({ articleActivation, entries, highlightIds, observeRead }) => {
+const HomeHighlights = ({ articleActivation, entries, highlightIds, observeRead, othersById }) => {
   const { polyglot } = useStore(polyglotState)
   // Resolve each ID in place: a vacant slot never promotes a surviving Secondary.
   const entryById = new Map()
@@ -45,6 +46,11 @@ const HomeHighlights = ({ articleActivation, entries, highlightIds, observeRead 
             observeRead={observeRead}
             slot="primary"
           />
+          <HomeOtherSources
+            articleActivation={articleActivation}
+            others={othersById?.get(primary.id)}
+            polyglot={polyglot}
+          />
         </div>
       )}
       {secondaryEntries.length > 0 && (
@@ -58,6 +64,11 @@ const HomeHighlights = ({ articleActivation, entries, highlightIds, observeRead 
                 layout="column"
                 observeRead={observeRead}
                 presenter={ArticleCard}
+              />
+              <HomeOtherSources
+                articleActivation={articleActivation}
+                others={othersById?.get(entry.id)}
+                polyglot={polyglot}
               />
             </li>
           ))}
