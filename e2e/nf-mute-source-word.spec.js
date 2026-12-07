@@ -92,9 +92,12 @@ test.describe("NF-MUTE mute a source or a word", () => {
     await expect(
       page.getByRole("status").filter({ hasText: "2 articles hidden by mutes" }),
     ).toBeVisible()
-    const mutes = await storedMutes(page)
-    const terms = mutes.map(({ term }) => term)
-    expect(terms).toEqual(["zeppelin", "zepp"])
+    await expect
+      .poll(async () => {
+        const mutes = await storedMutes(page)
+        return mutes.map(({ term }) => term)
+      })
+      .toEqual(["zeppelin", "zepp"])
     expect(await mock.mutations()).toEqual([])
   })
 })

@@ -20,6 +20,8 @@ const MAX_TIMER_MS = 2 ** 30
 // Cleans up expired mutes the moment they expire, which also recomputes the filtered list.
 const useExpirySweep = (mutes) => {
   useEffect(() => {
+    // Expired mutes may still be in storage from an earlier session.
+    pruneExpiredMutes()
     const nextExpiry = getNextMuteExpiry(mutes, muteClockState.get())
     if (nextExpiry === null) {
       return
