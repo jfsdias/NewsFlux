@@ -15,6 +15,7 @@ import {
   CONTENT_BROWSING_DIRECTIONS,
 } from "@/utils/content-browsing-direction"
 import { createDefaultHomePages, sanitizeHomePages } from "@/utils/home-page"
+import { READER_LINE_HEIGHTS, READER_THEME_AUTO, READER_THEMES } from "@/utils/reader-themes"
 import {
   ARTICLE_LIST_LAYOUTS,
   FONT_FAMILIES,
@@ -167,6 +168,9 @@ const SETTINGS_SCHEMA = {
   pageSize: numberSetting(100, MIN_ENTRIES_PER_PAGE, MAX_ENTRIES_PER_PAGE, {
     integer: true,
   }),
+  readerLineHeight: enumSetting("default", READER_LINE_HEIGHTS),
+  // Reader colour scheme; "auto" follows the app theme exactly.
+  readerTheme: enumSetting(READER_THEME_AUTO, READER_THEMES),
   removeDuplicates: enumSetting("url", ["none", "hash", "title", "url"]),
   showCardSummary: booleanSetting(true),
   showDetailedRelativeTime: booleanSetting(false),

@@ -1,0 +1,259 @@
+/*
+ * Reader themes (audit §8.2, §8.3). A colour scheme for the reading surface that is independent of the app's
+ * light/dark mode. Content.jsx sets data-reader-theme on .article-container (absent for "auto", which keeps the
+ * app theme untouched); every token below is redeclared on that element, so the whole reader subtree (article,
+ * header, actions) follows it. Values are checked in src/reader-theme-contrast.test.js. Black is true #000 for
+ * OLED, with off-white text (never #fff) and separation by surfaces and 1px borders, since shadows vanish on black.
+ */
+
+/* ---------- shared: Arco roles and accent surfaces derived from the theme tokens ---------- */
+.article-container[data-reader-theme] {
+  --nf-accent-soft: color-mix(in srgb, var(--nf-accent) 14%, transparent);
+  --nf-accent-surface: color-mix(in srgb, var(--nf-accent) 12%, var(--nf-surface-content));
+  --nf-accent-hover: color-mix(in srgb, var(--nf-accent) 20%, var(--nf-surface-content));
+  --nf-accent-border: color-mix(in srgb, var(--nf-accent) 45%, var(--nf-surface-content));
+  --nf-accent-pressed: color-mix(in srgb, var(--nf-accent) 28%, var(--nf-surface-content));
+  --nf-control-track-off: var(--nf-text-muted);
+  --nf-surface-media: var(--nf-surface-raised);
+  --nf-code-border: var(--nf-separator-subtle);
+  --nf-code-bg: var(--nf-surface-raised);
+  --nf-code-text: var(--nf-text-primary);
+  --color-bg-1: var(--nf-surface-content);
+  --color-bg-2: var(--nf-surface-elevated);
+  --color-bg-3: var(--nf-surface-raised);
+  --color-bg-4: var(--nf-surface-raised);
+  --color-bg-5: var(--nf-surface-raised);
+  --color-bg-popup: var(--nf-surface-elevated);
+  --color-text-1: var(--nf-text-primary);
+  --color-text-2: var(--nf-text-secondary);
+  --color-text-3: var(--nf-text-tertiary);
+  --color-text-4: var(--nf-text-muted);
+  --color-border: var(--nf-separator-subtle);
+  --color-border-1: var(--nf-separator-subtle);
+  --color-border-2: var(--nf-separator-subtle);
+  --color-fill-1: var(--nf-state-hover);
+  --color-fill-2: var(--nf-state-selected);
+  --color-fill-3: var(--nf-state-pressed);
+  --color-fill-4: var(--nf-surface-raised);
+  --nf-glass-fill-solid: var(--nf-surface-elevated);
+  color: var(--color-text-1);
+}
+
+/* ---------- light polarity: Light, Sepia ---------- */
+.article-container[data-reader-theme="light"],
+.article-container[data-reader-theme="sepia"] {
+  --nf-state-hover: rgb(29 33 41 / 4%);
+  --nf-state-selected: color-mix(in srgb, var(--nf-accent) 10%, transparent);
+  --nf-state-pressed: color-mix(in srgb, var(--nf-accent) 16%, transparent);
+  --nf-on-accent: #fff;
+  --nf-focus-ring: #155eef;
+  --nf-accent-focus: #1c7ed6;
+  --nf-favorite: #a66300;
+  --nf-status-unread: #2162c4;
+  --nf-glass-border: rgb(29 33 41 / 11%);
+  --nf-glass-highlight: rgb(255 255 255 / 22%);
+  --nf-glass-shadow: 0 3px 12px rgb(16 24 40 / 12%);
+  --nf-glass-brightness: 1;
+  --shadow:
+    0 0 5px 0 rgba(0, 0, 0, 0.02), 0 2px 10px 0 rgba(0, 0, 0, 0.07), 0 0 1px 0 rgba(0, 0, 0, 0.3);
+  color-scheme: light;
+}
+
+/* ---------- dark polarity: Dark (dim), Black, Warm night ---------- */
+.article-container[data-reader-theme="dark"],
+.article-container[data-reader-theme="black"],
+.article-container[data-reader-theme="warm-night"] {
+  --nf-state-hover: rgb(241 244 247 / 5%);
+  --nf-state-selected: color-mix(in srgb, var(--nf-accent) 15%, transparent);
+  --nf-state-pressed: color-mix(in srgb, var(--nf-accent) 22%, transparent);
+  --nf-on-accent: #0b0d10;
+  --nf-focus-ring: #a9c9ff;
+  --nf-accent-focus: #9bbaff;
+  --nf-favorite: #ffc857;
+  --nf-status-unread: #83aeff;
+  --nf-glass-border: rgb(241 244 247 / 11%);
+  --nf-glass-highlight: rgb(255 255 255 / 17%);
+  --nf-glass-shadow: 0 3px 12px rgb(0 0 0 / 22%);
+  --nf-glass-brightness: 0.8;
+  --shadow:
+    0 0 5px 0 rgba(0, 0, 0, 0.05), 0 2px 10px 0 rgba(0, 0, 0, 0.2),
+    inset 0 0 1px 0 hsla(0, 0%, 100%, 0.15), 0 0 1px 0 rgba(255, 255, 255, 0.7);
+  color-scheme: dark;
+}
+
+/* Accent as the app's own accent family, in the polarity of the reader theme (see applyColor). */
+.article-container[data-reader-theme="light"] {
+  --nf-accent: var(--nf-accent-on-light, #1864ab);
+  --nf-accent-text: var(--nf-accent);
+}
+.article-container[data-reader-theme="dark"],
+.article-container[data-reader-theme="black"] {
+  --nf-accent: var(--nf-accent-on-dark, #5b8cff);
+  --nf-accent-text: color-mix(in srgb, var(--nf-accent) 55%, #fff);
+}
+
+/* ---------- Light (the app's light palette, also when the app is dark) ---------- */
+.article-container[data-reader-theme="light"] {
+  --nf-canvas: #f2f3f5;
+  --nf-surface-content: #fff;
+  --nf-surface-elevated: #fff;
+  --nf-surface-raised: #f3f5f7;
+  --nf-text-primary: #1d2129;
+  --nf-reader-text: #3e4856;
+  --nf-text-secondary: #4e5966;
+  --nf-text-tertiary: #636e7a;
+  --nf-text-muted: #66707b;
+  --nf-text-disabled: #7d8792;
+  --nf-separator-subtle: #e5e8ec;
+  --nf-separator-strong: #6f7a86;
+  --nf-glass-fill: rgb(255 255 255 / 72%);
+  --nf-glass-bar-fill: rgb(255 255 255 / 88%);
+}
+
+/* ---------- Sepia (warm paper) ---------- */
+.article-container[data-reader-theme="sepia"] {
+  --nf-canvas: #ebe1c8;
+  --nf-surface-content: #f4ecd8;
+  --nf-surface-elevated: #fbf5e6;
+  --nf-surface-raised: #ebe1c8;
+  --nf-text-primary: #3a2f22;
+  --nf-reader-text: #45392a;
+  --nf-text-secondary: #62523d;
+  --nf-text-tertiary: #6f5f49;
+  --nf-text-muted: #6a5a45;
+  --nf-text-disabled: #9a8b73;
+  --nf-separator-subtle: #d9cdb0;
+  --nf-separator-strong: #86765e;
+  --nf-accent: #9a4a14;
+  --nf-accent-text: #8a3a0f;
+  --nf-glass-fill: rgb(251 245 230 / 72%);
+  --nf-glass-bar-fill: rgb(251 245 230 / 88%);
+}
+
+/* ---------- Dark (dim, lower contrast than the app's dark for long night reading) ---------- */
+.article-container[data-reader-theme="dark"] {
+  --nf-canvas: #121418;
+  --nf-surface-content: #181b20;
+  --nf-surface-elevated: #1e2228;
+  --nf-surface-raised: #262b32;
+  --nf-text-primary: #e8ebee;
+  --nf-reader-text: #cfd4da;
+  --nf-text-secondary: #a9b1ba;
+  --nf-text-tertiary: #8f98a2;
+  --nf-text-muted: #8a949e;
+  --nf-text-disabled: #6e7883;
+  --nf-separator-subtle: #2f353c;
+  --nf-separator-strong: #6b7480;
+  --nf-glass-fill: rgb(40 45 52 / 74%);
+  --nf-glass-bar-fill: rgb(30 34 40 / 88%);
+}
+
+/* ---------- Black (true OLED #000; elevation by surface, not shadow) ---------- */
+.article-container[data-reader-theme="black"] {
+  --nf-canvas: #000;
+  --nf-surface-content: #000;
+  --nf-surface-elevated: #0e1013;
+  --nf-surface-raised: #181b1f;
+  --nf-text-primary: #e6e9ec;
+  --nf-reader-text: #d2d6db;
+  --nf-text-secondary: #a2aab3;
+  --nf-text-tertiary: #8b949e;
+  --nf-text-muted: #808a94;
+  --nf-text-disabled: #6e7883;
+  --nf-separator-subtle: #2a3037;
+  --nf-separator-strong: #6b7480;
+  --nf-glass-fill: rgb(34 38 44 / 74%);
+  --nf-glass-bar-fill: rgb(14 16 19 / 88%);
+  --shadow: none;
+  box-shadow: 0 0 0 1px var(--nf-separator-subtle);
+}
+
+/* ---------- Warm night (dim amber on near-black: lower peak brightness at night) ---------- */
+.article-container[data-reader-theme="warm-night"] {
+  --nf-canvas: #0f0c08;
+  --nf-surface-content: #15110c;
+  --nf-surface-elevated: #1c1710;
+  --nf-surface-raised: #241e15;
+  --nf-text-primary: #ddd0b8;
+  --nf-reader-text: #cdbfa6;
+  --nf-text-secondary: #a99b84;
+  --nf-text-tertiary: #9a8c75;
+  --nf-text-muted: #968871;
+  --nf-text-disabled: #6f6350;
+  --nf-separator-subtle: #2e271b;
+  --nf-separator-strong: #7a6d58;
+  --nf-accent: #e0a35f;
+  --nf-accent-text: #e0a35f;
+  --nf-on-accent: #15110c;
+  --nf-glass-fill: rgb(30 24 16 / 70%);
+  --nf-glass-bar-fill: rgb(28 23 16 / 88%);
+}
+
+/* ---------- code blocks: syntax colours follow the theme's polarity, not the app's ---------- */
+.article-container[data-reader-theme="light"] .code-block-container,
+.article-container[data-reader-theme="sepia"] .code-block-container {
+  --code-syntax-keyword: #d73a49;
+  --code-syntax-entity: #6f42c1;
+  --code-syntax-constant: #005cc5;
+  --code-syntax-string: #032f62;
+  --code-syntax-variable: #bc4c00;
+  --code-syntax-comment: #6a737d;
+  --code-syntax-tag: #22863a;
+  --code-syntax-heading: #005cc5;
+  --code-syntax-list: #735c0f;
+  --code-syntax-addition: #1a7f37;
+  --code-syntax-addition-background: #f0fff4;
+  --code-syntax-deletion: #b31d28;
+  --code-syntax-deletion-background: #ffeef0;
+}
+.article-container[data-reader-theme="dark"] .code-block-container,
+.article-container[data-reader-theme="black"] .code-block-container,
+.article-container[data-reader-theme="warm-night"] .code-block-container {
+  --code-syntax-keyword: #ff7b72;
+  --code-syntax-entity: #d2a8ff;
+  --code-syntax-constant: #79c0ff;
+  --code-syntax-string: #a5d6ff;
+  --code-syntax-variable: #ffa657;
+  --code-syntax-comment: #8b949e;
+  --code-syntax-tag: #7ee787;
+  --code-syntax-heading: #58a6ff;
+  --code-syntax-list: #f2cc60;
+  --code-syntax-addition: #aff5b4;
+  --code-syntax-addition-background: #033a16;
+  --code-syntax-deletion: #ffdcd7;
+  --code-syntax-deletion-background: #67060c;
+}
+
+/* ---------- user preferences: same behaviour as the app themes (theme.css) ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  .article-container[data-reader-theme] {
+    --nf-glass-fill: var(--nf-glass-fill-solid);
+    --nf-glass-bar-fill: var(--nf-glass-fill-solid);
+    --nf-glass-border: var(--nf-separator-subtle);
+    --nf-glass-highlight: transparent;
+    --nf-glass-shadow: none;
+    --nf-glass-blur: 0px;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .article-container[data-reader-theme] {
+    --nf-glass-fill: var(--nf-glass-fill-solid);
+    --nf-glass-bar-fill: var(--nf-glass-fill-solid);
+    --nf-glass-brightness: 1;
+    --nf-glass-blur: 0px;
+    --nf-glass-highlight: transparent;
+    --nf-glass-border: var(--nf-separator-strong);
+    --nf-text-secondary: var(--nf-text-primary);
+    --nf-text-tertiary: var(--nf-text-primary);
+    --nf-text-muted: var(--nf-text-primary);
+    --nf-reader-text: var(--nf-text-primary);
+    --nf-separator-subtle: var(--nf-separator-strong);
+    --color-text-2: var(--nf-text-primary);
+    --color-text-3: var(--nf-text-primary);
+    --color-text-4: var(--nf-text-primary);
+    --color-border: var(--nf-separator-strong);
+    --color-border-1: var(--nf-separator-strong);
+    --color-border-2: var(--nf-separator-strong);
+  }
+}

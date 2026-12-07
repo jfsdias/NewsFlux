@@ -5,6 +5,11 @@ import AccessibleModal from "@/components/ui/AccessibleModal"
 import { polyglotState } from "@/hooks/useLanguage"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import {
+  READER_LINE_HEIGHT_OPTIONS,
+  READER_THEME_AUTO,
+  READER_THEME_OPTIONS,
+} from "@/utils/reader-themes"
+import {
   createFontFamilyOptions,
   MAX_ARTICLE_FONT_SIZE,
   MIN_ARTICLE_FONT_SIZE,
@@ -32,14 +37,15 @@ const nearestIndex = (values, target) => {
 const roundStep = (value) => Math.round(value * 100) / 100
 
 /**
- * "Aa" sheet: reader font, size, line width and Optimized reading. It edits the same persisted reader
+ * "Aa" sheet: reader theme, font, size, line width, line height and Optimized reading. It edits the same persisted reader
  * settings the Appearance tab uses; the Optimized reading choice stays owned by ArticleDetail.
  */
 const ReaderTextSheet = ({ onClose, optimizedReading, visible }) => {
   const { polyglot } = useStore(polyglotState)
-  const { articleWidth, fontFamily, fontSize } = useStore(settingsState, {
-    keys: ["articleWidth", "fontFamily", "fontSize"],
-  })
+  const { articleWidth, fontFamily, fontSize, readerLineHeight, readerTheme } = useStore(
+    settingsState,
+    { keys: ["articleWidth", "fontFamily", "fontSize", "readerLineHeight", "readerTheme"] },
+  )
   const [moreFontsOpen, setMoreFontsOpen] = useState(false)
 
   const fontOptions = createFontFamilyOptions(polyglot)
@@ -95,6 +101,33 @@ const ReaderTextSheet = ({ onClose, optimizedReading, visible }) => {
       wrapClassName="reader-sheet-wrap"
       onCancel={onClose}
     >
+      <section aria-labelledby="reader-sheet-theme" className="reader-sheet__field">
+        <div className="reader-sheet__label" id="reader-sheet-theme">
+          {polyglot.t("reader_chrome.theme")}
+        </div>
+        <div className="reader-sheet__themes">
+          {READER_THEME_OPTIONS.map(({ background, labelKey, text, value }) => (
+            <button
+              key={value}
+              aria-pressed={readerTheme === value}
+              className="reader-sheet__theme"
+              type="button"
+              onClick={() => updateSettings({ readerTheme: value })}
+            >
+              <span
+                aria-hidden="true"
+                className="reader-sheet__swatch"
+                data-auto={value === READER_THEME_AUTO ? "" : undefined}
+                style={background ? { background, color: text } : undefined}
+              >
+                {background ? "Aa" : ""}
+              </span>
+              <span>{polyglot.t(labelKey)}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
       <section aria-labelledby="reader-sheet-font" className="reader-sheet__field">
         <div className="reader-sheet__label" id="reader-sheet-font">
           {polyglot.t("reader_chrome.font")}
@@ -164,6 +197,24 @@ const ReaderTextSheet = ({ onClose, optimizedReading, visible }) => {
               onClick={() => updateSettings({ articleWidth: value })}
             >
               {polyglot.t(`reader_chrome.width_${key}`)}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="reader-sheet-leading" className="reader-sheet__field">
+        <div className="reader-sheet__label" id="reader-sheet-leading">
+          {polyglot.t("reader_chrome.line_height")}
+        </div>
+        <div aria-labelledby="reader-sheet-leading" className="reader-sheet__segments" role="group">
+          {READER_LINE_HEIGHT_OPTIONS.map(({ labelKey, value }) => (
+            <button
+              key={value}
+              aria-pressed={readerLineHeight === value}
+              type="button"
+              onClick={() => updateSettings({ readerLineHeight: value })}
+            >
+              {polyglot.t(labelKey)}
             </button>
           ))}
         </div>
