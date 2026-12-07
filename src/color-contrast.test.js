@@ -168,7 +168,7 @@ test("prefers-contrast: more solidifies glass and lifts secondary text and separ
 
 test("reader typography uses the accent text token and the new reading defaults", () => {
   assert.ok(typographyCss.includes("--reader-link: var(--nf-accent-text)"))
-  assert.ok(typographyCss.includes("line-height: 1.7"))
+  assert.ok(typographyCss.includes("line-height: var(--reader-leading, 1.7)"))
   assert.ok(!typographyCss.includes("1.05rem"))
 })
 

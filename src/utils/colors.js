@@ -174,6 +174,9 @@ export const applyColor = (colorName, isDark = isDarkMode()) => {
     }
 
     document.body.style.setProperty("--nf-accent", tokens.accent)
+    // Both polarities, so a reader theme that differs from the app theme can pick its own accent.
+    document.body.style.setProperty("--nf-accent-on-light", family.light.accent)
+    document.body.style.setProperty("--nf-accent-on-dark", family.dark.accent)
     document.body.style.setProperty("--nf-accent-surface", tokens.surface)
     document.body.style.setProperty("--nf-accent-hover", tokens.hover)
     document.body.style.setProperty("--nf-accent-border", tokens.border)

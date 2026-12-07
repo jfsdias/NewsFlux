@@ -193,6 +193,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("MOBILE-LIST-") &&
         !id.startsWith("NF-R4-") &&
         !id.startsWith("NF-READER-BAR-") &&
+        !id.startsWith("NF-RTHEME-") &&
         !id.startsWith("NF-READER-EXTRAS-") &&
         !id.startsWith("NF-0402-LOADED-") &&
         !id.startsWith("HOME-ESS-") &&
@@ -217,7 +218,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 43)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 44)
   assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === "NF-FETCH-1")?.state, "PASSED")
   for (const id of ["NF-READING-3-466", "NF-READING-3-884"]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
@@ -235,6 +236,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-LIST-")).length, 14)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-R4-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-READER-BAR-")).length, 2)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-RTHEME-")).length, 2)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-READER-EXTRAS-")).length, 2)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HOME-ESS-")).length, 11)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-SETTINGS-")).length, 7)
