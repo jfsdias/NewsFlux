@@ -85,6 +85,8 @@ const getInitialCoverState = (entry, coverDisplayMode) => {
 
 const ArticleCard = ({
   compactRow = false,
+  // Lets a caller (the editorial list) decide images itself instead of the column setting.
+  coverDisplayMode: coverDisplayModeOverride,
   displayTitle,
   entry,
   feed,
@@ -94,12 +96,13 @@ const ArticleCard = ({
   sourceName,
 }) => {
   const {
-    coverDisplayMode,
+    coverDisplayMode: coverDisplayModeSetting,
     showDetailedRelativeTime,
     showEstimatedReadingTime,
     showFeedIcon,
     summaryLines,
   } = useStore(articleCardSettingsState)
+  const coverDisplayMode = coverDisplayModeOverride ?? coverDisplayModeSetting
   const { isCompact } = useWindowClass()
   const candidates = Array.isArray(entry.coverCardCandidates)
     ? entry.coverCardCandidates

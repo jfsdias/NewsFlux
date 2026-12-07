@@ -10,6 +10,7 @@ import {
   IconQuestionCircle,
   IconRefresh,
   IconSearch,
+  IconSettings,
   IconSortAscending,
   IconSortDescending,
   IconUp,
@@ -32,6 +33,7 @@ import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import useContentContext from "@/hooks/useContentContext"
 import { polyglotState } from "@/hooks/useLanguage"
 import useListHeaderCollapse from "@/hooks/useListHeaderCollapse"
+import useModalToggle from "@/hooks/useModalToggle"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import {
@@ -384,6 +386,7 @@ const ListOptionsMenu = ({
   onRefresh,
   onToggleSort,
 }) => {
+  const { setSettingsModalVisible } = useModalToggle()
   const [visible, setVisible] = useState(false)
   const [view, setView] = useState("main")
   const keepOpenRef = useRef(false)
@@ -465,6 +468,11 @@ const ListOptionsMenu = ({
 
         break
       }
+      case "settings": {
+        setSettingsModalVisible(true)
+
+        break
+      }
       default: {
         if (key.startsWith("older-")) {
           onMarkOlderRead(Number(key.slice("older-".length)))
@@ -514,7 +522,7 @@ const ListOptionsMenu = ({
         />
       </Menu.Item>
     ),
-    canOpenHistory && <Divider key="divider-history" className="list-menu-divider" />,
+    <Divider key="divider-history" className="list-menu-divider" />,
     canOpenHistory && (
       <Menu.Item key="history">
         <ListMenuItem
@@ -523,6 +531,12 @@ const ListOptionsMenu = ({
         />
       </Menu.Item>
     ),
+    <Menu.Item key="settings" aria-haspopup="dialog">
+      <ListMenuItem
+        icon={<IconSettings aria-hidden="true" />}
+        label={polyglot.t("sidebar.settings")}
+      />
+    </Menu.Item>,
   ].filter(Boolean)
   const olderItems = [
     <Menu.Item key="back">

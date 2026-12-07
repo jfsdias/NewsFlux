@@ -7,6 +7,7 @@ import { activeContentState } from "@/store/contentState"
 import { settingsState } from "@/store/settingsState"
 import { applyColor } from "@/utils/colors"
 import { selectStore } from "@/utils/nanostores"
+import { isFullWidthArticleListLayout } from "@/utils/settings-options"
 
 const hasActiveArticleState = selectStore(activeContentState, Boolean)
 
@@ -18,8 +19,7 @@ const useTheme = () => {
   const isPhotoSliderVisible = useStore(isPhotoSliderVisibleState)
   const { isBelowMedium } = useScreenWidth()
   const isDetailLayerActive =
-    hasActiveArticle &&
-    (isBelowMedium || articleListLayout === "card" || articleListLayout === "list")
+    hasActiveArticle && (isBelowMedium || isFullWidthArticleListLayout(articleListLayout))
   const [isSystemDark, setIsSystemDark] = useState(
     globalThis.matchMedia("(prefers-color-scheme: dark)").matches,
   )

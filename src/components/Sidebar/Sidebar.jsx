@@ -899,6 +899,14 @@ const Sidebar = () => {
                     )}
                   </div>
                 )}
+                <Link
+                  className="source-browse-all"
+                  data-testid="sidebar-browse-all-sources"
+                  to="/sources"
+                  onClick={() => setActiveContent(null)}
+                >
+                  {polyglot.t("sidebar.browse_all_sources", { smart_count: visibleFeeds.length })}
+                </Link>
                 {currentZeroUnreadSource && (
                   <section
                     aria-label={polyglot.t("sidebar.current_source")}
