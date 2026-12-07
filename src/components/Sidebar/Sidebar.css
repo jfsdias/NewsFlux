@@ -647,6 +647,33 @@
   line-height: 20px;
 }
 
+/* Unread mode keeps the list short: every other source is one link away on the Sources page. */
+.sidebar-container .source-browse-all {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  margin: 2px 12px 8px;
+  color: var(--color-text-2);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.sidebar-container .source-browse-all:hover {
+  color: var(--color-text-1);
+  text-decoration: underline;
+}
+
+.sidebar-container .source-browse-all:focus-visible {
+  outline: 2px solid var(--nf-focus-ring, rgb(var(--primary-6)));
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .sidebar-container .source-browse-all {
+    min-height: 44px;
+  }
+}
+
 @media (any-pointer: coarse) {
   .sidebar-container .arco-menu-vertical .arco-menu-item,
   .sidebar-container .arco-menu-vertical .arco-menu-inline-header {

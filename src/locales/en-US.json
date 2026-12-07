@@ -82,6 +82,7 @@
     "unread_sources": "Unread sources",
     "current_source": "Current source",
     "no_unread_sources": "No unread sources",
+    "browse_all_sources": "Browse all sources (%{smart_count})",
     "no_matching_sources": "No matching sources",
     "load_error": "Unable to load sources",
     "logout_success": "Successfully logged out",
