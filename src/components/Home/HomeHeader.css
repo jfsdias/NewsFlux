@@ -3,6 +3,17 @@
   padding: env(safe-area-inset-top, 0px) 0 0;
   padding-inline: 0;
   border-bottom: 0;
+  /* --nf-motion-fast is 0 under prefers-reduced-motion (theme.css). */
+  transition: box-shadow var(--nf-motion-fast) ease;
+}
+
+/* Content scrolling under the header: a hairline (the theme separator) and a soft shade show
+   where the header ends. */
+.home-editorial-scrolled
+  .search-and-sort-bar.search-and-sort-bar-home.search-and-sort-bar-home-header {
+  box-shadow:
+    0 1px 0 var(--nf-separator-subtle, var(--color-border-2)),
+    0 2px 8px rgb(0 0 0 / 6%);
 }
 
 .home-header {

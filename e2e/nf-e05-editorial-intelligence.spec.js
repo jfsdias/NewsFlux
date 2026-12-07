@@ -73,9 +73,12 @@ test("NF-E05-3: Home tools are one keyboard-operable dialog that reaches both to
   await expect(trigger).toHaveAttribute("aria-expanded", "false")
   await expect(page.getByRole("dialog", { name: "Home tools" })).toHaveCount(0)
   await expect(page.getByRole("region", { name: "Recommend sources" })).toHaveCount(0)
-  // Essentials leads Home; the Highlights heading stays in the page for assistive technology.
+  // Essentials leads Home; Highlights follows under its own visible heading.
   await expect(page.getByRole("heading", { name: "Essentials", level: 2 })).toBeVisible()
-  await expect(page.getByRole("heading", { name: "Highlights", level: 2 })).toHaveCount(1)
+  const highlightsHeading = page.getByRole("heading", { name: "Highlights", level: 2 })
+  await expect(highlightsHeading).toHaveCount(1)
+  const highlightsBox = await highlightsHeading.boundingBox()
+  expect(highlightsBox.height).toBeGreaterThan(16)
   const box = await trigger.boundingBox()
   expect(box.width).toBeGreaterThanOrEqual(44)
   expect(box.height).toBeGreaterThanOrEqual(44)

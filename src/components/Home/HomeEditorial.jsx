@@ -15,6 +15,7 @@ import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import useArticleCardActivation from "@/hooks/useArticleCardActivation"
 import useHomeEssentialsModel from "@/hooks/useHomeEssentialsModel"
 import useHomeReaderProjectionPublisher from "@/hooks/useHomeReaderProjectionPublisher"
+import useHomeScrolled from "@/hooks/useHomeScrolled"
 import { polyglotState } from "@/hooks/useLanguage"
 import useReadOnScroll from "@/hooks/useReadOnScroll"
 import { contentState, mutedProjectionState } from "@/store/contentState"
@@ -102,6 +103,9 @@ const HomeEditorial = ({
   const generationRef = useRef(null)
   const generationIdRef = useRef(0)
   const committedProjectionRef = useRef(null)
+  const rootRef = useRef(null)
+  // The header above Home shows a separator only while content scrolls under it.
+  const scrolled = useHomeScrolled(rootRef, cardsRef)
 
   useEffect(() => {
     let disposed = false
@@ -496,7 +500,11 @@ const HomeEditorial = ({
   const isInitialLoading = !activeSession && !isArticleListReady && !articleListError
   const isInitialError = !activeSession && isArticleListReady && articleListError
   return (
-    <div aria-busy={isInitialLoading} className="home-editorial">
+    <div
+      ref={rootRef}
+      aria-busy={isInitialLoading}
+      className={`home-editorial${scrolled ? " home-editorial-scrolled" : ""}`}
+    >
       <SearchAndSortBar fullWidth homeMode />
       <MutedNotice />
       <AdaptiveScrollArea

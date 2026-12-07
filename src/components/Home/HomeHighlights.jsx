@@ -1,4 +1,5 @@
 import { useStore } from "@nanostores/react"
+import { useId } from "react"
 
 import HomeHighlightCard from "./HomeHighlightCard"
 import HomeOtherSources from "./HomeOtherSources"
@@ -8,12 +9,12 @@ import ArticleEntry from "@/components/Article/ArticleEntry"
 import { polyglotState } from "@/hooks/useLanguage"
 
 /**
- * One highlight card (the lead story) followed by the secondary stories as compact rows. The
- * heading stays in the accessibility tree and the E2E contract but is not shown: the card is the
- * first thing the eye lands on after Essentials.
+ * One highlight card (the lead story) followed by the secondary stories as compact rows, under a
+ * visible "Highlights" heading styled like Essentials, the category lanes and Latest.
  */
 const HomeHighlights = ({ articleActivation, entries, highlightIds, observeRead, othersById }) => {
   const { polyglot } = useStore(polyglotState)
+  const headingId = useId()
   // Resolve each ID in place: a vacant slot never promotes a surviving Secondary.
   const entryById = new Map()
   for (const entry of entries) {
@@ -36,8 +37,12 @@ const HomeHighlights = ({ articleActivation, entries, highlightIds, observeRead,
   }
 
   return (
-    <section aria-label={polyglot.t("home_page.section_highlights")} className="home-highlights">
-      <h2 className="a11y-visually-hidden">{polyglot.t("home_page.section_highlights")}</h2>
+    <section aria-labelledby={headingId} className="home-highlights">
+      <div className="home-section-head">
+        <h2 className="home-section-heading" id={headingId}>
+          {polyglot.t("home_page.section_highlights")}
+        </h2>
+      </div>
       {primary && (
         <div className="home-highlight-slot home-highlight-slot-primary">
           <HomeHighlightCard
