@@ -234,6 +234,9 @@ const HomeEditorial = ({
           scrollRoot: entryListRef.current?.contentWrapperEl ?? entryListRef.current?.el ?? null,
         }),
         snapshotRevision: content.articleListSnapshotRevision,
+        // The starred-entries profile also feeds the Essentials score (only when it was ready).
+        profile:
+          committed.generation.profileStatus === "ready" ? committed.generation.profile : null,
       })
     }
 
@@ -455,6 +458,7 @@ const HomeEditorial = ({
                 articleActivation={articleActivation}
                 entries={entries}
                 polyglot={polyglot}
+                profile={activeSession.profile ?? null}
                 personalizationNote={
                   activeSession.disclosureVisible
                     ? polyglot.t("home_page.personalization_info")

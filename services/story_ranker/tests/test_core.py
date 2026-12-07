@@ -25,12 +25,14 @@ class FakeReranker:
 
 
 class StoryRankerCoreTests(unittest.TestCase):
-    def test_filters_same_feed_and_pairs_outside_168_hours(self):
+    def test_filters_same_feed_and_pairs_outside_24_hours(self):
         entries = [
             {"id": 1, "feed_id": 10, "published_at": "2026-10-20T00:00:00Z", "title": "A"},
             {"id": 2, "feed_id": 10, "published_at": "2026-10-28T00:00:00Z", "title": "B"},
             {"id": 3, "feed_id": 20, "published_at": "2026-10-20T02:00:00Z", "title": "C"},
             {"id": 4, "feed_id": 10, "published_at": "2026-10-28T01:00:01Z", "title": "D"},
+            # One second beyond 24 hours from C (and 26 hours from A): never a candidate.
+            {"id": 5, "feed_id": 30, "published_at": "2026-10-21T02:00:01Z", "title": "E"},
         ]
         embedder = FakeEmbedder(
             {
@@ -38,6 +40,7 @@ class StoryRankerCoreTests(unittest.TestCase):
                 "B": [1.0, 0.0],
                 "C": [1.0, 0.0],
                 "D": [1.0, 0.0],
+                "E": [1.0, 0.0],
             }
         )
         reranker = FakeReranker([2.0, 4.0])

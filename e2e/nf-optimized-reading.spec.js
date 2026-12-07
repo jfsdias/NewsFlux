@@ -11,7 +11,7 @@ for (const width of [466, 884]) {
     })
     const entry = await mock.json("/v1/entries/1")
     const body = [
-      '<section data-testid="presentation-prose">',
+      '<section id="presentation-prose">',
       "<h2>Editorial heading</h2>",
       "<p>Visible lead with <strong>inline emphasis</strong>.</p>",
       "<ul><li>First item</li><li>Second item</li></ul>",
@@ -27,7 +27,8 @@ for (const width of [466, 884]) {
     const openSheet = () => page.getByRole("button", { name: "Text and reading options" }).click()
     const toggle = page.getByRole("switch", { name: "Optimized reading" })
     const article = page.locator(".article-body")
-    const prose = page.getByTestId("presentation-prose")
+    // Feed markup keeps ids but not data-* attributes (article HTML sanitizer).
+    const prose = page.locator("#presentation-prose")
     const marker = prose.locator("[hidden]")
     const lead = prose.locator("p").first()
     await expect(prose).toBeVisible()
