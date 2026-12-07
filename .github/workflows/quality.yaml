@@ -157,3 +157,31 @@ jobs:
 
       - name: Check knip findings against the accepted baseline
         run: pnpm knip:check
+
+  # Single status check for branch protection: marking "All required checks" as required covers
+  # every quality job above. It runs even when a job fails, and fails unless all of them succeeded.
+  ci-ok:
+    name: All required checks
+    if: always()
+    needs: [static, test, python, build, knip]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every quality job to succeed
+        env:
+          STATIC: ${{ needs.static.result }}
+          TEST: ${{ needs.test.result }}
+          PYTHON: ${{ needs.python.result }}
+          BUILD: ${{ needs.build.result }}
+          KNIP: ${{ needs.knip.result }}
+        run: |
+          failed=0
+          for result in "$STATIC" "$TEST" "$PYTHON" "$BUILD" "$KNIP"; do
+            if [ "$result" != "success" ]; then
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::Static, test, python, build or knip did not succeed: static=$STATIC test=$TEST python=$PYTHON build=$BUILD knip=$KNIP"
+            exit 1
+          fi
