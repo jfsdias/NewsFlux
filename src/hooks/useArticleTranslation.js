@@ -1,8 +1,10 @@
 import { useStore } from "@nanostores/react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { fetchModelCatalog, requestArticleTask } from "@/apis/article-intelligence"
+import { loadFetchedContent } from "@/hooks/useEntryActions"
 import { authState } from "@/store/authState"
+import { contentState } from "@/store/contentState"
 import { settingsState } from "@/store/settingsState"
 import { setTranslationLanguage, translationLanguageState } from "@/store/translationLanguageState"
 import { buildTranslationBody, validateTranslationResponse } from "@/utils/ai-task-contract"
@@ -21,6 +23,7 @@ import {
   translationCacheKey,
 } from "@/utils/article-translation"
 import { getAuthSessionKey, hasProvisionedApiKey } from "@/utils/auth"
+import { displayedContentVersion, mustSaveBeforeAi } from "@/utils/fetched-content"
 
 const IDLE = { key: null, view: "original", status: "idle" }
 
@@ -30,7 +33,7 @@ const IDLE = { key: null, view: "original", status: "idle" }
  * is never fetched from its origin and no text leaves the browser). Translated chunks are kept in
  * memory, so "Show original" and back costs nothing; a failed chunk keeps what was translated.
  * One tap sends at most TRANSLATION_CHUNKS_PER_TAP requests; a longer article pauses there with
- * "Continue".
+ * "Continue". Fetched full content is what is translated: Miniflux saves it first when needed.
  */
 const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision }) => {
   const auth = useStore(authState)
@@ -38,7 +41,11 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
   const targetLanguage = useStore(translationLanguageState)
   const authSessionKey = getAuthSessionKey(auth)
   const entryId = Number(activeContent?.id)
-  const entryVersion = activeContent?.hash
+  // The body on screen: fetched full content is another version than the feed's teaser.
+  const contentVersion = useMemo(
+    () => displayedContentVersion({ hash: activeContent?.hash, content: activeContent?.content }),
+    [activeContent?.hash, activeContent?.content],
+  )
   const canTranslate =
     isArticleIntelligenceEnabled() &&
     Number.isSafeInteger(entryId) &&
@@ -46,7 +53,7 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
     Number(routeEntryId) === entryId &&
     hasProvisionedApiKey(auth)
   const keyFor = useCallback(
-    (language) =>
+    (language, entryVersion = contentVersion) =>
       translationCacheKey({
         authSessionKey,
         sessionRevision,
@@ -55,11 +62,13 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
         targetLanguage: language,
         modelPreference: aiSummaryModel,
       }),
-    [aiSummaryModel, authSessionKey, entryId, entryVersion, sessionRevision],
+    [aiSummaryModel, authSessionKey, contentVersion, entryId, sessionRevision],
   )
   const key = keyFor(targetLanguage)
   const [state, setState] = useState(IDLE)
   const controllerRef = useRef(null)
+  // The version a run saved in Miniflux itself, so that change does not cancel the run.
+  const savedVersionRef = useRef(null)
 
   // Another article, session or sign-in cancels a translation in flight; the original shows.
   // The cancelled state is settled when it is read (see settleTaskState), never left "loading".
@@ -69,9 +78,17 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
     return () => controllerRef.current?.abort()
   }, [entryId, authSessionKey, sessionRevision])
 
+  // Content fetched under a translation in flight: its chunks are of the older text, so stop it.
+  useEffect(() => {
+    if (savedVersionRef.current !== contentVersion) {
+      controllerRef.current?.abort()
+      controllerRef.current = null
+    }
+  }, [contentVersion])
+
   const run = useCallback(
     async (language) => {
-      const runKey = keyFor(language)
+      let runKey = keyFor(language)
       if (!canTranslate || !runKey) {
         return
       }
@@ -122,6 +139,20 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
         if (!selection.modelId) {
           stop({ status: "model_unavailable" })
           return
+        }
+        // The server translates the Miniflux text; fetched content it does not hold is saved first.
+        if (mustSaveBeforeAi(contentState.get(), entryId)) {
+          const saved = await loadFetchedContent(entryId, { save: true }).catch(() => false)
+          if (!isCurrent()) {
+            return
+          }
+          if (!saved) {
+            stop({ status: "error", errorCode: "MINIFLUX_UNAVAILABLE" })
+            return
+          }
+          savedVersionRef.current = displayedContentVersion(contentState.get().activeContent)
+          runKey = keyFor(language, savedVersionRef.current)
+          progress = peekCachedTranslation(runKey)
         }
         let sent = 0
         for (let index = nextMissingChunk(progress); index !== null;) {
