@@ -150,6 +150,7 @@ test("BULK-01C-1: Footer Mark All reports confirmed count and feed scope with us
 
 test("BULK-01C-9: the Undo banner sits above the bottom bar and never covers the first row title", async ({
   openApp,
+  mock,
 }) => {
   for (const viewport of [
     { height: 844, width: 390 },
@@ -196,6 +197,9 @@ test("BULK-01C-9: the Undo banner sits above the bottom bar and never covers the
     expect(noticeBox.x + noticeBox.width).toBeLessThanOrEqual(viewport.width + 1)
     const undoBox = await undoButton(page).boundingBox()
     expect(undoBox.height).toBeGreaterThanOrEqual(44 - 1)
+    // Undo restores the synthetic unread state so the next viewport has entries to mark.
+    await undoButton(page).click()
+    await expect.poll(() => mock.readIds()).toEqual([])
   }
 })
 
