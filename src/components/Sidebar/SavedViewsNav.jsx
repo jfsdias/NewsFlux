@@ -13,8 +13,8 @@ import { getHomeIdentityKey } from "@/utils/home-page"
 import { canOpenSmartView, getSmartViews } from "@/utils/smart-views"
 
 // One-interaction shortcuts to the saved Smart Views of the current account. Rendered by the
-// shared Sidebar and by the compact Sources page (variant "page").
-const SavedViewsNav = ({ onNavigate, variant = "sidebar" }) => {
+// shared Sidebar and by the Sources page (variant "page").
+const SavedViewsNav = ({ variant = "sidebar" }) => {
   const headingId = useId()
   const identity = useStore(homeIdentityState)
   const storage = useStore(smartViewsState)
@@ -33,7 +33,6 @@ const SavedViewsNav = ({ onNavigate, variant = "sidebar" }) => {
   const open = (view) => {
     const targetPath = requestSmartViewOpen({ key, view, originPath: location.pathname })
     navigate(targetPath)
-    onNavigate?.()
   }
 
   return (

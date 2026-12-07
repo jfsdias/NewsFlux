@@ -36,6 +36,7 @@ import { updateEntriesStatusOptimistically } from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
 import usePhotoSlider from "@/hooks/usePhotoSlider"
 import useReaderContinuity from "@/hooks/useReaderContinuity"
+import useReaderResizeAnchor from "@/hooks/useReaderResizeAnchor"
 import useReadingSignalReader from "@/hooks/useReadingSignalReader"
 import useScreenWidth, {
   hasCoarsePointerState,
@@ -393,6 +394,11 @@ const ArticleDetail = forwardRef((_, ref) => {
     scrollRef: scrollContainerRef,
     scrollMode: isBelowMedium || hasCoarsePointer,
     sessionRevision,
+  })
+  useReaderResizeAnchor({
+    entryId: activeContent.id,
+    scrollMode: isBelowMedium || hasCoarsePointer,
+    scrollRef: scrollContainerRef,
   })
   useReadingSignalReader({
     entry: activeContent,

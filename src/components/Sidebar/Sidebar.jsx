@@ -10,11 +10,9 @@ import {
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router"
 import { Virtualizer } from "virtua"
-
-const SidebarNavigationContext = createContext(null)
 
 import AddFeed from "./AddFeed.jsx"
 import MoreOptionsDropdown from "./MoreOptionsDropdown.jsx"
@@ -80,7 +78,6 @@ const CategoryTitle = ({
   const { isBelowMedium } = useScreenWidth()
   const { polyglot } = useStore(polyglotState)
 
-  const onNavigate = useContext(SidebarNavigationContext)
   const { dropdownProps, longPressProps } = useLongPressContextMenu()
 
   const canDelete = !feedsGroupedById[category.id] || feedsGroupedById[category.id].length === 0
@@ -124,10 +121,7 @@ const CategoryTitle = ({
           countType: "unread",
           polyglot,
         })}
-        onClick={() => {
-          setActiveContent(null)
-          onNavigate?.()
-        }}
+        onClick={() => setActiveContent(null)}
       >
         <Typography.Ellipsis
           expandable={false}
@@ -162,13 +156,7 @@ const CountDisplay = ({ count }) => {
   )
 }
 
-const SourceNavigationControls = ({
-  escapeClearsQuery = true,
-  polyglot,
-  query,
-  setQuery,
-  showUnreadFeedsOnly,
-}) => {
+const SourceNavigationControls = ({ polyglot, query, setQuery, showUnreadFeedsOnly }) => {
   return (
     <div className="source-navigation-controls">
       <fieldset
@@ -227,7 +215,7 @@ const SourceNavigationControls = ({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
-              if (escapeClearsQuery && event.key === "Escape" && query) {
+              if (event.key === "Escape" && query) {
                 event.preventDefault()
                 event.stopPropagation()
                 setQuery("")
@@ -255,7 +243,6 @@ const SourceNavigationControls = ({
 const CustomMenuItem = ({ path, Icon, label, count, countType = "unread" }) => {
   const location = useLocation()
   const { polyglot } = useStore(polyglotState)
-  const onNavigate = useContext(SidebarNavigationContext)
   const isSelected = location.pathname === path || location.pathname.startsWith(`${path}/`)
 
   return (
@@ -266,10 +253,7 @@ const CustomMenuItem = ({ path, Icon, label, count, countType = "unread" }) => {
       className={classNames("arco-menu-item custom-menu-link", {
         "arco-menu-selected": isSelected,
       })}
-      onClick={() => {
-        setActiveContent(null)
-        onNavigate?.()
-      }}
+      onClick={() => setActiveContent(null)}
     >
       <div className="custom-menu-item">
         <span>
@@ -341,7 +325,6 @@ const FeedMenuItem = ({
 
   const { isBelowMedium } = useScreenWidth()
 
-  const onNavigate = useContext(SidebarNavigationContext)
   const location = useLocation()
   const { dropdownProps, longPressProps } = useLongPressContextMenu()
   const navigationRef = useRef(null)
@@ -416,7 +399,6 @@ const FeedMenuItem = ({
           onClick={(e) => {
             e.stopPropagation()
             setActiveContent(null)
-            onNavigate?.()
           }}
         >
           <div className="custom-menu-item">
@@ -668,7 +650,7 @@ const CategoryGroup = ({
   })
 }
 
-const Sidebar = ({ headerAction, isDrawer = false, onNavigate }) => {
+const Sidebar = () => {
   const { catalog: catalogLoadState } = useStore(dataState, { keys: ["loadState"] }).loadState
   const { polyglot } = useStore(polyglotState)
   const expandedCategories = useStore(expandedCategoriesState)
@@ -784,206 +766,203 @@ const Sidebar = ({ headerAction, isDrawer = false, onNavigate }) => {
   const handleHomeNavigation = () => {
     navigate("/")
     setActiveContent(null)
-    onNavigate?.()
   }
 
   return (
-    <SidebarNavigationContext.Provider value={onNavigate}>
-      <nav aria-label={PRODUCT_NAME} className="sidebar-container">
-        <AdaptiveScrollArea style={{ maxHeight: "100%" }}>
-          <Menu hasCollapseButton={false} role="none">
-            <div className="menu-header">
-              <CustomTooltip content={homePageActionLabel} position="bottom">
-                <span className="home-brand-tooltip-anchor">
-                  <button
-                    aria-label={homePageActionLabel}
-                    className="home-brand"
-                    type="button"
-                    onClick={handleHomeNavigation}
-                  >
-                    <img
-                      alt=""
-                      className="home-brand-logo"
-                      decoding="async"
-                      height="32"
-                      src={LOGO_URL}
-                      width="32"
-                    />
-                    <span className="home-brand-title">{PRODUCT_NAME}</span>
-                  </button>
-                </span>
-              </CustomTooltip>
-              <div className="menu-header-actions">
-                <Profile />
-                {headerAction}
-              </div>
-            </div>
-            <Typography.Title className="section-title" heading={6} style={{ paddingLeft: "12px" }}>
-              {polyglot.t("sidebar.articles")}
-            </Typography.Title>
-            <SidebarMenuItems />
-            <SavedViewsNav onNavigate={onNavigate} />
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
-              <Typography.Title
-                className="section-title"
-                heading={6}
-                style={{ paddingLeft: "12px" }}
-              >
-                {polyglot.t("sidebar.feeds")}
-              </Typography.Title>
-              <div style={{ display: "flex", gap: "8px", marginRight: "8px" }}>
-                <AddFeed />
-                <MoreOptionsDropdown />
-              </div>
-            </div>
-            <SourceNavigationControls
-              escapeClearsQuery={!isDrawer}
-              polyglot={polyglot}
-              query={sourceQuery}
-              setQuery={setSourceQuery}
-              showUnreadFeedsOnly={showUnreadFeedsOnly}
-            />
-            <Skeleton
-              animation
-              loading={!catalogLoadState.hasSnapshot && !catalogLoadState.error}
-              text={{ rows: 6 }}
-            />
-            {!catalogLoadState.hasSnapshot && catalogLoadState.error && (
-              <div className="sidebar-load-error" role="alert">
-                <Typography.Text>{polyglot.t("sidebar.load_error")}</Typography.Text>
-                <Button
-                  icon={<IconRefresh aria-hidden="true" />}
-                  size="small"
-                  onClick={() => refreshFeedData().catch(() => null)}
+    <nav aria-label={PRODUCT_NAME} className="sidebar-container">
+      <AdaptiveScrollArea style={{ maxHeight: "100%" }}>
+        <Menu hasCollapseButton={false} role="none">
+          <div className="menu-header">
+            <CustomTooltip content={homePageActionLabel} position="bottom">
+              <span className="home-brand-tooltip-anchor">
+                <button
+                  aria-label={homePageActionLabel}
+                  className="home-brand"
+                  type="button"
+                  onClick={handleHomeNavigation}
                 >
-                  {polyglot.t("actions.retry")}
-                </Button>
-              </div>
-            )}
-            {catalogLoadState.hasSnapshot &&
-              (showUnreadFeedsOnly ? (
-                <div aria-busy={catalogLoadState.activity === "refreshing"}>
-                  {groupedUnreadNavigationFeeds.length > 0 ? (
-                    <section
-                      aria-label={polyglot.t("sidebar.unread_sources")}
-                      className="source-navigation-list"
-                    >
-                      <Typography.Title className="section-title source-list-title" heading={6}>
-                        {polyglot.t("sidebar.unread_sources")}
-                      </Typography.Title>
-                      {groupedUnreadNavigationFeeds.map(({ category, feeds }) => {
-                        const displayCategoryTitle = formatCategoryDisplayName(category)
+                  <img
+                    alt=""
+                    className="home-brand-logo"
+                    decoding="async"
+                    height="32"
+                    src={LOGO_URL}
+                    width="32"
+                  />
+                  <span className="home-brand-title">{PRODUCT_NAME}</span>
+                </button>
+              </span>
+            </CustomTooltip>
+            <div className="menu-header-actions">
+              <Profile />
+            </div>
+          </div>
+          <Typography.Title className="section-title" heading={6} style={{ paddingLeft: "12px" }}>
+            {polyglot.t("sidebar.articles")}
+          </Typography.Title>
+          <SidebarMenuItems />
+          <SavedViewsNav />
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <Typography.Title className="section-title" heading={6} style={{ paddingLeft: "12px" }}>
+              <Link
+                className="section-title-link"
+                to="/sources"
+                onClick={() => setActiveContent(null)}
+              >
+                {polyglot.t("sidebar.sources")}
+              </Link>
+            </Typography.Title>
+            <div style={{ display: "flex", gap: "8px", marginRight: "8px" }}>
+              <AddFeed />
+              <MoreOptionsDropdown />
+            </div>
+          </div>
+          <SourceNavigationControls
+            polyglot={polyglot}
+            query={sourceQuery}
+            setQuery={setSourceQuery}
+            showUnreadFeedsOnly={showUnreadFeedsOnly}
+          />
+          <Skeleton
+            animation
+            loading={!catalogLoadState.hasSnapshot && !catalogLoadState.error}
+            text={{ rows: 6 }}
+          />
+          {!catalogLoadState.hasSnapshot && catalogLoadState.error && (
+            <div className="sidebar-load-error" role="alert">
+              <Typography.Text>{polyglot.t("sidebar.load_error")}</Typography.Text>
+              <Button
+                icon={<IconRefresh aria-hidden="true" />}
+                size="small"
+                onClick={() => refreshFeedData().catch(() => null)}
+              >
+                {polyglot.t("actions.retry")}
+              </Button>
+            </div>
+          )}
+          {catalogLoadState.hasSnapshot &&
+            (showUnreadFeedsOnly ? (
+              <div aria-busy={catalogLoadState.activity === "refreshing"}>
+                {groupedUnreadNavigationFeeds.length > 0 ? (
+                  <section
+                    aria-label={polyglot.t("sidebar.unread_sources")}
+                    className="source-navigation-list"
+                  >
+                    <Typography.Title className="section-title source-list-title" heading={6}>
+                      {polyglot.t("sidebar.unread_sources")}
+                    </Typography.Title>
+                    {groupedUnreadNavigationFeeds.map(({ category, feeds }) => {
+                      const displayCategoryTitle = formatCategoryDisplayName(category)
 
-                        return (
-                          <section
-                            key={category.id}
-                            aria-label={displayCategoryTitle}
-                            className="unread-category-group"
-                          >
-                            <div className="unread-category-header">
-                              <Typography.Title className="unread-category-title" heading={6}>
-                                {displayCategoryTitle}
-                              </Typography.Title>
-                            </div>
-                            {feeds.map((feed) => (
-                              <FeedMenuItem
-                                key={feed.id}
-                                feed={feed}
-                                homePageReady={homePageReady}
-                                homeTarget={homeTarget}
-                                retryingFeedIds={retryingFeedIds}
-                                onDeleteFeed={handleDeleteFeed}
-                                onEditFeed={handleEditFeed}
-                                onMarkAllAsRead={handleMarkAllAsReadFeed}
-                                onRefreshFeed={handleRefreshFeed}
-                                onRetryFeedHealth={retryFeedHealth}
-                                onSetHomePage={handleSetHomePage}
-                              />
-                            ))}
-                          </section>
-                        )
-                      })}
-                    </section>
-                  ) : (
-                    <div className="source-navigation-empty" role="status">
-                      {polyglot.t(
-                        hasVisibleUnreadFeeds
-                          ? "sidebar.no_matching_sources"
-                          : "sidebar.no_unread_sources",
-                      )}
-                    </div>
-                  )}
-                  {currentZeroUnreadSource && (
-                    <section
-                      aria-label={polyglot.t("sidebar.current_source")}
-                      className="current-source-section"
-                    >
-                      <Typography.Title className="section-title source-list-title" heading={6}>
-                        {polyglot.t("sidebar.current_source")}
-                      </Typography.Title>
-                      <FeedMenuItem
-                        showZeroCount
-                        className="current-source-feed"
-                        feed={currentZeroUnreadSource}
-                        homePageReady={homePageReady}
-                        homeTarget={homeTarget}
-                        retryingFeedIds={retryingFeedIds}
-                        onDeleteFeed={handleDeleteFeed}
-                        onEditFeed={handleEditFeed}
-                        onMarkAllAsRead={handleMarkAllAsReadFeed}
-                        onRefreshFeed={handleRefreshFeed}
-                        onRetryFeedHealth={retryFeedHealth}
-                        onSetHomePage={handleSetHomePage}
-                      />
-                    </section>
-                  )}
-                </div>
-              ) : (
-                <div aria-busy={catalogLoadState.activity === "refreshing"}>
-                  <div className="arco-collapse arco-collapse-borderless">
-                    <CategoryGroup
-                      displayedExpandedCategories={displayedExpandedCategories}
+                      return (
+                        <section
+                          key={category.id}
+                          aria-label={displayCategoryTitle}
+                          className="unread-category-group"
+                        >
+                          <div className="unread-category-header">
+                            <Typography.Title className="unread-category-title" heading={6}>
+                              {displayCategoryTitle}
+                            </Typography.Title>
+                          </div>
+                          {feeds.map((feed) => (
+                            <FeedMenuItem
+                              key={feed.id}
+                              feed={feed}
+                              homePageReady={homePageReady}
+                              homeTarget={homeTarget}
+                              retryingFeedIds={retryingFeedIds}
+                              onDeleteFeed={handleDeleteFeed}
+                              onEditFeed={handleEditFeed}
+                              onMarkAllAsRead={handleMarkAllAsReadFeed}
+                              onRefreshFeed={handleRefreshFeed}
+                              onRetryFeedHealth={retryFeedHealth}
+                              onSetHomePage={handleSetHomePage}
+                            />
+                          ))}
+                        </section>
+                      )
+                    })}
+                  </section>
+                ) : (
+                  <div className="source-navigation-empty" role="status">
+                    {polyglot.t(
+                      hasVisibleUnreadFeeds
+                        ? "sidebar.no_matching_sources"
+                        : "sidebar.no_unread_sources",
+                    )}
+                  </div>
+                )}
+                {currentZeroUnreadSource && (
+                  <section
+                    aria-label={polyglot.t("sidebar.current_source")}
+                    className="current-source-section"
+                  >
+                    <Typography.Title className="section-title source-list-title" heading={6}>
+                      {polyglot.t("sidebar.current_source")}
+                    </Typography.Title>
+                    <FeedMenuItem
+                      showZeroCount
+                      className="current-source-feed"
+                      feed={currentZeroUnreadSource}
                       homePageReady={homePageReady}
                       homeTarget={homeTarget}
                       retryingFeedIds={retryingFeedIds}
-                      sourceQuery={sourceQuery}
-                      onDeleteCategory={handleDeleteCategory}
                       onDeleteFeed={handleDeleteFeed}
-                      onEditCategory={handleEditCategory}
                       onEditFeed={handleEditFeed}
-                      onMarkAllAsReadCategory={handleMarkAllAsReadCategory}
-                      onMarkAllAsReadFeed={handleMarkAllAsReadFeed}
-                      onRefreshCategory={handleRefreshCategory}
+                      onMarkAllAsRead={handleMarkAllAsReadFeed}
                       onRefreshFeed={handleRefreshFeed}
                       onRetryFeedHealth={retryFeedHealth}
                       onSetHomePage={handleSetHomePage}
-                      onToggleCategory={(categoryPath) => {
-                        if (sourceQuery.trim()) {
-                          return
-                        }
-                        const expanded = expandedCategoriesState.get()
-                        setExpandedCategories(
-                          expanded.includes(categoryPath)
-                            ? expanded.filter((key) => key !== categoryPath)
-                            : [...expanded, categoryPath],
-                        )
-                      }}
                     />
-                  </div>
+                  </section>
+                )}
+              </div>
+            ) : (
+              <div aria-busy={catalogLoadState.activity === "refreshing"}>
+                <div className="arco-collapse arco-collapse-borderless">
+                  <CategoryGroup
+                    displayedExpandedCategories={displayedExpandedCategories}
+                    homePageReady={homePageReady}
+                    homeTarget={homeTarget}
+                    retryingFeedIds={retryingFeedIds}
+                    sourceQuery={sourceQuery}
+                    onDeleteCategory={handleDeleteCategory}
+                    onDeleteFeed={handleDeleteFeed}
+                    onEditCategory={handleEditCategory}
+                    onEditFeed={handleEditFeed}
+                    onMarkAllAsReadCategory={handleMarkAllAsReadCategory}
+                    onMarkAllAsReadFeed={handleMarkAllAsReadFeed}
+                    onRefreshCategory={handleRefreshCategory}
+                    onRefreshFeed={handleRefreshFeed}
+                    onRetryFeedHealth={retryFeedHealth}
+                    onSetHomePage={handleSetHomePage}
+                    onToggleCategory={(categoryPath) => {
+                      if (sourceQuery.trim()) {
+                        return
+                      }
+                      const expanded = expandedCategoriesState.get()
+                      setExpandedCategories(
+                        expanded.includes(categoryPath)
+                          ? expanded.filter((key) => key !== categoryPath)
+                          : [...expanded, categoryPath],
+                      )
+                    }}
+                  />
                 </div>
-              ))}
-          </Menu>
-        </AdaptiveScrollArea>
+              </div>
+            ))}
+        </Menu>
+      </AdaptiveScrollArea>
 
-        <SourceActionModals {...modalProps} />
-      </nav>
-    </SidebarNavigationContext.Provider>
+      <SourceActionModals {...modalProps} />
+    </nav>
   )
 }
 

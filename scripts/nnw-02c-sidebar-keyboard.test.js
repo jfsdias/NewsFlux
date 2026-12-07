@@ -6,10 +6,6 @@ const sidebar = readFileSync(
   new URL("../src/components/Sidebar/Sidebar.jsx", import.meta.url),
   "utf8",
 )
-const drawer = readFileSync(
-  new URL("../src/components/Article/SidebarDrawerHost.jsx", import.meta.url),
-  "utf8",
-)
 const compactNavigation = readFileSync(
   new URL("../src/components/Navigation/CompactNavigation.jsx", import.meta.url),
   "utf8",
@@ -78,15 +74,8 @@ test("navigation destinations are not exposed as an ARIA menu or tree composite"
   )
 })
 
-test("Drawer Escape is handled by its local close path and restores its invoker", () => {
-  assert.match(drawer, /onCancel=\{closeSidebar\}/)
-  assert.match(drawer, /restoreFocusAfterCloseRef\.current = true/)
-  assert.match(drawer, /restoreDrawerFocus\(/)
-  assert.doesNotMatch(drawer, /document\.addEventListener\(["']keydown/)
-})
-
 test("Compact and Medium navigation retain native button and link controls", () => {
   assert.match(compactNavigation, /<button\b[\s\S]*?type="button"/)
   assert.match(mediumNavigation, /<Link\b[\s\S]*?to=\{item\.to\}/)
-  assert.match(mediumNavigation, /<button\b[\s\S]*?aria-haspopup="dialog"/)
+  assert.doesNotMatch(mediumNavigation, /aria-haspopup="dialog"/)
 })

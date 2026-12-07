@@ -6,12 +6,13 @@ import { expect, test } from "./support/fixtures.js"
  *
  * Objective, measurable defects only: the off-state switch track must be visible against the panel
  * (computed styles, so the scoped rule is proven to apply), switches keep a 44px hit area, the
- * Sources drawer category title never sits under its disclosure icon, and signing in shows no
+ * sidebar category title never sits under its disclosure icon, and signing in shows no
  * success toast.
  */
 
 const PHONE = { width: 390, height: 844 }
 const FOLD_OPEN = { width: 884, height: 1104 }
+const DESKTOP = { width: 1280, height: 800 }
 const THEMES = ["light", "dark"]
 const MIN_HIT_AREA = 44
 const MIN_TRACK_CONTRAST = 3
@@ -47,12 +48,8 @@ const paintedPanelBackground = (locator) =>
   })
 
 const openReadingSettings = async (page, { compact }) => {
-  // The user menu lives on the Sources page (390) or in the Sources drawer opened from the rail (884).
-  await (
-    compact
-      ? page.getByTestId("compact-nav-sources")
-      : page.getByRole("button", { name: /^Sources/ }).first()
-  ).click()
+  // The user menu lives on the Sources page, opened from the tab bar (390) or the rail (884).
+  await page.getByTestId(compact ? "compact-nav-sources" : "medium-nav-sources").click()
   await page.getByRole("button", { name: "User menu" }).click()
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
   // Compact Settings is a list of categories; wider layouts keep the tabs.
@@ -132,24 +129,20 @@ test.describe("NF-VISUAL off-state switches", () => {
   }
 })
 
-test.describe("NF-VISUAL Sources drawer disclosure icon", () => {
+test.describe("NF-VISUAL sidebar disclosure icon", () => {
   for (const themeMode of THEMES) {
-    // The phone no longer uses the drawer (MOBILE-SOURCES-1 checks the page chevron at 390); the
-    // drawer remains the Sources navigation at the Fold open width.
-    test(`NF-VISUAL-2-${themeMode}: category titles start after the disclosure icon in the 884px drawer`, async ({
+    // Phones and the Fold open width use the Sources page (MOBILE-SOURCES-1 checks its chevron);
+    // the sidebar with collapsible categories is the desktop navigation.
+    test(`NF-VISUAL-2-${themeMode}: category titles start after the disclosure icon in the desktop sidebar`, async ({
       openApp,
     }) => {
       const { page } = await openApp({
         path: "/all",
-        ...FOLD_OPEN,
+        ...DESKTOP,
         settings: { themeMode },
       })
       await expect(cards(page).first()).toBeVisible()
-      await page
-        .getByRole("button", { name: /^Sources/ })
-        .first()
-        .click()
-      const headers = page.locator(".sidebar-drawer .category-disclosure-header")
+      const headers = page.locator(".sidebar-container .category-disclosure-header")
       await expect(headers.first()).toBeVisible()
 
       const measurements = await headers.evaluateAll((elements) =>
