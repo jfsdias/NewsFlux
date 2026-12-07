@@ -34,8 +34,16 @@
   color: var(--nf-text-secondary);
 }
 
-.reader-action-sheet__item:hover:not(:disabled) {
-  background-color: var(--color-fill-2);
+/* Hover only where a pointer really hovers: a touch on More must not leave the item that slides
+   under the finger highlighted. */
+@media (hover: hover) {
+  .reader-action-sheet__item:hover:not(:disabled) {
+    background-color: var(--color-fill-2);
+  }
+}
+
+.reader-action-sheet__title:focus {
+  outline: none;
 }
 
 .reader-action-sheet__item:focus-visible {

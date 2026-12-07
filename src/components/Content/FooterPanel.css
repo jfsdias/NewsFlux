@@ -22,18 +22,6 @@
   margin-left: 4px;
 }
 
-.entry-panel-filter-label-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  border: 0;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 .mark-all-read-floating {
   --mark-all-safe-top: env(safe-area-inset-top, 0px);
   --mark-all-safe-right: env(safe-area-inset-right, 0px);
@@ -282,7 +270,7 @@ body[arco-theme="dark"]
     height: var(--mobile-navigation-icon-size);
   }
 
-  .entry-panel-filter-label:not(.entry-panel-filter-label-hidden) {
+  .entry-panel-filter-label {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

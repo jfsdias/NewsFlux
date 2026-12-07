@@ -60,6 +60,14 @@ test("NF-READER-BAR-1: compact reader bottom action bar, scroll hide and copy li
     await bar.getByRole("button", { name: "More actions", exact: true }).click()
     const sheet = page.getByRole("dialog", { name: "More", exact: true })
     await expect(sheet.getByRole("button", { name: "Open source link in new tab" })).toBeVisible()
+    // Opening focuses the title, never an item; the groups read top to bottom.
+    await expect(sheet.locator(".reader-action-sheet__title")).toBeFocused()
+    await expect(sheet.getByRole("heading", { level: 3 })).toHaveText([
+      "Read",
+      "Open",
+      "Organize",
+      "Share",
+    ])
     await sheet.getByRole("button", { name: "Copy link" }).click()
     await expect(sheet).toBeHidden()
     await expect(page.locator(".arco-message")).toContainText("Link copied")

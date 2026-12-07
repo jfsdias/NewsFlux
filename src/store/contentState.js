@@ -338,7 +338,7 @@ const setOriginalContentRequestTokens = createSetter(contentState, "originalCont
 /**
  * Shows content fetched on demand in the open article, the one copy every Reader tool reads.
  * Content Miniflux saved also replaces the list copy, so reopening the article shows it again.
- * Content it did not save keeps the stored body aside, so the reader can go back to it.
+ * Content it did not save keeps the stored body aside: it is what the AI reads from Miniflux.
  */
 export const applyFetchedContent = (entryId, { content, reading_time: readingTime }, { saved }) => {
   const state = contentState.get()
@@ -368,27 +368,6 @@ export const applyFetchedContent = (entryId, { content, reading_time: readingTim
     isOriginalContentFetched: true,
     isFetchedContentSaved: saved === true,
     storedContent: saved ? null : storedContent,
-  })
-  return true
-}
-
-/**
- * Shows the body Miniflux holds again in place of unsaved fetched content, e.g. when the reader
- * runs an AI tool on the feed's short version. False when there is nothing to restore.
- */
-export const restoreStoredContent = (entryId) => {
-  const state = contentState.get()
-  const { activeContent, storedContent } = state
-  if (activeContent?.id !== entryId || !storedContent || state.isFetchedContentSaved) {
-    return false
-  }
-
-  contentState.set({
-    ...state,
-    activeContent: { ...activeContent, ...storedContent },
-    isOriginalContentFetched: false,
-    isFetchedContentSaved: false,
-    storedContent: null,
   })
   return true
 }

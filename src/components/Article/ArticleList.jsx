@@ -168,6 +168,15 @@ const ArticleList = forwardRef(
     const showBlockingError = !hasCurrentSnapshot && isArticleListReady && articleListError
     const emptyMessageKey = EMPTY_MESSAGE_KEYS[emptyState?.reason] ?? "article_list.no_articles"
     const emptySummary = showEmptyState ? getEmptyStateSummary(emptyState.filters, polyglot) : null
+    // The unread filter hid every article: one tap shows them all.
+    const showAllButton = (
+      <Button
+        className="article-list-state-action"
+        onClick={() => updateSettings({ showStatus: "all" })}
+      >
+        {polyglot.t("article_list.show_all")}
+      </Button>
+    )
     const EntryPresenter = ENTRY_PRESENTERS[articleListLayout] ?? ArticleCard
     const isCardLayout = articleListLayout === "card"
     const isEditorialLayout = articleListLayout === "editorial"
@@ -319,14 +328,7 @@ const ArticleList = forwardRef(
                 </Typography.Text>
               )}
             </div>
-            {emptyState.reason === "no-unread-articles" && (
-              <Button
-                className="article-list-state-action"
-                onClick={() => updateSettings({ showStatus: "all" })}
-              >
-                {polyglot.t("article_list.show_all")}
-              </Button>
-            )}
+            {emptyState.showAll && showAllButton}
           </div>
         )}
         {canRenderResults && showEmptyState && !suppressEmptyState && !isCompactRows && (
@@ -342,6 +344,7 @@ const ArticleList = forwardRef(
                 </Typography.Text>
               )}
             </div>
+            {emptyState.showAll && showAllButton}
           </div>
         )}
         {canRenderResults && filteredEntries.length > 0 && (

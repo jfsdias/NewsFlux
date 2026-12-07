@@ -3,10 +3,12 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import {
+  aiResultSource,
   displayedContentVersion,
   fetchedContentAiPlan,
   mustSaveBeforeAi,
   patchEntries,
+  storedContentVersion,
   withFetchedContent,
 } from "./fetched-content.js"
 
@@ -123,4 +125,30 @@ test("AI runs directly unless the open article shows fetched content Miniflux do
   assert.equal(fetchedContentAiPlan(unsaved, 7, { autoSave: true }), "save")
   // Otherwise saving replaces the feed's text in every app, so the reader is asked first.
   assert.equal(fetchedContentAiPlan(unsaved, 7, { autoSave: false }), "ask")
+})
+
+test("the short version's identity is what the AI reads while unsaved fetched content shows", () => {
+  const unsaved = {
+    activeContent: { ...teaser, content: full.content },
+    isOriginalContentFetched: true,
+    isFetchedContentSaved: false,
+    storedContent: { content: teaser.content },
+  }
+  assert.equal(storedContentVersion(unsaved, 7), displayedContentVersion(teaser))
+  assert.equal(storedContentVersion(unsaved, 8), null)
+  assert.equal(storedContentVersion({ ...unsaved, isFetchedContentSaved: true }, 7), null)
+  assert.equal(storedContentVersion({ ...unsaved, storedContent: null }, 7), null)
+  assert.equal(storedContentVersion(null, 7), null)
+})
+
+test("an AI result is shown as made from the screen, the short version, or not at all", () => {
+  const versions = { displayedVersion: "full", shortVersion: "short" }
+  assert.equal(aiResultSource("full", versions), "displayed")
+  assert.equal(aiResultSource("short", versions), "short")
+  assert.equal(aiResultSource("older", versions), null)
+  assert.equal(aiResultSource(null, { displayedVersion: "full", shortVersion: null }), null)
+  assert.equal(
+    aiResultSource("full", { displayedVersion: "full", shortVersion: null }),
+    "displayed",
+  )
 })

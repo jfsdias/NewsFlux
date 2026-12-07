@@ -106,6 +106,12 @@ test.describe("F15 Deep links and reopening", () => {
     await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible()
     await expect(page.getByRole("button", { name: "Back to Home" })).toBeVisible()
     expect(await bodyText(page)).not.toMatch(/Unexpected Application Error|TypeError|Error:/)
+
+    // /settings is a link to the Settings dialog, over Home.
+    await page.goto("/settings")
+    await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible()
+    await expect(page).toHaveURL(/\/$/)
+    await expect(page.getByRole("heading", { name: "Page not found" })).toHaveCount(0)
   })
 
   test("F15-3: reopening the app with saved storage keeps the session and the route", async ({

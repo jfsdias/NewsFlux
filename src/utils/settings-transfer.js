@@ -1,6 +1,6 @@
 import { hotkeysState, replaceHotkeys } from "@/store/hotkeysState"
 import { muteState, replaceMutes } from "@/store/muteState"
-import { replaceSettings, settingsState, withoutActiveSmartView } from "@/store/settingsState"
+import { replaceSettings, settingsState, withoutViewOverrides } from "@/store/settingsState"
 import { expandedCategoriesState, replaceExpandedCategories } from "@/store/sidebarState"
 import { CONTENT_BROWSING_DIRECTION_LTR } from "@/utils/content-browsing-direction"
 import { createDefaultHomePages } from "@/utils/home-page"
@@ -72,7 +72,7 @@ const sanitizeSnapshot = (
 
 const getCurrentSnapshot = () =>
   sanitizeSnapshot({
-    settings: withoutActiveSmartView(settingsState.get()),
+    settings: withoutViewOverrides(settingsState.get()),
     hotkeys: hotkeysState.get(),
     expandedCategories: expandedCategoriesState.get(),
     mutes: muteState.get(),

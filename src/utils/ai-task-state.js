@@ -1,6 +1,8 @@
 // State rules shared by the on-tap AI tasks (Essentials briefing, article translation).
 // Pure and node-testable.
 
+import { aiResultSource } from "./fetched-content.js" // eslint-disable-line import/extensions -- Node ESM tests require the explicit extension.
+
 // A "loading" task is live only while the request that set it can still finish: its own
 // controller is kept in the state and must not have been aborted.
 export const isLiveTask = (state) =>
@@ -30,7 +32,9 @@ export const advanceTranslationRun = (state, runKey, next, idle) =>
     ? { ...state, ...next }
     : { ...idle, key: runKey, view: "translated", ...next }
 
-// Content shown under a run in flight makes its chunks stale. `runVersion` is null while the run
-// itself saves the fetched content on screen, which may change the version but not the text.
-export const isRunVersionStale = (runVersion, contentVersion) =>
-  runVersion !== null && runVersion !== contentVersion
+// Content shown under a run in flight makes its chunks stale, unless the run reads the feed's
+// short version Miniflux still holds (`versions` as in aiResultSource). `runVersion` is null while
+// the run itself saves the fetched content on screen, which may change the version but not the
+// text.
+export const isRunVersionStale = (runVersion, versions) =>
+  runVersion !== null && aiResultSource(runVersion, versions) === null

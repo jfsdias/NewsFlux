@@ -6,6 +6,7 @@ import { useNavigate, useRouteError } from "react-router"
 import { polyglotState } from "@/hooks/useLanguage"
 import hideSpinner from "@/utils/loading"
 import { getSafeRequestErrorDetails } from "@/utils/safe-request-error"
+import "./ErrorPage.css"
 
 const ErrorPage = () => {
   const navigate = useNavigate()

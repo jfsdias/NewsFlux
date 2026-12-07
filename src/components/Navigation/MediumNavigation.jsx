@@ -16,7 +16,13 @@ import { contentState, setActiveContent } from "@/store/contentState"
 import { dataState, unreadTotalState } from "@/store/dataState"
 import { readerDockedState } from "@/store/splitViewState"
 import { COMPACT_NAV_DESTINATIONS, resolveCompactNavActiveKey } from "@/utils/compact-navigation"
-import { formatNavigationBadge, formatNavigationCountLabel } from "@/utils/source-navigation"
+import {
+  formatNavigationBadge,
+  formatNavigationCountLabel,
+  RAIL_NAVIGATION_BADGE_MAX,
+} from "@/utils/source-navigation"
+
+const railBadge = { max: RAIL_NAVIGATION_BADGE_MAX }
 
 import "./MediumNavigation.css"
 
@@ -63,7 +69,7 @@ const MediumNavigation = () => {
       Icon: IconUnorderedList,
       to: "/all",
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.ALL,
-      badge: formatNavigationBadge(unreadTotal),
+      badge: formatNavigationBadge(unreadTotal, railBadge),
       count: unreadTotal,
       countType: "unread",
     },
@@ -73,7 +79,7 @@ const MediumNavigation = () => {
       Icon: IconCalendar,
       to: "/today",
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.TODAY,
-      badge: formatNavigationBadge(unreadTodayCount),
+      badge: formatNavigationBadge(unreadTodayCount, railBadge),
       count: unreadTodayCount,
       countType: "unread",
     },
@@ -83,7 +89,7 @@ const MediumNavigation = () => {
       Icon: IconStar,
       to: "/starred",
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.STARRED,
-      badge: formatNavigationBadge(starredCount),
+      badge: formatNavigationBadge(starredCount, railBadge),
       count: starredCount,
       countType: "items",
     },
