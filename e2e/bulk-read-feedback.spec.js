@@ -165,20 +165,18 @@ test("BULK-01C-9: the Undo banner sits above the bottom bar and never covers the
     await expect(undoButton(page)).toBeVisible()
 
     const notice = page.locator(".arco-notification").filter({ has: undoButton(page) })
-    // The slide-in animation settles above the bottom bar before the boxes are compared.
+    // The slide-in animation settles above the list footer before the boxes are compared.
     await expect
       .poll(async () => {
         const box = await notice.boundingBox()
-        const nav = await page.getByTestId("compact-nav-bar").boundingBox()
-        return box !== null && nav !== null && box.y + box.height <= nav.y + 1
+        const footer = await page.locator(".entry-panel").boundingBox()
+        return box !== null && footer !== null && box.y + box.height <= footer.y + 1
       })
       .toBe(true)
     const noticeBox = await notice.boundingBox()
     const titleBox = await cards(page).first().locator(".article-entry-title").first().boundingBox()
-    const navBox = await page.getByTestId("compact-nav-bar").boundingBox()
     expect(noticeBox).not.toBeNull()
     expect(titleBox).not.toBeNull()
-    expect(navBox).not.toBeNull()
 
     const intersects =
       noticeBox.x < titleBox.x + titleBox.width &&
@@ -186,8 +184,10 @@ test("BULK-01C-9: the Undo banner sits above the bottom bar and never covers the
       noticeBox.y < titleBox.y + titleBox.height &&
       titleBox.y < noticeBox.y + noticeBox.height
     expect(intersects).toBe(false)
-    // Thumb zone: the banner ends above the bottom navigation and stays inside the viewport.
-    expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(navBox.y + 1)
+    // Thumb zone: the banner ends above the bottom navigation and the docked list footer.
+    const footerBox = await page.locator(".entry-panel").boundingBox()
+    expect(footerBox).not.toBeNull()
+    expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(footerBox.y + 1)
     expect(noticeBox.x + noticeBox.width).toBeLessThanOrEqual(viewport.width + 1)
     const undoBox = await undoButton(page).boundingBox()
     expect(undoBox.height).toBeGreaterThanOrEqual(44 - 1)
