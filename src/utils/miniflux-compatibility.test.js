@@ -10,6 +10,9 @@ registerHooks({
         url: `data:text/javascript,${encodeURIComponent("export default () => 0")}`,
       }
     }
+    if (specifier === "@/utils/safe-request-error") {
+      return { shortCircuit: true, url: new URL("safe-request-error.js", import.meta.url).href }
+    }
     return nextResolve(specifier, context)
   },
 })

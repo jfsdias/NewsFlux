@@ -51,7 +51,7 @@ const openReadingSettings = async (page, { compact }) => {
   await (
     compact
       ? page.getByTestId("compact-nav-sources")
-      : page.getByRole("button", { name: /^Feeds/ }).first()
+      : page.getByRole("button", { name: /^Sources/ }).first()
   ).click()
   await page.getByRole("button", { name: "User menu" }).click()
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
@@ -146,7 +146,7 @@ test.describe("NF-VISUAL Sources drawer disclosure icon", () => {
       })
       await expect(cards(page).first()).toBeVisible()
       await page
-        .getByRole("button", { name: /^Feeds/ })
+        .getByRole("button", { name: /^Sources/ })
         .first()
         .click()
       const headers = page.locator(".sidebar-drawer .category-disclosure-header")

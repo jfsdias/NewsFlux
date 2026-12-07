@@ -10,11 +10,13 @@ import { polyglotState } from "@/hooks/useLanguage"
 import { resetSettings } from "@/store/contentBrowsingDirectionState"
 import { catalogFeedsByIdState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
+import { offlineState } from "@/store/offlineState"
 import { clearReadingContinuity } from "@/store/readingContinuityState"
 import { learnFromReadingState, resetReadingSignals } from "@/store/readingSignalsState"
 import { confirmDialogProps, destructiveConfirmButtonProps } from "@/utils/confirm-dialog"
 import { continuityFingerprint } from "@/utils/continuity-fingerprint"
 import { getHomeIdentityKey } from "@/utils/home-page"
+import { clearOfflineData } from "@/utils/offline-reading"
 import { buildAffinityRows } from "@/utils/reading-affinity"
 
 import "./DataSettings.css"
@@ -97,6 +99,7 @@ const DataSettings = () => {
   const learningActionSeen = useHasBeenVisible(learningActionRef)
   const sources = useLearningSourceCount(learning && learningActionSeen)
   const identityKey = getHomeIdentityKey(identity)
+  const { available: hasOfflineArticles } = useStore(offlineState, { keys: ["available"] })
 
   const handleClearPositions = () => {
     if (!identityKey) {
@@ -114,6 +117,18 @@ const DataSettings = () => {
           clearReadingContinuity(account)
         }
       },
+    })
+  }
+
+  const handleRemoveOfflineArticles = () => {
+    Modal.confirm({
+      ...confirmDialogProps,
+      title: polyglot.t("settings.offline_remove_title"),
+      content: <p>{polyglot.t("settings.offline_remove_content")}</p>,
+      okText: polyglot.t("settings.offline_remove_confirm"),
+      okButtonProps: destructiveConfirmButtonProps,
+      cancelText: polyglot.t("search.cancel"),
+      onOk: () => clearOfflineData(),
     })
   }
 
@@ -180,6 +195,11 @@ const DataSettings = () => {
         disabled={!identityKey}
         label="Clear reading positions"
         onClick={handleClearPositions}
+      />
+      <DataAction
+        disabled={!hasOfflineArticles}
+        label={polyglot.t("settings.offline_remove_label")}
+        onClick={handleRemoveOfflineArticles}
       />
       <DataAction
         ref={learningActionRef}

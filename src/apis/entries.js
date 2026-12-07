@@ -2,6 +2,7 @@ import apiClient from "./ofetch"
 
 import { contentState } from "@/store/contentState"
 import { getDataSessionRevision, isEntryScopeFullyVisible } from "@/store/dataState"
+import { applyPendingEntryChanges, offlineState } from "@/store/offlineState"
 import { getSettings } from "@/store/settingsState"
 import {
   ENTRY_UPDATE_BATCH_SIZE,
@@ -15,35 +16,64 @@ import {
   validateMinifluxEntry,
   validateMinifluxEntryList,
 } from "@/utils/miniflux-response-validation"
-import { createInvalidResponseError } from "@/utils/safe-request-error"
+import { withOfflineFallback, withOfflineQueue } from "@/utils/offline-reading"
+import {
+  createInvalidResponseError,
+  createOfflineUnavailableError,
+} from "@/utils/safe-request-error"
+
+// Read, unread and star changes made offline and not yet sent stay visible in server responses.
+const withPendingChanges = (response) =>
+  offlineState.get().pendingCount > 0 && !response.offline
+    ? { ...response, entries: response.entries.map((entry) => applyPendingEntryChanges(entry)) }
+    : response
 
 const getValidatedEntryList = async (url) => {
-  const response = await apiClient.get(url)
+  const response = await withOfflineFallback(
+    () => apiClient.get(url),
+    (offline) => offline.readEntryList(url),
+  )
   try {
-    return validateMinifluxEntryList(response)
+    return withPendingChanges(validateMinifluxEntryList(response))
   } catch {
     throw createInvalidResponseError("article-list")
   }
 }
 
 export const getEntry = async (entryId) => {
-  const response = await apiClient.get(`/v1/entries/${entryId}`)
+  const response = await withOfflineFallback(
+    () => apiClient.get(`/v1/entries/${entryId}`),
+    (offline) => offline.readEntry(entryId),
+  )
   try {
-    return validateMinifluxEntry(response, entryId)
+    return applyPendingEntryChanges(validateMinifluxEntry(response, entryId))
   } catch {
     throw createInvalidResponseError("reader")
   }
 }
 
 const updateEntries = async (entryIds, updates, options) =>
-  apiClient.put(
-    "/v1/entries",
-    {
-      entry_ids: entryIds,
-      ...updates,
-    },
-    options,
+  withOfflineQueue(
+    () =>
+      apiClient.put(
+        "/v1/entries",
+        {
+          entry_ids: entryIds,
+          ...updates,
+        },
+        options,
+      ),
+    entryIds,
+    updates,
   )
+
+// Bulk operations act on everything the server holds; the offline copy is only a part of it.
+const assertServerResponse = (response) => {
+  if (response?.offline) {
+    throw createOfflineUnavailableError()
+  }
+  return response
+}
 
 export const updateEntriesStatus = async (entryIds, newStatus) =>
   updateEntries(entryIds, { status: newStatus })
@@ -78,11 +108,13 @@ export const markEntriesAsReadInBatches = async (
     assertCurrentSession()
 
     // Always fetch from offset zero because marking a batch read removes it from the result set.
-    const response = await fetchEntries("unread", {
-      ...requestParams,
-      limit: MAX_ENTRIES_PER_PAGE,
-      offset: 0,
-    })
+    const response = assertServerResponse(
+      await fetchEntries("unread", {
+        ...requestParams,
+        limit: MAX_ENTRIES_PER_PAGE,
+        offset: 0,
+      }),
+    )
     assertCurrentSession()
     if (!Array.isArray(response?.entries)) {
       throw new TypeError("Invalid entries response")

@@ -27,6 +27,7 @@ import ImageOverlayButton from "./ImageOverlayButton"
 
 import ArticleSummaryResult from "@/components/Article/ArticleSummaryResult"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
+import ContentErrorBoundary from "@/components/ui/ContentErrorBoundary"
 import FadeTransition from "@/components/ui/FadeTransition"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import PlyrPlayer from "@/components/ui/LazyPlyrPlayer"
@@ -937,7 +938,13 @@ const ArticleDetail = forwardRef((_, ref) => {
                     poster={coverSource}
                   />
                 )}
-                {parsedHtml}
+                <ContentErrorBoundary
+                  label="article body"
+                  originalUrl={sourceUrl}
+                  resetKey={activeContent.id}
+                >
+                  {parsedHtml}
+                </ContentErrorBoundary>
                 <ArticleEnclosures
                   items={visibleAttachments}
                   open={enclosuresOpen}
@@ -945,20 +952,22 @@ const ArticleDetail = forwardRef((_, ref) => {
                   onOpenChange={handleEnclosuresOpenChange}
                 />
                 {hasOpenedPhotoSlider && (
-                  <Suspense fallback={null}>
-                    <ArticleLightbox
-                      animation={lightboxAnimationConfig}
-                      closeRequested={isPhotoSliderCloseRequested}
-                      direction={contentBrowsingDirection}
-                      index={selectedIndex}
-                      open={isPhotoSliderVisible}
-                      slides={imageSlides}
-                      onClose={completePhotoSliderClose}
-                      onExited={handlePhotoSliderExited}
-                      onExiting={handlePhotoSliderExiting}
-                      onView={handlePhotoSliderView}
-                    />
-                  </Suspense>
+                  <ContentErrorBoundary label="image lightbox" resetKey={activeContent.id}>
+                    <Suspense fallback={null}>
+                      <ArticleLightbox
+                        animation={lightboxAnimationConfig}
+                        closeRequested={isPhotoSliderCloseRequested}
+                        direction={contentBrowsingDirection}
+                        index={selectedIndex}
+                        open={isPhotoSliderVisible}
+                        slides={imageSlides}
+                        onClose={completePhotoSliderClose}
+                        onExited={handlePhotoSliderExited}
+                        onExiting={handlePhotoSliderExiting}
+                        onView={handlePhotoSliderView}
+                      />
+                    </Suspense>
+                  </ContentErrorBoundary>
                 )}
               </>
             )}

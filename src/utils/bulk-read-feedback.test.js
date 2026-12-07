@@ -27,7 +27,7 @@ test("BULK-01C scope labels identify named feed and category scopes", () => {
 
   assert.equal(
     getBulkReadScopeLabel({ from: "feed", id: 7, feeds, categories, polyglot }),
-    "Alfa Tech (Feed)",
+    "Alfa Tech (Source)",
   )
   assert.equal(
     getBulkReadScopeLabel({ from: "category", id: 3, feeds, categories, polyglot }),
@@ -38,7 +38,7 @@ test("BULK-01C scope labels identify named feed and category scopes", () => {
 test("BULK-01C scope labels use safe fallbacks and preserve filtered scope", () => {
   assert.equal(
     getBulkReadScopeLabel({ from: "feed", id: 999, feeds: [], categories: [], polyglot }),
-    "This feed",
+    "This source",
   )
   assert.equal(
     getBulkReadScopeLabel({ from: "all", feeds: [], categories: [], isFiltered: true, polyglot }),
@@ -113,7 +113,7 @@ test("BULK-01C partial failure without a known total reports only confirmed IDs"
     status: "failure",
     acknowledgedIds: [5, 6],
     requestedCount: null,
-    scope: "Alfa Tech (Feed)",
+    scope: "Alfa Tech (Source)",
     operationLabel: "Mark all as read",
   })
 
@@ -123,7 +123,7 @@ test("BULK-01C partial failure without a known total reports only confirmed IDs"
     marked: 2,
     smart_count: 2,
     operation: "Mark all as read",
-    scope: "Alfa Tech (Feed)",
+    scope: "Alfa Tech (Source)",
   })
   assert.deepEqual(feedback.undoEntryIds, [5, 6])
 })

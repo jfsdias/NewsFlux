@@ -9,6 +9,7 @@
 .home-page-picker-content {
   margin-top: 16px;
   max-height: min(62vh, 560px);
+  max-height: min(62dvh, 560px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
