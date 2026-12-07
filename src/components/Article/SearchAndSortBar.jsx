@@ -3,6 +3,7 @@ import {
   IconCalendar,
   IconCheckSquare,
   IconClockCircle,
+  IconDown,
   IconHistory,
   IconLeft,
   IconMore,
@@ -11,6 +12,7 @@ import {
   IconSearch,
   IconSortAscending,
   IconSortDescending,
+  IconUp,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { Fragment, lazy, memo, Suspense, useEffect, useId, useMemo, useRef, useState } from "react"
@@ -29,6 +31,7 @@ import CustomTooltip from "@/components/ui/CustomTooltip"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import useContentContext from "@/hooks/useContentContext"
 import { polyglotState } from "@/hooks/useLanguage"
+import useListHeaderCollapse from "@/hooks/useListHeaderCollapse"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import {
@@ -54,21 +57,66 @@ import formatCategoryDisplayName from "@/utils/category-display-name"
 import { formatLocalizedDate, generateRelativeTime, getStartOfToday } from "@/utils/date"
 import "./SearchAndSortBar.css"
 
+// The query field shared by the search dialog and the compact inline search: same label, syntax
+// help and Enter-to-search, so both keep the existing search semantics.
+const SearchQueryInput = ({ inputRef, value, onCancel, onChange, onConfirm }) => {
+  const { polyglot } = useStore(polyglotState)
+  const tooltipLines = polyglot.t("search.article_tooltip").split("\n")
+
+  const handleKeyDown = (event) => {
+    if (event.key === "Enter") {
+      onConfirm(value)
+    } else if (event.key === "Escape" && onCancel) {
+      event.preventDefault()
+      event.stopPropagation()
+      onCancel()
+    }
+  }
+
+  return (
+    <Input.Search
+      ref={inputRef}
+      allowClear
+      aria-label={polyglot.t("search.article_input_label")}
+      placeholder={polyglot.t("search.article_placeholder")}
+      value={value}
+      prefix={
+        <Tooltip
+          mini
+          trigger={["hover", "click"]}
+          content={
+            <div>
+              {tooltipLines.map((line, index) => (
+                <Fragment key={`tooltip-line-${index}`}>
+                  {line}
+                  {index < tooltipLines.length - 1 && <br />}
+                </Fragment>
+              ))}
+            </div>
+          }
+        >
+          <Button
+            aria-label={polyglot.t("search.syntax_help")}
+            className="search-syntax-help"
+            icon={<IconQuestionCircle aria-hidden="true" />}
+            shape="circle"
+            size="mini"
+            type="text"
+          />
+        </Tooltip>
+      }
+      onChange={onChange}
+      onKeyDown={handleKeyDown}
+    />
+  )
+}
+
 const SearchModal = memo(
   ({ value, visible, onCancel, onConfirm, onChange, source, sourceId, filterDate, onOpenView }) => {
     const { polyglot } = useStore(polyglotState)
-    const tooltipLines = polyglot.t("search.article_tooltip").split("\n")
     const searchInputRef = useRef(null)
 
     const handleAfterOpen = () => searchInputRef.current?.focus()
-
-    const handleConfirm = () => onConfirm(value)
-
-    const handleKeyDown = (event) => {
-      if (event.key === "Enter") {
-        handleConfirm()
-      }
-    }
 
     const modalTitle = polyglot.t("search.search")
 
@@ -82,7 +130,7 @@ const SearchModal = memo(
         footer={
           <>
             <Button onClick={onCancel}>{polyglot.t("search.cancel")}</Button>
-            <Button type="primary" onClick={handleConfirm}>
+            <Button type="primary" onClick={() => onConfirm(value)}>
               {polyglot.t("search.confirm")}
             </Button>
           </>
@@ -90,39 +138,11 @@ const SearchModal = memo(
         onCancel={onCancel}
       >
         <div className="search-modal-content">
-          <Input.Search
-            ref={searchInputRef}
-            allowClear
-            aria-label={polyglot.t("search.article_input_label")}
-            placeholder={polyglot.t("search.article_placeholder")}
+          <SearchQueryInput
+            inputRef={searchInputRef}
             value={value}
-            prefix={
-              <Tooltip
-                mini
-                trigger={["hover", "click"]}
-                content={
-                  <div>
-                    {tooltipLines.map((line, index) => (
-                      <Fragment key={`tooltip-line-${index}`}>
-                        {line}
-                        {index < tooltipLines.length - 1 && <br />}
-                      </Fragment>
-                    ))}
-                  </div>
-                }
-              >
-                <Button
-                  aria-label={polyglot.t("search.syntax_help")}
-                  className="search-syntax-help"
-                  icon={<IconQuestionCircle aria-hidden="true" />}
-                  shape="circle"
-                  size="mini"
-                  type="text"
-                />
-              </Tooltip>
-            }
             onChange={onChange}
-            onKeyDown={handleKeyDown}
+            onConfirm={onConfirm}
           />
         </div>
         {visible && (
@@ -141,11 +161,85 @@ const SearchModal = memo(
 )
 SearchModal.displayName = "SearchModal"
 
-const ActiveButton = ({ active, expanded, icon, plain = false, tooltip, onClick }) => (
+// Compact lists search in place: the field sits at the top of the list instead of in a dialog,
+// and saved views stay one tap away, collapsed below it.
+const CompactSearchPanel = ({
+  filterDate,
+  id,
+  source,
+  sourceId,
+  value,
+  onCancel,
+  onChange,
+  onConfirm,
+  onOpenView,
+}) => {
+  const { polyglot } = useStore(polyglotState)
+  const [viewsOpen, setViewsOpen] = useState(false)
+  const viewsId = useId()
+  const inputRef = useRef(null)
+
+  useEffect(() => {
+    inputRef.current?.focus()
+  }, [])
+
+  return (
+    <div className="list-search-panel" id={id} role="search">
+      <div className="list-search-row">
+        <SearchQueryInput
+          inputRef={inputRef}
+          value={value}
+          onCancel={onCancel}
+          onChange={onChange}
+          onConfirm={onConfirm}
+        />
+        <Button className="list-search-cancel" type="text" onClick={onCancel}>
+          {polyglot.t("search.cancel")}
+        </Button>
+      </div>
+      <Button
+        aria-controls={viewsId}
+        aria-expanded={viewsOpen}
+        className="list-search-views-toggle"
+        icon={viewsOpen ? <IconUp aria-hidden="true" /> : <IconDown aria-hidden="true" />}
+        type="text"
+        onClick={() => setViewsOpen((open) => !open)}
+      >
+        {polyglot.t("search.saved_views")}
+      </Button>
+      <div hidden={!viewsOpen} id={viewsId}>
+        {viewsOpen && (
+          <SmartViews
+            filterDate={filterDate}
+            query={value}
+            source={source}
+            sourceId={sourceId}
+            onClose={onCancel}
+            onOpenView={onOpenView}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
+const ActiveButton = ({
+  active,
+  buttonRef,
+  controls,
+  expanded,
+  hasPopup = "dialog",
+  icon,
+  plain = false,
+  tooltip,
+  onClick,
+}) => (
   <CustomTooltip mini content={tooltip}>
     <Button
+      ref={buttonRef}
+      aria-controls={controls}
       aria-expanded={expanded}
-      aria-haspopup="dialog"
+      aria-haspopup={hasPopup}
       aria-label={tooltip}
       icon={icon}
       shape="circle"
@@ -533,6 +627,14 @@ const SearchAndSortBar = ({
 
   const [searchModalVisible, setSearchModalVisible] = useState(false)
   const [calendarVisible, setCalendarVisible] = useState(false)
+  const searchPanelId = `list-search-${useId()}`
+  const searchButtonRef = useRef(null)
+  const isHeaderCollapsed = useListHeaderCollapse({
+    enabled: isCompactHeader,
+    isForcedVisible: searchModalVisible || calendarVisible || selectionMode,
+    resetKey: `${infoFrom}:${infoId}:${filterString}:${isArticleListReady}`,
+    scrollContainerRef: entryListRef,
+  })
   const [modalDraft, setModalDraft] = useState({ scopeKey: null, query: null, value: "" })
   const searchScopeKey = createArticleListSearchScopeKey({
     from: infoFrom,
@@ -603,6 +705,12 @@ const SearchAndSortBar = ({
 
   const closeSearchModal = () => {
     setSearchModalVisible(false)
+    if (isCompactHeader) {
+      // The inline field unmounts; keep focus on the control that opened it.
+      globalThis.requestAnimationFrame(() =>
+        searchButtonRef.current?.focus({ preventScroll: true }),
+      )
+    }
   }
 
   const getCountLabel = () => {
@@ -672,7 +780,7 @@ const SearchAndSortBar = ({
 
     return (
       <div
-        className={`search-and-sort-bar search-and-sort-bar-compact${selectionMode ? " search-and-sort-bar-selection" : ""}`}
+        className={`search-and-sort-bar search-and-sort-bar-compact${selectionMode ? " search-and-sort-bar-selection" : ""}${isHeaderCollapsed ? " list-header-collapsed" : ""}`}
         style={{ width: "100%" }}
       >
         {selectionMode ? (
@@ -701,10 +809,13 @@ const SearchAndSortBar = ({
               <ActiveButton
                 plain
                 active={!!filterString}
+                buttonRef={searchButtonRef}
+                controls={searchModalVisible ? searchPanelId : undefined}
                 expanded={searchModalVisible}
+                hasPopup={null}
                 icon={<IconSearch aria-hidden="true" />}
                 tooltip={searchLabel}
-                onClick={openSearchModal}
+                onClick={searchModalVisible ? closeSearchModal : openSearchModal}
               />
               <ListOptionsMenu
                 canMarkOlder={infoFrom !== "history"}
@@ -739,29 +850,36 @@ const SearchAndSortBar = ({
                 />
               )}
             </div>
-            <div className="list-header-row list-header-row-secondary">
-              <ArticleStatusFilter source={infoFrom} variant="segmented" />
-              {isArticleListReady && !articleListError && (
-                <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
-              )}
+            {searchModalVisible && (
+              <CompactSearchPanel
+                filterDate={filterDate}
+                id={searchPanelId}
+                source={infoFrom}
+                sourceId={infoId}
+                value={modalInputValue}
+                onCancel={closeSearchModal}
+                onChange={handleModalInputChange}
+                onConfirm={handleConfirmSearch}
+                onOpenView={() => {
+                  setActiveContent(null)
+                  entryListRef.current?.getScrollElement()?.scroll({ top: 0 })
+                }}
+              />
+            )}
+            {/* Collapses on scroll down (useListHeaderCollapse); the title row stays. */}
+            <div className="list-header-collapsible">
+              <div className="list-header-collapsible-inner">
+                <div className="list-header-row list-header-row-secondary">
+                  <ArticleStatusFilter source={infoFrom} variant="segmented" />
+                  {isArticleListReady && !articleListError && (
+                    <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
+                  )}
+                </div>
+              </div>
             </div>
             <ActiveSmartView />
           </>
         )}
-        <SearchModal
-          filterDate={filterDate}
-          source={infoFrom}
-          sourceId={infoId}
-          value={modalInputValue}
-          visible={searchModalVisible}
-          onCancel={closeSearchModal}
-          onChange={handleModalInputChange}
-          onConfirm={handleConfirmSearch}
-          onOpenView={() => {
-            setActiveContent(null)
-            entryListRef.current?.getScrollElement()?.scroll({ top: 0 })
-          }}
-        />
       </div>
     )
   }

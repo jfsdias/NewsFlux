@@ -3,6 +3,7 @@
 - **Track:** `NNW-05_MULTI_PANE_REFERENCE_STUDY`
 - **Role:** UX / Architecture Researcher, Current-State Auditor, Reference Analyst, Design-Gate Author
 - **Status:** Complete Research & Architectural Gate Document — **Docs/Research Only (No Code Implementation)**
+- **Implementation update (2026-12):** The owner authorized the list + reader split (Option D) whenever the content beside the navigation is at least `840px` wide (`isSplitViewWidth` in `src/utils/window-class.js`): from `920px` with the medium rail, from `1080px` with the desktop sidebar expanded and from `993px` with it collapsed. The open iPhone Duo (`951×669`) is split; the open Fold (`884×1104`) stays single-pane. The Home guardrail below is kept: Home stays single-pane. The route remains the source of truth (`/{view}/entry/:id`). The analysis below is kept as written.
 - **Research Baseline (`RESEARCH_BASE`):** `4cb99e196f88b01602a7fa53575430dd74ec5f94`
 - **Current Main Reviewed (`CURRENT_MAIN_REVIEWED`):** `3c1eeb03501dd0993d201c588632fa3c59b0ff7e`
 - **Companion Documents:**

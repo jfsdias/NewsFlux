@@ -116,14 +116,8 @@ test("coarse-pointer navigation targets have a 48px minimum", () => {
     assertCoarseMinimum(selector, "min-height", 48)
   }
 
-  for (const selector of [
-    ".mobile-sidebar-close.arco-btn",
-    ".trigger.arco-btn",
-    ".desktop-sidebar-reopen.arco-btn",
-  ]) {
-    assertCoarseMinimum(selector, "min-height", 48)
-    assertCoarseMinimum(selector, "min-width", 48)
-  }
+  assertCoarseMinimum(".desktop-sidebar-reopen.arco-btn", "min-height", 48)
+  assertCoarseMinimum(".desktop-sidebar-reopen.arco-btn", "min-width", 48)
 
   assertCoarseMinimum(".sidebar-container .arco-menu-vertical .arco-menu-item", "line-height", 48)
   assertCoarseMinimum(

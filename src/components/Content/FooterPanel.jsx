@@ -111,6 +111,7 @@ const MarkAllReadButton = ({
   const positionHelp = polyglot.t("article_list.mark_all_as_read_position_help")
   const resetPositionLabel = polyglot.t("article_list.mark_all_as_read_reset_position")
   const positionActionsLabel = polyglot.t("article_list.mark_all_as_read_position_actions")
+  const moveLabel = polyglot.t("article_list.mark_all_as_read_move")
   const [confirmVisible, setConfirmVisible] = useState(false)
   const [positionActionsVisible, setPositionActionsVisible] = useState(false)
   const [isFloating, setIsFloating] = useState(false)
@@ -614,10 +615,15 @@ const MarkAllReadButton = ({
           }
           onVisibleChange={setPositionActionsVisible}
         >
+          {/* Pointer grip with a name for assistive tech; activating it offers Restore position.
+              Keyboard users move the button itself (Shift+arrows), so the grip is no tab stop. */}
           <span
-            aria-hidden="true"
+            aria-label={moveLabel}
             className="mark-all-read-drag-handle"
             data-testid="mark-all-read-drag-handle"
+            role="button"
+            tabIndex={-1}
+            title={moveLabel}
             onClick={handleDragHandleClick}
             onLostPointerCapture={cancelPointerDrag}
             onPointerCancel={cancelPointerDrag}

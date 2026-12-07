@@ -330,3 +330,14 @@
     margin: 0 0 12px;
   }
 }
+
+/* Wide windows (the open Duo and up): three tiles per row, so the third is not left alone. */
+@media (min-width: 920px) {
+  .home-rows.home-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .home-rows.home-tiles .home-row:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}

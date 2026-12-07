@@ -88,8 +88,8 @@ const openReadingSettings = async (page) => {
     // Phones keep the account menu on the Sources page of the bottom navigation.
     await page.getByTestId("compact-nav-sources").click()
   } else if (!(await userMenu.isVisible())) {
-    // Medium layouts keep it inside the Feeds drawer.
-    await page.getByRole("button", { name: "Sources", exact: true }).click()
+    // Medium layouts keep it on the Sources page of the rail.
+    await page.getByTestId("medium-nav-sources").click()
   }
   await userMenu.click()
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
