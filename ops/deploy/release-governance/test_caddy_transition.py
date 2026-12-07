@@ -20,6 +20,7 @@ SCRIPT = HERE / "ai-functional-release.sh"
 PRE_STAGE1 = "6970ee2b48b3c2e904a3a7fb5460afcb2fcad6e3647b55b812b68a1c1fdc9108"
 STAGE1 = "56d434b9c81e66d9e03a827be3bd42f48dd68636c83a0ea9baa70322f30f95d6"
 AI_SETTINGS = "201d453332bd2cbc82f645471a9386b6a39acb9c26a63f607df41f7539346371"
+READING_SIGNALS = "5df9e3948217e90af03b17244a6d713041c12d70703a0cf38ef13f7c36e9d9d7"
 REPO = HERE.parent.parent.parent
 
 FAKE_DOCKER = textwrap.dedent(r'''
@@ -75,6 +76,10 @@ class CaddyTransitionTests(unittest.TestCase):
             ["git", "show", "c7e40fc5cfdc834596ca036f1f1fe73f5ff8a3ee:deploy/article-intel-pilot/Caddyfile"],
             cwd=REPO, check=True, capture_output=True).stdout
         assert hashlib.sha256(self.ai_settings).hexdigest() == AI_SETTINGS
+        self.reading_signals = subprocess.run(
+            ["git", "show", "44c03c8871a69a85eabb96acd33dd67badf89c48:ops/deploy/article-intel-pilot/Caddyfile"],
+            cwd=REPO, check=True, capture_output=True).stdout
+        assert hashlib.sha256(self.reading_signals).hexdigest() == READING_SIGNALS
         self.target = self.stage1 + b"\n# synthetic release target: admin routes would be added here\n"
         # Exact source repo the release script requires (clean checkout at APPROVED_SHA).
         src_repo = root / "origin"
@@ -159,6 +164,31 @@ class CaddyTransitionTests(unittest.TestCase):
         code, out = self.op("rollback-caddy")
         self.assertEqual(code, 0, out)
         self.assertEqual(sha(self.caddy), AI_SETTINGS)
+
+    def test_reading_signals_state_is_an_accepted_prior_state(self):
+        # The state live through 44c03c88 must migrate to the security-headers Caddyfile and roll back exactly.
+        self.caddy.write_bytes(self.reading_signals)
+        code, out = self.op("update-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"CADDY_FROM_SHA256={READING_SIGNALS}", out)
+        code, out = self.op("rollback-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sha(self.caddy), READING_SIGNALS)
+
+    def test_main_caddyfile_sends_security_headers_on_every_route(self):
+        source = (REPO / "ops/deploy/article-intel-pilot/Caddyfile").read_text()
+        block = source.split("\nheader {", 1)[1].split("\n}", 1)[0]
+        csp = next(line for line in block.splitlines() if line.strip().startswith("Content-Security-Policy"))
+        for directive in ("default-src 'self'", "script-src 'self';", "object-src 'none'",
+                          "base-uri 'self'", "frame-ancestors 'none'",
+                          "connect-src 'self' {$NEWSFLUX_CSP_CONNECT_SRC:https:}"):
+            self.assertIn(directive, csp)
+        for header in ("X-Content-Type-Options nosniff", "Referrer-Policy strict-origin-when-cross-origin",
+                       "Cross-Origin-Opener-Policy same-origin", "X-Frame-Options DENY",
+                       'Strict-Transport-Security "max-age=31536000"'):
+            self.assertIn(header, block)
+        # Global (not inside a route), so it covers the SPA, static assets and proxied sidecars alike.
+        self.assertLess(source.index("\nheader {"), source.index("handle"))
 
     def test_main_caddyfile_routes_reading_signals_only_from_the_trusted_edge(self):
         source = (REPO / "ops/deploy/article-intel-pilot/Caddyfile").read_text()
