@@ -3,12 +3,14 @@ import { useStore } from "@nanostores/react"
 import { useMemo } from "react"
 import { Link } from "react-router"
 
+import HomeOtherSources from "./HomeOtherSources"
+
 import ArticleCard from "@/components/Article/ArticleCard"
 import ArticleEntry from "@/components/Article/ArticleEntry"
 import { polyglotState } from "@/hooks/useLanguage"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 
-const HomeCategorySection = ({ articleActivation, entries, lane, observeRead }) => {
+const HomeCategorySection = ({ articleActivation, entries, lane, observeRead, othersById }) => {
   const { polyglot } = useStore(polyglotState)
   const entryById = useMemo(
     () => new Map(entries.map((entry) => [String(entry.id), entry])),
@@ -58,6 +60,11 @@ const HomeCategorySection = ({ articleActivation, entries, lane, observeRead }) 
               observeRead={observeRead}
               presenter={ArticleCard}
             />
+            <HomeOtherSources
+              articleActivation={articleActivation}
+              others={othersById?.get(entry.id)}
+              polyglot={polyglot}
+            />
           </li>
         ))}
       </ul>
@@ -65,7 +72,13 @@ const HomeCategorySection = ({ articleActivation, entries, lane, observeRead }) 
   )
 }
 
-const HomeCategorySections = ({ articleActivation, categoryLanes, entries, observeRead }) =>
+const HomeCategorySections = ({
+  articleActivation,
+  categoryLanes,
+  entries,
+  observeRead,
+  othersById,
+}) =>
   categoryLanes.map((lane) => (
     <HomeCategorySection
       key={lane.categoryId}
@@ -73,6 +86,7 @@ const HomeCategorySections = ({ articleActivation, categoryLanes, entries, obser
       entries={entries}
       lane={lane}
       observeRead={observeRead}
+      othersById={othersById}
     />
   ))
 
