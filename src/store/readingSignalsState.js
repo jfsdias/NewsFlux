@@ -263,7 +263,8 @@ export const recordReadingSignal = async (kind, entry) => {
   }
 }
 
-const clearLocalReadingSignals = () => {
+// Also used on sign-out, so unsent counters never outlive the session that recorded them.
+export const clearLocalReadingSignals = () => {
   clearFlushTimer()
   readingSignalsRejectedState.set(EMPTY_REJECTED)
   failures = 0
