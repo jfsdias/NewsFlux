@@ -10,7 +10,7 @@ const STOP_WORDS = new Set(
     "a an and are as at be by for from has have in into is it its of on or that the this to was " +
     "were will with after amid over its their his her them they than then there these those " +
     "ao aos as com da das de do dos e em na nas no nos o os para pela pelas pelo pelos por que se " +
-    "sobre um uma apos al del el en la las lo los un una y con"
+    "sobre um uma apos ate al del el en la las lo los un una y con"
   ).split(" "),
 )
 
@@ -19,7 +19,8 @@ const GENERIC_WORDS = new Set(
   (
     "briefing newsletter digest roundup live update latest news story need know morning evening " +
     "daily weekly week today now top headline what why how thing podcast episode you your here " +
-    "new first again more resumo dia principal noticia boletim vivo hoje agora semana"
+    "new first again more resumo dia principal noticia boletim vivo hoje agora semana novo nova " +
+    "veja saiba entenda confira"
   ).split(" "),
 )
 
@@ -41,16 +42,18 @@ const PHRASES = [
 
 // Canonical forms for words that name the same event (after the light stemming below).
 const SYNONYMS = Object.entries({
-  raise: "raise lift hike increase eleva aumenta sobe alta",
+  raise: "raise lift hike increase eleva aumenta alta",
   cut: "cut lower reduce slash corta reduz",
   hold: "hold keep steady unchanged maintain mantem",
-  rise: "rise climb",
-  fall: "fall drop",
+  rise: "rise climb sobe sobem subiu",
+  fall: "fall drop cai caem caiu recua",
   quake: "earthquake quake tremor terremoto sismo",
   death: "death dead kill toll morto morte",
   strike: "strike walkout greve",
-  win: "win beat victory vence",
-  lose: "lose defeat perde",
+  win: "win beat beaten victory vence venceu vencem gana",
+  lose: "lose defeat perde perdeu derrota pierde",
+  convict: "convict condena condenado condenada",
+  acquit: "acquit absolve absolvido absolvida",
   open: "open unveil inaugura abre",
   close: "close shut fecha",
   approve: "approve approval aprova",
@@ -63,6 +66,10 @@ const SYNONYMS = Object.entries({
   flood: "flood enchente inundacao",
   evacuate: "evacuation evacuate evacuat",
   percent: "percent",
+  billion: "billion bn bi bilhao bilhoes",
+  million: "million milhao milhoes",
+  announce: "announce anuncia apresenta",
+  merge: "merge merger fusao",
 })
 
 // Opposite outcomes: two headlines that differ on one of these report different events.
@@ -71,7 +78,10 @@ const OPPOSITES = [
   ["raise", "hold"],
   ["cut", "hold"],
   ["rise", "fall"],
+  ["raise", "fall"],
+  ["cut", "rise"],
   ["win", "lose"],
+  ["convict", "acquit"],
   ["open", "close"],
   ["open", "delay"],
   ["approve", "reject"],
@@ -87,8 +97,6 @@ const NEGATIONS = new Set(
     "rechazo"
   ).split(" "),
 )
-
-const isNumber = (token) => /^\d/u.test(token)
 
 const normalize = (text) =>
   String(text ?? "")
@@ -146,14 +154,66 @@ const cjkTokens = (text) =>
         : Array.from({ length: run.length - 1 }, (_, index) => run.slice(index, index + 2)),
     )
 
-// Proper names: capitalised words after the first word of the original title.
-const nameWords = (title) =>
-  new Set(
-    (String(title ?? "").match(/[\p{L}\p{N}][\p{L}\p{N}'’]*/gu) ?? [])
-      .slice(1)
-      .filter((word) => /^\p{Lu}/u.test(word))
-      .map((word) => stem(normalize(word).replaceAll(/['’].*$/gu, ""))),
-  )
+const WORD = /[\p{L}\p{N}][\p{L}\p{N}'’]*/gu
+// A headline is in Title Case when at least this share of its content words (three or more,
+// after the first word) start with a capital.
+const TITLE_CASE_SHARE = 0.75
+const TITLE_CASE_MIN_WORDS = 3
+
+// Proper names: capitalised content words after the first word of the original title. In a Title
+// Case headline ("Fire Destroys Warehouse In Oakland") capitals are the style, not names: it names
+// none (null) and its words are compared as ordinary event words.
+const nameWords = (title) => {
+  const content = (String(title ?? "").match(WORD) ?? [])
+    .slice(1)
+    .filter((word) => /^\p{L}/u.test(word) && word.length > 1 && !STOP_WORDS.has(normalize(word)))
+  const capitalised = content.filter((word) => /^\p{Lu}/u.test(word))
+  if (
+    content.length >= TITLE_CASE_MIN_WORDS &&
+    capitalised.length >= content.length * TITLE_CASE_SHARE
+  ) {
+    return null
+  }
+  return new Set(capitalised.map((word) => stem(normalize(word).replaceAll(/['’].*$/gu, ""))))
+}
+
+// Verbs whose subject and object cannot swap without changing the event ("A beats B", "A vence B").
+const ROLE_VERBS = new Set(["win", "lose"])
+const PASSIVE_MARKERS = new Set(["by", "por", "pelo", "pela", "pelos", "pelas", "para"])
+
+const isNumber = (token) => /^\d/u.test(token)
+
+// The words right before each role verb (its subject) and right after it, past scores and one
+// function word (its object); swapped in the passive ("B beaten 3-1 by A").
+const roleWords = (sequence, words) => {
+  const roles = new Map()
+  const run = (from, step) => {
+    const found = new Set()
+    for (let at = from; sequence[at]; at += step) {
+      if (!isNumber(sequence[at].token)) {
+        found.add(sequence[at].token)
+      }
+    }
+    return found
+  }
+  for (const [index, item] of sequence.entries()) {
+    if (!item || !ROLE_VERBS.has(item.token) || roles.has(item.token)) {
+      continue
+    }
+    const subject = run(index - 1, -1)
+    let at = index + 1
+    while (sequence[at] && isNumber(sequence[at].token)) {
+      at += 1
+    }
+    const passive = PASSIVE_MARKERS.has(words[at])
+    if (at < sequence.length && !sequence[at]) {
+      at += 1
+    }
+    const object = run(at, 1)
+    roles.set(item.token, passive ? { subject: object, object: subject } : { subject, object })
+  }
+  return roles
+}
 
 /**
  * The comparable form of one headline: weighted canonical tokens plus the opposite-outcome and
@@ -164,7 +224,9 @@ export const headlineSignature = (title) => {
   for (const [phrase, replacement] of NORMALIZED_PHRASES) {
     text = text.replaceAll(phrase, ` ${replacement} `)
   }
-  const names = nameWords(title)
+  const found = nameWords(title)
+  const titleCase = found === null
+  const names = found ?? new Set()
   const tokens = new Map()
   // Content tokens in title order; a skipped stop word leaves a gap so only true neighbours touch.
   const sequence = []
@@ -194,82 +256,126 @@ export const headlineSignature = (title) => {
     // Character pairs overlap, so they have no meaningful neighbours.
     sequence.push(index < latin.length ? { token, word } : null)
   }
-  return { tokens, sequence }
+  const firstIndex = new Map()
+  for (const [index, item] of sequence.entries()) {
+    if (item && !firstIndex.has(item.token)) {
+      firstIndex.set(item.token, index)
+    }
+  }
+  const content = sequence.filter(Boolean)
+  const keys = [...tokens.keys()]
+  return {
+    tokens,
+    titleCase,
+    sequence,
+    content,
+    reversed: content.toReversed(),
+    firstIndex,
+    numbers: keys.filter((token) => isNumber(token)),
+    names: keys.filter((token) => tokens.get(token) === 2),
+    // Any of a Title Case headline's words may be a name.
+    possibleNames: titleCase
+      ? keys.filter((token) => tokens.get(token) >= 1 && !isNumber(token))
+      : keys.filter((token) => tokens.get(token) === 2),
+    flags: keys.filter((token) => NEGATIONS.has(token) || OPPOSITE_OF.has(token)),
+    roles: roleWords(sequence, latin),
+  }
 }
 
-const isEventWord = (token, signature) => signature.tokens.get(token) === 1
+// An event word or a name: what tells one event of a kind from another (numbers are compared on
+// their own, format words never).
+const isDistinctive = (token, signature) => signature.tokens.get(token) >= 1 && !isNumber(token)
 
-const position = (signature, token) => signature.sequence.findIndex((item) => item?.token === token)
-
-// The same word qualified differently on each side ("bank robbery" and "store robbery", "school
-// closures" and "road closures"): two different events of the same kind. Only when the word is
+// The same event word qualified differently on each side ("bank robbery" and "store robbery",
+// "school closures" and "road closures", "Cloud division" and "Hardware division"): two different
+// events of the same kind. Only when the word is
 // written the same way in both, since a paraphrase usually rephrases it ("evacuation", "evacuated").
-const differentQualifier = (left, right) =>
-  [...left.tokens.keys()].some((token) => {
-    if (!isEventWord(token, left) || !right.tokens.has(token)) {
-      return false
+const differentQualifier = (left, right) => {
+  for (const [token, index] of left.firstIndex) {
+    const theirIndex = right.firstIndex.get(token)
+    if (theirIndex === undefined || left.tokens.get(token) !== 1) {
+      continue
     }
-    const mine = left.sequence[position(left, token)]
-    const theirs = right.sequence[position(right, token)]
-    const myQualifier = left.sequence[position(left, token) - 1]
-    const theirQualifier = right.sequence[position(right, token) - 1]
-    return (
-      mine !== undefined &&
-      mine.word === theirs?.word &&
+    const myQualifier = left.sequence[index - 1]
+    const theirQualifier = right.sequence[theirIndex - 1]
+    if (
+      left.sequence[index].word === right.sequence[theirIndex].word &&
       Boolean(myQualifier) &&
       Boolean(theirQualifier) &&
-      isEventWord(myQualifier.token, left) &&
-      isEventWord(theirQualifier.token, right) &&
+      isDistinctive(myQualifier.token, left) &&
+      isDistinctive(theirQualifier.token, right) &&
       !right.tokens.has(myQualifier.token) &&
       !left.tokens.has(theirQualifier.token)
-    )
-  })
+    ) {
+      return true
+    }
+  }
+  return false
+}
 
-// The same opening words, then a different word on each side ("Fire destroys warehouse" and "Fire
-// destroys school", "... port terminal tonight" and "... port terminal indefinitely"): one
-// headline template filled in differently, so a different event or claim.
-const MIN_SHARED_OPENING = 2
-const differentContinuation = (left, right) => {
-  const mine = left.sequence.filter(Boolean)
-  const theirs = right.sequence.filter(Boolean)
+// The same words, then a different word or name on each side ("Fire destroys warehouse" and "Fire
+// destroys school", "Biden meets Xi" and "Biden meets Zelensky", "... fraud in Alpha" and "...
+// fraud in Beta"): one headline template filled in differently, so a different event or claim.
+// Also checked from the end ("Xi meets Biden in Easton" and "Zelensky meets Biden in Easton"), where
+// only a different name counts, since a rewrite often changes the opening verb or subject.
+const MIN_SHARED_RUN = 2
+const differentAfterSharedRun = (mine, theirs, left, right, fills) => {
   let index = 0
   while (index < mine.length && mine[index].token === theirs[index]?.token) {
     index += 1
   }
   const [myNext, theirNext] = [mine[index], theirs[index]]
   return (
-    index >= MIN_SHARED_OPENING &&
+    index >= MIN_SHARED_RUN &&
     myNext !== undefined &&
     theirNext !== undefined &&
-    isEventWord(myNext.token, left) &&
-    isEventWord(theirNext.token, right) &&
+    fills(myNext.token, left) &&
+    fills(theirNext.token, right) &&
     !right.tokens.has(myNext.token) &&
     !left.tokens.has(theirNext.token)
   )
 }
+// A name, the opening word (names often lead) or any word of a Title Case headline.
+const isPossibleName = (token, signature) =>
+  isDistinctive(token, signature) &&
+  (signature.titleCase ||
+    signature.tokens.get(token) === 2 ||
+    signature.content[0]?.token === token)
+const differentFrameFill = (left, right) =>
+  differentAfterSharedRun(left.content, right.content, left, right, isDistinctive) ||
+  differentAfterSharedRun(left.reversed, right.reversed, left, right, isPossibleName)
+
+// One side's winner is the other side's loser ("A vence B" and "B vence A").
+const overlaps = (mine, theirs) => [...mine].some((token) => theirs.has(token))
+const swappedRoles = (left, right) => {
+  for (const [verb, mine] of left.roles) {
+    const theirs = right.roles.get(verb)
+    if (
+      theirs &&
+      (overlaps(mine.subject, theirs.object) || overlaps(mine.object, theirs.subject))
+    ) {
+      return true
+    }
+  }
+  return false
+}
 
 // Both name numbers (or proper names) and share none: different figures or places, different events.
-const disjoint = (left, right, kind) => {
-  const leftKind = [...left.tokens.keys()].filter((token) => kind(token, left))
-  const rightKind = [...right.tokens.keys()].filter((token) => kind(token, right))
-  return (
-    leftKind.length > 0 &&
-    rightKind.length > 0 &&
-    !leftKind.some((token) => right.tokens.has(token))
-  )
-}
-const isName = (token, signature) => signature.tokens.get(token) === 2
+// A Title Case headline may name anything, so a name it lacks is a different name there.
+const disjoint = (mine, theirs, other) =>
+  mine.length > 0 && theirs.length > 0 && !mine.some((token) => other.tokens.has(token))
 
 const hasConflict = (left, right) => {
   if (
-    disjoint(left, right, isNumber) ||
-    disjoint(left, right, isName) ||
+    disjoint(left.numbers, right.numbers, right) ||
+    disjoint(left.names, right.possibleNames, right) ||
     differentQualifier(left, right) ||
-    differentContinuation(left, right)
+    differentFrameFill(left, right) ||
+    swappedRoles(left, right)
   ) {
     return true
   }
-  for (const [token] of left.tokens) {
+  for (const token of left.flags) {
     if (NEGATIONS.has(token) && !right.tokens.has(token)) {
       return true
     }
@@ -282,22 +388,22 @@ const hasConflict = (left, right) => {
   return false
 }
 
-// Shared event words (not format words) needed: three, or two when one is a name or a number.
+// Shared event words (not format words) needed: three, or two when one is a name or a number; names
+// alone (one place, "Vale Verde") are a topic, not an event.
 const MIN_SHARED_EVENT_WORDS = 3
 const MIN_SHARED_WITH_ANCHOR = 2
 
 /**
  * Weighted Dice similarity of two signatures in [0, 1]: proper names count double, numbers 1.5,
- * format words a quarter. 0 when the headlines contradict each other (opposite outcome, a
- * negation in one only, different numbers, names or qualifiers) or share too few event words.
+ * format words a quarter. 0 when the headlines share too few event words or contradict each other
+ * (opposite outcome, a negation in one only, different numbers, names or qualifiers, the same
+ * template filled in differently, swapped winner and loser).
  */
 export const headlineSimilarity = (left, right) => {
-  if (hasConflict(left, right) || hasConflict(right, left)) {
-    return 0
-  }
   let shared = 0
   let sharedEvent = 0
   let sharedAnchor = false
+  let sharedBeyondNames = false
   let total = 0
   for (const [token, weight] of left.tokens) {
     total += weight
@@ -306,6 +412,7 @@ export const headlineSimilarity = (left, right) => {
       shared += Math.min(weight, other)
       sharedEvent += Number(weight > 0.25)
       sharedAnchor ||= weight > 1 || other > 1
+      sharedBeyondNames ||= Math.min(weight, other) === 1 || isNumber(token)
     }
   }
   for (const [, weight] of right.tokens) {
@@ -313,7 +420,10 @@ export const headlineSimilarity = (left, right) => {
   }
   if (
     total === 0 ||
-    sharedEvent < (sharedAnchor ? MIN_SHARED_WITH_ANCHOR : MIN_SHARED_EVENT_WORDS)
+    sharedEvent < (sharedAnchor ? MIN_SHARED_WITH_ANCHOR : MIN_SHARED_EVENT_WORDS) ||
+    !sharedBeyondNames ||
+    hasConflict(left, right) ||
+    hasConflict(right, left)
   ) {
     return 0
   }
