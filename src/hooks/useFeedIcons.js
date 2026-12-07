@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react"
-import { useEffect } from "react"
+import { useEffect, useMemo } from "react"
 
 import { getFeedIcon } from "@/apis"
 import { authState } from "@/store/authState"
@@ -31,8 +31,10 @@ const loadFeedIcon = async (id, request) => {
 const useFeedIcons = (id, feed = null) => {
   const { server } = useStore(authState)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
-  const feedIcons = useStore(feedIconsState)
-  const feedIcon = feedIcons[id]
+  // Only this icon's key: every icon that loads would otherwise re-render every source mark on
+  // the page, hundreds of synchronous renders on Home (React #185).
+  const iconKeys = useMemo(() => [id], [id])
+  const feedIcon = useStore(feedIconsState, { keys: iconKeys })[id]
   const externalIconId = feed?.icon?.external_icon_id
 
   useEffect(() => {
