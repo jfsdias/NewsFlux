@@ -21,3 +21,16 @@ export const settleTaskState = (state, idle) => {
     ? { ...state, status: "partial", errorCode: null, controller: null }
     : idle
 }
+
+// A translation run's next state. A run starts only from a tap on Translate, so a state it
+// rebuilds under another key (saving fetched content in Miniflux can give the body a new version)
+// still shows the translation, never silently the original.
+export const advanceTranslationRun = (state, runKey, next, idle) =>
+  state.key === runKey
+    ? { ...state, ...next }
+    : { ...idle, key: runKey, view: "translated", ...next }
+
+// Content shown under a run in flight makes its chunks stale. `runVersion` is null while the run
+// itself saves the fetched content on screen, which may change the version but not the text.
+export const isRunVersionStale = (runVersion, contentVersion) =>
+  runVersion !== null && runVersion !== contentVersion

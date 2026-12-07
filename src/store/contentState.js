@@ -37,6 +37,7 @@ const defaultValue = {
   isArticleLoading: false, // Whether an article is loading
   isOriginalContentFetched: false, // The open article shows content fetched on demand
   isFetchedContentSaved: false, // ...and Miniflux saved it, so the server-side AI reads it too
+  storedContent: null, // The body Miniflux holds while unsaved fetched content is on screen
   originalContentRequestTokens: {},
   temporalPaginationState: null,
   loadMoreError: false,
@@ -221,6 +222,7 @@ export const setActiveContent = (updater) => {
     activeContent: nextActiveContent,
     isOriginalContentFetched: activeEntryChanged ? false : state.isOriginalContentFetched,
     isFetchedContentSaved: activeEntryChanged ? false : state.isFetchedContentSaved,
+    storedContent: activeEntryChanged ? null : state.storedContent,
   })
 }
 export const setArticleListError = createSetter(contentState, "articleListError")
@@ -336,6 +338,7 @@ const setOriginalContentRequestTokens = createSetter(contentState, "originalCont
 /**
  * Shows content fetched on demand in the open article, the one copy every Reader tool reads.
  * Content Miniflux saved also replaces the list copy, so reopening the article shows it again.
+ * Content it did not save keeps the stored body aside, so the reader can go back to it.
  */
 export const applyFetchedContent = (entryId, { content, reading_time: readingTime }, { saved }) => {
   const state = contentState.get()
@@ -345,6 +348,15 @@ export const applyFetchedContent = (entryId, { content, reading_time: readingTim
   }
 
   const fetched = { content, headings: extractHeadings(content), reading_time: readingTime }
+  const storedContent =
+    state.storedContent ??
+    (state.isOriginalContentFetched
+      ? null
+      : {
+          content: activeContent.content,
+          headings: activeContent.headings,
+          reading_time: activeContent.reading_time,
+        })
   contentState.set({
     ...state,
     activeContent: {
@@ -355,6 +367,28 @@ export const applyFetchedContent = (entryId, { content, reading_time: readingTim
     entries: saved ? withFetchedContent(state.entries, entryId, fetched) : state.entries,
     isOriginalContentFetched: true,
     isFetchedContentSaved: saved === true,
+    storedContent: saved ? null : storedContent,
+  })
+  return true
+}
+
+/**
+ * Shows the body Miniflux holds again in place of unsaved fetched content, e.g. when the reader
+ * runs an AI tool on the feed's short version. False when there is nothing to restore.
+ */
+export const restoreStoredContent = (entryId) => {
+  const state = contentState.get()
+  const { activeContent, storedContent } = state
+  if (activeContent?.id !== entryId || !storedContent || state.isFetchedContentSaved) {
+    return false
+  }
+
+  contentState.set({
+    ...state,
+    activeContent: { ...activeContent, ...storedContent },
+    isOriginalContentFetched: false,
+    isFetchedContentSaved: false,
+    storedContent: null,
   })
   return true
 }

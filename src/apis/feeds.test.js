@@ -83,7 +83,7 @@ Object.defineProperty(globalThis, "localStorage", {
 const [
   { default: apiClient },
   { deleteFeed, discoverFeeds, updateFeed },
-  { getAllEntries, getEntry, getOriginalContent },
+  { getAllEntries, getEntry, getOriginalContent, saveEntryContent },
 ] = await Promise.all([import("./ofetch"), import("./feeds"), import("./entries")])
 
 const validEntryResponse = (overrides = {}) => ({
@@ -340,6 +340,41 @@ test("an explicit save asks Miniflux to store the fetched content once, whatever
     "https://example.invalid/v1/entries/42/fetch-content?update_content=true",
   )
   assert.equal(attempts, 1)
+})
+
+test("saving the displayed content stores exactly that body once, without a second origin fetch", async () => {
+  const requests = []
+  fetchImplementation = async (request, options) => {
+    requests.push({ url: String(request), method: options.method, body: options.body })
+    throw new TypeError("connection reset after provider updated content")
+  }
+
+  try {
+    await assert.rejects(saveEntryContent(42, "<p>The full article.</p>"))
+  } finally {
+    fetchImplementation = null
+  }
+
+  assert.equal(requests.length, 1, "a write is never replayed")
+  assert.equal(requests[0].url, "https://example.invalid/v1/entries/42")
+  assert.equal(requests[0].method, "PUT")
+  // Only the content: Miniflux keeps the title, status and star as they are.
+  assert.deepEqual(JSON.parse(requests[0].body), { content: "<p>The full article.</p>" })
+})
+
+test("saving the displayed content returns the entry Miniflux stored", async () => {
+  fetchImplementation = async () =>
+    Response.json(validEntryResponse({ content: "<p>Stored.</p>", reading_time: 3 }), {
+      status: 201,
+    })
+
+  try {
+    const entry = await saveEntryContent(42, "<p>Stored.</p>")
+    assert.equal(entry.content, "<p>Stored.</p>")
+    assert.equal(entry.reading_time, 3)
+  } finally {
+    fetchImplementation = null
+  }
 })
 
 test("safe GET requests keep the transient transport retry", async () => {

@@ -425,6 +425,19 @@ body[arco-theme="dark"] .app-confirm-modal .arco-modal-footer > .arco-btn-second
   border-color: var(--nf-text-muted);
 }
 
+/* Three choices: stacked full-width rows that fit the closed iPhone Duo and keep 44pt targets. */
+.app-confirm-modal.fetched-content-ai-confirm .arco-modal-footer {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.app-confirm-modal.fetched-content-ai-confirm .arco-modal-footer > .arco-btn {
+  width: 100%;
+  height: auto;
+  min-height: var(--mobile-form-control-size);
+  white-space: normal;
+}
+
 .app-confirm-modal .destructive-confirm-action.arco-btn-primary:not(.arco-btn-disabled),
 .app-confirm-modal .arco-btn-primary.arco-btn-status-danger:not(.arco-btn-disabled) {
   border-color: transparent;

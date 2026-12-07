@@ -2,7 +2,13 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { displayedContentVersion, mustSaveBeforeAi, withFetchedContent } from "./fetched-content.js"
+import {
+  displayedContentVersion,
+  fetchedContentAiPlan,
+  mustSaveBeforeAi,
+  patchEntries,
+  withFetchedContent,
+} from "./fetched-content.js"
 
 const teaser = { id: 7, hash: "h7", content: "<p>Teaser.</p>", reading_time: 1 }
 const full = { content: "<p>Teaser.</p><p>The full article.</p>", reading_time: 4 }
@@ -81,4 +87,40 @@ test("a missing reading time keeps the entry's own", () => {
 test("a list without the entry is returned unchanged", () => {
   const entries = [teaser]
   assert.equal(withFetchedContent(entries, 99, full), entries)
+})
+
+test("a status or star change patches only those fields of the list copy", () => {
+  // The Reader passes the open article, which may hold fetched content Miniflux does not store.
+  // The list copy must keep the stored body, or reopening the article would show the fetched
+  // body as if Miniflux held it while the AI reads the teaser.
+  const other = { id: 9, hash: "h9", content: "<p>Other.</p>", starred: false }
+  const entries = [{ ...teaser, starred: false, status: "unread" }, other]
+  const next = patchEntries(entries, new Map([[7, { starred: true, status: "read" }]]))
+  assert.deepEqual(next[0], { ...teaser, starred: true, status: "read" })
+  assert.equal(next[0].content, teaser.content)
+  assert.equal(next[1], other)
+  assert.equal(entries[0].starred, false, "the previous list is not mutated")
+})
+
+test("patching entries that are not listed returns the same list", () => {
+  const entries = [teaser]
+  assert.equal(patchEntries(entries, new Map([[99, { starred: true }]])), entries)
+})
+
+test("AI runs directly unless the open article shows fetched content Miniflux does not hold", () => {
+  const unsaved = {
+    activeContent: teaser,
+    isOriginalContentFetched: true,
+    isFetchedContentSaved: false,
+  }
+  assert.equal(
+    fetchedContentAiPlan({ ...unsaved, isOriginalContentFetched: false }, 7, {}),
+    "direct",
+  )
+  assert.equal(fetchedContentAiPlan({ ...unsaved, isFetchedContentSaved: true }, 7, {}), "direct")
+  assert.equal(fetchedContentAiPlan(unsaved, 8, { autoSave: false }), "direct")
+  // With "Auto-save fetched content" on, the reader already chose to save fetched content.
+  assert.equal(fetchedContentAiPlan(unsaved, 7, { autoSave: true }), "save")
+  // Otherwise saving replaces the feed's text in every app, so the reader is asked first.
+  assert.equal(fetchedContentAiPlan(unsaved, 7, { autoSave: false }), "ask")
 })

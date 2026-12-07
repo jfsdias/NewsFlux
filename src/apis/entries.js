@@ -148,6 +148,14 @@ export const getOriginalContent = async (
   return apiClient.get(`/v1/entries/${entryId}/fetch-content${queryParams}`, requestOptions)
 }
 
+/**
+ * Stores this body as the entry's content in Miniflux (`PUT /v1/entries/{id}`, which changes only
+ * the content). The Reader saves the fetched content on screen, never a second origin fetch that
+ * could differ from it. A write: not replayed, not queued offline. Resolves to the stored entry.
+ */
+export const saveEntryContent = async (entryId, content) =>
+  apiClient.put(`/v1/entries/${entryId}`, { content }, { retry: false })
+
 export const saveToThirdPartyServices = async (entryId) =>
   apiClient.raw(`/v1/entries/${entryId}/save`, { method: "POST" })
 
