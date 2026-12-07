@@ -19,16 +19,9 @@ import {
   resolveCompactNavActiveKey,
   shouldRenderCompactNavigation,
 } from "@/utils/compact-navigation"
-import { formatNavigationCountLabel } from "@/utils/source-navigation"
+import { formatNavigationBadge, formatNavigationCountLabel } from "@/utils/source-navigation"
 
 import "./CompactNavigation.css"
-
-const formatNavBadge = (count) => {
-  if (!count || count <= 0) {
-    return null
-  }
-  return count > 99 ? "99+" : String(count)
-}
 
 const CompactNavigation = () => {
   const { windowClass } = useWindowClass()
@@ -80,7 +73,7 @@ const CompactNavigation = () => {
       Icon: IconUnorderedList,
       onClick: () => handleNavigate("/all"),
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.ALL,
-      badge: formatNavBadge(unreadTotal),
+      badge: formatNavigationBadge(unreadTotal),
       count: unreadTotal,
       countType: "unread",
     },
@@ -90,7 +83,7 @@ const CompactNavigation = () => {
       Icon: IconCalendar,
       onClick: () => handleNavigate("/today"),
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.TODAY,
-      badge: formatNavBadge(unreadTodayCount),
+      badge: formatNavigationBadge(unreadTodayCount),
       count: unreadTodayCount,
       countType: "unread",
     },
@@ -100,7 +93,7 @@ const CompactNavigation = () => {
       Icon: IconStar,
       onClick: () => handleNavigate("/starred"),
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.STARRED,
-      badge: formatNavBadge(starredCount),
+      badge: formatNavigationBadge(starredCount),
       count: starredCount,
       countType: "items",
     },
