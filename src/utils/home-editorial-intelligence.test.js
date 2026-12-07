@@ -35,8 +35,9 @@ test("focus and briefing preserve order and do not mutate input", () => {
     projectFocus(entries, "").map((e) => e.id),
     [1, 2, 3],
   )
+  // Two sources cannot fill five places, so source 1 repeats after every source had one.
   assert.deepEqual(buildBriefing(entries, { now: Date.parse("2026-01-01T12:00:00Z") }), {
-    entries: [entries[1], entries[0]],
+    entries: [entries[1], entries[0], entries[2]],
     recentCount: 3,
     sourceCount: 2,
     unreadCount: 3,
@@ -59,18 +60,51 @@ test("briefing shows one entry per story and the preferred source represents it"
   const groups = groupHomeStories(entries)
   assert.deepEqual(
     buildBriefing(entries, { now, groups, preferences: { 2: 1 } }).entries.map((item) => item.id),
-    [2, 3],
+    [2, 3, 4],
   )
   // A story covered by another source outranks a single-source item of the same age.
   assert.deepEqual(
     buildBriefing(entries, { now, groups }).entries.map((item) => item.id),
-    [1, 3],
+    [1, 3, 4],
   )
   // Without groups (the kill switch) every entry stands alone.
   assert.deepEqual(
     buildBriefing(entries, { now }).entries.map((item) => item.id),
-    [1, 2, 3],
+    [1, 2, 3, 4],
   )
+})
+
+test("Focus on one source and few-source accounts still fill five Essentials", () => {
+  const now = Date.parse("2026-01-01T12:00:00Z")
+  const hour = (h) => new Date(now - h * 3_600_000).toISOString()
+  const single = Array.from({ length: 8 }, (_, index) =>
+    entry(index + 1, 7, `Distinct report number ${index}`, hour(index)),
+  )
+  assert.deepEqual(
+    buildBriefing(projectFocus(single, "7"), { now }).entries.map((item) => item.id),
+    [1, 2, 3, 4, 5],
+  )
+  // Two copies of one story from the same source still appear once.
+  const copies = [
+    { ...entry(20, 8, "Wire story", hour(0)), url: "https://wire.example.com/a" },
+    { ...entry(21, 8, "Wire story", hour(1)), url: "https://wire.example.com/a" },
+    entry(22, 8, "Other report", hour(2)),
+  ]
+  const groups = groupHomeStories(copies, { duplicateOption: "url" })
+  assert.deepEqual(
+    buildBriefing(copies, { now, groups }).entries.map((item) => item.id),
+    [20, 22],
+  )
+})
+
+test("with five or more sources every Essential comes from a different source", () => {
+  const now = Date.parse("2026-01-01T12:00:00Z")
+  const entries = Array.from({ length: 12 }, (_, index) =>
+    entry(index + 1, 1 + (index % 6), `Report ${index} on subject ${index}`),
+  )
+  const sources = buildBriefing(entries, { now }).entries.map((item) => item.feed_id)
+  assert.equal(sources.length, 5)
+  assert.equal(new Set(sources).size, 5)
 })
 
 test("headlines that only share vocabulary never group or chain", () => {

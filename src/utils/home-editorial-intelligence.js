@@ -157,7 +157,8 @@ const EMPTY_BRIEFING = Object.freeze({
 })
 
 // Picks up to five stories from the last story window by their Home score (home-story-score.js),
-// at most one entry per story and per source, preferring new categories first.
+// at most one entry per story, preferring new categories first. One entry per source too, unless
+// that leaves the list short (few sources, or Focus on one source): then a source may repeat.
 export const buildBriefing = (
   entries,
   {
@@ -211,14 +212,19 @@ export const buildBriefing = (
   const usedSources = new Set()
   const usedCategories = new Set()
   const usedStories = new Set()
-  for (const requireNewCategory of [true, false]) {
+  const passes = [
+    { requireNewCategory: true, oneSourceEach: true },
+    { requireNewCategory: false, oneSourceEach: true },
+    { requireNewCategory: false, oneSourceEach: false },
+  ]
+  for (const { requireNewCategory, oneSourceEach } of passes) {
     for (const item of ranked) {
       const source = sourceId(item.entry)
       const category = item.entry.feed?.category?.id
       const story = storyById.get(item.entry.id)
       if (
         chosen.includes(item.entry) ||
-        (source != null && usedSources.has(source)) ||
+        (oneSourceEach && source != null && usedSources.has(source)) ||
         (story != null && usedStories.has(story)) ||
         (requireNewCategory && category != null && usedCategories.has(category))
       ) {

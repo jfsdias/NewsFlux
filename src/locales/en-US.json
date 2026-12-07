@@ -1114,7 +1114,7 @@
     "essentials_info_title": "How Essentials are chosen",
     "essentials_info_1": "Essentials picks up to five stories from the last 24 hours that are already loaded on Home.",
     "essentials_info_2": "Newer stories, stories covered by more sources, sources that publish less often and the sources you star come first. If you turned on learning from reading, sources you open more often also count.",
-    "essentials_info_3": "It shows at most one article per source and tries to cover different categories, so no single source fills the list.",
+    "essentials_info_3": "It shows one article per source when it can and tries to cover different categories, so no single source fills the list.",
     "essentials_info_4": "Articles with the same link, or the same headline from different sources within 24 hours, appear once with “+ sources”; open it to reach every source. You can turn this off in Settings.",
     "essentials_info_5": "It works on your device without AI, and it never changes your subscriptions or marks anything as read.",
     "essentials_info_6": "Use Home tools to show more or less from a source or category; that counts more than anything else.",

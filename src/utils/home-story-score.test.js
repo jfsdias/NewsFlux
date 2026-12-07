@@ -14,8 +14,9 @@ const GOLDEN_URL = new URL("fixtures/home-ranking-golden-v1.json", import.meta.u
 const GOLDEN_SHA256 = "bc43200f9eb079bc7758017cbe89216beef7af5793d0c371934edd3cef4ad51d"
 // Mean nDCG@5 of Essentials over the golden set. Raise it when the ranking improves; a change that
 // lowers it fails here. The lexicographic ranking this score replaced measured 0.8514 on the same
-// set, this one 0.9901. The judgments are single-author synthetic premises, not user data.
-const MEAN_NDCG_FLOOR = 0.98
+// set, this one 0.9901, and 0.9968 once a source may repeat when fewer than five sources fill the
+// list. The judgments are single-author synthetic premises, not user data.
+const MEAN_NDCG_FLOOR = 0.99
 const SCENARIO_NDCG_FLOOR = 0.9
 const K = 5
 
