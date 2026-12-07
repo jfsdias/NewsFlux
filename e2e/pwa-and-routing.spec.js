@@ -73,13 +73,13 @@ test.describe("F14 Fold and unfold", () => {
         )
       })
 
-    expect(await insideViewport()).toBe(true)
+    await expect.poll(insideViewport).toBe(true)
     await page.setViewportSize({ width: 704, height: 869 })
     await expect(page).toHaveURL(/\/all\/entry\/20$/)
-    expect(await insideViewport()).toBe(true)
+    await expect.poll(insideViewport).toBe(true)
     await page.setViewportSize({ width: 475, height: 687 })
     await expect(page).toHaveURL(/\/all\/entry\/20$/)
-    expect(await insideViewport()).toBe(true)
+    await expect.poll(insideViewport).toBe(true)
   })
 })
 
