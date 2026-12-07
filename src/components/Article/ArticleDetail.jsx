@@ -29,6 +29,7 @@ import DeferredCodeBlock from "./DeferredCodeBlock"
 import EnclosurePlayer from "./EnclosurePlayer"
 import ImageLinkTag from "./ImageLinkTag"
 import ImageOverlayButton from "./ImageOverlayButton"
+import ReadingProgress from "./ReadingProgress"
 
 import ArticleSummaryResult from "@/components/Article/ArticleSummaryResult"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
@@ -711,6 +712,11 @@ const ArticleDetail = forwardRef((_, ref) => {
         "--reader-family": fontFamily,
       }}
     >
+      <ReadingProgress
+        articleId={activeContent.id}
+        pending={isArticleBodyPending}
+        scrollRef={scrollContainerRef}
+      />
       <AdaptiveScrollArea
         ref={scrollContainerRef}
         className="scroll-container"

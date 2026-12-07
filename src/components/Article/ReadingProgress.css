@@ -1,0 +1,38 @@
+/*
+ * Reading progress line: sits on the top edge of the reader pane, above the scroll-hiding top bar,
+ * so it never meets the bottom action bar or the bottom safe area. The fill follows the scroll
+ * position directly (no transition); only the fade-in is animated, and not under reduced motion.
+ */
+.article-content {
+  position: relative;
+}
+
+.reading-progress {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 5;
+  height: 3px;
+  background-color: var(--nf-separator-subtle, var(--color-fill-2));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.reading-progress[data-active="true"] {
+  opacity: 1;
+}
+
+.reading-progress__fill {
+  width: 100%;
+  height: 100%;
+  background-color: var(--nf-accent, rgb(var(--primary-6)));
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reading-progress {
+    transition: opacity var(--nf-motion-fast, 0.15s) ease;
+  }
+}

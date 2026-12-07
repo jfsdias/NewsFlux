@@ -1,0 +1,78 @@
+/*
+ * "Listen" mini player. A pill above the bottom edge; on the compact window it rides above the
+ * bottom action bar and drops to the edge while that bar is scrolled away. Same glass surface as
+ * the bar. Position changes are not animated under reduced motion.
+ */
+.reader-speech {
+  position: fixed;
+  right: max(8px, env(safe-area-inset-right, 0px));
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  left: max(8px, env(safe-area-inset-left, 0px));
+  z-index: 490;
+  display: flex;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  align-items: center;
+  gap: 2px;
+  margin-inline: auto;
+  padding: 4px 6px;
+  border: 1px solid var(--nf-glass-border, var(--color-border-2));
+  border-radius: 999px;
+  background-color: var(--nf-surface-elevated, var(--color-bg-2));
+  box-shadow: var(--nf-glass-shadow, 0 2px 12px rgba(0, 0, 0, 0.12));
+  color: var(--nf-text-primary, var(--color-text-1));
+  user-select: none;
+}
+
+.reader-speech--above-bar {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 56px + 8px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reader-speech {
+    transition: bottom var(--nf-motion-fast, 0.15s) ease;
+  }
+}
+
+.reader-speech__button {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 22px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.reader-speech__button--primary {
+  background-color: var(--nf-accent, rgb(var(--primary-6)));
+  color: var(--nf-on-accent, #fff);
+}
+
+.reader-speech__button:not(.reader-speech__button--primary):hover {
+  background-color: var(--color-fill-2);
+}
+
+.reader-speech__button:focus-visible {
+  outline: 2px solid var(--nf-accent-focus, var(--nf-focus-ring, rgb(var(--primary-6))));
+  outline-offset: 1px;
+}
+
+.reader-speech__position {
+  min-width: 3.5em;
+  padding-inline: 6px;
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-meta);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
