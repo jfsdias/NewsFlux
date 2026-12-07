@@ -4,6 +4,7 @@ import {
   IconArrowRight,
   IconCloudDownload,
   IconCopy,
+  IconEyeInvisible,
   IconLaunch,
   IconLeft,
   IconMessage,
@@ -39,6 +40,7 @@ import {
   isOriginalContentLoadingState,
 } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
+import { requestMuteSource } from "@/store/muteState"
 import { settingsState } from "@/store/settingsState"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
 import {
@@ -393,16 +395,32 @@ const ActionButtons = ({
     {
       key: "organize",
       label: polyglot.t("reader_chrome.group_organize"),
-      items: hasIntegrations
-        ? [
-            {
-              Icon: IconSave,
-              key: "save_to_third_party_services",
-              label: polyglot.t("article_card.save_to_third_party_services_tooltip"),
-              onClick: () => handleSaveToThirdPartyServices(activeContent),
-            },
-          ]
-        : [],
+      items: [
+        ...(activeContent.feed?.id
+          ? [
+              {
+                Icon: IconEyeInvisible,
+                key: "mute_source",
+                label: polyglot.t("article_card.mute_source"),
+                onClick: () =>
+                  requestMuteSource({
+                    id: activeContent.feed.id,
+                    title: activeContent.feed.title,
+                  }),
+              },
+            ]
+          : []),
+        ...(hasIntegrations
+          ? [
+              {
+                Icon: IconSave,
+                key: "save_to_third_party_services",
+                label: polyglot.t("article_card.save_to_third_party_services_tooltip"),
+                onClick: () => handleSaveToThirdPartyServices(activeContent),
+              },
+            ]
+          : []),
+      ],
     },
   ]
 
@@ -556,6 +574,20 @@ const ActionButtons = ({
               >
                 {menuItem(actionLabels.fetch, IconCloudDownload)}
               </Menu.Item>
+
+              {activeContent.feed?.id && (
+                <Menu.Item
+                  key="mute_source"
+                  onClick={() =>
+                    requestMuteSource({
+                      id: activeContent.feed.id,
+                      title: activeContent.feed.title,
+                    })
+                  }
+                >
+                  {menuItem(polyglot.t("article_card.mute_source"), IconEyeInvisible)}
+                </Menu.Item>
+              )}
 
               {hasIntegrations && (
                 <Menu.Item
