@@ -25,7 +25,7 @@
     "test:list-cover": "playwright test --config=tests/aux/playwright/playwright.list-cover.config.js",
     "test:e2e:run": "node scripts/run-verified-e2e.js",
     "test:e2e:stability": "node scripts/build-and-run-e2e.js --stability",
-    "test:fonts": "node --test scripts/*.test.js",
+    "test:fonts": "node --test \"scripts/*font*.test.js\"",
     "validate:fonts": "node scripts/validate-fonts.js",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
