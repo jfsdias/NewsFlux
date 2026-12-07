@@ -114,7 +114,15 @@ test("EDITORIAL-2: on the closed Duo the lead's ⋯ menu marks it read without c
   await expect.poll(() => mock.readIds()).toContain(Number(entryId))
   const shell = page.locator(`[data-editorial-module="lead"]:has(a[data-entry-id="${entryId}"])`)
   await expect(shell.locator(".article-entry-card-shell")).toHaveClass(/\bread\b/)
-  expect(await moduleMap(page)).toEqual(before)
+  // The virtualizer may render a different window of rows; every entry seen both times keeps its
+  // module, the lead included.
+  const after = await moduleMap(page)
+  expect(after[entryId]).toBe("lead")
+  for (const [id, module] of Object.entries(before)) {
+    if (after[id] !== undefined) {
+      expect(after[id], `entry ${id}`).toBe(module)
+    }
+  }
 })
 
 test("EDITORIAL-3: the open Fold shows a centered column, a split lead and side-by-side tiles", async ({
