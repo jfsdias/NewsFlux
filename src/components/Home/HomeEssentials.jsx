@@ -19,7 +19,12 @@ import {
   projectFocus,
   selectBriefing,
 } from "@/utils/home-editorial-intelligence"
-import { buildEssentialItems, countEssentialSources } from "@/utils/home-essentials"
+import {
+  buildEssentialItems,
+  countEssentialSources,
+  readAtFirstSight,
+  rememberFirstSeenStatus,
+} from "@/utils/home-essentials"
 import { getSourceDisplayName } from "@/utils/source-identity"
 import buildSourceReview from "@/utils/source-review"
 
@@ -57,7 +62,7 @@ const EssentialItem = ({ articleActivation, item, polyglot, resolveSource, title
   const { feed, name } = resolveSource(item.entry)
   const count = item.others.length
   return (
-    <li className="home-essentials-item">
+    <li className={`home-essentials-item ${item.entry.status === "read" ? "read" : "unread"}`}>
       <span aria-hidden="true" className="home-essentials-number">
         {item.number}
       </span>
@@ -163,6 +168,15 @@ const useEssentialsModel = ({ enabled, entries, profile, toolsOpen }) => {
     }
   }, [enabled])
   const loaded = useMemo(() => entries.slice(0, LIMIT), [entries])
+  // Rank by the status each entry had when it first loaded, so reading one does not reorder the list.
+  const [firstSeenStatus, setFirstSeenStatus] = useState(() =>
+    rememberFirstSeenStatus(new Map(), loaded),
+  )
+  const nextFirstSeenStatus = rememberFirstSeenStatus(firstSeenStatus, loaded)
+  if (nextFirstSeenStatus !== firstSeenStatus) {
+    setFirstSeenStatus(nextFirstSeenStatus)
+  }
+  const readEntryIds = useMemo(() => readAtFirstSight(firstSeenStatus), [firstSeenStatus])
   const sources = useMemo(() => {
     const found = new Map()
     for (const entry of loaded) {
@@ -203,8 +217,9 @@ const useEssentialsModel = ({ enabled, entries, profile, toolsOpen }) => {
         groups,
         profile,
         learnedAffinity,
+        readEntryIds,
       }),
-    [enabled, focused, preferences, now, groups, profile, learnedAffinity],
+    [enabled, focused, preferences, now, groups, profile, learnedAffinity, readEntryIds],
   )
   const items = useMemo(() => buildEssentialItems(briefing.entries, groups), [briefing, groups])
   const sourceReview = useMemo(

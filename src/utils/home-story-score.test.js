@@ -167,6 +167,18 @@ test("learned affinity counts only when it is provided (learning on)", () => {
   assert.ok(on.score < off.score)
 })
 
+test("read entries rank a little lower, by their status unless told otherwise", () => {
+  const unread = scoreHomeStory(at(1, { status: "unread" }), context())
+  const read = scoreHomeStory(at(1, { status: "read" }), context())
+  assert.equal(unread.components.unread, 0)
+  assert.equal(read.components.unread, -1)
+  assert.ok(Math.abs(unread.score - read.score - HOME_SCORE_WEIGHTS.unread) < 1e-12)
+  assert.equal(
+    scoreHomeStory(at(1, { status: "read" }), context({ read: false })).components.unread,
+    0,
+  )
+})
+
 test("starred sources raise the score through the favorites component", () => {
   const profile = createHomePersonalizationProfile({
     entries: Array.from({ length: 5 }, (_, index) => ({

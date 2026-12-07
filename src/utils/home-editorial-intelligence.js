@@ -171,6 +171,9 @@ export const buildBriefing = (
     groups = [],
     profile = null,
     learnedAffinity = null,
+    // Entries to rank as already read; by default each entry's own status. Home passes the status
+    // each entry had when it first loaded, so reading an Essential does not reorder the list.
+    readEntryIds = null,
   } = {},
 ) => {
   const recent = entries.filter((entry) => {
@@ -211,6 +214,7 @@ export const buildBriefing = (
         categoryPreferences,
         profile,
         learnedAffinity,
+        read: readEntryIds ? readEntryIds.has(entry.id) : entry.status === "read",
       })
       return { entry, index, score }
     })

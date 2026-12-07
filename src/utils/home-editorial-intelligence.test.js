@@ -121,6 +121,25 @@ test("entries dated a few minutes ahead count as new; further ahead they wait", 
   )
 })
 
+const markRead = (item) => ({ ...item, status: "read" })
+
+test("a read story still shows when it is clearly best; a close unread story comes first", () => {
+  const now = Date.parse("2026-01-01T12:00:00Z")
+  const hour = (h) => new Date(now - h * 3_600_000).toISOString()
+  const entries = [
+    markRead(entry(1, 1, "Fresh report already read", hour(0.2))),
+    markRead(entry(2, 2, "Read report three hours old", hour(3))),
+    entry(3, 3, "Unread report a bit older", hour(3.5)),
+    entry(4, 4, "Unread report from yesterday evening", hour(20)),
+  ]
+  const ids = (options = {}) =>
+    buildBriefing(entries, { now, ...options }).entries.map((item) => item.id)
+  // Entry 1 is far fresher than anything unread; entry 3 is close to entry 2, so it goes first.
+  assert.deepEqual(ids(), [1, 3, 2, 4])
+  // Ranking can use the status each entry had when it loaded instead of its live status.
+  assert.deepEqual(ids({ readEntryIds: new Set() }), [1, 2, 3, 4])
+})
+
 test("headlines that only share vocabulary never group or chain", () => {
   const entries = [
     entry(1, 1, "alpha bravo charlie delta"),

@@ -16,6 +16,9 @@ export const HOME_SCORE_WEIGHTS = Object.freeze({
   learned: 0.7,
   // Sources that publish less often get more of a say than a flood.
   rarity: 0.8,
+  // Already read: still shown when it is clearly the best story, but an unread story about as
+  // important comes first (0.3 is about two hours of freshness).
+  unread: 0.3,
 })
 
 const RECENCY_HALF_LIFE_HOURS = 6
@@ -47,7 +50,8 @@ const favorites = (entry, profile) => {
 }
 
 /**
- * Scores one entry. `otherSources` is how many other sources report the same story,
+ * Scores one entry. `read` says whether to rank it as already read (by default its status),
+ * `otherSources` is how many other sources report the same story,
  * `sourceFrequency` maps a source to its entries in the window, `learnedAffinity` (a Map keyed by
  * feed id, values in [-1, 1]) is only given while learning from reading is on, and `profile` is the
  * starred-entries profile. Returns `{ score, components }`.
@@ -62,6 +66,7 @@ export const scoreHomeStory = (
     categoryPreferences = {},
     profile = null,
     learnedAffinity = null,
+    read = entry.status === "read",
   },
 ) => {
   const feed = String(feedOf(entry))
@@ -74,6 +79,7 @@ export const scoreHomeStory = (
     favorites: favorites(entry, profile),
     learned: clamp(finite(learnedAffinity?.get(feed))),
     rarity: 1 / Math.max(1, sourceFrequency.get(feed) ?? 1),
+    unread: read ? -1 : 0,
   }
   const score = Object.entries(HOME_SCORE_WEIGHTS).reduce(
     (total, [name, weight]) => total + weight * components[name],
