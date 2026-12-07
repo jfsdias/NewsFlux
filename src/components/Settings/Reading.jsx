@@ -28,6 +28,7 @@ const Reading = () => {
     contentBrowsingDirection,
     enableContextMenu,
     enableSwipeGesture,
+    groupHomeStories,
     markAllReadJumpToNext,
     markReadBy,
     markReadOnScroll,
@@ -43,6 +44,7 @@ const Reading = () => {
       "contentBrowsingDirection",
       "enableContextMenu",
       "enableSwipeGesture",
+      "groupHomeStories",
       "markAllReadJumpToNext",
       "markReadBy",
       "markReadOnScroll",
@@ -121,6 +123,16 @@ const Reading = () => {
               </Select.Option>
             ))}
           </Select>
+        </SettingItem>
+
+        <SettingItem
+          description={polyglot.t("settings.group_home_stories_description")}
+          title={polyglot.t("settings.group_home_stories_label")}
+        >
+          <Switch
+            checked={groupHomeStories}
+            onChange={(value) => updateSettings({ groupHomeStories: value })}
+          />
         </SettingItem>
       </SettingSection>
 

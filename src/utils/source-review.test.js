@@ -22,7 +22,7 @@ test("returns an empty review when no identifiable sources are loaded", () => {
   assert.deepEqual(buildSourceReview([], []), [])
 })
 
-test("related coverage remains unavailable without verified event evidence", () => {
+test("related coverage counts grouped entries and is unavailable while grouping is off", () => {
   const entries = [
     {
       id: 1,
@@ -36,8 +36,12 @@ test("related coverage remains unavailable without verified event evidence", () 
       title: "Global summit reaches major climate agreement today",
       published_at: "2026-01-01T01:00:00Z",
     },
+    { id: 3, feed_id: 2, title: "Unrelated harbor report", published_at: "2026-01-01T01:00:00Z" },
   ]
-  assert.deepEqual(groupHomeStories(entries), [])
+  assert.deepEqual(
+    buildSourceReview(entries, groupHomeStories(entries)).map((source) => source.relatedCount),
+    [1, 1],
+  )
   assert.deepEqual(
     buildSourceReview(entries, null).map((source) => source.relatedCount),
     [null, null],

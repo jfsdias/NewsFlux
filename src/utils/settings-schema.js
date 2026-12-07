@@ -150,6 +150,7 @@ const SETTINGS_SCHEMA = {
     defaultValue: createDefaultHomePages(),
     sanitize: sanitizeHomePages,
   },
+  groupHomeStories: booleanSetting(true),
   language: {
     defaultValue: "en-US",
     sanitize: sanitizeLanguage,
@@ -166,7 +167,7 @@ const SETTINGS_SCHEMA = {
   pageSize: numberSetting(100, MIN_ENTRIES_PER_PAGE, MAX_ENTRIES_PER_PAGE, {
     integer: true,
   }),
-  removeDuplicates: enumSetting("none", ["none", "hash", "title", "url"]),
+  removeDuplicates: enumSetting("url", ["none", "hash", "title", "url"]),
   showCardSummary: booleanSetting(true),
   showDetailedRelativeTime: booleanSetting(false),
   summaryLines: numberSetting(4, 0, 4, { integer: true }),

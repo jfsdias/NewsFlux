@@ -12,7 +12,7 @@ It does **not** decide whether two entries are the same story, cluster entries, 
 - embedding digest: `ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d`
 - embedding dimension: 1024
 - pair scope: cross-feed only
-- pair window: 168 hours
+- pair window: 24 hours (aligned with the Home story window in `src/utils/home-story-window.js`; R3C used 168 hours, and pairs further apart than 24 hours can never become one Home story)
 - embedding candidate K: 250
 - reranker: `Qwen/Qwen3-Reranker-0.6B`
 - reranker revision: `e61197ed45024b0ed8a2d74b80b4d909f1255473`
