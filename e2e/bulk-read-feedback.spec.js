@@ -170,7 +170,12 @@ test("BULK-01C-9: the Undo banner sits above the bottom bar and never covers the
       .poll(async () => {
         const box = await notice.boundingBox()
         const footer = await page.locator(".entry-panel").boundingBox()
-        return box !== null && footer !== null && box.y + box.height <= footer.y + 1
+        return (
+          box !== null &&
+          footer !== null &&
+          box.y + box.height <= footer.y + 1 &&
+          box.x + box.width <= viewport.width + 1
+        )
       })
       .toBe(true)
     const noticeBox = await notice.boundingBox()
