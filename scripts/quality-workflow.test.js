@@ -18,6 +18,9 @@ const E2E_WORKFLOW_PATH = new URL("../.github/workflows/e2e.yaml", import.meta.u
 const PACKAGE_PATH = new URL("../package.json", import.meta.url)
 const PINNED_ACTION = /^[\w.-]+\/[\w.-]+@[\da-f]{40}$/
 const SUPPORTED_NODE_VERSIONS = ["22", "24"]
+// Aggregate status job: it has no checkout or Node setup, runs even when a gate fails, and depends
+// on every other quality job. It is the only job allowed to use `needs` or `if`.
+const AGGREGATE_JOB = "ci-ok"
 
 const readWorkflow = () => {
   assert.ok(existsSync(WORKFLOW_PATH), ".github/workflows/quality.yaml must exist")
@@ -121,7 +124,7 @@ test("each Node job installs from the frozen lockfile", () => {
   const { workflow } = readWorkflow()
 
   for (const [name, job] of Object.entries(workflow.jobs)) {
-    if (name === "python") {
+    if (name === "python" || name === AGGREGATE_JOB) {
       continue
     }
     assert.ok(
@@ -393,15 +396,28 @@ for (const [file, read] of WORKFLOW_FILES) {
           "Upload UX-REACH diagnostics",
           "Upload Article Intelligence Reader diagnostics",
         ].includes(node.name)
+      const aggregateJob =
+        file === ".github/workflows/quality.yaml" && where === `job ${AGGREGATE_JOB}`
       if (allowedDiagnosticUpload) {
         assert.equal(node.if, "${{ failure() }}", `${where} must upload only after a failure`)
+      } else if (aggregateJob) {
+        assert.equal(node.if, "always()", `${where} must run even when a gate fails`)
       } else {
         assert.ok(!("if" in node), `${where} must not be conditional`)
       }
       assert.ok(!("continue-on-error" in node), `${where} must not set continue-on-error`)
     }
     for (const [name, job] of Object.entries(workflow.jobs)) {
-      assert.ok(!("needs" in job), `job ${name} must not depend on another job`)
+      if (file === ".github/workflows/quality.yaml" && name === AGGREGATE_JOB) {
+        const gated = Object.keys(workflow.jobs).filter((other) => other !== AGGREGATE_JOB)
+        assert.deepEqual(
+          job.needs.toSorted(),
+          gated.toSorted(),
+          `job ${AGGREGATE_JOB} must depend on every other quality job`,
+        )
+      } else {
+        assert.ok(!("needs" in job), `job ${name} must not depend on another job`)
+      }
       for (const command of runCommands(job)) {
         for (const pattern of FORBIDDEN_COMMAND_PATTERNS) {
           assert.doesNotMatch(command, pattern, `job ${name} must not swallow failures`)
@@ -452,8 +468,11 @@ for (const [file, read] of WORKFLOW_FILES) {
         assert.deepEqual(Object.keys(matrix), ["node-version"], `job ${name}: no exclude/include`)
       }
       const setups = stepsOf(job).filter((step) => step.uses?.startsWith("actions/setup-node@"))
-      if (name === "python") {
-        assert.equal(setups.length, 0, "the Python job must not set up Node")
+      if (
+        name === "python" ||
+        (file === ".github/workflows/quality.yaml" && name === AGGREGATE_JOB)
+      ) {
+        assert.equal(setups.length, 0, `job ${name} must not set up Node`)
         continue
       }
       assert.equal(setups.length, 1, `job ${name} must set up Node once`)
