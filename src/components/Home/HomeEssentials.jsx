@@ -2,6 +2,7 @@ import { IconDown, IconInfoCircle, IconUp } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 
+import EssentialsBriefing from "./EssentialsBriefing"
 import HomeIntelligence from "./HomeIntelligence"
 import HomeSheet from "./HomeSheet"
 import HomeSourceRecommendations from "./HomeSourceRecommendations"
@@ -409,7 +410,19 @@ const HomeEssentials = ({ articleActivation, entries, personalizationNote, polyg
             {polyglot.t("home_page.essentials_empty")}
           </p>
         ) : (
-          <EssentialsList articleActivation={articleActivation} items={items} polyglot={polyglot} />
+          <>
+            <EssentialsList
+              articleActivation={articleActivation}
+              items={items}
+              polyglot={polyglot}
+            />
+            {/* Optional and on tap only; absent while AI is off. */}
+            <EssentialsBriefing
+              articleActivation={articleActivation}
+              items={items}
+              polyglot={polyglot}
+            />
+          </>
         )}
         <button
           ref={articlesTriggerRef}

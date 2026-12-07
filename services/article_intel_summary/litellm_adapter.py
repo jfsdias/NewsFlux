@@ -460,7 +460,9 @@ class LiteLLMInferenceAdapter:
                 deployment_id=self.settings.model_choice,
                 effective_model_id=self.settings.model_id,
                 prompt_version=(
-                    PROFILE_LITELLM_PROMPT_VERSION
+                    _task_prompt_version(request.task_kind)
+                    if request.task_kind is not None
+                    else PROFILE_LITELLM_PROMPT_VERSION
                     if request.profile is not None
                     else S5_LITELLM_PROMPT_VERSION
                     if self.settings.model_choice == MODEL_CHOICE_S5_FREE
@@ -590,7 +592,44 @@ class S5MistralFallbackAdapter:
             return self.paid.summarize(request, timeout_seconds=remaining, deadline=deadline)
 
 
+def _task_prompt_version(kind: str) -> str:
+    from services.article_intel_summary.tasks import TASK_PROMPT_VERSIONS
+
+    return f"{TASK_PROMPT_VERSIONS[kind]}-litellm"
+
+
+def _build_task_messages(request: SummaryModelInput) -> list[dict[str, str]]:
+    """Contract v4 tasks: fixed server instructions selected by closed identifiers; the data stays user content."""
+    from services.article_intel_summary.tasks import TASK_SYSTEM_INSTRUCTIONS, task_instructions, validate_task_data
+
+    if request.system_instructions != TASK_SYSTEM_INSTRUCTIONS or request.profile is not None:
+        raise InferenceUnavailable("unapproved model instructions") from None
+    try:
+        data = json.loads(
+            request.article_data_json,
+            object_pairs_hook=_reject_duplicate_keys,
+            parse_constant=_reject_nonfinite,
+        )
+        validate_task_data(request.task_kind, data, request.allowed_paragraph_ids)
+        items = data.get("articles", data.get("blocks"))
+        instructions = task_instructions(request.task_kind, request.task_option, item_count=len(items))
+    except (json.JSONDecodeError, ValueError, TypeError, KeyError):
+        raise InferenceUnavailable("task data is invalid") from None
+    # URLs never reach the model (translation already sent placeholders instead of links).
+    for item in items:
+        for key in ("title", "excerpt", "text"):
+            if key in item:
+                item[key] = _remove_urls(item[key])
+    user = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    return [
+        {"role": "system", "content": f"{TASK_SYSTEM_INSTRUCTIONS} {instructions}"},
+        {"role": "user", "content": user},
+    ]
+
+
 def _build_messages(request: SummaryModelInput, *, s5: bool = False) -> list[dict[str, str]]:
+    if request.task_kind is not None:
+        return _build_task_messages(request)
     if request.system_instructions != SYSTEM_INSTRUCTIONS:
         raise InferenceUnavailable("unapproved model instructions") from None
     try:

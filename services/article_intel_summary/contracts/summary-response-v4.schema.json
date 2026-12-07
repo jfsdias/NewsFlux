@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://newsflux.example/schemas/article-summary-response-v4.json",
+  "title": "NewsFlux on-tap AI task response v4 (Essentials briefing, article translation)",
+  "description": "Generated text is grounded: briefing bullets cite request entries; translated blocks keep the IDs, kinds and order of the authorized Miniflux text. Insufficient or unavailable results carry no generated text.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "task",
+        "request_id",
+        "entry_id",
+        "entry_ids",
+        "status",
+        "language",
+        "bullets",
+        "limitations",
+        "provenance"
+      ],
+      "properties": {
+        "schema_version": { "const": "4" },
+        "task": { "const": "briefing" },
+        "request_id": { "type": "string", "format": "uuid" },
+        "entry_id": { "$ref": "#/$defs/entryId" },
+        "entry_ids": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/entryId" }
+        },
+        "status": { "enum": ["partial", "insufficient", "unavailable"] },
+        "language": { "enum": ["pt-BR", "original"] },
+        "bullets": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text", "entry_ids"],
+            "properties": {
+              "text": { "type": "string", "minLength": 1, "maxLength": 300 },
+              "entry_ids": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4,
+                "uniqueItems": true,
+                "items": { "$ref": "#/$defs/entryId" }
+              }
+            }
+          }
+        },
+        "limitations": { "$ref": "#/$defs/limitations" },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "task",
+        "request_id",
+        "entry_id",
+        "status",
+        "target_language",
+        "chunk_index",
+        "chunk_count",
+        "blocks",
+        "limitations",
+        "provenance"
+      ],
+      "properties": {
+        "schema_version": { "const": "4" },
+        "task": { "const": "translate" },
+        "request_id": { "type": "string", "format": "uuid" },
+        "entry_id": { "$ref": "#/$defs/entryId" },
+        "status": { "enum": ["partial", "insufficient", "unavailable"] },
+        "target_language": { "enum": ["en", "pt-BR", "es", "fr", "de", "it"] },
+        "chunk_index": { "type": "integer", "minimum": 0, "maximum": 63 },
+        "chunk_count": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "blocks": {
+          "type": "array",
+          "maxItems": 600,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "kind", "level", "list", "continues", "text"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^b[1-9][0-9]{0,3}$" },
+              "kind": { "enum": ["heading", "paragraph", "list_item", "quote", "code"] },
+              "level": { "type": ["integer", "null"], "minimum": 1, "maximum": 6 },
+              "list": { "enum": ["ordered", "unordered", null] },
+              "continues": { "type": "boolean" },
+              "text": { "type": "string", "minLength": 1, "maxLength": 12000 }
+            }
+          }
+        },
+        "limitations": { "$ref": "#/$defs/limitations" },
+        "provenance": { "$ref": "#/$defs/provenance" }
+      }
+    }
+  ],
+  "$defs": {
+    "entryId": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+    "limitations": {
+      "type": "array",
+      "maxItems": 8,
+      "items": { "type": "string", "minLength": 1, "maxLength": 500 }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "content_origin",
+        "content_fingerprint",
+        "provider_id",
+        "model_id",
+        "effective_model_id",
+        "prompt_version",
+        "task_version",
+        "fallback_used"
+      ],
+      "properties": {
+        "content_origin": { "const": "ORIGINAL_MINIFLUX" },
+        "content_fingerprint": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "provider_id": { "type": ["string", "null"], "maxLength": 128 },
+        "model_id": {
+          "type": "string",
+          "pattern": "^(?!(?:auto|none)$)[a-z0-9][a-z0-9._-]{0,63}$"
+        },
+        "effective_model_id": { "type": ["string", "null"], "maxLength": 128 },
+        "prompt_version": { "type": ["string", "null"], "maxLength": 128 },
+        "task_version": { "const": "ai-task-v1" },
+        "fallback_used": { "const": false }
+      }
+    }
+  }
+}
