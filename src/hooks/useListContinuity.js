@@ -7,6 +7,9 @@ import {
   saveReadingContinuity,
 } from "@/store/readingContinuityState"
 import { continuityFingerprint } from "@/utils/continuity-fingerprint"
+import createThrottle from "@/utils/throttle"
+
+const CAPTURE_THROTTLE_MS = 400
 
 export default function useListContinuity({
   account,
@@ -106,17 +109,27 @@ export default function useListContinuity({
         offset,
       })
     }
+    // Scroll fires every frame; persisting at that rate rewrites localStorage needlessly.
+    const throttledCapture = createThrottle(capture, CAPTURE_THROTTLE_MS)
+    const flushWhenHidden = () => {
+      if (document.visibilityState === "hidden") {
+        throttledCapture.flush()
+      }
+    }
     node.addEventListener("pointerdown", enable, { passive: true })
     node.addEventListener("wheel", enable, { passive: true })
     node.addEventListener("touchstart", enable, { passive: true })
     node.addEventListener("keydown", enable)
-    node.addEventListener("scroll", capture, { passive: true })
+    node.addEventListener("scroll", throttledCapture.call, { passive: true })
+    document.addEventListener("visibilitychange", flushWhenHidden)
     return () => {
       node.removeEventListener("pointerdown", enable)
       node.removeEventListener("wheel", enable)
       node.removeEventListener("touchstart", enable)
       node.removeEventListener("keydown", enable)
-      node.removeEventListener("scroll", capture)
+      node.removeEventListener("scroll", throttledCapture.call)
+      document.removeEventListener("visibilitychange", flushWhenHidden)
+      throttledCapture.flush()
     }
   }, [account, ready, resumeReadOnScroll, scrollRef, scrollRootRevision])
   const candidate =

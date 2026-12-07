@@ -20,8 +20,18 @@ const listSourceFiles = (dir) =>
     return /\.(?:jsx?|css)$/.test(entry.name) && !entry.name.includes(".test.") ? [entryPath] : []
   })
 
-// Components whose stylesheet is loaded by src/arco-styles.js, including their own dependencies.
-const collectLoadedComponents = () => {
+// Styles only needed by lazily loaded chunks live in their own module so they stay out of the
+// render-blocking entry CSS. Each module must be imported by the chunk that renders the component.
+const DEFERRED_STYLE_OWNERS = {
+  "arco-date-picker.js": "components/Article/SearchAndSortBar.jsx",
+  "arco-styles-settings.js": "components/Settings/SettingsTabs.jsx",
+}
+// The entry CSS (src/arco-styles.js, including each component's own dependencies) must not grow
+// past this. Measured on Arco's unminified per-component stylesheets; raise it only deliberately.
+const ENTRY_CSS_BUDGET_BYTES = 320_000
+
+// Components whose stylesheet is loaded by the given module, including their own dependencies.
+const collectLoadedComponents = (entryFile) => {
   const loaded = new Set()
   const visit = (file) => {
     for (const [, component] of readFileSync(file, "utf8").matchAll(STYLE_IMPORT)) {
@@ -31,8 +41,19 @@ const collectLoadedComponents = () => {
       }
     }
   }
-  visit(path.join(srcDir, "arco-styles.js"))
+  visit(path.join(srcDir, entryFile))
   return loaded
+}
+
+const stylesheetBytes = (components) => {
+  let total = 0
+  for (const name of readdirSync(arcoEsDir)) {
+    const cssPath = path.join(arcoEsDir, name, "style/index.css")
+    if (components.has(name.toLowerCase()) && existsSync(cssPath)) {
+      total += statSync(cssPath).size
+    }
+  }
+  return total
 }
 
 test("ARCO_STYLES_COVER_EVERY_COMPONENT_USED_BY_NAME_OR_CLASS", () => {
@@ -47,7 +68,7 @@ test("ARCO_STYLES_COVER_EVERY_COMPONENT_USED_BY_NAME_OR_CLASS", () => {
   )
   const used = new Set()
   for (const file of listSourceFiles(srcDir)) {
-    if (file.endsWith("arco-styles.js")) {
+    if (/arco-(?:styles|date-picker)[^/]*\.js$/.test(file)) {
       continue
     }
     const source = readFileSync(file, "utf8")
@@ -67,7 +88,39 @@ test("ARCO_STYLES_COVER_EVERY_COMPONENT_USED_BY_NAME_OR_CLASS", () => {
     }
   }
 
-  const loaded = collectLoadedComponents()
+  const loaded = new Set([
+    ...collectLoadedComponents("arco-styles.js"),
+    ...Object.keys(DEFERRED_STYLE_OWNERS).flatMap((file) => [...collectLoadedComponents(file)]),
+  ])
   const missing = [...used].filter((name) => arcoComponents.has(name) && !loaded.has(name))
   assert.deepEqual(missing, [], `Add these Arco components to src/arco-styles.js: ${missing}`)
+})
+
+test("ARCO_ENTRY_STYLES_EXCLUDE_DEFERRED_COMPONENTS_AND_STAY_WITHIN_BUDGET", () => {
+  const entry = collectLoadedComponents("arco-styles.js")
+  const deferred = new Set(
+    Object.keys(DEFERRED_STYLE_OWNERS).flatMap((file) => [...collectLoadedComponents(file)]),
+  )
+  for (const component of ["datepicker", "inputnumber", "slider", "table", "tabs"]) {
+    assert.ok(deferred.has(component), `${component} styles must be loaded by a lazy chunk`)
+    assert.ok(!entry.has(component), `${component} styles must stay out of the entry CSS`)
+  }
+  assert.ok(entry.size > 0)
+  const entryBytes = stylesheetBytes(entry)
+  assert.ok(
+    entryBytes <= ENTRY_CSS_BUDGET_BYTES,
+    `Entry Arco CSS is ${entryBytes} bytes (budget ${ENTRY_CSS_BUDGET_BYTES}); import heavy component styles from the lazy chunk that uses them`,
+  )
+})
+
+test("ARCO_DEFERRED_STYLE_MODULES_ARE_IMPORTED_BY_THEIR_LAZY_OWNER", () => {
+  for (const [file, owner] of Object.entries(DEFERRED_STYLE_OWNERS)) {
+    const source = readFileSync(path.join(srcDir, owner), "utf8")
+    assert.match(
+      source,
+      new RegExp(String.raw`["'](?:@/|\./)${file.replace(/\.js$/, "")}["']`),
+      owner,
+    )
+  }
+  assert.doesNotMatch(readFileSync(path.join(srcDir, "main.jsx"), "utf8"), /dist\/css\/arco/)
 })

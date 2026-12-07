@@ -25,6 +25,7 @@ import { provisionDedicatedApiKeySession } from "@/utils/auth-apikey"
 import { handleEnterKeyToSubmit, validateAndFormatFormFields } from "@/utils/form"
 import { createHomeIdentity, ensureHomeIdentity, getPostLoginPath } from "@/utils/home-page"
 import hideSpinner from "@/utils/loading"
+import { readLoginDeepLink } from "@/utils/login-deep-link"
 import { MINIMUM_MINIFLUX_VERSION } from "@/utils/miniflux-compatibility"
 import "./Login.css"
 
@@ -67,6 +68,8 @@ const Login = () => {
   const inFlightLoginRef = useRef(false)
 
   const [searchParams] = useSearchParams()
+  const [deepLink] = useState(() => readLoginDeepLink(globalThis.location.href))
+  const [deepLinkTarget, setDeepLinkTarget] = useState(() => deepLink?.target ?? null)
   const [authMethod, setAuthMethod] = useState(() =>
     Object.fromEntries(searchParams).username ? "user" : "token",
   )
@@ -189,19 +192,21 @@ const Login = () => {
     hideSpinner()
   }, [])
 
+  // Strip sign-in link credentials from the address bar and history as soon as they are read.
   useEffect(() => {
-    const url = new URL(globalThis.location.href)
-    const { server, token, username, password } = Object.fromEntries(url.searchParams)
-    if (server) {
-      loginForm.setFieldsValue({ server, token, username, password })
-      // Only auto-submit token logins; password logins require explicit user consent to provision an API key.
-      if (token) {
-        loginForm.submit()
-      }
+    if (deepLink) {
+      history.replaceState(history.state, "", deepLink.cleanUrl)
+    }
+  }, [deepLink])
+
+  // A sign-in link only prefills the form: the user confirms the shown host by tapping Login.
+  useEffect(() => {
+    if (deepLink) {
+      loginForm.setFieldsValue(deepLink.fields)
     } else if (redirectedServer) {
       loginForm.setFieldsValue({ server: redirectedServer })
     }
-  }, [loginForm, polyglot, redirectedServer])
+  }, [deepLink, loginForm, polyglot, redirectedServer])
 
   const compatibilityAlert =
     polyglot && compatibilityError ? getCompatibilityAlert(polyglot, compatibilityError) : null
@@ -226,6 +231,32 @@ const Login = () => {
                 type="error"
               />
             )}
+            {deepLinkTarget && (
+              <Alert
+                className="login-deep-link-alert"
+                type={deepLinkTarget.status === "ok" ? "warning" : "error"}
+                content={
+                  deepLinkTarget.status === "ok" ? (
+                    <>
+                      <strong className="login-deep-link-host">{deepLinkTarget.host}</strong>
+                      {polyglot.t("login.deep_link_confirm_description")}
+                    </>
+                  ) : (
+                    polyglot.t(
+                      deepLinkTarget.status === "insecure"
+                        ? "login.deep_link_insecure_description"
+                        : "login.deep_link_invalid_description",
+                      { host: deepLinkTarget.host },
+                    )
+                  )
+                }
+                title={polyglot.t(
+                  deepLinkTarget.status === "ok"
+                    ? "login.deep_link_confirm_title"
+                    : "login.deep_link_refused_title",
+                )}
+              />
+            )}
             <Form
               autoComplete="off"
               form={loginForm}
@@ -236,6 +267,16 @@ const Login = () => {
                   await handleLogin(loginForm.getFieldsValue())
                 } else {
                   Message.error(polyglot.t("login.submit_error"))
+                }
+              }}
+              onValuesChange={(changedValues) => {
+                // The confirmation names the link's host; once the address is edited it no longer applies.
+                if (
+                  deepLinkTarget &&
+                  "server" in changedValues &&
+                  changedValues.server?.trim() !== deepLink?.fields.server
+                ) {
+                  setDeepLinkTarget(null)
                 }
               }}
             >

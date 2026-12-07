@@ -1,9 +1,12 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-const { createSafeRequestError, getSafeRequestErrorDetails } = await import(
-  new URL("safe-request-error.js", import.meta.url)
-)
+const {
+  createOfflineUnavailableError,
+  createSafeRequestError,
+  getSafeRequestErrorDetails,
+  isNetworkUnavailableError,
+} = await import(new URL("safe-request-error.js", import.meta.url))
 
 test("creates a safe categorized error without retaining provider response data", () => {
   const error = createSafeRequestError(
@@ -63,4 +66,30 @@ test("safe diagnostic details contain only approved structured fields", () => {
     getSafeRequestErrorDetails(createSafeRequestError(new Error("network")), "reader").operation,
     "reader",
   )
+})
+
+test("only a request the server never answered counts as no connection", () => {
+  const unanswered = Object.assign(new Error("fetch failed"), { name: "FetchError" })
+  const aborted = Object.assign(new Error("aborted"), {
+    name: "FetchError",
+    cause: { name: "AbortError" },
+  })
+  const answered = Object.assign(new Error("server error"), {
+    name: "FetchError",
+    response: { status: 503 },
+    status: 503,
+  })
+
+  assert.equal(isNetworkUnavailableError(createSafeRequestError(unanswered)), true)
+  assert.equal(isNetworkUnavailableError(createSafeRequestError(aborted)), false)
+  assert.equal(isNetworkUnavailableError(createSafeRequestError(answered)), false)
+  assert.equal(isNetworkUnavailableError(createSafeRequestError(new Error("plain"))), false)
+})
+
+test("an item missing from the offline copy has its own category", () => {
+  const error = createOfflineUnavailableError("reader")
+
+  assert.equal(error.category, "offline")
+  assert.equal(error.operation, "reader")
+  assert.equal(getSafeRequestErrorDetails(error).category, "offline")
 })

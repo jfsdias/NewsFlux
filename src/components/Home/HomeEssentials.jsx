@@ -132,8 +132,34 @@ const useEssentialsModel = ({ enabled, entries, profile, toolsOpen }) => {
     if (!enabled) {
       return
     }
-    const timer = globalThis.setInterval(() => setNow(Date.now()), 60_000)
-    return () => globalThis.clearInterval(timer)
+    // The relative-time clock only matters while the tab is visible: pause it when hidden and
+    // catch up as soon as the tab returns.
+    let timer = null
+    const stop = () => {
+      globalThis.clearInterval(timer)
+      timer = null
+    }
+    const start = () => {
+      if (timer === null) {
+        timer = globalThis.setInterval(() => setNow(Date.now()), 60_000)
+      }
+    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        stop()
+      } else {
+        setNow(Date.now())
+        start()
+      }
+    }
+    if (document.visibilityState !== "hidden") {
+      start()
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+    return () => {
+      stop()
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
+    }
   }, [enabled])
   const loaded = useMemo(() => entries.slice(0, LIMIT), [entries])
   const sources = useMemo(() => {

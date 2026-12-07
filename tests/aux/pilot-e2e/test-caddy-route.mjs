@@ -128,6 +128,25 @@ try {
     headers: { "X-Forwarded-Proto": "https" },
   })
   assert.equal(unknownPreflight.status, 403)
+  // Security headers apply on every route, including proxied ones.
+  const secured = await fetch(route, { method: "POST", headers: { "X-Forwarded-Proto": "https" } })
+  const csp = secured.headers.get("content-security-policy") ?? ""
+  for (const directive of [
+    "default-src 'self'",
+    "script-src 'self';",
+    "connect-src 'self' https:;",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "frame-ancestors 'none'",
+  ]) {
+    assert.ok(csp.includes(directive), `CSP is missing ${directive}: ${csp}`)
+  }
+  assert.equal(secured.headers.get("cross-origin-opener-policy"), "same-origin")
+  assert.equal(secured.headers.get("x-content-type-options"), "nosniff")
+  assert.equal(secured.headers.get("x-frame-options"), "DENY")
+  assert.match(secured.headers.get("permissions-policy") ?? "", /camera=\(\)/)
+  assert.equal(secured.headers.get("referrer-policy"), "strict-origin-when-cross-origin")
+  assert.equal(secured.headers.get("strict-transport-security"), "max-age=31536000")
   // Existing catchall preserved: non-API static paths are still served by the SPA handlers.
   assert.notEqual((await fetch("http://127.0.0.1:18890/")).status, 403)
   console.log("CADDY_ROUTE=PASS")

@@ -1,20 +1,20 @@
 // Arco styles for the components NewsFlux uses, imported in the same order as dist/css/arco.css
 // (alphabetical) so the cascade matches the former full stylesheet. Each `css.js` pulls in the
 // shared base tokens and the component's own dependencies. When a new Arco component is imported
-// from "@arco-design/web-react", add it here (src/arco-styles.test.js enforces this).
+// from "@arco-design/web-react", add it here (src/arco-styles.test.js enforces this), unless it is
+// only used by a lazily loaded chunk: those import their own styles (DEFERRED_STYLE_OWNERS in the
+// test) so they stay out of the render-blocking entry CSS.
 import "@arco-design/web-react/es/Alert/style/css"
 import "@arco-design/web-react/es/Button/style/css"
 import "@arco-design/web-react/es/Card/style/css"
 import "@arco-design/web-react/es/Checkbox/style/css"
 import "@arco-design/web-react/es/Collapse/style/css"
 import "@arco-design/web-react/es/ConfigProvider/style/css"
-import "@arco-design/web-react/es/DatePicker/style/css"
 import "@arco-design/web-react/es/Divider/style/css"
 import "@arco-design/web-react/es/Drawer/style/css"
 import "@arco-design/web-react/es/Dropdown/style/css"
 import "@arco-design/web-react/es/Form/style/css"
 import "@arco-design/web-react/es/Input/style/css"
-import "@arco-design/web-react/es/InputNumber/style/css"
 import "@arco-design/web-react/es/Layout/style/css"
 import "@arco-design/web-react/es/Link/style/css"
 import "@arco-design/web-react/es/Menu/style/css"
@@ -27,12 +27,9 @@ import "@arco-design/web-react/es/Radio/style/css"
 import "@arco-design/web-react/es/Result/style/css"
 import "@arco-design/web-react/es/Select/style/css"
 import "@arco-design/web-react/es/Skeleton/style/css"
-import "@arco-design/web-react/es/Slider/style/css"
 import "@arco-design/web-react/es/Space/style/css"
 import "@arco-design/web-react/es/Spin/style/css"
 import "@arco-design/web-react/es/Switch/style/css"
-import "@arco-design/web-react/es/Table/style/css"
-import "@arco-design/web-react/es/Tabs/style/css"
 import "@arco-design/web-react/es/Tag/style/css"
 import "@arco-design/web-react/es/Tooltip/style/css"
 import "@arco-design/web-react/es/Typography/style/css"
