@@ -64,8 +64,13 @@ test("NF-STORY-2: the Settings kill switch shows each article on its own again",
   await expect(cards(settingsPage).first()).toBeVisible()
   const userMenu = settingsPage.getByRole("button", { name: "User menu" })
   if (!(await userMenu.isVisible())) {
-    // Medium layouts keep the account menu inside the Sources drawer.
-    await settingsPage.getByRole("button", { name: "Sources", exact: true }).click()
+    // Compact and medium layouts keep the account menu on the Sources page.
+    const compactSources = settingsPage.getByTestId("compact-nav-sources")
+    await (
+      (await compactSources.isVisible())
+        ? compactSources
+        : settingsPage.getByTestId("medium-nav-sources")
+    ).click()
   }
   await userMenu.click()
   await settingsPage.getByRole("menuitem", { name: "Settings", exact: true }).click()
