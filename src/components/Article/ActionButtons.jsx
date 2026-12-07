@@ -8,6 +8,7 @@ import {
   IconLeft,
   IconMessage,
   IconMinusCircle,
+  IconMore,
   IconMoreVertical,
   IconRecord,
   IconSave,
@@ -21,6 +22,7 @@ import { memo, useRef, useState } from "react"
 
 import ArticleTOCPanel from "./ArticleTOC"
 import ReaderActionBar from "./ReaderActionBar"
+import ReaderActionSheet from "./ReaderActionSheet"
 import ReaderTextSheet from "./ReaderTextSheet"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
@@ -77,12 +79,17 @@ const ActionButtons = ({
   const [dropdownVisible, setDropdownVisible] = useState(false)
   const [isTocVisible, setIsTocVisible] = useState(false)
   const [isTextSheetVisible, setIsTextSheetVisible] = useState(false)
+  const [isMoreSheetVisible, setIsMoreSheetVisible] = useState(false)
   const tocMenuItemRef = useRef(null)
   const moreButtonRef = useRef(null)
   const actionButtonsRef = useRef(null)
 
   const isForcedVisible =
-    dropdownVisible || isTocVisible || isTextSheetVisible || isPhotoSliderVisible
+    dropdownVisible ||
+    isTocVisible ||
+    isTextSheetVisible ||
+    isMoreSheetVisible ||
+    isPhotoSliderVisible
 
   const { isVisible, visibilityState } = useReaderChromeVisibility({
     actionButtonsRef,
@@ -227,6 +234,11 @@ const ActionButtons = ({
   // way to move between articles and the arrows return when it is off.
   const showNavigation = shouldShowTopNavigation({ enableSwipeGesture, isBelowMedium, windowClass })
 
+  const handleMoreSheetClose = () => {
+    setIsMoreSheetVisible(false)
+    setIsTocVisible(false)
+  }
+
   const navigationItems = resolveReaderNavigationItems({
     canNavigateNext,
     canNavigatePrevious,
@@ -238,6 +250,158 @@ const ActionButtons = ({
     label: key === "previous" ? actionLabels.previous : actionLabels.next,
     onClick: key === "previous" ? navigateToPreviousArticle : navigateToNextArticle,
   }))
+
+  const barNavigation = navigationItems.map(({ disabled, key, label, onClick }) => ({
+    ariaLabel: label,
+    disabled,
+    icon:
+      key === "previous" ? (
+        <IconArrowLeft aria-hidden="true" />
+      ) : (
+        <IconArrowRight aria-hidden="true" />
+      ),
+    key,
+    label:
+      key === "previous" ? polyglot.t("reader_chrome.previous") : polyglot.t("reader_chrome.next"),
+    onClick,
+  }))
+
+  // Tier 1 (max five slots): per-article actions only.
+  const barItems = [
+    ...barNavigation,
+    {
+      ariaLabel: actionLabels.star,
+      icon: isStarred ? (
+        <IconStarFill aria-hidden="true" style={{ color: "var(--nf-favorite)" }} />
+      ) : (
+        <IconStar aria-hidden="true" />
+      ),
+      key: "star",
+      label: actionLabels.star,
+      onClick: () => handleToggleStarred(activeContent),
+      pressed: Boolean(isStarred),
+    },
+    {
+      ariaLabel: actionLabels.text,
+      expanded: isTextSheetVisible,
+      icon: (
+        <span aria-hidden="true" className="reader-action-bar__aa">
+          Aa
+        </span>
+      ),
+      key: "text",
+      label: polyglot.t("reader_chrome.text_title"),
+      onClick: () => setIsTextSheetVisible(true),
+      popup: "dialog",
+      triggerAttr: { "data-reader-text-trigger": true },
+    },
+    {
+      ariaLabel: actionLabels.more,
+      expanded: isMoreSheetVisible,
+      icon: <IconMore aria-hidden="true" />,
+      key: "more",
+      label: polyglot.t("reader_chrome.more"),
+      onClick: () => setIsMoreSheetVisible(true),
+      popup: "dialog",
+    },
+  ]
+
+  // Tier 2: grouped "More" sheet. Rare or one-off actions live here, never in the bar.
+  const sheetGroups = [
+    {
+      key: "read",
+      label: polyglot.t("reader_chrome.group_read"),
+      items: [
+        {
+          Icon: isUnread ? IconRecord : IconMinusCircle,
+          key: "toggle-status",
+          label: actionLabels.status,
+          onClick: () => handleToggleStatus(activeContent),
+        },
+        {
+          Icon: IconLaunch,
+          key: "open-in-browser",
+          label: polyglot.t("article_card.open_link_externally_tooltip"),
+          onClick: () => handleOpenLinkExternally(activeContent),
+        },
+        ...(wallhopExternalUrl
+          ? [
+              {
+                Icon: IconLaunch,
+                key: "open-with-wallhop",
+                label: polyglot.t("article_card.open_with_wallhop"),
+                onClick: handleOpenViaWallhop,
+              },
+            ]
+          : []),
+        ...(activeContent.comments_url === ""
+          ? []
+          : [
+              {
+                Icon: IconMessage,
+                key: "view-comments",
+                label: polyglot.t("article_card.view_comments_tooltip"),
+                onClick: handleViewComments,
+              },
+            ]),
+        ...(hasHeadings
+          ? [
+              {
+                Icon: IconUnorderedList,
+                keepOpen: true,
+                key: "table-of-contents",
+                label: polyglot.t("article_toc.tooltip") || "Table of Contents",
+                onClick: () => setIsTocVisible(true),
+              },
+            ]
+          : []),
+        {
+          Icon: IconCloudDownload,
+          busy: isOriginalContentLoading,
+          disabled: isOriginalContentFetchDisabled,
+          key: "fetch_original",
+          label: actionLabels.fetch,
+          onClick: handleFetchOriginalContent,
+        },
+      ],
+    },
+    {
+      key: "share",
+      label: polyglot.t("reader_chrome.group_share"),
+      items: [
+        {
+          Icon: IconCopy,
+          key: "copy-link",
+          label: polyglot.t("article_card.copy_link_tooltip"),
+          onClick: () => handleCopyLink(activeContent),
+        },
+        ...(navigator.share
+          ? [
+              {
+                Icon: IconShareExternal,
+                key: "share",
+                label: polyglot.t("article_card.share_tooltip"),
+                onClick: handleShare,
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      key: "organize",
+      label: polyglot.t("reader_chrome.group_organize"),
+      items: hasIntegrations
+        ? [
+            {
+              Icon: IconSave,
+              key: "save_to_third_party_services",
+              label: polyglot.t("article_card.save_to_third_party_services_tooltip"),
+              onClick: () => handleSaveToThirdPartyServices(activeContent),
+            },
+          ]
+        : [],
+    },
+  ]
 
   const startButtons = (
     <>
@@ -292,25 +456,23 @@ const ActionButtons = ({
 
   const endButtons = (
     <>
-      {!showActionBar && (
-        <CustomTooltip mini content={actionLabels.star}>
-          <Button
-            aria-label={actionLabels.star}
-            aria-pressed={Boolean(isStarred)}
-            className="reader-bar__button"
-            shape="circle"
-            type="text"
-            icon={
-              isStarred ? (
-                <IconStarFill aria-hidden="true" style={{ color: "var(--nf-favorite)" }} />
-              ) : (
-                <IconStar aria-hidden="true" />
-              )
-            }
-            onClick={() => handleToggleStarred(activeContent)}
-          />
-        </CustomTooltip>
-      )}
+      <CustomTooltip mini content={actionLabels.star}>
+        <Button
+          aria-label={actionLabels.star}
+          aria-pressed={Boolean(isStarred)}
+          className="reader-bar__button"
+          shape="circle"
+          type="text"
+          icon={
+            isStarred ? (
+              <IconStarFill aria-hidden="true" style={{ color: "var(--nf-favorite)" }} />
+            ) : (
+              <IconStar aria-hidden="true" />
+            )
+          }
+          onClick={() => handleToggleStarred(activeContent)}
+        />
+      </CustomTooltip>
       <CustomTooltip mini content={actionLabels.text}>
         <Button
           data-reader-text-trigger
@@ -427,22 +589,35 @@ const ActionButtons = ({
         className={`action-buttons reader-chrome ${isBelowMedium ? "mobile" : ""} ${isVisible ? "" : "chrome-hidden"}`.trim()}
         data-chrome-state={visibilityState}
       >
-        <ReaderBar endButtons={endButtons} startButtons={startButtons} />
+        <ReaderBar endButtons={showActionBar ? null : endButtons} startButtons={startButtons} />
       </div>
       {showActionBar && (
-        <ReaderActionBar
-          isStarred={Boolean(isStarred)}
-          isVisible={isVisible}
-          label={actionLabels.articleActions}
-          navigationItems={navigationItems}
-          openOriginalLabel={polyglot.t("reader_chrome.open_original")}
-          shareLabel={polyglot.t("article_card.share_tooltip")}
-          starLabel={actionLabels.star}
-          visibilityState={visibilityState}
-          onOpenOriginal={() => handleOpenLinkExternally(activeContent)}
-          onShare={navigator.share ? handleShare : null}
-          onToggleStar={() => handleToggleStarred(activeContent)}
-        />
+        <>
+          <ReaderActionBar
+            isVisible={isVisible}
+            items={barItems}
+            label={actionLabels.articleActions}
+            visibilityState={visibilityState}
+          />
+          <ReaderActionSheet
+            closeLabel={polyglot.t("reader_chrome.close")}
+            groups={sheetGroups}
+            label={actionLabels.articleActions}
+            title={polyglot.t("reader_chrome.more")}
+            visible={isMoreSheetVisible && !isTocVisible}
+            onClose={handleMoreSheetClose}
+          />
+          <ReaderActionSheet
+            closeLabel={polyglot.t("reader_chrome.close")}
+            groups={[]}
+            label={polyglot.t("article_toc.tooltip")}
+            title={polyglot.t("article_toc.tooltip")}
+            visible={isMoreSheetVisible && isTocVisible}
+            onClose={handleMoreSheetClose}
+          >
+            <ArticleTOCPanel onBack={() => setIsTocVisible(false)} onClose={handleMoreSheetClose} />
+          </ReaderActionSheet>
+        </>
       )}
       <ReaderTextSheet
         optimizedReading={optimizedReading}

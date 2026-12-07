@@ -58,14 +58,16 @@ for (const { width, height, phone } of VIEWPORTS) {
         const [closeBox, starBox, aaBox, moreBox] = await Promise.all(
           [close, star, aa, more].map((control) => box(control)),
         )
-        expect(closeBox.x).toBeLessThan(aaBox.x)
-        expect(aaBox.x).toBeLessThan(moreBox.x)
         if (phone) {
-          // Compact: star lives in the bottom action bar, not the top bar.
-          expect(starBox.y).toBeGreaterThan(height / 2)
+          // Compact: only Close stays in the top row; Star, Aa and More live in the bottom bar.
+          expect(closeBox.y).toBeLessThan(height / 4)
+          for (const control of [starBox, aaBox, moreBox]) {
+            expect(control.y).toBeGreaterThan(height / 2)
+          }
         } else {
           expect(closeBox.x).toBeLessThan(starBox.x)
           expect(starBox.x).toBeLessThan(aaBox.x)
+          expect(aaBox.x).toBeLessThan(moreBox.x)
         }
         // The stray sidebar icon is gone. prev/next are single controls: top bar on wide, bottom bar on compact.
         await expect(page.locator(".reader-sidebar-trigger")).toHaveCount(0)
@@ -133,18 +135,30 @@ for (const { width, height, phone } of VIEWPORTS) {
 
       await test.step("more menu lists the article actions", async () => {
         await more.click()
-        await expect(page.getByRole("menuitem", { name: /Mark as (un)?read/ })).toBeVisible()
-        await expect(
-          page.getByRole("menuitem", { name: "Open source link in new tab" }),
-        ).toBeVisible()
-        await expect(page.getByRole("menuitem", { name: /WallHop/ })).toHaveCount(0)
-        const items = page.getByRole("menuitem")
-        for (let index = 0; index < (await items.count()); index += 1) {
-          // The popup scales in; poll until it settles.
-          await expect.poll(() => heightOf(items.nth(index))).toBeGreaterThanOrEqual(43.5)
+        if (phone) {
+          const sheet = page.getByRole("dialog", { name: "Article actions" })
+          await expect(sheet).toBeVisible()
+          for (const name of [/Mark as (un)?read/, "Open source link in new tab", "Copy link"]) {
+            const item = sheet.getByRole("button", { name })
+            await expect(item).toBeVisible()
+            expect(await heightOf(item)).toBeGreaterThanOrEqual(43.5)
+          }
+          await page.keyboard.press("Escape")
+          await expect(sheet).toBeHidden()
+        } else {
+          await expect(page.getByRole("menuitem", { name: /Mark as (un)?read/ })).toBeVisible()
+          await expect(
+            page.getByRole("menuitem", { name: "Open source link in new tab" }),
+          ).toBeVisible()
+          await expect(page.getByRole("menuitem", { name: /WallHop/ })).toHaveCount(0)
+          const items = page.getByRole("menuitem")
+          for (let index = 0; index < (await items.count()); index += 1) {
+            // The popup scales in; poll until it settles.
+            await expect.poll(() => heightOf(items.nth(index))).toBeGreaterThanOrEqual(43.5)
+          }
+          await page.keyboard.press("Escape")
+          await expect(page.getByRole("menuitem").first()).toBeHidden()
         }
-        await page.keyboard.press("Escape")
-        await expect(page.getByRole("menuitem").first()).toBeHidden()
       })
 
       await test.step("the bar hides on scroll down and returns on scroll up", async () => {

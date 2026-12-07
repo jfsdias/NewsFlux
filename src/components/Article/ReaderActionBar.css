@@ -128,3 +128,10 @@ body:has(.reader-action-bar) .article-end {
     backdrop-filter: none;
   }
 }
+
+.reader-action-bar__aa {
+  font: var(--nf-type-card-title);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 20px;
+}

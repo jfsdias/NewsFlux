@@ -1,0 +1,48 @@
+/* Grouped "More" bottom sheet of the compact reader. Shares the sheet shell of ReaderTextSheet. */
+.reader-action-sheet__group {
+  padding-bottom: 4px;
+}
+
+.reader-action-sheet__heading {
+  margin: 8px 0 2px;
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-label);
+}
+
+.reader-action-sheet__item {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: var(--nf-radius-control, 8px);
+  background: transparent;
+  color: var(--nf-text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.reader-action-sheet__item .arco-icon {
+  flex: 0 0 auto;
+  font-size: 20px;
+  color: var(--nf-text-secondary);
+}
+
+.reader-action-sheet__item:hover:not(:disabled) {
+  background-color: var(--color-fill-2);
+}
+
+.reader-action-sheet__item:focus-visible {
+  outline: 2px solid var(--nf-accent-focus, var(--nf-focus-ring, rgb(var(--primary-6))));
+  outline-offset: -2px;
+}
+
+.reader-action-sheet__item:disabled {
+  color: var(--nf-text-muted, var(--color-text-4));
+}

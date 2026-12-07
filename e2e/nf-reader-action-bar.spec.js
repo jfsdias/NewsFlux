@@ -1,8 +1,8 @@
 import { expect, test } from "./support/fixtures.js"
 
 /**
- * Reader bottom action bar on the compact window class (Duo closed 466x678): previous, next, star
- * and open original within thumb reach, hidden on scroll down and back on scroll up. Wide layouts
+ * Reader bottom action bar on the compact window class (Duo closed 466x678): previous, next, star,
+ * text and more within thumb reach, hidden on scroll down and back on scroll up. Wide layouts
  * keep the top arrows and show no bottom bar. "Copy link" lives in the more menu.
  */
 const scrollReader = (page, top) =>
@@ -31,7 +31,13 @@ test("NF-READER-BAR-1: compact reader bottom action bar, scroll hide and copy li
   await test.step("the bar sits at the bottom with 44px targets and an opaque-enough surface", async () => {
     const barBox = await bar.boundingBox()
     expect(Math.round(barBox.y + barBox.height)).toBeGreaterThanOrEqual(678 - 1)
-    for (const name of ["Previous article", "Next article", /^(Star|Unstar)$/, "Open original"]) {
+    for (const name of [
+      "Previous article",
+      "Next article",
+      /^(Star|Unstar)$/,
+      "Text and reading options",
+      "More actions",
+    ]) {
       const control = bar.getByRole("button", { name })
       await expect(control).toBeVisible()
       const box = await control.boundingBox()
@@ -51,8 +57,11 @@ test("NF-READER-BAR-1: compact reader bottom action bar, scroll hide and copy li
   })
 
   await test.step("copy link in the more menu confirms with a toast", async () => {
-    await page.getByRole("button", { name: "More actions", exact: true }).click()
-    await page.getByRole("menuitem", { name: "Copy link" }).click()
+    await bar.getByRole("button", { name: "More actions", exact: true }).click()
+    const sheet = page.getByRole("dialog", { name: "Article actions" })
+    await expect(sheet.getByRole("button", { name: "Open source link in new tab" })).toBeVisible()
+    await sheet.getByRole("button", { name: "Copy link" }).click()
+    await expect(sheet).toBeHidden()
     await expect(page.locator(".arco-message")).toContainText("Link copied")
   })
 
