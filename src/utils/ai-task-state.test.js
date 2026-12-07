@@ -87,8 +87,16 @@ test("a run on the same key keeps what it already set", () => {
   })
 })
 
+const shown = (displayedVersion, shortVersion = null) => ({ displayedVersion, shortVersion })
+
 test("a run is stale when other content is shown under it, but not while it saves its own", () => {
-  assert.equal(isRunVersionStale("v1", "v1"), false)
-  assert.equal(isRunVersionStale("v1", "v2"), true, "content fetched under the run")
-  assert.equal(isRunVersionStale(null, "v2"), false, "the run is saving the body on screen")
+  assert.equal(isRunVersionStale("v1", shown("v1")), false)
+  assert.equal(isRunVersionStale("v1", shown("v2")), true, "content fetched under the run")
+  assert.equal(isRunVersionStale(null, shown("v2")), false, "the run is saving the body on screen")
+  assert.equal(
+    isRunVersionStale("v1", shown("v2", "v1")),
+    false,
+    "the run reads the short version Miniflux still holds",
+  )
+  assert.equal(isRunVersionStale("v1", shown("v2", "v3")), true)
 })

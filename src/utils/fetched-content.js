@@ -3,7 +3,8 @@
 // open article (`contentState.activeContent`) then holds that fetched body, and every tool reads
 // it from there. The list keeps what Miniflux stores, so it never carries an unsaved fetched
 // body. The AI tools read the article on the server, from Miniflux, so fetched content that
-// Miniflux has not saved must be saved there first, or the AI must use the stored text.
+// Miniflux has not saved must be saved there first, or the AI reads the feed's short version
+// Miniflux holds (the full text stays on screen and the result says what it was made from).
 
 // FNV-1a over the code points at each UTF-16 index: a cheap body identity, not a security digest.
 const bodyDigest = (text) => {
@@ -35,6 +36,33 @@ export const mustSaveBeforeAi = (state, entryId) =>
   state?.activeContent?.id === entryId &&
   state.isOriginalContentFetched === true &&
   state.isFetchedContentSaved !== true
+
+/**
+ * Version of the feed's short version Miniflux holds while the open article shows fetched content
+ * it does not: what the AI reads when the reader keeps the short version, so results are cached
+ * under the text that was actually read. Null when the AI would read the body on screen.
+ */
+export const storedContentVersion = (state, entryId) => {
+  if (!mustSaveBeforeAi(state, entryId) || typeof state.storedContent?.content !== "string") {
+    return null
+  }
+  return displayedContentVersion({
+    hash: state.activeContent.hash,
+    content: state.storedContent.content,
+  })
+}
+
+/**
+ * Which text an AI result was made from: "displayed" (the body on screen), "short" (the feed's
+ * short version, while unsaved fetched content is on screen) or null when it no longer matches
+ * either and must not be shown.
+ */
+export const aiResultSource = (resultVersion, { displayedVersion, shortVersion }) => {
+  if (resultVersion === displayedVersion) {
+    return "displayed"
+  }
+  return shortVersion && resultVersion === shortVersion ? "short" : null
+}
 
 /**
  * What an AI tap does with the open article: "direct" when Miniflux holds the body on screen;

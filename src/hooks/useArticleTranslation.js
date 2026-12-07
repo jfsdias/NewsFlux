@@ -23,7 +23,11 @@ import {
   translationCacheKey,
 } from "@/utils/article-translation"
 import { getAuthSessionKey, hasProvisionedApiKey } from "@/utils/auth"
-import { displayedContentVersion, mustSaveBeforeAi } from "@/utils/fetched-content"
+import {
+  displayedContentVersion,
+  mustSaveBeforeAi,
+  storedContentVersion,
+} from "@/utils/fetched-content"
 
 const IDLE = { key: null, view: "original", status: "idle" }
 
@@ -33,7 +37,8 @@ const IDLE = { key: null, view: "original", status: "idle" }
  * is never fetched from its origin and no text leaves the browser). Translated chunks are kept in
  * memory, so "Show original" and back costs nothing; a failed chunk keeps what was translated.
  * One tap sends at most TRANSLATION_CHUNKS_PER_TAP requests; a longer article pauses there with
- * "Continue". Fetched full content is what is translated: Miniflux saves it first when needed.
+ * "Continue". Fetched full content is what is translated: Miniflux saves it first when needed,
+ * unless the reader chooses the feed's short version Miniflux holds (the banner then says so).
  */
 const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision }) => {
   const auth = useStore(authState)
@@ -65,6 +70,13 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
     [aiSummaryModel, authSessionKey, contentVersion, entryId, sessionRevision],
   )
   const key = keyFor(targetLanguage)
+  // The feed's short version Miniflux holds while unsaved fetched content is on screen.
+  const shortVersion = storedContentVersion(
+    useStore(contentState, {
+      keys: ["activeContent", "isOriginalContentFetched", "isFetchedContentSaved", "storedContent"],
+    }),
+    entryId,
+  )
   const [state, setState] = useState(IDLE)
   const controllerRef = useRef(null)
   // The body version the run in flight translates; null while that run saves fetched content in
@@ -81,24 +93,35 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
 
   // Content fetched under a translation in flight: its chunks are of the older text, so stop it.
   useEffect(() => {
-    if (isRunVersionStale(runVersionRef.current, contentVersion)) {
+    if (
+      isRunVersionStale(runVersionRef.current, { displayedVersion: contentVersion, shortVersion })
+    ) {
       controllerRef.current?.abort()
       controllerRef.current = null
     }
-  }, [contentVersion])
+  }, [contentVersion, shortVersion])
 
+  // `chosenSource` is "save" or "short" when the reader already chose what the AI reads.
   const run = useCallback(
-    async (language) => {
+    async (language, chosenSource = null) => {
       if (!canTranslate) {
         return
       }
-      // Fetched content Miniflux does not hold is translated only once the reader chose how.
-      if (mustSaveBeforeAi(contentState.get(), entryId) && !(await confirmAiSource(entryId))) {
-        return
+      // Fetched content Miniflux does not hold is translated only once the reader chose how:
+      // saved first, or from the feed's short version.
+      let source = "direct"
+      if (mustSaveBeforeAi(contentState.get(), entryId)) {
+        source = chosenSource ?? (await confirmAiSource(entryId))
+        if (!source) {
+          return
+        }
       }
-      // The body on screen now: choosing the short version above shows the stored body again.
-      let runVersion = displayedContentVersion(contentState.get().activeContent)
-      let runKey = keyFor(language, runVersion)
+      // The text the AI reads, which keys the chunks: the body on screen, or the short version.
+      let runVersion =
+        source === "short"
+          ? storedContentVersion(contentState.get(), entryId)
+          : displayedContentVersion(contentState.get().activeContent)
+      let runKey = runVersion && keyFor(language, runVersion)
       if (!runKey) {
         return
       }
@@ -133,7 +156,14 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
         progress = null
         stop({ status: "error", errorCode: "STALE_SNAPSHOT" })
       }
-      update({ view: "translated", status: "loading", progress, errorCode: null, controller })
+      update({
+        view: "translated",
+        status: "loading",
+        progress,
+        errorCode: null,
+        controller,
+        fromShortVersion: source === "short",
+      })
       try {
         const catalog = await fetchModelCatalog({ signal: controller.signal })
         if (!catalog) {
@@ -150,8 +180,8 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
           return
         }
         // The server translates the Miniflux text; fetched content it does not hold is saved
-        // there first, exactly as shown.
-        if (mustSaveBeforeAi(contentState.get(), entryId)) {
+        // there first, exactly as shown (unless the reader chose the short version it holds).
+        if (source !== "short" && mustSaveBeforeAi(contentState.get(), entryId)) {
           runVersionRef.current = null
           const saved = await saveDisplayedContent(entryId).catch(() => false)
           if (!isCurrent()) {
@@ -243,16 +273,30 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
     [aiSummaryModel, canTranslate, entryId, keyFor],
   )
 
-  const showCached = useCallback((nextKey) => {
-    const cached = peekCachedTranslation(nextKey)
+  const showCached = useCallback((nextKey, fromShortVersion = false) => {
+    const cached = nextKey && peekCachedTranslation(nextKey)
     if (!cached || nextMissingChunk(cached) !== null) {
       return false
     }
     controllerRef.current?.abort()
     controllerRef.current = null
-    setState({ ...IDLE, key: nextKey, view: "translated", status: "done", progress: cached })
+    setState({
+      ...IDLE,
+      key: nextKey,
+      view: "translated",
+      status: "done",
+      progress: cached,
+      fromShortVersion,
+    })
     return true
   }, [])
+
+  // The translation shown: of the body on screen, or of the short version Miniflux holds when the
+  // reader chose it (a translation of the teaser made before fetching never hides the full text).
+  const shortKey = shortVersion ? keyFor(targetLanguage, shortVersion) : null
+  const fromShortVersion =
+    canTranslate && state.fromShortVersion === true && shortKey !== null && state.key === shortKey
+  const shown = canTranslate && (state.key === key || fromShortVersion)
 
   const translate = useCallback(() => {
     if (!showCached(key)) {
@@ -267,17 +311,22 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
     setState(IDLE)
   }, [])
 
+  // Another language keeps the text the shown translation was made from.
   const changeLanguage = useCallback(
     (language) => {
       setTranslationLanguage(language)
-      if (!showCached(keyFor(language))) {
+      if (fromShortVersion) {
+        if (!showCached(keyFor(language, shortVersion), true)) {
+          void run(language, "short")
+        }
+      } else if (!showCached(keyFor(language))) {
         void run(language)
       }
     },
-    [keyFor, run, showCached],
+    [fromShortVersion, keyFor, run, shortVersion, showCached],
   )
 
-  const current = canTranslate && state.key === key ? settleTaskState(state, IDLE) : IDLE
+  const current = shown ? settleTaskState(state, IDLE) : IDLE
   const progress = current.progress ?? null
   return {
     canTranslate,
@@ -293,9 +342,13 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
     translate,
     // Try again after a failure, or Continue after a paused long article: both resume at the
     // first chunk still missing.
-    retry: () => void run(targetLanguage),
+    retry: () => void run(targetLanguage, fromShortVersion ? "short" : null),
     showOriginal,
     changeLanguage,
+    // The translation was made from the feed's short version, not the full text on screen.
+    fromShortVersion,
+    // Save the full text on screen, then translate it.
+    redoWithFullText: () => void run(targetLanguage, "save"),
   }
 }
 

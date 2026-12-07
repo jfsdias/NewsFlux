@@ -55,13 +55,11 @@ const {
   commitArticleListSnapshot,
   contentState,
   resetContent,
-  restoreStoredContent,
   setActiveContent,
   setEntries,
 } = await import(pathToFileURL(path.join(sourceRoot, "store/contentState.js")).href)
-const { displayedContentVersion, mustSaveBeforeAi, patchEntries } = await import(
-  pathToFileURL(path.join(sourceRoot, "utils/fetched-content.js")).href
-)
+const { displayedContentVersion, mustSaveBeforeAi, patchEntries, storedContentVersion } =
+  await import(pathToFileURL(path.join(sourceRoot, "utils/fetched-content.js")).href)
 
 test("article snapshot entries and pagination metadata commit in one observable store update", () => {
   resetContent()
@@ -220,38 +218,32 @@ test("starring unsaved fetched content keeps the stored body in the list, so reo
   }
 })
 
-test("the stored body comes back when the reader chooses the short version", () => {
+test("unsaved fetched content keeps the short version Miniflux holds as what the AI reads", () => {
   resetContent()
-  contentState.set({
-    ...contentState.get(),
-    activeContent: { ...teaser, headings: [], starred: true },
-    entries: [teaser],
-  })
+  contentState.set({ ...contentState.get(), activeContent: teaser, entries: [teaser] })
   try {
     applyFetchedContent(7, fetched, { saved: false })
-    assert.equal(restoreStoredContent(8), false, "another article is left alone")
-    assert.equal(restoreStoredContent(7), true)
     const state = contentState.get()
-    assert.equal(state.activeContent.content, teaser.content)
-    assert.equal(state.activeContent.reading_time, 1)
-    assert.deepEqual(state.activeContent.headings, [])
-    assert.equal(state.activeContent.starred, true, "fields other than the body are kept")
-    assert.equal(state.isOriginalContentFetched, false)
-    assert.equal(state.isFetchedContentSaved, false)
-    assert.equal(mustSaveBeforeAi(state, 7), false)
-    assert.equal(restoreStoredContent(7), false, "nothing is left to restore")
+    assert.equal(state.activeContent.content, fetched.content, "the full text stays on screen")
+    assert.equal(storedContentVersion(state, 7), displayedContentVersion(teaser))
+    assert.equal(storedContentVersion(state, 8), null, "another article has none")
+
+    // Fetching again keeps the first stored body, not the earlier fetched one.
+    applyFetchedContent(7, { ...fetched, content: "<p>Fetched again.</p>" }, { saved: false })
+    assert.equal(storedContentVersion(contentState.get(), 7), displayedContentVersion(teaser))
   } finally {
     resetContent()
   }
 })
 
-test("saved fetched content has no stored body to restore", () => {
+test("saved fetched content has no short version left to read", () => {
   resetContent()
   contentState.set({ ...contentState.get(), activeContent: teaser, entries: [teaser] })
   try {
     applyFetchedContent(7, fetched, { saved: false })
     applyFetchedContent(7, fetched, { saved: true })
-    assert.equal(restoreStoredContent(7), false)
+    assert.equal(contentState.get().storedContent, null)
+    assert.equal(storedContentVersion(contentState.get(), 7), null)
     assert.equal(contentState.get().activeContent.content, fetched.content)
   } finally {
     resetContent()

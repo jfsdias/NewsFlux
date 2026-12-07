@@ -1,5 +1,7 @@
 import { useId } from "react"
 
+import AiShortVersionSource from "./AiShortVersionSource"
+
 import { TRANSLATION_LANGUAGES } from "@/utils/ai-task-contract"
 import { aiTaskErrorMessageKey } from "@/utils/article-summary-errors"
 import "./ArticleTranslation.css"
@@ -121,6 +123,9 @@ export const ArticleTranslationBanner = ({ polyglot, translation, style }) => {
         <p className="article-translation-banner__meta">
           {t("translation_provenance", { model: translation.modelLabel })}
         </p>
+      )}
+      {translation.fromShortVersion && (
+        <AiShortVersionSource polyglot={polyglot} onRedo={translation.redoWithFullText} />
       )}
       <div className="article-translation-banner__actions">
         <label className="article-translation-banner__language" htmlFor={languageId}>

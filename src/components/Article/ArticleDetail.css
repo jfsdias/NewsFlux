@@ -12,8 +12,16 @@
 }
 
 .article-intelligence-summary {
-  margin: 0 auto 20px;
+  margin: 0 auto 16px;
   width: 100%;
+}
+
+/* One compact row: the action, with what a tap sends beside it (wraps under it when narrow). */
+.article-intelligence-summary__bar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
 
 .article-intelligence-summary__action {
@@ -623,8 +631,43 @@
 
 .article-intelligence-summary__notice {
   color: var(--color-text-3);
+  flex: 1 1 12rem;
   font-size: 0.8125rem;
-  margin: 6px 0 0;
+  margin: 0;
+}
+
+/* An AI result made from the feed's short version while the full text is on screen. */
+.ai-short-version-source {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+}
+
+.ai-short-version-source__label {
+  color: var(--color-text-2);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.ai-short-version-source__redo {
+  background: var(--color-bg-1);
+  border: 1px solid var(--color-border-2);
+  border-radius: var(--border-radius-small);
+  color: var(--nf-accent, rgb(var(--primary-6)));
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+  min-height: 44px;
+  padding: 6px 12px;
+  touch-action: manipulation;
+}
+
+.ai-short-version-source__redo:focus-visible {
+  outline: 2px solid var(--nf-focus-ring, rgb(var(--primary-6)));
+  outline-offset: 2px;
 }
 
 /* Bibliographic identity only; no new provider or navigation action. */

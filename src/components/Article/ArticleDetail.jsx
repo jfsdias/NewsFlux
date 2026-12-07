@@ -17,6 +17,7 @@ import {
 import { Link, useLocation, useNavigate, useParams } from "react-router"
 
 import ActionButtons from "./ActionButtons"
+import AiShortVersionSource from "./AiShortVersionSource"
 import ArticleEnclosures from "./ArticleEnclosures"
 import ArticleEnd from "./ArticleEnd"
 import ArticleTable from "./ArticleTable"
@@ -844,30 +845,33 @@ const ArticleDetail = forwardRef((_, ref) => {
               data-testid="article-intelligence-summary"
               style={{ maxWidth: responsiveMaxWidth }}
             >
-              {articleSummary.status === "idle" && (
-                <p className="article-intelligence-summary__notice">
+              <div className="article-intelligence-summary__bar">
+                <button
+                  className="article-intelligence-summary__action"
+                  disabled={articleSummary.status === "loading"}
+                  type="button"
+                  onClick={() => void articleSummary.summarize()}
+                >
                   {polyglot.t(
-                    articleSummary.autoOnOpen
-                      ? "article_intelligence.transfer_notice_auto"
-                      : "article_intelligence.transfer_notice",
+                    articleSummary.status === "loading"
+                      ? "article_intelligence.loading"
+                      : articleSummary.status === "error" ||
+                          articleSummary.status === "model_unavailable"
+                        ? "article_intelligence.retry"
+                        : "article_intelligence.action",
                   )}
-                </p>
-              )}
-              <button
-                className="article-intelligence-summary__action"
-                disabled={articleSummary.status === "loading"}
-                type="button"
-                onClick={() => void articleSummary.summarize()}
-              >
-                {polyglot.t(
-                  articleSummary.status === "loading"
-                    ? "article_intelligence.loading"
-                    : articleSummary.status === "error" ||
-                        articleSummary.status === "model_unavailable"
-                      ? "article_intelligence.retry"
-                      : "article_intelligence.action",
+                </button>
+                {/* Before anything is sent, say what a tap sends (or that it is sent on open). */}
+                {articleSummary.status === "idle" && (
+                  <p className="article-intelligence-summary__notice">
+                    {polyglot.t(
+                      articleSummary.autoOnOpen
+                        ? "article_intelligence.transfer_notice_auto"
+                        : "article_intelligence.transfer_notice",
+                    )}
+                  </p>
                 )}
-              </button>
+              </div>
               {articleSummary.status === "loading" && (
                 <p
                   aria-live="polite"
@@ -922,12 +926,20 @@ const ArticleDetail = forwardRef((_, ref) => {
               )}
               {articleSummary.summary &&
                 (articleSummary.status === "partial" || articleSummary.status === "complete") && (
-                  <ArticleSummaryResult
-                    modelLabel={articleSummary.modelLabel}
-                    modelLabels={articleSummary.modelLabels}
-                    polyglot={polyglot}
-                    summary={articleSummary.summary}
-                  />
+                  <>
+                    {articleSummary.fromShortVersion && (
+                      <AiShortVersionSource
+                        polyglot={polyglot}
+                        onRedo={() => void articleSummary.redoWithFullText()}
+                      />
+                    )}
+                    <ArticleSummaryResult
+                      modelLabel={articleSummary.modelLabel}
+                      modelLabels={articleSummary.modelLabels}
+                      polyglot={polyglot}
+                      summary={articleSummary.summary}
+                    />
+                  </>
                 )}
             </section>
           )}
