@@ -22,7 +22,7 @@ const SECTION_LABEL_KEYS = {
 }
 
 // How each module renders through ArticleEntry. Rows and briefs use the compact row shell (swipe,
-// ⋯, long-press); leads and tiles use the card shell. Objects are module-level so ArticleEntry's
+// ⋯, long-press); leads and tiles use the card shell with swipe enabled too. Objects are module-level so ArticleEntry's
 // memo holds.
 const ROW_ENTRY = Object.freeze({
   compactRow: true,
@@ -42,18 +42,21 @@ const LEAD_ENTRY = Object.freeze({
   presentationClassName: "editorial-module editorial-lead",
   presenter: ArticleGridCard,
   presenterProps: Object.freeze({ deck: "always", media: "reserve" }),
+  swipeable: true,
 })
 const TILE_MEDIA_ENTRY = Object.freeze({
   layout: "card",
   presentationClassName: "editorial-module editorial-tile",
   presenter: ArticleGridCard,
   presenterProps: Object.freeze({ deck: "never", media: "reserve" }),
+  swipeable: true,
 })
 const TILE_TEXT_ENTRY = Object.freeze({
   layout: "card",
   presentationClassName: "editorial-module editorial-tile editorial-tile-text",
   presenter: ArticleGridCard,
   presenterProps: Object.freeze({ deck: "always", media: "none" }),
+  swipeable: true,
 })
 
 const SINGLE_ENTRY_MODULES = {

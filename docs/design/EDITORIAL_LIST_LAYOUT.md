@@ -83,8 +83,9 @@ decision, not a refactor.
   refresh), when the width class changes (fold/unfold, split view), or when the layout changes.
   The existing anchor restore keeps the first visible item in place.
 - Reserved geometry: lead and tile media use `aspect-ratio` boxes, thumbs are fixed 76 px, so image
-  load never changes height. If every candidate fails to load, the media frame stays as a neutral
-  surface (no collapse).
+  load never changes height. If every candidate of a lead or tile fails to load, the media frame
+  stays as a neutral surface (no collapse). A row whose thumbnail fails drops the thumbnail (same
+  as the column layout); the row keeps its module.
 
 ## Width classes and breakpoints
 

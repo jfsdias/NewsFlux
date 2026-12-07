@@ -79,9 +79,13 @@ const ArticleEntry = ({
   observeRead,
   presentationClassName,
   presenter: Presenter,
+  // Extra presenter props (the editorial list decides media and deck per module).
+  presenterProps,
   selectionMode = false,
   bulkSelected = false,
   compactRow = false,
+  // Swipe is on for rows by default; the editorial list also enables it on leads and tiles.
+  swipeable,
   selectionDisabled = false,
   onToggleSelection,
   onSelectionCheckboxFocus,
@@ -237,7 +241,8 @@ const ArticleEntry = ({
   )
   // Rows (the column layout, compact rows on phones) on touch only, never while selecting or with
   // the row menu open.
-  const canSwipe = hasCoarsePointer && layout === "column" && !selectionMode && !isContextMenuOpen
+  const canSwipe =
+    hasCoarsePointer && (swipeable ?? layout === "column") && !selectionMode && !isContextMenuOpen
   const { isSwiping, swipeAction, swipeOffset, swipeProps } = useEntrySwipe({
     enabled: canSwipe,
     onCommit: handleSwipeCommit,
@@ -309,6 +314,7 @@ const ArticleEntry = ({
     >
       {!isEditorialCard && (
         <Presenter
+          {...presenterProps}
           displayTitle={displayTitle}
           entry={entry}
           feed={sourceFeed}
@@ -463,6 +469,7 @@ const ArticleEntry = ({
           {articleLink}
           <div className="article-entry-card-content">
             <Presenter
+              {...presenterProps}
               compactRow={isCompactRow}
               displayTitle={displayTitle}
               entry={entry}

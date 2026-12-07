@@ -16,8 +16,7 @@ export default function useListContinuity({
   snapshot,
   ready,
   entries,
-  layout,
-  columns,
+  toVirtualIndex,
   scrollRef,
   scrollRootRevision,
   virtualizerRef,
@@ -154,12 +153,11 @@ export default function useListContinuity({
     }
     canCapture.current = false
     suspendReadOnScroll()
-    const virtualIndex = layout === "card" ? Math.floor(index / columns) : index
-    virtualizerRef.current?.scrollToIndex(virtualIndex, {
+    virtualizerRef.current?.scrollToIndex(toVirtualIndex(index), {
       align: "start",
       offset: candidate.offset,
     })
     setCandidate(null)
-  }, [candidate, columns, index, layout, suspendReadOnScroll, virtualizerRef])
+  }, [candidate, index, suspendReadOnScroll, toVirtualIndex, virtualizerRef])
   return { canResume: index >= 0, resume }
 }

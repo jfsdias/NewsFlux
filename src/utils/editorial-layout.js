@@ -14,7 +14,7 @@ export const EDITORIAL_MODULES = Object.freeze({
   SECTION: "section",
 })
 
-export const EDITORIAL_WIDTHS = Object.freeze({ NARROW: "narrow", WIDE: "wide" })
+const EDITORIAL_WIDTHS = Object.freeze({ NARROW: "narrow", WIDE: "wide" })
 
 export const EDITORIAL_IMAGE_CLASSES = Object.freeze({
   NONE: "none",
