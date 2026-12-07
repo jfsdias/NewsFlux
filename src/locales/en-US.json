@@ -1068,7 +1068,7 @@
     "source_review_empty": "No sources are available in this sample.",
     "empty": "No entries from the last 24 hours are available in this selection.",
     "switch": "Show Essentials",
-    "switch_description": "A short list of today’s most important stories. It works without AI.",
+    "switch_description": "A short list of the most important stories from the last 24 hours. It works without AI.",
     "preferences": "Your preferences",
     "preferences_note": "These apply to Essentials only and clear when you leave Home."
   },
