@@ -21,14 +21,15 @@ const getStatus = ({ available, unreachable, pendingCount, syncing }) => {
 }
 
 // A quiet, non-interactive notice: reading continues from saved articles, and changes made
-// offline are sent once the server answers again.
+// offline are sent once the server answers again. A live region without the "status" role, which
+// the app's own notices (and its tests) already use.
 const OfflineStatus = () => {
   const { polyglot } = useStore(polyglotState)
   const state = useStore(offlineState)
   const status = getStatus(state)
 
   return (
-    <div aria-live="polite" className="offline-status-region" role="status">
+    <div aria-live="polite" className="offline-status-region">
       {status && (
         <p className="offline-status">
           <status.Icon aria-hidden="true" className="offline-status-icon" />
