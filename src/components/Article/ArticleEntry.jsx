@@ -1,4 +1,4 @@
-import { Divider, Dropdown, Menu } from "@arco-design/web-react/es"
+import { Button, Divider, Dropdown, Menu, Notification } from "@arco-design/web-react/es"
 import {
   IconArrowDown,
   IconArrowUp,
@@ -14,18 +14,25 @@ import {
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { memo, useId, useLayoutEffect, useMemo, useRef } from "react"
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef } from "react"
 
 import useEntryActions from "@/hooks/useEntryActions"
+import useEntrySwipe from "@/hooks/useEntrySwipe"
 import { polyglotState } from "@/hooks/useLanguage"
 import useLongPressContextMenu from "@/hooks/useLongPressContextMenu"
 import useMarkRelativeRead from "@/hooks/useMarkRelativeRead"
 import useReadingSignalImpression from "@/hooks/useReadingSignalImpression"
+import { hasCoarsePointerState } from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import { contentState, createEntrySelectedState } from "@/store/contentState"
 import { catalogFeedsByIdState, hasIntegrationsState } from "@/store/dataState"
 import { articleEntryInteractionSettingsState } from "@/store/settingsState"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
+import { getSwipeLabelKeys, getSwipeResult, SWIPE_ACTIONS } from "@/utils/entry-swipe"
+import {
+  createTimedOneShotActionStore,
+  MARK_ALL_READ_UNDO_DURATION_MS,
+} from "@/utils/mark-all-read-undo"
 import { getRelativeUnreadTargetIds } from "@/utils/relative-read-targets"
 import { getSourceDisplayName } from "@/utils/source-identity"
 
@@ -57,6 +64,13 @@ const extractTextFromHtml = (html) => {
     .replaceAll(/&([a-z]+);/g, (_match, entity) => NAMED_HTML_ENTITIES[entity] ?? "")
     .trim()
 }
+
+// One pending swipe Undo at a time, like Mark all as read: a new swipe replaces the previous offer.
+const entrySwipeUndoActions = createTimedOneShotActionStore()
+const getEntrySwipeUndoNotificationId = (token) => `entry-swipe-undo-${token}`
+
+const findCurrentEntry = (entry) =>
+  contentState.get().entries.find((item) => item.id === entry.id) ?? entry
 
 const ArticleEntry = ({
   articleActivation,
@@ -100,6 +114,7 @@ const ArticleEntry = ({
   const { dropdownProps, longPressProps, openContextMenu } = useLongPressContextMenu({
     disabled: !enableContextMenu,
   })
+  const hasCoarsePointer = useStore(hasCoarsePointerState)
   const markRelativeRead = useMarkRelativeRead()
   const entryRef = useRef(null)
   useReadingSignalImpression(entryRef, entry)
@@ -164,6 +179,98 @@ const ArticleEntry = ({
         onClick: () => handleOpenLinkExternally(entry),
       }
   const isEditorialCard = !selectionMode && (layout === "card" || layout === "column")
+  const toggleForSwipe = useCallback(
+    (action, target) =>
+      action === SWIPE_ACTIONS.STAR ? handleToggleStarred(target) : handleToggleStatus(target),
+    [handleToggleStarred, handleToggleStatus],
+  )
+  const handleSwipeCommit = useCallback(
+    (action) => {
+      const current = findCurrentEntry(entry)
+      const expected = getSwipeResult(action, current)
+      const { done } = getSwipeLabelKeys(action, current)
+      toggleForSwipe(action, current)
+
+      const previousToken = entrySwipeUndoActions.getCurrentToken()
+      if (previousToken !== null) {
+        entrySwipeUndoActions.clear(previousToken)
+        Notification.remove(getEntrySwipeUndoNotificationId(previousToken))
+      }
+      let token
+      token = entrySwipeUndoActions.replace(
+        { action, entryId: entry.id, expected },
+        {
+          durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
+          onExpire: () => Notification.remove(getEntrySwipeUndoNotificationId(token)),
+        },
+      )
+      const undo = () => {
+        const pending = entrySwipeUndoActions.consume(token)
+        Notification.remove(getEntrySwipeUndoNotificationId(token))
+        if (!pending) {
+          return
+        }
+        const latest = findCurrentEntry(entry)
+        const stillApplied =
+          pending.expected.kind === SWIPE_ACTIONS.STAR
+            ? latest.starred === pending.expected.value
+            : latest.status === pending.expected.value
+        // Undo only reverses this swipe; if something else already changed the entry, leave it.
+        if (stillApplied) {
+          toggleForSwipe(pending.action, latest)
+        }
+      }
+      Notification.success({
+        id: getEntrySwipeUndoNotificationId(token),
+        title: polyglot.t(done),
+        content: displayTitle,
+        duration: MARK_ALL_READ_UNDO_DURATION_MS,
+        btn: (
+          <Button size="small" onClick={undo}>
+            {polyglot.t("actions.undo")}
+          </Button>
+        ),
+        onClose: () => entrySwipeUndoActions.clear(token),
+      })
+    },
+    [displayTitle, entry, polyglot, toggleForSwipe],
+  )
+  // Rows (the column layout, compact rows on phones) on touch only, never while selecting or with
+  // the row menu open.
+  const canSwipe = hasCoarsePointer && layout === "column" && !selectionMode && !isContextMenuOpen
+  const { isSwiping, swipeAction, swipeOffset, swipeProps } = useEntrySwipe({
+    enabled: canSwipe,
+    onCommit: handleSwipeCommit,
+  })
+  const swipeIndicator = isSwiping ? (
+    <span
+      aria-hidden="true"
+      className={classNames("entry-swipe-indicator", {
+        "entry-swipe-indicator-armed": swipeAction !== null,
+        "entry-swipe-indicator-star": swipeAction === SWIPE_ACTIONS.STAR,
+      })}
+    >
+      {swipeAction === SWIPE_ACTIONS.STAR ? (
+        isStarred ? (
+          <IconStar />
+        ) : (
+          <IconStarFill />
+        )
+      ) : isUnread ? (
+        <IconMinusCircle />
+      ) : (
+        <IconRecord />
+      )}
+      <span className="entry-swipe-indicator-label">
+        {polyglot.t(getSwipeLabelKeys(swipeAction ?? SWIPE_ACTIONS.STATUS, entry).indicator)}
+      </span>
+    </span>
+  ) : null
+  const swipeClassNames = {
+    "entry-swipe-enabled": canSwipe,
+    "entry-swiping": isSwiping,
+  }
+  const swipeStyle = isSwiping ? { "--entry-swipe-offset": `${swipeOffset}px` } : undefined
   const entryStateClassNames = {
     "bulk-selection-selected": bulkSelected,
     "context-menu-enabled": enableContextMenu,
@@ -340,14 +447,19 @@ const ArticleEntry = ({
         </div>
       ) : isEditorialCard ? (
         <div
+          {...swipeProps}
+          data-swipe-action={isSwiping ? (swipeAction ?? "none") : undefined}
+          style={swipeStyle}
           className={classNames(
             "article-entry-card-shell",
             ENTRY_CLASS_NAMES[layout],
             presentationClassName,
             entryStateClassNames,
+            swipeClassNames,
             { "article-entry-compact-row": isCompactRow },
           )}
         >
+          {swipeIndicator}
           {articleLink}
           <div className="article-entry-card-content">
             <Presenter

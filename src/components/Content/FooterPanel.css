@@ -89,6 +89,17 @@
   cursor: grabbing;
 }
 
+/* Touch: the 24px grip keeps its look but gets a 44px hit area, centred on it, that extends
+   outward from the pill's corner. */
+@media (pointer: coarse) {
+  .mark-all-read-drag-handle::after {
+    position: absolute;
+    inset: -10px;
+    border-radius: 50%;
+    content: "";
+  }
+}
+
 .mark-all-read-drag-handle .arco-icon {
   width: 14px;
   height: 14px;
@@ -502,8 +513,8 @@ body[arco-theme="dark"]
 
 /* The grip straddles the pill's corner so it never covers the label. */
 .app[data-window-class="COMPACT"] .mark-all-read-floating--compact .mark-all-read-drag-handle {
-  top: -10px;
-  right: -6px;
+  top: -16px;
+  right: -12px;
   border: 1px solid var(--nf-separator-subtle, var(--color-border-2));
   background-color: var(--nf-surface-elevated, var(--color-bg-2));
   box-shadow: var(--nf-glass-shadow);

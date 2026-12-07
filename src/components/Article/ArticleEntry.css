@@ -4,6 +4,10 @@
   color: inherit;
   cursor: pointer;
   text-decoration: none;
+  /* A long press opens the row menu; without this iOS shows its link preview and then opens the
+     article instead. */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
   user-select: none;
   overflow: hidden;
   background-color: transparent;
@@ -36,6 +40,66 @@
   z-index: 1;
   min-width: 0;
   pointer-events: none;
+}
+
+/* ---------- touch swipe on rows (useEntrySwipe) ---------- */
+/* Vertical panning stays with the browser, so the list always scrolls; a leftward drag is ours. */
+.article-entry-card-shell.entry-swipe-enabled {
+  touch-action: pan-y;
+}
+
+.article-entry-card-shell.entry-swiping {
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.article-entry-card-shell.entry-swipe-enabled > .article-entry,
+.article-entry-card-shell.entry-swipe-enabled > .article-entry-card-content {
+  transform: translateX(var(--entry-swipe-offset, 0));
+  transition: transform var(--nf-motion-fast, 180ms) ease-out;
+}
+
+/* While the finger drags, the row follows it 1:1; the eased return happens only on release, and
+   --nf-motion-fast is 0ms under prefers-reduced-motion, so the row then snaps back. */
+.article-entry-card-shell.entry-swiping > .article-entry,
+.article-entry-card-shell.entry-swiping > .article-entry-card-content {
+  transition: none;
+}
+
+/* The row is opaque while it moves so the action behind it only shows in the uncovered strip. */
+.article-entry-card-shell.entry-swiping > .article-entry {
+  background-color: var(--nf-surface-content, var(--color-bg-1));
+}
+
+.entry-swipe-indicator {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-inline-end: 20px;
+  background-color: var(--nf-surface-raised, var(--color-fill-2));
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font: var(--nf-type-label);
+  pointer-events: none;
+}
+
+.entry-swipe-indicator .arco-icon {
+  width: 22px;
+  height: 22px;
+  font-size: 22px;
+}
+
+.entry-swipe-indicator-armed {
+  background-color: var(--nf-accent);
+  color: var(--nf-on-accent);
+}
+
+.entry-swipe-indicator-armed.entry-swipe-indicator-star {
+  background-color: var(--nf-favorite);
+  color: var(--nf-on-accent);
 }
 
 .article-entry-card-shell.grid-card-wrapper > .article-entry-card-content {

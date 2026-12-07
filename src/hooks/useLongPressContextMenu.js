@@ -11,6 +11,7 @@ const useLongPressContextMenu = ({ disabled = false } = {}) => {
   const longPressTimerRef = useRef(null)
   const restoreFocusTargetRef = useRef(null)
   const suppressNextClickRef = useRef(false)
+  const longPressFiredRef = useRef(false)
   const [popupVisible, setPopupVisible] = useState(false)
 
   const cancelLongPress = useCallback(() => {
@@ -118,6 +119,7 @@ const useLongPressContextMenu = ({ disabled = false } = {}) => {
 
       cancelLongPress()
       suppressNextClickRef.current = false
+      longPressFiredRef.current = false
 
       const { clientX, clientY, currentTarget, pointerId } = event
       activePressRef.current = { clientX, clientY, pointerId, target: currentTarget }
@@ -130,6 +132,7 @@ const useLongPressContextMenu = ({ disabled = false } = {}) => {
         }
 
         suppressNextClickRef.current = true
+        longPressFiredRef.current = true
         activePress.target.dispatchEvent(
           new MouseEvent("contextmenu", {
             bubbles: true,
@@ -183,6 +186,19 @@ const useLongPressContextMenu = ({ disabled = false } = {}) => {
     [cancelLongPress],
   )
 
+  // The menu opens under the finger. Lifting that finger must not "tap" whatever now sits there
+  // (the row link, or a sheet's backdrop): cancelling the touchend stops the emulated click.
+  const handleTouchEnd = useCallback((event) => {
+    if (!longPressFiredRef.current) {
+      return
+    }
+
+    longPressFiredRef.current = false
+    if (event.cancelable) {
+      event.preventDefault()
+    }
+  }, [])
+
   const handleClickCapture = useCallback((event) => {
     if (!suppressNextClickRef.current) {
       return
@@ -207,6 +223,7 @@ const useLongPressContextMenu = ({ disabled = false } = {}) => {
       onPointerLeave: handlePointerEnd,
       onPointerMove: handlePointerMove,
       onPointerUp: handlePointerEnd,
+      onTouchEnd: handleTouchEnd,
     },
     openContextMenu,
   }
