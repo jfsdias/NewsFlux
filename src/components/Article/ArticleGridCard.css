@@ -197,3 +197,17 @@
     font-size: 0.875rem;
   }
 }
+
+/*
+ * Wide windows: a one-column card list would otherwise stretch each cover to the full pane width
+ * (over 330px tall), leaving two stories per screen. The cover is cropped to a bounded height.
+ */
+@media (min-width: 769px) {
+  .entry-list-layout-card .grid-card-media {
+    max-height: 220px;
+  }
+
+  .entry-list-layout-card .grid-card-media .grid-card-cover {
+    object-fit: cover;
+  }
+}

@@ -141,3 +141,27 @@ export const sanitizeExportPayload = (payload) => {
   }
   return { schema: payload.schema, rows }
 }
+
+// The learned part of the Home score: log2 of a source's open rate relative to the account average,
+// clamped to [-1, 1] (so 2x your average is +1 and half of it -1). Sources still learning and
+// accounts without an average contribute nothing. Keyed by feed id as a string.
+export const learnedAffinityByFeed = (payload) => {
+  const affinity = new Map()
+  const accountOpenRate = payload?.account_open_rate
+  if (!isCount(accountOpenRate) || accountOpenRate <= 0) {
+    return affinity
+  }
+  for (const source of Array.isArray(payload?.sources) ? payload.sources : []) {
+    if (
+      !isPlainObject(source) ||
+      !isFeedId(source.feed_id) ||
+      affinityStateFromServer(source.state) === "learning" ||
+      !isCount(source.affinity)
+    ) {
+      continue
+    }
+    const relative = source.affinity / accountOpenRate
+    affinity.set(String(source.feed_id), Math.min(1, Math.max(-1, Math.log2(relative || 1e-6))))
+  }
+  return affinity
+}

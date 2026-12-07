@@ -6,7 +6,9 @@ from itertools import combinations
 from typing import Protocol, Sequence
 
 CANDIDATE_K = 250
-PAIR_WINDOW_HOURS = 168
+# Aligned with the Home story window (src/utils/home-story-window.js): pairs further apart can never
+# be one Home story, so they are not candidates either.
+PAIR_WINDOW_HOURS = 24
 
 
 class Embedder(Protocol):

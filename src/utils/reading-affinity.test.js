@@ -9,6 +9,7 @@ import {
   describeAffinityWindow,
   describeRelative,
   exportFilename,
+  learnedAffinityByFeed,
   MAX_AFFINITY_ROWS,
   REMOVED_SOURCE_NAME,
   sanitizeExportPayload,
@@ -222,4 +223,29 @@ test("without an account average there is nothing to compare against", () => {
     assert.equal(row.relativeText, null)
     assert.equal(row.meterPercent, 0)
   }
+})
+
+test("the Home score's learned part is log2 of the relative open rate, clamped, learning excluded", () => {
+  const affinity = learnedAffinityByFeed({
+    account_open_rate: 0.2,
+    sources: [
+      source(1, "preferred", 0.4),
+      source(2, "neutral", 0.2),
+      source(3, "rarely_opened", 0.05),
+      source(4, "preferred", 1),
+      source(5, "learning", 0.9),
+      { feed_id: "bad" },
+    ],
+  })
+  assert.deepEqual(
+    [...affinity],
+    [
+      ["1", 1],
+      ["2", 0],
+      ["3", -1],
+      ["4", 1],
+    ],
+  )
+  assert.equal(learnedAffinityByFeed({ sources: [source(1, "preferred", 0.4)] }).size, 0)
+  assert.equal(learnedAffinityByFeed(null).size, 0)
 })

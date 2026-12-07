@@ -25,3 +25,8 @@ export const clearReadingContinuity = (account) => {
   resetRevision += 1
   readingContinuityState.set(clearContinuityAccount(readingContinuityState.get(), account))
 }
+// Sign-out: no reading position of any account stays on the device.
+export const clearAllReadingContinuity = () => {
+  resetRevision += 1
+  readingContinuityState.set(empty)
+}

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { projectDuplicates } from "./duplicate-projection.js"
+import { duplicateKey, projectDuplicates } from "./duplicate-projection.js"
 import { getRelativeUnreadTargetIds } from "./relative-read-targets.js"
 
 test("collapse and expand preserve canonical entries and chronological positions", () => {
@@ -27,6 +27,25 @@ test("missing keys, disabled setting and repeated page IDs do not hide entries",
   assert.deepEqual(projectDuplicates(entries, "title").entries, entries)
   assert.deepEqual(projectDuplicates(entries, "none").entries, entries)
 })
+test("URL duplicates ignore a site's front page and are off only when chosen", () => {
+  const entries = [
+    { id: 1, url: "https://example.com/" },
+    { id: 2, url: "https://example.com/" },
+    { id: 3, url: "https://example.com/story?id=7" },
+    { id: 4, url: "https://example.com/story?id=7" },
+    { id: 5, url: "https://example.com/?p=9" },
+    { id: 6, url: "https://example.com/?p=9" },
+  ]
+  assert.deepEqual(
+    projectDuplicates(entries, "url").entries.map(({ id }) => id),
+    [1, 2, 3, 5],
+  )
+  assert.equal(duplicateKey(entries[0], "url"), null)
+  assert.equal(duplicateKey(entries[2], "url"), "https://example.com/story?id=7")
+  assert.equal(duplicateKey({ url: "not a url" }, "url"), "not a url")
+  assert.equal(duplicateKey(entries[2], "none"), null)
+})
+
 test("equal titles can always be revealed independently", () => {
   const entries = [
     { id: 1, title: "Update" },

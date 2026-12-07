@@ -296,6 +296,7 @@ const ArticleEntry = ({
       {...primaryLinkProps}
       ref={entryRef}
       {...longPressProps}
+      aria-current={isSelected ? "true" : undefined}
       aria-describedby={describedBy}
       aria-label={accessibleLabel}
       data-entry-id={entry.id}

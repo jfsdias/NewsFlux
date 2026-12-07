@@ -381,6 +381,25 @@ body[arco-theme="dark"]
   }
 }
 
+/* Touch screens wider than a phone: footer buttons keep the phone's 48px edge targets. */
+@media (pointer: coarse) and (min-width: 769px) {
+  .entry-panel .arco-btn-shape-circle {
+    display: inline-flex;
+    flex: 0 0 var(--mobile-edge-control-size);
+    align-items: center;
+    justify-content: center;
+    width: var(--mobile-edge-control-size);
+    height: var(--mobile-edge-control-size);
+    padding: 0;
+    font-size: var(--mobile-navigation-icon-size);
+    line-height: 0;
+  }
+
+  .entry-panel .arco-btn-shape-circle::after {
+    content: none;
+  }
+}
+
 @media (pointer: fine) {
   .mark-all-read-floating:not(.mark-all-read-floating--active) {
     flex-basis: 32px;

@@ -3,6 +3,8 @@ import { expect, test } from "./support/fixtures.js"
 
 const footerMarkAllButton = (page) =>
   page.getByRole("button", { name: "Mark all as read", exact: true })
+// The category context menu of the sidebar is the desktop navigation.
+const DESKTOP = { width: 1280, height: 800 }
 const undoButton = (page) => page.getByRole("button", { name: "Undo", exact: true })
 const articleWord = (count) => (count === 1 ? "article" : "articles")
 
@@ -152,9 +154,9 @@ test("BULK-01C-2: Sidebar category Mark All reports its confirmed count and supp
 }) => {
   const { page } = await openApp({
     path: "/category/1",
+    ...DESKTOP,
     settings: { articleListLayout: "card", showStatus: "all" },
   })
-  await page.getByRole("button", { name: "Sources", exact: true }).click()
   const category = page.locator("#category-link-1")
   await expect(category).toBeVisible()
   await category.click({ button: "right" })
@@ -207,6 +209,7 @@ test("BULK-01C-8: Sidebar category partial failure undoes only the acknowledged 
 }) => {
   const { page } = await openApp({
     path: "/category/1",
+    ...DESKTOP,
     settings: { articleListLayout: "card", showStatus: "all" },
   })
   await mock.inject(1001)
@@ -215,7 +218,6 @@ test("BULK-01C-8: Sidebar category partial failure undoes only the acknowledged 
   const countersBeforeAction = await feedCounterRequestCount(mock)
   const batchRequests = await failSecondReadBatch(page)
 
-  await page.getByRole("button", { name: "Sources", exact: true }).click()
   const category = page.locator("#category-link-1")
   await expect(category).toBeVisible()
   await category.click({ button: "right" })
