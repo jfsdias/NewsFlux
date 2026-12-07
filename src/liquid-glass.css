@@ -4,8 +4,10 @@
   background-color: var(--nf-glass-fill);
   border: 1px solid var(--nf-glass-border);
   box-shadow: var(--nf-glass-shadow);
-  -webkit-backdrop-filter: saturate(130%) blur(var(--nf-glass-blur));
-  backdrop-filter: saturate(130%) blur(var(--nf-glass-blur));
+  -webkit-backdrop-filter: saturate(130%) blur(var(--nf-glass-blur))
+    brightness(var(--nf-glass-brightness, 1));
+  backdrop-filter: saturate(130%) blur(var(--nf-glass-blur))
+    brightness(var(--nf-glass-brightness, 1));
   transition:
     background-color var(--nf-motion-fast) ease,
     border-color var(--nf-motion-fast) ease,
@@ -93,7 +95,7 @@
 
 .nf-glass-control:disabled,
 .nf-glass-control.arco-btn-disabled {
-  color: var(--nf-text-muted);
+  color: var(--nf-text-disabled);
   cursor: not-allowed;
 }
 
