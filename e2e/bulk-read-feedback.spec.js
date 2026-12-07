@@ -174,7 +174,7 @@ test("BULK-01C-9: the Undo banner sits above the bottom bar and never covers the
       })
       .toBe(true)
     const noticeBox = await notice.boundingBox()
-    const titleBox = await cards(page).first().locator(".article-entry-title").first().boundingBox()
+    const titleBox = await page.locator(".article-entry-title").first().boundingBox()
     expect(noticeBox).not.toBeNull()
     expect(titleBox).not.toBeNull()
 
