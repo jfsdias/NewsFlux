@@ -8,6 +8,7 @@ import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { applyColor, colors, getDisplayColorValue } from "@/utils/colors"
+import { READER_LINE_HEIGHT_OPTIONS, READER_THEME_OPTIONS } from "@/utils/reader-themes"
 import {
   ARTICLE_LIST_LAYOUT_OPTIONS,
   createFontFamilyOptions,
@@ -38,6 +39,8 @@ const Appearance = () => {
     fontFamily,
     fontSize,
     lightboxSlideAnimation,
+    readerLineHeight,
+    readerTheme,
     showCardSummary,
     showDetailedRelativeTime,
     showEstimatedReadingTime,
@@ -57,6 +60,8 @@ const Appearance = () => {
       "fontFamily",
       "fontSize",
       "lightboxSlideAnimation",
+      "readerLineHeight",
+      "readerTheme",
       "showCardSummary",
       "showDetailedRelativeTime",
       "showEstimatedReadingTime",
@@ -260,6 +265,23 @@ const Appearance = () => {
 
       <SettingSection title={polyglot.t("appearance.section_article_view")}>
         <SettingItem
+          description={polyglot.t("appearance.reader_theme_description")}
+          title={polyglot.t("appearance.reader_theme_label")}
+        >
+          <Select
+            className="input-select"
+            value={readerTheme}
+            onChange={(value) => handleConfigChange({ readerTheme: value })}
+          >
+            {READER_THEME_OPTIONS.map(({ labelKey, value }) => (
+              <Select.Option key={value} value={value}>
+                {polyglot.t(labelKey)}
+              </Select.Option>
+            ))}
+          </Select>
+        </SettingItem>
+
+        <SettingItem
           description={polyglot.t("appearance.font_family_description")}
           title={polyglot.t("appearance.font_family_label")}
         >
@@ -291,6 +313,23 @@ const Appearance = () => {
             value={fontSize}
             onChange={(value) => handleConfigChange({ fontSize: value })}
           />
+        </SettingItem>
+
+        <SettingItem
+          description={polyglot.t("appearance.reader_line_height_description")}
+          title={polyglot.t("appearance.reader_line_height_label")}
+        >
+          <Select
+            className="input-select"
+            value={readerLineHeight}
+            onChange={(value) => handleConfigChange({ readerLineHeight: value })}
+          >
+            {READER_LINE_HEIGHT_OPTIONS.map(({ labelKey, value }) => (
+              <Select.Option key={value} value={value}>
+                {polyglot.t(labelKey)}
+              </Select.Option>
+            ))}
+          </Select>
         </SettingItem>
 
         {!isBelowMedium && (

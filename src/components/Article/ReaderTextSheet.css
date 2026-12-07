@@ -98,7 +98,12 @@
 }
 
 .reader-sheet-wrap
-  :is(.reader-sheet__font, .reader-sheet__step, .reader-sheet__switch):focus-visible,
+  :is(
+    .reader-sheet__font,
+    .reader-sheet__theme,
+    .reader-sheet__step,
+    .reader-sheet__switch
+  ):focus-visible,
 .reader-sheet__segments button:focus-visible {
   outline: 2px solid var(--nf-focus-ring);
   outline-offset: 2px;
@@ -140,6 +145,62 @@
 .reader-sheet__font[aria-pressed="true"] span {
   color: var(--nf-accent);
   font-weight: 600;
+}
+
+.reader-sheet__themes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.reader-sheet__theme {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid transparent;
+  border-radius: var(--nf-radius-control);
+  background: var(--nf-surface-raised);
+  padding: 6px 10px;
+  color: var(--nf-text-primary);
+  text-align: start;
+}
+
+.reader-sheet__theme > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reader-sheet__theme[aria-pressed="true"] {
+  border-color: var(--nf-accent-border);
+  background: var(--nf-accent-surface);
+}
+
+.reader-sheet__theme[aria-pressed="true"] > span:last-child {
+  color: var(--nf-accent);
+  font-weight: 600;
+}
+
+/* Mini page in the theme's own colours; the ring keeps Black and Light visible on any sheet colour. */
+.reader-sheet__swatch {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--nf-separator-strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.reader-sheet__swatch[data-auto] {
+  background: linear-gradient(135deg, #fff 50%, #101317 50%);
 }
 
 .reader-sheet__stepper {
