@@ -247,10 +247,11 @@ class WorkerTests(TempDirCase):
     def test_checkpoint_truncates_the_wal_file(self) -> None:
         path = self.dir / "w.sqlite3"
         store = SignalStore(path)
-        with closing(sqlite3.connect(path)) as reader:  # an open connection keeps the -wal file around
-            reader.execute("SELECT 1").fetchone()
+        with closing(sqlite3.connect(path)) as holder:  # an open connection keeps the -wal file around
+            holder.execute("SELECT count(*) FROM signals").fetchone()
             for feed in range(1, 300):
-                store.add(ACCOUNT, [counts(feed_id=feed)])
+                with holder:
+                    holder.execute("INSERT INTO signals (account_digest, feed_id, day) VALUES (?, ?, '2026-11-28')", (ACCOUNT, feed))
             self.assertGreater(os.path.getsize(f"{path}-wal"), 0)
             store.checkpoint()
             self.assertEqual(os.path.getsize(f"{path}-wal"), 0)
