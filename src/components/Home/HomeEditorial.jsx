@@ -601,7 +601,8 @@ const HomeEditorial = ({
   const hasProjectedEntries =
     projection?.highlightIds.some((id) => id != null) || projection?.recentIds.length > 0
   const isZeroUnread = Boolean(activeSession && total === 0 && !hasProjectedEntries)
-  const isInitialLoading = !activeSession && !isArticleListReady && !articleListError
+  // Still loading until the first session commits (it may wait briefly for the read entries).
+  const isInitialLoading = !activeSession && !(isArticleListReady && articleListError)
   const isInitialError = !activeSession && isArticleListReady && articleListError
   return (
     <div
