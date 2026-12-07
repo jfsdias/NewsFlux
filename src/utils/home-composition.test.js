@@ -8,6 +8,7 @@ import {
   liveSnapshotKey,
   snapshotEntriesFor,
   withHiddenOthers,
+  withRecentReadEntries,
 } from "./home-composition.js"
 import { createStoryIndex, projectStoryGroups } from "./home-editorial-intelligence.js"
 import { buildEssentialItems } from "./home-essentials.js"
@@ -19,7 +20,7 @@ const entry = (id, extra = {}) => ({
   feed_id: id,
   feed: { id, category: { id: 1, title: "News" } },
   status: "unread",
-  title: `Story ${id}`,
+  title: `Report ${id}`,
   url: `https://example.com/${id}`,
   published_at: new Date(NOW - id * 60_000).toISOString(),
   ...extra,
@@ -44,6 +45,45 @@ test("the Essentials snapshot keeps the loaded entries, the time and the read st
   entries[0] = { ...entries[0], status: "read" }
   assert.deepEqual([...snapshot.readEntryIds], [2])
   assert.equal(snapshot.entries[0].status, "unread")
+})
+
+test("entries read in the window join the snapshot as read candidates, each once", () => {
+  const entries = [entry(1), entry(2, { status: "read" })]
+  const readEntries = [
+    entry(7, { status: "read" }),
+    entry(2, { status: "read" }),
+    entry(7, { status: "read" }),
+    entry(8, { status: "unread" }),
+    entry(9, { status: "read" }),
+  ]
+  const snapshot = createEssentialsSnapshot({ entries, now: NOW, readEntries })
+  assert.deepEqual(
+    snapshot.entries.map(({ id }) => id),
+    [1, 2, 7, 9],
+  )
+  assert.deepEqual(
+    snapshot.readEntries.map(({ id }) => id),
+    [7, 9],
+  )
+  assert.deepEqual([...snapshot.readEntryIds], [2, 7, 9])
+  // Without read entries (the request failed or timed out) the snapshot is the loaded entries.
+  const unreadOnly = createEssentialsSnapshot({ entries, now: NOW })
+  assert.deepEqual(
+    unreadOnly.entries.map(({ id }) => id),
+    [1, 2],
+  )
+  assert.deepEqual(unreadOnly.readEntries, [])
+})
+
+test("Essentials sees the snapshot's read entries that are not loaded", () => {
+  const entries = [entry(1), entry(2)]
+  assert.equal(withRecentReadEntries(entries, []), entries)
+  const readEntries = [entry(2, { status: "read" }), entry(7, { status: "read" })]
+  assert.deepEqual(
+    withRecentReadEntries(entries, readEntries).map(({ id }) => id),
+    [1, 2, 7],
+  )
+  assert.equal(withRecentReadEntries(entries, [entry(2, { status: "read" })]), entries)
 })
 
 test("the live key drops snapshot entries no longer visible and ignores status changes", () => {

@@ -11,7 +11,7 @@ import {
 } from "@/utils/constants"
 import { get24HoursAgoTimestamp, getDayEndTimestamp, getTimestamp } from "@/utils/date"
 import { updateEntryIdsInBatches as updateEntryIdsInBatchesWithAcknowledgement } from "@/utils/entry-id-batches"
-import { buildHomeEntryRequest } from "@/utils/home-entry-request"
+import { buildHomeEntryRequest, buildHomeRecentReadRequest } from "@/utils/home-entry-request"
 import {
   validateMinifluxEntry,
   validateMinifluxEntryList,
@@ -328,6 +328,22 @@ export const getHomeEntries = async ({
     showHiddenFeeds: getSettings("showHiddenFeeds"),
     cursor,
     tieDrain,
+  })
+
+  return getValidatedEntryList(
+    buildEntriesUrl(
+      { baseUrl: "/v1/entries", orderField: order, status, direction, limit },
+      { ...filters, filterDate: null },
+      false,
+    ),
+  )
+}
+
+// Entries read in the Essentials window, Essentials candidates only (see buildHomeRecentReadRequest).
+export const getHomeRecentReadEntries = async ({ now = Date.now() } = {}) => {
+  const { status, order, direction, limit, ...filters } = buildHomeRecentReadRequest({
+    now,
+    showHiddenFeeds: getSettings("showHiddenFeeds"),
   })
 
   return getValidatedEntryList(

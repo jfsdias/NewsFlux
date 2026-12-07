@@ -51,6 +51,8 @@ export const createOfflineRuntime = ({
   getServerVersion,
   storage,
   publish,
+  // The app's own answer for a snapshot path from moments ago, or undefined (see syncEntries).
+  recentSnapshot = () => {},
   now = Date.now,
 }) => {
   let storePromise = null
@@ -455,8 +457,12 @@ export const createOfflineRuntime = ({
       return null
     }
 
+    // The app has just loaded these on startup; when the replay sent nothing they are still the
+    // server's answer, so they are kept instead of being requested a second time.
+    const getSnapshot = (path) =>
+      (replayResult.sent === 0 ? recentSnapshot(path) : undefined) ?? api.get(path)
     const [snapshots, unread, starred] = await Promise.all([
-      Promise.all(OFFLINE_SNAPSHOT_PATHS.map((path) => api.get(path))),
+      Promise.all(OFFLINE_SNAPSHOT_PATHS.map((path) => getSnapshot(path))),
       fetchEntries("status=unread&order=published_at&direction=desc", limit),
       fetchEntries("starred=true&order=changed_at&direction=desc", limit),
     ])

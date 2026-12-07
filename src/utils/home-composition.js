@@ -11,16 +11,44 @@ const ESSENTIALS_ENTRY_LIMIT = 250
 
 /**
  * The Home entries Essentials ranks for one snapshot (the session commit or a refresh): the
- * loaded entries, the time and the read state as they were then. Load-more pages, reading on
- * scroll and the clock do not reorder Essentials until the next snapshot.
+ * loaded entries, the entries read in the Essentials window that Home fetched with it
+ * (`readEntries`, Essentials candidates only), the time and the read state as they were then.
+ * Load-more pages, reading on scroll and the clock do not reorder Essentials until the next
+ * snapshot. `readEntries` keeps only read entries that are not loaded already, each once.
  */
-export const createEssentialsSnapshot = ({ entries, now, limit = ESSENTIALS_ENTRY_LIMIT }) => {
+export const createEssentialsSnapshot = ({
+  entries,
+  now,
+  readEntries = [],
+  limit = ESSENTIALS_ENTRY_LIMIT,
+}) => {
   const loaded = entries.slice(0, limit)
+  const seen = new Set(entries.map(({ id }) => String(id)))
+  const extra = readEntries.filter(
+    (entry) =>
+      entry?.status === "read" && !seen.has(String(entry.id)) && seen.add(String(entry.id)),
+  )
+  const ranked = extra.length > 0 ? [...loaded, ...extra] : loaded
   return {
-    entries: loaded,
+    entries: ranked,
     now,
-    readEntryIds: new Set(loaded.filter(({ status }) => status === "read").map(({ id }) => id)),
+    readEntries: extra,
+    readEntryIds: new Set(ranked.filter(({ status }) => status === "read").map(({ id }) => id)),
   }
+}
+
+/**
+ * The entries Essentials works on: the loaded Home entries plus the snapshot's read entries that
+ * are not loaded (pass them with mutes already applied). Returns `entries` itself when nothing is
+ * added.
+ */
+export const withRecentReadEntries = (entries, readEntries) => {
+  if (readEntries.length === 0) {
+    return entries
+  }
+  const loaded = new Set(entries.map(({ id }) => String(id)))
+  const extra = readEntries.filter((entry) => !loaded.has(String(entry.id)))
+  return extra.length > 0 ? [...entries, ...extra] : entries
 }
 
 // Which snapshot entries are still visible (a mute or a hidden feed removes some), as a string
