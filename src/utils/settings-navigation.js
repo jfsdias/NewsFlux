@@ -9,6 +9,9 @@ export const SETTINGS_TAB_KEYS = Object.freeze({
 
 export const DEFAULT_SETTINGS_TAB = SETTINGS_TAB_KEYS.GENERAL
 
+// A link to Settings: it opens the Settings dialog over Home.
+export const SETTINGS_PATH = "/settings"
+
 const SETTINGS_TAB_DEFINITIONS = Object.freeze([
   {
     key: SETTINGS_TAB_KEYS.GENERAL,
