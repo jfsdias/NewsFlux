@@ -1,6 +1,6 @@
 import { Message, Tag, Typography } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
-import ReactHtmlParser, { attributesToProps, domToReact } from "html-react-parser"
+import { attributesToProps, domToReact } from "html-react-parser"
 import { littlefoot } from "littlefoot"
 import {
   forwardRef,
@@ -27,6 +27,7 @@ import ImageOverlayButton from "./ImageOverlayButton"
 
 import ArticleSummaryResult from "@/components/Article/ArticleSummaryResult"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
+import ContentErrorBoundary from "@/components/ui/ContentErrorBoundary"
 import FadeTransition from "@/components/ui/FadeTransition"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import PlyrPlayer from "@/components/ui/LazyPlyrPlayer"
@@ -46,6 +47,7 @@ import { catalogFeedsByIdState, dataState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
 import { articleDetailSettingsState } from "@/store/settingsState"
 import getExplicitArticleDoi from "@/utils/article-doi"
+import { parseSanitizedArticleHtml } from "@/utils/article-html-sanitizer"
 import returnToArticleImage from "@/utils/article-image-return"
 import summaryErrorMessageKey from "@/utils/article-summary-errors"
 import formatCategoryDisplayName from "@/utils/category-display-name"
@@ -308,26 +310,6 @@ const handleVideo = (node) => {
   )
 }
 
-const handleIframe = (node) => {
-  const src = node.attribs?.src
-  if (!src) {
-    return node
-  }
-
-  const iframeProps = attributesToProps(node.attribs, "iframe")
-  const isYouTube = src.includes("youtube.com") || src.includes("youtube-nocookie.com")
-
-  return (
-    <iframe
-      {...iframeProps}
-      loading={iframeProps.loading ?? "lazy"}
-      referrerPolicy={
-        iframeProps.referrerPolicy ?? (isYouTube ? "strict-origin-when-cross-origin" : undefined)
-      }
-    />
-  )
-}
-
 const getHtmlParserOptions = (getImageIndex, togglePhotoSlider) => {
   const options = {
     replace: (node) => {
@@ -357,9 +339,6 @@ const getHtmlParserOptions = (getImageIndex, togglePhotoSlider) => {
         }
         case "video": {
           return handleVideo(node)
-        }
-        case "iframe": {
-          return handleIframe(node)
         }
         case "table": {
           return handleContentTable(node, options)
@@ -571,7 +550,8 @@ const ArticleDetail = forwardRef((_, ref) => {
     [getImageIndex, togglePhotoSlider],
   )
   const parsedHtml = useMemo(
-    () => ReactHtmlParser(renderableContentHtml, htmlParserOptions),
+    // Feed HTML is untrusted: render only the allowlisted tree (iframes are sandboxed video embeds).
+    () => domToReact(parseSanitizedArticleHtml(renderableContentHtml), htmlParserOptions),
     [htmlParserOptions, renderableContentHtml],
   )
 
@@ -943,7 +923,13 @@ const ArticleDetail = forwardRef((_, ref) => {
                     poster={coverSource}
                   />
                 )}
-                {parsedHtml}
+                <ContentErrorBoundary
+                  label="article body"
+                  originalUrl={sourceUrl}
+                  resetKey={activeContent.id}
+                >
+                  {parsedHtml}
+                </ContentErrorBoundary>
                 <ArticleEnclosures
                   items={visibleAttachments}
                   open={enclosuresOpen}
@@ -951,20 +937,22 @@ const ArticleDetail = forwardRef((_, ref) => {
                   onOpenChange={handleEnclosuresOpenChange}
                 />
                 {hasOpenedPhotoSlider && (
-                  <Suspense fallback={null}>
-                    <ArticleLightbox
-                      animation={lightboxAnimationConfig}
-                      closeRequested={isPhotoSliderCloseRequested}
-                      direction={contentBrowsingDirection}
-                      index={selectedIndex}
-                      open={isPhotoSliderVisible}
-                      slides={imageSlides}
-                      onClose={completePhotoSliderClose}
-                      onExited={handlePhotoSliderExited}
-                      onExiting={handlePhotoSliderExiting}
-                      onView={handlePhotoSliderView}
-                    />
-                  </Suspense>
+                  <ContentErrorBoundary label="image lightbox" resetKey={activeContent.id}>
+                    <Suspense fallback={null}>
+                      <ArticleLightbox
+                        animation={lightboxAnimationConfig}
+                        closeRequested={isPhotoSliderCloseRequested}
+                        direction={contentBrowsingDirection}
+                        index={selectedIndex}
+                        open={isPhotoSliderVisible}
+                        slides={imageSlides}
+                        onClose={completePhotoSliderClose}
+                        onExited={handlePhotoSliderExited}
+                        onExiting={handlePhotoSliderExiting}
+                        onView={handlePhotoSliderView}
+                      />
+                    </Suspense>
+                  </ContentErrorBoundary>
                 )}
               </>
             )}

@@ -1,8 +1,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-// eslint-disable-next-line import/extensions -- Native node:test requires the module extension.
-import { buildEntryDetailPath, extractBasePath, isEntryDetailPath } from "./url.js"
+import {
+  buildEntryDetailPath,
+  extractBasePath,
+  getSafeExternalUrl,
+  isEntryDetailPath,
+  openExternalUrl,
+  // eslint-disable-next-line import/extensions -- Native node:test requires the module extension.
+} from "./url.js"
 
 test("builds root reader links as slash-entry-id", () => {
   assert.equal(buildEntryDetailPath("/", 101), "/entry/101")
@@ -29,4 +35,24 @@ test("closes a root detail route back to slash", () => {
   assert.equal(returnPath, "/")
   assert.equal(isEntryDetailPath(returnPath), false)
   assert.equal(buildEntryDetailPath(returnPath, 101), "/entry/101")
+})
+
+test("opens feed-supplied links only for http(s) and without an opener", (t) => {
+  const opened = []
+  const originalOpen = globalThis.open
+  globalThis.open = (...args) => {
+    opened.push(args)
+    return null
+  }
+  t.after(() => {
+    globalThis.open = originalOpen
+  })
+
+  assert.equal(openExternalUrl("javascript:alert(1)"), false)
+  assert.equal(openExternalUrl("data:text/html,x"), false)
+  assert.equal(openExternalUrl(""), false)
+  assert.equal(openExternalUrl("https://news.example.com/item?id=1"), true)
+
+  assert.deepEqual(opened, [["https://news.example.com/item?id=1", "_blank", "noopener"]])
+  assert.equal(getSafeExternalUrl(" JAVASCRIPT:alert(1)"), null)
 })

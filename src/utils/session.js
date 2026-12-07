@@ -2,8 +2,11 @@ import { authState, normalizeAuthValue, resetAuth, setAuth } from "@/store/authS
 import { resetContent } from "@/store/contentState"
 import { commitIdentityData, resetData, setVerifiedServer } from "@/store/dataState"
 import { resetFeedIcons } from "@/store/feedIconsState"
+import { clearAllReadingContinuity } from "@/store/readingContinuityState"
+import { clearLocalReadingSignals } from "@/store/readingSignalsState"
 import { getAuthSessionKey } from "@/utils/auth"
 import { logoutWithKeyRevocation } from "@/utils/auth-apikey"
+import { clearOfflineData } from "@/utils/offline-reading"
 
 export const resetSessionData = () => {
   resetContent()
@@ -11,9 +14,11 @@ export const resetSessionData = () => {
   resetFeedIcons()
 }
 
+// Logging out, or losing the session, also removes the articles saved for offline reading.
 export const clearSession = () => {
   resetAuth()
   resetSessionData()
+  void clearOfflineData()
 }
 
 export const startSession = (auth, serverVersion, currentUser) => {
@@ -31,9 +36,17 @@ export const startSession = (auth, serverVersion, currentUser) => {
   }
 }
 
+// An explicit sign-out also removes what this device kept about the account's reading: scroll
+// positions (reading continuity) and the unsent reading-signal buffer.
+const clearSignedOutSession = () => {
+  clearSession()
+  clearAllReadingContinuity()
+  clearLocalReadingSignals()
+}
+
 export const logoutSession = (options = {}) =>
   logoutWithKeyRevocation({
     auth: authState.get(),
-    onClearSession: clearSession,
+    onClearSession: clearSignedOutSession,
     ...options,
   })

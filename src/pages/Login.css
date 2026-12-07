@@ -23,8 +23,15 @@
   width: 340px;
 }
 
-.login-compatibility-alert {
+.login-compatibility-alert,
+.login-deep-link-alert {
   margin-bottom: 20px;
+}
+
+.login-deep-link-host {
+  display: block;
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
 }
 
 .login-api-key-consent {

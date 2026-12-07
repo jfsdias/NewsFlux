@@ -11,6 +11,7 @@ import Main from "./components/Main/Main"
 import CompactNavigation from "./components/Navigation/CompactNavigation"
 import MediumNavigation from "./components/Navigation/MediumNavigation"
 import Sidebar from "./components/Sidebar/Sidebar"
+import OfflineStatus from "./components/ui/OfflineStatus"
 import DesktopSidebarContext from "./contexts/desktop-sidebar-context"
 import useArticleFontStylesheet from "./hooks/useArticleFontStylesheet"
 import useFeedIconsSync from "./hooks/useFeedIconsSync"
@@ -182,6 +183,7 @@ const App = () => {
             <Main />
             <MediumNavigation />
             <CompactNavigation />
+            <OfflineStatus />
           </div>
         </DesktopSidebarContext.Provider>
       </ConfigProvider>
