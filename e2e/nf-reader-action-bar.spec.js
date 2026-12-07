@@ -58,7 +58,7 @@ test("NF-READER-BAR-1: compact reader bottom action bar, scroll hide and copy li
 
   await test.step("copy link in the more menu confirms with a toast", async () => {
     await bar.getByRole("button", { name: "More actions", exact: true }).click()
-    const sheet = page.getByRole("dialog", { name: "Article actions" })
+    const sheet = page.getByRole("dialog", { name: "More", exact: true })
     await expect(sheet.getByRole("button", { name: "Open source link in new tab" })).toBeVisible()
     await sheet.getByRole("button", { name: "Copy link" }).click()
     await expect(sheet).toBeHidden()

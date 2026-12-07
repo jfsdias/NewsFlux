@@ -592,13 +592,16 @@ const ActionButtons = ({
         <ReaderBar endButtons={showActionBar ? null : endButtons} startButtons={startButtons} />
       </div>
       {showActionBar && (
+        <ReaderActionBar
+          isVisible={isVisible}
+          items={barItems}
+          label={actionLabels.articleActions}
+          visibilityState={visibilityState}
+        />
+      )}
+      {/* An open sheet survives a fold/unfold resize across window classes. */}
+      {(showActionBar || isMoreSheetVisible) && (
         <>
-          <ReaderActionBar
-            isVisible={isVisible}
-            items={barItems}
-            label={actionLabels.articleActions}
-            visibilityState={visibilityState}
-          />
           <ReaderActionSheet
             closeLabel={polyglot.t("reader_chrome.close")}
             groups={sheetGroups}

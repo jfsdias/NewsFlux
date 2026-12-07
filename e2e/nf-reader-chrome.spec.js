@@ -136,7 +136,7 @@ for (const { width, height, phone } of VIEWPORTS) {
       await test.step("more menu lists the article actions", async () => {
         await more.click()
         if (phone) {
-          const sheet = page.getByRole("dialog", { name: "Article actions" })
+          const sheet = page.getByRole("dialog", { name: "More", exact: true })
           await expect(sheet).toBeVisible()
           for (const name of [/Mark as (un)?read/, "Open source link in new tab", "Copy link"]) {
             const item = sheet.getByRole("button", { name })

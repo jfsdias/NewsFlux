@@ -50,13 +50,18 @@ test.describe("F14 Fold and unfold", () => {
   }) => {
     const { page } = await openApp({ path: "/all/entry/20", width: 475, height: 687, touch: true })
     await page.getByRole("button", { name: "More actions", exact: true }).tap()
-    const menu = page.locator("[role=menu], .arco-dropdown, .arco-trigger-popup").first()
+    // Compact windows open the grouped More sheet (a bottom-anchored dialog); wider ones a popup menu.
+    const menu = page
+      .locator("[role=menu], .arco-dropdown, .arco-trigger-popup, .reader-action-sheet")
+      .first()
     await expect(menu).toBeVisible()
 
     const insideViewport = () =>
       page.evaluate(() => {
         const popup = [
-          ...document.querySelectorAll("[role=menu], .arco-dropdown, .arco-trigger-popup"),
+          ...document.querySelectorAll(
+            "[role=menu], .arco-dropdown, .arco-trigger-popup, .reader-action-sheet",
+          ),
         ].find((element) => element.getBoundingClientRect().width > 0)
         const box = popup?.getBoundingClientRect()
         return (
