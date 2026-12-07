@@ -189,7 +189,7 @@ test("BULK-01C-9: the Undo banner sits above the bottom bar and never covers the
       titleBox.x < noticeBox.x + noticeBox.width &&
       noticeBox.y < titleBox.y + titleBox.height &&
       titleBox.y < noticeBox.y + noticeBox.height
-    expect(intersects).toBe(false)
+    expect(intersects, JSON.stringify({ viewport, noticeBox, titleBox })).toBe(false)
     // Thumb zone: the banner ends above the bottom navigation and the docked list footer.
     const footerBox = await page.locator(".entry-panel").boundingBox()
     expect(footerBox).not.toBeNull()
