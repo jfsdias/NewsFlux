@@ -37,6 +37,7 @@ import {
   registerEntryMutationSessionReset,
 } from "@/utils/entry-mutation-state"
 import { publishEntryStatusMutationEvent } from "@/utils/entry-status-mutation-events"
+import { copyTextToClipboard } from "@/utils/reader-action-bar"
 import { openExternalUrl } from "@/utils/url"
 
 const updateEntries = (entries, updatedEntries) => {
@@ -529,7 +530,18 @@ const useEntryActions = () => {
     }
   }
 
+  const handleCopyLink = async (entry) => {
+    const copied = await copyTextToClipboard(entry?.url)
+    if (copied) {
+      Message.success(polyglot.t("actions.link_copied"))
+    } else {
+      Message.error(polyglot.t("actions.copy_failed"))
+    }
+    return copied
+  }
+
   return {
+    handleCopyLink,
     handleFetchContent,
     handleOpenLinkExternally,
     handleSaveToThirdPartyServices,
