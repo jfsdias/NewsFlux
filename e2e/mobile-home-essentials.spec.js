@@ -382,6 +382,11 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
       await route.fulfill({ response, json: feeds })
     })
     await page.route("**/v1/entries?*", async (route) => {
+      // Only the Home list is reshaped; the read entries Essentials also asks for pass through.
+      if (new URL(route.request().url()).searchParams.get("status") === "read") {
+        await route.fallback()
+        return
+      }
       const response = await route.fetch()
       const body = await response.json()
       const template = body.entries[0]
@@ -511,6 +516,11 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
       await route.fulfill({ response, json: feeds })
     })
     await page.route("**/v1/entries?*", async (route) => {
+      // Only the Home list is reshaped; the read entries Essentials also asks for pass through.
+      if (new URL(route.request().url()).searchParams.get("status") === "read") {
+        await route.fallback()
+        return
+      }
       const response = await route.fetch()
       const body = await response.json()
       const entry = body.entries[0]

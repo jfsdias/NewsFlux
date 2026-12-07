@@ -7,7 +7,7 @@ import HomeHighlights from "./HomeHighlights"
 import HomeRecent from "./HomeRecent"
 import HomeStates from "./HomeStates"
 
-import { getStarredEntries } from "@/apis"
+import { getHomeRecentReadEntries, getStarredEntries } from "@/apis"
 import LoadMoreSentinel from "@/components/Article/LoadMoreSentinel"
 import SearchAndSortBar from "@/components/Article/SearchAndSortBar"
 import MutedNotice from "@/components/Mutes/MutedNotice"
@@ -22,13 +22,16 @@ import { contentState, mutedProjectionState } from "@/store/contentState"
 import { dataState, getDataSessionRevision, globallyHiddenFeedIdsState } from "@/store/dataState"
 import { homeEssentialsEnabledState } from "@/store/homeEssentialsState"
 import { homeIdentityState } from "@/store/homePageState"
+import { muteClockState, muteScopeState, muteState } from "@/store/muteState"
 import { settingsState } from "@/store/settingsState"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
+import prepareEntry from "@/utils/entry-presentation"
 import { subscribeEntryStatusMutationEvents } from "@/utils/entry-status-mutation-events"
 import {
   composeHomeSections,
   createEssentialsSnapshot,
   withHiddenOthers,
+  withRecentReadEntries,
 } from "@/utils/home-composition"
 import {
   appendHomeSessionEntries,
@@ -53,6 +56,7 @@ import {
 } from "@/utils/home-personalization-generation"
 import { createHomePersonalizationProfile } from "@/utils/home-personalization-profile"
 import { projectHomePersonalization } from "@/utils/home-personalization-projection"
+import { partitionMutedEntries } from "@/utils/mutes"
 
 import "./HomeEditorial.css"
 
@@ -67,6 +71,11 @@ const currentHomeSessionKey = () => {
     sessionRevision: getDataSessionRevision(),
   })
 }
+
+const EMPTY_ENTRIES = Object.freeze([])
+// How long a loaded Home snapshot waits for the read entries requested with it before Essentials
+// is ranked without them.
+const RECENT_READ_WAIT_MS = 1500
 
 const HOME_RESUME_COALESCE_MS = 250
 const HOME_RESUME_DUPLICATE_WINDOW_MS = 1200
@@ -109,6 +118,10 @@ const HomeEditorial = ({
 
   useEffect(() => {
     let disposed = false
+    // Entries read in the Essentials window, requested once per Home snapshot (the first load and
+    // each refresh) next to the list request. Essentials candidates only: the snapshot waits for
+    // them (at most RECENT_READ_WAIT_MS after the list) and ranks without them if they fail.
+    let recentRead = null
     const getCanonicalRequestKey = () =>
       createArticleListRequestKey({
         content: contentState.get(),
@@ -181,7 +194,58 @@ const HomeEditorial = ({
       return generation
     }
 
-    const commitSnapshot = (generation, content) => {
+    const requestRecentRead = (snapshotRevision) => {
+      if (recentRead?.snapshotRevision === snapshotRevision) {
+        return
+      }
+      if (recentRead) {
+        globalThis.clearTimeout(recentRead.timer)
+      }
+      // Essentials off: nothing ranks read entries, so nothing is requested.
+      const request = {
+        snapshotRevision,
+        entries: homeEssentialsEnabledState.get() ? null : EMPTY_ENTRIES,
+        timer: null,
+      }
+      recentRead = request
+      if (request.entries !== null) {
+        return
+      }
+      void getHomeRecentReadEntries()
+        .then((response) =>
+          Array.isArray(response?.entries)
+            ? response.entries.map((entry) => prepareEntry(entry))
+            : [],
+        )
+        .catch(() => [])
+        .then((entries) => {
+          if (disposed || recentRead !== request || request.entries !== null) {
+            return null
+          }
+          globalThis.clearTimeout(request.timer)
+          request.entries = entries
+          refreshSession()
+          return null
+        })
+    }
+    // The read entries for a loaded snapshot, or null while they are still on their way.
+    const recentReadFor = (snapshotRevision) => {
+      if (recentRead?.snapshotRevision !== snapshotRevision) {
+        requestRecentRead(snapshotRevision)
+      }
+      const request = recentRead
+      if (request.entries === null && request.timer === null) {
+        request.timer = globalThis.setTimeout(() => {
+          if (!disposed && recentRead === request && request.entries === null) {
+            request.entries = EMPTY_ENTRIES
+            refreshSession()
+          }
+        }, RECENT_READ_WAIT_MS)
+      }
+      return request.entries
+    }
+
+    const commitSnapshot = (generation, content, readEntries) => {
       if (
         !isCurrentGeneration(generation) ||
         content.articleListSnapshotRevision !== generation.targetSnapshotRevision
@@ -249,6 +313,7 @@ const HomeEditorial = ({
         essentialsSnapshot: createEssentialsSnapshot({
           entries: getVisibleEntries(),
           now: Date.now(),
+          readEntries,
         }),
         // The starred-entries profile also feeds the Essentials score (only when it was ready).
         profile:
@@ -264,12 +329,18 @@ const HomeEditorial = ({
       if (content.infoFrom !== "home") {
         return
       }
+      // A snapshot on its way (first load or refresh) gets its read entries requested alongside.
+      if (!content.isArticleListReady) {
+        requestRecentRead(content.articleListSnapshotRevision + 1)
+      }
+      const loadedSnapshot = content.isArticleListReady && !content.articleListError
+      const readEntries = loadedSnapshot ? recentReadFor(content.articleListSnapshotRevision) : null
       setSession((previous) => {
         if (previous?.requestKey !== requestKey) {
           return previous
         }
         if (previous.snapshotRevision !== content.articleListSnapshotRevision) {
-          if (!content.isArticleListReady || content.articleListError) {
+          if (!loadedSnapshot || readEntries === null) {
             return previous
           }
           return {
@@ -278,6 +349,7 @@ const HomeEditorial = ({
             essentialsSnapshot: createEssentialsSnapshot({
               entries: getVisibleEntries(),
               now: Date.now(),
+              readEntries,
             }),
           }
         }
@@ -330,8 +402,8 @@ const HomeEditorial = ({
         )
         return
       }
-      if (content.isArticleListReady) {
-        commitSnapshot(generation, content)
+      if (content.isArticleListReady && readEntries !== null) {
+        commitSnapshot(generation, content, readEntries)
       }
     }
     const unsubscribe = contentState.listen(refreshSession)
@@ -339,6 +411,7 @@ const HomeEditorial = ({
     return () => {
       disposed = true
       unsubscribe()
+      globalThis.clearTimeout(recentRead?.timer)
       if (generationRef.current?.status === "pending") {
         generationRef.current = invalidateHomePersonalizationGeneration(generationRef.current)
       }
@@ -443,9 +516,24 @@ const HomeEditorial = ({
     [activeSession, entries],
   )
   const essentialsEnabled = useStore(homeEssentialsEnabledState)
+  // Essentials also ranks the entries read in its window (fetched with the snapshot, mutes applied
+  // like everywhere on Home); Highlights, lanes and Latest stay with the unread list.
+  const recentReadEntries = activeSession?.essentialsSnapshot?.readEntries ?? EMPTY_ENTRIES
+  const mutes = useStore(muteState)
+  const muteScope = useStore(muteScopeState)
+  const muteClock = useStore(muteClockState)
+  const essentialsEntries = useMemo(
+    () =>
+      withRecentReadEntries(
+        entries,
+        partitionMutedEntries(recentReadEntries, mutes, { now: muteClock, scope: muteScope })
+          .visible,
+      ),
+    [entries, recentReadEntries, mutes, muteClock, muteScope],
+  )
   const essentialsModel = useHomeEssentialsModel({
     enabled: essentialsEnabled,
-    entries,
+    entries: essentialsEntries,
     profile: activeSession?.profile ?? null,
     sessionKey: requestKey,
     snapshot: activeSession?.essentialsSnapshot,
