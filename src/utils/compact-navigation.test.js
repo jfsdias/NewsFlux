@@ -123,36 +123,6 @@ test("COMPACT-NAV: safe area contract and css rules", () => {
   assert.ok(cssSource.includes("gap: 4px"))
 })
 
-test("NAV-PR1-R2: invoker tracking atom state transitions", async () => {
-  const sidebarStatePath = path.resolve("src/store/sidebarState.js")
-  const sidebarStateSource = fs.readFileSync(sidebarStatePath, "utf8")
-
-  // Must export mobileSidebarInvokerState and setMobileSidebarInvoker
-  assert.ok(sidebarStateSource.includes("export const mobileSidebarInvokerState = atom(null)"))
-  assert.ok(
-    sidebarStateSource.includes(
-      "export const setMobileSidebarInvoker = createSetter(mobileSidebarInvokerState)",
-    ),
-  )
-
-  // Verify in-memory atom behavior
-  const { atom } = await import("nanostores")
-  const testInvokerState = atom(null)
-  assert.equal(testInvokerState.get(), null)
-
-  testInvokerState.set("compact-sources")
-  assert.equal(testInvokerState.get(), "compact-sources")
-
-  testInvokerState.set(null)
-  assert.equal(testInvokerState.get(), null)
-
-  testInvokerState.set("header")
-  assert.equal(testInvokerState.get(), "header")
-
-  testInvokerState.set(null)
-  assert.equal(testInvokerState.get(), null)
-})
-
 test("MOBILE-SOURCES: CompactNavigation opens the Sources page, not the drawer", () => {
   const componentPath = path.resolve("src/components/Navigation/CompactNavigation.jsx")
   const componentSource = fs.readFileSync(componentPath, "utf8")
@@ -169,53 +139,17 @@ test("MOBILE-SOURCES: /sources keeps the Sources tab active", () => {
   assert.equal(resolveCompactNavActiveKey("/sources"), COMPACT_NAV_DESTINATIONS.SOURCES)
 })
 
-test("NAV-PR1-R4: stable Drawer host decoupled from trigger and owned by App shell", () => {
-  const appPath = path.resolve("src/App.jsx")
-  const triggerPath = path.resolve("src/components/Article/SidebarTrigger.jsx")
-  const drawerHostPath = path.resolve("src/components/Article/SidebarDrawerHost.jsx")
-
-  const appSource = fs.readFileSync(appPath, "utf8")
-  const triggerSource = fs.readFileSync(triggerPath, "utf8")
-  const drawerHostSource = fs.readFileSync(drawerHostPath, "utf8")
-
-  // App imports and mounts SidebarDrawerHost stably at root
-  assert.ok(appSource.includes("SidebarDrawerHost"), "App.jsx must mount SidebarDrawerHost")
-  assert.ok(appSource.includes("<SidebarDrawerHost"), "App.jsx must render <SidebarDrawerHost />")
-
-  // SidebarTrigger does NOT mount SidebarDrawerHost (decoupled)
-  assert.ok(
-    !triggerSource.includes("<SidebarDrawerHost"),
-    "SidebarTrigger must not mount SidebarDrawerHost",
+test("SOURCES: the medium rail opens the same Sources page under the same name", () => {
+  const componentSource = fs.readFileSync(
+    path.resolve("src/components/Navigation/MediumNavigation.jsx"),
+    "utf8",
   )
 
-  // Drawer host contains the Drawer component with id mobile-sidebar-drawer
-  assert.ok(drawerHostSource.includes('id="mobile-sidebar-drawer"'))
-  assert.ok(drawerHostSource.includes("<Drawer"))
-})
-
-test("NAV-PR1-R3: SidebarDrawerHost multi-invoker focus return contract", () => {
-  const drawerHostPath = path.resolve("src/components/Article/SidebarDrawerHost.jsx")
-  const drawerFocusPath = path.resolve("src/utils/drawer-focus.js")
-  const drawerHostSource = fs.readFileSync(drawerHostPath, "utf8")
-  const drawerFocusSource = fs.readFileSync(drawerFocusPath, "utf8")
-
-  // Checks shouldRestoreFocus before focusing
-  assert.ok(drawerHostSource.includes("if (!shouldRestoreFocus)"))
-
-  // Delegates focus restoration to restoreDrawerFocus
-  assert.ok(drawerHostSource.includes("restoreDrawerFocus({"))
-
-  // Handles both invoker targets in drawer-focus
-  assert.ok(drawerFocusSource.includes('invoker === "compact-sources"'))
-  assert.ok(drawerFocusSource.includes('invoker === "medium-sources"'))
-  assert.ok(drawerFocusSource.includes("resolveCurrentDrawerFocusTarget"))
-
-  // Clears invoker state on close
-  assert.ok(drawerHostSource.includes("setMobileSidebarInvoker(null)"))
-
-  // Navigation close sets restoreFocusAfterClose to false
-  assert.ok(drawerHostSource.includes("const closeSidebarAfterNavigation = () => {"))
-  assert.ok(drawerHostSource.includes("restoreFocusAfterCloseRef.current = false"))
+  assert.ok(componentSource.includes('to: "/sources"'))
+  assert.ok(componentSource.includes('polyglot.t("sidebar.sources")'))
+  assert.ok(!componentSource.includes("sidebar.feeds"))
+  assert.ok(!componentSource.includes("aria-haspopup"))
+  assert.ok(!componentSource.includes("mobile-sidebar-drawer"))
 })
 
 test("NAV-PR1-R3: no persistent state in R2 and R3 files", () => {
@@ -224,8 +158,6 @@ test("NAV-PR1-R3: no persistent state in R2 and R3 files", () => {
     "src/components/Navigation/CompactNavigation.jsx",
     "src/components/Navigation/MediumNavigation.jsx",
     "src/components/Article/SidebarTrigger.jsx",
-    "src/components/Article/SidebarDrawerHost.jsx",
-    "src/utils/drawer-focus.js",
   ]
 
   for (const relativePath of filesToCheck) {

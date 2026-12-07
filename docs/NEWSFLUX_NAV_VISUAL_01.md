@@ -66,7 +66,7 @@ The compact bottom bar renders the same shared five-destination model:
 2. All
 3. Today
 4. Starred
-5. Sources/Browse — the label remains an open decision.
+5. Sources — the owner chose this one name for the tab, the rail, the page and the locale keys (2026-12).
 
 ```text
 COMPACT_NAV_V1=SOLID
@@ -190,10 +190,10 @@ Current implementation status is recorded above. PR #71 acceptance/merge establi
 
 Keep exactly these nine decisions open; do not replace them with visual packages or backlog categories:
 
-1. Fifth destination label: Sources vs Browse.
+1. Fifth destination label: Sources vs Browse. Resolved (2026-12): Sources.
 2. Fold/tablet behavior at widths `>=993px`.
 3. Whether compact navigation hides on scroll.
-4. Sources Drawer vs a future bottom sheet.
+4. Sources Drawer vs a future bottom sheet. Resolved (2026-12): neither; the Sources page is used at every width.
 5. Glass underlay eligibility and treatment.
 6. Profile placement in the medium rail.
 7. Compact Mark-All chip ordering.

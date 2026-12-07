@@ -88,6 +88,13 @@
     margin-block: auto;
   }
 
+  .login-help {
+    margin-top: 32px;
+  }
+}
+
+/* Phones, and touch screens at any width: form controls are full 44px targets. */
+@media screen and (max-width: 768px), (pointer: coarse) {
   .login-form .arco-form-label-item {
     font-size: var(--mobile-form-font-size);
     line-height: 24px;
@@ -102,7 +109,8 @@
   }
 
   .login-form .arco-input-group,
-  .login-form .arco-input-inner-wrapper {
+  .login-form .arco-input-inner-wrapper,
+  .login-form .arco-input-inner-wrapper > .arco-input {
     height: 100%;
   }
 
@@ -137,7 +145,6 @@
     flex-wrap: wrap;
     align-items: center;
     column-gap: 8px;
-    margin-top: 32px;
     font-size: 14px;
     line-height: 22px;
   }

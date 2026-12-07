@@ -14,11 +14,7 @@ import { polyglotState } from "@/hooks/useLanguage"
 import useWindowClass from "@/hooks/useWindowClass"
 import { contentState, setActiveContent } from "@/store/contentState"
 import { dataState, unreadTotalState } from "@/store/dataState"
-import {
-  mobileSidebarVisibleState,
-  setMobileSidebarInvoker,
-  setMobileSidebarVisible,
-} from "@/store/sidebarState"
+import { readerDockedState } from "@/store/splitViewState"
 import { COMPACT_NAV_DESTINATIONS, resolveCompactNavActiveKey } from "@/utils/compact-navigation"
 import { formatNavigationBadge, formatNavigationCountLabel } from "@/utils/source-navigation"
 
@@ -27,14 +23,15 @@ import "./MediumNavigation.css"
 const MediumNavigation = () => {
   const { isMedium } = useWindowClass()
   const { activeContent } = useStore(contentState, { keys: ["activeContent"] })
-  const isReaderActive = Boolean(activeContent)
+  const isReaderDocked = useStore(readerDockedState)
+  // A docked reader sits beside the list, so the rail stays; a full-size reader covers it.
+  const isReaderActive = Boolean(activeContent) && !isReaderDocked
   const location = useLocation()
   const { polyglot } = useStore(polyglotState)
   const unreadTotal = useStore(unreadTotalState)
   const { starredCount, unreadTodayCount } = useStore(dataState, {
     keys: ["starredCount", "unreadTodayCount"],
   })
-  const sidebarVisible = useStore(mobileSidebarVisibleState)
 
   const activeKey = useMemo(
     () => resolveCompactNavActiveKey(location.pathname),
@@ -43,14 +40,6 @@ const MediumNavigation = () => {
 
   const handleNavigate = useCallback(() => {
     setActiveContent(null)
-  }, [])
-
-  const handleToggleSources = useCallback(() => {
-    const nextVisible = !mobileSidebarVisibleState.get()
-    if (nextVisible) {
-      setMobileSidebarInvoker("medium-sources")
-    }
-    setMobileSidebarVisible(nextVisible)
   }, [])
 
   if (!isMedium || isReaderActive || !polyglot) {
@@ -100,13 +89,13 @@ const MediumNavigation = () => {
     },
     {
       key: COMPACT_NAV_DESTINATIONS.SOURCES,
-      label: polyglot.t("sidebar.feeds"),
+      label: polyglot.t("sidebar.sources"),
       Icon: IconFolder,
+      to: "/sources",
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.SOURCES,
-      onClick: handleToggleSources,
+      badge: null,
       count: 0,
       countType: "unread",
-      isDialogTrigger: true,
     },
   ]
 
@@ -119,7 +108,7 @@ const MediumNavigation = () => {
     >
       <div className="medium-navigation-items">
         {items.map((item) => {
-          const { Icon, badge, count, countType, isActive, isDialogTrigger, key, label } = item
+          const { Icon, badge, count, countType, isActive, key, label } = item
           const accessibleName = formatNavigationCountLabel(label, count, {
             countType,
             polyglot,
@@ -136,25 +125,6 @@ const MediumNavigation = () => {
               <span className="medium-navigation-label">{label}</span>
             </>
           )
-
-          if (isDialogTrigger) {
-            return (
-              <button
-                key={key}
-                aria-controls="mobile-sidebar-drawer"
-                aria-expanded={sidebarVisible}
-                aria-haspopup="dialog"
-                aria-label={accessibleName}
-                className={controlClassName}
-                data-nav-key={key}
-                data-testid="medium-nav-sources"
-                type="button"
-                onClick={item.onClick}
-              >
-                {contents}
-              </button>
-            )
-          }
 
           return (
             <Link
