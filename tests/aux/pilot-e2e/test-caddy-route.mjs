@@ -20,6 +20,7 @@ await new Promise((resolve) => upstream.listen(18_889, "127.0.0.1", resolve))
 const config = (await readFile("ops/deploy/article-intel-pilot/Caddyfile", "utf8"))
   .replace(":2000", ":18890")
   .replaceAll("summary-api:8788", "127.0.0.1:18889")
+  .replaceAll("story-ranker:8787", "127.0.0.1:18889")
 await writeFile(path.join(dir, "Caddyfile"), config)
 const proc = spawn(
   binary,
@@ -146,7 +147,24 @@ try {
   assert.equal(secured.headers.get("x-frame-options"), "DENY")
   assert.match(secured.headers.get("permissions-policy") ?? "", /camera=\(\)/)
   assert.equal(secured.headers.get("referrer-policy"), "strict-origin-when-cross-origin")
-  assert.equal(secured.headers.get("strict-transport-security"), "max-age=31536000")
+  // HSTS belongs to the TLS edge only; this plain-HTTP layer must not send a second copy.
+  assert.equal(secured.headers.has("strict-transport-security"), false)
+  // Story ranking: only POST /v1/rank with a Miniflux key from the trusted edge, prefix stripped, HTTPS asserted.
+  const rank = "http://127.0.0.1:18890/api/story-candidates/v1/rank"
+  const rankHeaders = { "X-Forwarded-Proto": "https", "X-Miniflux-API-Key": "synthetic-key" }
+  const ranked = await fetch(rank, { method: "POST", headers: rankHeaders, body: "{}" })
+  assert.equal(ranked.status, 200)
+  assert.deepEqual(await ranked.json(), { path: "/v1/rank", protocol: "https" })
+  assert.equal(ranked.headers.has("strict-transport-security"), false)
+  for (const [url, init] of [
+    [rank, { method: "POST", headers: { "X-Forwarded-Proto": "https" } }],
+    [rank, { method: "POST", headers: { "X-Miniflux-API-Key": "synthetic-key" } }],
+    [rank, { method: "GET", headers: rankHeaders }],
+    ["http://[::1]:18890/api/story-candidates/v1/rank", { method: "POST", headers: rankHeaders }],
+    ["http://127.0.0.1:18890/api/story-candidates/healthz", { headers: rankHeaders }],
+  ]) {
+    assert.equal((await fetch(url, init)).status, 403, `${init.method ?? "GET"} ${url}`)
+  }
   // Existing catchall preserved: non-API static paths are still served by the SPA handlers.
   assert.notEqual((await fetch("http://127.0.0.1:18890/")).status, 403)
   console.log("CADDY_ROUTE=PASS")

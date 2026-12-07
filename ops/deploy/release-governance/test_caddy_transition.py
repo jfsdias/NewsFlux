@@ -21,6 +21,7 @@ PRE_STAGE1 = "6970ee2b48b3c2e904a3a7fb5460afcb2fcad6e3647b55b812b68a1c1fdc9108"
 STAGE1 = "56d434b9c81e66d9e03a827be3bd42f48dd68636c83a0ea9baa70322f30f95d6"
 AI_SETTINGS = "201d453332bd2cbc82f645471a9386b6a39acb9c26a63f607df41f7539346371"
 READING_SIGNALS = "5df9e3948217e90af03b17244a6d713041c12d70703a0cf38ef13f7c36e9d9d7"
+SECURITY_HEADERS = "2b2a82fe899f155809de0ba7bb4f6c32fec99f9d795d21e447d9453a9f836bd6"
 REPO = HERE.parent.parent.parent
 
 FAKE_DOCKER = textwrap.dedent(r'''
@@ -80,6 +81,10 @@ class CaddyTransitionTests(unittest.TestCase):
             ["git", "show", "44c03c8871a69a85eabb96acd33dd67badf89c48:ops/deploy/article-intel-pilot/Caddyfile"],
             cwd=REPO, check=True, capture_output=True).stdout
         assert hashlib.sha256(self.reading_signals).hexdigest() == READING_SIGNALS
+        self.security_headers = subprocess.run(
+            ["git", "show", "b961d7f99507a93267d862a7e05351b50965292d:ops/deploy/article-intel-pilot/Caddyfile"],
+            cwd=REPO, check=True, capture_output=True).stdout
+        assert hashlib.sha256(self.security_headers).hexdigest() == SECURITY_HEADERS
         self.target = self.stage1 + b"\n# synthetic release target: admin routes would be added here\n"
         # Exact source repo the release script requires (clean checkout at APPROVED_SHA).
         src_repo = root / "origin"
@@ -175,6 +180,32 @@ class CaddyTransitionTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(sha(self.caddy), READING_SIGNALS)
 
+    def test_security_headers_state_is_an_accepted_prior_state(self):
+        # The state live since 54c5459b (#366, with HSTS) must migrate to the edge-owned-HSTS Caddyfile and roll back exactly.
+        self.caddy.write_bytes(self.security_headers)
+        code, out = self.op("update-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"CADDY_FROM_SHA256={SECURITY_HEADERS}", out)
+        code, out = self.op("rollback-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sha(self.caddy), SECURITY_HEADERS)
+
+    def test_update_caddy_runs_standalone_after_a_reader_only_release(self):
+        # prepare -> reader -> update-caddy with the same APPROVED_SHA: the Caddy step needs only the exact
+        # source and the Reader's bind mount (the fake docker answers nothing about the Summary), and a
+        # Reader-only state file in the release dir neither blocks it nor is touched by it.
+        reader_state = self.release_dir / "reader-only.env"
+        reader_state.write_text("READER_AI_ENABLED=1\n")
+        self.caddy.write_bytes(self.security_headers)
+        code, out = self.op("update-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertIn("CADDY_UPDATE=PASS", out)
+        self.assertEqual(reader_state.read_text(), "READER_AI_ENABLED=1\n")
+        self.assertFalse(any("summary" in line for line in self.log.read_text().splitlines()))
+        code, out = self.op("rollback-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sha(self.caddy), SECURITY_HEADERS)
+
     def test_main_caddyfile_sends_security_headers_on_every_route(self):
         source = (REPO / "ops/deploy/article-intel-pilot/Caddyfile").read_text()
         block = source.split("\nheader {", 1)[1].split("\n}", 1)[0]
@@ -185,11 +216,31 @@ class CaddyTransitionTests(unittest.TestCase):
             self.assertIn(directive, csp)
         for header in ("X-Content-Type-Options nosniff", "Referrer-Policy strict-origin-when-cross-origin",
                        "Cross-Origin-Opener-Policy same-origin", "X-Frame-Options DENY",
-                       'Permissions-Policy "accelerometer=(), camera=(), geolocation=()',
-                       'Strict-Transport-Security "max-age=31536000"'):
+                       'Permissions-Policy "accelerometer=(), camera=(), geolocation=()'):
             self.assertIn(header, block)
         # Global (not inside a route), so it covers the SPA, static assets and proxied sidecars alike.
         self.assertLess(source.index("\nheader {"), source.index("handle"))
+
+    def test_app_layer_caddyfiles_leave_hsts_to_the_tls_edge(self):
+        # The TLS edge owns Strict-Transport-Security; a second copy from this plain-HTTP layer was a duplicate header.
+        for path in ("ops/deploy/article-intel-pilot/Caddyfile", "Caddyfile"):
+            with self.subTest(path):
+                directives = [l for l in (REPO / path).read_text().lower().splitlines() if not l.strip().startswith("#")]
+                self.assertFalse([l for l in directives if "strict-transport-security" in l])
+
+    def test_main_caddyfile_routes_story_ranking_only_from_the_trusted_edge(self):
+        source = (REPO / "ops/deploy/article-intel-pilot/Caddyfile").read_text()
+        block = source.split("@storyRank {", 1)[1].split("\n}", 1)[0]
+        for line in ("path /api/story-candidates/v1/rank", "method POST", "header X-Miniflux-API-Key *",
+                     "header X-Forwarded-Proto https", "remote_ip {$NEWSFLUX_PILOT_TRUSTED_PROXY_IP}"):
+            self.assertIn(line, block)
+        handler = source.split("handle @storyRank {", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("max_size 256KB", handler)
+        self.assertIn("reverse_proxy {$STORY_RANKER_UPSTREAM:story-ranker:8787}", handler)
+        self.assertIn("header_up X-Forwarded-Proto https", handler)
+        self.assertIn("handle /api/story-candidates/* {\n    respond 403\n}", source)
+        self.assertNotIn("handle_path /api/story-candidates/*", source)
+        self.assertLess(source.index("@storyRank {"), source.index("@staticFiles"))
 
     def test_main_caddyfile_routes_reading_signals_only_from_the_trusted_edge(self):
         source = (REPO / "ops/deploy/article-intel-pilot/Caddyfile").read_text()

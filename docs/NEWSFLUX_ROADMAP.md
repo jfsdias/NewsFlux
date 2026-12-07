@@ -90,7 +90,7 @@ This addendum records what merged on `main` on 2026-12-07, up to `5bd2655c800a08
 
 ### Delivered in this wave
 
-- **DONE Security and CI hardening:** #366 (Wave 0, closes the reader attack chain: Reader plus Caddyfile; optional `NEWSFLUX_CSP_CONNECT_SRC`; HSTS one year), #368 (pinned actions, all-required status job `ci-ok`, narrower `test:fonts`), #362 and #363 (story-ranker authentication and bounds; versioned SQLite, backups, bounded caches in the sidecars), #364 (repository hygiene), #382 (flaky mute-expiry test fixed; E2E job timeout 30 to 45 minutes).
+- **DONE Security and CI hardening:** #366 (Wave 0, closes the reader attack chain: Reader plus Caddyfile; optional `NEWSFLUX_CSP_CONNECT_SRC`; its HSTS line was later removed because the TLS edge owns HSTS and the header went out twice), #368 (pinned actions, all-required status job `ci-ok`, narrower `test:fonts`), #362 and #363 (story-ranker authentication and bounds; versioned SQLite, backups, bounded caches in the sidecars), #364 (repository hygiene), #382 (flaky mute-expiry test fixed; E2E job timeout 30 to 45 minutes).
 - **DONE Robustness, offline and polish:** #365 (nav badges, Sources naming, focus rings, contrast, Home `h1`, `dvh`), #374 (lazy Arco styles, content error boundaries, throttled continuity), #369 (offline reading with saved articles, images and an action queue; default 100 articles).
 - **DONE Touch and wide layouts (Duo):** #367 (row swipe with Undo, header folds on scroll, inline search), #371 (list and reader side by side on the open Duo; Sources page at every width), #376 (NF-STORY-2 E2E fix), #378 (navigation feedback tiers: Undo banner in the thumb zone, Settings in the list menu, leaner sidebar).
 - **DONE Reader:** #372 (action hierarchy: compact bottom bar plus More sheet, Copy link; see [`design/READER_ACTION_HIERARCHY.md`](./design/READER_ACTION_HIERARCHY.md)), #375 (contrast and reading tokens), #379 (reading progress line and Listen), #380 (reader themes, line height and hyphenation; new persisted settings `readerTheme` and `readerLineHeight`, owner-approved), #385 (reader tools use the fetched full content; on an explicit AI tap Miniflux `update_content` is called first).
@@ -106,7 +106,7 @@ This addendum records what merged on `main` on 2026-12-07, up to `5bd2655c800a08
 - Digest hashing: SHA-256 vs HMAC.
 - Sources naming (#365).
 - Tree sanitizer vs DOMPurify (#366).
-- HSTS max-age (#366).
+- HSTS max-age (#366): settled, the TLS edge owns HSTS and the app layer sends none. Edge follow-up for the owner: `preload` without `includeSubDomains` does not qualify for the browser preload list; add `includeSubDomains` only if every subdomain serves HTTPS, otherwise drop `preload`.
 - CSP `connect-src` narrowing (#366).
 - Video embed host list (#366).
 - Offline default of 100 articles (#369).

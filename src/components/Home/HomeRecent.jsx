@@ -18,11 +18,11 @@ import {
 } from "@/store/storyCandidateState"
 import { projectRecentEntries } from "@/utils/home-editorial-projection"
 import { getHomeIdentityKey } from "@/utils/home-page"
-import { getStoryCandidates } from "@/utils/story-candidate-api"
+import { getStoryCandidates, storyCandidateRankingEndpoint } from "@/utils/story-candidate-api"
 import startHomeStoryCandidateRuntime from "@/utils/story-candidate-runtime"
 import { useHomeStoryProjection } from "@/utils/story-identity"
 
-const STORY_CANDIDATE_RANKING_ENABLED = import.meta.env.VITE_STORY_CANDIDATE_RANKING === "1"
+const STORY_CANDIDATE_RANKING_ENABLED = storyCandidateRankingEndpoint() !== null
 
 const getAuthenticatedStoryCandidates = (entries, options) =>
   getStoryCandidates(entries, { ...options, auth: authState.get() })

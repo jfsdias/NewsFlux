@@ -16,7 +16,10 @@
 #   steps: preflight-reader (read-only) | build-reader (live build flags reproduced and verified)
 #          | promote-reader-only | smoke-reader | rollback-reader
 #   Owner-approved flag change (otherwise every flag is copied from the live Reader):
-#   READER_SET_AI_ENABLED=0|1  READER_SET_WALLHOP_EXTERNAL_OPEN=|true  (set = change, unset = keep live)
+#   READER_SET_AI_ENABLED=0|1  READER_SET_WALLHOP_EXTERNAL_OPEN=|true  READER_SET_STORY_RANKING=0|1
+#   (set = change, unset = keep live). Story ranking on needs the story-ranker sidecar healthy and the
+#   pilot Caddyfile story route live first (ops/deploy/story-ranker/deploy.sh apply, then update-caddy).
+#   sudo -E bash ai-functional-release.sh bundle-flags <bundle.js   # read-only: flags of a minified bundle
 #   sudo -E bash ai-functional-release.sh s5-attestation-path   # prints $RELEASE_DIR/s5-key-attestation.json
 #   sudo python3 s5_key_audit.py ... --out "$(sudo -E bash ai-functional-release.sh s5-attestation-path)"
 #   sudo -E bash ai-functional-release.sh s5-preflight     # read-only LiteLLM key/model/price/budget/logging gates
@@ -58,11 +61,13 @@ LOCK="${NEWSFLUX_RELEASE_LOCK:-/run/lock/newsflux-release.lock}"
 #   56d434b… Stage 1 Caddyfile (main 57f1c6a…d54eda2: summary + GET-only catalog route)
 #   201d453… AI settings Caddyfile (c7e40fc5, #264: scoped admin routes; live through 193b3ae1)
 #   5df9e39… reading-signals Caddyfile (44c03c88, NF-0903: sidecar route; before the security headers)
+#   2b2a82f… security-headers Caddyfile (b961d7f9, #366: CSP + HSTS; live since 54c5459b)
 ACCEPTED_PRIOR_CADDY_SHAS=(
   6970ee2b48b3c2e904a3a7fb5460afcb2fcad6e3647b55b812b68a1c1fdc9108
   56d434b9c81e66d9e03a827be3bd42f48dd68636c83a0ea9baa70322f30f95d6
   201d453332bd2cbc82f645471a9386b6a39acb9c26a63f607df41f7539346371
   5df9e3948217e90af03b17244a6d713041c12d70703a0cf38ef13f7c36e9d9d7
+  2b2a82fe899f155809de0ba7bb4f6c32fec99f9d795d21e447d9453a9f836bd6
 )
 CADDY_STATE_DIR="$RELEASE_DIR/caddy"
 # Test-only fault injection for the disposable rehearsals; ignored for the production release root.
@@ -76,10 +81,14 @@ READER_RECOVERY_BASE_PATH="${READER_RECOVERY_BASE_PATH:-}"
 # WallHop path A (user's browser opens the article on WallHop after a per-click consent). Off unless exactly "true".
 READER_WALLHOP_EXTERNAL_OPEN="${READER_WALLHOP_EXTERNAL_OPEN:-}"
 [[ -z "$READER_WALLHOP_EXTERNAL_OPEN" || "$READER_WALLHOP_EXTERNAL_OPEN" == true ]] || { echo "GATE=BLOCKED CODE=READER_WALLHOP_EXTERNAL_OPEN_INVALID"; exit 1; }
+# Story candidate ranking on Home Recent (fail-open; needs the story-ranker sidecar). Off unless exactly "1".
+READER_STORY_RANKING="${READER_STORY_RANKING:-}"
+[[ -z "$READER_STORY_RANKING" || "$READER_STORY_RANKING" == 1 ]] || { echo "GATE=BLOCKED CODE=READER_STORY_RANKING_INVALID"; exit 1; }
 # Reader-only release: explicit, owner-approved flag changes. Unset keeps the live value.
 [[ -z "${READER_SET_AI_ENABLED+x}" || "$READER_SET_AI_ENABLED" =~ ^[01]$ ]] || { echo "GATE=BLOCKED CODE=READER_SET_AI_ENABLED_INVALID"; exit 1; }
 [[ -z "${READER_SET_WALLHOP_EXTERNAL_OPEN+x}" || -z "$READER_SET_WALLHOP_EXTERNAL_OPEN" || "$READER_SET_WALLHOP_EXTERNAL_OPEN" == true ]] \
   || { echo "GATE=BLOCKED CODE=READER_SET_WALLHOP_EXTERNAL_OPEN_INVALID"; exit 1; }
+[[ -z "${READER_SET_STORY_RANKING+x}" || "$READER_SET_STORY_RANKING" =~ ^[01]$ ]] || { echo "GATE=BLOCKED CODE=READER_SET_STORY_RANKING_INVALID"; exit 1; }
 PUBLIC_CURL_RESOLVE="${NEWSFLUX_PUBLIC_CURL_RESOLVE:-}" # optional "host:443:ip" when hairpin DNS is unavailable
 PUBLIC_CURL_CACERT="${NEWSFLUX_PUBLIC_CURL_CACERT:-}"   # optional CA bundle (disposable rehearsal only)
 
@@ -174,6 +183,7 @@ build() {
     --build-arg VITE_ARTICLE_INTELLIGENCE_ENABLED="$READER_AI_ENABLED" \
     --build-arg VITE_CONTENT_FALLBACK_READER_BASE_PATH="$READER_RECOVERY_BASE_PATH" \
     --build-arg VITE_WALLHOP_EXTERNAL_OPEN_ENABLED="$READER_WALLHOP_EXTERNAL_OPEN" \
+    --build-arg VITE_STORY_CANDIDATE_RANKING="$READER_STORY_RANKING" \
     -t "newsflux-reader:$APPROVED_SHA" "$SRC" >/dev/null
   local kind
   for kind in summary reader; do
@@ -591,25 +601,30 @@ reader_bundle() { # container|image -> concatenated JS of the served bundle on s
   else docker run --rm --network none --entrypoint sh "$2" -c "$cmd"; fi
 }
 
-bundle_flags() { # minified JS on stdin -> READER_AI_ENABLED / READER_WALLHOP_EXTERNAL_OPEN / READER_RECOVERY_BASE_PATH
-  local js id ai wallhop recovery
+bundle_flags() { # minified JS on stdin -> READER_AI_ENABLED / READER_WALLHOP_EXTERNAL_OPEN / READER_RECOVERY_BASE_PATH / READER_STORY_RANKING
+  local js id ai wallhop recovery story
   js="$(cat)"
   id='[A-Za-z_$][A-Za-z0-9_$]*'
   # isArticleIntelligenceEnabled, isWallhopExternalOpenEnabled and getContentFallbackReaderBasePath after minification.
   ai="$(grep -oE '[(]'"$id"'=`[01]?`[)]=>'"$id"'===`1`' <<<"$js" | sort -u || true)"
   wallhop="$(grep -oE '[(]'"$id"'=`(true)?`[)]=>'"$id"'===`true`' <<<"$js" | sort -u || true)"
   recovery="$(grep -oE '[(]'"$id"'=(void 0|`[^`]*`)[)]=>typeof '"$id"'!=`string`[|][|]!'"$id"'[?]null' <<<"$js" | sort -u || true)"
+  # storyCandidateRankingEndpoint (src/utils/story-candidate-api.js): (flag, endpoint) => flag === "1" ? endpoint : null.
+  story="$(grep -oE '[(]'"$id"'(=`[^`]*`|=void 0)?,'"$id"'=(`/api/story-candidates/v1/rank`|'"$id"')[)]=>'"$id"'===`1`[?]'"$id"':null' <<<"$js" | sort -u || true)"
   # Builds after the content-fallback retirement (#331) no longer contain the recovery helper at all;
   # its absence means recovery is off, exactly like an unset build argument.
-  [[ "$(grep -c . <<<"$ai")" -eq 1 && "$(grep -c . <<<"$wallhop")" -eq 1 && "$(grep -c . <<<"$recovery")" -le 1 ]] || return 1
+  # Builds before the story ranking build argument have no ranking helper either: absent means off.
+  [[ "$(grep -c . <<<"$ai")" -eq 1 && "$(grep -c . <<<"$wallhop")" -eq 1 && "$(grep -c . <<<"$recovery")" -le 1 \
+    && "$(grep -c . <<<"$story")" -le 1 ]] || return 1
   printf 'READER_AI_ENABLED=%s\n' "$(sed -E 's/^[(][^=]*=`([01]?)`.*$/\1/' <<<"$ai")"
   printf 'READER_WALLHOP_EXTERNAL_OPEN=%s\n' "$(sed -E 's/^[(][^=]*=`(true)?`.*$/\1/' <<<"$wallhop")"
   if [[ -z "$recovery" || "$recovery" == *"=void 0)"* ]]; then printf 'READER_RECOVERY_BASE_PATH=\n'
   else printf 'READER_RECOVERY_BASE_PATH=%s\n' "$(sed -E 's/^[(][^=]*=`([^`]*)`.*$/\1/' <<<"$recovery")"; fi
+  if [[ "$story" == '('*'=`1`,'* ]]; then printf 'READER_STORY_RANKING=1\n'; else printf 'READER_STORY_RANKING=\n'; fi
 }
 
 state_value() { sed -n "s/^$1=//p" "$READER_ONLY_STATE" | head -1; }
-recorded_flags() { grep -E '^READER_(AI_ENABLED|WALLHOP_EXTERNAL_OPEN|RECOVERY_BASE_PATH)=' "$READER_ONLY_STATE"; }
+recorded_flags() { grep -E '^READER_(AI_ENABLED|WALLHOP_EXTERNAL_OPEN|RECOVERY_BASE_PATH|STORY_RANKING)=' "$READER_ONLY_STATE"; }
 
 target_flags() { # live flags on stdin -> the flags this release ships (live, plus explicit owner changes)
   local line key
@@ -618,6 +633,7 @@ target_flags() { # live flags on stdin -> the flags this release ships (live, pl
     case "$key" in
       READER_AI_ENABLED) [[ -n "${READER_SET_AI_ENABLED+x}" ]] && line="$key=$READER_SET_AI_ENABLED" ;;
       READER_WALLHOP_EXTERNAL_OPEN) [[ -n "${READER_SET_WALLHOP_EXTERNAL_OPEN+x}" ]] && line="$key=$READER_SET_WALLHOP_EXTERNAL_OPEN" ;;
+      READER_STORY_RANKING) [[ -n "${READER_SET_STORY_RANKING+x}" ]] && line="$key=${READER_SET_STORY_RANKING/#0/}" ;;
     esac
     printf '%s\n' "$line"
   done
@@ -629,6 +645,18 @@ flag_changes() { # live and target flag blocks -> "KEY:old->new" list, or "none"
     printf '%s:%s->%s,' "${line%%=*}" "$(sed -n "s/^${line%%=*}=//p" <<<"$1")" "${line#*=}"
   done)"
   printf '%s\n' "${changes:-none}" | sed 's/,$//'
+}
+
+# A build with story ranking on is shipped only when the Reader can serve it: the live (bind-mounted) Caddyfile
+# has the trusted story route and the sidecar answers /healthz from inside the Reader. Read-only.
+story_ranking_ready() { # gate flags
+  [[ "$(sed -n 's/^READER_STORY_RANKING=//p' <<<"$2")" == 1 ]] || return 0
+  local upstream
+  upstream="$(container_env "$READER_CONTAINER" STORY_RANKER_UPSTREAM)"
+  grep -q '^@storyRank {$' "$(caddy_source)" || die "$1" STORY_RANKER_ROUTE_MISSING_RUN_UPDATE_CADDY
+  docker exec "$READER_CONTAINER" wget -qO- -T 5 "http://${upstream:-story-ranker:8787}/healthz" 2>/dev/null | grep -q '"status":"ok"' \
+    || die "$1" STORY_RANKER_NOT_READY
+  gate STORY_RANKER_READY PASS
 }
 
 # Strictly read-only.
@@ -653,6 +681,7 @@ PY
   [[ -n "$(container_env "$READER_CONTAINER" REACTFLUX_BASE_PATH)" ]] || die PREFLIGHT_READER READER_BASE_PATH_UNKNOWN
   flags="$(reader_bundle container | bundle_flags)" || die PREFLIGHT_READER READER_FLAGS_UNDETECTABLE
   gate READER_FLAG_CHANGES "$(flag_changes "$flags" "$(target_flags <<<"$flags")")"
+  story_ranking_ready PREFLIGHT_READER "$(target_flags <<<"$flags")"
   gate READER_SERVICE "$reader_svc"
   gate READER_IMAGE "$(docker inspect -f '{{.Image}}' "$READER_CONTAINER")"
   gate READER_REVISION "$(image_revision "$(docker inspect -f '{{.Image}}' "$READER_CONTAINER")")"
@@ -671,6 +700,7 @@ build_reader() {
   [[ -n "$base" ]] || die BUILD_READER READER_BASE_PATH_UNKNOWN
   summary="$(summary_container)"
   [[ -n "$summary" && "$(wc -l <<<"$summary")" -eq 1 ]] || die BUILD_READER SUMMARY_CONTAINER_NOT_UNIQUE
+  story_ranking_ready BUILD_READER "$flags"
   if [[ -z "$SKIP_READER_BUILD" ]]; then
     docker build --quiet -f "$SRC/Dockerfile" \
       --build-arg SOURCE_COMMIT="$APPROVED_SHA" \
@@ -679,6 +709,7 @@ build_reader() {
       --build-arg VITE_ARTICLE_INTELLIGENCE_ENABLED="$(sed -n 's/^READER_AI_ENABLED=//p' <<<"$flags")" \
       --build-arg VITE_CONTENT_FALLBACK_READER_BASE_PATH="$(sed -n 's/^READER_RECOVERY_BASE_PATH=//p' <<<"$flags")" \
       --build-arg VITE_WALLHOP_EXTERNAL_OPEN_ENABLED="$(sed -n 's/^READER_WALLHOP_EXTERNAL_OPEN=//p' <<<"$flags")" \
+      --build-arg VITE_STORY_CANDIDATE_RANKING="$(sed -n 's/^READER_STORY_RANKING=//p' <<<"$flags")" \
       -t "newsflux-reader:$APPROVED_SHA" "$SRC" >/dev/null
   fi
   [[ "$(image_revision "newsflux-reader:$APPROVED_SHA")" == "$APPROVED_SHA" ]] || die BUILD_READER READER_REVISION_LABEL_MISMATCH
@@ -720,6 +751,7 @@ smoke_reader() {
   docker exec "$READER_CONTAINER" sh -c "wget -qO- http://127.0.0.1:$READER_PORT/ | grep -q 'id=.root.'" || die SMOKE_READER READER_NOT_SERVING_APP
   live_flags="$(reader_bundle container | bundle_flags)" || die SMOKE_READER READER_FLAGS_UNDETECTABLE
   [[ "$live_flags" == "$(recorded_flags)" ]] || die SMOKE_READER READER_FLAGS_CHANGED
+  story_ranking_ready SMOKE_READER "$live_flags"
   summary="$(summary_container)"
   [[ "$(docker inspect -f '{{.Id}} {{.Image}}' "$summary")" == "$(state_value SUMMARY_IDENTITY)" ]] || die SMOKE_READER SUMMARY_CHANGED
   [[ "$(docker inspect -f '{{.State.Health.Status}}' "$summary")" == healthy ]] || die SMOKE_READER SUMMARY_NOT_HEALTHY
@@ -744,6 +776,7 @@ smoke_reader() {
 
 case "${1:-}" in
   prepare) prepare ;;
+  bundle-flags) bundle_flags || die BUNDLE_FLAGS FLAGS_UNDETECTABLE ;;
   preflight-reader) preflight_reader ;;
   build-reader) build_reader ;;
   promote-reader-only) promote_reader_only ;;

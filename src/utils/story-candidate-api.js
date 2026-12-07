@@ -9,6 +9,15 @@ import {
 
 export const STORY_CANDIDATE_ENDPOINT = "/api/story-candidates/v1/rank"
 
+// The rank endpoint when this build enables story candidate ranking, else null. On only when the
+// build sets VITE_STORY_CANDIDATE_RANKING to exactly "1". The Reader-only release reads this
+// helper's minified shape back from the served bundle (bundle_flags in
+// ops/deploy/release-governance/ai-functional-release.sh), so keep the two defaults and the ternary.
+export const storyCandidateRankingEndpoint = (
+  configured = import.meta.env?.VITE_STORY_CANDIDATE_RANKING,
+  endpoint = STORY_CANDIDATE_ENDPOINT,
+) => (configured === "1" ? endpoint : null)
+
 const emptyResponse = () =>
   normalizeStoryCandidateResponse({
     candidates: [],

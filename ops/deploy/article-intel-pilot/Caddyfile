@@ -20,16 +20,35 @@ header {
 	X-Frame-Options DENY
 	Cross-Origin-Opener-Policy same-origin
 	Permissions-Policy "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
-	# Ignored by browsers on plain-HTTP responses; effective behind the TLS edge. No
-	# includeSubDomains/preload, so it covers only the Reader host.
-	Strict-Transport-Security "max-age=31536000"
+	# No Strict-Transport-Security here: this server speaks plain HTTP behind the TLS edge,
+	# and the edge owns HSTS. Setting it here too sent the header twice with different values.
 }
 
 # Story candidate ranking is an optional stateless sidecar. The React client is
 # fail-open, so an unavailable upstream must not change the existing Home
 # projection. The deployment may override this without rebuilding the app.
-handle_path /api/story-candidates/* {
-	reverse_proxy {$STORY_RANKER_UPSTREAM:story-ranker:8787}
+# Ranking is CPU-heavy: only the rank call is routed, only with a Miniflux API key
+# and only from the trusted TLS edge; the sidecar authenticates the key and Origin
+# itself and trusts HTTPS only from this Caddy (STORY_RANKER_TRUSTED_PROXY_IPS).
+# Everything else under the prefix is refused here.
+@storyRank {
+    path /api/story-candidates/v1/rank
+    method POST
+    header X-Miniflux-API-Key *
+    header X-Forwarded-Proto https
+    remote_ip {$NEWSFLUX_PILOT_TRUSTED_PROXY_IP}
+}
+handle @storyRank {
+    request_body {
+        max_size 256KB
+    }
+    uri strip_prefix /api/story-candidates
+    reverse_proxy {$STORY_RANKER_UPSTREAM:story-ranker:8787} {
+        header_up X-Forwarded-Proto https
+    }
+}
+handle /api/story-candidates/* {
+    respond 403
 }
 
 # Only the explicitly identified TLS proxy may forward a summary request.

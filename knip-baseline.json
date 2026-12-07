@@ -19,7 +19,6 @@
     "exports|src/utils/highlighter.js|LANGUAGE_DISPLAY_NAMES",
     "exports|src/utils/highlighter.js|SUPPORTED_LANGUAGES",
     "exports|src/utils/highlighter.js|detectCodeLanguage",
-    "exports|src/utils/story-candidate-api.js|STORY_CANDIDATE_ENDPOINT",
     "exports|src/utils/story-identity/fixture-score-provider.js|default",
     "exports|src/utils/story-identity/home-story-adapter.js|default",
     "exports|src/utils/story-identity/null-score-provider.js|default",

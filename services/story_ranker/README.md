@@ -46,9 +46,44 @@ The response contains only ranked entry pairs and model provenance. It deliberat
 
 `OLLAMA_BASE_URL` must point to the approved Ollama runtime. No database or persistent volume is used by this service.
 
-The Caddy frontend route accepts only `POST /api/story-candidates/v1/rank` with an `X-Miniflux-API-Key` header and a body of at most 256 KB, refuses the rest of the prefix with `403`, and proxies to `{$STORY_RANKER_UPSTREAM}`; the default upstream is `story-ranker:8787`. If the sidecar is unavailable, Home fails open and keeps its existing projection.
+The Caddy frontend route accepts only `POST /api/story-candidates/v1/rank` with an `X-Miniflux-API-Key` header and a body of at most 256 KB, refuses the rest of the prefix with `403`, and proxies to `{$STORY_RANKER_UPSTREAM}`; the default upstream is `story-ranker:8787`. In production (the pilot Caddyfile, `ops/deploy/article-intel-pilot/Caddyfile`) the route also requires the trusted TLS edge (`remote_ip {$NEWSFLUX_PILOT_TRUSTED_PROXY_IP}` and `X-Forwarded-Proto: https`) and forwards `X-Forwarded-Proto: https`, like the Summary API and reading-signals routes; without that the sidecar would see plain HTTP from Caddy and refuse every request. If the sidecar is unavailable, Home fails open and keeps its existing projection.
 
-The frontend runtime is disabled by default. A deployment must explicitly build NewsFlux with `VITE_STORY_CANDIDATE_RANKING=1` after the sidecar/upstream has passed its deployment gates. This PR does not enable or deploy the runtime.
+The frontend runtime is disabled by default. A deployment must explicitly build NewsFlux with `VITE_STORY_CANDIDATE_RANKING=1` (Dockerfile build argument, set by the release script as `READER_STORY_RANKING`) after the sidecar has passed its deployment gates. The flag is read through `storyCandidateRankingEndpoint` in `src/utils/story-candidate-api.js`; the release script reads that helper back from the served bundle, so a bundle without it (every build before this flag existed) reads as off.
+
+## Operating it (OMV host, root)
+
+`ops/deploy/story-ranker/deploy.sh` is the owner-run path; it builds the image from an approved commit and runs one container, `newsflux-story-ranker`, with the network alias `story-ranker` on the private network the Reader Caddy shares with the Summary API, plus the egress network used for Miniflux key checks (and, if different, the network from which Ollama is reachable). It has no volume and a read-only root filesystem, runs as `10001:10001` with all capabilities dropped, and is limited to `STORY_RANKER_CPUS` (default `2`), `STORY_RANKER_MEMORY` (default `4g`, no swap) and `STORY_RANKER_PIDS` (default `256`); override them per host. The only trusted proxy is the Reader's fixed IP on the private network. It never changes Miniflux, its database, NPM, WallHop or the NewsFlux containers.
+
+| Command     | What it does                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `preflight` | Read-only. Validates inputs and networks, reads the Reader's fixed IP, asks Ollama at `OLLAMA_BASE_URL` for `/api/tags` from the Ollama network (one disposable `--rm` probe from the running Reader image) and checks `qwen3-embedding:0.6b` with the frozen digest, prints free memory, CPUs and load against the limits. Ends `PREFLIGHT=PASS` or `PREFLIGHT=BLOCKED` with `CODE=`. |
+| `apply`     | Runs the preflight and refuses unless it passes; builds from `APPROVED_SHA` (must be on `main`; the build downloads torch and the reranker, so it needs registry and Hugging Face access and takes a while), replaces the sidecar, waits for health, verifies the embedding model from inside the sidecar and that the Reader reaches `story-ranker:8787`. Writes a receipt.           |
+| `rollback`  | Recreates the sidecar from the image that ran before this apply, or removes it when there was none.                                                                                                                                                                                                                                                                                    |
+| `status`    | State, health, image, revision and limits.                                                                                                                                                                                                                                                                                                                                             |
+
+If the host's Ollama is unknown, `preflight` is how to find out: `OLLAMA_UNREACHABLE` (nothing answers from that network; set `STORY_RANKER_OLLAMA_NETWORK` or `OLLAMA_BASE_URL`), `OLLAMA_MODEL_MISSING_PULL_qwen3-embedding:0.6b` (run `ollama pull qwen3-embedding:0.6b` on the Ollama host), `OLLAMA_MODEL_DIGEST_MISMATCH` (a different build of the model; the service refuses it), `INSUFFICIENT_FREE_MEMORY` or `CPUS_EXCEED_HOST` (lower the limits or free the host). Ollama itself also needs memory for the embedding model; it is not counted in these limits.
+
+### Deploy order
+
+1. **Sidecar.** `deploy.sh preflight`, then `APPROVED_SHA=<sha> deploy.sh apply`, then `deploy.sh status` shows `HEALTH=healthy`.
+2. **Caddy route.** `ai-functional-release.sh prepare` and `update-caddy` with the same `APPROVED_SHA` (only if the live Caddyfile is older than this route; `update-caddy` reports `ALREADY_APPLIED` otherwise).
+3. **Reader.** `READER_SET_STORY_RANKING=1 ai-functional-release.sh reader`. The release refuses to build a ranking Reader unless the live Caddyfile has the `@storyRank` route and the sidecar answers `/healthz` from inside the Reader (`STORY_RANKER_ROUTE_MISSING_RUN_UPDATE_CADDY`, `STORY_RANKER_NOT_READY`), and later Reader releases reproduce the flag from the live bundle.
+
+### Rollback order
+
+1. **Reader first**, to stop the requests: `ai-functional-release.sh rollback-reader` for the release that enabled it, or a new Reader release with `READER_SET_STORY_RANKING=0`.
+2. **Sidecar:** `APPROVED_SHA=<the applied sha> deploy.sh rollback`.
+3. **Caddy**, only if wanted: `ai-functional-release.sh rollback-caddy` restores the previous Caddyfile byte for byte (the route is harmless without the sidecar: Home fails open).
+
+Rolling back the sidecar alone is safe too: the client fails open and Home keeps its projection.
+
+## Tests
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s services/story_ranker/tests -p 'test_*.py' -v
+```
+
+`tests/test_deploy_script.py` runs `deploy.sh` against a fake `docker` and a local git origin.
 
 ## Research boundary
 
