@@ -20,6 +20,8 @@ import {
   checkMinifluxCompatibility,
   MINIMUM_MINIFLUX_VERSION,
 } from "@/utils/miniflux-compatibility"
+import { resumeOfflineSession } from "@/utils/offline-reading"
+import { isNetworkUnavailableError } from "@/utils/safe-request-error"
 import { clearSession, logoutSession, resetSessionData } from "@/utils/session"
 import "./RouterProtect.css"
 
@@ -297,6 +299,19 @@ const RouterProtect = () => {
           clearSession()
           void navigate("/login", { replace: true, state: { from: currentLocation } })
           return
+        }
+
+        // Without a connection, an account with saved articles opens on its offline copy. The
+        // server was verified when that copy was made.
+        if (isNetworkUnavailableError(error)) {
+          const offlineVersion = await resumeOfflineSession()
+          if (!isActive) {
+            return
+          }
+          if (offlineVersion) {
+            setVerifiedServer({ authSessionKey, version: offlineVersion })
+            return
+          }
         }
 
         console.error(

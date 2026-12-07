@@ -331,7 +331,8 @@ const useArticleList = (source, sourceId, getEntries) => {
         }
       }
 
-      if (!hasArticleListFilters({ ...content, infoFrom: source })) {
+      // An offline answer counts only the saved articles, so it must not replace server counts.
+      if (!response.offline && !hasArticleListFilters({ ...content, infoFrom: source })) {
         switch (source) {
           case "feed": {
             if (settings.showStatus === "unread") {
