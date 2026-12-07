@@ -10,6 +10,7 @@ import {
   getSearchExpandedCategoryKeys,
   getUnreadNavigationFeeds,
   getVisibleFeedSearchMatches,
+  RAIL_NAVIGATION_BADGE_MAX,
 } from "./source-navigation.js"
 /* eslint-enable import/extensions */
 
@@ -210,7 +211,7 @@ test("getGroupedUnreadNavigationFeeds handles empty or missing inputs gracefully
   assert.deepEqual(getGroupedUnreadNavigationFeeds([], categorizedFeeds), [])
 })
 
-test("navigation badges share one cap across compact and medium navigation", () => {
+test("navigation badges cap long counts", () => {
   assert.equal(formatNavigationBadge(0), null)
   assert.equal(formatNavigationBadge(-3), null)
   assert.equal(formatNavigationBadge(), null)
@@ -219,4 +220,12 @@ test("navigation badges share one cap across compact and medium navigation", () 
   assert.equal(formatNavigationBadge(150), "150")
   assert.equal(formatNavigationBadge(999), "999")
   assert.equal(formatNavigationBadge(1000), "999+")
+})
+
+test("the medium rail caps badges at 99+, so they stay inside the 80px rail", () => {
+  const rail = { max: RAIL_NAVIGATION_BADGE_MAX }
+  assert.equal(formatNavigationBadge(99, rail), "99")
+  assert.equal(formatNavigationBadge(100, rail), "99+")
+  assert.equal(formatNavigationBadge(12_345, rail), "99+")
+  assert.equal(formatNavigationBadge(0, rail), null)
 })

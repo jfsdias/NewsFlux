@@ -17,7 +17,6 @@ import {
   contentState,
   isOriginalContentRequestCurrent,
   releaseOriginalContentRequest,
-  restoreStoredContent,
   setActiveContent,
   setEntries,
 } from "@/store/contentState"
@@ -40,7 +39,7 @@ import {
   registerEntryMutationSessionReset,
 } from "@/utils/entry-mutation-state"
 import { publishEntryStatusMutationEvent } from "@/utils/entry-status-mutation-events"
-import { fetchedContentAiPlan, patchEntries } from "@/utils/fetched-content"
+import { fetchedContentAiPlan, patchEntries, storedContentVersion } from "@/utils/fetched-content"
 import { copyTextToClipboard } from "@/utils/reader-action-bar"
 import { openExternalUrl } from "@/utils/url"
 
@@ -118,26 +117,26 @@ export const saveDisplayedContent = async (entryId) => {
 
 /**
  * Before an AI tap reads the open article on the server. When it shows fetched content Miniflux
- * does not hold and fetched content is not saved automatically, the reader chooses: save it, use
- * the feed's short version (shown again, so the result is plainly about it) or cancel. Resolves
- * false on cancel; the caller then saves the fetched content when it still must.
+ * does not hold and fetched content is not saved automatically, the reader chooses: save it, or
+ * let the AI read the feed's short version Miniflux holds (the full text stays on screen and the
+ * result says so), or cancel. Resolves "direct", "save" or "short"; null on cancel.
  */
 export const confirmAiSource = async (entryId) => {
-  const plan = fetchedContentAiPlan(contentState.get(), entryId, {
+  const state = contentState.get()
+  const plan = fetchedContentAiPlan(state, entryId, {
     autoSave: getSettings("updateContentOnFetch"),
   })
   if (plan !== "ask") {
-    return true
+    return plan
   }
   const { polyglot } = polyglotState.get()
-  const choice = await confirmFetchedContentForAi(polyglot)
+  const choice = await confirmFetchedContentForAi(polyglot, {
+    allowShort: storedContentVersion(state, entryId) !== null,
+  })
   if (choice === "cancel" || contentState.get().activeContent?.id !== entryId) {
-    return false
+    return null
   }
-  if (choice === "short" && restoreStoredContent(entryId)) {
-    Message.info(polyglot.t("ai_tasks.fetched_short_notice"))
-  }
-  return true
+  return choice
 }
 
 const handleEntriesStatusUpdate = (entries, newStatus) => {

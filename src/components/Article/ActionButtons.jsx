@@ -4,6 +4,7 @@ import {
   IconArrowRight,
   IconCloudDownload,
   IconCopy,
+  IconExport,
   IconEyeInvisible,
   IconLaunch,
   IconLeft,
@@ -332,44 +333,14 @@ const ActionButtons = ({
     },
   ]
 
-  // Tier 2: grouped "More" sheet. Rare or one-off actions live here, never in the bar.
+  // Tier 2: grouped "More" sheet. Rare or one-off actions live here, never in the bar. Groups:
+  // reading this article here, opening it elsewhere, organizing it, sharing it. The wide More
+  // menu keeps the same groups and order.
   const sheetGroups = [
     {
       key: "read",
       label: polyglot.t("reader_chrome.group_read"),
       items: [
-        {
-          Icon: isUnread ? IconRecord : IconMinusCircle,
-          key: "toggle-status",
-          label: actionLabels.status,
-          onClick: () => handleToggleStatus(activeContent),
-        },
-        {
-          Icon: IconLaunch,
-          key: "open-in-browser",
-          label: polyglot.t("article_card.open_link_externally_tooltip"),
-          onClick: () => handleOpenLinkExternally(activeContent),
-        },
-        ...(wallhopExternalUrl
-          ? [
-              {
-                Icon: IconLaunch,
-                key: "open-with-wallhop",
-                label: polyglot.t("article_card.open_with_wallhop"),
-                onClick: handleOpenViaWallhop,
-              },
-            ]
-          : []),
-        ...(commentsUrl
-          ? [
-              {
-                Icon: IconMessage,
-                key: "view-comments",
-                label: polyglot.t("article_card.view_comments_tooltip"),
-                onClick: handleViewComments,
-              },
-            ]
-          : []),
         ...(speech.supported
           ? [
               {
@@ -391,6 +362,14 @@ const ActionButtons = ({
               },
             ]
           : []),
+        {
+          Icon: IconCloudDownload,
+          busy: isOriginalContentLoading,
+          disabled: isOriginalContentFetchDisabled,
+          key: "fetch_original",
+          label: actionLabels.fetch,
+          onClick: handleFetchOriginalContent,
+        },
         ...(translation.available
           ? [
               {
@@ -401,33 +380,35 @@ const ActionButtons = ({
               },
             ]
           : []),
-        {
-          Icon: IconCloudDownload,
-          busy: isOriginalContentLoading,
-          disabled: isOriginalContentFetchDisabled,
-          key: "fetch_original",
-          label: actionLabels.fetch,
-          onClick: handleFetchOriginalContent,
-        },
       ],
     },
     {
-      key: "share",
-      label: polyglot.t("reader_chrome.group_share"),
+      key: "open",
+      label: polyglot.t("reader_chrome.group_open"),
       items: [
         {
-          Icon: IconCopy,
-          key: "copy-link",
-          label: polyglot.t("article_card.copy_link_tooltip"),
-          onClick: () => handleCopyLink(activeContent),
+          Icon: IconLaunch,
+          key: "open-in-browser",
+          label: polyglot.t("article_card.open_link_externally_tooltip"),
+          onClick: () => handleOpenLinkExternally(activeContent),
         },
-        ...(navigator.share
+        ...(wallhopExternalUrl
           ? [
               {
-                Icon: IconShareExternal,
-                key: "share",
-                label: polyglot.t("article_card.share_tooltip"),
-                onClick: handleShare,
+                Icon: IconExport,
+                key: "open-with-wallhop",
+                label: polyglot.t("article_card.open_with_wallhop"),
+                onClick: handleOpenViaWallhop,
+              },
+            ]
+          : []),
+        ...(commentsUrl
+          ? [
+              {
+                Icon: IconMessage,
+                key: "view-comments",
+                label: polyglot.t("article_card.view_comments_tooltip"),
+                onClick: handleViewComments,
               },
             ]
           : []),
@@ -437,6 +418,12 @@ const ActionButtons = ({
       key: "organize",
       label: polyglot.t("reader_chrome.group_organize"),
       items: [
+        {
+          Icon: isUnread ? IconRecord : IconMinusCircle,
+          key: "toggle-status",
+          label: actionLabels.status,
+          onClick: () => handleToggleStatus(activeContent),
+        },
         ...(activeContent.feed?.id
           ? [
               {
@@ -458,6 +445,28 @@ const ActionButtons = ({
                 key: "save_to_third_party_services",
                 label: polyglot.t("article_card.save_to_third_party_services_tooltip"),
                 onClick: () => handleSaveToThirdPartyServices(activeContent),
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      key: "share",
+      label: polyglot.t("reader_chrome.group_share"),
+      items: [
+        {
+          Icon: IconCopy,
+          key: "copy-link",
+          label: polyglot.t("article_card.copy_link_tooltip"),
+          onClick: () => handleCopyLink(activeContent),
+        },
+        ...(navigator.share
+          ? [
+              {
+                Icon: IconShareExternal,
+                key: "share",
+                label: polyglot.t("article_card.share_tooltip"),
+                onClick: handleShare,
               },
             ]
           : []),
@@ -563,46 +572,11 @@ const ActionButtons = ({
               onClickMenuItem={handleMoreMenuItemClick}
               onKeyDown={handleMoreMenuKeyDown}
             >
-              <Menu.Item key="toggle-status" onClick={() => handleToggleStatus(activeContent)}>
-                {menuItem(actionLabels.status, isUnread ? IconRecord : IconMinusCircle)}
-              </Menu.Item>
-
-              {navigator.share && (
-                <Menu.Item key="share" onClick={handleShare}>
-                  {menuItem(polyglot.t("article_card.share_tooltip"), IconShareExternal)}
-                </Menu.Item>
-              )}
-
-              <Menu.Item key="copy-link" onClick={() => handleCopyLink(activeContent)}>
-                {menuItem(polyglot.t("article_card.copy_link_tooltip"), IconCopy)}
-              </Menu.Item>
-
-              <Menu.Item
-                key="open-in-browser"
-                onClick={() => handleOpenLinkExternally(activeContent)}
-              >
-                {menuItem(polyglot.t("article_card.open_link_externally_tooltip"), IconLaunch)}
-              </Menu.Item>
-
-              {wallhopExternalUrl && (
-                <Menu.Item key="open-with-wallhop" onClick={handleOpenViaWallhop}>
-                  {menuItem(polyglot.t("article_card.open_with_wallhop"), IconLaunch)}
-                </Menu.Item>
-              )}
-
-              {commentsUrl && (
-                <Menu.Item key="view-comments" onClick={handleViewComments}>
-                  {menuItem(polyglot.t("article_card.view_comments_tooltip"), IconMessage)}
-                </Menu.Item>
-              )}
-
               {speech.supported && (
                 <Menu.Item key="listen" onClick={handleListen}>
                   {menuItem(listenLabel, IconSound)}
                 </Menu.Item>
               )}
-
-              <Divider style={{ margin: "4px 0" }} />
 
               {hasHeadings && (
                 <Menu.Item key="table-of-contents" ref={tocMenuItemRef}>
@@ -613,12 +587,6 @@ const ActionButtons = ({
                 </Menu.Item>
               )}
 
-              {translation.available && (
-                <Menu.Item key="translate" onClick={translation.onToggle}>
-                  {menuItem(actionLabels.translate, IconTranslate)}
-                </Menu.Item>
-              )}
-
               <Menu.Item
                 key="fetch_original"
                 aria-busy={isOriginalContentLoading || undefined}
@@ -626,6 +594,39 @@ const ActionButtons = ({
                 onClick={handleFetchOriginalContent}
               >
                 {menuItem(actionLabels.fetch, IconCloudDownload)}
+              </Menu.Item>
+
+              {translation.available && (
+                <Menu.Item key="translate" onClick={translation.onToggle}>
+                  {menuItem(actionLabels.translate, IconTranslate)}
+                </Menu.Item>
+              )}
+
+              <Divider style={{ margin: "4px 0" }} />
+
+              <Menu.Item
+                key="open-in-browser"
+                onClick={() => handleOpenLinkExternally(activeContent)}
+              >
+                {menuItem(polyglot.t("article_card.open_link_externally_tooltip"), IconLaunch)}
+              </Menu.Item>
+
+              {wallhopExternalUrl && (
+                <Menu.Item key="open-with-wallhop" onClick={handleOpenViaWallhop}>
+                  {menuItem(polyglot.t("article_card.open_with_wallhop"), IconExport)}
+                </Menu.Item>
+              )}
+
+              {commentsUrl && (
+                <Menu.Item key="view-comments" onClick={handleViewComments}>
+                  {menuItem(polyglot.t("article_card.view_comments_tooltip"), IconMessage)}
+                </Menu.Item>
+              )}
+
+              <Divider style={{ margin: "4px 0" }} />
+
+              <Menu.Item key="toggle-status" onClick={() => handleToggleStatus(activeContent)}>
+                {menuItem(actionLabels.status, isUnread ? IconRecord : IconMinusCircle)}
               </Menu.Item>
 
               {activeContent.feed?.id && (
@@ -651,6 +652,18 @@ const ActionButtons = ({
                     polyglot.t("article_card.save_to_third_party_services_tooltip"),
                     IconSave,
                   )}
+                </Menu.Item>
+              )}
+
+              <Divider style={{ margin: "4px 0" }} />
+
+              <Menu.Item key="copy-link" onClick={() => handleCopyLink(activeContent)}>
+                {menuItem(polyglot.t("article_card.copy_link_tooltip"), IconCopy)}
+              </Menu.Item>
+
+              {navigator.share && (
+                <Menu.Item key="share" onClick={handleShare}>
+                  {menuItem(polyglot.t("article_card.share_tooltip"), IconShareExternal)}
                 </Menu.Item>
               )}
             </Menu>

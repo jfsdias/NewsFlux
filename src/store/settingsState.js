@@ -1,6 +1,7 @@
 import { persistentAtom } from "@nanostores/persistent"
+import { atom } from "nanostores"
 
-import { activeSmartViewState } from "@/store/smartViewsState"
+import { activeSmartViewState, pendingSmartViewState } from "@/store/smartViewsState"
 import { withoutAutomaticSummaryConsent } from "@/utils/article-summary-consent"
 import { getBrowserLanguage } from "@/utils/locales"
 import { selectStore, shallowEqual } from "@/utils/nanostores"
@@ -11,18 +12,23 @@ import {
   encodeSettings,
   sanitizeSettings,
 } from "@/utils/settings-schema"
+import nextStarredStatusSession from "@/utils/starred-status"
 
 const defaultSettings = createDefaultSettings(getBrowserLanguage())
 
-// An active Smart View applies its status/sort in memory only. Anything that persists or exports
-// settings must see the user's own preferences, never the view's.
-export const withoutActiveSmartView = (settings) => ({
+// The user's own status while Starred shows All in memory (see syncStarredStatus).
+const starredStatusBaselineState = atom(null)
+
+// An active Smart View, and Starred opening with All, apply their status/sort in memory only.
+// Anything that persists or exports settings must see the user's own preferences, never theirs.
+export const withoutViewOverrides = (settings) => ({
   ...settings,
   ...activeSmartViewState.get()?.baseline,
+  ...starredStatusBaselineState.get(),
 })
 
 export const settingsState = persistentAtom("settings", defaultSettings, {
-  encode: (settings) => encodeSettings(withoutActiveSmartView(settings), defaultSettings),
+  encode: (settings) => encodeSettings(withoutViewOverrides(settings), defaultSettings),
   decode: (storedSettings) => decodeSettings(storedSettings, defaultSettings),
 })
 
@@ -147,3 +153,27 @@ export const updateSettings = (settingsChanges) => {
 
 export const replaceSettings = (settings) =>
   settingsState.set(withoutAutomaticSummaryConsent(sanitizeSettings(settings, defaultSettings)))
+
+/**
+ * Starred is a collection: it opens with All even when other views show unread only, without
+ * changing the status stored for them. Call with the list's source whenever it changes.
+ */
+export const syncStarredStatus = (source) => {
+  const next = nextStarredStatusSession({
+    baseline: starredStatusBaselineState.get(),
+    showStatus: settingsState.get().showStatus,
+    smartView: Boolean(activeSmartViewState.get() || pendingSmartViewState.get()),
+    source,
+  })
+  if (!next) {
+    return
+  }
+  if (next.baseline) {
+    // The baseline must be set first so storage never receives the in-memory All.
+    starredStatusBaselineState.set(next.baseline)
+    updateSettings({ showStatus: next.showStatus })
+  } else {
+    updateSettings({ showStatus: next.showStatus })
+    starredStatusBaselineState.set(null)
+  }
+}

@@ -7,21 +7,30 @@ import { DEFAULT_SETTINGS_TAB } from "@/utils/settings-navigation"
 const state = map({
   addFeedModalVisible: false,
   settingsModalVisible: false,
+  // Set by the /settings route: Settings opens once the app is back on a page (see SettingsModal).
+  settingsOpenRequested: false,
   settingsTabsActiveTab: DEFAULT_SETTINGS_TAB,
 })
 
 const setAddFeedModalVisible = createSetter(state, "addFeedModalVisible")
 const setSettingsModalVisible = createSetter(state, "settingsModalVisible")
 const setSettingsTabsActiveTab = createSetter(state, "settingsTabsActiveTab")
+export const setSettingsOpenRequested = createSetter(state, "settingsOpenRequested")
 
 const useModalToggle = () => {
-  const { addFeedModalVisible, settingsModalVisible, settingsTabsActiveTab } = useStore(state)
+  const {
+    addFeedModalVisible,
+    settingsModalVisible,
+    settingsOpenRequested,
+    settingsTabsActiveTab,
+  } = useStore(state)
 
   return {
     addFeedModalVisible,
     setAddFeedModalVisible,
     settingsModalVisible,
     setSettingsModalVisible,
+    settingsOpenRequested,
     settingsTabsActiveTab,
     setSettingsTabsActiveTab,
   }

@@ -19,7 +19,12 @@ import {
 import { automaticSummaryEnabled, maySendAutomaticSummary } from "@/utils/article-summary-consent"
 import { requestErrorCode } from "@/utils/article-summary-errors"
 import { getAuthSessionKey, hasProvisionedApiKey } from "@/utils/auth"
-import { displayedContentVersion, mustSaveBeforeAi } from "@/utils/fetched-content"
+import {
+  aiResultSource,
+  displayedContentVersion,
+  mustSaveBeforeAi,
+  storedContentVersion,
+} from "@/utils/fetched-content"
 
 // Opening an article summarizes it after this dwell time, so skimming quickly through
 // several articles does not spend the model's rate limit.
@@ -76,6 +81,14 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     [authSessionKey, entryId, sessionRevision, settings],
   )
   const cacheKey = keyFor(contentVersion)
+  // The feed's short version Miniflux holds while unsaved fetched content is on screen: a summary
+  // the reader asked of it is shown (and cached) as such, with the full text still on screen.
+  const shortVersion = storedContentVersion(
+    useStore(contentState, {
+      keys: ["activeContent", "isOriginalContentFetched", "isFetchedContentSaved", "storedContent"],
+    }),
+    entryId,
+  )
 
   useEffect(() => {
     requestRef.current?.controller.abort()
@@ -108,17 +121,24 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     [],
   )
 
-  const summarize = useCallback(
-    async (automatic = false) => {
+  // `source` is "save" when the reader already chose to save the fetched content on screen.
+  const run = useCallback(
+    async ({ automatic, source: chosenSource = null }) => {
       if (!canSummarize) {
         return
       }
       // Fetched content Miniflux has not saved is summarized only on a tap, and only once the
-      // reader chose how (see confirmAiSource).
-      if (
-        mustSaveBeforeAi(contentState.get(), entryId) &&
-        (automatic === true || !(await confirmAiSource(entryId)))
-      ) {
+      // reader chose how (see confirmAiSource): saved first, or from the feed's short version.
+      let source = "direct"
+      if (mustSaveBeforeAi(contentState.get(), entryId)) {
+        source = automatic ? null : (chosenSource ?? (await confirmAiSource(entryId)))
+        if (!source) {
+          return
+        }
+      }
+      const shortReadVersion =
+        source === "short" ? storedContentVersion(contentState.get(), entryId) : null
+      if (source === "short" && !shortReadVersion) {
         return
       }
       requestRef.current?.controller.abort()
@@ -127,12 +147,13 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         authSessionKey,
         controller,
         entryId,
-        automatic: automatic === true,
+        automatic,
         phase: "catalog",
         requestId: globalThis.crypto?.randomUUID?.() ?? `request-${Date.now()}`,
         sessionRevision: getDataSessionRevision(),
-        // The body on screen now: choosing the short version above shows the stored body again.
-        contentVersion: displayedContentVersion(contentState.get().activeContent),
+        // The text the AI reads, which keys the result: the body on screen, or the short version.
+        contentVersion:
+          shortReadVersion ?? displayedContentVersion(contentState.get().activeContent),
       }
       requestRef.current = request
       // A tap already summarizes this version: no automatic request may replace it.
@@ -194,8 +215,9 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
           return
         }
         // The server reads the article from Miniflux. Fetched content it does not hold yet is
-        // saved there first, exactly as shown, so the summary is of what is on screen.
-        if (mustSaveBeforeAi(contentState.get(), entryId)) {
+        // saved there first, exactly as shown, so the summary is of what is on screen (unless
+        // the reader chose the short version Miniflux holds).
+        if (source !== "short" && mustSaveBeforeAi(contentState.get(), entryId)) {
           const saved = await saveDisplayedContent(entryId).catch(() => false)
           if (!isCurrent()) {
             return
@@ -297,6 +319,9 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     },
     [authSessionKey, canSummarize, entryId, keyFor, settings],
   )
+  const summarize = useCallback((automatic) => run({ automatic: automatic === true }), [run])
+  // From a summary of the short version: save the full text on screen, then summarize it.
+  const redoWithFullText = useCallback(() => run({ automatic: false, source: "save" }), [run])
 
   // Opening an article: show this tab's cached summary at once; otherwise, with automatic
   // summaries on, request one after a short dwell. Errors are never retried automatically.
@@ -318,18 +343,24 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     return () => clearTimeout(timer)
   }, [authSessionKey, autoOnOpen, cacheKey, canSummarize, entryId, sessionRevision, summarize])
 
+  const versions = { displayedVersion: contentVersion, shortVersion }
   const stateIsCurrent =
     state.entryId === entryId &&
     state.authSessionKey === authSessionKey &&
     state.sessionRevision === sessionRevision &&
-    (state.contentVersion === undefined || state.contentVersion === contentVersion)
+    (state.contentVersion === undefined || aiResultSource(state.contentVersion, versions) !== null)
 
   // A summary already created in this tab for the same entry and settings is shown at once,
-  // until the user asks for a new one.
-  const cached =
-    canSummarize && (!stateIsCurrent || state.status === "idle")
-      ? peekCachedSummary(cacheKey)
-      : null
+  // until the user asks for a new one: of the body on screen, else of the short version.
+  const peekCached = () => {
+    const displayed = peekCachedSummary(cacheKey)
+    if (displayed || !shortVersion) {
+      return displayed && { ...displayed, contentVersion }
+    }
+    const short = peekCachedSummary(keyFor(shortVersion))
+    return short && { ...short, contentVersion: shortVersion }
+  }
+  const cached = canSummarize && (!stateIsCurrent || state.status === "idle") ? peekCached() : null
   const view = cached ?? (stateIsCurrent ? state : null)
 
   return {
@@ -344,6 +375,11 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     autoOnOpen: Boolean(autoOnOpen),
     modelLabels: view?.modelLabels ?? null,
     modelLabel: view?.modelLabel ?? null,
+    // The summary was made from the feed's short version, not the full text on screen.
+    fromShortVersion:
+      view?.contentVersion !== undefined &&
+      aiResultSource(view.contentVersion, versions) === "short",
+    redoWithFullText,
   }
 }
 

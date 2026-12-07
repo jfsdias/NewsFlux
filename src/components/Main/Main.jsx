@@ -10,7 +10,7 @@ import SettingsModalContent from "@/components/Settings/SettingsModalContent"
 import AccessibleModal from "@/components/ui/AccessibleModal"
 import useAppData from "@/hooks/useAppData"
 import { polyglotState } from "@/hooks/useLanguage"
-import useModalToggle from "@/hooks/useModalToggle"
+import useModalToggle, { setSettingsOpenRequested } from "@/hooks/useModalToggle"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
@@ -18,7 +18,7 @@ import formatCategoryDisplayName from "@/utils/category-display-name"
 import { discoverAndSubscribeFeed } from "@/utils/feed-discovery"
 import { getFeedSuggestions } from "@/utils/feed-suggestions"
 import includesIgnoreCase from "@/utils/filter"
-import { DEFAULT_SETTINGS_TAB } from "@/utils/settings-navigation"
+import { DEFAULT_SETTINGS_TAB, SETTINGS_PATH } from "@/utils/settings-navigation"
 import "./Main.css"
 
 const urlRule = [{ required: true }]
@@ -81,6 +81,7 @@ const SettingsModal = () => {
     setSettingsModalVisible,
     setSettingsTabsActiveTab,
     settingsModalVisible,
+    settingsOpenRequested,
     settingsTabsActiveTab,
   } = useModalToggle()
   // Compact Settings is a list of categories (null) that opens one subpage at a time.
@@ -103,6 +104,15 @@ const SettingsModal = () => {
     setSettingsTabsActiveTab,
     settingsModalVisible,
   ])
+
+  // The /settings link redirects home and asks for Settings: open it once the redirect landed, so
+  // the route change above does not close it again.
+  useEffect(() => {
+    if (settingsOpenRequested && location.pathname !== SETTINGS_PATH) {
+      setSettingsOpenRequested(false)
+      setSettingsModalVisible(true)
+    }
+  }, [location.pathname, setSettingsModalVisible, settingsOpenRequested])
 
   const settingsTitle = polyglot.t("sidebar.settings")
 

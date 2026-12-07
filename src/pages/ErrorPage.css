@@ -1,0 +1,5 @@
+/* Arco's 404/403/500 illustrations paint their backdrop disk a fixed light grey (inline style),
+   which reads as a bright disk in dark mode. Follow the theme's raised surface instead. */
+#error-page .arco-result-icon svg circle[style*="235, 238, 246"] {
+  fill: var(--nf-surface-raised) !important;
+}
