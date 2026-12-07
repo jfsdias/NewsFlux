@@ -389,6 +389,44 @@
   }
 }
 
+/*
+ * Touch screens wider than a phone (Duo and Fold open, touch desktops): the header controls are
+ * full 44px targets, as on phones, instead of 28px circles with an invisible hit extension.
+ */
+@media (pointer: coarse) and (min-width: 769px) {
+  .search-and-sort-bar .button-group {
+    gap: 8px;
+  }
+
+  .search-and-sort-bar .arco-btn-shape-circle {
+    display: inline-flex;
+    flex: 0 0 var(--mobile-navigation-control-size);
+    align-items: center;
+    justify-content: center;
+    width: var(--mobile-navigation-control-size);
+    height: var(--mobile-navigation-control-size);
+    padding: 0;
+    font-size: var(--mobile-navigation-icon-size);
+    line-height: 0;
+  }
+
+  .search-and-sort-bar .arco-btn-shape-circle .arco-icon {
+    width: var(--mobile-navigation-icon-size);
+    height: var(--mobile-navigation-icon-size);
+  }
+
+  .search-and-sort-bar .article-selection-controls > .arco-btn,
+  .search-and-sort-bar .article-selection-trigger.arco-btn {
+    min-height: var(--mobile-navigation-control-size);
+  }
+
+  .search-and-sort-bar .arco-btn-shape-circle::after,
+  .search-and-sort-bar .article-selection-trigger.arco-btn::after,
+  .search-and-sort-bar .article-selection-controls > .arco-btn::after {
+    content: none;
+  }
+}
+
 @media screen and (max-width: 359px) {
   .search-and-sort-bar .page-info .count-label {
     display: none;
@@ -555,6 +593,75 @@
   gap: 12px;
   min-height: 52px;
   padding: 0 16px 8px;
+}
+
+/* The secondary row (Unread | All, "Updated …") folds away while the list scrolls down, like the
+   reader's top bar; the title row with search and options always stays. */
+.list-header-collapsible {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--nf-motion-medium, 220ms) ease,
+    visibility 0s linear 0s;
+}
+
+.list-header-collapsible-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.list-header-collapsed .list-header-collapsible:not(:focus-within) {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--nf-motion-medium, 220ms) ease,
+    visibility 0s linear var(--nf-motion-medium, 220ms);
+}
+
+/* Compact inline search: the field at the top of the list, saved views collapsed below it. */
+.list-search-panel {
+  padding: 0 16px 8px;
+}
+
+.list-search-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.list-search-row .arco-input-inner-wrapper {
+  min-height: 44px;
+  border-radius: 22px;
+}
+
+.list-search-row .arco-input {
+  font-size: 16px;
+}
+
+.arco-btn.list-search-cancel,
+.arco-btn.list-search-views-toggle {
+  flex: none;
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--nf-accent, rgb(var(--primary-6)));
+  font: var(--nf-type-label);
+  touch-action: manipulation;
+}
+
+.arco-btn.list-search-views-toggle {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding-inline: 0;
+  color: var(--nf-text-secondary, var(--color-text-2));
+}
+
+.list-search-panel .smart-views {
+  max-height: 50vh;
+  max-height: 50dvh;
+  overflow-y: auto;
 }
 
 .list-header-selection {

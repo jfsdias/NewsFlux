@@ -22,9 +22,69 @@ const openOptionsMenu = async (page) => {
   await expect(page.getByRole("menuitem", { name: "Refresh" })).toBeVisible()
 }
 
+const isStarred = async (mock, entryId) => {
+  const { starred } = await mock.state()
+  return starred.includes(entryId)
+}
+
+const isRead = async (mock, entryId) => {
+  const ids = await mock.readIds()
+  return ids.includes(entryId)
+}
+
 const readCount = async (mock) => {
   const ids = await mock.readIds()
   return ids.length
+}
+
+const listScrollArea = (page) =>
+  page.locator(".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper")
+const swipeRows = (page) => page.locator(".article-entry-card-shell.entry-swipe-enabled")
+const entryIdOf = async (row) =>
+  Number(await row.locator("a.article-entry").getAttribute("data-entry-id"))
+const rowById = (page, entryId) =>
+  page.locator(`.article-entry-card-shell:has(a.article-entry[data-entry-id="${entryId}"])`)
+
+// Drives a real touch drag through CDP so Chromium produces touch pointer events. With
+// `release: false` the finger stays down and the returned function lifts it.
+const dispatchDrag = async (page, { from, to, steps = 10, release = true }) => {
+  const client = await page.context().newCDPSession(page)
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ id: 1, x: from.x, y: from.y }],
+  })
+  for (let step = 1; step <= steps; step += 1) {
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        {
+          id: 1,
+          x: from.x + ((to.x - from.x) * step) / steps,
+          y: from.y + ((to.y - from.y) * step) / steps,
+        },
+      ],
+    })
+    await page.waitForTimeout(16)
+  }
+  const end = async () => {
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await client.detach()
+  }
+  if (release) {
+    await end()
+  }
+  return end
+}
+
+// Row swipes go leftward, starting away from the screen edges.
+const swipeRowLeft = async (page, row, fraction, options = {}) => {
+  const box = await row.boundingBox()
+  const from = { x: box.x + box.width - 32, y: box.y + box.height / 2 }
+  return dispatchDrag(page, {
+    from,
+    to: { x: from.x - box.width * fraction, y: from.y },
+    ...options,
+  })
 }
 
 const dispatchPull = async (page, { fromY, toY }) => {
@@ -171,8 +231,19 @@ test("MOBILE-LIST-2: the header shows title, unread count, Unread | All, search 
     expect(target.height).toBeGreaterThanOrEqual(44)
   }
 
-  await page.getByRole("button", { name: "Search", exact: true }).click()
-  await expect(page.getByRole("dialog", { name: "Search" })).toBeVisible()
+  // Search opens in place at the top of the list (no dialog) with saved views collapsed below.
+  const searchButton = page.getByRole("button", { name: "Search", exact: true })
+  await searchButton.click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  const searchField = page.getByLabel("Search article titles and content")
+  await expect(searchField).toBeFocused()
+  await expect(page.getByRole("button", { name: "Saved views" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  )
+  await searchField.press("Escape")
+  await expect(searchField).toHaveCount(0)
+  await expect(searchButton).toBeFocused()
 })
 
 test("MOBILE-LIST-3: the options menu holds list commands and never Mark all", async ({
@@ -310,4 +381,163 @@ test("MOBILE-LIST-8: the open Fold keeps the footer controls and has no phone pi
   await expect(page.locator(".mark-all-read-floating--compact")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeVisible()
   await expect(page.getByRole("radiogroup", { name: "Filter articles by status" })).toBeVisible()
+})
+
+test("MOBILE-LIST-9: a short swipe toggles read with an indicator and Undo, without opening the story", async ({
+  openApp,
+  mock,
+}) => {
+  const { page } = await openPhone(openApp, { viewport: FOLD_CLOSED })
+  const firstUnread = swipeRows(page)
+    .filter({ has: page.locator("a.article-entry.unread") })
+    .first()
+  await expect(firstUnread).toBeVisible()
+  const entryId = await entryIdOf(firstUnread)
+  const row = rowById(page, entryId)
+
+  const release = await swipeRowLeft(page, row, 0.3, { release: false })
+  await expect(row).toHaveAttribute("data-swipe-action", "status")
+  await expect(row.locator(".entry-swipe-indicator")).toContainText("Mark as read")
+  await release()
+
+  await expect.poll(() => mock.readIds()).toContain(entryId)
+  await expect(page).toHaveURL(/\/all$/)
+  await expect(page.getByText("Marked as read", { exact: true })).toBeVisible()
+  await expect(row.locator(".entry-swipe-indicator")).toHaveCount(0)
+
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await expect.poll(() => mock.readIds()).not.toContain(entryId)
+
+  // A drag that stops short of the threshold changes nothing and opens nothing.
+  await swipeRowLeft(page, row, 0.08)
+  await page.waitForTimeout(300)
+  expect(await mock.readIds()).not.toContain(entryId)
+  await expect(page).toHaveURL(/\/all$/)
+})
+
+test("MOBILE-LIST-10: a long swipe toggles the star instead of read, with Undo", async ({
+  openApp,
+  mock,
+}) => {
+  const { page } = await openPhone(openApp, { viewport: FOLD_CLOSED })
+  await expect(swipeRows(page).first()).toBeVisible()
+  const entryId = await entryIdOf(swipeRows(page).first())
+  const row = rowById(page, entryId)
+  const wasStarred = await isStarred(mock, entryId)
+  const readBefore = await isRead(mock, entryId)
+
+  const release = await swipeRowLeft(page, row, 0.75, { release: false })
+  await expect(row).toHaveAttribute("data-swipe-action", "star")
+  await expect(row.locator(".entry-swipe-indicator-star")).toBeVisible()
+  await release()
+
+  await expect.poll(() => isStarred(mock, entryId)).toBe(!wasStarred)
+  expect(await isRead(mock, entryId)).toBe(readBefore)
+  await expect(page).toHaveURL(/\/all$/)
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await expect.poll(() => isStarred(mock, entryId)).toBe(wasStarred)
+})
+
+test("MOBILE-LIST-11: a vertical drag on a row scrolls the list and never swipes it", async ({
+  openApp,
+  mock,
+}) => {
+  await mock.inject(10)
+  const { page } = await openPhone(openApp, { viewport: FOLD_CLOSED })
+  const row = swipeRows(page).nth(1)
+  await expect(row).toBeVisible()
+  const readBefore = await readCount(mock)
+  const scrollArea = listScrollArea(page)
+  const before = await scrollArea.evaluate((element) => element.scrollTop)
+  const box = await row.boundingBox()
+  await dispatchDrag(page, {
+    from: { x: box.x + box.width - 60, y: box.y + box.height },
+    to: { x: box.x + box.width - 80, y: box.y - 160 },
+  })
+  await expect
+    .poll(() => scrollArea.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(before)
+  await expect(page.locator("[data-swipe-action]")).toHaveCount(0)
+  expect(await readCount(mock)).toBe(readBefore)
+  await expect(page).toHaveURL(/\/all$/)
+})
+
+test("MOBILE-LIST-12: the compact header folds its second row while scrolling down and returns going up", async ({
+  openApp,
+  mock,
+}) => {
+  await mock.inject(20)
+  const { page } = await openPhone(openApp)
+  await expect(cards(page).first()).toBeVisible()
+  const header = page.locator(".search-and-sort-bar-compact")
+  const headerHeight = async () => {
+    const box = await header.boundingBox()
+    return box.height
+  }
+  const expanded = await headerHeight()
+
+  const scrollArea = listScrollArea(page)
+  for (const top of [100, 300, 500]) {
+    await scrollArea.evaluate((element, value) => {
+      element.scrollTop = value
+    }, top)
+    await page.waitForTimeout(80)
+  }
+  await expect(header).toHaveClass(/list-header-collapsed/)
+  await expect.poll(headerHeight).toBeLessThan(expanded - 8)
+
+  for (const top of [450, 400]) {
+    await scrollArea.evaluate((element, value) => {
+      element.scrollTop = value
+    }, top)
+    await page.waitForTimeout(80)
+  }
+  await expect(header).not.toHaveClass(/list-header-collapsed/)
+  await expect.poll(headerHeight).toBeCloseTo(expanded, 0)
+})
+
+test("MOBILE-LIST-13: the list ends clear of Mark all, whose grip is a labelled 44pt target", async ({
+  openApp,
+}) => {
+  const { page } = await openPhone(openApp, { settings: { showStatus: "unread" } })
+  await expect(cards(page).first()).toBeVisible()
+  const pill = markAllPill(page)
+  await expect(pill).toBeVisible()
+
+  const grip = page.getByRole("button", { name: "Move the floating button", exact: true })
+  await expect(grip).toBeVisible()
+  // The 24px grip keeps its look; its touch target reaches 20px out from its centre.
+  const gripBox = await grip.boundingBox()
+  const centre = { x: gripBox.x + gripBox.width / 2, y: gripBox.y + gripBox.height / 2 }
+  for (const point of [
+    { x: centre.x, y: centre.y - 20 },
+    { x: centre.x + 20, y: centre.y },
+  ]) {
+    expect(
+      await page.evaluate(
+        ({ x, y }) =>
+          document.elementFromPoint(x, y)?.closest(".mark-all-read-drag-handle") !== null,
+        point,
+      ),
+    ).toBe(true)
+  }
+
+  const scrollArea = listScrollArea(page)
+  await expect
+    .poll(async () => {
+      await scrollArea.evaluate((element) => {
+        element.scrollTop = element.scrollHeight
+      })
+      const pillBox = await pill.boundingBox()
+      // The list is virtualised: measure the bottom-most rendered row, not the last in the DOM.
+      const lastRowBottom = await page.evaluate(() =>
+        Math.max(
+          ...[...document.querySelectorAll(".article-entry-card-shell")].map(
+            (row) => row.getBoundingClientRect().bottom,
+          ),
+        ),
+      )
+      return pillBox !== null && lastRowBottom > 0 && lastRowBottom <= pillBox.y
+    })
+    .toBe(true)
 })

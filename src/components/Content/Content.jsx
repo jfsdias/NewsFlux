@@ -39,6 +39,7 @@ import {
   contentGestureSettingsState,
 } from "@/store/settingsState"
 import { activeSmartViewState } from "@/store/smartViewsState"
+import { readerDockedState, splitViewState } from "@/store/splitViewState"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
 import prepareEntry from "@/utils/entry-presentation"
@@ -353,7 +354,40 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
   }, [entryId, fetchSingleEntry, restoreEntryListFocus, source, sourceId])
 
   const isDetailLayerActive = Boolean(activeContent || currentEntryLoadError)
-  const isEntryColFullWidth = isFullWidthLayout || !isDetailLayerActive
+  // Wide windows show the reader beside the list. Home keeps one pane: its strips and highlights
+  // need the full width.
+  const isReaderDocked = useStore(splitViewState) && !ListContent
+  const isListCovered = isDetailLayerActive && !isReaderDocked
+  const isEntryColFullWidth = isReaderDocked
+    ? !isDetailLayerActive
+    : isFullWidthLayout || !isDetailLayerActive
+
+  useLayoutEffect(() => {
+    readerDockedState.set(isReaderDocked)
+    return () => readerDockedState.set(false)
+  }, [isReaderDocked])
+
+  // Moving through articles (j/k, swipes) keeps the open one visible in the docked list.
+  const activeEntryId = activeContent?.id
+  useEffect(() => {
+    if (!isReaderDocked || activeEntryId === undefined) {
+      return
+    }
+    const scroller = entryListRef.current?.getScrollElement()
+    const row = [...(scroller?.querySelectorAll("[data-entry-id]") ?? [])].find(
+      (element) => Number(element.dataset.entryId) === activeEntryId,
+    )
+    if (!scroller || !row) {
+      return
+    }
+    const rowBox = row.getBoundingClientRect()
+    const scrollerBox = scroller.getBoundingClientRect()
+    if (rowBox.top < scrollerBox.top) {
+      scroller.scrollTop += rowBox.top - scrollerBox.top
+    } else if (rowBox.bottom > scrollerBox.bottom) {
+      scroller.scrollTop += rowBox.bottom - scrollerBox.bottom
+    }
+  }, [activeEntryId, entryListRef, isReaderDocked])
 
   return (
     <ReaderCommandsContext.Provider value={readerCommands}>
@@ -365,9 +399,12 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
           </h1>
         )}
         <div
-          aria-hidden={isDetailLayerActive || undefined}
-          className={classNames("entry-col", { "entry-col-full-width": isEntryColFullWidth })}
-          inert={isDetailLayerActive || undefined}
+          aria-hidden={isListCovered || undefined}
+          inert={isListCovered || undefined}
+          className={classNames("entry-col", {
+            "entry-col-full-width": isEntryColFullWidth,
+            "entry-col-split": isReaderDocked && isDetailLayerActive,
+          })}
           style={{
             opacity: isBelowMedium && isArticleLoading ? 0 : 1,
           }}
@@ -385,7 +422,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
           ) : (
             <>
               <SearchAndSortBar
-                fullWidth={isEntryColFullWidth}
+                fullWidth={isEntryColFullWidth || isReaderDocked}
                 selectedCount={selection.selectedCount}
                 selectionAvailable={selection.isAvailable}
                 selectionBusy={isMarkingSelectedRead}
@@ -425,7 +462,10 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
         </div>
         {activeContent || currentEntryLoadError ? (
           <div
-            className="article-container article-container-full-size content-wrapper"
+            className={classNames("article-container content-wrapper", {
+              "article-container-docked": isReaderDocked,
+              "article-container-full-size": !isReaderDocked,
+            })}
             {...handlers}
           >
             {currentEntryLoadError ? (

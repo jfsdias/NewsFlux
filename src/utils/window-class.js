@@ -45,3 +45,26 @@ export const classifyWindowClass = (dimensionsOrWidth, maybeHeight) => {
 export const isCompactClass = (windowClass) => windowClass === WINDOW_CLASSES.COMPACT
 export const isMediumClass = (windowClass) => windowClass === WINDOW_CLASSES.MEDIUM
 export const isDesktopClass = (windowClass) => windowClass === WINDOW_CLASSES.DESKTOP
+
+export const DESKTOP_SIDEBAR_WIDTH = 240
+export const MEDIUM_RAIL_WIDTH = 80
+// List and reader sit side by side once the content beside the navigation is this wide.
+export const SPLIT_VIEW_MIN_CONTENT_WIDTH = 840
+
+const getNavigationWidth = (windowClass, sidebarCollapsed) => {
+  if (windowClass === WINDOW_CLASSES.DESKTOP) {
+    return sidebarCollapsed ? 0 : DESKTOP_SIDEBAR_WIDTH
+  }
+  return windowClass === WINDOW_CLASSES.MEDIUM ? MEDIUM_RAIL_WIDTH : 0
+}
+
+/**
+ * Whether the list and the reader fit side by side: the window width minus the navigation beside
+ * the content (medium rail, expanded desktop sidebar) is at least SPLIT_VIEW_MIN_CONTENT_WIDTH.
+ * That is 920px with the rail, 1080px with the sidebar and 993px with the sidebar collapsed.
+ *
+ * @param {{width: number, windowClass: string, sidebarCollapsed?: boolean}} layout
+ * @returns {boolean}
+ */
+export const isSplitViewWidth = ({ width, windowClass, sidebarCollapsed = false }) =>
+  Number(width) - getNavigationWidth(windowClass, sidebarCollapsed) >= SPLIT_VIEW_MIN_CONTENT_WIDTH
