@@ -447,6 +447,7 @@ const ArticleEntry = ({
       ) : isEditorialCard ? (
         <div
           {...swipeProps}
+          data-swipe-action={isSwiping ? (swipeAction ?? "none") : undefined}
           style={swipeStyle}
           className={classNames(
             "article-entry-card-shell",
