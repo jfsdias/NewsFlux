@@ -19,9 +19,19 @@ const emptyResponse = () =>
     },
   })
 
+// The sidecar authenticates the caller's Miniflux API key, like the reading-signals sidecar.
+// A real Origin header is required: under the page's no-referrer policy browsers send
+// `Origin: null` for POST, which the service refuses, so the referrer policy is relaxed here.
+const authHeaders = (auth) => {
+  if (!auth?.token || !auth?.server) {
+    throw new Error("Story candidate ranking requires a Miniflux API key")
+  }
+  return { "X-Miniflux-API-Key": auth.token, "X-NewsFlux-Miniflux-Server": auth.server }
+}
+
 export const getStoryCandidates = async (
   entries,
-  { fetchImpl = globalThis.fetch, signal } = {},
+  { fetchImpl = globalThis.fetch, signal, auth } = {},
 ) => {
   const request = createStoryCandidateRequest(entries)
   if (request.entries.length < 2) {
@@ -31,9 +41,15 @@ export const getStoryCandidates = async (
     throw new TypeError("Story candidate ranking requires fetch")
   }
 
+  const headers = { "content-type": "application/json", ...authHeaders(auth) }
   const response = await fetchImpl(STORY_CANDIDATE_ENDPOINT, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    mode: "same-origin",
+    credentials: "omit",
+    cache: "no-store",
+    redirect: "error",
+    referrerPolicy: "strict-origin",
+    headers,
     body: JSON.stringify({ entries: request.entries }),
     signal,
   })

@@ -13,7 +13,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     TRANSFORMERS_OFFLINE=1 \
     STORY_RANKER_OFFLINE=1 \
     STORY_RANKER_DEVICE=cpu \
-    HF_HOME=/opt/newsflux/hf-cache
+    HF_HOME=/opt/newsflux/hf-cache \
+    HOME=/tmp
 
 WORKDIR /app
 
@@ -21,7 +22,11 @@ COPY services/story_ranker/requirements.txt /tmp/story-ranker-requirements.txt
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 'torch==2.14.1+cpu' && \
     pip install --no-cache-dir -r /tmp/story-ranker-requirements.txt
 
-COPY services /app/services
+# Only what the service imports: auth (with its pinned HTTP client) and the ranker. No other service, tests or ops code.
+COPY services/__init__.py /app/services/__init__.py
+COPY services/article_intel_auth /app/services/article_intel_auth
+COPY services/content_fallback /app/services/content_fallback
+COPY services/story_ranker /app/services/story_ranker
 
 # Freeze and verify the exact CPU-only torch runtime and R3C reranker snapshot in the image; runtime stays offline.
 RUN HF_HUB_OFFLINE=0 TRANSFORMERS_OFFLINE=0 python - <<'PY'
@@ -46,6 +51,12 @@ write_reranker_snapshot_manifest(snapshot_path, revision=QWEN_RERANKER_REVISION)
 verify_offline_reranker_snapshot(expected_revision=QWEN_RERANKER_REVISION)
 PY
 
+# The reranker snapshot is written above as root; the runtime user only reads it.
+RUN rm -rf /app/services/*/tests && \
+    chmod -R a+rX,go-w /app/services /opt/newsflux
+
+USER 10001:10001
 EXPOSE 8787
+HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=3 CMD ["python", "-c", "import json, urllib.request; response = urllib.request.urlopen('http://127.0.0.1:8787/healthz', timeout=2); assert response.status == 200 and json.load(response).get('status') == 'ok'"]
 
 CMD ["python", "-m", "services.story_ranker.server"]

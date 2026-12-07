@@ -154,14 +154,28 @@ test(
     assert.doesNotMatch(missing.headers.get("content-type") ?? "", /text\/html/i)
     assertSecurityHeaders(missing, "true static 404")
 
-    const story = await fetch(`${origin}/api/story-candidates/probe?source=home`)
+    const story = await fetch(`${origin}/api/story-candidates/v1/rank`, {
+      method: "POST",
+      headers: { "X-Miniflux-API-Key": "synthetic-key" },
+      body: "{}",
+    })
     assert.equal(story.status, 202)
     assert.deepEqual(await story.json(), { ok: true })
-    assert.equal(
-      storyPath,
-      "/probe?source=home",
-      "Story proxy keeps its existing stripped-prefix semantics",
-    )
+    assert.equal(storyPath, "/v1/rank", "Story proxy keeps its existing stripped-prefix semantics")
     assertSecurityHeaders(story, "Story API proxy")
+
+    storyPath = null
+    const storyRefused = [
+      fetch(`${origin}/api/story-candidates/v1/rank`, { method: "POST", body: "{}" }),
+      fetch(`${origin}/api/story-candidates/v1/rank`, {
+        headers: { "X-Miniflux-API-Key": "synthetic-key" },
+      }),
+      fetch(`${origin}/api/story-candidates/healthz`),
+    ]
+    for (const response of await Promise.all(storyRefused)) {
+      assert.equal(response.status, 403)
+      assertSecurityHeaders(response, "Story API refusal")
+    }
+    assert.equal(storyPath, null, "refused Story requests never reach the sidecar")
   },
 )
