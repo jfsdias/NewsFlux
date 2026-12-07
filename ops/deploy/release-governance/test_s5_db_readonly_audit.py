@@ -1620,8 +1620,11 @@ class R3AEffectiveFlagTests(unittest.TestCase):
         admin = open(_os.path.join(_REPO, "services", "article_intel_summary", "admin_settings.py"), encoding="utf-8").read()
         self.assertIn('self.env.get("NEWSFLUX_AI_INFERENCE_ENABLED", "").lower() == "true"', admin)
         gateway = _function_source("litellm_adapter.py", "load_gateway_settings")
-        self.assertIn('enabled=_read_bool(values, "NEWSFLUX_AI_INFERENCE_ENABLED")', gateway)
-        self.assertIn('external_transfer_authorized=_read_bool(values, "NEWSFLUX_AI_ALLOW_EXTERNAL_ARTICLE_TRANSFER")', gateway)
+        # The gateway loader reads both flags through the one shared reader, which parses them with _read_bool.
+        self.assertIn("_read_shared_settings(values)", gateway)
+        shared = _function_source("litellm_adapter.py", "_read_shared_settings")
+        self.assertIn('"enabled": _read_bool(values, "NEWSFLUX_AI_INFERENCE_ENABLED")', shared)
+        self.assertIn('"external_transfer_authorized": _read_bool(values, "NEWSFLUX_AI_ALLOW_EXTERNAL_ARTICLE_TRANSFER")', shared)
         effective = _function_source("admin_settings.py", "effective_values")
         for name in audit.FLAGS_THAT_MUST_BE_OFF:   # managed settings never override the two flags
             self.assertNotIn(name, effective)

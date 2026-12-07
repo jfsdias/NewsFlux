@@ -26,6 +26,10 @@ FAKE_DOCKER = textwrap.dedent(r'''
         [[ "$3" == "${FAKE_MISSING_NETWORK:-}" ]] && exit 1
         exit 0 ;;
       build) echo "$FAKE_IMAGE"; exit 0 ;;
+      exec)
+        [[ "$*" == *"services.reading_signals.maintenance backup"* ]] || exit 1
+        [[ -n "${FAKE_BACKUP_FAILS:-}" ]] && exit 1
+        echo /data/backups/reading-signals-20261128T000000Z.sqlite3; exit 0 ;;
       image) [[ "$3" == "${FAKE_MISSING_IMAGE:-}" ]] && exit 1; exit 0 ;;
       compose)
         if [[ "$*" == *" up "* ]]; then
@@ -131,6 +135,21 @@ class DeployScriptTests(unittest.TestCase):
         self.assertIn("--no-build", up)
         self.assertLess(calls.index(build), calls.index(up))
         self.assertEqual((self.state / "CURRENT").read_text().strip(), self.sha)
+
+    def test_backup_runs_the_online_backup_inside_the_running_sidecar(self):
+        self.assertEqual(self.run_script("apply")[0], 0)
+        code, out = self.run_script("backup", APPROVED_SHA="")
+        self.assertEqual(code, 0, out)
+        self.assertIn("BACKUP=PASS", out)
+        self.assertIn("BACKUP_FILE=/data/backups/reading-signals-20261128T000000Z.sqlite3", out)
+        self.assertIn("exec newsflux-reading-signals python -m services.reading_signals.maintenance backup", self.docker_calls())
+
+    def test_backup_blocks_when_the_sidecar_is_not_running_or_the_backup_fails(self):
+        code, out = self.run_script("backup")
+        self.assertEqual((code, "SIDECAR_NOT_RUNNING" in out), (1, True))
+        self.assertEqual(self.run_script("apply")[0], 0)
+        code, out = self.run_script("backup", FAKE_BACKUP_FAILS="1")
+        self.assertEqual((code, "BACKUP_FAILED" in out), (1, True))
 
     def test_invalid_inputs_block_before_any_write(self):
         cases = {

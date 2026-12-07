@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import socket
 import tempfile
+import time
 import threading
 import unittest
 import urllib.error
@@ -119,9 +121,9 @@ class ServerTests(unittest.TestCase):
         return next(source for source in body["sources"] if source["feed_id"] == 3)
 
     def test_affinity_persists_states_and_applies_hysteresis_across_requests(self) -> None:
-        # Four ordinary feeds at 5%; feed 3 enters "preferred" at 56 opens in 600, then slides back.
+        # Four ordinary feeds at 5%; feed 3 enters "preferred" at 50 opens in 600, then slides back.
         reference = [self.feed_row(feed_id, 600, 30) for feed_id in (1, 2, 4, 5)]
-        self.post_rows(*reference, self.feed_row(3, 600, 56))
+        self.post_rows(*reference, self.feed_row(3, 600, 50))
         self.assertEqual(self.feed_three()["state"], "preferred")
         self.assertEqual(self.store.states(self.account())[3], "preferred")
         for extra, expected in ((40, "preferred"), (40, "preferred"), (40, "neutral")):
@@ -141,9 +143,12 @@ class ServerTests(unittest.TestCase):
         saved = []
         original = self.store.save_states
         self.store.save_states = lambda *args: saved.append(original(*args)) or saved[-1]
-        with self.store._lock:  # a second request must not need the writer lock
+        with self.store._lock:  # a second request must not need the writer lock, cached or not
             self.assertEqual(self.request("GET", "/v1/affinity")[0], 200)
-        self.assertEqual(saved, [0])
+            self.assertEqual(saved, [])  # answered from the cache: nothing computed, nothing written
+            self.store._affinity_cache.clear()
+            self.assertEqual(self.request("GET", "/v1/affinity")[0], 200)
+        self.assertEqual(saved, [0])  # recomputed: the stored states already match, so no write
 
     def test_response_has_the_credible_interval(self) -> None:
         self.post_rows(self.feed_row(1, 60, 3), self.feed_row(2, 60, 3))
@@ -166,14 +171,17 @@ class ServerTests(unittest.TestCase):
         status, body, _ = self.post_rows(
             {"feed_id": 1, "day": "2026-11-28", "impressions": 1, "opens": 0, "read_to_end": 0, "stars": 0, "entry_id": 5}
         )
-        self.assertEqual((status, body), (200, {"accepted": 0, "rejected": 1}))
+        self.assertEqual((status, body), (200, {"accepted": 0, "rejected": 1, "rejected_reasons": {"invalid_row": 1}}))
         self.assertEqual(self.store.export(self._digest(1))["rows"], [])
 
     def test_bad_rows_are_skipped_without_rejecting_the_batch(self) -> None:
         good = {"feed_id": 4, "day": "2026-11-28", "impressions": 2, "opens": 1, "read_to_end": 0, "stars": 0}
         stale = {**good, "feed_id": 5, "day": "2026-10-01"}
         status, body, _ = self.post_rows(stale, good, {"feed_id": "x"})
-        self.assertEqual((status, body), (200, {"accepted": 1, "rejected": 2}))
+        self.assertEqual(
+            (status, body),
+            (200, {"accepted": 1, "rejected": 2, "rejected_reasons": {"day_out_of_range": 1, "invalid_row": 1}}),
+        )
         self.assertEqual([r["feed_id"] for r in self.store.export(self._digest(1))["rows"]], [4])
 
     def test_malformed_envelopes_are_400(self) -> None:
@@ -205,12 +213,12 @@ class ServerTests(unittest.TestCase):
         status, body, _ = self.request("GET", "/healthz", key=None, headers={"Origin": ""})
         self.assertEqual((status, body), (503, {"status": "unavailable"}))
 
-    def test_affinity_prunes_at_most_once_per_day(self) -> None:
+    def test_a_get_never_prunes(self) -> None:
         calls = []
         self.store.prune = lambda today: calls.append(today) or 0
         for _ in range(3):
             self.assertEqual(self.request("GET", "/v1/affinity")[0], 200)
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls, [])  # pruning belongs to the maintenance worker
 
     def test_accounts_are_isolated_and_reset_is_scoped(self) -> None:
         row = {"feed_id": 1, "day": "2026-11-28", "impressions": 3, "opens": 1, "read_to_end": 0, "stars": 0}
@@ -266,6 +274,60 @@ class ServerTests(unittest.TestCase):
         from services.reading_signals.server import account_digest
 
         return account_digest(BASE, user_id)
+
+
+class TimeoutTests(unittest.TestCase):
+    """A client that stalls or trickles bytes must not hold a connection thread."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        handler = make_handler(
+            store=SignalStore(Path(self.tmp.name) / "signals.sqlite3"),
+            auth=FakeAuth(),
+            settings=ServerSettings(
+                trusted_proxy_ips=frozenset({"127.0.0.1"}), socket_timeout_seconds=0.3, request_deadline_seconds=0.9
+            ),
+            today=lambda: date(2026, 11, 28),
+        )
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def connect(self) -> socket.socket:
+        client = socket.create_connection(self.server.server_address, timeout=5)
+        self.addCleanup(client.close)
+        return client
+
+    def test_a_silent_connection_is_closed_after_the_socket_timeout(self) -> None:
+        client = self.connect()
+        started = time.monotonic()
+        self.assertEqual(client.recv(1024), b"")  # closed by the server, nothing was sent
+        self.assertLess(time.monotonic() - started, 0.8)
+
+    def test_a_stalled_body_gets_408_and_counts_nothing(self) -> None:
+        client = self.connect()
+        client.sendall(
+            b"POST /v1/signals HTTP/1.0\r\nContent-Type: application/json\r\nContent-Length: 500\r\n"
+            b"Origin: " + ORIGIN.encode() + b"\r\nX-Forwarded-Proto: https\r\nX-Miniflux-API-Key: key-user-1\r\n"
+            b"X-NewsFlux-Miniflux-Server: " + BASE.encode() + b"\r\n\r\n{\"schema\":"
+        )
+        reply = b""
+        while chunk := client.recv(4096):
+            reply += chunk
+        self.assertIn(b" 408 ", reply.split(b"\r\n", 1)[0])
+
+    def test_a_client_that_trickles_bytes_is_cut_off_at_the_total_deadline(self) -> None:
+        client = self.connect()
+        started = time.monotonic()
+        try:
+            for byte in b"GET /healthz HTTP/1.0\r\nX-Slow: " + b"a" * 200:
+                client.sendall(bytes([byte]))  # each byte is inside the socket timeout
+                time.sleep(0.1)
+        except OSError:
+            pass
+        self.assertLess(time.monotonic() - started, 2.0)  # 200 bytes at 0.1 s would take 20 s
 
 
 if __name__ == "__main__":

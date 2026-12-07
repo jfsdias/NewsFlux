@@ -62,6 +62,13 @@ Not accepted or stored: entry IDs, titles, URLs, content, search text, timestamp
 
 Daily rows older than 180 days are deleted. Affinity uses a 30-day half-life decay, so older rows have negligible weight before deletion.
 
+## Operations addendum (2026-12)
+
+- **Schema:** versioned with `PRAGMA user_version`; the first versioned release adopts an existing database in place and saves a `pre-migration-v<N>` snapshot first. Older images ignore the version, so rolling back an additive upgrade is safe.
+- **Maintenance:** pruning, WAL checkpoints and an online SQLite backup (daily, newest 7 kept) run on a background thread, never inside a request. See the service README.
+- **Prior:** the Beta prior of a source is the open rate of the account's other sources (leave-one-out), so a source's own opens no longer pull its verdict toward "average".
+- **Account digest:** stays an unsalted SHA-256, as in Smart Views. A keyed HMAC would protect the stored digests if the database leaked, but the stored values cannot be re-derived from a key (only re-wrapped), a rollback would then lose every account's history, and it adds a secret the owner must provision and never lose. The exposure is low: the database holds counters only, and the digest input (the owner's Miniflux URL and a small user ID) is not secret. Revisit if the database ever leaves the owner's host.
+
 ## Consequences
 
 - One more service, volume and release-governance entry on the owner's host, following the existing sidecar pattern.

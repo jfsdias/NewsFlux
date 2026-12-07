@@ -803,7 +803,11 @@
     "your_reading_learning_progress": "%{seen} of %{min} stories seen so far",
     "your_reading_still_learning": "Still learning",
     "your_reading_meter_label": "%{name}: %{text}",
-    "your_reading_scale_average": "average"
+    "your_reading_scale_average": "average",
+    "your_reading_skipped": "Some recent readings were not counted (%{details}). No action is needed.",
+    "your_reading_skipped_out_of_range": "%{count} outside the accepted dates",
+    "your_reading_skipped_invalid": "%{count} not valid",
+    "your_reading_skipped_other": "%{count} for other reasons"
   },
   "appearance": {
     "section_theme_interface": "Theme and interface",

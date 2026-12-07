@@ -9,7 +9,7 @@ import { fetchReadingAffinity, fetchReadingExport } from "@/apis/reading-signals
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import { polyglotState } from "@/hooks/useLanguage"
 import { catalogFeedsByIdState } from "@/store/dataState"
-import { learnFromReadingState } from "@/store/readingSignalsState"
+import { learnFromReadingState, readingSignalsRejectedState } from "@/store/readingSignalsState"
 import { downloadFile } from "@/utils/file"
 import {
   AFFINITY_MIN_IMPRESSIONS,
@@ -19,6 +19,7 @@ import {
   exportFilename,
   sanitizeExportPayload,
 } from "@/utils/reading-affinity"
+import { REJECTED_REASON_CODES } from "@/utils/reading-signals"
 
 import "./YourReading.css"
 
@@ -78,8 +79,27 @@ const SourceRow = ({ feed, polyglot, row }) => {
   )
 }
 
+// Quiet diagnostic: the service skipped some rows (a date outside its window, malformed data). They are
+// counted here so they do not vanish silently; nothing is asked of the reader.
+const SkippedNote = ({ polyglot, rejected }) => {
+  if (rejected.total === 0) {
+    return null
+  }
+  const details = REJECTED_REASON_CODES.filter((code) => rejected.reasons[code])
+    .map((code) =>
+      polyglot.t(`settings.your_reading_skipped_${code}`, { count: rejected.reasons[code] }),
+    )
+    .join(", ")
+  return (
+    <p className="your-reading-note your-reading-skipped">
+      {polyglot.t("settings.your_reading_skipped", { details })}
+    </p>
+  )
+}
+
 const YourReadingPanel = ({ polyglot }) => {
   const feedsById = useStore(catalogFeedsByIdState)
+  const rejected = useStore(readingSignalsRejectedState)
   const [status, setStatus] = useState("loading")
   const [payload, setPayload] = useState(null)
   const [attempt, setAttempt] = useState(0)
@@ -125,7 +145,12 @@ const YourReadingPanel = ({ polyglot }) => {
     )
   }
   if (rows.length === 0) {
-    return <p className="your-reading-note">{polyglot.t("settings.your_reading_empty")}</p>
+    return (
+      <>
+        <p className="your-reading-note">{polyglot.t("settings.your_reading_empty")}</p>
+        <SkippedNote polyglot={polyglot} rejected={rejected} />
+      </>
+    )
   }
   return (
     <div className="your-reading-panel">
@@ -155,6 +180,7 @@ const YourReadingPanel = ({ polyglot }) => {
           {polyglot.t("settings.your_reading_show_more")}
         </Button>
       )}
+      <SkippedNote polyglot={polyglot} rejected={rejected} />
     </div>
   )
 }

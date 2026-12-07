@@ -194,16 +194,33 @@ class ClassificationTests(unittest.TestCase):
 
     def test_previous_state_flows_through_compute_affinity(self) -> None:
         # Feed 3 is between the entry (lower bound 1.25x) and exit (1.10x) thresholds.
-        data = steady_reference() + feed_three(10)
+        data = steady_reference() + feed_three(7)
         fresh = by_feed(compute_affinity(data, today=TODAY))[3]
         kept = by_feed(compute_affinity(data, today=TODAY, previous={3: "preferred"}))[3]
         self.assertEqual(fresh["state"], "neutral")
         self.assertEqual(kept["state"], "preferred")
         self.assertEqual(kept["weight"], fresh["weight"])  # the weight never depends on the label
-        below_exit = steady_reference() + feed_three(7)
+        below_exit = steady_reference() + feed_three(3)
         self.assertEqual(by_feed(compute_affinity(below_exit, today=TODAY, previous={3: "preferred"}))[3]["state"], "neutral")
-        above_entry = steady_reference() + feed_three(14)
+        above_entry = steady_reference() + feed_three(10)
         self.assertEqual(by_feed(compute_affinity(above_entry, today=TODAY))[3]["state"], "preferred")
+
+    def test_prior_leaves_the_estimated_source_out(self) -> None:
+        # Two sources at 5% and one at 15%: the 15% source is compared with the 5% of the others,
+        # not with the pooled 8.3% that its own opens would have lifted.
+        data = [r for feed_id in (1, 2) for r in rows(feed_id, 30, 20, 1)] + rows(3, 30, 20, 3)
+        source = by_feed(compute_affinity(data, today=TODAY))[3]
+        impressions = sum(r.impressions * 0.5 ** ((TODAY - r.day).days / HALF_LIFE_DAYS) for r in rows(3, 30, 20, 3))
+        opens = sum(r.opens * 0.5 ** ((TODAY - r.day).days / HALF_LIFE_DAYS) for r in rows(3, 30, 20, 3))
+        self.assertAlmostEqual(source["affinity"], assess(impressions, opens, 0.05).mean, places=4)
+        leaked = assess(impressions, opens, (2 * 1 + 3) / (3 * 20)).mean
+        self.assertGreater(abs(source["affinity"] - leaked), 0.001)  # the pooled prior would have changed the verdict
+
+    def test_prior_falls_back_to_the_account_rate_without_other_evidence(self) -> None:
+        only = by_feed(compute_affinity(rows(1, 30, 20, 3), today=TODAY))[1]
+        self.assertEqual(only["state"], "neutral")  # compared with itself: no verdict
+        others_never_opened = by_feed(compute_affinity(rows(1, 30, 20, 0) + rows(2, 30, 20, 3), today=TODAY))[2]
+        self.assertIsNotNone(others_never_opened["open_rate_low"])
 
     def test_prior_zero_is_learning_with_neutral_weight(self) -> None:
         result = by_feed(compute_affinity(rows(1, 30, 20, 0) + rows(2, 30, 20, 0), today=TODAY, previous={1: "preferred"}))
@@ -253,7 +270,7 @@ class WeightTests(unittest.TestCase):
         self.assertEqual(weight_for(0.01, 0.05), 0.7)
 
     def test_end_to_end_weight_is_continuous_in_the_number_of_opens(self) -> None:
-        # One more open per step, through neutral and into preferred (the label changes at k=12).
+        # One more open per step, through neutral and into preferred (the label changes at k=9).
         weights = []
         states = []
         for extra_days in range(0, 31):

@@ -1,3 +1,5 @@
+import { persistentAtom } from "@nanostores/persistent"
+
 import { resetReadingSignalsOnServer, sendReadingSignals } from "@/apis/reading-signals"
 import { homeIdentityState } from "@/store/homePageState"
 import { settingsState, updateSettings } from "@/store/settingsState"
@@ -5,10 +7,13 @@ import { continuityFingerprint } from "@/utils/continuity-fingerprint"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import { selectStore } from "@/utils/nanostores"
 import {
+  addRejected,
   createSignalStorage,
   dropExpiredRows,
+  EMPTY_REJECTED,
   mergeSignalStorage,
   recordSignal,
+  sanitizeRejected,
   sanitizeSignalStorage,
 } from "@/utils/reading-signals"
 import { createDebouncedWriter, getBackoffMs, runFlush } from "@/utils/reading-signals-flush"
@@ -23,6 +28,23 @@ const FLUSH_DELAY_MS = 30_000
 const STORAGE_KEY = "reading-signals-v1"
 const FLUSH_LOCK = "newsflux-reading-signals-flush"
 const EMPTY = createSignalStorage(null)
+
+// Running total of rows the service skipped, for Settings → Your reading. Counts only; cleared with the
+// buffer whenever learning is turned on or off or reset.
+export const readingSignalsRejectedState = persistentAtom(
+  "reading-signals-rejected-v1",
+  EMPTY_REJECTED,
+  {
+    encode: (value) => JSON.stringify(sanitizeRejected(value)),
+    decode: (value) => {
+      try {
+        return sanitizeRejected(JSON.parse(value))
+      } catch {
+        return EMPTY_REJECTED
+      }
+    },
+  },
+)
 
 export const learnFromReadingState = selectStore(
   settingsState,
@@ -154,13 +176,16 @@ const flushForAccount = async (account, keepalive) => {
   const { failed } = await runFlush({
     read: readForAccount,
     write: setStoredSignals,
-    send: (batch) =>
-      sendReadingSignals(batch, {
+    send: async (batch) => {
+      const result = await sendReadingSignals(batch, {
         keepalive,
         canSend: () =>
           getHomeIdentityKey(homeIdentityState.get()) === identityKey &&
           cachedAccount.digest === account,
-      }),
+      })
+      readingSignalsRejectedState.set(addRejected(readingSignalsRejectedState.get(), result))
+      return result
+    },
     now: Date.now,
     isEnabled,
   })
@@ -240,6 +265,7 @@ export const recordReadingSignal = async (kind, entry) => {
 
 const clearLocalReadingSignals = () => {
   clearFlushTimer()
+  readingSignalsRejectedState.set(EMPTY_REJECTED)
   failures = 0
   nextAttemptAt = 0
   setStoredSignals(EMPTY, { immediate: true })

@@ -116,28 +116,18 @@ class StoreTests(unittest.TestCase):
         self.assertTrue(self.store.add(OTHER, rows, "batch-0001"))
         self.assertEqual(self.store.export(ACCOUNT)["rows"][0]["impressions"], 2)
 
-    def test_batch_ids_are_kept_8_days_and_pruned_by_the_daily_prune(self) -> None:
+    def test_batch_ids_are_kept_8_days_and_pruned_by_prune(self) -> None:
         now = [datetime(2026, 11, 28, 12, tzinfo=timezone.utc)]
         mono = [0.0]
         store = SignalStore(Path(self.tmp.name) / "b.sqlite3", clock=lambda: now[0], monotonic=lambda: mono[0])
         rows = parse_signals_payload(payload(row(impressions=1)), today=TODAY)
         store.add(ACCOUNT, rows, "batch-0001")
         now[0] += timedelta(days=7, hours=23)  # still inside the 8-day window
-        self.assertTrue(store.prune_if_due(TODAY))
+        store.prune(TODAY)
         self.assertFalse(store.add(ACCOUNT, rows, "batch-0001"))
         now[0] += timedelta(days=1)
-        mono[0] += 24 * 60 * 60
-        self.assertTrue(store.prune_if_due(TODAY))
+        store.prune(TODAY)
         self.assertTrue(store.add(ACCOUNT, rows, "batch-0001"))
-
-    def test_prune_if_due_runs_once_per_24_hours(self) -> None:
-        mono = [100.0]
-        store = SignalStore(Path(self.tmp.name) / "p.sqlite3", monotonic=lambda: mono[0])
-        self.assertTrue(store.prune_if_due(TODAY))
-        mono[0] += 24 * 60 * 60 - 1
-        self.assertFalse(store.prune_if_due(TODAY))
-        mono[0] += 1
-        self.assertTrue(store.prune_if_due(TODAY))
 
     def test_counts_are_cached_briefly_and_invalidated_by_writes_to_that_account(self) -> None:
         mono = [0.0]
@@ -242,6 +232,7 @@ class StoreTests(unittest.TestCase):
         SignalStore(path).add(ACCOUNT, parse_signals_payload(payload(row(impressions=3)), today=TODAY))
         with closing(sqlite3.connect(path)) as conn, conn:
             conn.execute("DROP TABLE affinity_states")
+            conn.execute("PRAGMA user_version = 0")  # what the release before versioning left behind
         store = SignalStore(path)
         self.assertEqual(store.states(ACCOUNT), {})
         self.assertEqual(store.counts(ACCOUNT)[0].impressions, 3)  # existing data is kept

@@ -10,6 +10,30 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 
+# Entry N (1-based) upgrades the ledger from version N-1 to N and must be idempotent. Never edit an existing entry.
+_MIGRATIONS: tuple[tuple[str, ...], ...] = (
+    (
+        """
+        CREATE TABLE IF NOT EXISTS inference_usage (
+            reservation_id TEXT PRIMARY KEY,
+            budget_month TEXT NOT NULL,
+            minute_bucket INTEGER NOT NULL,
+            reserved_input_tokens INTEGER NOT NULL,
+            reserved_output_tokens INTEGER NOT NULL,
+            estimated_cost_usd TEXT NOT NULL,
+            actual_cost_usd TEXT,
+            state TEXT NOT NULL CHECK (state IN ('in_flight', 'settled', 'uncertain')),
+            created_at INTEGER NOT NULL,
+            lease_until INTEGER NOT NULL
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS inference_usage_month_idx ON inference_usage (budget_month)",
+        "CREATE INDEX IF NOT EXISTS inference_usage_minute_idx ON inference_usage (minute_bucket)",
+    ),
+)
+SCHEMA_VERSION = len(_MIGRATIONS)
+
+
 class BudgetBlocked(RuntimeError):
     """A safe pre-dispatch budget, rate, or concurrency denial."""
 
@@ -141,35 +165,37 @@ class BudgetLedger:
             raise UsageLedgerError("usage ledger is unavailable") from None
 
     def _initialize(self) -> None:
+        """Brings the ledger to SCHEMA_VERSION (PRAGMA user_version) in one transaction.
+
+        Version 1 is the schema the releases before versioning created (user_version 0), so an existing ledger is
+        adopted in place: the statements are IF NOT EXISTS and no row is touched. Append a step for every later
+        change; releases that predate a version ignore `user_version`, so rolling back stays possible while a step
+        only adds objects.
+        """
         connection = self._connect()
         try:
-            connection.execute(
-                """
-                CREATE TABLE IF NOT EXISTS inference_usage (
-                    reservation_id TEXT PRIMARY KEY,
-                    budget_month TEXT NOT NULL,
-                    minute_bucket INTEGER NOT NULL,
-                    reserved_input_tokens INTEGER NOT NULL,
-                    reserved_output_tokens INTEGER NOT NULL,
-                    estimated_cost_usd TEXT NOT NULL,
-                    actual_cost_usd TEXT,
-                    state TEXT NOT NULL CHECK (state IN ('in_flight', 'settled', 'uncertain')),
-                    created_at INTEGER NOT NULL,
-                    lease_until INTEGER NOT NULL
-                )
-                """
-            )
-            connection.execute(
-                "CREATE INDEX IF NOT EXISTS inference_usage_month_idx ON inference_usage (budget_month)"
-            )
-            connection.execute(
-                "CREATE INDEX IF NOT EXISTS inference_usage_minute_idx ON inference_usage (minute_bucket)"
-            )
+            current = connection.execute("PRAGMA user_version").fetchone()[0]
+            if current > SCHEMA_VERSION:
+                raise UsageLedgerError("usage ledger was written by a newer release")
+            if current < SCHEMA_VERSION:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    for statements in _MIGRATIONS[connection.execute("PRAGMA user_version").fetchone()[0] :]:
+                        for statement in statements:
+                            connection.execute(statement)
+                    connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+                    connection.execute("COMMIT")
+                except BaseException:
+                    connection.execute("ROLLBACK")
+                    raise
             connection.close()
             self._prepare_private_path()
         except sqlite3.Error:
             connection.close()
             raise UsageLedgerError("usage ledger schema could not be initialized") from None
+        except UsageLedgerError:
+            connection.close()
+            raise
 
     @staticmethod
     def _utc_now(now: datetime | None) -> datetime:
