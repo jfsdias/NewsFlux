@@ -504,7 +504,7 @@ test("MOBILE-LIST-13: the list ends clear of Mark all, whose grip is a labelled 
   const pill = markAllPill(page)
   await expect(pill).toBeVisible()
 
-  const grip = page.getByRole("button", { name: "Move Mark all as read", exact: true })
+  const grip = page.getByRole("button", { name: "Move the floating button", exact: true })
   await expect(grip).toBeVisible()
   // The 24px grip keeps its look; its touch target reaches 20px out from its centre.
   const gripBox = await grip.boundingBox()
