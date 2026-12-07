@@ -56,6 +56,7 @@ import {
 } from "@/utils/home-personalization-generation"
 import { createHomePersonalizationProfile } from "@/utils/home-personalization-profile"
 import { projectHomePersonalization } from "@/utils/home-personalization-projection"
+import { HOME_RESUME_COALESCE_MS, shouldRefreshHomeOnResume } from "@/utils/home-resume-refresh"
 import { partitionMutedEntries } from "@/utils/mutes"
 
 import "./HomeEditorial.css"
@@ -76,9 +77,6 @@ const EMPTY_ENTRIES = Object.freeze([])
 // How long a loaded Home snapshot waits for the read entries requested with it before Essentials
 // is ranked without them.
 const RECENT_READ_WAIT_MS = 1500
-
-const HOME_RESUME_COALESCE_MS = 250
-const HOME_RESUME_DUPLICATE_WINDOW_MS = 1200
 
 const HomeEditorial = ({
   cardsRef,
@@ -423,23 +421,40 @@ const HomeEditorial = ({
     let wasHidden = document.visibilityState === "hidden"
     let wasOffline = navigator.onLine === false
     let refreshTimer = null
+    let refreshOnline = false
     let lastRefreshAt = Number.NEGATIVE_INFINITY
+    // When the current Home list arrived: Home opening counts, so a return right after it (a tab
+    // opened in the background, a password prompt) does not load everything a second time.
+    let loaded = { revision: contentState.get().articleListSnapshotRevision, at: Date.now() }
+    const unsubscribeLoaded = contentState.listen(({ articleListSnapshotRevision }) => {
+      if (articleListSnapshotRevision !== loaded.revision) {
+        loaded = { revision: articleListSnapshotRevision, at: Date.now() }
+      }
+    })
 
     const canRefreshHome = () => {
       const content = contentState.get()
       return content.infoFrom === "home" && !content.activeContent && content.isArticleListReady
     }
-    const scheduleRefresh = () => {
+    const scheduleRefresh = ({ online = false } = {}) => {
       if (refreshTimer !== null) {
         globalThis.clearTimeout(refreshTimer)
       }
+      refreshOnline ||= online
       refreshTimer = globalThis.setTimeout(() => {
         refreshTimer = null
         const now = Date.now()
+        const fromOnline = refreshOnline
+        refreshOnline = false
         if (
           !canRefreshHome() ||
           navigator.onLine === false ||
-          now - lastRefreshAt < HOME_RESUME_DUPLICATE_WINDOW_MS
+          !shouldRefreshHomeOnResume({
+            now,
+            lastRefreshAt,
+            loadedAt: loaded.at,
+            online: fromOnline,
+          })
         ) {
           return
         }
@@ -473,7 +488,7 @@ const HomeEditorial = ({
         return
       }
       wasOffline = false
-      scheduleRefresh()
+      scheduleRefresh({ online: true })
     }
 
     globalThis.addEventListener("blur", handleBlur)
@@ -486,6 +501,7 @@ const HomeEditorial = ({
       if (refreshTimer !== null) {
         globalThis.clearTimeout(refreshTimer)
       }
+      unsubscribeLoaded()
       globalThis.removeEventListener("blur", handleBlur)
       globalThis.removeEventListener("focus", handleResume)
       globalThis.removeEventListener("offline", handleOffline)

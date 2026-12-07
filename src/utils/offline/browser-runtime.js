@@ -4,6 +4,7 @@ import { createOfflineImageCache } from "./image-cache"
 import { createOfflineRuntime } from "./runtime"
 
 import apiClient from "@/apis/ofetch"
+import { takeRecentSnapshot } from "@/apis/offline-snapshot"
 import { authState } from "@/store/authState"
 import { dataState } from "@/store/dataState"
 import {
@@ -51,6 +52,7 @@ const offlineRuntime = createOfflineRuntime({
     setPending: setPendingEntryChanges,
     setSyncing: setOfflineSyncing,
   },
+  recentSnapshot: (path) => takeRecentSnapshot(path),
 })
 
 export default offlineRuntime

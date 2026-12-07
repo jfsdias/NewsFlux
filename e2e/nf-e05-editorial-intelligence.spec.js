@@ -84,6 +84,12 @@ test("NF-E05-3: Home tools are one keyboard-operable dialog that reaches both to
   expect(box.height).toBeGreaterThanOrEqual(44)
   await page.waitForLoadState("networkidle")
   const requestsBefore = await mock.requests()
+  // Coming back to a Home that has just loaded (a sheet, a password prompt, a quick app switch)
+  // keeps it: no second load of the list, sources and counts (checked with the requests below).
+  await page.evaluate(() => {
+    globalThis.dispatchEvent(new Event("blur"))
+    globalThis.dispatchEvent(new Event("focus"))
+  })
 
   // Interaction 1: keyboard open. Interaction 2: use the tool.
   await trigger.focus()
