@@ -94,6 +94,7 @@ _BRIEFING_LANGUAGE_TEXT = {
 }
 
 _PLACEHOLDER_RE = re.compile(r"\[\[L([1-9][0-9]{0,2})\]\]")
+_MAX_LINKS = 999
 _SENTENCE_BREAK_RE = re.compile(r"(?<=[.!?…])\s+")
 
 
@@ -429,10 +430,19 @@ def _empty_translation(entry: AuthorizedEntry, reason: str) -> TranslationSnapsh
 
 
 def protect_links(text: str) -> tuple[str, tuple[str, ...]]:
-    """Replace every URL with a numbered placeholder; the URLs are never sent to the model."""
+    """Replace every URL with a numbered placeholder; the URLs are never sent to the model.
+
+    Literal placeholder-looking text in the source (``[[L1]]``) is protected the same way, so it
+    comes back exactly as written and can never be confused with a link."""
     from services.article_intel_summary.litellm_adapter import _TRAILING_URL_PUNCTUATION, _URL_RE
 
     links: list[str] = []
+
+    def literal(match: re.Match[str]) -> str:
+        if len(links) >= _MAX_LINKS:
+            return f"[ [L{match.group(1)}] ]"
+        links.append(match.group(0))
+        return f"[[L{len(links)}]]"
 
     def replace(match: re.Match[str]) -> str:
         candidate = match.group(0)
@@ -440,20 +450,30 @@ def protect_links(text: str) -> tuple[str, tuple[str, ...]]:
         while candidate and candidate[-1] in _TRAILING_URL_PUNCTUATION:
             suffix = candidate[-1] + suffix
             candidate = candidate[:-1]
-        if not candidate or len(links) >= 999:
+        if not candidate or len(links) >= _MAX_LINKS:
             return match.group(0)
         links.append(candidate)
         return f"[[L{len(links)}]]{suffix}"
 
-    # Literal placeholder-looking text in the source must not be confused with ours.
-    text = _PLACEHOLDER_RE.sub(lambda match: f"[ [L{match.group(1)}] ]", text)
+    # One pass each: placeholders made by the first pass are not URLs, so the second leaves them.
+    text = _PLACEHOLDER_RE.sub(literal, text)
     return _URL_RE.sub(replace, text), tuple(links)
 
 
 def restore_links(text: str, links: tuple[str, ...]) -> tuple[str, bool]:
-    """Put the original URLs back; a dropped placeholder gets its URL appended (mechanical repair)."""
+    """Put the source URLs back; the model can never add a link of its own.
+
+    A URL the model wrote itself is removed, a placeholder outside the source's range is dropped,
+    and a placeholder the model left out gets its URL appended (mechanical repair)."""
+    from services.article_intel_summary.litellm_adapter import _URL_RE
+
     used: set[int] = set()
     repaired = False
+
+    def strip(_match: re.Match[str]) -> str:
+        nonlocal repaired
+        repaired = True
+        return ""
 
     def replace(match: re.Match[str]) -> str:
         nonlocal repaired
@@ -464,7 +484,8 @@ def restore_links(text: str, links: tuple[str, ...]) -> tuple[str, bool]:
         repaired = True
         return ""
 
-    restored = _PLACEHOLDER_RE.sub(replace, text)
+    # Strip model URLs first: placeholders are not URLs, and restored source URLs must stay.
+    restored = _PLACEHOLDER_RE.sub(replace, _URL_RE.sub(strip, text))
     missing = [links[index - 1] for index in range(1, len(links) + 1) if index not in used]
     if missing:
         repaired = True

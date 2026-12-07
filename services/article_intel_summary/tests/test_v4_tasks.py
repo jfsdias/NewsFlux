@@ -309,6 +309,35 @@ class BriefingApiTests(unittest.TestCase):
         self.assertEqual(len(primary.calls), 1)
         self.assertEqual(other.calls, [])
 
+    def test_more_than_eight_entries_are_refused_before_any_access(self) -> None:
+        ids = [ENTRY_IDS[0] + offset for offset in range(9)]
+        adapter = TaskAdapter(GOOD_BULLETS)
+        client, miniflux = make_client(adapter, contents={entry_id: SYNTHETIC_HTML for entry_id in ids})
+        response = post(client, briefing_request(entry_ids=ids))
+        self.assertEqual(response.status_code, 422, response.text)
+        self.assertEqual(response.json()["error"]["code"], "INVALID_REQUEST")
+        self.assertEqual(adapter.calls, [])
+        self.assertEqual(miniflux.calls, [])
+        with self.assertRaises(ValidationError):
+            validate_request(briefing_request(entry_ids=ids))
+        validate_request(briefing_request(entry_ids=ids[:8]))
+
+    def test_story_changed_during_briefing_is_stale(self) -> None:
+        holder = {}
+
+        def change_then_answer(_request):
+            holder["miniflux"].contents[ENTRY_IDS[2]] = "<p>Texto atualizado depois do pedido.</p>"
+            return copy.deepcopy(GOOD_BULLETS)
+
+        adapter = TaskAdapter(change_then_answer)
+        client, miniflux = make_client(adapter)
+        holder["miniflux"] = miniflux
+        response = post(client, briefing_request())
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertEqual(response.json()["error"]["code"], "STALE_SNAPSHOT")
+        self.assertEqual(len(adapter.calls), 1)
+        self.assertNotIn("bullets", response.json())
+
     def test_excerpts_shrink_to_fit_the_input_budget(self) -> None:
         sources = [(f"Title {index}", "palavra " * 200) for index in range(8)]
         articles = build_briefing_articles(sources, 1200)
@@ -356,6 +385,23 @@ class TranslationSnapshotTests(unittest.TestCase):
         self.assertIn("https://city.example/plano", restored)
         self.assertNotIn("[[L7]]", restored)
 
+    def test_model_cannot_inject_links_or_placeholders(self) -> None:
+        _sent, links = protect_links("Veja https://city.example/plano.")
+        restored, repaired = restore_links(
+            "See [[L1]] and [[L9]], or http://evil.example/x and evil.example today.", links
+        )
+        self.assertTrue(repaired)
+        self.assertIn("https://city.example/plano", restored)
+        self.assertNotIn("evil", restored)
+        self.assertNotIn("[[L", restored)
+
+    def test_literal_placeholder_text_in_the_source_comes_back_unchanged(self) -> None:
+        sent, links = protect_links("Escreva [[L1]] em https://city.example/a")
+        self.assertEqual(sent, "Escreva [[L1]] em [[L2]]")
+        self.assertEqual(
+            restore_links("Write [[L1]] at [[L2]]", links), ("Write [[L1]] at https://city.example/a", False)
+        )
+
     def test_chunk_budget_follows_the_selected_model_limits(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             settings = make_settings(str(Path(directory) / "usage.sqlite3"))
@@ -390,6 +436,37 @@ class TranslationApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
         self.assertEqual(response.json()["status"], "insufficient")
         self.assertEqual(adapter.calls, [])
+
+    def test_model_supplied_links_and_out_of_range_placeholders_are_not_injected(self) -> None:
+        def inject(request):
+            output = echo_translation(request)
+            for block in output["blocks"]:
+                block["text"] += " [[L9]] http://evil.example/x"
+            return output
+
+        client, _ = make_client(TaskAdapter(inject), contents={ENTRY_IDS[0]: STRUCTURED_HTML})
+        response = post(client, translation_request())
+        self.assertEqual(response.status_code, 200, response.text)
+        text = json.dumps(response.json()["blocks"])
+        self.assertNotIn("evil", text)
+        self.assertNotIn("[[L9]]", text)
+        self.assertIn("https://city.example/plano", text)
+
+    def test_article_changed_during_translation_is_stale(self) -> None:
+        holder = {}
+
+        def change_then_echo(request):
+            holder["miniflux"].contents[ENTRY_IDS[0]] = STRUCTURED_HTML.replace("Fim do texto.", "Texto novo.")
+            return echo_translation(request)
+
+        adapter = TaskAdapter(change_then_echo)
+        client, miniflux = make_client(adapter, contents={ENTRY_IDS[0]: STRUCTURED_HTML})
+        holder["miniflux"] = miniflux
+        response = post(client, translation_request())
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertEqual(response.json()["error"]["code"], "STALE_SNAPSHOT")
+        self.assertEqual(len(adapter.calls), 1)
+        self.assertNotIn("blocks", response.json())
 
     def test_missing_or_unknown_blocks_are_invalid(self) -> None:
         def drop_one(request):

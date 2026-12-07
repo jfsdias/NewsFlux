@@ -144,9 +144,12 @@ storage is needed, and nothing runs unless the reader taps.
   `chunk_index`. The authorized Miniflux HTML is read as structured blocks (heading, paragraph, list item,
   quote, code); long blocks are split into pieces marked `continues`, and consecutive blocks are grouped into
   chunks that fit the selected model's input and output limits. Code blocks are returned verbatim and never
-  sent to the model; URLs are replaced by `[[L1]]`-style placeholders and restored afterwards. Each chunk is
-  one request and one model call; the response must translate exactly the chunk's blocks. The Reader asks for
-  chunks one at a time after a tap and keeps what was translated when a later chunk fails.
+  sent to the model; URLs (and literal `[[L1]]`-like text) are replaced by `[[L1]]`-style placeholders and
+  restored afterwards. A URL the model writes itself and a placeholder outside the source's range are removed,
+  so the output carries no link that is not in the source. Each chunk is one request and one model call; the
+  response must translate exactly the chunk's blocks. An article above 64 chunks is `insufficient`. The Reader
+  asks for chunks one at a time after a tap, at most 24 per tap (a longer article pauses with "Continue", so
+  one tap cannot drain the shared rate and token limits), and keeps what was translated when a chunk fails.
 
 Like the summary, a task never fetches the article from its origin and never uses text recovered in the
 browser: only the authorized Miniflux snapshot. Contracts v1 to v3 are unchanged.
