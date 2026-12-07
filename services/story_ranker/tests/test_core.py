@@ -1,3 +1,5 @@
+import math
+import random
 import unittest
 
 from services.story_ranker.core import rank_story_candidates
@@ -124,3 +126,54 @@ class StoryRankerCoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def legacy_cosine(left, right):
+    """The pair similarity as computed before norms were cached per entry."""
+    dot = sum(a * b for a, b in zip(left, right, strict=True))
+    left_norm = math.sqrt(sum(value * value for value in left))
+    right_norm = math.sqrt(sum(value * value for value in right))
+    return dot / (left_norm * right_norm)
+
+
+class CachedNormTests(unittest.TestCase):
+    def test_cached_norms_give_bit_identical_scores_and_ranking(self):
+        generator = random.Random(20261207)
+        titles = [f"title {index}" for index in range(40)]
+        vectors = {title: [generator.gauss(0, 1) for _ in range(64)] for title in titles}
+        entries = [
+            {
+                "id": index + 1,
+                "feed_id": 1 + index % 7,
+                "published_at": f"2026-10-20T{index % 24:02d}:00:00Z",
+                "title": title,
+            }
+            for index, title in enumerate(titles)
+        ]
+        candidate_k = 50
+        ranked = rank_story_candidates(
+            entries,
+            embedder=FakeEmbedder(vectors),
+            reranker=FakeReranker([0.0] * (2 * candidate_k)),
+            candidate_k=candidate_k,
+        )
+
+        by_id = {entry["id"]: entry for entry in entries}
+        expected = sorted(
+            (
+                (-legacy_cosine(vectors[a["title"]], vectors[b["title"]]), f"{a['id']}:{b['id']}")
+                for a in entries
+                for b in entries
+                if a["id"] < b["id"] and a["feed_id"] != b["feed_id"]
+            )
+        )[:candidate_k]
+        self.assertEqual(len(ranked), candidate_k)
+        # Equal reranker scores keep the embedding order, so the ranks follow the legacy cosine.
+        self.assertEqual(
+            [f"{item['entry_a_id']}:{item['entry_b_id']}" for item in ranked],
+            [pair_key for _, pair_key in expected],
+        )
+        for item in ranked:
+            left = by_id[item["entry_a_id"]]["title"]
+            right = by_id[item["entry_b_id"]]["title"]
+            self.assertEqual(item["qwen_score"], legacy_cosine(vectors[left], vectors[right]))

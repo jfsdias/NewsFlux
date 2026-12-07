@@ -35,8 +35,9 @@ test("focus and briefing preserve order and do not mutate input", () => {
     projectFocus(entries, "").map((e) => e.id),
     [1, 2, 3],
   )
+  // Two sources cannot fill five places, so source 1 repeats after every source had one.
   assert.deepEqual(buildBriefing(entries, { now: Date.parse("2026-01-01T12:00:00Z") }), {
-    entries: [entries[1], entries[0]],
+    entries: [entries[1], entries[0], entries[2]],
     recentCount: 3,
     sourceCount: 2,
     unreadCount: 3,
@@ -59,18 +60,84 @@ test("briefing shows one entry per story and the preferred source represents it"
   const groups = groupHomeStories(entries)
   assert.deepEqual(
     buildBriefing(entries, { now, groups, preferences: { 2: 1 } }).entries.map((item) => item.id),
-    [2, 3],
+    [2, 3, 4],
   )
   // A story covered by another source outranks a single-source item of the same age.
   assert.deepEqual(
     buildBriefing(entries, { now, groups }).entries.map((item) => item.id),
-    [1, 3],
+    [1, 3, 4],
   )
   // Without groups (the kill switch) every entry stands alone.
   assert.deepEqual(
     buildBriefing(entries, { now }).entries.map((item) => item.id),
-    [1, 2, 3],
+    [1, 2, 3, 4],
   )
+})
+
+test("Focus on one source and few-source accounts still fill five Essentials", () => {
+  const now = Date.parse("2026-01-01T12:00:00Z")
+  const hour = (h) => new Date(now - h * 3_600_000).toISOString()
+  const single = Array.from({ length: 8 }, (_, index) =>
+    entry(index + 1, 7, `Distinct report number ${index}`, hour(index)),
+  )
+  assert.deepEqual(
+    buildBriefing(projectFocus(single, "7"), { now }).entries.map((item) => item.id),
+    [1, 2, 3, 4, 5],
+  )
+  // Two copies of one story from the same source still appear once.
+  const copies = [
+    { ...entry(20, 8, "Wire story", hour(0)), url: "https://wire.example.com/a" },
+    { ...entry(21, 8, "Wire story", hour(1)), url: "https://wire.example.com/a" },
+    entry(22, 8, "Other report", hour(2)),
+  ]
+  const groups = groupHomeStories(copies, { duplicateOption: "url" })
+  assert.deepEqual(
+    buildBriefing(copies, { now, groups }).entries.map((item) => item.id),
+    [20, 22],
+  )
+})
+
+test("with five or more sources every Essential comes from a different source", () => {
+  const now = Date.parse("2026-01-01T12:00:00Z")
+  const entries = Array.from({ length: 12 }, (_, index) =>
+    entry(index + 1, 1 + (index % 6), `Report ${index} on subject ${index}`),
+  )
+  const sources = buildBriefing(entries, { now }).entries.map((item) => item.feed_id)
+  assert.equal(sources.length, 5)
+  assert.equal(new Set(sources).size, 5)
+})
+
+test("entries dated a few minutes ahead count as new; further ahead they wait", () => {
+  const now = Date.parse("2026-01-01T12:00:00Z")
+  const at = (minutes) => new Date(now + minutes * 60_000).toISOString()
+  const entries = [
+    entry(1, 1, "Slightly ahead of the device clock", at(10)),
+    entry(2, 2, "Hours ahead because of a wrong time zone", at(180)),
+    entry(3, 3, "An hour old", at(-60)),
+  ]
+  assert.deepEqual(
+    buildBriefing(entries, { now }).entries.map((item) => item.id),
+    [1, 3],
+  )
+})
+
+const markRead = (item) => ({ ...item, status: "read" })
+
+test("a read story still shows when it is clearly best; a close unread story comes first", () => {
+  const now = Date.parse("2026-01-01T12:00:00Z")
+  const hour = (h) => new Date(now - h * 3_600_000).toISOString()
+  const entries = [
+    markRead(entry(1, 1, "Fresh report already read", hour(0.2))),
+    markRead(entry(2, 2, "Read report three hours old", hour(3))),
+    entry(3, 3, "Unread report a bit older", hour(3.5)),
+    entry(4, 4, "Unread report from yesterday evening", hour(20)),
+  ]
+  const ids = (options = {}) =>
+    buildBriefing(entries, { now, ...options }).entries.map((item) => item.id)
+  // Entry 1 is far fresher than anything unread; entry 3 is close to entry 2, so it goes first.
+  assert.deepEqual(ids(), [1, 3, 2, 4])
+  // Ranking can use the status each entry had when it loaded instead of its live status.
+  assert.deepEqual(ids({ readEntryIds: new Set() }), [1, 2, 3, 4])
 })
 
 test("headlines that only share vocabulary never group or chain", () => {

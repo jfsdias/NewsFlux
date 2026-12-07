@@ -4,7 +4,7 @@ import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-import { buildBriefing, groupHomeStories } from "./home-editorial-intelligence.js"
+import { buildBriefing, groupHomeStories, projectFocus } from "./home-editorial-intelligence.js"
 import { createHomePersonalizationProfile } from "./home-personalization-profile.js"
 import { HOME_SCORE_WEIGHTS, scoreHomeStory } from "./home-story-score.js"
 import { learnedAffinityByFeed } from "./reading-affinity.js"
@@ -14,8 +14,9 @@ const GOLDEN_URL = new URL("fixtures/home-ranking-golden-v1.json", import.meta.u
 const GOLDEN_SHA256 = "bc43200f9eb079bc7758017cbe89216beef7af5793d0c371934edd3cef4ad51d"
 // Mean nDCG@5 of Essentials over the golden set. Raise it when the ranking improves; a change that
 // lowers it fails here. The lexicographic ranking this score replaced measured 0.8514 on the same
-// set, this one 0.9901. The judgments are single-author synthetic premises, not user data.
-const MEAN_NDCG_FLOOR = 0.98
+// set, this one 0.9901, and 0.9968 once a source may repeat when fewer than five sources fill the
+// list. The judgments are single-author synthetic premises, not user data.
+const MEAN_NDCG_FLOOR = 0.99
 const SCENARIO_NDCG_FLOOR = 0.9
 const K = 5
 
@@ -44,11 +45,16 @@ const starredProfile = (starred = []) => {
   return starred.length > 0 ? createHomePersonalizationProfile({ entries }) : null
 }
 
-// Home loads entries newest first, so that is the input order here too.
-const rankScenario = (scenario) => {
-  const entries = scenario.entries
-    .toSorted((left, right) => left.ageHours - right.ageHours || left.id - right.id)
-    .map((item) => toEntry(item))
+// Home loads entries newest first, so that is the input order here too. `loaded` keeps only the
+// first N (the first pages); `focus` is the Focus on source feed id.
+const rankScenario = (scenario, loaded = Infinity) => {
+  const entries = projectFocus(
+    scenario.entries
+      .toSorted((left, right) => left.ageHours - right.ageHours || left.id - right.id)
+      .slice(0, loaded)
+      .map((item) => toEntry(item)),
+    scenario.focus ?? "",
+  )
   const briefing = buildBriefing(entries, {
     now,
     preferences: scenario.preferences ?? {},
@@ -161,6 +167,18 @@ test("learned affinity counts only when it is provided (learning on)", () => {
   assert.ok(on.score < off.score)
 })
 
+test("read entries rank a little lower, by their status unless told otherwise", () => {
+  const unread = scoreHomeStory(at(1, { status: "unread" }), context())
+  const read = scoreHomeStory(at(1, { status: "read" }), context())
+  assert.equal(unread.components.unread, 0)
+  assert.equal(read.components.unread, -1)
+  assert.ok(Math.abs(unread.score - read.score - HOME_SCORE_WEIGHTS.unread) < 1e-12)
+  assert.equal(
+    scoreHomeStory(at(1, { status: "read" }), context({ read: false })).components.unread,
+    0,
+  )
+})
+
 test("starred sources raise the score through the favorites component", () => {
   const profile = createHomePersonalizationProfile({
     entries: Array.from({ length: 5 }, (_, index) => ({
@@ -171,4 +189,80 @@ test("starred sources raise the score through the favorites component", () => {
   const component = scoreHomeStory(at(1), context({ profile })).components.favorites
   assert.equal(component, 0.75)
   assert.equal(scoreHomeStory(at(1), context()).components.favorites, 0)
+})
+
+// Golden set v2 (v1 stays frozen above): premises v1 cannot see. Scenarios with a `knownGap` are
+// premises the current algorithm misses; their recorded values are floors, so an improvement
+// shows in the diagnostics and a regression fails. Raise a floor when a change improves it.
+const GOLDEN_V2_URL = new URL("fixtures/home-ranking-golden-v2.json", import.meta.url)
+const GOLDEN_V2_SHA256 = "7286f58fe160ca3d2a30b3468ec51208e2db562b5bf2824ca9efdde3dcc7b598"
+const rawV2 = readFileSync(GOLDEN_V2_URL)
+const goldenV2 = JSON.parse(rawV2)
+const V2_FLOORS = {
+  ndcg: { "paraphrase-recall": 0.63, "templated-headline": 0.71 },
+  storyRecall: { "paraphrase-recall": 0 },
+  storyPrecision: { "templated-headline": 0 },
+  stability: { "pagination-stability": 0.66 },
+}
+
+// Pairwise agreement of the story grouping with the fixture's own story premise.
+const storyAgreement = (scenario) => {
+  const entries = scenario.entries.map((item) => toEntry(item))
+  const groupOf = new Map()
+  for (const [index, group] of groupHomeStories(entries, { duplicateOption: "url" }).entries()) {
+    for (const entry of group.entries) {
+      groupOf.set(entry.id, index)
+    }
+  }
+  let truePairs = 0
+  let predicted = 0
+  let correct = 0
+  const items = scenario.entries
+  for (const [index, left] of items.entries()) {
+    for (const right of items.slice(index + 1)) {
+      const same = left.story === right.story
+      const grouped = groupOf.has(left.id) && groupOf.get(left.id) === groupOf.get(right.id)
+      truePairs += Number(same)
+      predicted += Number(grouped)
+      correct += Number(same && grouped)
+    }
+  }
+  return {
+    precision: predicted === 0 ? 1 : correct / predicted,
+    recall: truePairs === 0 ? 1 : correct / truePairs,
+  }
+}
+
+const jaccard = (left, right) => {
+  const union = new Set([...left, ...right])
+  return union.size === 0 ? 1 : left.filter((id) => right.includes(id)).length / union.size
+}
+
+test("the golden set v2 is the frozen version", () => {
+  assert.equal(createHash("sha256").update(rawV2).digest("hex"), GOLDEN_V2_SHA256)
+  assert.equal(goldenV2.version, 2)
+  assert.equal(new Set(goldenV2.scenarios.map(({ id }) => id)).size, goldenV2.scenarios.length)
+})
+
+test("Essentials on the golden set v2: ranking, story grouping and stability", (t) => {
+  for (const scenario of goldenV2.scenarios) {
+    const value = ndcg(scenario, rankScenario(scenario))
+    const { precision, recall } = storyAgreement(scenario)
+    const gap = scenario.knownGap ? " (known gap)" : ""
+    t.diagnostic(
+      `${scenario.id}${gap}: nDCG@${K} ${value.toFixed(4)}, story precision ${precision.toFixed(2)}, recall ${recall.toFixed(2)}`,
+    )
+    assert.ok(value >= (V2_FLOORS.ndcg[scenario.id] ?? SCENARIO_NDCG_FLOOR), scenario.id)
+    assert.ok(precision >= (V2_FLOORS.storyPrecision[scenario.id] ?? 1), scenario.id)
+    assert.ok(recall >= (V2_FLOORS.storyRecall[scenario.id] ?? 1), scenario.id)
+    const full = rankScenario(scenario).map(({ id }) => id)
+    for (const loaded of scenario.loadedPrefixes ?? []) {
+      const partial = rankScenario(scenario, loaded).map(({ id }) => id)
+      const overlap = jaccard(partial, full)
+      t.diagnostic(
+        `${scenario.id}${gap}: Essentials overlap after ${loaded} loaded ${overlap.toFixed(2)}`,
+      )
+      assert.ok(overlap >= (V2_FLOORS.stability[scenario.id] ?? 1), scenario.id)
+    }
+  }
 })

@@ -150,7 +150,7 @@ test("story groups are bounded, direct and independent of input order", () => {
   assert.ok(formed.duplicate > 0 && formed.headline > 0, JSON.stringify(formed))
 })
 
-test("the briefing holds at most five stories, one per source and story, from the window", () => {
+test("the briefing holds at most five stories, one per story, one per source when it can, from the window", () => {
   const optionSets = [
     {},
     { preferences: { 3: 2, 5: -1 }, categoryPreferences: { 2: 1, 4: -1 } },
@@ -170,12 +170,33 @@ test("the briefing holds at most five stories, one per source and story, from th
         assert.deepEqual(entries, before)
         assert.ok(result.entries.length <= 5)
         const sources = result.entries.map((entry) => sourceId(entry)).filter((id) => id != null)
-        assert.equal(new Set(sources).size, sources.length)
         const stories = result.entries.map(({ id }) => storyOf.get(id)).filter((id) => id != null)
         assert.equal(new Set(stories).size, stories.length)
+        if (new Set(sources).size < sources.length) {
+          // A source repeats only once no entry from a new source (and new story) is left.
+          const usedSources = new Set(sources.map(String))
+          const usedStories = new Set(stories)
+          const missed = entries.filter((entry) => {
+            const age = at - Date.parse(entry.published_at)
+            return (
+              age >= 0 &&
+              age <= WINDOW_MS &&
+              sourceId(entry) != null &&
+              !usedSources.has(String(sourceId(entry))) &&
+              !usedStories.has(storyOf.get(entry.id) ?? `entry-${entry.id}`)
+            )
+          })
+          assert.deepEqual(missed, [])
+          // Every distinct source comes first; repeats only fill the rest.
+          const firstRepeat = sources.findIndex((id, index) => sources.indexOf(id) !== index)
+          assert.equal(
+            new Set(sources.slice(firstRepeat)).isSubsetOf(new Set(sources.slice(0, firstRepeat))),
+            true,
+          )
+        }
         for (const entry of result.entries) {
           const age = at - Date.parse(entry.published_at)
-          assert.ok(age >= 0 && age <= WINDOW_MS)
+          assert.ok(age >= -15 * 60_000 && age <= WINDOW_MS)
         }
       }
     }

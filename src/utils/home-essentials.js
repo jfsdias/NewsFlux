@@ -32,6 +32,25 @@ export const buildEssentialItems = (briefingEntries, storyGroups) => {
   })
 }
 
+// Essentials ranks an entry as read by the status it had when it first loaded on Home, so reading
+// an Essential (or one being marked read on scroll) does not reorder the list under the reader.
+// Returns `seen` itself when no entry is new, so it can be kept in React state without loops.
+export const rememberFirstSeenStatus = (seen, entries) => {
+  let next = seen
+  for (const entry of entries) {
+    if (entry?.id != null && !next.has(entry.id)) {
+      if (next === seen) {
+        next = new Map(seen)
+      }
+      next.set(entry.id, entry.status)
+    }
+  }
+  return next
+}
+
+export const readAtFirstSight = (seen) =>
+  new Set([...seen].filter(([, status]) => status === "read").map(([id]) => id))
+
 export const countEssentialSources = (items) => {
   const sources = new Set()
   for (const { entry, others } of items) {

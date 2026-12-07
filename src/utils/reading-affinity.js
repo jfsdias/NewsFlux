@@ -5,6 +5,9 @@ export const REMOVED_SOURCE_NAME = "Removed source"
 export const AFFINITY_MIN_IMPRESSIONS = 20 // keep in sync with services/reading_signals/affinity.py
 const AFFINITY_HALF_LIFE_DAYS = 30
 export const MAX_AFFINITY_ROWS = 500
+// The service's Home weight stays within 1 ± this (MAX_WEIGHT_DELTA in
+// services/reading_signals/affinity.py; reading-affinity.test.js checks they agree).
+const HOME_WEIGHT_MAX_DELTA = 0.3
 // The meter spans 0x to 3x the account average; the average sits at one third of the track.
 const METER_MAX_RELATIVE = 3
 const ABOUT_AVERAGE_RANGE = [0.95, 1.05]
@@ -142,9 +145,11 @@ export const sanitizeExportPayload = (payload) => {
   return { schema: payload.schema, rows }
 }
 
-// The learned part of the Home score: log2 of a source's open rate relative to the account average,
-// clamped to [-1, 1] (so 2x your average is +1 and half of it -1). Sources still learning and
-// accounts without an average contribute nothing. Keyed by feed id as a string.
+// The learned part of the Home score, in [-1, 1], keyed by feed id as a string. It follows the
+// service's conservative Home weight (1 ± 0.3, from the credible interval bound nearest the
+// average, so a neutral source counts 0 and the full ±1 needs strong evidence). A service without
+// `weight` falls back to log2 of the open rate relative to the account average (2x is +1, half
+// is -1). Sources still learning and accounts without an average contribute nothing.
 export const learnedAffinityByFeed = (payload) => {
   const affinity = new Map()
   const accountOpenRate = payload?.account_open_rate
@@ -160,8 +165,11 @@ export const learnedAffinityByFeed = (payload) => {
     ) {
       continue
     }
-    const relative = source.affinity / accountOpenRate
-    affinity.set(String(source.feed_id), Math.min(1, Math.max(-1, Math.log2(relative || 1e-6))))
+    const learned =
+      typeof source.weight === "number" && Number.isFinite(source.weight)
+        ? (source.weight - 1) / HOME_WEIGHT_MAX_DELTA
+        : Math.log2(source.affinity / accountOpenRate || 1e-6)
+    affinity.set(String(source.feed_id), Math.min(1, Math.max(-1, learned)))
   }
   return affinity
 }

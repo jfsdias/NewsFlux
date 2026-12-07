@@ -58,6 +58,11 @@
   overflow-wrap: anywhere;
 }
 
+/* Read and unread Essentials look like read and unread rows in the lists (ArticleEntry.css). */
+.home-essentials-item.read .home-essentials-title {
+  font-weight: 400;
+}
+
 .home-essentials-title:focus-visible,
 .home-essentials-sources:focus-visible,
 .home-essentials-others a:focus-visible,

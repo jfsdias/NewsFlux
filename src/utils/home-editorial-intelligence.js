@@ -149,6 +149,9 @@ export const groupHomeStories = (entries, { duplicateOption = "none" } = {}) => 
 
 export const projectFocus = (entries, feedId) =>
   feedId === "" ? entries : entries.filter((entry) => String(sourceId(entry)) === feedId)
+// Feeds and servers disagree on the clock by a few minutes; an entry dated that little in the future
+// is new (age 0), not excluded. Further ahead it waits until its time comes.
+const FUTURE_TOLERANCE_MS = 15 * 60_000
 const EMPTY_BRIEFING = Object.freeze({
   entries: Object.freeze([]),
   recentCount: 0,
@@ -157,7 +160,8 @@ const EMPTY_BRIEFING = Object.freeze({
 })
 
 // Picks up to five stories from the last story window by their Home score (home-story-score.js),
-// at most one entry per story and per source, preferring new categories first.
+// at most one entry per story, preferring new categories first. One entry per source too, unless
+// that leaves the list short (few sources, or Focus on one source): then a source may repeat.
 export const buildBriefing = (
   entries,
   {
@@ -167,11 +171,18 @@ export const buildBriefing = (
     groups = [],
     profile = null,
     learnedAffinity = null,
+    // Entries to rank as already read; by default each entry's own status. Home passes the status
+    // each entry had when it first loaded, so reading an Essential does not reorder the list.
+    readEntryIds = null,
   } = {},
 ) => {
   const recent = entries.filter((entry) => {
     const time = Date.parse(entry.published_at)
-    return Number.isFinite(time) && time <= now && now - time <= HOME_STORY_WINDOW_MS
+    return (
+      Number.isFinite(time) &&
+      time <= now + FUTURE_TOLERANCE_MS &&
+      now - time <= HOME_STORY_WINDOW_MS
+    )
   })
   const sourceFrequency = new Map()
   for (const entry of recent) {
@@ -203,6 +214,7 @@ export const buildBriefing = (
         categoryPreferences,
         profile,
         learnedAffinity,
+        read: readEntryIds ? readEntryIds.has(entry.id) : entry.status === "read",
       })
       return { entry, index, score }
     })
@@ -211,14 +223,19 @@ export const buildBriefing = (
   const usedSources = new Set()
   const usedCategories = new Set()
   const usedStories = new Set()
-  for (const requireNewCategory of [true, false]) {
+  const passes = [
+    { requireNewCategory: true, oneSourceEach: true },
+    { requireNewCategory: false, oneSourceEach: true },
+    { requireNewCategory: false, oneSourceEach: false },
+  ]
+  for (const { requireNewCategory, oneSourceEach } of passes) {
     for (const item of ranked) {
       const source = sourceId(item.entry)
       const category = item.entry.feed?.category?.id
       const story = storyById.get(item.entry.id)
       if (
         chosen.includes(item.entry) ||
-        (source != null && usedSources.has(source)) ||
+        (oneSourceEach && source != null && usedSources.has(source)) ||
         (story != null && usedStories.has(story)) ||
         (requireNewCategory && category != null && usedCategories.has(category))
       ) {
