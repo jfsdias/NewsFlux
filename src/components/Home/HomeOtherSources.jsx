@@ -7,7 +7,7 @@ import useSourceNames from "@/hooks/useHomeSourceNames"
 import { getEditorialTitle } from "@/utils/home-editorial-intelligence"
 
 /**
- * "+N sources" under a Home row whose story other sources also ran: Home shows the story once
+ * "+N more" under a Home row whose story other articles also ran (other sources or copies): Home shows the story once
  * and keeps the other articles one tap away, as Essentials does.
  */
 const HomeOtherSources = ({ articleActivation, others, polyglot }) => {

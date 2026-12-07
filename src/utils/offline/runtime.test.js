@@ -117,7 +117,12 @@ const createImageCache = ({ bytes = 1000 } = {}) => {
   return cache
 }
 
-const setup = ({ entries = [1, 2, 3].map((id) => makeEntry(id)), limit = 200, quota } = {}) => {
+const setup = ({
+  entries = [1, 2, 3].map((id) => makeEntry(id)),
+  limit = 200,
+  quota,
+  recentSnapshot,
+} = {}) => {
   const server = createServer(entries)
   const imageCache = createImageCache()
   const published = { available: false, pending: new Map(), syncing: false }
@@ -152,10 +157,49 @@ const setup = ({ entries = [1, 2, 3].map((id) => makeEntry(id)), limit = 200, qu
         published.syncing = value
       },
     },
+    recentSnapshot,
     now: () => 1000,
   })
   return { runtime, server, imageCache, published, session, settings, store }
 }
+
+test("a sync keeps the app's recent snapshot answers instead of requesting them again", async () => {
+  const recent = new Map([
+    ["/v1/feeds", [feed]],
+    ["/v1/categories", [feed.category]],
+    ["/v1/feeds/counters", { reads: {}, unreads: { 1: 3 } }],
+  ])
+  const { runtime, server } = setup({ recentSnapshot: (path) => recent.get(path) })
+
+  assert.deepEqual(await runtime.sync(), { status: "synced", entryCount: 3 })
+  for (const path of recent.keys()) {
+    assert.equal(server.gets.includes(path), false, path)
+  }
+  // Paths the app did not load moments ago are still requested.
+  assert.equal(server.gets.includes("/v1/me"), true)
+  assert.deepEqual(await runtime.readSnapshot("/v1/feeds/counters"), {
+    reads: {},
+    unreads: { 1: 3 },
+  })
+})
+
+test("after a replay that sent changes, a sync requests every snapshot again", async () => {
+  const recent = new Map([["/v1/feeds/counters", { reads: {}, unreads: { 1: 3 } }]])
+  const { runtime, server } = setup({ recentSnapshot: (path) => recent.get(path) })
+  await runtime.sync()
+  // A change made while offline is queued and sent by the next sync.
+  assert.equal(await runtime.enqueueEntryUpdates([1], { status: "read" }), true)
+  server.gets.length = 0
+
+  await runtime.sync()
+
+  assert.equal(server.puts.length > 0, true)
+  assert.equal(server.gets.includes("/v1/feeds/counters"), true)
+  assert.deepEqual(await runtime.readSnapshot("/v1/feeds/counters"), {
+    reads: {},
+    unreads: { 1: 2 },
+  })
+})
 
 test("nothing is served before the first sync", async () => {
   const { runtime } = setup()

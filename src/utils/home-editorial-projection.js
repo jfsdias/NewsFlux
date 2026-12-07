@@ -1,3 +1,6 @@
+// eslint-disable-next-line import/extensions
+import { isThinHeadline } from "./home-headline-substance.js"
+
 const isValidEntityId = (value) => Number.isSafeInteger(value) && value > 0
 
 const uniqueById = (entries) => {
@@ -72,8 +75,10 @@ const representedBy = (entries) => ({
   categories: new Set(entries.map((entry) => categoryId(entry)).filter((id) => id !== null)),
 })
 
+// Highlights rank stories, so a headline that names no event (a digest, a newsletter, a live page;
+// see home-headline-substance.js) is left to Latest.
 const eligibleUnreadEntries = (entries) =>
-  uniqueById(entries.filter((entry) => entry?.status === "unread"))
+  uniqueById(entries.filter((entry) => entry?.status === "unread" && !isThinHeadline(entry.title)))
 
 export const selectInitialHighlightIds = (entries, { maxHighlights = 3 } = {}) => {
   const candidates = eligibleUnreadEntries(entries)
