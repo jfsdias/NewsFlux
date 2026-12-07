@@ -20,9 +20,8 @@ header {
 	X-Frame-Options DENY
 	Cross-Origin-Opener-Policy same-origin
 	Permissions-Policy "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
-	# Ignored by browsers on plain-HTTP responses; effective behind the TLS edge. No
-	# includeSubDomains/preload, so it covers only the Reader host.
-	Strict-Transport-Security "max-age=31536000"
+	# No Strict-Transport-Security here: this server speaks plain HTTP behind the TLS edge,
+	# and the edge owns HSTS. Setting it here too sent the header twice with different values.
 }
 
 # Story candidate ranking is an optional stateless sidecar. The React client is
