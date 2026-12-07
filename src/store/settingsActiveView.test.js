@@ -44,13 +44,8 @@ Object.defineProperty(globalThis, "localStorage", {
 })
 
 const load = (file) => import(pathToFileURL(path.join(sourceRoot, file)).href)
-const {
-  settingsState,
-  starredStatusBaselineState,
-  syncStarredStatus,
-  updateSettings,
-  withoutViewOverrides,
-} = await load("store/settingsState.js")
+const { settingsState, syncStarredStatus, updateSettings, withoutViewOverrides } =
+  await load("store/settingsState.js")
 const { activeSmartViewState } = await load("store/smartViewsState.js")
 const { buildSettingsBackup } = await load("utils/settings-transfer.js")
 
@@ -103,7 +98,10 @@ test("Starred opens with All in memory; storage and other views keep unread only
 
   syncStarredStatus("all")
   assert.equal(settingsState.get().showStatus, "unread")
-  assert.equal(starredStatusBaselineState.get(), null)
+  // The session ended: what is shown is what is stored again.
+  updateSettings({ showStatus: "all" })
+  assert.equal(withoutViewOverrides(settingsState.get()).showStatus, "all")
+  updateSettings({ showStatus: "unread" })
 })
 
 test("a Smart View owns the status, even on Starred", () => {
@@ -111,6 +109,9 @@ test("a Smart View owns the status, even on Starred", () => {
   activeSmartViewState.set({ key: "k", view: { id: "v" }, sessionRevision: 0, baseline: {} })
   syncStarredStatus("starred")
   assert.equal(settingsState.get().showStatus, "unread")
-  assert.equal(starredStatusBaselineState.get(), null)
   activeSmartViewState.set(null)
+  // No Starred session began under the Smart View, so leaving restores nothing.
+  updateSettings({ showStatus: "all" })
+  syncStarredStatus("all")
+  assert.equal(settingsState.get().showStatus, "all")
 })
