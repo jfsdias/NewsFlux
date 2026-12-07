@@ -84,6 +84,53 @@ Miniflux remains the source of truth for feeds, categories, read/unread and star
 
 ---
 
+## Wave close (2026-12-07; PRs #365–#383, #385–#389)
+
+This addendum records what merged on `main` on 2026-12-07, up to `5bd2655c800a08a393caf7c22deae7fb2efd4d9b` (#388). It does not replace the verified 2026-11-26 snapshot above: runtime parity, production SHA and physical-device evidence stay as recorded there. Nothing here authorizes a merge, deployment, provider activation or new persistent state beyond what each PR states.
+
+### Delivered in this wave
+
+- **DONE Security and CI hardening:** #366 (Wave 0, closes the reader attack chain: Reader plus Caddyfile; optional `NEWSFLUX_CSP_CONNECT_SRC`; HSTS one year), #368 (pinned actions, all-required status job `ci-ok`, narrower `test:fonts`), #362 and #363 (story-ranker authentication and bounds; versioned SQLite, backups, bounded caches in the sidecars), #364 (repository hygiene), #382 (flaky mute-expiry test fixed; E2E job timeout 30 to 45 minutes).
+- **DONE Robustness, offline and polish:** #365 (nav badges, Sources naming, focus rings, contrast, Home `h1`, `dvh`), #374 (lazy Arco styles, content error boundaries, throttled continuity), #369 (offline reading with saved articles, images and an action queue; default 100 articles).
+- **DONE Touch and wide layouts (Duo):** #367 (row swipe with Undo, header folds on scroll, inline search), #371 (list and reader side by side on the open Duo; Sources page at every width), #376 (NF-STORY-2 E2E fix), #378 (navigation feedback tiers: Undo banner in the thumb zone, Settings in the list menu, leaner sidebar).
+- **DONE Reader:** #372 (action hierarchy: compact bottom bar plus More sheet, Copy link; see [`design/READER_ACTION_HIERARCHY.md`](./design/READER_ACTION_HIERARCHY.md)), #375 (contrast and reading tokens), #379 (reading progress line and Listen), #380 (reader themes, line height and hyphenation; new persisted settings `readerTheme` and `readerLineHeight`, owner-approved), #385 (reader tools use the fetched full content; on an explicit AI tap Miniflux `update_content` is called first).
+- **DONE Lists and Home:** #377 (Editorial list layout, opt-in; default stays Column; see [`design/EDITORIAL_LIST_LAYOUT.md`](./design/EDITORIAL_LIST_LAYOUT.md)), #373 (mute a word or source for a while; local storage per [`MUTES_STORAGE.md`](./MUTES_STORAGE.md)), #370 (story grouping with "+N sources", URL duplicate default, single Home score; the story-ranker `PAIR_WINDOW_HOURS` change from 168 to 24 needs a sidecar rebuild and restart), #386 (editorial efficiency items, read items allowed in Essentials, rolling "last 24 hours"), #387 (calibrated story grouping, threshold 0.40; "Group stories" switch disables it), #389 (each story shown once on Home, Essentials frozen per snapshot; E2E contract v46), #388 (React #185 fix: batched feed-icon writes).
+- **DONE On-tap AI:** #383 ("Brief me" on Essentials and "Translate with AI" in the reader More menu; Summary API contract v4 on the existing route; Reader and `article_intel_summary` sidecar rebuild; nothing persisted).
+- **PROPOSED Web push:** #381 merged [ADR 0003](./adr/0003-web-push-priority-sources.md) as PROPOSED, docs only. No implementation is started; it needs owner authorization of new persistence and a device spike.
+- **Not done:** reader audit items for a tonal palette (new dependency), self-hosted fonts and letter/word spacing; Content Fallback as an AI source (needs the service and persistence in [ADR 0001](./adr/0001-content-fallback-service.md)); the PLANNED and HOLD_ARCHITECTURE items above are unchanged.
+
+### Owner decisions pending
+
+- Make `ci-ok` a required status check.
+- Node 22 matrix in CI.
+- Digest hashing: SHA-256 vs HMAC.
+- Sources naming (#365).
+- Tree sanitizer vs DOMPurify (#366).
+- HSTS max-age (#366).
+- CSP `connect-src` narrowing (#366).
+- Video embed host list (#366).
+- Offline default of 100 articles (#369).
+- Swipe thresholds (#367).
+- Home title (#365).
+- Nav badge cap at 999+ (#365).
+- Mutes exempting Starred and History (#373).
+- Duo split width (#371).
+- Editorial layout as the default (#377).
+- Duplicate default URL grouping (#370).
+- Unread as the default source mode (#378).
+- Promote Share into the compact reader bar (#372).
+- Title line on the compact reader top row (#372).
+- Listen in the wide More menu (#379).
+- Web push choices in ADR 0003: option A, A+B, C or D; priority location; quiet hours; payload content; per-device vs per-account; poll interval and rate cap; authorize new persistence (#381).
+- Persist the AI translation language (#383).
+- Content Fallback as an AI source, ADR 0001 (#385).
+- Briefing language: own language vs `aiSummaryLanguage` (#383).
+- LiteLLM translation output-token and RPM limits (#383).
+- AI tap on fetched content saves the full text to Miniflux (#385); alternatives: block with a hint, or auto-save default on.
+- Validate story grouping on real feeds with `scripts/story-calibration-local.js` on a file outside the repository (#387).
+
+---
+
 ## Approved product direction and sprint queue (2026-11-21; status reconciled 2026-11-26)
 
 Owner endorsed the Red Team / RSS benchmark audit and requested its conversion into epics and sprints. This queue supersedes the older **recommended execution order**, not the recorded historical evidence or the standing architecture and production gates. Source reconciled at `664e404197e1eb9d9aeb52f921690a95b6559190` (post-#321). Live production SHA, flags and parity remain unverified. Planning approval is not implementation, merge, deployment, provider activation or persistent-state authorization.
