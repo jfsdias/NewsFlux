@@ -164,6 +164,26 @@ a {
   }
 }
 
+/* Compact windows (phone, Duo closed): feedback such as Undo sits in the thumb zone just above the
+   bottom bar (navigation or reader action bar, both 56px + safe area) instead of the top, where it
+   covered the first row of the list. */
+@media screen and (max-width: 599px) and (min-height: 480px) {
+  .arco-notification-wrapper-topLeft,
+  .arco-notification-wrapper-topRight {
+    top: auto;
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arco-notification-wrapper .arco-notification,
+  .arco-notification-wrapper .arco-notification-wrapper-enter-active,
+  .arco-notification-wrapper [class*="slide-"] {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 .arco-message-wrapper {
   z-index: 1100;
 }

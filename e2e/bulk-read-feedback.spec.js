@@ -148,6 +148,52 @@ test("BULK-01C-1: Footer Mark All reports confirmed count and feed scope with us
   }
 })
 
+test("BULK-01C-9: the Undo banner sits above the bottom bar and never covers the first row title", async ({
+  openApp,
+}) => {
+  for (const viewport of [
+    { height: 844, width: 390 },
+    { height: 678, width: 466 },
+  ]) {
+    const { page } = await openApp({
+      path: "/feed/1",
+      ...viewport,
+      settings: { articleListLayout: "card", showStatus: "all" },
+    })
+    await expect(cards(page).first()).toBeVisible()
+    await confirmFooterMarkAll(page)
+    await expect(undoButton(page)).toBeVisible()
+
+    const notice = page.locator(".arco-notification").filter({ has: undoButton(page) })
+    // The slide-in animation settles above the bottom bar before the boxes are compared.
+    await expect
+      .poll(async () => {
+        const box = await notice.boundingBox()
+        const nav = await page.getByTestId("compact-nav-bar").boundingBox()
+        return box !== null && nav !== null && box.y + box.height <= nav.y + 1
+      })
+      .toBe(true)
+    const noticeBox = await notice.boundingBox()
+    const titleBox = await cards(page).first().locator(".article-entry-title").first().boundingBox()
+    const navBox = await page.getByTestId("compact-nav-bar").boundingBox()
+    expect(noticeBox).not.toBeNull()
+    expect(titleBox).not.toBeNull()
+    expect(navBox).not.toBeNull()
+
+    const intersects =
+      noticeBox.x < titleBox.x + titleBox.width &&
+      titleBox.x < noticeBox.x + noticeBox.width &&
+      noticeBox.y < titleBox.y + titleBox.height &&
+      titleBox.y < noticeBox.y + noticeBox.height
+    expect(intersects).toBe(false)
+    // Thumb zone: the banner ends above the bottom navigation and stays inside the viewport.
+    expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(navBox.y + 1)
+    expect(noticeBox.x + noticeBox.width).toBeLessThanOrEqual(viewport.width + 1)
+    const undoBox = await undoButton(page).boundingBox()
+    expect(undoBox.height).toBeGreaterThanOrEqual(44 - 1)
+  }
+})
+
 test("BULK-01C-2: Sidebar category Mark All reports its confirmed count and supports Undo", async ({
   openApp,
   mock,
