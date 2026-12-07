@@ -319,6 +319,29 @@ test("non-updating original-content GET keeps safe transient retries", async () 
   assert.equal(attempts, 2)
 })
 
+test("an explicit save asks Miniflux to store the fetched content once, whatever the setting", async () => {
+  globalThis.__updateContentOnFetch = false
+  let attempts = 0
+  let requestedUrl = ""
+  fetchImplementation = async (request) => {
+    attempts += 1
+    requestedUrl = String(request)
+    throw new TypeError("connection reset after provider updated content")
+  }
+
+  try {
+    await assert.rejects(getOriginalContent(42, { save: true }))
+  } finally {
+    fetchImplementation = null
+  }
+
+  assert.equal(
+    requestedUrl,
+    "https://example.invalid/v1/entries/42/fetch-content?update_content=true",
+  )
+  assert.equal(attempts, 1)
+})
+
 test("safe GET requests keep the transient transport retry", async () => {
   const { attempts, requestError } = await runAfterOneTransportFailure(() =>
     apiClient.get("/v1/feeds"),

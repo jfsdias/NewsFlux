@@ -535,7 +535,7 @@
 
 .article-body {
   --reader-prose-measure: calc(var(--article-width) * 0.75ch);
-  line-height: 1.7;
+  line-height: var(--reader-leading, 1.7);
 }
 
 .article-body

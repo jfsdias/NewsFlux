@@ -1,0 +1,647 @@
+{
+  "version": 2,
+  "now": "2026-03-02T12:00:00.000Z",
+  "note": "Frozen synthetic golden set v2 for Home Essentials, alongside v1. All titles, sources and judgments are fabricated. gain: 3 = should lead, 2 = important, 1 = useful, 0 = should not be shown. story: the fixture's own premise of which entries are one story; it is never read by the ranker. knownGap: the current algorithm is known to miss this premise; the test records today's value as a floor so improvements show and regressions fail. focus: the Focus on source feed id. loadedPrefixes: Essentials computed from only the first N entries (newest first) must equal the full list. Changing this file changes the measurement: update GOLDEN_V2_SHA256 in home-story-score.test.js deliberately.",
+  "scenarios": [
+    {
+      "id": "paraphrase-recall",
+      "premise": "Three sources report one rate decision in their own words: one story, the most important. Fresher single items from other sources matter less.",
+      "knownGap": "Headline grouping needs every word of the shorter title in the longer one, so paraphrases are not grouped and the coverage signal stays at zero.",
+      "entries": [
+        {
+          "id": 101,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 3,
+          "title": "Federal Reserve raises interest rates by a quarter point",
+          "story": "rates",
+          "gain": 3
+        },
+        {
+          "id": 102,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 2.5,
+          "title": "Fed lifts rates 25 basis points and signals more hikes",
+          "story": "rates",
+          "gain": 3
+        },
+        {
+          "id": 103,
+          "feed": 3,
+          "category": 3,
+          "ageHours": 2,
+          "title": "Central bank hikes borrowing costs for third time this year",
+          "story": "rates",
+          "gain": 3
+        },
+        {
+          "id": 104,
+          "feed": 4,
+          "category": 4,
+          "ageHours": 0.5,
+          "title": "Botanical garden opens new greenhouse",
+          "story": "greenhouse",
+          "gain": 1
+        },
+        {
+          "id": 105,
+          "feed": 5,
+          "category": 5,
+          "ageHours": 0.7,
+          "title": "Local bakery wins regional bread award",
+          "story": "bakery",
+          "gain": 1
+        },
+        {
+          "id": 106,
+          "feed": 6,
+          "category": 6,
+          "ageHours": 0.9,
+          "title": "Transit agency tests weekend night buses",
+          "story": "buses",
+          "gain": 2
+        },
+        {
+          "id": 107,
+          "feed": 7,
+          "category": 7,
+          "ageHours": 1.1,
+          "title": "Hospital opens pediatric wing",
+          "story": "pediatric",
+          "gain": 2
+        }
+      ]
+    },
+    {
+      "id": "templated-headline",
+      "premise": "Two unrelated newsletters share a template title; they are different editions, not one story, and matter less than real reports.",
+      "knownGap": "Identical template titles from different sources are grouped as one story and get a coverage boost.",
+      "entries": [
+        {
+          "id": 201,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 3,
+          "title": "Morning briefing: the stories you need to know",
+          "story": "briefing-1",
+          "gain": 0
+        },
+        {
+          "id": 202,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 5,
+          "title": "Morning briefing: the stories you need to know",
+          "story": "briefing-2",
+          "gain": 0
+        },
+        {
+          "id": 203,
+          "feed": 3,
+          "category": 3,
+          "ageHours": 0.5,
+          "title": "Wildfire forces evacuation of mountain town",
+          "story": "wildfire",
+          "gain": 3
+        },
+        {
+          "id": 204,
+          "feed": 4,
+          "category": 4,
+          "ageHours": 0.7,
+          "title": "Parliament passes national housing bill",
+          "story": "housing",
+          "gain": 2
+        },
+        {
+          "id": 205,
+          "feed": 5,
+          "category": 5,
+          "ageHours": 0.9,
+          "title": "Vaccine maker reports late-stage trial results",
+          "story": "vaccine",
+          "gain": 2
+        },
+        {
+          "id": 206,
+          "feed": 6,
+          "category": 6,
+          "ageHours": 1.1,
+          "title": "Rail strike called off after late-night deal",
+          "story": "rail",
+          "gain": 2
+        }
+      ]
+    },
+    {
+      "id": "focus-one-source",
+      "premise": "With Focus on one source, Essentials lists that source's five freshest distinct reports.",
+      "focus": "1",
+      "entries": [
+        {
+          "id": 300,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 0.5,
+          "title": "Desk report alpha on a separate matter",
+          "story": "desk-0",
+          "gain": 3
+        },
+        {
+          "id": 301,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 2.0,
+          "title": "Desk report bravo on a separate matter",
+          "story": "desk-1",
+          "gain": 3
+        },
+        {
+          "id": 302,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 3.5,
+          "title": "Desk report charlie on a separate matter",
+          "story": "desk-2",
+          "gain": 2
+        },
+        {
+          "id": 303,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 5.0,
+          "title": "Desk report delta on a separate matter",
+          "story": "desk-3",
+          "gain": 2
+        },
+        {
+          "id": 304,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 6.5,
+          "title": "Desk report echo on a separate matter",
+          "story": "desk-4",
+          "gain": 2
+        },
+        {
+          "id": 305,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 8.0,
+          "title": "Desk report foxtrot on a separate matter",
+          "story": "desk-5",
+          "gain": 1
+        },
+        {
+          "id": 306,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 9.5,
+          "title": "Desk report golf on a separate matter",
+          "story": "desk-6",
+          "gain": 1
+        },
+        {
+          "id": 310,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 0.2,
+          "title": "Another source's fresh item",
+          "story": "other",
+          "gain": 0
+        }
+      ]
+    },
+    {
+      "id": "two-feeds",
+      "premise": "An account with two feeds still gets five Essentials, freshest first.",
+      "entries": [
+        {
+          "id": 401,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 0.5,
+          "title": "Council approves cycle lane plan",
+          "story": "lanes",
+          "gain": 3
+        },
+        {
+          "id": 402,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 1,
+          "title": "Museum extends evening hours",
+          "story": "museum",
+          "gain": 3
+        },
+        {
+          "id": 403,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 2,
+          "title": "School meals contract renewed",
+          "story": "meals",
+          "gain": 2
+        },
+        {
+          "id": 404,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 3,
+          "title": "Theatre announces spring season",
+          "story": "theatre",
+          "gain": 2
+        },
+        {
+          "id": 405,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 5,
+          "title": "Road works close bridge overnight",
+          "story": "bridge",
+          "gain": 2
+        },
+        {
+          "id": 406,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 8,
+          "title": "Library lends tools to residents",
+          "story": "tools",
+          "gain": 1
+        },
+        {
+          "id": 407,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 12,
+          "title": "Parks department plants new trees",
+          "story": "trees",
+          "gain": 1
+        }
+      ]
+    },
+    {
+      "id": "neutral-learned",
+      "premise": "With learning on, a source the service rates neutral (weight 1) gets no boost from a high point estimate; a confidently preferred source does.",
+      "learned": {
+        "account_open_rate": 0.2,
+        "sources": [
+          {
+            "feed_id": 3,
+            "state": "neutral",
+            "affinity": 0.3,
+            "weight": 1,
+            "decayed_impressions": 40,
+            "decayed_opens": 12,
+            "decayed_read_to_end": 4
+          },
+          {
+            "feed_id": 4,
+            "state": "preferred",
+            "affinity": 0.4,
+            "weight": 1.3,
+            "decayed_impressions": 80,
+            "decayed_opens": 32,
+            "decayed_read_to_end": 12
+          }
+        ]
+      },
+      "entries": [
+        {
+          "id": 501,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 0.5,
+          "title": "City sets date for budget vote",
+          "story": "budget",
+          "gain": 2
+        },
+        {
+          "id": 502,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 1,
+          "title": "Ferry timetable changes next month",
+          "story": "ferry",
+          "gain": 2
+        },
+        {
+          "id": 503,
+          "feed": 3,
+          "category": 3,
+          "ageHours": 4,
+          "title": "Neighbourhood market adds Sunday stalls",
+          "story": "market",
+          "gain": 1
+        },
+        {
+          "id": 504,
+          "feed": 4,
+          "category": 4,
+          "ageHours": 4,
+          "title": "Investigation into water meter billing",
+          "story": "meters",
+          "gain": 3
+        },
+        {
+          "id": 505,
+          "feed": 5,
+          "category": 5,
+          "ageHours": 1.5,
+          "title": "Stadium hosts youth championship",
+          "story": "youth",
+          "gain": 2
+        },
+        {
+          "id": 506,
+          "feed": 6,
+          "category": 6,
+          "ageHours": 2,
+          "title": "Airport opens new parking area",
+          "story": "parking",
+          "gain": 1
+        }
+      ]
+    },
+    {
+      "id": "pagination-stability",
+      "premise": "Loading older pages must not change Essentials: the list after the first page equals the list after all pages.",
+      "knownGap": "Rarity counts only loaded entries, so later pages from a busy source reorder Essentials.",
+      "loadedPrefixes": [8],
+      "entries": [
+        {
+          "id": 600,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 0.1,
+          "title": "Busy desk item 0 on topic 0",
+          "story": "busy-0",
+          "gain": 2
+        },
+        {
+          "id": 601,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 1.0,
+          "title": "Busy desk item 1 on topic 1",
+          "story": "busy-1",
+          "gain": 1
+        },
+        {
+          "id": 602,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 1.9000000000000001,
+          "title": "Busy desk item 2 on topic 2",
+          "story": "busy-2",
+          "gain": 1
+        },
+        {
+          "id": 603,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 2.8000000000000003,
+          "title": "Busy desk item 3 on topic 3",
+          "story": "busy-3",
+          "gain": 1
+        },
+        {
+          "id": 604,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 3.7,
+          "title": "Busy desk item 4 on topic 4",
+          "story": "busy-4",
+          "gain": 1
+        },
+        {
+          "id": 605,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 4.6,
+          "title": "Busy desk item 5 on topic 5",
+          "story": "busy-5",
+          "gain": 1
+        },
+        {
+          "id": 606,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 5.5,
+          "title": "Busy desk item 6 on topic 6",
+          "story": "busy-6",
+          "gain": 1
+        },
+        {
+          "id": 607,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 6.3999999999999995,
+          "title": "Busy desk item 7 on topic 7",
+          "story": "busy-7",
+          "gain": 1
+        },
+        {
+          "id": 608,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 7.3,
+          "title": "Busy desk item 8 on topic 8",
+          "story": "busy-8",
+          "gain": 1
+        },
+        {
+          "id": 609,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 8.2,
+          "title": "Busy desk item 9 on topic 9",
+          "story": "busy-9",
+          "gain": 1
+        },
+        {
+          "id": 610,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 9.1,
+          "title": "Busy desk item 10 on topic 10",
+          "story": "busy-10",
+          "gain": 1
+        },
+        {
+          "id": 611,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 10.0,
+          "title": "Busy desk item 11 on topic 11",
+          "story": "busy-11",
+          "gain": 1
+        },
+        {
+          "id": 612,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 10.9,
+          "title": "Busy desk item 12 on topic 12",
+          "story": "busy-12",
+          "gain": 1
+        },
+        {
+          "id": 613,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 11.8,
+          "title": "Busy desk item 13 on topic 13",
+          "story": "busy-13",
+          "gain": 1
+        },
+        {
+          "id": 614,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 12.7,
+          "title": "Busy desk item 14 on topic 14",
+          "story": "busy-14",
+          "gain": 1
+        },
+        {
+          "id": 615,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 13.6,
+          "title": "Busy desk item 15 on topic 15",
+          "story": "busy-15",
+          "gain": 1
+        },
+        {
+          "id": 616,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 14.5,
+          "title": "Busy desk item 16 on topic 16",
+          "story": "busy-16",
+          "gain": 1
+        },
+        {
+          "id": 617,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 15.4,
+          "title": "Busy desk item 17 on topic 17",
+          "story": "busy-17",
+          "gain": 1
+        },
+        {
+          "id": 618,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 16.3,
+          "title": "Busy desk item 18 on topic 18",
+          "story": "busy-18",
+          "gain": 1
+        },
+        {
+          "id": 619,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 17.200000000000003,
+          "title": "Busy desk item 19 on topic 19",
+          "story": "busy-19",
+          "gain": 1
+        },
+        {
+          "id": 620,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 18.1,
+          "title": "Busy desk item 20 on topic 20",
+          "story": "busy-20",
+          "gain": 1
+        },
+        {
+          "id": 621,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 19.000000000000004,
+          "title": "Busy desk item 21 on topic 21",
+          "story": "busy-21",
+          "gain": 1
+        },
+        {
+          "id": 622,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 19.900000000000002,
+          "title": "Busy desk item 22 on topic 22",
+          "story": "busy-22",
+          "gain": 1
+        },
+        {
+          "id": 623,
+          "feed": 1,
+          "category": 1,
+          "ageHours": 20.8,
+          "title": "Busy desk item 23 on topic 23",
+          "story": "busy-23",
+          "gain": 1
+        },
+        {
+          "id": 701,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 0.8,
+          "title": "Mid source item one",
+          "story": "mid-1",
+          "gain": 2
+        },
+        {
+          "id": 702,
+          "feed": 2,
+          "category": 2,
+          "ageHours": 5,
+          "title": "Mid source item two",
+          "story": "mid-2",
+          "gain": 1
+        },
+        {
+          "id": 703,
+          "feed": 3,
+          "category": 3,
+          "ageHours": 1.5,
+          "title": "Third source report",
+          "story": "third",
+          "gain": 2
+        },
+        {
+          "id": 704,
+          "feed": 4,
+          "category": 4,
+          "ageHours": 2,
+          "title": "Fourth source report",
+          "story": "fourth",
+          "gain": 2
+        },
+        {
+          "id": 705,
+          "feed": 5,
+          "category": 5,
+          "ageHours": 2.5,
+          "title": "Fifth source report",
+          "story": "fifth",
+          "gain": 2
+        },
+        {
+          "id": 706,
+          "feed": 6,
+          "category": 6,
+          "ageHours": 4.5,
+          "title": "Sixth source report",
+          "story": "sixth",
+          "gain": 1
+        }
+      ]
+    }
+  ]
+}

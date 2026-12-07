@@ -7,13 +7,14 @@ import { activeContentState } from "@/store/contentState"
 import { settingsState } from "@/store/settingsState"
 import { applyColor } from "@/utils/colors"
 import { selectStore } from "@/utils/nanostores"
+import { getReaderTheme } from "@/utils/reader-themes"
 import { isFullWidthArticleListLayout } from "@/utils/settings-options"
 
 const hasActiveArticleState = selectStore(activeContentState, Boolean)
 
 const useTheme = () => {
-  const { articleListLayout, themeColor, themeMode } = useStore(settingsState, {
-    keys: ["articleListLayout", "themeColor", "themeMode"],
+  const { articleListLayout, readerTheme, themeColor, themeMode } = useStore(settingsState, {
+    keys: ["articleListLayout", "readerTheme", "themeColor", "themeMode"],
   })
   const hasActiveArticle = useStore(hasActiveArticleState)
   const isPhotoSliderVisible = useStore(isPhotoSliderVisibleState)
@@ -46,8 +47,12 @@ const useTheme = () => {
         document.documentElement.style.setProperty("--app-shell-background", shellBackground)
       }
 
+      // An open article paints the reader theme (when one is chosen) under the status bar.
+      const readerPalette = isDetailLayerActive ? getReaderTheme(readerTheme) : null
       const pageBackground = isDetailLayerActive
-        ? bodyStyle.getPropertyValue("--nf-surface-content").trim() || shellBackground
+        ? readerPalette?.background ||
+          bodyStyle.getPropertyValue("--nf-surface-content").trim() ||
+          shellBackground
         : shellBackground
       const statusBarBackground =
         (isPhotoSliderVisible && bodyStyle.getPropertyValue("--app-lightbox-background").trim()) ||
@@ -64,13 +69,16 @@ const useTheme = () => {
 
       document
         .querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
-        ?.setAttribute("content", isPhotoSliderVisible || isDarkMode ? "black" : "default")
+        ?.setAttribute(
+          "content",
+          isPhotoSliderVisible || (readerPalette?.isDark ?? isDarkMode) ? "black" : "default",
+        )
     }
 
     const isDarkMode = themeMode === "system" ? isSystemDark : themeMode === "dark"
     applyColor(themeColor, isDarkMode)
     applyColorScheme(isDarkMode)
-  }, [isDetailLayerActive, isPhotoSliderVisible, isSystemDark, themeMode, themeColor])
+  }, [isDetailLayerActive, isPhotoSliderVisible, isSystemDark, readerTheme, themeMode, themeColor])
 }
 
 export default useTheme

@@ -65,14 +65,28 @@ const groupByFreshnessAnchor = (entries, freshnessWindow) => {
   return groups
 }
 
-const hasUsefulSignal = (candidate, profile) => {
-  const signal = getCandidatePreferenceSignals(candidate, profile)
+// The comparators ask for the same entry's signals many times, so one projection computes each
+// entry's signals once and passes `signalsOf` around instead of the profile.
+const memoizeSignals = (profile) => {
+  const signals = new Map()
+  return (candidate) => {
+    let signal = signals.get(candidate)
+    if (!signal) {
+      signal = getCandidatePreferenceSignals(candidate, profile)
+      signals.set(candidate, signal)
+    }
+    return signal
+  }
+}
+
+const hasUsefulSignal = (candidate, signalsOf) => {
+  const signal = signalsOf(candidate)
   return signal.currentItemStarred || signal.sourceAffinity > 0 || signal.categoryAffinity > 0
 }
 
-const comparePreferences = (left, right, profile) => {
-  const leftSignal = getCandidatePreferenceSignals(left, profile)
-  const rightSignal = getCandidatePreferenceSignals(right, profile)
+const comparePreferences = (left, right, signalsOf) => {
+  const leftSignal = signalsOf(left)
+  const rightSignal = signalsOf(right)
   return (
     Number(rightSignal.currentItemStarred) - Number(leftSignal.currentItemStarred) ||
     rightSignal.sourceAffinity - leftSignal.sourceAffinity ||
@@ -110,12 +124,12 @@ const addToRepresented = (entry, represented) => {
   }
 }
 
-const selectSecondaryCandidate = (candidates, baselineEntry, represented, profile) => {
+const selectSecondaryCandidate = (candidates, baselineEntry, represented, signalsOf) => {
   if (candidates.length === 0) {
     return null
   }
   if (
-    !candidates.some((entry) => hasUsefulSignal(entry, profile)) &&
+    !candidates.some((entry) => hasUsefulSignal(entry, signalsOf)) &&
     candidates.some((entry) => idKey(entry.id) === idKey(baselineEntry.id))
   ) {
     return baselineEntry
@@ -128,11 +142,11 @@ const selectSecondaryCandidate = (candidates, baselineEntry, represented, profil
     (entry) => compareDiversity(entry, bestDiversity[0], represented) === 0,
   )
   const bestPreference = [...diverseCandidates].toSorted(
-    (left, right) => comparePreferences(left, right, profile) || compareStableIds(left, right),
+    (left, right) => comparePreferences(left, right, signalsOf) || compareStableIds(left, right),
   )
   const preferredSignal = bestPreference[0]
   const equallyPreferred = bestPreference.filter(
-    (entry) => comparePreferences(entry, preferredSignal, profile) === 0,
+    (entry) => comparePreferences(entry, preferredSignal, signalsOf) === 0,
   )
   if (equallyPreferred.some((entry) => idKey(entry.id) === idKey(baselineEntry.id))) {
     return baselineEntry
@@ -141,8 +155,8 @@ const selectSecondaryCandidate = (candidates, baselineEntry, represented, profil
   return equallyPreferred.toSorted(compareStableIds)[0]
 }
 
-const selectRecentOrder = (groupEntries, baselineOrder, highlights, profile) => {
-  if (!groupEntries.some((entry) => hasUsefulSignal(entry, profile))) {
+const selectRecentOrder = (groupEntries, baselineOrder, highlights, signalsOf) => {
+  if (!groupEntries.some((entry) => hasUsefulSignal(entry, signalsOf))) {
     return baselineOrder
   }
 
@@ -150,23 +164,21 @@ const selectRecentOrder = (groupEntries, baselineOrder, highlights, profile) => 
   const ordered = []
   const represented = representedBy(highlights)
 
+  // Each pick is the minimum of (diversity, preference, id): one linear scan, not two sorts.
   while (remaining.length > 0) {
-    const bestDiversity = remaining.toSorted((left, right) =>
-      compareDiversity(left, right, represented),
-    )
-    const diverseCandidates = bestDiversity.filter(
-      (entry) => compareDiversity(entry, bestDiversity[0], represented) === 0,
-    )
-    const bestPreference = diverseCandidates.toSorted(
-      (left, right) => comparePreferences(left, right, profile) || compareStableIds(left, right),
-    )
-    const selected = bestPreference[0]
+    let selected = remaining[0]
+    for (const entry of remaining) {
+      if (
+        (compareDiversity(entry, selected, represented) ||
+          comparePreferences(entry, selected, signalsOf) ||
+          compareStableIds(entry, selected)) < 0
+      ) {
+        selected = entry
+      }
+    }
 
     ordered.push(selected)
-    remaining.splice(
-      remaining.findIndex((entry) => idKey(entry.id) === idKey(selected.id)),
-      1,
-    )
+    remaining.splice(remaining.indexOf(selected), 1)
     addToRepresented(selected, represented)
   }
 
@@ -185,7 +197,7 @@ export const projectHomePersonalization = ({
   freshnessWindow,
 }) => {
   const canonicalEntries = uniqueEntries(entries ?? [])
-  const profileContext = profile ?? EMPTY_PROFILE
+  const signalsOf = memoizeSignals(profile ?? EMPTY_PROFILE)
   const entryById = new Map(canonicalEntries.map((entry) => [idKey(entry.id), entry]))
   const highlightGroups = groupByFreshnessAnchor(canonicalEntries, freshnessWindow)
   const groupById = new Map()
@@ -211,7 +223,7 @@ export const projectHomePersonalization = ({
     const group = highlightGroups[groupById.get(idKey(baselineEntry.id))] ?? [baselineEntry]
     const options = group.filter((entry) => !selectedIds.has(idKey(entry.id)))
     const represented = representedBy(highlightEntries.filter(Boolean))
-    const selected = selectSecondaryCandidate(options, baselineEntry, represented, profileContext)
+    const selected = selectSecondaryCandidate(options, baselineEntry, represented, signalsOf)
     highlightEntries.push(selected)
     if (selected) {
       selectedIds.add(idKey(selected.id))
@@ -258,18 +270,10 @@ export const projectHomePersonalization = ({
       ? group
       : [
           ...fallbackRecentOrder.filter((entry) => groupIds.has(idKey(entry.id))),
-          ...group.filter(
-            (entry) =>
-              !fallbackRecentOrder.some((candidate) => idKey(candidate.id) === idKey(entry.id)),
-          ),
+          ...group.filter((entry) => !fallbackSeen.has(idKey(entry.id))),
         ]
     recentOrder.push(
-      ...selectRecentOrder(
-        group,
-        baselineGroupOrder,
-        highlightEntries.filter(Boolean),
-        profileContext,
-      ),
+      ...selectRecentOrder(group, baselineGroupOrder, highlightEntries.filter(Boolean), signalsOf),
     )
   }
 

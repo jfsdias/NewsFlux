@@ -206,7 +206,7 @@ for (const scheme of ["light", "dark"]) {
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText("last 24 hours")
     await expect(dialog).toContainText("without AI")
-    await expect(dialog).toContainText("Articles with the same link, or the same headline")
+    await expect(dialog).toContainText("Articles with the same link, or matching headlines")
     await expect(dialog).not.toContainText("share one headline")
     await expect(dialog).not.toContainText(/score|rank/i)
     // The sheet animates in: wait for it to settle at the bottom edge before measuring its bounds,

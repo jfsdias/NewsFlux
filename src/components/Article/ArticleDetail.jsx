@@ -20,6 +20,11 @@ import ActionButtons from "./ActionButtons"
 import ArticleEnclosures from "./ArticleEnclosures"
 import ArticleEnd from "./ArticleEnd"
 import ArticleTable from "./ArticleTable"
+import {
+  ArticleTranslationBanner,
+  ArticleTranslationBody,
+  ArticleTranslationPending,
+} from "./ArticleTranslation"
 import DeferredCodeBlock from "./DeferredCodeBlock"
 import EnclosurePlayer from "./EnclosurePlayer"
 import ImageLinkTag from "./ImageLinkTag"
@@ -33,6 +38,7 @@ import FadeTransition from "@/components/ui/FadeTransition"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import PlyrPlayer from "@/components/ui/LazyPlyrPlayer"
 import useArticleSummary from "@/hooks/useArticleSummary"
+import useArticleTranslation from "@/hooks/useArticleTranslation"
 import { updateEntriesStatusOptimistically } from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
 import usePhotoSlider from "@/hooks/usePhotoSlider"
@@ -369,6 +375,11 @@ const ArticleDetail = forwardRef((_, ref) => {
     routeEntryId,
     sessionRevision,
   })
+  const articleTranslation = useArticleTranslation({
+    activeContent,
+    routeEntryId,
+    sessionRevision,
+  })
   const catalogFeedsById = useStore(catalogFeedsByIdState)
   const resolvedFeed = catalogFeedsById.get(String(activeContent.feed.id)) ?? activeContent.feed
   const readerSourceIdentity = getReaderSourceIdentity(resolvedFeed)
@@ -556,6 +567,12 @@ const ArticleDetail = forwardRef((_, ref) => {
     [htmlParserOptions, renderableContentHtml],
   )
 
+  // While translated, the translated text replaces the body; the original returns with one tap.
+  const translatedNodes =
+    articleTranslation.active && articleTranslation.view.nodes.length > 0
+      ? articleTranslation.view.nodes
+      : null
+
   const handlePhotoSliderView = ({ index }) => {
     const session = photoSliderSessionRef.current
     if (session) {
@@ -712,6 +729,13 @@ const ArticleDetail = forwardRef((_, ref) => {
             available: canOptimizeReading,
             enabled: optimizedReading,
             onChange: (enabled) => setOptimizedReadingKey(enabled ? optimizedReadingScope : null),
+          }}
+          translation={{
+            available: articleTranslation.canTranslate && !isArticleBodyPending,
+            active: articleTranslation.active,
+            onToggle: articleTranslation.active
+              ? articleTranslation.showOriginal
+              : articleTranslation.translate,
           }}
         />
         <FadeTransition>
@@ -907,6 +931,13 @@ const ArticleDetail = forwardRef((_, ref) => {
                 )}
             </section>
           )}
+          {articleTranslation.active && !isArticleBodyPending && (
+            <ArticleTranslationBanner
+              polyglot={polyglot}
+              style={{ maxWidth: responsiveMaxWidth }}
+              translation={articleTranslation}
+            />
+          )}
           <div
             key={activeContent.id}
             aria-busy={isArticleBodyPending || undefined}
@@ -934,7 +965,19 @@ const ArticleDetail = forwardRef((_, ref) => {
                   originalUrl={sourceUrl}
                   resetKey={activeContent.id}
                 >
-                  {parsedHtml}
+                  {translatedNodes ? (
+                    <>
+                      <ArticleTranslationBody nodes={translatedNodes} />
+                      {!articleTranslation.view.complete && (
+                        <ArticleTranslationPending
+                          polyglot={polyglot}
+                          translation={articleTranslation}
+                        />
+                      )}
+                    </>
+                  ) : (
+                    parsedHtml
+                  )}
                 </ContentErrorBoundary>
                 <ArticleEnclosures
                   items={visibleAttachments}

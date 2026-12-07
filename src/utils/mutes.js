@@ -48,8 +48,13 @@ const getTermPattern = (term) => {
   return pattern
 }
 
+// `normalizedText` must already be normalized (as `getEntryText` is): normalizing is the costly part
+// and the filter runs for every entry and mute on each list change.
+const normalizedTextMatchesTerm = (normalizedText, term) =>
+  term !== "" && getTermPattern(term).test(normalizedText)
+
 export const textMatchesMuteTerm = (text, term) =>
-  term !== "" && getTermPattern(term).test(normalizeMuteText(text))
+  normalizedTextMatchesTerm(normalizeMuteText(text), term)
 
 const stripTags = (html) => html.replaceAll(/<[^>]*>/gu, " ")
 
@@ -159,7 +164,7 @@ export const removeMute = (mutes, id) => mutes.filter((mute) => mute.id !== id)
 const muteMatchesEntry = (mute, entry, scope) =>
   mute.kind === MUTE_KINDS.SOURCE
     ? mute.scope === scope && Number(entry.feed?.id ?? entry.feed_id) === mute.feedId
-    : textMatchesMuteTerm(getEntryText(entry), mute.term)
+    : normalizedTextMatchesTerm(getEntryText(entry), mute.term)
 
 const NO_HIDDEN = Object.freeze([])
 

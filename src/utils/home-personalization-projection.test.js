@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
 import { test } from "node:test"
 
 // eslint-disable-next-line import/extensions
@@ -287,3 +288,81 @@ if (typeof projectHomePersonalization !== "function") {
     assert.equal(changed.personalizationApplied, true)
   })
 }
+
+// Output digests recorded with the implementation before the linear-scan selection and memoized
+// signals (main @ cc6f2af6). The faster projection must produce byte-identical results.
+const RECORDED_OUTPUT_DIGESTS = [
+  "11e0b990b663584e2de9a5e7e9530ff6d637889066e0b8bd60fef90d4f93ed90",
+  "30504120dd9882e6832df24e0f67b595de814690d4056f2021fa4e7ca4aa6ef0",
+  "f0eead46d5f92426f7b91c3745a800a84a0b4ff2f0b7a78554f16fcc94237d04",
+  "beb0852b1177d4bf1958c641a303cc35a2e76e34b9aa85eec36eab98be02ccac",
+  "7e6364a54cfa598f89a14232a07318df48fe634b4586d808c6362d6e6e07a989",
+]
+
+// A small deterministic generator: `next(limit)` returns an integer in [0, limit).
+const createRandom = (initialSeed) => {
+  let seed = initialSeed
+  return (limit) => {
+    seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31
+    return seed % limit
+  }
+}
+
+test("the projection output is identical to the recorded previous implementation", async () => {
+  // eslint-disable-next-line import/extensions
+  const session = await import("./home-editorial-session.js")
+  const HOUR = 3_600_000
+  const NOW = Date.UTC(2026, 9, 13, 12)
+  const shapes = [
+    { n: 60, feeds: 6, hours: 6, stars: 10, profile: true },
+    { n: 120, feeds: 20, hours: 2, stars: 30, profile: true },
+    { n: 200, feeds: 50, hours: 48, stars: 75, profile: true },
+    { n: 150, feeds: 8, hours: 1, stars: 0, profile: false },
+    { n: 300, feeds: 120, hours: 3, stars: 75, profile: true },
+  ]
+  for (const [index, shape] of shapes.entries()) {
+    const next = createRandom(97 + index)
+    const article = (id) => {
+      const feed = 1 + next(shape.feeds)
+      return {
+        id: next(10) === 0 ? String(id) : id,
+        published_at:
+          next(40) === 0 ? null : new Date(NOW - next(shape.hours * 60) * 60_000).toISOString(),
+        feed: { id: feed, category: next(9) === 0 ? null : { id: 1 + (feed % 7) } },
+        status: "unread",
+        starred: next(25) === 0,
+      }
+    }
+    const entries = Array.from({ length: shape.n }, (_, i) => article(i + 1)).toSorted(
+      (a, b) =>
+        (Date.parse(b.published_at) || 0) - (Date.parse(a.published_at) || 0) ||
+        Number(a.id) - Number(b.id),
+    )
+    const starred = Array.from({ length: shape.stars }, (_, i) => ({
+      ...article(10_000 + i),
+      starred: true,
+    }))
+    const profile = shape.profile
+      ? createHomePersonalizationProfile({
+          entries: [...starred, ...entries.filter((entry) => entry.starred)],
+        })
+      : null
+    const base = session.projectHomeSession(
+      session.createHomeEditorialSession({ requestKey: "k", sessionRevision: 1, entries }),
+      entries,
+    )
+    const output = projectHomePersonalization({
+      entries,
+      baselineHighlightIds:
+        index === 1 ? [base.highlightIds[0], 999_999, base.highlightIds[2]] : base.highlightIds,
+      baselineRecentIds: base.recentIds,
+      profile,
+      freshnessWindow: HOUR,
+    })
+    assert.equal(
+      createHash("sha256").update(JSON.stringify(output)).digest("hex"),
+      RECORDED_OUTPUT_DIGESTS[index],
+      `scenario ${index}`,
+    )
+  }
+})

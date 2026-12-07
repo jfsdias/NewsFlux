@@ -1,8 +1,10 @@
 import { useStore } from "@nanostores/react"
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import requestArticleSummary, { fetchModelCatalog } from "@/apis/article-intelligence"
+import { loadFetchedContent } from "@/hooks/useEntryActions"
 import { authState } from "@/store/authState"
+import { contentState } from "@/store/contentState"
 import { getDataSessionRevision } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
 import isArticleIntelligenceEnabled from "@/utils/article-intelligence-feature"
@@ -15,25 +17,13 @@ import {
   summaryCacheKey,
 } from "@/utils/article-summary-cache"
 import { automaticSummaryEnabled, maySendAutomaticSummary } from "@/utils/article-summary-consent"
+import { requestErrorCode } from "@/utils/article-summary-errors"
 import { getAuthSessionKey, hasProvisionedApiKey } from "@/utils/auth"
+import { displayedContentVersion, mustSaveBeforeAi } from "@/utils/fetched-content"
 
 // Opening an article summarizes it after this dwell time, so skimming quickly through
 // several articles does not spend the model's rate limit.
 const AUTO_SUMMARY_DELAY_MS = 1500
-
-// A thrown request: an HTTP status from the model catalog names the cause; anything else is
-// the network (fetch itself failed) or an unreadable catalog.
-const catchErrorCode = (error) => {
-  if (error?.status === 401 || error?.status === 403) {
-    return "UNAUTHENTICATED"
-  }
-  if (Number.isInteger(error?.status)) {
-    return "CATALOG_UNAVAILABLE"
-  }
-  return error?.name === "TypeError" && error?.message !== "Model catalog is unavailable"
-    ? "NETWORK"
-    : "CATALOG_UNAVAILABLE"
-}
 
 const idleState = (entryId, authSessionKey, sessionRevision) => ({
   entryId,
@@ -73,15 +63,19 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     entryId > 0 &&
     Number(routeEntryId) === entryId &&
     hasProvisionedApiKey(auth)
-  const cacheKey = summaryCacheKey({
-    authSessionKey,
-    sessionRevision,
-    entryId,
-    // The entry hash only: changed_at also moves when the article is marked read, which would
-    // look like a new article, re-trigger the automatic summary and cancel the one in flight.
-    entryVersion: activeContent?.hash,
-    settings,
-  })
+  // The body on screen (the entry hash and its content), not changed_at: changed_at also moves
+  // when the article is marked read, which would look like a new article, re-trigger the
+  // automatic summary and cancel the one in flight. Fetched full content is a new version.
+  const contentVersion = useMemo(
+    () => displayedContentVersion({ hash: activeContent?.hash, content: activeContent?.content }),
+    [activeContent?.hash, activeContent?.content],
+  )
+  const keyFor = useCallback(
+    (entryVersion) =>
+      summaryCacheKey({ authSessionKey, sessionRevision, entryId, entryVersion, settings }),
+    [authSessionKey, entryId, sessionRevision, settings],
+  )
+  const cacheKey = keyFor(contentVersion)
 
   useEffect(() => {
     requestRef.current?.controller.abort()
@@ -119,6 +113,10 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
       if (!canSummarize) {
         return
       }
+      // Fetched content Miniflux has not saved is summarized only on a tap (see below).
+      if (automatic === true && mustSaveBeforeAi(contentState.get(), entryId)) {
+        return
+      }
       requestRef.current?.controller.abort()
       const controller = new AbortController()
       const request = {
@@ -129,6 +127,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         phase: "catalog",
         requestId: globalThis.crypto?.randomUUID?.() ?? `request-${Date.now()}`,
         sessionRevision: getDataSessionRevision(),
+        contentVersion,
       }
       requestRef.current = request
       const isCurrent = () => {
@@ -149,6 +148,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         entryId,
         authSessionKey,
         sessionRevision: request.sessionRevision,
+        contentVersion: request.contentVersion,
         status: "loading",
         summary: null,
         requestId: request.requestId,
@@ -161,6 +161,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
           entryId,
           authSessionKey,
           sessionRevision: request.sessionRevision,
+          contentVersion: request.contentVersion,
           status: "model_unavailable",
           summary: null,
           retryable: false,
@@ -182,6 +183,30 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         if (!selection.modelId) {
           setModelUnavailable()
           return
+        }
+        // The server reads the article from Miniflux. Fetched content it does not hold yet is
+        // saved there first (Miniflux's own update_content), so the summary is of what is shown.
+        if (mustSaveBeforeAi(contentState.get(), entryId)) {
+          const saved = await loadFetchedContent(entryId, { save: true }).catch(() => false)
+          if (!isCurrent()) {
+            return
+          }
+          if (!saved) {
+            setState({
+              entryId,
+              authSessionKey,
+              sessionRevision: request.sessionRevision,
+              contentVersion: request.contentVersion,
+              status: "error",
+              summary: null,
+              retryable: true,
+              errorCode: "MINIFLUX_UNAVAILABLE",
+            })
+            return
+          }
+          request.contentVersion = displayedContentVersion(contentState.get().activeContent)
+          // This request already summarizes the saved body: no automatic one on top of it.
+          autoStartedRef.current = keyFor(request.contentVersion)
         }
         const profile = buildSummaryProfile(settings)
         request.phase = "summary"
@@ -211,11 +236,12 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
             // Labels for verifiable primary/fallback provenance (catalog IDs -> display labels).
             modelLabels: Object.fromEntries(catalog.models.map((model) => [model.id, model.label])),
           }
-          storeCachedSummary(cacheKey, finished)
+          storeCachedSummary(keyFor(request.contentVersion), finished)
           setState({
             entryId,
             authSessionKey,
             sessionRevision: request.sessionRevision,
+            contentVersion: request.contentVersion,
             ...finished,
           })
         } else if (result.kind === "error") {
@@ -223,6 +249,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
             entryId,
             authSessionKey,
             sessionRevision: request.sessionRevision,
+            contentVersion: request.contentVersion,
             status: "error",
             summary: null,
             retryable: result.error.retryable,
@@ -233,6 +260,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
             entryId,
             authSessionKey,
             sessionRevision: request.sessionRevision,
+            contentVersion: request.contentVersion,
             status: "error",
             summary: null,
             retryable: false,
@@ -245,15 +273,16 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
             entryId,
             authSessionKey,
             sessionRevision: request.sessionRevision,
+            contentVersion: request.contentVersion,
             status: "error",
             summary: null,
             retryable: true,
-            errorCode: catchErrorCode(error),
+            errorCode: requestErrorCode(error),
           })
         }
       }
     },
-    [authSessionKey, cacheKey, canSummarize, entryId, settings],
+    [authSessionKey, canSummarize, contentVersion, entryId, keyFor, settings],
   )
 
   // Opening an article: show this tab's cached summary at once; otherwise, with automatic
@@ -279,7 +308,8 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
   const stateIsCurrent =
     state.entryId === entryId &&
     state.authSessionKey === authSessionKey &&
-    state.sessionRevision === sessionRevision
+    state.sessionRevision === sessionRevision &&
+    (state.contentVersion === undefined || state.contentVersion === contentVersion)
 
   // A summary already created in this tab for the same entry and settings is shown at once,
   // until the user asks for a new one.

@@ -91,10 +91,14 @@ def _validate_vectors(vectors: Sequence[Sequence[float]], expected_count: int) -
     return normalized
 
 
-def _cosine(left: Sequence[float], right: Sequence[float]) -> float:
+def _norm(vector: Sequence[float]) -> float:
+    return math.sqrt(sum(value * value for value in vector))
+
+
+def _cosine(left: Sequence[float], right: Sequence[float], left_norm: float, right_norm: float) -> float:
+    # Norms are computed once per entry by the caller (same arithmetic, so the same float result);
+    # recomputing them for every pair tripled the cost of the O(n^2) pair loop.
     dot = sum(a * b for a, b in zip(left, right, strict=True))
-    left_norm = math.sqrt(sum(value * value for value in left))
-    right_norm = math.sqrt(sum(value * value for value in right))
     return dot / (left_norm * right_norm)
 
 
@@ -125,6 +129,7 @@ def rank_story_candidates(
         return []
 
     vectors = _validate_vectors(embedder.embed([record["title"] for record in records]), len(records))
+    norms = [_norm(vector) for vector in vectors]
     window_seconds = window_hours * 60 * 60
     candidates: list[dict] = []
 
@@ -138,10 +143,10 @@ def rank_story_candidates(
 
         if left["id"] <= right["id"]:
             entry_a, entry_b = left, right
-            vector_a, vector_b = vectors[left_index], vectors[right_index]
+            index_a, index_b = left_index, right_index
         else:
             entry_a, entry_b = right, left
-            vector_a, vector_b = vectors[right_index], vectors[left_index]
+            index_a, index_b = right_index, left_index
 
         pair_key = f'{entry_a["id"]}:{entry_b["id"]}'
         candidates.append(
@@ -151,7 +156,7 @@ def rank_story_candidates(
                 "entry_b_id": entry_b["id"],
                 "title_a": entry_a["title"],
                 "title_b": entry_b["title"],
-                "qwen_score": _cosine(vector_a, vector_b),
+                "qwen_score": _cosine(vectors[index_a], vectors[index_b], norms[index_a], norms[index_b]),
             }
         )
 

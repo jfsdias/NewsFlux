@@ -35,7 +35,7 @@ test("NF-STORY-1: one story from three sources is one Essentials item that reach
 
   await sources.click()
   await expect(sources).toHaveAttribute("aria-expanded", "true")
-  await expect(item.getByText("Grouped because these sources ran the same headline")).toBeVisible()
+  await expect(item.getByText("Grouped because these sources ran matching headlines")).toBeVisible()
   const others = item.locator(".home-essentials-others a")
   await expect(others).toHaveCount(2)
   const hrefs = [
