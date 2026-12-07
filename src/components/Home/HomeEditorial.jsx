@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 import HomeCategorySections from "./HomeCategorySections"
 import HomeEssentials from "./HomeEssentials"
@@ -24,7 +24,11 @@ import { homeIdentityState } from "@/store/homePageState"
 import { settingsState } from "@/store/settingsState"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
 import { subscribeEntryStatusMutationEvents } from "@/utils/entry-status-mutation-events"
-import { composeHomeSections, createEssentialsSnapshot } from "@/utils/home-composition"
+import {
+  composeHomeSections,
+  createEssentialsSnapshot,
+  withHiddenOthers,
+} from "@/utils/home-composition"
 import {
   appendHomeSessionEntries,
   createHomeEditorialSession,
@@ -430,7 +434,10 @@ const HomeEditorial = ({
   )
 
   const activeSession = session?.requestKey === requestKey ? session : null
-  const projection = activeSession ? projectHomeSession(activeSession, entries) : null
+  const projection = useMemo(
+    () => (activeSession ? projectHomeSession(activeSession, entries) : null),
+    [activeSession, entries],
+  )
   const essentialsEnabled = useStore(homeEssentialsEnabledState)
   const essentialsModel = useHomeEssentialsModel({
     enabled: essentialsEnabled,
@@ -440,17 +447,35 @@ const HomeEditorial = ({
     snapshot: activeSession?.essentialsSnapshot,
   })
   // Owner decision: a story appears once on Home. Essentials keeps its stories; Highlights, lanes
-  // and Recent drop them and collapse copies and same-story articles into one row.
-  const essentialsIds = essentialsEnabled ? essentialsModel.items.map(({ entry }) => entry.id) : []
-  const composition = projection
-    ? composeHomeSections({
-        projection,
-        entries,
-        groups: essentialsModel.groups,
-        duplicateOption: essentialsModel.removeDuplicates,
-        essentialsIds,
-      })
-    : null
+  // and Recent drop them and collapse copies and same-story articles into one row. Composed only
+  // when its inputs change, not on every render.
+  const { groups, items: essentialItems, removeDuplicates } = essentialsModel
+  const essentialsIds = useMemo(
+    () => (essentialsEnabled ? essentialItems.map(({ entry }) => entry.id) : []),
+    [essentialsEnabled, essentialItems],
+  )
+  const composition = useMemo(
+    () =>
+      projection
+        ? composeHomeSections({
+            projection,
+            entries,
+            groups,
+            duplicateOption: removeDuplicates,
+            essentialsIds,
+          })
+        : null,
+    [projection, entries, groups, removeDuplicates, essentialsIds],
+  )
+  // Copies hidden under an Essential join its "+N" list, so every hidden article stays reachable.
+  const essentialsItemsView = useMemo(
+    () => (composition ? withHiddenOthers(essentialItems, composition.othersById) : essentialItems),
+    [composition, essentialItems],
+  )
+  const essentialsView =
+    essentialsItemsView === essentialItems
+      ? essentialsModel
+      : { ...essentialsModel, items: essentialsItemsView }
   const nextReaderProjection = composition
     ? {
         requestKey: createArticleListRequestKey({
@@ -489,7 +514,7 @@ const HomeEditorial = ({
                 key={requestKey}
                 articleActivation={articleActivation}
                 entries={entries}
-                model={essentialsModel}
+                model={essentialsView}
                 polyglot={polyglot}
                 personalizationNote={
                   activeSession.disclosureVisible

@@ -13,7 +13,7 @@ import { headlineSignature, headlineSimilarity } from "./story-headline-match.js
 // label; `split` keeps the tune half (used to choose the threshold) apart from the holdout half
 // (used only to measure). Changing the file changes the measurement: update the hash deliberately.
 const FIXTURE_URL = new URL("fixtures/story-grouping-calibration-v1.json", import.meta.url)
-const FIXTURE_SHA256 = "f69018f401b942daba2aeac56244f5702e0e9ae68428541c16e78d96b7746406"
+const FIXTURE_SHA256 = "86f7a776a887e1aa1f407caa513d2e3cda4ab2509b6388a5f3b7e1733258f642"
 const raw = readFileSync(FIXTURE_URL)
 const fixture = JSON.parse(raw)
 const HOUR_MS = 3_600_000
@@ -106,6 +106,7 @@ const scoreOf = ({ left, right }) => headlineSimilarity(signatureOf(left), signa
 const similar = (left, right) =>
   headlineSimilarity(headlineSignature(left), headlineSignature(right))
 const round = (value) => Math.round(value * 1000) / 1000
+const isLinked = (left, right) => similar(left, right) >= HEADLINE_LINK_THRESHOLD
 
 test("the story calibration set v1 is the frozen version and covers its premises", () => {
   assert.equal(createHash("sha256").update(raw).digest("hex"), FIXTURE_SHA256)
@@ -129,14 +130,17 @@ test("before calibration: the old matcher's pairwise precision and recall", () =
     )
     return { precision: round(precision), recall: round(recall) }
   }
-  assert.deepEqual(legacy("tune"), { precision: 0.8, recall: 0.19 })
-  assert.deepEqual(legacy("holdout"), { precision: 0, recall: 0 })
-  assert.deepEqual(legacy("all"), { precision: 0.5, recall: 0.103 })
+  assert.deepEqual(legacy("tune"), { precision: 0.7, recall: 0.269 })
+  assert.deepEqual(legacy("holdout"), { precision: 0.4, recall: 0.1 })
+  assert.deepEqual(legacy("all"), { precision: 0.6, recall: 0.184 })
 })
 
 test("after calibration: no false merge and recall floors, tune and holdout", (t) => {
   const pairs = comparablePairs()
-  const floors = { tune: 0.95, holdout: 0.53, all: 0.71 }
+  // Entries 81-110 (Title Case, one template filled in differently, swapped winner and loser) were
+  // added after the post-release audit: the 0.40 matcher before it scored them precision 0.793,
+  // 0.619 and 0.643 (tune, holdout, all) with recall 0.885, 0.65 and 0.735.
+  const floors = { tune: 0.92, holdout: 0.7, all: 0.77 }
   for (const [split, floor] of Object.entries(floors)) {
     const { precision, recall } = precisionRecall(
       inSplit(pairs, split),
@@ -219,7 +223,60 @@ test("the matcher's rules on small cases", () => {
   for (const [left, right] of [
     ["Acme recalls 120,000 cars", "Acme Motors recall of 120,000 vehicles"],
     ["Opposition wins Riverland election", "Riverland vote won by the opposition"],
+    ["Corinthians vence Palmeiras no Allianz", "Palmeiras vence Corinthians no Allianz"],
+    ["Trump Signs Executive Order on Tariffs for China", "Trump signs order on China tariffs"],
   ]) {
     assert.equal(similar(left, right), similar(right, left))
+  }
+})
+
+test("Title Case, a different name in the same frame and swapped roles never link", () => {
+  // Post-release audit pairs: each scored 0.71 to 0.86 before, one event template filled in with a
+  // different country, division, place, person, verdict, programme or direction.
+  for (const [left, right] of [
+    [
+      "Trump Signs Executive Order on Tariffs for China",
+      "Trump Signs Executive Order on Tariffs for Canada",
+    ],
+    ["Google Announces Layoffs in Cloud Division", "Google Announces Layoffs in Hardware Division"],
+    ["Google announces layoffs in Cloud division", "Google announces layoffs in Hardware division"],
+    ["Fire Destroys Warehouse In Oakland", "Fire Destroys School In Oakland"],
+    ["Biden Meets Xi In San Francisco", "Biden Meets Zelensky In San Francisco"],
+    ["Biden meets Xi in San Francisco", "Biden meets Zelensky in San Francisco"],
+    ["Xi meets Biden in San Francisco", "Zelensky meets Biden in San Francisco"],
+    ["Corinthians vence Palmeiras no Allianz", "Palmeiras vence Corinthians no Allianz"],
+    ["Lula vence Bolsonaro no segundo turno", "Bolsonaro vence Lula no segundo turno"],
+    [
+      "Northport FC beats Easton United in cup final",
+      "Easton United beat Northport FC in cup final",
+    ],
+    ["Bolsonaro é condenado pelo STF", "Bolsonaro é absolvido pelo STF"],
+    [
+      "Polícia Federal faz operação contra fraude no INSS",
+      "Polícia Federal faz operação contra fraude no Bolsa Família",
+    ],
+    ["Dólar sobe e fecha a R$ 5,80", "Dólar cai e fecha a R$ 5,80"],
+  ]) {
+    assert.equal(similar(left, right), 0, `${left} | ${right}`)
+    assert.equal(similar(right, left), 0, `${right} | ${left}`)
+  }
+})
+
+test("Title Case and passive rewrites of one event still link", () => {
+  for (const [left, right] of [
+    [
+      "Trump Signs Executive Order on Tariffs for China",
+      "Trump signs executive order on tariffs for China",
+    ],
+    ["Fire Destroys Warehouse In Oakland Port", "Oakland port warehouse destroyed by fire"],
+    ["Northport FC beats Easton United 3-1", "Easton United beaten 3-1 by Northport FC"],
+    ["Corinthians vence o Palmeiras no Allianz Parque", "Corinthians vence Palmeiras no Allianz"],
+    ["Dólar sobe e fecha a R$ 5,80", "Dólar fecha em alta, a R$ 5,80"],
+    [
+      "Governo apresenta 2ª etapa de ajuste em PEC com impacto de até R$ 100 bi em 2027; veja medidas",
+      "Governo anuncia nova rodada de ajuste fiscal com impacto de R$ 100 bilhões",
+    ],
+  ]) {
+    assert.ok(isLinked(left, right), `${left} | ${right} ${similar(left, right)}`)
   }
 })

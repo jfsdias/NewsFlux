@@ -105,7 +105,14 @@ export const selectBackfillCandidate = (recentEntries, survivingHighlights) => {
     return null
   }
   const represented = representedBy(survivingHighlights)
-  return candidates.toSorted((left, right) => compareCandidates(left, right, represented))[0]
+  // The first in candidate order, found in one pass (Home refills on every composition).
+  let best = candidates[0]
+  for (const candidate of candidates.slice(1)) {
+    if (compareCandidates(candidate, best, represented) < 0) {
+      best = candidate
+    }
+  }
+  return best
 }
 
 export const projectRecentEntries = (entries, highlightIds) => {
