@@ -51,8 +51,7 @@ const {
   setArticleListSource,
   setEntries,
 } = await load("store/contentState.js")
-const { addMuteRule, muteState, pruneExpiredMutes, tickMuteClock, unmute } =
-  await load("store/muteState.js")
+const { addMuteRule, muteState, pruneExpiredMutes, unmute } = await load("store/muteState.js")
 const { updateSettings } = await load("store/settingsState.js")
 const { applySettingsBackup, buildSettingsBackup, parseSettingsBackup } = await load(
   "utils/settings-transfer.js",
@@ -99,11 +98,13 @@ test("muting never changes the canonical entries or their read state", () => {
 
 test("expired mutes stop applying and are cleaned up", () => {
   start()
+  // Adding a mute ticks the clock; the old mute then expired before "now".
+  addMuteRule({ kind: "word", term: "calm", duration: "week" })
   muteState.set([
     { id: "old", kind: "word", term: "storm", createdAt: 0, expiresAt: Date.now() - 1 },
   ])
-  tickMuteClock()
   assert.deepEqual(displayedIds(), [1, 2, 3])
+  assert.equal(muteState.get().length, 1)
   pruneExpiredMutes()
   assert.deepEqual(muteState.get(), [])
 })

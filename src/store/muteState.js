@@ -28,7 +28,7 @@ export const muteScopeState = computed(homeIdentityState, (identity) =>
 // "Now" for everything derived from mutes. Components and stores must not read the clock while
 // rendering, so it is ticked when mutes change, when one expires and when the page is shown again.
 export const muteClockState = atom(Date.now())
-export const tickMuteClock = () => muteClockState.set(Date.now())
+const tickMuteClock = () => muteClockState.set(Date.now())
 
 // The source offered to the "Mute this source" dialog, or null when it is closed.
 export const muteSourceRequestState = atom(null)
