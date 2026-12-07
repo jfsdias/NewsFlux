@@ -162,7 +162,7 @@ const ActiveButton = ({ active, expanded, icon, plain = false, tooltip, onClick 
 
 // The date picker is large and only opens on demand. Its trigger renders immediately and the
 // picker module is requested as soon as the browser is idle, so it is normally ready before use.
-const loadDatePicker = () => import("@arco-design/web-react/es/DatePicker")
+const loadDatePicker = () => import("@/arco-date-picker")
 const DatePicker = lazy(loadDatePicker)
 
 const DateFilter = ({ anchored = false, filterDate, from, polyglot, onVisibleChange, visible }) => {

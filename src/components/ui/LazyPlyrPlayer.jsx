@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
 
+import ContentErrorBoundary from "@/components/ui/ContentErrorBoundary"
 import {
   findNearestScrollableAncestor,
   observeNearViewport,
@@ -59,9 +60,11 @@ const LazyPlyrPlayer = (props) => {
       style={isActivated ? { display: "contents" } : playerStyle}
     >
       {isActivated ? (
-        <Suspense fallback={placeholder}>
-          <PlyrPlayer {...props} />
-        </Suspense>
+        <ContentErrorBoundary label="media player" originalUrl={props.src} resetKey={props.src}>
+          <Suspense fallback={placeholder}>
+            <PlyrPlayer {...props} />
+          </Suspense>
+        </ContentErrorBoundary>
       ) : (
         placeholder
       )}
