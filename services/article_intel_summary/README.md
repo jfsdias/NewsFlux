@@ -124,3 +124,29 @@ selected model; a failure returns `unavailable` and never tries another model (`
 `false`). Output sections that were not requested, paragraph references outside the snapshot and summaries longer than
 the selected length are rejected. `provenance.content_origin` is `ORIGINAL_MINIFLUX`: this service still summarizes
 only its own authorized Miniflux snapshot, never text recovered in the browser. Contract v1 is unchanged.
+
+## Contract v4 — on-tap tasks: Essentials briefing and article translation
+
+`POST /api/ai/v1/entries/{id}/summary` also accepts `schema_version: "4"` with a `task`
+(`contracts/summary-request-v4.schema.json`, response `contracts/summary-response-v4.schema.json`). It reuses
+the same route, Caddy matcher, Miniflux authorization, model catalog (`model_id`, one selected model, never a
+fallback), budget ledger, rate limits, error schema and stale-snapshot checks. The browser still sends closed
+identifiers only; `tasks.py` owns every instruction. No new environment variable, service or persistent
+storage is needed, and nothing runs unless the reader taps.
+
+- `task: "briefing"` with `entry_ids` (2 to 8, the route entry first) and the summary `language`
+  (`pt-BR` or `original`). Each entry is authorized with the request's own key; the model sees only each
+  entry's title and a short excerpt of its own Miniflux snapshot (URLs removed), shrunk to fit the selected
+  model's input limit. The response holds 3 to 5 bullets (fewer only for fewer stories), each citing the
+  request entries it is built from; a bullet citing nothing valid is dropped, and too few grounded bullets is
+  `MODEL_OUTPUT_INVALID`. After generation every entry is re-read; any change returns `STALE_SNAPSHOT`.
+- `task: "translate"` with a closed `target_language` (`en`, `pt-BR`, `es`, `fr`, `de`, `it`) and a
+  `chunk_index`. The authorized Miniflux HTML is read as structured blocks (heading, paragraph, list item,
+  quote, code); long blocks are split into pieces marked `continues`, and consecutive blocks are grouped into
+  chunks that fit the selected model's input and output limits. Code blocks are returned verbatim and never
+  sent to the model; URLs are replaced by `[[L1]]`-style placeholders and restored afterwards. Each chunk is
+  one request and one model call; the response must translate exactly the chunk's blocks. The Reader asks for
+  chunks one at a time after a tap and keeps what was translated when a later chunk fails.
+
+Like the summary, a task never fetches the article from its origin and never uses text recovered in the
+browser: only the authorized Miniflux snapshot. Contracts v1 to v3 are unchanged.

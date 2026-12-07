@@ -21,6 +21,13 @@ from services.article_intel_summary.catalog import ModelNotAvailable, create_mod
 from services.article_intel_summary.profiles import ProfileInvalid, parse_profile
 from services.article_intel_summary.service import ModelOutputInvalid, SummaryService
 from services.article_intel_summary.supervision import OperationBusy, OperationDeadline, Supervisor
+from services.article_intel_summary.tasks import (
+    TASK_BRIEFING,
+    AiTaskService,
+    TaskRequestInvalid,
+    briefing_fingerprint,
+    resolve_translation_snapshot,
+)
 from services.article_intel_summary.admin_api import create_admin_router
 from services.article_intel_summary.admin_settings import ManagedSettingsStore, ManagedSettingsError
 
@@ -74,6 +81,7 @@ def create_app(
             summary_service = SummaryService(adapter, router=router)
     origins = frozenset(auth_service.settings.allowed_web_origins)
     supervisor = Supervisor(limit=max_in_flight)
+    task_service = AiTaskService(summary_service)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -175,9 +183,11 @@ def create_app(
             request_id = document["request_id"]
             is_v2 = document["schema_version"] == "2"
             is_v3 = document["schema_version"] == "3"
+            # v4: an on-tap task (Essentials briefing or translation) with one selected catalog model.
+            is_v4 = document["schema_version"] == "4"
             # V1's startup-configured adapter cannot see a managed key change.
             # Fail closed instead of continuing to dispatch using the retired key.
-            if not is_v2 and not is_v3:
+            if not is_v2 and not is_v3 and not is_v4:
                 try:
                     if admin_store.status()["managed"]:
                         raise _ApiError("MODEL_NOT_AUTHORIZED", 403, request_id)
@@ -186,7 +196,10 @@ def create_app(
             profile = parse_profile(document["profile"]) if (is_v2 or is_v3) else None
             if is_v3 and document["fallback_model_id"] == document["primary_model_id"]:
                 raise _ApiError("INVALID_REQUEST", 422, request_id)
-            if is_v2 or is_v3:
+            if is_v4 and document["task"] == TASK_BRIEFING and document["entry_ids"][0] != parsed_entry_id:
+                # The route entry leads the briefing, so the existing route authorization covers it.
+                raise _ApiError("INVALID_REQUEST", 422, request_id)
+            if is_v2 or is_v3 or is_v4:
                 # Refuse unauthorized or unavailable models before any Miniflux or model access.
                 # (v3: only the primary is required here; the fallback is revalidated at its attempt.)
                 try:
@@ -207,6 +220,9 @@ def create_app(
                     deadline=deadline,
                 )
                 deadline.remaining()
+
+                if is_v4:
+                    return run_task(authorized_entry, deadline)
 
                 def revalidate(expected_fingerprint):
                     # Before a fallback attempt: same user, same entry, same content, still authorized.
@@ -273,6 +289,58 @@ def create_app(
                 deadline.remaining()
                 return outcome
 
+            def run_task(authorized_entry, deadline):
+                def authorize(entry_id):
+                    deadline.remaining()
+                    return auth_service.authorize_entry(
+                        api_key=request.headers.get("x-miniflux-api-key"),
+                        claimed_miniflux_base_url=request.headers.get("x-newsflux-miniflux-server"),
+                        request_origin=origin,
+                        entry_id=entry_id,
+                        request_is_secure=True,
+                        deadline=deadline,
+                    )
+
+                if document["task"] == TASK_BRIEFING:
+                    # Every cited entry is authorized for this user with the request's own key.
+                    entries = [authorized_entry, *(authorize(entry_id) for entry_id in document["entry_ids"][1:])]
+                    outcome = task_service.briefing(
+                        entries,
+                        request_id=request_id,
+                        model_id=document["model_id"],
+                        language=document["language"],
+                        deadline=deadline,
+                        reserve_seconds=revalidation_reserve_seconds,
+                    )
+                    if outcome.http_status == 200:
+                        current = [authorize(entry_id) for entry_id in document["entry_ids"]]
+                        fingerprint = briefing_fingerprint([summary_service.resolver.resolve(entry) for entry in current])
+                        if (
+                            any(entry.user_id != authorized_entry.user_id for entry in current)
+                            or fingerprint != outcome.payload["provenance"]["content_fingerprint"]
+                        ):
+                            raise _ApiError("STALE_SNAPSHOT", 409, request_id)
+                else:
+                    outcome = task_service.translate(
+                        authorized_entry,
+                        request_id=request_id,
+                        model_id=document["model_id"],
+                        target_language=document["target_language"],
+                        chunk_index=document["chunk_index"],
+                        deadline=deadline,
+                        reserve_seconds=revalidation_reserve_seconds,
+                    )
+                    if outcome.http_status == 200:
+                        current = authorize(parsed_entry_id)
+                        if (
+                            current.user_id != authorized_entry.user_id
+                            or resolve_translation_snapshot(current).content_fingerprint
+                            != outcome.payload["provenance"]["content_fingerprint"]
+                        ):
+                            raise _ApiError("STALE_SNAPSHOT", 409, request_id)
+                deadline.remaining()
+                return outcome
+
             remaining = request_timeout_seconds - (time.monotonic() - started)
             if remaining <= 0:
                 raise _ApiError("SUMMARY_BUSY", 504, request_id)
@@ -293,7 +361,7 @@ def create_app(
             return _error_response(exc, auth_service, canonical_origin=origin if _is_allowed_origin(auth_service, origin) else None)
         except AuthError as exc:
             return _error_response(_auth_api_error(exc, request_id), auth_service, canonical_origin=origin if _is_allowed_origin(auth_service, origin) else None)
-        except (ValidationError, ProfileInvalid):
+        except (ValidationError, ProfileInvalid, TaskRequestInvalid):
             return _error_response(_ApiError("INVALID_REQUEST", 422, request_id), auth_service, canonical_origin=origin if _is_allowed_origin(auth_service, origin) else None)
         except ModelNotAvailable as exc:
             return _error_response(_ApiError(exc.code, 403 if exc.code == "MODEL_NOT_AUTHORIZED" else 409, request_id), auth_service, canonical_origin=origin if _is_allowed_origin(auth_service, origin) else None)

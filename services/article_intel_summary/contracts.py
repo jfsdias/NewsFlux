@@ -20,9 +20,11 @@ def _load_schema(name: str) -> dict[str, Any]:
 
 def validate_request(document: object) -> dict[str, Any]:
     version = document.get("schema_version") if isinstance(document, dict) else None
-    name = {"2": "summary-request-v2.schema.json", "3": "summary-request-v3.schema.json"}.get(
-        version, "summary-request.schema.json"
-    )
+    name = {
+        "2": "summary-request-v2.schema.json",
+        "3": "summary-request-v3.schema.json",
+        "4": "summary-request-v4.schema.json",
+    }.get(version, "summary-request.schema.json")
     schema = _load_schema(name)
     Draft202012Validator(schema, format_checker=FormatChecker()).validate(document)
     return document
@@ -50,6 +52,28 @@ def validate_summary(document: object, *, allowed_paragraph_ids: set[str]) -> di
         references.extend(item["paragraph_ids"])
     if not set(references).issubset(allowed_paragraph_ids):
         raise ValidationError("summary references a paragraph outside the request snapshot")
+    return document
+
+
+def validate_task_response(document: object) -> dict[str, Any]:
+    """v4 on-tap task responses: schema plus grounding (bullets cite request entries; no text unless generated)."""
+    schema = _load_schema("summary-response-v4.schema.json")
+    Draft202012Validator(schema, format_checker=FormatChecker()).validate(document)
+    generated = document["status"] == "partial"
+    if document["task"] == "briefing":
+        items = document["bullets"]
+        if any(not set(bullet["entry_ids"]).issubset(document["entry_ids"]) for bullet in items):
+            raise ValidationError("briefing cites an entry outside the request")
+        if document["entry_id"] != document["entry_ids"][0]:
+            raise ValidationError("briefing route entry must lead the request entries")
+    else:
+        items = document["blocks"]
+        if document["status"] == "insufficient" and document["chunk_count"] != 0:
+            raise ValidationError("an insufficient translation has no chunks")
+        if generated and document["chunk_index"] >= document["chunk_count"]:
+            raise ValidationError("translation chunk outside the snapshot")
+    if generated != bool(items):
+        raise ValidationError("generated task output requires content; other statuses carry none")
     return document
 
 

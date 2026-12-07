@@ -23,6 +23,9 @@ class SummaryModelInput:
     article_data_json: str
     allowed_paragraph_ids: tuple[str, ...]
     profile: SummaryProfile | None = None
+    # Contract v4 on-tap tasks ("briefing" | "translate") and their closed option. None for summaries.
+    task_kind: str | None = None
+    task_option: str | None = None
 
 
 @dataclass(frozen=True)
