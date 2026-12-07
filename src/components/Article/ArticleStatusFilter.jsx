@@ -11,8 +11,9 @@ const handleFilterChange = (value) => {
 }
 
 /**
- * Unread | All (| Starred) status filter. The "icons" variant is the footer control; the
- * "segmented" variant is the compact list header control and always shows its labels.
+ * Unread | All (| Starred) status filter. The "icons" variant is the footer control (icon and
+ * label); the "segmented" variant is the compact list header control (labels only). Every option
+ * shows its label, so the choices read the same whichever one is selected.
  */
 const ArticleStatusFilter = memo(({ source, variant = "icons" }) => {
   const { showStatus } = useStore(settingsState, { keys: ["showStatus"] })
@@ -49,15 +50,10 @@ const ArticleStatusFilter = memo(({ source, variant = "icons" }) => {
       )
     }
 
-    const isSelected = showStatus === option.value
     return (
       <Radio key={option.value} value={option.value}>
         {option.icon}
-        <span
-          className={`entry-panel-filter-label${isSelected ? "" : " entry-panel-filter-label-hidden"}`}
-        >
-          {option.label}
-        </span>
+        <span className="entry-panel-filter-label">{option.label}</span>
       </Radio>
     )
   }

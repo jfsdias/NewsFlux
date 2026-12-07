@@ -29,7 +29,11 @@ import {
   setUnreadTodayCount,
 } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
-import { articleListRequestSettingsState, settingsState } from "@/store/settingsState"
+import {
+  articleListRequestSettingsState,
+  settingsState,
+  syncStarredStatus,
+} from "@/store/settingsState"
 import { beginSmartViewSession } from "@/store/smartViewActions"
 import { pendingSmartViewState } from "@/store/smartViewsState"
 import { reconcileArticleListFilterScope } from "@/utils/article-list-filter-scope"
@@ -138,6 +142,8 @@ const useArticleList = (source, sourceId, getEntries) => {
   })
 
   useLayoutEffect(() => {
+    // Starred opens with All even when other views show unread only (in memory only).
+    syncStarredStatus(source)
     const content = contentState.get()
     const nextScope = { from: source, id: sourceId, showStatus: settingsSnapshot.showStatus }
     const transition = reconcileArticleListFilterScope({
