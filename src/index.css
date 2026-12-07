@@ -67,6 +67,15 @@ body,
   outline-offset: 2px;
 }
 
+/* tabindex="-1" marks programmatic focus targets (route headings, the reader article, scrollers).
+   Moving focus there is for screen readers and keyboard continuity, not a visible selection, so it
+   never draws a ring; anything a keyboard user can Tab to keeps its focus-visible ring, which
+   follows each element's border radius. */
+:where([tabindex="-1"]):focus,
+:where([tabindex="-1"]):focus-visible {
+  outline: none;
+}
+
 /* Expose a fixed background-color sample without painting over app controls. */
 .pwa-status-bar {
   position: fixed;

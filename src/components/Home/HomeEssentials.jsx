@@ -8,7 +8,6 @@ import HomeSourceRecommendations from "./HomeSourceRecommendations"
 import { HomeToolsSheet, HomeToolsTrigger } from "./HomeTools"
 
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
-import useWindowClass from "@/hooks/useWindowClass"
 import { catalogFeedsByIdState } from "@/store/dataState"
 import { homeEssentialsEnabledState, setHomeEssentialsEnabled } from "@/store/homeEssentialsState"
 import {
@@ -17,12 +16,7 @@ import {
   projectFocus,
   selectBriefing,
 } from "@/utils/home-editorial-intelligence"
-import {
-  buildEssentialItems,
-  countEssentialSources,
-  ESSENTIALS_PHONE_VISIBLE,
-  visibleEssentialItems,
-} from "@/utils/home-essentials"
+import { buildEssentialItems, countEssentialSources } from "@/utils/home-essentials"
 import { getSourceDisplayName } from "@/utils/source-identity"
 import buildSourceReview from "@/utils/source-review"
 
@@ -189,21 +183,14 @@ const useEssentialsModel = ({ enabled, entries, toolsOpen }) => {
   return { categories, controls, items, now, refreshNow, sourceReview, sources }
 }
 
+// Every Essential is visible at every width: five short headlines fit a closed phone, and hiding
+// two behind "+2 more" cost a tap for no space gained.
 const EssentialsList = ({ articleActivation, items, polyglot }) => {
-  const { isCompact } = useWindowClass()
-  const [expanded, setExpanded] = useState(false)
   const resolveSource = useSourceNames()
-  const listId = useId()
-  const visible = visibleEssentialItems(items, { compact: isCompact, expanded })
-  const hiddenCount = items.length - ESSENTIALS_PHONE_VISIBLE
   return (
     <div className="home-essentials-card">
-      <ol
-        aria-label={polyglot.t("home_page.essentials")}
-        className="home-essentials-list"
-        id={listId}
-      >
-        {visible.map((item) => (
+      <ol aria-label={polyglot.t("home_page.essentials")} className="home-essentials-list">
+        {items.map((item) => (
           <EssentialItem
             key={item.entry.id}
             articleActivation={articleActivation}
@@ -214,24 +201,6 @@ const EssentialsList = ({ articleActivation, items, polyglot }) => {
           />
         ))}
       </ol>
-      {isCompact && hiddenCount > 0 && (
-        <button
-          aria-controls={listId}
-          aria-expanded={expanded}
-          className="home-essentials-expand"
-          type="button"
-          aria-label={
-            expanded
-              ? undefined
-              : polyglot.t("home_page.essentials_show_more_label", { count: hiddenCount })
-          }
-          onClick={() => setExpanded((value) => !value)}
-        >
-          {expanded
-            ? polyglot.t("home_page.essentials_show_fewer")
-            : polyglot.t("home_page.essentials_show_more", { count: hiddenCount })}
-        </button>
-      )}
     </div>
   )
 }
