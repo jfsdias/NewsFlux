@@ -4,6 +4,7 @@ import { activeSmartViewState } from "@/store/smartViewsState"
 import { withoutAutomaticSummaryConsent } from "@/utils/article-summary-consent"
 import { getBrowserLanguage } from "@/utils/locales"
 import { selectStore, shallowEqual } from "@/utils/nanostores"
+import { isFullWidthArticleListLayout } from "@/utils/settings-options"
 import {
   createDefaultSettings,
   decodeSettings,
@@ -71,6 +72,12 @@ export const articleListItemSettingsState = selectShallowSettings(
 export const articleListLayoutState = selectStore(
   settingsState,
   ({ articleListLayout }) => articleListLayout,
+)
+
+// Card, list and editorial lists fill the content area; the reader opens over them.
+export const isFullWidthArticleListLayoutState = selectStore(
+  articleListLayoutState,
+  isFullWidthArticleListLayout,
 )
 
 export const articleDetailSettingsState = selectShallowSettings(

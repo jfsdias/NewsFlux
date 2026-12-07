@@ -1,0 +1,205 @@
+import { expect, test } from "./support/fixtures.js"
+
+/*
+ * EDITORIAL — the mixed-module list layout (docs/design/EDITORIAL_LIST_LAYOUT.md). The synthetic
+ * feed alternates strong photos, square/tall/strip images, small images and text-only entries, so
+ * one page exercises every module. Assertions are about structure and geometry, never about the
+ * exact module of a given entry, because day sections depend on the clock of the run.
+ */
+
+const PHONE = { width: 390, height: 844 }
+const DUO_CLOSED = { width: 466, height: 678 }
+const FOLD_OPEN = { width: 884, height: 1104 }
+const DUO_OPEN = { width: 951, height: 669 }
+const LIST_SCROLLER =
+  ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper"
+
+const openEditorial = (openApp, viewport, settings = {}) =>
+  openApp({
+    path: "/all",
+    ...viewport,
+    touch: true,
+    settings: {
+      articleListLayout: "editorial",
+      markReadBy: "manually",
+      markReadOnScroll: false,
+      showStatus: "all",
+      ...settings,
+    },
+  })
+
+const moduleMap = (page) =>
+  page.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll("[data-editorial-module] a.article-entry")].map((link) => [
+        link.dataset.entryId,
+        link.closest("[data-editorial-module]").dataset.editorialModule,
+      ]),
+    ),
+  )
+
+for (const scheme of ["light", "dark"]) {
+  test(`EDITORIAL-1-${scheme}: phone shows a day section, a lead and rows with one link each`, async ({
+    openApp,
+  }) => {
+    const { page } = await openEditorial(openApp, PHONE, { themeMode: scheme })
+    await expect(page.locator(".editorial-section-title").first()).toBeVisible()
+    await expect(page.locator('[data-editorial-module="lead"]').first()).toBeVisible()
+
+    const metrics = await page.evaluate(() => {
+      const modules = [...document.querySelectorAll("[data-editorial-module]")]
+      const first = modules[0]
+      const lead = document.querySelector('[data-editorial-module="lead"]')
+      const media = lead.querySelector(".grid-card-media").getBoundingClientRect()
+      const rows = [...document.querySelectorAll('[data-editorial-module="row"]')]
+      const linkCounts = modules
+        .filter((module) => module.dataset.editorialModule !== "section")
+        .map((module) => module.querySelectorAll("a").length)
+      const actionSizes = [...document.querySelectorAll(".card-quick-actions")]
+        .slice(0, 8)
+        .map((button) => {
+          const { height, width } = button.getBoundingClientRect()
+          return Math.min(height, width)
+        })
+      return {
+        firstModule: first.dataset.editorialModule,
+        firstHeading: first.querySelector("h2")?.textContent ?? "",
+        leadTitleSize: Number.parseFloat(
+          getComputedStyle(lead.querySelector(".grid-card-title")).fontSize,
+        ),
+        mediaRatio: media.width / media.height,
+        rowsWithThumb: rows.filter((row) => row.querySelector(".card-compact-thumb")).length,
+        rowsWithoutThumb: rows.filter((row) => !row.querySelector(".card-compact-thumb")).length,
+        emptyThumbs: [...document.querySelectorAll(".card-compact-thumb")].filter(
+          (thumb) => !thumb.querySelector("img"),
+        ).length,
+        linkCounts,
+        actionSizes,
+        pairs: document.querySelectorAll('[data-editorial-module="pair"]').length,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }
+    })
+
+    expect(metrics.firstModule).toBe("section")
+    expect(metrics.firstHeading.length).toBeGreaterThan(0)
+    expect(metrics.leadTitleSize).toBeGreaterThanOrEqual(22)
+    expect(Math.abs(metrics.mediaRatio - 16 / 9)).toBeLessThan(0.05)
+    expect(metrics.rowsWithThumb).toBeGreaterThan(0)
+    expect(metrics.rowsWithoutThumb).toBeGreaterThan(0)
+    expect(metrics.emptyThumbs).toBe(0)
+    expect(metrics.linkCounts.every((count) => count === 1)).toBe(true)
+    expect(metrics.actionSizes.length).toBeGreaterThan(0)
+    expect(Math.min(...metrics.actionSizes)).toBeGreaterThanOrEqual(44)
+    // Pairs need a wide pane.
+    expect(metrics.pairs).toBe(0)
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth)
+  })
+}
+
+test("EDITORIAL-2: on the closed Duo the lead's ⋯ menu marks it read without changing its module", async ({
+  openApp,
+  mock,
+}) => {
+  const { page } = await openEditorial(openApp, DUO_CLOSED, { showStatus: "all" })
+  const lead = page.locator('[data-editorial-module="lead"]').first()
+  await expect(lead).toBeVisible()
+  const entryId = await lead.locator("a.article-entry").getAttribute("data-entry-id")
+  const before = await moduleMap(page)
+
+  await lead.locator(".card-quick-actions").click()
+  const menu = page.locator(".mobile-action-menu").filter({ visible: true })
+  await menu.getByRole("menuitem", { name: "Mark as read" }).click()
+
+  await expect.poll(() => mock.readIds()).toContain(Number(entryId))
+  const shell = page.locator(`[data-editorial-module="lead"]:has(a[data-entry-id="${entryId}"])`)
+  await expect(shell.locator(".article-entry-card-shell")).toHaveClass(/\bread\b/)
+  // The virtualizer may render a different window of rows; every entry seen both times keeps its
+  // module, the lead included.
+  const after = await moduleMap(page)
+  expect(after[entryId]).toBe("lead")
+  for (const [id, module] of Object.entries(before)) {
+    if (after[id] !== undefined) {
+      expect(after[id], `entry ${id}`).toBe(module)
+    }
+  }
+})
+
+test("EDITORIAL-3: the open Fold shows a centered column, a split lead and side-by-side tiles", async ({
+  openApp,
+}) => {
+  const { page } = await openEditorial(openApp, FOLD_OPEN)
+  await expect(page.locator(".editorial-pair").first()).toBeAttached()
+  await page.locator(".editorial-pair").first().scrollIntoViewIfNeeded()
+
+  /* eslint-disable unicorn/consistent-function-scoping -- helpers must live inside page.evaluate */
+  const metrics = await page.evaluate(() => {
+    const rect = (element) => element.getBoundingClientRect()
+    const pair = document.querySelector(
+      ".editorial-pair:has(> .editorial-pair-cell + .editorial-pair-cell)",
+    )
+    const cells = pair
+      ? [...pair.querySelectorAll(":scope > .editorial-pair-cell")].map((cell) => rect(cell))
+      : []
+    const lead = document.querySelector('[data-editorial-module="lead"]')
+    const leadMedia = lead ? rect(lead.querySelector(".grid-card-media")) : null
+    const leadCopy = lead ? rect(lead.querySelector(".grid-card-copy")) : null
+    const widths = [...document.querySelectorAll("[data-editorial-module]")].map(
+      (module) => rect(module).width,
+    )
+    return {
+      cells: cells.map(({ left, top, width }) => ({ left, top, width })),
+      leadSplit: leadMedia && leadCopy ? leadCopy.left >= leadMedia.right - 1 : null,
+      maxModuleWidth: Math.max(...widths),
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }
+  })
+  /* eslint-enable unicorn/consistent-function-scoping */
+
+  expect(metrics.cells).toHaveLength(2)
+  expect(Math.abs(metrics.cells[0].top - metrics.cells[1].top)).toBeLessThanOrEqual(2)
+  expect(metrics.cells[1].left).toBeGreaterThan(metrics.cells[0].left + metrics.cells[0].width - 1)
+  if (metrics.leadSplit !== null) {
+    expect(metrics.leadSplit).toBe(true)
+  }
+  expect(metrics.maxModuleWidth).toBeLessThanOrEqual(760)
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth)
+})
+
+test("EDITORIAL-4: on the open Duo loading the next page keeps every earlier module", async ({
+  openApp,
+}) => {
+  const { page } = await openEditorial(openApp, DUO_OPEN, { pageSize: 20 })
+  await expect(page.locator("[data-editorial-module] a.article-entry").first()).toBeVisible()
+  const firstPage = await moduleMap(page)
+  expect(Object.keys(firstPage).length).toBeGreaterThan(0)
+
+  const list = page.locator(LIST_SCROLLER).first()
+  await expect
+    .poll(
+      async () => {
+        await list.evaluate((node) => node.scrollTo({ top: node.scrollHeight }))
+        return page.evaluate(() =>
+          Math.max(
+            ...[...document.querySelectorAll("a.article-entry")].map((link) =>
+              Number(link.dataset.entryId),
+            ),
+          ),
+        )
+      },
+      { timeout: 15_000 },
+    )
+    .toBeGreaterThan(20)
+
+  await list.evaluate((node) => node.scrollTo({ top: 0 }))
+  await expect(page.locator(".editorial-section-title").first()).toBeVisible()
+  const afterPaging = await moduleMap(page)
+  for (const [id, module] of Object.entries(firstPage)) {
+    if (afterPaging[id] !== undefined) {
+      expect(afterPaging[id], `entry ${id}`).toBe(module)
+    }
+  }
+  const stillRendered = Object.keys(firstPage).filter((id) => afterPaging[id] !== undefined)
+  expect(stillRendered.length).toBeGreaterThan(0)
+})

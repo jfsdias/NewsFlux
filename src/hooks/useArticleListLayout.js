@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
+import { createEditorialLayoutSession, getEditorialWidth } from "@/utils/editorial-layout"
+
 const CARD_GRID_GAP = 12
 const CARD_GRID_MAX_COLUMNS = 3
 const CARD_GRID_MIN_WIDTH = 300
@@ -54,8 +56,42 @@ const groupEntriesIntoRows = (entries, columnCount) => {
   return rows
 }
 
-const useArticleListLayout = ({ entries, layout, scrollRootRef }) => {
+// `scopeKey` identifies one list snapshot (source, filters, sort, refresh). Within a scope the
+// editorial layout keeps each entry's module; `dateField` is the active sort field.
+const useArticleListLayout = ({
+  dateField = "published_at",
+  entries,
+  layout,
+  scopeKey = null,
+  scrollRootRef,
+}) => {
   const [cardColumnCount, setCardColumnCount] = useState(1)
+  const [assignEditorialLayout] = useState(createEditorialLayoutSession)
+  const isEditorial = layout === "editorial"
+  const editorialWidth = getEditorialWidth(cardColumnCount)
+  const editorialLayout = useMemo(
+    () =>
+      isEditorial
+        ? assignEditorialLayout(entries, {
+            dateField,
+            scopeKey: `${scopeKey}|${editorialWidth}`,
+            width: editorialWidth,
+          })
+        : null,
+    [assignEditorialLayout, dateField, editorialWidth, entries, isEditorial, scopeKey],
+  )
+  const toVirtualIndex = useCallback(
+    (entryIndex) => {
+      if (layout === "card") {
+        return Math.floor(entryIndex / cardColumnCount)
+      }
+      if (editorialLayout) {
+        return editorialLayout.rowIndexByEntryId.get(entries[entryIndex]?.id) ?? entryIndex
+      }
+      return entryIndex
+    },
+    [cardColumnCount, editorialLayout, entries, layout],
+  )
   const [scrollRootRevision, setScrollRootRevision] = useState(0)
   const cardColumnCountRef = useRef(1)
   const scrollRootElementRef = useRef(null)
@@ -155,7 +191,7 @@ const useArticleListLayout = ({ entries, layout, scrollRootRef }) => {
 
   useLayoutEffect(() => {
     const previousStructure = previousStructureRef.current
-    const currentStructure = { cardColumnCount, layout, scrollRootRevision }
+    const currentStructure = { cardColumnCount, editorialWidth, layout, scrollRootRevision }
     previousStructureRef.current = currentStructure
 
     if (!previousStructure) {
@@ -165,8 +201,9 @@ const useArticleListLayout = ({ entries, layout, scrollRootRef }) => {
 
     const layoutChanged = previousStructure.layout !== layout
     const cardColumnCountChanged =
-      previousStructure.cardColumnCount !== cardColumnCount &&
-      (previousStructure.layout === "card" || layout === "card")
+      (previousStructure.cardColumnCount !== cardColumnCount &&
+        (previousStructure.layout === "card" || layout === "card")) ||
+      (previousStructure.editorialWidth !== editorialWidth && layout === "editorial")
     const scrollRootChanged = previousStructure.scrollRootRevision !== scrollRootRevision
 
     if (!layoutChanged && !cardColumnCountChanged && !scrollRootChanged) {
@@ -188,7 +225,7 @@ const useArticleListLayout = ({ entries, layout, scrollRootRef }) => {
       return
     }
 
-    const virtualIndex = layout === "card" ? Math.floor(entryIndex / cardColumnCount) : entryIndex
+    const virtualIndex = toVirtualIndex(entryIndex)
     const offset = Math.max(0, -anchor.offset)
 
     if (restoreFrameRef.current !== null) {
@@ -199,7 +236,15 @@ const useArticleListLayout = ({ entries, layout, scrollRootRef }) => {
       virtualizerRef.current?.scrollToIndex(virtualIndex, { align: "start", offset })
       scheduleAnchorCapture()
     })
-  }, [cardColumnCount, entries, layout, scheduleAnchorCapture, scrollRootRevision])
+  }, [
+    cardColumnCount,
+    editorialWidth,
+    entries,
+    layout,
+    scheduleAnchorCapture,
+    scrollRootRevision,
+    toVirtualIndex,
+  ])
 
   useEffect(
     () => () => {
@@ -213,18 +258,28 @@ const useArticleListLayout = ({ entries, layout, scrollRootRef }) => {
     [],
   )
 
-  const virtualItems = useMemo(
-    () => (layout === "card" ? groupEntriesIntoRows(entries, cardColumnCount) : entries),
-    [cardColumnCount, entries, layout],
-  )
+  const virtualItems = useMemo(() => {
+    if (editorialLayout) {
+      return editorialLayout.rows
+    }
+    return layout === "card" ? groupEntriesIntoRows(entries, cardColumnCount) : entries
+  }, [cardColumnCount, editorialLayout, entries, layout])
   const scrollRootKey = Math.max(0, scrollRootRevision - 1)
-  const virtualizerKey = `${layout === "card" ? `card-${cardColumnCount}` : layout}-root-${scrollRootKey}`
+  const layoutKey =
+    layout === "card"
+      ? `card-${cardColumnCount}`
+      : isEditorial
+        ? `editorial-${editorialWidth}`
+        : layout
+  const virtualizerKey = `${layoutKey}-root-${scrollRootKey}`
 
   return {
     cardColumnCount,
+    editorialWidth,
     scrollRootRevision,
     handleVirtualizerScroll: scheduleAnchorCapture,
     setScrollRoot,
+    toVirtualIndex,
     virtualItems,
     virtualizerKey,
     virtualizerRef,
