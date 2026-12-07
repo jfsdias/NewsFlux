@@ -1,6 +1,7 @@
 // Local, view-only calculations over the entries already loaded on Home.
 /* eslint-disable import/extensions -- Native Node ESM tests import these utilities directly. */
 import { duplicateKey } from "./duplicate-projection.js"
+import { isThinHeadline } from "./home-headline-substance.js"
 import { scoreHomeStory } from "./home-story-score.js"
 import { HOME_STORY_MAX_SIZE, HOME_STORY_WINDOW_MS } from "./home-story-window.js"
 import { headlineSignature, headlineSimilarity } from "./story-headline-match.js"
@@ -277,7 +278,7 @@ const EMPTY_BRIEFING = Object.freeze({
 })
 
 // Picks up to five stories from the last story window by their Home score (home-story-score.js),
-// at most one entry per story, preferring new categories first. One entry per source too, unless
+// leaving out headlines that name no event (home-headline-substance.js), at most one entry per story, preferring new categories first. One entry per source too, unless
 // that leaves the list short (few sources, or Focus on one source): then a source may repeat.
 export const buildBriefing = (
   entries,
@@ -320,7 +321,9 @@ export const buildBriefing = (
           .map(String),
       ),
   )
+  // A headline that names no event (a digest, a newsletter, a live page) is not a story to rank.
   const ranked = recent
+    .filter((entry) => !isThinHeadline(entry.title))
     .map((entry, index) => {
       const sources = storySources[storyById.get(entry.id)]
       const { score } = scoreHomeStory(entry, {

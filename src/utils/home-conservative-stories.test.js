@@ -112,8 +112,8 @@ test("grouped sources stay individually reachable from the one Essentials item",
 
 test("without groups (grouping off) matching URLs or hashes keep distinct sources", () => {
   const entries = [
-    a(1, "First", { url: "https://example.test/shared", hash: "shared" }),
-    a(2, "Second", { url: "https://example.test/shared", hash: "shared" }),
+    a(1, "Alpha harbor report", { url: "https://example.test/shared", hash: "shared" }),
+    a(2, "Bravo budget report", { url: "https://example.test/shared", hash: "shared" }),
   ]
   const before = structuredClone(entries)
   const briefing = buildBriefing(entries, { now: Date.parse("2026-01-01T13:00:00Z") })

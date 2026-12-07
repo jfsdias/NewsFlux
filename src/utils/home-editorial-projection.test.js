@@ -113,3 +113,14 @@ test("backfill preserves surviving slots and uses the same soft preferences", ()
     noDiversityAvailable[1],
   )
 })
+
+test("a headline that names no event never becomes a Highlight", () => {
+  const entries = [
+    { ...entry(9, "2026-10-09", { feed: { id: 9 } }), title: "Here's the latest." },
+    { ...entry(8, "2026-10-08", { feed: { id: 8 } }), title: "Harbor authority closes main port" },
+    { ...entry(7, "2026-10-07", { feed: { id: 7 } }), title: "Resumo do dia" },
+  ]
+
+  assert.deepEqual(selectInitialHighlightIds(entries), [8])
+  assert.equal(selectBackfillCandidate([entries[0], entries[2]], []), null)
+})

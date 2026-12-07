@@ -19,7 +19,7 @@ const entry = (id, extra = {}) => ({
   feed_id: id,
   feed: { id, category: { id: 1, title: "News" } },
   status: "unread",
-  title: `Story ${id}`,
+  title: `Report ${id}`,
   url: `https://example.com/${id}`,
   published_at: new Date(NOW - id * 60_000).toISOString(),
   ...extra,

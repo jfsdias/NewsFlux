@@ -27,7 +27,7 @@ test("the same headline from two sources within the window is one story", () => 
 })
 
 test("focus and briefing preserve order and do not mutate input", () => {
-  const entries = [entry(1, 1, "one"), entry(2, 2, "two"), entry(3, 1, "three")]
+  const entries = [entry(1, 1, "Alpha one"), entry(2, 2, "Bravo two"), entry(3, 1, "Charlie three")]
   const snapshot = structuredClone(entries)
   assert.deepEqual(
     projectFocus(entries, "1").map((e) => e.id),
@@ -88,8 +88,8 @@ test("Focus on one source and few-source accounts still fill five Essentials", (
   )
   // Two copies of one story from the same source still appear once.
   const copies = [
-    { ...entry(20, 8, "Wire story", hour(0)), url: "https://wire.example.com/a" },
-    { ...entry(21, 8, "Wire story", hour(1)), url: "https://wire.example.com/a" },
+    { ...entry(20, 8, "Wire report", hour(0)), url: "https://wire.example.com/a" },
+    { ...entry(21, 8, "Wire report", hour(1)), url: "https://wire.example.com/a" },
     entry(22, 8, "Other report", hour(2)),
   ]
   const groups = groupHomeStories(copies, { duplicateOption: "url" })
@@ -107,6 +107,25 @@ test("with five or more sources every Essential comes from a different source", 
   const sources = buildBriefing(entries, { now }).entries.map((item) => item.feed_id)
   assert.equal(sources.length, 5)
   assert.equal(new Set(sources).size, 5)
+})
+
+test("digest and live-page headlines with no event are left out of Essentials", () => {
+  const now = Date.parse("2026-01-01T12:00:00Z")
+  const hour = (h) => new Date(now - h * 3_600_000).toISOString()
+  const entries = [
+    entry(1, 1, "Here's the latest.", hour(0.1)),
+    entry(2, 2, "Harbor authority closes main port after storm", hour(2)),
+    entry(3, 3, "The Morning", hour(0.2)),
+    entry(4, 4, "Ao vivo", hour(0.3)),
+    entry(5, 5, "Senate passes harbor funding bill", hour(3)),
+  ]
+  const briefing = buildBriefing(entries, { now })
+  assert.deepEqual(
+    briefing.entries.map((item) => item.id),
+    [2, 5],
+  )
+  // They still count as loaded and recent; only the ranking skips them.
+  assert.equal(briefing.recentCount, 5)
 })
 
 test("entries dated a few minutes ahead count as new; further ahead they wait", () => {
@@ -156,7 +175,7 @@ test("headlines that only share vocabulary never group or chain", () => {
 test("category preference changes within-category choice without changing entries or source state", () => {
   const now = Date.parse("2026-01-01T12:00:00Z")
   const entries = [
-    { ...entry(1, 1, "First report"), feed: { category: { id: 1 } } },
+    { ...entry(1, 1, "Early report"), feed: { category: { id: 1 } } },
     { ...entry(2, 2, "Second report"), feed: { category: { id: 2 } } },
     { ...entry(3, 3, "Third report"), feed: { category: { id: 2 } } },
   ]
