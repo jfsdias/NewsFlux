@@ -101,7 +101,7 @@ const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }
   }
   const open = (view) => {
     if (!canOpenSmartView(view, feeds, categories)) {
-      setMessage("This feed or category is unavailable. The saved view was not opened.")
+      setMessage("This source or category is unavailable. The saved view was not opened.")
       return
     }
     const targetPath = requestSmartViewOpen({ key, view, originPath: location.pathname })

@@ -64,7 +64,7 @@ for (const viewport of viewports) {
       if (viewport.width <= 768) {
         await expect(page.getByRole("dialog")).toBeVisible()
         await expect(page.locator('[data-settings-tab-key="feeds"]')).toHaveCount(0)
-        await expect(page.getByRole("region", { name: "Feed health" })).toHaveCount(0)
+        await expect(page.getByRole("region", { name: "Source health" })).toHaveCount(0)
         await page.locator('[data-settings-tab-key="appearance"]').click()
         await expect(page.locator('[data-settings-panel-key="appearance"]')).toBeVisible()
         await page.screenshot({
@@ -77,7 +77,7 @@ for (const viewport of viewports) {
         return
       }
       await page.locator('[data-settings-tab-key="feeds"]').click()
-      const dashboard = page.getByRole("region", { name: "Feed health" })
+      const dashboard = page.getByRole("region", { name: "Source health" })
       await expect(dashboard).toBeVisible()
       const expected = {
         Feeds: "8",

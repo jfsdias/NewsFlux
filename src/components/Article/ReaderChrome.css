@@ -34,23 +34,23 @@
   margin-block: -5px;
 }
 
-.article-content .article-header[data-title-align="center"] .article-meta-line {
-  justify-content: center;
-}
-
 .article-meta-line .article-source-link {
   text-decoration: none;
 }
 
+/* One left-aligned line (source · author · date · read time) on every width, whatever the Title
+   alignment setting says: the tail sizes to its content so it never stretches and re-centres. */
 .article-meta-line {
   display: flex;
   min-width: 0;
   align-items: center;
+  justify-content: flex-start;
   gap: 0;
   margin-top: -2px;
   overflow: hidden;
   color: var(--nf-text-tertiary);
   font: var(--nf-type-meta);
+  text-align: start;
   white-space: nowrap;
 }
 
@@ -84,7 +84,7 @@
 .article-meta-tail {
   display: block;
   min-width: 0;
-  flex: 1 1 0;
+  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

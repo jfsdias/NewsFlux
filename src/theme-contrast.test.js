@@ -1,0 +1,108 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import test from "node:test"
+
+const themeCss = readFileSync(new URL("theme.css", import.meta.url), "utf8")
+
+// Reads the custom properties declared directly in one top-level theme block.
+const readThemeBlock = (selector) => {
+  const start = themeCss.indexOf(`${selector} {`)
+  assert.notEqual(start, -1, `Missing theme block ${selector}`)
+  const end = themeCss.indexOf("\n}", start)
+  const block = themeCss.slice(start, end)
+  return Object.fromEntries(
+    [...block.matchAll(/^\s*(--nf-[\w-]+):\s*([^;]+);/gm)].map(([, name, value]) => [
+      name,
+      value.trim(),
+    ]),
+  )
+}
+
+const light = readThemeBlock("body")
+const dark = { ...light, ...readThemeBlock('body[arco-theme="dark"]') }
+
+const parseColor = (value) => {
+  const shortHex = /^#([\da-f])([\da-f])([\da-f])$/i.exec(value)
+  if (shortHex) {
+    return parseColor(
+      `#${shortHex
+        .slice(1)
+        .map((digit) => digit + digit)
+        .join("")}`,
+    )
+  }
+  const hex = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(value)
+  if (hex) {
+    return { rgb: hex.slice(1).map((part) => Number.parseInt(part, 16)), alpha: 1 }
+  }
+  const rgb = /^rgb\((\d+) (\d+) (\d+)(?: \/ (\d+)%)?\)$/.exec(value)
+  if (rgb) {
+    return { rgb: rgb.slice(1, 4).map(Number), alpha: rgb[4] === undefined ? 1 : rgb[4] / 100 }
+  }
+  throw new Error(`Unsupported colour value: ${value}`)
+}
+
+const flatten = (foreground, background) => {
+  const top = parseColor(foreground)
+  const bottom = parseColor(background)
+  assert.equal(bottom.alpha, 1, `Backdrop ${background} must be opaque`)
+  return top.rgb.map((channel, index) =>
+    Math.round(channel * top.alpha + bottom.rgb[index] * (1 - top.alpha)),
+  )
+}
+
+const luminance = (rgb) => {
+  const [r, g, b] = rgb.map((channel) => {
+    const value = channel / 255
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+const contrast = (first, second) => {
+  const [lighter, darker] = [luminance(first), luminance(second)].toSorted((a, b) => b - a)
+  return (lighter + 0.05) / (darker + 0.05)
+}
+
+const TEXT_TOKENS = ["--nf-text-secondary", "--nf-text-tertiary", "--nf-text-muted"]
+const SURFACE_TOKENS = [
+  "--nf-canvas",
+  "--nf-surface-content",
+  "--nf-surface-elevated",
+  "--nf-surface-raised",
+]
+
+for (const [themeName, theme] of [
+  ["light", light],
+  ["dark", dark],
+]) {
+  test(`${themeName} text tokens meet WCAG AA 4.5:1 on every content surface`, () => {
+    for (const textToken of TEXT_TOKENS) {
+      for (const surfaceToken of SURFACE_TOKENS) {
+        const ratio = contrast(
+          parseColor(theme[textToken]).rgb,
+          parseColor(theme[surfaceToken]).rgb,
+        )
+        assert.ok(
+          ratio >= 4.5,
+          `${themeName} ${textToken} on ${surfaceToken} is ${ratio.toFixed(2)}:1, below 4.5:1`,
+        )
+      }
+    }
+  })
+
+  test(`${themeName} bottom bar fill keeps its labels readable over any photo`, () => {
+    // Worst cases for a translucent bar: pure white and pure black photos behind it. Bar labels use
+    // the primary and secondary text tokens.
+    for (const backdrop of ["#ffffff", "#000000"]) {
+      const barColour = flatten(theme["--nf-glass-bar-fill"], backdrop)
+      for (const textToken of ["--nf-text-primary", "--nf-text-secondary"]) {
+        const ratio = contrast(parseColor(theme[textToken]).rgb, barColour)
+        assert.ok(
+          ratio >= 4.5,
+          `${themeName} ${textToken} on the bar over ${backdrop} is ${ratio.toFixed(2)}:1`,
+        )
+      }
+    }
+  })
+}

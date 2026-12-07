@@ -90,6 +90,7 @@
   list-style: none;
   margin: 0;
   max-height: min(320px, 50vh);
+  max-height: min(320px, 50dvh);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 4px 0;

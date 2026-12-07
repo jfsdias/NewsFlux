@@ -1,6 +1,7 @@
 .edit-modal {
   box-sizing: border-box;
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   max-width: calc(100vw - 32px);
   overflow: hidden;
   width: min(520px, calc(100vw - 32px)) !important;
@@ -15,6 +16,7 @@
 .edit-modal .arco-modal-content {
   box-sizing: border-box;
   max-height: calc(100vh - 145px);
+  max-height: calc(100dvh - 145px);
   overflow-x: hidden;
   overflow-y: auto;
 }
