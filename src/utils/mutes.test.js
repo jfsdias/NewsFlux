@@ -160,3 +160,104 @@ test("sanitizing drops malformed records", () => {
   )
   assert.deepEqual(sanitizeMutes("nope"), [])
 })
+
+// The text normalization as it was before the filter stopped normalizing the cached entry text a
+// second time for every mute; kept here as the reference the faster filter must agree with.
+const legacyNormalize = (value) =>
+  String(value ?? "")
+    .normalize("NFD")
+    .replaceAll(/\p{M}/gu, "")
+    .toLowerCase()
+    .replaceAll(/\s+/gu, " ")
+    .trim()
+const legacyEntryText = (item) => {
+  const content = typeof item.content === "string" ? item.content : ""
+  const snippet = content.slice(0, 1200).replaceAll(/<[^>]*>/gu, " ")
+  return legacyNormalize(`${item.title ?? ""} ${snippet.slice(0, 600)}`)
+}
+const legacyPartition = (entries, mutes) => {
+  const visible = []
+  const hidden = []
+  for (const item of entries) {
+    const matched = mutes.filter((mute) => textMatchesMuteTerm(legacyEntryText(item), mute.term))
+    if (matched.length > 0) {
+      hidden.push({ entry: item, muteIds: matched.map((mute) => mute.id) })
+    } else {
+      visible.push(item)
+    }
+  }
+  return { visible, hidden }
+}
+
+test("normalizing the entry text once matches every code point the same as normalizing twice", () => {
+  for (let codePoint = 0; codePoint <= 0x2_ff_ff; codePoint += 1) {
+    if (codePoint >= 0xd8_00 && codePoint <= 0xdf_ff) {
+      continue
+    }
+    const text = `a${String.fromCodePoint(codePoint)}b`
+    const once = legacyNormalize(text)
+    if (legacyNormalize(once) !== once) {
+      assert.fail(`U+${codePoint.toString(16)} normalizes differently twice`)
+    }
+  }
+})
+
+test("the faster filter hides exactly what the previous filter hid", () => {
+  const pool = [
+    "storm",
+    "Café",
+    "cafe",
+    "İstanbul",
+    "istanbul",
+    "Straße",
+    "ΟΔΟΣ",
+    "οδος",
+    "ﬁnance",
+    "éte",
+    "new york",
+    "New York",
+    "c++",
+    "AI",
+    "said",
+    "ǅemal",
+    "Ⅻ",
+    "<b>bold</b>",
+    "  ",
+    "\n",
+    "-",
+  ]
+  let seed = 42
+  const next = (limit) => {
+    seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31
+    return seed % limit
+  }
+  const text = (length) => Array.from({ length }, () => pool[next(pool.length)]).join(" ")
+  const entries = Array.from({ length: 600 }, (_, index) =>
+    entry(index + 1, text(1 + next(6)), 1 + next(4), `<p>${text(next(40))}</p>`),
+  )
+  let mutes = []
+  for (const term of [
+    "storm",
+    "cafe",
+    "istanbul",
+    "strasse",
+    "οδος",
+    "new york",
+    "c++",
+    "ai",
+    "ete",
+  ]) {
+    mutes = word(term, MUTE_DURATIONS.WEEK, mutes)
+  }
+  const actual = partitionMutedEntries(entries, mutes, { now: NOW, scope: "s" })
+  const expected = legacyPartition(entries, mutes)
+  assert.ok(expected.hidden.length > 0 && expected.visible.length > 0)
+  assert.deepEqual(
+    actual.visible.map(({ id }) => id),
+    expected.visible.map(({ id }) => id),
+  )
+  assert.deepEqual(
+    actual.hidden.map(({ entry: { id }, muteIds }) => [id, muteIds]),
+    expected.hidden.map(({ entry: { id }, muteIds }) => [id, muteIds]),
+  )
+})
