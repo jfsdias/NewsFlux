@@ -4,6 +4,9 @@ import process from "node:process"
 /* eslint import/no-relative-parent-imports: off -- Keep AI scenarios outside the frozen product inventory while reusing its synthetic fixtures. */
 import { expect, test } from "#e2e/support/fixtures.js"
 
+// Brief me lives in Essentials, which the shared harness leaves off unless a spec opts in.
+test.use({ essentials: true })
+
 /*
  * On-tap AI tasks with the Summary API mocked (contract v4). The default-off run is covered in
  * the main suite by AI-TAP-1; these need the explicit build-time AI enablement.

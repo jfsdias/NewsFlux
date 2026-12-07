@@ -1,5 +1,7 @@
 import { expect, test } from "./support/fixtures.js"
 
+test.use({ essentials: true })
+
 test("NF-E05-1: Essentials preferences are reversible, show no numbers and are local to the session", async ({
   openApp,
   mock,

@@ -1,6 +1,8 @@
 import { useStore } from "@nanostores/react"
 import { useEffect, useMemo } from "react"
 
+import HomeOtherSources from "./HomeOtherSources"
+
 import ArticleCard from "@/components/Article/ArticleCard"
 import ArticleEntry from "@/components/Article/ArticleEntry"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -25,7 +27,14 @@ const STORY_CANDIDATE_RANKING_ENABLED = import.meta.env.VITE_STORY_CANDIDATE_RAN
 const getAuthenticatedStoryCandidates = (entries, options) =>
   getStoryCandidates(entries, { ...options, auth: authState.get() })
 
-const HomeRecent = ({ articleActivation, entries, highlightIds, observeRead, recentIds }) => {
+const HomeRecent = ({
+  articleActivation,
+  entries,
+  highlightIds,
+  observeRead,
+  othersById,
+  recentIds,
+}) => {
   const { polyglot } = useStore(polyglotState)
   const identity = useStore(homeIdentityState)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
@@ -94,6 +103,11 @@ const HomeRecent = ({ articleActivation, entries, highlightIds, observeRead, rec
               layout="column"
               observeRead={observeRead}
               presenter={ArticleCard}
+            />
+            <HomeOtherSources
+              articleActivation={articleActivation}
+              others={othersById?.get(entry.id)}
+              polyglot={polyglot}
             />
           </li>
         ))}

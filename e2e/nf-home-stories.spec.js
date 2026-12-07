@@ -1,11 +1,15 @@
 import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
+test.use({ essentials: true })
+
 /*
  * NF-STORY — conservative Home story grouping and default duplicate grouping.
  * One story reported by three synthetic sources appears as one Essentials item with "+2 sources";
  * expanding it explains why and reaches every source. The Settings kill switch restores one item per
- * article. URL duplicates are grouped by default in lists. Nothing here may change read state.
+ * article. URL duplicates are grouped by default in lists. Home shows a story once: not again below
+ * Essentials, and as one row with "+ sources" in Highlights and Recent. Nothing here may change
+ * read state.
  */
 
 const STORY = "Harbor authority closes main port after storm damage"
@@ -114,4 +118,49 @@ test("NF-STORY-3: a link shared by two sources is grouped by default in lists wi
   await expect(page.getByText("Wire copy two")).toBeVisible()
   expect(await mock.mutations()).toEqual([])
   expect(errors).toEqual([])
+})
+
+// Highlights, category lanes and Recent: every place below Essentials where an article row can be.
+const sectionTitles = (page) =>
+  page.locator(".home-highlights, .home-article-section").getByText(STORY, { exact: true })
+
+test("NF-STORY-4: a story shown in Essentials is not repeated below it", async ({
+  openApp,
+  mock,
+}) => {
+  await seedStory(mock)
+  const { page, errors } = await openApp({ path: "/", settings: SETTINGS })
+  await expect(storyItems(page)).toHaveCount(1)
+  await expect(page.locator(".home-highlights")).toBeVisible()
+  await expect(sectionTitles(page)).toHaveCount(0)
+  expect(await mock.mutations()).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test.describe("with Essentials hidden", () => {
+  test.use({ essentials: false })
+
+  test("NF-STORY-5: one story from three sources is one Home row with +2 sources", async ({
+    openApp,
+    mock,
+  }) => {
+    await seedStory(mock)
+    const { page, errors } = await openApp({ path: "/", settings: SETTINGS })
+    await expect(page.locator(".home-essentials-item")).toHaveCount(0)
+    await expect(sectionTitles(page)).toHaveCount(1)
+    const more = page.getByRole("button", { name: "Also from 2 more sources" })
+    await expect(more).toHaveCount(1)
+    await expect(more).toHaveAttribute("aria-expanded", "false")
+    await more.click()
+    await expect(more).toHaveAttribute("aria-expanded", "true")
+    const others = page.locator(".home-other-sources .home-essentials-others a")
+    await expect(others).toHaveCount(2)
+    for (const href of await others.evaluateAll((links) =>
+      links.map((link) => link.getAttribute("href")),
+    )) {
+      expect(href).toMatch(/\/entry\/\d+$/)
+    }
+    expect(await mock.mutations()).toEqual([])
+    expect(errors).toEqual([])
+  })
 })
