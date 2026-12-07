@@ -16,6 +16,7 @@ import {
   IconShareExternal,
   IconStar,
   IconStarFill,
+  IconTranslate,
   IconUnorderedList,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
@@ -64,6 +65,8 @@ const ActionButtons = ({
   isPhotoSliderVisible = false,
   optimizedReading = { available: false, enabled: false, onChange: () => {} },
   scrollContainerRef = null,
+  // On-tap AI translation; only offered while AI is enabled for this session.
+  translation = { available: false, active: false, onToggle: () => {} },
 }) => {
   const { detailCloseButtonRef } = useDesktopSidebar()
   const { activeContent, isOriginalContentFetched } = useStore(contentState, {
@@ -142,6 +145,9 @@ const ActionButtons = ({
       ? polyglot.t("article_card.mark_as_read_tooltip")
       : polyglot.t("article_card.mark_as_unread_tooltip"),
     text: polyglot.t("reader_chrome.text_options"),
+    translate: translation.active
+      ? polyglot.t("ai_tasks.show_original")
+      : polyglot.t("ai_tasks.translate"),
   }
 
   const isOriginalContentFetchDisabled = isOriginalContentFetched || isOriginalContentLoading
@@ -360,6 +366,16 @@ const ActionButtons = ({
               },
             ]
           : []),
+        ...(translation.available
+          ? [
+              {
+                Icon: IconTranslate,
+                key: "translate",
+                label: actionLabels.translate,
+                onClick: translation.onToggle,
+              },
+            ]
+          : []),
         {
           Icon: IconCloudDownload,
           busy: isOriginalContentLoading,
@@ -563,6 +579,12 @@ const ActionButtons = ({
                     polyglot.t("article_toc.tooltip") || "Table of Contents",
                     IconUnorderedList,
                   )}
+                </Menu.Item>
+              )}
+
+              {translation.available && (
+                <Menu.Item key="translate" onClick={translation.onToggle}>
+                  {menuItem(actionLabels.translate, IconTranslate)}
                 </Menu.Item>
               )}
 

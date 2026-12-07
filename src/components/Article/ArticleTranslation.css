@@ -1,0 +1,92 @@
+/* On-tap AI translation: the banner above the translated body. Tokens only, so light, dark and
+   every reader theme follow; no motion, so reduced motion needs no override. */
+.article-translation-banner {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin: 0 auto 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--nf-separator-subtle, var(--color-border-2));
+  border-radius: var(--nf-radius-card, 8px);
+  background: var(--nf-surface-raised, var(--color-bg-2));
+  color: var(--nf-text-primary, var(--color-text-1));
+  font-size: 0.9375rem;
+}
+
+.article-translation-banner__status,
+.article-translation-banner__meta {
+  margin: 0;
+}
+
+.article-translation-banner__status {
+  font-weight: 600;
+}
+
+.article-translation-banner[data-status="error"] .article-translation-banner__status,
+.article-translation-banner[data-status="partial"] .article-translation-banner__status {
+  color: rgb(var(--danger-6));
+}
+
+.article-translation-banner__code {
+  font-weight: 400;
+}
+
+.article-translation-banner__meta {
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font-size: 0.8125rem;
+}
+
+.article-translation-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.article-translation-banner__language {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font-size: 0.875rem;
+}
+
+.article-translation-banner__language select,
+.article-translation-banner__button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--nf-separator-subtle, var(--color-border-2));
+  border-radius: var(--border-radius-small, 4px);
+  background: var(--nf-surface-content, var(--color-bg-1));
+  color: var(--nf-text-primary, var(--color-text-1));
+  font: inherit;
+  touch-action: manipulation;
+}
+
+.article-translation-banner__button {
+  cursor: pointer;
+}
+
+.article-translation-banner__button--primary {
+  border-color: var(--nf-accent-border, var(--color-border-3));
+  color: var(--nf-accent, rgb(var(--primary-6)));
+  font-weight: 600;
+}
+
+.article-translation-banner__language select:focus-visible,
+.article-translation-banner__button:focus-visible {
+  outline: 2px solid var(--nf-focus-ring, rgb(var(--primary-6)));
+  outline-offset: 2px;
+}
+
+.article-translation-banner__language select:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+/* Where the rest of the article is still being translated, or could not be. */
+.article-translation-pending {
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font-style: italic;
+}
