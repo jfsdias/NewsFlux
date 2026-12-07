@@ -248,7 +248,7 @@ test.describe("WIDE-SOURCES Sources page on wide screens", () => {
     await expect(page.getByTestId("medium-nav-sources")).toHaveAttribute("aria-current", "page")
     await expect(page.getByTestId("medium-nav-sources")).toContainText("Sources")
     await expect(page.locator("section.sources-category").first()).toBeVisible()
-    await expect(page.getByRole("button", { name: "Add feed", exact: true })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Add source", exact: true })).toBeVisible()
     await expect(page.getByText("Feeds", { exact: true })).toHaveCount(0)
     expect(await smallTargets(page)).toEqual([])
 

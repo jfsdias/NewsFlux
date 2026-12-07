@@ -2,7 +2,7 @@ import { expect, test } from "./support/fixtures.js"
 
 /*
  * HOME-ESS — Home with Essentials (PR E of the mobile redesign, spec R5).
- * Header (Today, date, search, account), Essentials (3 + "+2 more" on phones, 5 on the open Fold,
+ * Header (date label, the "Home" h1, search, account), Essentials (all 5 at every width,
  * individual article links, the info sheet, the "Show Essentials" switch), the 16:9 highlight card and the
  * compact row strips (2 columns on the open Fold, odd last item spans).
  */
@@ -30,7 +30,7 @@ const box = async (locator) => {
 }
 
 for (const viewport of [
-  { name: "390", ...PHONE, expectedItems: 3 },
+  { name: "390", ...PHONE, expectedItems: 5 },
   { name: "884", ...FOLD_OPEN, expectedItems: 5 },
 ]) {
   for (const scheme of ["light", "dark"]) {
@@ -41,8 +41,10 @@ for (const viewport of [
       const isPhone = viewport.width < 600
       await expect(essentials(page)).toBeVisible()
 
-      // Header: Today with the date, search and the account button, all 44px targets.
-      await expect(page.getByRole("heading", { name: "Today", level: 1 })).toBeVisible()
+      // Header: the date label above the page's only h1, search and the account button, all 44px
+      // targets.
+      await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible()
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1)
       await expect(page.locator(".home-header-date")).toHaveText(
         /^[A-Z][a-z]+, \d{1,2} [A-Z][a-z]+$/,
       )
@@ -52,16 +54,9 @@ for (const viewport of [
         expect(rect.height).toBeGreaterThanOrEqual(44)
       }
 
-      // Essentials: 3 headlines plus "+2 more" on phones, 5 on the open Fold.
+      // Essentials: every headline at every width, with no "+2 more" disclosure.
       await expect(items(page)).toHaveCount(viewport.expectedItems)
-      const more = page.getByRole("button", { name: "Show 2 more articles" })
-      if (isPhone) {
-        await expect(more).toBeVisible()
-        await expect(more).toHaveText("+2 more")
-        expect(await more.getAttribute("aria-expanded")).toBe("false")
-      } else {
-        await expect(more).toHaveCount(0)
-      }
+      await expect(page.getByRole("button", { name: /^Show \d+ more articles$/ })).toHaveCount(0)
       await expect(essentials(page).locator(".home-section-sub")).toHaveText(
         /^5 articles from \d+ sources?$/,
       )
@@ -176,21 +171,17 @@ for (const viewport of [
   }
 }
 
-test("HOME-ESS-2: expanding shows individual article links without unverified groups", async ({
+test("HOME-ESS-2: phones list every Essential as an individual article link", async ({
   openApp,
   mock,
 }) => {
   const { page, errors } = await openHome(openApp)
-  await expect(items(page)).toHaveCount(3)
-  await page.getByRole("button", { name: "Show 2 more articles" }).click()
   await expect(items(page)).toHaveCount(5)
   await expect(items(page).locator("button.home-essentials-sources")).toHaveCount(0)
   for (const link of await page.locator(".home-essentials-title").all()) {
     expect(await link.getAttribute("href")).toMatch(/\/entry\/\d+/)
   }
   expect(await hasHorizontalOverflow(page)).toBe(false)
-  await page.getByRole("button", { name: "Show fewer" }).click()
-  await expect(items(page)).toHaveCount(3)
   const firstLink = items(page).first().locator(".home-essentials-title")
   await firstLink.focus()
   await page.keyboard.press("Enter")

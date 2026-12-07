@@ -57,7 +57,7 @@ const SavedViewsNav = ({ variant = "sidebar" }) => {
               <button
                 aria-current={isActive ? "true" : undefined}
                 disabled={!available}
-                title={available ? view.query : "This feed or category is unavailable"}
+                title={available ? view.query : "This source or category is unavailable"}
                 type="button"
                 className={classNames("arco-menu-item custom-menu-link saved-view-link", {
                   "arco-menu-selected": isActive,

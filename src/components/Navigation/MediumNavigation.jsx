@@ -16,16 +16,9 @@ import { contentState, setActiveContent } from "@/store/contentState"
 import { dataState, unreadTotalState } from "@/store/dataState"
 import { readerDockedState } from "@/store/splitViewState"
 import { COMPACT_NAV_DESTINATIONS, resolveCompactNavActiveKey } from "@/utils/compact-navigation"
-import { formatNavigationCountLabel } from "@/utils/source-navigation"
+import { formatNavigationBadge, formatNavigationCountLabel } from "@/utils/source-navigation"
 
 import "./MediumNavigation.css"
-
-const formatNavBadge = (count) => {
-  if (!count || count <= 0) {
-    return null
-  }
-  return count > 999 ? "999+" : String(count)
-}
 
 const MediumNavigation = () => {
   const { isMedium } = useWindowClass()
@@ -70,7 +63,7 @@ const MediumNavigation = () => {
       Icon: IconUnorderedList,
       to: "/all",
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.ALL,
-      badge: formatNavBadge(unreadTotal),
+      badge: formatNavigationBadge(unreadTotal),
       count: unreadTotal,
       countType: "unread",
     },
@@ -80,7 +73,7 @@ const MediumNavigation = () => {
       Icon: IconCalendar,
       to: "/today",
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.TODAY,
-      badge: formatNavBadge(unreadTodayCount),
+      badge: formatNavigationBadge(unreadTodayCount),
       count: unreadTodayCount,
       countType: "unread",
     },
@@ -90,7 +83,7 @@ const MediumNavigation = () => {
       Icon: IconStar,
       to: "/starred",
       isActive: activeKey === COMPACT_NAV_DESTINATIONS.STARRED,
-      badge: formatNavBadge(starredCount),
+      badge: formatNavigationBadge(starredCount),
       count: starredCount,
       countType: "items",
     },

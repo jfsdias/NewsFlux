@@ -251,7 +251,7 @@ const CategoryCard = ({
           />
         ))}
         {feeds.length === 0 && (
-          <li className="sources-feed-empty">No feeds in this category yet.</li>
+          <li className="sources-feed-empty">No sources in this category yet.</li>
         )}
       </ul>
     </section>
@@ -362,7 +362,7 @@ const SourcesPage = () => {
             shape="round"
             onClick={() => setAddFeedModalVisible(true)}
           >
-            Add feed
+            Add source
           </Button>
           <MoreOptionsDropdown buttonClassName="sources-icon-button" buttonStyle={{ margin: 0 }} />
           <Profile />
@@ -431,9 +431,9 @@ const SourcesPage = () => {
         )}
         {empty && (
           <div className="sources-state" role="status">
-            <p>No sources yet. Add a feed to start reading.</p>
+            <p>No sources yet. Add a source to start reading.</p>
             <Button type="primary" onClick={() => setAddFeedModalVisible(true)}>
-              Add feed
+              Add source
             </Button>
           </div>
         )}
