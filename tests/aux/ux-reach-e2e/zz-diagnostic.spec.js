@@ -88,6 +88,31 @@ test("UX-REACH-01: diagnostic popover trace", async ({ openApp }) => {
   })
   await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
   p = await centre()
+  await page.evaluate(() => {
+    globalThis.__events = []
+    const t0 = performance.now()
+    for (const type of [
+      "pointerdown",
+      "pointerup",
+      "mousedown",
+      "mouseup",
+      "click",
+      "touchstart",
+      "touchend",
+      "contextmenu",
+      "scroll",
+      "blur",
+    ]) {
+      document.addEventListener(
+        type,
+        (event) =>
+          globalThis.__events.push(
+            `${Math.round(performance.now() - t0)} ${type} ${String(event.target?.className).slice(0, 40)}`,
+          ),
+        true,
+      )
+    }
+  })
   await client.send("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: [{ id: 1, x: p.x, y: p.y }],
