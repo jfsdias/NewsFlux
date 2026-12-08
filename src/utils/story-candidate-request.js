@@ -5,7 +5,7 @@ export const STORY_EMBEDDING_DIGEST =
 export const STORY_RERANKER_REVISION = "e61197ed45024b0ed8a2d74b80b4d909f1255473"
 // The R3C baseline's embedding size. A LiteLLM-served embedding has no digest the sidecar can check,
 // so it is accepted only with this dimension (services/story_ranker/adapters.py LiteLLMEmbedder).
-export const STORY_EMBEDDING_DIMENSION = 1024
+const STORY_EMBEDDING_DIMENSION = 1024
 
 const FORBIDDEN_IDENTITY_FIELDS = new Set([
   "cluster_id",
