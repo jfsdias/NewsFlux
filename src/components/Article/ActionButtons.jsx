@@ -363,7 +363,7 @@ const ActionButtons = ({
                 Icon: IconUnorderedList,
                 keepOpen: true,
                 key: "table-of-contents",
-                label: polyglot.t("article_toc.tooltip") || "Table of Contents",
+                label: polyglot.t("article_toc.tooltip") || "Table of contents",
                 onClick: () => setIsTocVisible(true),
               },
             ]
@@ -587,7 +587,7 @@ const ActionButtons = ({
               {hasHeadings && (
                 <Menu.Item key="table-of-contents" ref={tocMenuItemRef}>
                   {menuItem(
-                    polyglot.t("article_toc.tooltip") || "Table of Contents",
+                    polyglot.t("article_toc.tooltip") || "Table of contents",
                     IconUnorderedList,
                   )}
                 </Menu.Item>

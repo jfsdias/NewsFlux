@@ -171,7 +171,7 @@ test.describe("NF-VISUAL sign-in feedback", () => {
     await page.getByPlaceholder("Please input server address").fill(mock.url)
     const token = page.getByPlaceholder("Please input API token")
     if (!(await token.isVisible())) {
-      await page.getByRole("button", { name: "API Token", exact: true }).click()
+      await page.getByRole("button", { name: "API token", exact: true }).click()
     }
     await token.fill("synthetic-token")
     await page.getByRole("button", { name: "Login", exact: true }).click()

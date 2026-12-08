@@ -38,7 +38,7 @@ const openAddFeed = async (page, width) => {
     .getByRole("button", { name: width <= 992 ? "Add source" : "Add a source", exact: true })
     .first()
     .click()
-  return page.getByRole("dialog", { name: "Add Source" })
+  return page.getByRole("dialog", { name: "Add source" })
 }
 
 test("NF-DISCOVERY-3-1: explicit confirmation", async ({ openApp }) => {

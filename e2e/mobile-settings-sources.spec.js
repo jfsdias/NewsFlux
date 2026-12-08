@@ -212,7 +212,7 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
     await expect(toggle).not.toHaveAttribute("aria-checked", initial)
     await resetAll.scrollIntoViewIfNeeded()
     await resetAll.click()
-    await expect(confirm.getByText("Confirm Reset")).toBeVisible()
+    await expect(confirm.getByText("Confirm reset")).toBeVisible()
     await confirm.getByRole("button", { name: "Cancel" }).click()
     await expect(toggle).not.toHaveAttribute("aria-checked", initial)
     await resetAll.click()
@@ -438,7 +438,7 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     await error.getByRole("button", { name: /Source update error/ }).click()
     const details = page.getByRole("dialog", { name: /Source update error: Beta Mundo/ })
     await expect(details).toContainText("Fixture parse error")
-    await expect(details.getByRole("button", { name: "Refresh Source" })).toBeVisible()
+    await expect(details.getByRole("button", { name: "Refresh source" })).toBeVisible()
     await page.keyboard.press("Escape")
     await expect(details).toBeHidden()
     await expect(error.getByRole("button", { name: /Source update error/ })).toBeFocused()
@@ -504,7 +504,7 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     const addBox = await add.boundingBox()
     expect(addBox.height).toBeGreaterThanOrEqual(MIN_TARGET)
     await add.click()
-    const dialog = page.getByRole("dialog", { name: "Add Source" })
+    const dialog = page.getByRole("dialog", { name: "Add source" })
     await expect(dialog).toBeVisible()
     await expect(dialog.getByRole("textbox").first()).toBeVisible()
     await page.keyboard.press("Escape")
@@ -526,9 +526,9 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
       await expect(page.getByRole("menuitem", { name: new RegExp(name, "i") })).toBeVisible()
     }
     await page.getByRole("menuitem", { name: /Edit source/i }).click()
-    const editDialog = page.getByRole("dialog", { name: "Edit Source" })
+    const editDialog = page.getByRole("dialog", { name: "Edit source" })
     await expect(editDialog).toBeVisible()
-    await page.getByRole("button", { name: "Close Edit Source" }).click()
+    await page.getByRole("button", { name: "Close Edit source" }).click()
     await expect(editDialog).toBeHidden()
 
     // Category menu opens the category list and offers the category actions.
@@ -719,10 +719,10 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
 
     // Edit URL: the existing dialog opens with the feed address focused.
     await paused.getByRole("button", { name: "Edit the URL of Zeta Brasil" }).click()
-    const editDialog = page.getByRole("dialog", { name: "Edit Source" })
+    const editDialog = page.getByRole("dialog", { name: "Edit source" })
     await expect(editDialog).toBeVisible()
     await expect(page.locator(":focus")).toHaveValue("https://feed6.example.invalid/rss")
-    await page.getByRole("button", { name: "Close Edit Source" }).click()
+    await page.getByRole("button", { name: "Close Edit source" }).click()
     await expect(editDialog).toBeHidden()
 
     // Disable asks first; Cancel changes nothing.
