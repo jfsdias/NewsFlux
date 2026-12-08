@@ -22,6 +22,7 @@ import socket
 import ssl
 import stat
 import sys
+import time
 from typing import Callable, Mapping, Optional, Sequence
 from urllib.parse import urlsplit
 
@@ -37,7 +38,9 @@ HOST_RESERVE_MB = 1024  # left for the host and the other services after the ran
 MAX_LOAD5_PER_CPU = 0.7  # sustained load above this share of the CPUs: the host is already busy
 MAX_LOAD1_PER_CPU = 1.0  # more runnable work than CPUs right now
 EMBEDDING_CPU_RESERVE = 1.0  # one CPU for Ollama while it embeds a request
-SWAP_IN_USE_MB = 256  # a host paging more than this (or 10 % of its swap) has no memory to spare
+SWAP_ACTIVE_KB_S = 1024  # swap-in plus swap-out above this rate: the host is paging now and has no memory to spare
+SWAP_SAMPLE_SECONDS = 5.0  # how long the preflight watches the swap counters
+PAGE_KB = 4  # /proc/vmstat counts pages; Linux swap pages are 4 KiB
 
 
 class GatewayError(RuntimeError):
@@ -264,6 +267,33 @@ def parse_loadavg(text: str) -> tuple[float, float] | None:
         return None
 
 
+def parse_swap_pages(text: str) -> int | None:
+    """pswpin + pswpout of /proc/vmstat: pages swapped in and out since boot."""
+    counters: dict[str, int] = {}
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0] in ("pswpin", "pswpout") and parts[1].isdigit():
+            counters[parts[0]] = int(parts[1])
+    return counters["pswpin"] + counters["pswpout"] if len(counters) == 2 else None
+
+
+def sample_swap_activity(
+    path: str, seconds: float, sleep: Callable[[float], None] = time.sleep
+) -> float | None:
+    """KiB/s swapped in and out while watching /proc/vmstat for `seconds`; None when it cannot be read."""
+    try:
+        with open(path, encoding="ascii") as handle:
+            before = parse_swap_pages(handle.read())
+        sleep(seconds)
+        with open(path, encoding="ascii") as handle:
+            after = parse_swap_pages(handle.read())
+    except OSError:
+        return None
+    if before is None or after is None or after < before:
+        return None
+    return (after - before) * PAGE_KB / max(seconds, 1.0)
+
+
 def decide_backend(
     *,
     mem_available_mb: int | None,
@@ -271,14 +301,14 @@ def decide_backend(
     load: tuple[float, float] | None,
     host_cpus: int,
     ranker_cpus: float,
-    swap_total_mb: int | None,
-    swap_free_mb: int | None,
+    swap_activity_kb_s: float | None,
 ) -> tuple[str, list[str]]:
     """("ollama", []) when this host can also run the embedding model, else ("litellm", reasons).
 
     Ollama on the host needs, beyond the ranker's own limits: memory for the embedding model plus a reserve for
     everything else, a host that is not already busy, one CPU for the embedding while the ranker uses its share, and
-    no paging."""
+    no paging right now. Swap that is merely occupied (pages parked long ago and never read back) is not paging: only
+    the swap-in/swap-out rate counts."""
     reasons: list[str] = []
     if mem_available_mb is None:
         reasons.append("MEMORY_UNKNOWN")
@@ -296,12 +326,10 @@ def decide_backend(
             reasons.append(f"LOAD1_{load1:.2f}_ABOVE_{MAX_LOAD1_PER_CPU * host_cpus:.2f}")
         if load5 + ranker_cpus + EMBEDDING_CPU_RESERVE > host_cpus:
             reasons.append(f"CPUS_{host_cpus}_BELOW_LOAD5_PLUS_RANKER_PLUS_EMBEDDING")
-    if swap_total_mb is None or swap_free_mb is None:
+    if swap_activity_kb_s is None:
         reasons.append("SWAP_UNKNOWN")
-    else:
-        used = swap_total_mb - swap_free_mb
-        if used > max(SWAP_IN_USE_MB, swap_total_mb // 10):
-            reasons.append(f"SWAP_IN_USE_{used}MB")
+    elif swap_activity_kb_s > SWAP_ACTIVE_KB_S:
+        reasons.append(f"SWAP_ACTIVE_{swap_activity_kb_s:.0f}KBPS_ABOVE_{SWAP_ACTIVE_KB_S}KBPS")
     return ("ollama", []) if not reasons else ("litellm", reasons)
 
 
@@ -317,20 +345,21 @@ def _headroom(args: argparse.Namespace) -> int:
     except OSError:
         load = None
     available = memory.get("MemAvailable")
+    activity = sample_swap_activity(args.vmstat, args.swap_sample_seconds)
     backend, reasons = decide_backend(
         mem_available_mb=available,
         ranker_memory_mb=args.ranker_memory_mb,
         load=load,
         host_cpus=args.host_cpus,
         ranker_cpus=args.ranker_cpus,
-        swap_total_mb=memory.get("SwapTotal"),
-        swap_free_mb=memory.get("SwapFree"),
+        swap_activity_kb_s=activity,
     )
     spare = "unknown" if available is None else available - args.ranker_memory_mb - EMBEDDING_MODEL_RESERVE_MB
     print(f"HOST_MEM_AFTER_RANKER_AND_EMBEDDING_MB={spare}")
     print("HOST_LOAD_1_5=" + ("unknown" if load is None else f"{load[0]:.2f}/{load[1]:.2f}"))
     swap = memory.get("SwapTotal"), memory.get("SwapFree")
     print("HOST_SWAP_USED_MB=" + ("unknown" if None in swap else str(swap[0] - swap[1])))
+    print("HOST_SWAP_ACTIVITY_KBPS=" + ("unknown" if activity is None else f"{activity:.0f}"))
     print(f"RECOMMENDED_BACKEND={backend}")
     print("RECOMMENDED_BACKEND_REASONS=" + (",".join(reasons) if reasons else "HEADROOM_OK"))
     return 0
@@ -355,6 +384,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     headroom.add_argument("--host-cpus", type=int, required=True)
     headroom.add_argument("--ranker-memory-mb", type=int, required=True)
     headroom.add_argument("--ranker-cpus", type=float, required=True)
+    headroom.add_argument("--vmstat", default="/proc/vmstat")
+    headroom.add_argument("--swap-sample-seconds", type=float, default=SWAP_SAMPLE_SECONDS)
     headroom.set_defaults(handler=_headroom)
     probe = commands.add_parser("probe-litellm")
     probe.set_defaults(handler=_probe)
