@@ -169,3 +169,11 @@ test("the Sources page has no hard-coded English labels left", () => {
     assert.equal(source.includes(text), false, text)
   }
 })
+
+test("resuming a source checks it immediately after the provider accepts the change", () => {
+  const hook = read("../hooks/useFeedOperations.js")
+  assert.match(
+    hook,
+    /if \(!disabled\) \{[\s\S]*?await refreshFeed\(feedId\)[\s\S]*?refreshFeedData/,
+  )
+})

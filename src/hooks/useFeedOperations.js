@@ -262,6 +262,16 @@ export const useFeedOperations = (useNotification = false) => {
       } else {
         await refreshFeedData({ force: true })
       }
+      if (!disabled) {
+        // Check the source right away so a resumed feed does not look failing until the next
+        // scheduled check; a failure here only means the old state is shown.
+        try {
+          await refreshFeed(feedId)
+          await refreshFeedData({ force: true })
+        } catch (error) {
+          console.error(`Failed to check feed ${feedId} after resuming it:`, error)
+        }
+      }
       showMessage(
         polyglot.t(
           disabled ? "sources.attention.disable_success" : "sources.attention.resume_success",

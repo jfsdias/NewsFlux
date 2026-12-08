@@ -579,6 +579,7 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
   const BADGE_VIEWPORTS = [
     { id: "382", width: 382, height: 660, touch: true },
     { id: "884", width: 884, height: 1104, touch: false },
+    { id: "951", width: 951, height: 669, touch: true },
   ]
   for (const { id, ...viewport } of BADGE_VIEWPORTS) {
     test(`MOBILE-SOURCES-7-${id}: unread badges cap at 99+, name the exact count and never overflow`, async ({
@@ -698,7 +699,7 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     await expect(section.getByRole("heading", { name: /Needs attention/ })).toBeFocused()
   })
 
-  test("MOBILE-SOURCES-9: Edit URL opens the dialog on the address; Disable confirms and moves to paused, Resume returns it for a retry", async ({
+  test("MOBILE-SOURCES-9: Edit URL opens the dialog on the address; Disable confirms and moves to paused, Resume checks it at once", async ({
     mock,
     openApp,
   }) => {
@@ -739,8 +740,9 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     await expect(failing).toHaveAttribute("data-attention-status", "paused")
     await expect(failing.getByRole("button", { name: "Disable Gama Econ" })).toHaveCount(0)
 
-    // Resume sends disabled:false; Miniflux keeps the failure count until the next check, so the
-    // source comes back as a failing one with Retry, not as a healthy one.
+    // Resume sends disabled:false and checks the source at once, so it does not come back as a
+    // failing one: the next check succeeds and the card leaves the section.
+    await mock.seedFeed(3, { state: "none", refresh: "clear" })
     await failing.getByRole("button", { name: "Resume Gama Econ" }).click()
     await expect
       .poll(() => mock.feedUpdates())
@@ -748,8 +750,8 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
         { id: 3, payload: { disabled: true } },
         { id: 3, payload: { disabled: false } },
       ])
-    await expect(failing).toHaveAttribute("data-attention-status", "error")
-    await expect(failing.getByRole("button", { name: "Retry Gama Econ" })).toBeVisible()
-    await expect(section.locator("article")).toHaveCount(2)
+    await expect.poll(() => retryHits(mock, 3)).toBe(1)
+    await expect(section.locator('[data-feed-attention-id="3"]')).toHaveCount(0)
+    await expect(section.locator("article")).toHaveCount(1)
   })
 })
