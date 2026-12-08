@@ -55,7 +55,9 @@ const HomeRecent = ({
   const identity = useStore(homeIdentityState)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const identityKey = getHomeIdentityKey(identity)
-  const { groupHomeStories } = useStore(settingsState, { keys: ["groupHomeStories"] })
+  const { groupHomeStories, pageSize } = useStore(settingsState, {
+    keys: ["groupHomeStories", "pageSize"],
+  })
   const candidates = useStore(storyCandidateState, { keys: ["status", "requestKey"] })
 
   useEffect(() => {
@@ -66,6 +68,7 @@ const HomeRecent = ({
       contentStore: contentState,
       identityKey,
       sessionRevision,
+      pageSize,
       getCandidates: getAuthenticatedStoryCandidates,
       onPending: setStoryCandidatePending,
       onReady: setStoryCandidateReady,
@@ -73,7 +76,7 @@ const HomeRecent = ({
       onDispose: resetStoryCandidateState,
     })
     return () => runtime.dispose()
-  }, [identityKey, sessionRevision])
+  }, [identityKey, sessionRevision, pageSize])
 
   const recentEntries = useMemo(() => {
     const entryById = new Map(

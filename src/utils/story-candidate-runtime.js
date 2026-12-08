@@ -22,13 +22,22 @@ const generationContext = (current) => ({
   sessionRevision: current.sessionRevision,
 })
 
-const validTargetCount = (content) => {
+// The window is whole Home pages (`pageSize` each), at least one, capped at
+// STORY_CANDIDATE_ENTRY_LIMIT. Home loads one page and the rest only on scroll, so waiting for the
+// cap would never rank a first page smaller than it; each further complete page widens the window
+// (a new request), and a partly loaded page changes nothing.
+const validTargetCount = (content, pageSize) => {
   const total = Number(content?.total)
   if (!Number.isSafeInteger(total) || total < 2) {
     return null
   }
-  return Math.min(STORY_CANDIDATE_ENTRY_LIMIT, total)
+  const loaded = Array.isArray(content?.entries) ? content.entries.length : 0
+  const pages = Math.max(1, Math.floor(Math.min(loaded, STORY_CANDIDATE_ENTRY_LIMIT) / pageSize))
+  return Math.min(STORY_CANDIDATE_ENTRY_LIMIT, pages * pageSize, total)
 }
+
+const validPageSize = (value) =>
+  Number.isSafeInteger(value) && value >= 2 ? value : STORY_CANDIDATE_ENTRY_LIMIT
 
 const isHomeSnapshotReady = (content) =>
   content?.infoFrom === "home" &&
@@ -40,12 +49,14 @@ const startHomeStoryCandidateRuntime = ({
   contentStore,
   identityKey,
   sessionRevision,
+  pageSize,
   getCandidates = getStoryCandidates,
   onPending = noop,
   onReady = noop,
   onFailed = noop,
   onDispose = noop,
 }) => {
+  const windowSize = validPageSize(pageSize)
   let disposed = false
   let generation = null
   let generationSequence = 0
@@ -65,15 +76,17 @@ const startHomeStoryCandidateRuntime = ({
       return
     }
 
-    const targetCount = validTargetCount(content)
+    const targetCount = validTargetCount(content, windowSize)
     if (targetCount === null || content.entries.length < targetCount) {
       return
     }
 
-    const request = createStoryCandidateRequest(content.entries)
+    const request = createStoryCandidateRequest(content.entries, targetCount)
     if (request.entries.length < targetCount) {
       return
     }
+    const windowIds = new Set(request.entries.map((entry) => entry.id))
+    const windowEntries = content.entries.filter((entry) => windowIds.has(Number(entry?.id)))
     if (
       request.requestKey === completedRequestKey ||
       generation?.requestKey === request.requestKey
@@ -93,7 +106,7 @@ const startHomeStoryCandidateRuntime = ({
     onPending({ requestKey: request.requestKey, identityKey, sessionRevision })
 
     Promise.resolve(
-      getCandidates(content.entries, {
+      getCandidates(windowEntries, {
         signal: abortController.signal,
       }),
     )
