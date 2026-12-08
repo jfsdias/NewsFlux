@@ -476,7 +476,7 @@ const EditFeedModal = ({
         if (focusFeedUrl) {
           globalThis.requestAnimationFrame(() =>
             document
-              .querySelector('.edit-modal input[id$="feedUrl"]')
+              .querySelector('.edit-modal input[id*="feedUrl"]')
               ?.focus({ preventScroll: true }),
           )
         }
