@@ -9,7 +9,6 @@
     "duplicates|src/utils/story-identity/request-controller.js|StoryRequestController,default",
     "duplicates|src/utils/story-identity/story-engine.js|default,runP3Clustering",
     "duplicates|src/utils/story-identity/use-home-story-projection.js|default,useHomeStoryProjection",
-    "exports|src/store/storyCandidateState.js|storyCandidateState",
     "exports|src/store/windowClassState.js|WINDOW_CLASSES",
     "exports|src/utils/article-selection-escape.js|shouldExitArticleSelectionOnEscape",
     "exports|src/utils/colors.js|isDarkMode",

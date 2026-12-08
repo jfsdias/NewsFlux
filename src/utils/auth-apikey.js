@@ -9,6 +9,7 @@ import isValidAuth, {
 } from "@/utils/auth"
 import { checkMinifluxCompatibility } from "@/utils/miniflux-compatibility"
 import { clearSession, startSession } from "@/utils/session"
+import { forgetStaleApiKey, staleApiKeyIdsFor } from "@/utils/stale-api-keys"
 
 let descriptionCounter = 0
 const inFlightProvisioningBySession = new Map()
@@ -617,10 +618,50 @@ export const logoutWithKeyRevocation = async ({
     }
   } finally {
     onClearSession()
+    // clearSession remembered the key for the next sign-in; a revoked key needs no clean-up.
+    if (revocationResult.revoked) {
+      forgetStaleApiKey(snapshotAuth.apiKeyId)
+    }
     onAfterClear?.()
   }
 
   return revocationResult
+}
+
+/**
+ * Deletes the keys this installation created for the account in earlier sessions that ended
+ * without revoking them (see stale-api-keys.js), never `auth.apiKeyId` (the key just created).
+ * One at a time; a deleted or already missing key is forgotten, any other failure keeps the id for
+ * the next sign-in. Never throws.
+ */
+export const deleteStaleApiKeys = async ({
+  auth,
+  rawFetch = ofetch.raw,
+  storage = globalThis.localStorage,
+  signal,
+} = {}) => {
+  const normalizedAuth = normalizeAuthValue(auth)
+  const deleted = []
+  try {
+    const ids = staleApiKeyIdsFor(
+      {
+        server: normalizedAuth.server,
+        username: normalizedAuth.username,
+        exceptId: normalizedAuth.apiKeyId,
+      },
+      storage,
+    )
+    for (const apiKeyId of ids) {
+      const result = await revokeDedicatedApiKey(normalizedAuth, { apiKeyId, rawFetch, signal })
+      if (result.revoked) {
+        forgetStaleApiKey(apiKeyId, storage)
+        deleted.push(apiKeyId)
+      }
+    }
+  } catch {
+    // Fail-open: sign-in never depends on this clean-up.
+  }
+  return deleted
 }
 
 const DEFINITIVE_PRE_CREATE_REJECTION_STATUSES = new Set([400, 401, 403, 404, 409, 422])
@@ -685,6 +726,7 @@ const executeProvisionDedicatedApiKeySession = async (
     rawFetch = ofetch.raw,
     checkCompatibility = checkMinifluxCompatibility,
     commitSession = startSession,
+    cleanUpStaleKeys = deleteStaleApiKeys,
     now = new Date(),
     journalTtlMs = AUTH_TRANSACTION_JOURNAL_DEFAULT_TTL_MS,
     storage = globalThis.localStorage,
@@ -1080,6 +1122,12 @@ const executeProvisionDedicatedApiKeySession = async (
     now,
     storage,
   })
+
+  // Keys left by earlier sessions of this installation that ended without a sign-out. In the
+  // background with the new key; sign-in does not wait for it.
+  void Promise.resolve()
+    .then(() => cleanUpStaleKeys({ auth: committedAuth, rawFetch, storage }))
+    .catch(() => null)
 
   return {
     status: "authenticated",

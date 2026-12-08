@@ -14,6 +14,16 @@ import {
   validateStoryProjections,
 } from "./story-projection"
 
+// The engine compares publication times in seconds. Miniflux sends ISO-8601 strings, which Number()
+// turns into NaN and every time check would silently pass; numbers are taken as seconds already.
+const toEpochSeconds = (value) => {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : 0
+  }
+  const parsed = Date.parse(value)
+  return Number.isFinite(parsed) ? parsed / 1000 : 0
+}
+
 /**
  * Story Request Controller (STORY-02-A1).
  *
@@ -30,9 +40,12 @@ export class StoryRequestController {
    * @param {import('./score-provider.js').ScoreProvider} [options.scoreProvider]
    * @param {() => Worker|null} [options.workerFactory]
    * @param {number} [options.timeoutMs]
+   * @param {() => boolean} [options.isEnabled] - Defaults to the VITE_STORY_IDENTITY_ENABLED flag; a
+   *   controller built for one enabled surface (the story ranker on Home) passes its own gate.
    */
   constructor(options = {}) {
     this.scoreProvider = options.scoreProvider ?? new NullScoreProvider()
+    this.isEnabled = options.isEnabled ?? (() => isStoryIdentityEnabled())
     this.workerFactory =
       options.workerFactory ??
       (() => {
@@ -127,7 +140,7 @@ export class StoryRequestController {
     const effectiveTimeout = timeoutMs ?? this.timeoutMs
 
     // 1. Feature Flag Gate (Section 4)
-    if (!isStoryIdentityEnabled()) {
+    if (!this.isEnabled()) {
       this.status = PIPELINE_STATES.DISABLED
       this.lastFailOpenReason = FAIL_OPEN_REASONS.FEATURE_DISABLED
       return {
@@ -231,7 +244,7 @@ export class StoryRequestController {
       id: a.id,
       feedId: getFeedIdentity(a),
       title: a.title ?? "",
-      publishedAt: Number(a.published_at ?? a.publishedAt ?? 0),
+      publishedAt: toEpochSeconds(a.published_at ?? a.publishedAt),
       homePosition: idx,
     }))
 

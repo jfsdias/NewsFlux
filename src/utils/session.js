@@ -7,6 +7,7 @@ import { clearLocalReadingSignals } from "@/store/readingSignalsState"
 import { getAuthSessionKey } from "@/utils/auth"
 import { logoutWithKeyRevocation } from "@/utils/auth-apikey"
 import { clearOfflineData } from "@/utils/offline-reading"
+import { rememberStaleApiKey } from "@/utils/stale-api-keys"
 
 export const resetSessionData = () => {
   resetContent()
@@ -14,8 +15,11 @@ export const resetSessionData = () => {
   resetFeedIcons()
 }
 
-// Logging out, or losing the session, also removes the articles saved for offline reading.
+// Logging out, or losing the session, also removes the articles saved for offline reading. The
+// session's own API key id is remembered first, so the next password sign-in can delete the key
+// when nothing revoked it (a sign-out forgets it again once its revocation succeeded).
 export const clearSession = () => {
+  rememberStaleApiKey(authState.get())
   resetAuth()
   resetSessionData()
   void clearOfflineData()
@@ -43,6 +47,11 @@ const clearSignedOutSession = () => {
   clearAllReadingContinuity()
   clearLocalReadingSignals()
 }
+
+// Ends the session without the explicit sign-out's local clean-up (the server is too old, for
+// example), but still revokes this installation's key first.
+export const endSessionRevokingKey = (options = {}) =>
+  logoutWithKeyRevocation({ auth: authState.get(), onClearSession: clearSession, ...options })
 
 export const logoutSession = (options = {}) =>
   logoutWithKeyRevocation({

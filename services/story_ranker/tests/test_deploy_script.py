@@ -33,7 +33,16 @@ FAKE_DOCKER = textwrap.dedent(r'''
         [[ "$3" == "${FAKE_MISSING_NETWORK:-}" ]] && exit 1
         exit 0 ;;
       build) echo "$FAKE_IMAGE"; exit 0 ;;
+      ps)
+        [[ "$args" == *"com.docker.compose.service=summary-api"* ]] || exit 1
+        [[ -n "${FAKE_SUMMARY_ID:-}" ]] && printf '%s\n' "$FAKE_SUMMARY_ID"
+        exit 0 ;;
       run)
+        if [[ "$args" == *"--rm"* && "$args" == *"probe-litellm"* ]]; then
+          cat >"$FAKE_PROBE_STDIN"
+          printf '%s\n' "$FAKE_PROBE_OUTPUT"
+          exit "${FAKE_PROBE_EXIT:-0}"
+        fi
         [[ "$args" == *"--rm"* && "$args" == *"/api/tags"* ]] || exit 1
         [[ -n "${FAKE_OLLAMA_DOWN:-}" ]] && exit 1
         printf '%s\n' "$FAKE_TAGS"; exit 0 ;;
@@ -51,6 +60,7 @@ FAKE_DOCKER = textwrap.dedent(r'''
             if [[ "$args" == *"NetworkSettings.Networks"* ]]; then printf '%s\n' "${FAKE_READER_IP:-}"; exit 0; fi
             echo sha256:reader; exit 0 ;;
           miniflux|miniflux-db) echo "id-$last img-$last 2026-12-01T00:00:00Z"; exit 0 ;;
+          summary-id) echo sha256:summary; exit 0 ;;
           newsflux-story-ranker)
             state="$FAKE_RUNNING"
             [[ -f "$state" ]] || state="$FAKE_CREATED"
@@ -65,6 +75,11 @@ FAKE_DOCKER = textwrap.dedent(r'''
     esac
     exit 1
 ''').lstrip()
+
+
+MEMINFO = "MemTotal:       16000000 kB\nMemAvailable:    {available} kB\nSwapTotal:       2097148 kB\nSwapFree:        2097148 kB\n"
+PROBE_PASS = "LITELLM_REACHABLE=PASS\nLITELLM_MODEL_LISTED=story-embed\nLITELLM_EMBEDDING_DIMENSION=1024"
+KEY = "sk-fixture-not-a-secret"
 
 
 def git(*args, cwd):
@@ -93,8 +108,12 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
         (bindir / "docker").write_text(FAKE_DOCKER)
         (bindir / "docker").chmod(0o755)
         meminfo = root / "meminfo"
-        meminfo.write_text("MemTotal:       16000000 kB\nMemAvailable:    8192000 kB\n")
+        meminfo.write_text(MEMINFO.format(available=8192000))
         self.meminfo = meminfo
+        loadavg = root / "loadavg"
+        loadavg.write_text("0.50 0.40 0.30 2/300 4242\n")
+        self.loadavg = loadavg
+        self.root = root
         self.log = root / "docker.log"
         self.running = root / "running"
         self.state = root / "state"
@@ -107,6 +126,8 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
             "STORY_RANKER_STATE_ROOT": str(self.state),
             "STORY_RANKER_HEALTH_TIMEOUT": "4",
             "STORY_RANKER_MEMINFO": str(meminfo),
+            "STORY_RANKER_LOADAVG": str(loadavg),
+            "STORY_RANKER_HOST_CPUS": "8",
             "STORY_RANKER_READER_NETWORK": "newsflux_pilot_summary_private",
             "STORY_RANKER_EGRESS_NETWORK": "ai_internal",
             "STORY_RANKER_MINIFLUX_BASE_URL": "https://miniflux.example.test",
@@ -119,8 +140,14 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
             "FAKE_IMAGE": IMAGE,
             "FAKE_READER_IP": "10.254.254.18",
             "FAKE_TAGS": tags(),
+            "FAKE_SUMMARY_ID": "summary-id",
+            "FAKE_PROBE_STDIN": str(root / "probe-stdin"),
+            "FAKE_PROBE_OUTPUT": PROBE_PASS,
         }
-        for name in ("STORY_RANKER_OLLAMA_NETWORK", "STORY_RANKER_MEMORY", "STORY_RANKER_PIDS"):
+        for name in ("STORY_RANKER_OLLAMA_NETWORK", "STORY_RANKER_MEMORY", "STORY_RANKER_PIDS",
+                     "STORY_RANKER_EMBEDDING_BACKEND", "STORY_RANKER_LITELLM_BASE_URL",
+                     "STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER", "STORY_RANKER_EMBEDDING_MODEL_ALIAS",
+                     "STORY_RANKER_LITELLM_KEY_FILE", "STORY_RANKER_PROBE_IMAGE", "STORY_RANKER_KEY_FILE_UID"):
             self.env.pop(name, None)
 
     def run_script(self, command, **env):
@@ -142,9 +169,10 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
         for line in ("TRUSTED_PROXY_IP=10.254.254.18", "OLLAMA_REACHABLE=PASS",
                      f"OLLAMA_EMBEDDING_MODEL=qwen3-embedding:0.6b@{DIGEST[:12]}", "HOST_MEM_AVAILABLE_MB=8000",
                      "LIMIT_MEMORY=4g", "LIMIT_CPUS=1", "LIMIT_PIDS=256", "CURRENT_SIDECAR_IMAGE=none",
-                     "PREFLIGHT=PASS"):
+                     "HOST_CPUS=8", "HOST_LOADAVG=0.50 0.40 0.30", "HOST_MEM_AFTER_RANKER_AND_EMBEDDING_MB=2880",
+                     "HOST_LOAD_1_5=0.50/0.40", "HOST_SWAP_USED_MB=0", "RECOMMENDED_BACKEND=ollama",
+                     "RECOMMENDED_BACKEND_REASONS=HEADROOM_OK", "EMBEDDING_BACKEND=ollama", "PREFLIGHT=PASS"):
             self.assertIn(line + "\n", out)
-        self.assertIn("HOST_CPUS=", out)
         self.assertEqual(self.writes(), [])
         self.assertFalse(self.state.exists())
         probe = next(c for c in self.docker_calls() if c.startswith("run "))
@@ -198,6 +226,132 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
         self.assertNotIn("PREFLIGHT=PASS", out)
         self.assertEqual(self.writes(), [])
         self.assertFalse(self.state.exists())
+
+    def test_ollama_without_headroom_is_refused_with_the_litellm_advice(self):
+        cases = {
+            "MEMORY_AFTER_RANKER_AND_EMBEDDING_": MEMINFO.format(available=5500 * 1024),
+            "LOAD5_": None,
+            "SWAP_IN_USE_": MEMINFO.format(available=8192000).replace("SwapFree:        2097148", "SwapFree:        1000000"),
+        }
+        for reason, meminfo in cases.items():
+            with self.subTest(reason):
+                self.meminfo.write_text(meminfo or MEMINFO.format(available=8192000))
+                self.loadavg.write_text("7.0 6.5 6.0 1/1 1\n" if meminfo is None else "0.50 0.40 0.30 2/300 4242\n")
+                code, out = self.run_script("preflight")
+                self.assertNotEqual(code, 0)
+                self.assertIn("RECOMMENDED_BACKEND=litellm\n", out)
+                self.assertRegex(out, f"RECOMMENDED_BACKEND_REASONS=[^\\n]*{reason}")
+                self.assertIn("PREFLIGHT=BLOCKED\nCODE=SERVER_HEADROOM_LOW_USE_LITELLM\n", out)
+                self.assertFalse(any(c.startswith("run ") for c in self.docker_calls()), "no Ollama probe")
+                self.assertEqual(self.writes(), [])
+                self.log.unlink(missing_ok=True)
+
+    # --- LiteLLM backend ----------------------------------------------------------------------------------
+
+    def litellm_env(self, mode=0o600, **overrides):
+        key_file = self.root / "story-ranker-litellm.key"
+        key_file.write_text(KEY + "\n")
+        key_file.chmod(mode)
+        return {
+            "STORY_RANKER_EMBEDDING_BACKEND": "litellm",
+            "STORY_RANKER_LITELLM_BASE_URL": "https://llm.example.test",
+            "STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER": "npm",
+            "STORY_RANKER_EMBEDDING_MODEL_ALIAS": "story-embed",
+            "STORY_RANKER_LITELLM_KEY_FILE": str(key_file),
+            "STORY_RANKER_KEY_FILE_UID": str(os.getuid()),
+            "OLLAMA_BASE_URL": "",
+            **overrides,
+        }
+
+    def test_litellm_preflight_probes_the_gateway_from_the_egress_network(self):
+        # Low headroom only changes the advice: the LiteLLM backend does not run the embedding model here.
+        self.meminfo.write_text(MEMINFO.format(available=5500 * 1024))
+        code, out = self.run_script("preflight", **self.litellm_env())
+        self.assertEqual(code, 0, out)
+        for line in ("RECOMMENDED_BACKEND=litellm", "EMBEDDING_BACKEND=litellm", "LITELLM_KEY_FILE=PRESENT",
+                     "LITELLM_REACHABLE=PASS", "LITELLM_MODEL_LISTED=story-embed", "LITELLM_EMBEDDING_DIMENSION=1024",
+                     "PREFLIGHT=PASS"):
+            self.assertIn(line + "\n", out)
+        probe = next(c for c in self.docker_calls() if c.startswith("run "))
+        for part in ("--rm", "-i", "--network ai_internal", "--read-only", "--cap-drop ALL",
+                     f"--user {os.getuid()}:{os.getuid()}",
+                     f"type=bind,src={self.root}/story-ranker-litellm.key,dst=/run/secrets/story-ranker-litellm-key,readonly",
+                     "STORY_RANKER_LITELLM_BASE_URL=https://llm.example.test",
+                     "STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=npm", "STORY_RANKER_EMBEDDING_MODEL_ALIAS=story-embed",
+                     "STORY_RANKER_LITELLM_API_KEY_FILE=/run/secrets/story-ranker-litellm-key",
+                     "--entrypoint python3 sha256:summary -I - probe-litellm"):
+            self.assertIn(part, probe)
+        self.assertNotIn("/api/tags", "\n".join(self.docker_calls()))
+        self.assertIn("def probe_litellm", Path(self.env["FAKE_PROBE_STDIN"]).read_text())
+        self.assertNotIn(KEY, out + self.log.read_text())
+        self.assertEqual(self.writes(), [])
+
+    def test_litellm_preflight_blockers(self):
+        cases = {
+            "LITELLM_KEY_FILE_MISSING": lambda: self.litellm_env(STORY_RANKER_LITELLM_KEY_FILE=str(self.root / "absent")),
+            "LITELLM_KEY_FILE_PERMISSIONS_TOO_OPEN": lambda: self.litellm_env(mode=0o640),
+            "LITELLM_KEY_FILE_OWNER_MUST_BE_10001": lambda: self.litellm_env(STORY_RANKER_KEY_FILE_UID="10001"),
+            "LITELLM_BASE_URL_INVALID": lambda: self.litellm_env(STORY_RANKER_LITELLM_BASE_URL="http://llm.example.test"),
+            "LITELLM_MODEL_ALIAS_INVALID": lambda: self.litellm_env(STORY_RANKER_EMBEDDING_MODEL_ALIAS=""),
+            "LITELLM_PEER_INVALID": lambda: self.litellm_env(STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER="npm;id"),
+            "PROBE_IMAGE_NOT_FOUND_SET_STORY_RANKER_PROBE_IMAGE": lambda: self.litellm_env(FAKE_SUMMARY_ID=""),
+            "LITELLM_MODEL_ALIAS_NOT_LISTED": lambda: self.litellm_env(
+                FAKE_PROBE_OUTPUT="LITELLM_REACHABLE=PASS\nCODE=LITELLM_MODEL_ALIAS_NOT_LISTED", FAKE_PROBE_EXIT="1"),
+            "LITELLM_EMBEDDING_DIMENSION_768_NOT_1024": lambda: self.litellm_env(
+                FAKE_PROBE_OUTPUT="CODE=LITELLM_EMBEDDING_DIMENSION_768_NOT_1024", FAKE_PROBE_EXIT="1"),
+            "LITELLM_PROBE_FAILED": lambda: self.litellm_env(FAKE_PROBE_OUTPUT="", FAKE_PROBE_EXIT="125"),
+            "EMBEDDING_BACKEND_INVALID": lambda: self.litellm_env(STORY_RANKER_EMBEDDING_BACKEND="openai"),
+        }
+        for code_name, env in cases.items():
+            with self.subTest(code_name):
+                code, out = self.run_script("preflight", **env())
+                self.assertNotEqual(code, 0)
+                self.assertIn(f"PREFLIGHT=BLOCKED\nCODE={code_name}\n", out)
+                self.assertNotIn(KEY, out)
+                self.assertEqual(self.writes(), [])
+
+    def test_litellm_apply_mounts_the_key_file_and_verifies_from_the_sidecar(self):
+        code, out = self.run_script("apply", **self.litellm_env())
+        self.assertEqual(code, 0, out)
+        for line in ("PREFLIGHT=PASS", "LITELLM_FROM_SIDECAR=PASS", "EMBEDDING_BACKEND=litellm",
+                     "LITELLM_EMBEDDING_ALIAS=story-embed dimension=1024", "APPLY=PASS"):
+            self.assertIn(line + "\n", out)
+        self.assertEqual((self.release / "story-ranker.env").read_text().splitlines(), [
+            "STORY_RANKER_EMBEDDING_BACKEND=litellm",
+            "STORY_RANKER_LITELLM_BASE_URL=https://llm.example.test",
+            "STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=npm",
+            "STORY_RANKER_EMBEDDING_MODEL_ALIAS=story-embed",
+            "STORY_RANKER_LITELLM_API_KEY_FILE=/run/secrets/story-ranker-litellm-key",
+            "NEWSFLUX_AI_MINIFLUX_BASE_URL=https://miniflux.example.test",
+            "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=https://news.example.test",
+            "STORY_RANKER_TRUSTED_PROXY_IPS=10.254.254.18",
+        ])
+        settings = (self.release / "story-ranker.settings").read_text().splitlines()
+        self.assertIn("BACKEND=litellm", settings)
+        self.assertIn(f"KEY_FILE={self.root}/story-ranker-litellm.key", settings)
+        self.assertIn("OLLAMA_NETWORK=ai_internal", settings)
+        for path in (self.release / "story-ranker.env", self.release / "story-ranker.settings",
+                     self.release / "receipt.txt"):
+            self.assertNotIn(KEY, path.read_text())
+        calls = self.docker_calls()
+        create = next(c for c in calls if c.startswith("create "))
+        self.assertIn(f"--mount type=bind,src={self.root}/story-ranker-litellm.key,"
+                      "dst=/run/secrets/story-ranker-litellm-key,readonly", create)
+        self.assertIn("build_embedder().verify_model()", next(c for c in calls if c.startswith("exec newsflux-story-ranker")))
+        self.assertEqual([c for c in calls if c.startswith("network connect")], [f"network connect ai_internal {CONTAINER}"])
+        # Rollback recreates with the same mount.
+        self.log.unlink()
+        self.running.write_text(IMAGE + "\n")
+        (self.release / "previous-image").write_text(OLD_IMAGE + "\n")
+        code, out = self.run_script("rollback")
+        self.assertEqual(code, 0, out)
+        self.assertIn("/run/secrets/story-ranker-litellm-key,readonly", next(c for c in self.docker_calls() if c.startswith("create ")))
+
+    def test_litellm_sidecar_that_cannot_verify_blocks_and_prints_the_rollback(self):
+        code, out = self.run_script("apply", **self.litellm_env(FAKE_SIDECAR_OLLAMA_FAILS="1"))
+        self.assertNotEqual(code, 0)
+        self.assertIn("CODE=LITELLM_NOT_VERIFIED_FROM_SIDECAR", out)
+        self.assertIn("ROLLBACK=", out)
 
     # --- apply ----------------------------------------------------------------------------------------------
 

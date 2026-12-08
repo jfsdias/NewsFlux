@@ -7,7 +7,16 @@ import os
 import platform
 import urllib.request
 from pathlib import Path
-from typing import Sequence
+from typing import Mapping, Sequence
+
+from services.story_ranker.gateway import (
+    GatewayClient,
+    GatewayError,
+    read_private_key_file,
+    valid_alias,
+    valid_base_url,
+    valid_peer,
+)
 
 CANONICAL_CPU_PROFILE = "PRODUCTION_CANONICAL_CPU"
 R3C_REFERENCE_PROFILE = "R3C_REFERENCE_MPS"
@@ -19,6 +28,9 @@ PYTORCH_CPU_INDEX_URL = "https://download.pytorch.org/whl/cpu"
 QWEN_EMBEDDING_MODEL = "qwen3-embedding:0.6b"
 QWEN_EMBEDDING_DIGEST = "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d"
 QWEN_EMBEDDING_DIMENSION = 1024
+EMBEDDING_BACKEND_OLLAMA = "ollama"
+EMBEDDING_BACKEND_LITELLM = "litellm"
+EMBEDDING_BACKENDS = (EMBEDDING_BACKEND_OLLAMA, EMBEDDING_BACKEND_LITELLM)
 
 QWEN_RERANKER_MODEL = "Qwen/Qwen3-Reranker-0.6B"
 QWEN_RERANKER_REVISION = "e61197ed45024b0ed8a2d74b80b4d909f1255473"
@@ -367,10 +379,12 @@ class OllamaEmbedder:
 
     def verification_receipt(self) -> dict:
         return {
+            "embedding_backend": EMBEDDING_BACKEND_OLLAMA,
             "embedding_model": QWEN_EMBEDDING_MODEL,
             "embedding_digest": self._verified_digest or QWEN_EMBEDDING_DIGEST,
             "embedding_digest_verified": bool(self._verified),
             "embedding_dimension": QWEN_EMBEDDING_DIMENSION,
+            "embedding_verified": bool(self._verified),
         }
 
     def embed(self, titles: Sequence[str]) -> list[list[float]]:
@@ -393,6 +407,111 @@ class OllamaEmbedder:
         ):
             raise RuntimeError("Ollama embedding dimension does not match the R3C baseline")
         return vectors
+
+
+class LiteLLMEmbedder:
+    """Embeddings from an OpenAI-compatible gateway (LiteLLM), for a host without room for the model in Ollama.
+
+    The gateway serves an alias (for example qwen3-embedding:0.6b on another machine's Ollama) whose digest this
+    service cannot see. Provenance is therefore the alias plus the dimension the gateway returns, which must be the
+    R3C baseline's 1024; anything else is refused. The key is read from a private file, never from the environment.
+    """
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        model_alias: str,
+        api_key_file: str,
+        private_peer: str | None = None,
+        timeout_seconds: float = 180.0,
+        client: GatewayClient | None = None,
+    ):
+        if not valid_base_url(base_url):
+            raise ValueError("STORY_RANKER_LITELLM_BASE_URL must be an HTTPS URL")
+        if not valid_alias(model_alias):
+            raise ValueError("STORY_RANKER_EMBEDDING_MODEL_ALIAS is invalid")
+        if private_peer is not None and not valid_peer(private_peer):
+            raise ValueError("STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER is invalid")
+        self.base_url = base_url
+        self.model_alias = model_alias
+        self.api_key_file = api_key_file
+        self.private_peer = private_peer
+        self.timeout_seconds = timeout_seconds
+        self._client = client
+        self._verified = False
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str] | None = None) -> "LiteLLMEmbedder":
+        values = os.environ if environ is None else environ
+        return cls(
+            base_url=values.get("STORY_RANKER_LITELLM_BASE_URL", ""),
+            model_alias=values.get("STORY_RANKER_EMBEDDING_MODEL_ALIAS", ""),
+            api_key_file=values.get("STORY_RANKER_LITELLM_API_KEY_FILE", ""),
+            private_peer=values.get("STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER") or None,
+        )
+
+    def _gateway(self) -> GatewayClient:
+        if self._client is None:
+            key = read_private_key_file(self.api_key_file)
+            if key is None:
+                raise RuntimeError("LiteLLM key file is missing, not private or not owned by this user")
+            self._client = GatewayClient(
+                self.base_url,
+                key,
+                private_peer=self.private_peer,
+                timeout_seconds=self.timeout_seconds,
+            )
+        return self._client
+
+    def _embed(self, titles: Sequence[str]) -> list[list[float]]:
+        try:
+            vectors = self._gateway().embed(self.model_alias, titles)
+        except GatewayError as error:
+            raise RuntimeError(f"LiteLLM embedding failed: {error.code}") from None
+        if any(len(vector) != QWEN_EMBEDDING_DIMENSION for vector in vectors):
+            raise RuntimeError("LiteLLM embedding dimension does not match the R3C baseline (1024)")
+        return vectors
+
+    def verify_model(self) -> None:
+        self._verified = False
+        try:
+            models = self._gateway().list_models()
+        except GatewayError as error:
+            raise RuntimeError(f"LiteLLM model list failed: {error.code}") from None
+        if self.model_alias not in models:
+            raise RuntimeError("LiteLLM does not list the embedding model alias for this key")
+        self._embed(["NewsFlux story ranker model check"])
+        self._verified = True
+
+    def verification_receipt(self) -> dict:
+        return {
+            "embedding_backend": EMBEDDING_BACKEND_LITELLM,
+            "embedding_model": self.model_alias,
+            "embedding_digest": None,
+            "embedding_digest_verified": False,
+            "embedding_dimension": QWEN_EMBEDDING_DIMENSION,
+            "embedding_verified": bool(self._verified),
+        }
+
+    def embed(self, titles: Sequence[str]) -> list[list[float]]:
+        if not self._verified:
+            self.verify_model()
+        vectors = self._embed(titles)
+        if len(vectors) != len(titles):
+            raise RuntimeError("LiteLLM returned an invalid embedding count")
+        return vectors
+
+
+def build_embedder(environ: Mapping[str, str] | None = None):
+    """The embedder chosen by STORY_RANKER_EMBEDDING_BACKEND: `ollama` (default, frozen digest) or `litellm`."""
+    values = os.environ if environ is None else environ
+    backend = (values.get("STORY_RANKER_EMBEDDING_BACKEND") or EMBEDDING_BACKEND_OLLAMA).strip()
+    if backend == EMBEDDING_BACKEND_OLLAMA:
+        return OllamaEmbedder(base_url=values.get("OLLAMA_BASE_URL"))
+    if backend == EMBEDDING_BACKEND_LITELLM:
+        return LiteLLMEmbedder.from_env(values)
+    raise ValueError(f"STORY_RANKER_EMBEDDING_BACKEND must be one of {EMBEDDING_BACKENDS}")
 
 
 class QwenReranker:
@@ -473,7 +592,7 @@ class QwenReranker:
 
 def build_runtime_provenance_receipt(
     *,
-    embedder: OllamaEmbedder | None = None,
+    embedder: OllamaEmbedder | LiteLLMEmbedder | None = None,
     reranker: QwenReranker | None = None,
     torch_module: object | None = None,
 ) -> dict:
@@ -481,10 +600,12 @@ def build_runtime_provenance_receipt(
         embedder.verification_receipt()
         if embedder is not None
         else {
+            "embedding_backend": EMBEDDING_BACKEND_OLLAMA,
             "embedding_model": QWEN_EMBEDDING_MODEL,
             "embedding_digest": QWEN_EMBEDDING_DIGEST,
             "embedding_digest_verified": False,
             "embedding_dimension": QWEN_EMBEDDING_DIMENSION,
+            "embedding_verified": False,
         }
     )
     rerank_receipt = (
@@ -505,9 +626,12 @@ def build_runtime_provenance_receipt(
         "profile": CANONICAL_CPU_PROFILE,
         "reference_profile": R3C_REFERENCE_PROFILE,
         "cross_backend_variance_classification": CROSS_BACKEND_VARIANCE_CLASSIFICATION,
+        "embedding_backend": emb_receipt["embedding_backend"],
         "embedding_model": emb_receipt["embedding_model"],
         "embedding_digest": emb_receipt["embedding_digest"],
         "embedding_digest_verified": emb_receipt["embedding_digest_verified"],
+        "embedding_dimension": emb_receipt["embedding_dimension"],
+        "embedding_verified": emb_receipt["embedding_verified"],
         "reranker_model": rerank_receipt["reranker_model"],
         "reranker_revision": rerank_receipt["reranker_revision"],
         "reranker_revision_verified": rerank_receipt["revision_verified"],

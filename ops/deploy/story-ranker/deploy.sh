@@ -6,18 +6,31 @@
 #     STORY_RANKER_EGRESS_NETWORK=<network the Summary API uses to reach Miniflux> \
 #     STORY_RANKER_MINIFLUX_BASE_URL=https://<miniflux host> \
 #     STORY_RANKER_ALLOWED_WEB_ORIGINS=https://<newsflux host> \
-#     OLLAMA_BASE_URL=http://<ollama host>:11434 \
-#     [STORY_RANKER_OLLAMA_NETWORK=<network from which Ollama is reachable; default: the egress network>] \
+#     [STORY_RANKER_EMBEDDING_BACKEND=ollama|litellm; default ollama] \
+#     ollama:  OLLAMA_BASE_URL=http://<ollama host>:11434 \
+#              [STORY_RANKER_OLLAMA_NETWORK=<network from which Ollama is reachable; default: the egress network>] \
+#     litellm: STORY_RANKER_LITELLM_BASE_URL=https://<LiteLLM gateway host> \
+#              [STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=npm  (the Summary API's convention, reached on the egress network)] \
+#              STORY_RANKER_EMBEDDING_MODEL_ALIAS=<embedding alias in LiteLLM> \
+#              STORY_RANKER_LITELLM_KEY_FILE=<host path of the key file: owner 10001, mode 0400 or 0600> \
 #     [STORY_RANKER_CPUS=2] [STORY_RANKER_MEMORY=4g] [STORY_RANKER_PIDS=256] \
 #     bash deploy.sh preflight
 #   sudo -E APPROVED_SHA=<40-hex commit on main> <same variables> bash deploy.sh apply
 #   sudo -E APPROVED_SHA=<the applied commit> bash deploy.sh rollback
 #   sudo bash deploy.sh status
 #
-# preflight: read-only. Checks the inputs, the networks, the Reader's fixed IP (the one trusted proxy), that Ollama
-# answers at OLLAMA_BASE_URL from the Ollama network with the frozen embedding model digest (one disposable --rm probe
-# container from the running Reader image, no other container, image, network or file is created), and prints free
-# memory and CPUs against the limits. Ends with PREFLIGHT=PASS, or PREFLIGHT=BLOCKED and CODE=<reason>.
+# preflight: read-only. Checks the inputs, the networks and the Reader's fixed IP (the one trusted proxy); measures the
+# host's headroom (free memory after STORY_RANKER_MEMORY and ~1 GiB for the embedding model, 1- and 5-minute load
+# against the CPUs, swap in use) and prints RECOMMENDED_BACKEND=ollama|litellm with the reasons. Then the backend:
+# - ollama: refused with SERVER_HEADROOM_LOW_USE_LITELLM when the host has no headroom; otherwise Ollama must answer
+#   at OLLAMA_BASE_URL from the Ollama network with the frozen embedding model digest (one disposable --rm probe
+#   container from the running Reader image);
+# - litellm: the key file must exist with the sidecar's owner and no group/other access (never printed); one
+#   disposable --rm probe container from the running Summary API image (it has Python), on the egress network with
+#   the key file mounted read-only, checks that LiteLLM answers, lists the alias for this key and returns a
+#   1024-dimension embedding for one text (services/story_ranker/gateway.py probe-litellm).
+# No other container, image, network or file is created. Ends with PREFLIGHT=PASS, or PREFLIGHT=BLOCKED and
+# CODE=<reason>.
 # apply: runs the same preflight and refuses unless it passes; clones the approved commit, builds the image from it
 # (the reranker is downloaded at build; the host needs registry and Hugging Face access for this step), replaces the
 # sidecar container, waits until it is healthy, then proves from inside the sidecar that Ollama serves the frozen
@@ -38,6 +51,12 @@ READER_CONTAINER="${NEWSFLUX_READER_CONTAINER:-newsflux}"
 read -r -a PROTECTED_NAMES <<<"${NEWSFLUX_PROTECTED_CONTAINERS:-miniflux miniflux-db}"
 HEALTH_TIMEOUT="${STORY_RANKER_HEALTH_TIMEOUT:-300}"
 MEMINFO="${STORY_RANKER_MEMINFO:-/proc/meminfo}" # test hook; the host's /proc/meminfo in production
+LOADAVG="${STORY_RANKER_LOADAVG:-/proc/loadavg}" # test hook; the host's /proc/loadavg in production
+HOST_CPUS="${STORY_RANKER_HOST_CPUS:-$(getconf _NPROCESSORS_ONLN)}" # test hook; the host's online CPUs in production
+SIDECAR_UID="${STORY_RANKER_KEY_FILE_UID:-10001}" # test hook; the sidecar's user (Dockerfile USER 10001:10001)
+SUMMARY_SERVICE="${NEWSFLUX_SUMMARY_SERVICE:-summary-api}"
+GATEWAY_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../services/story_ranker" 2>/dev/null && pwd)/gateway.py"
+KEY_IN_CONTAINER=/run/secrets/story-ranker-litellm-key
 CONTAINER=newsflux-story-ranker
 ALIAS=story-ranker # the Caddy default upstream is story-ranker:8787
 MANAGED_LABEL=org.newsflux.managed-by=story-ranker-deploy
@@ -77,6 +96,11 @@ OLLAMA_NETWORK="${STORY_RANKER_OLLAMA_NETWORK:-$EGRESS_NETWORK}"
 MINIFLUX_URL="${STORY_RANKER_MINIFLUX_BASE_URL:-}"
 ORIGINS="${STORY_RANKER_ALLOWED_WEB_ORIGINS:-}"
 OLLAMA_URL="${OLLAMA_BASE_URL:-}"
+BACKEND="${STORY_RANKER_EMBEDDING_BACKEND:-ollama}"
+LITELLM_URL="${STORY_RANKER_LITELLM_BASE_URL:-}"
+LITELLM_PEER="${STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER:-}"
+EMBEDDING_ALIAS="${STORY_RANKER_EMBEDDING_MODEL_ALIAS:-}"
+KEY_FILE="${STORY_RANKER_LITELLM_KEY_FILE:-}"
 # Conservative defaults for a 0.6B CPU reranker (float32 weights ~2.4 GB) plus the Python/torch runtime; override per host.
 CPUS="${STORY_RANKER_CPUS:-2}"
 MEMORY="${STORY_RANKER_MEMORY:-4g}"
@@ -84,6 +108,8 @@ PIDS="${STORY_RANKER_PIDS:-256}"
 NETWORK_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$'
 HTTPS_HOST_RE='^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$'
 OLLAMA_RE='^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$'
+PEER_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$'
+ALIAS_RE='^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$'
 
 memory_mb() { # 4g | 4096m -> MiB
   local value="${1%[gGmM]}" unit="${1: -1}"
@@ -92,12 +118,20 @@ memory_mb() { # 4g | 4096m -> MiB
 
 # Read-only. Prints gates and the host's resources; exits non-zero with CODE=<reason> on the first blocker.
 preflight() {
+  [[ "$BACKEND" =~ ^(ollama|litellm)$ ]] || die PREFLIGHT EMBEDDING_BACKEND_INVALID
   [[ "$READER_NETWORK" =~ $NETWORK_RE ]] || die PREFLIGHT READER_NETWORK_INVALID
   [[ "$EGRESS_NETWORK" =~ $NETWORK_RE ]] || die PREFLIGHT EGRESS_NETWORK_INVALID
-  [[ "$OLLAMA_NETWORK" =~ $NETWORK_RE ]] || die PREFLIGHT OLLAMA_NETWORK_INVALID
   [[ "$READER_NETWORK" != "$EGRESS_NETWORK" ]] || die PREFLIGHT NETWORKS_MUST_DIFFER
   [[ "${MINIFLUX_URL%/}" =~ $HTTPS_HOST_RE ]] || die PREFLIGHT MINIFLUX_URL_INVALID
-  [[ "${OLLAMA_URL%/}" =~ $OLLAMA_RE ]] || die PREFLIGHT OLLAMA_BASE_URL_INVALID
+  if [[ "$BACKEND" == ollama ]]; then
+    [[ "$OLLAMA_NETWORK" =~ $NETWORK_RE ]] || die PREFLIGHT OLLAMA_NETWORK_INVALID
+    [[ "${OLLAMA_URL%/}" =~ $OLLAMA_RE ]] || die PREFLIGHT OLLAMA_BASE_URL_INVALID
+  else
+    OLLAMA_NETWORK="$EGRESS_NETWORK" # the sidecar joins only the reader and egress networks
+    [[ "${LITELLM_URL%/}" =~ $HTTPS_HOST_RE ]] || die PREFLIGHT LITELLM_BASE_URL_INVALID
+    [[ -z "$LITELLM_PEER" || "$LITELLM_PEER" =~ $PEER_RE ]] || die PREFLIGHT LITELLM_PEER_INVALID
+    [[ "$EMBEDDING_ALIAS" =~ $ALIAS_RE ]] || die PREFLIGHT LITELLM_MODEL_ALIAS_INVALID
+  fi
   local origin origin_list
   IFS=',' read -r -a origin_list <<<"$ORIGINS"
   (( ${#origin_list[@]} > 0 )) || die PREFLIGHT ORIGINS_INVALID
@@ -108,6 +142,7 @@ preflight() {
   awk -v c="$CPUS" 'BEGIN { exit !(c > 0) }' || die PREFLIGHT CPUS_INVALID
   [[ "$MEMORY" =~ ^[1-9][0-9]*[mMgG]$ ]] || die PREFLIGHT MEMORY_INVALID
   [[ "$PIDS" =~ ^[1-9][0-9]*$ ]] || die PREFLIGHT PIDS_INVALID
+  [[ -f "$GATEWAY_PY" ]] || die PREFLIGHT GATEWAY_HELPER_MISSING
   local network
   for network in "$READER_NETWORK" "$EGRESS_NETWORK" "$OLLAMA_NETWORK"; do
     docker network inspect "$network" >/dev/null 2>&1 || die PREFLIGHT "NETWORK_MISSING_$network"
@@ -121,15 +156,48 @@ preflight() {
   fi
   gate TRUSTED_PROXY_IP "$TRUSTED_IP"
 
-  # Ollama, from the network the sidecar will use, with the exact model the service verifies at runtime.
-  local reader_image tags
+  # Resources: the limits must fit what the host has free now, and running the embedding model on this host's
+  # Ollama needs headroom beyond them (services/story_ranker/gateway.py decide_backend).
+  local available_mb limit_mb headroom recommended
+  available_mb="$(awk '/^MemAvailable:/ { printf "%d", $2 / 1024 }' "$MEMINFO")"
+  limit_mb="$(memory_mb "$MEMORY")"
+  gate HOST_MEM_AVAILABLE_MB "${available_mb:-unknown}"
+  gate HOST_CPUS "$HOST_CPUS"
+  gate HOST_LOADAVG "$(cut -d' ' -f1-3 "$LOADAVG" 2>/dev/null || echo unknown)"
+  gate LIMIT_MEMORY "$MEMORY"
+  gate LIMIT_CPUS "$CPUS"
+  gate LIMIT_PIDS "$PIDS"
+  [[ "$available_mb" =~ ^[0-9]+$ ]] || die PREFLIGHT HOST_MEMORY_UNKNOWN
+  (( available_mb >= limit_mb )) || die PREFLIGHT INSUFFICIENT_FREE_MEMORY
+  awk -v c="$CPUS" -v h="$HOST_CPUS" 'BEGIN { exit !(c <= h) }' || die PREFLIGHT CPUS_EXCEED_HOST
+  headroom="$(python3 -I "$GATEWAY_PY" headroom --meminfo "$MEMINFO" --loadavg "$LOADAVG" --host-cpus "$HOST_CPUS" \
+    --ranker-memory-mb "$limit_mb" --ranker-cpus "$CPUS")" || die PREFLIGHT HEADROOM_CHECK_FAILED
+  printf '%s\n' "$headroom"
+  recommended="$(sed -n 's/^RECOMMENDED_BACKEND=//p' <<<"$headroom")"
+  gate EMBEDDING_BACKEND "$BACKEND"
+  if [[ "$BACKEND" == ollama && "$recommended" != ollama ]]; then
+    die PREFLIGHT SERVER_HEADROOM_LOW_USE_LITELLM
+  fi
+
+  if [[ "$BACKEND" == ollama ]]; then
+    preflight_ollama
+  else
+    preflight_litellm
+  fi
+  if container_exists; then gate CURRENT_SIDECAR_IMAGE "$(docker inspect -f '{{.Image}}' "$CONTAINER")"
+  else gate CURRENT_SIDECAR_IMAGE none; fi
+  gate PREFLIGHT PASS
+}
+
+# Ollama, from the network the sidecar will use, with the exact model the service verifies at runtime.
+preflight_ollama() {
+  local reader_image tags model
   reader_image="$(docker inspect -f '{{.Image}}' "$READER_CONTAINER" 2>/dev/null || true)"
   [[ -n "$reader_image" ]] || die PREFLIGHT READER_NOT_FOUND
   tags="$(docker run --rm --network "$OLLAMA_NETWORK" --user 65534:65534 --read-only --cap-drop ALL \
     --security-opt no-new-privileges:true --entrypoint wget "$reader_image" -qO- -T 10 "${OLLAMA_URL%/}/api/tags" 2>/dev/null)" \
     || die PREFLIGHT OLLAMA_UNREACHABLE
   gate OLLAMA_REACHABLE PASS
-  local model
   model="$(python3 -c '
 import json, sys
 model, digest = sys.argv[1], sys.argv[2]
@@ -149,24 +217,50 @@ print("MODEL_MISSING")
     DIGEST_MISMATCH) die PREFLIGHT OLLAMA_MODEL_DIGEST_MISMATCH ;;
     *) die PREFLIGHT OLLAMA_TAGS_INVALID ;;
   esac
+}
 
-  # Resources: the limits must fit what the host has free now.
-  local available_mb host_cpus limit_mb
-  available_mb="$(awk '/^MemAvailable:/ { printf "%d", $2 / 1024 }' "$MEMINFO")"
-  host_cpus="$(getconf _NPROCESSORS_ONLN)"
-  limit_mb="$(memory_mb "$MEMORY")"
-  gate HOST_MEM_AVAILABLE_MB "${available_mb:-unknown}"
-  gate HOST_CPUS "$host_cpus"
-  gate HOST_LOADAVG "$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null || echo unknown)"
-  gate LIMIT_MEMORY "$MEMORY"
-  gate LIMIT_CPUS "$CPUS"
-  gate LIMIT_PIDS "$PIDS"
-  [[ "$available_mb" =~ ^[0-9]+$ ]] || die PREFLIGHT HOST_MEMORY_UNKNOWN
-  (( available_mb >= limit_mb )) || die PREFLIGHT INSUFFICIENT_FREE_MEMORY
-  awk -v c="$CPUS" -v h="$host_cpus" 'BEGIN { exit !(c <= h) }' || die PREFLIGHT CPUS_EXCEED_HOST
-  if container_exists; then gate CURRENT_SIDECAR_IMAGE "$(docker inspect -f '{{.Image}}' "$CONTAINER")"
-  else gate CURRENT_SIDECAR_IMAGE none; fi
-  gate PREFLIGHT PASS
+# LiteLLM through the egress network (the Summary API's route to the gateway), with the sidecar's own key file.
+# The key is never printed or passed on a command line: the probe reads the mounted file.
+preflight_litellm() {
+  [[ -f "$KEY_FILE" && ! -L "$KEY_FILE" ]] || die PREFLIGHT LITELLM_KEY_FILE_MISSING
+  local key_check summary probe_image output probe_code
+  key_check="$(python3 -I -c '
+import os, stat, sys
+info = os.lstat(sys.argv[1])
+if info.st_uid != int(sys.argv[2]):
+    print("NOT_OWNED")
+elif stat.S_IMODE(info.st_mode) & 0o077:
+    print("TOO_OPEN")
+elif not 0 < info.st_size <= 4097:
+    print("SIZE")
+else:
+    print("PASS")
+' "$KEY_FILE" "$SIDECAR_UID")" || die PREFLIGHT LITELLM_KEY_FILE_MISSING
+  case "$key_check" in
+    PASS) gate LITELLM_KEY_FILE PRESENT ;;
+    NOT_OWNED) die PREFLIGHT "LITELLM_KEY_FILE_OWNER_MUST_BE_$SIDECAR_UID" ;;
+    TOO_OPEN) die PREFLIGHT LITELLM_KEY_FILE_PERMISSIONS_TOO_OPEN ;;
+    *) die PREFLIGHT LITELLM_KEY_FILE_SIZE_INVALID ;;
+  esac
+  probe_image="${STORY_RANKER_PROBE_IMAGE:-}"
+  if [[ -z "$probe_image" ]]; then
+    summary="$(docker ps -q --no-trunc --filter "label=com.docker.compose.service=$SUMMARY_SERVICE" 2>/dev/null || true)"
+    [[ -n "$summary" && "$(wc -l <<<"$summary")" -eq 1 ]] || die PREFLIGHT PROBE_IMAGE_NOT_FOUND_SET_STORY_RANKER_PROBE_IMAGE
+    probe_image="$(docker inspect -f '{{.Image}}' "$summary" 2>/dev/null || true)"
+  fi
+  [[ "$probe_image" =~ ^(sha256:[0-9a-f]{64}|[A-Za-z0-9][A-Za-z0-9_./:@-]*)$ ]] || die PREFLIGHT PROBE_IMAGE_INVALID
+  output="$(docker run --rm -i --network "$EGRESS_NETWORK" --user "$SIDECAR_UID:$SIDECAR_UID" --read-only \
+    --cap-drop ALL --security-opt no-new-privileges:true \
+    --mount "type=bind,src=$KEY_FILE,dst=$KEY_IN_CONTAINER,readonly" \
+    -e "STORY_RANKER_LITELLM_BASE_URL=${LITELLM_URL%/}" -e "STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=$LITELLM_PEER" \
+    -e "STORY_RANKER_EMBEDDING_MODEL_ALIAS=$EMBEDDING_ALIAS" -e "STORY_RANKER_LITELLM_API_KEY_FILE=$KEY_IN_CONTAINER" \
+    --entrypoint python3 "$probe_image" -I - probe-litellm <"$GATEWAY_PY" 2>/dev/null)" || {
+    probe_code="$(sed -n 's/^CODE=//p' <<<"$output" | head -n 1)"
+    [[ "$probe_code" =~ ^[A-Z0-9_]+$ ]] || probe_code=LITELLM_PROBE_FAILED
+    die PREFLIGHT "$probe_code"
+  }
+  grep -E '^LITELLM_[A-Z_]+=[A-Za-z0-9._:/-]+$' <<<"$output" || true
+  grep -qx "LITELLM_EMBEDDING_DIMENSION=1024" <<<"$output" || die PREFLIGHT LITELLM_PROBE_FAILED
 }
 
 if [[ "$COMMAND" == preflight ]]; then
@@ -199,15 +293,21 @@ remove_sidecar() { # only ever the managed sidecar
 }
 
 start_sidecar() { # gate image -> the sidecar runs that image with this release's settings
-  local network
+  local network key_file
+  local -a secret=()
+  key_file="$(setting KEY_FILE)"
+  # LiteLLM backend: the key file, read-only, at a fixed path. It is never copied, printed or put in the environment.
+  [[ -n "$key_file" ]] && secret=(--mount "type=bind,src=$key_file,dst=$KEY_IN_CONTAINER,readonly")
   remove_sidecar "$1"
   docker create --name "$CONTAINER" --label "$MANAGED_LABEL" \
     --network "$(setting READER_NETWORK)" --network-alias "$ALIAS" \
     --user 10001:10001 --read-only --tmpfs /tmp:rw,noexec,nosuid,size=256m \
     --cap-drop ALL --security-opt no-new-privileges:true \
     --cpus "$(setting CPUS)" --memory "$(setting MEMORY)" --memory-swap "$(setting MEMORY)" --pids-limit "$(setting PIDS)" \
-    --restart unless-stopped --env-file "$CONTAINER_ENV" "$2" >/dev/null || die "$1" CREATE_FAILED
-  for network in "$(setting EGRESS_NETWORK)" "$(setting OLLAMA_NETWORK)"; do
+    ${secret[@]+"${secret[@]}"} --restart unless-stopped --env-file "$CONTAINER_ENV" "$2" >/dev/null || die "$1" CREATE_FAILED
+  local -a networks=("$(setting EGRESS_NETWORK)")
+  [[ "$(setting OLLAMA_NETWORK)" != "$(setting EGRESS_NETWORK)" ]] && networks+=("$(setting OLLAMA_NETWORK)")
+  for network in "${networks[@]}"; do
     [[ "$network" == "$(setting READER_NETWORK)" ]] && continue
     docker inspect -f "{{if index .NetworkSettings.Networks \"$network\"}}yes{{end}}" "$CONTAINER" | grep -qx yes && continue
     docker network connect "$network" "$CONTAINER" || die "$1" NETWORK_CONNECT_FAILED
@@ -278,9 +378,19 @@ fi
   printf 'MEMORY=%s\n' "$MEMORY"
   printf 'PIDS=%s\n' "$PIDS"
   printf 'IMAGE=%s\n' "$IMAGE_ID"
+  printf 'BACKEND=%s\n' "$BACKEND"
+  if [[ "$BACKEND" == litellm ]]; then printf 'KEY_FILE=%s\n' "$KEY_FILE"; fi
 } >"$SETTINGS"
 {
-  printf 'OLLAMA_BASE_URL=%s\n' "${OLLAMA_URL%/}"
+  if [[ "$BACKEND" == ollama ]]; then
+    printf 'OLLAMA_BASE_URL=%s\n' "${OLLAMA_URL%/}"
+  else
+    printf 'STORY_RANKER_EMBEDDING_BACKEND=litellm\n'
+    printf 'STORY_RANKER_LITELLM_BASE_URL=%s\n' "${LITELLM_URL%/}"
+    printf 'STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=%s\n' "$LITELLM_PEER"
+    printf 'STORY_RANKER_EMBEDDING_MODEL_ALIAS=%s\n' "$EMBEDDING_ALIAS"
+    printf 'STORY_RANKER_LITELLM_API_KEY_FILE=%s\n' "$KEY_IN_CONTAINER"
+  fi
   printf 'NEWSFLUX_AI_MINIFLUX_BASE_URL=%s\n' "${MINIFLUX_URL%/}"
   printf 'NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=%s\n' "$ORIGINS"
   printf 'STORY_RANKER_TRUSTED_PROXY_IPS=%s\n' "$TRUSTED_IP"
@@ -290,10 +400,12 @@ printf '%s\n' "${PREVIOUS_IMAGE:-none}" >"$RELEASE_DIR/previous-image"
 ROLLBACK_HINT="ROLLBACK=sudo -E APPROVED_SHA=$APPROVED_SHA bash $SRC/ops/deploy/story-ranker/deploy.sh rollback"
 
 ( start_sidecar APPLY "$IMAGE_ID" ) || { echo "$ROLLBACK_HINT"; exit 1; }
-# Health does not touch Ollama: prove the embedding model with the service's own digest check, from the sidecar.
-docker exec "$CONTAINER" python -c 'from services.story_ranker.adapters import OllamaEmbedder; OllamaEmbedder().verify_model()' \
-  >/dev/null 2>&1 || { echo "$ROLLBACK_HINT"; die APPLY OLLAMA_NOT_VERIFIED_FROM_SIDECAR; }
-gate OLLAMA_FROM_SIDECAR PASS
+# Health does not touch the embedding backend: prove it with the service's own check, from the sidecar (Ollama: the
+# frozen digest; LiteLLM: the alias is listed for the key and returns 1024 dimensions).
+BACKEND_GATE="$(tr '[:lower:]' '[:upper:]' <<<"$BACKEND")"
+docker exec "$CONTAINER" python -c 'from services.story_ranker.adapters import build_embedder; build_embedder().verify_model()' \
+  >/dev/null 2>&1 || { echo "$ROLLBACK_HINT"; die APPLY "${BACKEND_GATE}_NOT_VERIFIED_FROM_SIDECAR"; }
+gate "${BACKEND_GATE}_FROM_SIDECAR" PASS
 docker exec "$READER_CONTAINER" wget -qO- -T 5 "http://$ALIAS:8787/healthz" 2>/dev/null | grep -q '"status":"ok"' \
   || { echo "$ROLLBACK_HINT"; die APPLY READER_CANNOT_REACH_SIDECAR; }
 gate READER_REACHES_SIDECAR PASS
@@ -305,7 +417,9 @@ printf '%s\n' "$APPROVED_SHA" >"$STATE_ROOT/CURRENT"
   echo "PREVIOUS_IMAGE=${PREVIOUS_IMAGE:-none}"
   echo "TRUSTED_PROXY_IP=$TRUSTED_IP"
   echo "LIMITS=cpus=$CPUS memory=$MEMORY pids=$PIDS"
-  echo "OLLAMA_EMBEDDING_MODEL=$EMBEDDING_MODEL@$EMBEDDING_DIGEST"
+  echo "EMBEDDING_BACKEND=$BACKEND"
+  if [[ "$BACKEND" == ollama ]]; then echo "OLLAMA_EMBEDDING_MODEL=$EMBEDDING_MODEL@$EMBEDDING_DIGEST"
+  else echo "LITELLM_EMBEDDING_ALIAS=$EMBEDDING_ALIAS dimension=1024"; fi
   while IFS= read -r line; do echo "PROTECTED=$line"; done <<<"$protected_before"
 } >"$RELEASE_DIR/receipt.txt"
 cat "$RELEASE_DIR/receipt.txt"

@@ -7,6 +7,7 @@ on:
       - "src/utils/story-candidate-*.js"
       - "src/store/storyCandidateState.js"
       - "src/components/Home/HomeRecent.jsx"
+      - "src/utils/story-identity/ranker-score-provider*.js"
       - "services/story_ranker/**"
       - "services/article_intel_auth/**"
       - "Caddyfile"
@@ -44,6 +45,7 @@ jobs:
           src/utils/story-candidate-generation.test.js
           src/utils/story-candidate-api.test.js
           src/utils/story-candidate-runtime.test.js
+          src/utils/story-identity/ranker-score-provider.test.js
 
       - name: Lint story-ranking frontend changes
         run: >-
@@ -54,6 +56,8 @@ jobs:
           src/utils/story-candidate-runtime.js
           src/store/storyCandidateState.js
           src/components/Home/HomeRecent.jsx
+          src/utils/story-identity/ranker-score-provider.js
+          src/utils/story-identity/ranker-score-provider.test.js
 
       # The Reader-only release reads the build flags back from the served bundle (bundle_flags). Build exactly as
       # the Dockerfile does (ranking off by default), then with ranking on, and check the real minified output.
