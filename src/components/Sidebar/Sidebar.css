@@ -22,14 +22,9 @@
 
 .unread-count,
 .item-count {
-  display: flex;
-  justify-content: flex-end;
-  color: var(--color-text-2);
+  flex: none;
+  margin-left: 8px;
   font-variant-numeric: tabular-nums;
-}
-
-.item-count {
-  width: 50%;
 }
 
 .menu-header {
@@ -99,14 +94,6 @@
 .section-title {
   color: var(--color-text-2);
   font-style: italic;
-}
-
-.sidebar-expanded .unread-count,
-.sidebar-expanded .item-count,
-.custom-menu-link .item-count {
-  flex: none;
-  margin-left: 8px;
-  width: auto;
 }
 
 .sidebar-expanded .category-title > :first-child,

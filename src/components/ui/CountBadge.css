@@ -1,0 +1,19 @@
+/* Same pill as the navigation badges (CompactNavigation.css), in line with its row's text. */
+.count-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background-color: var(--nf-accent);
+  padding: 0 6px;
+  min-width: 20px;
+  height: 20px;
+  color: var(--nf-on-accent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}

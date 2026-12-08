@@ -187,10 +187,15 @@ const createMockMiniflux = ({ port }) => {
   const imageBase = `http://127.0.0.1:${port}`
   const now = Date.now()
   const feeds = buildFeeds(now)
+  const pristineFeeds = structuredClone(feeds)
+  const feedById = (id) => feeds.find((feed) => String(feed.id) === id)
   let entries = buildEntries(now, feeds, imageBase)
   const faults = {}
   const hits = []
   const mutations = []
+  const feedUpdates = []
+  // What a refresh of a feed does to its error: "clear" (the feed recovers) or "keep" (it fails again).
+  const refreshOutcomes = {}
   let mode = "ok"
 
   const reset = () => {
@@ -203,6 +208,70 @@ const createMockMiniflux = ({ port }) => {
       .map((entry) => ({ ...entry, status: "unread", starred: entry.id % 13 === 0 }))
     hits.length = 0
     mutations.length = 0
+    feedUpdates.length = 0
+    for (const key of Object.keys(refreshOutcomes)) {
+      delete refreshOutcomes[key]
+    }
+    for (const [index, feed] of feeds.entries()) {
+      Object.assign(feed, structuredClone(pristineFeeds[index]), {
+        checked_at: new Date().toISOString(),
+      })
+    }
+  }
+
+  // Puts one feed into a health state: error (with a provider message and failure count), paused
+  // (disabled), stale (checked nine days ago) or ok.
+  const seedFeed = (feedId, { state, message, count, refresh }) => {
+    const feed = feeds.find(({ id }) => id === feedId)
+    if (!feed) {
+      return
+    }
+    if (state === "error") {
+      Object.assign(feed, {
+        parsing_error_count: count,
+        parsing_error_message: message,
+        disabled: false,
+      })
+    } else if (state === "paused") {
+      feed.disabled = true
+    } else if (state === "stale") {
+      feed.checked_at = new Date(Date.now() - 9 * 24 * 60 * MINUTE).toISOString()
+    } else if (state === "ok") {
+      Object.assign(feed, { parsing_error_count: 0, parsing_error_message: "", disabled: false })
+    }
+    if (refresh) {
+      refreshOutcomes[feedId] = refresh
+    }
+  }
+
+  const FEED_FIELDS = {
+    title: "title",
+    site_url: "site_url",
+    feed_url: "feed_url",
+    hide_globally: "hide_globally",
+    disabled: "disabled",
+    crawler: "crawler",
+  }
+
+  const updateFeed = (feed, payload) => {
+    for (const [field, key] of Object.entries(FEED_FIELDS)) {
+      if (payload[field] !== undefined) {
+        feed[key] = payload[field]
+      }
+    }
+    const category = categories.find(({ id }) => id === payload.category_id)
+    if (category) {
+      feed.category = category
+    }
+  }
+
+  const refreshFeed = (feed) => {
+    feed.checked_at = new Date().toISOString()
+    if (refreshOutcomes[feed.id] === "keep") {
+      feed.parsing_error_count += 1
+    } else {
+      Object.assign(feed, { parsing_error_count: 0, parsing_error_message: "" })
+    }
   }
 
   // Optional per-scenario shaping: a shared `title`, a 1-based `feed`, and an `age` in minutes
@@ -245,6 +314,7 @@ const createMockMiniflux = ({ port }) => {
     starred: entries.filter((entry) => entry.starred).map((entry) => entry.id),
     hits: hits.toSpliced(0, Math.max(0, hits.length - 60)),
     mutations: [...mutations],
+    feedUpdates: [...feedUpdates],
   })
 
   const control = (url, response) => {
@@ -255,6 +325,13 @@ const createMockMiniflux = ({ port }) => {
       faults[searchParams.get("target")] = searchParams.get("kind")
     } else if (pathname === "/__e2e/mode") {
       mode = searchParams.get("mode")
+    } else if (pathname === "/__e2e/feed") {
+      seedFeed(Number(searchParams.get("id")), {
+        state: searchParams.get("state"),
+        message: searchParams.get("message") ?? "",
+        count: Number(searchParams.get("count") ?? 3),
+        refresh: searchParams.get("refresh") ?? undefined,
+      })
     } else if (pathname === "/__e2e/inject") {
       inject(Number(searchParams.get("count") ?? 3), {
         title: searchParams.get("title") ?? undefined,
@@ -395,6 +472,8 @@ const createMockMiniflux = ({ port }) => {
     const entryMatch = pathname.match(/^\/v1\/entries\/(\d+)$/)
     const categoryMatch = pathname.match(/^\/v1\/categories\/(\d+)\/entries$/)
     const feedMatch = pathname.match(/^\/v1\/feeds\/(\d+)\/entries$/)
+    const feedRefreshMatch = pathname.match(/^\/v1\/feeds\/(\d+)\/refresh$/)
+    const feedItemMatch = pathname.match(/^\/v1\/feeds\/(\d+)$/)
 
     if (pathname === "/v1/version") {
       send(response, 200, { version: "2.3.2", commit: "mock", build_date: "2026-01-01" })
@@ -452,6 +531,18 @@ const createMockMiniflux = ({ port }) => {
       }
       response.writeHead(204, CORS_HEADERS)
       response.end()
+    } else if (request.method === "PUT" && feedRefreshMatch && feedById(feedRefreshMatch[1])) {
+      refreshFeed(feedById(feedRefreshMatch[1]))
+      response.writeHead(204, CORS_HEADERS)
+      response.end()
+    } else if (request.method === "GET" && feedItemMatch && feedById(feedItemMatch[1])) {
+      send(response, 200, feedById(feedItemMatch[1]))
+    } else if (request.method === "PUT" && feedItemMatch && feedById(feedItemMatch[1])) {
+      const payload = JSON.parse((await readBody(request)) || "{}")
+      const feed = feedById(feedItemMatch[1])
+      feedUpdates.push({ id: feed.id, payload })
+      updateFeed(feed, payload)
+      send(response, 200, feed)
     } else if (request.method === "PUT") {
       response.writeHead(204, CORS_HEADERS)
       response.end()

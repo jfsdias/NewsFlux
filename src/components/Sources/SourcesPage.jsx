@@ -5,6 +5,7 @@ import classNames from "classnames"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate } from "react-router"
 
+import AttentionSection from "./AttentionSection"
 import { SourceErrorPill, SourceHealthPill } from "./SourceHealthPill"
 
 import MoreOptionsDropdown from "@/components/Sidebar/MoreOptionsDropdown"
@@ -12,6 +13,7 @@ import Profile from "@/components/Sidebar/Profile"
 import SavedViewsNav from "@/components/Sidebar/SavedViewsNav"
 import SourceActionModals from "@/components/Sidebar/SourceActionModals"
 import { buildCategoryActionsMenu, buildFeedActionsMenu } from "@/components/Sidebar/SourceMenus"
+import CountBadge from "@/components/ui/CountBadge"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import useAppData from "@/hooks/useAppData"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -29,6 +31,7 @@ import { expandedCategoriesState, setExpandedCategories } from "@/store/sidebarS
 import sourceHealthByFeedIdState from "@/store/sourceHealthState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { createEntityHomeTarget, isSameHomeTarget } from "@/utils/home-page"
+import { getAttentionItems } from "@/utils/source-attention"
 import {
   formatShortAge,
   matchesSourceHealthFilter,
@@ -38,39 +41,24 @@ import { getVisibleFeedSearchMatches } from "@/utils/source-navigation"
 
 import "./SourcesPage.css"
 
-const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`
-
-const feedMeta = ({ feed, health }) => {
-  const parts = []
+const feedMeta = ({ health, polyglot }) => {
   switch (health.status) {
     case "error": {
-      parts.push("Update failed")
-
-      break
+      return polyglot.t("sources.meta_update_failed")
     }
     case "stale": {
-      parts.push(`Not checked for ${plural(health.days, "day", "days")}`)
-
-      break
+      return polyglot.t("sources.meta_stale", { smart_count: health.days })
     }
     case "paused": {
-      parts.push("Paused")
-
-      break
+      return polyglot.t("sources.meta_paused")
     }
     case "unchecked": {
-      parts.push("Not checked yet")
-
-      break
+      return polyglot.t("sources.meta_unchecked")
     }
     default: {
-      parts.push(`Updated ${formatShortAge(health.checkedAt)}`)
+      return polyglot.t("sources.meta_updated", { age: formatShortAge(health.checkedAt) })
     }
   }
-  if (feed.unreadCount > 0) {
-    parts.push(`${feed.unreadCount} unread`)
-  }
-  return parts.join(" · ")
 }
 
 const FilterChip = ({ count, label, pressed, testId, tone, onClick }) => (
@@ -103,18 +91,23 @@ const FeedRow = ({ actions, feed, health, homeTarget, polyglot }) => {
         <FeedSourceMark className="sources-feed-icon" feed={feed} size={20} />
         <span className="sources-feed-text">
           <span className="sources-feed-title">{feed.title}</span>
-          <span className="sources-feed-meta">{feedMeta({ feed, health })}</span>
+          <span className="sources-feed-meta">{feedMeta({ health, polyglot })}</span>
         </span>
+        <CountBadge
+          count={feed.unreadCount}
+          srLabel={polyglot.t("sources.unread_count", { smart_count: feed.unreadCount })}
+        />
       </Link>
-      {health.status === "error" ? (
+      {health.status === "error" && (
         <SourceErrorPill
           feed={feed}
           polyglot={polyglot}
           retrying={retrying}
           onRetry={actions.retryFeedHealth}
         />
-      ) : (
-        <SourceHealthPill status={health.status} />
+      )}
+      {health.status !== "error" && health.status !== "ok" && (
+        <SourceHealthPill polyglot={polyglot} status={health.status} />
       )}
       <Dropdown
         position="br"
@@ -133,7 +126,7 @@ const FeedRow = ({ actions, feed, health, homeTarget, polyglot }) => {
       >
         <button
           aria-haspopup="menu"
-          aria-label={`Actions for ${feed.title}`}
+          aria-label={polyglot.t("sources.actions_for", { name: feed.title })}
           className="sources-more"
           type="button"
         >
@@ -163,7 +156,7 @@ const CategoryCard = ({
   const isHomePage = isSameHomeTarget(actions.homeTarget, categoryTarget)
   const stale = feeds.filter((feed) => healthByFeed.get(feed.id)?.status === "stale").length
   const errors = feeds.filter((feed) => healthByFeed.get(feed.id)?.status === "error").length
-  const meta = `${plural(totalFeeds, "feed", "feeds")} · ${unread} unread`
+  const meta = polyglot.t("sources.feed_count", { smart_count: totalFeeds })
   const summary = (
     <>
       <span className="sources-category-text">
@@ -171,11 +164,19 @@ const CategoryCard = ({
         <span className="sources-category-meta">{meta}</span>
       </span>
       {!expanded && errors > 0 && (
-        <span className="source-pill source-pill--error">{plural(errors, "error", "errors")}</span>
+        <span className="source-pill source-pill--error">
+          {polyglot.t("sources.category_errors", { smart_count: errors })}
+        </span>
       )}
       {!expanded && stale > 0 && (
-        <span className="source-pill source-pill--stale">{plural(stale, "stale", "stale")}</span>
+        <span className="source-pill source-pill--stale">
+          {polyglot.t("sources.category_stale", { smart_count: stale })}
+        </span>
       )}
+      <CountBadge
+        count={unread}
+        srLabel={polyglot.t("sources.unread_count", { smart_count: unread })}
+      />
       {expandable && <IconRight aria-hidden="true" className="sources-category-chevron" />}
     </>
   )
@@ -225,7 +226,7 @@ const CategoryCard = ({
         >
           <button
             aria-haspopup="menu"
-            aria-label={`Actions for ${name}`}
+            aria-label={polyglot.t("sources.actions_for", { name })}
             className="sources-more sources-category-more"
             data-category-edit-id={category.id}
             type="button"
@@ -251,7 +252,7 @@ const CategoryCard = ({
           />
         ))}
         {feeds.length === 0 && (
-          <li className="sources-feed-empty">No sources in this category yet.</li>
+          <li className="sources-feed-empty">{polyglot.t("sources.category_empty")}</li>
         )}
       </ul>
     </section>
@@ -277,6 +278,7 @@ const SourcesPage = () => {
   const [query, setQuery] = useState("")
   const [healthFilter, setHealthFilter] = useState(SOURCE_HEALTH_FILTERS.ALL)
   const titleRef = useRef(null)
+  const attentionHeadingRef = useRef(null)
 
   // Opening the page from the tab bar moves focus to its heading.
   useEffect(() => {
@@ -297,6 +299,11 @@ const SourcesPage = () => {
     }
     return result
   }, [healthByFeed, visibleFeeds])
+
+  const attentionItems = useMemo(
+    () => getAttentionItems(visibleFeeds, healthByFeed),
+    [healthByFeed, visibleFeeds],
+  )
 
   const unreadOnly = showUnreadFeedsOnly && healthFilter === SOURCE_HEALTH_FILTERS.ALL
   const isFiltering =
@@ -338,6 +345,14 @@ const SourcesPage = () => {
     selectFilter(SOURCE_HEALTH_FILTERS.ALL)
   }
 
+  // A card that recovers, pauses or resumes leaves the list: keep keyboard focus on the section
+  // (or the page title once it is gone) instead of dropping it to the document.
+  const focusAfterResolve = () => {
+    globalThis.requestAnimationFrame(() =>
+      (attentionHeadingRef.current ?? titleRef.current)?.focus({ preventScroll: true }),
+    )
+  }
+
   const loading = !catalog.hasSnapshot && !catalog.error
   const failed = !catalog.hasSnapshot && catalog.error
   const empty = catalog.hasSnapshot && categories.length === 0 && visibleFeeds.length === 0
@@ -348,10 +363,12 @@ const SourcesPage = () => {
         <div className="sources-title-row">
           <div className="sources-title-block">
             <h1 ref={titleRef} className="sources-title" tabIndex={-1}>
-              Sources
+              {polyglot.t("sources.title")}
             </h1>
             {catalog.hasSnapshot && (
-              <span className="sources-count">{plural(visibleFeeds.length, "feed", "feeds")}</span>
+              <span className="sources-count">
+                {polyglot.t("sources.feed_count", { smart_count: visibleFeeds.length })}
+              </span>
             )}
           </div>
           <Button
@@ -362,7 +379,7 @@ const SourcesPage = () => {
             shape="round"
             onClick={() => setAddFeedModalVisible(true)}
           >
-            Add source
+            {polyglot.t("sources.add_source")}
           </Button>
           <MoreOptionsDropdown buttonClassName="sources-icon-button" buttonStyle={{ margin: 0 }} />
           <Profile />
@@ -370,10 +387,10 @@ const SourcesPage = () => {
         <label className="sources-search">
           <IconSearch aria-hidden="true" />
           <input
-            aria-label="Search sources"
+            aria-label={polyglot.t("sources.search_label")}
             autoComplete="off"
             data-testid="source-search"
-            placeholder="Search sources"
+            placeholder={polyglot.t("sources.search_label")}
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -385,24 +402,24 @@ const SourcesPage = () => {
             }}
           />
         </label>
-        <div aria-label="Filter sources" className="sources-chips" role="group">
+        <div aria-label={polyglot.t("sources.filter_group")} className="sources-chips" role="group">
           <FilterChip
             count={visibleFeeds.length}
-            label="All"
+            label={polyglot.t("sources.filter_all")}
             pressed={activeFilter === SOURCE_HEALTH_FILTERS.ALL}
             testId="mode-all"
             onClick={() => selectFilter(SOURCE_HEALTH_FILTERS.ALL)}
           />
           <FilterChip
             count={counts.unread}
-            label="Unread"
+            label={polyglot.t("sources.filter_unread")}
             pressed={activeFilter === "unread"}
             testId="mode-unread"
             onClick={() => selectFilter("unread")}
           />
           <FilterChip
             count={counts.stale}
-            label="Stale"
+            label={polyglot.t("sources.filter_stale")}
             pressed={activeFilter === SOURCE_HEALTH_FILTERS.STALE}
             testId="filter-stale"
             tone="warn"
@@ -410,7 +427,7 @@ const SourcesPage = () => {
           />
           <FilterChip
             count={counts.error}
-            label="Error"
+            label={polyglot.t("sources.filter_error")}
             pressed={activeFilter === SOURCE_HEALTH_FILTERS.ERROR}
             testId="filter-error"
             tone="err"
@@ -431,14 +448,23 @@ const SourcesPage = () => {
         )}
         {empty && (
           <div className="sources-state" role="status">
-            <p>No sources yet. Add a source to start reading.</p>
+            <p>{polyglot.t("sources.empty")}</p>
             <Button type="primary" onClick={() => setAddFeedModalVisible(true)}>
-              Add source
+              {polyglot.t("sources.add_source")}
             </Button>
           </div>
         )}
         {catalog.hasSnapshot && !empty && (
           <div aria-busy={catalog.activity === "refreshing"}>
+            {!isFiltering && attentionItems.length > 0 && (
+              <AttentionSection
+                actions={actions}
+                headingRef={attentionHeadingRef}
+                items={attentionItems}
+                polyglot={polyglot}
+                onResolved={focusAfterResolve}
+              />
+            )}
             {!isFiltering && <SavedViewsNav variant="page" />}
             {groups.map(({ category, feeds, totalFeeds }) => (
               <CategoryCard
@@ -456,8 +482,8 @@ const SourcesPage = () => {
             ))}
             {groups.length === 0 && (
               <div className="sources-state" role="status">
-                <p>No sources match.</p>
-                <Button onClick={clearFilters}>Clear filters</Button>
+                <p>{polyglot.t("sources.no_match")}</p>
+                <Button onClick={clearFilters}>{polyglot.t("sources.clear_filters")}</Button>
               </div>
             )}
           </div>
