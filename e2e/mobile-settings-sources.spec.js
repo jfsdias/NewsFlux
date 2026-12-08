@@ -361,7 +361,7 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
       const toggle = categoryToggle(page, "Ciência")
       await expect(toggle).toHaveAttribute("aria-expanded", "false")
       await expect(science.locator(".sources-category-meta")).toHaveText("2 feeds")
-      await expect(science.locator(".count-badge")).toHaveText(/^\d+$/)
+      await expect(science.locator(".sources-category-toggle .count-badge")).toHaveText(/^\d+$/)
       await expect(toggle).toContainText(/\d+ unread/)
       const [chevron, name, cardBox] = await Promise.all([
         science.locator(".sources-category-chevron").boundingBox(),
@@ -656,9 +656,11 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     await expect(card).toContainText("The site could not be reached")
     await expect(card).toContainText("Failed 4 times in a row")
     await expect(card).toContainText("Last checked")
-    await expect(card).not.toContainText("no such host")
+    const rawDetails = card.locator("details p")
+    await expect(rawDetails).toBeHidden()
     await card.getByText("Details", { exact: true }).click()
-    await expect(card).toContainText("no such host")
+    await expect(rawDetails).toBeVisible()
+    await expect(rawDetails).toContainText("no such host")
 
     // Open site: a plain http(s) link that opens a new tab without handing over the opener.
     const site = card.getByRole("link", { name: "Open the site of Beta Mundo" })

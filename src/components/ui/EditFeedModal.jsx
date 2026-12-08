@@ -114,7 +114,6 @@ const EditFeedModal = ({
   const [saving, setSaving] = useState(false)
   const initialValuesRef = useRef(null)
   const savingRef = useRef(false)
-  const feedUrlInputRef = useRef(null)
 
   const feedId = selectedFeed?.id || selectedFeed?.key
   const minifluxEditUrl = `${auth.server}/feed/${feedId}/edit`
@@ -473,8 +472,13 @@ const EditFeedModal = ({
       title={modalTitle}
       visible={visible}
       afterOpen={() => {
+        // After the dialog's own autofocus: put the cursor on the feed address.
         if (focusFeedUrl) {
-          feedUrlInputRef.current?.focus()
+          globalThis.requestAnimationFrame(() =>
+            document
+              .querySelector('.edit-modal input[id$="feedUrl"]')
+              ?.focus({ preventScroll: true }),
+          )
         }
       }}
       onCancel={handleCancel}
@@ -524,10 +528,7 @@ const EditFeedModal = ({
           label={polyglot.t("feed_table.modal_edit_feed_feed_url_label")}
           rules={[{ required: true }]}
         >
-          <Input
-            ref={feedUrlInputRef}
-            placeholder={polyglot.t("feed_table.modal_edit_feed_feed_url_placeholder")}
-          />
+          <Input placeholder={polyglot.t("feed_table.modal_edit_feed_feed_url_placeholder")} />
         </Form.Item>
 
         <Form.Item
