@@ -160,6 +160,14 @@
   font: var(--nf-type-card-title);
 }
 
+/* Arco typography sets word-break: break-all, which splits ordinary words
+   ("check f|or new"). Break only words that cannot fit on a line. */
+.article-list-state-hint {
+  word-break: normal;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
+
 .article-list-state-compact .article-list-state-hint {
   max-width: 30ch;
   color: var(--nf-text-secondary, var(--color-text-2));
