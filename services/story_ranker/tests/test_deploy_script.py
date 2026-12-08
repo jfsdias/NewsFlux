@@ -113,6 +113,9 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
         loadavg = root / "loadavg"
         loadavg.write_text("0.50 0.40 0.30 2/300 4242\n")
         self.loadavg = loadavg
+        vmstat = root / "vmstat"
+        vmstat.write_text("pswpin 100\npswpout 200\n")
+        self.vmstat = vmstat
         self.root = root
         self.log = root / "docker.log"
         self.running = root / "running"
@@ -127,6 +130,8 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
             "STORY_RANKER_HEALTH_TIMEOUT": "4",
             "STORY_RANKER_MEMINFO": str(meminfo),
             "STORY_RANKER_LOADAVG": str(loadavg),
+            "STORY_RANKER_VMSTAT": str(vmstat),
+            "STORY_RANKER_SWAP_SAMPLE_SECONDS": "0",
             "STORY_RANKER_HOST_CPUS": "8",
             "STORY_RANKER_READER_NETWORK": "newsflux_pilot_summary_private",
             "STORY_RANKER_EGRESS_NETWORK": "ai_internal",
@@ -170,7 +175,7 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
                      f"OLLAMA_EMBEDDING_MODEL=qwen3-embedding:0.6b@{DIGEST[:12]}", "HOST_MEM_AVAILABLE_MB=8000",
                      "LIMIT_MEMORY=4g", "LIMIT_CPUS=1", "LIMIT_PIDS=256", "CURRENT_SIDECAR_IMAGE=none",
                      "HOST_CPUS=8", "HOST_LOADAVG=0.50 0.40 0.30", "HOST_MEM_AFTER_RANKER_AND_EMBEDDING_MB=2880",
-                     "HOST_LOAD_1_5=0.50/0.40", "HOST_SWAP_USED_MB=0", "RECOMMENDED_BACKEND=ollama",
+                     "HOST_LOAD_1_5=0.50/0.40", "HOST_SWAP_USED_MB=0", "HOST_SWAP_ACTIVITY_KBPS=0", "RECOMMENDED_BACKEND=ollama",
                      "RECOMMENDED_BACKEND_REASONS=HEADROOM_OK", "EMBEDDING_BACKEND=ollama", "PREFLIGHT=PASS"):
             self.assertIn(line + "\n", out)
         self.assertEqual(self.writes(), [])
@@ -231,10 +236,13 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
         cases = {
             "MEMORY_AFTER_RANKER_AND_EMBEDDING_": MEMINFO.format(available=5500 * 1024),
             "LOAD5_": None,
-            "SWAP_IN_USE_": MEMINFO.format(available=8192000).replace("SwapFree:        2097148", "SwapFree:        1000000"),
+            "SWAP_UNKNOWN": "unreadable vmstat",
         }
         for reason, meminfo in cases.items():
             with self.subTest(reason):
+                self.vmstat.write_text("" if reason == "SWAP_UNKNOWN" else "pswpin 100\npswpout 200\n")
+                if reason == "SWAP_UNKNOWN":
+                    meminfo = MEMINFO.format(available=8192000)
                 self.meminfo.write_text(meminfo or MEMINFO.format(available=8192000))
                 self.loadavg.write_text("7.0 6.5 6.0 1/1 1\n" if meminfo is None else "0.50 0.40 0.30 2/300 4242\n")
                 code, out = self.run_script("preflight")

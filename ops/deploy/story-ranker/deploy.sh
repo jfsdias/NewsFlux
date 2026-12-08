@@ -21,7 +21,7 @@
 #
 # preflight: read-only. Checks the inputs, the networks and the Reader's fixed IP (the one trusted proxy); measures the
 # host's headroom (free memory after STORY_RANKER_MEMORY and ~1 GiB for the embedding model, 1- and 5-minute load
-# against the CPUs, swap in use) and prints RECOMMENDED_BACKEND=ollama|litellm with the reasons. Then the backend:
+# against the CPUs, swap-in/out rate over 5 s; occupied but idle swap does not count) and prints RECOMMENDED_BACKEND=ollama|litellm with the reasons. Then the backend:
 # - ollama: refused with SERVER_HEADROOM_LOW_USE_LITELLM when the host has no headroom; otherwise Ollama must answer
 #   at OLLAMA_BASE_URL from the Ollama network with the frozen embedding model digest (one disposable --rm probe
 #   container from the running Reader image);
@@ -52,6 +52,8 @@ read -r -a PROTECTED_NAMES <<<"${NEWSFLUX_PROTECTED_CONTAINERS:-miniflux miniflu
 HEALTH_TIMEOUT="${STORY_RANKER_HEALTH_TIMEOUT:-300}"
 MEMINFO="${STORY_RANKER_MEMINFO:-/proc/meminfo}" # test hook; the host's /proc/meminfo in production
 LOADAVG="${STORY_RANKER_LOADAVG:-/proc/loadavg}" # test hook; the host's /proc/loadavg in production
+VMSTAT="${STORY_RANKER_VMSTAT:-/proc/vmstat}" # test hook; the host's /proc/vmstat in production
+SWAP_SAMPLE_SECONDS="${STORY_RANKER_SWAP_SAMPLE_SECONDS:-5}" # test hook; how long the swap counters are watched
 HOST_CPUS="${STORY_RANKER_HOST_CPUS:-$(getconf _NPROCESSORS_ONLN)}" # test hook; the host's online CPUs in production
 SIDECAR_UID="${STORY_RANKER_KEY_FILE_UID:-10001}" # test hook; the sidecar's user (Dockerfile USER 10001:10001)
 SUMMARY_SERVICE="${NEWSFLUX_SUMMARY_SERVICE:-summary-api}"
@@ -171,7 +173,8 @@ preflight() {
   (( available_mb >= limit_mb )) || die PREFLIGHT INSUFFICIENT_FREE_MEMORY
   awk -v c="$CPUS" -v h="$HOST_CPUS" 'BEGIN { exit !(c <= h) }' || die PREFLIGHT CPUS_EXCEED_HOST
   headroom="$(python3 -I "$GATEWAY_PY" headroom --meminfo "$MEMINFO" --loadavg "$LOADAVG" --host-cpus "$HOST_CPUS" \
-    --ranker-memory-mb "$limit_mb" --ranker-cpus "$CPUS")" || die PREFLIGHT HEADROOM_CHECK_FAILED
+    --ranker-memory-mb "$limit_mb" --ranker-cpus "$CPUS" --vmstat "$VMSTAT" \
+    --swap-sample-seconds "$SWAP_SAMPLE_SECONDS")" || die PREFLIGHT HEADROOM_CHECK_FAILED
   printf '%s\n' "$headroom"
   recommended="$(sed -n 's/^RECOMMENDED_BACKEND=//p' <<<"$headroom")"
   gate EMBEDDING_BACKEND "$BACKEND"
