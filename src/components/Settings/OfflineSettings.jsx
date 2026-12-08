@@ -81,8 +81,14 @@ const OfflineSettings = () => {
 
   return (
     <SettingSection
-      footer={status && <p className="offline-settings-status">{status}</p>}
       title={polyglot.t("settings.section_offline")}
+      footer={
+        status && (
+          <p className="offline-settings-status" role="status">
+            {status}
+          </p>
+        )
+      }
     >
       <SettingItem
         description={polyglot.t("settings.offline_articles_description")}

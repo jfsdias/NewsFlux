@@ -75,7 +75,7 @@ test.describe("NF-0301 Smart View polish", () => {
     // No name typed: a readable default is proposed from the predicates.
     await saveView(page)
     const name = "Unread · Alfa Tech · “Notícia 4”"
-    await expect(page.getByRole("region", { name: "Active Smart View", exact: false })).toHaveCount(
+    await expect(page.getByRole("region", { name: "Active smart view", exact: false })).toHaveCount(
       0,
     )
 
@@ -83,9 +83,9 @@ test.describe("NF-0301 Smart View polish", () => {
     await savedViewsNav(page).getByRole("button", { name }).click()
     await opened
 
-    const banner = page.getByRole("region", { name: `Active Smart View: ${name}` })
+    const banner = page.getByRole("region", { name: `Active smart view: ${name}` })
     await expect(banner).toBeVisible()
-    await expect(banner.getByRole("status")).toHaveText(`Smart View ${name} is active.`)
+    await expect(banner.getByRole("status")).toHaveText(`Smart view ${name} is active.`)
     await expect(banner.getByRole("listitem")).toHaveText([
       "Alfa Tech",
       "Unread",
@@ -133,7 +133,7 @@ test.describe("NF-0301 Smart View polish", () => {
     )
     await savedViewsNav(page).getByRole("button", { name: "Oldest unread" }).click()
     await opened
-    const banner = page.getByRole("region", { name: "Active Smart View: Oldest unread" })
+    const banner = page.getByRole("region", { name: "Active smart view: Oldest unread" })
     await expect(banner).toBeVisible()
     // What storage holds (and a reload would read) is still the user's own choice.
     expect(await storedSettings(page)).toMatchObject({ showStatus: "all", orderDirection: "desc" })
@@ -176,7 +176,7 @@ test.describe("NF-0301 Smart View polish", () => {
     await desktop.page.keyboard.press("Enter")
     await opened
     await expect(
-      desktop.page.getByRole("region", { name: "Active Smart View: Keyboard view" }),
+      desktop.page.getByRole("region", { name: "Active smart view: Keyboard view" }),
     ).toBeVisible()
     await expect(shortcut).toHaveAttribute("aria-current", "true")
 
@@ -196,7 +196,7 @@ test.describe("NF-0301 Smart View polish", () => {
     await savedViewsNav(page).getByRole("button", { name: "Compact view" }).tap()
     await drawerRequest
     await expect(
-      page.getByRole("region", { name: "Active Smart View: Compact view" }),
+      page.getByRole("region", { name: "Active smart view: Compact view" }),
     ).toBeVisible()
     await expect(page.getByTestId("sources-page")).toHaveCount(0)
     expect(await mock.mutations()).toEqual([])
@@ -219,7 +219,7 @@ test.describe("NF-0301 Smart View polish", () => {
     await expect(page.locator("a.article-entry").first()).toBeVisible()
     await saveView(page, { name: "Unread news", query: "Notícia" })
     await savedViewsNav(page).getByRole("button", { name: "Unread news" }).click()
-    await expect(page.getByRole("region", { name: "Active Smart View: Unread news" })).toBeVisible()
+    await expect(page.getByRole("region", { name: "Active smart view: Unread news" })).toBeVisible()
     await expect(page.locator("a.article-entry").first()).toBeVisible()
 
     const list = page.locator(

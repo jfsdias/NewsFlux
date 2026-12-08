@@ -99,18 +99,23 @@ test.describe("NF-E02 Smart Views", () => {
     await closeSearch(page)
     await saveView(page, "Second view", QUERY_B)
 
-    // Rename uses the component's native confirmation prompt.
-    page.once("dialog", (dialog) => dialog.accept("Renamed view"))
+    // Rename opens an in-app dialog with a focused name field; Enter or Rename submits it.
     await page.getByRole("button", { name: "Rename First view", exact: true }).first().click()
+    const renameDialog = page.getByRole("dialog", { name: "Rename view" })
+    await expect(renameDialog.getByRole("textbox", { name: "View name" })).toBeFocused()
+    await renameDialog.getByRole("textbox", { name: "View name" }).fill("Renamed view")
+    await renameDialog.getByRole("textbox", { name: "View name" }).press("Enter")
+    await expect(page.getByRole("dialog")).toHaveCount(1)
     await expect(page.getByRole("dialog").getByText("Renamed view")).toBeVisible()
 
     // Move the second item above the first; DOM order is the persistence contract.
     await page.getByRole("button", { name: "Move Second view up" }).click()
     await expect(page.locator('[aria-label="Saved views"] li').first()).toContainText("Second view")
 
-    // Delete is explicit and must remove only the selected saved view.
-    page.once("dialog", (dialog) => dialog.accept())
+    // Delete is explicit (in-app confirmation) and must remove only the selected saved view.
     await page.getByRole("button", { name: "Delete Second view", exact: true }).first().click()
+    await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click()
+    await expect(page.getByRole("dialog")).toHaveCount(1)
     await expect(
       page.locator('[aria-label="Saved views"]').getByText("Second view", { exact: true }),
     ).toHaveCount(0)

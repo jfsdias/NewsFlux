@@ -107,9 +107,9 @@ const DataSettings = () => {
     }
     Modal.confirm({
       ...confirmDialogProps,
-      title: "Clear reading positions?",
-      content: <p>Remove saved reader and list positions for this account on this browser.</p>,
-      okText: "Clear positions",
+      title: polyglot.t("settings.clear_positions_title"),
+      content: <p>{polyglot.t("settings.clear_positions_content")}</p>,
+      okText: polyglot.t("settings.clear_positions_confirm"),
       cancelText: polyglot.t("search.cancel"),
       onOk: async () => {
         const account = await continuityFingerprint(identityKey)
@@ -177,23 +177,23 @@ const DataSettings = () => {
 
   let learningValue = null
   if (!learning) {
-    learningValue = "Off"
+    learningValue = polyglot.t("settings.learn_from_reading_off")
   } else if (sources.status === "ready") {
     learningValue =
       sources.count === 0
-        ? "No data yet"
-        : `${sources.count} ${sources.count === 1 ? "source" : "sources"}`
+        ? polyglot.t("settings.learn_from_reading_no_data")
+        : polyglot.t("settings.learn_from_reading_sources", { smart_count: sources.count })
   }
   const learningDisabled = !learning || sources.status === "loading" || sources.count === 0
 
   return (
     <SettingSection
-      footer={<p className="data-actions-note">Each action asks you to confirm first.</p>}
-      title="Data"
+      footer={<p className="data-actions-note">{polyglot.t("settings.data_actions_note")}</p>}
+      title={polyglot.t("settings.section_data")}
     >
       <DataAction
         disabled={!identityKey}
-        label="Clear reading positions"
+        label={polyglot.t("settings.clear_positions_label")}
         onClick={handleClearPositions}
       />
       <DataAction

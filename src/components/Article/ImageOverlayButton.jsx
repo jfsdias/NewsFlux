@@ -138,11 +138,15 @@ const ImageComponent = ({ imgNode, isIcon, isBigImage, index, onImageLoad, toggl
       <Tooltip content={altText} disabled={!altText} {...tooltipProps}>
         <button
           {...tooltipTriggerProps}
-          aria-label={polyglot.t("article_images.preview_image")}
           className="image-overlay-button"
           data-article-image-focus-index={index}
           data-article-image-instance={imageInstanceId}
           type="button"
+          aria-label={
+            altText
+              ? polyglot.t("article_images.preview_image_named", { name: altText })
+              : polyglot.t("article_images.preview_image_numbered", { index: index + 1 })
+          }
           onClick={(event) => {
             event.preventDefault()
             dismissTooltip()

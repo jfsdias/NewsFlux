@@ -152,25 +152,34 @@ export const smartViewRestorationState = (
 
 // These descriptions follow the current source adapters, which intentionally do
 // not all consume the same status or sort arguments.
-export const describeSmartView = (view, sourceName = null) => {
+export const describeSmartView = (view, sourceName = null, t) => {
   let status
   if (view.source === "history") {
-    status = "read"
+    status = t("smart_views.describe_read")
   } else if (view.source === "starred") {
-    status = view.showStatus === "unread" ? "unread starred" : "starred"
+    status =
+      view.showStatus === "unread"
+        ? t("smart_views.describe_unread_starred")
+        : t("smart_views.describe_starred")
   } else if (["all", "today"].includes(view.source)) {
-    status = view.showStatus === "unread" ? "unread" : "all statuses"
+    status =
+      view.showStatus === "unread"
+        ? t("smart_views.describe_unread")
+        : t("smart_views.describe_all")
   } else {
     status =
       view.showStatus === "starred"
-        ? "starred"
+        ? t("smart_views.describe_starred")
         : view.showStatus === "unread"
-          ? "unread"
-          : "all statuses"
+          ? t("smart_views.describe_unread")
+          : t("smart_views.describe_all")
   }
   const order = ["history", "starred"].includes(view.source) ? "changed_at" : view.orderBy
   const source = sourceName ?? `${view.source}${view.sourceId ? ` ${view.sourceId}` : ""}`
-  return `${source}; ${status}; ${order} ${view.orderDirection}${view.filterDate ? `; date ${view.filterDate}` : ""}`
+  const date = view.filterDate
+    ? `; ${t("smart_views.describe_date", { date: view.filterDate })}`
+    : ""
+  return `${source}; ${status}; ${order} ${view.orderDirection}${date}`
 }
 
 // Preferences a view applies while it is active. They are session-scoped overlays: the user's
@@ -182,47 +191,56 @@ export const getSmartViewAppliedPreferences = (view) => ({
   orderDirection: view.orderDirection,
 })
 
-const SOURCE_LABELS = {
-  all: "All articles",
-  today: "Today",
-  starred: "Starred",
-  history: "History",
+const SOURCE_LABEL_KEYS = {
+  all: "smart_views.source_all",
+  today: "smart_views.source_today",
+  starred: "smart_views.source_starred",
+  history: "smart_views.source_history",
 }
-const getSmartViewSourceLabel = (view, sourceName = null) =>
-  sourceName ?? SOURCE_LABELS[view.source] ?? `${view.source} ${view.sourceId ?? ""}`.trim()
+const getSmartViewSourceLabel = (view, sourceName, t) =>
+  sourceName ??
+  (SOURCE_LABEL_KEYS[view.source]
+    ? t(SOURCE_LABEL_KEYS[view.source])
+    : `${view.source} ${view.sourceId ?? ""}`.trim())
 
-const getStatusLabel = (view) => {
+const getStatusLabel = (view, t) => {
   if (view.source === "history") {
-    return "Read"
+    return t("smart_views.status_read")
   }
   if (view.source === "starred") {
-    return view.showStatus === "unread" ? "Unread starred" : null
+    return view.showStatus === "unread" ? t("smart_views.status_unread_starred") : null
   }
   const status = getSmartViewRestoredStatus(view)
-  return status === "unread" ? "Unread" : status === "starred" ? "Starred" : null
+  return status === "unread"
+    ? t("smart_views.status_unread")
+    : status === "starred"
+      ? t("smart_views.status_starred")
+      : null
 }
 
-const getSortLabel = (view) => {
+const getSortLabel = (view, t) => {
   const field =
     view.source === "history" || view.source === "starred"
-      ? "changed"
+      ? t("smart_views.field_changed")
       : view.orderBy === "created_at"
-        ? "added"
-        : "published"
-  return `${view.orderDirection === "asc" ? "Oldest" : "Newest"} first · ${field}`
+        ? t("smart_views.field_added")
+        : t("smart_views.field_published")
+  return t(view.orderDirection === "asc" ? "smart_views.sort_oldest" : "smart_views.sort_newest", {
+    field,
+  })
 }
 
 // Compact, readable predicates shown while a view is active.
-export const getSmartViewChips = (view, sourceName = null) => {
-  const chips = [{ id: "source", label: getSmartViewSourceLabel(view, sourceName) }]
-  const status = getStatusLabel(view)
-  chips.push({ id: "status", label: status ?? "All statuses" })
+export const getSmartViewChips = (view, sourceName = null, t) => {
+  const chips = [{ id: "source", label: getSmartViewSourceLabel(view, sourceName, t) }]
+  const status = getStatusLabel(view, t)
+  chips.push({ id: "status", label: status ?? t("smart_views.status_all") })
   if (view.filterDate) {
-    chips.push({ id: "date", label: `Date ${view.filterDate}` })
+    chips.push({ id: "date", label: t("smart_views.chip_date", { date: view.filterDate }) })
   }
   chips.push(
     { id: "query", label: `\u201C${view.query}\u201D` },
-    { id: "sort", label: getSortLabel(view) },
+    { id: "sort", label: getSortLabel(view, t) },
   )
   return chips
 }
@@ -232,9 +250,9 @@ const truncate = (text, limit) =>
   text.length > limit ? `${text.slice(0, limit - 1).trimEnd()}\u2026` : text
 
 // Proposes a readable default such as: Unread · Technology · "climate".
-export const suggestSmartViewName = (view, sourceName = null, existingNames = []) => {
-  const status = getStatusLabel(view)
-  const source = getSmartViewSourceLabel(view, sourceName)
+export const suggestSmartViewName = (view, sourceName = null, existingNames = [], t) => {
+  const status = getStatusLabel(view, t)
+  const source = getSmartViewSourceLabel(view, sourceName, t)
   const fixed = [status, source === status ? null : source, view.filterDate].filter(Boolean)
   const prefix = fixed.join(" \u00B7 ")
   const queryBudget = Math.max(12, SUGGESTED_NAME_LIMIT - prefix.length - 5)
@@ -254,14 +272,17 @@ export const suggestSmartViewName = (view, sourceName = null, existingNames = []
 }
 
 // Decides the stored name: user-provided names stay unchanged unless they duplicate another view.
-export const resolveSmartViewName = (typedName, view, sourceName, existingNames) => {
+export const resolveSmartViewName = (typedName, view, sourceName, existingNames, t) => {
   const name = typedName.trim()
   const taken = existingNames.some(
     (existing) => existing.trim().toLocaleLowerCase() === name.toLocaleLowerCase(),
   )
   return name && !taken
     ? { name, generated: false }
-    : { name: suggestSmartViewName(view, sourceName, existingNames), generated: true }
+    : {
+        name: suggestSmartViewName(view, sourceName, existingNames, t),
+        generated: true,
+      }
 }
 
 export const isSmartViewSessionStale = ({ active, content, stored, key, sessionRevision }) => {
