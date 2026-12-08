@@ -65,7 +65,8 @@
       "delete_category": "Delete category",
       "delete_feed": "Delete source",
       "set_as_home_page": "Set as page after login",
-      "current_home_page": "Current page after login"
+      "current_home_page": "Current page after login",
+      "open_category": "Open category"
     },
     "refresh_category_success": "Category refreshed successfully",
     "refresh_category_error": "Category refresh failed",
@@ -199,7 +200,8 @@
     "build_date": "Build date",
     "unknown": "Unknown",
     "view_on_github": "View on GitHub",
-    "github_link_label": "View NewsFlux on GitHub (opens in a new tab)"
+    "github_link_label": "View NewsFlux on GitHub (opens in a new tab)",
+    "based_on": "Based on"
   },
   "actions": {
     "skip_to_main_content": "Skip to main content",
@@ -235,7 +237,8 @@
     "no_previous_category": "No previous category",
     "no_next_article": "No next article",
     "no_next_unread_article": "No next unread article",
-    "no_next_category": "No next category"
+    "no_next_category": "No next category",
+    "close": "Close"
   },
   "reader_chrome": {
     "text_options": "Text and reading options",
@@ -415,7 +418,8 @@
     "mark_older_as_read_partial_scoped": "Only %{marked} of %{total} older articles were confirmed as read in %{scope}",
     "mark_relative_as_read_success_scoped": "Marked %{smart_count} article %{direction} as read in %{scope} |||| Marked %{smart_count} articles %{direction} as read in %{scope}",
     "mark_relative_as_read_error_scoped": "Could not mark articles %{direction} as read in %{scope}",
-    "mark_relative_as_read_partial_scoped": "Only %{marked} of %{total} articles %{direction} were confirmed as read in %{scope}"
+    "mark_relative_as_read_partial_scoped": "Only %{marked} of %{total} articles %{direction} were confirmed as read in %{scope}",
+    "resume_list_position": "Resume list position"
   },
   "article_toc": {
     "tooltip": "Table of contents",
@@ -423,7 +427,14 @@
     "back_to_actions": "Back to more actions"
   },
   "article_images": {
-    "preview_image": "Preview image"
+    "preview_image_named": "Preview image: %{name}",
+    "preview_image_numbered": "Preview image %{index}",
+    "lightbox_previous": "Previous image",
+    "lightbox_next": "Next image",
+    "lightbox_zoom_in": "Zoom in",
+    "lightbox_zoom_out": "Zoom out",
+    "lightbox_enter_fullscreen": "Enter fullscreen",
+    "lightbox_exit_fullscreen": "Exit fullscreen"
   },
   "article_attachments": {
     "title": "Attachments (%{count})",
@@ -729,6 +740,67 @@
     "type_feed_url": "Feed URL",
     "type_site_url": "Site URL"
   },
+  "smart_views": {
+    "title": "Saved views",
+    "description": "Saved only in this browser for this server account. They do not sync and are not included in the settings backup. A view applies its own status and sort only while it is open; leaving it restores your preferences.",
+    "unavailable_account": "Saved views are unavailable until your account is identified.",
+    "view_name": "View name",
+    "save_search": "Save this search",
+    "empty": "No saved views yet.",
+    "open": "Open",
+    "open_named": "Open %{name}",
+    "rename": "Rename",
+    "rename_named": "Rename %{name}",
+    "rename_title": "Rename view",
+    "rename_confirm": "Rename",
+    "move_up_named": "Move %{name} up",
+    "move_down_named": "Move %{name} down",
+    "delete": "Delete",
+    "delete_named": "Delete %{name}",
+    "delete_title": "Delete saved view \"%{name}\"?",
+    "delete_confirm": "Delete",
+    "reset_title": "Delete all saved views for this account on this browser?",
+    "reset_confirm": "Reset views",
+    "export": "Export views",
+    "reset": "Reset views",
+    "export_error": "Could not export saved views.",
+    "enter_query": "Enter a search query to save this view.",
+    "saved": "View saved on this browser.",
+    "saved_named": "View saved on this browser. Named “%{name}”.",
+    "save_error": "Could not save the view on this browser.",
+    "update_error": "Could not update the saved views on this browser.",
+    "invalid_name": "Enter a valid view name.",
+    "unavailable_source": "This source or category is unavailable.",
+    "open_unavailable": "This source or category is unavailable. The saved view was not opened.",
+    "unavailable_feed": "Unavailable feed %{id}",
+    "unavailable_category": "Unavailable category %{id}",
+    "active_region": "Active smart view: %{name}",
+    "eyebrow": "Smart view",
+    "leave": "Leave view",
+    "filters": "View filters",
+    "active_status": "Smart view %{name} is active.",
+    "source_all": "All articles",
+    "source_today": "Today",
+    "source_starred": "Starred",
+    "source_history": "History",
+    "status_read": "Read",
+    "status_unread": "Unread",
+    "status_starred": "Starred",
+    "status_unread_starred": "Unread starred",
+    "status_all": "All statuses",
+    "chip_date": "Date %{date}",
+    "sort_oldest": "Oldest first · %{field}",
+    "sort_newest": "Newest first · %{field}",
+    "field_changed": "changed",
+    "field_added": "added",
+    "field_published": "published",
+    "describe_read": "read",
+    "describe_starred": "starred",
+    "describe_unread": "unread",
+    "describe_unread_starred": "unread starred",
+    "describe_all": "all statuses",
+    "describe_date": "date %{date}"
+  },
   "main": {
     "add_feed_loading": "Adding a source...",
     "add_feed_success": "Added a source successfully",
@@ -1004,7 +1076,17 @@
     "your_reading_skipped": "Some recent readings were not counted (%{details}). No action is needed.",
     "your_reading_skipped_out_of_range": "%{count} outside the accepted dates",
     "your_reading_skipped_invalid": "%{count} not valid",
-    "your_reading_skipped_other": "%{count} for other reasons"
+    "your_reading_skipped_other": "%{count} for other reasons",
+    "back_to": "Back to %{name}",
+    "section_data": "Data",
+    "data_actions_note": "Each action asks you to confirm first.",
+    "clear_positions_label": "Clear reading positions",
+    "clear_positions_title": "Clear reading positions?",
+    "clear_positions_content": "Remove saved reader and list positions for this account on this browser.",
+    "clear_positions_confirm": "Clear positions",
+    "learn_from_reading_off": "Off",
+    "learn_from_reading_no_data": "No data yet",
+    "learn_from_reading_sources": "%{smart_count} source |||| %{smart_count} sources"
   },
   "appearance": {
     "section_theme_interface": "Theme and interface",

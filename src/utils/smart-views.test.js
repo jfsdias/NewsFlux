@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import dayjs from "dayjs"
+import Polyglot from "node-polyglot"
 
 import {
   canOpenSmartView,
@@ -22,6 +24,12 @@ import {
   smartViewRestorationState,
   suggestSmartViewName,
 } from "./smart-views.js" // eslint-disable-line import/extensions -- Node ESM tests require the explicit extension.
+
+const polyglot = new Polyglot({
+  locale: "en-US",
+  phrases: JSON.parse(readFileSync(new URL("../locales/en-US.json", import.meta.url), "utf8")),
+})
+const t = (key, params) => polyglot.t(key, params)
 
 const base = {
   id: "one",
@@ -129,30 +137,34 @@ test("date picker Today and calendar values retain the local calendar date", () 
 test("descriptions reflect the effective predicates of source adapters", () => {
   const view = { ...base, filterDate: null, showStatus: "starred" }
   assert.equal(
-    describeSmartView({ ...view, source: "all", sourceId: null }),
+    describeSmartView({ ...view, source: "all", sourceId: null }, null, t),
     "all; all statuses; published_at desc",
   )
   assert.equal(
-    describeSmartView({ ...view, source: "today", sourceId: null }),
+    describeSmartView({ ...view, source: "today", sourceId: null }, null, t),
     "today; all statuses; published_at desc",
   )
   assert.equal(
-    describeSmartView({ ...view, source: "starred", sourceId: null }),
+    describeSmartView({ ...view, source: "starred", sourceId: null }, null, t),
     "starred; starred; changed_at desc",
   )
   assert.equal(
-    describeSmartView({ ...view, source: "starred", sourceId: null, showStatus: "unread" }),
+    describeSmartView(
+      { ...view, source: "starred", sourceId: null, showStatus: "unread" },
+      null,
+      t,
+    ),
     "starred; unread starred; changed_at desc",
   )
   assert.equal(
-    describeSmartView({ ...view, source: "history", sourceId: null }),
+    describeSmartView({ ...view, source: "history", sourceId: null }, null, t),
     "history; read; changed_at desc",
   )
-  assert.equal(describeSmartView(view), "feed 7; starred; published_at desc")
+  assert.equal(describeSmartView(view, null, t), "feed 7; starred; published_at desc")
 })
 
 test("chips make source, status, date, query and sort explicit", () => {
-  const labels = getSmartViewChips(base, "Technology").map((chip) => chip.label)
+  const labels = getSmartViewChips(base, "Technology", t).map((chip) => chip.label)
   assert.deepEqual(labels, [
     "Technology",
     "Unread",
@@ -160,38 +172,55 @@ test("chips make source, status, date, query and sort explicit", () => {
     `\u201C${base.query}\u201D`,
     "Newest first \u00B7 published",
   ])
-  const history = getSmartViewChips({ ...base, source: "history", sourceId: null }).map(
+  const history = getSmartViewChips({ ...base, source: "history", sourceId: null }, null, t).map(
     (chip) => chip.label,
   )
   assert.equal(history[0], "History")
   assert.equal(history[1], "Read")
 })
 
+test("labels come from the supplied translate function, so the helpers stay pure", () => {
+  const keys = getSmartViewChips(base, "Technology", (key) => key).map((chip) => chip.label)
+  assert.deepEqual(keys.slice(0, 3), [
+    "Technology",
+    "smart_views.status_unread",
+    "smart_views.chip_date",
+  ])
+  for (const label of getSmartViewChips({ ...base, source: "all", sourceId: null }, null, t)) {
+    assert.doesNotMatch(label.label, /^smart_views\./u)
+  }
+})
+
 test("suggested names are readable, bounded and unique", () => {
   const view = { ...base, query: "climate", filterDate: null }
   assert.equal(
-    suggestSmartViewName(view, "Technology"),
+    suggestSmartViewName(view, "Technology", [], t),
     "Unread \u00B7 Technology \u00B7 \u201Cclimate\u201D",
   )
   assert.equal(
-    suggestSmartViewName({ ...view, showStatus: "all", source: "all", sourceId: null }),
+    suggestSmartViewName(
+      { ...view, showStatus: "all", source: "all", sourceId: null },
+      null,
+      [],
+      t,
+    ),
     "All articles \u00B7 \u201Cclimate\u201D",
   )
-  const long = suggestSmartViewName({ ...view, query: "word ".repeat(80) }, "Technology")
+  const long = suggestSmartViewName({ ...view, query: "word ".repeat(80) }, "Technology", [], t)
   assert.ok(long.length <= 60)
   assert.ok(long.endsWith("\u201D"))
-  const taken = suggestSmartViewName(view, "Technology")
-  assert.equal(suggestSmartViewName(view, "Technology", [taken.toUpperCase()]), `${taken} (2)`)
+  const taken = suggestSmartViewName(view, "Technology", [], t)
+  assert.equal(suggestSmartViewName(view, "Technology", [taken.toUpperCase()], t), `${taken} (2)`)
 })
 
 test("user-provided names stay unchanged unless they duplicate another view", () => {
   const view = { ...base, query: "climate", filterDate: null }
-  assert.deepEqual(resolveSmartViewName("  My reading ", view, "Technology", ["Other"]), {
+  assert.deepEqual(resolveSmartViewName("  My reading ", view, "Technology", ["Other"], t), {
     name: "My reading",
     generated: false,
   })
-  assert.equal(resolveSmartViewName("", view, "Technology", []).generated, true)
-  const duplicate = resolveSmartViewName("my READING", view, "Technology", ["My reading"])
+  assert.equal(resolveSmartViewName("", view, "Technology", [], t).generated, true)
+  const duplicate = resolveSmartViewName("my READING", view, "Technology", ["My reading"], t)
   assert.equal(duplicate.generated, true)
   assert.match(duplicate.name, /Technology/u)
 })

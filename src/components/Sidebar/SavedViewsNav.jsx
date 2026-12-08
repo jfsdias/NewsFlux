@@ -5,6 +5,7 @@ import classNames from "classnames"
 import { useId } from "react"
 import { useLocation, useNavigate } from "react-router"
 
+import { polyglotState } from "@/hooks/useLanguage"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
 import { requestSmartViewOpen } from "@/store/smartViewActions"
@@ -15,6 +16,7 @@ import { canOpenSmartView, getSmartViews } from "@/utils/smart-views"
 // One-interaction shortcuts to the saved Smart Views of the current account. Rendered by the
 // shared Sidebar and by the Sources page (variant "page").
 const SavedViewsNav = ({ variant = "sidebar" }) => {
+  const { polyglot } = useStore(polyglotState)
   const headingId = useId()
   const identity = useStore(homeIdentityState)
   const storage = useStore(smartViewsState)
@@ -46,7 +48,7 @@ const SavedViewsNav = ({ variant = "sidebar" }) => {
         id={headingId}
         style={{ paddingLeft: "12px" }}
       >
-        Saved views
+        {polyglot.t("smart_views.title")}
       </Typography.Title>
       <ul className="saved-views-nav__list">
         {views.map((view) => {
@@ -57,7 +59,7 @@ const SavedViewsNav = ({ variant = "sidebar" }) => {
               <button
                 aria-current={isActive ? "true" : undefined}
                 disabled={!available}
-                title={available ? view.query : "This source or category is unavailable"}
+                title={available ? view.query : polyglot.t("smart_views.unavailable_source")}
                 type="button"
                 className={classNames("arco-menu-item custom-menu-link saved-view-link", {
                   "arco-menu-selected": isActive,

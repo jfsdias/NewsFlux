@@ -1,15 +1,18 @@
 import "./SmartViews.css"
 
-import { Button, Input } from "@arco-design/web-react"
+import { Button, Input, Modal } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 import { useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 
+import AccessibleModal from "@/components/ui/AccessibleModal"
+import { polyglotState } from "@/hooks/useLanguage"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
 import { settingsState } from "@/store/settingsState"
 import { requestSmartViewOpen } from "@/store/smartViewActions"
 import { smartViewsState, updateSmartViews } from "@/store/smartViewsState"
+import { confirmDialogProps, destructiveConfirmButtonProps } from "@/utils/confirm-dialog"
 import { downloadFile } from "@/utils/file"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import {
@@ -24,6 +27,7 @@ import {
 } from "@/utils/smart-views"
 
 const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }) => {
+  const { polyglot } = useStore(polyglotState)
   const identity = useStore(homeIdentityState)
   const storage = useStore(smartViewsState)
   const settings = useStore(settingsState)
@@ -33,19 +37,22 @@ const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }
   const location = useLocation()
   const [name, setName] = useState("")
   const [message, setMessage] = useState("")
+  const [renaming, setRenaming] = useState(null)
+  const [renameDraft, setRenameDraft] = useState("")
   const key = getHomeIdentityKey(identity)
   const views = getSmartViews(storage, key)
+  const t = polyglot.t.bind(polyglot)
   const sourceName = (view) => {
     if (view.source === "feed") {
       return (
         feeds.find((item) => Number(item.id) === Number(view.sourceId))?.title ??
-        `Unavailable feed ${view.sourceId}`
+        t("smart_views.unavailable_feed", { id: view.sourceId })
       )
     }
     if (view.source === "category") {
       return (
         categories.find((item) => Number(item.id) === Number(view.sourceId))?.title ??
-        `Unavailable category ${view.sourceId}`
+        t("smart_views.unavailable_category", { id: view.sourceId })
       )
     }
     return null
@@ -64,7 +71,7 @@ const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }
   const names = views.map((view) => view.name)
   // While a view is active the list holds its own status/sort, which is what a save captures.
   const suggestion = query.trim()
-    ? suggestSmartViewName(draftView("x", "draft"), sourceName(draftView("x", "draft")), names)
+    ? suggestSmartViewName(draftView("x", "draft"), sourceName(draftView("x", "draft")), names, t)
     : ""
   const save = () => {
     let sequence = 1
@@ -73,10 +80,10 @@ const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }
     }
     const id = `view-${sequence}`
     const candidate = draftView("x", id)
-    const resolved = resolveSmartViewName(name, candidate, sourceName(candidate), names)
+    const resolved = resolveSmartViewName(name, candidate, sourceName(candidate), names, t)
     const view = sanitizeSmartView({ ...candidate, name: resolved.name })
     if (!view) {
-      setMessage("Enter a search query to save this view.")
+      setMessage(t("smart_views.enter_query"))
       return
     }
     try {
@@ -84,11 +91,11 @@ const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }
       setName("")
       setMessage(
         resolved.generated
-          ? `View saved on this browser. Named \u201C${view.name}\u201D.`
-          : "View saved on this browser.",
+          ? t("smart_views.saved_named", { name: view.name })
+          : t("smart_views.saved"),
       )
     } catch {
-      setMessage("Could not save the view on this browser.")
+      setMessage(t("smart_views.save_error"))
     }
   }
   const edit = (update) => {
@@ -96,12 +103,12 @@ const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }
       updateSmartViews(key, update)
       setMessage("")
     } catch {
-      setMessage("Could not update the saved views on this browser.")
+      setMessage(t("smart_views.update_error"))
     }
   }
   const open = (view) => {
     if (!canOpenSmartView(view, feeds, categories)) {
-      setMessage("This source or category is unavailable. The saved view was not opened.")
+      setMessage(t("smart_views.open_unavailable"))
       return
     }
     const targetPath = requestSmartViewOpen({ key, view, originPath: location.pathname })
@@ -117,71 +124,90 @@ const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }
         "application/json",
       )
     } catch {
-      setMessage("Could not export saved views.")
+      setMessage(t("smart_views.export_error"))
     }
   }
+  const submitRename = () => {
+    const renamed = sanitizeSmartView({ ...renaming, name: renameDraft })
+    if (!renamed) {
+      setMessage(t("smart_views.invalid_name"))
+      return
+    }
+    setRenaming(null)
+    edit((current) => current.map((item) => (item.id === renaming.id ? renamed : item)))
+  }
+  const confirmDelete = (view) => {
+    Modal.confirm({
+      ...confirmDialogProps,
+      cancelText: polyglot.t("search.cancel"),
+      okButtonProps: destructiveConfirmButtonProps,
+      okText: t("smart_views.delete_confirm"),
+      title: t("smart_views.delete_title", { name: view.name }),
+      onOk: () => edit((current) => current.filter((item) => item.id !== view.id)),
+    })
+  }
+  const confirmReset = () => {
+    Modal.confirm({
+      ...confirmDialogProps,
+      cancelText: polyglot.t("search.cancel"),
+      okButtonProps: destructiveConfirmButtonProps,
+      okText: t("smart_views.reset_confirm"),
+      title: t("smart_views.reset_title"),
+      onOk: () => edit(() => []),
+    })
+  }
   return (
-    <section aria-label="Saved views" className="smart-views">
-      <h3>Saved views</h3>
-      <p>
-        Saved only in this browser for this server account. They do not sync and are not included in
-        the settings backup. A view applies its own status and sort only while it is open; leaving
-        it restores your preferences.
-      </p>
-      {!key && <p>Saved views are unavailable until your account is identified.</p>}
+    <section aria-label={t("smart_views.title")} className="smart-views">
+      <h3>{t("smart_views.title")}</h3>
+      <p>{t("smart_views.description")}</p>
+      {!key && <p>{t("smart_views.unavailable_account")}</p>}
       {key && (
         <>
           {source !== "home" && (
             <div className="smart-views__save">
               <Input
-                aria-label="View name"
+                aria-label={t("smart_views.view_name")}
                 maxLength={100}
-                placeholder={suggestion || "View name"}
+                placeholder={suggestion || t("smart_views.view_name")}
                 value={name}
                 onChange={setName}
               />
               <Button disabled={!query.trim()} onClick={save}>
-                Save this search
+                {t("smart_views.save_search")}
               </Button>
             </div>
           )}
           {views.length === 0 ? (
-            <p>No saved views yet.</p>
+            <p>{t("smart_views.empty")}</p>
           ) : (
             <ul className="smart-views__list">
               {views.map((view, index) => (
                 <li key={view.id} className="smart-views__item">
                   <strong className="smart-views__name">{view.name}</strong>
                   <span className="smart-views__metadata">
-                    {describeSmartView(view, sourceName(view))}
+                    {describeSmartView(view, sourceName(view), t)}
                   </span>
                   <div className="smart-views__query">{view.query}</div>
                   <div className="smart-views__actions">
-                    <Button aria-label={`Open ${view.name}`} size="mini" onClick={() => open(view)}>
-                      Open
+                    <Button
+                      aria-label={t("smart_views.open_named", { name: view.name })}
+                      size="mini"
+                      onClick={() => open(view)}
+                    >
+                      {t("smart_views.open")}
                     </Button>
                     <Button
-                      aria-label={`Rename ${view.name}`}
+                      aria-label={t("smart_views.rename_named", { name: view.name })}
                       size="mini"
                       onClick={() => {
-                        const next = globalThis.prompt("Rename view", view.name)
-                        if (next === null) {
-                          return
-                        }
-                        const renamed = sanitizeSmartView({ ...view, name: next })
-                        if (!renamed) {
-                          setMessage("Enter a valid view name.")
-                          return
-                        }
-                        edit((current) =>
-                          current.map((item) => (item.id === view.id ? renamed : item)),
-                        )
+                        setRenameDraft(view.name)
+                        setRenaming(view)
                       }}
                     >
-                      Rename
+                      {t("smart_views.rename")}
                     </Button>
                     <Button
-                      aria-label={`Move ${view.name} up`}
+                      aria-label={t("smart_views.move_up_named", { name: view.name })}
                       disabled={index === 0}
                       size="mini"
                       onClick={() => edit((current) => moveSmartView(current, view.id, -1))}
@@ -189,7 +215,7 @@ const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }
                       ↑
                     </Button>
                     <Button
-                      aria-label={`Move ${view.name} down`}
+                      aria-label={t("smart_views.move_down_named", { name: view.name })}
                       disabled={index === views.length - 1}
                       size="mini"
                       onClick={() => edit((current) => moveSmartView(current, view.id, 1))}
@@ -197,15 +223,11 @@ const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }
                       ↓
                     </Button>
                     <Button
-                      aria-label={`Delete ${view.name}`}
+                      aria-label={t("smart_views.delete_named", { name: view.name })}
                       size="mini"
-                      onClick={() => {
-                        if (globalThis.confirm(`Delete saved view "${view.name}"?`)) {
-                          edit((current) => current.filter((item) => item.id !== view.id))
-                        }
-                      }}
+                      onClick={() => confirmDelete(view)}
                     >
-                      Delete
+                      {t("smart_views.delete")}
                     </Button>
                   </div>
                 </li>
@@ -215,25 +237,41 @@ const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }
           {views.length > 0 && (
             <div className="smart-views__actions smart-views__bulk-actions">
               <Button size="mini" onClick={exportViews}>
-                Export views
+                {t("smart_views.export")}
               </Button>
-              <Button
-                size="mini"
-                onClick={() => {
-                  if (
-                    globalThis.confirm("Delete all saved views for this account on this browser?")
-                  ) {
-                    edit(() => [])
-                  }
-                }}
-              >
-                Reset views
+              <Button size="mini" onClick={confirmReset}>
+                {t("smart_views.reset")}
               </Button>
             </div>
           )}
         </>
       )}
       <p role="status">{message}</p>
+      {renaming && (
+        <AccessibleModal
+          unmountOnExit
+          visible
+          cancelText={polyglot.t("search.cancel")}
+          className="modal-style"
+          closeLabel={t("actions.close_dialog", { name: t("smart_views.rename_title") })}
+          dialogLabel={t("smart_views.rename_title")}
+          okButtonProps={{ disabled: !renameDraft.trim() }}
+          okText={t("smart_views.rename_confirm")}
+          title={t("smart_views.rename_title")}
+          onCancel={() => setRenaming(null)}
+          onOk={submitRename}
+        >
+          <Input
+            autoFocus
+            aria-label={t("smart_views.view_name")}
+            maxLength={100}
+            placeholder={t("smart_views.view_name")}
+            value={renameDraft}
+            onChange={setRenameDraft}
+            onPressEnter={submitRename}
+          />
+        </AccessibleModal>
+      )}
     </section>
   )
 }
