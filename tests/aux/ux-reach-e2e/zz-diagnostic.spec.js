@@ -121,6 +121,7 @@ test("UX-REACH-01: diagnostic popover trace", async ({ openApp }) => {
     )
     await page.waitForTimeout(150)
   }
-  console.log(`DIAG2\n${samples.join("\n")}\nDIAG2-END`)
+  const events = await page.evaluate(() => globalThis.__events)
+  console.log(`DIAG2\n${samples.join("\n")}\n${events.join("\n")}\nDIAG2-END`)
   await client.detach()
 })

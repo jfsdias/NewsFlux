@@ -133,6 +133,7 @@ const MarkAllReadButton = ({
   const isFloatingRef = useRef(false)
   const pointerDragRef = useRef(null)
   const longPressRef = useRef(null)
+  const positionActionsOpenedAtRef = useRef(0)
   const [isMoving, setIsMoving] = useState(false)
   const suppressNextClickRef = useRef(false)
   const suppressClickTimerRef = useRef(null)
@@ -421,6 +422,20 @@ const MarkAllReadButton = ({
     }
   }
 
+  const openPositionActions = () => {
+    positionActionsOpenedAtRef.current = Date.now()
+    setPositionActionsVisible(true)
+  }
+
+  // The synthesized mouse events that trail a touch release land just after the popover opens and
+  // read as an outside press; they must not close it again.
+  const handlePositionActionsVisibleChange = (visible) => {
+    if (!visible && Date.now() - positionActionsOpenedAtRef.current < 400) {
+      return
+    }
+    setPositionActionsVisible(visible)
+  }
+
   const finishPointerDrag = (event) => {
     longPressRef.current?.cancel()
     const drag = pointerDragRef.current
@@ -433,7 +448,7 @@ const MarkAllReadButton = ({
     armClickSuppression()
     if (!drag.moved) {
       // Held without dragging: show how to move it, and Restore position when it was moved.
-      setPositionActionsVisible(true)
+      openPositionActions()
       return
     }
 
@@ -516,7 +531,7 @@ const MarkAllReadButton = ({
     if ((event.key === "F10" && event.shiftKey) || event.key === "ContextMenu") {
       event.preventDefault()
       event.stopPropagation()
-      setPositionActionsVisible(true)
+      openPositionActions()
       return
     }
 
@@ -691,7 +706,7 @@ const MarkAllReadButton = ({
               )}
             </div>
           }
-          onVisibleChange={setPositionActionsVisible}
+          onVisibleChange={handlePositionActionsVisibleChange}
         >
           {/* Anchor only: the popover opens above the control after a long press. */}
           <span aria-hidden="true" className="mark-all-read-popover-anchor" />
