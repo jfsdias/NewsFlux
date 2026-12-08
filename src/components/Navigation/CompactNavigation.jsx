@@ -118,7 +118,7 @@ const CompactNavigation = () => {
       data-testid="compact-nav-bar"
       data-window-class={windowClass}
     >
-      <div className="compact-nav-items">
+      <div className="compact-nav-items nf-glass-bar">
         {items.map((item) => {
           const { Icon, badge, count, countType, isActive, key, label, onClick } = item
           const accessibleName = formatNavigationCountLabel(label, count, {

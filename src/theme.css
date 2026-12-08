@@ -4,15 +4,17 @@ body {
   --nf-surface-content: #fff;
   --nf-surface-elevated: #fff;
   --nf-surface-raised: #f3f5f7;
-  --nf-text-primary: #1d2129;
-  --nf-text-secondary: #4e5966;
-  --nf-text-tertiary: #636e7a;
+  /* Text ladder (light): primary 17.8:1, secondary 9.7:1, tertiary 5.9:1 on white; every step is
+     >= 4.5:1 on every surface (src/theme-contrast.test.js). Muted is the same step as tertiary. */
+  --nf-text-primary: #14181f;
+  --nf-text-secondary: #3b4553;
+  --nf-text-tertiary: #5a6572;
   /* Long-form article body: between primary (headings, strong) and secondary, so running text is
      calm but still reads at Lc 90+. Contrast is asserted in src/color-contrast.test.js. */
-  --nf-reader-text: #3e4856;
+  --nf-reader-text: #333d4a;
   /* Muted text still meets WCAG AA (4.5:1) on content, raised and canvas surfaces; see
      src/theme-contrast.test.js. */
-  --nf-text-muted: #66707b;
+  --nf-text-muted: #5a6572;
   /* Disabled controls only (WCAG exempts them); apart from muted so the text hierarchy survives. */
   --nf-text-disabled: #7d8792;
   /* Off-state switch track: reuses the muted token, so it clears 3:1 on the panel surfaces
@@ -31,27 +33,40 @@ body {
   /* Accent as running text (links). Light accents already clear 4.5:1 on white. */
   --nf-accent-text: var(--nf-accent);
   --nf-favorite: #a66300;
-  --nf-status-unread: #2162c4;
+  /* One blue scale: the unread dot and the focus ring are steps of the accent family
+     (accent, accent-focus), never separate hues. Reader themes follow the same rule. */
+  --nf-status-unread: var(--nf-accent);
   --nf-state-hover: rgb(29 33 41 / 4%);
   --nf-state-selected: color-mix(in srgb, var(--nf-accent) 10%, transparent);
   --nf-state-pressed: color-mix(in srgb, var(--nf-accent) 16%, transparent);
-  --nf-focus-ring: #155eef;
+  --nf-focus-ring: var(--nf-accent-focus);
   --nf-radius-control: 8px;
   --nf-radius-card: 12px;
   --nf-radius-surface: 16px;
   --nf-radius-inline: 6px;
   --nf-motion-fast: 180ms;
   --nf-motion-medium: 220ms;
-  --nf-glass-fill: rgb(255 255 255 / 72%);
+  /* Liquid Glass recipe (shared by every glass surface, see liquid-glass.css): translucent fill,
+     blur 20px + saturate 180%, a specular top rim and a 1px inner hairline. Primary text on the
+     fill stays >= 4.5:1 over pure white and pure black backdrops (src/color-contrast.test.js). */
+  --nf-glass-fill: rgb(255 255 255 / 60%);
   --nf-glass-border: rgb(29 33 41 / 11%);
   --nf-glass-highlight: rgb(255 255 255 / 22%);
-  --nf-glass-shadow: 0 3px 12px rgb(16 24 40 / 12%);
-  --nf-glass-blur: 24px;
+  --nf-glass-specular: rgb(255 255 255 / 90%);
+  --nf-glass-hairline: rgb(255 255 255 / 70%);
+  --nf-glass-shadow: 0 6px 20px rgb(16 24 40 / 14%);
+  --nf-glass-blur: 20px;
+  --nf-glass-saturate: 180%;
   --nf-glass-brightness: 1;
   --nf-glass-fill-solid: #fff;
-  /* Bars that sit over scrolling photos (compact bottom navigation) need a denser fill than
-     floating glass controls so their labels stay readable over any image. */
-  --nf-glass-bar-fill: rgb(255 255 255 / 88%);
+  /* Floating bars (compact navigation, reader thumb bar) sit this far from the screen edges. */
+  /* Light pages under a translucent iOS status bar (white glyphs): white text stays >= 4.5:1. */
+  --nf-status-scrim: rgb(0 0 0 / 60%);
+  --nf-floating-bar-height: 56px;
+  --nf-floating-bar-inset: 12px;
+  --nf-floating-bar-clearance: calc(
+    var(--nf-floating-bar-height) + var(--nf-floating-bar-inset) + env(safe-area-inset-bottom, 0px)
+  );
   --nf-surface-media: var(--nf-surface-raised);
   --border-radius-small: 8px;
   --border-radius-medium: 8px;
@@ -116,11 +131,11 @@ body[arco-theme="dark"] {
   --nf-surface-content: #101317;
   --nf-surface-elevated: #15191e;
   --nf-surface-raised: #1e2329;
-  --nf-text-primary: #f1f4f7;
-  --nf-text-secondary: #b4bdc7;
-  --nf-text-tertiary: #87919b;
-  --nf-text-muted: #848e98;
-  --nf-reader-text: #d3d8de;
+  --nf-text-primary: #f4f6f8;
+  --nf-text-secondary: #c0c8d0;
+  --nf-text-tertiary: #8f99a4;
+  --nf-text-muted: #8f99a4;
+  --nf-reader-text: #d9dee3;
   --nf-text-disabled: #6e7883;
   --nf-control-track-off: var(--nf-text-muted);
   --nf-separator-subtle: #2a3037;
@@ -136,19 +151,19 @@ body[arco-theme="dark"] {
   /* Lifts any accent to Lc 60+ as running text on the dark content surface. */
   --nf-accent-text: color-mix(in srgb, var(--nf-accent) 55%, #fff);
   --nf-favorite: #ffc857;
-  --nf-status-unread: #83aeff;
+  --nf-status-unread: var(--nf-accent);
   --nf-state-hover: rgb(241 244 247 / 5%);
   --nf-state-selected: color-mix(in srgb, var(--nf-accent) 15%, transparent);
   --nf-state-pressed: color-mix(in srgb, var(--nf-accent) 22%, transparent);
-  --nf-focus-ring: #a9c9ff;
-  --nf-glass-fill: rgb(45 52 60 / 70%);
+  --nf-focus-ring: var(--nf-accent-focus);
+  --nf-glass-fill: rgb(14 17 21 / 62%);
   --nf-glass-border: rgb(241 244 247 / 11%);
   --nf-glass-highlight: rgb(255 255 255 / 17%);
-  --nf-glass-shadow: 0 3px 12px rgb(0 0 0 / 22%);
-  --nf-glass-blur: 24px;
-  --nf-glass-brightness: 0.8;
+  --nf-glass-specular: rgb(255 255 255 / 32%);
+  --nf-glass-hairline: rgb(255 255 255 / 12%);
+  --nf-glass-shadow: 0 6px 20px rgb(0 0 0 / 40%);
+  --nf-glass-brightness: 1;
   --nf-glass-fill-solid: #15191e;
-  --nf-glass-bar-fill: rgb(21 25 30 / 88%);
   --nf-surface-media: var(--nf-surface-elevated);
   --nf-ok-text: #27c346;
   --nf-ok-bg: color-mix(in srgb, #27c346 14%, var(--nf-surface-content));
@@ -329,11 +344,13 @@ body[arco-theme="dark"]
   body,
   body[arco-theme="dark"] {
     --nf-glass-fill: var(--nf-glass-fill-solid);
-    --nf-glass-bar-fill: var(--nf-glass-fill-solid);
     --nf-glass-border: var(--nf-separator-subtle);
     --nf-glass-highlight: transparent;
+    --nf-glass-specular: transparent;
+    --nf-glass-hairline: transparent;
     --nf-glass-shadow: none;
     --nf-glass-blur: 0px;
+    --nf-glass-saturate: 100%;
   }
 }
 
@@ -342,10 +359,12 @@ body[arco-theme="dark"]
   body,
   body[arco-theme="dark"] {
     --nf-glass-fill: var(--nf-glass-fill-solid);
-    --nf-glass-bar-fill: var(--nf-glass-fill-solid);
     --nf-glass-brightness: 1;
     --nf-glass-blur: 0px;
+    --nf-glass-saturate: 100%;
     --nf-glass-highlight: transparent;
+    --nf-glass-specular: transparent;
+    --nf-glass-hairline: transparent;
     --nf-glass-border: var(--nf-separator-strong);
     --nf-text-secondary: var(--nf-text-primary);
     --nf-text-tertiary: var(--nf-text-primary);

@@ -1,7 +1,9 @@
 /*
  * Reader bottom action bar (compact windows): back, previous, next, star, more.
- * Same slot and glass surface as the compact bottom navigation it replaces while an article is
- * open. Hides on scroll down and returns on scroll up together with the top bar.
+ * Same slot and floating glass pill as the compact bottom navigation it replaces while an article
+ * is open (Liquid Glass recipe, see liquid-glass.css). The <nav> is a transparent, click-through
+ * frame (safe area and inset); .reader-action-bar__items is the glass. Hides on scroll down and
+ * returns on scroll up together with the top bar.
  */
 .reader-action-bar {
   position: fixed;
@@ -10,43 +12,44 @@
   left: 0;
   z-index: 500;
   box-sizing: border-box;
-  height: calc(56px + env(safe-area-inset-bottom, 0px));
-  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
-    env(safe-area-inset-left, 0px);
-  background-color: var(--nf-glass-fill, var(--color-bg-2));
-  border-top: 1px solid var(--nf-glass-border, var(--color-border-2));
-  box-shadow: var(--nf-glass-shadow, 0 -2px 10px rgba(0, 0, 0, 0.05));
-  -webkit-backdrop-filter: saturate(130%) blur(var(--nf-glass-blur, 16px));
-  backdrop-filter: saturate(130%) blur(var(--nf-glass-blur, 16px));
-  isolation: isolate;
+  height: var(--nf-floating-bar-clearance);
+  padding: 0 calc(var(--nf-floating-bar-inset) + env(safe-area-inset-right, 0px))
+    calc(var(--nf-floating-bar-inset) + env(safe-area-inset-bottom, 0px))
+    calc(var(--nf-floating-bar-inset) + env(safe-area-inset-left, 0px));
+  pointer-events: none;
   user-select: none;
-  transition:
-    transform 160ms cubic-bezier(0, 0, 0.2, 1),
-    opacity 160ms ease;
-  will-change: transform, opacity;
 }
 
-.reader-action-bar--hidden:not(:focus-within) {
-  transform: translateY(100%);
+/* The slide and fade live on the glass pill itself: an opacity or will-change on an ancestor
+   would make it the backdrop root and the blur would have nothing to sample. */
+.reader-action-bar--hidden:not(:focus-within) .reader-action-bar__items {
+  transform: translateY(
+    calc(100% + var(--nf-floating-bar-inset) + env(safe-area-inset-bottom, 0px))
+  );
   opacity: 0;
-  pointer-events: none;
 }
 
 .reader-action-bar--hidden:not(:focus-within) * {
   pointer-events: none !important;
 }
 
-.reader-action-bar__items {
+.reader-action-bar .reader-action-bar__items {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-around;
   box-sizing: border-box;
   width: 100%;
   max-width: 600px;
-  height: 56px;
+  height: var(--nf-floating-bar-height);
   margin: 0 auto;
   padding: 0 8px;
   gap: 8px;
+  border-radius: 28px;
+  pointer-events: auto;
+  transition:
+    transform 160ms cubic-bezier(0, 0, 0.2, 1),
+    opacity 160ms ease;
 }
 
 .reader-action-bar__item {
@@ -64,7 +67,7 @@
   border: 1px solid transparent;
   border-radius: var(--nf-radius-control, 8px);
   background: transparent;
-  color: var(--nf-text-secondary, var(--color-text-2));
+  color: var(--nf-text-primary, var(--color-text-1));
   cursor: pointer;
   touch-action: manipulation;
   transition:
@@ -104,27 +107,11 @@
 
 /* Keep the end of the article clear of the fixed bar. */
 body:has(.reader-action-bar) .article-end {
-  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px + 56px);
+  padding-bottom: calc(var(--nf-floating-bar-clearance) + 24px);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reader-action-bar {
+  .reader-action-bar .reader-action-bar__items {
     transition: none;
-  }
-}
-
-/* No backdrop blur (unsupported, or reduced transparency): use the opaque fill so article text
-   does not show through the bar. */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .reader-action-bar {
-    background-color: var(--nf-glass-fill-solid, var(--color-bg-2));
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .reader-action-bar {
-    background-color: var(--nf-glass-fill-solid, var(--color-bg-2));
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
 }

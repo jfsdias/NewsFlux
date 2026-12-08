@@ -189,9 +189,11 @@
   transition: opacity var(--nf-motion-fast, 180ms) ease-out;
 }
 
+/* Unread: semibold in the primary colour. Read: regular weight in the secondary colour. The weight
+   carries the difference; colour only reinforces it. */
 .article-entry.unread .article-entry-title {
   color: var(--nf-text-primary, var(--color-text-1));
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .article-entry.unread .article-entry-title::before {
@@ -199,7 +201,7 @@
 }
 
 .article-entry.read .article-entry-title {
-  color: var(--nf-text-primary, var(--color-text-1));
+  color: var(--nf-text-secondary, var(--color-text-2));
   font-weight: 400;
 }
 
@@ -211,7 +213,7 @@
 
 .article-entry-card-shell.unread .article-entry-title {
   color: var(--nf-text-primary, var(--color-text-1));
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .article-entry-card-shell.unread .article-entry-title::before {
@@ -219,7 +221,7 @@
 }
 
 .article-entry-card-shell.read .article-entry-title {
-  color: var(--nf-text-primary, var(--color-text-1));
+  color: var(--nf-text-secondary, var(--color-text-2));
   font-weight: 400;
 }
 

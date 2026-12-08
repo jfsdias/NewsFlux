@@ -67,12 +67,12 @@ const useTheme = () => {
         }
       }
 
+      // The status bar is always translucent (white glyphs); a light page under it gets a scrim.
+      const isDarkUnderStatusBar = isPhotoSliderVisible || (readerPalette?.isDark ?? isDarkMode)
       document
         .querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
-        ?.setAttribute(
-          "content",
-          isPhotoSliderVisible || (readerPalette?.isDark ?? isDarkMode) ? "black" : "default",
-        )
+        ?.setAttribute("content", "black-translucent")
+      document.documentElement.dataset.statusScrim = isDarkUnderStatusBar ? "off" : "on"
     }
 
     const isDarkMode = themeMode === "system" ? isSystemDark : themeMode === "dark"

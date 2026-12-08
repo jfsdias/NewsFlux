@@ -26,7 +26,7 @@
 }
 
 .reader-speech--above-bar {
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 56px + 8px);
+  bottom: calc(var(--nf-floating-bar-clearance) + 8px);
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -693,7 +693,7 @@ const ActionButtons = ({
     <>
       <div
         ref={actionButtonsRef}
-        className={`action-buttons reader-chrome ${isBelowMedium ? "mobile" : ""} ${isVisible ? "" : "chrome-hidden"}`.trim()}
+        className={`action-buttons reader-chrome nf-glass-bar nf-glass-bar--header ${isBelowMedium ? "mobile" : ""} ${isVisible || !showActionBar ? "" : "chrome-hidden"}`.trim()}
         data-chrome-state={visibilityState}
       >
         <ReaderBar endButtons={showActionBar ? null : endButtons} startButtons={startButtons} />

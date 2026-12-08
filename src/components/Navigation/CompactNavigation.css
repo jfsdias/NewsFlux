@@ -1,4 +1,8 @@
-/* Compact Navigation Renderer (NAV-VISUAL PR1) */
+/*
+ * Compact Navigation Renderer (NAV-VISUAL PR1). Floating glass pill (Liquid Glass recipe, see liquid-glass.css): the <nav> is a transparent,
+ * click-through frame that reserves the safe area and the inset; the .compact-nav-items pill is the
+ * glass. The frame's height is what the list, the Undo snackbar and the Mark all pill clear.
+ */
 .compact-nav-bar {
   position: fixed;
   bottom: 0;
@@ -9,29 +13,27 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  height: calc(56px + env(safe-area-inset-bottom, 0px));
-  background-color: var(--nf-glass-bar-fill, var(--nf-glass-fill-solid, var(--color-bg-2)));
-  border-top: 1px solid var(--nf-glass-border, var(--color-border-2));
-  box-shadow: var(--nf-glass-shadow, 0 -2px 10px rgba(0, 0, 0, 0.05));
-  -webkit-backdrop-filter: saturate(130%) blur(var(--nf-glass-blur, 16px));
-  backdrop-filter: saturate(130%) blur(var(--nf-glass-blur, 16px));
-  isolation: isolate;
-  contain: layout style;
+  height: var(--nf-floating-bar-clearance);
+  padding: 0 calc(var(--nf-floating-bar-inset) + env(safe-area-inset-right, 0px))
+    calc(var(--nf-floating-bar-inset) + env(safe-area-inset-bottom, 0px))
+    calc(var(--nf-floating-bar-inset) + env(safe-area-inset-left, 0px));
+  pointer-events: none;
   user-select: none;
 }
 
 .compact-nav-items {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-around;
   width: 100%;
   max-width: 600px;
-  height: 56px;
-  margin: 0 auto;
+  height: var(--nf-floating-bar-height);
   box-sizing: border-box;
   padding: 0 8px;
   gap: 4px;
+  border-radius: 28px;
+  pointer-events: auto;
 }
 
 .compact-nav-item {
@@ -50,7 +52,7 @@
   border: 1px solid transparent;
   border-radius: var(--nf-radius-control, 8px);
   background: transparent;
-  color: var(--nf-text-secondary, var(--color-text-2));
+  color: var(--nf-text-primary, var(--color-text-1));
   cursor: pointer;
   touch-action: manipulation;
   transition:
@@ -141,20 +143,4 @@
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
-}
-
-/* No backdrop blur (unsupported, or reduced transparency): use the opaque fill so content text
-   does not show through the bar. */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .compact-nav-bar {
-    background-color: var(--nf-glass-fill-solid, var(--color-bg-2));
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .compact-nav-bar {
-    background-color: var(--nf-glass-fill-solid, var(--color-bg-2));
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
 }

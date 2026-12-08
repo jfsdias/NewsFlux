@@ -91,16 +91,17 @@ for (const [themeName, theme] of [
     }
   })
 
-  test(`${themeName} bottom bar fill keeps its labels readable over any photo`, () => {
-    // Worst cases for a translucent bar: pure white and pure black photos behind it. Bar labels use
-    // the primary and secondary text tokens.
-    for (const backdrop of ["#ffffff", "#000000"]) {
-      const barColour = flatten(theme["--nf-glass-bar-fill"], backdrop)
-      for (const textToken of ["--nf-text-primary", "--nf-text-secondary"]) {
-        const ratio = contrast(parseColor(theme[textToken]).rgb, barColour)
+  test(`${themeName} glass keeps secondary and accent labels readable over every app surface`, () => {
+    // Floating bars and headers sit over app content. Labels use the primary token over arbitrary
+    // photos (src/color-contrast.test.js); secondary text and the accent are checked over the app's
+    // own surfaces.
+    for (const surfaceToken of SURFACE_TOKENS) {
+      const glass = flatten(theme["--nf-glass-fill"], theme[surfaceToken])
+      for (const textToken of ["--nf-text-primary", "--nf-text-secondary", "--nf-accent"]) {
+        const ratioValue = contrast(parseColor(theme[textToken]).rgb, glass)
         assert.ok(
-          ratio >= 4.5,
-          `${themeName} ${textToken} on the bar over ${backdrop} is ${ratio.toFixed(2)}:1`,
+          ratioValue >= 4.5,
+          `${themeName} ${textToken} on glass over ${surfaceToken} is ${ratioValue.toFixed(2)}:1`,
         )
       }
     }

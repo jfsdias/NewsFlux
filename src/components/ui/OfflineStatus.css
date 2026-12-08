@@ -13,7 +13,7 @@
 
 /* Above the phone tab bar, and level with the floating "Mark all as read" control beside it. */
 .app[data-window-class="COMPACT"][data-reader-active="false"] .offline-status-region {
-  bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 20px);
+  bottom: calc(var(--nf-floating-bar-clearance) + 20px);
 }
 
 .offline-status {

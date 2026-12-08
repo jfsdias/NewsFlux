@@ -1,8 +1,10 @@
 /*
  * Reader top bar (R4): back on the start side, 12px from the edge; star, "Aa" and "more" on the end side.
- * It hides on scroll down, returns on scroll up and whenever focus is inside it.
+ * Glass (Liquid Glass recipe, see liquid-glass.css) over the article, which scrolls under it. With the
+ * thumb bar (compact windows) it hides on scroll down, returns on scroll up and whenever focus is
+ * inside it; without a thumb bar it is the only way back, so it stays put.
  */
-.action-buttons {
+.action-buttons.nf-glass-bar {
   position: sticky;
   top: 0;
   inset-inline: 0;
@@ -10,11 +12,9 @@
   box-sizing: border-box;
   padding: env(safe-area-inset-top, 0px) calc(12px + env(safe-area-inset-right, 0px)) 0
     calc(12px + env(safe-area-inset-left, 0px));
-  background-color: var(--nf-surface-content);
   transition:
     transform 160ms cubic-bezier(0, 0, 0.2, 1),
     opacity 160ms ease;
-  will-change: transform, opacity;
 }
 
 .action-buttons.chrome-hidden:not(:focus-within) {

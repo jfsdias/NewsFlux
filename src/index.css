@@ -91,6 +91,20 @@ body,
   pointer-events: none;
 }
 
+/* Light chrome under the translucent status bar: a scrim keeps its white glyphs legible. useTheme
+   sets data-status-scrim="on" while the page under the bar is light; dark pages need none. */
+html[data-status-scrim="on"] .pwa-status-bar {
+  height: env(safe-area-inset-top, 0px);
+  background: linear-gradient(
+    180deg,
+    var(--nf-status-scrim) 0,
+    var(--nf-status-scrim) 70%,
+    transparent 100%
+  );
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+}
+
 @supports (-webkit-touch-callout: none) {
   .installed-pwa .pwa-status-bar {
     display: block;
@@ -151,7 +165,7 @@ a {
 
 /* Feedback (Undo above all) sits at the bottom, never over the list header or title, on every
    touch layout and on every window narrower than 1100px. It clears the docked list footer
-   (8px + 48px + 8px) and, on compact windows, the bottom bar (56px + safe area) and the floating
+   (8px + 48px + 8px) and, on compact windows, the floating bottom bar (56px + inset + safe area) and the floating
    Mark all as read pill (16px above the bar, up to 52px tall) so it never blocks those controls. */
 .arco-notification-wrapper {
   --nf-snackbar-bottom: calc(env(safe-area-inset-bottom, 0px) + 64px + 8px);
@@ -159,7 +173,7 @@ a {
 
 @media screen and (max-width: 599px) and (min-height: 480px) {
   .arco-notification-wrapper {
-    --nf-snackbar-bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 16px + 52px + 12px);
+    --nf-snackbar-bottom: calc(var(--nf-floating-bar-clearance) + 16px + 52px + 12px);
   }
 }
 

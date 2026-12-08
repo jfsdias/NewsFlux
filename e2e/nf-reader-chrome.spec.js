@@ -182,17 +182,25 @@ for (const { width, height, phone } of VIEWPORTS) {
         }
       })
 
-      await test.step("the bar hides on scroll down and returns on scroll up", async () => {
-        // Focus inside the bar keeps it visible by design, so release it first.
-        await page.evaluate(() => document.activeElement?.blur())
-        await expect(bar).not.toHaveClass(/chrome-hidden/)
-        await scrollReader(page, 900)
-        await page.mouse.move(width / 2, height / 2)
-        await page.mouse.wheel(0, 400)
-        await expect(bar).toHaveClass(/chrome-hidden/)
-        await page.mouse.wheel(0, -300)
-        await expect(bar).not.toHaveClass(/chrome-hidden/)
-      })
+      await test.step(
+        phone
+          ? "the bar hides on scroll down and returns on scroll up"
+          : "without a thumb bar the top bar stays visible while scrolling",
+        async () => {
+          // Focus inside the bar keeps it visible by design, so release it first.
+          await page.evaluate(() => document.activeElement?.blur())
+          await expect(bar).not.toHaveClass(/chrome-hidden/)
+          await scrollReader(page, 900)
+          await page.mouse.move(width / 2, height / 2)
+          await page.mouse.wheel(0, 400)
+          // Without a thumb bar, Back to list is the only way out: the top bar must never hide.
+          await (phone
+            ? expect(bar).toHaveClass(/chrome-hidden/)
+            : expect(bar).not.toHaveClass(/chrome-hidden/))
+          await page.mouse.wheel(0, -300)
+          await expect(bar).not.toHaveClass(/chrome-hidden/)
+        },
+      )
 
       await test.step("end of article: original link and Next/Previous blocks", async () => {
         await scrollReader(page)
