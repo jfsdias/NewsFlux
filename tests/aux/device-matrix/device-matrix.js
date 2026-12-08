@@ -117,7 +117,7 @@ const login = async (page) => {
   await page.getByPlaceholder("Please input server address").waitFor()
   const token = page.getByPlaceholder("Please input API token")
   if (!(await token.isVisible())) {
-    await page.getByRole("button", { name: "API Token", exact: true }).click()
+    await page.getByRole("button", { name: "API token", exact: true }).click()
     await token.waitFor()
   }
   await page.getByPlaceholder("Please input server address").fill(`http://127.0.0.1:${apiPort}`)

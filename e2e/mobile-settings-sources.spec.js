@@ -207,7 +207,7 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
     await expect(toggle).not.toHaveAttribute("aria-checked", initial)
     await resetAll.scrollIntoViewIfNeeded()
     await resetAll.click()
-    await expect(confirm.getByText("Confirm Reset")).toBeVisible()
+    await expect(confirm.getByText("Confirm reset")).toBeVisible()
     await confirm.getByRole("button", { name: "Cancel" }).click()
     await expect(toggle).not.toHaveAttribute("aria-checked", initial)
     await resetAll.click()
