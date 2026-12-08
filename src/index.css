@@ -91,6 +91,20 @@ body,
   pointer-events: none;
 }
 
+/* Light chrome under the translucent status bar: a scrim keeps its white glyphs legible. useTheme
+   sets data-status-scrim="on" while the page under the bar is light; dark pages need none. */
+html[data-status-scrim="on"] .pwa-status-bar {
+  height: env(safe-area-inset-top, 0px);
+  background: linear-gradient(
+    180deg,
+    var(--nf-status-scrim) 0,
+    var(--nf-status-scrim) 70%,
+    transparent 100%
+  );
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+}
+
 @supports (-webkit-touch-callout: none) {
   .installed-pwa .pwa-status-bar {
     display: block;

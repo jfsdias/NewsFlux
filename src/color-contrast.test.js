@@ -254,6 +254,16 @@ test("status bar is translucent so glass reads through it", () => {
   assert.match(html, /content="black-translucent" name="apple-mobile-web-app-status-bar-style"/)
   const hook = readFileSync(new URL("hooks/useTheme.js", import.meta.url), "utf8")
   assert.ok(hook.includes('"black-translucent"'))
+  assert.ok(hook.includes("statusScrim"))
+})
+
+test("light pages under the translucent status bar get a scrim that keeps white glyphs at 4.5:1", () => {
+  const scrim = parseColor(light["--nf-status-scrim"])
+  // Worst case: a pure white page behind the scrim.
+  const backdrop = flatten(light["--nf-status-scrim"], [255, 255, 255])
+  assert.ok(scrim.alpha > 0)
+  const value = ratio([255, 255, 255], backdrop)
+  assert.ok(value >= 4.5, `white status glyphs on the scrim are ${value.toFixed(2)}:1`)
 })
 
 test("Arco tertiary and quaternary text roles are bridged in light", () => {

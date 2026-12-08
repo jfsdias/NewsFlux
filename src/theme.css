@@ -60,6 +60,8 @@ body {
   --nf-glass-brightness: 1;
   --nf-glass-fill-solid: #fff;
   /* Floating bars (compact navigation, reader thumb bar) sit this far from the screen edges. */
+  /* Light pages under a translucent iOS status bar (white glyphs): white text stays >= 4.5:1. */
+  --nf-status-scrim: rgb(0 0 0 / 60%);
   --nf-floating-bar-height: 56px;
   --nf-floating-bar-inset: 12px;
   --nf-floating-bar-clearance: calc(

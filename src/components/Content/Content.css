@@ -35,6 +35,40 @@
   flex-direction: column;
 }
 
+/* The wrapper is invisible while the header stays in flow (pointer lists). */
+.list-header-overlay {
+  display: contents;
+}
+
+/*
+ * Touch lists: the header (and the muted-sources notice) is a glass sheet laid over the top of the
+ * list, which scrolls under it. useListHeaderInset publishes its height as --nf-list-header-height;
+ * the list reserves that much above its first row (it scrolls away) and as scroll padding.
+ */
+.entry-col--header-overlay {
+  position: relative;
+}
+
+.entry-col--header-overlay > .list-header-overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 5;
+  display: block;
+}
+
+.entry-col--header-overlay > .list-header-overlay .search-and-sort-bar {
+  position: relative;
+  background-color: transparent;
+  border-bottom: 0;
+}
+
+.entry-col.entry-col--header-overlay .entry-list.entry-list {
+  padding-top: calc(var(--nf-list-header-height, 0px) + 6px);
+  scroll-padding-top: var(--nf-list-header-height, 0px);
+}
+
 .entry-col-full-width {
   flex: 1 1 auto;
   min-width: 0;

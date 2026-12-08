@@ -24,10 +24,11 @@ import useContentHotkeys from "@/hooks/useContentHotkeys"
 import useDocumentTitle from "@/hooks/useDocumentTitle"
 import useKeyHandlers from "@/hooks/useKeyHandlers"
 import { polyglotState } from "@/hooks/useLanguage"
+import useListHeaderInset, { LIST_HEADER_INSET_PROPERTY } from "@/hooks/useListHeaderInset"
 import useMarkSelectedRead from "@/hooks/useMarkSelectedRead"
 import useReaderNavigation from "@/hooks/useReaderNavigation"
 import useReaderSurface from "@/hooks/useReaderSurface"
-import useScreenWidth from "@/hooks/useScreenWidth"
+import useScreenWidth, { hasCoarsePointerState } from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import {
   contentState,
@@ -172,6 +173,16 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
 
   const { refreshFeedData } = useAppData()
   const { isBelowMedium } = useScreenWidth()
+  const hasCoarsePointer = useStore(hasCoarsePointerState)
+  // Touch lists scroll natively: the glass header overlays them and the rows scroll under it.
+  const isListHeaderOverlay = isBelowMedium || hasCoarsePointer
+  const entryColRef = useRef(null)
+  const listHeaderRef = useRef(null)
+  useListHeaderInset({
+    columnRef: entryColRef,
+    enabled: isListHeaderOverlay && !ListContent,
+    headerRef: listHeaderRef,
+  })
   const currentArticleListRequestKey = createArticleListRequestKey({
     content: contentSnapshot,
     settings: requestSettings,
@@ -385,8 +396,12 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
     }
     const rowBox = row.getBoundingClientRect()
     const scrollerBox = scroller.getBoundingClientRect()
-    if (rowBox.top < scrollerBox.top) {
-      scroller.scrollTop += rowBox.top - scrollerBox.top
+    // The glass list header overlays the top of a touch list; a row must clear it.
+    const headerInset =
+      Number.parseFloat(getComputedStyle(scroller).getPropertyValue(LIST_HEADER_INSET_PROPERTY)) ||
+      0
+    if (rowBox.top < scrollerBox.top + headerInset) {
+      scroller.scrollTop += rowBox.top - scrollerBox.top - headerInset
     } else if (rowBox.bottom > scrollerBox.bottom) {
       scroller.scrollTop += rowBox.bottom - scrollerBox.bottom
     }
@@ -403,9 +418,11 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
           </h1>
         )}
         <div
+          ref={entryColRef}
           aria-hidden={isListCovered || undefined}
           inert={isListCovered || undefined}
           className={classNames("entry-col", {
+            "entry-col--header-overlay": isListHeaderOverlay,
             "entry-col-full-width": isEntryColFullWidth,
             "entry-col-split": isReaderDocked && isDetailLayerActive,
           })}
@@ -425,20 +442,27 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
             />
           ) : (
             <>
-              <SearchAndSortBar
-                fullWidth={isEntryColFullWidth || isReaderDocked}
-                selectedCount={selection.selectedCount}
-                selectionAvailable={selection.isAvailable}
-                selectionBusy={isMarkingSelectedRead}
-                selectionMode={selection.isSelectionMode}
-                selectionTriggerRef={selection.selectionTriggerRef}
-                onCancelSelection={selection.exitSelectionMode}
-                onEnterSelectionMode={selection.enterSelectionMode}
-                onMarkOlderRead={setAgePresetDays}
-                onMarkSelectedRead={markSelectedRead}
-                onRefresh={fetchArticleListWithRelatedData}
-              />
-              <MutedNotice />
+              <div
+                ref={listHeaderRef}
+                className={classNames("list-header-overlay", {
+                  "nf-glass-bar nf-glass-bar--header": isListHeaderOverlay,
+                })}
+              >
+                <SearchAndSortBar
+                  fullWidth={isEntryColFullWidth || isReaderDocked}
+                  selectedCount={selection.selectedCount}
+                  selectionAvailable={selection.isAvailable}
+                  selectionBusy={isMarkingSelectedRead}
+                  selectionMode={selection.isSelectionMode}
+                  selectionTriggerRef={selection.selectionTriggerRef}
+                  onCancelSelection={selection.exitSelectionMode}
+                  onEnterSelectionMode={selection.enterSelectionMode}
+                  onMarkOlderRead={setAgePresetDays}
+                  onMarkSelectedRead={markSelectedRead}
+                  onRefresh={fetchArticleListWithRelatedData}
+                />
+                <MutedNotice />
+              </div>
               <ArticleList
                 ref={entryListRef}
                 cardsRef={cardsRef}
