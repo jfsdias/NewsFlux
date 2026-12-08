@@ -60,3 +60,66 @@ test("UX-REACH-01: diagnostic wide touch trace", async ({ openApp }) => {
     `DIAG-BOX ${JSON.stringify({ box, after: await page.locator(".mark-all-read-floating").boundingBox() })}`,
   )
 })
+
+test("UX-REACH-01: diagnostic popover trace", async ({ openApp }) => {
+  const { page } = await openApp({
+    path: "/all",
+    width: 466,
+    height: 844,
+    touch: true,
+    settings: { skipMarkAllReadConfirmation: false },
+  })
+  const action = page.getByRole("button", { name: "Mark all as read" })
+  const client = await page.context().newCDPSession(page)
+  const centre = async () => {
+    const box = await action.boundingBox()
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  }
+  let p = await centre()
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ id: 1, x: p.x, y: p.y }],
+  })
+  await page.waitForTimeout(600)
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ id: 1, x: p.x - 64, y: p.y - 40 }],
+  })
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  p = await centre()
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ id: 1, x: p.x, y: p.y }],
+  })
+  await page.waitForTimeout(600)
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  const samples = []
+  for (let i = 0; i < 6; i += 1) {
+    samples.push(
+      await page.evaluate(() => {
+        const restore = document.querySelector(".mark-all-read-restore-position")
+        if (!restore) {
+          return "no restore button"
+        }
+        const rect = restore.getBoundingClientRect()
+        const hit = document.elementFromPoint(
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2,
+        )
+        const popup = restore.closest(".arco-trigger-popup")
+        return JSON.stringify({
+          rect: [rect.left, rect.top, rect.width, rect.height],
+          hit: hit?.className?.toString().slice(0, 60),
+          hitIsRestore: restore.contains(hit),
+          popupZ: popup && getComputedStyle(popup).zIndex,
+          popupOpacity: popup && getComputedStyle(popup).opacity,
+          popupPointer: popup && getComputedStyle(popup).pointerEvents,
+          popupStyle: popup?.getAttribute("style"),
+        })
+      }),
+    )
+    await page.waitForTimeout(150)
+  }
+  console.log(`DIAG2\n${samples.join("\n")}\nDIAG2-END`)
+  await client.detach()
+})
