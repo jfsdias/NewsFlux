@@ -140,7 +140,7 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     const activeId = () => page.evaluate(() => new URL(location.href).pathname)
 
     await openEntry(seed.A[0])
-    await expect(page.getByRole("button", { name: "Close article" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Back to list" }).first()).toBeVisible()
     const startPath = await activeId()
     await page.keyboard.press("j")
     // The hidden duplicates A2/A3 are skipped: the next displayed entry is U, then B1.
@@ -155,7 +155,7 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     await expectNoMutations(mock)
 
     // Once the user expands the group, its members join the previous/next sequence.
-    await page.getByRole("button", { name: "Close article" }).click()
+    await page.getByRole("button", { name: "Back to list" }).first().click()
     await showButton(page, 2).click()
     await openEntry(seed.A[0])
     await page.keyboard.press("j")
@@ -392,13 +392,9 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     expect(await entryIds(page)).toEqual(expect.not.arrayContaining(twinIds.slice(1)))
     await expectNoMutations(mock)
 
-    await page
-      .getByRole("button", { name: "Mark all as read", exact: true })
-      .first()
-      .click({ position: { x: 8, y: 36 } })
-    await expect(page.getByText("Mark all as read?")).toBeVisible()
-    await expectNoMutations(mock)
-    await page.locator(".arco-popconfirm-btn .arco-btn-primary").click()
+    // Undo is the safety net, so Mark all runs on the first tap with no confirmation popover.
+    await page.getByRole("button", { name: "Mark all as read", exact: true }).first().click()
+    await expect(page.getByText("Mark all as read?")).toHaveCount(0)
     await expect(page.getByRole("alert")).toBeVisible()
     await expect
       .poll(async () => {

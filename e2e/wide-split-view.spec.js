@@ -93,7 +93,7 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
     await expect(page).toHaveURL(new RegExp(`/all/entry/${second}$`))
     await expect(readerTitle(page)).toContainText(`Notícia ${second}:`)
 
-    await page.getByRole("button", { name: "Close article" }).tap()
+    await page.getByRole("button", { name: "Back to list" }).first().tap()
     await expect(page).toHaveURL(/\/all$/)
     await expect(page.locator(".article-container")).toHaveCount(0)
     await expect(cards(page).first()).toBeVisible()

@@ -1,7 +1,8 @@
 export const EXPECTED_UX_REACH_TESTS = Object.freeze([
   "UX-REACH-01: coarse-pointer control stays reachable without blocking article hits or navigation",
   "UX-REACH-01: dragging moves the control but emits no bulk mutation or confirmation",
-  "UX-REACH-01: a real touch drag on the grip never activates Mark All",
+  "UX-REACH-01: a real touch long-press drag never activates Mark All",
+  "UX-REACH-01: a quick scroll gesture starting on the control cancels the hold and moves nothing",
   "UX-REACH-01: pointer cancellation restores the origin and suppresses activation",
   "UX-REACH-01: ordinary scrolling and a touch tap preserve the existing confirmation flow",
   "UX-REACH-01: keyboard can reposition and reset without losing action activation",

@@ -21,7 +21,7 @@ const hasValidEvidence = (diagnostics) => {
     isFiniteNumber(viewport?.height) &&
     viewport.height > 0 &&
     diagnostics.inputMode === "touch" &&
-    closeButton?.accessibleName === "Close article" &&
+    closeButton?.accessibleName === "Back to list" &&
     [
       closeButton.rect?.x,
       closeButton.rect?.y,
@@ -60,9 +60,9 @@ export const classifyQa001CenterHit = (diagnostics, { knownDefectExpected = fals
       ? {
           state: "FAILED",
           evidence: diagnostics,
-          message: `QA-001 known-defect marker for ${diagnostics.viewport.width}x${diagnostics.viewport.height} no longer reproduces; Close article received its center: ${serialize(diagnostics)}`,
+          message: `QA-001 known-defect marker for ${diagnostics.viewport.width}x${diagnostics.viewport.height} no longer reproduces; Back to list received its center: ${serialize(diagnostics)}`,
         }
-      : { state: "PASSED", evidence: diagnostics, message: "Close article received its center" }
+      : { state: "PASSED", evidence: diagnostics, message: "Back to list received its center" }
   }
 
   const sidebarInterceptConfirmed =
@@ -80,7 +80,7 @@ export const classifyQa001CenterHit = (diagnostics, { knownDefectExpected = fals
     return {
       state: "KNOWN_DEFECT",
       evidence: diagnostics,
-      message: `QA-001 demonstrated Open sidebar intercepting Close article at ${diagnostics.viewport.width}x${diagnostics.viewport.height}`,
+      message: `QA-001 demonstrated Open sidebar intercepting Back to list at ${diagnostics.viewport.width}x${diagnostics.viewport.height}`,
     }
   }
 

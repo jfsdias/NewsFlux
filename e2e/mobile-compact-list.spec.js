@@ -276,7 +276,7 @@ test("MOBILE-LIST-3: the options menu holds list commands and never Mark all", a
   await expect(page).toHaveURL(/\/history$/)
 })
 
-test("MOBILE-LIST-4: the floating Mark all pill confirms, marks and offers Undo, and hides when empty", async ({
+test("MOBILE-LIST-4: the floating Mark all pill marks on the first tap and offers Undo, and hides when empty", async ({
   openApp,
   mock,
 }) => {
@@ -292,8 +292,7 @@ test("MOBILE-LIST-4: the floating Mark all pill confirms, marks and offers Undo,
   expect(box.y + box.height).toBeLessThan(nav.y)
 
   await pill.click()
-  await expect(page.getByText("Mark all as read?", { exact: true })).toBeVisible()
-  await page.getByRole("button", { name: "Mark All as Read", exact: true }).click()
+  await expect(page.getByText("Mark all as read?", { exact: true })).toHaveCount(0)
   await expect.poll(() => readCount(mock)).toBeGreaterThan(100)
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible()
 
@@ -496,31 +495,23 @@ test("MOBILE-LIST-12: the compact header folds its second row while scrolling do
   await expect.poll(headerHeight).toBeCloseTo(expanded, 0)
 })
 
-test("MOBILE-LIST-13: the list ends clear of Mark all, whose grip is a labelled 44pt target", async ({
+test("MOBILE-LIST-13: the list ends clear of Mark all and the whole pill, corners included, is the tap target", async ({
   openApp,
+  mock,
 }) => {
   const { page } = await openPhone(openApp, { settings: { showStatus: "unread" } })
   await expect(cards(page).first()).toBeVisible()
   const pill = markAllPill(page)
   await expect(pill).toBeVisible()
-
-  const grip = page.getByRole("button", { name: "Move the floating button", exact: true })
-  await expect(grip).toBeVisible()
-  // The 24px grip keeps its look; its touch target reaches 20px out from its centre.
-  const gripBox = await grip.boundingBox()
-  const centre = { x: gripBox.x + gripBox.width / 2, y: gripBox.y + gripBox.height / 2 }
-  for (const point of [
-    { x: centre.x, y: centre.y - 20 },
-    { x: centre.x + 20, y: centre.y },
-  ]) {
-    expect(
-      await page.evaluate(
-        ({ x, y }) =>
-          document.elementFromPoint(x, y)?.closest(".mark-all-read-drag-handle") !== null,
-        point,
-      ),
-    ).toBe(true)
-  }
+  // The grip is gone: nothing but the pill itself sits at its top-right corner.
+  await expect(page.locator(".mark-all-read-drag-handle")).toHaveCount(0)
+  const box = await pill.boundingBox()
+  expect(
+    await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.closest(".mark-all-read-action") !== null,
+      { x: box.x + box.width - 6, y: box.y + 6 },
+    ),
+  ).toBe(true)
 
   const scrollArea = listScrollArea(page)
   await expect
@@ -540,4 +531,97 @@ test("MOBILE-LIST-13: the list ends clear of Mark all, whose grip is a labelled 
       return pillBox !== null && lastRowBottom > 0 && lastRowBottom <= pillBox.y
     })
     .toBe(true)
+
+  // A tap in the top-right corner marks all; it never opens a position popover.
+  const corner = await pill.boundingBox()
+  await page.mouse.click(corner.x + corner.width - 6, corner.y + 6)
+  await expect.poll(() => readCount(mock)).toBeGreaterThan(100)
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Restore position" })).toHaveCount(0)
+})
+
+test("MOBILE-LIST-14: press and hold moves the pill, and Restore position in the list menu docks it", async ({
+  openApp,
+  mock,
+}) => {
+  const { page } = await openPhone(openApp, { settings: { showStatus: "unread" } })
+  await expect(cards(page).first()).toBeVisible()
+  const pill = markAllPill(page)
+  await expect(pill).toBeVisible()
+  const docked = await pill.boundingBox()
+
+  // Restore position is offered only once the pill has been moved.
+  await openOptionsMenu(page)
+  await expect(page.getByRole("menuitem", { name: "Restore position" })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+
+  const centre = { x: docked.x + docked.width / 2, y: docked.y + docked.height / 2 }
+  await page.mouse.move(centre.x, centre.y)
+  await page.mouse.down()
+  await page.waitForTimeout(600)
+  await page.mouse.move(centre.x - 80, centre.y - 120, { steps: 8 })
+  await page.mouse.up()
+  const moved = await pill.boundingBox()
+  expect(moved.x).toBeLessThan(docked.x - 40)
+  expect(moved.y).toBeLessThan(docked.y - 60)
+  // Releasing a drag is not a tap: nothing was marked.
+  expect(await readCount(mock)).toBe(0)
+
+  await openOptionsMenu(page)
+  await page.getByRole("menuitem", { name: "Restore position" }).click()
+  await expect
+    .poll(async () => {
+      const box = await pill.boundingBox()
+      return Math.abs(box.x - docked.x) < 1 && Math.abs(box.y - docked.y) < 1
+    })
+    .toBe(true)
+  await openOptionsMenu(page)
+  await expect(page.getByRole("menuitem", { name: "Restore position" })).toHaveCount(0)
+})
+
+test("MOBILE-LIST-15: the open Duo gets 44pt targets 8pt apart in the footer and the list header, with a fine pointer too", async ({
+  openApp,
+}) => {
+  // 951x669 is the MEDIUM window class: touch sizing follows the class, not only the pointer.
+  const { page } = await openApp({ path: "/all", width: 951, height: 669 })
+  await expect(cards(page).first()).toBeVisible()
+  await expect(page.locator(".app")).toHaveAttribute("data-touch-ui", "true")
+
+  const controls = await page.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        ".entry-panel button, .entry-panel label.arco-radio-button, .search-and-sort-bar button",
+      ),
+    ]
+      .map((element) => {
+        const { bottom, height, left, right, top, width } = element.getBoundingClientRect()
+        return {
+          name: element.getAttribute("aria-label") || element.textContent.trim(),
+          segment: element.matches("label.arco-radio-button"),
+          bottom,
+          height,
+          left,
+          right,
+          top,
+          width,
+        }
+      })
+      .filter(({ height, width }) => width > 0 && height > 0),
+  )
+  expect(controls.length).toBeGreaterThan(4)
+  for (const control of controls) {
+    expect(control.width, `${control.name} width`).toBeGreaterThanOrEqual(43.5)
+    expect(control.height, `${control.name} height`).toBeGreaterThanOrEqual(43.5)
+  }
+  // Separate controls sit at least 8pt apart (segments of one Unread | All control abut by design).
+  for (const [index, first] of controls.entries()) {
+    for (const second of controls.slice(index + 1)) {
+      if (first.segment && second.segment) {
+        continue
+      }
+      const gapX = Math.max(second.left - first.right, first.left - second.right)
+      const gapY = Math.max(second.top - first.bottom, first.top - second.bottom)
+      expect(Math.max(gapX, gapY), `${first.name} / ${second.name} gap`).toBeGreaterThanOrEqual(7.5)
+    }
+  }
 })

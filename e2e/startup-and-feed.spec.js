@@ -49,15 +49,15 @@ test.describe("F02 Feed loading and refresh", () => {
     expect(await cards(page).count()).toBeGreaterThanOrEqual(3)
   })
 
-  test("F02-2: [touch] Close article is tappable while new entries arrive", async ({
+  test("F02-2: [touch] Back to list is tappable while new entries arrive", async ({
     openApp,
     mock,
   }) => {
     const { page } = await openApp({ path: "/all/entry/10", touch: true })
-    await expect(page.getByRole("button", { name: "Close article" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Back to list" }).first()).toBeVisible()
     await mock.inject(3)
 
-    const closeCenter = await center(page.getByRole("button", { name: "Close article" }))
+    const closeCenter = await center(page.getByRole("button", { name: "Back to list" }).first())
     await page.touchscreen.tap(closeCenter.x, closeCenter.y)
     await expect(page).toHaveURL(/\/all$/)
   })
@@ -67,12 +67,12 @@ test.describe("F02 Feed loading and refresh", () => {
     mock,
   }) => {
     const { page } = await openApp({ path: "/all/entry/10" })
-    await expect(page.getByRole("button", { name: "Close article" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Back to list" }).first()).toBeVisible()
     await mock.inject(3)
 
     await expect(page).toHaveURL(/\/all\/entry\/10$/)
     await expect(page.getByText("Notícia 10").first()).toBeVisible()
-    await page.getByRole("button", { name: "Close article" }).click()
+    await page.getByRole("button", { name: "Back to list" }).first().click()
     await expect(page).toHaveURL(/\/all$/)
     await page.getByRole("button", { name: "Refresh" }).first().click()
     await expect(page.getByText("NOVA").first()).toBeVisible()
