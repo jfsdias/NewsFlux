@@ -381,11 +381,6 @@ button.sources-category-toggle:focus-visible {
   white-space: nowrap;
 }
 
-.source-pill--ok {
-  background-color: var(--nf-ok-bg);
-  color: var(--nf-ok-text);
-}
-
 .source-pill--stale {
   background-color: var(--nf-warn-bg);
   color: var(--nf-warn-text);
@@ -469,4 +464,181 @@ button.sources-category-toggle:focus-visible {
 
 .saved-views-nav--page li + li {
   border-top: 1px solid var(--nf-separator-subtle);
+}
+
+.feed-health-friendly-message {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+/* ---------- Needs attention: failing, paused and stale sources above the list ---------- */
+.sources-attention {
+  margin: 0 16px 16px;
+}
+
+.sources-attention-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 0 4px 8px;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-card-title);
+}
+
+.sources-attention-title:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: 2px;
+}
+
+.sources-attention-count {
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.sources-attention-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sources-attention-card {
+  border-left: 4px solid var(--nf-text-tertiary);
+  border-radius: var(--nf-radius-card);
+  background-color: var(--nf-surface-content);
+  padding: 12px;
+  min-width: 0;
+}
+
+.sources-attention-card[data-attention-status="error"] {
+  border-left-color: var(--nf-err-text);
+}
+
+.sources-attention-card[data-attention-status="stale"] {
+  border-left-color: var(--nf-warn-text);
+}
+
+.sources-attention-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sources-attention-name {
+  margin: 0;
+  overflow: hidden;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-body);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sources-attention-message,
+.sources-attention-meta,
+.sources-attention-details p,
+.sources-attention-result {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.sources-attention-message {
+  color: var(--nf-text-primary);
+  font: var(--nf-type-body);
+}
+
+.sources-attention-meta {
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.sources-attention-details {
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-meta);
+}
+
+.sources-attention-details summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--mobile-form-control-size);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.sources-attention-details summary:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: -2px;
+}
+
+.sources-attention-details p {
+  margin-top: 0;
+  font-family: ui-monospace, monospace;
+}
+
+.sources-attention-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sources-attention-action,
+.sources-attention-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid var(--nf-separator-subtle);
+  border-radius: var(--nf-radius-control);
+  background-color: var(--nf-surface-raised);
+  padding: 0 14px;
+  min-width: var(--mobile-form-control-size);
+  min-height: var(--mobile-form-control-size);
+  color: var(--nf-text-primary);
+  font: var(--nf-type-label);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.sources-attention-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.sources-attention-action:focus-visible,
+.sources-attention-toggle:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: 2px;
+}
+
+.sources-attention-toggle {
+  display: flex;
+  margin-top: 8px;
+  width: 100%;
+  color: var(--nf-accent);
+}
+
+.sources-attention-result {
+  font: var(--nf-type-meta);
+}
+
+.sources-attention-result[data-tone="error"] {
+  color: var(--nf-err-text);
+}
+
+.sources-attention-result[data-tone="success"] {
+  color: var(--nf-ok-text);
+}
+
+.sources-attention-result[data-tone="info"] {
+  color: var(--nf-text-secondary);
 }

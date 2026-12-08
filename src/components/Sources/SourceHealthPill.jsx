@@ -2,18 +2,14 @@ import { Button, Popover } from "@arco-design/web-react"
 import { useRef, useState } from "react"
 
 import { generateReadableDate } from "@/utils/date"
+import describeFeedError from "@/utils/feed-error-copy"
 
-const LABELS = {
-  error: "Error",
-  ok: "OK",
-  paused: "Paused",
-  stale: "Stale",
-  unchecked: "Pending",
-}
-
-// Soft status pill. Always carries text: colour alone never says what is wrong.
-export const SourceHealthPill = ({ status }) => (
-  <span className={`source-pill source-pill--${status}`}>{LABELS[status]}</span>
+// Soft status pill. Always carries text: colour alone never says what is wrong. A healthy source
+// shows no pill at all (the caller does not render one for "ok").
+export const SourceHealthPill = ({ polyglot, status }) => (
+  <span className={`source-pill source-pill--${status}`}>
+    {polyglot.t(`sources.pill_${status}`)}
+  </span>
 )
 
 // The Error pill is a button: it opens the provider's error message with a retry, as the
@@ -23,6 +19,7 @@ export const SourceErrorPill = ({ feed, polyglot, retrying, onRetry }) => {
   const triggerRef = useRef(null)
   const detailsId = `source-health-details-${feed.id}`
   const detailsLabel = polyglot.t("sidebar.feed_update_error")
+  const errorCopy = describeFeedError(feed.parsing_error_message)
 
   const changeVisibility = (nextVisible) => {
     setVisible(nextVisible)
@@ -55,7 +52,10 @@ export const SourceErrorPill = ({ feed, polyglot, retrying, onRetry }) => {
           }}
         >
           <div className="feed-health-details-title">{detailsLabel}</div>
-          <div className="feed-health-error-message">{feed.parsing_error_message}</div>
+          <div className="feed-health-friendly-message">
+            {polyglot.t(`sources.attention.error.${errorCopy.key}`)}
+          </div>
+          <div className="feed-health-error-message">{errorCopy.details}</div>
           {feed.checked_at && (
             <div className="feed-health-checked-at">
               <span>{polyglot.t("feed_table.table_checked_at")}</span>
@@ -92,7 +92,7 @@ export const SourceErrorPill = ({ feed, polyglot, retrying, onRetry }) => {
           }
         }}
       >
-        <SourceHealthPill status="error" />
+        <SourceHealthPill polyglot={polyglot} status="error" />
       </button>
     </Popover>
   )
