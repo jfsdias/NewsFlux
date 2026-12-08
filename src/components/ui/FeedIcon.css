@@ -1,3 +1,8 @@
+.feed-icon-image {
+  border-radius: 20%;
+  background-color: var(--nf-surface-raised, var(--color-fill-2));
+}
+
 .feed-icon-monogram {
   display: inline-flex;
   box-sizing: border-box;

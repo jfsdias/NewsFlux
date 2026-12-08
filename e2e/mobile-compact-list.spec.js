@@ -626,3 +626,22 @@ test("MOBILE-LIST-15: the open Duo gets 44pt targets 8pt apart in the footer and
     }
   }
 })
+
+test("MOBILE-LIST-16: on the open Duo with a coarse pointer the options menu items are 44pt tall", async ({
+  openApp,
+}) => {
+  // Arco menus are portalled to <body>: their touch sizing follows the pointer, not the 768px width.
+  const { page } = await openPhone(openApp, { viewport: { width: 951, height: 669 } })
+  await expect(cards(page).first()).toBeVisible()
+  await openOptionsMenu(page)
+
+  const heights = await page.evaluate(() =>
+    [...document.querySelectorAll(".mobile-action-menu .arco-dropdown-menu-item")]
+      .map((element) => element.getBoundingClientRect().height)
+      .filter((height) => height > 0),
+  )
+  expect(heights.length).toBeGreaterThan(3)
+  for (const height of heights) {
+    expect(height).toBeGreaterThanOrEqual(43.5)
+  }
+})

@@ -16,6 +16,16 @@
   bottom: calc(var(--nf-floating-bar-clearance) + 20px);
 }
 
+/* With an article open on a compact window the glass reader bar takes the tab bar's slot. */
+.app[data-window-class="COMPACT"][data-reader-active="true"] .offline-status-region {
+  bottom: calc(var(--nf-floating-bar-clearance) + 8px);
+}
+
+/* Medium and expanded windows dock the list footer (8px + 48px + 8px, with the mark-all control). */
+.app:is([data-window-class="MEDIUM"], [data-window-class="EXPANDED"]) .offline-status-region {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 64px + 12px);
+}
+
 .offline-status {
   display: inline-flex;
   align-items: center;

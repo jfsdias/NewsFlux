@@ -211,7 +211,7 @@
   white-space: normal;
 }
 
-@media screen and (max-width: 768px) {
+@media screen and (max-width: 768px), (pointer: coarse) {
   .ai-model-combobox,
   .ai-checkbox-list,
   .ai-fallback-consent.arco-checkbox,

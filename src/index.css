@@ -154,7 +154,11 @@ a {
       calc(100vw - var(--notification-left-offset) - var(--notification-right-offset))
     );
   }
+}
 
+/* Message toasts clear the list header on every touch layout and every window under 1100px,
+   mirroring the snackbar placement below. */
+@media screen and (max-width: 1099px), (pointer: coarse) {
   .arco-message-wrapper {
     top: calc(
       env(safe-area-inset-top, 0px) + var(--mobile-navigation-control-size) +
@@ -179,7 +183,9 @@ a {
 
 @media screen and (max-width: 1099px), (pointer: coarse) {
   .arco-notification-wrapper-topLeft,
-  .arco-notification-wrapper-topRight {
+  .arco-notification-wrapper-topRight,
+  .arco-notification-wrapper-bottomLeft,
+  .arco-notification-wrapper-bottomRight {
     top: auto;
     bottom: var(--nf-snackbar-bottom);
   }
