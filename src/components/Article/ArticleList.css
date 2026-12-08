@@ -220,3 +220,15 @@
   border-color: var(--nf-accent-border, var(--color-border-2));
   color: var(--nf-accent, rgb(var(--primary-6)));
 }
+
+/* The resume control sits in the list's gutter, aligned with the rows, not flush to the edge. */
+.list-resume-button.arco-btn {
+  align-self: flex-start;
+  margin: 8px 16px 4px;
+}
+
+/* It is a primary continuity action: full touch size on touch UIs. */
+.app[data-touch-ui] .list-resume-button.arco-btn {
+  min-height: 44px;
+  padding-inline: 16px;
+}
