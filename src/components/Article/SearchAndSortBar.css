@@ -554,6 +554,10 @@
   color: var(--nf-accent, rgb(var(--primary-6)));
 }
 
+.app[data-touch-ui] .active-smart-view .active-smart-view__leave.arco-btn {
+  min-height: var(--mobile-navigation-control-size);
+}
+
 .active-smart-view__chips {
   display: flex;
   flex-wrap: wrap;

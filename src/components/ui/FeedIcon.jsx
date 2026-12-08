@@ -54,26 +54,15 @@ const FeedIcon = ({
   }
 
   if (showLocalFallback) {
-    return (
-      <img
-        alt=""
-        className={className}
-        src={DEFAULT_ICON_URL}
-        style={{ borderRadius: "20%", backgroundColor: "rgba(255, 255, 255, 0.1)" }}
-      />
-    )
+    return <img alt="" className={`${className} feed-icon-image`} src={DEFAULT_ICON_URL} />
   }
 
   return (
     <img
       ref={imgRef}
       alt=""
-      className={className}
+      className={`${className} feed-icon-image`}
       src={fetchedIconURL ?? DEFAULT_ICON_URL}
-      style={{
-        borderRadius: "20%",
-        backgroundColor: "rgba(255, 255, 255, 0.1)",
-      }}
       onError={handleError}
       onLoad={handleImageLoad}
     />

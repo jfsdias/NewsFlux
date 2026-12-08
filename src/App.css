@@ -68,9 +68,10 @@
 
 .home-identity-notice {
   position: fixed;
-  top: 12px;
+  top: max(12px, env(safe-area-inset-top, 0px));
   left: 50%;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   z-index: 1100;
   gap: 12px;
@@ -81,6 +82,12 @@
   box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
   padding: 8px 12px;
   color: var(--color-text-1);
+}
+
+@media (pointer: coarse) {
+  .home-identity-notice .arco-btn {
+    min-height: 44px;
+  }
 }
 
 .app {
@@ -185,7 +192,6 @@
   }
 
   .home-identity-notice {
-    top: max(8px, env(safe-area-inset-top, 0px));
     width: calc(100% - 32px);
   }
 
@@ -199,6 +205,38 @@
     display: block !important;
   }
 
+  :is(.edit-modal, .modal-style) {
+    display: flex;
+    flex-direction: column;
+    width: calc(100% - 16px);
+    max-width: 400px;
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+
+    & .arco-modal-header,
+    & .arco-modal-footer {
+      flex: 0 0 auto;
+    }
+
+    & .arco-modal-content {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+  }
+
+  .app-confirm-modal.arco-modal-simple {
+    width: calc(100% - 16px);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+  }
+}
+
+/* Touch sizing (44px targets, 16px text so iOS does not zoom on focus) follows the pointer, not
+   only the width: the open Duo (951px, coarse) needs it too. Arco menus, selects and modals are
+   portalled to <body>, so this cannot hang off .app[data-touch-ui]. */
+@media screen and (max-width: 768px), (pointer: coarse) {
   .mobile-action-menu.arco-dropdown-menu {
     max-width: calc(100vw - 16px);
     padding-top: 0;
@@ -252,25 +290,6 @@
   }
 
   :is(.edit-modal, .modal-style) {
-    display: flex;
-    flex-direction: column;
-    width: calc(100% - 16px);
-    max-width: 400px;
-    max-height: calc(100vh - 16px);
-    max-height: calc(100dvh - 16px);
-
-    & .arco-modal-header,
-    & .arco-modal-footer {
-      flex: 0 0 auto;
-    }
-
-    & .arco-modal-content {
-      flex: 1 1 auto;
-      min-height: 0;
-      overflow-y: auto;
-      overscroll-behavior: contain;
-    }
-
     & .arco-modal-footer > .arco-btn {
       min-width: 80px;
       height: var(--mobile-form-control-size);
@@ -316,12 +335,6 @@
       font-size: 0.875rem;
       line-height: 1.625rem;
     }
-  }
-
-  .app-confirm-modal.arco-modal-simple {
-    width: calc(100% - 16px);
-    max-height: calc(100vh - 16px);
-    max-height: calc(100dvh - 16px);
   }
 
   .app-confirm-modal.arco-modal-simple .arco-modal-footer > .arco-btn {

@@ -1,17 +1,17 @@
 .littlefoot {
-  --button-background-color: #949494;
-  --button-text-color: #fff;
-  --button-active-background-color: #3f3f3f;
-  --button-active-text-color: #fff;
+  --button-background-color: var(--nf-separator-strong);
+  --button-text-color: var(--nf-on-accent);
+  --button-active-background-color: var(--nf-accent);
+  --button-active-text-color: var(--nf-on-accent);
   --button-border-radius: 0.5rem;
   --button-font-size: 0.875em;
   --button-height: 1.5rem;
   --button-margin: 0 0.1rem;
   --button-padding: 0 0.5rem;
   --button-transition: background-color 0.25s ease, color 0.25s ease;
-  --popover-background-color: #f5f5f5;
-  --popover-text-color: #111;
-  --popover-border: 1px solid #949494;
+  --popover-background-color: var(--nf-surface-elevated);
+  --popover-text-color: var(--nf-text-primary);
+  --popover-border: 1px solid var(--nf-separator-strong);
   --popover-border-radius: 0.5rem;
   --popover-max-height: 15em;
   --popover-max-width: 90%;
@@ -25,7 +25,7 @@
   --popover-active-transform: scale(1) translateZ(0);
   --popover-transition: opacity 0.25s ease, transform 0.25s ease;
   --popover-width: 22em;
-  --popover-scroll-indicator-color: #3f3f3f;
+  --popover-scroll-indicator-color: var(--nf-text-secondary);
   --popover-tooltip-size: 0.5rem;
 
   position: relative;
@@ -66,6 +66,22 @@
 
   & svg {
     height: 0.375rem;
+  }
+}
+
+/* A 44px hit area around the 24px trigger without changing how it looks. */
+@media (pointer: coarse) {
+  .littlefoot__button {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: max(100%, 44px);
+      height: 44px;
+      transform: translate(-50%, -50%);
+    }
   }
 }
 
