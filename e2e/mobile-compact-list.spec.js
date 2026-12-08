@@ -503,13 +503,14 @@ test("MOBILE-LIST-13: the list ends clear of Mark all and the whole pill, corner
   await expect(cards(page).first()).toBeVisible()
   const pill = markAllPill(page)
   await expect(pill).toBeVisible()
-  // The grip is gone: nothing but the pill itself sits at its top-right corner.
+  // The grip is gone: nothing but the pill itself sits at its top-right corner (the pill is fully
+  // rounded, so the corner is probed 14px inside the bounding box, where the shape still reaches).
   await expect(page.locator(".mark-all-read-drag-handle")).toHaveCount(0)
   const box = await pill.boundingBox()
   expect(
     await page.evaluate(
       ({ x, y }) => document.elementFromPoint(x, y)?.closest(".mark-all-read-action") !== null,
-      { x: box.x + box.width - 6, y: box.y + 6 },
+      { x: box.x + box.width - 14, y: box.y + 14 },
     ),
   ).toBe(true)
 
@@ -534,7 +535,7 @@ test("MOBILE-LIST-13: the list ends clear of Mark all and the whole pill, corner
 
   // A tap in the top-right corner marks all; it never opens a position popover.
   const corner = await pill.boundingBox()
-  await page.mouse.click(corner.x + corner.width - 6, corner.y + 6)
+  await page.mouse.click(corner.x + corner.width - 14, corner.y + 14)
   await expect.poll(() => readCount(mock)).toBeGreaterThan(100)
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Restore position" })).toHaveCount(0)
