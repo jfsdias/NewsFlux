@@ -53,7 +53,8 @@ const stableRequestHash = (entries) => {
   return hash.toString(16).padStart(16, "0")
 }
 
-export const createStoryCandidateRequest = (entries) => {
+// The newest `limit` titled entries (at most STORY_CANDIDATE_ENTRY_LIMIT), oldest-id tie break.
+export const createStoryCandidateRequest = (entries, limit = STORY_CANDIDATE_ENTRY_LIMIT) => {
   const entriesById = new Map()
   for (const entry of entries ?? []) {
     const normalized = normalizeEntry(entry)
@@ -64,7 +65,7 @@ export const createStoryCandidateRequest = (entries) => {
 
   const normalizedEntries = [...entriesById.values()]
     .toSorted((left, right) => right.publishedAtMs - left.publishedAtMs || left.id - right.id)
-    .slice(0, STORY_CANDIDATE_ENTRY_LIMIT)
+    .slice(0, Math.min(limit, STORY_CANDIDATE_ENTRY_LIMIT))
     .map(({ id, feed_id, published_at, title }) => ({
       id,
       feed_id,

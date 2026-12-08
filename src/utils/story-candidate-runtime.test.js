@@ -34,6 +34,9 @@ const makeStore = (initial) => {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
+// Home pages go back in time: each loaded page appends older entries.
+const olderPages = (count) => Array.from({ length: count }, (_, index) => makeEntry(1000 - index))
+
 test("waits for a complete Home snapshot and runs once for its normalized request", async () => {
   const store = makeStore({
     infoFrom: "home",
@@ -109,6 +112,50 @@ test("caps activation at 200 loaded entries when Home has more than 200", async 
   })
   await flush()
   assert.equal(requestedCount, 200)
+  runtime.dispose()
+})
+
+test("ranks the first Home page and widens only on complete pages", async () => {
+  const store = makeStore({
+    infoFrom: "home",
+    isArticleListReady: true,
+    articleListError: null,
+    total: 1232,
+    entries: olderPages(100),
+  })
+  const requested = []
+  const runtime = startHomeStoryCandidateRuntime({
+    contentStore: store,
+    identityKey: "identity",
+    sessionRevision: 1,
+    pageSize: 100,
+    getCandidates: async (window) => {
+      requested.push(window.map((entry) => entry.id))
+      return { candidates: Object.freeze([]), model: Object.freeze({ candidateK: 250 }) }
+    },
+    onPending: () => {},
+    onReady: () => {},
+    onFailed: () => {},
+  })
+
+  await flush()
+  assert.equal(requested.length, 1)
+  assert.equal(requested[0].length, 100)
+
+  store.set({ ...store.get(), entries: olderPages(150) })
+  await flush()
+  assert.equal(requested.length, 1, "a partly loaded page changes nothing")
+
+  store.set({ ...store.get(), entries: olderPages(300) })
+  await flush()
+  assert.equal(requested.length, 2)
+  assert.equal(requested[1].length, 200, "the window stops at the cap")
+  assert.equal(Math.min(...requested[1]), 801)
+  assert.deepEqual(
+    requested[1].toSorted((left, right) => right - left).slice(0, 3),
+    [1000, 999, 998],
+    "the newest entries are sent",
+  )
   runtime.dispose()
 })
 

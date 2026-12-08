@@ -169,6 +169,25 @@ class LiteLLMEmbedderTests(unittest.TestCase):
         self.assertEqual(receipt["embedding_dimension"], 1024)
         self.assertTrue(receipt["embedding_verified"])
 
+    def test_sends_titles_in_batches_within_the_gateway_limit(self):
+        fake = FakeGateway()
+        embedder = self.embedder(fake)
+        titles = [f"title {index}" for index in range(200)]
+        vectors = embedder.embed(titles)
+        self.assertEqual(len(vectors), 200)
+        sizes = [len(body["input"]) for method, path, _, body in fake.requests if path.endswith("/v1/embeddings")]
+        self.assertEqual(sizes, [1, 32, 32, 32, 32, 32, 32, 8])  # model check, then the titles in order
+        sent = [text for method, path, _, body in fake.requests[2:] for text in body["input"]]
+        self.assertEqual(sent, titles)
+
+    def test_batch_size_is_bounded_by_the_gateway_limit(self):
+        for size in (0, 65):
+            with self.subTest(size), self.assertRaises(ValueError):
+                self.embedder(FakeGateway(), batch_size=size)
+        fake = FakeGateway()
+        self.embedder(fake, batch_size=64).embed([str(index) for index in range(100)])
+        self.assertEqual([len(body["input"]) for _, path, _, body in fake.requests[2:]], [64, 36])
+
     def test_refuses_another_dimension_or_an_unlisted_alias(self):
         with self.assertRaisesRegex(RuntimeError, "1024"):
             self.embedder(FakeGateway(dimension=768)).verify_model()
