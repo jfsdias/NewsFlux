@@ -89,28 +89,29 @@ for (const viewport of [
         expect(target.width, target.selector).toBeGreaterThanOrEqual(43.5)
       }
       const colors = await page.evaluate(() => {
-        const probe = document.createElement("span")
-        probe.style.color = "var(--nf-text-muted)"
-        document.body.append(probe)
-        const muted = getComputedStyle(probe).color
-        probe.remove()
-        const colorOf = (selector) => {
+        // Small text must use a readable step of the text ladder (all at least 4.5:1).
+        const ladder = []
+        for (const token of ["--nf-text-primary", "--nf-text-secondary", "--nf-text-tertiary"]) {
+          const probe = document.createElement("span")
+          probe.style.color = `var(${token})`
+          document.body.append(probe)
+          ladder.push(getComputedStyle(probe).color)
+          probe.remove()
+        }
+        const small = [
+          ".home-header-date",
+          ".home-section-sub",
+          ".card-compact-meta",
+          ".home-highlight-card .grid-card-meta",
+        ].map((selector) => {
           const element = document.querySelector(selector)
           return element ? getComputedStyle(element).color : null
-        }
-        return {
-          muted,
-          small: [
-            colorOf(".home-header-date"),
-            colorOf(".home-section-sub"),
-            colorOf(".card-compact-meta"),
-            colorOf(".home-highlight-card .grid-card-meta"),
-          ],
-        }
+        })
+        return { ladder, small }
       })
       for (const color of colors.small) {
         expect(color).not.toBeNull()
-        expect(color).not.toBe(colors.muted)
+        expect(colors.ladder).toContain(color)
       }
 
       // Highlight card: 16:9 cover, nothing over the image, content-height card.
