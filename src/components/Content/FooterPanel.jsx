@@ -461,8 +461,9 @@ const MarkAllReadButton = ({
   }, [])
 
   const handleActionClick = (event) => {
+    // The flag stays set (its timer clears it): Popconfirm's own click handler runs after this one
+    // and reads it in handleVisibleChange.
     if (suppressNextClickRef.current && event.detail > 0) {
-      suppressNextClickRef.current = false
       event.preventDefault()
       event.stopPropagation()
       return
