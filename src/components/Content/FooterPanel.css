@@ -493,7 +493,7 @@ body[arco-theme="dark"]
   position: fixed;
   z-index: 25;
   right: calc(16px + var(--mark-all-safe-right));
-  bottom: calc(56px + var(--mark-all-safe-bottom) + 16px);
+  bottom: calc(var(--nf-floating-bar-clearance) + 16px);
 }
 
 .app[data-window-class="COMPACT"] .mark-all-read-floating--compact.mark-all-read-floating--active {

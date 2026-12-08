@@ -46,7 +46,10 @@ test("NF-READER-BAR-1: compact reader bottom action bar, scroll hide and copy li
       expect(box.width).toBeGreaterThanOrEqual(43.5)
       expect(box.height).toBeGreaterThanOrEqual(43.5)
     }
-    const background = await bar.evaluate((element) => getComputedStyle(element).backgroundColor)
+    // The nav is a transparent frame; the floating glass pill inside it carries the fill.
+    const background = await bar
+      .locator(".reader-action-bar__items")
+      .evaluate((element) => getComputedStyle(element).backgroundColor)
     expect(background).not.toBe("rgba(0, 0, 0, 0)")
     await expect(page.getByTestId("compact-nav-bar")).toHaveCount(0)
   })

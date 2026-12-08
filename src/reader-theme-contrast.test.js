@@ -131,13 +131,14 @@ for (const name of THEME_NAMES) {
     const brightness = Number(theme["--nf-glass-brightness"] ?? 1)
     for (const photo of [255, 0]) {
       const backdrop = Array.from({ length: 3 }, () => Math.round(photo * brightness))
-      for (const fillToken of ["--nf-glass-fill", "--nf-glass-bar-fill"]) {
-        const value = ratio(rgbOf(theme["--nf-text-primary"]), flatten(theme[fillToken], backdrop))
-        assert.ok(
-          value >= 4.5,
-          `${name} primary on ${fillToken} over ${photo} is ${value.toFixed(2)}:1`,
-        )
-      }
+      const value = ratio(
+        rgbOf(theme["--nf-text-primary"]),
+        flatten(theme["--nf-glass-fill"], backdrop),
+      )
+      assert.ok(
+        value >= 4.5,
+        `${name} primary on the glass fill over ${photo} is ${value.toFixed(2)}:1`,
+      )
     }
   })
 

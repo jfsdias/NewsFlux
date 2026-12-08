@@ -21,7 +21,7 @@ const ReaderActionBar = ({ isVisible, items, label, visibilityState }) =>
       data-chrome-state={visibilityState}
       data-testid="reader-action-bar"
     >
-      <div className="reader-action-bar__items">
+      <div className="reader-action-bar__items nf-glass-bar">
         {items.map(
           ({
             ariaLabel,

@@ -1,17 +1,50 @@
-/* Shared Liquid Glass surface for navigation and interactive chrome only. */
-:is(.nf-glass, .nf-glass-control, .nf-glass-group) {
+/* Shared Liquid Glass surface for navigation and interactive chrome only.
+   Recipe tokens live in theme.css: --nf-glass-fill, --nf-glass-blur (20px), --nf-glass-saturate
+   (180%), --nf-glass-brightness, --nf-glass-specular and --nf-glass-hairline. */
+:is(.nf-glass, .nf-glass-control, .nf-glass-group, .nf-glass-bar) {
   color: var(--nf-text-primary);
   background-color: var(--nf-glass-fill);
   border: 1px solid var(--nf-glass-border);
   box-shadow: var(--nf-glass-shadow);
-  -webkit-backdrop-filter: saturate(130%) blur(var(--nf-glass-blur))
+  -webkit-backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate))
     brightness(var(--nf-glass-brightness, 1));
-  backdrop-filter: saturate(130%) blur(var(--nf-glass-blur))
+  backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate))
     brightness(var(--nf-glass-brightness, 1));
   transition:
     background-color var(--nf-motion-fast) ease,
     border-color var(--nf-motion-fast) ease,
     box-shadow var(--nf-motion-fast) ease;
+}
+
+/* Bars (floating navigation, reader thumb bar, headers): the same glass plus a specular rim along
+   the top edge and a 1px inner hairline, so the surface reads as a lit sheet of glass. The element
+   must be positioned (fixed, sticky or relative) so the rim can anchor to it. */
+.nf-glass-bar {
+  isolation: isolate;
+  box-shadow:
+    var(--nf-glass-shadow),
+    inset 0 0 0 1px var(--nf-glass-hairline);
+}
+
+.nf-glass-bar::before {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background-image: linear-gradient(
+    180deg,
+    var(--nf-glass-specular) 0,
+    transparent min(40%, 18px),
+    transparent 100%
+  );
+  content: "";
+  pointer-events: none;
+}
+
+/* Edge-to-edge headers: no side or top border, no floating shadow. */
+.nf-glass-bar--header {
+  border-width: 0 0 1px;
+  box-shadow: none;
 }
 
 .nf-glass {
@@ -165,8 +198,32 @@
   background-color: var(--nf-accent-hover, var(--nf-accent-surface, var(--nf-state-selected)));
 }
 
+/* No backdrop blur (unsupported, or reduced transparency / more contrast): a solid surface, so
+   text never sits on whatever scrolls underneath. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :is(.nf-glass, .nf-glass-control, .nf-glass-group, .nf-glass-bar) {
+    background-color: var(--nf-glass-fill-solid);
+  }
+
+  .nf-glass-bar::before {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :is(.nf-glass, .nf-glass-control, .nf-glass-group, .nf-glass-bar) {
+    background-color: var(--nf-glass-fill-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .nf-glass-bar::before {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  :is(.nf-glass, .nf-glass-control, .nf-glass-group),
+  :is(.nf-glass, .nf-glass-control, .nf-glass-group, .nf-glass-bar),
   .nf-glass-group > *,
   .nf-glass-group .arco-btn,
   .nf-glass-group .arco-radio-button {

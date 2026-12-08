@@ -289,7 +289,7 @@
   .card-content-compact
   .article-entry-title {
   color: var(--nf-text-secondary, var(--color-text-2));
-  font-weight: 500;
+  font-weight: 400;
 }
 
 /* Home strips reuse the compact row at every width. */

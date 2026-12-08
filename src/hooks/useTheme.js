@@ -71,7 +71,9 @@ const useTheme = () => {
         .querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
         ?.setAttribute(
           "content",
-          isPhotoSliderVisible || (readerPalette?.isDark ?? isDarkMode) ? "black" : "default",
+          isPhotoSliderVisible || (readerPalette?.isDark ?? isDarkMode)
+            ? "black-translucent"
+            : "default",
         )
     }
 

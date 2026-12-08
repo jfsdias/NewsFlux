@@ -169,14 +169,14 @@ for (const scheme of ["light", "dark"]) {
     expect(metrics.title.lineHeight).toBe("22px")
     expect(metrics.title.fontWeight).toBe("600")
     expect(metrics.unreadDot).toBe("inline-block")
-    expect(metrics.tertiary).toBe(scheme === "light" ? "#636e7a" : "#87919b")
+    expect(metrics.tertiary).toBe(scheme === "light" ? "#5a6572" : "#8f99a4")
     expect(metrics.meta).not.toBe(metrics.muted)
     expect(metrics.more.width).toBeGreaterThanOrEqual(44)
     expect(metrics.more.height).toBeGreaterThanOrEqual(44)
     expect(metrics.moreLabel).toMatch(/^More actions for /)
     expect(metrics.linkTag).toBe("A")
 
-    // A read row uses the secondary colour, weight 500 and no dot.
+    // A read row uses the secondary colour, weight 400 and no dot.
     await page.locator(".article-entry-card-shell .card-quick-actions").first().click()
     await page.getByRole("menuitem", { name: /Mark as read/i }).click()
     const readRow = page.locator(".article-entry-card-shell.read").first()
@@ -190,7 +190,7 @@ for (const scheme of ["light", "dark"]) {
         secondary: getComputedStyle(document.body).getPropertyValue("--nf-text-secondary").trim(),
       }
     })
-    expect(readStyle.weight).toBe("500")
+    expect(readStyle.weight).toBe("400")
     expect(readStyle.dot).toBe("none")
     expect(readStyle.color).not.toBe("")
   })
