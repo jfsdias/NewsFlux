@@ -98,6 +98,25 @@ class GatewayClientTests(unittest.TestCase):
         self.assertEqual((method, path), ("POST", "/proxy/v1/embeddings"))
         self.assertEqual(body, {"model": "story-embed", "input": ["a", "b"], "encoding_format": "float"})
 
+    def test_direct_docker_container_over_http(self):
+        fake = FakeGateway()
+        client = GatewayClient("http://litellm:4000", KEY, connection_factory=fake)
+        self.assertEqual(client.list_models(), ["story-embed"])
+        self.assertEqual(fake.connections[0], ("litellm", 4000, None))
+        method, path, headers, _ = fake.requests[0]
+        self.assertEqual((method, path, headers["Host"]), ("GET", "/v1/models", "litellm:4000"))
+        self.assertIsInstance(gateway._docker_http_connection("litellm", 4000, None, 5), gateway.http.client.HTTPConnection)
+        self.assertNotIsInstance(gateway._docker_http_connection("litellm", 4000, None, 5), gateway.http.client.HTTPSConnection)
+
+    def test_plain_http_only_for_a_named_container_with_a_port_and_no_peer(self):
+        for url in ("http://litellm", "http://litellm.example.test:4000", "http://10.0.0.5:4000",
+                    "http://user@litellm:4000", "ftp://litellm:4000"):
+            with self.subTest(url):
+                self.assertFalse(gateway.valid_base_url(url))
+        self.assertTrue(gateway.valid_base_url("http://litellm:4000"))
+        with self.assertRaises(GatewayError):
+            GatewayClient("http://litellm:4000", KEY, private_peer="npm")
+
     def test_refuses_plain_http_and_bad_peers(self):
         for url in ("http://gateway.example.test", "https://user:pw@gateway.example.test", "gateway"):
             with self.assertRaises(GatewayError):
@@ -231,6 +250,7 @@ class ProbeTests(unittest.TestCase):
             "LITELLM_MODEL_ALIAS_NOT_LISTED": ({}, FakeGateway(models=("chat-model",))),
             "LITELLM_EMBEDDING_DIMENSION_768_NOT_1024": ({}, FakeGateway(dimension=768)),
             "LITELLM_BASE_URL_INVALID": ({"STORY_RANKER_LITELLM_BASE_URL": "http://gateway"}, FakeGateway()),
+            "LITELLM_PEER_INVALID": ({"STORY_RANKER_LITELLM_BASE_URL": "http://litellm:4000"}, FakeGateway()),
             "LITELLM_MODEL_ALIAS_INVALID": ({"STORY_RANKER_EMBEDDING_MODEL_ALIAS": ""}, FakeGateway()),
             "LITELLM_KEY_FILE_UNREADABLE": ({"STORY_RANKER_LITELLM_API_KEY_FILE": "/nonexistent"}, FakeGateway()),
         }

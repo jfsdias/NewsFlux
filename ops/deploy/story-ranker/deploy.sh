@@ -9,8 +9,9 @@
 #     [STORY_RANKER_EMBEDDING_BACKEND=ollama|litellm; default ollama] \
 #     ollama:  OLLAMA_BASE_URL=http://<ollama host>:11434 \
 #              [STORY_RANKER_OLLAMA_NETWORK=<network from which Ollama is reachable; default: the egress network>] \
-#     litellm: STORY_RANKER_LITELLM_BASE_URL=https://<LiteLLM gateway host> \
-#              [STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=npm  (the Summary API's convention, reached on the egress network)] \
+#     litellm: STORY_RANKER_LITELLM_BASE_URL=https://<LiteLLM gateway host> | http://<LiteLLM container>:<port> \
+#              [STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=npm  (the Summary API's convention, reached on the egress network;
+#               not with the http://<container>:<port> form, which reaches the LiteLLM container on the egress network)] \
 #              STORY_RANKER_EMBEDDING_MODEL_ALIAS=<embedding alias in LiteLLM> \
 #              STORY_RANKER_LITELLM_KEY_FILE=<host path of the key file: owner 10001, mode 0400 or 0600> \
 #     [STORY_RANKER_CPUS=2] [STORY_RANKER_MEMORY=4g] [STORY_RANKER_PIDS=256] \
@@ -109,6 +110,7 @@ MEMORY="${STORY_RANKER_MEMORY:-4g}"
 PIDS="${STORY_RANKER_PIDS:-256}"
 NETWORK_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$'
 HTTPS_HOST_RE='^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$'
+DOCKER_HTTP_RE='^http://[a-z0-9][a-z0-9_-]{0,62}:[0-9]{1,5}$' # a container on the egress network, by name
 OLLAMA_RE='^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$'
 PEER_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$'
 ALIAS_RE='^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$'
@@ -130,8 +132,9 @@ preflight() {
     [[ "${OLLAMA_URL%/}" =~ $OLLAMA_RE ]] || die PREFLIGHT OLLAMA_BASE_URL_INVALID
   else
     OLLAMA_NETWORK="$EGRESS_NETWORK" # the sidecar joins only the reader and egress networks
-    [[ "${LITELLM_URL%/}" =~ $HTTPS_HOST_RE ]] || die PREFLIGHT LITELLM_BASE_URL_INVALID
+    [[ "${LITELLM_URL%/}" =~ $HTTPS_HOST_RE || "${LITELLM_URL%/}" =~ $DOCKER_HTTP_RE ]] || die PREFLIGHT LITELLM_BASE_URL_INVALID
     [[ -z "$LITELLM_PEER" || "$LITELLM_PEER" =~ $PEER_RE ]] || die PREFLIGHT LITELLM_PEER_INVALID
+    [[ -z "$LITELLM_PEER" || ! "${LITELLM_URL%/}" =~ $DOCKER_HTTP_RE ]] || die PREFLIGHT LITELLM_PEER_INVALID
     [[ "$EMBEDDING_ALIAS" =~ $ALIAS_RE ]] || die PREFLIGHT LITELLM_MODEL_ALIAS_INVALID
   fi
   local origin origin_list
