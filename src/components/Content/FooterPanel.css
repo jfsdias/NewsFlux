@@ -55,7 +55,7 @@
 
 /* Press and hold moves the control. The platform's own long-press (text selection, callout,
    context menu) must not compete with it. */
-.mark-all-read-action {
+.mark-all-read-floating .mark-all-read-action.arco-btn {
   /* Decided when the finger lands: without this the browser claims the first move for scrolling
      and cancels the pointer, so the held pill could never follow the finger. */
   touch-action: none;
@@ -102,7 +102,6 @@
   height: 48px;
   padding: 0;
   pointer-events: auto;
-  touch-action: manipulation;
 }
 
 .mark-all-read-position-actions {

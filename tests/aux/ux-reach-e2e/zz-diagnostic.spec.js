@@ -70,6 +70,7 @@ test("UX-REACH-01: diagnostic popover trace", async ({ openApp }) => {
     settings: { skipMarkAllReadConfirmation: false },
   })
   const action = page.getByRole("button", { name: "Mark all as read" })
+  await expect(action).toBeVisible()
   const client = await page.context().newCDPSession(page)
   const centre = async () => {
     const box = await action.boundingBox()
