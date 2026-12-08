@@ -94,6 +94,20 @@ const matchesRequestedFeed = (providerFeed, newDetails, changedRuleFields) => {
   )
 }
 
+// The dialog's focus lock settles after it opens, so the feed address field is focused again a
+// few times until it keeps focus.
+const focusFeedUrlInput = () => {
+  for (const delay of [0, 100, 300, 600]) {
+    globalThis.setTimeout(() => {
+      const input = document.querySelector('input[id*="feedUrl"]')
+      const typing = document.activeElement?.matches("input, textarea, select")
+      if (input && !typing) {
+        input.focus({ preventScroll: true })
+      }
+    }, delay)
+  }
+}
+
 const EditFeedModal = ({
   visible,
   setVisible,
@@ -472,13 +486,8 @@ const EditFeedModal = ({
       title={modalTitle}
       visible={visible}
       afterOpen={() => {
-        // After the dialog's own autofocus: put the cursor on the feed address.
         if (focusFeedUrl) {
-          globalThis.requestAnimationFrame(() =>
-            document
-              .querySelector('.edit-modal input[id*="feedUrl"]')
-              ?.focus({ preventScroll: true }),
-          )
+          focusFeedUrlInput()
         }
       }}
       onCancel={handleCancel}
