@@ -1,3 +1,4 @@
+import { useStore } from "@nanostores/react"
 import { useEffect, useRef } from "react"
 import Lightbox from "yet-another-react-lightbox"
 import Counter from "yet-another-react-lightbox/plugins/counter"
@@ -5,6 +6,8 @@ import Fullscreen from "yet-another-react-lightbox/plugins/fullscreen"
 import Zoom from "yet-another-react-lightbox/plugins/zoom"
 import "yet-another-react-lightbox/plugins/counter.css"
 import "yet-another-react-lightbox/styles.css"
+
+import { polyglotState } from "@/hooks/useLanguage"
 
 const lightboxPlugins = [Counter, Fullscreen, Zoom]
 
@@ -20,8 +23,19 @@ const ArticleLightbox = ({
   onExiting,
   onView,
 }) => {
+  const { polyglot } = useStore(polyglotState)
   const controllerRef = useRef(null)
   const closeRequestHandledRef = useRef(false)
+  // The library's own translatable labels (buttons and dialog names) are sourced from the locale.
+  const labels = {
+    Previous: polyglot.t("article_images.lightbox_previous"),
+    Next: polyglot.t("article_images.lightbox_next"),
+    Close: polyglot.t("actions.close"),
+    "Zoom in": polyglot.t("article_images.lightbox_zoom_in"),
+    "Zoom out": polyglot.t("article_images.lightbox_zoom_out"),
+    "Enter Fullscreen": polyglot.t("article_images.lightbox_enter_fullscreen"),
+    "Exit Fullscreen": polyglot.t("article_images.lightbox_exit_fullscreen"),
+  }
 
   useEffect(() => {
     if (!closeRequested) {
@@ -40,6 +54,7 @@ const ArticleLightbox = ({
       close={onClose}
       controller={{ closeOnBackdropClick: true, ref: controllerRef }}
       index={index}
+      labels={labels}
       on={{ exited: onExited, exiting: onExiting, view: onView }}
       open={open}
       plugins={lightboxPlugins}

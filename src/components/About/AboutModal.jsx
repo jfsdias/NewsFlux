@@ -50,7 +50,7 @@ const AboutModal = ({ visible, onClose }) => {
           <p className="about-product-name">{PRODUCT_NAME}</p>
           <p className="about-description">{polyglot.t("about.description")}</p>
           <p className="about-upstream-credit">
-            Based on{" "}
+            {polyglot.t("about.based_on")}{" "}
             <a href={UPSTREAM_REPOSITORY_URL} rel="noopener noreferrer" target="_blank">
               {UPSTREAM_NAME}
             </a>

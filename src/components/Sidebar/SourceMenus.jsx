@@ -98,7 +98,9 @@ export const buildCategoryActionsMenu = ({
   <Menu className="mobile-action-menu">
     {onOpen && (
       <MenuItem key="open-category" onClick={() => onOpen(category)}>
-        <MenuRow icon={<IconRight aria-hidden="true" />}>Open category</MenuRow>
+        <MenuRow icon={<IconRight aria-hidden="true" />}>
+          {polyglot.t("sidebar.context_menu.open_category")}
+        </MenuRow>
       </MenuItem>
     )}
 
