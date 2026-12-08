@@ -294,6 +294,20 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
         self.assertNotIn(KEY, out + self.log.read_text())
         self.assertEqual(self.writes(), [])
 
+    def test_litellm_preflight_accepts_the_container_on_the_egress_network(self):
+        code, out = self.run_script("preflight", **self.litellm_env(
+            STORY_RANKER_LITELLM_BASE_URL="http://litellm:4000", STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=""))
+        self.assertEqual(code, 0, out)
+        self.assertIn("PREFLIGHT=PASS\n", out)
+        probe = next(c for c in self.docker_calls() if c.startswith("run "))
+        self.assertIn("STORY_RANKER_LITELLM_BASE_URL=http://litellm:4000", probe)
+        for url, peer in (("http://litellm:4000", "npm"), ("http://litellm", ""), ("http://litellm.example.test:4000", "")):
+            with self.subTest(url=url, peer=peer):
+                code, out = self.run_script("preflight", **self.litellm_env(
+                    STORY_RANKER_LITELLM_BASE_URL=url, STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=peer))
+                self.assertNotEqual(code, 0)
+                self.assertIn("PREFLIGHT=BLOCKED\nCODE=LITELLM_" + ("PEER_INVALID" if peer else "BASE_URL_INVALID") + "\n", out)
+
     def test_litellm_preflight_blockers(self):
         cases = {
             "LITELLM_KEY_FILE_MISSING": lambda: self.litellm_env(STORY_RANKER_LITELLM_KEY_FILE=str(self.root / "absent")),

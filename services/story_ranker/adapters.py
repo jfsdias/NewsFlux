@@ -428,10 +428,10 @@ class LiteLLMEmbedder:
         client: GatewayClient | None = None,
     ):
         if not valid_base_url(base_url):
-            raise ValueError("STORY_RANKER_LITELLM_BASE_URL must be an HTTPS URL")
+            raise ValueError("STORY_RANKER_LITELLM_BASE_URL must be an HTTPS URL or http://<container>:<port>")
         if not valid_alias(model_alias):
             raise ValueError("STORY_RANKER_EMBEDDING_MODEL_ALIAS is invalid")
-        if private_peer is not None and not valid_peer(private_peer):
+        if private_peer is not None and (not valid_peer(private_peer) or base_url.startswith("http://")):
             raise ValueError("STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER is invalid")
         self.base_url = base_url
         self.model_alias = model_alias

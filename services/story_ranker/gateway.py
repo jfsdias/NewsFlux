@@ -8,6 +8,10 @@ Gateway convention (the same as the Summary API, services/article_intel_summary/
 URL whose host name is the gateway's public name, reached either directly or through a private Docker peer on the
 egress network (`npm`); with a peer, the TCP connection goes to the peer while TLS SNI, certificate validation and the
 Host header stay those of the base URL.
+
+Direct alternative: `http://<docker container name>:<port>` (one label, no dots, an explicit port, no peer) reaches
+the LiteLLM container itself on the egress network, for hosts where the proxy route is limited to another service's
+address. The key then crosses only that Docker network.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 MAX_KEY_BYTES = 4096
 ALIAS_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")
 PEER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}")
+DOCKER_NAME_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}")  # one label: a container name or alias on a Docker network
 
 # Headroom for running the embedding model on this host's Ollama (deploy.sh preflight).
 EMBEDDING_MODEL_RESERVE_MB = 1024  # qwen3-embedding:0.6b loaded in Ollama, with its runtime
@@ -60,9 +65,14 @@ def valid_base_url(value: object) -> bool:
         _ = parsed.port
     except ValueError:
         return False
+    if parsed.scheme == "http":
+        # Only a container on the egress Docker network, by name and explicit port; never a public or dotted host.
+        if parsed.hostname is None or DOCKER_NAME_RE.fullmatch(parsed.hostname) is None or parsed.port is None:
+            return False
+    elif parsed.scheme != "https":
+        return False
     return (
-        parsed.scheme == "https"
-        and bool(parsed.hostname)
+        bool(parsed.hostname)
         and not parsed.username
         and not parsed.password
         and not parsed.query
@@ -129,6 +139,10 @@ def _default_connection(host: str, port: int, peer: str | None, timeout: float) 
     return _PeerHTTPSConnection(host, port, peer=peer, timeout=timeout)
 
 
+def _docker_http_connection(host: str, port: int, peer: str | None, timeout: float) -> http.client.HTTPConnection:
+    return http.client.HTTPConnection(host, port, timeout=timeout)
+
+
 class GatewayClient:
     """Minimal OpenAI-compatible client: GET /v1/models and POST /v1/embeddings with a Bearer key."""
 
@@ -146,7 +160,13 @@ class GatewayClient:
         if private_peer is not None and not valid_peer(private_peer):
             raise GatewayError("GATEWAY_PEER_INVALID")
         parsed = urlsplit(base_url)
+        if parsed.scheme == "http":
+            if private_peer is not None:
+                raise GatewayError("GATEWAY_PEER_INVALID")
+            if connection_factory is _default_connection:
+                connection_factory = _docker_http_connection
         self._host = parsed.hostname or ""
+        self._tls = parsed.scheme == "https"
         self._port = parsed.port or 443
         self._prefix = parsed.path.rstrip("/")
         self._api_key = api_key
@@ -159,7 +179,7 @@ class GatewayClient:
         headers = {
             "Authorization": f"Bearer {self._api_key}",
             "Accept": "application/json",
-            "Host": self._host if self._port == 443 else f"{self._host}:{self._port}",
+            "Host": self._host if self._port == 443 and self._tls else f"{self._host}:{self._port}",
         }
         if body is not None:
             headers["Content-Type"] = "application/json"
@@ -221,7 +241,7 @@ def probe_litellm(environ: Mapping[str, str], *, connection_factory: ConnectionF
     alias = environ.get("STORY_RANKER_EMBEDDING_MODEL_ALIAS", "")
     if not valid_base_url(base_url):
         raise GatewayError("LITELLM_BASE_URL_INVALID")
-    if peer is not None and not valid_peer(peer):
+    if peer is not None and (not valid_peer(peer) or urlsplit(base_url).scheme == "http"):
         raise GatewayError("LITELLM_PEER_INVALID")
     if not valid_alias(alias):
         raise GatewayError("LITELLM_MODEL_ALIAS_INVALID")
