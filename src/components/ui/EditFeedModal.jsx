@@ -94,11 +94,26 @@ const matchesRequestedFeed = (providerFeed, newDetails, changedRuleFields) => {
   )
 }
 
+// The dialog's focus lock settles after it opens, so the feed address field is focused again a
+// few times until it keeps focus.
+const focusFeedUrlInput = () => {
+  for (const delay of [0, 100, 300, 600]) {
+    globalThis.setTimeout(() => {
+      const input = document.querySelector('input[id*="feedUrl"]')
+      const typing = document.activeElement?.matches("input, textarea, select")
+      if (input && !typing) {
+        input.focus({ preventScroll: true })
+      }
+    }, delay)
+  }
+}
+
 const EditFeedModal = ({
   visible,
   setVisible,
   feedForm,
   fallbackFocusSelector,
+  focusFeedUrl = false,
   selectedFeed,
   onSuccess,
   useNotification = false,
@@ -462,6 +477,7 @@ const EditFeedModal = ({
   return (
     <AccessibleModal
       unmountOnExit
+      autoFocus={!focusFeedUrl}
       className="edit-modal"
       closeLabel={modalCloseLabel}
       confirmLoading={saving}
@@ -470,6 +486,11 @@ const EditFeedModal = ({
       okButtonProps={{ disabled: saving }}
       title={modalTitle}
       visible={visible}
+      afterOpen={() => {
+        if (focusFeedUrl) {
+          focusFeedUrlInput()
+        }
+      }}
       onCancel={handleCancel}
       onOk={feedForm.submit}
     >
@@ -517,7 +538,10 @@ const EditFeedModal = ({
           label={polyglot.t("feed_table.modal_edit_feed_feed_url_label")}
           rules={[{ required: true }]}
         >
-          <Input placeholder={polyglot.t("feed_table.modal_edit_feed_feed_url_placeholder")} />
+          <Input
+            autoFocus={focusFeedUrl}
+            placeholder={polyglot.t("feed_table.modal_edit_feed_feed_url_placeholder")}
+          />
         </Form.Item>
 
         <Form.Item

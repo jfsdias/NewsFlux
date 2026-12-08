@@ -22,6 +22,7 @@ import SourceActionModals from "./SourceActionModals.jsx"
 import { buildCategoryActionsMenu, buildFeedActionsMenu } from "./SourceMenus.jsx"
 
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
+import CountBadge from "@/components/ui/CountBadge"
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import useAppData from "@/hooks/useAppData"
@@ -133,28 +134,13 @@ const CategoryTitle = ({
         >
           {displayCategoryTitle}
         </Typography.Ellipsis>
-        {unreadCount > 0 && (
-          <Typography.Ellipsis
-            aria-hidden="true"
-            className="unread-count"
-            expandable={false}
-            style={{ fontWeight: 500 }}
-          >
-            {unreadCount}
-          </Typography.Ellipsis>
-        )}
+        <CountBadge className="unread-count" count={unreadCount} />
       </Link>
     </Dropdown>
   )
 }
 
-const CountDisplay = ({ count }) => {
-  return (
-    <Typography.Ellipsis aria-hidden="true" className="item-count" expandable={false}>
-      {count || ""}
-    </Typography.Ellipsis>
-  )
-}
+const CountDisplay = ({ count }) => <CountBadge className="item-count" count={count} />
 
 const SourceNavigationControls = ({ polyglot, query, setQuery, showUnreadFeedsOnly }) => {
   return (
@@ -421,11 +407,7 @@ const FeedMenuItem = ({
               )}
               {feed.title}
             </Typography.Ellipsis>
-            {(feed.unreadCount !== 0 || showZeroCount) && (
-              <Typography.Ellipsis aria-hidden="true" className="item-count" expandable={false}>
-                {feed.unreadCount}
-              </Typography.Ellipsis>
-            )}
+            <CountBadge className="item-count" count={feed.unreadCount} showZero={showZeroCount} />
           </div>
         </Link>
         {hasFeedHealthError && (

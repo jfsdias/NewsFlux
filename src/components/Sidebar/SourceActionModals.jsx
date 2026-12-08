@@ -8,6 +8,7 @@ const SourceActionModals = ({
   containerSelector,
   feedForm,
   feedModalVisible,
+  focusFeedUrl,
   selectedCategory,
   selectedFeed,
   setCategoryModalVisible,
@@ -29,6 +30,7 @@ const SourceActionModals = ({
       <EditFeedModal
         fallbackFocusSelector={`${containerSelector} [data-feed-edit-id="${selectedFeed.id}"], .sidebar-profile-trigger`}
         feedForm={feedForm}
+        focusFeedUrl={focusFeedUrl}
         selectedFeed={selectedFeed}
         setVisible={setFeedModalVisible}
         useNotification={true}
