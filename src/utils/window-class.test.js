@@ -88,3 +88,11 @@ test("WINDOW-CLASS: split view needs 840px of content beside the navigation", ()
   // Phones never split.
   assert.equal(split(390, 844), false)
 })
+
+test("touch UI applies to a coarse pointer at any width and to COMPACT/MEDIUM windows", async () => {
+  const { isTouchUi } = await import(new URL("window-class.js", import.meta.url))
+  assert.equal(isTouchUi({ hasCoarsePointer: false, windowClass: "COMPACT" }), true)
+  assert.equal(isTouchUi({ hasCoarsePointer: false, windowClass: "MEDIUM" }), true)
+  assert.equal(isTouchUi({ hasCoarsePointer: true, windowClass: "DESKTOP" }), true)
+  assert.equal(isTouchUi({ hasCoarsePointer: false, windowClass: "DESKTOP" }), false)
+})

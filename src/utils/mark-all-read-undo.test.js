@@ -250,3 +250,11 @@ test("Undo failures are one-shot and still refresh counts and invalidate the cur
     ["error", failure],
   ])
 })
+
+test("undo feedback uses the shared one-line snackbar classes", async () => {
+  const { UNDO_BUTTON_CLASS_NAME, UNDO_SNACKBAR_CLASS_NAME } = await import(
+    new URL("mark-all-read-undo.js", import.meta.url)
+  )
+  assert.equal(UNDO_SNACKBAR_CLASS_NAME, "nf-snackbar")
+  assert.equal(UNDO_BUTTON_CLASS_NAME, "nf-snackbar-undo")
+})

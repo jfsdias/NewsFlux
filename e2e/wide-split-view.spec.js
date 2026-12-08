@@ -93,7 +93,7 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
     await expect(page).toHaveURL(new RegExp(`/all/entry/${second}$`))
     await expect(readerTitle(page)).toContainText(`Notícia ${second}:`)
 
-    await page.getByRole("button", { name: "Close article" }).tap()
+    await page.getByRole("button", { name: "Back to list" }).first().tap()
     await expect(page).toHaveURL(/\/all$/)
     await expect(page.locator(".article-container")).toHaveCount(0)
     await expect(cards(page).first()).toBeVisible()
@@ -137,7 +137,25 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
     const list = listScroller(page)
     await list.evaluate((node) => node.scrollTo(0, 900))
     await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(600)
-    // The virtualized list renders the rows for the new offset on a later frame; wait for one.
+    // The cards are about 336px tall, so whether one sits wholly in view at a fixed offset depends
+    // on the pane height to the pixel (a few px taller footer control is enough to hide it). Bring the first row
+    // that starts inside the pane to its top edge; the virtualized list renders the rows for the
+    // new offset on a later frame, so retry until there is one.
+    await expect
+      .poll(() =>
+        list.evaluate((node) => {
+          const root = node.getBoundingClientRect()
+          const next = [...node.querySelectorAll("a.article-entry")].find(
+            (link) => link.getBoundingClientRect().top >= root.top,
+          )
+          if (!next) {
+            return false
+          }
+          node.scrollTop += next.getBoundingClientRect().top - root.top
+          return true
+        }),
+      )
+      .toBe(true)
     const fullyVisibleEntryId = () =>
       list.evaluate((node) => {
         const root = node.getBoundingClientRect()

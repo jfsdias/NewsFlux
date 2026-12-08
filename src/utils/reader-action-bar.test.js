@@ -4,6 +4,7 @@ import test from "node:test"
 const barModule = await import(new URL("reader-action-bar.js", import.meta.url))
 const {
   copyTextToClipboard,
+  resolveReaderBarOrder,
   resolveReaderNavigationItems,
   shouldShowReaderActionBar,
   shouldShowTopNavigation,
@@ -125,4 +126,20 @@ test("copy reports failure for empty text or when every strategy fails", async (
     false,
   )
   assert.equal(await copyTextToClipboard("x", { document: undefined, navigator: {} }), false)
+})
+
+test("the thumb bar reads Back, Previous, Next, Star, More", () => {
+  assert.deepEqual(resolveReaderBarOrder({ isRightToLeft: false }), [
+    "back",
+    "previous",
+    "next",
+    "star",
+    "more",
+  ])
+})
+
+test("right-to-left browsing swaps Previous and Next but keeps Back first and More last", () => {
+  const order = resolveReaderBarOrder({ isRightToLeft: true })
+  assert.deepEqual(order, ["back", "next", "previous", "star", "more"])
+  assert.equal(order.includes("text"), false)
 })

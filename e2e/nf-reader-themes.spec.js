@@ -19,6 +19,15 @@ const contrast = (first, second) => {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
+// Compact windows keep "Aa" as the first row of the More sheet.
+const openTextSheet = async (page) => {
+  await page.getByRole("button", { name: "More actions", exact: true }).click()
+  await page
+    .getByRole("dialog", { name: "More", exact: true })
+    .getByRole("button", { name: "Text and reading options" })
+    .click()
+}
+
 const readerColours = (page) =>
   page.evaluate(() => ({
     background: getComputedStyle(document.querySelector(".article-container")).backgroundColor,
@@ -40,7 +49,7 @@ test("NF-RTHEME-1: Black in the Aa sheet gives a true black reader with readable
   await expect(page.locator(".article-body")).toBeVisible()
   await expect(container).not.toHaveAttribute("data-reader-theme", /.+/)
 
-  await page.getByRole("button", { name: "Text and reading options" }).click()
+  await openTextSheet(page)
   const sheet = page.getByRole("dialog", { name: "Text" })
   await expect(sheet).toBeVisible()
   for (const name of ["Auto", "Light", "Sepia", "Dark", "Black", "Warm night"]) {

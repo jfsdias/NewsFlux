@@ -39,6 +39,21 @@ export const resolveReaderNavigationItems = ({
   return isRightToLeft ? [next, previous] : [previous, next]
 }
 
+/**
+ * Slots of the compact thumb bar, in visual order: Back first (the most frequent exit), the two
+ * article steps, Star, and More last. Text settings live inside More. Previous/Next swap places
+ * for right-to-left browsing, like everywhere else.
+ *
+ * @param {{ isRightToLeft: boolean }} params
+ * @returns {Array<"back" | "previous" | "next" | "star" | "more">}
+ */
+export const resolveReaderBarOrder = ({ isRightToLeft }) => [
+  "back",
+  ...(isRightToLeft ? ["next", "previous"] : ["previous", "next"]),
+  "star",
+  "more",
+]
+
 const copyWithSelection = (text, doc) => {
   const field = doc.createElement("textarea")
   field.value = text

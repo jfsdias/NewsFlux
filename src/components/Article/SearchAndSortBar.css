@@ -183,12 +183,12 @@
   }
 
   .search-and-sort-bar .button-group {
-    gap: var(--mobile-navigation-spacing);
+    gap: var(--mobile-edge-spacing);
     margin: 0 var(--mobile-navigation-spacing);
   }
 
   .article-selection-controls {
-    gap: 4px;
+    gap: var(--mobile-edge-spacing);
   }
 
   .article-selection-count {
@@ -390,15 +390,21 @@
 }
 
 /*
- * Touch screens wider than a phone (Duo and Fold open, touch desktops): the header controls are
- * full 44px targets, as on phones, instead of 28px circles with an invisible hit extension.
+ * Touch UI wider than a phone (the open Duo and Fold, tablets, touch desktops; `data-touch-ui` is
+ * set from the window class and the pointer, so a browser reporting a fine pointer on a COMPACT or
+ * MEDIUM window still gets it): the header controls are full 44px targets, 8px apart, as on phones,
+ * instead of 28px circles with an invisible hit extension that could reach a neighbour.
  */
-@media (pointer: coarse) and (min-width: 769px) {
-  .search-and-sort-bar .button-group {
+@media (min-width: 769px) {
+  .app[data-touch-ui] .search-and-sort-bar .button-group {
     gap: 8px;
   }
 
-  .search-and-sort-bar .arco-btn-shape-circle {
+  .app[data-touch-ui] .article-selection-controls {
+    gap: 8px;
+  }
+
+  .app[data-touch-ui] .search-and-sort-bar .arco-btn-shape-circle {
     display: inline-flex;
     flex: 0 0 var(--mobile-navigation-control-size);
     align-items: center;
@@ -410,19 +416,19 @@
     line-height: 0;
   }
 
-  .search-and-sort-bar .arco-btn-shape-circle .arco-icon {
+  .app[data-touch-ui] .search-and-sort-bar .arco-btn-shape-circle .arco-icon {
     width: var(--mobile-navigation-icon-size);
     height: var(--mobile-navigation-icon-size);
   }
 
-  .search-and-sort-bar .article-selection-controls > .arco-btn,
-  .search-and-sort-bar .article-selection-trigger.arco-btn {
+  .app[data-touch-ui] .search-and-sort-bar .article-selection-controls > .arco-btn,
+  .app[data-touch-ui] .search-and-sort-bar .article-selection-trigger.arco-btn {
     min-height: var(--mobile-navigation-control-size);
   }
 
-  .search-and-sort-bar .arco-btn-shape-circle::after,
-  .search-and-sort-bar .article-selection-trigger.arco-btn::after,
-  .search-and-sort-bar .article-selection-controls > .arco-btn::after {
+  .app[data-touch-ui] .search-and-sort-bar .arco-btn-shape-circle::after,
+  .app[data-touch-ui] .search-and-sort-bar .article-selection-trigger.arco-btn::after,
+  .app[data-touch-ui] .search-and-sort-bar .article-selection-controls > .arco-btn::after {
     content: none;
   }
 }
@@ -473,7 +479,7 @@
 
 @media screen and (max-width: 768px) {
   .article-selection-controls {
-    gap: 4px;
+    gap: var(--mobile-edge-spacing);
   }
 
   .article-selection-count {
@@ -583,6 +589,7 @@
   position: relative;
   display: flex;
   align-items: center;
+  gap: 8px;
   min-width: 0;
   min-height: 52px;
   padding: 0 4px 0 16px;

@@ -185,6 +185,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         id !== "NF-DOI-1" &&
         id !== "NF-PWA-FOREGROUND-1" &&
         id !== "BULK-01C-9" &&
+        id !== "BULK-01C-10" &&
         !id.startsWith("NF-E01-") &&
         !id.startsWith("NF-0301-") &&
         !id.startsWith("NF-0903-") &&
@@ -235,7 +236,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0903-")).length, 5)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0904-")).length, 8)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-VISUAL-")).length, 7)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-LIST-")).length, 14)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-LIST-")).length, 16)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-R4-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-READER-BAR-")).length, 2)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-RTHEME-")).length, 2)

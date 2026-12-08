@@ -563,7 +563,7 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
     const reader = journey.page.locator(".article-content")
     await expect(reader).toBeVisible()
     await expect(reader).toBeFocused()
-    await journey.page.getByRole("button", { name: "Close article" }).tap()
+    await journey.page.getByRole("button", { name: "Back to list" }).first().tap()
     await expect(journeyTrigger).toBeVisible()
     await journeyTrigger.tap()
     await expect(journeyDialog).toBeVisible()

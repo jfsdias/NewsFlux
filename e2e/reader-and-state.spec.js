@@ -7,7 +7,7 @@ import {
 } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
-const closeArticle = (page) => page.getByRole("button", { name: "Close article" })
+const closeArticle = (page) => page.getByRole("button", { name: "Back to list" }).first()
 // R4: the read/unread toggle lives in the reader's "More actions" menu, not in the top bar.
 const openReadToggle = async (page) => {
   await page.getByRole("button", { name: "More actions", exact: true }).click()
@@ -28,7 +28,7 @@ const readToggleLabel = async (page) => {
 }
 
 test.describe("F04 Opening and closing an article", () => {
-  test("F04-1: [touch] a tapped card opens the reader and Close article is tappable", async ({
+  test("F04-1: [touch] a tapped card opens the reader and Back to list is tappable", async ({
     openApp,
   }) => {
     const { page } = await openApp({ path: "/all", touch: true })
@@ -41,7 +41,7 @@ test.describe("F04 Opening and closing an article", () => {
     await expect(page).toHaveURL(/\/all$/)
   })
 
-  test("F04-2: [mouse] Close article closes the reader at 884 px", async ({ openApp }) => {
+  test("F04-2: [mouse] Back to list closes the reader at 884 px", async ({ openApp }) => {
     const { page } = await openApp({ path: "/all" })
     await cards(page).first().click()
     await expect(page).toHaveURL(/\/all\/entry\/\d+$/)
@@ -51,7 +51,7 @@ test.describe("F04 Opening and closing an article", () => {
     await expect(page).toHaveURL(/\/all$/)
   })
 
-  test("F04-3: [touch] a tap on the center of Close article closes the reader at 884 px", async ({
+  test("F04-3: [touch] a tap on the center of Back to list closes the reader at 884 px", async ({
     openApp,
   }) => {
     const { page } = await openApp({ path: "/all", touch: true })
@@ -74,7 +74,7 @@ test.describe("F04 Opening and closing an article", () => {
       }
     }
 
-    expect(hitTarget).toBe("Close article")
+    expect(hitTarget).toBe("Back to list")
     await tapCenterAndVerifyClose()
   })
 })

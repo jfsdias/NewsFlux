@@ -27,7 +27,7 @@ const diagnostic = (overrides = {}) => ({
   viewport: { width: 884, height: 1107 },
   inputMode: "touch",
   closeButton: {
-    accessibleName: "Close article",
+    accessibleName: "Back to list",
     rect: { x: 4, y: 12, width: 48, height: 48 },
   },
   center: { x: 28, y: 36 },
@@ -43,7 +43,7 @@ const diagnostic = (overrides = {}) => ({
     {
       tagName: "BUTTON",
       role: "button",
-      accessibleName: "Close article",
+      accessibleName: "Back to list",
       isCloseArticle: true,
     },
   ],
@@ -69,7 +69,7 @@ test("failure signatures distinguish the recorded defect from unrelated failures
   )
   assert.equal(
     matchesFailureSignature(
-      new Error("QA-001 actual touch with hitTarget=Close article ended at /all/entry/42"),
+      new Error("QA-001 actual touch with hitTarget=Back to list ended at /all/entry/42"),
       qa001Signature,
     ),
     false,
@@ -87,18 +87,18 @@ test("QA-001 recognizes a demonstrated Open sidebar interception with structured
 
 test("a close-button center hit is a pass after the QA-001 marker is removed", () => {
   const resolved = diagnostic({
-    hitTarget: { tagName: "BUTTON", role: "button", accessibleName: "Close article" },
+    hitTarget: { tagName: "BUTTON", role: "button", accessibleName: "Back to list" },
     hitTargetIsCloseArticle: true,
     nearestInterceptingButton: {
       tagName: "BUTTON",
       role: "button",
-      accessibleName: "Close article",
+      accessibleName: "Back to list",
     },
     elementsAtCenter: [
       {
         tagName: "BUTTON",
         role: "button",
-        accessibleName: "Close article",
+        accessibleName: "Back to list",
         isCloseArticle: true,
       },
     ],
@@ -107,10 +107,10 @@ test("a close-button center hit is a pass after the QA-001 marker is removed", (
   const result = classifyQa001CenterHit(resolved)
 
   assert.equal(result.state, "PASSED")
-  assert.equal(result.message, "Close article received its center")
+  assert.equal(result.message, "Back to list received its center")
 })
 
-test("an unrelated element intercepting Close article remains an unexpected failure", () => {
+test("an unrelated element intercepting Back to list remains an unexpected failure", () => {
   const unrelated = diagnostic({
     hitTarget: { tagName: "BUTTON", role: "button", accessibleName: "Refresh" },
     nearestInterceptingButton: {
@@ -162,7 +162,7 @@ test("QA-001 browser scenarios attach structured hit-test evidence from the DOM"
   assert.match(qa001Source, /test\.info\(\)\.attach\("qa001-center-hit\.json"/)
   assert.match(appHelpersSource, /document\.elementFromPoint\(/)
   assert.match(appHelpersSource, /document\.elementsFromPoint\(/)
-  const coarsePointerStart = qa001Source.indexOf('test.describe("QA-001 Close')
+  const coarsePointerStart = qa001Source.indexOf('test.describe("QA-001 Back to list')
   const mouseGuardStart = qa001Source.indexOf('test("QA-001-mouse:')
   const coarsePointerCases = qa001Source.slice(coarsePointerStart, mouseGuardStart)
   assert.doesNotMatch(coarsePointerCases, /knownDefect\(/)
@@ -199,6 +199,6 @@ test("F04-3 records the center hit and observes the actual touch result", () => 
   assert.ok(touch > action, "F04-3 must execute a real touchscreen tap")
   assert.ok(routeObservation > touch, "the actual route after touch must be observed")
   assert.ok(readerObservation > touch, "the reader state after touch must be observed")
-  assert.match(f04, /expect\(hitTarget\)\.toBe\("Close article"\)/)
+  assert.match(f04, /expect\(hitTarget\)\.toBe\("Back to list"\)/)
   assert.doesNotMatch(f04, /knownDefect\(/)
 })

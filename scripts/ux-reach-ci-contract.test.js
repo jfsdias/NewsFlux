@@ -20,19 +20,19 @@ const completeRun = () => ({
   results: EXPECTED_UX_REACH_TESTS.map((title) => ({ title, status: "passed" })),
 })
 
-test("UX-REACH CI contract freezes eleven unique dedicated scenario names", () => {
-  assert.equal(EXPECTED_UX_REACH_TESTS.length, 11)
-  assert.equal(new Set(EXPECTED_UX_REACH_TESTS).size, 11)
+test("UX-REACH CI contract freezes twelve unique dedicated scenario names", () => {
+  assert.equal(EXPECTED_UX_REACH_TESTS.length, 12)
+  assert.equal(new Set(EXPECTED_UX_REACH_TESTS).size, 12)
 })
 
 test("UX-REACH CI contract passes only the complete all-passed suite", () => {
   const result = evaluateUxReachSuite(completeRun())
 
   assert.equal(result.gate, "PASS")
-  assert.equal(result.expectedCount, 11)
-  assert.equal(result.discoveredCount, 11)
-  assert.equal(result.executedCount, 11)
-  assert.equal(result.passedCount, 11)
+  assert.equal(result.expectedCount, 12)
+  assert.equal(result.discoveredCount, 12)
+  assert.equal(result.executedCount, 12)
+  assert.equal(result.passedCount, 12)
   assert.equal(result.failedCount, 0)
   assert.equal(result.skippedCount, 0)
   assert.deepEqual(result.missingTitles, [])
@@ -89,7 +89,7 @@ test("UX-REACH CI contract rejects skipped, failed and incomplete execution", ()
     results: complete.results.slice(0, -1),
   })
   assert.equal(incomplete.gate, "FAIL")
-  assert.equal(incomplete.executedCount, 10)
+  assert.equal(incomplete.executedCount, 11)
 })
 
 test("UX-REACH Playwright config uses the separate suite and fail-closed reporter", () => {
@@ -126,9 +126,9 @@ test("UX-REACH reporter writes a complete receipt when Playwright omits outputDi
       await readFile(path.join(outputDir, "ux-reach-summary.json"), "utf8"),
     )
     assert.equal(receipt.gate, "PASS")
-    assert.equal(receipt.discoveredCount, 11)
-    assert.equal(receipt.executedCount, 11)
-    assert.equal(receipt.passedCount, 11)
+    assert.equal(receipt.discoveredCount, 12)
+    assert.equal(receipt.executedCount, 12)
+    assert.equal(receipt.passedCount, 12)
   } finally {
     await rm(outputDir, { recursive: true, force: true })
   }

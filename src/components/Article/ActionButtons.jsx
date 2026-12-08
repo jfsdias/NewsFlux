@@ -6,6 +6,7 @@ import {
   IconCopy,
   IconExport,
   IconEyeInvisible,
+  IconFontColors,
   IconLaunch,
   IconLeft,
   IconMessage,
@@ -49,6 +50,7 @@ import { requestMuteSource } from "@/store/muteState"
 import { settingsState } from "@/store/settingsState"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
 import {
+  resolveReaderBarOrder,
   resolveReaderNavigationItems,
   shouldShowReaderActionBar,
   shouldShowTopNavigation,
@@ -144,7 +146,7 @@ const ActionButtons = ({
   const isBrowsingRightToLeft = isRightToLeftBrowsing(contentBrowsingDirection)
   const actionLabels = {
     articleActions: polyglot.t("reader_chrome.article_actions"),
-    close: polyglot.t("article_card.close_tooltip"),
+    back: polyglot.t("article_card.back_to_list_tooltip"),
     fetch: polyglot.t("article_card.fetch_original_tooltip"),
     more: polyglot.t("article_card.more_actions_tooltip"),
     next: polyglot.t("article_card.next_tooltip"),
@@ -293,10 +295,17 @@ const ActionButtons = ({
     onClick,
   }))
 
-  // Tier 1 (max five slots): per-article actions only.
-  const barItems = [
-    ...barNavigation,
-    {
+  // Tier 1 (max five slots): Back, Previous, Next, Star, More. Text settings sit first in More.
+  const barItemsByKey = {
+    back: {
+      ariaLabel: actionLabels.back,
+      icon: <IconLeft aria-hidden="true" />,
+      key: "back",
+      label: polyglot.t("reader_chrome.back"),
+      onClick: () => exitDetailView(),
+    },
+    ...Object.fromEntries(barNavigation.map((item) => [item.key, item])),
+    star: {
       ariaLabel: actionLabels.star,
       icon: isStarred ? (
         <IconStarFill aria-hidden="true" style={{ color: "var(--nf-favorite)" }} />
@@ -308,21 +317,7 @@ const ActionButtons = ({
       onClick: () => handleToggleStarred(activeContent),
       pressed: Boolean(isStarred),
     },
-    {
-      ariaLabel: actionLabels.text,
-      expanded: isTextSheetVisible,
-      icon: (
-        <span aria-hidden="true" className="reader-action-bar__aa">
-          Aa
-        </span>
-      ),
-      key: "text",
-      label: polyglot.t("reader_chrome.text_title"),
-      onClick: () => setIsTextSheetVisible(true),
-      popup: "dialog",
-      triggerAttr: { "data-reader-text-trigger": true },
-    },
-    {
+    more: {
       ariaLabel: actionLabels.more,
       expanded: isMoreSheetVisible,
       icon: <IconMore aria-hidden="true" />,
@@ -330,8 +325,13 @@ const ActionButtons = ({
       label: polyglot.t("reader_chrome.more"),
       onClick: () => setIsMoreSheetVisible(true),
       popup: "dialog",
+      // The text sheet opens from More here, so closing it returns focus to this button.
+      triggerAttr: { "data-reader-text-trigger": true },
     },
-  ]
+  }
+  const barItems = resolveReaderBarOrder({ isRightToLeft: isBrowsingRightToLeft }).map(
+    (key) => barItemsByKey[key],
+  )
 
   // Tier 2: grouped "More" sheet. Rare or one-off actions live here, never in the bar. Groups:
   // reading this article here, opening it elsewhere, organizing it, sharing it. The wide More
@@ -341,6 +341,12 @@ const ActionButtons = ({
       key: "read",
       label: polyglot.t("reader_chrome.group_read"),
       items: [
+        {
+          Icon: IconFontColors,
+          key: "text",
+          label: actionLabels.text,
+          onClick: () => setIsTextSheetVisible(true),
+        },
         ...(speech.supported
           ? [
               {
@@ -476,10 +482,10 @@ const ActionButtons = ({
 
   const startButtons = (
     <>
-      <CustomTooltip mini content={actionLabels.close}>
+      <CustomTooltip mini content={actionLabels.back}>
         <Button
           ref={detailCloseButtonRef}
-          aria-label={actionLabels.close}
+          aria-label={actionLabels.back}
           className="reader-bar__button"
           icon={<IconLeft aria-hidden="true" />}
           shape="circle"

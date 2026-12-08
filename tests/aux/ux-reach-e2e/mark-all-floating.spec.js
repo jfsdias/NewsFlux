@@ -2,7 +2,35 @@ import { expect, test } from "#e2e/support/fixtures.js"
 
 const ACTION_NAME = "Mark all as read"
 const getAction = (page) => page.getByRole("button", { name: ACTION_NAME })
-const getDragHandle = (page) => page.getByTestId("mark-all-read-drag-handle")
+// Moving the control is a long press (>= 450 ms) on the control itself; there is no grip.
+const HOLD_MS = 600
+const centreOf = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
+const holdAndDragWithMouse = async (page, from, delta, options = {}) => {
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.waitForTimeout(HOLD_MS)
+  await page.mouse.move(from.x + delta.x, from.y + delta.y, { steps: 6, ...options })
+  await page.mouse.up()
+}
+// A hold that never drags: the release shows the position popover.
+const holdAndRelease = async (page, from) => {
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.waitForTimeout(HOLD_MS)
+  await page.mouse.up()
+}
+const holdAndDragWithTouch = async (client, page, from, delta) => {
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ id: 1, x: from.x, y: from.y }],
+  })
+  await page.waitForTimeout(HOLD_MS)
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ id: 1, x: from.x + delta.x, y: from.y + delta.y }],
+  })
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+}
 const getMutationRequests = async (mock) => {
   const requests = await mock.requests()
   return requests.filter((request) => request.startsWith("PUT /v1/entries"))
@@ -84,7 +112,7 @@ test("UX-REACH-01: coarse-pointer control stays reachable without blocking artic
       false,
     )
 
-    await expect(getDragHandle(page)).toBeVisible()
+    await expect(page.locator(".mark-all-read-drag-handle")).toHaveCount(0)
 
     if (delayedEntriesViewport) {
       await expect(page.locator(".article-entry")).toHaveCount(0)
@@ -160,32 +188,14 @@ test("UX-REACH-01: coarse-pointer control stays reachable without blocking artic
     height: 800,
     touch: true,
   })
-  const wideTouchHandle = getDragHandle(wideTouchPage)
   const wideTouchControl = wideTouchPage.locator(".mark-all-read-floating")
   const wideTouchBefore = await wideTouchControl.boundingBox()
-  const wideTouchGrip = await wideTouchHandle.boundingBox()
+  const wideTouchAction = await getAction(wideTouchPage).boundingBox()
   const wideTouchClient = await wideTouchPage.context().newCDPSession(wideTouchPage)
-  await wideTouchClient.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [
-      {
-        id: 1,
-        x: wideTouchGrip.x + wideTouchGrip.width / 2,
-        y: wideTouchGrip.y + wideTouchGrip.height / 2,
-      },
-    ],
+  await holdAndDragWithTouch(wideTouchClient, wideTouchPage, centreOf(wideTouchAction), {
+    x: 64,
+    y: 24,
   })
-  await wideTouchClient.send("Input.dispatchTouchEvent", {
-    type: "touchMove",
-    touchPoints: [
-      {
-        id: 1,
-        x: wideTouchGrip.x + wideTouchGrip.width / 2 + 64,
-        y: wideTouchGrip.y + wideTouchGrip.height / 2 + 24,
-      },
-    ],
-  })
-  await wideTouchClient.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
   const wideTouchAfter = await wideTouchControl.boundingBox()
   expect(wideTouchAfter.x).toBeGreaterThan(wideTouchBefore.x + 32)
   expect(await getMutationRequests(mock)).toHaveLength(0)
@@ -197,18 +207,18 @@ test("UX-REACH-01: dragging moves the control but emits no bulk mutation or conf
   openApp,
   mock,
 }) => {
-  const { page } = await openApp({ path: "/all", width: 466, height: 844, touch: true })
+  const { page } = await openApp({
+    path: "/all",
+    width: 466,
+    height: 844,
+    touch: true,
+    settings: { skipMarkAllReadConfirmation: false },
+  })
   const action = getAction(page)
-  const handle = getDragHandle(page)
   await expect(action).toBeVisible()
 
   const before = await page.locator(".mark-all-read-floating").boundingBox()
-  const grip = await handle.boundingBox()
-  const start = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 }
-  await page.mouse.move(start.x, start.y)
-  await page.mouse.down()
-  await page.mouse.move(start.x - 72, start.y - 48, { steps: 6 })
-  await page.mouse.up()
+  await holdAndDragWithMouse(page, centreOf(await action.boundingBox()), { x: -72, y: -48 })
 
   const after = await page.locator(".mark-all-read-floating").boundingBox()
   expect(after.x).toBeLessThan(before.x - 32)
@@ -216,15 +226,8 @@ test("UX-REACH-01: dragging moves the control but emits no bulk mutation or conf
   expect(await getMutationRequests(mock)).toHaveLength(0)
   await expect(page.getByText("Mark all as read?", { exact: true })).toBeHidden()
 
-  const gripAfterDrag = await handle.boundingBox()
-  const smallMovementStart = {
-    x: gripAfterDrag.x + gripAfterDrag.width / 2,
-    y: gripAfterDrag.y + gripAfterDrag.height / 2,
-  }
-  await page.mouse.move(smallMovementStart.x, smallMovementStart.y)
-  await page.mouse.down()
-  await page.mouse.move(smallMovementStart.x + 2, smallMovementStart.y + 2)
-  await page.mouse.up()
+  // A hold without a drag offers Restore position (the pill was moved).
+  await holdAndRelease(page, centreOf(await action.boundingBox()))
   const restorePosition = page.getByRole("button", { name: "Restore position", exact: true })
   await expect(restorePosition).toBeVisible()
   await restorePosition.click()
@@ -240,29 +243,25 @@ test("UX-REACH-01: dragging moves the control but emits no bulk mutation or conf
   expect(await getMutationRequests(mock)).toHaveLength(0)
 })
 
-test("UX-REACH-01: a real touch drag on the grip never activates Mark All", async ({
+test("UX-REACH-01: a real touch long-press drag never activates Mark All", async ({
   openApp,
   mock,
 }) => {
-  const { page } = await openApp({ path: "/all", width: 466, height: 844, touch: true })
-  const handle = getDragHandle(page)
+  const { page } = await openApp({
+    path: "/all",
+    width: 466,
+    height: 844,
+    touch: true,
+    settings: { skipMarkAllReadConfirmation: false },
+  })
+  const action = getAction(page)
   const floating = page.locator(".mark-all-read-floating")
   const before = await floating.boundingBox()
-  const grip = await handle.boundingBox()
-  const start = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 }
   const client = await page.context().newCDPSession(page)
 
-  await client.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ id: 1, x: start.x, y: start.y }],
-  })
-  await client.send("Input.dispatchTouchEvent", {
-    type: "touchMove",
-    touchPoints: [{ id: 1, x: start.x - 64, y: start.y - 40 }],
-  })
-  await client.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
+  await holdAndDragWithTouch(client, page, centreOf(await action.boundingBox()), {
+    x: -64,
+    y: -40,
   })
 
   const after = await floating.boundingBox()
@@ -271,21 +270,14 @@ test("UX-REACH-01: a real touch drag on the grip never activates Mark All", asyn
   expect(await getMutationRequests(mock)).toHaveLength(0)
   await expect(page.getByText("Mark all as read?", { exact: true })).toBeHidden()
 
-  const gripAfterDrag = await handle.boundingBox()
-  await handle.evaluate((element) => {
-    element.addEventListener(
-      "click",
-      (event) => {
-        event.preventDefault()
-        event.stopImmediatePropagation()
-      },
-      { capture: true, once: true },
-    )
+  // Holding without dragging releases into the position popover, never into Mark all.
+  const start = centreOf(await action.boundingBox())
+  await client.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ id: 1, x: start.x, y: start.y }],
   })
-  await page.touchscreen.tap(
-    gripAfterDrag.x + gripAfterDrag.width / 2,
-    gripAfterDrag.y + gripAfterDrag.height / 2,
-  )
+  await page.waitForTimeout(HOLD_MS)
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
   const restorePosition = page.getByRole("button", { name: "Restore position", exact: true })
   await expect(restorePosition).toBeVisible()
   await restorePosition.tap()
@@ -300,77 +292,85 @@ test("UX-REACH-01: a real touch drag on the grip never activates Mark All", asyn
   await client.detach()
 })
 
-test("UX-REACH-01: pointer cancellation restores the origin and suppresses activation", async ({
+test("UX-REACH-01: a quick scroll gesture starting on the control cancels the hold and moves nothing", async ({
   openApp,
   mock,
 }) => {
   const { page } = await openApp({ path: "/all", width: 466, height: 844, touch: true })
-  const handle = getDragHandle(page)
+  const action = getAction(page)
   const floating = page.locator(".mark-all-read-floating")
   const before = await floating.boundingBox()
-  const grip = await handle.boundingBox()
-  const start = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 }
-
-  await handle.evaluate((element) => {
-    element.addEventListener(
-      "pointerdown",
-      (event) => {
-        globalThis.__uxReachPointerId = event.pointerId
-      },
-      { once: true },
-    )
-  })
+  const start = centreOf(await action.boundingBox())
   await page.mouse.move(start.x, start.y)
   await page.mouse.down()
-  await page.mouse.move(start.x + 60, start.y + 40, { steps: 4 })
-  await handle.evaluate((element) => {
-    element.dispatchEvent(
-      new PointerEvent("pointercancel", {
-        bubbles: true,
-        pointerId: globalThis.__uxReachPointerId,
-      }),
-    )
-  })
+  await page.mouse.move(start.x, start.y - 40, { steps: 4 })
+  await page.waitForTimeout(HOLD_MS)
+  await page.mouse.move(start.x, start.y - 80, { steps: 4 })
   await page.mouse.up()
-
   const after = await floating.boundingBox()
   expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1)
   expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1)
+  await expect(floating).not.toHaveClass(/mark-all-read-floating--active/)
   expect(await getMutationRequests(mock)).toHaveLength(0)
-  await expect(page.getByText("Mark all as read?", { exact: true })).toBeHidden()
+})
 
-  await handle.evaluate((element) => {
-    element.addEventListener(
-      "pointerdown",
-      (event) => {
-        globalThis.__uxReachPointerId = event.pointerId
-      },
-      { once: true },
-    )
+test("UX-REACH-01: pointer cancellation restores the origin and suppresses activation", async ({
+  openApp,
+  mock,
+}) => {
+  const { page } = await openApp({
+    path: "/all",
+    width: 466,
+    height: 844,
+    touch: true,
+    settings: { skipMarkAllReadConfirmation: false },
   })
-  await page.mouse.move(start.x, start.y)
-  await page.mouse.down()
-  await page.mouse.move(start.x + 56, start.y + 36, { steps: 4 })
-  await handle.evaluate((element) => {
-    element.dispatchEvent(
-      new PointerEvent("lostpointercapture", {
-        bubbles: true,
-        pointerId: globalThis.__uxReachPointerId,
-      }),
-    )
-  })
-  await page.mouse.up()
-  const afterCaptureLoss = await floating.boundingBox()
-  expect(Math.abs(afterCaptureLoss.x - before.x)).toBeLessThanOrEqual(1)
-  expect(Math.abs(afterCaptureLoss.y - before.y)).toBeLessThanOrEqual(1)
-  expect(await getMutationRequests(mock)).toHaveLength(0)
+  const action = getAction(page)
+  const floating = page.locator(".mark-all-read-floating")
+  const before = await floating.boundingBox()
+  const start = centreOf(await action.boundingBox())
+
+  for (const cancellation of ["pointercancel", "lostpointercapture"]) {
+    await action.evaluate((element) => {
+      element.addEventListener(
+        "pointerdown",
+        (event) => {
+          globalThis.__uxReachPointerId = event.pointerId
+        },
+        { once: true },
+      )
+    })
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.waitForTimeout(HOLD_MS)
+    await page.mouse.move(start.x + 60, start.y + 40, { steps: 4 })
+    await action.evaluate((element, type) => {
+      element.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, pointerId: globalThis.__uxReachPointerId }),
+      )
+    }, cancellation)
+    await page.mouse.up()
+
+    const after = await floating.boundingBox()
+    expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1)
+    expect(await getMutationRequests(mock)).toHaveLength(0)
+    await expect(page.getByText("Mark all as read?", { exact: true })).toBeHidden()
+  }
 })
 
 test("UX-REACH-01: ordinary scrolling and a touch tap preserve the existing confirmation flow", async ({
   openApp,
   mock,
 }) => {
-  const { page } = await openApp({ path: "/all", width: 466, height: 844, touch: true })
+  // The confirmation is opt-in now (Undo is the default safety net); the flow itself is unchanged.
+  const { page } = await openApp({
+    path: "/all",
+    width: 466,
+    height: 844,
+    touch: true,
+    settings: { skipMarkAllReadConfirmation: false },
+  })
   const action = getAction(page)
 
   await expect(action).toBeVisible()
@@ -399,7 +399,13 @@ test("UX-REACH-01: keyboard can reposition and reset without losing action activ
   openApp,
   mock,
 }) => {
-  const { page } = await openApp({ path: "/all", width: 884, height: 1107, touch: true })
+  const { page } = await openApp({
+    path: "/all",
+    width: 884,
+    height: 1107,
+    touch: true,
+    settings: { skipMarkAllReadConfirmation: false },
+  })
   const action = getAction(page)
   const floating = page.locator(".mark-all-read-floating")
   const initial = await floating.boundingBox()
@@ -616,9 +622,8 @@ test("UX-REACH-01: resize clamps and restores the local position; History keeps 
 }) => {
   const { page } = await openApp({ path: "/all", width: 540, height: 720, touch: true })
   const action = getAction(page)
-  const handle = getDragHandle(page)
   const floating = page.locator(".mark-all-read-floating")
-  await expect(handle).toBeVisible()
+  await expect(action).toBeVisible()
   await expect(floating).not.toHaveClass(/mark-all-read-floating--active/)
 
   await page.evaluate(() => {
@@ -635,7 +640,7 @@ test("UX-REACH-01: resize clamps and restores the local position; History keeps 
     )
   })
   await page.setViewportSize({ width: 1119, height: 611 })
-  await expect(handle).toBeVisible()
+  await expect(action).toBeVisible()
   const unfoldedFloating = floating
   const unfoldedBounds = await unfoldedFloating.boundingBox()
   const desktopSidebar = await page.locator(".desktop-sidebar-slot .sidebar").boundingBox()
@@ -644,30 +649,9 @@ test("UX-REACH-01: resize clamps and restores the local position; History keeps 
   expect(unfoldedBounds.x).toBeGreaterThanOrEqual(desktopSidebar.x + desktopSidebar.width)
   expect(unfoldedBounds.x + unfoldedBounds.width).toBeLessThanOrEqual(1119)
 
-  const unfoldedGrip = await handle.boundingBox()
   const unfoldedBeforeDrag = await unfoldedFloating.boundingBox()
   const client = await page.context().newCDPSession(page)
-  await client.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [
-      {
-        id: 1,
-        x: unfoldedGrip.x + unfoldedGrip.width / 2,
-        y: unfoldedGrip.y + unfoldedGrip.height / 2,
-      },
-    ],
-  })
-  await client.send("Input.dispatchTouchEvent", {
-    type: "touchMove",
-    touchPoints: [
-      {
-        id: 1,
-        x: unfoldedGrip.x + unfoldedGrip.width / 2 + 64,
-        y: unfoldedGrip.y + unfoldedGrip.height / 2 + 24,
-      },
-    ],
-  })
-  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  await holdAndDragWithTouch(client, page, centreOf(await action.boundingBox()), { x: 64, y: 24 })
   const unfoldedAfterDrag = await unfoldedFloating.boundingBox()
   expect(unfoldedAfterDrag.x).toBeGreaterThan(unfoldedBeforeDrag.x + 32)
   expect(await getMutationRequests(mock)).toHaveLength(0)
@@ -675,17 +659,14 @@ test("UX-REACH-01: resize clamps and restores the local position; History keeps 
   await client.detach()
 
   await page.setViewportSize({ width: 540, height: 720 })
-  await expect(handle).toBeVisible()
+  await expect(action).toBeVisible()
   const refoldedBounds = await unfoldedFloating.boundingBox()
   expect(refoldedBounds.x).toBeGreaterThanOrEqual(0)
   expect(refoldedBounds.x + refoldedBounds.width).toBeLessThanOrEqual(540)
   expect(await getMutationRequests(mock)).toHaveLength(0)
 
-  const grip = await handle.boundingBox()
-  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(4000, 4000, { steps: 8 })
-  await page.mouse.up()
+  const gripless = centreOf(await action.boundingBox())
+  await holdAndDragWithMouse(page, gripless, { x: 4000 - gripless.x, y: 4000 - gripless.y })
   await expect
     .poll(() =>
       page.evaluate(() => localStorage.getItem("newsflux:ux-reach-01:mark-all-read-position")),
@@ -714,7 +695,7 @@ test("UX-REACH-01: resize clamps and restores the local position; History keeps 
   await page.reload()
   await expect(action).toBeVisible()
   await expect(floating).toHaveClass(/mark-all-read-floating--active/)
-  await handle.click()
+  await holdAndRelease(page, centreOf(await action.boundingBox()))
   const restoredAfterReload = page.getByRole("button", { name: "Restore position", exact: true })
   await expect(restoredAfterReload).toBeVisible()
   await restoredAfterReload.click()
@@ -762,7 +743,6 @@ test("UX-REACH-01: fine-pointer desktop retains the existing conventional Footer
   ]) {
     const { page } = await openApp({ path: "/all", width, height })
     const action = getAction(page)
-    const handle = getDragHandle(page)
     const floating = page.locator(".mark-all-read-floating")
 
     await expect(action).toBeVisible()
@@ -771,7 +751,7 @@ test("UX-REACH-01: fine-pointer desktop retains the existing conventional Footer
       isCompactViewport(width, height) ? "fixed" : "relative",
     )
     await expect(floating).not.toHaveClass(/mark-all-read-floating--active/)
-    await expect(handle).toBeVisible()
+    await expect(page.locator(".mark-all-read-drag-handle")).toHaveCount(0)
     const bounds = await action.boundingBox()
     const initialPosition = await floating.boundingBox()
     if (isCompactViewport(width, height)) {
@@ -783,14 +763,8 @@ test("UX-REACH-01: fine-pointer desktop retains the existing conventional Footer
     expect(bounds.x).toBe(initialPosition.x)
     expect(bounds.y).toBe(initialPosition.y)
 
-    const grip = await handle.boundingBox()
-    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
-    await page.mouse.down()
     const dragX = isCompactViewport(width, height) ? -72 : 72
-    await page.mouse.move(grip.x + grip.width / 2 + dragX, grip.y + grip.height / 2 - 48, {
-      steps: 6,
-    })
-    await page.mouse.up()
+    await holdAndDragWithMouse(page, centreOf(bounds), { x: dragX, y: -48 })
 
     await expect(floating).toHaveCSS("position", "fixed")
     await expect(floating).toHaveClass(/mark-all-read-floating--active/)
@@ -805,9 +779,9 @@ test("UX-REACH-01: fine-pointer desktop retains the existing conventional Footer
     await expect(page.getByText("Mark all as read?", { exact: true })).toBeHidden()
 
     if (width === 1440) {
-      const penGrip = await handle.boundingBox()
-      const penX = penGrip.x + penGrip.width / 2
-      const penY = penGrip.y + penGrip.height / 2
+      const penPoint = centreOf(await action.boundingBox())
+      const penX = penPoint.x
+      const penY = penPoint.y
       const client = await page.context().newCDPSession(page)
       await client.send("Input.dispatchMouseEvent", {
         type: "mouseMoved",
@@ -823,6 +797,7 @@ test("UX-REACH-01: fine-pointer desktop retains the existing conventional Footer
         y: penY,
         pointerType: "pen",
       })
+      await page.waitForTimeout(HOLD_MS)
       await client.send("Input.dispatchMouseEvent", {
         type: "mouseMoved",
         buttons: 1,
