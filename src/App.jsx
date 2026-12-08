@@ -16,7 +16,7 @@ import DesktopSidebarContext from "./contexts/desktop-sidebar-context"
 import useArticleFontStylesheet from "./hooks/useArticleFontStylesheet"
 import useFeedIconsSync from "./hooks/useFeedIconsSync"
 import useLanguage, { polyglotState } from "./hooks/useLanguage"
-import useScreenWidth from "./hooks/useScreenWidth"
+import useScreenWidth, { hasCoarsePointerState } from "./hooks/useScreenWidth"
 import useTheme from "./hooks/useTheme"
 import useWindowClass from "./hooks/useWindowClass"
 import { contentState } from "./store/contentState"
@@ -24,7 +24,12 @@ import { settingsState } from "./store/settingsState"
 import { desktopSidebarCollapsedState, toggleDesktopSidebar } from "./store/sidebarState"
 import { readerDockedState } from "./store/splitViewState"
 import hideSpinner from "./utils/loading"
-import { DESKTOP_SIDEBAR_WIDTH, MEDIUM_RAIL_WIDTH, WINDOW_CLASSES } from "./utils/window-class"
+import {
+  DESKTOP_SIDEBAR_WIDTH,
+  isTouchUi,
+  MEDIUM_RAIL_WIDTH,
+  WINDOW_CLASSES,
+} from "./utils/window-class"
 
 const canReceiveFocus = (element) =>
   Boolean(
@@ -52,6 +57,7 @@ const App = () => {
 
   const { isBelowLarge } = useScreenWidth()
   const { windowClass } = useWindowClass()
+  const hasCoarsePointer = useStore(hasCoarsePointerState)
   const { activeContent } = useStore(contentState, { keys: ["activeContent"] })
 
   const { polyglot } = useStore(polyglotState)
@@ -137,6 +143,7 @@ const App = () => {
           <div
             className="app"
             data-reader-active={Boolean(activeContent)}
+            data-touch-ui={isTouchUi({ hasCoarsePointer, windowClass }) || undefined}
             data-window-class={windowClass}
             style={{
               "--desktop-sidebar-width": `${desktopSidebarColumnWidth}px`,

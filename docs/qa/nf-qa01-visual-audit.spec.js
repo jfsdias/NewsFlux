@@ -176,7 +176,7 @@ test.describe("NF-QA01 ephemeral visual evidence", () => {
         await settle(page)
         await expect(page.locator(".article-body")).toBeVisible()
         await expect(page.locator(".article-body p").first()).toBeVisible()
-        await expect(page.getByRole("button", { name: "Close article" })).toBeVisible()
+        await expect(page.getByRole("button", { name: "Back to list" }).first()).toBeVisible()
         await assertNoOverflow(page, "Reader")
         expect(errors).toEqual([])
         await page.screenshot({

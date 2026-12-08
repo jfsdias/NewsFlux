@@ -13,6 +13,7 @@ import {
   IconSettings,
   IconSortAscending,
   IconSortDescending,
+  IconUndo,
   IconUp,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
@@ -45,6 +46,7 @@ import {
 } from "@/store/contentState"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import { duplicateHotkeysState, hotkeysState } from "@/store/hotkeysState"
+import { markAllReadMovedState, requestMarkAllReadRestore } from "@/store/markAllReadPositionState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { AGE_BASED_READ_PRESETS } from "@/utils/age-based-mark-read"
 import {
@@ -387,6 +389,7 @@ const ListOptionsMenu = ({
   onToggleSort,
 }) => {
   const { setSettingsModalVisible } = useModalToggle()
+  const canRestorePosition = useStore(markAllReadMovedState)
   const [visible, setVisible] = useState(false)
   const [view, setView] = useState("main")
   const keepOpenRef = useRef(false)
@@ -468,6 +471,11 @@ const ListOptionsMenu = ({
 
         break
       }
+      case "restore-position": {
+        requestMarkAllReadRestore()
+
+        break
+      }
       case "settings": {
         setSettingsModalVisible(true)
 
@@ -519,6 +527,14 @@ const ListOptionsMenu = ({
         <ListMenuItem
           icon={<IconClockCircle aria-hidden="true" />}
           label={polyglot.t("article_list.mark_older_as_read_tooltip")}
+        />
+      </Menu.Item>
+    ),
+    canRestorePosition && (
+      <Menu.Item key="restore-position">
+        <ListMenuItem
+          icon={<IconUndo aria-hidden="true" />}
+          label={polyglot.t("article_list.mark_all_as_read_reset_position")}
         />
       </Menu.Item>
     ),

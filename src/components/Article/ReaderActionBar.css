@@ -1,5 +1,5 @@
 /*
- * Reader bottom action bar (compact windows): previous, next, star, share, open original.
+ * Reader bottom action bar (compact windows): back, previous, next, star, more.
  * Same slot and glass surface as the compact bottom navigation it replaces while an article is
  * open. Hides on scroll down and returns on scroll up together with the top bar.
  */
@@ -46,7 +46,7 @@
   height: 56px;
   margin: 0 auto;
   padding: 0 8px;
-  gap: 4px;
+  gap: 8px;
 }
 
 .reader-action-bar__item {
@@ -127,11 +127,4 @@ body:has(.reader-action-bar) .article-end {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-}
-
-.reader-action-bar__aa {
-  font: var(--nf-type-card-title);
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 20px;
 }

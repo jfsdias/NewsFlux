@@ -181,7 +181,7 @@ const SETTINGS_SCHEMA = {
   showListSummary: booleanSetting(true),
   showStatus: enumSetting("unread", ["unread", "all", "starred"]),
   showUnreadFeedsOnly: booleanSetting(false),
-  skipMarkAllReadConfirmation: booleanSetting(false),
+  skipMarkAllReadConfirmation: booleanSetting(true),
   swipeSensitivity: nearestNumberSetting(1, SWIPE_SENSITIVITIES),
   themeColor: enumSetting("Blue", ["Red", "Orange", "Yellow", "Green", "Blue", "Violet"]),
   themeMode: enumSetting("system", THEME_MODES),

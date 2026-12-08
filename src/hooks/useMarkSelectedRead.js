@@ -26,6 +26,8 @@ import {
   MARK_ALL_READ_UNDO_DURATION_MS,
   markAllReadUndoActions,
   performCoordinatedMarkAllReadUndo,
+  UNDO_BUTTON_CLASS_NAME,
+  UNDO_SNACKBAR_CLASS_NAME,
 } from "@/utils/mark-all-read-undo"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
 import runSelectedReadBatches from "@/utils/selected-read-operation"
@@ -91,10 +93,14 @@ const useMarkSelectedRead = (selection) => {
       )
       const notification = {
         id: getMarkAllReadUndoNotificationId(token),
+        className: UNDO_SNACKBAR_CLASS_NAME,
         duration: MARK_ALL_READ_UNDO_DURATION_MS,
         btn: createElement(
           Button,
-          { size: "small", onClick: () => void handleUndo(token, sessionRevision) },
+          {
+            className: UNDO_BUTTON_CLASS_NAME,
+            onClick: () => void handleUndo(token, sessionRevision),
+          },
           polyglot.t("actions.undo"),
         ),
         onClose: () => markAllReadUndoActions.clear(token),

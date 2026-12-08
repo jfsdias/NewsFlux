@@ -3,11 +3,11 @@ import { expect, test } from "./support/fixtures.js"
 import { assertQa001CenterHit } from "./support/qa001-hit-test.js"
 
 /**
- * QA-001: with a coarse pointer a reader header control could cover "Close article". R4 removed the
+ * QA-001: with a coarse pointer a reader header control could cover "Back to list". R4 removed the
  * reader's sidebar trigger, so the back control owns the start of the bar at every breakpoint. Viewports are ESTIMATES derived from the official physical resolutions and assumed device
  * pixel ratios (see docs/qa/FINDINGS_REGISTER.md); they are not device measurements.
  *
- * Close article must keep receiving its own center at every breakpoint.
+ * Back to list must keep receiving its own center at every breakpoint.
  * Foldable viewport values are estimates, not physical-device measurements.
  */
 const VIEWPORTS = [
@@ -20,13 +20,13 @@ const VIEWPORTS = [
   { width: 1440, height: 900, label: "desktop with touch screen" },
 ]
 
-test.describe("QA-001 Close article hit-testing with a coarse pointer", () => {
+test.describe("QA-001 Back to list hit-testing with a coarse pointer", () => {
   for (const { width, height, label } of VIEWPORTS) {
-    test(`QA-001-${width}: [touch] Close article receives the pointer at ${width}x${height} (${label})`, async ({
+    test(`QA-001-${width}: [touch] Back to list receives the pointer at ${width}x${height} (${label})`, async ({
       openApp,
     }) => {
       const { page } = await openApp({ path: "/all/entry/3", width, height, touch: true })
-      const close = page.getByRole("button", { name: "Close article" })
+      const close = page.getByRole("button", { name: "Back to list" }).first()
       await expect(close).toBeVisible()
 
       const diagnostics = await inspectPointerAtCenter(close, "touch")
@@ -38,15 +38,15 @@ test.describe("QA-001 Close article hit-testing with a coarse pointer", () => {
       await expect(page.locator(".reader-sidebar-trigger")).toHaveCount(0)
 
       if (width === 884) {
-        await test.step("Close article remains keyboard reachable and activatable", async () => {
+        await test.step("Back to list remains keyboard reachable and activatable", async () => {
           let focusedLabel = ""
-          for (let index = 0; index < 30 && focusedLabel !== "Close article"; index += 1) {
+          for (let index = 0; index < 30 && focusedLabel !== "Back to list"; index += 1) {
             await page.keyboard.press("Tab")
             focusedLabel = await page.evaluate(
               () => document.activeElement?.getAttribute("aria-label") ?? "",
             )
           }
-          expect(focusedLabel).toBe("Close article")
+          expect(focusedLabel).toBe("Back to list")
           await page.keyboard.press("Enter")
           await expect(page).toHaveURL(/\/all$/)
           await page.goto("/all/entry/3")
@@ -88,13 +88,13 @@ test.describe("QA-001 Close article hit-testing with a coarse pointer", () => {
     })
   }
 
-  test("QA-001-mouse: [mouse] Close article receives the pointer at 884x1107", async ({
+  test("QA-001-mouse: [mouse] Back to list receives the pointer at 884x1107", async ({
     openApp,
   }) => {
     const { page } = await openApp({ path: "/all/entry/3", width: 884, height: 1107 })
-    const close = page.getByRole("button", { name: "Close article" })
+    const close = page.getByRole("button", { name: "Back to list" }).first()
     await expect(close).toBeVisible()
 
-    expect(await elementAtCenter(close)).toBe("Close article")
+    expect(await elementAtCenter(close)).toBe("Back to list")
   })
 })

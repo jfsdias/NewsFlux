@@ -84,12 +84,10 @@ const expectAcknowledgedOnlyUndo = async ({ page, mock, batchRequests, expectedS
   await expect(page).toHaveURL(/\/(?:feed\/1|category\/1)$/)
 }
 
+// Undo is the safety net, so Mark all runs on the first tap: no confirmation popover by default.
 const confirmFooterMarkAll = async (page) => {
-  await footerMarkAllButton(page)
-    .first()
-    .click({ position: { x: 8, y: 36 } })
-  await expect(page.getByText("Mark all as read?")).toBeVisible()
-  await page.locator(".arco-popconfirm-btn .arco-btn-primary").click()
+  await footerMarkAllButton(page).first().click()
+  await expect(page.getByText("Mark all as read?")).toHaveCount(0)
   await expect(page.getByRole("alert")).toBeVisible()
 }
 
@@ -217,8 +215,7 @@ test("BULK-01C-2: Sidebar category Mark All reports its confirmed count and supp
   await expect(category).toBeVisible()
   await category.click({ button: "right" })
   await page.getByRole("menuitem", { name: "Mark all as read" }).click()
-  await expect(page.getByText("Mark all as read?")).toBeVisible()
-  await page.locator(".arco-modal-wrapper .arco-btn-primary").click()
+  await expect(page.getByText("Mark all as read?")).toHaveCount(0)
 
   await expect(page.getByRole("alert")).toBeVisible()
   await expect.poll(() => acknowledgedReadIds(mock)).not.toEqual([])
@@ -278,8 +275,7 @@ test("BULK-01C-8: Sidebar category partial failure undoes only the acknowledged 
   await expect(category).toBeVisible()
   await category.click({ button: "right" })
   await page.getByRole("menuitem", { name: "Mark all as read" }).click()
-  await expect(page.getByText("Mark all as read?")).toBeVisible()
-  await page.locator(".arco-modal-wrapper .arco-btn-primary").click()
+  await expect(page.getByText("Mark all as read?")).toHaveCount(0)
 
   await expectAcknowledgedOnlyUndo({
     page,
@@ -390,4 +386,24 @@ test("BULK-01C-6: mark older read includes the category scope in feedback", asyn
   ).toBeVisible()
   await undoButton(page).click()
   await expect.poll(() => mock.readIds()).not.toContain(acknowledgedIds[0])
+})
+
+test("BULK-01C-10: the confirmation stays available as a setting and Undo still follows", async ({
+  openApp,
+  mock,
+}) => {
+  const { page } = await openApp({
+    path: "/feed/1",
+    width: 884,
+    height: 1104,
+    settings: { articleListLayout: "card", showStatus: "all", skipMarkAllReadConfirmation: false },
+  })
+  await expect(cards(page).first()).toBeVisible()
+  await footerMarkAllButton(page).first().click()
+  await expect(page.getByText("Mark all as read?")).toBeVisible()
+  await page.locator(".arco-popconfirm-btn .arco-btn-primary").click()
+  await expect(page.getByRole("alert")).toBeVisible()
+  await expect.poll(() => acknowledgedReadIds(mock)).not.toEqual([])
+  await undoButton(page).click()
+  await expect.poll(() => mock.readIds()).toEqual([])
 })

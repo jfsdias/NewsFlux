@@ -1,9 +1,10 @@
 import { expect, test } from "./support/fixtures.js"
 
 /**
- * Reader bottom action bar on the compact window class (Duo closed 466x678): previous, next, star,
- * text and more within thumb reach, hidden on scroll down and back on scroll up. Wide layouts
- * keep the top arrows and show no bottom bar. "Copy link" lives in the more menu.
+ * Reader bottom action bar on the compact window class (Duo closed 466x678): back, previous, next,
+ * star and more within thumb reach, hidden on scroll down and back on scroll up. Text settings are
+ * the first row of the More sheet. Wide layouts keep the top arrows and show no bottom bar.
+ * "Copy link" lives in the more menu.
  */
 const scrollReader = (page, top) =>
   page.evaluate((value) => {
@@ -29,13 +30,14 @@ test("NF-READER-BAR-1: compact reader bottom action bar, scroll hide and copy li
   await expect(bar).toBeVisible()
 
   await test.step("the bar sits at the bottom with 44px targets and an opaque-enough surface", async () => {
+    await expect(bar.getByRole("button", { name: "Text and reading options" })).toHaveCount(0)
     const barBox = await bar.boundingBox()
     expect(Math.round(barBox.y + barBox.height)).toBeGreaterThanOrEqual(678 - 1)
     for (const name of [
+      "Back to list",
       "Previous article",
       "Next article",
       /^(Star|Unstar)$/,
-      "Text and reading options",
       "More actions",
     ]) {
       const control = bar.getByRole("button", { name })
@@ -68,6 +70,10 @@ test("NF-READER-BAR-1: compact reader bottom action bar, scroll hide and copy li
       "Organize",
       "Share",
     ])
+    await expect(sheet.locator(".reader-action-sheet__item").first()).toHaveAttribute(
+      "data-action",
+      "text",
+    )
     await sheet.getByRole("button", { name: "Copy link" }).click()
     await expect(sheet).toBeHidden()
     await expect(page.locator(".arco-message")).toContainText("Link copied")
@@ -91,6 +97,12 @@ test("NF-READER-BAR-1: compact reader bottom action bar, scroll hide and copy li
     await expect(page).toHaveURL(/\/all\/entry\/\d+$/)
   })
 
+  await test.step("Back in the thumb bar returns to the list like the top bar does", async () => {
+    await bar.getByRole("button", { name: "Back to list" }).click()
+    await expect(page).toHaveURL(/\/all$/)
+    await expect(page.getByTestId("reader-action-bar")).toHaveCount(0)
+  })
+
   expect(errors).toEqual([])
 })
 
@@ -103,7 +115,7 @@ test("NF-READER-BAR-2: wide reader keeps the top arrows and shows no bottom bar"
     height: 1104,
     touch: true,
   })
-  await expect(page.getByRole("button", { name: "Close article" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Back to list" }).first()).toBeVisible()
   await expect(page.getByTestId("reader-action-bar")).toHaveCount(0)
   await expect(
     page.locator(".action-buttons").getByRole("button", { name: "Next article" }),
