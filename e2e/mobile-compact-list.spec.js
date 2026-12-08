@@ -636,9 +636,10 @@ test("MOBILE-LIST-16: on the open Duo with a coarse pointer the article context 
   await cards(page).first().click({ button: "right" })
   await expect(page.getByRole("menuitem", { name: /Mark as (read|unread)/i })).toBeVisible()
 
+  // offsetHeight: layout size, unaffected by the menu's opening scale animation.
   const heights = await page.evaluate(() =>
     [...document.querySelectorAll(".mobile-action-menu .arco-dropdown-menu-item")]
-      .map((element) => element.getBoundingClientRect().height)
+      .map((element) => element.offsetHeight)
       .filter((height) => height > 0),
   )
   expect(heights.length).toBeGreaterThan(3)
