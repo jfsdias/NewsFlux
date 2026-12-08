@@ -47,6 +47,9 @@
  */
 .entry-col--header-overlay {
   position: relative;
+  /* Keep the overlay's z-index inside the list column: the compact reader (z-index 3) covers the
+     column, and the glass header must not paint over the article. */
+  isolation: isolate;
 }
 
 .entry-col--header-overlay > .list-header-overlay {

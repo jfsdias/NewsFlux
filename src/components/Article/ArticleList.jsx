@@ -272,7 +272,7 @@ const ArticleList = forwardRef(
           </div>
         )}
         {continuity.canResume && (
-          <Button data-continuity-resume onClick={continuity.resume}>
+          <Button data-continuity-resume className="list-resume-button" onClick={continuity.resume}>
             {polyglot.t("article_list.resume_list_position")}
           </Button>
         )}

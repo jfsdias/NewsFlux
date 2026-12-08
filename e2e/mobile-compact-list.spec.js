@@ -647,3 +647,24 @@ test("MOBILE-LIST-16: on the open Duo with a coarse pointer the article context 
     expect(height).toBeGreaterThanOrEqual(43.5)
   }
 })
+
+test("MOBILE-LIST-17: with an article open on a phone, the glass list header never paints over the reader", async ({
+  openApp,
+}) => {
+  const { page } = await openPhone(openApp)
+  await expect(cards(page).first()).toBeVisible()
+  await expect(page.locator(".list-header-overlay")).toBeVisible()
+  await cards(page).first().click()
+  await expect(page).toHaveURL(/\/entry\/\d+/)
+  await expect(page.locator(".article-container").first()).toBeVisible()
+
+  // Probe the band where the list header sits: every point must belong to the reader, not the list.
+  const hits = await page.evaluate(() =>
+    [40, 80, 110].flatMap((y) =>
+      [40, 195, 350].map((x) =>
+        Boolean(document.elementFromPoint(x, y)?.closest(".list-header-overlay")),
+      ),
+    ),
+  )
+  expect(hits).not.toContain(true)
+})
