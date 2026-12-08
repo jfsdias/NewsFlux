@@ -1,4 +1,7 @@
 export const MARK_ALL_READ_UNDO_DURATION_MS = 8000
+// Undo feedback renders as a compact one-line snackbar (index.css); the button keeps a 44pt target.
+export const UNDO_SNACKBAR_CLASS_NAME = "nf-snackbar"
+export const UNDO_BUTTON_CLASS_NAME = "nf-snackbar-undo"
 export const MARK_ALL_READ_UNDO_NOTIFICATION_ID = "footer-mark-all-read-undo"
 export const getMarkAllReadUndoNotificationId = (token) =>
   `${MARK_ALL_READ_UNDO_NOTIFICATION_ID}-${token}`

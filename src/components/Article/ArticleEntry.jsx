@@ -34,6 +34,8 @@ import { getSwipeLabelKeys, getSwipeResult, SWIPE_ACTIONS } from "@/utils/entry-
 import {
   createTimedOneShotActionStore,
   MARK_ALL_READ_UNDO_DURATION_MS,
+  UNDO_BUTTON_CLASS_NAME,
+  UNDO_SNACKBAR_CLASS_NAME,
 } from "@/utils/mark-all-read-undo"
 import { getRelativeUnreadTargetIds } from "@/utils/relative-read-targets"
 import { getSourceDisplayName } from "@/utils/source-identity"
@@ -228,11 +230,12 @@ const ArticleEntry = ({
       }
       Notification.success({
         id: getEntrySwipeUndoNotificationId(token),
+        className: UNDO_SNACKBAR_CLASS_NAME,
         title: polyglot.t(done),
         content: displayTitle,
         duration: MARK_ALL_READ_UNDO_DURATION_MS,
         btn: (
-          <Button size="small" onClick={undo}>
+          <Button className={UNDO_BUTTON_CLASS_NAME} onClick={undo}>
             {polyglot.t("actions.undo")}
           </Button>
         ),

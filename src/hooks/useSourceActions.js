@@ -39,6 +39,8 @@ import {
   markAllReadOperationCoordinator,
   markAllReadUndoActions,
   performCoordinatedMarkAllReadUndo,
+  UNDO_BUTTON_CLASS_NAME,
+  UNDO_SNACKBAR_CLASS_NAME,
 } from "@/utils/mark-all-read-undo"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
 import {
@@ -100,7 +102,7 @@ const useSourceActions = ({ containerSelector }) => {
   const createUndoButton = (token) =>
     createElement(
       Button,
-      { size: "small", onClick: () => void handleUndoMarkAllRead(token) },
+      { className: UNDO_BUTTON_CLASS_NAME, onClick: () => void handleUndoMarkAllRead(token) },
       polyglot.t("actions.undo"),
     )
 
@@ -193,6 +195,7 @@ const useSourceActions = ({ containerSelector }) => {
         )
         Notification.success({
           id: getMarkAllReadUndoNotificationId(token),
+          className: UNDO_SNACKBAR_CLASS_NAME,
           title: polyglot.t(feedback.titleKey, feedback.titleParams),
           duration: MARK_ALL_READ_UNDO_DURATION_MS,
           btn: createUndoButton(token),
@@ -234,6 +237,7 @@ const useSourceActions = ({ containerSelector }) => {
           )
           Notification.warning({
             id: getMarkAllReadUndoNotificationId(token),
+            className: UNDO_SNACKBAR_CLASS_NAME,
             title: polyglot.t(feedback.titleKey, feedback.titleParams),
             duration: MARK_ALL_READ_UNDO_DURATION_MS,
             content: error.message,

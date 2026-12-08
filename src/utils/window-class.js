@@ -68,3 +68,15 @@ const getNavigationWidth = (windowClass, sidebarCollapsed) => {
  */
 export const isSplitViewWidth = ({ width, windowClass, sidebarCollapsed = false }) =>
   Number(width) - getNavigationWidth(windowClass, sidebarCollapsed) >= SPLIT_VIEW_MIN_CONTENT_WIDTH
+
+/**
+ * Whether controls get touch sizing (44pt targets, 8pt gaps). A coarse primary pointer always
+ * qualifies, and so do the COMPACT and MEDIUM classes: the open Duo and other foldables are
+ * touch devices even when a browser reports a fine pointer. Only DESKTOP with a fine pointer
+ * keeps the dense desktop controls.
+ *
+ * @param {{ windowClass: string, hasCoarsePointer: boolean }} params
+ * @returns {boolean}
+ */
+export const isTouchUi = ({ hasCoarsePointer, windowClass }) =>
+  Boolean(hasCoarsePointer) || windowClass !== WINDOW_CLASSES.DESKTOP

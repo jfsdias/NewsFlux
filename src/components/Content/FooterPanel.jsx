@@ -1,5 +1,5 @@
 import { Button, Dropdown, Menu, Notification, Popconfirm, Popover } from "@arco-design/web-react"
-import { IconCheck, IconClockCircle, IconDragDot, IconRefresh } from "@arco-design/web-react/icon"
+import { IconCheck, IconClockCircle, IconRefresh, IconUndo } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
@@ -25,6 +25,11 @@ import {
   visibleCategoriesState,
   visibleFeedsState,
 } from "@/store/dataState"
+import {
+  markAllReadMovedState,
+  markAllReadRestoreRequestState,
+  setMarkAllReadMoved,
+} from "@/store/markAllReadPositionState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import {
   AGE_BASED_READ_PRESETS,
@@ -43,12 +48,15 @@ import {
   normalizeFloatingPosition,
   parseFloatingPositionPreference,
 } from "@/utils/floating-mark-all-position"
+import { startLongPress } from "@/utils/long-press"
 import {
   getMarkAllReadUndoNotificationId,
   MARK_ALL_READ_UNDO_DURATION_MS,
   markAllReadOperationCoordinator,
   markAllReadUndoActions,
   performCoordinatedMarkAllReadUndo,
+  UNDO_BUTTON_CLASS_NAME,
+  UNDO_SNACKBAR_CLASS_NAME,
 } from "@/utils/mark-all-read-undo"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
 import { getNextUnreadSource } from "@/utils/source-navigation"
@@ -111,7 +119,9 @@ const MarkAllReadButton = ({
   const positionHelp = polyglot.t("article_list.mark_all_as_read_position_help")
   const resetPositionLabel = polyglot.t("article_list.mark_all_as_read_reset_position")
   const positionActionsLabel = polyglot.t("article_list.mark_all_as_read_position_actions")
-  const moveLabel = polyglot.t("article_list.mark_all_as_read_move")
+  const moveHint = polyglot.t("article_list.mark_all_as_read_move_hint")
+  const isMoved = useStore(markAllReadMovedState)
+  const restoreRequest = useStore(markAllReadRestoreRequestState)
   const [confirmVisible, setConfirmVisible] = useState(false)
   const [positionActionsVisible, setPositionActionsVisible] = useState(false)
   const [isFloating, setIsFloating] = useState(false)
@@ -122,6 +132,8 @@ const MarkAllReadButton = ({
   const floatingPositionRef = useRef(null)
   const isFloatingRef = useRef(false)
   const pointerDragRef = useRef(null)
+  const longPressRef = useRef(null)
+  const [isMoving, setIsMoving] = useState(false)
   const suppressNextClickRef = useRef(false)
   const suppressClickTimerRef = useRef(null)
   const getScopedListIdentity = useCallback(
@@ -193,6 +205,9 @@ const MarkAllReadButton = ({
 
   const resetToDocked = useCallback(() => {
     pointerDragRef.current = null
+    longPressRef.current?.cancel()
+    setIsMoving(false)
+    setMarkAllReadMoved(false)
     isFloatingRef.current = false
     setIsFloating(false)
     applyFloatingPosition(null)
@@ -213,6 +228,7 @@ const MarkAllReadButton = ({
       }
 
       const normalized = normalizeFloatingPosition(nextPosition, bounds)
+      setMarkAllReadMoved(true)
       try {
         globalThis.localStorage.setItem(
           MARK_ALL_READ_POSITION_STORAGE_KEY,
@@ -235,6 +251,7 @@ const MarkAllReadButton = ({
       }
 
       pointerDragRef.current = null
+      setIsMoving(false)
       if (drag.wasFloating) {
         applyFloatingPosition(drag.origin)
       } else {
@@ -276,6 +293,7 @@ const MarkAllReadButton = ({
       }
 
       const storedPosition = readPositionPreference()
+      setMarkAllReadMoved(Boolean(storedPosition))
       if (!storedPosition) {
         if (isFloatingRef.current) {
           isFloatingRef.current = false
@@ -318,17 +336,19 @@ const MarkAllReadButton = ({
     }
   }, [applyFloatingPosition, cancelPointerDrag, getFloatingBounds, setFloatingMode])
 
-  const handleDragPointerDown = (event) => {
-    if (disabled || loading || event.button !== 0) {
-      return
-    }
-
+  const armClickSuppression = () => {
+    suppressNextClickRef.current = true
     if (suppressClickTimerRef.current !== null) {
       globalThis.clearTimeout(suppressClickTimerRef.current)
-      suppressClickTimerRef.current = null
     }
-    suppressNextClickRef.current = false
+    suppressClickTimerRef.current = globalThis.setTimeout(() => {
+      suppressNextClickRef.current = false
+      suppressClickTimerRef.current = null
+    }, 500)
+  }
 
+  // Press and hold on the control itself enters move mode; the finger then drags it.
+  const beginMove = (pointerId, point) => {
     const actionButton = triggerRef.current
     const rect = actionButton?.getBoundingClientRect()
     const origin = isFloatingRef.current
@@ -339,23 +359,50 @@ const MarkAllReadButton = ({
     }
 
     pointerDragRef.current = {
-      pointerId: event.pointerId,
+      pointerId,
       origin,
       wasFloating: isFloatingRef.current,
-      startX: event.clientX,
-      startY: event.clientY,
+      startX: point.x,
+      startY: point.y,
       moved: false,
     }
+    // The release that ends the hold must not also activate Mark all.
+    armClickSuppression()
+    setIsMoving(true)
+    globalThis.navigator?.vibrate?.(12)
     try {
-      event.currentTarget.setPointerCapture(event.pointerId)
+      actionButton.setPointerCapture(pointerId)
     } catch {
-      cancelPointerDrag(event.pointerId)
+      cancelPointerDrag(pointerId)
     }
   }
 
-  const handleDragPointerMove = (event) => {
+  const handleActionPointerDown = (event) => {
+    if (disabled || loading || event.button !== 0 || !event.isPrimary) {
+      return
+    }
+
+    if (suppressClickTimerRef.current !== null) {
+      globalThis.clearTimeout(suppressClickTimerRef.current)
+      suppressClickTimerRef.current = null
+    }
+    suppressNextClickRef.current = false
+    longPressRef.current?.cancel()
+    const { pointerId } = event
+    longPressRef.current = startLongPress({
+      x: event.clientX,
+      y: event.clientY,
+      onLongPress: (point) => beginMove(pointerId, point),
+    })
+  }
+
+  const handleActionPointerMove = (event) => {
     const drag = pointerDragRef.current
-    if (!drag || drag.pointerId !== event.pointerId) {
+    if (!drag) {
+      longPressRef.current?.move(event.clientX, event.clientY)
+      return
+    }
+    if (drag.pointerId !== event.pointerId) {
       return
     }
 
@@ -375,28 +422,43 @@ const MarkAllReadButton = ({
   }
 
   const finishPointerDrag = (event) => {
+    longPressRef.current?.cancel()
     const drag = pointerDragRef.current
     if (!drag || drag.pointerId !== event.pointerId) {
       return
     }
 
     pointerDragRef.current = null
+    setIsMoving(false)
+    armClickSuppression()
     if (!drag.moved) {
+      // Held without dragging: show how to move it, and Restore position when it was moved.
       setPositionActionsVisible(true)
       return
     }
 
-    const nextPosition = floatingPositionRef.current
-    persistFloatingPosition(nextPosition)
-    suppressNextClickRef.current = true
-    if (suppressClickTimerRef.current !== null) {
-      globalThis.clearTimeout(suppressClickTimerRef.current)
-    }
-    suppressClickTimerRef.current = globalThis.setTimeout(() => {
-      suppressNextClickRef.current = false
-      suppressClickTimerRef.current = null
-    }, 500)
+    persistFloatingPosition(floatingPositionRef.current)
   }
+
+  const handleActionPointerCancel = (event) => {
+    longPressRef.current?.cancel()
+    cancelPointerDrag(event)
+  }
+
+  // Once the hold has fired the finger belongs to the drag, not to scrolling the list.
+  useEffect(() => {
+    const trigger = triggerRef.current
+    if (!trigger) {
+      return
+    }
+    const blockScrollWhileMoving = (event) => {
+      if (pointerDragRef.current) {
+        event.preventDefault()
+      }
+    }
+    trigger.addEventListener("touchmove", blockScrollWhileMoving, { passive: false })
+    return () => trigger.removeEventListener("touchmove", blockScrollWhileMoving)
+  }, [])
 
   const handleActionClick = (event) => {
     if (suppressNextClickRef.current && event.detail > 0) {
@@ -411,15 +473,15 @@ const MarkAllReadButton = ({
     }
   }
 
-  const handleDragHandleClick = (event) => {
-    event.preventDefault()
-    event.stopPropagation()
-    if (suppressNextClickRef.current && event.detail > 0) {
-      suppressNextClickRef.current = false
+  // The list options menu can ask the control to dock itself again.
+  const handledRestoreRequestRef = useRef(restoreRequest)
+  useEffect(() => {
+    if (handledRestoreRequestRef.current === restoreRequest) {
       return
     }
-    setPositionActionsVisible(true)
-  }
+    handledRestoreRequestRef.current = restoreRequest
+    resetToDocked()
+  }, [resetToDocked, restoreRequest])
 
   useEffect(() => {
     if (!positionActionsVisible) {
@@ -490,6 +552,10 @@ const MarkAllReadButton = ({
   }
 
   const handleVisibleChange = (visible) => {
+    // The release of a long press is not a tap on Mark all.
+    if (visible && suppressNextClickRef.current) {
+      return
+    }
     setConfirmVisible(visible)
   }
 
@@ -539,13 +605,19 @@ const MarkAllReadButton = ({
         aria-expanded={skipMarkAllReadConfirmation ? undefined : confirmVisible}
         aria-keyshortcuts={positionKeyboardShortcuts}
         aria-label={markAllReadLabel}
-        className={`mark-all-read-action ${compact ? "mark-all-read-pill" : "nf-glass-control"}`}
+        className={`mark-all-read-action ${compact ? "mark-all-read-pill" : "nf-glass-control"}${isMoving ? " mark-all-read-action--moving" : ""}`}
         disabled={disabled || loading}
         icon={compact ? <IconCheckAll /> : <IconCheck aria-hidden="true" />}
         loading={loading}
         shape="circle"
         onClick={handleActionClick}
+        onContextMenu={(event) => event.preventDefault()}
         onKeyDown={handleActionKeyDown}
+        onLostPointerCapture={cancelPointerDrag}
+        onPointerCancel={handleActionPointerCancel}
+        onPointerDown={handleActionPointerDown}
+        onPointerMove={handleActionPointerMove}
+        onPointerUp={finishPointerDrag}
       >
         {compact && <span className="mark-all-read-label">{markAllReadLabel}</span>}
       </Button>
@@ -603,36 +675,25 @@ const MarkAllReadButton = ({
               role="group"
               onKeyDownCapture={handlePositionActionsKeyDown}
             >
-              <Button
-                ref={restorePositionButtonRef}
-                htmlType="button"
-                size="small"
-                onClick={resetToDocked}
-              >
-                {resetPositionLabel}
-              </Button>
+              <p className="mark-all-read-position-hint">{moveHint}</p>
+              {isMoved && (
+                <Button
+                  ref={restorePositionButtonRef}
+                  className="mark-all-read-restore-position"
+                  htmlType="button"
+                  icon={<IconUndo aria-hidden="true" />}
+                  type="text"
+                  onClick={resetToDocked}
+                >
+                  {resetPositionLabel}
+                </Button>
+              )}
             </div>
           }
           onVisibleChange={setPositionActionsVisible}
         >
-          {/* Pointer grip with a name for assistive tech; activating it offers Restore position.
-              Keyboard users move the button itself (Shift+arrows), so the grip is no tab stop. */}
-          <span
-            aria-label={moveLabel}
-            className="mark-all-read-drag-handle"
-            data-testid="mark-all-read-drag-handle"
-            role="button"
-            tabIndex={-1}
-            title={moveLabel}
-            onClick={handleDragHandleClick}
-            onLostPointerCapture={cancelPointerDrag}
-            onPointerCancel={cancelPointerDrag}
-            onPointerDown={handleDragPointerDown}
-            onPointerMove={handleDragPointerMove}
-            onPointerUp={finishPointerDrag}
-          >
-            <IconDragDot aria-hidden="true" />
-          </span>
+          {/* Anchor only: the popover opens above the control after a long press. */}
+          <span aria-hidden="true" className="mark-all-read-popover-anchor" />
         </Popover>
       </span>
     </div>
@@ -860,10 +921,14 @@ const FooterPanel = ({
         )
         Notification.success({
           id: getMarkAllReadUndoNotificationId(token),
+          className: UNDO_SNACKBAR_CLASS_NAME,
           title: polyglot.t(feedback.titleKey, feedback.titleParams),
           duration: MARK_ALL_READ_UNDO_DURATION_MS,
           btn: (
-            <Button size="small" onClick={() => void handleUndoMarkAllRead(token)}>
+            <Button
+              className={UNDO_BUTTON_CLASS_NAME}
+              onClick={() => void handleUndoMarkAllRead(token)}
+            >
               {polyglot.t("actions.undo")}
             </Button>
           ),
@@ -912,11 +977,15 @@ const FooterPanel = ({
           )
           Notification.warning({
             id: getMarkAllReadUndoNotificationId(token),
+            className: UNDO_SNACKBAR_CLASS_NAME,
             title: polyglot.t(feedback.titleKey, feedback.titleParams),
             duration: MARK_ALL_READ_UNDO_DURATION_MS,
             content: error.message,
             btn: (
-              <Button size="small" onClick={() => void handleUndoMarkAllRead(token)}>
+              <Button
+                className={UNDO_BUTTON_CLASS_NAME}
+                onClick={() => void handleUndoMarkAllRead(token)}
+              >
                 {polyglot.t("actions.undo")}
               </Button>
             ),
@@ -1044,9 +1113,13 @@ const FooterPanel = ({
         )
         const notification = {
           id: getMarkAllReadUndoNotificationId(token),
+          className: UNDO_SNACKBAR_CLASS_NAME,
           duration: MARK_ALL_READ_UNDO_DURATION_MS,
           btn: (
-            <Button size="small" onClick={() => void handleUndoOlderRead(token)}>
+            <Button
+              className={UNDO_BUTTON_CLASS_NAME}
+              onClick={() => void handleUndoOlderRead(token)}
+            >
               {polyglot.t("actions.undo")}
             </Button>
           ),

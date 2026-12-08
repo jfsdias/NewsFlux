@@ -134,14 +134,6 @@ a {
 }
 
 @media screen and (max-width: 768px) {
-  .arco-notification-wrapper-topLeft,
-  .arco-notification-wrapper-topRight {
-    top: calc(
-      env(safe-area-inset-top, 0px) + var(--mobile-navigation-control-size) +
-        var(--mobile-navigation-spacing) + var(--mobile-navigation-spacing) + 8px
-    );
-  }
-
   .arco-notification {
     width: min(
       340px,
@@ -155,6 +147,28 @@ a {
         var(--mobile-navigation-spacing) * 2 + 8px
     );
   }
+}
+
+/* Feedback (Undo above all) sits at the bottom, never over the list header or title, on every
+   touch layout and on every window narrower than 1100px. It clears the docked list footer
+   (8px + 48px + 8px) and, on compact windows, the bottom bar (56px + safe area) and the floating
+   Mark all as read pill (16px above the bar, up to 52px tall) so it never blocks those controls. */
+.arco-notification-wrapper {
+  --nf-snackbar-bottom: calc(env(safe-area-inset-bottom, 0px) + 64px + 8px);
+}
+
+@media screen and (max-width: 599px) and (min-height: 480px) {
+  .arco-notification-wrapper {
+    --nf-snackbar-bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 16px + 52px + 12px);
+  }
+}
+
+@media screen and (max-width: 1099px), (pointer: coarse) {
+  .arco-notification-wrapper-topLeft,
+  .arco-notification-wrapper-topRight {
+    top: auto;
+    bottom: var(--nf-snackbar-bottom);
+  }
 
   .arco-notification-btn-wrapper .arco-btn,
   .arco-notification-btn .arco-btn {
@@ -164,16 +178,74 @@ a {
   }
 }
 
-/* Compact windows (phone, Duo closed): feedback such as Undo sits in the thumb zone instead of the
-   top, where it covered the first row of the list. It clears the bottom bar (navigation or reader
-   action bar, 56px + safe area) and the docked list footer (Mark all as read and the status filter,
-   8px + 48px + 8px), so it never blocks those controls. */
-@media screen and (max-width: 599px) and (min-height: 480px) {
-  .arco-notification-wrapper-topLeft,
-  .arco-notification-wrapper-topRight {
-    top: auto;
-    bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 64px + 8px);
-  }
+/* Undo snackbar: one line (message, Undo), 44px action, announced as an alert like every notice. */
+.arco-notification.nf-snackbar {
+  box-sizing: border-box;
+  width: min(
+    420px,
+    calc(100vw - var(--notification-left-offset) - var(--notification-right-offset))
+  );
+  min-height: 56px;
+  align-items: center;
+  padding: 6px 8px 6px 14px;
+}
+
+.nf-snackbar .arco-notification-left {
+  flex: none;
+  margin-right: 10px;
+}
+
+.nf-snackbar .arco-notification-icon {
+  font-size: 20px;
+  line-height: 0;
+}
+
+.nf-snackbar .arco-notification-right {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-width: 0;
+}
+
+.nf-snackbar .arco-notification-title {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nf-snackbar .arco-notification-content {
+  order: 3;
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.nf-snackbar .arco-notification-content:empty {
+  display: none;
+}
+
+.nf-snackbar .arco-notification-btn-wrapper {
+  flex: none;
+  margin: 0;
+}
+
+.nf-snackbar .arco-btn.nf-snackbar-undo {
+  min-width: 64px;
+  min-height: 44px;
+  font-size: 14px;
+}
+
+/* The notice dismisses itself after the Undo window; the close icon is a second, tiny target. */
+.nf-snackbar .arco-notification-close-btn {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

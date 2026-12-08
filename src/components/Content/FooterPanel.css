@@ -49,49 +49,29 @@
   padding: 0;
 }
 
-.mark-all-read-drag-handle {
-  position: absolute;
-  top: 1px;
-  right: 1px;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  color: var(--nf-text-secondary, var(--color-text-2));
-  cursor: grab;
-  opacity: 0.82;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
 .mark-all-read-floating .arco-btn-shape-circle {
   position: relative;
 }
 
-.mark-all-read-drag-handle:active {
+/* Press and hold moves the control. The platform's own long-press (text selection, callout,
+   context menu) must not compete with it. */
+.mark-all-read-action {
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mark-all-read-action.mark-all-read-action--moving {
+  transform: scale(1.08);
+  transition: transform 120ms ease;
   cursor: grabbing;
 }
 
-/* Touch: the 24px grip keeps its look but gets a 44px hit area, centred on it, that extends
-   outward from the pill's corner. */
-@media (pointer: coarse) {
-  .mark-all-read-drag-handle::after {
-    position: absolute;
-    inset: -10px;
-    border-radius: 50%;
-    content: "";
-  }
-}
-
-.mark-all-read-drag-handle .arco-icon {
-  width: 14px;
-  height: 14px;
-  font-size: 14px;
+/* Anchor for the position popover: it opens above the control, never over it. */
+.mark-all-read-popover-anchor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 .mark-all-read-floating--active {
@@ -122,13 +102,29 @@
   touch-action: manipulation;
 }
 
-.mark-all-read-floating--active .mark-all-read-drag-handle {
-  cursor: grab;
-  pointer-events: auto;
+.mark-all-read-position-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  max-width: 240px;
+  padding: 4px;
 }
 
-.mark-all-read-position-actions {
-  padding: 4px;
+.mark-all-read-position-hint {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font: var(--nf-type-meta);
+}
+
+.mark-all-read-position-actions .arco-btn.mark-all-read-restore-position {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  touch-action: manipulation;
 }
 
 .mark-all-read-floating .arco-btn-shape-circle:focus-visible {
@@ -323,6 +319,10 @@ body[arco-theme="dark"]
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .mark-all-read-action.mark-all-read-action--moving {
+    transition: none;
+  }
+
   .mark-all-read-floating--active,
   .mark-all-read-floating--active * {
     transition: none !important;
@@ -369,9 +369,16 @@ body[arco-theme="dark"]
   }
 }
 
-/* Touch screens wider than a phone: footer buttons keep the phone's 48px edge targets. */
-@media (pointer: coarse) and (min-width: 769px) {
-  .entry-panel .arco-btn-shape-circle {
+/* Touch UI wider than a phone (the open Duo, tablets, touch desktops: `data-touch-ui`, set from the
+   window class and the pointer): footer controls keep the phone's 48px edge targets, 8px apart.
+   Halos from the narrow-desktop rules above are removed so none overlaps a neighbour. */
+@media (min-width: 769px) {
+  .app[data-touch-ui] .entry-panel {
+    align-items: center;
+    gap: var(--mobile-edge-spacing);
+  }
+
+  .app[data-touch-ui] .entry-panel .arco-btn-shape-circle {
     display: inline-flex;
     flex: 0 0 var(--mobile-edge-control-size);
     align-items: center;
@@ -383,20 +390,66 @@ body[arco-theme="dark"]
     line-height: 0;
   }
 
-  .entry-panel .arco-btn-shape-circle::after {
+  .app[data-touch-ui] .entry-panel .arco-btn-shape-circle .arco-icon {
+    width: var(--mobile-navigation-icon-size);
+    height: var(--mobile-navigation-icon-size);
+  }
+
+  .app[data-touch-ui] .entry-panel .arco-btn-shape-circle::after {
+    content: none;
+  }
+
+  .app[data-touch-ui] .entry-panel .arco-radio-group-type-button {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    gap: 0;
+    padding: 0;
+    line-height: var(--mobile-edge-control-size);
+    overflow: hidden;
+  }
+
+  .app[data-touch-ui] .entry-panel .entry-panel-filter-group {
+    gap: 0;
+    padding: 2px;
+  }
+
+  .app[data-touch-ui] .entry-panel .arco-radio-button {
+    box-sizing: border-box;
+    min-width: var(--mobile-edge-control-size);
+    height: var(--mobile-edge-control-size);
+    margin: 0;
+    line-height: var(--mobile-edge-control-size);
+    overflow: hidden;
+  }
+
+  .app[data-touch-ui] .entry-panel .arco-radio-button-inner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: var(--mobile-edge-control-size);
+    height: var(--mobile-edge-control-size);
+    padding: 0 var(--mobile-edge-spacing);
+  }
+
+  .app[data-touch-ui] .entry-panel .arco-radio-button-inner::before {
     content: none;
   }
 }
 
+/* Dense desktop controls only where the UI is not touch (data-touch-ui). */
 @media (pointer: fine) {
-  .mark-all-read-floating:not(.mark-all-read-floating--active) {
+  .app:not([data-touch-ui]) .mark-all-read-floating:not(.mark-all-read-floating--active) {
     flex-basis: 32px;
     width: 32px;
     height: 32px;
   }
 
-  .mark-all-read-floating:not(.mark-all-read-floating--active) .arco-btn-shape-circle,
-  .mark-all-read-floating--active .arco-btn-shape-circle {
+  .app:not([data-touch-ui])
+    .mark-all-read-floating:not(.mark-all-read-floating--active)
+    .arco-btn-shape-circle,
+  .app:not([data-touch-ui]) .mark-all-read-floating--active .arco-btn-shape-circle {
     flex: 0 0 32px;
     width: 32px;
     min-width: 32px;
@@ -497,16 +550,6 @@ body[arco-theme="dark"]
 
 .app[data-window-class="COMPACT"] .mark-all-read-pill.arco-btn-disabled {
   opacity: 0.6;
-}
-
-/* The grip straddles the pill's corner so it never covers the label. */
-.app[data-window-class="COMPACT"] .mark-all-read-floating--compact .mark-all-read-drag-handle {
-  top: -16px;
-  right: -12px;
-  border: 1px solid var(--nf-separator-subtle, var(--color-border-2));
-  background-color: var(--nf-surface-elevated, var(--color-bg-2));
-  box-shadow: var(--nf-glass-shadow);
-  opacity: 1;
 }
 
 /* Short screens (Fold closed): icon only, so it covers less of a row. The name stays for AT. */
