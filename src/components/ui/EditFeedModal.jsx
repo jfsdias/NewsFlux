@@ -477,6 +477,7 @@ const EditFeedModal = ({
   return (
     <AccessibleModal
       unmountOnExit
+      autoFocus={!focusFeedUrl}
       className="edit-modal"
       closeLabel={modalCloseLabel}
       confirmLoading={saving}
@@ -537,7 +538,10 @@ const EditFeedModal = ({
           label={polyglot.t("feed_table.modal_edit_feed_feed_url_label")}
           rules={[{ required: true }]}
         >
-          <Input placeholder={polyglot.t("feed_table.modal_edit_feed_feed_url_placeholder")} />
+          <Input
+            autoFocus={focusFeedUrl}
+            placeholder={polyglot.t("feed_table.modal_edit_feed_feed_url_placeholder")}
+          />
         </Form.Item>
 
         <Form.Item
