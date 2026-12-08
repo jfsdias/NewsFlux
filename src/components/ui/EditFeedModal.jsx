@@ -99,6 +99,7 @@ const EditFeedModal = ({
   setVisible,
   feedForm,
   fallbackFocusSelector,
+  focusFeedUrl = false,
   selectedFeed,
   onSuccess,
   useNotification = false,
@@ -113,6 +114,7 @@ const EditFeedModal = ({
   const [saving, setSaving] = useState(false)
   const initialValuesRef = useRef(null)
   const savingRef = useRef(false)
+  const feedUrlInputRef = useRef(null)
 
   const feedId = selectedFeed?.id || selectedFeed?.key
   const minifluxEditUrl = `${auth.server}/feed/${feedId}/edit`
@@ -470,6 +472,11 @@ const EditFeedModal = ({
       okButtonProps={{ disabled: saving }}
       title={modalTitle}
       visible={visible}
+      afterOpen={() => {
+        if (focusFeedUrl) {
+          feedUrlInputRef.current?.focus()
+        }
+      }}
       onCancel={handleCancel}
       onOk={feedForm.submit}
     >
@@ -517,7 +524,10 @@ const EditFeedModal = ({
           label={polyglot.t("feed_table.modal_edit_feed_feed_url_label")}
           rules={[{ required: true }]}
         >
-          <Input placeholder={polyglot.t("feed_table.modal_edit_feed_feed_url_placeholder")} />
+          <Input
+            ref={feedUrlInputRef}
+            placeholder={polyglot.t("feed_table.modal_edit_feed_feed_url_placeholder")}
+          />
         </Form.Item>
 
         <Form.Item

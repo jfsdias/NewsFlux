@@ -80,11 +80,18 @@ const useSourceActions = ({ containerSelector }) => {
   const [feedModalVisible, setFeedModalVisible] = useState(false)
   const [selectedCategory, setSelectedCategory] = useState(null)
   const [selectedFeed, setSelectedFeed] = useState(null)
+  const [focusFeedUrl, setFocusFeedUrl] = useState(false)
   const [categoryForm] = Form.useForm()
   const [feedForm] = Form.useForm()
 
-  const { refreshSingleFeed, retryFeedHealth, retryingFeedIds, handleDeleteFeed } =
-    useFeedOperations(true)
+  const {
+    disableFeed,
+    handleDeleteFeed,
+    refreshSingleFeed,
+    resumeFeed,
+    retryFeedHealth,
+    retryingFeedIds,
+  } = useFeedOperations(true)
   const { handleDeleteCategory } = useCategoryOperations(true)
 
   const { refreshFeedData } = useAppData()
@@ -295,7 +302,8 @@ const useSourceActions = ({ containerSelector }) => {
   const handleMarkAllAsReadCategory = (category) =>
     requestSidebarMarkAllAsRead("category", category)
 
-  const handleEditFeed = (feed) => {
+  const handleEditFeed = (feed, options) => {
+    setFocusFeedUrl(options?.focusFeedUrl === true)
     setSelectedFeed(feed)
     setFeedModalVisible(true)
     feedForm.setFieldsValue({
@@ -311,11 +319,12 @@ const useSourceActions = ({ containerSelector }) => {
 
   const handleRefreshFeed = async (feed) => {
     if (!(await refreshSingleFeed(feed))) {
-      return
+      return false
     }
 
     invalidateArticleListForFeed(feed)
     await refreshCounts({ force: true })
+    return true
   }
 
   const handleMarkAllAsReadFeed = (feed) => requestSidebarMarkAllAsRead("feed", feed)
@@ -334,6 +343,7 @@ const useSourceActions = ({ containerSelector }) => {
     containerSelector,
     feedForm,
     feedModalVisible,
+    focusFeedUrl,
     selectedCategory,
     selectedFeed,
     setCategoryModalVisible,
@@ -341,6 +351,7 @@ const useSourceActions = ({ containerSelector }) => {
   }
 
   return {
+    disableFeed,
     handleDeleteCategory,
     handleDeleteFeed,
     handleEditCategory,
@@ -353,6 +364,7 @@ const useSourceActions = ({ containerSelector }) => {
     homePageReady,
     homeTarget,
     modalProps,
+    resumeFeed,
     retryFeedHealth,
     retryingFeedIds,
   }

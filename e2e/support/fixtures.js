@@ -32,6 +32,21 @@ const createMockClient = () => ({
     }
     return control(`/__e2e/inject?${query}`)
   },
+  // Puts a feed into a health state: "error" (with `message` and `count`), "paused", "stale" or
+  // "ok". `refresh` decides what a later refresh does to an error: "clear" (default) or "keep".
+  seedFeed: (id, { state, message, count, refresh }) => {
+    const query = new URLSearchParams({ id: String(id), state })
+    for (const [key, value] of Object.entries({ message, count, refresh })) {
+      if (value !== undefined) {
+        query.set(key, String(value))
+      }
+    }
+    return control(`/__e2e/feed?${query}`)
+  },
+  feedUpdates: async () => {
+    const body = await control("/__e2e/state")
+    return body.state.feedUpdates
+  },
   state: async () => {
     const body = await control("/__e2e/state")
     return body.state

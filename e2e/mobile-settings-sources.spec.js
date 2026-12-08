@@ -72,6 +72,11 @@ const sourcesCategory = (page, name) =>
 const categoryToggle = (page, name) =>
   sourcesCategory(page, name).locator("button.sources-category-toggle")
 
+const retryHits = async (mock, feedId) => {
+  const requests = await mock.requests()
+  return requests.filter((hit) => hit.startsWith(`PUT /v1/feeds/${feedId}/refresh`)).length
+}
+
 const SIGNALS = "**/api/reading-signals/**"
 const learningService = (page, { sources }) =>
   page.route(SIGNALS, async (route) => {
@@ -350,11 +355,14 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
         await expect(body.getByRole("link", { name, exact: true })).toHaveCount(0)
       }
 
-      // Categories: counts in the meta line, chevron at the far right, collapsed until opened.
+      // Categories: feed count in the meta line, the unread count as a badge before the actions
+      // button, chevron at the far right, collapsed until opened.
       const science = sourcesCategory(page, "Ciência")
       const toggle = categoryToggle(page, "Ciência")
       await expect(toggle).toHaveAttribute("aria-expanded", "false")
-      await expect(science.locator(".sources-category-meta")).toContainText(/2 feeds · \d+ unread/)
+      await expect(science.locator(".sources-category-meta")).toHaveText("2 feeds")
+      await expect(science.locator(".count-badge")).toHaveText(/^\d+$/)
+      await expect(toggle).toContainText(/\d+ unread/)
       const [chevron, name, cardBox] = await Promise.all([
         science.locator(".sources-category-chevron").boundingBox(),
         science.locator(".sources-category-name").boundingBox(),
@@ -419,9 +427,11 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     await expect(
       error.getByRole("button", { name: /Source update error for Beta Mundo/ }),
     ).toContainText("Error")
-    await expect(
-      page.locator('li.sources-feed[data-source-health="ok"] .source-pill').first(),
-    ).toHaveText("OK")
+    // A healthy source shows no pill at all.
+    await expect(page.locator('li.sources-feed[data-source-health="ok"]').first()).toBeVisible()
+    await expect(page.locator('li.sources-feed[data-source-health="ok"] .source-pill')).toHaveCount(
+      0,
+    )
     await page.screenshot({ path: testInfo.outputPath("sources-health-dark.png") })
 
     // Error pill opens the provider's message with a retry.
@@ -564,5 +574,180 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     await expect(page.getByTestId("sources-page")).toBeVisible()
     await expect(page.getByRole("heading", { name: "Sources", level: 1 })).toBeFocused()
     await expect(page.locator("#mobile-sidebar-drawer")).toHaveCount(0)
+  })
+
+  const BADGE_VIEWPORTS = [
+    { id: "382", width: 382, height: 660, touch: true },
+    { id: "884", width: 884, height: 1104, touch: false },
+  ]
+  for (const { id, ...viewport } of BADGE_VIEWPORTS) {
+    test(`MOBILE-SOURCES-7-${id}: unread badges cap at 99+, name the exact count and never overflow`, async ({
+      mock,
+      openApp,
+    }, testInfo) => {
+      await mock.inject(100, { feed: 1 })
+      const { unreads } = await mock.json("/v1/feeds/counters")
+      const { page } = await openApp({
+        path: "/sources",
+        ...viewport,
+        settings: { showStatus: "all" },
+      })
+      await expect(page.getByRole("heading", { name: "Sources", level: 1 })).toBeVisible()
+      for (const name of ["Tecnologia", "Mundo", "Economia", "Ciência"]) {
+        await categoryToggle(page, name).click()
+        await expect(categoryToggle(page, name)).toHaveAttribute("aria-expanded", "true")
+      }
+
+      // 99+ on the feed and on its category; the exact count stays in the accessible name.
+      const technology = sourcesCategory(page, "Tecnologia")
+      const alpha = technology.locator("li.sources-feed").filter({ hasText: "Alfa Tech" })
+      await expect(alpha.locator(".count-badge")).toHaveText("99+")
+      await expect(alpha.getByRole("link", { name: /Alfa Tech/ })).toContainText(
+        `${unreads[1]} unread`,
+      )
+      await expect(technology.locator(".sources-category-toggle .count-badge")).toHaveText("99+")
+      await expect(technology.locator(".sources-category-meta")).toHaveText("2 feeds")
+
+      // Feeds under the cap show their exact number, with no "· N unread" left in the meta line.
+      const beta = sourcesCategory(page, "Mundo").locator("li.sources-feed").first()
+      await expect(beta.locator(".count-badge")).toHaveText(String(unreads[2]))
+      await expect(page.locator(".sources-feed-meta").filter({ hasText: "unread" })).toHaveCount(0)
+
+      // Every badge sits inside its card, left of the actions button, with no horizontal overflow.
+      const layout = await page.getByTestId("sources-page").evaluate((root) => {
+        const rows = [...root.querySelectorAll("li.sources-feed, .sources-category-header")]
+        return rows.map((row) => {
+          const badge = row.querySelector(".count-badge")?.getBoundingClientRect()
+          const more = row.querySelector(".sources-more").getBoundingClientRect()
+          const card = row.closest(".sources-category").getBoundingClientRect()
+          return {
+            badge: Boolean(badge),
+            clear: badge ? badge.right <= more.left + 0.5 && badge.left >= card.left : true,
+          }
+        })
+      })
+      expect(layout.filter(({ badge }) => badge).length).toBeGreaterThan(8)
+      expect(layout.filter(({ clear }) => !clear)).toEqual([])
+      expect(await hasHorizontalOverflow(page)).toBe(false)
+      await page.screenshot({ path: testInfo.outputPath(`sources-badges-${id}.png`) })
+    })
+  }
+
+  const UNREACHABLE =
+    'Get "https://feed2.example.invalid/rss": dial tcp: lookup feed2.example.invalid: no such host'
+  test("MOBILE-SOURCES-8: Needs attention explains a failing source and Retry reports its result", async ({
+    mock,
+    openApp,
+  }, testInfo) => {
+    await mock.seedFeed(2, { state: "error", message: UNREACHABLE, count: 4, refresh: "keep" })
+    await mock.seedFeed(4, { state: "stale" })
+    await mock.seedFeed(6, { state: "paused" })
+    const { page } = await openApp({ path: "/sources", ...PHONE, settings: { showStatus: "all" } })
+    const section = page.getByTestId("sources-attention")
+    await expect(section.getByRole("heading", { name: /Needs attention/ })).toBeVisible()
+
+    // Errors first, then paused, then stale.
+    await expect(section.locator("article")).toHaveText([
+      /Beta Mundo/,
+      /Zeta Brasil/,
+      /Delta Ciência/,
+    ])
+    const card = section.locator('[data-feed-attention-id="2"]')
+    await expect(card).toContainText("The site could not be reached")
+    await expect(card).toContainText("Failed 4 times in a row")
+    await expect(card).toContainText("Last checked")
+    await expect(card).not.toContainText("no such host")
+    await card.getByText("Details", { exact: true }).click()
+    await expect(card).toContainText("no such host")
+
+    // Open site: a plain http(s) link that opens a new tab without handing over the opener.
+    const site = card.getByRole("link", { name: "Open the site of Beta Mundo" })
+    await expect(site).toHaveAttribute("href", "https://feed2.example.invalid/")
+    await expect(site).toHaveAttribute("target", "_blank")
+    await expect(site).toHaveAttribute("rel", /noopener/)
+    await expect(site).toHaveAttribute("rel", /noreferrer/)
+
+    // Every control in the section is a 44 pt target.
+    const small = await section.evaluate((root, min) => {
+      const targets = root.querySelectorAll("a[href], button, summary")
+      return [...targets]
+        .map((element) => ({
+          height: element.getBoundingClientRect().height,
+          label: element.getAttribute("aria-label") ?? element.textContent?.trim(),
+        }))
+        .filter(({ height }) => height < min - 0.5)
+    }, MIN_TARGET)
+    expect(small).toEqual([])
+    expect(await hasHorizontalOverflow(page)).toBe(false)
+    await page.screenshot({ path: testInfo.outputPath("sources-attention.png") })
+
+    // Retry while the source keeps failing: the request is sent and the card says so.
+    await card.getByRole("button", { name: "Retry Beta Mundo" }).click()
+    await expect.poll(() => retryHits(mock, 2)).toBe(1)
+    await expect(card.getByRole("status")).toContainText("Still failing")
+    await expect(card).toContainText("Failed 5 times in a row")
+
+    // Retry once the source works again: the card leaves and focus stays in the section.
+    await mock.seedFeed(2, { state: "error", message: UNREACHABLE, count: 5, refresh: "clear" })
+    await card.getByRole("button", { name: "Retry Beta Mundo" }).click()
+    await expect.poll(() => retryHits(mock, 2)).toBe(2)
+    await expect(section.locator('[data-feed-attention-id="2"]')).toHaveCount(0)
+    await expect(section.locator("article")).toHaveCount(2)
+    await expect(section.getByRole("heading", { name: /Needs attention/ })).toBeFocused()
+  })
+
+  test("MOBILE-SOURCES-9: Edit URL opens the dialog on the address; Disable confirms and moves to paused, Resume returns it for a retry", async ({
+    mock,
+    openApp,
+  }) => {
+    await mock.seedFeed(3, {
+      state: "error",
+      message: "Status code 403 Forbidden",
+      count: 2,
+      refresh: "keep",
+    })
+    await mock.seedFeed(6, { state: "paused" })
+    const { page } = await openApp({ path: "/sources", ...PHONE, settings: { showStatus: "all" } })
+    const section = page.getByTestId("sources-attention")
+    const paused = section.locator('[data-feed-attention-id="6"]')
+    const failing = section.locator('[data-feed-attention-id="3"]')
+    await expect(failing).toContainText("The site refused access")
+    await expect(paused).toContainText("Paused")
+
+    // Edit URL: the existing dialog opens with the feed address focused.
+    await paused.getByRole("button", { name: "Edit the URL of Zeta Brasil" }).click()
+    const editDialog = page.getByRole("dialog", { name: "Edit Source" })
+    await expect(editDialog).toBeVisible()
+    await expect(page.locator(":focus")).toHaveValue("https://feed6.example.invalid/rss")
+    await page.getByRole("button", { name: "Close Edit Source" }).click()
+    await expect(editDialog).toBeHidden()
+
+    // Disable asks first; Cancel changes nothing.
+    const confirm = page.locator(".app-confirm-modal")
+    await failing.getByRole("button", { name: "Disable Gama Econ" }).click()
+    await expect(confirm.getByText("Disable this source?")).toBeVisible()
+    await confirm.getByRole("button", { name: "Cancel" }).click()
+    await expect(confirm).toBeHidden()
+    expect(await mock.feedUpdates()).toEqual([])
+
+    // Confirming sends disabled:true and the card becomes a paused one.
+    await failing.getByRole("button", { name: "Disable Gama Econ" }).click()
+    await confirm.getByRole("button", { name: "Disable" }).click()
+    await expect.poll(() => mock.feedUpdates()).toEqual([{ id: 3, payload: { disabled: true } }])
+    await expect(failing).toHaveAttribute("data-attention-status", "paused")
+    await expect(failing.getByRole("button", { name: "Disable Gama Econ" })).toHaveCount(0)
+
+    // Resume sends disabled:false; Miniflux keeps the failure count until the next check, so the
+    // source comes back as a failing one with Retry, not as a healthy one.
+    await failing.getByRole("button", { name: "Resume Gama Econ" }).click()
+    await expect
+      .poll(() => mock.feedUpdates())
+      .toEqual([
+        { id: 3, payload: { disabled: true } },
+        { id: 3, payload: { disabled: false } },
+      ])
+    await expect(failing).toHaveAttribute("data-attention-status", "error")
+    await expect(failing.getByRole("button", { name: "Retry Gama Econ" })).toBeVisible()
+    await expect(section.locator("article")).toHaveCount(2)
   })
 })

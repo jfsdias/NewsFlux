@@ -2,7 +2,7 @@ import { Message, Modal, Notification } from "@arco-design/web-react"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 
-import { deleteFeed, getFeedEntries, refreshFeed } from "@/apis"
+import { deleteFeed, getFeedEntries, refreshFeed, updateFeed } from "@/apis"
 import { markFeedAsRead as markFeedAsReadAPI } from "@/apis/feeds"
 import useAppData from "@/hooks/useAppData"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -243,6 +243,55 @@ export const useFeedOperations = (useNotification = false) => {
     }
   }
 
+  // Pause (disabled) or resume one source. The provider's answer replaces the local feed; when it
+  // does not echo the feed, the catalog is reloaded instead.
+  const setFeedDisabled = async (feed, disabled) => {
+    const feedId = feed.id || feed.key
+    const sessionRevision = getDataSessionRevision()
+    try {
+      const providerFeed = await updateFeed(feedId, { disabled })
+      if (sessionRevision !== getDataSessionRevision()) {
+        return { status: "stale-session" }
+      }
+      if (Number(providerFeed?.id) === Number(feedId) && providerFeed.disabled === disabled) {
+        setFeedsData((feeds) =>
+          feeds.map((candidate) =>
+            Number(candidate.id) === Number(feedId) ? providerFeed : candidate,
+          ),
+        )
+      } else {
+        await refreshFeedData({ force: true })
+      }
+      showMessage(
+        polyglot.t(
+          disabled ? "sources.attention.disable_success" : "sources.attention.resume_success",
+          {
+            title: feed.title,
+          },
+        ),
+      )
+      return { status: "updated" }
+    } catch (error) {
+      if (sessionRevision !== getDataSessionRevision()) {
+        return { status: "stale-session" }
+      }
+      console.error(`Failed to ${disabled ? "disable" : "resume"} feed ${feedId}:`, error)
+      showMessage(
+        polyglot.t(
+          disabled ? "sources.attention.disable_error" : "sources.attention.resume_error",
+          {
+            title: feed.title,
+          },
+        ),
+        "error",
+      )
+      return { status: "request-failure", error }
+    }
+  }
+
+  const disableFeed = (feed) => setFeedDisabled(feed, true)
+  const resumeFeed = (feed) => setFeedDisabled(feed, false)
+
   const deleteFeedDirectly = async (feed) => {
     try {
       const feedId = feed.id || feed.key
@@ -334,7 +383,9 @@ export const useFeedOperations = (useNotification = false) => {
   }
 
   return {
+    disableFeed,
     refreshSingleFeed,
+    resumeFeed,
     retryFeedHealth,
     retryingFeedIds,
     deleteFeedDirectly,
