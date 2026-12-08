@@ -71,7 +71,7 @@ const SettingsCompact = ({ page, onClose, onPageChange }) => {
       <div className="settings-compact-bar">
         {activeCategory ? (
           <button
-            aria-label={`Back to ${settingsLabel}`}
+            aria-label={polyglot.t("settings.back_to", { name: settingsLabel })}
             className="settings-compact-back"
             type="button"
             onClick={() => onPageChange(null)}
@@ -87,7 +87,7 @@ const SettingsCompact = ({ page, onClose, onPageChange }) => {
             onClick={onClose}
           >
             <IconLeft aria-hidden="true" />
-            <span>Close</span>
+            <span>{polyglot.t("actions.close")}</span>
           </button>
         )}
       </div>
