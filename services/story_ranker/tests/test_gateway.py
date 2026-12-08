@@ -254,7 +254,7 @@ class ProbeTests(unittest.TestCase):
 class HeadroomTests(unittest.TestCase):
     def decide(self, **overrides):
         values = dict(mem_available_mb=12000, ranker_memory_mb=4096, load=(0.5, 0.6), host_cpus=8, ranker_cpus=2,
-                      swap_total_mb=2048, swap_free_mb=2048)
+                      swap_activity_kb_s=0.0)
         values.update(overrides)
         return decide_backend(**values)
 
@@ -267,10 +267,10 @@ class HeadroomTests(unittest.TestCase):
             "LOAD5_": {"load": (1.0, 6.0)},
             "LOAD1_": {"load": (9.0, 1.0)},
             "CPUS_4_BELOW_LOAD5_PLUS_RANKER_PLUS_EMBEDDING": {"host_cpus": 4, "load": (1.5, 1.5)},
-            "SWAP_IN_USE_": {"swap_free_mb": 2048 - 300},
+            "SWAP_ACTIVE_": {"swap_activity_kb_s": 1025.0},
             "MEMORY_UNKNOWN": {"mem_available_mb": None},
             "LOAD_UNKNOWN": {"load": None},
-            "SWAP_UNKNOWN": {"swap_total_mb": None},
+            "SWAP_UNKNOWN": {"swap_activity_kb_s": None},
         }
         for reason, overrides in cases.items():
             with self.subTest(reason):
@@ -280,8 +280,28 @@ class HeadroomTests(unittest.TestCase):
 
     def test_boundaries(self):
         self.assertEqual(self.decide(mem_available_mb=4096 + 1024 + 1024)[0], "ollama")
-        self.assertEqual(self.decide(swap_free_mb=2048 - 256)[0], "ollama")
+        self.assertEqual(self.decide(swap_activity_kb_s=1024.0)[0], "ollama")
         self.assertEqual(self.decide(host_cpus=4, load=(1.0, 1.0))[0], "ollama")
+
+    def test_parked_swap_is_not_paging(self):
+        # The production host: 16.5 GB parked in swap, a few KiB/s read back. Only the rate counts.
+        self.assertEqual(self.decide(mem_available_mb=10173, load=(3.75, 4.48), host_cpus=12,
+                                     swap_activity_kb_s=24.0), ("ollama", []))
+
+    def test_swap_activity_is_the_page_rate_over_the_sample(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            vmstat = Path(tmp) / "vmstat"
+            vmstat.write_text("nr_free_pages 1\npswpin 1000\npswpout 500\n")
+
+            def paging(seconds):
+                self.assertEqual(seconds, 5.0)
+                vmstat.write_text("nr_free_pages 1\npswpin 3000\npswpout 2000\n")
+
+            self.assertEqual(gateway.sample_swap_activity(str(vmstat), 5.0, sleep=paging), 3500 * 4 / 5.0)
+            self.assertEqual(gateway.sample_swap_activity(str(vmstat), 5.0, sleep=lambda _: None), 0.0)
+            vmstat.write_text("pswpin 1\n")
+            self.assertIsNone(gateway.sample_swap_activity(str(vmstat), 0.0, sleep=lambda _: None))
+            self.assertIsNone(gateway.sample_swap_activity(str(Path(tmp) / "missing"), 0.0, sleep=lambda _: None))
 
     def test_cli_reads_meminfo_and_loadavg(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -289,15 +309,19 @@ class HeadroomTests(unittest.TestCase):
             meminfo.write_text("MemTotal: 16000000 kB\nMemAvailable: 3000000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n")
             loadavg = Path(tmp) / "loadavg"
             loadavg.write_text("0.40 0.50 0.60 1/200 99\n")
+            vmstat = Path(tmp) / "vmstat"
+            vmstat.write_text("pswpin 10\npswpout 20\n")
             out = io.StringIO()
             with redirect_stdout(out):
                 code = gateway.main(["headroom", "--meminfo", str(meminfo), "--loadavg", str(loadavg),
-                                     "--host-cpus", "8", "--ranker-memory-mb", "4096", "--ranker-cpus", "2"])
+                                     "--host-cpus", "8", "--ranker-memory-mb", "4096", "--ranker-cpus", "2",
+                                     "--vmstat", str(vmstat), "--swap-sample-seconds", "0"])
         self.assertEqual(code, 0)
         lines = out.getvalue().splitlines()
         self.assertIn("HOST_MEM_AFTER_RANKER_AND_EMBEDDING_MB=-2191", lines)
         self.assertIn("HOST_LOAD_1_5=0.40/0.50", lines)
         self.assertIn("HOST_SWAP_USED_MB=0", lines)
+        self.assertIn("HOST_SWAP_ACTIVITY_KBPS=0", lines)
         self.assertIn("RECOMMENDED_BACKEND=litellm", lines)
         self.assertIn("RECOMMENDED_BACKEND_REASONS=MEMORY_AFTER_RANKER_AND_EMBEDDING_-2191MB_BELOW_1024MB", lines)
 
