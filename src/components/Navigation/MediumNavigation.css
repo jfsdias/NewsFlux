@@ -133,3 +133,9 @@
   line-height: 1;
   white-space: nowrap;
 }
+
+/* Settings sits at the foot of the rail, apart from the destinations. */
+.medium-navigation-settings {
+  margin-top: auto;
+  margin-bottom: 12px;
+}

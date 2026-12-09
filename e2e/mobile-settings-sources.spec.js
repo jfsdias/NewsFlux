@@ -576,6 +576,18 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     await expect(page.locator("#mobile-sidebar-drawer")).toHaveCount(0)
   })
 
+  test("MOBILE-SOURCES-10: on a source at MEDIUM width the rail opens Settings", async ({
+    openApp,
+  }) => {
+    const { page } = await openApp({ path: "/feed/1", width: 951, height: 669, touch: true })
+    await expect(cards(page).first()).toBeVisible()
+    const settings = page.getByTestId("medium-nav-settings")
+    await expect(settings).toBeVisible()
+    await expect(settings).toHaveAttribute("aria-haspopup", "dialog")
+    await settings.click()
+    await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible()
+  })
+
   const BADGE_VIEWPORTS = [
     { id: "382", width: 382, height: 660, touch: true },
     { id: "884", width: 884, height: 1104, touch: false },
