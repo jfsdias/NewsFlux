@@ -12,6 +12,7 @@ import {
   getEditorialImageClass,
   getEditorialModule,
   getEditorialWidth,
+  getUrlSizeHint,
 } from "./editorial-layout.js"
 
 const STRONG = [{ src: "https://example.com/a.jpg", width: 1200, height: 675 }]
@@ -65,10 +66,16 @@ test("image class: strong needs size and an editorial aspect, thumb otherwise, n
     }),
     "strong",
   )
+  // An unsized primary image is trusted with a lead; an unsized image of another kind is not.
   assert.equal(
     getEditorialImageClass({ coverCardCandidates: [{ src: "x.jpg", kind: "content-image" }] }),
+    "strong",
+  )
+  assert.equal(
+    getEditorialImageClass({ coverCardCandidates: [{ src: "x.jpg", kind: "video-poster" }] }),
     "thumb",
   )
+  assert.equal(getEditorialImageClass({ coverCardCandidates: [{ src: "x.jpg" }] }), "thumb")
   // Falls back to the legacy cover fields.
   assert.equal(
     getEditorialImageClass({ coverSource: "x.jpg", coverWidth: 900, coverHeight: 500 }),
@@ -118,22 +125,30 @@ test("narrow: a section opens with a lead, then rows, with a periodic lead featu
   assert.equal(result.rows.at(-1).image, "none")
 })
 
-test("the lead window only looks at the first entries of a section", () => {
-  const lateEntries = [entry(1), entry(2), entry(3), entry(4, { image: "strong" })]
-  // Past the window the first strong image is still featured: a pair on wide, a lead on narrow.
-  assert.deepEqual(shape(assignEditorialLayout(lateEntries, { width: "wide" })), [
+test("a section's lead is its first unread entry, whatever its position", () => {
+  // Read entries before it stay briefs; the first unread one leads.
+  const entries = [
+    entry(1, { status: "read" }),
+    entry(2, { status: "read" }),
+    entry(3, { status: "read" }),
+    entry(4, { image: "strong" }),
+    entry(5, { image: "strong" }),
+  ]
+  for (const width of ["narrow", "wide"]) {
+    assert.deepEqual(shape(assignEditorialLayout(entries, { width })), [
+      "section:2026-12-07",
+      "brief:1",
+      "brief:2",
+      "brief:3",
+      "lead:4",
+      "row:5",
+    ])
+  }
+  // A section with only read entries has no lead.
+  assert.deepEqual(shape(assignEditorialLayout([entry(1, { status: "read" })])), [
     "section:2026-12-07",
-    "row:1",
-    "row:2",
-    "row:3",
-    "pair:4",
+    "brief:1",
   ])
-  assert.deepEqual(shape(assignEditorialLayout(lateEntries, { width: "narrow" })).at(-1), "lead:4")
-
-  const early = assignEditorialLayout([entry(1), entry(2, { image: "strong" })], {
-    width: "narrow",
-  })
-  assert.deepEqual(shape(early), ["section:2026-12-07", "row:1", "lead:2"])
 })
 
 test("read entries are demoted to briefs and never lead", () => {
@@ -329,7 +344,7 @@ test("sections use the active sort field and fall back to published_at", () => {
 test("invalid input and repeated IDs are safe", () => {
   assert.deepEqual(assignEditorialLayout(null).rows, [])
   const result = assignEditorialLayout([entry(1), null, { status: "unread" }, entry(1)])
-  assert.deepEqual(shape(result), ["section:2026-12-07", "row:1"])
+  assert.deepEqual(shape(result), ["section:2026-12-07", "lead:1"])
   assert.equal(getEditorialModule(result, 99), null)
 })
 
@@ -362,4 +377,208 @@ test("a layout session freezes decisions within a scope and starts over on a new
     "brief:1",
     "brief:2",
   ])
+})
+
+// Candidate shapes as extractImageCandidates (entry-presentation.js) builds them for a typical
+// WordPress feed: the first content <img> often has no width/height attributes, Miniflux turns
+// media:content into an enclosure without dimensions, an <img> may carry the small "medium" size
+// attributes while its srcset reaches the full size, and image CDNs put the size in the URL.
+const WORDPRESS_CANDIDATES = {
+  unsizedContentImage: {
+    kind: "content-image",
+    src: "https://example.com/wp-content/uploads/2026/12/photo.jpg",
+    width: null,
+    height: null,
+    resolutionHint: null,
+    reason: "content-image,descriptive-alt,early-content-position",
+  },
+  unsizedEnclosure: {
+    kind: "image-enclosure",
+    src: "https://example.com/wp-content/uploads/2026/12/photo.jpg",
+    width: null,
+    height: null,
+    resolutionHint: null,
+    reason: "image-enclosure",
+  },
+  mediumSizeWithSrcset: {
+    kind: "content-image",
+    src: "https://example.com/wp-content/uploads/2026/12/photo-300x169.jpg",
+    width: 300,
+    height: 169,
+    resolutionHint: 1200,
+    reason: "content-image,high-resolution,editorial-aspect-ratio",
+  },
+  sizedByFilename: {
+    kind: "content-image",
+    src: "https://example.com/wp-content/uploads/2026/12/photo-1200x675.jpg",
+    width: null,
+    height: null,
+    resolutionHint: null,
+  },
+  sizedByCdnQuery: {
+    kind: "content-image",
+    src: "https://cdn.example.com/example.com/wp-content/uploads/photo.jpg?resize=1200%2C675&ssl=1",
+    width: null,
+    height: null,
+    resolutionHint: null,
+  },
+}
+
+test("WordPress-like covers without explicit dimensions are strong", () => {
+  for (const [name, candidate] of Object.entries(WORDPRESS_CANDIDATES)) {
+    assert.equal(
+      getEditorialImageClass({ coverCardCandidates: [candidate] }),
+      "strong",
+      `${name} should be strong`,
+    )
+  }
+})
+
+test("URL size hints: WordPress filename suffix and CDN query parameters", () => {
+  assert.deepEqual(getUrlSizeHint("https://example.com/uploads/photo-1200x675.jpg"), {
+    width: 1200,
+    height: 675,
+  })
+  assert.deepEqual(getUrlSizeHint("https://example.com/photo.jpg?resize=1200%2C675&ssl=1"), {
+    width: 1200,
+    height: 675,
+  })
+  assert.deepEqual(getUrlSizeHint("https://example.com/photo.jpg?fit=800,450"), {
+    width: 800,
+    height: 450,
+  })
+  assert.deepEqual(getUrlSizeHint("https://example.com/photo.jpg?w=1024"), {
+    width: 1024,
+    height: null,
+  })
+  assert.deepEqual(getUrlSizeHint("https://example.com/photo.jpg?width=640&height=360"), {
+    width: 640,
+    height: 360,
+  })
+  // Query parameters win over the filename (the CDN serves the resized copy).
+  assert.deepEqual(getUrlSizeHint("https://example.com/photo-1200x675.jpg?w=150"), {
+    width: 150,
+    height: null,
+  })
+  assert.equal(getUrlSizeHint("https://example.com/photo.jpg"), null)
+  assert.equal(getUrlSizeHint("https://example.com/photo.jpg?w=100%25"), null)
+  assert.equal(getUrlSizeHint("/relative/photo-640x360.png").width, 640)
+  assert.equal(getUrlSizeHint(""), null)
+  assert.equal(getUrlSizeHint(null), null)
+})
+
+const classifyContentImage = (src, extra = {}) =>
+  getEditorialImageClass({ coverCardCandidates: [{ kind: "content-image", src, ...extra }] })
+
+test("URL size hints decide size and aspect when the markup has none", () => {
+  assert.equal(classifyContentImage("https://example.com/photo-1200x675.jpg"), "strong")
+  // Small or square WordPress copies stay thumbnails.
+  assert.equal(classifyContentImage("https://example.com/photo-150x150.jpg"), "thumb")
+  assert.equal(classifyContentImage("https://example.com/photo-300x169.jpg"), "thumb")
+  assert.equal(classifyContentImage("https://example.com/photo-1200x1200.jpg"), "thumb")
+  assert.equal(classifyContentImage("https://example.com/photo.jpg?resize=1200%2C675"), "strong")
+  assert.equal(classifyContentImage("https://example.com/photo.jpg?w=1200"), "strong")
+  // A small explicit width is a sign the image is small.
+  assert.equal(classifyContentImage("https://example.com/photo.jpg?w=200"), "thumb")
+  // A srcset width beyond the URL size counts (largest known width).
+  assert.equal(
+    classifyContentImage("https://example.com/photo-300x169.jpg", { resolutionHint: 1024 }),
+    "strong",
+  )
+  // Markup dimensions give the aspect even when the srcset gives the width.
+  assert.equal(
+    classifyContentImage("x.jpg", { width: 300, height: 300, resolutionHint: 1200 }),
+    "thumb",
+  )
+})
+
+test("unsized primary images with small signs stay thumbnails", () => {
+  assert.equal(classifyContentImage("https://example.com/uploads/site-logo.png"), "thumb")
+  assert.equal(classifyContentImage("https://example.com/images/core/emoji/1f600.png"), "thumb")
+  assert.equal(classifyContentImage("https://example.com/avatar/abc.jpg"), "thumb")
+  assert.equal(classifyContentImage("https://example.com/t/pixel.png"), "thumb")
+  assert.equal(classifyContentImage("https://example.com/uploads/animation.gif"), "thumb")
+  assert.equal(
+    classifyContentImage("https://example.com/uploads/photo.jpg", { alt: "Icon" }),
+    "thumb",
+  )
+  // A small explicit width or height without the other side is a small sign too.
+  assert.equal(
+    classifyContentImage("https://example.com/uploads/photo.jpg", { width: 120 }),
+    "thumb",
+  )
+  assert.equal(
+    classifyContentImage("https://example.com/uploads/photo.jpg", { height: 90 }),
+    "thumb",
+  )
+  assert.equal(
+    getEditorialImageClass({
+      coverCardCandidates: [{ kind: "image-enclosure", src: "https://example.com/a/photo.webp" }],
+    }),
+    "strong",
+  )
+})
+
+test("a section's first unread entry without a strong image is a text-only lead", () => {
+  const entries = [
+    entry(1, { image: "thumb" }),
+    entry(2),
+    entry(3, { image: "strong" }),
+    ...Array.from({ length: 6 }, (_, index) => entry(index + 4)),
+    entry(10, { image: "strong" }),
+    entry(11),
+  ]
+  const narrow = assignEditorialLayout(entries, { width: "narrow" })
+  assert.deepEqual(shape(narrow), [
+    "section:2026-12-07",
+    "lead:1",
+    "row:2",
+    // Periodic features still need a strong image and a full interval since the lead.
+    "row:3",
+    "row:4",
+    "row:5",
+    "row:6",
+    "row:7",
+    "row:8",
+    "row:9",
+    "lead:10",
+    "row:11",
+  ])
+  // The lead keeps its image class, so the row component renders it without an image frame.
+  assert.equal(narrow.rows[1].image, "thumb")
+  assert.equal(narrow.rows.at(-2).image, "strong")
+  assert.equal(getEditorialModule(narrow, 1), "lead")
+
+  const wide = assignEditorialLayout(entries, { width: "wide" })
+  assert.deepEqual(shape(wide).slice(0, 3), ["section:2026-12-07", "lead:1", "row:2"])
+  assert.equal(shape(wide).at(-1), "pair:10+11")
+
+  // A text-only entry leads too, and every section gets its own lead.
+  assert.deepEqual(shape(assignEditorialLayout([entry(1), entry(2), entry(3, { offset: 1 })])), [
+    "section:2026-12-07",
+    "lead:1",
+    "row:2",
+    "section:2026-12-06",
+    "lead:3",
+  ])
+})
+
+test("text-only leads stay prefix-stable and frozen", () => {
+  const session = createEditorialLayoutSession()
+  const before = session([entry(1), entry(2)], { scopeKey: "all" })
+  assert.deepEqual(shape(before), ["section:2026-12-07", "lead:1", "row:2"])
+
+  // The next page never changes earlier modules.
+  const paged = session([entry(1), entry(2), entry(3), entry(4, { image: "strong" })], {
+    scopeKey: "all",
+  })
+  assert.deepEqual(shape(paged), ["section:2026-12-07", "lead:1", "row:2", "row:3", "row:4"])
+
+  // Marking the lead read or removing it (mute) does not make a new lead.
+  const read = session([entry(1, { status: "read" }), entry(2), entry(3), entry(4)], {
+    scopeKey: "all",
+  })
+  assert.deepEqual(shape(read), ["section:2026-12-07", "lead:1", "row:2", "row:3", "row:4"])
+  const muted = session([entry(2), entry(3), entry(4)], { scopeKey: "all" })
+  assert.deepEqual(shape(muted), ["section:2026-12-07", "row:2", "row:3", "row:4"])
 })
