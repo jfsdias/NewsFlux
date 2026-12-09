@@ -25,13 +25,13 @@ does the same, deterministically, from data the list already has.
 
 ## Module vocabulary
 
-| Module    | Used for                                                 | Content                                                                                  | Image                                                       |
-| --------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `section` | First item of each day (by the active sort field)        | Day label: "Today", "Yesterday", or the localized date. `h2`.                            | none                                                        |
-| `lead`    | A section's top story; periodic feature on narrow widths | Source, time, ⋯; headline (`--nf-type-title-l`); dek (two lines, best sentence)          | Strong image only, 16:9 reserved frame (wide: 3:2, left)    |
-| `pair`    | Periodic feature on wide widths: two tiles side by side  | Per tile: source, time, ⋯; headline (`--nf-type-card-title`, 3 lines); dek when no image | 16:9 reserved frame on tiles with a strong image; else text |
-| `row`     | Default for unread items                                 | Source · time, ⋯; headline (3 lines). The existing compact row.                          | 76 px trailing square only if the item has a usable image   |
-| `brief`   | Items that were already read when first laid out         | One meta line (source · time), headline (2 lines, `--nf-type-label`), ⋯                  | none                                                        |
+| Module    | Used for                                                 | Content                                                                                  | Image                                                                                                                 |
+| --------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `section` | First item of each day (by the active sort field)        | Day label: "Today", "Yesterday", or the localized date. `h2`.                            | none                                                                                                                  |
+| `lead`    | A section's top story; periodic feature on narrow widths | Source, time, ⋯; headline (`--nf-type-title-l`); dek (two lines, best sentence)          | Strong image, 16:9 reserved frame (wide: 3:2, left); text-only lead (section opener without a strong image): no frame |
+| `pair`    | Periodic feature on wide widths: two tiles side by side  | Per tile: source, time, ⋯; headline (`--nf-type-card-title`, 3 lines); dek when no image | 16:9 reserved frame on tiles with a strong image; else text                                                           |
+| `row`     | Default for unread items                                 | Source · time, ⋯; headline (3 lines). The existing compact row.                          | 76 px trailing square only if the item has a usable image                                                             |
+| `brief`   | Items that were already read when first laid out         | One meta line (source · time), headline (2 lines, `--nf-type-label`), ⋯                  | none                                                                                                                  |
 
 Story clusters: the list keeps the existing duplicate projection (`removeDuplicates`, URL by
 default). A grouped item keeps its "Show N duplicates" control under whatever module it gets.
@@ -50,9 +50,20 @@ list pane.
 Image class (from `coverCardCandidates`, first candidate, falling back to `coverCandidates` /
 `coverSource`):
 
-- `strong`: known size with width >= 560 and aspect 1.15..2.4; or unknown aspect with a srcset /
-  resolution hint >= 560; or unknown size from a `<figure>` or a feed-preferred image.
-- `thumb`: any other accepted candidate (the extractor already rejects decorative and < 64 px).
+- Size inputs: the `width`/`height` attributes, the srcset width descriptor (`resolutionHint`; the
+  extractor ranks the largest one first) and a size hinted by the URL when the markup has none:
+  WordPress resized copies (`photo-1200x675.jpg`) and image CDN parameters (`resize=W,H`,
+  `fit=W,H`, `w=`/`width=`, `h=`/`height=`). Query parameters win over the filename.
+- `strong`: known aspect (markup first, then URL) in 1.15..2.4 and largest known width
+  (attribute, srcset or URL) >= 560; or unknown aspect with a largest known width >= 560; or
+  unknown size (no dimension from any source) on the entry's own primary image (`content-image`,
+  `figure-image`, `picture-source`, `image-enclosure`) or a feed-preferred image, unless it shows a
+  small sign: an icon / logo / avatar / emoji / tracking-pixel hint in its URL path or alt text, or
+  a GIF. Feeds rarely size their images (WordPress often drops the attributes, Miniflux enclosures
+  carry none), so an unsized primary image is trusted rather than demoted.
+- `thumb`: any other accepted candidate (the extractor already rejects decorative and < 64 px),
+  including a known small width or height, a square/tall/strip aspect, a video poster of unknown
+  size.
 - `none`: no candidate.
 
 Fold over the items in display order (a left fold, so each decision only depends on items before
@@ -63,6 +74,11 @@ it):
    read state or image; a read tile keeps read styling). A section break closes the pair with one
    tile, which then spans the row.
 3. Lead: no lead yet in this section, item is among the first 3 of the section, unread, `strong`.
+   Text-only lead: no lead yet in this section, item is the 3rd of the section (the last position
+   of the lead window), unread, any image class. This is how "no strong image in the window" is
+   decided without lookahead: the items before it were all seen. If that item is read the section
+   has no lead; a later strong image is still featured by rule 4. A text-only lead renders without
+   an image frame (big headline + dek) and, like any lead, resets the feature interval.
 4. Feature: at least N standard items since the last lead/pair (narrow N = 6, wide N = 4), unread,
    `strong`. Narrow: `lead`. Wide: opens a `pair`. A new section counts as "feature due", so a
    section whose first 3 items have no strong image still features its first strong one.
@@ -82,6 +98,8 @@ decision, not a refactor.
 - A scope ends (full reassignment) when the list snapshot changes (source, filter, sort, search,
   refresh), when the width class changes (fold/unfold, split view), or when the layout changes.
   The existing anchor restore keeps the first visible item in place.
+- Text-only leads follow the same fold: the decision for the 3rd item only reads the items before
+  it, so it is prefix-stable and frozen like any other module.
 - Reserved geometry: lead and tile media use `aspect-ratio` boxes, thumbs are fixed 76 px, so image
   load never changes height. If every candidate of a lead or tile fails to load, the media frame
   stays as a neutral surface (no collapse). A row whose thumbnail fails drops the thumbnail (same

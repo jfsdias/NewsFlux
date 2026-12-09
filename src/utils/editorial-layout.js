@@ -24,7 +24,8 @@ export const EDITORIAL_IMAGE_CLASSES = Object.freeze({
 
 // Owner-tunable thresholds. Changing them changes the look of the feed, not its correctness.
 export const EDITORIAL_RULES = Object.freeze({
-  // A section's lead is the first eligible entry among its first `leadWindow` entries.
+  // A section's lead is the first unread strong-image entry among its first `leadWindow` entries;
+  // without one, the unread entry at the last position of the window becomes a text-only lead.
   leadWindow: 3,
   // Standard modules (rows and briefs) between two features.
   featureInterval: Object.freeze({ narrow: 6, wide: 4 }),
@@ -36,7 +37,25 @@ export const EDITORIAL_RULES = Object.freeze({
   wideMinColumns: 2,
 })
 
-const STRONG_UNSIZED_KINDS = new Set(["figure-image"])
+// Kinds extractImageCandidates (entry-presentation.js) gives to the entry's own images: an <img> in
+// the content (inside a <figure> or not), a <picture> source, or an image enclosure (Miniflux maps
+// media:content / media:thumbnail to enclosures). Video posters and anything else are not included.
+const PRIMARY_IMAGE_KINDS = new Set([
+  "content-image",
+  "figure-image",
+  "image-enclosure",
+  "picture-source",
+])
+// Signs that an image without a known size is small or decorative: the extractor already rejects
+// most of these, this is a second guard before an unsized image is trusted with a lead.
+const SMALL_IMAGE_HINT_PATTERN =
+  /(?:^|[\W_])(?:icon|icons|logo|logos|avatar|avatars|gravatar|favicon|emoji|smiley|sprite|badge|pixel|tracking|tracker|beacon|spacer|blank|1x1)(?:$|[\W_])/i
+const GIF_PATTERN = /\.gif$/i
+// WordPress resized copies: "photo-1200x675.jpg".
+const FILENAME_SIZE_PATTERN = /-(\d{2,5})x(\d{2,5})\.[a-z0-9]{2,5}$/i
+const PAIR_SIZE_PATTERN = /^(\d{2,5})\s*[,x]\s*(\d{2,5})$/i
+const SINGLE_SIZE_PATTERN = /^\d{2,5}$/
+const URL_BASE = "https://editorial.invalid/"
 const UNDATED_DAY_KEY = "undated"
 
 // Internal per-entry decisions; pairs record which side of the pair the entry is on.
@@ -69,6 +88,66 @@ const isFeedPreferred = (candidate) =>
   candidate.isFeedPreferred === true ||
   (typeof candidate.reason === "string" && candidate.reason.includes("feed-specific-primary-image"))
 
+const parseUrl = (src) => {
+  try {
+    return new URL(src, URL_BASE)
+  } catch {
+    return null
+  }
+}
+
+const readSizeParam = (params, names) => {
+  for (const name of names) {
+    const value = params.get(name)?.trim()
+    if (value && SINGLE_SIZE_PATTERN.test(value)) {
+      return Number(value)
+    }
+  }
+  return null
+}
+
+/**
+ * Size hinted by the image URL when the markup has none: WordPress resized copies
+ * ("-1200x675.jpg") and common image CDN parameters (`resize=W,H`, `fit=W,H`, `w=`/`width=`,
+ * `h=`/`height=`). Returns `{ width, height }` with null for an unknown side, or null.
+ */
+export const getUrlSizeHint = (src) => {
+  const url = typeof src === "string" ? parseUrl(src.trim()) : null
+  if (!url) {
+    return null
+  }
+
+  for (const name of ["resize", "fit"]) {
+    const match = PAIR_SIZE_PATTERN.exec(url.searchParams.get(name)?.trim() ?? "")
+    if (match) {
+      return { width: Number(match[1]), height: Number(match[2]) }
+    }
+  }
+
+  const width = readSizeParam(url.searchParams, ["w", "width"])
+  const height = readSizeParam(url.searchParams, ["h", "height"])
+  if (width || height) {
+    return { width, height }
+  }
+
+  const fileMatch = FILENAME_SIZE_PATTERN.exec(url.pathname)
+  return fileMatch ? { width: Number(fileMatch[1]), height: Number(fileMatch[2]) } : null
+}
+
+const decodePath = (path) => {
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    return path
+  }
+}
+
+const hasSmallImageHint = (candidate) => {
+  const url = typeof candidate.src === "string" ? parseUrl(candidate.src.trim()) : null
+  const path = url ? decodePath(url.pathname) : String(candidate.src ?? "")
+  return GIF_PATTERN.test(path) || SMALL_IMAGE_HINT_PATTERN.test(`${path} ${candidate.alt ?? ""}`)
+}
+
 /** Classifies the entry's best cover as strong (lead/tile), thumb (row thumbnail) or none. */
 export const getEditorialImageClass = (entry, rules = EDITORIAL_RULES) => {
   const candidate = getCoverCandidates(entry).find((item) => item?.src)
@@ -79,24 +158,43 @@ export const getEditorialImageClass = (entry, rules = EDITORIAL_RULES) => {
   const width = toPositiveNumber(candidate.width)
   const height = toPositiveNumber(candidate.height)
   const resolutionHint = toPositiveNumber(candidate.resolutionHint)
+  const urlHint = getUrlSizeHint(candidate.src)
+  const urlWidth = toPositiveNumber(urlHint?.width)
+  const urlHeight = toPositiveNumber(urlHint?.height)
 
+  // Aspect from the markup first, then from the URL. The largest known width counts: an <img> with
+  // the small "medium" size attributes and a srcset up to 1200w can carry a lead.
+  let aspectRatio = null
   if (width && height) {
-    const aspectRatio = width / height
-    return width >= rules.strongImageMinWidth &&
+    aspectRatio = width / height
+  } else if (urlWidth && urlHeight) {
+    aspectRatio = urlWidth / urlHeight
+  }
+  const largestWidth = Math.max(width ?? 0, resolutionHint ?? 0, urlWidth ?? 0)
+
+  if (aspectRatio !== null) {
+    return largestWidth >= rules.strongImageMinWidth &&
       aspectRatio >= rules.strongImageMinAspect &&
       aspectRatio <= rules.strongImageMaxAspect
       ? EDITORIAL_IMAGE_CLASSES.STRONG
       : EDITORIAL_IMAGE_CLASSES.THUMB
   }
 
-  if (Math.max(width ?? 0, resolutionHint ?? 0) >= rules.strongImageMinWidth) {
+  if (largestWidth >= rules.strongImageMinWidth) {
     return EDITORIAL_IMAGE_CLASSES.STRONG
   }
 
+  // Unknown size. Feeds rarely size their images (no width/height on the first <img>, Miniflux
+  // enclosures carry none), so the entry's own primary image, or the image a feed marks as
+  // primary, is trusted with a lead unless something says it is small: any known dimension
+  // (attribute, srcset or URL) below the threshold, an icon/logo/avatar/emoji/tracking-pixel hint
+  // in its URL or alt text, or a GIF (usually an animation or a pixel, rarely a photo).
   if (
-    !width &&
+    largestWidth === 0 &&
     !height &&
-    (STRONG_UNSIZED_KINDS.has(candidate.kind) || isFeedPreferred(candidate))
+    !urlHeight &&
+    (PRIMARY_IMAGE_KINDS.has(candidate.kind) || isFeedPreferred(candidate)) &&
+    !hasSmallImageHint(candidate)
   ) {
     return EDITORIAL_IMAGE_CLASSES.STRONG
   }
@@ -143,6 +241,13 @@ const decideNewEntry = ({ entry, image, rules, section, sinceFeature, width }) =
   const isStrong = image === EDITORIAL_IMAGE_CLASSES.STRONG
 
   if (isUnread && isStrong && !section.leadTaken && section.count < rules.leadWindow) {
+    return DECISIONS.LEAD
+  }
+  // Text-only lead: a section whose lead window has no strong image still gets a lead, without an
+  // image frame. "No strong image in the window" needs no lookahead: the entries before this one
+  // were all seen, so the last position of the window takes the lead if it is still free. If that
+  // entry is read, the section has no lead (a later strong image is still featured as usual).
+  if (isUnread && !section.leadTaken && section.count === rules.leadWindow - 1) {
     return DECISIONS.LEAD
   }
   if (isUnread && isStrong && sinceFeature >= rules.featureInterval[width]) {

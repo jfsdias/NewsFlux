@@ -13,6 +13,9 @@ const FOLD_OPEN = { width: 884, height: 1104 }
 const DUO_OPEN = { width: 951, height: 669 }
 const LIST_SCROLLER =
   ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper"
+// A lead with an image frame. A section whose lead window has no strong image gets a text-only
+// lead (`.editorial-item-lead-text`) instead, so the first lead may have no media.
+const IMAGE_LEAD = '[data-editorial-module="lead"]:not(.editorial-item-lead-text)'
 
 const openEditorial = (openApp, viewport, settings = {}) =>
   openApp({
@@ -27,6 +30,24 @@ const openEditorial = (openApp, viewport, settings = {}) =>
       ...settings,
     },
   })
+
+// The list is virtualized: scroll it half a screen at a time until a module is rendered.
+const scrollUntilAttached = async (page, selector) => {
+  const list = page.locator(LIST_SCROLLER).first()
+  await expect
+    .poll(
+      async () => {
+        if ((await page.locator(selector).count()) > 0) {
+          return true
+        }
+        await list.evaluate((node) => node.scrollBy({ top: node.clientHeight / 2 }))
+        return false
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true)
+  await page.locator(selector).first().scrollIntoViewIfNeeded()
+}
 
 const moduleMap = (page) =>
   page.evaluate(() =>
@@ -45,11 +66,18 @@ for (const scheme of ["light", "dark"]) {
     const { page } = await openEditorial(openApp, PHONE, { themeMode: scheme })
     await expect(page.locator(".editorial-section-title").first()).toBeVisible()
     await expect(page.locator('[data-editorial-module="lead"]').first()).toBeVisible()
+    const firstModule = await page.evaluate(() => {
+      const first = document.querySelector("[data-editorial-module]")
+      return {
+        module: first.dataset.editorialModule,
+        heading: first.querySelector("h2")?.textContent ?? "",
+      }
+    })
+    await scrollUntilAttached(page, IMAGE_LEAD)
 
-    const metrics = await page.evaluate(() => {
+    const metrics = await page.evaluate((imageLeadSelector) => {
       const modules = [...document.querySelectorAll("[data-editorial-module]")]
-      const first = modules[0]
-      const lead = document.querySelector('[data-editorial-module="lead"]')
+      const lead = document.querySelector(imageLeadSelector)
       const media = lead.querySelector(".grid-card-media").getBoundingClientRect()
       const rows = [...document.querySelectorAll('[data-editorial-module="row"]')]
       const linkCounts = modules
@@ -62,12 +90,18 @@ for (const scheme of ["light", "dark"]) {
           return Math.min(height, width)
         })
       return {
-        firstModule: first.dataset.editorialModule,
-        firstHeading: first.querySelector("h2")?.textContent ?? "",
         leadTitleSize: Number.parseFloat(
           getComputedStyle(lead.querySelector(".grid-card-title")).fontSize,
         ),
         mediaRatio: media.width / media.height,
+        textLeadTitleSizes: [...document.querySelectorAll(".editorial-item-lead-text")].map(
+          (textLead) =>
+            Number.parseFloat(
+              getComputedStyle(textLead.querySelector(".grid-card-title")).fontSize,
+            ),
+        ),
+        textLeadFrames: document.querySelectorAll(".editorial-item-lead-text .grid-card-media")
+          .length,
         rowsWithThumb: rows.filter((row) => row.querySelector(".card-compact-thumb")).length,
         rowsWithoutThumb: rows.filter((row) => !row.querySelector(".card-compact-thumb")).length,
         emptyThumbs: [...document.querySelectorAll(".card-compact-thumb")].filter(
@@ -79,12 +113,17 @@ for (const scheme of ["light", "dark"]) {
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
       }
-    })
+    }, IMAGE_LEAD)
 
-    expect(metrics.firstModule).toBe("section")
-    expect(metrics.firstHeading.length).toBeGreaterThan(0)
+    expect(firstModule.module).toBe("section")
+    expect(firstModule.heading.length).toBeGreaterThan(0)
     expect(metrics.leadTitleSize).toBeGreaterThanOrEqual(22)
     expect(Math.abs(metrics.mediaRatio - 16 / 9)).toBeLessThan(0.05)
+    // Text-only leads keep the lead headline and never show an empty image frame.
+    for (const size of metrics.textLeadTitleSizes) {
+      expect(size).toBeGreaterThanOrEqual(22)
+    }
+    expect(metrics.textLeadFrames).toBe(0)
     expect(metrics.rowsWithThumb).toBeGreaterThan(0)
     expect(metrics.rowsWithoutThumb).toBeGreaterThan(0)
     expect(metrics.emptyThumbs).toBe(0)
@@ -129,11 +168,13 @@ test("EDITORIAL-3: the open Fold shows a centered column, a split lead and side-
   openApp,
 }) => {
   const { page } = await openEditorial(openApp, FOLD_OPEN)
-  await expect(page.locator(".editorial-pair").first()).toBeAttached()
-  await page.locator(".editorial-pair").first().scrollIntoViewIfNeeded()
+  await scrollUntilAttached(
+    page,
+    ".editorial-pair:has(> .editorial-pair-cell + .editorial-pair-cell)",
+  )
 
   /* eslint-disable unicorn/consistent-function-scoping -- helpers must live inside page.evaluate */
-  const metrics = await page.evaluate(() => {
+  const metrics = await page.evaluate((imageLeadSelector) => {
     const rect = (element) => element.getBoundingClientRect()
     const pair = document.querySelector(
       ".editorial-pair:has(> .editorial-pair-cell + .editorial-pair-cell)",
@@ -141,7 +182,7 @@ test("EDITORIAL-3: the open Fold shows a centered column, a split lead and side-
     const cells = pair
       ? [...pair.querySelectorAll(":scope > .editorial-pair-cell")].map((cell) => rect(cell))
       : []
-    const lead = document.querySelector('[data-editorial-module="lead"]')
+    const lead = document.querySelector(imageLeadSelector)
     const leadMedia = lead ? rect(lead.querySelector(".grid-card-media")) : null
     const leadCopy = lead ? rect(lead.querySelector(".grid-card-copy")) : null
     const widths = [...document.querySelectorAll("[data-editorial-module]")].map(
@@ -154,7 +195,7 @@ test("EDITORIAL-3: the open Fold shows a centered column, a split lead and side-
       scrollWidth: document.documentElement.scrollWidth,
       innerWidth: window.innerWidth,
     }
-  })
+  }, IMAGE_LEAD)
   /* eslint-enable unicorn/consistent-function-scoping */
 
   expect(metrics.cells).toHaveLength(2)
