@@ -148,7 +148,9 @@ test("SOURCES: the medium rail opens the same Sources page under the same name",
   assert.ok(componentSource.includes('to: "/sources"'))
   assert.ok(componentSource.includes('polyglot.t("sidebar.sources")'))
   assert.ok(!componentSource.includes("sidebar.feeds"))
-  assert.ok(!componentSource.includes("aria-haspopup"))
+  // Destinations are plain links; only the Settings button at the foot opens a dialog.
+  assert.equal(componentSource.match(/aria-haspopup/g)?.length, 1)
+  assert.ok(componentSource.includes('aria-haspopup="dialog"'))
   assert.ok(!componentSource.includes("mobile-sidebar-drawer"))
 })
 
