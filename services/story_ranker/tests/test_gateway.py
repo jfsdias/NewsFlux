@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import threading
+import time
 import os
 import subprocess
 import sys
@@ -231,6 +233,59 @@ class LiteLLMEmbedderTests(unittest.TestCase):
         self.assertEqual(embedder.embed(["warm"])[0], [0.5] * 1024)  # cached titles still answer
         now[0] = 11 * 60
         self.assertEqual(len(embedder.embed(["b"])), 1)
+
+    def concurrency_probe(self):
+        """A gateway that holds each embeddings request briefly and records how many overlap."""
+        fake = FakeGateway()
+        state = {"now": 0, "max": 0}
+        lock = threading.Lock()
+        inner = fake.__call__
+
+        def factory(host, port, peer, timeout):
+            connection = inner(host, port, peer, timeout)
+            original = connection.getresponse
+
+            def getresponse():
+                with lock:
+                    state["now"] += 1
+                    state["max"] = max(state["max"], state["now"])
+                time.sleep(0.05)
+                try:
+                    return original()
+                finally:
+                    with lock:
+                        state["now"] -= 1
+
+            connection.getresponse = getresponse
+            return connection
+
+        return fake, factory, state
+
+    def test_parallel_workers_overlap_batches_and_keep_the_order(self):
+        fake, factory, state = self.concurrency_probe()
+        embedder = self.embedder(factory, workers=4)
+        embedder.verify_model()
+        titles = [f"title {index}" for index in range(200)]
+        vectors = embedder.embed(titles)
+        self.assertEqual(len(vectors), 200)
+        self.assertGreater(state["max"], 1)
+        self.assertLessEqual(state["max"], 4)
+        sent = sorted(text for _, path, _, body in fake.requests[2:] if path.endswith("/v1/embeddings") for text in body["input"])
+        self.assertEqual(sent, sorted(titles))  # every title once, none twice
+
+    def test_one_worker_by_default_for_gateways_that_serve_one_request_at_a_time(self):
+        fake, factory, state = self.concurrency_probe()
+        self.embedder(factory).embed([f"title {index}" for index in range(100)])
+        self.assertEqual(state["max"], 1)
+
+    def test_workers_come_from_the_environment_and_are_bounded(self):
+        env = {"STORY_RANKER_LITELLM_BASE_URL": BASE, "STORY_RANKER_EMBEDDING_MODEL_ALIAS": "story-embed",
+               "STORY_RANKER_LITELLM_API_KEY_FILE": "/run/secrets/key"}
+        self.assertEqual(LiteLLMEmbedder.from_env(env).workers, 1)
+        self.assertEqual(LiteLLMEmbedder.from_env({**env, "STORY_RANKER_LITELLM_EMBED_WORKERS": "4"}).workers, 4)
+        for value in ("0", "9", "four", "1.5"):
+            with self.subTest(value), self.assertRaises(ValueError):
+                LiteLLMEmbedder.from_env({**env, "STORY_RANKER_LITELLM_EMBED_WORKERS": value})
 
     def test_missing_key_file_fails_closed(self):
         embedder = LiteLLMEmbedder(base_url=BASE, model_alias="story-embed", api_key_file="/nonexistent/key")

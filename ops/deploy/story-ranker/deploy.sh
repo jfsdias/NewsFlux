@@ -14,6 +14,8 @@
 #               not with the http://<container>:<port> form, which reaches the LiteLLM container on the egress network)] \
 #              STORY_RANKER_EMBEDDING_MODEL_ALIAS=<embedding alias in LiteLLM> \
 #              STORY_RANKER_LITELLM_KEY_FILE=<host path of the key file: owner 10001, mode 0400 or 0600> \
+#              [STORY_RANKER_LITELLM_EMBED_WORKERS=1..8; embedding batches in flight at once. Default 1, for a gateway
+#               that serves one request at a time (the Mac); a hosted model such as mistral-embed takes 4] \
 #     [STORY_RANKER_RERANKER_BACKEND=qwen|litellm; default qwen (local CPU). litellm needs the litellm embedding
 #      backend, whose gateway and key it shares, and STORY_RANKER_RERANKER_MODEL_ALIAS=<chat model alias in LiteLLM>] \
 #     [STORY_RANKER_CPUS=2] [STORY_RANKER_MEMORY=4g] [STORY_RANKER_PIDS=256] \
@@ -106,6 +108,7 @@ LITELLM_URL="${STORY_RANKER_LITELLM_BASE_URL:-}"
 LITELLM_PEER="${STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER:-}"
 EMBEDDING_ALIAS="${STORY_RANKER_EMBEDDING_MODEL_ALIAS:-}"
 KEY_FILE="${STORY_RANKER_LITELLM_KEY_FILE:-}"
+EMBED_WORKERS="${STORY_RANKER_LITELLM_EMBED_WORKERS:-1}"
 RERANKER_BACKEND="${STORY_RANKER_RERANKER_BACKEND:-qwen}"
 RERANKER_ALIAS="${STORY_RANKER_RERANKER_MODEL_ALIAS:-}"
 # Conservative defaults for a 0.6B CPU reranker (float32 weights ~2.4 GB) plus the Python/torch runtime; override per host.
@@ -128,6 +131,7 @@ memory_mb() { # 4g | 4096m -> MiB
 preflight() {
   [[ "$BACKEND" =~ ^(ollama|litellm)$ ]] || die PREFLIGHT EMBEDDING_BACKEND_INVALID
   [[ "$RERANKER_BACKEND" =~ ^(qwen|litellm)$ ]] || die PREFLIGHT RERANKER_BACKEND_INVALID
+  [[ "$EMBED_WORKERS" =~ ^[1-8]$ ]] || die PREFLIGHT LITELLM_EMBED_WORKERS_INVALID
   if [[ "$RERANKER_BACKEND" == litellm ]]; then
     [[ "$BACKEND" == litellm ]] || die PREFLIGHT RERANKER_LITELLM_NEEDS_LITELLM_EMBEDDING
     [[ -z "$LITELLM_PEER" ]] || die PREFLIGHT RERANKER_LITELLM_PEER_UNSUPPORTED
@@ -410,6 +414,7 @@ fi
     printf 'STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=%s\n' "$LITELLM_PEER"
     printf 'STORY_RANKER_EMBEDDING_MODEL_ALIAS=%s\n' "$EMBEDDING_ALIAS"
     printf 'STORY_RANKER_LITELLM_API_KEY_FILE=%s\n' "$KEY_IN_CONTAINER"
+    printf 'STORY_RANKER_LITELLM_EMBED_WORKERS=%s\n' "$EMBED_WORKERS"
   fi
   printf 'STORY_RANKER_RERANKER_BACKEND=%s\n' "$RERANKER_BACKEND"
   if [[ "$RERANKER_BACKEND" == litellm ]]; then printf 'STORY_RANKER_RERANKER_MODEL_ALIAS=%s\n' "$RERANKER_ALIAS"; fi

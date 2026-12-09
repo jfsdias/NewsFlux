@@ -324,6 +324,7 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
             "LITELLM_PROBE_FAILED": lambda: self.litellm_env(FAKE_PROBE_OUTPUT="", FAKE_PROBE_EXIT="125"),
             "EMBEDDING_BACKEND_INVALID": lambda: self.litellm_env(STORY_RANKER_EMBEDDING_BACKEND="openai"),
             "RERANKER_BACKEND_INVALID": lambda: self.litellm_env(STORY_RANKER_RERANKER_BACKEND="cohere"),
+            "LITELLM_EMBED_WORKERS_INVALID": lambda: self.litellm_env(STORY_RANKER_LITELLM_EMBED_WORKERS="9"),
             "RERANKER_LITELLM_NEEDS_LITELLM_EMBEDDING": lambda: self.litellm_env(
                 STORY_RANKER_RERANKER_BACKEND="litellm", STORY_RANKER_EMBEDDING_BACKEND="ollama"),
             "RERANKER_LITELLM_PEER_UNSUPPORTED": lambda: self.litellm_env(
@@ -355,6 +356,7 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
             "STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=npm",
             "STORY_RANKER_EMBEDDING_MODEL_ALIAS=story-embed",
             "STORY_RANKER_LITELLM_API_KEY_FILE=/run/secrets/story-ranker-litellm-key",
+            "STORY_RANKER_LITELLM_EMBED_WORKERS=1",
             "STORY_RANKER_RERANKER_BACKEND=qwen",
             "NEWSFLUX_AI_MINIFLUX_BASE_URL=https://miniflux.example.test",
             "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=https://news.example.test",
@@ -393,6 +395,17 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
         self.assertIn("RERANKER_LITELLM_FROM_SIDECAR=PASS", out)
         self.assertIn("RERANKER=litellm story-rerank", out)
         self.assertNotIn(KEY, out)
+
+    def test_litellm_apply_writes_the_embedding_workers_one_by_default(self):
+        code, out = self.run_script("apply", **self.litellm_env(FAKE_PROBE_OUTPUT=PROBE_PASS))
+        self.assertEqual(code, 0, out)
+        env = (self.release / "story-ranker.env").read_text().splitlines()
+        self.assertIn("STORY_RANKER_LITELLM_EMBED_WORKERS=1", env)
+        code, out = self.run_script("apply", **self.litellm_env(FAKE_PROBE_OUTPUT=PROBE_PASS, STORY_RANKER_LITELLM_EMBED_WORKERS="4"))
+        self.assertEqual(code, 0, out)
+        env = (self.release / "story-ranker.env").read_text().splitlines()
+        self.assertIn("STORY_RANKER_LITELLM_EMBED_WORKERS=4", env)
+        self.assertNotIn("STORY_RANKER_LITELLM_EMBED_WORKERS=1", env)
 
     def test_litellm_sidecar_that_cannot_verify_blocks_and_prints_the_rollback(self):
         code, out = self.run_script("apply", **self.litellm_env(FAKE_SIDECAR_OLLAMA_FAILS="1"))
