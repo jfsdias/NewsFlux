@@ -141,13 +141,14 @@ test("A11Y_SKIP_LINK_STYLE: the focused skip link is visible and forced-colors r
   const skipLinkFocusSelectors = new Set(
     rules.flatMap((rule) => rule.selector.split(",").map((selector) => selector.trim())),
   )
-  assert.ok(skipLinkFocusSelectors.has(".skip-link:focus"))
+  // Keyboard focus only: a tap or programmatic focus must not leave the link over the header.
+  assert.ok(!skipLinkFocusSelectors.has(".skip-link:focus"))
   assert.ok(skipLinkFocusSelectors.has(".skip-link:focus-visible"))
   assert.ok(
     forcedColors.some((media) => {
       let found = false
       media.walkRules((rule) => {
-        if (rule.selector.includes(".skip-link:focus")) {
+        if (rule.selector.includes(".skip-link:focus-visible")) {
           found = true
         }
       })
