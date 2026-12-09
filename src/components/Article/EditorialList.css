@@ -88,6 +88,13 @@
   line-height: 1.45;
 }
 
+/* Text-only lead (the section's first unread entry has no strong image): no image frame, the
+   headline and dek carry the section. The lead content already insets the copy. */
+.editorial-lead-text .grid-card-content-no-cover .grid-card-copy {
+  padding-block: 4px 0;
+  padding-inline: 0;
+}
+
 /* Brief: dense, text-only row for items already read when laid out. */
 .editorial-brief-content {
   position: relative;
