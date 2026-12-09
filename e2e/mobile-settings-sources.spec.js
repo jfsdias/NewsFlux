@@ -706,7 +706,7 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     await mock.seedFeed(3, {
       state: "error",
       message: "Status code 403 Forbidden",
-      count: 2,
+      count: 3,
       refresh: "keep",
     })
     await mock.seedFeed(6, { state: "paused" })

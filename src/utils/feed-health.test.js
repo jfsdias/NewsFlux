@@ -9,8 +9,14 @@ test("SUCCESS_RESET_ZERO_HIDES_INDICATOR", () => {
   assert.equal(hasProviderReportedFeedError({ parsing_error_count: 0 }), false)
 })
 
-test("ONE_FAILURE_SHOWS_INDICATOR", () => {
-  assert.equal(hasProviderReportedFeedError({ disabled: false, parsing_error_count: 1 }), true)
+test("ONE_OR_TWO_FAILURES_ARE_TRANSIENT_AND_SHOW_NOTHING", () => {
+  assert.equal(hasProviderReportedFeedError({ disabled: false, parsing_error_count: 1 }), false)
+  assert.equal(hasProviderReportedFeedError({ disabled: false, parsing_error_count: 2 }), false)
+})
+
+test("THREE_FAILURES_SHOW_INDICATOR", () => {
+  assert.equal(hasProviderReportedFeedError({ disabled: false, parsing_error_count: 3 }), true)
+  assert.equal(hasProviderReportedFeedError({ parsing_error_count: 12 }), true)
 })
 
 test("DISABLED_WITH_ERROR_COUNT_SUPPRESSES_ERROR_INDICATOR", () => {
