@@ -195,6 +195,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "MOBILE-SOURCES-7-951", state: "PASSED" },
   { id: "MOBILE-SOURCES-8", state: "PASSED" },
   { id: "MOBILE-SOURCES-9", state: "PASSED" },
+  { id: "MOBILE-SOURCES-10", state: "PASSED" },
   { id: "NF-STORY-1", state: "PASSED" },
   { id: "NF-STORY-2", state: "PASSED" },
   { id: "NF-STORY-3", state: "PASSED" },
