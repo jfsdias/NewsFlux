@@ -144,7 +144,8 @@ def _docker_http_connection(host: str, port: int, peer: str | None, timeout: flo
 
 
 class GatewayClient:
-    """Minimal OpenAI-compatible client: GET /v1/models and POST /v1/embeddings with a Bearer key."""
+    """Minimal OpenAI-compatible client: GET /v1/models, POST /v1/embeddings and /v1/chat/completions with a Bearer
+    key. Every request opens its own connection, so one client can be shared by threads."""
 
     def __init__(
         self,
@@ -233,6 +234,37 @@ class GatewayClient:
         return vectors
 
 
+    def chat_json(self, model: str, messages: Sequence[dict], *, max_tokens: int) -> dict:
+        """One deterministic chat completion whose reply must be a JSON object; returns that object."""
+        document = self._request(
+            "POST",
+            "/v1/chat/completions",
+            {
+                "model": model,
+                "messages": list(messages),
+                "temperature": 0,
+                "max_tokens": max_tokens,
+                "response_format": {"type": "json_object"},
+            },
+        )
+        try:
+            content = document["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError):
+            raise GatewayError("GATEWAY_RESPONSE_INVALID") from None
+        if not isinstance(content, str):
+            raise GatewayError("GATEWAY_RESPONSE_INVALID")
+        text = content.strip()
+        if text.startswith("```"):  # some models fence JSON even in JSON mode
+            text = text.strip("`").removeprefix("json").strip()
+        try:
+            reply = json.loads(text)
+        except json.JSONDecodeError:
+            raise GatewayError("GATEWAY_RESPONSE_INVALID") from None
+        if not isinstance(reply, dict):
+            raise GatewayError("GATEWAY_RESPONSE_INVALID")
+        return reply
+
+
 def probe_litellm(environ: Mapping[str, str], *, connection_factory: ConnectionFactory = _default_connection) -> list[str]:
     """Deploy preflight for the LiteLLM backend: reachable, key accepted, alias listed, a one-text embedding of
     dimension 1024. Returns gate lines; raises GatewayError with the blocking code. Never prints the key."""
@@ -266,6 +298,24 @@ def probe_litellm(environ: Mapping[str, str], *, connection_factory: ConnectionF
     if len(vectors[0]) != EMBEDDING_DIMENSION:
         raise GatewayError(f"LITELLM_EMBEDDING_DIMENSION_{len(vectors[0])}_NOT_{EMBEDDING_DIMENSION}")
     lines.append(f"LITELLM_EMBEDDING_DIMENSION={EMBEDDING_DIMENSION}")
+    reranker_alias = environ.get("STORY_RANKER_RERANKER_MODEL_ALIAS") or ""
+    if reranker_alias:
+        if not valid_alias(reranker_alias):
+            raise GatewayError("LITELLM_RERANKER_ALIAS_INVALID")
+        if reranker_alias not in models:
+            raise GatewayError("LITELLM_RERANKER_ALIAS_NOT_LISTED")
+        try:
+            reply = client.chat_json(
+                reranker_alias,
+                [{"role": "user", "content": 'Reply with only the JSON object {"p": [1]}.'}],
+                max_tokens=24,
+            )
+        except GatewayError:
+            raise GatewayError("LITELLM_RERANKER_CHAT_FAILED") from None
+        if not isinstance(reply.get("p"), list):
+            raise GatewayError("LITELLM_RERANKER_CHAT_FAILED")
+        lines.append(f"LITELLM_RERANKER_LISTED={reranker_alias}")
+        lines.append("LITELLM_RERANKER_CHAT=PASS")
     return lines
 
 

@@ -323,6 +323,17 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
                 FAKE_PROBE_OUTPUT="CODE=LITELLM_EMBEDDING_DIMENSION_768_NOT_1024", FAKE_PROBE_EXIT="1"),
             "LITELLM_PROBE_FAILED": lambda: self.litellm_env(FAKE_PROBE_OUTPUT="", FAKE_PROBE_EXIT="125"),
             "EMBEDDING_BACKEND_INVALID": lambda: self.litellm_env(STORY_RANKER_EMBEDDING_BACKEND="openai"),
+            "RERANKER_BACKEND_INVALID": lambda: self.litellm_env(STORY_RANKER_RERANKER_BACKEND="cohere"),
+            "RERANKER_LITELLM_NEEDS_LITELLM_EMBEDDING": lambda: self.litellm_env(
+                STORY_RANKER_RERANKER_BACKEND="litellm", STORY_RANKER_EMBEDDING_BACKEND="ollama"),
+            "RERANKER_LITELLM_PEER_UNSUPPORTED": lambda: self.litellm_env(
+                STORY_RANKER_RERANKER_BACKEND="litellm", STORY_RANKER_RERANKER_MODEL_ALIAS="story-rerank"),
+            "RERANKER_MODEL_ALIAS_INVALID": lambda: self.litellm_env(
+                STORY_RANKER_RERANKER_BACKEND="litellm", STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER="",
+                STORY_RANKER_LITELLM_BASE_URL="http://litellm:4000"),
+            "LITELLM_PROBE_FAILED": lambda: self.litellm_env(
+                STORY_RANKER_RERANKER_BACKEND="litellm", STORY_RANKER_RERANKER_MODEL_ALIAS="story-rerank",
+                STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER="", STORY_RANKER_LITELLM_BASE_URL="http://litellm:4000"),
         }
         for code_name, env in cases.items():
             with self.subTest(code_name):
@@ -344,6 +355,7 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
             "STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=npm",
             "STORY_RANKER_EMBEDDING_MODEL_ALIAS=story-embed",
             "STORY_RANKER_LITELLM_API_KEY_FILE=/run/secrets/story-ranker-litellm-key",
+            "STORY_RANKER_RERANKER_BACKEND=qwen",
             "NEWSFLUX_AI_MINIFLUX_BASE_URL=https://miniflux.example.test",
             "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=https://news.example.test",
             "STORY_RANKER_TRUSTED_PROXY_IPS=10.254.254.18",
@@ -369,6 +381,19 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("/run/secrets/story-ranker-litellm-key,readonly", next(c for c in self.docker_calls() if c.startswith("create ")))
 
+    def test_litellm_reranker_apply_writes_the_alias_and_verifies_it_from_the_sidecar(self):
+        code, out = self.run_script("apply", **self.litellm_env(
+            STORY_RANKER_RERANKER_BACKEND="litellm", STORY_RANKER_RERANKER_MODEL_ALIAS="story-rerank",
+            STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER="", STORY_RANKER_LITELLM_BASE_URL="http://litellm:4000",
+            FAKE_PROBE_OUTPUT=PROBE_PASS + "\nLITELLM_RERANKER_LISTED=story-rerank\nLITELLM_RERANKER_CHAT=PASS"))
+        self.assertEqual(code, 0, out)
+        env = (self.release / "story-ranker.env").read_text().splitlines()
+        self.assertIn("STORY_RANKER_RERANKER_BACKEND=litellm", env)
+        self.assertIn("STORY_RANKER_RERANKER_MODEL_ALIAS=story-rerank", env)
+        self.assertIn("RERANKER_LITELLM_FROM_SIDECAR=PASS", out)
+        self.assertIn("RERANKER=litellm story-rerank", out)
+        self.assertNotIn(KEY, out)
+
     def test_litellm_sidecar_that_cannot_verify_blocks_and_prints_the_rollback(self):
         code, out = self.run_script("apply", **self.litellm_env(FAKE_SIDECAR_OLLAMA_FAILS="1"))
         self.assertNotEqual(code, 0)
@@ -389,6 +414,7 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE((self.release / name).stat().st_mode), 0o600, name)
         self.assertEqual((self.release / "story-ranker.env").read_text().splitlines(), [
             "OLLAMA_BASE_URL=http://ollama.example.test:11434",
+            "STORY_RANKER_RERANKER_BACKEND=qwen",
             "NEWSFLUX_AI_MINIFLUX_BASE_URL=https://miniflux.example.test",
             "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=https://news.example.test",
             "STORY_RANKER_TRUSTED_PROXY_IPS=10.254.254.18",

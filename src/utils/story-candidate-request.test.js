@@ -129,6 +129,34 @@ test("accepts a LiteLLM-served embedding only with the baseline dimension and no
   }
 })
 
+test("accepts a LiteLLM chat reranker only by alias and without a revision", () => {
+  const chat = {
+    ...MODEL,
+    embedding_backend: "litellm",
+    embedding_digest: null,
+    embedding_dimension: 1024,
+    reranker_backend: "litellm",
+    reranker: "mistral/mistral-small-2603",
+    reranker_revision: null,
+  }
+  const normalized = normalizeStoryCandidateResponse({ candidates: [], model: chat })
+  assert.equal(normalized.model.rerankerBackend, "litellm")
+  assert.equal(normalized.model.reranker, "mistral/mistral-small-2603")
+  assert.equal(normalized.model.rerankerRevision, null)
+  for (const model of [
+    { ...chat, reranker_revision: "claimed" },
+    { ...chat, reranker: "" },
+    { ...chat, reranker: "bad alias; rm" },
+    { ...chat, reranker_backend: "cohere" },
+    { ...MODEL, reranker_backend: "qwen", reranker_revision: null },
+  ]) {
+    assert.throws(
+      () => normalizeStoryCandidateResponse({ candidates: [], model }),
+      /model contract mismatch/i,
+    )
+  }
+})
+
 test("accepts ranked pairs only and freezes the normalized response", () => {
   const normalized = normalizeStoryCandidateResponse({
     candidates: [
@@ -154,7 +182,9 @@ test("accepts ranked pairs only and freezes the normalized response", () => {
   ])
   assert.deepEqual(normalized.model, {
     candidateK: 250,
+    rerankerBackend: "qwen",
     rerankerRevision: MODEL.reranker_revision,
+    reranker: null,
     embeddingBackend: "ollama",
     embeddingDigest: MODEL.embedding_digest,
   })
