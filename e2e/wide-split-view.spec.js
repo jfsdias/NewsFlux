@@ -12,6 +12,9 @@ import { expect, test } from "./support/fixtures.js"
  */
 
 const WIDE = { width: 1440, height: 900, touch: true }
+// As tall as the open Duo: the fixture article is short, and in a taller reader its quote could not
+// scroll to the top edge, which is where WIDE-SPLIT-3 measures the reading position from.
+const WIDE_SHORT = { width: 1440, height: 669, touch: true }
 const DUO_OPEN = { width: 951, height: 669, touch: true }
 const DUO_CLOSED = { width: 466, height: 678 }
 const MIN_TARGET = 44
@@ -139,7 +142,7 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
     openApp,
     mock,
   }) => {
-    const { page, errors } = await openApp({ path: "/all", ...WIDE, settings: SETTINGS })
+    const { page, errors } = await openApp({ path: "/all", ...WIDE_SHORT, settings: SETTINGS })
     // Safari on the iPhone has no native scroll anchoring; switch Chromium's off so the reader's
     // own anchoring is what keeps the position.
     await page.addStyleTag({ content: "* { overflow-anchor: none !important; }" })
@@ -209,7 +212,7 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
       }, entryId)
 
     const mutationsBefore = await mock.mutations()
-    for (const viewport of [DUO_CLOSED, WIDE, DUO_CLOSED, WIDE]) {
+    for (const viewport of [DUO_CLOSED, WIDE_SHORT, DUO_CLOSED, WIDE_SHORT]) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height })
       await page.waitForTimeout(600)
       await expect(page).toHaveURL(new RegExp(`/all/entry/${entryId}$`))
@@ -218,7 +221,7 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
       // The quote that was at the top stays at the top of the reader after the reflow (without
       // anchoring, the first fold leaves it about 20px lower).
       expect(Math.abs(offset.top), JSON.stringify(offset)).toBeLessThanOrEqual(8)
-      if (viewport === WIDE) {
+      if (viewport === WIDE_SHORT) {
         await expectSplit(page)
         expect(await listAnchorVisible()).toBe(true)
       } else {
