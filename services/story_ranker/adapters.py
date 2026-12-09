@@ -3,9 +3,13 @@ from __future__ import annotations
 import hashlib
 import importlib.metadata
 import json
+import math
 import os
 import platform
+import threading
 import urllib.request
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Mapping, Sequence
 
@@ -31,6 +35,10 @@ QWEN_EMBEDDING_DIMENSION = 1024
 EMBEDDING_BACKEND_OLLAMA = "ollama"
 EMBEDDING_BACKEND_LITELLM = "litellm"
 EMBEDDING_BACKENDS = (EMBEDDING_BACKEND_OLLAMA, EMBEDDING_BACKEND_LITELLM)
+
+RERANKER_BACKEND_QWEN = "qwen"
+RERANKER_BACKEND_LITELLM = "litellm"
+RERANKER_BACKENDS = (RERANKER_BACKEND_QWEN, RERANKER_BACKEND_LITELLM)
 
 QWEN_RERANKER_MODEL = "Qwen/Qwen3-Reranker-0.6B"
 QWEN_RERANKER_REVISION = "e61197ed45024b0ed8a2d74b80b4d909f1255473"
@@ -610,10 +618,170 @@ class QwenReranker:
         return normalized
 
 
+LITELLM_RERANK_BATCH = 50  # pairs per chat request
+LITELLM_RERANK_WORKERS = 4  # chat requests in flight at once
+LITELLM_RERANK_CACHE_PAIRS = 20000  # scored pairs kept in memory; Home re-ranks mostly the same pairs
+LITELLM_RERANK_PROBABILITY_FLOOR = 0.001  # p is clamped to [floor, 1 - floor] before the logit
+LITELLM_RERANK_INSTRUCTION = (
+    "You compare pairs of news headlines, possibly in different languages. For each pair, give the probability "
+    "(0 to 1) that both headlines report the same specific news event: the same incident, announcement, decision, "
+    "result or release. Headlines that only share a topic, a person, a company or a place are different events. "
+    'Reply with only a JSON object {"p": [...]} holding one number per pair, in the order given.'
+)
+
+
+class LiteLLMReranker:
+    """Story-identity scores from a chat model behind LiteLLM, for a host whose CPU cannot run the Qwen reranker.
+
+    Each pair gets the model's probability that both headlines report the same event, returned as its logit so the
+    Reader's threshold (a mean logit of 2.125, p ~ 0.89) keeps its meaning. The score is symmetric: A->B and B->A
+    share one cached answer, so the second direction costs nothing. The cache holds only titles and scores, in
+    memory, and is lost on restart.
+    """
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        model_alias: str,
+        api_key_file: str,
+        timeout_seconds: float = 60.0,
+        client: GatewayClient | None = None,
+        batch_size: int = LITELLM_RERANK_BATCH,
+        workers: int = LITELLM_RERANK_WORKERS,
+        cache_pairs: int = LITELLM_RERANK_CACHE_PAIRS,
+    ):
+        if not valid_base_url(base_url):
+            raise ValueError("STORY_RANKER_LITELLM_BASE_URL must be an HTTPS URL or http://<container>:<port>")
+        if not valid_alias(model_alias):
+            raise ValueError("STORY_RANKER_RERANKER_MODEL_ALIAS is invalid")
+        if not 1 <= batch_size <= 100 or not 1 <= workers <= 8 or cache_pairs < 0:
+            raise ValueError("LiteLLM reranker batch, workers or cache size is out of range")
+        self.base_url = base_url
+        self.model_alias = model_alias
+        self.api_key_file = api_key_file
+        self.timeout_seconds = timeout_seconds
+        self.batch_size = batch_size
+        self.workers = workers
+        self.cache_pairs = cache_pairs
+        self.device = "cpu"
+        self._client = client
+        self._cache: OrderedDict[tuple[str, str], float] = OrderedDict()
+        self._lock = threading.Lock()
+        self._verified = False
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str] | None = None) -> "LiteLLMReranker":
+        values = os.environ if environ is None else environ
+        if values.get("STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER"):
+            raise ValueError("The LiteLLM reranker supports only http://<container>:<port> or HTTPS without a peer")
+        return cls(
+            base_url=values.get("STORY_RANKER_LITELLM_BASE_URL", ""),
+            model_alias=values.get("STORY_RANKER_RERANKER_MODEL_ALIAS", ""),
+            api_key_file=values.get("STORY_RANKER_LITELLM_API_KEY_FILE", ""),
+        )
+
+    def _gateway(self) -> GatewayClient:
+        with self._lock:
+            if self._client is None:
+                key = read_private_key_file(self.api_key_file)
+                if key is None:
+                    raise RuntimeError("LiteLLM key file is missing, not private or not owned by this user")
+                self._client = GatewayClient(self.base_url, key, timeout_seconds=self.timeout_seconds)
+            return self._client
+
+    @staticmethod
+    def _key(left: str, right: str) -> tuple[str, str]:
+        return (left, right) if left <= right else (right, left)
+
+    def _ask(self, pairs: Sequence[tuple[str, str]]) -> list[float]:
+        lines = "\n".join(
+            f"{index}. A: {' '.join(left.split())} || B: {' '.join(right.split())}"
+            for index, (left, right) in enumerate(pairs, start=1)
+        )
+        try:
+            reply = self._gateway().chat_json(
+                self.model_alias,
+                [
+                    {"role": "system", "content": LITELLM_RERANK_INSTRUCTION},
+                    {"role": "user", "content": lines},
+                ],
+                max_tokens=16 + 8 * len(pairs),
+            )
+        except GatewayError as error:
+            raise RuntimeError(f"LiteLLM reranking failed: {error.code}") from None
+        values = reply.get("p")
+        if not isinstance(values, list) or len(values) != len(pairs):
+            raise RuntimeError("LiteLLM reranker returned a different number of scores")
+        scores: list[float] = []
+        for value in values:
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise RuntimeError("LiteLLM reranker returned a non-numeric score")
+            probability = min(max(float(value), LITELLM_RERANK_PROBABILITY_FLOOR), 1 - LITELLM_RERANK_PROBABILITY_FLOOR)
+            scores.append(math.log(probability / (1 - probability)))
+        return scores
+
+    def score(self, pairs: Sequence[tuple[str, str]]) -> list[float]:
+        if not pairs:
+            return []
+        keys = [self._key(left, right) for left, right in pairs]
+        with self._lock:
+            known = {key: self._cache[key] for key in keys if key in self._cache}
+            for key in known:
+                self._cache.move_to_end(key)
+        missing = list(dict.fromkeys(key for key in keys if key not in known))
+        batches = [missing[start : start + self.batch_size] for start in range(0, len(missing), self.batch_size)]
+        if batches:
+            with ThreadPoolExecutor(max_workers=min(self.workers, len(batches))) as pool:
+                answers = list(pool.map(self._ask, batches))
+            fresh = {key: value for batch, values in zip(batches, answers) for key, value in zip(batch, values)}
+            known.update(fresh)
+            with self._lock:
+                self._cache.update(fresh)
+                while len(self._cache) > self.cache_pairs:
+                    self._cache.popitem(last=False)
+        self._verified = True
+        return [known[key] for key in keys]
+
+    def verify_model(self) -> None:
+        self._verified = False
+        try:
+            models = self._gateway().list_models()
+        except GatewayError as error:
+            raise RuntimeError(f"LiteLLM model list failed: {error.code}") from None
+        if self.model_alias not in models:
+            raise RuntimeError("LiteLLM does not list the reranker model alias for this key")
+        self._ask([("NewsFlux story ranker model check", "NewsFlux story ranker model check")])
+        self._verified = True
+
+    def verification_receipt(self) -> dict:
+        return {
+            "reranker_backend": RERANKER_BACKEND_LITELLM,
+            "reranker_model": self.model_alias,
+            "reranker_revision": None,
+            "revision_verified": False,
+            "offline_snapshot_verified": False,
+            "reranker_verified": bool(self._verified),
+            "snapshot_path": None,
+            "manifest_sha256": None,
+        }
+
+
+def build_reranker(environ: Mapping[str, str] | None = None):
+    """The reranker chosen by STORY_RANKER_RERANKER_BACKEND: `qwen` (default, local CPU) or `litellm` (chat model)."""
+    values = os.environ if environ is None else environ
+    backend = (values.get("STORY_RANKER_RERANKER_BACKEND") or RERANKER_BACKEND_QWEN).strip()
+    if backend == RERANKER_BACKEND_QWEN:
+        return QwenReranker()
+    if backend == RERANKER_BACKEND_LITELLM:
+        return LiteLLMReranker.from_env(values)
+    raise ValueError(f"STORY_RANKER_RERANKER_BACKEND must be one of {RERANKER_BACKENDS}")
+
+
 def build_runtime_provenance_receipt(
     *,
     embedder: OllamaEmbedder | LiteLLMEmbedder | None = None,
-    reranker: QwenReranker | None = None,
+    reranker: QwenReranker | LiteLLMReranker | None = None,
     torch_module: object | None = None,
 ) -> dict:
     emb_receipt = (
@@ -652,6 +820,8 @@ def build_runtime_provenance_receipt(
         "embedding_digest_verified": emb_receipt["embedding_digest_verified"],
         "embedding_dimension": emb_receipt["embedding_dimension"],
         "embedding_verified": emb_receipt["embedding_verified"],
+        "reranker_backend": rerank_receipt.get("reranker_backend", RERANKER_BACKEND_QWEN),
+        "reranker_verified": rerank_receipt.get("reranker_verified", rerank_receipt["offline_snapshot_verified"]),
         "reranker_model": rerank_receipt["reranker_model"],
         "reranker_revision": rerank_receipt["reranker_revision"],
         "reranker_revision_verified": rerank_receipt["revision_verified"],

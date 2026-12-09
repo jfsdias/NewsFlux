@@ -25,10 +25,14 @@ from services.article_intel_auth.errors import AuthError
 from services.story_ranker.adapters import (
     QWEN_RERANKER_MODEL,
     QWEN_RERANKER_REVISION,
+    RERANKER_BACKEND_LITELLM,
+    RERANKER_BACKEND_QWEN,
     LiteLLMEmbedder,
+    LiteLLMReranker,
     OllamaEmbedder,
     QwenReranker,
     build_embedder,
+    build_reranker,
     build_runtime_provenance_receipt,
     configure_deterministic_cpu_runtime,
 )
@@ -116,9 +120,24 @@ class InferenceGate:
 def _model_contract(
     *,
     embedder: OllamaEmbedder | LiteLLMEmbedder | None = None,
-    reranker: QwenReranker | None = None,
+    reranker: QwenReranker | LiteLLMReranker | None = None,
 ) -> dict:
     provenance = build_runtime_provenance_receipt(embedder=embedder, reranker=reranker)
+    if provenance["reranker_backend"] == RERANKER_BACKEND_LITELLM:
+        # A chat model behind LiteLLM: the alias, no revision; scores are logit(p same event), symmetric.
+        reranker_fields = {
+            "reranker_backend": RERANKER_BACKEND_LITELLM,
+            "reranker": provenance["reranker_model"],
+            "reranker_revision": None,
+            "scoring": "logit(p_same_event),symmetric",
+        }
+    else:
+        reranker_fields = {
+            "reranker_backend": RERANKER_BACKEND_QWEN,
+            "reranker": QWEN_RERANKER_MODEL,
+            "reranker_revision": QWEN_RERANKER_REVISION,
+            "scoring": "mean(raw_logit_A_B,raw_logit_B_A)",
+        }
     return {
         # Ollama: the frozen model and digest. LiteLLM: the gateway alias, no digest, dimension 1024 (checked).
         "candidate_generator": provenance["embedding_model"],
@@ -127,9 +146,7 @@ def _model_contract(
         "embedding_dimension": provenance["embedding_dimension"],
         "candidate_k": CANDIDATE_K,
         "pair_window_hours": PAIR_WINDOW_HOURS,
-        "reranker": QWEN_RERANKER_MODEL,
-        "reranker_revision": QWEN_RERANKER_REVISION,
-        "scoring": "mean(raw_logit_A_B,raw_logit_B_A)",
+        **reranker_fields,
         "runtime_provenance": provenance,
     }
 
@@ -141,7 +158,7 @@ class ModelContract:
     lazily, so `settle()` rebuilds it until both flags are true and is free afterwards.
     """
 
-    def __init__(self, *, embedder: OllamaEmbedder | LiteLLMEmbedder, reranker: QwenReranker) -> None:
+    def __init__(self, *, embedder: OllamaEmbedder | LiteLLMEmbedder, reranker: QwenReranker | LiteLLMReranker) -> None:
         self._embedder = embedder
         self._reranker = reranker
         self._lock = threading.Lock()
@@ -157,7 +174,8 @@ class ModelContract:
         with self._lock:
             provenance = (self._value or {}).get("runtime_provenance", {})
             embedding_verified = provenance.get("embedding_verified", provenance.get("embedding_digest_verified"))
-            if not (embedding_verified and provenance.get("reranker_offline_snapshot_verified")):
+            reranker_verified = provenance.get("reranker_verified", provenance.get("reranker_offline_snapshot_verified"))
+            if not (embedding_verified and reranker_verified):
                 self._value = _model_contract(embedder=self._embedder, reranker=self._reranker)
 
 
@@ -308,7 +326,7 @@ def main() -> None:
     auth = MinifluxAuthService(AuthSettings.from_env())
     configure_deterministic_cpu_runtime()
     embedder = build_embedder()  # STORY_RANKER_EMBEDDING_BACKEND=ollama (default) | litellm
-    reranker = QwenReranker()
+    reranker = build_reranker()  # STORY_RANKER_RERANKER_BACKEND=qwen (default) | litellm
     contract = ModelContract(embedder=embedder, reranker=reranker)
     contract.get()  # provenance is computed once here, so /healthz never does the work
     gate = InferenceGate(max_waiting=settings.max_waiting, wait_seconds=settings.queue_wait_seconds)

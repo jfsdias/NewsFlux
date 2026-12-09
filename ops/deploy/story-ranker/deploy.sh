@@ -14,6 +14,8 @@
 #               not with the http://<container>:<port> form, which reaches the LiteLLM container on the egress network)] \
 #              STORY_RANKER_EMBEDDING_MODEL_ALIAS=<embedding alias in LiteLLM> \
 #              STORY_RANKER_LITELLM_KEY_FILE=<host path of the key file: owner 10001, mode 0400 or 0600> \
+#     [STORY_RANKER_RERANKER_BACKEND=qwen|litellm; default qwen (local CPU). litellm needs the litellm embedding
+#      backend, whose gateway and key it shares, and STORY_RANKER_RERANKER_MODEL_ALIAS=<chat model alias in LiteLLM>] \
 #     [STORY_RANKER_CPUS=2] [STORY_RANKER_MEMORY=4g] [STORY_RANKER_PIDS=256] \
 #     bash deploy.sh preflight
 #   sudo -E APPROVED_SHA=<40-hex commit on main> <same variables> bash deploy.sh apply
@@ -104,6 +106,8 @@ LITELLM_URL="${STORY_RANKER_LITELLM_BASE_URL:-}"
 LITELLM_PEER="${STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER:-}"
 EMBEDDING_ALIAS="${STORY_RANKER_EMBEDDING_MODEL_ALIAS:-}"
 KEY_FILE="${STORY_RANKER_LITELLM_KEY_FILE:-}"
+RERANKER_BACKEND="${STORY_RANKER_RERANKER_BACKEND:-qwen}"
+RERANKER_ALIAS="${STORY_RANKER_RERANKER_MODEL_ALIAS:-}"
 # Conservative defaults for a 0.6B CPU reranker (float32 weights ~2.4 GB) plus the Python/torch runtime; override per host.
 CPUS="${STORY_RANKER_CPUS:-2}"
 MEMORY="${STORY_RANKER_MEMORY:-4g}"
@@ -123,6 +127,14 @@ memory_mb() { # 4g | 4096m -> MiB
 # Read-only. Prints gates and the host's resources; exits non-zero with CODE=<reason> on the first blocker.
 preflight() {
   [[ "$BACKEND" =~ ^(ollama|litellm)$ ]] || die PREFLIGHT EMBEDDING_BACKEND_INVALID
+  [[ "$RERANKER_BACKEND" =~ ^(qwen|litellm)$ ]] || die PREFLIGHT RERANKER_BACKEND_INVALID
+  if [[ "$RERANKER_BACKEND" == litellm ]]; then
+    [[ "$BACKEND" == litellm ]] || die PREFLIGHT RERANKER_LITELLM_NEEDS_LITELLM_EMBEDDING
+    [[ -z "$LITELLM_PEER" ]] || die PREFLIGHT RERANKER_LITELLM_PEER_UNSUPPORTED
+    [[ "$RERANKER_ALIAS" =~ $ALIAS_RE ]] || die PREFLIGHT RERANKER_MODEL_ALIAS_INVALID
+  else
+    RERANKER_ALIAS=""
+  fi
   [[ "$READER_NETWORK" =~ $NETWORK_RE ]] || die PREFLIGHT READER_NETWORK_INVALID
   [[ "$EGRESS_NETWORK" =~ $NETWORK_RE ]] || die PREFLIGHT EGRESS_NETWORK_INVALID
   [[ "$READER_NETWORK" != "$EGRESS_NETWORK" ]] || die PREFLIGHT NETWORKS_MUST_DIFFER
@@ -260,6 +272,7 @@ else:
     --mount "type=bind,src=$KEY_FILE,dst=$KEY_IN_CONTAINER,readonly" \
     -e "STORY_RANKER_LITELLM_BASE_URL=${LITELLM_URL%/}" -e "STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=$LITELLM_PEER" \
     -e "STORY_RANKER_EMBEDDING_MODEL_ALIAS=$EMBEDDING_ALIAS" -e "STORY_RANKER_LITELLM_API_KEY_FILE=$KEY_IN_CONTAINER" \
+    -e "STORY_RANKER_RERANKER_MODEL_ALIAS=$RERANKER_ALIAS" \
     --entrypoint python3 "$probe_image" -I - probe-litellm <"$GATEWAY_PY" 2>/dev/null)" || {
     probe_code="$(sed -n 's/^CODE=//p' <<<"$output" | head -n 1)"
     [[ "$probe_code" =~ ^[A-Z0-9_]+$ ]] || probe_code=LITELLM_PROBE_FAILED
@@ -267,6 +280,7 @@ else:
   }
   grep -E '^LITELLM_[A-Z_]+=[A-Za-z0-9._:/-]+$' <<<"$output" || true
   grep -qx "LITELLM_EMBEDDING_DIMENSION=1024" <<<"$output" || die PREFLIGHT LITELLM_PROBE_FAILED
+  [[ -z "$RERANKER_ALIAS" ]] || grep -qx "LITELLM_RERANKER_CHAT=PASS" <<<"$output" || die PREFLIGHT LITELLM_PROBE_FAILED
 }
 
 if [[ "$COMMAND" == preflight ]]; then
@@ -397,6 +411,8 @@ fi
     printf 'STORY_RANKER_EMBEDDING_MODEL_ALIAS=%s\n' "$EMBEDDING_ALIAS"
     printf 'STORY_RANKER_LITELLM_API_KEY_FILE=%s\n' "$KEY_IN_CONTAINER"
   fi
+  printf 'STORY_RANKER_RERANKER_BACKEND=%s\n' "$RERANKER_BACKEND"
+  if [[ "$RERANKER_BACKEND" == litellm ]]; then printf 'STORY_RANKER_RERANKER_MODEL_ALIAS=%s\n' "$RERANKER_ALIAS"; fi
   printf 'NEWSFLUX_AI_MINIFLUX_BASE_URL=%s\n' "${MINIFLUX_URL%/}"
   printf 'NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=%s\n' "$ORIGINS"
   printf 'STORY_RANKER_TRUSTED_PROXY_IPS=%s\n' "$TRUSTED_IP"
@@ -412,6 +428,11 @@ BACKEND_GATE="$(tr '[:lower:]' '[:upper:]' <<<"$BACKEND")"
 docker exec "$CONTAINER" python -c 'from services.story_ranker.adapters import build_embedder; build_embedder().verify_model()' \
   >/dev/null 2>&1 || { echo "$ROLLBACK_HINT"; die APPLY "${BACKEND_GATE}_NOT_VERIFIED_FROM_SIDECAR"; }
 gate "${BACKEND_GATE}_FROM_SIDECAR" PASS
+if [[ "$RERANKER_BACKEND" == litellm ]]; then
+  docker exec "$CONTAINER" python -c 'from services.story_ranker.adapters import build_reranker; build_reranker().verify_model()' \
+    >/dev/null 2>&1 || { echo "$ROLLBACK_HINT"; die APPLY RERANKER_LITELLM_NOT_VERIFIED_FROM_SIDECAR; }
+  gate RERANKER_LITELLM_FROM_SIDECAR PASS
+fi
 docker exec "$READER_CONTAINER" wget -qO- -T 5 "http://$ALIAS:8787/healthz" 2>/dev/null | grep -q '"status":"ok"' \
   || { echo "$ROLLBACK_HINT"; die APPLY READER_CANNOT_REACH_SIDECAR; }
 gate READER_REACHES_SIDECAR PASS
@@ -426,6 +447,8 @@ printf '%s\n' "$APPROVED_SHA" >"$STATE_ROOT/CURRENT"
   echo "EMBEDDING_BACKEND=$BACKEND"
   if [[ "$BACKEND" == ollama ]]; then echo "OLLAMA_EMBEDDING_MODEL=$EMBEDDING_MODEL@$EMBEDDING_DIGEST"
   else echo "LITELLM_EMBEDDING_ALIAS=$EMBEDDING_ALIAS dimension=1024"; fi
+  if [[ "$RERANKER_BACKEND" == litellm ]]; then echo "RERANKER=litellm $RERANKER_ALIAS"
+  else echo "RERANKER=qwen local CPU"; fi
   while IFS= read -r line; do echo "PROTECTED=$line"; done <<<"$protected_before"
 } >"$RELEASE_DIR/receipt.txt"
 cat "$RELEASE_DIR/receipt.txt"
