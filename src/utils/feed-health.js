@@ -1,5 +1,13 @@
+// Consecutive failed refreshes before a source is shown as failing and offered a retry. A single
+// timeout or a flaky server recovers on Miniflux's next poll (the counter resets on success), so
+// it is not worth an alert. Three matches Miniflux's default POLLING_PARSING_ERROR_LIMIT, after
+// which Miniflux stops polling the feed until it is refreshed by hand: from there a retry is needed.
+export const FEED_ERROR_ALERT_THRESHOLD = 3
+
 export default function hasProviderReportedFeedError(feed) {
-  return Number(feed?.parsing_error_count ?? 0) > 0 && feed?.disabled !== true
+  return (
+    Number(feed?.parsing_error_count ?? 0) >= FEED_ERROR_ALERT_THRESHOLD && feed?.disabled !== true
+  )
 }
 
 export function feedCheckTime(feed, now = Date.now()) {

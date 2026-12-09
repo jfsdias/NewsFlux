@@ -26,8 +26,15 @@ test("a feed not checked for more than a day is stale and reports whole days", (
 })
 
 test("a provider-reported error wins over staleness", () => {
-  const feed = { checked_at: checked(9 * DAY), parsing_error_count: 2 }
+  const feed = { checked_at: checked(9 * DAY), parsing_error_count: 3 }
   assert.equal(getSourceHealth(feed, NOW).status, "error")
+})
+
+test("one or two failed refreshes are transient: the source stays ok", () => {
+  for (const count of [1, 2]) {
+    const feed = { checked_at: checked(HOUR), parsing_error_count: count }
+    assert.equal(getSourceHealth(feed, NOW).status, "ok", `count ${count}`)
+  }
 })
 
 test("a disabled feed is paused, not an error", () => {

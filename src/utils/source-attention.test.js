@@ -24,7 +24,7 @@ const at = (msAgo) => new Date(NOW - msAgo).toISOString()
 const feeds = [
   { id: 1, title: "Alpha ok", checked_at: at(1000), parsing_error_count: 0 },
   { id: 2, title: "Beta stale 3d", checked_at: at(3 * DAY + 1000), parsing_error_count: 0 },
-  { id: 3, title: "Gamma error x2", checked_at: at(1000), parsing_error_count: 2 },
+  { id: 3, title: "Gamma error x3", checked_at: at(1000), parsing_error_count: 3 },
   { id: 4, title: "Delta paused", checked_at: at(1000), disabled: true, parsing_error_count: 5 },
   { id: 5, title: "Epsilon error x7", checked_at: at(1000), parsing_error_count: 7 },
   { id: 6, title: "Zeta stale 9d", checked_at: at(9 * DAY + 1000), parsing_error_count: 0 },
@@ -47,8 +47,8 @@ test("errors first (most failures first), then paused, then stale (longest first
 
 test("ties are ordered by title and the input is not mutated", () => {
   const same = [
-    { id: 11, title: "Bravo", checked_at: at(1000), parsing_error_count: 1 },
-    { id: 12, title: "Alpha", checked_at: at(1000), parsing_error_count: 1 },
+    { id: 11, title: "Bravo", checked_at: at(1000), parsing_error_count: 3 },
+    { id: 12, title: "Alpha", checked_at: at(1000), parsing_error_count: 3 },
   ]
   const health = new Map(same.map((feed) => [feed.id, getSourceHealth(feed, NOW)]))
   assert.deepEqual(
