@@ -44,6 +44,14 @@ const LEAD_ENTRY = Object.freeze({
   presenterProps: Object.freeze({ deck: "always", media: "reserve" }),
   swipeable: true,
 })
+// A section lead whose cover is not strong: big headline and dek, no image frame.
+const LEAD_TEXT_ENTRY = Object.freeze({
+  layout: "card",
+  presentationClassName: "editorial-module editorial-lead editorial-lead-text",
+  presenter: ArticleGridCard,
+  presenterProps: Object.freeze({ deck: "always", media: "none" }),
+  swipeable: true,
+})
 const TILE_MEDIA_ENTRY = Object.freeze({
   layout: "card",
   presentationClassName: "editorial-module editorial-tile",
@@ -111,13 +119,18 @@ const EditorialListRow = ({ renderEntry, row }) => {
     )
   }
 
+  const isTextLead =
+    row.type === EDITORIAL_MODULES.LEAD && row.image !== EDITORIAL_IMAGE_CLASSES.STRONG
+
   return (
     <div
-      className={`editorial-item editorial-item-${row.type}`}
       data-editorial-module={row.type}
       role="listitem"
+      className={classNames(`editorial-item editorial-item-${row.type}`, {
+        "editorial-item-lead-text": isTextLead,
+      })}
     >
-      {renderEntry(row.entry, SINGLE_ENTRY_MODULES[row.type])}
+      {renderEntry(row.entry, isTextLead ? LEAD_TEXT_ENTRY : SINGLE_ENTRY_MODULES[row.type])}
     </div>
   )
 }
