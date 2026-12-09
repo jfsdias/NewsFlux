@@ -229,9 +229,18 @@ const useArticleListLayout = ({
     const offset = Math.max(0, -anchor.offset)
 
     if (restoreFrameRef.current !== null) {
-      cancelFrame(restoreFrameRef.current)
+      restoreFrameRef.current.cancelled = true
     }
-    restoreFrameRef.current = requestFrame(() => {
+    // Restore before the browser paints. A remounted virtualizer attaches its scroll element in a
+    // microtask queued by its own layout effect (which ran before this one), so a microtask queued
+    // here runs after it. A requestAnimationFrame would paint one frame of the new virtualizer at
+    // the old scroll offset: rows from elsewhere in the list.
+    const restore = { cancelled: false }
+    restoreFrameRef.current = restore
+    queueMicrotask(() => {
+      if (restore.cancelled) {
+        return
+      }
       restoreFrameRef.current = null
       virtualizerRef.current?.scrollToIndex(virtualIndex, { align: "start", offset })
       scheduleAnchorCapture()
@@ -252,7 +261,7 @@ const useArticleListLayout = ({
         cancelFrame(captureFrameRef.current)
       }
       if (restoreFrameRef.current !== null) {
-        cancelFrame(restoreFrameRef.current)
+        restoreFrameRef.current.cancelled = true
       }
     },
     [],

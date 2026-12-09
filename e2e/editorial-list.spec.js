@@ -194,7 +194,18 @@ test("EDITORIAL-4: on the open Duo loading the next page keeps every earlier mod
 
   await list.evaluate((node) => node.scrollTo({ top: 0 }))
   await expect(page.locator(".editorial-section-title").first()).toBeVisible()
-  const afterPaging = await moduleMap(page)
+  // The virtualizer renders the top rows on the frame after the scroll event; until then only the
+  // deep rows (page 2, which has section titles of its own) are in the DOM.
+  let afterPaging = {}
+  await expect
+    .poll(
+      async () => {
+        afterPaging = await moduleMap(page)
+        return Object.keys(firstPage).filter((id) => afterPaging[id] !== undefined).length
+      },
+      { timeout: 10_000 },
+    )
+    .toBeGreaterThan(0)
   for (const [id, module] of Object.entries(firstPage)) {
     if (afterPaging[id] !== undefined) {
       expect(afterPaging[id], `entry ${id}`).toBe(module)
