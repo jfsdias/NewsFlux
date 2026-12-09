@@ -71,19 +71,25 @@ test("WINDOW-CLASS: common device profiles matrix", () => {
 const split = (width, height, sidebarCollapsed = false) =>
   isSplitViewWidth({ width, windowClass: classifyWindowClass(width, height), sidebarCollapsed })
 
-test("WINDOW-CLASS: split view needs 840px of content beside the navigation", () => {
-  // Medium rail (80px): from 920px. The open Duo (951x669) splits, the open Fold (884x1104) not.
-  assert.equal(split(951, 669), true)
-  assert.equal(split(920, 700), true)
-  assert.equal(split(919, 700), false)
+test("WINDOW-CLASS: split view needs 1100px of content beside the navigation", () => {
+  // Medium rail (80px): MEDIUM is under 993px, so it never splits. The open Duo (951x669) and the
+  // open Fold (884x1104) open the reader full size.
+  assert.equal(split(951, 669), false)
+  assert.equal(split(992, 700), false)
   assert.equal(split(884, 1104), false)
 
-  // Expanded desktop sidebar (240px): from 1080px. Collapsed: the content is the whole window.
+  // Expanded desktop sidebar (240px): from 1340px. Collapsed: the content is the whole window,
+  // so from 1100px.
   assert.equal(split(1024, 768), false)
-  assert.equal(split(1079, 768), false)
-  assert.equal(split(1080, 768), true)
-  assert.equal(split(1024, 768, true), true)
-  assert.equal(split(993, 768, true), true)
+  assert.equal(split(1114, 768), false)
+  assert.equal(split(1280, 800), false)
+  assert.equal(split(1339, 768), false)
+  assert.equal(split(1340, 768), true)
+  assert.equal(split(1440, 900), true)
+  assert.equal(split(993, 768, true), false)
+  assert.equal(split(1099, 768, true), false)
+  assert.equal(split(1100, 768, true), true)
+  assert.equal(split(1280, 800, true), true)
 
   // Phones never split.
   assert.equal(split(390, 844), false)

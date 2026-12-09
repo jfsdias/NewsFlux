@@ -2,13 +2,19 @@ import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /*
- * WIDE-SPLIT / WIDE-SOURCES: when the content beside the navigation is at least 840px wide, the
- * article list and the reader sit side by side (NNW-05). The route stays the source of truth
- * (/all/entry/:id), the list stays usable, and folding the iPhone Duo (951x669 <-> 466x678) keeps
- * the route, the list position and the reading position. Home stays a single pane. The Sources page
- * is the Sources navigation at every width. Touch targets are at least 44px on wide touch screens.
+ * WIDE-SPLIT / WIDE-SOURCES: when the content beside the navigation is at least 1100px wide (a
+ * desktop window of 1340px with the sidebar), the article list and the reader sit side by side
+ * (NNW-05). The route stays the source of truth (/all/entry/:id), the list stays usable, and
+ * narrowing the window to phone size and back keeps the route, the list position and the reading
+ * position. Below that, the open Duo (951x669) included, the reader opens full size, as on a phone.
+ * Home stays a single pane. The Sources page is the Sources navigation at every width. Touch
+ * targets are at least 44px on wide touch screens.
  */
 
+const WIDE = { width: 1440, height: 900, touch: true }
+// As tall as the open Duo: the fixture article is short, and in a taller reader its quote could not
+// scroll to the top edge, which is where WIDE-SPLIT-3 measures the reading position from.
+const WIDE_SHORT = { width: 1440, height: 669, touch: true }
 const DUO_OPEN = { width: 951, height: 669, touch: true }
 const DUO_CLOSED = { width: 466, height: 678 }
 const MIN_TARGET = 44
@@ -23,6 +29,13 @@ const listScroller = (page) =>
   page.locator(".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper")
 const selectedCard = (page) => page.locator('a.article-entry[aria-current="true"]')
 const entryIdFromUrl = (page) => Number(new URL(page.url()).pathname.split("/").at(-1))
+
+const expectFullSize = async (page) => {
+  await expect(reader(page)).toHaveClass(/article-container-full-size/)
+  await expect(reader(page)).not.toHaveClass(/article-container-docked/)
+  await expect(readerTitle(page)).toBeVisible()
+  await expect(entryColumn(page)).toHaveAttribute("inert", /.*/)
+}
 
 const expectSplit = async (page) => {
   await expect(reader(page)).toHaveClass(/article-container-docked/)
@@ -69,7 +82,7 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
   test("WIDE-SPLIT-1: [touch] selecting an article opens it beside the list and history follows the route", async ({
     openApp,
   }) => {
-    const { page, errors } = await openApp({ path: "/all", ...DUO_OPEN, settings: SETTINGS })
+    const { page, errors } = await openApp({ path: "/all", ...WIDE, settings: SETTINGS })
     await expect(cards(page).first()).toBeVisible()
     await expect(page.locator(".article-container")).toHaveCount(0)
 
@@ -105,7 +118,7 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
   }) => {
     const { page, errors } = await openApp({
       path: "/all/entry/3",
-      ...DUO_OPEN,
+      ...WIDE,
       settings: SETTINGS,
     })
     await expectSplit(page)
@@ -125,11 +138,11 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
     expect(errors).toEqual([])
   })
 
-  test("WIDE-SPLIT-3: [touch] folding and unfolding keeps the route, the list position and the reading position", async ({
+  test("WIDE-SPLIT-3: [touch] narrowing a split window to phone size and back keeps the route, the list position and the reading position", async ({
     openApp,
     mock,
   }) => {
-    const { page, errors } = await openApp({ path: "/all", ...DUO_OPEN, settings: SETTINGS })
+    const { page, errors } = await openApp({ path: "/all", ...WIDE_SHORT, settings: SETTINGS })
     // Safari on the iPhone has no native scroll anchoring; switch Chromium's off so the reader's
     // own anchoring is what keeps the position.
     await page.addStyleTag({ content: "* { overflow-anchor: none !important; }" })
@@ -199,7 +212,7 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
       }, entryId)
 
     const mutationsBefore = await mock.mutations()
-    for (const viewport of [DUO_CLOSED, DUO_OPEN, DUO_CLOSED, DUO_OPEN]) {
+    for (const viewport of [DUO_CLOSED, WIDE_SHORT, DUO_CLOSED, WIDE_SHORT]) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height })
       await page.waitForTimeout(600)
       await expect(page).toHaveURL(new RegExp(`/all/entry/${entryId}$`))
@@ -208,7 +221,7 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
       // The quote that was at the top stays at the top of the reader after the reflow (without
       // anchoring, the first fold leaves it about 20px lower).
       expect(Math.abs(offset.top), JSON.stringify(offset)).toBeLessThanOrEqual(8)
-      if (viewport === DUO_OPEN) {
+      if (viewport === WIDE_SHORT) {
         await expectSplit(page)
         expect(await listAnchorVisible()).toBe(true)
       } else {
@@ -219,23 +232,20 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
     expect(errors).toEqual([])
   })
 
-  test("WIDE-SPLIT-4: the split starts at 840px of content beside the navigation; Home stays single", async ({
+  test("WIDE-SPLIT-4: the split starts at 1100px of content beside the navigation; Home stays single", async ({
     openApp,
   }) => {
     const { page } = await openApp({ path: "/all/entry/3", settings: SETTINGS })
     for (const { width, height, split } of [
       { width: 884, height: 1104, split: false },
+      { width: 951, height: 669, split: false },
       { width: 1024, height: 768, split: false },
+      { width: 1280, height: 800, split: false },
       { width: 1440, height: 900, split: true },
     ]) {
       await page.setViewportSize({ width, height })
       await expect(readerTitle(page)).toBeVisible()
-      if (split) {
-        await expectSplit(page)
-      } else {
-        await expect(reader(page)).toHaveClass(/article-container-full-size/)
-        await expect(entryColumn(page)).toHaveAttribute("inert", /.*/)
-      }
+      await (split ? expectSplit(page) : expectFullSize(page))
     }
 
     await page.goto("/")
@@ -248,14 +258,50 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
   test("WIDE-SPLIT-5: [touch] every visible control is at least 44px on the open Duo", async ({
     openApp,
   }) => {
-    const { page } = await openApp({ path: "/all/entry/3", ...DUO_OPEN, settings: SETTINGS })
-    await expectSplit(page)
+    const { page } = await openApp({ path: "/all", ...DUO_OPEN, settings: SETTINGS })
+    await expect(cards(page).first()).toBeVisible()
     await expect(page.getByRole("button", { name: "Refresh" })).toBeVisible()
+    expect(await smallTargets(page)).toEqual([])
+
+    await page.goto("/all/entry/3")
+    await expectFullSize(page)
     expect(await smallTargets(page)).toEqual([])
 
     const login = await openApp({ path: "/login", ...DUO_OPEN, authenticated: false })
     await expect(login.page.getByRole("button", { name: "Login", exact: true })).toBeVisible()
     expect(await smallTargets(login.page)).toEqual([])
+  })
+
+  test("WIDE-SPLIT-6: [touch] on the open Duo an article opens full size, as on a phone, and Back returns to the list", async ({
+    openApp,
+  }) => {
+    const { page, errors } = await openApp({ path: "/all", ...DUO_OPEN, settings: SETTINGS })
+    await expect(cards(page).first()).toBeVisible()
+    await expect(page.getByTestId("medium-navigation-rail")).toBeVisible()
+    await expect(reader(page)).toHaveCount(0)
+
+    const first = await cards(page)
+      .first()
+      .evaluate((link) => Number(link.dataset.entryId))
+    await cards(page).first().tap()
+    await expect(page).toHaveURL(new RegExp(`/all/entry/${first}$`))
+    await expectFullSize(page)
+    await expect(readerTitle(page)).toContainText(`Notícia ${first}:`)
+
+    // Folding and unfolding keeps the article open full size.
+    for (const viewport of [DUO_CLOSED, DUO_OPEN]) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height })
+      await expect(page).toHaveURL(new RegExp(`/all/entry/${first}$`))
+      await expectFullSize(page)
+    }
+
+    await page.getByRole("button", { name: "Back to list" }).first().tap()
+    await expect(page).toHaveURL(/\/all$/)
+    await expect(reader(page)).toHaveCount(0)
+    await expect(cards(page).first()).toBeVisible()
+    await expect(entryColumn(page)).not.toHaveAttribute("inert", /.*/)
+    await expect(page.getByTestId("medium-navigation-rail")).toBeVisible()
+    expect(errors).toEqual([])
   })
 })
 
