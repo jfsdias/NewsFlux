@@ -283,7 +283,9 @@ def make_handler(
                     {"error": "invalid_entries", "detail": str(exc)},
                 )
                 return
-            except RuntimeError:
+            except RuntimeError as exc:
+                # The adapters' messages carry error codes only, never titles or keys.
+                _LOGGER.warning("story ranker model unavailable: %s", exc)
                 self._write_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "model_unavailable"})
                 return
             except Exception:

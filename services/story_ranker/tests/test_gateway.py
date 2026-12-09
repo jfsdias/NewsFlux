@@ -196,6 +196,42 @@ class LiteLLMEmbedderTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "GATEWAY_KEY_REJECTED"):
             self.embedder(FakeGateway(status=403)).verify_model()
 
+    def test_repeated_titles_come_from_the_cache_and_cost_nothing(self):
+        fake = FakeGateway()
+        embedder = self.embedder(fake)
+        first = embedder.embed(["one", "two"])
+        sent_before = sum(len(body["input"]) for _, path, _, body in fake.requests if path.endswith("/v1/embeddings"))
+        second = embedder.embed(["two", "three", "one"])
+        sent = [body["input"] for _, path, _, body in fake.requests if path.endswith("/v1/embeddings")]
+        self.assertEqual(sum(len(batch) for batch in sent) - sent_before, 1)
+        self.assertEqual(sent[-1], ["three"])
+        self.assertEqual(second[0], first[1])
+        self.assertEqual(second[2], first[0])
+        self.assertEqual(len(second[1]), 1024)
+
+    def test_the_title_cache_is_bounded(self):
+        embedder = self.embedder(FakeGateway(), cache_titles=3)
+        embedder.embed([str(index) for index in range(5)])
+        self.assertEqual(len(embedder._cache), 3)
+
+    def test_after_a_failed_call_the_gateway_is_not_asked_during_the_cooldown(self):
+        now = [0.0]
+        fake = FakeGateway()
+        embedder = self.embedder(fake, clock=lambda: now[0])
+        embedder.embed(["warm"])
+        fake.status = 500
+        with self.assertRaisesRegex(RuntimeError, "GATEWAY_STATUS"):
+            embedder.embed(["a"])
+        asked = len(fake.requests)
+        fake.status = 200
+        now[0] = 9 * 60
+        with self.assertRaisesRegex(RuntimeError, "COOLDOWN"):
+            embedder.embed(["b"])
+        self.assertEqual(len(fake.requests), asked)
+        self.assertEqual(embedder.embed(["warm"])[0], [0.5] * 1024)  # cached titles still answer
+        now[0] = 11 * 60
+        self.assertEqual(len(embedder.embed(["b"])), 1)
+
     def test_missing_key_file_fails_closed(self):
         embedder = LiteLLMEmbedder(base_url=BASE, model_alias="story-embed", api_key_file="/nonexistent/key")
         with self.assertRaisesRegex(RuntimeError, "key file"):

@@ -10,7 +10,8 @@ import unittest
 from pathlib import Path
 
 from services.story_ranker.adapters import (
-    LITELLM_RERANK_PROBABILITY_FLOOR,
+    LITELLM_RERANK_DIFFERENT_PROBABILITY,
+    LITELLM_RERANK_SAME_PROBABILITY,
     LiteLLMReranker,
     QwenReranker,
     build_reranker,
@@ -32,8 +33,21 @@ class FakeResponse:
         return self._body
 
 
+# What mistral-small-2603 returned in production for a batch of 50 pairs (2026-12-09): finish_reason "stop", yet the
+# JSON array is cut off. Any reply shaped like this must fail only its own batch.
+TRUNCATED_MISTRAL_REPLY = '{"p": [' + ", ".join(["0.0"] * 46) + ", 0"
+
+SAME = math.log(LITELLM_RERANK_SAME_PROBABILITY / (1 - LITELLM_RERANK_SAME_PROBABILITY))
+DIFFERENT = math.log(LITELLM_RERANK_DIFFERENT_PROBABILITY / (1 - LITELLM_RERANK_DIFFERENT_PROBABILITY))
+
+
+def same_lines(lines):
+    """The model's compact answer: the 1-based numbers of the pairs whose headlines both contain "same"."""
+    return json.dumps({"same": [index for index, line in enumerate(lines, start=1) if line.count("same") == 2]})
+
+
 class FakeChat:
-    """Answers /v1/chat/completions: p = 0.95 when both headlines contain "same", else 0.05."""
+    """Answers /v1/chat/completions with the numbers of the pairs where both headlines contain "same"."""
 
     def __init__(self, *, reply=None, status=200, models=("story-rerank",)) -> None:
         self.reply = reply
@@ -63,7 +77,7 @@ class FakeChat:
                 if fake.reply is not None:
                     content = fake.reply(lines)
                 else:
-                    content = json.dumps({"p": [0.95 if line.count("same") == 2 else 0.05 for line in lines]})
+                    content = same_lines(lines)
                 return FakeResponse(200, {"choices": [{"message": {"content": content}}]})
 
             def close(self):
@@ -83,11 +97,17 @@ def reranker(fake, **kwargs) -> LiteLLMReranker:
 
 
 class LiteLLMRerankerTests(unittest.TestCase):
-    def test_scores_are_logits_of_the_probability_on_the_reader_scale(self):
+    def test_same_event_pairs_score_above_the_reader_threshold_and_the_rest_below(self):
         scores = reranker(FakeChat()).score([("same a", "same b"), ("one", "other")])
-        self.assertAlmostEqual(scores[0], math.log(0.95 / 0.05))
-        self.assertAlmostEqual(scores[1], math.log(0.05 / 0.95))
+        self.assertAlmostEqual(scores[0], SAME)
+        self.assertAlmostEqual(scores[1], DIFFERENT)
         self.assertGreater(scores[0], 2.125)  # the Reader's threshold
+        self.assertLess(scores[1], 0)
+
+    def test_the_prompt_asks_for_the_numbers_of_the_matching_pairs_only(self):
+        fake = FakeChat()
+        reranker(fake).score([("a", "b")])
+        self.assertEqual(fake.batches, [["1. A: a || B: b"]])
 
     def test_both_directions_share_one_answer_and_the_cache_spares_repeats(self):
         fake = FakeChat()
@@ -100,11 +120,11 @@ class LiteLLMRerankerTests(unittest.TestCase):
         ranker.score(pairs + [("p", "q")])
         self.assertEqual(sum(len(batch) for batch in fake.batches), 3)
 
-    def test_batches_run_in_parallel_and_keep_the_order(self):
+    def test_default_batches_hold_25_pairs_run_in_parallel_and_keep_the_order(self):
         fake = FakeChat()
         pairs = [(f"same {index}", f"same {index + 1}") if index % 3 == 0 else (f"a{index}", f"b{index}") for index in range(250)]
-        scores = reranker(fake, batch_size=50).score(pairs)
-        self.assertEqual(sorted(len(batch) for batch in fake.batches), [50] * 5)
+        scores = reranker(fake).score(pairs)
+        self.assertEqual(sorted(len(batch) for batch in fake.batches), [25] * 10)
         for (left, _), score in zip(pairs, scores):
             self.assertEqual(score > 0, left.startswith("same"))
 
@@ -113,29 +133,98 @@ class LiteLLMRerankerTests(unittest.TestCase):
         ranker.score([(str(index), "z") for index in range(5)])
         self.assertEqual(len(ranker._cache), 3)
 
-    def test_probabilities_are_clamped_before_the_logit(self):
-        fake = FakeChat(reply=lambda lines: json.dumps({"p": [1, 0]}))
-        scores = reranker(fake).score([("a", "b"), ("c", "d")])
-        floor = LITELLM_RERANK_PROBABILITY_FLOOR
-        self.assertAlmostEqual(scores[0], math.log((1 - floor) / floor))
-        self.assertAlmostEqual(scores[1], -math.log((1 - floor) / floor))
+    def test_a_truncated_batch_fails_alone_and_its_pairs_read_as_different(self):
+        def reply(lines):
+            return TRUNCATED_MISTRAL_REPLY if lines[0].startswith("1. A: bad") else same_lines(lines)
 
-    def test_refuses_a_wrong_count_a_non_number_or_a_failed_request(self):
+        fake = FakeChat(reply=reply)
+        pairs = [(f"bad same {index}", f"same {index}") for index in range(25)]
+        pairs += [(f"good same {index}", f"same {index}") for index in range(25)]
+        scores = reranker(fake).score(pairs)
+        self.assertEqual(scores[:25], [DIFFERENT] * 25)
+        self.assertEqual(scores[25:], [SAME] * 25)
+
+    def test_a_failed_batch_is_not_asked_again_until_its_pairs_expire(self):
+        now = [1000.0]
+
+        def reply(lines):
+            return TRUNCATED_MISTRAL_REPLY if lines[0].startswith("1. A: bad") else same_lines(lines)
+
+        fake = FakeChat(reply=reply)
+        ranker = reranker(fake, batch_size=1, clock=lambda: now[0])
+        pairs = [("bad same", "same x"), ("ok", "fine")]
+        self.assertEqual(ranker.score(pairs), [DIFFERENT, DIFFERENT])
+        self.assertEqual(len(fake.batches), 2)
+        self.assertEqual(ranker.score(pairs), [DIFFERENT, DIFFERENT])
+        self.assertEqual(len(fake.batches), 2)  # neither pair was sent again
+        now[0] += 31 * 60
+        fake.reply = None
+        self.assertEqual(ranker.score(pairs), [SAME, DIFFERENT])
+        self.assertEqual(len(fake.batches), 3)  # only the failed pair, once it expired
+
+    def test_when_every_batch_fails_the_call_fails(self):
+        with self.assertRaisesRegex(RuntimeError, "GATEWAY_RESPONSE_INVALID"):
+            reranker(FakeChat(reply=lambda lines: TRUNCATED_MISTRAL_REPLY)).score([("a", "b"), ("c", "d")])
+
+    def test_refuses_replies_that_do_not_name_pairs_of_the_batch(self):
         for reply in (
-            lambda lines: json.dumps({"p": [0.5]}),
-            lambda lines: json.dumps({"p": ["high", 0.1]}),
-            lambda lines: json.dumps({"p": [True, 0.1]}),
-            lambda lines: "not json",
-            lambda lines: json.dumps([0.5, 0.5]),
+            json.dumps({"same": [0]}),
+            json.dumps({"same": [3]}),
+            json.dumps({"same": ["1"]}),
+            json.dumps({"same": [True]}),
+            json.dumps({"same": [1.5]}),
+            json.dumps({"same": 1}),
+            json.dumps({"p": [0.9, 0.1]}),
+            json.dumps([1]),
+            "not json",
+            TRUNCATED_MISTRAL_REPLY,
         ):
             with self.subTest(reply), self.assertRaises(RuntimeError):
-                reranker(FakeChat(reply=reply)).score([("a", "b"), ("c", "d")])
+                reranker(FakeChat(reply=lambda lines, reply=reply: reply)).score([("a", "b"), ("c", "d")])
         with self.assertRaisesRegex(RuntimeError, "GATEWAY_STATUS"):
             reranker(FakeChat(status=429)).score([("a", "b")])
 
+    def test_an_empty_list_means_no_pair_is_the_same_event(self):
+        fake = FakeChat(reply=lambda lines: json.dumps({"same": []}))
+        self.assertEqual(reranker(fake).score([("a", "b"), ("c", "d")]), [DIFFERENT, DIFFERENT])
+
     def test_accepts_fenced_json(self):
-        fake = FakeChat(reply=lambda lines: '```json\n{"p": [0.9]}\n```')
-        self.assertAlmostEqual(reranker(fake).score([("a", "b")])[0], math.log(0.9 / 0.1))
+        fake = FakeChat(reply=lambda lines: '```json\n{"same": [1]}\n```')
+        self.assertAlmostEqual(reranker(fake).score([("a", "b")])[0], SAME)
+
+    def test_after_a_failed_call_the_model_is_not_asked_during_the_cooldown(self):
+        now = [1000.0]
+        fake = FakeChat(status=429)
+        ranker = reranker(fake, clock=lambda: now[0])
+        with self.assertRaisesRegex(RuntimeError, "GATEWAY_STATUS"):
+            ranker.score([("a", "b")])
+        asked = len(fake.batches)
+        fake.status = 200
+        for minutes in (1, 9):
+            now[0] = 1000.0 + minutes * 60
+            with self.assertRaisesRegex(RuntimeError, "COOLDOWN"):
+                ranker.score([("c", "d")])
+        self.assertEqual(len(fake.batches), asked)  # nothing was sent, so nothing was paid
+        now[0] = 1000.0 + 11 * 60
+        self.assertEqual(ranker.score([("c", "d")]), [DIFFERENT])
+
+    def test_the_cooldown_doubles_up_to_an_hour_and_resets_after_a_success(self):
+        now = [0.0]
+        fake = FakeChat(status=500)
+        ranker = reranker(fake, clock=lambda: now[0])
+        expected = []
+        for _ in range(5):
+            with self.assertRaises(RuntimeError):
+                ranker.score([(f"a{now[0]}", "b")])
+            expected.append(ranker._cooldown.until - now[0])
+            now[0] = ranker._cooldown.until
+        self.assertEqual(expected, [600, 1200, 2400, 3600, 3600])
+        fake.status = 200
+        ranker.score([("x", "y")])
+        fake.status = 500
+        with self.assertRaises(RuntimeError):
+            ranker.score([("z", "w")])
+        self.assertEqual(ranker._cooldown.until - now[0], 600)
 
     def test_verify_model_needs_the_listed_alias(self):
         reranker(FakeChat()).verify_model()

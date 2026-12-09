@@ -59,8 +59,12 @@ class ServerTests(unittest.TestCase):
                 },
             }
 
+        self.rank_error: Exception | None = None
+
         def fake_rank(entries, **_):
             self.rank_calls.append(len(entries))
+            if self.rank_error is not None:
+                raise self.rank_error
             self.release_rank.wait(5)
             return [{"entry_a_id": 1, "entry_b_id": 2, "rank": 1, "qwen_score": 0.9, "reranker_score": 4.0}]
 
@@ -112,6 +116,15 @@ class ServerTests(unittest.TestCase):
         except urllib.error.HTTPError as error:
             with error:
                 return error.code, json.loads(error.read() or b"null"), error.headers
+
+    def test_an_unavailable_model_answers_503_and_logs_the_reason_without_content(self):
+        self.rank_error = RuntimeError("LiteLLM reranking failed: GATEWAY_RESPONSE_INVALID")
+        with self.assertLogs(ranker_server._LOGGER, level="WARNING") as logs:
+            status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES})
+        self.assertEqual((status, body["error"]), (503, "model_unavailable"))
+        self.assertIn("GATEWAY_RESPONSE_INVALID", "\n".join(logs.output))
+        for entry in ENTRIES:
+            self.assertNotIn(entry["title"], "\n".join(logs.output))
 
     def test_rank_requires_a_valid_miniflux_key(self):
         status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES}, key=None)
