@@ -1,4 +1,4 @@
-import { IconClockCircle, IconStarFill } from "@arco-design/web-react/icon"
+import { IconClockCircle, IconImage, IconStarFill } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { memo, useState } from "react"
@@ -42,7 +42,9 @@ const ArticleCardImage = ({
   }
 
   return (
-    <div className="card-thumbnail">
+    <div className={classNames("card-thumbnail", { "card-thumbnail-empty": !entry.coverSource })}>
+      {/* Every candidate failed: a neutral box keeps the row's height (see the cover geometry). */}
+      {!entry.coverSource && <IconImage aria-hidden="true" className="card-thumbnail-empty-icon" />}
       {entry.coverSource && (
         <ResponsiveCover key={entry.coverSource} picture={entry.coverPicture}>
           <img
@@ -107,7 +109,7 @@ const ArticleCard = ({
   // The frame (banner or thumbnail, and the banner's ratio) comes from the first candidate's
   // metadata and stays put when the image loads, falls back or fails: a virtualized row that
   // changes height on screen overlaps its neighbours for a frame.
-  const { aspectRatio, isWideImage } = getArticleCardCoverGeometry(candidates[0], coverDisplayMode)
+  const { aspectRatio, isWideImage } = getArticleCardCoverGeometry(candidates, coverDisplayMode)
   const shouldRenderCover = coverDisplayMode !== "none" && candidates.some(({ src }) => src)
 
   const handleCoverLoad = ({ currentTarget }) => {
