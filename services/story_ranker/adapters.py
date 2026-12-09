@@ -421,6 +421,7 @@ class OllamaEmbedder:
 
 LITELLM_EMBEDDING_BATCH = 32  # titles per gateway request; measured p95 670 ms per batch of 32 on the Mac Mini
 LITELLM_EMBEDDING_BATCH_MAX = 64  # the Mac gateway's per-request input limit
+LITELLM_EMBEDDING_WORKERS_MAX = 8  # batches in flight at once; 1 (default) for gateways that serve one at a time
 LITELLM_EMBEDDING_CACHE_TITLES = 4000  # title vectors kept in memory (float32, about 4 KiB each)
 LITELLM_COOLDOWN_FIRST_SECONDS = 600  # after a failed call the gateway is not asked again for this long...
 LITELLM_COOLDOWN_MAX_SECONDS = 3600  # ...doubling on each further failure, up to an hour
@@ -479,9 +480,12 @@ class LiteLLMEmbedder:
         batch_size: int = LITELLM_EMBEDDING_BATCH,
         cache_titles: int = LITELLM_EMBEDDING_CACHE_TITLES,
         clock=time.monotonic,
+        workers: int = 1,
     ):
         if not isinstance(batch_size, int) or not 1 <= batch_size <= LITELLM_EMBEDDING_BATCH_MAX:
             raise ValueError("STORY_RANKER_LITELLM_BATCH_SIZE must be 1 to 64")
+        if isinstance(workers, bool) or not isinstance(workers, int) or not 1 <= workers <= LITELLM_EMBEDDING_WORKERS_MAX:
+            raise ValueError("STORY_RANKER_LITELLM_EMBED_WORKERS must be 1 to 8")
         if not valid_base_url(base_url):
             raise ValueError("STORY_RANKER_LITELLM_BASE_URL must be an HTTPS URL or http://<container>:<port>")
         if not valid_alias(model_alias):
@@ -497,6 +501,7 @@ class LiteLLMEmbedder:
         self._verified = False
         self.batch_size = batch_size
         self.cache_titles = cache_titles
+        self.workers = workers
         self._cache: OrderedDict[str, array] = OrderedDict()
         self._cache_lock = threading.Lock()
         self._cooldown = FailureCooldown(clock)
@@ -509,8 +514,14 @@ class LiteLLMEmbedder:
             batch_size = int(raw_batch)
         except ValueError:
             raise ValueError("STORY_RANKER_LITELLM_BATCH_SIZE must be 1 to 64") from None
+        raw_workers = values.get("STORY_RANKER_LITELLM_EMBED_WORKERS", "1")
+        try:
+            workers = int(raw_workers)
+        except ValueError:
+            raise ValueError("STORY_RANKER_LITELLM_EMBED_WORKERS must be 1 to 8") from None
         return cls(
             batch_size=batch_size,
+            workers=workers,
             base_url=values.get("STORY_RANKER_LITELLM_BASE_URL", ""),
             model_alias=values.get("STORY_RANKER_EMBEDDING_MODEL_ALIAS", ""),
             api_key_file=values.get("STORY_RANKER_LITELLM_API_KEY_FILE", ""),
@@ -531,12 +542,19 @@ class LiteLLMEmbedder:
         return self._client
 
     def _embed(self, titles: Sequence[str]) -> list[list[float]]:
-        # The Mac gateway accepts at most 64 inputs per request; send the titles in batches, in order.
+        # The Mac gateway accepts at most 64 inputs per request and one request at a time; a hosted model takes
+        # several at once (STORY_RANKER_LITELLM_EMBED_WORKERS). Batches keep their order either way.
+        batches = [list(titles[start : start + self.batch_size]) for start in range(0, len(titles), self.batch_size)]
         vectors: list[list[float]] = []
         try:
-            for start in range(0, len(titles), self.batch_size):
-                batch = list(titles[start : start + self.batch_size])
-                vectors.extend(self._gateway().embed(self.model_alias, batch))
+            gateway = self._gateway()
+            if self.workers == 1 or len(batches) <= 1:
+                results = [gateway.embed(self.model_alias, batch) for batch in batches]
+            else:
+                with ThreadPoolExecutor(max_workers=min(self.workers, len(batches))) as pool:
+                    results = list(pool.map(lambda batch: gateway.embed(self.model_alias, batch), batches))
+            for result in results:
+                vectors.extend(result)
         except GatewayError as error:
             raise RuntimeError(f"LiteLLM embedding failed: {error.code}") from None
         if len(vectors) != len(titles):
