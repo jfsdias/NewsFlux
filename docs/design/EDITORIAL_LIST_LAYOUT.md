@@ -73,15 +73,12 @@ it):
 2. A pending pair takes this item as its second tile if it is in the same section (whatever its
    read state or image; a read tile keeps read styling). A section break closes the pair with one
    tile, which then spans the row.
-3. Lead: no lead yet in this section, item is among the first 3 of the section, unread, `strong`.
-   Text-only lead: no lead yet in this section, item is the 3rd of the section (the last position
-   of the lead window), unread, any image class. This is how "no strong image in the window" is
-   decided without lookahead: the items before it were all seen. If that item is read the section
-   has no lead; a later strong image is still featured by rule 4. A text-only lead renders without
-   an image frame (big headline + dek) and, like any lead, resets the feature interval.
+3. Lead: no lead yet in this section and the item is unread, so a section's lead is its first item
+   still unread when laid out (read items before it are briefs). `strong` image: image lead.
+   Otherwise: text-only lead, rendered without an image frame (big headline + dek). A section with
+   only read items has no lead. A lead resets the feature interval.
 4. Feature: at least N standard items since the last lead/pair (narrow N = 6, wide N = 4), unread,
-   `strong`. Narrow: `lead`. Wide: opens a `pair`. A new section counts as "feature due", so a
-   section whose first 3 items have no strong image still features its first strong one.
+   `strong`. Narrow: `lead`. Wide: opens a `pair`. Features always need a strong image.
 5. Read: `brief`.
 6. Otherwise: `row` (thumb iff image class is not `none`).
 
@@ -98,8 +95,9 @@ decision, not a refactor.
 - A scope ends (full reassignment) when the list snapshot changes (source, filter, sort, search,
   refresh), when the width class changes (fold/unfold, split view), or when the layout changes.
   The existing anchor restore keeps the first visible item in place.
-- Text-only leads follow the same fold: the decision for the 3rd item only reads the items before
-  it, so it is prefix-stable and frozen like any other module.
+- Leads follow the same fold: "first unread item of the section" only reads the items before it,
+  so a lead is prefix-stable and frozen like any other module. Marking the lead read or muting it
+  never promotes another item.
 - Reserved geometry: lead and tile media use `aspect-ratio` boxes, thumbs are fixed 76 px, so image
   load never changes height. If every candidate of a lead or tile fails to load, the media frame
   stays as a neutral surface (no collapse). A row whose thumbnail fails drops the thumbnail (same

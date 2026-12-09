@@ -24,9 +24,6 @@ export const EDITORIAL_IMAGE_CLASSES = Object.freeze({
 
 // Owner-tunable thresholds. Changing them changes the look of the feed, not its correctness.
 export const EDITORIAL_RULES = Object.freeze({
-  // A section's lead is the first unread strong-image entry among its first `leadWindow` entries;
-  // without one, the unread entry at the last position of the window becomes a text-only lead.
-  leadWindow: 3,
   // Standard modules (rows and briefs) between two features.
   featureInterval: Object.freeze({ narrow: 6, wide: 4 }),
   // A "strong" image can carry a lead or a tile.
@@ -240,14 +237,10 @@ const decideNewEntry = ({ entry, image, rules, section, sinceFeature, width }) =
   const isUnread = entry.status === "unread"
   const isStrong = image === EDITORIAL_IMAGE_CLASSES.STRONG
 
-  if (isUnread && isStrong && !section.leadTaken && section.count < rules.leadWindow) {
-    return DECISIONS.LEAD
-  }
-  // Text-only lead: a section whose lead window has no strong image still gets a lead, without an
-  // image frame. "No strong image in the window" needs no lookahead: the entries before this one
-  // were all seen, so the last position of the window takes the lead if it is still free. If that
-  // entry is read, the section has no lead (a later strong image is still featured as usual).
-  if (isUnread && !section.leadTaken && section.count === rules.leadWindow - 1) {
+  // A section's lead is its first entry still unread when laid out: an image lead when its cover
+  // is strong, a text-only lead (no image frame) otherwise. It only depends on the entries before
+  // it, so the fold stays prefix-stable.
+  if (isUnread && !section.leadTaken) {
     return DECISIONS.LEAD
   }
   if (isUnread && isStrong && sinceFeature >= rules.featureInterval[width]) {
@@ -320,9 +313,8 @@ export const assignEditorialLayout = (
     const dayKey = getEditorialDayKey(entry[dateField] ?? entry.published_at)
     if (section?.dayKey !== dayKey) {
       closePendingPair()
-      section = { dayKey, count: 0, leadTaken: false }
-      // Every section may open with a lead.
-      sinceFeature = activeRules.featureInterval[activeWidth]
+      section = { dayKey, leadTaken: false }
+      sinceFeature = 0
       rows.push({ type: EDITORIAL_MODULES.SECTION, key: `section-${dayKey}`, dayKey })
     }
 
@@ -381,7 +373,6 @@ export const assignEditorialLayout = (
       }
     }
 
-    section.count += 1
     decisions.set(entry.id, { decision, image })
   }
 

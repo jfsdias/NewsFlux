@@ -44,8 +44,7 @@ const LEAD_ENTRY = Object.freeze({
   presenterProps: Object.freeze({ deck: "always", media: "reserve" }),
   swipeable: true,
 })
-// A section lead without a strong image (no strong image in the lead window): big headline and dek,
-// no image frame.
+// A section lead whose cover is not strong: big headline and dek, no image frame.
 const LEAD_TEXT_ENTRY = Object.freeze({
   layout: "card",
   presentationClassName: "editorial-module editorial-lead editorial-lead-text",

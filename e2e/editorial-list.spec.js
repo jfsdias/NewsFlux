@@ -13,8 +13,8 @@ const FOLD_OPEN = { width: 884, height: 1104 }
 const DUO_OPEN = { width: 951, height: 669 }
 const LIST_SCROLLER =
   ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper"
-// A lead with an image frame. A section whose lead window has no strong image gets a text-only
-// lead (`.editorial-item-lead-text`) instead, so the first lead may have no media.
+// A lead with an image frame. A section's lead is its first unread entry; without a strong image
+// it is a text-only lead (`.editorial-item-lead-text`), so the first lead may have no media.
 const IMAGE_LEAD = '[data-editorial-module="lead"]:not(.editorial-item-lead-text)'
 
 const openEditorial = (openApp, viewport, settings = {}) =>
