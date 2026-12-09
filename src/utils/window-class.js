@@ -48,8 +48,9 @@ export const isDesktopClass = (windowClass) => windowClass === WINDOW_CLASSES.DE
 
 export const DESKTOP_SIDEBAR_WIDTH = 240
 export const MEDIUM_RAIL_WIDTH = 80
-// List and reader sit side by side once the content beside the navigation is this wide.
-export const SPLIT_VIEW_MIN_CONTENT_WIDTH = 840
+// List and reader sit side by side once the content beside the navigation is this wide. Below
+// that both panes are cramped, so the reader opens full size, as on a phone.
+export const SPLIT_VIEW_MIN_CONTENT_WIDTH = 1100
 
 const getNavigationWidth = (windowClass, sidebarCollapsed) => {
   if (windowClass === WINDOW_CLASSES.DESKTOP) {
@@ -61,7 +62,8 @@ const getNavigationWidth = (windowClass, sidebarCollapsed) => {
 /**
  * Whether the list and the reader fit side by side: the window width minus the navigation beside
  * the content (medium rail, expanded desktop sidebar) is at least SPLIT_VIEW_MIN_CONTENT_WIDTH.
- * That is 920px with the rail, 1080px with the sidebar and 993px with the sidebar collapsed.
+ * That is 1340px with the sidebar and 1100px with the sidebar collapsed. MEDIUM windows (under
+ * 993px, with the rail) never split: the open Duo (951x669) opens the reader full size.
  *
  * @param {{width: number, windowClass: string, sidebarCollapsed?: boolean}} layout
  * @returns {boolean}
