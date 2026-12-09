@@ -77,5 +77,7 @@ test("navigation destinations are not exposed as an ARIA menu or tree composite"
 test("Compact and Medium navigation retain native button and link controls", () => {
   assert.match(compactNavigation, /<button\b[\s\S]*?type="button"/)
   assert.match(mediumNavigation, /<Link\b[\s\S]*?to=\{item\.to\}/)
-  assert.doesNotMatch(mediumNavigation, /aria-haspopup="dialog"/)
+  // Destinations are links; only the Settings button at the foot of the rail opens a dialog.
+  assert.equal(mediumNavigation.match(/aria-haspopup="dialog"/g)?.length, 1)
+  assert.match(mediumNavigation, /<button\b[\s\S]*?aria-haspopup="dialog"[\s\S]*?type="button"/)
 })

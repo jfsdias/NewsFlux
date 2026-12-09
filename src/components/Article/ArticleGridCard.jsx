@@ -141,8 +141,9 @@ const getCoverCandidates = (entry) =>
         ? [{ height: entry.coverHeight, src: entry.coverSource, width: entry.coverWidth }]
         : []
 
-// `media`: "auto" shows the cover when one exists; "reserve" keeps the frame even when every
-// candidate fails (editorial leads and tiles never change height); "none" never shows media.
+// `media`: "auto" shows a frame when the entry has a cover candidate and keeps it if every
+// candidate fails; "reserve" always keeps the frame (editorial leads and tiles never change
+// height); "none" never shows media.
 // `deck`: "setting" follows the card summary setting; "always" / "never" decide it for the caller.
 const ArticleGridCard = ({
   deck = "setting",
@@ -190,7 +191,9 @@ const ArticleGridCard = ({
   const isReady = aspectRatio !== null || loadedCover !== null
   const shouldCrop = shouldCropCover(aspectRatio)
   const hasCover = media !== "none" && currentCover !== null
-  const showMedia = hasCover || media === "reserve"
+  // Once a card has a cover candidate its frame stays, even when every candidate fails: a
+  // virtualized row that shrinks on screen is drawn over its neighbours for a frame.
+  const showMedia = media === "reserve" || (media !== "none" && candidates.length > 0)
   const cardDeckCandidates = Array.isArray(entry.cardDeckCandidates)
     ? entry.cardDeckCandidates
     : EMPTY_CARD_DECK_CANDIDATES

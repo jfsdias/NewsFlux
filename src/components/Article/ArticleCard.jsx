@@ -1,4 +1,4 @@
-import { IconClockCircle, IconStarFill } from "@arco-design/web-react/icon"
+import { IconClockCircle, IconImage, IconStarFill } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { memo, useState } from "react"
@@ -9,7 +9,7 @@ import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import useSourceOnlyRevision from "@/hooks/useSourceOnlyRevision"
 import useWindowClass from "@/hooks/useWindowClass"
 import { articleCardSettingsState } from "@/store/settingsState"
-import { WIDE_IMAGE_RATIO } from "@/utils/constants"
+import getArticleCardCoverGeometry from "@/utils/article-card-cover-geometry"
 import {
   generateCompactRelativeTime,
   generateReadingTime,
@@ -42,45 +42,28 @@ const ArticleCardImage = ({
   }
 
   return (
-    <div className="card-thumbnail">
-      <ResponsiveCover picture={entry.coverPicture}>
-        <img
-          alt=""
-          decoding="async"
-          height={entry.coverHeight || undefined}
-          loading="lazy"
-          sizes={entry.coverPicture?.sizes}
-          src={entry.coverSource}
-          srcSet={entry.coverPicture?.srcSet}
-          style={imageStyle}
-          width={entry.coverWidth || undefined}
-          onError={onError}
-          onLoad={onLoad}
-        />
-      </ResponsiveCover>
+    <div className={classNames("card-thumbnail", { "card-thumbnail-empty": !entry.coverSource })}>
+      {/* Every candidate failed: a neutral box keeps the row's height (see the cover geometry). */}
+      {!entry.coverSource && <IconImage aria-hidden="true" className="card-thumbnail-empty-icon" />}
+      {entry.coverSource && (
+        <ResponsiveCover key={entry.coverSource} picture={entry.coverPicture}>
+          <img
+            alt=""
+            decoding="async"
+            height={entry.coverHeight || undefined}
+            loading="lazy"
+            sizes={entry.coverPicture?.sizes}
+            src={entry.coverSource}
+            srcSet={entry.coverPicture?.srcSet}
+            style={imageStyle}
+            width={entry.coverWidth || undefined}
+            onError={onError}
+            onLoad={onLoad}
+          />
+        </ResponsiveCover>
+      )}
     </div>
   )
-}
-
-const getInitialCoverState = (entry, coverDisplayMode) => {
-  const width = Number(entry.coverWidth)
-  const height = Number(entry.coverHeight)
-  const hasDimensions = Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
-  const aspectRatio = hasDimensions ? width / height : null
-  const isThumbnailSize = hasDimensions && Math.max(width, height) <= 250
-
-  return {
-    aspectRatio,
-    coverDisplayMode,
-    coverSource: entry.coverSource,
-    hasError: false,
-    isWideImage:
-      coverDisplayMode === "banner" ||
-      (coverDisplayMode === "auto" &&
-        hasDimensions &&
-        aspectRatio >= WIDE_IMAGE_RATIO &&
-        !isThumbnailSize),
-  }
 }
 
 const ArticleCard = ({
@@ -123,18 +106,11 @@ const ArticleCard = ({
     coverHeight: currentCover?.height,
     coverPicture: currentCover?.picture,
   }
-  const [coverState, setCoverState] = useState(() =>
-    getInitialCoverState(coverEntry, coverDisplayMode),
-  )
-  const shouldShowCover = coverDisplayMode !== "none" && Boolean(currentCover)
-  const isCurrentCover =
-    coverState.coverDisplayMode === coverDisplayMode &&
-    coverState.coverSource === coverEntry.coverSource
-  const currentCoverState = isCurrentCover
-    ? coverState
-    : getInitialCoverState(coverEntry, coverDisplayMode)
-  const { aspectRatio, isWideImage } = currentCoverState
-  const shouldRenderCover = shouldShowCover
+  // The frame (banner or thumbnail, and the banner's ratio) comes from the first candidate's
+  // metadata and stays put when the image loads, falls back or fails: a virtualized row that
+  // changes height on screen overlaps its neighbours for a frame.
+  const { aspectRatio, isWideImage } = getArticleCardCoverGeometry(candidates, coverDisplayMode)
+  const shouldRenderCover = coverDisplayMode !== "none" && candidates.some(({ src }) => src)
 
   const handleCoverLoad = ({ currentTarget }) => {
     if (
@@ -142,25 +118,13 @@ const ArticleCard = ({
       currentTarget.currentSrc.startsWith(EMPTY_PICTURE_SRC)
     ) {
       handleCoverError()
-      return
     }
-    const width = currentTarget.naturalWidth
-    const height = currentTarget.naturalHeight
-    const nextAspectRatio = width > 0 && height > 0 ? width / height : null
-    const isThumbnailSize = Math.max(width, height) <= 250
-
-    setCoverState({
-      aspectRatio: nextAspectRatio,
-      coverDisplayMode,
-      coverSource: coverEntry.coverSource,
-      hasError: false,
-      isWideImage:
-        coverDisplayMode === "banner" ||
-        (coverDisplayMode === "auto" && nextAspectRatio >= WIDE_IMAGE_RATIO && !isThumbnailSize),
-    })
   }
 
   const handleCoverError = () => {
+    if (!currentCover) {
+      return
+    }
     setFailureState((previous) => ({
       candidateKey,
       failedSources: [

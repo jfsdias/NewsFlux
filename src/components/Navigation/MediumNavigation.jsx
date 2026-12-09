@@ -2,6 +2,7 @@ import {
   IconCalendar,
   IconFolder,
   IconHome,
+  IconSettings,
   IconStar,
   IconUnorderedList,
 } from "@arco-design/web-react/icon"
@@ -11,6 +12,7 @@ import { memo, useCallback, useMemo } from "react"
 import { Link, useLocation } from "react-router"
 
 import { polyglotState } from "@/hooks/useLanguage"
+import useModalToggle from "@/hooks/useModalToggle"
 import useWindowClass from "@/hooks/useWindowClass"
 import { contentState, setActiveContent } from "@/store/contentState"
 import { dataState, unreadTotalState } from "@/store/dataState"
@@ -33,6 +35,9 @@ const MediumNavigation = () => {
   // A docked reader sits beside the list, so the rail stays; a full-size reader covers it.
   const isReaderActive = Boolean(activeContent) && !isReaderDocked
   const location = useLocation()
+  // The rail is the only navigation at MEDIUM width, so it carries Settings: list routes (a source,
+  // a folder, All, Today, Starred) have no other way to it at this size.
+  const { setSettingsModalVisible } = useModalToggle()
   const { polyglot } = useStore(polyglotState)
   const unreadTotal = useStore(unreadTotalState)
   const { starredCount, unreadTodayCount } = useStore(dataState, {
@@ -147,6 +152,19 @@ const MediumNavigation = () => {
             </Link>
           )
         })}
+        <button
+          aria-haspopup="dialog"
+          aria-label={polyglot.t("sidebar.settings")}
+          className="medium-navigation-item medium-navigation-settings"
+          data-testid="medium-nav-settings"
+          type="button"
+          onClick={() => setSettingsModalVisible(true)}
+        >
+          <span aria-hidden="true" className="medium-navigation-icon-wrapper">
+            <IconSettings />
+          </span>
+          <span className="medium-navigation-label">{polyglot.t("sidebar.settings")}</span>
+        </button>
       </div>
     </nav>
   )

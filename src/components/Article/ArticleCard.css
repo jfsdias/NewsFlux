@@ -35,7 +35,20 @@
   box-shadow: none;
 }
 
-.card-image-wide .card-thumbnail img {
+.card-image-wide .card-thumbnail-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-fill-2);
+}
+
+.card-thumbnail-empty-icon {
+  font-size: 20px;
+  color: var(--color-text-4);
+  opacity: 0.6;
+}
+
+.card-thumbnail img {
   position: unset;
   display: block;
 }
