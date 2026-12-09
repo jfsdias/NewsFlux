@@ -112,6 +112,25 @@ const normalizeCandidate = (candidate) => {
 
 // "ollama" with the frozen digest, or "litellm" (a gateway alias, no digest) with the baseline
 // dimension; anything else is not the validated model.
+// Local Qwen reranker: the frozen revision. A chat model behind LiteLLM: its alias, no revision; its
+// scores are logit(p same event), on the same scale as the Qwen logits.
+const ALIAS_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/
+const rerankerBackendOf = (model) => {
+  const backend = model?.reranker_backend ?? "qwen"
+  if (backend === "qwen" && model?.reranker_revision === STORY_RERANKER_REVISION) {
+    return backend
+  }
+  if (
+    backend === "litellm" &&
+    model?.reranker_revision == null &&
+    typeof model?.reranker === "string" &&
+    ALIAS_RE.test(model.reranker)
+  ) {
+    return backend
+  }
+  return null
+}
+
 const embeddingBackendOf = (model) => {
   const backend = model?.embedding_backend ?? "ollama"
   if (backend === "ollama" && model?.embedding_digest === STORY_EMBEDDING_DIGEST) {
@@ -132,10 +151,11 @@ export const normalizeStoryCandidateResponse = (response) => {
     throw new TypeError("Invalid story candidate ranking response")
   }
   const embeddingBackend = embeddingBackendOf(response?.model)
+  const rerankerBackend = rerankerBackendOf(response?.model)
   if (
     Number(response?.model?.candidate_k) !== STORY_CANDIDATE_K ||
     embeddingBackend === null ||
-    response?.model?.reranker_revision !== STORY_RERANKER_REVISION
+    rerankerBackend === null
   ) {
     throw new TypeError("Story candidate model contract mismatch")
   }
@@ -159,7 +179,9 @@ export const normalizeStoryCandidateResponse = (response) => {
 
   const model = Object.freeze({
     candidateK: STORY_CANDIDATE_K,
-    rerankerRevision: STORY_RERANKER_REVISION,
+    rerankerBackend,
+    rerankerRevision: rerankerBackend === "qwen" ? STORY_RERANKER_REVISION : null,
+    reranker: rerankerBackend === "qwen" ? null : response.model.reranker,
     embeddingBackend,
     embeddingDigest: embeddingBackend === "ollama" ? STORY_EMBEDDING_DIGEST : null,
   })
