@@ -7,6 +7,8 @@ import math
 import os
 import platform
 import threading
+import time
+from array import array
 import urllib.request
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -419,6 +421,42 @@ class OllamaEmbedder:
 
 LITELLM_EMBEDDING_BATCH = 32  # titles per gateway request; measured p95 670 ms per batch of 32 on the Mac Mini
 LITELLM_EMBEDDING_BATCH_MAX = 64  # the Mac gateway's per-request input limit
+LITELLM_EMBEDDING_CACHE_TITLES = 4000  # title vectors kept in memory (float32, about 4 KiB each)
+LITELLM_COOLDOWN_FIRST_SECONDS = 600  # after a failed call the gateway is not asked again for this long...
+LITELLM_COOLDOWN_MAX_SECONDS = 3600  # ...doubling on each further failure, up to an hour
+
+
+class FailureCooldown:
+    """Stops paid calls after a failure: a failed call blocks the next ones for 10 minutes, doubling up to an hour.
+
+    A model that keeps failing (a broken reply format, an exhausted budget, an outage) would otherwise be paid for
+    on every Home load. While the cooldown runs, `check` refuses at once, so the Reader falls back without a request.
+    A success resets it.
+    """
+
+    def __init__(self, clock=time.monotonic, *, first: float = LITELLM_COOLDOWN_FIRST_SECONDS,
+                 maximum: float = LITELLM_COOLDOWN_MAX_SECONDS) -> None:
+        self._clock = clock
+        self._first = first
+        self._maximum = maximum
+        self._streak = 0
+        self._lock = threading.Lock()
+        self.until = 0.0
+
+    def check(self, label: str) -> None:
+        with self._lock:
+            if self._clock() < self.until:
+                raise RuntimeError(f"{label}: COOLDOWN after a failed call")
+
+    def failure(self) -> None:
+        with self._lock:
+            self.until = self._clock() + min(self._first * 2**self._streak, self._maximum)
+            self._streak += 1
+
+    def success(self) -> None:
+        with self._lock:
+            self._streak = 0
+            self.until = 0.0
 
 
 class LiteLLMEmbedder:
@@ -439,6 +477,8 @@ class LiteLLMEmbedder:
         timeout_seconds: float = 180.0,
         client: GatewayClient | None = None,
         batch_size: int = LITELLM_EMBEDDING_BATCH,
+        cache_titles: int = LITELLM_EMBEDDING_CACHE_TITLES,
+        clock=time.monotonic,
     ):
         if not isinstance(batch_size, int) or not 1 <= batch_size <= LITELLM_EMBEDDING_BATCH_MAX:
             raise ValueError("STORY_RANKER_LITELLM_BATCH_SIZE must be 1 to 64")
@@ -456,6 +496,10 @@ class LiteLLMEmbedder:
         self._client = client
         self._verified = False
         self.batch_size = batch_size
+        self.cache_titles = cache_titles
+        self._cache: OrderedDict[str, array] = OrderedDict()
+        self._cache_lock = threading.Lock()
+        self._cooldown = FailureCooldown(clock)
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "LiteLLMEmbedder":
@@ -523,12 +567,31 @@ class LiteLLMEmbedder:
         }
 
     def embed(self, titles: Sequence[str]) -> list[list[float]]:
-        if not self._verified:
-            self.verify_model()
-        vectors = self._embed(titles)
-        if len(vectors) != len(titles):
-            raise RuntimeError("LiteLLM returned an invalid embedding count")
-        return vectors
+        """Vectors for `titles`, in order. Titles seen recently come from memory: Home re-ranks mostly the same
+        titles, and each one sent to the gateway is paid for. Every vector is returned at float32 precision, cached
+        or not, so the same title always yields the same scores."""
+        with self._cache_lock:
+            known = {title: self._cache[title] for title in titles if title in self._cache}
+            for title in known:
+                self._cache.move_to_end(title)
+        missing = list(dict.fromkeys(title for title in titles if title not in known))
+        if missing:
+            self._cooldown.check("LiteLLM embedding")
+            try:
+                if not self._verified:
+                    self.verify_model()
+                vectors = self._embed(missing)
+            except RuntimeError:
+                self._cooldown.failure()
+                raise
+            self._cooldown.success()
+            fresh = {title: array("f", vector) for title, vector in zip(missing, vectors)}
+            known.update(fresh)
+            with self._cache_lock:
+                self._cache.update(fresh)
+                while len(self._cache) > self.cache_titles:
+                    self._cache.popitem(last=False)
+        return [list(known[title]) for title in titles]
 
 
 def build_embedder(environ: Mapping[str, str] | None = None):
@@ -618,16 +681,22 @@ class QwenReranker:
         return normalized
 
 
-LITELLM_RERANK_BATCH = 50  # pairs per chat request
+LITELLM_RERANK_BATCH = 25  # pairs per chat request; mistral-small cut a 50-pair reply short in production
 LITELLM_RERANK_WORKERS = 4  # chat requests in flight at once
 LITELLM_RERANK_CACHE_PAIRS = 20000  # scored pairs kept in memory; Home re-ranks mostly the same pairs
-LITELLM_RERANK_PROBABILITY_FLOOR = 0.001  # p is clamped to [floor, 1 - floor] before the logit
+# The model answers same/different (it gave only 0.0 or 1.0 when asked for probabilities), mapped to these
+# probabilities so the Reader's threshold (a mean logit of 2.125, p ~ 0.89) keeps its meaning.
+LITELLM_RERANK_SAME_PROBABILITY = 0.97
+LITELLM_RERANK_DIFFERENT_PROBABILITY = 0.03
+LITELLM_FAILED_PAIR_TTL_SECONDS = 1800  # pairs of a failed batch read as different, and are not resent, this long
 LITELLM_RERANK_INSTRUCTION = (
-    "You compare pairs of news headlines, possibly in different languages. For each pair, give the probability "
-    "(0 to 1) that both headlines report the same specific news event: the same incident, announcement, decision, "
-    "result or release. Headlines that only share a topic, a person, a company or a place are different events. "
-    'Reply with only a JSON object {"p": [...]} holding one number per pair, in the order given.'
+    "You compare numbered pairs of news headlines, possibly in different languages. A pair matches when both "
+    "headlines report the same specific news event: the same incident, announcement, decision, result or release. "
+    "Headlines that only share a topic, a person, a company or a place do not match. "
+    'Reply with only a JSON object {"same": [...]} listing the numbers of the matching pairs, or {"same": []}.'
 )
+SAME_LOGIT = math.log(LITELLM_RERANK_SAME_PROBABILITY / (1 - LITELLM_RERANK_SAME_PROBABILITY))
+DIFFERENT_LOGIT = math.log(LITELLM_RERANK_DIFFERENT_PROBABILITY / (1 - LITELLM_RERANK_DIFFERENT_PROBABILITY))
 
 
 class LiteLLMReranker:
@@ -650,6 +719,7 @@ class LiteLLMReranker:
         batch_size: int = LITELLM_RERANK_BATCH,
         workers: int = LITELLM_RERANK_WORKERS,
         cache_pairs: int = LITELLM_RERANK_CACHE_PAIRS,
+        clock=time.monotonic,
     ):
         if not valid_base_url(base_url):
             raise ValueError("STORY_RANKER_LITELLM_BASE_URL must be an HTTPS URL or http://<container>:<port>")
@@ -667,8 +737,11 @@ class LiteLLMReranker:
         self.device = "cpu"
         self._client = client
         self._cache: OrderedDict[tuple[str, str], float] = OrderedDict()
+        self._failed: dict[tuple[str, str], float] = {}  # pair -> time until which it reads as different
         self._lock = threading.Lock()
         self._verified = False
+        self._clock = clock
+        self._cooldown = FailureCooldown(clock)
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "LiteLLMReranker":
@@ -706,37 +779,67 @@ class LiteLLMReranker:
                     {"role": "system", "content": LITELLM_RERANK_INSTRUCTION},
                     {"role": "user", "content": lines},
                 ],
-                max_tokens=16 + 8 * len(pairs),
+                max_tokens=32 + 4 * len(pairs),
             )
         except GatewayError as error:
             raise RuntimeError(f"LiteLLM reranking failed: {error.code}") from None
-        values = reply.get("p")
-        if not isinstance(values, list) or len(values) != len(pairs):
-            raise RuntimeError("LiteLLM reranker returned a different number of scores")
-        scores: list[float] = []
-        for value in values:
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-                raise RuntimeError("LiteLLM reranker returned a non-numeric score")
-            probability = min(max(float(value), LITELLM_RERANK_PROBABILITY_FLOOR), 1 - LITELLM_RERANK_PROBABILITY_FLOOR)
-            scores.append(math.log(probability / (1 - probability)))
-        return scores
+        numbers = reply.get("same")
+        if not isinstance(numbers, list) or any(
+            isinstance(number, bool) or not isinstance(number, int) or not 1 <= number <= len(pairs)
+            for number in numbers
+        ):
+            raise RuntimeError("LiteLLM reranking failed: the reply does not name pairs of the batch")
+        matching = set(numbers)
+        return [SAME_LOGIT if index in matching else DIFFERENT_LOGIT for index in range(1, len(pairs) + 1)]
 
     def score(self, pairs: Sequence[tuple[str, str]]) -> list[float]:
+        """Logits for `pairs`, in order. Known pairs come from memory; the rest go to the model in parallel batches.
+
+        A batch whose reply is unusable fails alone: its pairs read as different and are not resent for
+        LITELLM_FAILED_PAIR_TTL_SECONDS, so a reply the model keeps breaking is not paid for on every Home load. When
+        every batch fails, the call fails and the cooldown stops further calls for a while.
+        """
         if not pairs:
             return []
+        now = self._clock()
         keys = [self._key(left, right) for left, right in pairs]
         with self._lock:
             known = {key: self._cache[key] for key in keys if key in self._cache}
             for key in known:
                 self._cache.move_to_end(key)
+            for key in keys:
+                if key not in known and self._failed.get(key, 0.0) > now:
+                    known[key] = DIFFERENT_LOGIT
+            for key in [key for key, until in self._failed.items() if until <= now]:
+                del self._failed[key]
         missing = list(dict.fromkeys(key for key in keys if key not in known))
         batches = [missing[start : start + self.batch_size] for start in range(0, len(missing), self.batch_size)]
         if batches:
+            self._cooldown.check("LiteLLM reranking")
+
+            def ask(batch):
+                try:
+                    return self._ask(batch), None
+                except RuntimeError as error:
+                    return None, error
+
             with ThreadPoolExecutor(max_workers=min(self.workers, len(batches))) as pool:
-                answers = list(pool.map(self._ask, batches))
-            fresh = {key: value for batch, values in zip(batches, answers) for key, value in zip(batch, values)}
-            known.update(fresh)
+                answers = list(pool.map(ask, batches))
+            errors = [error for _, error in answers if error is not None]
+            if len(errors) == len(batches):
+                self._cooldown.failure()
+                raise errors[0]
+            self._cooldown.success()
+            fresh: dict[tuple[str, str], float] = {}
             with self._lock:
+                for batch, (values, _) in zip(batches, answers):
+                    if values is None:
+                        for key in batch:
+                            self._failed[key] = now + LITELLM_FAILED_PAIR_TTL_SECONDS
+                            known[key] = DIFFERENT_LOGIT
+                        continue
+                    fresh.update(zip(batch, values))
+                known.update(fresh)
                 self._cache.update(fresh)
                 while len(self._cache) > self.cache_pairs:
                     self._cache.popitem(last=False)
