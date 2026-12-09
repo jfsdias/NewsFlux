@@ -102,8 +102,6 @@ for (const scheme of ["light", "dark"]) {
         ),
         textLeadFrames: document.querySelectorAll(".editorial-item-lead-text .grid-card-media")
           .length,
-        rowsWithThumb: rows.filter((row) => row.querySelector(".card-compact-thumb")).length,
-        rowsWithoutThumb: rows.filter((row) => !row.querySelector(".card-compact-thumb")).length,
         emptyThumbs: [...document.querySelectorAll(".card-compact-thumb")].filter(
           (thumb) => !thumb.querySelector("img"),
         ).length,
@@ -124,8 +122,6 @@ for (const scheme of ["light", "dark"]) {
       expect(size).toBeGreaterThanOrEqual(22)
     }
     expect(metrics.textLeadFrames).toBe(0)
-    expect(metrics.rowsWithThumb).toBeGreaterThan(0)
-    expect(metrics.rowsWithoutThumb).toBeGreaterThan(0)
     expect(metrics.emptyThumbs).toBe(0)
     expect(metrics.linkCounts.every((count) => count === 1)).toBe(true)
     expect(metrics.actionSizes.length).toBeGreaterThan(0)
@@ -133,6 +129,26 @@ for (const scheme of ["light", "dark"]) {
     // Pairs need a wide pane.
     expect(metrics.pairs).toBe(0)
     expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth)
+    // The list is virtualized, so which rows are rendered depends on the scroll position: look for
+    // a row with a thumbnail and one without, scrolling as needed.
+    const list = page.locator(LIST_SCROLLER).first()
+    for (const row of [
+      '[data-editorial-module="row"]:has(.card-compact-thumb)',
+      '[data-editorial-module="row"]:not(:has(.card-compact-thumb))',
+    ]) {
+      await expect
+        .poll(
+          async () => {
+            if ((await page.locator(row).count()) > 0) {
+              return true
+            }
+            await list.evaluate((node) => node.scrollBy({ top: node.clientHeight / 2 }))
+            return false
+          },
+          { timeout: 15_000 },
+        )
+        .toBe(true)
+    }
   })
 }
 
