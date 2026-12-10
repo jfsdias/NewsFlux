@@ -5,7 +5,7 @@ import ResponsiveCover from "@/components/Article/ResponsiveCover"
 import FeedIcon from "@/components/ui/FeedIcon"
 import useCardTint from "@/hooks/useCardTint"
 import formatCategoryDisplayName from "@/utils/category-display-name"
-import { generateCompactRelativeTime, generateReadingTime } from "@/utils/date"
+import { generateReadingTime, generateRelativeTime } from "@/utils/date"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 import { startLongPress } from "@/utils/long-press"
 
@@ -159,11 +159,11 @@ const StoryCard = ({
           </span>
         )}
         <p className="morning-story-eyebrow">
-          {feed?.title && <span>{feed.title}</span>}
+          {feed?.title && <span className="morning-story-source">{feed.title}</span>}
           {feed?.title && entry.published_at && <span aria-hidden="true"> · </span>}
           {entry.published_at && (
             <time dateTime={entry.published_at}>
-              {generateCompactRelativeTime(entry.published_at)}
+              {generateRelativeTime(entry.published_at)}
             </time>
           )}
         </p>
