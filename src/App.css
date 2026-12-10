@@ -34,13 +34,17 @@
   outline: none;
 }
 
+/* Hidden by moving it up by its own height plus its top offset: the offset grows with the top
+   safe area (a phone or the Duo held portrait), so a fixed 16px left part of it on screen. */
 .skip-link {
+  --skip-link-top: max(8px, env(safe-area-inset-top, 0px));
+
   position: fixed;
-  top: max(8px, env(safe-area-inset-top, 0px));
+  top: var(--skip-link-top);
   left: max(8px, env(safe-area-inset-left, 0px));
   z-index: 2000;
   max-width: calc(100vw - 16px);
-  transform: translateY(calc(-100% - 16px));
+  transform: translateY(calc(-100% - var(--skip-link-top) - 16px));
   border: 1px solid var(--color-border-2);
   border-radius: var(--border-radius-medium);
   background: var(--color-bg-1);
