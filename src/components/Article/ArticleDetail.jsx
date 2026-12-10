@@ -512,10 +512,16 @@ const ArticleDetail = forwardRef((_, ref) => {
   } = usePhotoSlider()
 
   // Hold-to-summarize (touch and pen): a held press in the reading column opens the summary sheet.
-  // The Summarize command above the article stays the keyboard and pointer path.
+  // The reader bar's Summarize button opens the same sheet, so the hold is never the only way in.
   const [holdSummaryEntryId, setHoldSummaryEntryId] = useState(null)
+  // Loaded on first use, then kept mounted so closing animates out and hands focus back to the
+  // control that opened it.
+  const [isSummarySheetLoaded, setIsSummarySheetLoaded] = useState(false)
   const getHoldElement = useCallback(() => scrollContainerRef.current?.getScrollElement(), [])
-  const handleHold = useCallback(() => setHoldSummaryEntryId(activeContent.id), [activeContent.id])
+  const openSummarySheet = useCallback(() => {
+    setIsSummarySheetLoaded(true)
+    setHoldSummaryEntryId(activeContent.id)
+  }, [activeContent.id])
   const closeHoldSummary = useCallback(() => setHoldSummaryEntryId(null), [])
   const { handleToggleStarred } = useEntryActions()
   // "Later" saves the article (stars it); an article already saved has nothing to add.
@@ -528,7 +534,7 @@ const ArticleDetail = forwardRef((_, ref) => {
   const hold = useHoldToSummarize({
     enabled: !isPhotoSliderVisible,
     getElement: getHoldElement,
-    onHold: handleHold,
+    onHold: openSummarySheet,
   })
   // The sheet belongs to the article it was opened on: moving to another one closes it.
   const holdSummaryEntry = holdSummaryEntryId === activeContent.id ? activeContent : null
@@ -753,6 +759,10 @@ const ArticleDetail = forwardRef((_, ref) => {
             available: canOptimizeReading,
             enabled: optimizedReading,
             onChange: (enabled) => setOptimizedReadingKey(enabled ? optimizedReadingScope : null),
+          }}
+          summary={{
+            available: articleSummary.canSummarize && !isArticleBodyPending,
+            onOpen: openSummarySheet,
           }}
           translation={{
             available: articleTranslation.canTranslate && !isArticleBodyPending,
@@ -987,7 +997,7 @@ const ArticleDetail = forwardRef((_, ref) => {
         hold={hold}
         reducedMotion={prefersReducedMotion}
       />
-      {holdSummaryEntryId !== null && (
+      {isSummarySheetLoaded && (
         <Suspense fallback={null}>
           <SummarySheet
             inReader

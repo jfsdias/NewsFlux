@@ -19,6 +19,7 @@ import {
   IconSound,
   IconStar,
   IconStarFill,
+  IconThunderbolt,
   IconTranslate,
   IconUnorderedList,
 } from "@arco-design/web-react/icon"
@@ -71,6 +72,9 @@ const ActionButtons = ({
   isPhotoSliderVisible = false,
   optimizedReading = { available: false, enabled: false, onChange: () => {} },
   scrollContainerRef = null,
+  // The summary sheet (the one hold-to-summarize opens); offered only while this article can be
+  // summarized.
+  summary = { available: false, onOpen: () => {} },
   // On-tap AI translation; only offered while AI is enabled for this session.
   translation = { available: false, active: false, onToggle: () => {} },
 }) => {
@@ -154,6 +158,7 @@ const ActionButtons = ({
     star: isStarred
       ? polyglot.t("article_card.unstar_tooltip")
       : polyglot.t("article_card.star_tooltip"),
+    summarize: polyglot.t("reader_chrome.summarize"),
     status: isUnread
       ? polyglot.t("article_card.mark_as_read_tooltip")
       : polyglot.t("article_card.mark_as_unread_tooltip"),
@@ -295,7 +300,7 @@ const ActionButtons = ({
     onClick,
   }))
 
-  // Tier 1 (max five slots): Back, Previous, Next, Star, More. Text settings sit first in More.
+  // Tier 1: Back, Previous, Next, Star, Summarize (when available), More. Text settings sit in More.
   const barItemsByKey = {
     back: {
       ariaLabel: actionLabels.back,
@@ -317,6 +322,13 @@ const ActionButtons = ({
       onClick: () => handleToggleStarred(activeContent),
       pressed: Boolean(isStarred),
     },
+    summarize: {
+      icon: <IconThunderbolt aria-hidden="true" />,
+      key: "summarize",
+      label: actionLabels.summarize,
+      onClick: summary.onOpen,
+      popup: "dialog",
+    },
     more: {
       ariaLabel: actionLabels.more,
       expanded: isMoreSheetVisible,
@@ -329,9 +341,10 @@ const ActionButtons = ({
       triggerAttr: { "data-reader-text-trigger": true },
     },
   }
-  const barItems = resolveReaderBarOrder({ isRightToLeft: isBrowsingRightToLeft }).map(
-    (key) => barItemsByKey[key],
-  )
+  const barItems = resolveReaderBarOrder({
+    canSummarize: summary.available,
+    isRightToLeft: isBrowsingRightToLeft,
+  }).map((key) => barItemsByKey[key])
 
   // Tier 2: grouped "More" sheet. Rare or one-off actions live here, never in the bar. Groups:
   // reading this article here, opening it elsewhere, organizing it, sharing it. The wide More
@@ -341,6 +354,16 @@ const ActionButtons = ({
       key: "read",
       label: polyglot.t("reader_chrome.group_read"),
       items: [
+        ...(summary.available
+          ? [
+              {
+                Icon: IconThunderbolt,
+                key: "summarize",
+                label: actionLabels.summarize,
+                onClick: summary.onOpen,
+              },
+            ]
+          : []),
         {
           Icon: IconFontColors,
           key: "text",
@@ -533,6 +556,20 @@ const ActionButtons = ({
 
   const endButtons = (
     <>
+      {summary.available && (
+        <CustomTooltip mini content={actionLabels.summarize}>
+          <Button
+            aria-haspopup="dialog"
+            aria-label={actionLabels.summarize}
+            className="reader-bar__button"
+            data-action="summarize"
+            icon={<IconThunderbolt aria-hidden="true" />}
+            shape="circle"
+            type="text"
+            onClick={summary.onOpen}
+          />
+        </CustomTooltip>
+      )}
       <CustomTooltip mini content={actionLabels.star}>
         <Button
           aria-label={actionLabels.star}

@@ -33,7 +33,15 @@ test("reader Escape is deferred when an earlier handler consumed the event", () 
 
 test("reader Escape is deferred while the Aa sheet is mounted", () => {
   const documentRef = {
-    querySelector: (selector) => (selector === ".reader-sheet-wrap" ? {} : null),
+    querySelector: (selector) => (selector.split(", ").includes(".reader-sheet-wrap") ? {} : null),
+  }
+
+  assert.equal(shouldDeferReaderEscape({ defaultPrevented: false }, documentRef), true)
+})
+
+test("reader Escape is deferred while the summary sheet is mounted", () => {
+  const documentRef = {
+    querySelector: (selector) => (selector.split(", ").includes(".summary-sheet-wrap") ? {} : null),
   }
 
   assert.equal(shouldDeferReaderEscape({ defaultPrevented: false }, documentRef), true)

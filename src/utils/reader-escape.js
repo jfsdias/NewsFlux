@@ -1,6 +1,7 @@
 const READER_TRANSIENT_SELECTOR = ".article-content .arco-dropdown-popup-visible"
-// The Aa sheet is portalled out of .article-content; while it is mounted Escape belongs to it.
-const READER_SHEET_SELECTOR = ".reader-sheet-wrap"
+// The Aa, More and summary sheets are portalled out of .article-content; while one is mounted
+// Escape belongs to it (closing it must not also leave the article).
+const READER_SHEET_SELECTOR = ".reader-sheet-wrap, .summary-sheet-wrap"
 
 const shouldDeferReaderEscape = (event, documentRef = globalThis.document) =>
   Boolean(
