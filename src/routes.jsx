@@ -16,6 +16,7 @@ const loadAuthenticatedRoute = async () => {
 const pageRoutes = {
   all: "all",
   today: "today",
+  morning: "morning",
   starred: "starred",
   history: "history",
   "category/:id": "category",

@@ -49,27 +49,6 @@
   cursor: wait;
 }
 
-.article-intelligence-summary__status,
-.article-intelligence-summary__error {
-  color: var(--color-text-2);
-  font-size: 0.875rem;
-}
-
-.article-intelligence-summary__error {
-  color: rgb(var(--danger-6));
-}
-
-.article-intelligence-summary__result {
-  color: var(--color-text-1);
-  margin-top: 12px;
-}
-
-.article-intelligence-summary__result h2,
-.article-intelligence-summary__result h3 {
-  color: var(--color-text-1);
-  font-family: var(--reader-family);
-}
-
 .article-body img {
   max-width: 100%;
 }
@@ -616,17 +595,6 @@
   .article-content {
     padding-inline: 0;
   }
-}
-
-.article-intelligence-summary__meta {
-  color: var(--color-text-3);
-  font-size: 0.8125rem;
-  margin: 8px 0 0;
-}
-
-.article-intelligence-summary__empty {
-  color: var(--color-text-3);
-  font-style: italic;
 }
 
 .article-intelligence-summary__notice {

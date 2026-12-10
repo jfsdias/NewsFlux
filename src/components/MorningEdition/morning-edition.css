@@ -1,0 +1,776 @@
+/*
+ * Morning Edition (docs/design/morning-edition.md). Tokens are declared once here and reused; the
+ * per-story --card-tint / --card-on-tint / --card-accent come from useCardTint at runtime. Cards
+ * keep the same tints in both themes ("printed photographs"); only the paper and controls flip.
+ */
+:root {
+  --me-crema-50: #fbf7f1;
+  --me-crema-100: #f3ece1;
+  --me-crema-200: #e6daca;
+  --me-espresso-900: #0f0c0a;
+  --me-espresso-800: #17120e;
+  --me-espresso-700: #231b15;
+  --me-stone-500: #8a7d71;
+  --me-brass-400: #d2ad62;
+  --me-ink-skip: #3b2f25;
+  --me-ink-summarize: #14181f;
+  --me-cream-label: #f6efe4;
+  --me-ai-1: #7c6cf0;
+  --me-ai-2: #e07aa6;
+  --me-ai-3: #f2b56b;
+  --me-radius-card: 24px;
+  --me-radius-card-outer: 20px;
+  --me-radius-sheet: 28px;
+  --me-radius-action: 16px;
+  --me-shadow-card: 0 20px 48px -18px rgb(0 0 0 / 45%);
+  --me-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --me-dur-card: 320ms;
+  --me-dur-chip: 160ms;
+  --me-font-headline: "Source Serif Pro", "Noto Serif", Georgia, serif;
+}
+
+/* Semantic tokens refer to the --nf-* layer, which the themes declare on body: declare them there
+   too, so they resolve against the active theme and accent. */
+body {
+  /* Semantic (light). */
+  --me-surface-paper: var(--me-crema-100);
+  --me-text: var(--nf-text-primary);
+  --me-text-muted: var(--nf-text-tertiary);
+  --me-accent: var(--nf-accent);
+  --me-on-accent: var(--nf-on-accent);
+  --me-hairline: color-mix(in srgb, var(--me-text) 12%, transparent);
+  --me-skip-bg: var(--me-crema-200);
+  --me-skip-text: var(--me-ink-skip);
+  --me-later-bg: var(--me-brass-400);
+  --me-later-text: var(--me-espresso-800);
+  --me-summarize-text: var(--me-ink-summarize);
+  --me-toast-bg: var(--me-espresso-800);
+  --me-toast-text: var(--me-crema-50);
+  --me-toast-action: var(--me-brass-400);
+  --me-panel: var(--me-crema-50);
+}
+
+body[arco-theme="dark"] {
+  --me-surface-paper: var(--me-espresso-900);
+  --me-skip-bg: #2a231d;
+  --me-skip-text: #ede6dd;
+  --me-summarize-text: var(--me-cream-label);
+  --me-toast-bg: var(--me-crema-100);
+  --me-toast-text: var(--me-espresso-800);
+  --me-toast-action: #6b4a10;
+  --me-panel: var(--me-espresso-700);
+}
+
+.morning-edition {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px 24px 16px;
+  overflow: hidden;
+  color: var(--me-text);
+  background: var(--me-surface-paper);
+  font-family: var(--nf-font-ui);
+  container-type: inline-size;
+}
+
+/* Header: title, date line and progress (inner); the folder pill joins it on the outer screen. */
+.morning-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.morning-heading {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  min-width: 0;
+}
+
+.morning-title {
+  margin: 0;
+  color: var(--me-text);
+  font: 600 28px/34px var(--me-font-headline);
+  white-space: nowrap;
+}
+
+.morning-dateline,
+.morning-progress {
+  margin: 0;
+  color: var(--me-text-muted);
+  font: 500 15px/20px var(--nf-font-ui);
+}
+
+.morning-progress {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Folder chips (inner) and the folder pill (outer). */
+.morning-chips {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  margin: 12px -24px 0;
+  padding: 4px 24px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.morning-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.morning-chip {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--me-hairline);
+  border-radius: 999px;
+  color: var(--me-text);
+  background: transparent;
+  font: 600 14px/20px var(--nf-font-ui);
+  cursor: pointer;
+  transition:
+    background-color var(--me-dur-chip) ease,
+    color var(--me-dur-chip) ease;
+}
+
+/* A 44px touch target around the 36px chip. */
+.morning-chip::after {
+  position: absolute;
+  inset: -4px 0;
+  content: "";
+}
+
+.morning-chip-count {
+  color: var(--me-text-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.morning-chip--active {
+  border-color: var(--me-accent);
+  color: var(--me-on-accent);
+  background: var(--me-accent);
+}
+
+.morning-chip--active .morning-chip-count {
+  color: inherit;
+}
+
+.morning-chip:focus-visible,
+.morning-folder-pill select:focus-visible,
+.morning-action:focus-visible,
+.morning-caught-up-button:focus-visible,
+.morning-state-button:focus-visible,
+.morning-undo-toast-action:focus-visible {
+  outline: 2px solid var(--me-accent);
+  outline-offset: 3px;
+}
+
+.morning-folder-pill {
+  display: none;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.morning-folder-pill select {
+  max-width: 100%;
+  min-height: 36px;
+  padding: 0 32px 0 14px;
+  border: 1px solid var(--me-hairline);
+  border-radius: 999px;
+  color: var(--me-text);
+  background:
+    linear-gradient(45deg, transparent 50%, currentcolor 50%) right 18px center / 5px 5px no-repeat,
+    linear-gradient(135deg, currentcolor 50%, transparent 50%) right 13px center / 5px 5px no-repeat,
+    var(--me-panel);
+  font: 600 14px/20px var(--nf-font-ui);
+  font-variant-numeric: tabular-nums;
+  appearance: none;
+  cursor: pointer;
+}
+
+.morning-progress-bar {
+  flex: 0 0 auto;
+  height: 3px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--me-hairline);
+}
+
+.morning-progress-bar span {
+  display: block;
+  height: 100%;
+  background: var(--me-accent);
+  transform-origin: left center;
+  transition: transform var(--me-dur-card) var(--me-ease);
+}
+
+.morning-stage {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 16px 0;
+}
+
+/* Story card: image beside the text when the window is wider than tall. */
+.morning-story {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--me-radius-card);
+  color: var(--card-on-tint);
+  background: var(--card-tint);
+  box-shadow: var(--me-shadow-card);
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition:
+    transform var(--me-dur-card) var(--me-ease),
+    background-color var(--me-dur-card) ease;
+  animation: morning-card-in var(--me-dur-card) var(--me-ease) backwards;
+}
+
+.morning-story[data-enter="left"] {
+  --me-enter-x: -40px;
+}
+
+.morning-story[data-enter="right"] {
+  --me-enter-x: 40px;
+}
+
+.morning-story--dragging {
+  cursor: grabbing;
+}
+
+.morning-story-media {
+  position: relative;
+  flex: 0 0 40%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.morning-story-media img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+/* The image melts into the tint: no hard seam. */
+.morning-story-media::after {
+  --me-blend:
+    transparent 0%, color-mix(in srgb, var(--card-tint) 12%, transparent) 25%,
+    color-mix(in srgb, var(--card-tint) 40%, transparent) 50%,
+    color-mix(in srgb, var(--card-tint) 78%, transparent) 75%, var(--card-tint) 100%;
+
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: clamp(48px, 30%, 128px);
+  background: linear-gradient(to right, var(--me-blend));
+  content: "";
+}
+
+.morning-story-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: 28px;
+  overflow: hidden;
+}
+
+.morning-story-eyebrow {
+  margin: 0;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--card-on-tint) 80%, var(--card-tint));
+  font: 600 12px/16px var(--nf-font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The source is set in tracked capitals; the age stays in plain words ("9 hours ago"). */
+.morning-story-source {
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.morning-story-headline {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--card-on-tint);
+  font-family: var(--me-font-headline);
+  font-size: clamp(22px, 2.4vw + 6px, 30px);
+  font-weight: 600;
+  line-height: 1.15;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.morning-story-excerpt {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--card-on-tint) 88%, var(--card-tint));
+  font: 400 16px/24px var(--nf-font-ui);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
+.morning-story-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 4px 0 0;
+  color: color-mix(in srgb, var(--card-on-tint) 88%, var(--card-tint));
+  font: 500 14px/20px var(--nf-font-ui);
+}
+
+.morning-story-reading-time {
+  color: var(--card-accent);
+}
+
+.morning-story-folder {
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--card-on-tint) 30%, transparent);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* No image: the whole card is the tinted panel, the source mark large, the headline bigger. */
+.morning-story--text-only .morning-story-body {
+  padding: 32px 40px;
+}
+
+.morning-story-mark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--card-on-tint) 12%, transparent);
+}
+
+.morning-story-mark-icon,
+.morning-story-mark .feed-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+.morning-story--text-only .morning-story-headline {
+  font-size: clamp(26px, 3vw + 6px, 36px);
+}
+
+/* Portrait (either screen): image on top, text below. */
+@media (orientation: portrait) {
+  .morning-story {
+    flex-direction: column;
+  }
+
+  .morning-story-media {
+    flex: 0 0 38%;
+  }
+
+  .morning-story-media::after {
+    inset: auto 0 0;
+    width: auto;
+    height: clamp(48px, 30%, 112px);
+    background: linear-gradient(to bottom, var(--me-blend));
+  }
+
+  .morning-story-body {
+    justify-content: flex-start;
+    padding: 20px 24px 24px;
+  }
+}
+
+@media (min-height: 900px) {
+  .morning-story-excerpt {
+    -webkit-line-clamp: 5;
+    line-clamp: 5;
+  }
+}
+
+/* Action bar: the contract. Same order and icons everywhere. */
+.morning-action-bar {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.morning-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  height: 56px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--me-radius-action);
+  font: 600 15px/20px var(--nf-font-ui);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform var(--me-dur-chip) ease,
+    filter var(--me-dur-chip) ease;
+}
+
+.morning-action:active {
+  transform: scale(0.97);
+  filter: brightness(0.92);
+}
+
+.morning-action-icon {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+}
+
+.morning-action-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.morning-action--skip {
+  color: var(--me-skip-text);
+  background: var(--me-skip-bg);
+}
+
+.morning-action--later {
+  color: var(--me-later-text);
+  background: var(--me-later-bg);
+}
+
+.morning-action--open {
+  color: var(--me-on-accent);
+  background: var(--me-accent);
+}
+
+/* The only gradient in the view: the AI wash, 28% over the paper in both themes. */
+.morning-action--summarize {
+  color: var(--me-summarize-text);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--me-ai-1) 28%, var(--me-surface-paper)),
+    color-mix(in srgb, var(--me-ai-2) 28%, var(--me-surface-paper)),
+    color-mix(in srgb, var(--me-ai-3) 28%, var(--me-surface-paper))
+  );
+}
+
+/* Undo toast: bottom centre, above the action bar. */
+.morning-undo-toast {
+  position: absolute;
+  bottom: calc(56px + 28px);
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  max-width: calc(100% - 32px);
+  min-height: 44px;
+  padding: 4px 4px 4px 16px;
+  border-radius: 999px;
+  color: var(--me-toast-text);
+  background: var(--me-toast-bg);
+  box-shadow: 0 10px 28px -10px rgb(0 0 0 / 45%);
+  font: 500 14px/20px var(--nf-font-ui);
+  transform: translateX(-50%);
+  animation: morning-toast-in var(--me-dur-chip) var(--me-ease) both;
+}
+
+.morning-undo-toast-message {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.morning-undo-toast-action {
+  flex: 0 0 auto;
+  min-width: 64px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--me-toast-action);
+  background: transparent;
+  font: 700 14px/20px var(--nf-font-ui);
+  cursor: pointer;
+}
+
+/* Caught up: the explicit end. */
+.morning-caught-up {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 520px;
+  margin: auto;
+  padding: 32px 24px;
+  border-radius: var(--me-radius-card);
+  background: var(--me-panel);
+  box-shadow: 0 1px 0 var(--me-hairline);
+  text-align: center;
+}
+
+.morning-caught-up-icon {
+  width: 40px;
+  height: 40px;
+  color: var(--me-accent);
+  font-size: 40px;
+}
+
+.morning-caught-up h2 {
+  margin: 0;
+  color: var(--me-text);
+  font: 600 28px/34px var(--me-font-headline);
+  outline: none;
+}
+
+.morning-caught-up-tally {
+  margin: 0;
+  color: var(--me-text-muted);
+  font: 400 16px/24px var(--nf-font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.morning-caught-up-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.morning-caught-up-button,
+.morning-state-button {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--me-hairline);
+  border-radius: 12px;
+  color: var(--me-text);
+  background: transparent;
+  font: 600 15px/20px var(--nf-font-ui);
+  cursor: pointer;
+}
+
+.morning-caught-up-button--primary {
+  border-color: var(--me-accent);
+  color: var(--me-on-accent);
+  background: var(--me-accent);
+}
+
+.morning-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: auto;
+  color: var(--me-text-muted);
+  font: 400 16px/24px var(--nf-font-ui);
+  text-align: center;
+}
+
+.morning-state p {
+  margin: 0;
+}
+
+/* Outer screen, landscape (≈678×466): compact header with the folder pill, slimmer bar. */
+@media (max-height: 520px) {
+  .morning-edition {
+    padding: 8px 16px 10px;
+  }
+
+  .morning-title {
+    font-size: 20px;
+    line-height: 26px;
+  }
+
+  .morning-dateline,
+  .morning-chips {
+    display: none;
+  }
+
+  .morning-folder-pill {
+    display: block;
+  }
+
+  .morning-progress-bar {
+    margin-top: 8px;
+  }
+
+  .morning-stage {
+    padding: 10px 0;
+  }
+
+  .morning-story {
+    border-radius: var(--me-radius-card-outer);
+  }
+
+  .morning-story-media {
+    flex-basis: 42%;
+  }
+
+  .morning-story-body {
+    gap: 8px;
+    padding: 18px;
+  }
+
+  .morning-story-excerpt {
+    font-size: 15px;
+    line-height: 22px;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .morning-action-bar {
+    gap: 8px;
+  }
+
+  .morning-action {
+    height: 48px;
+    border-radius: 12px;
+  }
+
+  .morning-undo-toast {
+    bottom: calc(48px + 20px);
+  }
+}
+
+/* Narrow (outer portrait): icon over label so every label stays whole. */
+@media (max-width: 560px) {
+  .morning-edition {
+    padding-inline: 16px;
+  }
+
+  .morning-chips {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+
+  .morning-title {
+    font-size: 24px;
+    line-height: 30px;
+  }
+
+  .morning-story-body {
+    gap: 10px;
+    padding: 16px 20px 20px;
+  }
+
+  .morning-story-excerpt {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+}
+
+/* A narrow view (outer portrait, or the inner screen beside the rail): icon over label, so every
+   label stays whole. Measured on the view, not the window, because the rail takes 80px. */
+@container (max-width: 600px) {
+  .morning-action-bar {
+    gap: 8px;
+  }
+
+  .morning-action {
+    flex-direction: column;
+    gap: 2px;
+    padding: 0 4px;
+    font-size: 13px;
+    line-height: 16px;
+  }
+}
+
+/* COMPACT window class: the floating tab bar covers the bottom of the page. */
+@media (max-width: 599px) and (min-height: 480px) {
+  .morning-edition {
+    padding-bottom: calc(var(--nf-floating-bar-clearance) + 8px);
+  }
+}
+
+@keyframes morning-card-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--me-enter-x, 0));
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes morning-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .morning-story,
+  .morning-progress-bar span,
+  .morning-action,
+  .morning-chip {
+    transition: none;
+  }
+
+  .morning-story {
+    --me-enter-x: 0;
+  }
+
+  .morning-undo-toast {
+    animation: none;
+  }
+}

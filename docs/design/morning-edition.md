@@ -1,0 +1,105 @@
+# Morning Edition — implementation spec (v1)
+
+Design source: `.superdesign/design-system.md` (v2). Reference drafts (canvas, read-only):
+inner `ff42ab88…`, outer `0d45f3b4…`, laptop `0f073768…`, reader hold `2b352aac…`, summary sheet `2f285b35…`.
+Maturity: L1 (token layer `--nf-*` in code + design-system.md; no Figma library). All new values below
+are tokens declared once in a new `src/components/MorningEdition/morning-edition.css` `:root`/theme block
+and reused; no hex inside component rules.
+
+## Job and outcome
+
+_When I wake up and open NewsFlux on my Duo, I want to decide on last night's stories one at a time,
+fast, so I reach "caught up" before my coffee is done._ Outcome: ≤3 s per decision, session ends on
+the Caught-up card. Pattern precedent: card-at-a-time triage inbox (keep / skip / open), with undo and
+an explicit end.
+
+## Mechanics (contract)
+
+| Action    | Button (always visible)        | Accelerator                  | Effect on Miniflux                                                                                                 |
+| --------- | ------------------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Skip      | `Skip` (×)                     | swipe left, `←`/`J`          | mark entry **read**, advance                                                                                       |
+| Later     | `Later` (bookmark)             | swipe right, `→`/`L`         | **star** entry (+ mark read), advance                                                                              |
+| Open      | `Open` (primary)               | tap card, `Enter`/`O`        | open in the existing reader (ArticleDetail); on return, entry counts as decided (read)                             |
+| Summarize | `Summarize`                    | long-press card ≥500 ms, `S` | open SummarySheet using the existing `useArticleSummary` / article-intelligence-summary path and its consent rules |
+| Undo      | toast `Skipped “…” · Undo` 5 s | `Z`/`⌘Z`                     | revert last decision (unread / unstar) and restore card                                                            |
+
+Buttons are the contract; gestures and keys are accelerators. Every action announces via an
+`aria-live="polite"` region. Reduced-motion: no fling animation, cross-fade only.
+
+## Queue
+
+- Source: **unread** entries, oldest-overnight first (published_at ascending within the unread set),
+  scoped by the folder filter. Reuse the existing entries fetching/store; no new API.
+- Folder filter = Miniflux **categories**, as a horizontal chip row: `All · N` + one chip per category
+  with its unread count (hide categories with 0). Persist the last chip in local settings.
+- Progress: `7 of 42` (tabular-nums) + thin progress bar. End: **Caught-up card** ("You're caught up ·
+  42 stories this morning · 9 saved for later") with buttons `Open Later list` (→ /starred) and `Done`.
+- Empty at entry → the same Caught-up card ("Nothing new since last night").
+
+## Entry point / route
+
+- New route `/morning` (lazy), sidebar/rail item "Morning" (icon: coffee/sunrise) placed after Today.
+  Not the default home. Settings toggle not required in v1.
+
+## StoryCard (landscape-first)
+
+- Layout when `w > h`: hero image on the **left** (40% inner, 42% outer), text column right:
+  source · age (uppercase eyebrow), headline (Source Serif, 3 lines max, clamp 22–30px by width),
+  excerpt (system UI, 3–5 lines by height), meta row (read time · folder chip).
+- When `h ≥ w` (portrait, either screen): image on top (38% of card height), text below.
+- No image → full-bleed tinted panel with the source favicon large, headline bigger.
+- **Card tint**: derive from the hero image's key colour. Try a same-origin/CORS-enabled canvas
+  sample (downscale to 24×24, pick dominant non-grey bucket) in a tiny util; on taint/CORS failure
+  fall back to the feed favicon colour if already computed, else a stable hash(feed_id) hue. Clamp in
+  OKLCH: L 0.22–0.30, C ≤ 0.06 (dark tint; the text column is on the tint). `--card-on-tint` text
+  must meet 4.5:1 (unit-test the clamp + contrast function).
+- Gradient from image edge into tint (no hard seam). Radius 24.
+
+## Postures (window classes from `src/utils/window-class.js`; no new detection in stage 1)
+
+- Inner landscape (≈951×669): header (title "Morning Edition", date, count) / chip row / card / ActionBar.
+- Outer landscape (≈678×466): compact header with the folder as a dropdown pill (`All · 42 ▾`), card,
+  ActionBar 48px.
+- Portrait (669×951, 466×678): image-on-top card, same ActionBar.
+- ActionBar: 4 buttons, height 56 (48 on outer), Skip `--me-skip-bg #E6DACA / text #3B2F25`,
+  Later `#D2AD62 / #17120E`, Open `--nf-accent` filled, Summarize soft AI gradient. ≥4.5:1 each.
+  Dark theme: Skip `#2A231D/#EDE6DD`, Later same brass, Open accent, Summarize gradient 28%.
+
+## Stage 2 — Desk (laptop) mode
+
+- Detect fold: `@media (vertical-viewport-segments: 2)` and `window.viewport?.segments` where available;
+  otherwise a persisted header toggle "Desk mode" (icon: laptop).
+- Top segment: compact card (image left, headline 2 lines, 1-line excerpt). Bottom segment: control deck
+  of 4 DeckButtons (≥200×150 inner, icon 32 + label + accelerator hint), undo toast above the deck,
+  progress + `Summary · NewsFlux` provenance line. Open = focused/primary (wider).
+- Nothing interactive across the hinge band.
+
+## Stage 3 — Reader hold-to-summarize
+
+- In ArticleDetail's reading column: press-and-hold ≥ 550 ms without moving >10px and without a text
+  selection starting → ripple rings at the touch point + progress arc; at 1.2 s total, open the
+  SummarySheet (bottom sheet, `role="dialog"`, close button, "Read the article"/"Later"). Release early →
+  cancel silently. Must not break text selection, link taps, scroll, or the existing reader gestures.
+  Keyboard/a11y path: the existing Summarize command remains.
+- Provenance label: "Summary · NewsFlux" (server summary). Never say "Apple Intelligence"/"on-device".
+
+## Copy (en-US locale keys under `morning_edition.*`)
+
+Title "Morning Edition"; "{n} new overnight"; "{i} of {n}"; Skip / Later / Open / Summarize;
+"Skipped “{title}”" / "Saved “{title}” for later" · "Undo"; Caught-up strings above. Use polyglot
+`smart_count` plurals.
+
+## Tests (TDD, Playwright with the existing Miniflux mocks; viewports 951×669, 678×466, 669×951, 466×678, touch)
+
+1. Queue shows one card; counter; Skip marks read + advances; Later stars + advances; Undo restores.
+2. Folder chip filters the queue and counts.
+3. Caught-up card after the last decision; empty state.
+4. Landscape: image box is left of the text box; portrait: image above text.
+5. ActionBar buttons ≥44px, all visible, labels unclipped at all four viewports.
+6. Unit: tint clamp + contrast; dominant-colour picker on a synthetic pixel array; queue reducer (decide/undo).
+   Register every new scenario ID in `e2e/scenario-contract.js` and `scripts/e2e-stability.test.js`.
+
+## Gaps (new components, approved by the owner's "develop" request)
+
+StoryCard, FolderChipRow, MorningActionBar, UndoToast (check for an existing toast first), CaughtUpCard,
+SummarySheet (reuse ArticleSummaryResult content), HoldRipple, DeckButton.

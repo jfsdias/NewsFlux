@@ -31,6 +31,7 @@ const useDocumentTitle = () => {
       starred: "sidebar.starred",
       history: "sidebar.history",
       today: "sidebar.today",
+      morning: "morning_edition.title",
     }
 
     const translationKey = pathToKey[infoFrom]

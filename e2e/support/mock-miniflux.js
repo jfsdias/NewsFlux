@@ -1,5 +1,6 @@
 /* eslint-disable unicorn/prefer-switch -- request routing mixes equality and regular-expression tests */
 import { createServer } from "node:http"
+import { deflateSync } from "node:zlib"
 
 /**
  * Synthetic Miniflux used by the e2e suite. It implements only the endpoints NewsFlux calls and a
@@ -16,7 +17,7 @@ const CORS_HEADERS = {
 const MINUTE = 60_000
 const SLOW_RESPONSE_MS = 6000
 
-const categories = [
+const defaultCategories = [
   { id: 1, title: "Tecnologia" },
   { id: 2, title: "Mundo" },
   { id: 3, title: "Economia" },
@@ -41,7 +42,7 @@ const imageShapes = [
 ]
 const filler = "Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor "
 
-const buildFeeds = (now) =>
+const buildFeeds = (now, categories = defaultCategories) =>
   feedNames.map((title, index) => ({
     id: index + 1,
     user_id: 1,
@@ -93,6 +94,91 @@ const buildEntries = (now, feeds, imageBase) =>
       share_code: "",
       starred: index % 13 === 0,
       reading_time: 1 + (index % 9),
+      enclosures: [],
+      tags: [],
+      feed,
+    }
+  })
+
+// Morning Edition dataset (`/__e2e/dataset?name=morning`): a small overnight queue with invented
+// outlets, folders and stories. One folder has no unread stories, one story has no image.
+const MORNING_HOUR = 60 * MINUTE
+const morningCategories = [
+  { id: 11, title: "Cities" },
+  { id: 12, title: "Kitchen" },
+  { id: 13, title: "Science Desk" },
+  { id: 14, title: "Gadgets" },
+]
+const morningFeedSpecs = [
+  { id: 21, title: "Morning Lantern", categoryId: 11 },
+  { id: 22, title: "Pantry Dispatch", categoryId: 12 },
+  { id: 23, title: "Quiet Orbit", categoryId: 13 },
+  { id: 24, title: "Circuit Almanac", categoryId: 14 },
+]
+const morningStories = [
+  [501, 21, 9, true, "Canal boats carry the early shift across the old harbour"],
+  [502, 22, 8, true, "A bakery that opens at four, and the queue that waits for it"],
+  [503, 23, 7, false, "Why the night sky looks brighter on a cold winter evening"],
+  [504, 21, 6, true, "Rooftop gardens cool a narrow street by two degrees"],
+  [505, 22, 5, true, "Five pantry staples that keep for a whole season"],
+  [
+    506,
+    23,
+    4,
+    true,
+    "A patient survey of tide pools finds that the smallest snails travel the farthest, and nobody quite knows why they bother to make the trip",
+  ],
+  [507, 24, 3, true, "A pocket radio that runs for a month on one battery"],
+]
+const morningParagraph =
+  "The morning crew arrives before the light does, and the work moves at the pace of the water. Neighbours trade notes, the kettles start, and the day takes shape one small errand at a time. "
+
+const buildMorningFeeds = (now) =>
+  morningFeedSpecs.map(({ id, title, categoryId }) => ({
+    id,
+    user_id: 1,
+    title,
+    site_url: `https://feed${id}.example.invalid`,
+    feed_url: `https://feed${id}.example.invalid/rss`,
+    checked_at: new Date(now).toISOString(),
+    parsing_error_count: 0,
+    parsing_error_message: "",
+    disabled: false,
+    hide_globally: false,
+    category: morningCategories.find((category) => category.id === categoryId),
+    icon: { feed_id: id, icon_id: id },
+  }))
+
+// The first story in the queue carries the photo-like hero.
+const MORNING_PHOTO_STORY = 501
+
+const buildMorningEntries = (now, feeds, imageBase) =>
+  morningStories.map(([id, feedId, hoursAgo, hasImage, title]) => {
+    const feed = feeds.find((candidate) => candidate.id === feedId)
+    const published = new Date(now - hoursAgo * MORNING_HOUR).toISOString()
+    const image = hasImage
+      ? id === MORNING_PHOTO_STORY
+        ? `<figure><img src="${imageBase}/img/${id}.png" width="${PHOTO_WIDTH}" height="${PHOTO_HEIGHT}" alt="Illustration ${id}"></figure>`
+        : `<figure><img src="${imageBase}/img/${id}.svg?w=1200&h=800" width="1200" height="800" alt="Illustration ${id}"></figure>`
+      : ""
+    return {
+      id,
+      user_id: 1,
+      feed_id: feed.id,
+      // The gadgets folder starts with nothing unread, so its chip stays hidden.
+      status: feed.id === 24 ? "read" : "unread",
+      hash: `m${id}`,
+      title,
+      url: `https://feed${feed.id}.example.invalid/story/${id}`,
+      comments_url: "",
+      published_at: published,
+      created_at: published,
+      changed_at: published,
+      content: `${image}<p>${morningParagraph.repeat(2)}</p><p>${morningParagraph}</p>`,
+      author: "Desk",
+      share_code: "",
+      starred: false,
+      reading_time: 3 + (id % 4),
       enclosures: [],
       tags: [],
       feed,
@@ -159,6 +245,84 @@ const iconPayload = (id) => ({
   ).toString("base64")}`,
 })
 
+// A photo-like hero for the Morning Edition (story 501): a graded dawn sky over a dark hill line,
+// with a little deterministic grain. Built once, as a real PNG, so the app's canvas sampling and
+// object-fit run against something that looks like a photograph. No external assets.
+const PHOTO_WIDTH = 960
+const PHOTO_HEIGHT = 640
+const SKY_STOPS = [
+  [0, [28, 42, 84]],
+  [0.35, [112, 74, 140]],
+  [0.62, [224, 122, 79]],
+  [0.78, [247, 200, 115]],
+]
+const mix = (from, to, amount) =>
+  from.map((channel, index) => channel + (to[index] - channel) * amount)
+const skyAt = (position) => {
+  for (let index = 1; index < SKY_STOPS.length; index += 1) {
+    const [end, endColour] = SKY_STOPS[index]
+    const [start, startColour] = SKY_STOPS[index - 1]
+    if (position <= end) {
+      return mix(startColour, endColour, (position - start) / (end - start))
+    }
+  }
+  return SKY_STOPS.at(-1)[1]
+}
+const crcTable = Array.from({ length: 256 }, (_, value) => {
+  let crc = value
+  for (let bit = 0; bit < 8; bit += 1) {
+    crc = crc & 1 ? 0xed_b8_83_20 ^ (crc >>> 1) : crc >>> 1
+  }
+  return crc >>> 0
+})
+const crc32 = (buffer) => {
+  let crc = 0xff_ff_ff_ff
+  for (const byte of buffer) {
+    crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8)
+  }
+  return (crc ^ 0xff_ff_ff_ff) >>> 0
+}
+const pngChunk = (type, data) => {
+  const length = Buffer.alloc(4)
+  length.writeUInt32BE(data.length)
+  const body = Buffer.concat([Buffer.from(type, "ascii"), data])
+  const crc = Buffer.alloc(4)
+  crc.writeUInt32BE(crc32(body))
+  return Buffer.concat([length, body, crc])
+}
+const buildPhotoPng = () => {
+  const rows = []
+  let seed = 7
+  for (let y = 0; y < PHOTO_HEIGHT; y += 1) {
+    const row = Buffer.alloc(1 + PHOTO_WIDTH * 3)
+    for (let x = 0; x < PHOTO_WIDTH; x += 1) {
+      const horizon =
+        PHOTO_HEIGHT * (0.7 + 0.07 * Math.sin(x * 0.011) + 0.035 * Math.sin(x * 0.043 + 1.3))
+      const colour =
+        y < horizon
+          ? skyAt(y / horizon)
+          : mix([46, 30, 40], [14, 11, 16], Math.min(1, (y - horizon) / (PHOTO_HEIGHT * 0.2)))
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648
+      const grain = (seed % 9) - 4
+      for (let channel = 0; channel < 3; channel += 1) {
+        row[1 + x * 3 + channel] = Math.max(0, Math.min(255, Math.round(colour[channel] + grain)))
+      }
+    }
+    rows.push(row)
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(PHOTO_WIDTH, 0)
+  header.writeUInt32BE(PHOTO_HEIGHT, 4)
+  header.set([8, 2, 0, 0, 0], 8)
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", deflateSync(Buffer.concat(rows))),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ])
+}
+let photoPng = null
+
 const send = (response, status, body, headers = {}) => {
   response.writeHead(status, { ...CORS_HEADERS, "Content-Type": "application/json", ...headers })
   response.end(typeof body === "string" ? body : JSON.stringify(body))
@@ -168,6 +332,16 @@ const image = (url, response) => {
   if (url.searchParams.get("broken")) {
     response.writeHead(404, CORS_HEADERS)
     response.end()
+    return
+  }
+  if (url.pathname.endsWith(".png")) {
+    photoPng ??= buildPhotoPng()
+    response.writeHead(200, {
+      ...CORS_HEADERS,
+      "Content-Type": "image/png",
+      "Cache-Control": "max-age=3600",
+    })
+    response.end(photoPng)
     return
   }
   const id = Number(url.pathname.split("/", 3)[2].replace(".svg", ""))
@@ -186,10 +360,23 @@ const image = (url, response) => {
 const createMockMiniflux = ({ port }) => {
   const imageBase = `http://127.0.0.1:${port}`
   const now = Date.now()
-  const feeds = buildFeeds(now)
-  const pristineFeeds = structuredClone(feeds)
+  const defaultFeeds = buildFeeds(now)
+  const pristineFeeds = structuredClone(defaultFeeds)
+  let categories = defaultCategories
+  let feeds = defaultFeeds
   const feedById = (id) => feeds.find((feed) => String(feed.id) === id)
-  let entries = buildEntries(now, feeds, imageBase)
+  const defaultEntries = buildEntries(now, defaultFeeds, imageBase)
+  let entries = defaultEntries
+
+  // Swaps the whole synthetic account for a named dataset until the next reset.
+  const useDataset = (name) => {
+    if (name === "morning") {
+      const datasetNow = Date.now()
+      categories = morningCategories
+      feeds = buildMorningFeeds(datasetNow)
+      entries = buildMorningEntries(datasetNow, feeds, imageBase)
+    }
+  }
   const faults = {}
   const hits = []
   const mutations = []
@@ -203,7 +390,9 @@ const createMockMiniflux = ({ port }) => {
       delete faults[key]
     }
     mode = "ok"
-    entries = entries
+    categories = defaultCategories
+    feeds = defaultFeeds
+    entries = defaultEntries
       .filter((entry) => entry.id < INJECTED_ID_BASE)
       .map((entry) => ({ ...entry, status: "unread", starred: entry.id % 13 === 0 }))
     hits.length = 0
@@ -212,7 +401,7 @@ const createMockMiniflux = ({ port }) => {
     for (const key of Object.keys(refreshOutcomes)) {
       delete refreshOutcomes[key]
     }
-    for (const [index, feed] of feeds.entries()) {
+    for (const [index, feed] of defaultFeeds.entries()) {
       Object.assign(feed, structuredClone(pristineFeeds[index]), {
         checked_at: new Date().toISOString(),
       })
@@ -332,6 +521,8 @@ const createMockMiniflux = ({ port }) => {
         count: Number(searchParams.get("count") ?? 3),
         refresh: searchParams.get("refresh") ?? undefined,
       })
+    } else if (pathname === "/__e2e/dataset") {
+      useDataset(searchParams.get("name"))
     } else if (pathname === "/__e2e/inject") {
       inject(Number(searchParams.get("count") ?? 3), {
         title: searchParams.get("title") ?? undefined,
