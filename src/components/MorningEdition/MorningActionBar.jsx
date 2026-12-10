@@ -1,12 +1,6 @@
-import { IconClose, IconLaunch, IconStar, IconThunderbolt } from "@arco-design/web-react/icon"
 import classNames from "classnames"
 
-const ACTIONS = [
-  { key: "skip", Icon: IconClose, shortcut: "ArrowLeft J" },
-  { key: "later", Icon: IconStar, shortcut: "ArrowRight L" },
-  { key: "open", Icon: IconLaunch, shortcut: "Enter O" },
-  { key: "summarize", Icon: IconThunderbolt, shortcut: "S" },
-]
+import MORNING_ACTIONS from "@/utils/morning-actions"
 
 /**
  * The four decisions, always visible under the card: Skip · Later · Open · Summarize. These
@@ -18,7 +12,7 @@ const MorningActionBar = ({ disabled, handlers, polyglot, summarizeRef }) => (
     className="morning-action-bar"
     role="group"
   >
-    {ACTIONS.map(({ Icon, key, shortcut }) => (
+    {MORNING_ACTIONS.map(({ Icon, key, shortcut }) => (
       <button
         key={key}
         ref={key === "summarize" ? summarizeRef : undefined}
