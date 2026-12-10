@@ -1,12 +1,13 @@
 /**
- * Morning Edition queue: one story at a time, decided in order, with undo and an explicit end.
+ * Catch up (formerly Morning Edition) queue: one story at a time, decided in order, with undo and
+ * an explicit end.
  * A pure reducer (no Miniflux calls): the view applies each decision to Miniflux with the same
  * mutations the lists use, and reverts them on undo.
  *
  * state = { scopeKey, ids, decisions: [{ id, decision }] }
  */
 
-// One morning's queue is one request: enough for a night of feeds, bounded for the device.
+// One queue is one request: enough for a long gap between visits, bounded for the device.
 export const MORNING_QUEUE_LIMIT = 250
 
 export const MORNING_DECISIONS = Object.freeze({

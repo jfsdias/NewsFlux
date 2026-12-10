@@ -7,7 +7,7 @@ import MorningEdition from "@/components/MorningEdition/MorningEdition"
 import { MORNING_ALL_FOLDERS, morningFolderState } from "@/store/morningEditionState"
 import { MORNING_QUEUE_LIMIT } from "@/utils/morning-queue"
 
-// The overnight queue: unread stories, oldest first, in the chosen folder. The same entries
+// The Catch up queue: unread stories, oldest first, in the chosen folder. The same entries
 // endpoints as the lists; whatever status or search the list settings hold does not apply here.
 const MORNING_QUEUE_PARAMS = Object.freeze({
   order: "published_at",

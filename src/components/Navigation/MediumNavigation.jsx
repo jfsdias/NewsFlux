@@ -1,10 +1,10 @@
 import {
   IconCalendar,
+  IconCheckCircle,
   IconFolder,
   IconHome,
   IconSettings,
   IconStar,
-  IconSun,
   IconUnorderedList,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
@@ -26,8 +26,10 @@ import {
 } from "@/utils/source-navigation"
 
 const railBadge = { max: RAIL_NAVIGATION_BADGE_MAX }
-// Morning Edition is a rail destination only: the compact tab bar keeps its five.
-const isMorningRoute = (pathname) => pathname === "/morning" || pathname.startsWith("/morning/")
+// Catch up is a rail destination only: the compact tab bar keeps its five. /morning is its old
+// address (redirected), matched too so the rail never loses its place during the redirect.
+const isMorningRoute = (pathname) =>
+  ["/catch-up", "/morning"].some((root) => pathname === root || pathname.startsWith(`${root}/`))
 
 import "./MediumNavigation.css"
 
@@ -94,8 +96,8 @@ const MediumNavigation = () => {
     {
       key: "morning",
       label: polyglot.t("sidebar.morning"),
-      Icon: IconSun,
-      to: "/morning",
+      Icon: IconCheckCircle,
+      to: "/catch-up",
       isActive: isMorningRoute(location.pathname),
       badge: null,
       count: 0,

@@ -16,7 +16,7 @@ const loadAuthenticatedRoute = async () => {
 const pageRoutes = {
   all: "all",
   today: "today",
-  morning: "morning",
+  "catch-up": "morning",
   starred: "starred",
   history: "history",
   "category/:id": "category",
@@ -35,6 +35,9 @@ const routes = Object.entries(pageRoutes).flatMap(([path, pageKey]) => [
 
 const router = createBrowserRouter(
   [
+    // Catch up's first address: old links and bookmarks still arrive.
+    { path: "/morning", lazy: lazyRoute(() => import("./pages/CatchUpRedirect")) },
+    { path: "/morning/*", lazy: lazyRoute(() => import("./pages/CatchUpRedirect")) },
     { path: "/login", lazy: lazyRoute(() => import("./pages/Login")) },
     {
       lazy: lazyRoute(() => import("./pages/RouterProtect")),

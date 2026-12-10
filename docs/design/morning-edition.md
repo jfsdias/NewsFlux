@@ -1,4 +1,31 @@
-# Morning Edition — implementation spec (v1)
+# Catch up (formerly Morning Edition) — implementation spec (v1)
+
+## Update: renamed to Catch up, time-neutral, and a reader Summarize button
+
+The owner reads NewsFlux mostly at night; the morning was only the first example. The view is now
+**Catch up** and says nothing about the time of day.
+
+- Name: sidebar/rail label and view title "Catch up" (`sidebar.morning`, `morning_edition.title`).
+  Internal identifiers (components, files, i18n keys, store keys) keep the `morning` names. Rail and
+  sidebar icon: a check circle instead of the sun.
+- Route: `/catch-up` is canonical. `/morning` and `/morning/*` redirect to the same path under
+  `/catch-up` in place (history replace), keeping the query and hash (`src/pages/CatchUpRedirect.jsx`).
+- Copy: "{n} new"; Caught-up "{n} stories triaged · {m} saved for later"; empty "Nothing new right
+  now"; loading "Gathering new stories…"; error "New stories could not be loaded." No "overnight",
+  "this morning" or "last night" anywhere.
+- Queue: unchanged and already time-neutral: unread entries, oldest first, no time window.
+- Night use: in the dark theme the desk deck's Open key is a warm dark key with a cream label (the
+  accent ring still marks it primary) instead of a large cream slab.
+- Reader Summarize button: the reader always offers a visible **Summarize** button that opens the
+  same summary sheet as the hold (same `useArticleSummary` consent path; nothing is sent until the
+  reader taps in the sheet, unless automatic summaries were consented to). It is shown only while
+  the article can be summarized (`canSummarize` and the body is not pending). Wide windows: an icon
+  button (thunderbolt, as on the deck) before Star in the top bar. Compact windows: the thumb bar gets
+  a sixth slot before More (every slot is 64×48 at 466px), and Summarize is the first row of the More
+  sheet. Closing the sheet with Esc stays in the article and returns focus to the button.
+  Hold-to-summarize is unchanged (it yields to text selection and fires only on blank space).
+
+The sections below are the original spec, kept for history.
 
 Design source: `.superdesign/design-system.md` (v2). Reference drafts (canvas, read-only):
 inner `ff42ab88…`, outer `0d45f3b4…`, laptop `0f073768…`, reader hold `2b352aac…`, summary sheet `2f285b35…`.

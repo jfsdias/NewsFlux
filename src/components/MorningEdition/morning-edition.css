@@ -1034,6 +1034,18 @@ body {
   outline-offset: 8px;
 }
 
+/* Dark theme is the night read: a cream slab this large glares in a dark room, so Open becomes a
+   warm dark key with a cream label; the accent ring still marks it as the primary action. */
+body[arco-theme="dark"] .morning-deck-button--open {
+  border-color: rgb(251 247 241 / 22%);
+  color: var(--me-cream-label);
+  background: color-mix(in srgb, var(--me-crema-50) 14%, var(--me-deck-bg));
+}
+
+body[arco-theme="dark"] .morning-deck-button--open .morning-deck-hint {
+  color: var(--me-deck-muted);
+}
+
 .morning-deck-button--summarize {
   border-color: rgb(242 181 107 / 45%);
   color: var(--me-cream-label);

@@ -143,3 +143,26 @@ test("right-to-left browsing swaps Previous and Next but keeps Back first and Mo
   assert.deepEqual(order, ["back", "next", "previous", "star", "more"])
   assert.equal(order.includes("text"), false)
 })
+
+test("Summarize takes the slot before More only when the article can be summarized", () => {
+  assert.deepEqual(resolveReaderBarOrder({ canSummarize: true, isRightToLeft: false }), [
+    "back",
+    "previous",
+    "next",
+    "star",
+    "summarize",
+    "more",
+  ])
+  assert.deepEqual(resolveReaderBarOrder({ canSummarize: true, isRightToLeft: true }), [
+    "back",
+    "next",
+    "previous",
+    "star",
+    "summarize",
+    "more",
+  ])
+  assert.equal(
+    resolveReaderBarOrder({ canSummarize: false, isRightToLeft: false }).includes("summarize"),
+    false,
+  )
+})

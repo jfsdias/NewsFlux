@@ -115,7 +115,7 @@
     "logout_description": "Are you sure you want to logout? This action cannot be undone.",
     "unread_count_aria": "%{label}, %{count} unread",
     "items_count_aria": "%{label}, %{count} item |||| %{label}, %{count} items",
-    "morning": "Morning"
+    "morning": "Catch up"
   },
   "sources": {
     "title": "Sources",
@@ -252,6 +252,7 @@
     "close": "Close",
     "font": "Font",
     "more": "More",
+    "summarize": "Summarize",
     "listen": "Listen",
     "listen_stop": "Stop listening",
     "listen_player": "Listening to this article",
@@ -1349,8 +1350,8 @@
     "catalog_unavailable": "Recommendations are unavailable until your source catalog loads successfully."
   },
   "morning_edition": {
-    "title": "Morning Edition",
-    "new_overnight": "%{smart_count} new overnight |||| %{smart_count} new overnight",
+    "title": "Catch up",
+    "new_overnight": "%{smart_count} new |||| %{smart_count} new",
     "progress": "%{index} of %{total}",
     "progress_label": "Story %{index} of %{total}",
     "folders": "Folders",
@@ -1368,13 +1369,13 @@
     "restored": "Back to “%{title}”",
     "now_showing": "%{position}: %{title}",
     "caught_up_title": "You're caught up",
-    "caught_up_tally": "%{smart_count} story this morning |||| %{smart_count} stories this morning",
+    "caught_up_tally": "%{smart_count} story triaged |||| %{smart_count} stories triaged",
     "caught_up_saved": "%{smart_count} saved for later |||| %{smart_count} saved for later",
-    "caught_up_empty": "Nothing new since last night",
+    "caught_up_empty": "Nothing new right now",
     "open_later_list": "Open Later list",
     "done": "Done",
-    "loading": "Gathering last night's stories…",
-    "load_error": "Last night's stories could not be loaded.",
+    "loading": "Gathering new stories…",
+    "load_error": "New stories could not be loaded.",
     "read_time": "%{smart_count} min read |||| %{smart_count} min read",
     "summary_title": "Summary",
     "summary_provenance": "Summary · NewsFlux",

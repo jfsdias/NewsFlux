@@ -3,8 +3,8 @@ import process from "node:process"
 import { expect, test } from "./support/fixtures.js"
 
 /*
- * MORNING — the Morning Edition triage view (docs/design/morning-edition.md, stage 1). The mock
- * swaps in a small invented overnight queue: six unread stories in three folders (oldest first:
+ * MORNING — the Catch up triage view, formerly Morning Edition (docs/design/morning-edition.md,
+ * stage 1). The mock swaps in a small invented queue: six unread stories in three folders (oldest first:
  * 501 … 506), one story without an image (503), and a fourth folder with nothing unread.
  */
 
@@ -20,7 +20,7 @@ const SCREENSHOTS = process.env.MORNING_SCREENSHOTS === "1"
 const openMorning = async (openApp, mock, viewport, settings = {}) => {
   await mock.dataset("morning")
   return openApp({
-    path: "/morning",
+    path: "/catch-up",
     ...viewport,
     touch: true,
     settings: { markReadBy: "manually", ...settings },
@@ -121,6 +121,11 @@ for (const posture of postures) {
     })
     await expectStory(page, QUEUE[0])
     await expect(progress(page)).toHaveText("1 of 6")
+    // Time-neutral: the view is read at any hour.
+    await expect(page.getByRole("heading", { name: "Catch up", exact: true })).toBeVisible()
+    await expect(page.locator(".morning-edition")).not.toContainText(
+      /overnight|this morning|last night|Morning Edition/i,
+    )
     await expect(page.locator(".morning-story-media img")).toBeVisible()
     await expect(story(page)).toHaveAttribute("data-tint-source", "image")
 
@@ -288,7 +293,7 @@ test("MORNING-5: the last decision ends on the Caught-up card with a tally", asy
   }
   const caughtUp = page.getByTestId("morning-caught-up")
   await expect(caughtUp.getByRole("heading", { name: "You're caught up" })).toBeVisible()
-  await expect(caughtUp).toContainText("6 stories this morning · 2 saved for later")
+  await expect(caughtUp).toContainText("6 stories triaged · 2 saved for later")
   await expect(story(page)).toHaveCount(0)
   await expect(actionBar(page)).toHaveCount(0)
 
@@ -302,10 +307,10 @@ test("MORNING-6: nothing unread opens straight on the Caught-up card", async ({
 }) => {
   await mock.dataset("morning")
   await mock.fault("entries", "empty")
-  const { page } = await openApp({ path: "/morning", ...INNER_PORTRAIT, touch: true })
+  const { page } = await openApp({ path: "/catch-up", ...INNER_PORTRAIT, touch: true })
   const caughtUp = page.getByTestId("morning-caught-up")
   await expect(caughtUp.getByRole("heading", { name: "You're caught up" })).toBeVisible()
-  await expect(caughtUp).toContainText("Nothing new since last night")
+  await expect(caughtUp).toContainText("Nothing new right now")
   await caughtUp.getByRole("button", { name: "Done" }).click()
   await expect(page).toHaveURL(/\/$/)
 })
@@ -317,14 +322,14 @@ test("MORNING-7: Open shows the story in the reader; back returns to the next st
   const { page } = await openMorning(openApp, mock, OUTER_PORTRAIT)
   await expectStory(page, 501)
   await action(page, "Open").click()
-  await expect(page).toHaveURL(/\/morning\/entry\/501$/)
+  await expect(page).toHaveURL(/\/catch-up\/entry\/501$/)
   await expect(page.locator(".article-title, .article-header h1").first()).toContainText(
     "Canal boats carry the early shift",
   )
   await expect.poll(() => mock.readIds()).toContain(501)
 
   await page.keyboard.press("Escape")
-  await expect(page).toHaveURL(/\/morning$/)
+  await expect(page).toHaveURL(/\/catch-up$/)
   await expectStory(page, 502)
   await expect(progress(page)).toHaveText("2 of 6")
 })
@@ -386,7 +391,7 @@ test("MORNING-10: on the outer screen every rail destination and Settings fit, a
   const { page } = await openMorning(openApp, mock, OUTER_LANDSCAPE)
   await expectStory(page, 501)
   const rail = page.getByTestId("medium-navigation-rail")
-  await expect(rail.getByRole("link", { name: "Morning" })).toHaveAttribute("aria-current", "page")
+  await expect(rail.getByRole("link", { name: "Catch up" })).toHaveAttribute("aria-current", "page")
   const items = await rail.evaluate((node) =>
     [...node.querySelectorAll(".medium-navigation-item")].map((item) => {
       const box = item.getBoundingClientRect()
@@ -507,4 +512,31 @@ test("MORNING-12: the eyebrow keeps the source in small caps and the age in plai
   }))
   expect(styles.source).toBe("uppercase")
   expect(styles.age).toBe("none")
+})
+
+test("CATCH-UP-REDIRECT-1: the old /morning address moves to /catch-up in place", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("morning")
+  const { page, errors } = await openApp({
+    path: "/all",
+    ...INNER_LANDSCAPE,
+    touch: true,
+    settings: { markReadBy: "manually" },
+  })
+  await expect(page).toHaveURL(/\/all$/)
+
+  // A bookmark keeps its query and hash, and replaces itself: Back skips the old address.
+  await page.goto("/morning?from=bookmark#queue")
+  await expect(page).toHaveURL(/\/catch-up\?from=bookmark#queue$/)
+  await expectStory(page, 501)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/all$/)
+
+  // An old reader link opens the same story under /catch-up.
+  await page.goto("/morning/entry/502")
+  await expect(page).toHaveURL(/\/catch-up\/entry\/502$/)
+  await expect(page.locator(".article-title")).toBeVisible()
+  expect(errors).toEqual([])
 })

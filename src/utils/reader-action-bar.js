@@ -41,16 +41,18 @@ export const resolveReaderNavigationItems = ({
 
 /**
  * Slots of the compact thumb bar, in visual order: Back first (the most frequent exit), the two
- * article steps, Star, and More last. Text settings live inside More. Previous/Next swap places
- * for right-to-left browsing, like everywhere else.
+ * article steps, Star, Summarize when this article can be summarized, and More last. Text settings
+ * live inside More. Previous/Next swap places for right-to-left browsing, like everywhere else.
+ * Six slots still leave every target well above 44px at the narrowest compact width (466px).
  *
- * @param {{ isRightToLeft: boolean }} params
- * @returns {Array<"back" | "previous" | "next" | "star" | "more">}
+ * @param {{ isRightToLeft: boolean, canSummarize?: boolean }} params
+ * @returns {Array<"back" | "previous" | "next" | "star" | "summarize" | "more">}
  */
-export const resolveReaderBarOrder = ({ isRightToLeft }) => [
+export const resolveReaderBarOrder = ({ canSummarize = false, isRightToLeft }) => [
   "back",
   ...(isRightToLeft ? ["next", "previous"] : ["previous", "next"]),
   "star",
+  ...(canSummarize ? ["summarize"] : []),
   "more",
 ]
 

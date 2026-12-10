@@ -1,12 +1,12 @@
 import { Button, Dropdown, Menu, Popover, Skeleton, Typography } from "@arco-design/web-react"
 import {
   IconCalendar,
+  IconCheckCircle,
   IconExclamationCircle,
   IconHistory,
   IconRefresh,
   IconRight,
   IconStar,
-  IconSun,
   IconUnorderedList,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
@@ -276,10 +276,10 @@ const SidebarMenuItems = () => {
         path="/today"
       />
       <CustomMenuItem
-        Icon={IconSun}
+        Icon={IconCheckCircle}
         count={0}
         label={polyglot.t("sidebar.morning")}
-        path="/morning"
+        path="/catch-up"
       />
       <CustomMenuItem
         Icon={IconStar}
