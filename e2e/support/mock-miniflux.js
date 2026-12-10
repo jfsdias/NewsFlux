@@ -16,7 +16,7 @@ const CORS_HEADERS = {
 const MINUTE = 60_000
 const SLOW_RESPONSE_MS = 6000
 
-const categories = [
+const defaultCategories = [
   { id: 1, title: "Tecnologia" },
   { id: 2, title: "Mundo" },
   { id: 3, title: "Economia" },
@@ -41,7 +41,7 @@ const imageShapes = [
 ]
 const filler = "Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor "
 
-const buildFeeds = (now) =>
+const buildFeeds = (now, categories = defaultCategories) =>
   feedNames.map((title, index) => ({
     id: index + 1,
     user_id: 1,
@@ -93,6 +93,86 @@ const buildEntries = (now, feeds, imageBase) =>
       share_code: "",
       starred: index % 13 === 0,
       reading_time: 1 + (index % 9),
+      enclosures: [],
+      tags: [],
+      feed,
+    }
+  })
+
+// Morning Edition dataset (`/__e2e/dataset?name=morning`): a small overnight queue with invented
+// outlets, folders and stories. One folder has no unread stories, one story has no image.
+const MORNING_HOUR = 60 * MINUTE
+const morningCategories = [
+  { id: 11, title: "Cities" },
+  { id: 12, title: "Kitchen" },
+  { id: 13, title: "Science Desk" },
+  { id: 14, title: "Gadgets" },
+]
+const morningFeedSpecs = [
+  { id: 21, title: "Morning Lantern", categoryId: 11 },
+  { id: 22, title: "Pantry Dispatch", categoryId: 12 },
+  { id: 23, title: "Quiet Orbit", categoryId: 13 },
+  { id: 24, title: "Circuit Almanac", categoryId: 14 },
+]
+const morningStories = [
+  [501, 21, 9, true, "Canal boats carry the early shift across the old harbour"],
+  [502, 22, 8, true, "A bakery that opens at four, and the queue that waits for it"],
+  [503, 23, 7, false, "Why the night sky looks brighter on a cold winter evening"],
+  [504, 21, 6, true, "Rooftop gardens cool a narrow street by two degrees"],
+  [505, 22, 5, true, "Five pantry staples that keep for a whole season"],
+  [
+    506,
+    23,
+    4,
+    true,
+    "A patient survey of tide pools finds that the smallest snails travel the farthest, and nobody quite knows why they bother to make the trip",
+  ],
+  [507, 24, 3, true, "A pocket radio that runs for a month on one battery"],
+]
+const morningParagraph =
+  "The morning crew arrives before the light does, and the work moves at the pace of the water. Neighbours trade notes, the kettles start, and the day takes shape one small errand at a time. "
+
+const buildMorningFeeds = (now) =>
+  morningFeedSpecs.map(({ id, title, categoryId }) => ({
+    id,
+    user_id: 1,
+    title,
+    site_url: `https://feed${id}.example.invalid`,
+    feed_url: `https://feed${id}.example.invalid/rss`,
+    checked_at: new Date(now).toISOString(),
+    parsing_error_count: 0,
+    parsing_error_message: "",
+    disabled: false,
+    hide_globally: false,
+    category: morningCategories.find((category) => category.id === categoryId),
+    icon: { feed_id: id, icon_id: id },
+  }))
+
+const buildMorningEntries = (now, feeds, imageBase) =>
+  morningStories.map(([id, feedId, hoursAgo, hasImage, title]) => {
+    const feed = feeds.find((candidate) => candidate.id === feedId)
+    const published = new Date(now - hoursAgo * MORNING_HOUR).toISOString()
+    const image = hasImage
+      ? `<figure><img src="${imageBase}/img/${id}.svg?w=1200&h=800" width="1200" height="800" alt="Illustration ${id}"></figure>`
+      : ""
+    return {
+      id,
+      user_id: 1,
+      feed_id: feed.id,
+      // The gadgets folder starts with nothing unread, so its chip stays hidden.
+      status: feed.id === 24 ? "read" : "unread",
+      hash: `m${id}`,
+      title,
+      url: `https://feed${feed.id}.example.invalid/story/${id}`,
+      comments_url: "",
+      published_at: published,
+      created_at: published,
+      changed_at: published,
+      content: `${image}<p>${morningParagraph.repeat(2)}</p><p>${morningParagraph}</p>`,
+      author: "Desk",
+      share_code: "",
+      starred: false,
+      reading_time: 3 + (id % 4),
       enclosures: [],
       tags: [],
       feed,
@@ -186,10 +266,23 @@ const image = (url, response) => {
 const createMockMiniflux = ({ port }) => {
   const imageBase = `http://127.0.0.1:${port}`
   const now = Date.now()
-  const feeds = buildFeeds(now)
-  const pristineFeeds = structuredClone(feeds)
+  const defaultFeeds = buildFeeds(now)
+  const pristineFeeds = structuredClone(defaultFeeds)
+  let categories = defaultCategories
+  let feeds = defaultFeeds
   const feedById = (id) => feeds.find((feed) => String(feed.id) === id)
-  let entries = buildEntries(now, feeds, imageBase)
+  const defaultEntries = buildEntries(now, defaultFeeds, imageBase)
+  let entries = defaultEntries
+
+  // Swaps the whole synthetic account for a named dataset until the next reset.
+  const useDataset = (name) => {
+    if (name === "morning") {
+      const datasetNow = Date.now()
+      categories = morningCategories
+      feeds = buildMorningFeeds(datasetNow)
+      entries = buildMorningEntries(datasetNow, feeds, imageBase)
+    }
+  }
   const faults = {}
   const hits = []
   const mutations = []
@@ -203,7 +296,9 @@ const createMockMiniflux = ({ port }) => {
       delete faults[key]
     }
     mode = "ok"
-    entries = entries
+    categories = defaultCategories
+    feeds = defaultFeeds
+    entries = defaultEntries
       .filter((entry) => entry.id < INJECTED_ID_BASE)
       .map((entry) => ({ ...entry, status: "unread", starred: entry.id % 13 === 0 }))
     hits.length = 0
@@ -212,7 +307,7 @@ const createMockMiniflux = ({ port }) => {
     for (const key of Object.keys(refreshOutcomes)) {
       delete refreshOutcomes[key]
     }
-    for (const [index, feed] of feeds.entries()) {
+    for (const [index, feed] of defaultFeeds.entries()) {
       Object.assign(feed, structuredClone(pristineFeeds[index]), {
         checked_at: new Date().toISOString(),
       })
@@ -332,6 +427,8 @@ const createMockMiniflux = ({ port }) => {
         count: Number(searchParams.get("count") ?? 3),
         refresh: searchParams.get("refresh") ?? undefined,
       })
+    } else if (pathname === "/__e2e/dataset") {
+      useDataset(searchParams.get("name"))
     } else if (pathname === "/__e2e/inject") {
       inject(Number(searchParams.get("count") ?? 3), {
         title: searchParams.get("title") ?? undefined,

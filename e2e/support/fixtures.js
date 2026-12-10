@@ -23,6 +23,8 @@ const createMockClient = () => ({
   reset: () => control("/__e2e/reset"),
   fault: (target, kind) => control(`/__e2e/fault?target=${target}&kind=${kind}`),
   mode: (mode) => control(`/__e2e/mode?mode=${mode}`),
+  // Replaces the synthetic account with a named dataset ("morning") until the next reset.
+  dataset: (name) => control(`/__e2e/dataset?name=${name}`),
   inject: (count = 3, { title, feed, age, starred, status, url } = {}) => {
     const query = new URLSearchParams({ count: String(count) })
     for (const [key, value] of Object.entries({ title, feed, age, starred, status, url })) {
