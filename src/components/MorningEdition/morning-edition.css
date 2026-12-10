@@ -774,3 +774,415 @@ body[arco-theme="dark"] {
     animation: none;
   }
 }
+
+/*
+ * Desk (laptop) mode, stage 2. The whole window, like a laptop: the story on the paper above, the
+ * control deck below. The deck stays espresso in both themes (it is the "keyboard"). On a real
+ * horizontal fold the rows follow the segments and the hinge row holds nothing interactive;
+ * otherwise the window splits about 45 / 55.
+ */
+body {
+  --me-deck-bg: var(--me-espresso-800);
+  --me-deck-text: #ede6dd;
+  --me-deck-muted: #b9aea2;
+  --me-deck-skip: #2a231d;
+  --me-deck-line: rgb(255 255 255 / 10%);
+  --me-deck-accent: #ff8a3d;
+}
+
+.morning-edition--desk {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: grid;
+  grid-template-rows: minmax(0, 45fr) minmax(0, 55fr);
+  width: auto;
+  height: auto;
+  padding: 0;
+  background: var(--me-deck-bg);
+}
+
+.morning-edition--desk[data-desk="fold"] {
+  grid-template-rows: var(--me-desk-top) var(--me-desk-hinge) minmax(0, 1fr);
+}
+
+@media (vertical-viewport-segments: 2) {
+  .morning-edition--desk[data-desk="fold"] {
+    grid-template-rows:
+      env(viewport-segment-height 0 0, var(--me-desk-top))
+      calc(env(viewport-segment-top 0 1, 0px) - env(viewport-segment-bottom 0 0, 0px))
+      minmax(0, 1fr);
+  }
+}
+
+.morning-desk-hinge {
+  background: #000;
+}
+
+.morning-desk-top {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 12px 24px 16px;
+  background: var(--me-surface-paper);
+}
+
+.morning-desk-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.morning-desk-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--me-text);
+  font: 600 18px/24px var(--me-font-headline);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.morning-desk-folder {
+  color: var(--me-text-muted);
+  font: 500 15px/20px var(--nf-font-ui);
+}
+
+.morning-edition--desk .morning-stage {
+  padding: 0;
+}
+
+/* The compact card: image left, eyebrow, a two-line headline and a one-line excerpt. */
+.morning-edition--desk .morning-story {
+  flex-direction: row;
+  border-radius: var(--me-radius-card-outer);
+}
+
+.morning-edition--desk .morning-story-media {
+  flex: 0 0 34%;
+}
+
+.morning-edition--desk .morning-story-body {
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 28px;
+}
+
+.morning-edition--desk .morning-story-headline {
+  font-size: 24px;
+  line-height: 1.15;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.morning-edition--desk .morning-story-excerpt {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+/* The deck: toast row, the four buttons, then progress and provenance. */
+.morning-desk-deck {
+  display: grid;
+  grid-template-rows: 44px minmax(0, 176px) auto;
+  align-content: center;
+  row-gap: 10px;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 10px 20px 14px;
+  border-top: 1px solid var(--me-deck-line);
+  color: var(--me-deck-text);
+  background: var(--me-deck-bg);
+  /* The hinge shade: where the screen meets the deck. */
+  box-shadow: inset 0 14px 16px -14px rgb(0 0 0 / 55%);
+}
+
+.morning-desk-toast-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.morning-desk-toast-slot .morning-undo-toast {
+  position: static;
+  max-width: 100%;
+  border: 1px solid var(--me-deck-line);
+  color: var(--me-deck-text);
+  background: var(--me-espresso-700);
+  transform: none;
+  animation-name: morning-desk-toast-in;
+}
+
+.morning-desk-toast-slot .morning-undo-toast-action {
+  color: var(--me-deck-accent);
+}
+
+.morning-deck {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
+  align-self: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 940px;
+  height: 100%;
+  margin: 0 auto;
+}
+
+.morning-deck-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 100%;
+  padding: 12px;
+  border: 1px solid transparent;
+  border-radius: var(--me-radius-card);
+  font: 600 17px/22px var(--nf-font-ui);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform var(--me-dur-chip) ease,
+    filter var(--me-dur-chip) ease;
+}
+
+.morning-deck-button:active {
+  transform: scale(0.97);
+  filter: brightness(0.92);
+}
+
+.morning-deck-button:focus-visible {
+  outline: 3px solid var(--me-deck-accent);
+  outline-offset: 3px;
+}
+
+.morning-deck-icon {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  margin-bottom: 6px;
+  font-size: 32px;
+}
+
+.morning-deck-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.morning-deck-hint {
+  font: 500 12px/16px var(--nf-font-ui);
+  letter-spacing: 0.02em;
+}
+
+.morning-deck-button--skip {
+  border-color: var(--me-deck-line);
+  color: var(--me-deck-text);
+  background: var(--me-deck-skip);
+}
+
+.morning-deck-button--skip .morning-deck-hint {
+  color: var(--me-deck-muted);
+}
+
+.morning-deck-button--later {
+  color: var(--me-espresso-800);
+  background: var(--me-brass-400);
+}
+
+.morning-deck-button--later .morning-deck-hint {
+  color: #4a3b24;
+}
+
+/* Open: the primary action, wider, ringed in the deck accent. */
+.morning-deck-button--open {
+  color: var(--me-espresso-800);
+  background: var(--me-crema-50);
+  box-shadow:
+    0 0 0 4px var(--me-deck-bg),
+    0 0 0 6px var(--me-deck-accent);
+}
+
+.morning-deck-button--open .morning-deck-hint {
+  color: #5a4e42;
+}
+
+.morning-deck-button--open:focus-visible {
+  outline-color: var(--me-crema-50);
+  outline-offset: 8px;
+}
+
+.morning-deck-button--summarize {
+  border-color: rgb(242 181 107 / 45%);
+  color: var(--me-cream-label);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--me-ai-1) 28%, var(--me-deck-bg)),
+    color-mix(in srgb, var(--me-ai-2) 28%, var(--me-deck-bg)),
+    color-mix(in srgb, var(--me-ai-3) 28%, var(--me-deck-bg))
+  );
+}
+
+.morning-deck-button--summarize .morning-deck-hint {
+  color: #d9cfc4;
+}
+
+.morning-desk-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  max-width: 940px;
+  margin: 0 auto;
+}
+
+.morning-desk-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.morning-desk-progress p {
+  margin: 0;
+  overflow: hidden;
+  color: var(--me-deck-accent);
+  font: 600 13px/18px var(--nf-font-ui);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.morning-desk-progress-bar {
+  flex: 0 1 160px;
+  width: 160px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--me-deck-line);
+}
+
+.morning-desk-progress-bar span {
+  display: block;
+  height: 100%;
+  background: var(--me-deck-accent);
+  transform-origin: left center;
+  transition: transform var(--me-dur-card) var(--me-ease);
+}
+
+.morning-desk-provenance {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--me-deck-muted);
+  font: 500 12px/16px var(--nf-font-ui);
+  white-space: nowrap;
+}
+
+/* The header toggle (landscape only): pressed while desk mode is on. */
+.morning-desk-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--me-hairline);
+  border-radius: 999px;
+  color: var(--me-text);
+  background: transparent;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.morning-desk-toggle[aria-pressed="true"] {
+  border-color: transparent;
+  color: var(--me-on-accent);
+  background: var(--me-accent);
+}
+
+.morning-desk-toggle:focus-visible {
+  outline: 3px solid var(--me-accent);
+  outline-offset: 2px;
+}
+
+/* Short windows (the outer screen, 466px tall): tighter rows so the card and deck both fit. */
+@media (max-height: 520px) {
+  .morning-desk-top {
+    gap: 6px;
+    padding: 8px 16px 10px;
+  }
+
+  .morning-edition--desk .morning-story-body {
+    gap: 6px;
+    padding: 12px 20px;
+  }
+
+  .morning-edition--desk .morning-story-headline {
+    font-size: 20px;
+  }
+
+  .morning-edition--desk .morning-story-meta {
+    display: none;
+  }
+
+  .morning-desk-deck {
+    grid-template-rows: 40px minmax(0, 176px) auto;
+    row-gap: 8px;
+    padding: 8px 16px 10px;
+  }
+
+  .morning-deck {
+    gap: 10px;
+  }
+
+  .morning-deck-button {
+    padding: 8px;
+    border-radius: var(--me-radius-card-outer);
+  }
+
+  .morning-deck-icon {
+    margin-bottom: 2px;
+  }
+}
+
+@keyframes morning-desk-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .morning-deck-button,
+  .morning-desk-progress-bar span {
+    transition: none;
+  }
+
+  .morning-deck-button:active {
+    transform: none;
+  }
+
+  .morning-desk-toast-slot .morning-undo-toast {
+    animation: none;
+  }
+}

@@ -1,16 +1,20 @@
 import { Message } from "@arco-design/web-react"
+import { IconDesktop, IconThunderbolt } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import dayjs from "dayjs"
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { useNavigate } from "react-router"
 
 import CaughtUpCard from "./CaughtUpCard"
 import { FolderChips, FolderPill } from "./FolderChipRow"
 import MorningActionBar from "./MorningActionBar"
+import MorningDeck from "./MorningDeck"
 import StoryCard from "./StoryCard"
 import SummarySheet from "./SummarySheet"
 import UndoToast from "./UndoToast"
 
+import useDeskPosture from "@/hooks/useDeskPosture"
 import useEntryActions, { updateEntriesStatusOptimistically } from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
 import { prefersReducedMotionState } from "@/hooks/useScreenWidth"
@@ -19,10 +23,13 @@ import { contentState, filteredEntriesState } from "@/store/contentState"
 import { unreadTotalState, visibleCategoriesState } from "@/store/dataState"
 import {
   MORNING_ALL_FOLDERS,
+  morningDeskModeState,
   morningFolderState,
+  setMorningDeskMode,
   setMorningFolder,
 } from "@/store/morningEditionState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
+import { canOfferDeskToggle, resolveDeskMode } from "@/utils/desk-posture"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 import {
   createQueueState,
@@ -87,6 +94,8 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   const { isDesktop } = useWindowClass()
   const prefersReducedMotion = useStore(prefersReducedMotionState)
   const folder = useStore(morningFolderState)
+  const prefersDesk = useStore(morningDeskModeState)
+  const posture = useDeskPosture()
   const categoryId = folder === MORNING_ALL_FOLDERS ? "" : folder
   const { activeContent, articleListError, infoFrom, infoId, isArticleListReady } = useStore(
     contentState,
@@ -103,6 +112,10 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   const [sheetEntryId, setSheetEntryId] = useState(null)
   const [enterFrom, setEnterFrom] = useState("fade")
   const summarizeRef = useRef(null)
+  const openRef = useRef(null)
+  const deskToggleRef = useRef(null)
+  // After the toggle is pressed, where focus should land once the layout has switched.
+  const pendingFocusRef = useRef(null)
   // What each decision changed in Miniflux, so undo reverts exactly that.
   const effectsRef = useRef(new Map())
   const entriesById = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries])
@@ -328,6 +341,43 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   const Heading = isDesktop ? "h2" : "h1"
   const isDeciding = status === "deciding" && Boolean(currentEntry)
   const progressRatio = progress.total > 0 ? progress.decided / progress.total : 0
+  const folderName =
+    folders.find((candidate) => candidate.id === folder)?.name ?? polyglot.t("morning_edition.all")
+
+  // Desk mode: on a real horizontal fold, or by the remembered toggle in landscape. It is for
+  // deciding, so it steps aside for the reader, the caught-up card and load states.
+  const deskMode = resolveDeskMode({ ...posture, preferred: prefersDesk })
+  const showDeskToggle = canOfferDeskToggle(posture)
+  const isDesk = Boolean(deskMode) && !activeContent && (isDeciding || status === "loading")
+
+  const toggleDesk = useCallback(() => {
+    pendingFocusRef.current = prefersDesk ? "toggle" : "open"
+    setMorningDeskMode(!prefersDesk)
+  }, [prefersDesk])
+
+  useEffect(() => {
+    const pending = pendingFocusRef.current
+    if (!pending) {
+      return
+    }
+    pendingFocusRef.current = null
+    const target = pending === "open" && isDesk ? openRef.current : deskToggleRef.current
+    target?.focus()
+  }, [isDesk])
+
+  const deskToggle = showDeskToggle && (
+    <button
+      ref={deskToggleRef}
+      aria-label={polyglot.t("morning_edition.desk_mode")}
+      aria-pressed={prefersDesk}
+      className="morning-desk-toggle"
+      title={polyglot.t("morning_edition.desk_mode")}
+      type="button"
+      onClick={toggleDesk}
+    >
+      <IconDesktop aria-hidden="true" />
+    </button>
+  )
 
   let stage
   if (articleListError && status === "loading") {
@@ -371,6 +421,103 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
     )
   }
 
+  const progressLabel = polyglot.t("morning_edition.progress_label", {
+    index: progress.position,
+    total: progress.total,
+  })
+  const progressText = polyglot.t("morning_edition.progress", {
+    index: progress.position,
+    total: progress.total,
+  })
+  const announcer = (
+    <p aria-live="polite" className="a11y-visually-hidden" data-testid="morning-announcer">
+      {announcement}
+    </p>
+  )
+  const summarySheet = (
+    <SummarySheet
+      entry={sheetEntry}
+      returnFocusRef={summarizeRef}
+      onClose={() => setSheetEntryId(null)}
+      onLater={handlers.later}
+      onRead={handlers.open}
+    />
+  )
+  const undoToast = (
+    <UndoToast
+      message={toast?.message ?? null}
+      polyglot={polyglot}
+      toastKey={toast?.key}
+      onDismiss={dismissToast}
+      onUndo={undo}
+    />
+  )
+
+  if (isDesk) {
+    const foldStyle =
+      deskMode === "fold"
+        ? {
+            "--me-desk-top": `${posture.fold.topHeight}px`,
+            "--me-desk-hinge": `${posture.fold.hingeHeight}px`,
+          }
+        : undefined
+    // A layer over the whole window (the app shell's rail would otherwise cross the hinge), so it
+    // lives at the document root, outside the shell's stacking contexts.
+    return createPortal(
+      <section
+        aria-labelledby="morning-edition-title"
+        className="morning-edition morning-edition--desk"
+        data-desk={deskMode}
+        style={foldStyle}
+      >
+        <div className="morning-desk-top">
+          <header className="morning-desk-header">
+            <Heading className="morning-desk-title" id="morning-edition-title">
+              {polyglot.t("morning_edition.title")}
+              <span className="morning-desk-folder"> · {folderName}</span>
+            </Heading>
+            {deskToggle}
+          </header>
+          <div className="morning-stage">{stage}</div>
+        </div>
+        {deskMode === "fold" && <div aria-hidden="true" className="morning-desk-hinge" />}
+        <div className="morning-desk-deck" data-testid="morning-deck">
+          <div className="morning-desk-toast-slot">{undoToast}</div>
+          {isDeciding && (
+            <MorningDeck
+              handlers={handlers}
+              openRef={openRef}
+              polyglot={polyglot}
+              summarizeRef={summarizeRef}
+            />
+          )}
+          <div className="morning-desk-footer">
+            <div className="morning-desk-progress">
+              <p>
+                {isDeciding && (
+                  <span aria-label={progressLabel} data-testid="morning-progress">
+                    {progressText}
+                  </span>
+                )}
+                <span className="morning-desk-progress-folder"> · {folderName}</span>
+              </p>
+              <div aria-hidden="true" className="morning-desk-progress-bar">
+                <span style={{ transform: `scaleX(${progressRatio})` }} />
+              </div>
+            </div>
+            <p className="morning-desk-provenance">
+              <IconThunderbolt aria-hidden="true" />
+              {polyglot.t("morning_edition.summary_provenance")}
+            </p>
+          </div>
+        </div>
+        {announcer}
+        {summarySheet}
+      </section>,
+      document.body,
+    )
+  }
+
   return (
     <section aria-labelledby="morning-edition-title" className="morning-edition">
       <header className="morning-header">
@@ -391,19 +538,10 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
           selected={folder}
           onSelect={handleSelectFolder}
         />
+        {deskToggle}
         {isDeciding && (
-          <p
-            className="morning-progress"
-            data-testid="morning-progress"
-            aria-label={polyglot.t("morning_edition.progress_label", {
-              index: progress.position,
-              total: progress.total,
-            })}
-          >
-            {polyglot.t("morning_edition.progress", {
-              index: progress.position,
-              total: progress.total,
-            })}
+          <p aria-label={progressLabel} className="morning-progress" data-testid="morning-progress">
+            {progressText}
           </p>
         )}
       </header>
@@ -420,23 +558,9 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
       {isDeciding && (
         <MorningActionBar handlers={handlers} polyglot={polyglot} summarizeRef={summarizeRef} />
       )}
-      <UndoToast
-        message={toast?.message ?? null}
-        polyglot={polyglot}
-        toastKey={toast?.key}
-        onDismiss={dismissToast}
-        onUndo={undo}
-      />
-      <p aria-live="polite" className="a11y-visually-hidden" data-testid="morning-announcer">
-        {announcement}
-      </p>
-      <SummarySheet
-        entry={sheetEntry}
-        returnFocusRef={summarizeRef}
-        onClose={() => setSheetEntryId(null)}
-        onLater={handlers.later}
-        onRead={handlers.open}
-      />
+      {undoToast}
+      {announcer}
+      {summarySheet}
     </section>
   )
 }
