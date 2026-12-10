@@ -8,6 +8,8 @@ import { polyglotState } from "@/hooks/useLanguage"
 import { dataState } from "@/store/dataState"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 
+// The sheet's tokens (--me-*) live there; the reader opens it without the Morning view loaded.
+import "./morning-edition.css"
 import "./SummarySheet.css"
 
 /**
@@ -16,7 +18,7 @@ import "./SummarySheet.css"
  * the reader's own ArticleSummaryStates. Nothing is sent before the reader asks: with automatic
  * summaries off the sheet first says what a tap sends; with them on (consent given) it starts.
  */
-const SummaryBody = ({ entry, onLater, onRead, polyglot }) => {
+const SummaryBody = ({ entry, inReader, onLater, onRead, polyglot }) => {
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const articleSummary = useArticleSummary({
     activeContent: entry,
@@ -75,7 +77,11 @@ const SummaryBody = ({ entry, onLater, onRead, polyglot }) => {
           </>
         ) : (
           <p className="summary-sheet__notice" role="status">
-            {polyglot.t("morning_edition.summary_unavailable")}
+            {polyglot.t(
+              inReader
+                ? "morning_edition.summary_unavailable_reader"
+                : "morning_edition.summary_unavailable",
+            )}
           </p>
         )}
       </section>
@@ -104,8 +110,10 @@ const SummaryBody = ({ entry, onLater, onRead, polyglot }) => {
  * - `onRead()`: "Read the article" — the caller opens it.
  * - `onLater()`: optional "Later" — the caller saves it; omit to hide the button.
  * - `returnFocusRef`: where focus goes when the sheet closes (defaults to where it was).
+ * - `inReader`: opened over the article itself (the reader's hold-to-summarize), so the copy does
+ *   not send the reader to open it. Defaults to false (Morning Edition).
  */
-const SummarySheet = ({ entry, onClose, onLater, onRead, returnFocusRef }) => {
+const SummarySheet = ({ entry, inReader = false, onClose, onLater, onRead, returnFocusRef }) => {
   const { polyglot } = useStore(polyglotState)
   // Keep the last story while the sheet animates out.
   const [shownEntry, setShownEntry] = useState(entry)
@@ -131,6 +139,7 @@ const SummarySheet = ({ entry, onClose, onLater, onRead, returnFocusRef }) => {
         <SummaryBody
           key={shownEntry.id}
           entry={shownEntry}
+          inReader={inReader}
           polyglot={polyglot}
           onLater={onLater}
           onRead={onRead}

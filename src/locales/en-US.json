@@ -1387,6 +1387,8 @@
     "summary_later": "Later",
     "summary_close": "Close summary",
     "summary_unavailable": "Summaries aren't set up for this account. Open the story to read it in full.",
-    "gesture_hint": "Swipe left to skip, right to save for later. Hold for a summary."
+    "summary_unavailable_reader": "Summaries aren't set up for this account.",
+    "gesture_hint": "Swipe left to skip, right to save for later. Hold for a summary.",
+    "hold_hint": "Keep holding to summarize"
   }
 }
