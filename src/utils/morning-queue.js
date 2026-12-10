@@ -6,6 +6,9 @@
  * state = { scopeKey, ids, decisions: [{ id, decision }] }
  */
 
+// One morning's queue is one request: enough for a night of feeds, bounded for the device.
+export const MORNING_QUEUE_LIMIT = 250
+
 export const MORNING_DECISIONS = Object.freeze({
   SKIP: "skip",
   LATER: "later",
