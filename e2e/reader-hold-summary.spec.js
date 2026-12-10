@@ -6,7 +6,7 @@ import { expect, test } from "./support/fixtures.js"
  * READER-HOLD — hold-to-summarize in the article reader (docs/design/morning-edition.md, stage 3).
  * Holds are real touches sent through CDP (Input.dispatchTouchEvent), so Chromium produces touch
  * pointer events, its own long-press and scroll handling. The story is 501 from the invented
- * "morning" dataset, opened in the reader at /morning/entry/501.
+ * "morning" dataset, opened in the reader at /catch-up/entry/501.
  */
 
 const INNER_LANDSCAPE = { id: "951", width: 951, height: 669 }
@@ -19,7 +19,7 @@ const SCREENSHOTS = process.env.HOLD_SCREENSHOTS === "1"
 const openReader = async (openApp, mock, viewport, settings = {}) => {
   await mock.dataset("morning")
   const opened = await openApp({
-    path: "/morning/entry/501",
+    path: "/catch-up/entry/501",
     width: viewport.width,
     height: viewport.height,
     touch: true,
@@ -169,7 +169,7 @@ for (const posture of holdThemes) {
       await sheet(page).getByRole("button", { name: "Read the article" }).click()
       await expect(sheet(page)).toBeHidden()
     }
-    await expect(page).toHaveURL(/\/morning\/entry\/501$/)
+    await expect(page).toHaveURL(/\/catch-up\/entry\/501$/)
     expect(errors).toEqual([])
   })
 }
@@ -296,7 +296,7 @@ test("READER-HOLD-8: a held mouse button does nothing (the desktop has the Summa
 }) => {
   await mock.dataset("morning")
   const { page } = await openApp({
-    path: "/morning/entry/501",
+    path: "/catch-up/entry/501",
     width: INNER_LANDSCAPE.width,
     height: INNER_LANDSCAPE.height,
     settings: { markReadBy: "manually" },

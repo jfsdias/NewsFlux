@@ -3,11 +3,11 @@ import process from "node:process"
 import { expect, test } from "./support/fixtures.js"
 
 /*
- * MORNING-DESK — Morning Edition desk (laptop) mode (docs/design/morning-edition.md, stage 2). The
+ * MORNING-DESK — Catch up desk (laptop) mode (docs/design/morning-edition.md, stage 2). The
  * top half shows the story, the bottom half is a control deck of the same four actions, bigger.
  * A real horizontal fold lays out on its segments (emulated here through Chromium's device-metrics
  * display feature); without one, a remembered "Desk mode" toggle splits landscape windows ≥ 600.
- * Same invented overnight queue as MORNING (501 … 506, oldest first).
+ * Same invented queue as MORNING (501 … 506, oldest first).
  */
 
 const INNER_LANDSCAPE = { width: 951, height: 669 }
@@ -26,7 +26,7 @@ const SCREENSHOTS = process.env.MORNING_SCREENSHOTS === "1"
 const openMorning = async (openApp, mock, viewport, settings = {}) => {
   await mock.dataset("morning")
   return openApp({
-    path: "/morning",
+    path: "/catch-up",
     ...viewport,
     touch: true,
     settings: { markReadBy: "manually", ...settings },
@@ -203,7 +203,7 @@ test("MORNING-DESK-2: deck decisions, keys and undo act exactly as the action ba
 
   // Open goes to the reader; the deck yields to it.
   await page.keyboard.press("o")
-  await expect(page).toHaveURL(/\/morning\/entry\/502$/)
+  await expect(page).toHaveURL(/\/catch-up\/entry\/502$/)
   await expect(page.locator(".article-title, .article-header h1").first()).toContainText(
     "A bakery that opens at four",
   )
@@ -282,7 +282,7 @@ test("MORNING-DESK-5: on a real horizontal fold the story and deck sit on the tw
     mobile: true,
     displayFeature: { orientation: "horizontal", offset: 326, maskLength: 16 },
   })
-  await page.goto("/morning")
+  await page.goto("/catch-up")
   await expectStory(page, 501)
   expect(await page.evaluate(() => globalThis.viewport.segments.length)).toBe(2)
 
