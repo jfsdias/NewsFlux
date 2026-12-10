@@ -336,6 +336,8 @@
     "counts_refresh_error_scoped": "%{smart_count} selected article marked as read in %{scope}, but unread counts may be out of date |||| %{smart_count} selected articles marked as read in %{scope}, but unread counts may be out of date"
   },
   "article_list": {
+    "show_duplicates": "Show %{smart_count} duplicate |||| Show %{smart_count} duplicates",
+    "hide_duplicates": "Hide %{smart_count} duplicate |||| Hide %{smart_count} duplicates",
     "sort_direction_desc": "Newest first",
     "sort_direction_asc": "Oldest first",
     "filter_status_group_label": "Filter articles by status",

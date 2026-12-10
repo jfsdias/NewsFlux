@@ -38,6 +38,7 @@ import {
 } from "@/store/settingsState"
 import createArticleListSnapshotIdentity from "@/utils/article-list-snapshot-identity"
 import { formatLocalizedDate } from "@/utils/date"
+import getDuplicateToggleLabel from "@/utils/duplicate-toggle-label"
 import { getHomeIdentityKey } from "@/utils/home-page"
 
 import "./ArticleList.css"
@@ -142,6 +143,7 @@ const ArticleList = forwardRef(
       setDuplicateSelectionMode(selectionMode)
       return () => setDuplicateSelectionMode(false)
     }, [selectionMode])
+    const { polyglot } = useStore(polyglotState)
     const expandedIds = projection.ids
     const toggleGroup = toggleDuplicateGroup
     const groupControl = (entry) => {
@@ -151,12 +153,16 @@ const ArticleList = forwardRef(
       }
       const isExpanded = expandedIds.has(entry.id)
       return (
-        <Button aria-expanded={isExpanded} size="small" onClick={() => toggleGroup(entry.id)}>
-          {isExpanded ? `Hide ${count - 1} duplicates` : `Show ${count - 1} duplicates`}
+        <Button
+          aria-expanded={isExpanded}
+          className="article-duplicates-toggle"
+          size="small"
+          onClick={() => toggleGroup(entry.id)}
+        >
+          {getDuplicateToggleLabel(polyglot, { hidden: count - 1, expanded: isExpanded })}
         </Button>
       )
     }
-    const { polyglot } = useStore(polyglotState)
     const articleListLayout = useStore(articleListLayoutState)
     const articleActivation = useArticleCardActivation(handleEntryClick)
     const { observeRead, suspendReadOnScroll, resumeReadOnScroll } = useReadOnScroll(cardsRef)
