@@ -62,6 +62,16 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
   }, [activeContent?.id, routeEntryId])
 
   const entryId = Number(activeContent?.id)
+  // The entry being summarized. The reader passes the open article; the Morning Edition summary
+  // sheet passes the story on its card, which is not the reader's open article.
+  const entryRef = useRef(activeContent)
+  useLayoutEffect(() => {
+    entryRef.current = activeContent
+  }, [activeContent])
+  const displayedEntry = useCallback(() => {
+    const stored = contentState.get().activeContent
+    return stored?.id === entryRef.current?.id ? stored : entryRef.current
+  }, [])
   const canSummarize =
     isArticleIntelligenceEnabled() &&
     Number.isSafeInteger(entryId) &&
@@ -152,8 +162,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         requestId: globalThis.crypto?.randomUUID?.() ?? `request-${Date.now()}`,
         sessionRevision: getDataSessionRevision(),
         // The text the AI reads, which keys the result: the body on screen, or the short version.
-        contentVersion:
-          shortReadVersion ?? displayedContentVersion(contentState.get().activeContent),
+        contentVersion: shortReadVersion ?? displayedContentVersion(displayedEntry()),
       }
       requestRef.current = request
       // A tap already summarizes this version: no automatic request may replace it.
@@ -317,7 +326,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         }
       }
     },
-    [authSessionKey, canSummarize, entryId, keyFor, settings],
+    [authSessionKey, canSummarize, displayedEntry, entryId, keyFor, settings],
   )
   const summarize = useCallback((automatic) => run({ automatic: automatic === true }), [run])
   // From a summary of the short version: save the full text on screen, then summarize it.

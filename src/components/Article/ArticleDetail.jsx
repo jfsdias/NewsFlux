@@ -17,7 +17,6 @@ import {
 import { Link, useLocation, useNavigate, useParams } from "react-router"
 
 import ActionButtons from "./ActionButtons"
-import AiShortVersionSource from "./AiShortVersionSource"
 import ArticleEnclosures from "./ArticleEnclosures"
 import ArticleEnd from "./ArticleEnd"
 import ArticleTable from "./ArticleTable"
@@ -32,7 +31,7 @@ import ImageLinkTag from "./ImageLinkTag"
 import ImageOverlayButton from "./ImageOverlayButton"
 import ReadingProgress from "./ReadingProgress"
 
-import ArticleSummaryResult from "@/components/Article/ArticleSummaryResult"
+import ArticleSummaryStates from "@/components/Article/ArticleSummaryStates"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import ContentErrorBoundary from "@/components/ui/ContentErrorBoundary"
 import FadeTransition from "@/components/ui/FadeTransition"
@@ -57,7 +56,6 @@ import { articleDetailSettingsState } from "@/store/settingsState"
 import getExplicitArticleDoi from "@/utils/article-doi"
 import { parseSanitizedArticleHtml } from "@/utils/article-html-sanitizer"
 import returnToArticleImage from "@/utils/article-image-return"
-import summaryErrorMessageKey from "@/utils/article-summary-errors"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import extractCodeContent from "@/utils/code-content"
 import { getCodeLanguage } from "@/utils/code-languages"
@@ -872,75 +870,7 @@ const ArticleDetail = forwardRef((_, ref) => {
                   </p>
                 )}
               </div>
-              {articleSummary.status === "loading" && (
-                <p
-                  aria-live="polite"
-                  className="article-intelligence-summary__status"
-                  role="status"
-                >
-                  {polyglot.t("article_intelligence.loading")}
-                </p>
-              )}
-              {articleSummary.status === "error" && (
-                <p aria-live="polite" className="article-intelligence-summary__error" role="status">
-                  {polyglot.t(summaryErrorMessageKey(articleSummary.errorCode))}
-                  {articleSummary.errorCode && (
-                    <span className="article-intelligence-summary__error-code">
-                      {" "}
-                      {polyglot.t("article_intelligence.error_code", {
-                        code: articleSummary.errorCode,
-                      })}
-                    </span>
-                  )}
-                </p>
-              )}
-              {articleSummary.status === "model_unavailable" && (
-                <p aria-live="polite" className="article-intelligence-summary__error" role="status">
-                  {polyglot.t("article_intelligence.model_unavailable_error")}
-                </p>
-              )}
-              {(articleSummary.status === "insufficient" ||
-                articleSummary.status === "unavailable") && (
-                <p
-                  aria-live="polite"
-                  className="article-intelligence-summary__status"
-                  role="status"
-                >
-                  {polyglot.t(
-                    articleSummary.status === "insufficient"
-                      ? "article_intelligence.insufficient"
-                      : "article_intelligence.unavailable",
-                  )}
-                  {articleSummary.status === "unavailable" && articleSummary.unavailableReason && (
-                    <>
-                      {" "}
-                      {polyglot.t(
-                        `article_intelligence.unavailable_reason_${articleSummary.unavailableReason}`,
-                      )}{" "}
-                      {polyglot.t("article_intelligence.error_code", {
-                        code: articleSummary.unavailableReason,
-                      })}
-                    </>
-                  )}
-                </p>
-              )}
-              {articleSummary.summary &&
-                (articleSummary.status === "partial" || articleSummary.status === "complete") && (
-                  <>
-                    {articleSummary.fromShortVersion && (
-                      <AiShortVersionSource
-                        polyglot={polyglot}
-                        onRedo={() => void articleSummary.redoWithFullText()}
-                      />
-                    )}
-                    <ArticleSummaryResult
-                      modelLabel={articleSummary.modelLabel}
-                      modelLabels={articleSummary.modelLabels}
-                      polyglot={polyglot}
-                      summary={articleSummary.summary}
-                    />
-                  </>
-                )}
+              <ArticleSummaryStates articleSummary={articleSummary} polyglot={polyglot} />
             </section>
           )}
           {articleTranslation.active && !isArticleBodyPending && (
