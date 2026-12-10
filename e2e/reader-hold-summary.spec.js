@@ -147,6 +147,10 @@ for (const posture of holdThemes) {
     await expect(sheet(page)).toContainText("Summary · NewsFlux")
     await expect(sheet(page)).toContainText("Canal boats carry the early shift")
     await expect(sheet(page)).not.toContainText(/Apple Intelligence|on-device/i)
+    // Summaries are off in this build: the sheet says so without sending the reader elsewhere
+    // (they are already reading the article).
+    await expect(sheet(page)).toContainText("Summaries aren't set up for this account.")
+    await expect(sheet(page)).not.toContainText("Open the story")
     // Lifting the finger does not tap through and close the sheet.
     await page.waitForTimeout(400)
     await expect(sheet(page)).toBeVisible()

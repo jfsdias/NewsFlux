@@ -26,7 +26,13 @@
 .hold-ripple__ring {
   width: 92px;
   height: 92px;
-  background: radial-gradient(circle, transparent 55%, var(--me-accent) 56%, transparent 72%);
+  background: radial-gradient(
+    circle,
+    transparent 52%,
+    var(--me-accent) 56%,
+    var(--me-accent) 60%,
+    transparent 72%
+  );
   opacity: 0;
   animation: hold-ripple-ring 900ms var(--me-ease) infinite;
 }

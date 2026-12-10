@@ -990,6 +990,7 @@ const ArticleDetail = forwardRef((_, ref) => {
       {holdSummaryEntryId !== null && (
         <Suspense fallback={null}>
           <SummarySheet
+            inReader
             entry={holdSummaryEntry}
             onClose={closeHoldSummary}
             onLater={saveHoldSummaryForLater}
