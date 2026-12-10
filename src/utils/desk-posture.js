@@ -1,0 +1,69 @@
+/**
+ * Morning Edition desk (laptop) posture: the top half shows the story, the bottom half is the
+ * control deck. A real horizontal fold (Viewport Segments API: two segments stacked top and bottom)
+ * decides on its own; without one, a remembered "Desk mode" toggle splits any landscape window at
+ * least DESK_MIN_WIDTH wide (both Surface Duo screens). Pure functions: no DOM access here except
+ * through the window-like object passed in.
+ */
+
+export const DESK_MIN_WIDTH = 600
+
+const EPSILON = 1
+
+const toRect = ({ x, y, width, height }) => ({
+  x: Number(x),
+  y: Number(y),
+  width: Number(width),
+  height: Number(height),
+})
+
+/** window.viewport.segments as plain rects, or null where the API is missing. */
+export const readViewportSegments = (win) => {
+  const segments = win?.viewport?.segments
+  if (!segments || typeof segments.length !== "number") {
+    return null
+  }
+  return Array.from(segments, (segment) => toRect(segment))
+}
+
+/**
+ * Two segments stacked vertically (a horizontal hinge): the top segment's height, the hinge band
+ * (where nothing interactive may sit) and the bottom segment. Null for anything else.
+ */
+export const detectHorizontalFold = (segments) => {
+  if (!Array.isArray(segments) || segments.length !== 2) {
+    return null
+  }
+  const [top, bottom] = segments
+    .map((segment) => toRect(segment))
+    .toSorted((first, second) => first.y - second.y)
+  const topBottom = top.y + top.height
+  const isStacked =
+    Math.abs(top.x - bottom.x) < EPSILON &&
+    Math.abs(top.width - bottom.width) < EPSILON &&
+    bottom.y >= topBottom - EPSILON
+  if (!isStacked) {
+    return null
+  }
+  return {
+    topHeight: top.height,
+    hingeTop: topBottom,
+    hingeHeight: Math.max(0, bottom.y - topBottom),
+    bottomTop: bottom.y,
+    bottomHeight: bottom.height,
+  }
+}
+
+const isLandscapeDesk = ({ width, height }) => width > height && width >= DESK_MIN_WIDTH
+
+/** "fold" (lay out on the real segments), "toggle" (the remembered split) or null (normal view). */
+export const resolveDeskMode = ({ fold, preferred, width, height }) => {
+  if (fold) {
+    return "fold"
+  }
+  return preferred && isLandscapeDesk({ width, height }) ? "toggle" : null
+}
+
+/** The header toggle: only in landscape ≥ 600, and not when a real fold already decides. */
+export const canOfferDeskToggle = ({ fold, width, height }) =>
+  !fold && isLandscapeDesk({ width, height })
