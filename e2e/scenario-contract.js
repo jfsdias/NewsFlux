@@ -232,4 +232,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "MORNING-8", state: "PASSED" },
   { id: "MORNING-9", state: "PASSED" },
   { id: "MORNING-10", state: "PASSED" },
+  { id: "MORNING-11-951", state: "PASSED" },
+  { id: "MORNING-11-678", state: "PASSED" },
+  { id: "MORNING-12", state: "PASSED" },
 ]

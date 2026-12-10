@@ -1,5 +1,6 @@
 /* eslint-disable unicorn/prefer-switch -- request routing mixes equality and regular-expression tests */
 import { createServer } from "node:http"
+import { deflateSync } from "node:zlib"
 
 /**
  * Synthetic Miniflux used by the e2e suite. It implements only the endpoints NewsFlux calls and a
@@ -148,12 +149,17 @@ const buildMorningFeeds = (now) =>
     icon: { feed_id: id, icon_id: id },
   }))
 
+// The first story in the queue carries the photo-like hero.
+const MORNING_PHOTO_STORY = 501
+
 const buildMorningEntries = (now, feeds, imageBase) =>
   morningStories.map(([id, feedId, hoursAgo, hasImage, title]) => {
     const feed = feeds.find((candidate) => candidate.id === feedId)
     const published = new Date(now - hoursAgo * MORNING_HOUR).toISOString()
     const image = hasImage
-      ? `<figure><img src="${imageBase}/img/${id}.svg?w=1200&h=800" width="1200" height="800" alt="Illustration ${id}"></figure>`
+      ? id === MORNING_PHOTO_STORY
+        ? `<figure><img src="${imageBase}/img/${id}.png" width="${PHOTO_WIDTH}" height="${PHOTO_HEIGHT}" alt="Illustration ${id}"></figure>`
+        : `<figure><img src="${imageBase}/img/${id}.svg?w=1200&h=800" width="1200" height="800" alt="Illustration ${id}"></figure>`
       : ""
     return {
       id,
@@ -239,6 +245,84 @@ const iconPayload = (id) => ({
   ).toString("base64")}`,
 })
 
+// A photo-like hero for the Morning Edition (story 501): a graded dawn sky over a dark hill line,
+// with a little deterministic grain. Built once, as a real PNG, so the app's canvas sampling and
+// object-fit run against something that looks like a photograph. No external assets.
+const PHOTO_WIDTH = 960
+const PHOTO_HEIGHT = 640
+const SKY_STOPS = [
+  [0, [28, 42, 84]],
+  [0.35, [112, 74, 140]],
+  [0.62, [224, 122, 79]],
+  [0.78, [247, 200, 115]],
+]
+const mix = (from, to, amount) =>
+  from.map((channel, index) => channel + (to[index] - channel) * amount)
+const skyAt = (position) => {
+  for (let index = 1; index < SKY_STOPS.length; index += 1) {
+    const [end, endColour] = SKY_STOPS[index]
+    const [start, startColour] = SKY_STOPS[index - 1]
+    if (position <= end) {
+      return mix(startColour, endColour, (position - start) / (end - start))
+    }
+  }
+  return SKY_STOPS.at(-1)[1]
+}
+const crcTable = Array.from({ length: 256 }, (_, value) => {
+  let crc = value
+  for (let bit = 0; bit < 8; bit += 1) {
+    crc = crc & 1 ? 0xed_b8_83_20 ^ (crc >>> 1) : crc >>> 1
+  }
+  return crc >>> 0
+})
+const crc32 = (buffer) => {
+  let crc = 0xff_ff_ff_ff
+  for (const byte of buffer) {
+    crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8)
+  }
+  return (crc ^ 0xff_ff_ff_ff) >>> 0
+}
+const pngChunk = (type, data) => {
+  const length = Buffer.alloc(4)
+  length.writeUInt32BE(data.length)
+  const body = Buffer.concat([Buffer.from(type, "ascii"), data])
+  const crc = Buffer.alloc(4)
+  crc.writeUInt32BE(crc32(body))
+  return Buffer.concat([length, body, crc])
+}
+const buildPhotoPng = () => {
+  const rows = []
+  let seed = 7
+  for (let y = 0; y < PHOTO_HEIGHT; y += 1) {
+    const row = Buffer.alloc(1 + PHOTO_WIDTH * 3)
+    for (let x = 0; x < PHOTO_WIDTH; x += 1) {
+      const horizon =
+        PHOTO_HEIGHT * (0.7 + 0.07 * Math.sin(x * 0.011) + 0.035 * Math.sin(x * 0.043 + 1.3))
+      const colour =
+        y < horizon
+          ? skyAt(y / horizon)
+          : mix([46, 30, 40], [14, 11, 16], Math.min(1, (y - horizon) / (PHOTO_HEIGHT * 0.2)))
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648
+      const grain = (seed % 9) - 4
+      for (let channel = 0; channel < 3; channel += 1) {
+        row[1 + x * 3 + channel] = Math.max(0, Math.min(255, Math.round(colour[channel] + grain)))
+      }
+    }
+    rows.push(row)
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(PHOTO_WIDTH, 0)
+  header.writeUInt32BE(PHOTO_HEIGHT, 4)
+  header.set([8, 2, 0, 0, 0], 8)
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", deflateSync(Buffer.concat(rows))),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ])
+}
+let photoPng = null
+
 const send = (response, status, body, headers = {}) => {
   response.writeHead(status, { ...CORS_HEADERS, "Content-Type": "application/json", ...headers })
   response.end(typeof body === "string" ? body : JSON.stringify(body))
@@ -248,6 +332,16 @@ const image = (url, response) => {
   if (url.searchParams.get("broken")) {
     response.writeHead(404, CORS_HEADERS)
     response.end()
+    return
+  }
+  if (url.pathname.endsWith(".png")) {
+    photoPng ??= buildPhotoPng()
+    response.writeHead(200, {
+      ...CORS_HEADERS,
+      "Content-Type": "image/png",
+      "Cache-Control": "max-age=3600",
+    })
+    response.end(photoPng)
     return
   }
   const id = Number(url.pathname.split("/", 3)[2].replace(".svg", ""))

@@ -41,7 +41,7 @@ const expectStory = async (page, id) => {
 }
 
 const storyGeometry = (page) =>
-  page.evaluate(() => {
+  page.evaluate(async () => {
     const card = document.querySelector('[data-testid="morning-story"]')
     const media = card.querySelector(".morning-story-media").getBoundingClientRect()
     const body = card.querySelector(".morning-story-body").getBoundingClientRect()
@@ -411,4 +411,100 @@ test("MORNING-10: on the outer screen every rail destination and Settings fit, a
   for (const [index, item] of items.slice(1).entries()) {
     expect(item.top, item.name).toBeGreaterThanOrEqual(items[index].bottom - 0.5)
   }
+})
+
+// fallbackTint(21) in src/utils/card-tint.js: the colour story 501's card has if sampling never runs.
+const FEED_21_FALLBACK_TINT = "#002d32"
+
+// Story 501 (feed 21) carries the one photo-like raster in the mock: a graded sky over a dark hill line.
+const hero = (page) =>
+  page.evaluate(async () => {
+    const card = document.querySelector('[data-testid="morning-story"]')
+    const media = card.querySelector(".morning-story-media")
+    const image = media.querySelector("img")
+    const [imageBox, mediaBox, bodyBox] = [
+      image,
+      media,
+      card.querySelector(".morning-story-body"),
+    ].map((node) => {
+      const { top, right, bottom, left } = node.getBoundingClientRect()
+      return { top, right, bottom, left }
+    })
+    // Coarse colour buckets in a 32×32 sample of the same file (fetched with CORS, as the app's
+    // sampler does): a flat fill has 1, a photo many.
+    const copy = new Image()
+    copy.crossOrigin = "anonymous"
+    copy.src = image.currentSrc
+    await copy.decode()
+    const canvas = document.createElement("canvas")
+    canvas.width = 32
+    canvas.height = 32
+    const context = canvas.getContext("2d")
+    context.drawImage(copy, 0, 0, 32, 32)
+    const { data } = context.getImageData(0, 0, 32, 32)
+    const buckets = new Set()
+    for (let index = 0; index < data.length; index += 4) {
+      buckets.add(`${data[index] >> 5},${data[index + 1] >> 5},${data[index + 2] >> 5}`)
+    }
+    const overlay = getComputedStyle(media, "::after")
+    return {
+      src: image.currentSrc,
+      naturalWidth: image.naturalWidth,
+      objectFit: getComputedStyle(image).objectFit,
+      image: imageBox,
+      media: mediaBox,
+      body: bodyBox,
+      colourBuckets: buckets.size,
+      overlay: { width: overlay.width, right: overlay.right, background: overlay.backgroundImage },
+      tint: card.style.getPropertyValue("--card-tint").trim().toLowerCase(),
+      source: card.dataset.tintSource,
+    }
+  })
+
+for (const viewport of [INNER_LANDSCAPE, OUTER_LANDSCAPE]) {
+  test(`MORNING-11-${viewport.width}: the hero photo fills its column and gives the card its colour`, async ({
+    mock,
+    openApp,
+  }) => {
+    const { page } = await openMorning(openApp, mock, viewport)
+    await expectStory(page, 501)
+    await expect(story(page)).toHaveAttribute("data-tint-source", "image")
+    await page.waitForFunction(
+      () => document.querySelector(".morning-story-media img")?.complete === true,
+    )
+    const result = await hero(page)
+    expect(result.src).toMatch(/\/img\/501\.png/)
+    expect(result.naturalWidth).toBeGreaterThanOrEqual(800)
+    expect(result.colourBuckets, "a photo, not a flat fill").toBeGreaterThanOrEqual(8)
+    // object-fit: cover, edge to edge in the image column.
+    expect(result.objectFit).toBe("cover")
+    for (const side of ["top", "right", "bottom", "left"]) {
+      expect(Math.abs(result.image[side] - result.media[side]), side).toBeLessThanOrEqual(1)
+    }
+    // The blend sits over the image's own edge; the text column lies wholly on the tint.
+    expect(result.overlay.right).toBe("0px")
+    expect(Number.parseFloat(result.overlay.width)).toBeGreaterThanOrEqual(32)
+    expect(result.overlay.background).toContain("linear-gradient")
+    expect(result.body.left).toBeGreaterThanOrEqual(result.media.right - 1)
+    // Sampling ran: the card colour is the photo's, not feed 21's fallback.
+    expect(result.source).toBe("image")
+    expect(result.tint).toMatch(/^#[0-9a-f]{6}$/)
+    expect(result.tint).not.toBe(FEED_21_FALLBACK_TINT)
+  })
+}
+
+test("MORNING-12: the eyebrow keeps the source in small caps and the age in plain words", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openMorning(openApp, mock, INNER_LANDSCAPE)
+  await expectStory(page, 501)
+  const eyebrow = story(page).locator(".morning-story-eyebrow")
+  await expect(eyebrow).toHaveText("Morning Lantern · 9 hours ago")
+  const styles = await eyebrow.evaluate((node) => ({
+    source: getComputedStyle(node.querySelector(".morning-story-source")).textTransform,
+    age: getComputedStyle(node.querySelector("time")).textTransform,
+  }))
+  expect(styles.source).toBe("uppercase")
+  expect(styles.age).toBe("none")
 })
