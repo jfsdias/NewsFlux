@@ -10,8 +10,8 @@ import getEntryDisplayTitle from "@/utils/entry-display-title"
 import { startLongPress } from "@/utils/long-press"
 
 // Gestures are accelerators: the action bar is the contract.
-export const SWIPE_DECIDE_PX = 96
-export const HOLD_TO_SUMMARIZE_MS = 500
+const SWIPE_DECIDE_PX = 96
+const HOLD_TO_SUMMARIZE_MS = 500
 const TAP_TOLERANCE_PX = 10
 
 /**
@@ -162,9 +162,7 @@ const StoryCard = ({
           {feed?.title && <span className="morning-story-source">{feed.title}</span>}
           {feed?.title && entry.published_at && <span aria-hidden="true"> · </span>}
           {entry.published_at && (
-            <time dateTime={entry.published_at}>
-              {generateRelativeTime(entry.published_at)}
-            </time>
+            <time dateTime={entry.published_at}>{generateRelativeTime(entry.published_at)}</time>
           )}
         </p>
         <h2 className="morning-story-headline" id={`morning-story-title-${entry.id}`}>
