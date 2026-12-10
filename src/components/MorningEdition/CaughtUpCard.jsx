@@ -2,7 +2,7 @@ import { IconCheckCircle } from "@arco-design/web-react/icon"
 import { useEffect, useRef } from "react"
 
 /**
- * The explicit end of the queue — and the whole view when nothing arrived overnight.
+ * The explicit end of the queue — and the whole view when there is nothing new.
  * `tally`: { decided, later } for this session; `empty`: nothing was there to decide.
  */
 const CaughtUpCard = ({ empty, onDone, onOpenLater, polyglot, tally }) => {

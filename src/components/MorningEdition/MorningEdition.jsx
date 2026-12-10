@@ -85,7 +85,8 @@ const keyToAction = (event) => {
 }
 
 /**
- * Morning Edition (stage 1): last night's unread stories, oldest first, one card at a time.
+ * Catch up (formerly Morning Edition): unread stories, oldest first, one card at a time, at any
+ * hour.
  * Rendered by Content as its list (see pages/Morning), so Open uses the app's reader and the
  * decisions use the same entry mutations as every list, keeping counts consistent everywhere.
  */
