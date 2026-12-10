@@ -120,6 +120,33 @@ for (const [width, viewport] of [
       expect(geometry.card.bottom).toBeLessThanOrEqual(geometry.deck.top)
       // Desk mode is the whole window: the rail is behind it.
       expect(geometry.railCovered).toBe(true)
+      // No dead band: the buttons start right under the deck's top edge.
+      const buttonsTop = Math.min(...geometry.buttons.map(({ top }) => top))
+      expect(buttonsTop - geometry.deck.top).toBeLessThanOrEqual(48)
+      for (const button of geometry.buttons) {
+        expect(button.height, `${button.name} is a button, not a slab`).toBeLessThanOrEqual(220)
+      }
+
+      // The undo toast floats: showing it never moves a button.
+      const { buttons: before } = await deskGeometry(page)
+      await action(page, "Skip").click()
+      await expectStory(page, 502)
+      const toast = page.getByTestId("morning-undo-toast")
+      await expect(toast).toBeVisible()
+      const after = await deskGeometry(page)
+      for (const [index, button] of after.buttons.entries()) {
+        for (const side of ["top", "left", "width", "height"]) {
+          expect(
+            Math.abs(button[side] - before[index][side]),
+            `${button.name} ${side}`,
+          ).toBeLessThanOrEqual(0.5)
+        }
+      }
+      const toastBox = await toast.boundingBox()
+      expect(toastBox.y).toBeGreaterThanOrEqual(0)
+      expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(after.deck.top)
+      await toast.getByRole("button", { name: "Undo" }).click()
+      await expectStory(page, 501)
 
       if (SCREENSHOTS) {
         await page.evaluate(async () => {
@@ -146,14 +173,9 @@ test("MORNING-DESK-2: deck decisions, keys and undo act exactly as the action ba
   await expectStory(page, 502)
   const toast = page.getByTestId("morning-undo-toast")
   await expect(toast).toContainText("Skipped")
-  // The toast sits in the deck, above the buttons, never over them.
-  const [toastBox, deckBox, skipBox] = await Promise.all([
-    toast.boundingBox(),
-    deck(page).boundingBox(),
-    action(page, "Skip").boundingBox(),
-  ])
-  expect(toastBox.y).toBeGreaterThanOrEqual(deckBox.y)
-  expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(skipBox.y)
+  // The toast floats just above the deck, never over the buttons.
+  const [toastBox, deckBox] = await Promise.all([toast.boundingBox(), deck(page).boundingBox()])
+  expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(deckBox.y)
   await toast.getByRole("button", { name: "Undo" }).click()
   await expectStory(page, 501)
 
@@ -296,7 +318,15 @@ test("MORNING-DESK-5: on a real horizontal fold the story and deck sit on the tw
   })
   expect(interactiveInHinge).toEqual([])
 
+  // No dead band under the hinge either.
+  const buttonsTop = Math.min(...geometry.buttons.map(({ top }) => top))
+  expect(buttonsTop - geometry.deck.top).toBeLessThanOrEqual(48)
+
+  // The undo toast lands in the top segment, clear of the hinge.
   await action(page, "Skip").click()
   await expectStory(page, 502)
+  const toastBox = await page.getByTestId("morning-undo-toast").boundingBox()
+  expect(toastBox.y).toBeGreaterThanOrEqual(0)
+  expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(326)
   expect(errors).toEqual([])
 })
