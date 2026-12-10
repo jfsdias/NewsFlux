@@ -111,7 +111,7 @@ test("NF-STORY-3: a link shared by two sources is grouped by default in lists wi
   await mock.inject(1, { title: "Wire copy two", feed: 5, age: 2, url })
   const { page, errors } = await openApp({ path: "/all", settings: SETTINGS })
   await expect(cards(page).first()).toBeVisible()
-  const show = page.getByRole("button", { name: "Show 1 duplicates", exact: true })
+  const show = page.getByRole("button", { name: "Show 1 duplicate", exact: true })
   await expect(show).toBeVisible()
   await expect(page.getByText("Wire copy two")).toHaveCount(0)
   await show.click()
