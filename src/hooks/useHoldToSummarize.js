@@ -4,7 +4,7 @@ import { createHoldController } from "@/utils/hold-to-summarize"
 
 // Presses that start on these belong to them (links, controls, images and their lightbox, media,
 // code and tables that scroll sideways), so they never become a hold.
-export const HOLD_EXCLUDED_SELECTOR = [
+const HOLD_EXCLUDED_SELECTOR = [
   "a[href]",
   "button",
   "input",
