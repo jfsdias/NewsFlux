@@ -6,6 +6,7 @@ import {
   IconRefresh,
   IconRight,
   IconStar,
+  IconSun,
   IconUnorderedList,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
@@ -273,6 +274,12 @@ const SidebarMenuItems = () => {
         count={unreadTodayCount}
         label={polyglot.t("sidebar.today")}
         path="/today"
+      />
+      <CustomMenuItem
+        Icon={IconSun}
+        count={0}
+        label={polyglot.t("sidebar.morning")}
+        path="/morning"
       />
       <CustomMenuItem
         Icon={IconStar}

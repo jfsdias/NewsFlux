@@ -114,7 +114,8 @@
     "logout_confirm": "Confirm logout",
     "logout_description": "Are you sure you want to logout? This action cannot be undone.",
     "unread_count_aria": "%{label}, %{count} unread",
-    "items_count_aria": "%{label}, %{count} item |||| %{label}, %{count} items"
+    "items_count_aria": "%{label}, %{count} item |||| %{label}, %{count} items",
+    "morning": "Morning"
   },
   "sources": {
     "title": "Sources",
@@ -1344,5 +1345,41 @@
     "copy_url": "Feed URL (select and copy):",
     "linked": "Linked in %{count} loaded articles.",
     "catalog_unavailable": "Recommendations are unavailable until your source catalog loads successfully."
+  },
+  "morning_edition": {
+    "title": "Morning Edition",
+    "new_overnight": "%{smart_count} new overnight |||| %{smart_count} new overnight",
+    "progress": "%{index} of %{total}",
+    "progress_label": "Story %{index} of %{total}",
+    "folders": "Folders",
+    "folder": "Folder",
+    "all": "All",
+    "folder_option": "%{name} · %{count}",
+    "actions_label": "Story actions",
+    "skip": "Skip",
+    "later": "Later",
+    "open": "Open",
+    "summarize": "Summarize",
+    "skipped": "Skipped “%{title}”",
+    "saved": "Saved “%{title}” for later",
+    "opened": "Opened “%{title}”",
+    "restored": "Back to “%{title}”",
+    "now_showing": "%{position}: %{title}",
+    "caught_up_title": "You're caught up",
+    "caught_up_tally": "%{smart_count} story this morning |||| %{smart_count} stories this morning",
+    "caught_up_saved": "%{smart_count} saved for later |||| %{smart_count} saved for later",
+    "caught_up_empty": "Nothing new since last night",
+    "open_later_list": "Open Later list",
+    "done": "Done",
+    "loading": "Gathering last night's stories…",
+    "load_error": "Last night's stories could not be loaded.",
+    "read_time": "%{smart_count} min read |||| %{smart_count} min read",
+    "summary_title": "Summary",
+    "summary_provenance": "Summary · NewsFlux",
+    "summary_read": "Read the article",
+    "summary_later": "Later",
+    "summary_close": "Close summary",
+    "summary_unavailable": "Summaries aren't set up for this account. Open the story to read it in full.",
+    "gesture_hint": "Swipe left to skip, right to save for later. Hold for a summary."
   }
 }
