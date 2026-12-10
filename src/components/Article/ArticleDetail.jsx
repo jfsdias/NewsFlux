@@ -32,6 +32,7 @@ import ImageOverlayButton from "./ImageOverlayButton"
 import ReadingProgress from "./ReadingProgress"
 
 import ArticleSummaryStates from "@/components/Article/ArticleSummaryStates"
+import HoldRipple from "@/components/MorningEdition/HoldRipple"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import ContentErrorBoundary from "@/components/ui/ContentErrorBoundary"
 import FadeTransition from "@/components/ui/FadeTransition"
@@ -39,7 +40,8 @@ import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import PlyrPlayer from "@/components/ui/LazyPlyrPlayer"
 import useArticleSummary from "@/hooks/useArticleSummary"
 import useArticleTranslation from "@/hooks/useArticleTranslation"
-import { updateEntriesStatusOptimistically } from "@/hooks/useEntryActions"
+import useEntryActions, { updateEntriesStatusOptimistically } from "@/hooks/useEntryActions"
+import useHoldToSummarize from "@/hooks/useHoldToSummarize"
 import { polyglotState } from "@/hooks/useLanguage"
 import usePhotoSlider from "@/hooks/usePhotoSlider"
 import useReaderContinuity from "@/hooks/useReaderContinuity"
@@ -70,6 +72,7 @@ import "./ReaderStyles.css"
 import "./littlefoot.css"
 
 const ArticleLightbox = lazy(() => import("./ArticleLightbox"))
+const SummarySheet = lazy(() => import("@/components/MorningEdition/SummarySheet"))
 const EMPTY_ATTACHMENTS = { items: [], primaryMedia: null }
 
 const renderCodeBlock = (preElement) => {
@@ -507,6 +510,28 @@ const ArticleDetail = forwardRef((_, ref) => {
     selectedIndex,
     setSelectedIndex,
   } = usePhotoSlider()
+
+  // Hold-to-summarize (touch and pen): a held press in the reading column opens the summary sheet.
+  // The Summarize command above the article stays the keyboard and pointer path.
+  const [holdSummaryEntryId, setHoldSummaryEntryId] = useState(null)
+  const getHoldElement = useCallback(() => scrollContainerRef.current?.getScrollElement(), [])
+  const handleHold = useCallback(() => setHoldSummaryEntryId(activeContent.id), [activeContent.id])
+  const closeHoldSummary = useCallback(() => setHoldSummaryEntryId(null), [])
+  const { handleToggleStarred } = useEntryActions()
+  // "Later" saves the article (stars it); an article already saved has nothing to add.
+  const saveHoldSummaryForLater = activeContent.starred
+    ? undefined
+    : () => {
+        handleToggleStarred(activeContent)
+        closeHoldSummary()
+      }
+  const hold = useHoldToSummarize({
+    enabled: !isPhotoSliderVisible,
+    getElement: getHoldElement,
+    onHold: handleHold,
+  })
+  // The sheet belongs to the article it was opened on: moving to another one closes it.
+  const holdSummaryEntry = holdSummaryEntryId === activeContent.id ? activeContent : null
 
   const capturePhotoSliderSession = useCallback(
     (index, { targetElement = null } = {}) => {
@@ -957,6 +982,21 @@ const ArticleDetail = forwardRef((_, ref) => {
           )}
         </FadeTransition>
       </AdaptiveScrollArea>
+      <HoldRipple
+        hint={polyglot.t("morning_edition.hold_hint")}
+        hold={hold}
+        reducedMotion={prefersReducedMotion}
+      />
+      {holdSummaryEntryId !== null && (
+        <Suspense fallback={null}>
+          <SummarySheet
+            entry={holdSummaryEntry}
+            onClose={closeHoldSummary}
+            onLater={saveHoldSummaryForLater}
+            onRead={closeHoldSummary}
+          />
+        </Suspense>
+      )}
     </article>
   )
 })

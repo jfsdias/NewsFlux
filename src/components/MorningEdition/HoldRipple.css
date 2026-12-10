@@ -1,0 +1,122 @@
+/* HoldRipple (design-system §3): fingertip disc, three fading rings, a progress arc and a hint
+   pill, centred on the touch point. Colours come from --me-accent (the reader's accent). */
+.hold-ripple {
+  position: fixed;
+  top: var(--hold-y);
+  left: var(--hold-x);
+  z-index: 1100;
+  /* A fingertip-sized box centred on the touch point; the rings and the arc spill out of it. */
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  pointer-events: none;
+  animation: hold-ripple-in var(--nf-motion-fast) ease-out both;
+}
+
+.hold-ripple__ring,
+.hold-ripple__arc,
+.hold-ripple__finger {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.hold-ripple__ring {
+  width: 92px;
+  height: 92px;
+  background: radial-gradient(circle, transparent 55%, var(--me-accent) 56%, transparent 72%);
+  opacity: 0;
+  animation: hold-ripple-ring 900ms var(--me-ease) infinite;
+}
+
+.hold-ripple__ring:nth-child(2) {
+  animation-delay: 300ms;
+}
+
+.hold-ripple__ring:nth-child(3) {
+  animation-delay: 600ms;
+}
+
+.hold-ripple__finger {
+  width: 44px;
+  height: 44px;
+  background: color-mix(in srgb, var(--me-accent) 28%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--me-accent) 45%, transparent);
+}
+
+.hold-ripple__arc {
+  overflow: visible;
+}
+
+.hold-ripple__track,
+.hold-ripple__progress {
+  fill: none;
+  stroke-width: 3;
+}
+
+.hold-ripple__track {
+  stroke: color-mix(in srgb, var(--me-text) 12%, transparent);
+}
+
+.hold-ripple__progress {
+  stroke: var(--me-accent);
+  stroke-linecap: round;
+  stroke-dasharray: var(--hold-arc-length);
+  stroke-dashoffset: 0;
+  animation: hold-ripple-arc var(--hold-arc-duration) linear both;
+}
+
+.hold-ripple__hint {
+  position: absolute;
+  bottom: 68px;
+  left: 50%;
+  padding: 7px 14px;
+  border-radius: 999px;
+  color: var(--me-toast-text);
+  background: var(--me-toast-bg);
+  box-shadow: var(--me-shadow-card);
+  font: 500 13px/18px var(--nf-font-ui);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.hold-ripple[data-hint-below] .hold-ripple__hint {
+  top: 68px;
+  bottom: auto;
+}
+
+@keyframes hold-ripple-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes hold-ripple-ring {
+  from {
+    opacity: 0.35;
+    transform: translate(-50%, -50%) scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.35);
+  }
+}
+
+@keyframes hold-ripple-arc {
+  from {
+    stroke-dashoffset: var(--hold-arc-from);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hold-ripple {
+    animation: none;
+  }
+
+  .hold-ripple__ring {
+    display: none;
+  }
+}

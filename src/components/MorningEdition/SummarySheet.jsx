@@ -8,6 +8,8 @@ import { polyglotState } from "@/hooks/useLanguage"
 import { dataState } from "@/store/dataState"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 
+// The sheet's tokens (--me-*) live there; the reader opens it without the Morning view loaded.
+import "./morning-edition.css"
 import "./SummarySheet.css"
 
 /**
