@@ -232,8 +232,10 @@ body[arco-theme="dark"]
     padding: 2px;
   }
 
+  /* Every segment sizes to its icon and label: a fixed 48px cut the unselected labels to one
+     letter on the Duo held portrait (MEDIUM below 769px). */
   .entry-panel .arco-radio-button {
-    flex: 0 0 var(--mobile-edge-control-size);
+    flex: 0 0 auto;
     box-sizing: border-box;
     min-width: var(--mobile-edge-control-size);
     height: var(--mobile-edge-control-size);

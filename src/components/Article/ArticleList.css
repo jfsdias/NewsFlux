@@ -27,8 +27,10 @@
   margin-inline: auto;
 }
 
+/* Column: the card fills the cell width and a duplicates toggle goes under it, never beside it. */
 .article-card-grid-cell {
   display: flex;
+  flex-direction: column;
   min-width: 0;
 }
 
@@ -36,6 +38,13 @@
 .article-card-grid-cell > .article-entry-shell {
   flex: 1;
   height: 100%;
+}
+
+.article-card-grid-cell > .article-duplicates-toggle,
+.editorial-pair-cell > .article-duplicates-toggle {
+  flex: none;
+  align-self: stretch;
+  margin-top: 8px;
 }
 
 .article-list-divider.arco-divider-horizontal {
