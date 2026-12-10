@@ -139,3 +139,27 @@
   margin-top: auto;
   margin-bottom: 12px;
 }
+
+/*
+ * Short windows (the Duo's outer screen in landscape, 466px tall): seven 64px items do not fit.
+ * Items stay at least 48px tall (52px here), still a touch target with its label.
+ */
+@media (max-height: 520px) {
+  .medium-navigation-items {
+    gap: 4px;
+    padding-top: max(8px, env(safe-area-inset-top, 0px));
+  }
+
+  .medium-navigation-item {
+    height: 52px;
+    padding: 4px;
+  }
+
+  .medium-navigation-label {
+    margin-top: 2px;
+  }
+
+  .medium-navigation-settings {
+    margin-bottom: 8px;
+  }
+}
