@@ -37,10 +37,11 @@ const seedDuplicates = async (mock) => {
   return { all: ids, A: ids.slice(0, 3), U: ids[3], B: ids.slice(4, 6) }
 }
 
+const duplicatesNoun = (hidden) => (hidden === 1 ? "duplicate" : "duplicates")
 const showButton = (page, hidden) =>
-  page.getByRole("button", { name: `Show ${hidden} duplicates`, exact: true })
+  page.getByRole("button", { name: `Show ${hidden} ${duplicatesNoun(hidden)}`, exact: true })
 const hideButton = (page, hidden) =>
-  page.getByRole("button", { name: `Hide ${hidden} duplicates`, exact: true })
+  page.getByRole("button", { name: `Hide ${hidden} ${duplicatesNoun(hidden)}`, exact: true })
 
 const firstIds = async (page, count) => {
   const ids = await entryIds(page)
