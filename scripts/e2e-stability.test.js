@@ -206,6 +206,9 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("NF-MUTE-") &&
         !id.startsWith("EDITORIAL-") &&
         !id.startsWith("AI-TAP-") &&
+        !id.startsWith("SKIP-LINK-") &&
+        !id.startsWith("DUP-GRID-") &&
+        !id.startsWith("STATUS-LABELS-") &&
         !id.startsWith("MORNING-") &&
         !id.startsWith("READER-HOLD-"),
     ).length,
@@ -221,7 +224,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 54)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 57)
   for (const id of ["NF-FETCH-1", "NF-FETCH-2"]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
@@ -251,6 +254,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-MUTE-")).length, 2)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("EDITORIAL-")).length, 5)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AI-TAP-")).length, 1)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUP-GRID-")).length, 1)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MORNING-")).length, 19)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-HOLD-")).length, 15)
   assert.deepEqual(states, { PASSED: EXPECTED_SCENARIOS.length })

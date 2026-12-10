@@ -1,0 +1,65 @@
+import { expect, test } from "./support/fixtures.js"
+
+/*
+ * The "Show 1 duplicate" control of a grouped story in the card GRID layout. On a wide touch pane
+ * (a dual-screen phone opened in landscape) the grid shows two columns. The control belongs to its
+ * card: the card keeps the full column width like its neighbours and the control sits inside or
+ * under it, never beside it in the cell.
+ */
+
+const DUO_OPEN_LANDSCAPE = { width: 951, height: 669 }
+const STORY_TITLE = "Invented grouped story"
+
+const openGrid = (openApp, path) =>
+  openApp({
+    path,
+    ...DUO_OPEN_LANDSCAPE,
+    touch: true,
+    settings: {
+      articleListLayout: "card",
+      removeDuplicates: "title",
+      markReadBy: "manually",
+      markReadOnScroll: false,
+      showStatus: "all",
+    },
+  })
+
+const box = (locator) => locator.evaluate((node) => node.getBoundingClientRect().toJSON())
+
+test.describe("duplicates toggle in the card grid", () => {
+  test("DUP-GRID-1: a grouped card fills its column and its toggle sits within or below it", async ({
+    openApp,
+    mock,
+  }) => {
+    // Newest first in feed 2: the grouped story (two copies), then a unique neighbour.
+    await mock.inject(1, { title: STORY_TITLE, feed: 2, age: 1 })
+    await mock.inject(1, { title: STORY_TITLE, feed: 2, age: 2 })
+    await mock.inject(1, { feed: 2, age: 3 })
+
+    const { page } = await openGrid(openApp, "/feed/2")
+    const toggle = page.getByRole("button", { name: "Show 1 duplicate", exact: true })
+    await expect(toggle).toBeVisible()
+
+    const groupedCell = page.locator(".article-card-grid-cell").filter({ has: toggle })
+    const row = page.locator(".article-card-grid-row").filter({ has: groupedCell })
+    await expect(row.locator(".article-card-grid-cell")).toHaveCount(2)
+    const neighbourCell = row.locator(".article-card-grid-cell").filter({ hasNot: toggle })
+
+    const groupedCard = groupedCell.locator("a.article-entry")
+    const neighbourCard = neighbourCell.locator("a.article-entry")
+    const [grouped, neighbour, control] = await Promise.all([
+      box(groupedCard),
+      box(neighbourCard),
+      box(toggle),
+    ])
+
+    // Same width as the neighbour without duplicates.
+    expect(Math.abs(grouped.width - neighbour.width)).toBeLessThanOrEqual(2)
+
+    // The toggle stays within the card's horizontal extent (never to its right) ...
+    expect(control.left).toBeGreaterThanOrEqual(grouped.left - 1)
+    expect(control.right).toBeLessThanOrEqual(grouped.right + 1)
+    // ... and inside or under it, never beside its top edge.
+    expect(control.top).toBeGreaterThanOrEqual(grouped.top)
+  })
+})
