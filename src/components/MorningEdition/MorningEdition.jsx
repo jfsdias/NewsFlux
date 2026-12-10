@@ -1,5 +1,5 @@
 import { Message } from "@arco-design/web-react"
-import { IconDesktop, IconThunderbolt } from "@arco-design/web-react/icon"
+import { IconThunderbolt } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import dayjs from "dayjs"
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
@@ -8,6 +8,7 @@ import { useNavigate } from "react-router"
 
 import CaughtUpCard from "./CaughtUpCard"
 import { FolderChips, FolderPill } from "./FolderChipRow"
+import IconLaptop from "./IconLaptop"
 import MorningActionBar from "./MorningActionBar"
 import MorningDeck from "./MorningDeck"
 import StoryCard from "./StoryCard"
@@ -375,7 +376,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
       type="button"
       onClick={toggleDesk}
     >
-      <IconDesktop aria-hidden="true" />
+      <IconLaptop aria-hidden="true" />
     </button>
   )
 
