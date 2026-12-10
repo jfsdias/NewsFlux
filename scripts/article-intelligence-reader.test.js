@@ -11,7 +11,15 @@ test("Reader summary is explicit, localized, and separate from the original arti
   assert.ok(actionIndex !== -1)
   assert.ok(articleBodyIndex > actionIndex)
   assert.ok(component.includes("onClick={() => void articleSummary.summarize()}"))
-  assert.match(component, /<ArticleSummaryResult/u)
+  // The summary states (loading, errors, result) render between the action and the article body,
+  // from ArticleSummaryStates, which the Morning Edition summary sheet reuses.
+  const statesIndex = component.indexOf("<ArticleSummaryStates", actionIndex)
+  assert.ok(statesIndex > actionIndex)
+  assert.ok(articleBodyIndex > statesIndex)
+  const states = await read("src/components/Article/ArticleSummaryStates.jsx")
+  assert.match(states, /<ArticleSummaryResult/u)
+  assert.doesNotMatch(states, /useEffect\([^)]*articleSummary\.summarize/su)
+  assert.doesNotMatch(states, /articleSummary\.summarize\(/u)
   const result = await read("src/components/Article/ArticleSummaryResult.jsx")
   assert.match(result, /summary\.limitations\.map/u)
   assert.match(result, /section_not_supported/u)

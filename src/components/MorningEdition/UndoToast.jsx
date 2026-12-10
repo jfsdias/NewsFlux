@@ -1,6 +1,6 @@
 import { useEffect } from "react"
 
-export const UNDO_TOAST_MS = 5000
+const UNDO_TOAST_MS = 5000
 
 /**
  * "Skipped “…” · Undo" after Skip or Later: bottom centre, over the paper, never blocking the
