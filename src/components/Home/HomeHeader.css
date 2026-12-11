@@ -47,6 +47,24 @@
   color: var(--nf-text-primary, var(--color-text-1));
 }
 
+.home-header-discover {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  border-radius: 50%;
+  color: var(--nf-text-primary, var(--color-text-1));
+  font-size: 20px;
+  touch-action: manipulation;
+}
+
+.home-header-discover:focus-visible {
+  outline: 2px solid var(--nf-focus-ring, var(--color-text-1));
+  outline-offset: -2px;
+}
+
 .home-header-avatar {
   display: grid;
   flex: 0 0 auto;

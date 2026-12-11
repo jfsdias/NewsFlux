@@ -1,3 +1,6 @@
+// Node's direct tests require explicit sibling extensions.
+import { isDiscoverBuildEnabled } from "./discover-api.js" // eslint-disable-line import/extensions
+
 export const SETTINGS_TAB_KEYS = Object.freeze({
   GENERAL: "general",
   READING: "reading",
@@ -5,6 +8,7 @@ export const SETTINGS_TAB_KEYS = Object.freeze({
   FEEDS: "feeds",
   CATEGORIES: "categories",
   HOTKEYS: "hotkeys",
+  DISCOVER: "discover",
 })
 
 export const DEFAULT_SETTINGS_TAB = SETTINGS_TAB_KEYS.GENERAL
@@ -43,11 +47,20 @@ const SETTINGS_TAB_DEFINITIONS = Object.freeze([
     labelKey: "settings.hotkeys",
     availableBelowMedium: false,
   },
+  {
+    // Only in builds with Discover (VITE_DISCOVER). Turning Discover off keeps the tab, so it can be
+    // turned back on.
+    key: SETTINGS_TAB_KEYS.DISCOVER,
+    labelKey: "settings.discover",
+    availableBelowMedium: true,
+    requiresDiscoverBuild: true,
+  },
 ])
 
-export const getVisibleSettingsTabs = (isBelowMedium) =>
+export const getVisibleSettingsTabs = (isBelowMedium, discoverBuild = isDiscoverBuildEnabled()) =>
   SETTINGS_TAB_DEFINITIONS.filter(
-    ({ availableBelowMedium }) => !isBelowMedium || availableBelowMedium,
+    ({ availableBelowMedium, requiresDiscoverBuild }) =>
+      (!isBelowMedium || availableBelowMedium) && (!requiresDiscoverBuild || discoverBuild),
   )
 
 export const isSettingsTabAvailable = (tabKey, isBelowMedium) =>

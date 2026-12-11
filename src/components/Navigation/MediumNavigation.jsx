@@ -1,6 +1,7 @@
 import {
   IconCalendar,
   IconCheckCircle,
+  IconCompass,
   IconFolder,
   IconHome,
   IconSettings,
@@ -12,6 +13,7 @@ import classNames from "classnames"
 import { memo, useCallback, useMemo } from "react"
 import { Link, useLocation } from "react-router"
 
+import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
 import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle from "@/hooks/useModalToggle"
 import useWindowClass from "@/hooks/useWindowClass"
@@ -45,6 +47,7 @@ const MediumNavigation = () => {
   const { setSettingsModalVisible } = useModalToggle()
   const { polyglot } = useStore(polyglotState)
   const unreadTotal = useStore(unreadTotalState)
+  const discoverAvailable = useDiscoverAvailable()
   const { starredCount, unreadTodayCount } = useStore(dataState, {
     keys: ["starredCount", "unreadTodayCount"],
   })
@@ -103,6 +106,16 @@ const MediumNavigation = () => {
       count: 0,
       countType: "unread",
     },
+    discoverAvailable && {
+      key: "discover",
+      label: polyglot.t("sidebar.discover"),
+      Icon: IconCompass,
+      to: "/discover",
+      isActive: location.pathname === "/discover",
+      badge: null,
+      count: 0,
+      countType: "unread",
+    },
     {
       key: COMPACT_NAV_DESTINATIONS.STARRED,
       label: polyglot.t("sidebar.starred"),
@@ -123,7 +136,7 @@ const MediumNavigation = () => {
       count: 0,
       countType: "unread",
     },
-  ]
+  ].filter(Boolean)
 
   return (
     <nav
