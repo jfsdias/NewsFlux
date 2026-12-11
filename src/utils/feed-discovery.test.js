@@ -4,7 +4,8 @@ import path from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 
-const { discoverAndSubscribeFeed } = await import(new URL("feed-discovery.js", import.meta.url))
+const { buildDiscoveryPrompt, discoverAndSubscribeFeed, getDiscoveryCandidateLabels } =
+  await import(new URL("feed-discovery.js", import.meta.url))
 
 const candidate = (url, title = "") => ({ url, title, type: "rss" })
 
@@ -156,4 +157,38 @@ test("feed discovery copy is present in every shipped locale", () => {
       assert.ok(main[key].trim(), `${fileName} has empty main.${key}`)
     }
   }
+})
+
+test("a candidate's URL is shown once: as the title when it adds nothing, else as the second line", () => {
+  const url = "https://publisher.example/feed.xml"
+  assert.deepEqual(getDiscoveryCandidateLabels({ title: "", url }), {
+    primary: url,
+    secondary: null,
+  })
+  assert.deepEqual(getDiscoveryCandidateLabels({ title: undefined, url }), {
+    primary: url,
+    secondary: null,
+  })
+  assert.deepEqual(getDiscoveryCandidateLabels({ title: "  PUBLISHER.example/feed.xml/ ", url }), {
+    primary: url,
+    secondary: null,
+  })
+  assert.deepEqual(getDiscoveryCandidateLabels({ title: " Publisher \n Daily ", url }), {
+    primary: "Publisher Daily",
+    secondary: url,
+  })
+})
+
+test("one candidate is confirmed and preselected; several are chosen from with none preselected", () => {
+  assert.deepEqual(buildDiscoveryPrompt([candidate("https://a.example/feed")]), {
+    mode: "confirm",
+    selectedUrl: "https://a.example/feed",
+  })
+  assert.deepEqual(
+    buildDiscoveryPrompt([
+      candidate("https://a.example/feed"),
+      candidate("https://a.example/atom"),
+    ]),
+    { mode: "choose", selectedUrl: "" },
+  )
 })
