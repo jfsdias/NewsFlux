@@ -1,6 +1,90 @@
-# Catch up (formerly Morning Edition) — implementation spec (v1)
+# Catch up — implementation spec (v2: the magazine)
 
-## Update: renamed to Catch up, time-neutral, and a reader Summarize button
+## v2: a magazine you leaf through
+
+Owner feedback on v1: it looked good but one story at a time, for someone with many sources, made
+the reader anxious. Catch up is now a magazine: a page of several stories at once, turned like a
+page. The one-card triage (Skip / Later / Open, swipe-to-skip, single-card keys, MorningActionBar)
+is gone, with its copy and tests.
+
+### Decisions (owner, fixed)
+
+1. The magazine **replaces** the one-card mode. There is no toggle back.
+2. **Turning a page forward marks that page's stories read**, except starred ones, with Undo for a
+   few seconds. Turning back marks nothing.
+
+Dark theme is the primary target. All copy is time-neutral.
+
+### Pages
+
+- The unread queue (oldest first, up to 250) is grouped by folder into **sections**, in the app's
+  folder order; queue order is kept inside a section. A page never mixes sections.
+- The section chips (`All` + one per section with its unread count) are a table of contents: a chip
+  jumps to the section's first page; `All` jumps to page 1. Jumping never marks anything. The outer
+  screen shows the same list as a pill (`<select>`).
+- No scrolling inside a page. A pure layout function (`src/utils/magazine-layout.js`,
+  `computePageLayout`) turns the measured page area and posture into a composition and a slot count;
+  `src/utils/magazine-pages.js` cuts the sections into pages of that many stories.
+- Lead = the first story on the page with an image, else the first story (a text lead with the feed
+  mark). Order is stable for the session: stories read in it keep their place, dimmed, with a "Read"
+  tag; a refresh only appends.
+- Headlines are clamped to whole lines with an ellipsis, never cut mid-line.
+
+| Posture (window)                     | Composition                                          | Stories per page |
+| ------------------------------------ | ---------------------------------------------------- | ---------------- |
+| Inner landscape 951×669              | `wide`: lead with image beside, tinted card, 4 cards | 5                |
+| Outer landscape 678×466              | `short`: smaller lead, 3 cards                       | 4                |
+| Outer portrait 466×678               | `portrait`: lead with image on top, 3 compact rows   | 4                |
+| Inner portrait 669×951               | `portrait`, up to 6 rows                             | up to 7          |
+| Book (vertical fold), each segment   | spread of two `portrait` pages, nothing in the hinge | 5 per page       |
+| Desk (horizontal fold or the toggle) | `band`: the lead and the cards in one row on top     | 4 (inner)        |
+
+### Turning
+
+- Swipe (≥64px, mostly horizontal; slide/peel ≤300 ms, a crossfade under reduced motion),
+  `←`/`→`, `J`/`L`, `PageUp`/`PageDown`, and ‹ › buttons (≥44×44) in a footer showing
+  "Section · n / N". A spread turns two pages at a time.
+- A forward turn sends **one** batch `updateEntriesStatus` PUT with the page's unread, unstarred
+  stories and shows the undo toast "5 marked read · Undo" in the footer. Undo (button, `Z`, ⌘Z)
+  restores them with one batch PUT and returns to that page. If Miniflux refuses, the stories stay
+  unread (optimistic rollback), an error toast says so, and the reader stays on the page turned to.
+- `aria-live` announces each arrival: "Page 4 of 12, Technology. 5 marked read."
+- After the last page: the caught-up page (stories marked read this session, saved count, "Open
+  Later list", "Done"). Nothing unread at entry: the same page with "Nothing new right now".
+
+### Per story
+
+- Tap / Enter opens the reader (and marks that story read); back returns to the same page.
+- Star toggle labelled "Later" (starred stories are never marked by a turn).
+- Long-press (500 ms) or the lead's Summarize button (`S`) opens the SummarySheet, labelled
+  "Summary · NewsFlux".
+
+### Desk mode
+
+Posture detection, the toggle and the dark deck stay. Top: the page as one band. Deck keys:
+Previous page, **Next page** (primary, wider, focused; marks read like a turn), Undo (disabled when
+there is nothing to undo), Summarize (the lead). Keys are ≥150px tall on the inner screen.
+
+### Copy (`morning_edition.*`)
+
+"Page %{page} of %{total}, %{section}" · "%{section} · %{page} / %{total}" · "%{smart_count} marked
+read" · "Undo" · "Previous page" · "Next page" · "Read" · "Later" · "Summarize" · "Sections" ·
+"That's the last page" · "Nothing new right now" · "Couldn't mark this page as read. Its stories
+are still unread."
+
+### Tests
+
+Unit (`node --test`): `magazine-pages.test.js` (sections, pages, lead, stable order, turn set),
+`magazine-layout.test.js` (slots per posture, fit, one-pixel fallbacks), `desk-posture.test.js`
+(vertical fold). E2E: `MAGAZINE-*` in `e2e/morning-edition.spec.js`, `MORNING-DESK-*` in
+`e2e/morning-desk.spec.js`; the mock's "morning" dataset has 22 invented unread stories in three
+folders.
+
+---
+
+The sections below are v1, kept for history (the Update section and the original spec).
+
+## v1 update: renamed to Catch up, time-neutral, and a reader Summarize button
 
 The owner reads NewsFlux mostly at night; the morning was only the first example. The view is now
 **Catch up** and says nothing about the time of day.
