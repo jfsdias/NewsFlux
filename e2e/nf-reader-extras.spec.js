@@ -55,7 +55,8 @@ test("NF-READER-EXTRAS-1: reading progress line grows with the scroll and respec
     width: 390,
     height: 844,
     touch: true,
-    settings: { markReadBy: "manually" },
+    // Classic reader: the line is checked against the classic bottom bar.
+    settings: { markReadBy: "manually", immersiveReader: false },
   })
   await page.emulateMedia({ reducedMotion: "reduce" })
   const bar = page.getByTestId("reading-progress")
@@ -114,7 +115,7 @@ test("NF-READER-EXTRAS-2: Listen is hidden without speech support and drives a m
     })
     await context.addInitScript(removeSpeech)
     await page.goto("/all/entry/3")
-    const bar = page.getByTestId("reader-action-bar")
+    const bar = page.getByTestId("reader-rail")
     await bar.getByRole("button", { name: "More actions", exact: true }).click()
     const sheet = page.getByRole("dialog", { name: "More", exact: true })
     await expect(sheet.getByRole("button", { name: "Open source link in new tab" })).toBeVisible()
@@ -131,7 +132,7 @@ test("NF-READER-EXTRAS-2: Listen is hidden without speech support and drives a m
   })
   await context.addInitScript(stubSpeech)
   await page.goto("/all/entry/3")
-  const bar = page.getByTestId("reader-action-bar")
+  const bar = page.getByTestId("reader-rail")
   const player = page.getByTestId("reader-speech-player")
 
   await test.step("Listen in the More sheet starts speech and shows the mini player", async () => {
@@ -144,15 +145,20 @@ test("NF-READER-EXTRAS-2: Listen is hidden without speech support and drives a m
     await expect.poll(() => page.evaluate(() => globalThis.__speech.spoken.length)).toBe(1)
   })
 
-  await test.step("controls are 44px targets and the player sits above the bottom bar", async () => {
+  await test.step("controls are 44px targets and the player stays clear of the rail", async () => {
     for (const name of ["Previous paragraph", "Pause", "Next paragraph", "Stop listening"]) {
       const box = await player.getByRole("button", { name }).boundingBox()
       expect(box.width).toBeGreaterThanOrEqual(43.5)
       expect(box.height).toBeGreaterThanOrEqual(43.5)
     }
     const playerBox = await player.boundingBox()
-    const barBox = await bar.boundingBox()
-    expect(playerBox.y + playerBox.height).toBeLessThanOrEqual(barBox.y + 0.5)
+    // The immersive rail runs down the trailing edge: the player must not cover any of it.
+    const railBox = await bar.boundingBox()
+    const apart =
+      playerBox.x + playerBox.width <= railBox.x + 0.5 ||
+      playerBox.y + playerBox.height <= railBox.y + 0.5 ||
+      railBox.y + railBox.height <= playerBox.y + 0.5
+    expect(apart).toBe(true)
     expect(playerBox.x).toBeGreaterThanOrEqual(0)
     expect(playerBox.x + playerBox.width).toBeLessThanOrEqual(466)
   })
