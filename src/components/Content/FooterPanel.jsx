@@ -324,7 +324,9 @@ const MarkAllReadButton = ({
       })
     }
 
-    reconcilePosition()
+    // The panel remounts when the window crosses into or out of the rail layout, after the resize
+    // event already fired: reconcile again next frame, once the navigation has its final size.
+    handleResize()
     globalThis.addEventListener("resize", handleResize)
     return () => {
       globalThis.removeEventListener("resize", handleResize)
