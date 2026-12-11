@@ -286,7 +286,22 @@
     "more_stories": "More stories",
     "next": "Next",
     "previous": "Previous",
-    "back": "Back"
+    "back": "Back",
+    "later": "Save for later",
+    "later_remove": "Remove from later",
+    "group_navigate": "Go",
+    "pull_for_next": "Pull up or tap for the next story",
+    "coach_title": "That's it.",
+    "coach_body": "Swipe up for the next story.",
+    "coach_buttons": "Reader buttons",
+    "coach_skip": "Skip",
+    "coach_next": "Next",
+    "coach_star": "Later",
+    "coach_status": "Mark read",
+    "coach_summarize": "Summarize",
+    "coach_share": "Share",
+    "coach_open": "Original",
+    "coach_more": "More"
   },
   "article_card": {
     "reading_time": "%{time} read",
@@ -1157,7 +1172,18 @@
     "title_alignment_label": "Article title alignment",
     "title_alignment_description": "Choose how article titles are aligned",
     "title_alignment_left": "Left",
-    "title_alignment_center": "Center"
+    "title_alignment_center": "Center",
+    "immersive_reader_label": "Immersive reader",
+    "immersive_reader_description": "Open stories with the lead image edge to edge, a background tinted from it and round buttons on the side. Turn off for the classic reader with top and bottom bars.",
+    "wide_mode_label": "Wide screens",
+    "wide_mode_description": "What the immersive reader shows beside the text column on a wide screen",
+    "wide_mode_fill": "Fill",
+    "wide_mode_bars": "Bars",
+    "wide_mode_blurred": "Blurred",
+    "reader_tour_label": "Reader tour",
+    "reader_tour_description": "Show the short guide to the immersive reader again the next time you open a story",
+    "reader_tour_action": "Show again",
+    "reader_tour_done": "The guide will show on the next story you open"
   },
   "mutes": {
     "section_title": "Mutes",

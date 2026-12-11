@@ -29,6 +29,7 @@ import DeferredCodeBlock from "./DeferredCodeBlock"
 import EnclosurePlayer from "./EnclosurePlayer"
 import ImageLinkTag from "./ImageLinkTag"
 import ImageOverlayButton from "./ImageOverlayButton"
+import ImmersiveHero from "./ImmersiveHero"
 import ReadingProgress from "./ReadingProgress"
 
 import ArticleSummaryStates from "@/components/Article/ArticleSummaryStates"
@@ -44,12 +45,17 @@ import useEntryActions, { updateEntriesStatusOptimistically } from "@/hooks/useE
 import useHoldToSummarize from "@/hooks/useHoldToSummarize"
 import { polyglotState } from "@/hooks/useLanguage"
 import usePhotoSlider from "@/hooks/usePhotoSlider"
+import usePullToNext from "@/hooks/usePullToNext"
+import useReaderCommands from "@/hooks/useReaderCommands"
 import useReaderContinuity from "@/hooks/useReaderContinuity"
 import useReaderResizeAnchor from "@/hooks/useReaderResizeAnchor"
+import useReaderTint from "@/hooks/useReaderTint"
+import useReaderWidth from "@/hooks/useReaderWidth"
 import useReadingSignalReader from "@/hooks/useReadingSignalReader"
 import useScreenWidth, {
   hasCoarsePointerState,
   prefersReducedMotionState,
+  prefersReducedTransparencyState,
 } from "@/hooks/useScreenWidth"
 import { activeContentState, contentState } from "@/store/contentState"
 import { catalogFeedsByIdState, dataState } from "@/store/dataState"
@@ -65,9 +71,11 @@ import { formatShortDate, generateReadingTime } from "@/utils/date"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import buildArticleImageModel from "@/utils/images"
+import { resolveWideScreenMode } from "@/utils/immersive-reader"
 import { getReaderSourceIdentity } from "@/utils/source-identity"
 import { getSafeExternalUrl } from "@/utils/url"
 import "./ArticleDetail.css"
+import "./ImmersiveReader.css"
 import "./ReaderStyles.css"
 import "./littlefoot.css"
 
@@ -85,8 +93,15 @@ const renderCodeBlock = (preElement) => {
   )
 }
 
-const handleLinkWithImage = (node, getImageIndex, togglePhotoSlider) => {
+// The immersive hero already shows the lead image; the body does not repeat it.
+const isHeroImage = (node, heroSource) => Boolean(heroSource) && node.attribs?.src === heroSource
+const HIDDEN_HERO_IMAGE = <></>
+
+const handleLinkWithImage = (node, getImageIndex, togglePhotoSlider, heroSource) => {
   const imgNodes = node.children.filter((child) => child.type === "tag" && child.name === "img")
+  if (imgNodes.length === 1 && isHeroImage(imgNodes[0], heroSource)) {
+    return HIDDEN_HERO_IMAGE
+  }
 
   if (imgNodes.length > 0) {
     // If there are multiple images, render them with link display
@@ -143,7 +158,10 @@ const getOptimizedImageProps = (node) => {
   }
 }
 
-const handleImage = (node, getImageIndex, togglePhotoSlider) => {
+const handleImage = (node, getImageIndex, togglePhotoSlider, heroSource) => {
+  if (isHeroImage(node, heroSource)) {
+    return HIDDEN_HERO_IMAGE
+  }
   const bskyVideoPlayer = handleBskyVideo(node)
   if (bskyVideoPlayer) {
     return bskyVideoPlayer
@@ -238,9 +256,14 @@ const processFigcaptionContent = (children) => {
   })
 }
 
-const handleFigure = (node, getImageIndex, togglePhotoSlider, options) => {
+const handleFigure = (node, getImageIndex, togglePhotoSlider, options, heroSource) => {
   const firstChild = node.children[0]
   const hasImages = node.children.some((child) => child.name === "img")
+  const images = node.children.filter((child) => child.name === "img")
+  const hasCaption = node.children.some((child) => child.name === "figcaption")
+  if (images.length > 0 && !hasCaption && images.every((image) => isHeroImage(image, heroSource))) {
+    return HIDDEN_HERO_IMAGE
+  }
 
   // Handle code blocks wrapped in figure
   if (firstChild?.name === "pre") {
@@ -267,7 +290,7 @@ const handleFigure = (node, getImageIndex, togglePhotoSlider, options) => {
           if (child.name === "img") {
             return (
               <div key={`figure-img-${index}`}>
-                {handleImage(child, getImageIndex, togglePhotoSlider)}
+                {handleImage(child, getImageIndex, togglePhotoSlider, heroSource)}
               </div>
             )
           }
@@ -319,7 +342,7 @@ const handleVideo = (node) => {
   )
 }
 
-const getHtmlParserOptions = (getImageIndex, togglePhotoSlider) => {
+const getHtmlParserOptions = (getImageIndex, togglePhotoSlider, heroSource = null) => {
   const options = {
     replace: (node) => {
       if (node.type !== "tag") {
@@ -334,17 +357,17 @@ const getHtmlParserOptions = (getImageIndex, togglePhotoSlider) => {
         }
         case "a": {
           return node.children.length > 0
-            ? handleLinkWithImage(node, getImageIndex, togglePhotoSlider)
+            ? handleLinkWithImage(node, getImageIndex, togglePhotoSlider, heroSource)
             : node
         }
         case "img": {
-          return handleImage(node, getImageIndex, togglePhotoSlider)
+          return handleImage(node, getImageIndex, togglePhotoSlider, heroSource)
         }
         case "pre": {
           return handleCodeBlock(node)
         }
         case "figure": {
-          return handleFigure(node, getImageIndex, togglePhotoSlider, options)
+          return handleFigure(node, getImageIndex, togglePhotoSlider, options, heroSource)
         }
         case "video": {
           return handleVideo(node)
@@ -426,11 +449,37 @@ const ArticleDetail = forwardRef((_, ref) => {
     edgeToEdgeImages,
     fontFamily,
     fontSize,
+    immersiveReader,
     lightboxSlideAnimation,
     markReadBy,
+    readerWideMode,
     showFeedIcon,
     titleAlignment,
   } = useStore(articleDetailSettingsState)
+  const immersive = immersiveReader
+  const readerTint = useReaderTint(activeContent, { enabled: immersive })
+  const articleRef = useRef(null)
+  const setArticleRef = useCallback(
+    (node) => {
+      articleRef.current = node
+      if (typeof ref === "function") {
+        ref(node)
+      } else if (ref) {
+        ref.current = node
+      }
+    },
+    [ref],
+  )
+  const readerWidth = useReaderWidth(articleRef, { enabled: immersive })
+  const reducedTransparency = useStore(prefersReducedTransparencyState)
+  const { canNavigateNext, navigateToNextArticle } = useReaderCommands()
+  const pull = usePullToNext({
+    articleId: activeContent.id,
+    canNavigate: canNavigateNext,
+    enabled: immersive,
+    onNavigate: navigateToNextArticle,
+    scrollRef: scrollContainerRef,
+  })
   const readPresentationRef = useRef({ handled: false, key: null })
   const photoSliderSessionRef = useRef(null)
   const preparedPhotoSliderSessionRef = useRef(false)
@@ -587,9 +636,10 @@ const ArticleDetail = forwardRef((_, ref) => {
   )
   const enclosuresOpen =
     enclosuresOpenState.articleId === activeContent.id && enclosuresOpenState.open
+  const heroSource = immersive ? (activeContent.coverSource ?? null) : null
   const htmlParserOptions = useMemo(
-    () => getHtmlParserOptions(getImageIndex, togglePhotoSlider),
-    [getImageIndex, togglePhotoSlider],
+    () => getHtmlParserOptions(getImageIndex, togglePhotoSlider, heroSource),
+    [getImageIndex, heroSource, togglePhotoSlider],
   )
   const parsedHtml = useMemo(
     // Feed HTML is untrusted: render only the allowlisted tree (iframes are sandboxed video embeds).
@@ -679,7 +729,16 @@ const ArticleDetail = forwardRef((_, ref) => {
   const sourceUrl = getSafeExternalUrl(activeContent.url)
   const articleDoi = getExplicitArticleDoi(activeContent.url)
 
-  const responsiveMaxWidth = isBelowMedium ? "90%" : `${articleWidth}ch`
+  // The immersive column is laid out by CSS (measure and rail gutter); classic keeps its inline width.
+  const responsiveMaxWidth = immersive ? undefined : isBelowMedium ? "90%" : `${articleWidth}ch`
+  const wideMode = immersive
+    ? resolveWideScreenMode({
+        hasImage: Boolean(coverSource),
+        mode: readerWideMode,
+        readerWidth,
+        reducedTransparency,
+      })
+    : undefined
 
   useLayoutEffect(() => {
     return () => {
@@ -731,15 +790,135 @@ const ArticleDetail = forwardRef((_, ref) => {
     }
   }, [activeContent.id])
 
+  const articleHeader = (
+    <div
+      className="article-header"
+      data-title-align={immersive ? "left" : titleAlignment}
+      style={immersive ? undefined : { maxWidth: responsiveMaxWidth, textAlign: titleAlignment }}
+    >
+      <div className="article-header-column">
+        <Typography.Title className="article-title" heading={1} style={{ fontFamily: fontFamily }}>
+          {sourceUrl ? (
+            <a href={sourceUrl} rel="noopener" target="_blank">
+              {displayTitle}
+            </a>
+          ) : (
+            displayTitle
+          )}
+        </Typography.Title>
+        <div className="article-meta-line">
+          {readerSourceIdentity.displayName && (
+            <div className="article-source">
+              {sourceFeedPath ? (
+                <Link className="article-source-link" to={sourceFeedPath}>
+                  {showFeedIcon && <FeedSourceMark feed={resolvedFeed} size={16} />}
+                  <span className="article-source-copy">
+                    <span className="article-source-name">{readerSourceIdentity.displayName}</span>
+                    {readerSourceIdentity.secondaryHostname && (
+                      <span className="article-source-host">
+                        {readerSourceIdentity.secondaryHostname}
+                      </span>
+                    )}
+                  </span>
+                </Link>
+              ) : (
+                <div className="article-source-link article-source-link--static">
+                  {showFeedIcon && <FeedSourceMark feed={resolvedFeed} size={16} />}
+                  <span className="article-source-copy">
+                    <span className="article-source-name">{readerSourceIdentity.displayName}</span>
+                    {readerSourceIdentity.secondaryHostname && (
+                      <span className="article-source-host">
+                        {readerSourceIdentity.secondaryHostname}
+                      </span>
+                    )}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+          <span className="article-meta-tail">
+            {[
+              activeContent.author,
+              formatShortDate(activeContent.published_at),
+              generateReadingTime(activeContent.reading_time),
+            ]
+              .filter(Boolean)
+              .map((part, index) => (
+                <span key={part} className="article-date">
+                  {(index > 0 || readerSourceIdentity.displayName) && (
+                    <span aria-hidden="true" className="article-meta-separator">
+                      ·
+                    </span>
+                  )}
+                  {part}
+                </span>
+              ))}
+          </span>
+        </div>
+        {categoryId && categoryTitle && (
+          <div className="article-meta">
+            <Typography.Text>
+              <Tag
+                size="small"
+                style={{ cursor: "pointer" }}
+                onClick={() => navigate(`/category/${categoryId}`)}
+              >
+                {categoryTitle}
+              </Tag>
+            </Typography.Text>
+          </div>
+        )}
+        {articleDoi && (
+          <div className="article-doi">
+            <Typography.Text>
+              DOI:{" "}
+              <a href={activeContent.url} rel="noreferrer" target="_blank">
+                {activeContent.url}
+              </a>
+            </Typography.Text>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+
+  const actionButtons = (
+    <ActionButtons
+      immersive={immersive}
+      isPhotoSliderVisible={isPhotoSliderVisible}
+      scrollContainerRef={scrollContainerRef}
+      optimizedReading={{
+        available: canOptimizeReading,
+        enabled: optimizedReading,
+        onChange: (enabled) => setOptimizedReadingKey(enabled ? optimizedReadingScope : null),
+      }}
+      summary={{
+        available: articleSummary.canSummarize && !isArticleBodyPending,
+        onOpen: openSummarySheet,
+      }}
+      translation={{
+        available: articleTranslation.canTranslate && !isArticleBodyPending,
+        active: articleTranslation.active,
+        onToggle: articleTranslation.active
+          ? articleTranslation.showOriginal
+          : articleTranslation.translate,
+      }}
+    />
+  )
+
   return (
     <article
-      ref={ref}
-      className={`article-content ${edgeToEdgeImages ? "edge-to-edge" : ""}`}
+      ref={setArticleRef}
+      className={`article-content ${edgeToEdgeImages ? "edge-to-edge" : ""} ${immersive ? "article-content--immersive" : ""}`.trim()}
+      data-reader-presentation={immersive ? "immersive" : "classic"}
+      data-tint-source={immersive ? (readerTint.source ?? undefined) : undefined}
+      data-wide-mode={wideMode}
       tabIndex={-1}
       style={{
         "--article-width": articleWidth,
         "--reader-fs": `${fontSize}rem`,
         "--reader-family": fontFamily,
+        ...(immersive ? readerTint.style : null),
       }}
     >
       <ReadingProgress
@@ -747,129 +926,26 @@ const ArticleDetail = forwardRef((_, ref) => {
         pending={isArticleBodyPending}
         scrollRef={scrollContainerRef}
       />
+      {wideMode === "blurred" && coverSource && (
+        <div aria-hidden="true" className="imm-backdrop" data-testid="immersive-backdrop">
+          <img alt="" className="imm-backdrop__image" decoding="async" src={coverSource} />
+        </div>
+      )}
+      {immersive && actionButtons}
       <AdaptiveScrollArea
         ref={scrollContainerRef}
         className="scroll-container"
         scrollableNodeProps={{ tabIndex: -1 }}
       >
-        <ActionButtons
-          isPhotoSliderVisible={isPhotoSliderVisible}
-          scrollContainerRef={scrollContainerRef}
-          optimizedReading={{
-            available: canOptimizeReading,
-            enabled: optimizedReading,
-            onChange: (enabled) => setOptimizedReadingKey(enabled ? optimizedReadingScope : null),
-          }}
-          summary={{
-            available: articleSummary.canSummarize && !isArticleBodyPending,
-            onOpen: openSummarySheet,
-          }}
-          translation={{
-            available: articleTranslation.canTranslate && !isArticleBodyPending,
-            active: articleTranslation.active,
-            onToggle: articleTranslation.active
-              ? articleTranslation.showOriginal
-              : articleTranslation.translate,
-          }}
-        />
-        <FadeTransition>
-          <div
-            className="article-header"
-            data-title-align={titleAlignment}
-            style={{ maxWidth: responsiveMaxWidth, textAlign: titleAlignment }}
-          >
-            <div className="article-header-column">
-              <Typography.Title
-                className="article-title"
-                heading={1}
-                style={{ fontFamily: fontFamily }}
-              >
-                {sourceUrl ? (
-                  <a href={sourceUrl} rel="noopener" target="_blank">
-                    {displayTitle}
-                  </a>
-                ) : (
-                  displayTitle
-                )}
-              </Typography.Title>
-              <div className="article-meta-line">
-                {readerSourceIdentity.displayName && (
-                  <div className="article-source">
-                    {sourceFeedPath ? (
-                      <Link className="article-source-link" to={sourceFeedPath}>
-                        {showFeedIcon && <FeedSourceMark feed={resolvedFeed} size={16} />}
-                        <span className="article-source-copy">
-                          <span className="article-source-name">
-                            {readerSourceIdentity.displayName}
-                          </span>
-                          {readerSourceIdentity.secondaryHostname && (
-                            <span className="article-source-host">
-                              {readerSourceIdentity.secondaryHostname}
-                            </span>
-                          )}
-                        </span>
-                      </Link>
-                    ) : (
-                      <div className="article-source-link article-source-link--static">
-                        {showFeedIcon && <FeedSourceMark feed={resolvedFeed} size={16} />}
-                        <span className="article-source-copy">
-                          <span className="article-source-name">
-                            {readerSourceIdentity.displayName}
-                          </span>
-                          {readerSourceIdentity.secondaryHostname && (
-                            <span className="article-source-host">
-                              {readerSourceIdentity.secondaryHostname}
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                )}
-                <span className="article-meta-tail">
-                  {[
-                    activeContent.author,
-                    formatShortDate(activeContent.published_at),
-                    generateReadingTime(activeContent.reading_time),
-                  ]
-                    .filter(Boolean)
-                    .map((part, index) => (
-                      <span key={part} className="article-date">
-                        {(index > 0 || readerSourceIdentity.displayName) && (
-                          <span aria-hidden="true" className="article-meta-separator">
-                            ·
-                          </span>
-                        )}
-                        {part}
-                      </span>
-                    ))}
-                </span>
-              </div>
-              {categoryId && categoryTitle && (
-                <div className="article-meta">
-                  <Typography.Text>
-                    <Tag
-                      size="small"
-                      style={{ cursor: "pointer" }}
-                      onClick={() => navigate(`/category/${categoryId}`)}
-                    >
-                      {categoryTitle}
-                    </Tag>
-                  </Typography.Text>
-                </div>
-              )}
-              {articleDoi && (
-                <div className="article-doi">
-                  <Typography.Text>
-                    DOI:{" "}
-                    <a href={activeContent.url} rel="noreferrer" target="_blank">
-                      {activeContent.url}
-                    </a>
-                  </Typography.Text>
-                </div>
-              )}
-            </div>
-          </div>
+        {!immersive && actionButtons}
+        <FadeTransition className={immersive ? "imm-stage" : undefined}>
+          {immersive ? (
+            <ImmersiveHero alt={displayTitle} src={coverSource}>
+              {articleHeader}
+            </ImmersiveHero>
+          ) : (
+            articleHeader
+          )}
           {articleSummary.canSummarize && !isArticleBodyPending && (
             <section
               aria-busy={articleSummary.status === "loading" || undefined}
@@ -985,9 +1061,11 @@ const ArticleDetail = forwardRef((_, ref) => {
           </div>
           {!isArticleBodyPending && (
             <ArticleEnd
+              pull={immersive ? pull : null}
               sourceName={readerSourceIdentity.displayName}
               sourceUrl={sourceUrl}
               style={{ maxWidth: responsiveMaxWidth }}
+              variant={immersive ? "immersive" : "classic"}
             />
           )}
         </FadeTransition>

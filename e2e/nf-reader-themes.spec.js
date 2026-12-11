@@ -1,5 +1,8 @@
 import { expect, test } from "./support/fixtures.js"
 
+// The classic reader (Settings › Appearance › Immersive reader off): this spec covers its bars;
+// the immersive rail is covered by e2e/immersive-reader.spec.js.
+
 /**
  * Reader themes: a colour scheme for the reading surface that is independent of the app's light/dark
  * mode (Aa sheet). Auto follows the app theme untouched; the others repaint only the reader.
@@ -42,7 +45,7 @@ test("NF-RTHEME-1: Black in the Aa sheet gives a true black reader with readable
     width: 466,
     height: 678,
     touch: true,
-    settings: { markReadBy: "manually", themeMode: "light" },
+    settings: { markReadBy: "manually", themeMode: "light", immersiveReader: false },
   })
   const container = page.locator(".article-container")
   await expect(container).toBeVisible()
@@ -96,7 +99,7 @@ test("NF-RTHEME-2: Auto matches the app theme, Light and Sepia repaint the reade
     width: 951,
     height: 669,
     touch: true,
-    settings: { markReadBy: "manually", themeMode: "dark" },
+    settings: { markReadBy: "manually", themeMode: "dark", immersiveReader: false },
   })
   const container = page.locator(".article-container")
   await expect(container).toBeVisible()

@@ -2,6 +2,9 @@ import process from "node:process"
 
 import { expect, test } from "./support/fixtures.js"
 
+// The classic reader (Settings › Appearance › Immersive reader off): this spec covers its bars;
+// the immersive rail is covered by e2e/immersive-reader.spec.js.
+
 /*
  * READER-SUMMARIZE — the reader's visible Summarize button (docs/design/morning-edition.md). It
  * opens the same summary sheet as hold-to-summarize, so nobody has to discover the hold. Wide
@@ -27,7 +30,11 @@ const openReader = async (openApp, mock, viewport, { provisionedApiKey = true, t
     ...viewport,
     touch: true,
     provisionedApiKey,
-    settings: { markReadBy: "manually", ...(theme ? { themeMode: theme } : {}) },
+    settings: {
+      markReadBy: "manually",
+      immersiveReader: false,
+      ...(theme ? { themeMode: theme } : {}),
+    },
   })
   const { page } = opened
   // Every AI request (model catalog or summary) is recorded and refused: the test proves when

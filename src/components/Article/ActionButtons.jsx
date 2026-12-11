@@ -1,7 +1,9 @@
 import { Button, Divider, Dropdown, Menu } from "@arco-design/web-react"
 import {
+  IconArrowDown,
   IconArrowLeft,
   IconArrowRight,
+  IconClose,
   IconCloudDownload,
   IconCopy,
   IconExport,
@@ -21,6 +23,7 @@ import {
   IconStarFill,
   IconThunderbolt,
   IconTranslate,
+  IconUndo,
   IconUnorderedList,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
@@ -29,6 +32,8 @@ import { memo, useRef, useState } from "react"
 import ArticleTOCPanel from "./ArticleTOC"
 import ReaderActionBar from "./ReaderActionBar"
 import ReaderActionSheet from "./ReaderActionSheet"
+import ReaderCoachMark from "./ReaderCoachMark"
+import ReaderRail from "./ReaderRail"
 import ReaderSpeechPlayer from "./ReaderSpeechPlayer"
 import ReaderTextSheet from "./ReaderTextSheet"
 
@@ -48,8 +53,10 @@ import {
 } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
 import { requestMuteSource } from "@/store/muteState"
+import { markReaderCoachSeen, readerCoachSeenState } from "@/store/readerCoachState"
 import { settingsState } from "@/store/settingsState"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
+import { resolveReaderRailOrder, shouldShowReaderCoach } from "@/utils/immersive-reader"
 import {
   resolveReaderBarOrder,
   resolveReaderNavigationItems,
@@ -69,6 +76,8 @@ const ReaderBar = memo(({ endButtons, startButtons }) => (
 ReaderBar.displayName = "ReaderBar"
 
 const ActionButtons = ({
+  // The immersive reader swaps both bars for a floating Back button and the side rail.
+  immersive = false,
   isPhotoSliderVisible = false,
   optimizedReading = { available: false, enabled: false, onChange: () => {} },
   scrollContainerRef = null,
@@ -99,13 +108,16 @@ const ActionButtons = ({
   const tocMenuItemRef = useRef(null)
   const moreButtonRef = useRef(null)
   const actionButtonsRef = useRef(null)
+  const coachSeen = useStore(readerCoachSeenState)
+  const isCoachVisible = shouldShowReaderCoach({ immersive, seen: coachSeen })
 
   const isForcedVisible =
     dropdownVisible ||
     isTocVisible ||
     isTextSheetVisible ||
     isMoreSheetVisible ||
-    isPhotoSliderVisible
+    isPhotoSliderVisible ||
+    isCoachVisible
 
   const { isVisible, visibilityState } = useReaderChromeVisibility({
     actionButtonsRef,
@@ -350,6 +362,30 @@ const ActionButtons = ({
   // reading this article here, opening it elsewhere, organizing it, sharing it. The wide More
   // menu keeps the same groups and order.
   const sheetGroups = [
+    // The immersive rail carries Next; Previous (and the way back to Back's list) live here.
+    ...(immersive
+      ? [
+          {
+            key: "navigate",
+            label: polyglot.t("reader_chrome.group_navigate"),
+            items: [
+              {
+                Icon: IconArrowLeft,
+                disabled: !canNavigatePrevious || isResolving,
+                key: "previous",
+                label: actionLabels.previous,
+                onClick: navigateToPreviousArticle,
+              },
+              {
+                Icon: IconLeft,
+                key: "back",
+                label: actionLabels.back,
+                onClick: () => exitDetailView(),
+              },
+            ],
+          },
+        ]
+      : []),
     {
       key: "read",
       label: polyglot.t("reader_chrome.group_read"),
@@ -726,6 +762,181 @@ const ActionButtons = ({
     </>
   )
 
+  const sheets = (
+    <>
+      <ReaderActionSheet
+        closeLabel={polyglot.t("reader_chrome.close")}
+        groups={sheetGroups}
+        label={actionLabels.articleActions}
+        title={polyglot.t("reader_chrome.more")}
+        visible={isMoreSheetVisible && !isTocVisible}
+        onClose={handleMoreSheetClose}
+      />
+      <ReaderActionSheet
+        closeLabel={polyglot.t("reader_chrome.close")}
+        groups={[]}
+        label={polyglot.t("article_toc.tooltip")}
+        title={polyglot.t("article_toc.tooltip")}
+        visible={isMoreSheetVisible && isTocVisible}
+        onClose={handleMoreSheetClose}
+      >
+        <ArticleTOCPanel onBack={() => setIsTocVisible(false)} onClose={handleMoreSheetClose} />
+      </ReaderActionSheet>
+    </>
+  )
+
+  const speechPlayer = isSpeechActive && (
+    <ReaderSpeechPlayer
+      aboveBar={showActionBar && isVisible && !immersive}
+      paused={speech.status === SPEECH_STATUS.PAUSED}
+      labels={{
+        next: polyglot.t("reader_chrome.listen_next"),
+        pause: polyglot.t("reader_chrome.listen_pause"),
+        player: polyglot.t("reader_chrome.listen_player"),
+        previous: polyglot.t("reader_chrome.listen_previous"),
+        resume: polyglot.t("reader_chrome.listen_resume"),
+        stop: polyglot.t("reader_chrome.listen_stop"),
+      }}
+      position={polyglot.t("reader_chrome.listen_position", {
+        current: speech.block + 1,
+        total: speech.blockCount,
+      })}
+      onNext={() => speech.skip(1)}
+      onPrevious={() => speech.skip(-1)}
+      onStop={speech.stop}
+      onTogglePause={speech.togglePause}
+    />
+  )
+
+  if (immersive) {
+    const canShare = typeof navigator.share === "function"
+    const railItemsByKey = {
+      next: {
+        disabled: !canNavigateNext || isResolving,
+        icon: <IconArrowDown />,
+        key: "next",
+        label: actionLabels.next,
+        onClick: navigateToNextArticle,
+      },
+      star: {
+        icon: isStarred ? <IconStarFill /> : <IconStar />,
+        key: "star",
+        label: isStarred
+          ? polyglot.t("reader_chrome.later_remove")
+          : polyglot.t("reader_chrome.later"),
+        onClick: () => handleToggleStarred(activeContent),
+        pressed: Boolean(isStarred),
+        tone: "later",
+      },
+      status: {
+        icon: isUnread ? <IconClose /> : <IconUndo />,
+        key: "status",
+        label: actionLabels.status,
+        onClick: () => handleToggleStatus(activeContent),
+        tone: isUnread ? "dismiss" : undefined,
+      },
+      summarize: {
+        icon: <IconThunderbolt />,
+        key: "summarize",
+        label: actionLabels.summarize,
+        onClick: summary.onOpen,
+        popup: "dialog",
+        tone: "summarize",
+      },
+      share: {
+        icon: <IconShareExternal />,
+        key: "share",
+        label: polyglot.t("article_card.share_tooltip"),
+        onClick: handleShare,
+      },
+      open: {
+        icon: <IconLaunch />,
+        key: "open",
+        label: polyglot.t("reader_chrome.open_original"),
+        onClick: () => handleOpenLinkExternally(activeContent),
+      },
+      more: {
+        expanded: isMoreSheetVisible,
+        icon: <IconMore />,
+        key: "more",
+        label: actionLabels.more,
+        onClick: () => setIsMoreSheetVisible(true),
+        popup: "dialog",
+        triggerAttr: { "data-reader-text-trigger": true },
+      },
+    }
+    const railItems = resolveReaderRailOrder({
+      canShare,
+      canSummarize: summary.available,
+    }).map((key) => railItemsByKey[key])
+    const coachItems = railItems.map(({ icon, key, tone }) => ({
+      icon,
+      key,
+      // Short names under the enlarged buttons; the rail itself keeps the full ones.
+      label: polyglot.t(`reader_chrome.coach_${key}`),
+      tone,
+    }))
+
+    // As in the classic reader, Back only hides with the rail on compact windows; elsewhere it
+    // stays pinned in its corner (the text column leaves room for it).
+    const chromeClassName = [
+      "imm-chrome",
+      showActionBar ? "" : "imm-chrome--pinned-back",
+      isVisible ? "" : "imm-chrome--hidden",
+    ]
+      .filter(Boolean)
+      .join(" ")
+
+    return (
+      <>
+        <div
+          ref={actionButtonsRef}
+          className={chromeClassName}
+          data-chrome-state={visibilityState}
+          data-testid="immersive-chrome"
+        >
+          <CustomTooltip mini content={actionLabels.back} position="right">
+            <button
+              ref={detailCloseButtonRef}
+              aria-label={actionLabels.back}
+              className="imm-chrome__back nf-round-glass"
+              data-action="back"
+              type="button"
+              onClick={() => exitDetailView()}
+            >
+              <IconLeft aria-hidden="true" />
+            </button>
+          </CustomTooltip>
+          <ReaderRail
+            isVisible={isVisible}
+            items={railItems}
+            label={actionLabels.articleActions}
+            tooltipPosition={isBrowsingRightToLeft ? "right" : "left"}
+            visibilityState={visibilityState}
+          />
+        </div>
+        {sheets}
+        {speechPlayer}
+        <ReaderTextSheet
+          optimizedReading={optimizedReading}
+          visible={isTextSheetVisible}
+          onClose={() => setIsTextSheetVisible(false)}
+        />
+        <ReaderCoachMark
+          items={coachItems}
+          visible={isCoachVisible}
+          labels={{
+            body: polyglot.t("reader_chrome.coach_body"),
+            buttons: polyglot.t("reader_chrome.coach_buttons"),
+            skip: polyglot.t("reader_chrome.coach_skip"),
+            title: polyglot.t("reader_chrome.coach_title"),
+          }}
+          onClose={markReaderCoachSeen}
+        />
+      </>
+    )
+  }
+
   return (
     <>
       <div
@@ -744,50 +955,8 @@ const ActionButtons = ({
         />
       )}
       {/* An open sheet survives a fold/unfold resize across window classes. */}
-      {(showActionBar || isMoreSheetVisible) && (
-        <>
-          <ReaderActionSheet
-            closeLabel={polyglot.t("reader_chrome.close")}
-            groups={sheetGroups}
-            label={actionLabels.articleActions}
-            title={polyglot.t("reader_chrome.more")}
-            visible={isMoreSheetVisible && !isTocVisible}
-            onClose={handleMoreSheetClose}
-          />
-          <ReaderActionSheet
-            closeLabel={polyglot.t("reader_chrome.close")}
-            groups={[]}
-            label={polyglot.t("article_toc.tooltip")}
-            title={polyglot.t("article_toc.tooltip")}
-            visible={isMoreSheetVisible && isTocVisible}
-            onClose={handleMoreSheetClose}
-          >
-            <ArticleTOCPanel onBack={() => setIsTocVisible(false)} onClose={handleMoreSheetClose} />
-          </ReaderActionSheet>
-        </>
-      )}
-      {isSpeechActive && (
-        <ReaderSpeechPlayer
-          aboveBar={showActionBar && isVisible}
-          paused={speech.status === SPEECH_STATUS.PAUSED}
-          labels={{
-            next: polyglot.t("reader_chrome.listen_next"),
-            pause: polyglot.t("reader_chrome.listen_pause"),
-            player: polyglot.t("reader_chrome.listen_player"),
-            previous: polyglot.t("reader_chrome.listen_previous"),
-            resume: polyglot.t("reader_chrome.listen_resume"),
-            stop: polyglot.t("reader_chrome.listen_stop"),
-          }}
-          position={polyglot.t("reader_chrome.listen_position", {
-            current: speech.block + 1,
-            total: speech.blockCount,
-          })}
-          onNext={() => speech.skip(1)}
-          onPrevious={() => speech.skip(-1)}
-          onStop={speech.stop}
-          onTogglePause={speech.togglePause}
-        />
-      )}
+      {(showActionBar || isMoreSheetVisible) && sheets}
+      {speechPlayer}
       <ReaderTextSheet
         optimizedReading={optimizedReading}
         visible={isTextSheetVisible}

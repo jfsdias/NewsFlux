@@ -1,4 +1,4 @@
-import { InputNumber, Select, Slider, Switch } from "@arco-design/web-react"
+import { Button, InputNumber, Message, Select, Slider, Switch } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 
 import SettingItem from "./SettingItem"
@@ -6,8 +6,10 @@ import SettingSection from "./SettingSection"
 
 import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
+import { replayReaderCoach } from "@/store/readerCoachState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { applyColor, colors, getDisplayColorValue } from "@/utils/colors"
+import { WIDE_SCREEN_MODES } from "@/utils/immersive-reader"
 import { READER_LINE_HEIGHT_OPTIONS, READER_THEME_OPTIONS } from "@/utils/reader-themes"
 import {
   ARTICLE_LIST_LAYOUT_OPTIONS,
@@ -38,9 +40,11 @@ const Appearance = () => {
     edgeToEdgeImages,
     fontFamily,
     fontSize,
+    immersiveReader,
     lightboxSlideAnimation,
     readerLineHeight,
     readerTheme,
+    readerWideMode,
     showCardSummary,
     showDetailedRelativeTime,
     showEstimatedReadingTime,
@@ -59,9 +63,11 @@ const Appearance = () => {
       "edgeToEdgeImages",
       "fontFamily",
       "fontSize",
+      "immersiveReader",
       "lightboxSlideAnimation",
       "readerLineHeight",
       "readerTheme",
+      "readerWideMode",
       "showCardSummary",
       "showDetailedRelativeTime",
       "showEstimatedReadingTime",
@@ -264,6 +270,57 @@ const Appearance = () => {
       </SettingSection>
 
       <SettingSection title={polyglot.t("appearance.section_article_view")}>
+        <SettingItem
+          description={polyglot.t("appearance.immersive_reader_description")}
+          title={polyglot.t("appearance.immersive_reader_label")}
+        >
+          <Switch
+            aria-label={polyglot.t("appearance.immersive_reader_label")}
+            checked={immersiveReader}
+            data-testid="setting-immersive-reader"
+            onChange={(value) => handleConfigChange({ immersiveReader: value })}
+          />
+        </SettingItem>
+
+        {immersiveReader && (
+          <SettingItem
+            description={polyglot.t("appearance.wide_mode_description")}
+            title={polyglot.t("appearance.wide_mode_label")}
+          >
+            <Select
+              aria-label={polyglot.t("appearance.wide_mode_label")}
+              className="input-select"
+              data-testid="setting-reader-wide-mode"
+              value={readerWideMode}
+              onChange={(value) => handleConfigChange({ readerWideMode: value })}
+            >
+              {WIDE_SCREEN_MODES.map((mode) => (
+                <Select.Option key={mode} value={mode}>
+                  {polyglot.t(`appearance.wide_mode_${mode}`)}
+                </Select.Option>
+              ))}
+            </Select>
+          </SettingItem>
+        )}
+
+        {immersiveReader && (
+          <SettingItem
+            description={polyglot.t("appearance.reader_tour_description")}
+            title={polyglot.t("appearance.reader_tour_label")}
+          >
+            <Button
+              data-testid="setting-reader-tour"
+              size="small"
+              onClick={() => {
+                replayReaderCoach()
+                Message.success(polyglot.t("appearance.reader_tour_done"))
+              }}
+            >
+              {polyglot.t("appearance.reader_tour_action")}
+            </Button>
+          </SettingItem>
+        )}
+
         <SettingItem
           description={polyglot.t("appearance.reader_theme_description")}
           title={polyglot.t("appearance.reader_theme_label")}

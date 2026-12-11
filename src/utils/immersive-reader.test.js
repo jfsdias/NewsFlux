@@ -1,0 +1,168 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+
+const {
+  deriveReaderTint,
+  deriveReaderTints,
+  PULL_TO_NEXT_THRESHOLD,
+  READER_MIN_CONTRAST,
+  resolvePullToNext,
+  resolveReaderRailOrder,
+  resolveWideScreenMode,
+  shouldShowReaderCoach,
+  WIDE_SCREEN_MIN_WIDTH,
+} = await import(new URL("immersive-reader.js", import.meta.url))
+const { contrastRatio, fallbackTint, hexToRgb, srgbToOklch } = await import(
+  new URL("card-tint.js", import.meta.url)
+)
+
+// Card tints (Catch up), vivid image colours and edge cases.
+const SAMPLES = [
+  "#3A2A1F",
+  "#1E2B3C",
+  "#24331F",
+  "#402030",
+  "#000000",
+  "#FFFFFF",
+  "#FFD400",
+  "#00FFFF",
+  "#FF0000",
+  "#7A7A7A",
+  [224, 122, 79],
+  [112, 74, 140],
+  { l: 0.6, c: 0.3, h: 140 },
+  ...[1, 2, 3, 4, 5, 6].map((feedId) => fallbackTint(feedId).tint),
+]
+
+for (const polarity of ["dark", "light"]) {
+  test(`every ${polarity} reading tint keeps text, muted text and links at AA or better`, () => {
+    for (const sample of SAMPLES) {
+      const tint = deriveReaderTint(sample, polarity)
+      const background = hexToRgb(tint.background)
+      for (const [role, colour] of [
+        ["text", tint.text],
+        ["muted", tint.muted],
+        ["link", tint.link],
+      ]) {
+        const ratio = contrastRatio(background, hexToRgb(colour))
+        assert.ok(
+          ratio >= READER_MIN_CONTRAST,
+          `${polarity} ${JSON.stringify(sample)} ${role}: ${ratio.toFixed(2)}`,
+        )
+        assert.equal(Number(ratio.toFixed(6)), Number(tint.contrast[role].toFixed(6)))
+      }
+    }
+  })
+}
+
+test("the dark tint is a deep, muted tone of the image's hue", () => {
+  const tint = deriveReaderTint("#3A6EA5", "dark")
+  const oklch = srgbToOklch(hexToRgb(tint.background))
+  assert.ok(oklch.l >= 0.16 && oklch.l <= 0.24, `L ${oklch.l}`)
+  assert.ok(oklch.c <= 0.046, `C ${oklch.c}`)
+  const sourceHue = srgbToOklch(hexToRgb("#3A6EA5")).h
+  assert.ok(Math.abs(oklch.h - sourceHue) < 12, `hue ${oklch.h} vs ${sourceHue}`)
+  // Body text comfortably beyond AA on the darkest and the lightest dark tint.
+  assert.ok(tint.contrast.text >= 10, `text ${tint.contrast.text}`)
+})
+
+test("the light tint is a pale wash, never a grey block", () => {
+  const tint = deriveReaderTint("#3A6EA5", "light")
+  const oklch = srgbToOklch(hexToRgb(tint.background))
+  assert.ok(oklch.l >= 0.94, `L ${oklch.l}`)
+  assert.ok(oklch.c > 0.005, `C ${oklch.c}`)
+})
+
+test("a vivid, bright colour is clamped down rather than read on", () => {
+  const tint = deriveReaderTint("#FFD400", "dark")
+  const oklch = srgbToOklch(hexToRgb(tint.background))
+  assert.ok(oklch.l <= 0.24)
+  assert.ok(oklch.c <= 0.046)
+})
+
+test("both polarities come together for CSS to choose from", () => {
+  const tints = deriveReaderTints("#24331F")
+  assert.deepEqual(Object.keys(tints), ["dark", "light"])
+  assert.notEqual(tints.dark.background, tints.light.background)
+})
+
+test("wide-screen mode resolution", () => {
+  const wide = WIDE_SCREEN_MIN_WIDTH
+  assert.equal(resolveWideScreenMode({ mode: "fill", readerWidth: 951 }), "fill")
+  assert.equal(resolveWideScreenMode({ mode: "bars", readerWidth: 951 }), "bars")
+  assert.equal(resolveWideScreenMode({ mode: "blurred", readerWidth: 951 }), "blurred")
+  // Narrow readers always fill; the column already spans the screen.
+  assert.equal(resolveWideScreenMode({ mode: "bars", readerWidth: 678 }), "fill")
+  assert.equal(resolveWideScreenMode({ mode: "blurred", readerWidth: wide - 1 }), "fill")
+  assert.equal(resolveWideScreenMode({ mode: "bars", readerWidth: wide }), "bars")
+  // Unknown or missing values fall back to the default.
+  assert.equal(resolveWideScreenMode({ mode: "letterbox", readerWidth: 951 }), "fill")
+  assert.equal(resolveWideScreenMode({ readerWidth: 951 }), "fill")
+  assert.equal(resolveWideScreenMode({ mode: "bars", readerWidth: Number.NaN }), "fill")
+  // Nothing to blur, or a display that asks for less transparency.
+  assert.equal(
+    resolveWideScreenMode({ mode: "blurred", readerWidth: 951, hasImage: false }),
+    "fill",
+  )
+  assert.equal(
+    resolveWideScreenMode({ mode: "blurred", readerWidth: 951, reducedTransparency: true }),
+    "fill",
+  )
+  assert.equal(
+    resolveWideScreenMode({ mode: "bars", readerWidth: 951, reducedTransparency: true }),
+    "bars",
+  )
+})
+
+test("rail action order", () => {
+  assert.deepEqual(resolveReaderRailOrder({ canSummarize: true, canShare: true }), [
+    "next",
+    "star",
+    "status",
+    "summarize",
+    "share",
+    "more",
+  ])
+  assert.deepEqual(resolveReaderRailOrder({ canSummarize: false, canShare: false }), [
+    "next",
+    "star",
+    "status",
+    "open",
+    "more",
+  ])
+  assert.deepEqual(resolveReaderRailOrder(), ["next", "star", "status", "open", "more"])
+  // More is always last and Summarize never shows without AI.
+  for (const canSummarize of [true, false]) {
+    for (const canShare of [true, false]) {
+      const order = resolveReaderRailOrder({ canShare, canSummarize })
+      assert.equal(order.at(-1), "more")
+      assert.equal(order.at(0), "next")
+      assert.equal(order.includes("summarize"), canSummarize)
+      // Six buttons of 44px and 8px gaps fit under a fold's hinge on the 669px inner display.
+      assert.ok(order.length * 44 + (order.length - 1) * 8 <= 669 - 342 - 16)
+    }
+  }
+})
+
+test("pull to next arms only past the threshold, at the end, with somewhere to go", () => {
+  const base = { atEnd: true, canNavigate: true }
+  assert.deepEqual(resolvePullToNext({ ...base, distance: 0 }), { progress: 0, armed: false })
+  assert.deepEqual(resolvePullToNext({ ...base, distance: -40 }), { progress: 0, armed: false })
+  const half = resolvePullToNext({ ...base, distance: PULL_TO_NEXT_THRESHOLD })
+  assert.equal(half.progress, 0.5)
+  assert.equal(half.armed, false)
+  assert.deepEqual(resolvePullToNext({ ...base, distance: PULL_TO_NEXT_THRESHOLD * 2 }), {
+    progress: 1,
+    armed: true,
+  })
+  assert.deepEqual(resolvePullToNext({ ...base, distance: 1000 }), { progress: 1, armed: true })
+  assert.equal(resolvePullToNext({ ...base, atEnd: false, distance: 1000 }).armed, false)
+  assert.equal(resolvePullToNext({ ...base, canNavigate: false, distance: 1000 }).armed, false)
+  assert.equal(resolvePullToNext({ ...base, distance: Number.NaN }).progress, 0)
+})
+
+test("the coach mark shows once, on the immersive reader only", () => {
+  assert.equal(shouldShowReaderCoach({ immersive: true, seen: false }), true)
+  assert.equal(shouldShowReaderCoach({ immersive: true, seen: true }), false)
+  assert.equal(shouldShowReaderCoach({ immersive: false, seen: false }), false)
+})

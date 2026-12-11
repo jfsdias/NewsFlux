@@ -37,7 +37,7 @@ test("AI-TAP-1: with AI off there is no Brief me, no Translate, and no AI reques
 
   await test.step("the reader More sheet offers no translation", async () => {
     await page.goto("/all/entry/3")
-    const bar = page.getByTestId("reader-action-bar")
+    const bar = page.getByTestId("reader-rail")
     await expect(bar).toBeVisible()
     await bar.getByRole("button", { name: "More actions", exact: true }).click()
     const sheet = page.getByRole("dialog", { name: "More", exact: true })

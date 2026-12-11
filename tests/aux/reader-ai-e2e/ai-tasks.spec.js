@@ -155,6 +155,19 @@ test("AI_TASKS_BRIEFING: Brief me runs only on tap and cites the Essentials it u
   expect(errors).toEqual([])
 })
 
+// The rail auto-hides while reading down (scrolling to a banner button counts), and a user brings it
+// back by scrolling up. Do the same, then wait for the rail to actually be back before clicking it.
+async function openRailMore(page, rail) {
+  await expect(async () => {
+    if ((await rail.getAttribute("data-chrome-state")) !== "VISIBLE") {
+      await page.mouse.move(200, 300)
+      await page.mouse.wheel(0, -60)
+    }
+    await expect(rail).toHaveAttribute("data-chrome-state", "VISIBLE", { timeout: 500 })
+  }).toPass()
+  await rail.getByRole("button", { name: "More actions", exact: true }).click()
+}
+
 test("AI_TASKS_TRANSLATE: Translate shows the article in place, keeps code, retries a failed chunk and restores the original", async ({
   openApp,
   mock,
@@ -205,8 +218,9 @@ test("AI_TASKS_TRANSLATE: Translate shows the article in place, keeps code, retr
     })
   })
 
-  const bar = page.getByTestId("reader-action-bar")
-  await bar.getByRole("button", { name: "More actions", exact: true }).click()
+  // The immersive reader's rail (the default) reaches the same More sheet as the classic bar.
+  const bar = page.getByTestId("reader-rail")
+  await openRailMore(page, bar)
   const sheet = page.getByRole("dialog", { name: "More", exact: true })
   await sheet.getByRole("button", { name: "Translate with AI" }).click()
 
@@ -237,7 +251,7 @@ test("AI_TASKS_TRANSLATE: Translate shows the article in place, keeps code, retr
   await expect(page.getByRole("heading", { name: "Subtítulo" })).toBeVisible()
 
   // Back to the translation: kept in memory, no new request.
-  await bar.getByRole("button", { name: "More actions", exact: true }).click()
+  await openRailMore(page, bar)
   await sheet.getByRole("button", { name: "Translate with AI" }).click()
   await expect(page.getByRole("heading", { name: "Synthetic translated subtitle" })).toBeVisible()
   expect(requests).toHaveLength(3)
