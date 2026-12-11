@@ -1,0 +1,489 @@
+/*
+ * Immersive reader (docs/design/immersive-reader.md): a full-bleed hero that fades into a tint
+ * taken from the image, the title low over the faded part, one centred text column and the side
+ * rail (ReaderRail.css). Applies to `.article-content--immersive` only; the classic reader is
+ * untouched. useReaderTint publishes both polarities of the tint; the rules below pick the one the
+ * reader shows (the app theme, or the reader theme when one is chosen).
+ */
+.article-content.article-content--immersive {
+  --imm-bg: var(--imm-tint-light, var(--nf-surface-content));
+  --imm-text: var(--imm-text-light, var(--nf-text-primary));
+  --imm-muted: var(--imm-muted-light, var(--nf-text-secondary));
+  --imm-link: var(--imm-link-light, var(--nf-accent));
+  --imm-scrim: transparent;
+  --imm-title-shadow: none;
+  --imm-hero-h: clamp(240px, 58vh, 560px);
+  position: relative;
+  overflow: hidden;
+  padding: 0;
+  border-radius: inherit;
+  background-color: var(--imm-bg);
+  color: var(--imm-text);
+}
+
+body[arco-theme="dark"] .article-content.article-content--immersive,
+.article-container:is(
+    [data-reader-theme="dark"],
+    [data-reader-theme="black"],
+    [data-reader-theme="warm-night"]
+  )
+  .article-content.article-content--immersive {
+  --imm-bg: var(--imm-tint-dark, var(--nf-surface-content));
+  --imm-text: var(--imm-text-dark, var(--nf-text-primary));
+  --imm-muted: var(--imm-muted-dark, var(--nf-text-secondary));
+  --imm-link: var(--imm-link-dark, var(--nf-accent));
+  /* A soft shade under the status area and Back, and under the title on bright images. */
+  --imm-scrim: rgb(0 0 0 / 32%);
+  --imm-title-shadow: 0 1px 18px rgb(0 0 0 / 35%);
+}
+
+.article-container:is([data-reader-theme="light"], [data-reader-theme="sepia"])
+  .article-content.article-content--immersive {
+  --imm-bg: var(--imm-tint-light, var(--nf-surface-content));
+  --imm-text: var(--imm-text-light, var(--nf-text-primary));
+  --imm-muted: var(--imm-muted-light, var(--nf-text-secondary));
+  --imm-link: var(--imm-link-light, var(--nf-accent));
+  --imm-scrim: transparent;
+  --imm-title-shadow: none;
+}
+
+/* Every text role of the reader reads the clamped colours (each checked at 4.5:1 or better). */
+.article-content.article-content--immersive .imm-stage {
+  /* Text column: about 65ch at the reader's font size, following the Article width setting.
+     Declared below the reader container so the container queries further down can adjust it. */
+  --imm-frame: calc(var(--article-width) * var(--reader-fs, 1.125rem) * 0.52);
+  --imm-rail-gutter: 76px;
+  --imm-pad-start: 20px;
+  --imm-pad-end: var(--imm-rail-gutter);
+  --nf-reader-text: var(--imm-text);
+  --nf-text-primary: var(--imm-text);
+  --nf-text-secondary: var(--imm-muted);
+  --nf-text-tertiary: var(--imm-muted);
+  --color-text-1: var(--imm-text);
+  --color-text-2: var(--imm-text);
+  --color-text-3: var(--imm-muted);
+  --color-bg-1: color-mix(in srgb, var(--imm-text) 7%, var(--imm-bg));
+  --color-fill-1: color-mix(in srgb, var(--imm-text) 7%, var(--imm-bg));
+  --color-fill-2: color-mix(in srgb, var(--imm-text) 10%, var(--imm-bg));
+  --color-border-2: color-mix(in srgb, var(--imm-text) 16%, var(--imm-bg));
+  --nf-code-bg: color-mix(in srgb, var(--imm-text) 7%, var(--imm-bg));
+  --nf-code-border: color-mix(in srgb, var(--imm-text) 14%, var(--imm-bg));
+  --nf-code-text: var(--imm-text);
+  --reader-link: var(--imm-link);
+  position: relative;
+  min-height: 100%;
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 32px);
+  background-color: var(--imm-bg);
+  color: var(--imm-text);
+}
+
+.article-content--immersive .scroll-container {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- hero ---------- */
+.imm-hero {
+  position: relative;
+}
+
+.imm-hero__media {
+  position: relative;
+  height: var(--imm-hero-h);
+  overflow: hidden;
+  background-color: var(--imm-bg);
+}
+
+.imm-hero__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 40%;
+  animation: imm-hero-in 200ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+/* The long fade: clear at the top (with a shade for the status area), the tint at the bottom. */
+.imm-hero__fade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent 30%,
+      color-mix(in srgb, var(--imm-bg) 30%, transparent) 48%,
+      color-mix(in srgb, var(--imm-bg) 68%, transparent) 66%,
+      color-mix(in srgb, var(--imm-bg) 92%, transparent) 84%,
+      var(--imm-bg) 100%
+    ),
+    linear-gradient(to bottom, var(--imm-scrim) 0, transparent 26%);
+  pointer-events: none;
+}
+
+/* No image (or one that failed): a tinted glow from the feed's colour, never a flat block. */
+.imm-hero[data-image="none"] {
+  --imm-hero-h: clamp(200px, 36vh, 320px);
+}
+
+.imm-hero__glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      120% 95% at 12% 0%,
+      color-mix(in oklab, var(--imm-glow, var(--imm-muted)) 58%, var(--imm-bg)) 0,
+      transparent 64%
+    ),
+    radial-gradient(
+      85% 80% at 100% 18%,
+      color-mix(in oklab, var(--imm-glow, var(--imm-muted)) 34%, var(--imm-bg)) 0,
+      transparent 70%
+    ),
+    linear-gradient(
+      160deg,
+      color-mix(in oklab, var(--imm-glow, var(--imm-muted)) 16%, var(--imm-bg)),
+      var(--imm-bg)
+    );
+}
+
+/* The title block rises over the faded lower part of the hero. */
+.imm-hero__copy {
+  position: relative;
+  box-sizing: content-box;
+  max-width: min(var(--imm-frame), 100% - var(--imm-pad-start) - var(--imm-pad-end));
+  margin: calc(var(--imm-hero-h) * -0.36) auto 0;
+  padding-inline: var(--imm-pad-start) var(--imm-pad-end);
+}
+
+.imm-hero[data-image="none"] .imm-hero__copy {
+  margin-top: calc(var(--imm-hero-h) * -0.42);
+}
+
+.article-content--immersive .imm-hero .article-header {
+  max-width: none;
+  margin: 0;
+  padding: 0 0 4px;
+  text-align: start;
+}
+
+/* The headline shares the body's column edge. */
+.article-content.article-content--immersive .imm-hero .article-header .article-header-column {
+  max-width: none;
+  margin-inline: 0;
+}
+
+.article-content.article-content--immersive
+  .imm-hero
+  .article-header
+  .article-header-column
+  .article-title.arco-typography {
+  margin: 0 0 10px;
+  color: var(--imm-text);
+  font-size: 2.375rem;
+  font-weight: 750;
+  line-height: 1.08;
+  letter-spacing: -0.022em;
+  text-align: start;
+  text-shadow: var(--imm-title-shadow);
+  text-wrap: balance;
+}
+
+.article-content--immersive .imm-hero .article-title a {
+  color: inherit;
+  font-weight: inherit;
+}
+
+.article-content--immersive .imm-hero .article-meta-line,
+.article-content--immersive .imm-hero .article-meta-line .article-source-name,
+.article-content--immersive .imm-hero .article-meta-line .article-date {
+  color: var(--imm-muted);
+}
+
+.article-content--immersive .imm-hero .article-meta-line .article-source-name {
+  font-weight: 600;
+}
+
+/* The source and author line may wrap rather than lose its end. */
+.article-content--immersive .imm-hero .article-meta-line {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  white-space: normal;
+}
+
+.article-content--immersive .imm-hero .article-meta {
+  margin-top: 6px;
+}
+
+.article-content--immersive .imm-hero .article-meta .arco-tag {
+  border: 1px solid color-mix(in srgb, var(--imm-text) 18%, transparent);
+  background-color: color-mix(in srgb, var(--imm-text) 8%, transparent);
+  color: var(--imm-text);
+}
+
+/* ---------- the column ---------- */
+.imm-stage > :not(.imm-hero) {
+  box-sizing: content-box;
+  max-width: min(var(--imm-frame), 100% - var(--imm-pad-start) - var(--imm-pad-end));
+  margin-inline: auto;
+  padding-inline: var(--imm-pad-start) var(--imm-pad-end);
+}
+
+.imm-stage > .article-intelligence-summary {
+  width: auto;
+  margin-top: 20px;
+}
+
+.article-content--immersive .imm-stage .article-body {
+  /* One measure for prose, headings and media: the column itself. */
+  --reader-prose-measure: 100000px;
+  margin-top: 20px;
+  line-height: var(--reader-leading, 1.72);
+}
+
+.article-content--immersive .imm-stage .article-body figcaption {
+  color: var(--imm-muted);
+}
+
+.article-content--immersive .imm-stage .article-body blockquote {
+  border-inline-start-color: color-mix(in srgb, var(--imm-link) 55%, transparent);
+  color: var(--imm-text);
+}
+
+/* Wide readers: a centred column with room for the rail on both sides. */
+@container reader (min-width: 720px) {
+  .article-content.article-content--immersive .imm-stage {
+    --imm-pad-start: var(--imm-rail-gutter);
+  }
+
+  .article-content.article-content--immersive
+    .imm-hero
+    .article-header
+    .article-header-column
+    .article-title.arco-typography {
+    font-size: 2.5rem;
+  }
+}
+
+/* Compact readers: the 28px headline, and a little less rail gutter for the 44px rail. */
+@container reader (max-width: 599.98px) {
+  .article-content.article-content--immersive
+    .imm-hero
+    .article-header
+    .article-header-column
+    .article-title.arco-typography {
+    font-size: 1.75rem;
+    line-height: 1.12;
+    letter-spacing: -0.015em;
+  }
+}
+
+@container reader (max-width: 520px) {
+  .article-content.article-content--immersive .imm-stage {
+    --imm-rail-gutter: 66px;
+    --imm-pad-start: 18px;
+  }
+}
+
+/* ---------- wide screens: Fill (default), Bars, Blurred ---------- */
+.article-content.article-content--immersive:is([data-wide-mode="bars"], [data-wide-mode="blurred"])
+  .imm-stage {
+  --imm-pad-start: 36px;
+  --imm-pad-end: 36px;
+  max-width: 720px;
+  margin-inline: auto;
+}
+
+.article-content.article-content--immersive[data-wide-mode="bars"] {
+  background-color: #000;
+}
+
+.article-content.article-content--immersive[data-wide-mode="blurred"] {
+  background-color: var(--imm-bg);
+}
+
+.article-content--immersive[data-wide-mode="blurred"] .imm-stage {
+  box-shadow: 0 0 60px rgb(0 0 0 / 35%);
+}
+
+.imm-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.imm-backdrop__image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(44px) saturate(1.35) brightness(0.55);
+  transform: scale(1.3);
+}
+
+body:not([arco-theme="dark"]) .imm-backdrop__image {
+  filter: blur(44px) saturate(1.2) brightness(1.08);
+  opacity: 0.7;
+}
+
+/* ---------- end of the story: the soft Next card ---------- */
+.article-content--immersive .imm-stage .article-end {
+  margin-top: 28px;
+  padding-bottom: 24px;
+}
+
+.article-end__nav--immersive {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.article-end__next-card {
+  position: relative;
+  display: grid;
+  min-height: 96px;
+  box-sizing: border-box;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+  overflow: hidden;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--imm-text) 14%, transparent);
+  border-radius: 20px;
+  background-color: color-mix(in srgb, var(--imm-text) 7%, var(--imm-bg));
+  color: var(--imm-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+  transform: translateY(calc(var(--pull-progress, 0) * -10px));
+  transition:
+    transform 160ms ease,
+    border-color 160ms ease;
+}
+
+.article-end__next-card:focus-visible,
+.article-end__previous-link:focus-visible {
+  outline: 3px solid var(--imm-link);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .article-end__next-card:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--imm-text) 11%, var(--imm-bg));
+  }
+}
+
+/* The pull fills a soft wash from the bottom; full, the card's edge lights up. */
+.article-end__next-meter {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--pull-progress, 0) * 100%);
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--imm-link) 26%, transparent),
+    color-mix(in srgb, var(--imm-link) 6%, transparent)
+  );
+  pointer-events: none;
+}
+
+.article-end__next-card[data-armed] {
+  border-color: var(--imm-link);
+}
+
+.article-end__next-thumb {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.article-end__next-text {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  grid-column: 2;
+}
+
+.article-end__next-kicker {
+  color: var(--imm-muted);
+  font: 600 0.8125rem/1.3 var(--nf-font-ui, system-ui, sans-serif);
+}
+
+.article-end__next-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--imm-text);
+  font: 650 1.0625rem/1.3 var(--nf-font-ui, system-ui, sans-serif);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.article-end__next-hint {
+  color: var(--imm-muted);
+  font: 400 0.8125rem/1.3 var(--nf-font-ui, system-ui, sans-serif);
+}
+
+.article-end__next-chevron {
+  position: relative;
+  grid-column: 3;
+  color: var(--imm-muted);
+  font-size: 20px;
+}
+
+.article-end__previous-link {
+  align-self: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--imm-muted);
+  font: 500 0.875rem/1 var(--nf-font-ui, system-ui, sans-serif);
+  cursor: pointer;
+}
+
+.article-end__previous-link:hover {
+  color: var(--imm-text);
+}
+
+/* A fold: the hero is the top segment exactly, so the headline never lands on the hinge. */
+@media (vertical-viewport-segments: 2) {
+  .article-content.article-content--immersive {
+    --imm-hero-h: env(viewport-segment-height 0 0, 326px);
+  }
+
+  .imm-hero__copy {
+    margin-top: calc(var(--imm-hero-h) * -0.5);
+  }
+}
+
+@keyframes imm-hero-in {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .imm-hero__image {
+    animation: none;
+  }
+
+  .article-end__next-card {
+    transform: none;
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .imm-backdrop {
+    display: none;
+  }
+}
