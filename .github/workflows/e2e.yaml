@@ -70,7 +70,13 @@ jobs:
       - name: Test Home reader projection publisher
         run: pnpm exec playwright test --config=tests/aux/home-reader-projection/playwright.config.js
 
+      # Discover is behind the build flag VITE_DISCOVER (docs/adr/0004). The scenario contract lists
+      # the DISCOVER-* scenarios, so the one build under test enables it. The flag-off product path
+      # is covered by the build-gate unit tests and the discover-headlines workflow, which reads
+      # READER_DISCOVER back from real flag-off and flag-on production bundles.
       - name: Run the e2e scenarios
+        env:
+          VITE_DISCOVER: "1"
         run: pnpm test:e2e:stability
 
       - name: Upload synthetic E2E diagnostics
