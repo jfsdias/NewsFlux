@@ -115,7 +115,8 @@
     "logout_description": "Are you sure you want to logout? This action cannot be undone.",
     "unread_count_aria": "%{label}, %{count} unread",
     "items_count_aria": "%{label}, %{count} item |||| %{label}, %{count} items",
-    "morning": "Catch up"
+    "morning": "Catch up",
+    "discover": "Discover"
   },
   "sources": {
     "title": "Sources",
@@ -1090,7 +1091,8 @@
     "clear_positions_confirm": "Clear positions",
     "learn_from_reading_off": "Off",
     "learn_from_reading_no_data": "No data yet",
-    "learn_from_reading_sources": "%{smart_count} source |||| %{smart_count} sources"
+    "learn_from_reading_sources": "%{smart_count} source |||| %{smart_count} sources",
+    "discover": "Discover"
   },
   "appearance": {
     "section_theme_interface": "Theme and interface",
@@ -1391,5 +1393,50 @@
     "summary_unavailable": "Summaries aren't set up for this account. Open the story to read it in full.",
     "summary_unavailable_reader": "Summaries aren't set up for this account.",
     "hold_hint": "Keep holding to summarize"
+  },
+  "discover": {
+    "title": "Discover",
+    "region_group": "Region",
+    "region_BR": "Brazil",
+    "region_WORLD": "World",
+    "topic_group": "Topics",
+    "topic_TOP": "Top stories",
+    "topic_NATION": "National",
+    "topic_WORLD": "World",
+    "topic_BUSINESS": "Business",
+    "topic_TECHNOLOGY": "Technology",
+    "topic_SCIENCE": "Science",
+    "topic_ENTERTAINMENT": "Entertainment",
+    "topic_SPORTS": "Sports",
+    "topic_HEALTH": "Health",
+    "refresh": "Refresh headlines",
+    "headlines": "Headlines",
+    "opens_new_tab": "opens in a new tab",
+    "loading": "Loading headlines",
+    "stale": "Showing headlines from %{time}",
+    "empty_title": "No headlines to show",
+    "empty_body": "Sources you follow or blocked stay out of Discover. Try another topic.",
+    "error_title": "Headlines are unavailable",
+    "error_body": "Discover couldn't reach its headline service. Your Inbox is not affected.",
+    "api_key_required": "Discover works when you sign in with a Miniflux API key.",
+    "retry": "Try again",
+    "footnote": "Headlines from Google News. Links open through Google News.",
+    "settings_section": "Discover",
+    "enabled_label": "Show Discover",
+    "enabled_description": "Latest headlines by topic from Brazil and the world. Nothing here reaches your Inbox until you follow a source.",
+    "regions_label": "Regions",
+    "regions_description": "The regions Discover offers. Keep at least one.",
+    "editions_label": "World editions",
+    "editions_description": "Up to 5 editions make up World. Brazilian sources are left out of World.",
+    "edition_US": "United States",
+    "edition_PT": "Portugal",
+    "edition_GB": "United Kingdom",
+    "edition_ES": "Spain",
+    "edition_FR": "France",
+    "edition_DE": "Germany",
+    "edition_AR": "Argentina",
+    "edition_MX": "Mexico",
+    "topics_label": "Topics",
+    "topics_description": "The topics shown as chips. Keep at least one."
   }
 }
