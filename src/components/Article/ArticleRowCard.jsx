@@ -1,0 +1,112 @@
+import { IconStarFill } from "@arco-design/web-react/icon"
+import { useStore } from "@nanostores/react"
+import classNames from "classnames"
+import { memo } from "react"
+
+import MediaLabel from "./MediaLabel"
+import ResponsiveCover from "./ResponsiveCover"
+
+import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import useEntryCover from "@/hooks/useEntryCover"
+import useWindowClass from "@/hooks/useWindowClass"
+import { articleCardSettingsState } from "@/store/settingsState"
+import {
+  generateCompactRelativeTime,
+  generateReadingTime,
+  generateRelativeTime,
+} from "@/utils/date"
+import { getRowThumbnailSize } from "@/utils/list-views"
+
+import "./ArticleRowCard.css"
+
+/**
+ * Column layout row (docs/design/list-views.md): a rounded card with an optional media label, a
+ * bold two-to-three line title, an excerpt when the card is wide enough, a meta line (favicon,
+ * source | time) and a square thumbnail on the trailing side. No thumbnail, no placeholder: the
+ * text takes the whole card.
+ */
+const ArticleRowCard = ({
+  displayTitle,
+  entry,
+  feed,
+  previewContent,
+  quickActions,
+  sourceDescriptionId,
+  sourceName,
+}) => {
+  const {
+    coverDisplayMode,
+    showDetailedRelativeTime,
+    showEstimatedReadingTime,
+    showFeedIcon,
+    summaryLines,
+  } = useStore(articleCardSettingsState)
+  const { isCompact } = useWindowClass()
+  const { cover, hasCandidates, onError, onLoad } = useEntryCover(entry)
+  const showThumbnail = coverDisplayMode !== "none" && hasCandidates
+  const thumbnailSize = getRowThumbnailSize(isCompact)
+  const excerptLines = Math.min(2, summaryLines)
+
+  return (
+    <div
+      className={classNames("row-card", { "row-card-no-thumb": !showThumbnail })}
+      style={{ "--row-thumb-size": `${thumbnailSize}px` }}
+    >
+      <div className="row-card-text">
+        <MediaLabel entry={entry} />
+        <div className="list-card-headline">
+          <h3 className="article-entry-title row-card-title">{displayTitle}</h3>
+        </div>
+        {excerptLines > 0 && previewContent && (
+          <p
+            className="row-card-excerpt"
+            style={{ lineClamp: excerptLines, WebkitLineClamp: excerptLines }}
+          >
+            {previewContent}
+          </p>
+        )}
+        <div className="row-card-meta">
+          {showFeedIcon && <FeedSourceMark className="row-card-favicon" feed={feed} size={16} />}
+          <span className="row-card-source" id={sourceDescriptionId}>
+            {sourceName}
+          </span>
+          <span aria-hidden="true" className="row-card-divider" />
+          <time className="row-card-time" dateTime={entry.published_at}>
+            {showDetailedRelativeTime
+              ? generateRelativeTime(entry.published_at, true)
+              : generateCompactRelativeTime(entry.published_at)}
+          </time>
+          {showEstimatedReadingTime && (
+            <span className="row-card-reading-time">
+              · {generateReadingTime(entry.reading_time)}
+            </span>
+          )}
+          {entry.starred && <IconStarFill aria-hidden="true" className="row-card-star" />}
+        </div>
+      </div>
+      {showThumbnail && (
+        <div className="row-card-thumb">
+          {cover && (
+            <ResponsiveCover key={cover.src} picture={cover.picture}>
+              <img
+                alt=""
+                decoding="async"
+                height={cover.height || undefined}
+                loading="lazy"
+                sizes={cover.picture?.sizes ?? `${thumbnailSize}px`}
+                src={cover.src}
+                srcSet={cover.picture?.srcSet}
+                width={cover.width || undefined}
+                onError={onError}
+                onLoad={onLoad}
+              />
+            </ResponsiveCover>
+          )}
+        </div>
+      )}
+      {quickActions}
+    </div>
+  )
+}
+
+export default memo(ArticleRowCard)

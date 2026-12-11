@@ -1,13 +1,14 @@
 import { Button, Divider, Typography } from "@arco-design/web-react"
 import { IconCheck, IconEmpty, IconExclamationCircle } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
-import { forwardRef, useLayoutEffect } from "react"
+import classNames from "classnames"
+import { forwardRef, useLayoutEffect, useRef, useState } from "react"
 import { Virtualizer } from "virtua"
 
-import ArticleCard from "./ArticleCard"
 import ArticleEntry from "./ArticleEntry"
-import ArticleGridCard from "./ArticleGridCard"
 import ArticleListItem from "./ArticleListItem"
+import ArticleRowCard from "./ArticleRowCard"
+import ArticleTileCard from "./ArticleTileCard"
 import EditorialListRow from "./EditorialListRow"
 import LoadingCards from "./LoadingCards"
 import LoadMoreSentinel from "./LoadMoreSentinel"
@@ -43,14 +44,17 @@ import { getHomeIdentityKey } from "@/utils/home-page"
 
 import "./ArticleList.css"
 
-// A realistic initial row size avoids remounting the grid with tiny 40px estimates.
-const CARD_ROW_ESTIMATED_HEIGHT = 250
+// Realistic initial row sizes avoid remounting the grid with tiny 40px estimates.
+const ROW_ESTIMATED_HEIGHTS = { card: 330, column: 148 }
 
 const ENTRY_PRESENTERS = {
-  card: ArticleGridCard,
-  column: ArticleCard,
+  card: ArticleTileCard,
+  column: ArticleRowCard,
   list: ArticleListItem,
 }
+
+// Column rows and Card tiles: the shell class the presenter's CSS hangs off.
+const GRID_SHELL_CLASS_NAMES = { card: "tile-card-shell", column: "row-card-shell" }
 
 const EMPTY_MESSAGE_KEYS = {
   "no-articles": "article_list.no_articles",
@@ -98,6 +102,7 @@ const ArticleList = forwardRef(
       cardsRef,
       refreshArticleList,
       retryArticleList,
+      header = null,
       selectionMode = false,
       selectedEntryIds = new Set(),
       selectionBusy = false,
@@ -183,8 +188,9 @@ const ArticleList = forwardRef(
         {polyglot.t("article_list.show_all")}
       </Button>
     )
-    const EntryPresenter = ENTRY_PRESENTERS[articleListLayout] ?? ArticleCard
+    const EntryPresenter = ENTRY_PRESENTERS[articleListLayout] ?? ArticleRowCard
     const isCardLayout = articleListLayout === "card"
+    const isGridLayout = isCardLayout || articleListLayout === "column"
     const isEditorialLayout = articleListLayout === "editorial"
     const { isCompact } = useWindowClass()
     // Phones get the touch list chrome (pull to refresh, compact states) with rows or editorial.
@@ -198,6 +204,7 @@ const ArticleList = forwardRef(
     })
     const {
       cardColumnCount,
+      foldGrid,
       scrollRootRevision,
       handleVirtualizerScroll,
       setScrollRoot,
@@ -242,6 +249,13 @@ const ArticleList = forwardRef(
       resumeReadOnScroll,
     })
 
+    const gridRowStyle = {
+      "--article-card-grid-columns": cardColumnCount,
+      ...(foldGrid && cardColumnCount === 2
+        ? { "--list-fold-left": `${foldGrid.left}px`, "--list-fold-gap": `${foldGrid.gap}px` }
+        : {}),
+    }
+
     const renderEditorialEntry = (entry, moduleProps) => (
       <>
         <ArticleEntry
@@ -262,9 +276,10 @@ const ArticleList = forwardRef(
     return (
       <AdaptiveScrollArea
         ref={ref}
-        className={`entry-list entry-list-layout-${articleListLayout}`}
+        className={`entry-list entry-list-layout-${articleListLayout}${header ? " entry-list-with-chrome" : ""}`}
         scrollableNodeProps={{ ref: setScrollRoot, tabIndex: 0 }}
       >
+        {header}
         {isCompactRows && (
           <div
             aria-live="polite"
@@ -360,7 +375,7 @@ const ArticleList = forwardRef(
               ref={virtualizerRef}
               bufferSize={300}
               data={virtualItems}
-              itemSize={isCardLayout ? CARD_ROW_ESTIMATED_HEIGHT : undefined}
+              itemSize={ROW_ESTIMATED_HEIGHTS[articleListLayout]}
               scrollRef={cardsRef}
               onScroll={handleVirtualizerScroll}
             >
@@ -375,13 +390,16 @@ const ArticleList = forwardRef(
                   )
                 }
 
-                if (isCardLayout) {
+                if (isGridLayout) {
                   return (
                     <div
-                      key={`card-row-${item[0].id}`}
-                      className="article-card-grid-row"
+                      key={`${articleListLayout}-row-${item[0].id}`}
                       role="presentation"
-                      style={{ "--article-card-grid-columns": cardColumnCount }}
+                      style={gridRowStyle}
+                      className={classNames("article-card-grid-row", {
+                        "article-card-grid-row-fold": foldGrid && cardColumnCount === 2,
+                        "article-row-grid-row": !isCardLayout,
+                      })}
                     >
                       {item.map((entry) => (
                         <div key={entry.id} className="article-card-grid-cell" role="listitem">
@@ -391,6 +409,7 @@ const ArticleList = forwardRef(
                             entry={entry}
                             layout={articleListLayout}
                             observeRead={observeRead}
+                            presentationClassName={GRID_SHELL_CLASS_NAMES[articleListLayout]}
                             presenter={EntryPresenter}
                             selectionDisabled={selectionBusy}
                             selectionMode={selectionMode}

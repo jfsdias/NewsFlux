@@ -241,3 +241,45 @@
   min-height: 44px;
   padding-inline: 16px;
 }
+
+/* ---------- List views: Column rows and Card tiles (docs/design/list-views.md) ---------- */
+.entry-col:has(> .entry-list-layout-column, > .entry-list-layout-card, .entry-list-with-chrome) {
+  background-color: var(--nf-surface-list, var(--nf-surface-content));
+}
+
+.entry-list-layout-column,
+.entry-list-layout-card {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px;
+}
+
+.entry-list-layout-column .article-card-grid-row,
+.entry-list-layout-card .article-card-grid-row {
+  gap: 12px;
+  padding-bottom: 12px;
+}
+
+/* One column: a comfortable measure, centred. */
+.article-row-grid-row[style*="--article-card-grid-columns: 1"] {
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+/* A vertical fold: one card per half, the gap over the hinge. */
+.article-card-grid-row.article-card-grid-row-fold {
+  grid-template-columns: minmax(0, var(--list-fold-left)) minmax(0, 1fr);
+  column-gap: var(--list-fold-gap);
+  max-width: none;
+}
+
+/* Phones: the cards keep a small margin from the screen edges. */
+.app[data-window-class="COMPACT"] .entry-list.entry-list-layout-column,
+.app[data-window-class="COMPACT"] .entry-list.entry-list-layout-card {
+  width: 100%;
+  padding-inline: 12px;
+}
+
+.app[data-window-class="COMPACT"] .entry-col:has(.entry-list-layout-column) {
+  background-color: var(--nf-surface-list, var(--nf-surface-content));
+}
