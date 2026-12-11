@@ -6,6 +6,8 @@ import { expect, test } from "./support/fixtures.js"
  * mock server's stand-in with INVENTED outlets and headlines whose links point at an .invalid host:
  * nothing here can reach Google News, and no scenario opens a headline link. Sources the user
  * follows (feed1/feed2 of the synthetic account, plus one wrapped by an RSS-Bridge URL) are hidden.
+ * Follow talks to the mock's Miniflux discovery and subscribe endpoints; no scenario opens a headline
+ * or a publisher site.
  * The suite builds with VITE_DISCOVER=1 (VITE_DISCOVER=1 vite build ...). The same build also covers the
  * device setting being off; a build without the flag is covered by the unit tests of the build gate and
  * the discover-headlines workflow, which reads READER_DISCOVER back from real production bundles.
@@ -306,3 +308,219 @@ for (const viewport of [
     })
   })
 }
+
+const followPosts = async (mock) => {
+  const { posts } = await mock.followState()
+  return posts
+}
+const followButton = (page, source) =>
+  page.getByRole("button", { name: `Follow ${source}`, exact: true }).first()
+const navBar = (page) => page.getByTestId("compact-nav-bar")
+
+test("DISCOVER-10: Follow discovers the feed, subscribes into the chosen folder and hides the source", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openApp({
+    path: "/discover?region=WORLD",
+    width: 466,
+    height: 678,
+    touch: true,
+  })
+  await expect(rows(page).first()).toBeVisible()
+  const inboxBefore = await navBar(page).textContent()
+
+  // Targets are at least 44px and the card keeps its width on a narrow phone.
+  const button = followButton(page, "Example News")
+  const box = await button.boundingBox()
+  expect(box.height).toBeGreaterThanOrEqual(44)
+  expect(box.width).toBeGreaterThanOrEqual(44)
+  const more = page.getByRole("button", { name: "More actions for Example News" }).first()
+  const moreBox = await more.boundingBox()
+  expect(moreBox.height).toBeGreaterThanOrEqual(44)
+  expect(moreBox.width).toBeGreaterThanOrEqual(44)
+  expect(await noHorizontalOverflow(page)).toBe(true)
+  await page.screenshot({ path: `${SHOTS}/follow-row-466.png` })
+
+  await button.click()
+  const dialog = page.getByRole("dialog", { name: "Subscribe to this feed?" })
+  await expect(dialog).toContainText("Main feed")
+  const folder = dialog.getByRole("combobox", { name: "Folder" })
+  await expect(folder).toContainText("Ciência")
+  // The dialog fades in; the picture is of the settled dialog.
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: `${SHOTS}/follow-dialog-466.png` })
+  // Nothing is written until the user confirms.
+  expect(await followPosts(mock)).toEqual([])
+  await folder.click()
+  await page.getByRole("option", { name: "Economia" }).click()
+  await dialog.getByRole("button", { name: "Follow", exact: true }).click()
+
+  await expect(page.getByText("Following Example News.")).toBeVisible()
+  await expect(page.locator('.discover-row[data-source-host="example-news.test"]')).toHaveCount(0)
+  expect(await mock.followState()).toEqual({
+    discoveries: ["https://www.example-news.test"],
+    posts: [{ feed_url: "https://www.example-news.test/rss.xml", category_id: 3, crawler: false }],
+  })
+  // Discover never touches the Inbox: no entry was changed and the counts are the same.
+  expect(await mock.mutations()).toEqual([])
+  expect(await navBar(page).textContent()).toBe(inboxBefore)
+  await page.screenshot({ path: `${SHOTS}/follow-done-466.png` })
+
+  // The folder is remembered for the next source.
+  await followButton(page, "Daily Lantern").click()
+  await expect(
+    page.getByRole("dialog", { name: "Subscribe to this feed?" }).getByRole("combobox", {
+      name: "Folder",
+    }),
+  ).toContainText("Economia")
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  expect(await followPosts(mock)).toHaveLength(1)
+
+  // "View feed" opens the new feed.
+  await page.getByRole("button", { name: "View feed" }).click()
+  await expect(page).toHaveURL(/\/feed\/1000$/)
+})
+
+test("DISCOVER-11: several feeds are offered, none preselected, and the chosen one is subscribed", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.follow("many")
+  const { page } = await openApp({ path: "/discover?region=WORLD", ...DESKTOP })
+  await expect(rows(page).first()).toBeVisible()
+
+  await followButton(page, "Daily Lantern").click()
+  const dialog = page.getByRole("dialog", { name: "Choose a feed" })
+  const confirm = dialog.getByRole("button", { name: "Follow", exact: true })
+  await expect(confirm).toBeDisabled()
+  await dialog.getByText("Everything", { exact: true }).click()
+  await expect(confirm).toBeEnabled()
+  await confirm.click()
+
+  await expect(page.getByText("Following Daily Lantern.")).toBeVisible()
+  expect(await followPosts(mock)).toEqual([
+    { feed_url: "https://www.daily-lantern.test/atom.xml", category_id: 4, crawler: false },
+  ])
+})
+
+test("DISCOVER-12: when no feed is found nothing is added and Open site is offered", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.follow("none")
+  const { page } = await openApp({ path: "/discover?region=WORLD", ...DESKTOP })
+  await expect(rows(page).first()).toBeVisible()
+
+  await followButton(page, "Harbour Courier").click()
+  const dialog = page.getByRole("dialog", { name: "No feed found for this source" })
+  await expect(dialog).toContainText("Nothing was added.")
+  const site = dialog.getByRole("link", { name: "Open site" })
+  await expect(site).toHaveAttribute("href", "https://www.harbour-courier.test")
+  await expect(site).toHaveAttribute("target", "_blank")
+  await expect(site).toHaveAttribute("rel", "noopener noreferrer")
+  await dialog.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+
+  expect(await followPosts(mock)).toEqual([])
+  expect(await hostsShown(page)).toContain("harbour-courier.test")
+
+  // A discovery failure says so and adds nothing either.
+  await mock.follow("error")
+  await followButton(page, "Harbour Courier").click()
+  await expect(page.getByText("Could not discover feeds from this website")).toBeVisible()
+  expect(await followPosts(mock)).toEqual([])
+})
+
+test("DISCOVER-13: Block source hides a source and Settings unblocks it", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openApp({ path: "/discover?region=WORLD", ...DESKTOP })
+  await expect(rows(page).first()).toBeVisible()
+  expect(await hostsShown(page)).toContain("daily-lantern.test")
+
+  await page.getByRole("button", { name: "More actions for Daily Lantern" }).first().click()
+  await page.getByRole("menuitem", { name: "Block source" }).click()
+  await expect(page.locator('.discover-row[data-source-host="daily-lantern.test"]')).toHaveCount(0)
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem("settings")).discoverBlockedSources),
+  ).toEqual([{ host: "daily-lantern.test", name: "Daily Lantern" }])
+
+  // Blocking is local: nothing is written to Miniflux, and it survives a reload.
+  expect(await mock.mutations()).toEqual([])
+  expect(await followPosts(mock)).toEqual([])
+  await page.reload()
+  await expect(rows(page).first()).toBeVisible()
+  expect(await hostsShown(page)).not.toContain("daily-lantern.test")
+
+  await page.getByTestId("medium-navigation-rail").getByRole("button", { name: "Settings" }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("tab", { name: "Discover", exact: true }).click()
+  const blocked = dialog.getByRole("list", { name: "Blocked sources" })
+  await expect(blocked).toContainText("Daily Lantern")
+  await blocked.getByRole("button", { name: "Unblock Daily Lantern" }).click()
+  await expect(dialog.getByText("No blocked sources.")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(() => hostsShown(page)).toContain("daily-lantern.test")
+})
+
+test("DISCOVER-14: auto refresh reloads on its interval only while the page is visible", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openApp({
+    path: null,
+    ...DESKTOP,
+    settings: { discoverAutoRefresh: true, discoverRefreshMinutes: 30 },
+  })
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => (globalThis.__discoverHidden ? "hidden" : "visible"),
+    })
+  })
+  await page.clock.install()
+  await page.goto("/discover")
+  await expect(rows(page).first()).toBeVisible()
+  const requests = async () => {
+    const { length } = await mock.discoverRequests()
+    return length
+  }
+  expect(await requests()).toBe(1)
+  const setHidden = (hidden) =>
+    page.evaluate((value) => {
+      globalThis.__discoverHidden = value
+      document.dispatchEvent(new Event("visibilitychange"))
+    }, hidden)
+
+  // Visible: one interval later the headlines reload.
+  await page.clock.fastForward(29 * 60_000)
+  expect(await requests()).toBe(1)
+  await page.clock.fastForward(2 * 60_000)
+  await expect.poll(requests).toBe(2)
+
+  // Hidden: time passes and nothing is requested.
+  await setHidden(true)
+  await page.clock.fastForward(95 * 60_000)
+  await page.waitForTimeout(300)
+  expect(await requests()).toBe(2)
+
+  // Shown again after more than an interval: it refreshes at once, then keeps its interval.
+  await setHidden(false)
+  await expect.poll(requests).toBe(3)
+  await page.clock.fastForward(31 * 60_000)
+  await expect.poll(requests).toBe(4)
+})
+
+test("DISCOVER-15: with auto refresh off nothing reloads on a timer", async ({ mock, openApp }) => {
+  const { page } = await openApp({ path: null, ...DESKTOP })
+  await page.clock.install()
+  await page.goto("/discover")
+  await expect(rows(page).first()).toBeVisible()
+  await page.clock.fastForward(3 * 60 * 60_000)
+  await page.waitForTimeout(300)
+  expect(await mock.discoverRequests()).toHaveLength(1)
+})

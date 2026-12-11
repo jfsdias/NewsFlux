@@ -469,6 +469,12 @@ const createMockMiniflux = ({ port }) => {
   // Discover stand-in: "ok", "stale", "empty" or "error"; requests are recorded with their query.
   let discoverMode = "ok"
   const discoverRequests = []
+  // Miniflux's own discovery and subscribe calls that Follow makes: what POST /v1/discover answers
+  // ("one", "many", "none" or "error") and what was asked and subscribed.
+  let followMode = "one"
+  const followDiscoveries = []
+  const feedPosts = []
+  let nextFeedId = 1000
 
   const reset = () => {
     for (const key of Object.keys(faults)) {
@@ -477,6 +483,10 @@ const createMockMiniflux = ({ port }) => {
     mode = "ok"
     discoverMode = "ok"
     discoverRequests.length = 0
+    followMode = "one"
+    followDiscoveries.length = 0
+    feedPosts.length = 0
+    defaultFeeds.length = pristineFeeds.length
     categories = defaultCategories
     feeds = defaultFeeds
     entries = defaultEntries
@@ -592,6 +602,8 @@ const createMockMiniflux = ({ port }) => {
     mutations: [...mutations],
     feedUpdates: [...feedUpdates],
     discoverRequests: [...discoverRequests],
+    followDiscoveries: [...followDiscoveries],
+    feedPosts: [...feedPosts],
   })
 
   const control = (url, response) => {
@@ -611,6 +623,8 @@ const createMockMiniflux = ({ port }) => {
       })
     } else if (pathname === "/__e2e/discover") {
       discoverMode = searchParams.get("mode") ?? "ok"
+    } else if (pathname === "/__e2e/follow") {
+      followMode = searchParams.get("mode") ?? "one"
     } else if (pathname === "/__e2e/dataset") {
       useDataset(searchParams.get("name"))
     } else if (pathname === "/__e2e/inject") {
@@ -778,6 +792,42 @@ const createMockMiniflux = ({ port }) => {
         })
         send(response, 200, discoverMode === "empty" ? { ...payload, items: [] } : payload)
       }
+    } else if (request.method === "POST" && pathname === "/v1/discover") {
+      const { url: websiteUrl } = JSON.parse((await readBody(request)) || "{}")
+      followDiscoveries.push(websiteUrl)
+      const { origin } = new URL(websiteUrl)
+      if (followMode === "error") {
+        send(response, 500, { error_message: "discovery failed" })
+      } else if (followMode === "none") {
+        send(response, 404, { error_message: "Unable to find any feed" })
+      } else {
+        const found = [{ url: `${origin}/rss.xml`, title: "Main feed", type: "rss" }]
+        if (followMode === "many") {
+          found.push({ url: `${origin}/atom.xml`, title: "Everything", type: "atom" })
+        }
+        send(response, 200, found)
+      }
+    } else if (request.method === "POST" && pathname === "/v1/feeds") {
+      const payload = JSON.parse((await readBody(request)) || "{}")
+      feedPosts.push(payload)
+      const id = nextFeedId
+      nextFeedId += 1
+      const { origin } = new URL(payload.feed_url)
+      feeds.push({
+        id,
+        user_id: 1,
+        title: new URL(origin).hostname,
+        site_url: origin,
+        feed_url: payload.feed_url,
+        checked_at: new Date().toISOString(),
+        parsing_error_count: 0,
+        parsing_error_message: "",
+        disabled: false,
+        hide_globally: false,
+        category: categories.find((category) => category.id === payload.category_id),
+        icon: null,
+      })
+      send(response, 201, { feed_id: id })
     } else if (pathname === "/v1/version") {
       send(response, 200, { version: "2.3.2", commit: "mock", build_date: "2026-01-01" })
     } else if (pathname === "/v1/me") {
