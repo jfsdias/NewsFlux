@@ -25,6 +25,12 @@ const createMockClient = () => ({
   mode: (mode) => control(`/__e2e/mode?mode=${mode}`),
   // Replaces the synthetic account with a named dataset ("morning") until the next reset.
   dataset: (name) => control(`/__e2e/dataset?name=${name}`),
+  // The Discover headlines stand-in: "ok", "stale", "empty" or "error".
+  discover: (mode) => control(`/__e2e/discover?mode=${mode}`),
+  discoverRequests: async () => {
+    const body = await control("/__e2e/state")
+    return body.state.discoverRequests
+  },
   inject: (count = 3, { title, feed, age, starred, status, url } = {}) => {
     const query = new URLSearchParams({ count: String(count) })
     for (const [key, value] of Object.entries({ title, feed, age, starred, status, url })) {

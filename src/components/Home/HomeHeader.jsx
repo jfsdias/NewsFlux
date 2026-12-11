@@ -1,6 +1,9 @@
-import { IconUser } from "@arco-design/web-react/icon"
+import { IconCompass, IconUser } from "@arco-design/web-react/icon"
+import { Link } from "react-router"
 
+import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
 import useModalToggle from "@/hooks/useModalToggle"
+import useWindowClass from "@/hooks/useWindowClass"
 import { formatHomeDate } from "@/utils/home-essentials"
 
 import "./HomeHeader.css"
@@ -9,10 +12,13 @@ import "./HomeHeader.css"
  * Home header for compact and medium widths: the date as a small label above the page's only h1
  * ("Home", the same name as the navigation tab; "Today" is a different list), then the search control
  * (passed in, it owns the search dialog) and an account button that opens Settings. The existing
- * Settings entry points (drawer profile menu, desktop sidebar) are unchanged.
+ * Settings entry points (drawer profile menu, desktop sidebar) are unchanged. On phones, where the
+ * tab bar keeps its five tabs, Discover (when available) is the compass beside search.
  */
 const HomeHeader = ({ polyglot, search }) => {
   const { setSettingsModalVisible } = useModalToggle()
+  const discoverAvailable = useDiscoverAvailable()
+  const { isCompact } = useWindowClass()
   return (
     <header className="home-header">
       <div className="home-header-title">
@@ -20,6 +26,16 @@ const HomeHeader = ({ polyglot, search }) => {
         <h1 tabIndex={-1}>{polyglot.t("settings.post_login_page_option_home")}</h1>
       </div>
       {search}
+      {discoverAvailable && isCompact && (
+        <Link
+          aria-label={polyglot.t("sidebar.discover")}
+          className="home-header-discover"
+          data-testid="home-header-discover"
+          to="/discover"
+        >
+          <IconCompass aria-hidden="true" />
+        </Link>
+      )}
       <button
         aria-haspopup="dialog"
         aria-label={polyglot.t("home_page.account_settings")}

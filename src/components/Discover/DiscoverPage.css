@@ -1,0 +1,286 @@
+/*
+ * Discover (ADR 0004), at every width. Dark first: raised row cards on the near-black canvas, text
+ * before anything else, existing tokens only. The topic chips are Catch up's (FolderChipRow).
+ */
+
+.discover-page {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  background-color: var(--nf-canvas);
+  padding-bottom: calc(
+    var(--nf-floating-bar-height) + var(--nf-floating-bar-inset) * 2 +
+      env(safe-area-inset-bottom, 0px)
+  );
+  color: var(--nf-text-primary);
+}
+
+.discover-header,
+.discover-main {
+  box-sizing: border-box;
+  margin: 0 auto;
+  max-width: 760px;
+  padding-inline: 16px;
+}
+
+.discover-header {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+}
+
+.discover-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--mobile-form-control-size, 44px);
+}
+
+.discover-title {
+  margin: 0;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-title-xl);
+}
+
+.discover-page .discover-icon-button.arco-btn {
+  flex: none;
+  width: var(--mobile-form-control-size, 44px);
+  min-width: var(--mobile-form-control-size, 44px);
+  height: var(--mobile-form-control-size, 44px);
+  color: var(--nf-text-secondary);
+}
+
+.discover-page .discover-icon-button .arco-icon {
+  font-size: 20px;
+}
+
+/* Brazil / World: a content-width pill; the chosen half is lifted and bright. */
+.discover-segmented {
+  display: inline-flex;
+  gap: 2px;
+  margin-top: 8px;
+  border: 1px solid color-mix(in srgb, var(--nf-text-primary) 10%, transparent);
+  border-radius: 999px;
+  background-color: var(--nf-surface-content);
+  padding: 3px;
+}
+
+.discover-segment {
+  min-width: 96px;
+  min-height: 38px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  padding: 0 18px;
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-label);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.discover-segment--active {
+  background-color: var(--nf-surface-raised);
+  color: var(--nf-text-primary);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 40%);
+}
+
+.discover-segment:focus-visible {
+  outline: 2px solid var(--nf-accent-focus);
+  outline-offset: 2px;
+}
+
+/* Catch up hides its chips on short windows; Discover always needs them. */
+.discover-page .discover-chips {
+  display: flex;
+  margin: 8px -16px 0;
+  padding: 4px 16px 8px;
+}
+
+.discover-stale {
+  margin: 4px 0 8px;
+  border-radius: var(--nf-radius-control);
+  background-color: var(--nf-surface-raised);
+  padding: 8px 12px;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-meta);
+}
+
+.discover-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.discover-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  border: 1px solid color-mix(in srgb, var(--nf-text-primary) 6%, transparent);
+  border-radius: 20px;
+  background-color: var(--nf-surface-elevated);
+  padding: 14px 12px 14px 14px;
+}
+
+.discover-row:has(.discover-row-link:hover) {
+  background-color: var(--nf-surface-raised);
+}
+
+.discover-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background-color: var(--nf-surface-raised);
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-group);
+  letter-spacing: 0.02em;
+}
+
+.discover-row-body {
+  min-width: 0;
+}
+
+.discover-row-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 4px;
+  min-width: 0;
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-meta);
+}
+
+.discover-row-source {
+  overflow: hidden;
+  color: var(--nf-text-secondary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.discover-row-meta time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.discover-row-link {
+  display: -webkit-box;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-card-title);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+/* The whole card opens the headline; the actions sit above this layer. */
+.discover-row-link::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.discover-row-link:focus-visible {
+  outline: none;
+}
+
+.discover-row-link:focus-visible::after {
+  outline: 2px solid var(--nf-accent-focus);
+  outline-offset: 2px;
+}
+
+.discover-row-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  align-self: center;
+}
+
+.discover-row--skeleton .discover-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.discover-skeleton-line {
+  display: block;
+  border-radius: 6px;
+  background-color: var(--nf-surface-raised);
+  width: 100%;
+  height: 14px;
+}
+
+.discover-skeleton-line--short {
+  width: 35%;
+  height: 12px;
+}
+
+.discover-skeleton-line--mid {
+  width: 70%;
+}
+
+.discover-state {
+  margin: 24px 0 8px;
+  border-radius: 20px;
+  background-color: var(--nf-surface-elevated);
+  padding: 24px 20px;
+  text-align: center;
+}
+
+.discover-state-title {
+  margin: 0 0 6px;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-card-title);
+}
+
+.discover-state-body {
+  margin: 0 auto;
+  max-width: 44ch;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-body);
+}
+
+.discover-page .discover-state-action.arco-btn {
+  margin-top: 16px;
+  border-radius: 22px;
+  min-height: var(--mobile-form-control-size, 44px);
+  padding-inline: 20px;
+}
+
+.discover-footnote {
+  margin: 16px 4px 8px;
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-meta);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .discover-skeleton-line,
+  .discover-row--skeleton .discover-avatar {
+    animation: discover-pulse 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes discover-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}

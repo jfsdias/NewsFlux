@@ -2,6 +2,7 @@ import { Button, Dropdown, Menu, Popover, Skeleton, Typography } from "@arco-des
 import {
   IconCalendar,
   IconCheckCircle,
+  IconCompass,
   IconExclamationCircle,
   IconHistory,
   IconRefresh,
@@ -27,6 +28,7 @@ import CountBadge from "@/components/ui/CountBadge"
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import useAppData from "@/hooks/useAppData"
+import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
 import { polyglotState } from "@/hooks/useLanguage"
 import useLongPressContextMenu from "@/hooks/useLongPressContextMenu"
 import useScreenWidth from "@/hooks/useScreenWidth"
@@ -260,6 +262,7 @@ const SidebarMenuItems = () => {
   })
   const { polyglot } = useStore(polyglotState)
   const unreadTotal = useStore(unreadTotalState)
+  const discoverAvailable = useDiscoverAvailable()
 
   return (
     <>
@@ -281,6 +284,14 @@ const SidebarMenuItems = () => {
         label={polyglot.t("sidebar.morning")}
         path="/catch-up"
       />
+      {discoverAvailable && (
+        <CustomMenuItem
+          Icon={IconCompass}
+          count={0}
+          label={polyglot.t("sidebar.discover")}
+          path="/discover"
+        />
+      )}
       <CustomMenuItem
         Icon={IconStar}
         count={infoFrom === "starred" ? starredCount : 0}
