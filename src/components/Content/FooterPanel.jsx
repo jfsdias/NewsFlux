@@ -722,6 +722,8 @@ const FooterPanel = ({
   info,
   refreshArticleList,
   bulkOperationsDisabled = false,
+  // Rail windows: Content renders the panel inside the list's control rail, as round buttons.
+  rail = false,
   onAgePresetDaysChange: setAgePresetDays,
   onMarkAllReadJumpPendingChange,
 }) => {
@@ -1224,18 +1226,74 @@ const FooterPanel = ({
     }
   }, [source, showStatus])
 
-  return (
-    <div className="entry-panel">
+  const isRail = rail
+  const controls = (
+    <>
+      {!isCompact && source !== "history" && (
+        <Dropdown
+          droplist={agePresetMenu}
+          popupVisible={ageMenuVisible}
+          position={isRail ? "left" : "bottom"}
+          trigger="click"
+          onVisibleChange={setAgeMenuVisible}
+        >
+          <CustomTooltip mini content={markOlderReadLabel}>
+            <Button
+              ref={ageMenuTriggerRef}
+              aria-expanded={ageMenuVisible}
+              aria-haspopup="menu"
+              aria-label={markOlderReadLabel}
+              className="nf-glass-control mark-older-read-trigger list-rail-button"
+              icon={<IconClockCircle aria-hidden="true" />}
+              loading={markingOlderRead}
+              shape="circle"
+              size="small"
+              disabled={
+                !isArticleListReady || markingAllRead || markingOlderRead || bulkOperationsDisabled
+              }
+            />
+          </CustomTooltip>
+        </Dropdown>
+      )}
+      {!isCompact && (
+        <CustomTooltip mini content={refreshLabel}>
+          <Button
+            aria-label={refreshLabel}
+            className="nf-glass-control list-rail-button"
+            icon={<IconRefresh aria-hidden="true" />}
+            loading={!isArticleListReady}
+            shape="circle"
+            onClick={refreshArticleList}
+          />
+        </CustomTooltip>
+      )}
       <MarkAllReadButton
-        compact={isCompact}
+        compact={false}
         disabled={!isArticleListReady || bulkOperationsDisabled}
         from={source}
-        hidden={Boolean(activeContent) || (isCompact && isListEmpty)}
+        hidden={Boolean(activeContent)}
         id={sourceId}
         loading={markingAllRead}
         onConfirm={handleMarkAllAsRead}
       />
-      {!isCompact && source !== "history" && (
+    </>
+  )
+
+  return (
+    <div className={isRail ? "entry-panel entry-panel-rail" : "entry-panel"}>
+      {isRail && controls}
+      {!isRail && (
+        <MarkAllReadButton
+          compact={isCompact}
+          disabled={!isArticleListReady || bulkOperationsDisabled}
+          from={source}
+          hidden={Boolean(activeContent) || (isCompact && isListEmpty)}
+          id={sourceId}
+          loading={markingAllRead}
+          onConfirm={handleMarkAllAsRead}
+        />
+      )}
+      {!isRail && !isCompact && source !== "history" && (
         <Dropdown
           droplist={agePresetMenu}
           popupVisible={ageMenuVisible}
@@ -1260,8 +1318,8 @@ const FooterPanel = ({
           </CustomTooltip>
         </Dropdown>
       )}
-      {!isCompact && <ArticleStatusFilter source={source} />}
-      {!isCompact && (
+      {!isRail && !isCompact && <ArticleStatusFilter source={source} />}
+      {!isRail && !isCompact && (
         <CustomTooltip mini content={refreshLabel}>
           <Button
             aria-label={refreshLabel}
