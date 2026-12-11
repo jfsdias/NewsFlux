@@ -120,3 +120,7 @@ selection wins).
 - E2E: `e2e/immersive-reader.spec.js`, `IMMERSIVE-1…10` (contract 61), on the invented `immersive`
   dataset (photo-like heroes drawn by the mock server, two stories without images). Other specs start
   with the coach already seen (`readerCoach` fixture option).
+
+Mutation checks (each fails `immersive-reader.spec.js`): dropping the tint style fails IMMERSIVE-1
+(light); showing the coach mark on every open fails IMMERSIVE-2, 7, 9, 10 and the replay scenario;
+letting the text column run under the rail (end padding 20px) fails IMMERSIVE-1 at 678 and 466.

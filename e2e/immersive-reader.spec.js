@@ -429,6 +429,13 @@ test("IMMERSIVE-5: without an image the hero is a tinted gradient, never a flat 
     expect(Buffer.compare(nearCorner, farCorner)).not.toBe(0)
     const contrast = await bodyContrast(page)
     expect(contrast.body).toBeGreaterThanOrEqual(4.5)
+    if (entry === 605) {
+      // The last story: Next is disabled but keeps its round shape and its name.
+      const next = rail(page).getByRole("button", { name: "Next article" })
+      await expect(next).toBeDisabled()
+      await expect(next).toHaveClass(/nf-round-glass/)
+      await expect(next).toHaveCSS("border-radius", "50%")
+    }
     await shoot(page, `no-image-${viewport.width}-dark`)
     expect(errors).toEqual([])
   }
