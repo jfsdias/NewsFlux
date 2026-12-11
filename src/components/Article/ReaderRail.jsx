@@ -31,9 +31,10 @@ const ReaderRail = ({ isVisible, items, label, tooltipPosition = "left", visibil
         pressed,
         tone,
         triggerAttr,
-      }) => (
-        <CustomTooltip key={key} mini content={itemLabel} position={tooltipPosition}>
+      }) => {
+        const button = (
           <button
+            key={key}
             aria-expanded={expanded}
             aria-haspopup={popup}
             aria-label={itemLabel}
@@ -50,8 +51,17 @@ const ReaderRail = ({ isVisible, items, label, tooltipPosition = "left", visibil
               {icon}
             </span>
           </button>
-        </CustomTooltip>
-      ),
+        )
+        // The tooltip wraps a disabled child in a span that takes over its class; a disabled
+        // button keeps its own shape and goes without a tooltip (its name is still announced).
+        return disabled ? (
+          button
+        ) : (
+          <CustomTooltip key={key} mini content={itemLabel} position={tooltipPosition}>
+            {button}
+          </CustomTooltip>
+        )
+      },
     )}
   </nav>
 )

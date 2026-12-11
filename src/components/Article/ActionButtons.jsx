@@ -877,11 +877,21 @@ const ActionButtons = ({
       tone,
     }))
 
+    // As in the classic reader, Back only hides with the rail on compact windows; elsewhere it
+    // stays pinned in its corner (the text column leaves room for it).
+    const chromeClassName = [
+      "imm-chrome",
+      showActionBar ? "" : "imm-chrome--pinned-back",
+      isVisible ? "" : "imm-chrome--hidden",
+    ]
+      .filter(Boolean)
+      .join(" ")
+
     return (
       <>
         <div
           ref={actionButtonsRef}
-          className={`imm-chrome ${isVisible ? "" : "imm-chrome--hidden"}`.trim()}
+          className={chromeClassName}
           data-chrome-state={visibilityState}
           data-testid="immersive-chrome"
         >

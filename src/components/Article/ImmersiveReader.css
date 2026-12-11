@@ -285,6 +285,11 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   }
 }
 
+/* Back pinned in its corner (windows without the compact bar): the text column starts clear of it. */
+.article-content.article-content--immersive:has(.imm-chrome--pinned-back) .imm-stage {
+  --imm-pad-start: var(--imm-rail-gutter);
+}
+
 /* ---------- wide screens: Fill (default), Bars, Blurred ---------- */
 .article-content.article-content--immersive:is([data-wide-mode="bars"], [data-wide-mode="blurred"])
   .imm-stage {

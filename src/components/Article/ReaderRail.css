@@ -126,13 +126,13 @@ body:not([arco-theme="dark"]) .imm-chrome {
   transform: translateX(calc(-100% - var(--imm-rail-edge) - 8px));
 }
 
-.imm-chrome--hidden .imm-chrome__back:not(:focus-visible) {
+.imm-chrome--hidden:not(.imm-chrome--pinned-back) .imm-chrome__back:not(:focus-visible) {
   transform: translateY(calc(-100% - var(--imm-rail-edge)));
   opacity: 0;
 }
 
 .reader-rail--hidden:not(:focus-within) .nf-round-glass,
-.imm-chrome--hidden .imm-chrome__back:not(:focus-visible) {
+.imm-chrome--hidden:not(.imm-chrome--pinned-back) .imm-chrome__back:not(:focus-visible) {
   pointer-events: none;
 }
 
