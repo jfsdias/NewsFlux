@@ -6,23 +6,39 @@ import classNames from "classnames"
  * pressed. The outer screen has no room for a row, so the same choice is a compact pill (a native
  * select, which phones present as their own picker). CSS shows one or the other by height.
  *
- * `folders`: [{ id: "all" | "<category id>", name, count }], first one is All.
+ * `folders`: [{ id: "all" | "<category id>", name, count }], first one is All. Discover reuses the
+ * chips for its topics: without a `count` a chip is just its name, and `label` names the group.
  */
-export const FolderChips = ({ folders, onSelect, polyglot, selected }) => (
-  <div aria-label={polyglot.t("morning_edition.sections")} className="morning-chips" role="group">
+export const FolderChips = ({
+  folders,
+  label,
+  onSelect,
+  polyglot,
+  selected,
+  className = "morning-chips",
+}) => (
+  <div
+    aria-label={label ?? polyglot.t("morning_edition.sections")}
+    className={className}
+    role="group"
+  >
     {folders.map(({ count, id, name }) => {
       const isActive = id === selected
       return (
         <button
           key={id}
-          aria-label={polyglot.t("sidebar.unread_count_aria", { label: name, count })}
           aria-pressed={isActive}
           className={classNames("morning-chip", { "morning-chip--active": isActive })}
           type="button"
+          aria-label={
+            count === undefined
+              ? undefined
+              : polyglot.t("sidebar.unread_count_aria", { label: name, count })
+          }
           onClick={() => onSelect(id)}
         >
           <span className="morning-chip-name">{name}</span>
-          <span className="morning-chip-count">{count}</span>
+          {count !== undefined && <span className="morning-chip-count">{count}</span>}
         </button>
       )
     })}

@@ -14,6 +14,16 @@ import {
   CONTENT_BROWSING_DIRECTION_LTR,
   CONTENT_BROWSING_DIRECTIONS,
 } from "@/utils/content-browsing-direction"
+import {
+  DISCOVER_REFRESH_MINUTES,
+  DISCOVER_REGIONS,
+  DISCOVER_TOPICS,
+  sanitizeDiscoverBlockedSources,
+  sanitizeDiscoverCategoryId,
+  sanitizeDiscoverRegions,
+  sanitizeDiscoverTopics,
+  sanitizeDiscoverWorldEditions,
+} from "@/utils/discover"
 import { createDefaultHomePages, sanitizeHomePages } from "@/utils/home-page"
 import { DEFAULT_WIDE_SCREEN_MODE, WIDE_SCREEN_MODES } from "@/utils/immersive-reader"
 import { READER_LINE_HEIGHTS, READER_THEME_AUTO, READER_THEMES } from "@/utils/reader-themes"
@@ -107,6 +117,16 @@ const sanitizeLanguage = (value, fallback) =>
   typeof value === "string" ? INTERFACE_LANGUAGE : fallback
 
 const SETTINGS_SCHEMA = {
+  // Discover (ADR 0004). Device-local like every setting here, so it travels in the settings backup.
+  // Blocked sources are { host, name } pairs; the follow folder is a Miniflux category id.
+  discoverAutoRefresh: booleanSetting(false),
+  discoverBlockedSources: { defaultValue: [], sanitize: sanitizeDiscoverBlockedSources },
+  discoverEnabled: booleanSetting(true),
+  discoverFollowCategoryId: { defaultValue: null, sanitize: sanitizeDiscoverCategoryId },
+  discoverRefreshMinutes: nearestNumberSetting(60, DISCOVER_REFRESH_MINUTES),
+  discoverRegions: { defaultValue: [...DISCOVER_REGIONS], sanitize: sanitizeDiscoverRegions },
+  discoverTopics: { defaultValue: [...DISCOVER_TOPICS], sanitize: sanitizeDiscoverTopics },
+  discoverWorldEditions: { defaultValue: ["US"], sanitize: sanitizeDiscoverWorldEditions },
   // Article Intelligence preferences: closed identifiers only, never prompts, keys or articles.
   aiSummaryFocus: { defaultValue: DEFAULT_SUMMARY_FOCUS, sanitize: sanitizeSummaryFocus },
   aiSummaryLanguage: enumSetting("pt-BR", SUMMARY_LANGUAGES),

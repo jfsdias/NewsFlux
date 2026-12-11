@@ -1,5 +1,5 @@
 import { createReadStream, existsSync, statSync } from "node:fs"
-import { createServer } from "node:http"
+import { createServer, request as httpRequest } from "node:http"
 import path from "node:path"
 import process from "node:process"
 
@@ -69,8 +69,51 @@ const resolveFile = (pathname) => {
   return path.extname(pathname) ? null : path.join(root, "index.html")
 }
 
+const apiPort = Number(process.env.E2E_API_PORT ?? 8081)
+const DISCOVER_HEADLINES_PATH = "/api/discover/v1/headlines"
+
+// The repository Caddyfile's Discover route: only GET of the exact headlines path with a Miniflux
+// key reaches the sidecar (here the mock server's stand-in); anything else under /api/discover/ is
+// refused.
+const proxyDiscover = (request, response, pathname) => {
+  if (
+    pathname !== DISCOVER_HEADLINES_PATH ||
+    request.method !== "GET" ||
+    !request.headers["x-miniflux-api-key"]
+  ) {
+    response.writeHead(403, provenanceHeaders)
+    response.end()
+    return
+  }
+  const upstream = httpRequest(
+    {
+      host: "127.0.0.1",
+      port: apiPort,
+      path: request.url,
+      method: "GET",
+      headers: { "x-miniflux-api-key": request.headers["x-miniflux-api-key"] },
+    },
+    (upstreamResponse) => {
+      response.writeHead(upstreamResponse.statusCode ?? 502, {
+        "Content-Type": upstreamResponse.headers["content-type"] ?? "application/json",
+        ...provenanceHeaders,
+      })
+      upstreamResponse.pipe(response)
+    },
+  )
+  upstream.on("error", () => {
+    response.writeHead(502, provenanceHeaders)
+    response.end()
+  })
+  upstream.end()
+}
+
 createServer((request, response) => {
   const { pathname } = new URL(request.url, "http://app")
+  if (pathname.startsWith("/api/discover/")) {
+    proxyDiscover(request, response, pathname)
+    return
+  }
   const file = resolveFile(pathname)
 
   if (!file) {
