@@ -31,6 +31,12 @@ const createMockClient = () => ({
     const body = await control("/__e2e/state")
     return body.state.discoverRequests
   },
+  // What Miniflux's feed discovery answers for Follow: "one", "many", "none" or "error".
+  follow: (mode) => control(`/__e2e/follow?mode=${mode}`),
+  followState: async () => {
+    const body = await control("/__e2e/state")
+    return { discoveries: body.state.followDiscoveries, posts: body.state.feedPosts }
+  },
   inject: (count = 3, { title, feed, age, starred, status, url } = {}) => {
     const query = new URLSearchParams({ count: String(count) })
     for (const [key, value] of Object.entries({ title, feed, age, starred, status, url })) {

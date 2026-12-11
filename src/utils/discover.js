@@ -252,3 +252,31 @@ export const toggleListValue = (list, value, all, max = all.length) => {
   }
   return list.length < max ? all.filter((item) => item === value || list.includes(item)) : list
 }
+
+// Blocking a source: the newest block goes last and the oldest fall off past MAX_BLOCKED_SOURCES.
+// A source that is already blocked moves to the end with its new name.
+export const blockSource = (blockedSources, { host, name }) =>
+  sanitizeDiscoverBlockedSources([...blockedSources, { host, name }], blockedSources)
+
+export const unblockSource = (blockedSources, host) =>
+  blockedSources.filter((source) => source.host !== host)
+
+// Follow's exact duplicate check, the same one Add Feed makes: the discovered feed URL is already
+// subscribed, character for character.
+export const isFeedUrlFollowed = (feeds, feedUrl) =>
+  (Array.isArray(feeds) ? feeds : []).some((feed) => feed?.feed_url === feedUrl)
+
+// The folder Follow preselects: the one remembered from last time while it still exists, else the
+// first folder. null when there are no folders.
+export const pickFollowCategoryId = (categories, rememberedId) => {
+  const list = Array.isArray(categories) ? categories : []
+  if (list.some(({ id }) => id === rememberedId)) {
+    return rememberedId
+  }
+  return list[0]?.id ?? null
+}
+
+// Milliseconds until auto refresh is due: 0 when overdue. The timer runs only while the page is
+// visible, so a page that was hidden past its interval refreshes as soon as it is shown again.
+export const msUntilRefresh = ({ lastLoadedAt, minutes, now }) =>
+  Math.max(0, lastLoadedAt + minutes * 60_000 - now)

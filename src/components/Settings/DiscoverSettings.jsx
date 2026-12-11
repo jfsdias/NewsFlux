@@ -1,4 +1,4 @@
-import { Switch } from "@arco-design/web-react"
+import { Button, Switch } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 
@@ -8,11 +8,13 @@ import SettingSection from "./SettingSection"
 import { polyglotState } from "@/hooks/useLanguage"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import {
+  DISCOVER_REFRESH_MINUTES,
   DISCOVER_REGIONS,
   DISCOVER_TOPICS,
   DISCOVER_WORLD_EDITIONS,
   MAX_WORLD_EDITIONS,
   toggleListValue,
+  unblockSource,
 } from "@/utils/discover"
 
 import "./DiscoverSettings.css"
@@ -44,12 +46,25 @@ const OptionToggles = ({ all, label, labelOf, max, onChange, selected }) => (
 // entry point but keeps this tab, so it can be turned back on.
 const DiscoverSettings = () => {
   const { polyglot } = useStore(polyglotState)
-  const { discoverEnabled, discoverRegions, discoverTopics, discoverWorldEditions } = useStore(
-    settingsState,
-    {
-      keys: ["discoverEnabled", "discoverRegions", "discoverTopics", "discoverWorldEditions"],
-    },
-  )
+  const {
+    discoverAutoRefresh,
+    discoverBlockedSources,
+    discoverEnabled,
+    discoverRefreshMinutes,
+    discoverRegions,
+    discoverTopics,
+    discoverWorldEditions,
+  } = useStore(settingsState, {
+    keys: [
+      "discoverAutoRefresh",
+      "discoverBlockedSources",
+      "discoverEnabled",
+      "discoverRefreshMinutes",
+      "discoverRegions",
+      "discoverTopics",
+      "discoverWorldEditions",
+    ],
+  })
 
   return (
     <SettingSection title={polyglot.t("discover.settings_section")}>
@@ -104,6 +119,76 @@ const DiscoverSettings = () => {
             selected={discoverTopics}
             onChange={(value) => updateSettings({ discoverTopics: value })}
           />
+        </SettingItem>
+      )}
+      {discoverEnabled && (
+        <SettingItem
+          description={polyglot.t("discover.auto_refresh_description")}
+          title={polyglot.t("discover.auto_refresh_label")}
+        >
+          <Switch
+            aria-label={polyglot.t("discover.auto_refresh_label")}
+            checked={discoverAutoRefresh}
+            onChange={(value) => updateSettings({ discoverAutoRefresh: value })}
+          />
+        </SettingItem>
+      )}
+      {discoverEnabled && discoverAutoRefresh && (
+        <SettingItem
+          description={polyglot.t("discover.auto_refresh_description")}
+          title={polyglot.t("discover.refresh_every")}
+        >
+          <div
+            aria-label={polyglot.t("discover.refresh_every")}
+            className="discover-settings-options"
+            role="group"
+          >
+            {DISCOVER_REFRESH_MINUTES.map((minutes) => (
+              <button
+                key={minutes}
+                aria-pressed={minutes === discoverRefreshMinutes}
+                type="button"
+                className={classNames("discover-settings-option", {
+                  "discover-settings-option--on": minutes === discoverRefreshMinutes,
+                })}
+                onClick={() => updateSettings({ discoverRefreshMinutes: minutes })}
+              >
+                {polyglot.t(`discover.refresh_${minutes}`)}
+              </button>
+            ))}
+          </div>
+        </SettingItem>
+      )}
+      {discoverEnabled && (
+        <SettingItem
+          description={polyglot.t("discover.blocked_description")}
+          title={polyglot.t("discover.blocked_label")}
+        >
+          {discoverBlockedSources.length === 0 ? (
+            <span className="discover-settings-empty">{polyglot.t("discover.blocked_empty")}</span>
+          ) : (
+            <ul aria-label={polyglot.t("discover.blocked_label")} className="discover-blocked-list">
+              {discoverBlockedSources.map(({ host, name }) => (
+                <li key={host} className="discover-blocked-item" data-blocked-host={host}>
+                  <span className="discover-blocked-name">
+                    <span>{name}</span>
+                    {name !== host && <span className="discover-blocked-host">{host}</span>}
+                  </span>
+                  <Button
+                    aria-label={polyglot.t("discover.unblock_aria", { name })}
+                    className="discover-unblock-button"
+                    onClick={() =>
+                      updateSettings({
+                        discoverBlockedSources: unblockSource(discoverBlockedSources, host),
+                      })
+                    }
+                  >
+                    {polyglot.t("discover.unblock")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
         </SettingItem>
       )}
     </SettingSection>

@@ -27,6 +27,32 @@ export const normalizeDiscoveredFeeds = (feeds) => {
   })
 }
 
+// Lowercased, scheme-less and slash-less so "Example.com/feed/" and "https://example.com/feed"
+// read as the same text.
+const normalizeDiscoveryText = (value) =>
+  value
+    .replaceAll(/\s+/g, " ")
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/+$/, "")
+    .toLowerCase()
+
+// A candidate's URL is shown exactly once: as the primary line when the title is missing or only
+// repeats the URL, and as the secondary line when the title adds information.
+export const getDiscoveryCandidateLabels = ({ title, url }) => {
+  const label = typeof title === "string" ? title.replaceAll(/\s+/g, " ").trim() : ""
+  if (!label || normalizeDiscoveryText(label) === normalizeDiscoveryText(url)) {
+    return { primary: url, secondary: null }
+  }
+  return { primary: label, secondary: url }
+}
+
+// One candidate is confirmed (and preselected); several are chosen from, with none preselected.
+export const buildDiscoveryPrompt = (candidates) =>
+  candidates.length === 1
+    ? { mode: "confirm", selectedUrl: candidates[0].url }
+    : { mode: "choose", selectedUrl: "" }
+
 export async function discoverAndSubscribeFeed({
   url,
   categoryId,

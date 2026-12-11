@@ -42,3 +42,50 @@
     max-width: none;
   }
 }
+
+.discover-settings-empty {
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-label);
+}
+
+.discover-blocked-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 360px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.discover-blocked-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.discover-blocked-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.discover-blocked-host {
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-label);
+}
+
+.discover-blocked-item .discover-unblock-button.arco-btn {
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  border-radius: 999px;
+}
+
+@media screen and (max-width: 768px) {
+  .discover-blocked-list {
+    max-width: none;
+  }
+}
