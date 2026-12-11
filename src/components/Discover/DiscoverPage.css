@@ -284,3 +284,55 @@
     opacity: 0.55;
   }
 }
+
+/* Follow and the overflow menu: 44px targets, above the card's link layer. */
+.discover-row-actions .discover-follow-button.arco-btn {
+  min-width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  padding: 0 16px;
+  font: var(--nf-type-label);
+  font-weight: 600;
+}
+
+.discover-row-actions .discover-more-button.arco-btn {
+  width: 44px;
+  height: 44px;
+  color: var(--nf-text-secondary);
+}
+
+.discover-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.discover-toast-action.arco-btn {
+  min-height: 32px;
+  padding: 0 8px;
+  font-weight: 600;
+}
+
+.discover-folder-field {
+  display: block;
+  margin-top: 16px;
+}
+
+.discover-folder-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-label);
+}
+
+/* Narrow rows: the actions drop under the text so the headline keeps its width. */
+@media screen and (max-width: 599px) {
+  .discover-row:has(.discover-row-actions) {
+    grid-template-columns: 36px minmax(0, 1fr);
+  }
+
+  .discover-row-actions {
+    grid-column: 2;
+    justify-self: end;
+  }
+}
