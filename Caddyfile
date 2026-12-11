@@ -46,6 +46,23 @@ handle /api/story-candidates/* {
 	respond 403
 }
 
+# Discover headlines (ADR 0004) are an optional stateless sidecar. Only the headlines
+# read is routed, only as GET and only with a Miniflux API key, which the sidecar
+# validates with Miniflux together with the Origin (this is a cheap pre-filter, not
+# the authentication). Everything else under the prefix is refused here.
+@discoverHeadlines {
+	path /api/discover/v1/headlines
+	method GET
+	header X-Miniflux-API-Key *
+}
+handle @discoverHeadlines {
+	uri strip_prefix /api/discover
+	reverse_proxy {$DISCOVER_UPSTREAM:discover-headlines:8796}
+}
+handle /api/discover/* {
+	respond 403
+}
+
 @staticFiles file {path} {path}/
 handle @staticFiles {
 	file_server
