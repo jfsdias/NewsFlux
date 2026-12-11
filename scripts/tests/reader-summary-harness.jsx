@@ -20,6 +20,7 @@ import { authState } from "@/store/authState"
 import { contentState, setActiveContent } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
 import { defaultIcon, feedIconsState } from "@/store/feedIconsState"
+import { markReaderCoachSeen } from "@/store/readerCoachState"
 import { settingsState } from "@/store/settingsState"
 import "simplebar-react/dist/simplebar.min.css"
 import "@/index.css"
@@ -84,6 +85,9 @@ settingsState.set({
   aiSummaryAutoOnOpen: autoSummary,
   aiSummaryAutoConsent: autoSummary,
 })
+// The immersive reader's first-run coach mark is a modal that would cover the Summarize action;
+// these scenarios are about the summary, so the harness starts with it already seen.
+markReaderCoachSeen()
 dataState.set({ ...dataState.get(), sessionRevision: 4 })
 contentState.set({
   ...contentState.get(),

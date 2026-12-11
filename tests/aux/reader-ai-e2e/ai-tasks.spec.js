@@ -205,7 +205,8 @@ test("AI_TASKS_TRANSLATE: Translate shows the article in place, keeps code, retr
     })
   })
 
-  const bar = page.getByTestId("reader-action-bar")
+  // The immersive reader's rail (the default) reaches the same More sheet as the classic bar.
+  const bar = page.getByTestId("reader-rail")
   await bar.getByRole("button", { name: "More actions", exact: true }).click()
   const sheet = page.getByRole("dialog", { name: "More", exact: true })
   await sheet.getByRole("button", { name: "Translate with AI" }).click()
