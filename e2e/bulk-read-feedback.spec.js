@@ -323,7 +323,12 @@ test("BULK-01C-4: relative read reports direction, confirmed count, and current 
   })
   const card = cards(page).first()
   const anchorId = Number(await card.getAttribute("data-entry-id"))
-  await page.getByRole("button", { name: "Card actions" }).first().click()
+  // The tile's actions button shows on hover or focus; it is named after the story.
+  await card.focus()
+  await page
+    .getByRole("button", { name: /^More actions for / })
+    .first()
+    .click()
   await page.getByRole("menuitem", { name: "Mark articles below as read" }).click()
 
   await expect(page.getByRole("alert")).toBeVisible()

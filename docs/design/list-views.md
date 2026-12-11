@@ -1,0 +1,130 @@
+# Article list views
+
+How the article list looks in its Column and Card appearances, and the chrome they share. The
+List and Editorial appearances only take the shared chrome; their rows are described in
+[EDITORIAL_LIST_LAYOUT.md](EDITORIAL_LIST_LAYOUT.md).
+
+## Principles
+
+- **Read at night first.** Dark is the primary target: a warm, neutral near-black with no blue cast,
+  cards one quiet step above the page, hairlines that are barely there.
+- **Many stories above the fold.** A row is a title, a meta line and a small trailing thumbnail. On
+  the open dual-screen pane (951×669) six or more rows show at once (before: one and a half).
+- **Controls float, content flows.** On wide landscape panes the list's controls sit in a vertical
+  rail of round glass buttons on the trailing edge; the list keeps a gutter for it, so no card is
+  ever under a button.
+- **Nothing important by colour alone.** The unread dot comes with heavier title weight and an
+  "Unread" name for assistive tech; media labels have an icon and a word.
+- **Same layout rules everywhere.** Breakpoints are pure functions in `src/utils/list-views.js`
+  (tested in `list-views.test.js`); CSS only paints.
+
+## Shared chrome
+
+- **Title.** The view's name, 32px / 800 on wide panes (28px on short ones, 26px on phones), with a
+  chevron, then a muted count ("26 unread", or "26" for All) and a quiet "Updated just now" at the
+  end of the line.
+- **Folder picker.** The title is a button (`aria-haspopup="menu"`). It opens a rounded glass
+  popover: "All folders (n)" with a check on the current one, a hairline divider, then every folder
+  with a folder icon and its unread count in parentheses. It navigates with the existing `/all` and
+  `/category/:id` routes (`ListTitlePicker.jsx`).
+- **Status pills.** The existing status radiogroup (`ArticleStatusFilter`, `variant="pills"`) as
+  44px pills: the selected one filled with the accent, icon and label; the others icon-only, round,
+  44×44, with the label kept for assistive tech and shown as a tooltip. Order and behaviour are
+  unchanged (Starred first in folder and feed views, then Unread, All).
+- **Hero (folder and feed views).** The newest story's image fills the top of the column and fades
+  into the page with a mask gradient; over it sit a glass folder icon (or the feed's favicon), the
+  name with the picker, and "%{smart_count} article |||| %{smart_count} articles". No image: a
+  gradient from the feed or folder tint. The hero scrolls away with the list; the pill bar under it
+  sticks to the top edge (glass, opaque under `prefers-reduced-transparency`).
+- **Control rail (MEDIUM and DESKTOP window classes, list column only).** Round 44px glass
+  buttons, 8px apart, vertically centred on the trailing edge of the list column, never over the
+  navigation rail: search, date filter, sort, select; a hairline; mark older as read, refresh, and
+  mark all as read (the one accent-filled button). The list reserves `--list-gutter-end` (68px).
+  Group name: "List actions". All keyboard shortcuts are unchanged.
+- **Phones held upright (COMPACT).** The glass header overlay stays: title with picker and count,
+  then round 44px glass Search and More buttons 8px apart; pills and "Updated" on the second row,
+  which folds away on scroll as before. Everything else stays in More and the floating mark all as
+  read button. The floating search pill was skipped: it would cover the bottom navigation.
+
+## Column
+
+`ArticleRowCard.jsx` / `ArticleRowCard.css`.
+
+- A rounded card per story: radius 20, 16px padding (22px on the leading side for the unread dot),
+  12px between cards.
+- Text column: optional media label, title 18/24 (17/22 on phones) at 700 when unread and 500 in
+  the secondary colour when read, clamped to three lines; an excerpt of up to two lines only when
+  the text column is at least 560px wide (CSS container query); meta 13/18: favicon, source, a thin
+  "|" divider, relative time, reading time, star.
+- Thumbnail: trailing, 104px square (88px on phones), radius 16, lazy. No image, no placeholder.
+- Unread: an 8px accent dot in the leading gutter, level with the first title line.
+- Columns: two once the list is at least 840px wide, otherwise one (max-width 760, centred). On a
+  spanned dual screen, one column per screen half, aligned to the viewport segments.
+
+## Card
+
+`ArticleTileCard.jsx` / `ArticleTileCard.css`.
+
+- Tiles at least 240px wide, up to three per row: three at 951, two at 678 and on each fold half,
+  one at 466. Radius 20, 12px gaps.
+- Image 16:10, `object-fit: cover`, lazy. Under it the body takes the image's tint
+  (`useCardTint`, sampled once per image and cached): OKLCH-clamped deep tint in dark, a pale tint
+  (L 0.955, C ≤ 0.03) in light.
+- Body padding 14/16/16/22: media label, title (three lines), excerpt (two lines, inside the
+  padding), meta at the bottom.
+- No image: a taller text tile on the feed's tint with a 22/28 title up to five lines; never a flat
+  placeholder.
+
+## Row actions
+
+The always-visible "⋯" is gone. Actions stay reachable by right-click, touch long-press, swipe,
+and keyboard: focus a row, then Shift+F10 or the ContextMenu key opens the menu with focus on the
+first item. The row's button is named "More actions for {title}" and appears in the card's corner
+on hover (fine pointers), on keyboard focus within the card, and while its menu is open. Selection
+mode and the duplicates toggle work as before.
+
+## Tokens
+
+Dark (`body[arco-theme="dark"]`), before → after:
+
+| Token                                    | Before                | After                        |
+| ---------------------------------------- | --------------------- | ---------------------------- |
+| `--nf-canvas`                            | `#0b0d10`             | `#0f0f10`                    |
+| `--nf-surface-content`                   | `#101317`             | `#121212`                    |
+| `--nf-surface-elevated`                  | `#15191e`             | `#18181a`                    |
+| `--nf-surface-raised`                    | `#1e2329`             | `#1c1c1e`                    |
+| `--nf-text-primary`                      | `#f4f6f8`             | `#f5f5f4` (15.6:1 on raised) |
+| `--nf-text-secondary`                    | `#c0c8d0`             | `#c9c7c3` (10.1:1)           |
+| `--nf-text-tertiary` / `--nf-text-muted` | `#8f99a4`             | `#9e9b96` (6.1:1)            |
+| `--nf-reader-text`                       | `#d9dee3`             | `#dddbd7`                    |
+| `--nf-separator-subtle` / `-strong`      | `#2a3037` / `#6b7480` | `#2a2a2c` / `#6e6c69`        |
+| `--nf-glass-fill`                        | `rgb(14 17 21 / 62%)` | `rgb(14 14 15 / 62%)`        |
+| `--nf-glass-fill-solid`                  | `#15191e`             | `#1c1c1e`                    |
+
+The accent is unchanged (`#5b8cff`, 5.4:1 on raised). Light: canvas `#f2f3f5` → `#f1f1ee`.
+
+New tokens (light / dark): `--nf-surface-list` (`#f6f6f3` / content), `--nf-surface-card`
+(`#fff` / raised), `--nf-card-border`, `--nf-card-shadow`, `--nf-card-shadow-hover` (none in dark),
+`--nf-radius-row` 20, `--nf-radius-thumb` 16, `--nf-radius-group` 24 (for grouped settings-style
+surfaces: inset 24px cards on `#1c1c1e` over `#121212`), `--nf-media-podcast` (`#7a3fd1` /
+`#c4a1ff`), `--nf-media-video` (`#c2362b` / `#ff8a7a`). `src/theme-contrast.test.js` checks every
+text and media token at ≥ 4.5:1 on the list page and on cards in both themes.
+
+## Accessibility
+
+- Targets: pills, rail buttons, header buttons and the title button are at least 44×44.
+- Focus: visible rings on the title button, pills and rail buttons; row focus reveals the row's
+  action button.
+- Motion: transitions are off under `prefers-reduced-motion`; under
+  `prefers-reduced-transparency` the hero image stops fading through the title and the pill bar is
+  opaque.
+- Status: the unread dot is paired with title weight and the link's "Unread" name; media labels
+  pair colour with an icon and a word.
+
+## Tests
+
+`e2e/modern-list-views.spec.js` (`MODERN-LIST-*`) covers columns per width and on the fold,
+card radius and thumbnail size, rows above the fold, hidden-at-rest row actions (keyboard,
+long-press, hover, accessible name), media labels, 16:10 tile images and excerpt padding, pills,
+the rail (every control reachable, none over a card while scrolling), the hero and sticky pills,
+the folder picker, and computed-style contrast in dark and light.

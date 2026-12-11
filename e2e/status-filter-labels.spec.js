@@ -2,9 +2,11 @@ import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /*
- * STATUS-LABELS — on a source list, the status filter (Starred | Unread | All) shows every label in
- * full whichever segment is selected. The Duo held portrait (669 wide, MEDIUM, rail) shows it in
- * the floating footer; one Duo screen (466 wide, COMPACT) shows it in the list header.
+ * STATUS-LABELS — on a source list, the status filter (Starred | Unread | All) is a row of pills
+ * (docs/design/list-views.md): the selected pill shows its icon and its label in full, the others
+ * are 44px round icon buttons that keep their names for assistive tech. The Duo held portrait (669
+ * wide, MEDIUM) shows it under the list title; one Duo screen (466 wide, COMPACT) in the list
+ * header. (Before the list views redesign every label was painted; only the selected one is now.)
  */
 
 const LABELS = ["Starred", "Unread", "All"]
@@ -13,14 +15,21 @@ const VIEWPORTS = [
   { id: "466", width: 466, height: 678 },
 ]
 
-// For each segment: its visible text and whether the text or the segment itself is clipped.
-const segmentMetrics = (group) =>
-  group.locator("label.arco-radio-button").evaluateAll((segments) =>
-    segments.map((segment) => {
-      const label = segment.querySelector(".entry-panel-filter-label, .list-status-segmented-label")
+// For each pill: its accessible label, whether that label is painted, and whether it is clipped.
+const pillMetrics = (group) =>
+  group.locator("label.arco-radio-button").evaluateAll((pills) =>
+    pills.map((pill) => {
+      const label = pill.querySelector("[data-pill-label]")
+      const bounds = pill.getBoundingClientRect()
+      const painted = (label?.getBoundingClientRect().width ?? 0) > 1
       return {
         text: label?.textContent ?? "",
-        clipped: segment.scrollWidth > segment.clientWidth || label.scrollWidth > label.clientWidth,
+        painted,
+        // Only a painted label can be clipped; the others are visually hidden on purpose.
+        clipped: painted
+          ? pill.scrollWidth > pill.clientWidth || label.scrollWidth > label.clientWidth + 1
+          : null,
+        target: bounds.width >= 44 && bounds.height >= 44,
       }
     }),
   )
@@ -41,12 +50,20 @@ for (const viewport of VIEWPORTS) {
     await expect(group).toBeVisible()
 
     for (const selected of ["Unread", "All", "Starred"]) {
-      await group.getByText(selected, { exact: true }).tap()
-      await expect(group.getByRole("radio", { name: selected })).toBeChecked()
+      const radio = group.getByRole("radio", { name: selected })
+      await radio.locator("xpath=ancestor::label[1]").tap()
+      await expect(radio).toBeChecked()
       await expect
-        .poll(() => segmentMetrics(group), { message: `${selected} selected` })
-        .toEqual(LABELS.map((text) => ({ text, clipped: false })))
-      // The group clips its overflow, so it must hold all three segments too.
+        .poll(() => pillMetrics(group), { message: `${selected} selected` })
+        .toEqual(
+          LABELS.map((text) => ({
+            text,
+            painted: text === selected,
+            clipped: text === selected ? false : null,
+            target: true,
+          })),
+        )
+      // The group holds all three pills without scrolling.
       expect(await group.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
     }
   })

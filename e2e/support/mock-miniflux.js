@@ -211,6 +211,65 @@ const buildMorningEntries = (now, feeds, imageBase) =>
     }
   })
 
+// List views dataset (`/__e2e/dataset?name=lists`): the Catch up folders and outlets with every
+// story carrying its own photo-like image (a graded sky over a hill line, in one of several
+// palettes), a few without any image, two podcast episodes (audio enclosures) and two videos.
+const LIST_MEDIA_STORIES = [
+  [601, 23, 0.3, "audio", 2580, "Listening to a city wake up, one street corner at a time"],
+  [602, 27, 1.1, "video", 412, "Time-lapse: a lichen colony over a single wet season"],
+  [603, 22, 2.3, "audio", 3420, "The pantry hour: a conversation about slow food and patience"],
+  [604, 25, 4.5, "video", null, "Night ferries, filmed from the upper deck"],
+]
+// Story ids from the Catch up set that keep no image here (the text takes the whole row).
+const LIST_TEXT_ONLY = new Set([503, 509, 516])
+
+const buildListEntries = (now, feeds, imageBase) => {
+  const stories = buildMorningEntries(now, feeds, imageBase).map((entry) => ({
+    ...entry,
+    content: LIST_TEXT_ONLY.has(entry.id)
+      ? `<p>${morningParagraph.repeat(2)}</p><p>${morningParagraph}</p>`
+      : `<figure><img src="${imageBase}/img/photo/${entry.id}.png" width="${LIST_PHOTO_WIDTH}" height="${LIST_PHOTO_HEIGHT}" alt="Illustration ${entry.id}"></figure><p>${morningParagraph.repeat(2)}</p><p>${morningParagraph}</p>`,
+  }))
+  const media = LIST_MEDIA_STORIES.map(([id, feedId, hoursAgo, kind, duration, title]) => {
+    const feed = feeds.find((candidate) => candidate.id === feedId)
+    const published = new Date(now - hoursAgo * MORNING_HOUR).toISOString()
+    const extension = kind === "audio" ? "mp3" : "mp4"
+    return {
+      id,
+      user_id: 1,
+      feed_id: feed.id,
+      status: "unread",
+      hash: `l${id}`,
+      title,
+      url: `https://feed${feed.id}.example.invalid/episode/${id}`,
+      comments_url: "",
+      published_at: published,
+      created_at: published,
+      changed_at: published,
+      content: `<figure><img src="${imageBase}/img/photo/${id}.png" width="${LIST_PHOTO_WIDTH}" height="${LIST_PHOTO_HEIGHT}" alt="Illustration ${id}"></figure><p>${morningParagraph}</p>`,
+      author: "Desk",
+      share_code: "",
+      starred: false,
+      reading_time: duration ? Math.round(duration / 60) : 2,
+      enclosures: [
+        {
+          id: id * 10,
+          user_id: 1,
+          entry_id: id,
+          url: `https://feed${feed.id}.example.invalid/media/${id}.${extension}`,
+          mime_type: kind === "audio" ? "audio/mpeg" : "video/mp4",
+          size: 24_000_000,
+          media_progression: 0,
+          ...(duration ? { duration } : {}),
+        },
+      ],
+      tags: [],
+      feed,
+    }
+  })
+  return [...media, ...stories]
+}
+
 const sortEntries = (list, order, direction) =>
   list.toSorted((left, right) => {
     const leftValue = order === "id" ? left.id : Date.parse(left[order] ?? left.published_at)
@@ -347,6 +406,168 @@ const buildPhotoPng = () => {
     pngChunk("IEND", Buffer.alloc(0)),
   ])
 }
+
+// Photo-like images for the list views dataset, one palette per story (dawn, dusk, sea, forest,
+// desert, storm…): a graded sky, a sun glow, two hill lines and grain. Smaller than the hero so a
+// list of them builds quickly; cached per story.
+const LIST_PHOTO_WIDTH = 640
+const LIST_PHOTO_HEIGHT = 400
+const LIST_PALETTES = [
+  {
+    sky: [
+      [20, 40, 92],
+      [96, 120, 190],
+      [240, 170, 120],
+    ],
+    sun: [255, 214, 150],
+    land: [
+      [34, 52, 44],
+      [12, 20, 18],
+    ],
+  },
+  {
+    sky: [
+      [44, 22, 64],
+      [170, 72, 96],
+      [250, 158, 92],
+    ],
+    sun: [255, 196, 120],
+    land: [
+      [52, 26, 40],
+      [16, 10, 16],
+    ],
+  },
+  {
+    sky: [
+      [12, 58, 84],
+      [40, 132, 160],
+      [176, 222, 220],
+    ],
+    sun: [240, 250, 240],
+    land: [
+      [16, 64, 78],
+      [6, 28, 36],
+    ],
+  },
+  {
+    sky: [
+      [36, 70, 52],
+      [120, 160, 110],
+      [222, 226, 170],
+    ],
+    sun: [255, 244, 190],
+    land: [
+      [38, 66, 34],
+      [14, 28, 14],
+    ],
+  },
+  {
+    sky: [
+      [96, 60, 36],
+      [210, 140, 80],
+      [246, 214, 160],
+    ],
+    sun: [255, 236, 190],
+    land: [
+      [120, 70, 40],
+      [54, 30, 18],
+    ],
+  },
+  {
+    sky: [
+      [30, 34, 44],
+      [86, 96, 116],
+      [170, 176, 186],
+    ],
+    sun: [214, 220, 230],
+    land: [
+      [40, 44, 52],
+      [16, 18, 22],
+    ],
+  },
+  {
+    sky: [
+      [70, 20, 30],
+      [196, 70, 60],
+      [250, 190, 110],
+    ],
+    sun: [255, 226, 150],
+    land: [
+      [60, 18, 22],
+      [20, 8, 10],
+    ],
+  },
+  {
+    sky: [
+      [24, 30, 70],
+      [70, 90, 170],
+      [150, 190, 240],
+    ],
+    sun: [236, 240, 255],
+    land: [
+      [30, 40, 80],
+      [10, 14, 30],
+    ],
+  },
+]
+const gradient = (stops, position) => {
+  const scaled = Math.min(1, Math.max(0, position)) * (stops.length - 1)
+  const index = Math.min(stops.length - 2, Math.floor(scaled))
+  return mix(stops[index], stops[index + 1], scaled - index)
+}
+const buildListPhotoPng = (id) => {
+  const palette = LIST_PALETTES[id % LIST_PALETTES.length]
+  const sunX = LIST_PHOTO_WIDTH * (0.25 + ((id * 37) % 50) / 100)
+  const sunY = LIST_PHOTO_HEIGHT * (0.38 + ((id * 13) % 20) / 100)
+  const phase = id * 0.7
+  const rows = []
+  let seed = id
+  for (let y = 0; y < LIST_PHOTO_HEIGHT; y += 1) {
+    const row = Buffer.alloc(1 + LIST_PHOTO_WIDTH * 3)
+    for (let x = 0; x < LIST_PHOTO_WIDTH; x += 1) {
+      const far =
+        LIST_PHOTO_HEIGHT * (0.6 + 0.06 * Math.sin(x * 0.013 + phase) + 0.03 * Math.sin(x * 0.05))
+      const near =
+        LIST_PHOTO_HEIGHT *
+        (0.78 + 0.05 * Math.sin(x * 0.009 + phase * 2) + 0.02 * Math.sin(x * 0.07))
+      let colour
+      if (y < far) {
+        colour = gradient(palette.sky, y / far)
+        const glow = Math.max(0, 1 - Math.hypot(x - sunX, y - sunY) / (LIST_PHOTO_HEIGHT * 0.45))
+        colour = mix(colour, palette.sun, glow ** 2.2)
+      } else if (y < near) {
+        colour = mix(
+          palette.land[0],
+          gradient(palette.sky, 0.9),
+          0.25 * (1 - (y - far) / (near - far)),
+        )
+      } else {
+        colour = mix(
+          palette.land[0],
+          palette.land[1],
+          Math.min(1, (y - near) / (LIST_PHOTO_HEIGHT * 0.2)),
+        )
+      }
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648
+      const grain = (seed % 9) - 4
+      for (let channel = 0; channel < 3; channel += 1) {
+        row[1 + x * 3 + channel] = Math.max(0, Math.min(255, Math.round(colour[channel] + grain)))
+      }
+    }
+    rows.push(row)
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(LIST_PHOTO_WIDTH, 0)
+  header.writeUInt32BE(LIST_PHOTO_HEIGHT, 4)
+  header.set([8, 2, 0, 0, 0], 8)
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", deflateSync(Buffer.concat(rows))),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ])
+}
+const listPhotos = new Map()
 let photoPng = null
 
 const send = (response, status, body, headers = {}) => {
@@ -358,6 +579,19 @@ const image = (url, response) => {
   if (url.searchParams.get("broken")) {
     response.writeHead(404, CORS_HEADERS)
     response.end()
+    return
+  }
+  if (url.pathname.startsWith("/img/photo/")) {
+    const id = Number(url.pathname.split("/").at(-1).replace(".png", ""))
+    if (!listPhotos.has(id)) {
+      listPhotos.set(id, buildListPhotoPng(id))
+    }
+    response.writeHead(200, {
+      ...CORS_HEADERS,
+      "Content-Type": "image/png",
+      "Cache-Control": "max-age=3600",
+    })
+    response.end(listPhotos.get(id))
     return
   }
   if (url.pathname.endsWith(".png")) {
@@ -401,6 +635,11 @@ const createMockMiniflux = ({ port }) => {
       categories = morningCategories
       feeds = buildMorningFeeds(datasetNow)
       entries = buildMorningEntries(datasetNow, feeds, imageBase)
+    } else if (name === "lists") {
+      const datasetNow = Date.now()
+      categories = morningCategories
+      feeds = buildMorningFeeds(datasetNow)
+      entries = buildListEntries(datasetNow, feeds, imageBase)
     }
   }
   const faults = {}

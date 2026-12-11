@@ -17,7 +17,8 @@ test.describe("F07 Search", () => {
     }
 
     await search("Notícia 4")
-    await expect(page.getByText("(11)").first()).toBeVisible()
+    // The list title's muted count ("11 unread"; it read "All (11)" before the list views redesign).
+    await expect(page.locator(".list-title-count")).toHaveText(/^11 /)
 
     let releaseStaleResponse
     let markStaleRequestStarted

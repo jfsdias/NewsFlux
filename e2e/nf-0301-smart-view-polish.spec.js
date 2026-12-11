@@ -232,7 +232,12 @@ test.describe("NF-0301 Smart View polish", () => {
 
     // Explicit mark-as-read: the entry stays where it is and exactly that write is sent.
     const before = await snapshot()
-    await page.getByRole("button", { name: "Card actions" }).first().click()
+    // The tile's actions button shows on hover or focus and is named after the story.
+    await page.locator("a.article-entry").first().focus()
+    await page
+      .getByRole("button", { name: /^More actions for / })
+      .first()
+      .click()
     await page.getByRole("menuitem", { name: /Mark as read/i }).click()
     await expect.poll(() => mock.readIds()).toContain(before.ids[0])
     await page.waitForTimeout(400)
@@ -265,10 +270,15 @@ test.describe("NF-0301 Smart View polish", () => {
     const firstVisible = await page.evaluate(() => {
       const root = document.querySelector(".entry-list")
       const { top } = root.getBoundingClientRect()
-      const link = [...document.querySelectorAll("a.article-entry")].find(
-        (element) => element.getBoundingClientRect().bottom > top,
+      const links = [...document.querySelectorAll("a.article-entry")]
+      const link = links.find((element) => element.getBoundingClientRect().bottom > top)
+      // Grid rows hold up to three tiles that scroll past together: the row's last id counts.
+      const rowTop = link.getBoundingClientRect().top
+      return Math.max(
+        ...links
+          .filter((element) => Math.abs(element.getBoundingClientRect().top - rowTop) < 2)
+          .map((element) => Number(element.dataset.entryId)),
       )
-      return Number(link.dataset.entryId)
     })
     for (const { entryIds: ids } of mutations) {
       for (const id of ids) {

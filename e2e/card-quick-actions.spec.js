@@ -1,7 +1,14 @@
 import { cards, horizontalOverflow } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
-const cardActions = (page) => page.getByRole("button", { name: "Card actions" }).first()
+// List rows and tiles name their actions button after the story ("More actions for …"); it stays
+// out of sight until the card is hovered or has keyboard focus (docs/design/list-views.md).
+const CARD_ACTIONS_NAME = /^(?:Card actions|More actions for )/
+const cardActions = (page) => page.getByRole("button", { name: CARD_ACTIONS_NAME }).first()
+// Touch has no hover: focusing the card (as a keyboard or switch user would) reveals the button.
+const revealCardActions = async (page) => {
+  await page.locator(".article-entry-card-shell > a.article-entry").first().focus()
+}
 const actionMenu = (page) => page.locator(".mobile-action-menu").filter({ visible: true })
 
 const touchPrimaryCard = async (openApp, viewport, path = "/all") => {
@@ -68,6 +75,7 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
       touch: true,
       settings: { articleListLayout: "card", showStatus: "all", themeMode: "dark" },
     })
+    await revealCardActions(page)
     await cardActions(page).tap()
     await expect(actionMenu(page)).toBeVisible()
     const outsidePoint = await page.evaluate(() => {
@@ -122,6 +130,7 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
     const card = cards(page).first()
     const entryId = Number(await card.getAttribute("data-entry-id"))
 
+    await revealCardActions(page)
     await cardActions(page).tap()
     await expect(actionMenu(page)).toBeVisible()
     await expect(page).toHaveURL(/\/all$/)
@@ -150,6 +159,7 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
     await page.touchscreen.tap(outsidePoint.x, outsidePoint.y)
     await expect(actionMenu(page)).toBeHidden()
     await expect(page).toHaveURL(/\/all$/)
+    await revealCardActions(page)
     await cardActions(page).tap()
     await expect(actionMenu(page)).toBeVisible()
     const markAsRead = page.getByRole("menuitem", { name: /Mark as read/i })
@@ -195,11 +205,13 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
       .getByRole("radiogroup", { name: "Filter articles by status" })
       .getByRole("radio", { name: "All" })
     await expect(statusAll).toBeChecked()
+    await revealCardActions(page)
     await cardActions(page).tap()
     await expect(actionMenu(page)).toBeVisible()
     await page.getByRole("menuitem", { name: /Mark as read/i }).tap()
     await expect.poll(() => mock.readIds()).toContain(entryId)
     await expect(page).toHaveURL(/\/all$/)
+    await revealCardActions(page)
     await cardActions(page).tap()
     await page.getByRole("menuitem", { name: /Mark as unread/i }).tap()
     await expect.poll(() => mock.readIds()).not.toContain(entryId)
@@ -248,6 +260,7 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
       settings: { articleListLayout: "card", showStatus: "all" },
     })
     const entryId = Number(await cards(page).first().getAttribute("data-entry-id"))
+    await revealCardActions(page)
     await cardActions(page).tap()
     await expect(actionMenu(page)).toBeVisible()
     await tapMenuItemWithTouch(page, page.getByRole("menuitem", { name: /^Star$/i }))
@@ -259,6 +272,7 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
       .toContain(entryId)
     await expect(page).toHaveURL(/\/all$/)
 
+    await revealCardActions(page)
     await cardActions(page).tap()
     await expect(actionMenu(page)).toBeVisible()
     await tapMenuItemWithTouch(page, page.getByRole("menuitem", { name: /^Unstar$/i }))
@@ -367,6 +381,7 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
 
     const columnRun = await openApp({ path: "/all", settings: { articleListLayout: "column" } })
     const columnButton = cardActions(columnRun.page)
+    await revealCardActions(columnRun.page)
     await expect(columnButton).toBeVisible()
     const columnBounds = await columnButton.boundingBox()
     expect(columnBounds.width).toBeGreaterThanOrEqual(44)
@@ -392,11 +407,13 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
   }) => {
     const { page } = await openApp({ path: "/all", settings: { articleListLayout: "card" } })
     const button = cardActions(page)
+    await revealCardActions(page)
     await button.click()
     await page.getByRole("menuitem", { name: /Mark as read/i }).click()
     await expect.poll(() => mock.readIds()).toContain(1)
     await expect(page).toHaveURL(/\/all$/)
 
+    await revealCardActions(page)
     await button.click()
     await page.getByRole("menuitem", { name: /^Star$/i }).click()
     await expect
@@ -406,10 +423,12 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
       })
       .toContain(1)
 
+    await revealCardActions(page)
     await button.click()
     await page.getByRole("menuitem", { name: /Mark as unread/i }).click()
     await expect.poll(() => mock.readIds()).not.toContain(1)
 
+    await revealCardActions(page)
     await button.click()
     await page.getByRole("menuitem", { name: /^Unstar$/i }).click()
     await expect
@@ -419,14 +438,16 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
       })
       .not.toContain(1)
 
+    await revealCardActions(page)
     await button.click()
     await page.getByRole("menuitem", { name: /Mark articles below as read/i }).click()
-    const undo = page.getByRole("button", { name: "Undo" })
+    const undo = page.getByRole("button", { name: "Undo", exact: true })
     await expect(undo).toBeVisible()
     await undo.click()
     await expect.poll(() => mock.readIds()).not.toContain(2)
 
     await mock.fault("status-mutation", "500")
+    await revealCardActions(page)
     await button.click()
     await page.getByRole("menuitem", { name: /Mark as read/i }).click()
     await expect(page.getByText("Failed to mark as read, please try again later")).toBeVisible()
@@ -479,6 +500,7 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
 
     await touchRun.page.keyboard.press("Escape")
     const actionButton = cardActions(touchRun.page)
+    await revealCardActions(touchRun.page)
     await actionButton.tap()
     await expect(actionMenu(touchRun.page)).toBeVisible()
     await expect(touchRun.page).toHaveURL(/\/all$/)
@@ -518,10 +540,11 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
           height: viewport.height,
           settings: { articleListLayout: "card", themeMode: theme.expected },
         })
-        const shell = page.locator(".article-entry-card-shell.grid-card-wrapper").first()
-        const button = shell.getByRole("button", { name: "Card actions" })
+        const shell = page.locator(".article-entry-card-shell.tile-card-shell").first()
+        const button = shell.getByRole("button", { name: CARD_ACTIONS_NAME })
 
         await expect(shell).toBeVisible()
+        await shell.locator(":scope > a.article-entry").focus()
         await expect(button).toBeVisible()
         await expect(page.locator("body")).toHaveAttribute("arco-theme", theme.expected)
         expect(await horizontalOverflow(page)).toBe(false)
@@ -539,17 +562,16 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
           const buttonElement = element.querySelector("button.card-quick-actions")
           const buttonBounds = buttonElement.getBoundingClientRect()
           const cardBounds = element.getBoundingClientRect()
-          const targets = [...element.querySelectorAll(".article-entry-title, img")].map(
-            (target) => {
-              const bounds = target.getBoundingClientRect()
-              return {
-                bottom: bounds.bottom,
-                left: bounds.left,
-                right: bounds.right,
-                top: bounds.top,
-              }
-            },
-          )
+          // The corner button floats over the tile's image (glass); it must never cover the title.
+          const targets = [...element.querySelectorAll(".article-entry-title")].map((target) => {
+            const bounds = target.getBoundingClientRect()
+            return {
+              bottom: bounds.bottom,
+              left: bounds.left,
+              right: bounds.right,
+              top: bounds.top,
+            }
+          })
           const overlaps = targets.some(
             (target) =>
               buttonBounds.left < target.right &&
@@ -622,13 +644,15 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
       const gridCards = page.locator(
         path === "/"
           ? ".home-editorial .article-entry-card-shell.grid-card-wrapper"
-          : ".article-entry-card-shell.grid-card-wrapper",
+          : ".article-entry-card-shell.tile-card-shell",
       )
       await expect(gridCards.first()).toBeVisible()
 
       const cardHeights = await gridCards.evaluateAll((elements) =>
         elements.map((shell) => {
-          const content = shell.querySelector(".article-entry-card-content > .grid-card-content")
+          const content = shell.querySelector(
+            ".article-entry-card-content > .grid-card-content, .tile-card",
+          )
           return {
             content: content?.getBoundingClientRect().height ?? 0,
             shell: shell.clientHeight,
@@ -641,7 +665,9 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
             .map(
               (cell) =>
                 cell
-                  .querySelector(".article-entry-card-shell.grid-card-wrapper .grid-card-footer")
+                  .querySelector(
+                    ".article-entry-card-shell.grid-card-wrapper .grid-card-footer, .tile-card-meta",
+                  )
                   ?.getBoundingClientRect().bottom,
             )
             .filter((bottom) => Number.isFinite(bottom))
