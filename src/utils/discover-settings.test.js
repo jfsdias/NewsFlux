@@ -55,7 +55,8 @@ test("blocked sources survive a settings backup round trip, cleaned", () => {
     discoverAutoRefresh: true,
     discoverRefreshMinutes: 120,
   })
-  const imported = sanitizeSettings(JSON.parse(JSON.stringify(exported)))
+  const backupFile = JSON.stringify(exported)
+  const imported = sanitizeSettings(JSON.parse(backupFile))
   assert.deepEqual(imported.discoverBlockedSources, [
     { host: "blocked-gazette.test", name: "Blocked Gazette" },
   ])
