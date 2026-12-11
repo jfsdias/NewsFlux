@@ -68,7 +68,11 @@ export const deriveReaderTint = (tint, polarity = "dark") => {
   const hue = source?.h ?? 0
   const chroma = Math.min(source?.c ?? 0, rules.cMax)
   let lightness = clamp((source?.l ?? 0.25) + rules.lShift, rules.lMin, rules.lMax)
-  const linkOklch = { l: rules.linkL, c: Math.min(Math.max(chroma * 2.5, 0.06), LINK_C_MAX), h: hue }
+  const linkOklch = {
+    l: rules.linkL,
+    c: Math.min(Math.max(chroma * 2.5, 0.06), LINK_C_MAX),
+    h: hue,
+  }
   let linkRgb = oklchToSrgb(linkOklch)
   const textRgb = hexToRgb(rules.text)
   const mutedRgb = hexToRgb(rules.muted)

@@ -100,7 +100,10 @@ test("wide-screen mode resolution", () => {
   assert.equal(resolveWideScreenMode({ readerWidth: 951 }), "fill")
   assert.equal(resolveWideScreenMode({ mode: "bars", readerWidth: Number.NaN }), "fill")
   // Nothing to blur, or a display that asks for less transparency.
-  assert.equal(resolveWideScreenMode({ mode: "blurred", readerWidth: 951, hasImage: false }), "fill")
+  assert.equal(
+    resolveWideScreenMode({ mode: "blurred", readerWidth: 951, hasImage: false }),
+    "fill",
+  )
   assert.equal(
     resolveWideScreenMode({ mode: "blurred", readerWidth: 951, reducedTransparency: true }),
     "fill",
