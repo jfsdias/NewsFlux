@@ -108,6 +108,9 @@ jobs:
       - name: Run reading-signals sidecar tests
         run: PYTHONDONTWRITEBYTECODE=1 python3 -W error::ResourceWarning -m unittest discover -s services/reading_signals/tests -p 'test_*.py' -v
 
+      - name: Run Discover headlines sidecar tests
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -W error::ResourceWarning -m unittest discover -s services/discover_headlines/tests -p 'test_*.py' -v
+
   build:
     name: Production build (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest

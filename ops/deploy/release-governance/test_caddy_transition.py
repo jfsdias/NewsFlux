@@ -22,6 +22,7 @@ STAGE1 = "56d434b9c81e66d9e03a827be3bd42f48dd68636c83a0ea9baa70322f30f95d6"
 AI_SETTINGS = "201d453332bd2cbc82f645471a9386b6a39acb9c26a63f607df41f7539346371"
 READING_SIGNALS = "5df9e3948217e90af03b17244a6d713041c12d70703a0cf38ef13f7c36e9d9d7"
 SECURITY_HEADERS = "2b2a82fe899f155809de0ba7bb4f6c32fec99f9d795d21e447d9453a9f836bd6"
+STORY_RANKER = "9f1aba16eec7c07413601aaa9824e05d26312508a77d3a45a194b84058b9b970"
 REPO = HERE.parent.parent.parent
 
 FAKE_DOCKER = textwrap.dedent(r'''
@@ -85,6 +86,10 @@ class CaddyTransitionTests(unittest.TestCase):
             ["git", "show", "b961d7f99507a93267d862a7e05351b50965292d:ops/deploy/article-intel-pilot/Caddyfile"],
             cwd=REPO, check=True, capture_output=True).stdout
         assert hashlib.sha256(self.security_headers).hexdigest() == SECURITY_HEADERS
+        self.story_ranker = subprocess.run(
+            ["git", "show", "1058a7218752d2560b72cfba3e241f6d7648ba79:ops/deploy/article-intel-pilot/Caddyfile"],
+            cwd=REPO, check=True, capture_output=True).stdout
+        assert hashlib.sha256(self.story_ranker).hexdigest() == STORY_RANKER
         self.target = self.stage1 + b"\n# synthetic release target: admin routes would be added here\n"
         # Exact source repo the release script requires (clean checkout at APPROVED_SHA).
         src_repo = root / "origin"
@@ -190,6 +195,17 @@ class CaddyTransitionTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(sha(self.caddy), SECURITY_HEADERS)
 
+    def test_story_ranker_state_is_an_accepted_prior_state(self):
+        # The #395 state (edge-owned HSTS, trusted story rank route) must migrate to the Discover Caddyfile and
+        # roll back exactly.
+        self.caddy.write_bytes(self.story_ranker)
+        code, out = self.op("update-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"CADDY_FROM_SHA256={STORY_RANKER}", out)
+        code, out = self.op("rollback-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sha(self.caddy), STORY_RANKER)
+
     def test_update_caddy_runs_standalone_after_a_reader_only_release(self):
         # prepare -> reader -> update-caddy with the same APPROVED_SHA: the Caddy step needs only the exact
         # source and the Reader's bind mount (the fake docker answers nothing about the Summary), and a
@@ -241,6 +257,33 @@ class CaddyTransitionTests(unittest.TestCase):
         self.assertIn("handle /api/story-candidates/* {\n    respond 403\n}", source)
         self.assertNotIn("handle_path /api/story-candidates/*", source)
         self.assertLess(source.index("@storyRank {"), source.index("@staticFiles"))
+
+    def test_main_caddyfile_routes_discover_headlines_only_from_the_trusted_edge(self):
+        source = (REPO / "ops/deploy/article-intel-pilot/Caddyfile").read_text()
+        block = source.split("@discoverHeadlines {", 1)[1].split("\n}", 1)[0]
+        for line in ("path /api/discover/v1/headlines", "method GET", "header X-Miniflux-API-Key *",
+                     "header X-Forwarded-Proto https", "remote_ip {$NEWSFLUX_PILOT_TRUSTED_PROXY_IP}"):
+            self.assertIn(line, block)
+        paths = next(line.split()[1:] for line in block.splitlines() if line.strip().startswith("path "))
+        self.assertEqual(paths, ["/api/discover/v1/headlines"], "exact path only")
+        handler = source.split("handle @discoverHeadlines {", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("uri strip_prefix /api/discover", handler)
+        self.assertIn("reverse_proxy {$DISCOVER_UPSTREAM:discover-headlines:8796}", handler)
+        self.assertIn("header_up X-Forwarded-Proto https", handler)
+        self.assertIn("handle /api/discover/* {\n    respond 403\n}", source)
+        self.assertNotIn("handle_path /api/discover", source)
+        self.assertLess(source.index("@discoverHeadlines {"), source.index("@staticFiles"))
+        self.assertLess(source.index("handle @discoverHeadlines {"), source.index("handle /api/discover/* {"))
+
+    def test_repo_caddyfile_routes_only_the_discover_headlines_get(self):
+        source = (REPO / "Caddyfile").read_text()
+        block = source.split("@discoverHeadlines {", 1)[1].split("\n}", 1)[0]
+        for line in ("path /api/discover/v1/headlines", "method GET", "header X-Miniflux-API-Key *"):
+            self.assertIn(line, block)
+        handler = source.split("handle @discoverHeadlines {", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("reverse_proxy {$DISCOVER_UPSTREAM:discover-headlines:8796}", handler)
+        self.assertIn("handle /api/discover/* {\n\trespond 403\n}", source)
+        self.assertLess(source.index("@discoverHeadlines {"), source.index("@staticFiles"))
 
     def test_main_caddyfile_routes_reading_signals_only_from_the_trusted_edge(self):
         source = (REPO / "ops/deploy/article-intel-pilot/Caddyfile").read_text()
