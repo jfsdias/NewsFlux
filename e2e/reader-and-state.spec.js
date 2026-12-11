@@ -8,23 +8,17 @@ import {
 import { expect, test } from "./support/fixtures.js"
 
 const closeArticle = (page) => page.getByRole("button", { name: "Back to list" }).first()
-// R4: the read/unread toggle lives in the reader's "More actions" menu, not in the top bar.
-const openReadToggle = async (page) => {
-  await page.getByRole("button", { name: "More actions", exact: true }).click()
-  const item = page.getByRole("menuitem", { name: /Mark as (un)?read/i })
-  await expect(item).toBeVisible()
-  return item
-}
+// The read/unread toggle sits on the immersive reader's rail (the default reader); its name says
+// which way it goes.
+const readToggle = (page) =>
+  page.getByTestId("reader-rail").getByRole("button", { name: /^Mark as (un)?read$/i })
 const toggleRead = async (page) => {
-  const item = await openReadToggle(page)
-  await item.click()
+  await expect(readToggle(page)).toBeVisible()
+  await readToggle(page).click()
 }
 const readToggleLabel = async (page) => {
-  const item = await openReadToggle(page)
-  const label = (await item.textContent()) ?? ""
-  await page.keyboard.press("Escape")
-  await expect(item).toBeHidden()
-  return label
+  await expect(readToggle(page)).toBeVisible()
+  return (await readToggle(page).getAttribute("aria-label")) ?? ""
 }
 
 test.describe("F04 Opening and closing an article", () => {

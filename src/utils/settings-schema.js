@@ -25,6 +25,7 @@ import {
   sanitizeDiscoverWorldEditions,
 } from "@/utils/discover"
 import { createDefaultHomePages, sanitizeHomePages } from "@/utils/home-page"
+import { DEFAULT_WIDE_SCREEN_MODE, WIDE_SCREEN_MODES } from "@/utils/immersive-reader"
 import { READER_LINE_HEIGHTS, READER_THEME_AUTO, READER_THEMES } from "@/utils/reader-themes"
 import {
   ARTICLE_LIST_LAYOUTS,
@@ -172,6 +173,9 @@ const SETTINGS_SCHEMA = {
     sanitize: sanitizeHomePages,
   },
   groupHomeStories: booleanSetting(true),
+  // The immersive reader (full-bleed hero, image tint, side rail) is the default presentation;
+  // off restores the classic reader with its top and bottom bars.
+  immersiveReader: booleanSetting(true),
   language: {
     defaultValue: "en-US",
     sanitize: sanitizeLanguage,
@@ -191,6 +195,8 @@ const SETTINGS_SCHEMA = {
   readerLineHeight: enumSetting("default", READER_LINE_HEIGHTS),
   // Reader colour scheme; "auto" follows the app theme exactly.
   readerTheme: enumSetting(READER_THEME_AUTO, READER_THEMES),
+  // How the immersive reader uses a wide screen beside its text column.
+  readerWideMode: enumSetting(DEFAULT_WIDE_SCREEN_MODE, WIDE_SCREEN_MODES),
   removeDuplicates: enumSetting("url", ["none", "hash", "title", "url"]),
   showCardSummary: booleanSetting(true),
   showDetailedRelativeTime: booleanSetting(false),

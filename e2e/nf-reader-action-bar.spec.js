@@ -1,5 +1,8 @@
 import { expect, test } from "./support/fixtures.js"
 
+// The classic reader (Settings › Appearance › Immersive reader off): this spec covers its bars;
+// the immersive rail is covered by e2e/immersive-reader.spec.js.
+
 /**
  * Reader bottom action bar on the compact window class (Duo closed 466x678): back, previous, next,
  * star and more within thumb reach, hidden on scroll down and back on scroll up. Text settings are
@@ -23,7 +26,7 @@ test("NF-READER-BAR-1: compact reader bottom action bar, scroll hide and copy li
     width: 466,
     height: 678,
     touch: true,
-    settings: { markReadBy: "manually" },
+    settings: { markReadBy: "manually", immersiveReader: false },
   })
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
   const bar = page.getByTestId("reader-action-bar")
@@ -117,6 +120,7 @@ test("NF-READER-BAR-2: wide reader keeps the top arrows and shows no bottom bar"
     width: 884,
     height: 1104,
     touch: true,
+    settings: { immersiveReader: false },
   })
   await expect(page.getByRole("button", { name: "Back to list" }).first()).toBeVisible()
   await expect(page.getByTestId("reader-action-bar")).toHaveCount(0)

@@ -32,6 +32,9 @@ const isBelowLargeState = createMediaQueryState(`(max-width: ${LARGE_THRESHOLD}p
 export const canPreciselyHoverState = createMediaQueryState("(hover: hover) and (pointer: fine)")
 export const hasCoarsePointerState = createMediaQueryState("(pointer: coarse)")
 export const prefersReducedMotionState = createMediaQueryState("(prefers-reduced-motion: reduce)")
+export const prefersReducedTransparencyState = createMediaQueryState(
+  "(prefers-reduced-transparency: reduce)",
+)
 
 const useScreenWidth = () => {
   const isBelowCompact = useStore(isBelowCompactState)

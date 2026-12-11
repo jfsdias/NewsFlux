@@ -1,5 +1,8 @@
 import { expect, test } from "./support/fixtures.js"
 
+// The classic reader (Settings › Appearance › Immersive reader off): this spec covers its bars;
+// the immersive rail is covered by e2e/immersive-reader.spec.js.
+
 for (const width of [466, 884]) {
   test(`NF-READING-3-${width}: reversible presentation`, async ({ openApp, mock }) => {
     const { page, context, errors } = await openApp({
@@ -7,7 +10,7 @@ for (const width of [466, 884]) {
       width,
       height: 1104,
       touch: true,
-      settings: { markReadBy: "manually" },
+      settings: { markReadBy: "manually", immersiveReader: false },
     })
     const entry = await mock.json("/v1/entries/1")
     const body = [

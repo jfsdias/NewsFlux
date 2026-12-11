@@ -511,6 +511,12 @@ test("DISCOVER-14: auto refresh reloads on its interval only while the page is v
   // Shown again after more than an interval: it refreshes at once, then keeps its interval.
   await setHidden(false)
   await expect.poll(requests).toBe(3)
+  // The next interval is armed only once this load settles, and it counts from that moment. Jumping
+  // the fake clock while the response is still in flight skips past the timer that was never armed,
+  // so wait for the refresh button to leave its loading state first.
+  await expect(page.getByRole("button", { name: "Refresh headlines" })).not.toHaveClass(
+    /arco-btn-loading/,
+  )
   await page.clock.fastForward(31 * 60_000)
   await expect.poll(requests).toBe(4)
 })
