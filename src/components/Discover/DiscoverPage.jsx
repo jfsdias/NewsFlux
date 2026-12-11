@@ -7,6 +7,7 @@ import { useEffect, useMemo } from "react"
 import { Navigate, useSearchParams } from "react-router"
 
 import { FolderChips } from "@/components/MorningEdition/FolderChipRow"
+import useDiscoverAutoRefresh from "@/hooks/useDiscoverAutoRefresh"
 import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
 import useDiscoverHeadlines from "@/hooks/useDiscoverHeadlines"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -116,15 +117,23 @@ const pickFrom = (value, allowed) => (allowed.includes(value) ? value : allowed[
  */
 const DiscoverHeadlines = ({ renderActions, hiddenHosts }) => {
   const { polyglot } = useStore(polyglotState)
-  const { discoverBlockedSources, discoverRegions, discoverTopics, discoverWorldEditions } =
-    useStore(settingsState, {
-      keys: [
-        "discoverBlockedSources",
-        "discoverRegions",
-        "discoverTopics",
-        "discoverWorldEditions",
-      ],
-    })
+  const {
+    discoverAutoRefresh,
+    discoverBlockedSources,
+    discoverRefreshMinutes,
+    discoverRegions,
+    discoverTopics,
+    discoverWorldEditions,
+  } = useStore(settingsState, {
+    keys: [
+      "discoverAutoRefresh",
+      "discoverBlockedSources",
+      "discoverRefreshMinutes",
+      "discoverRegions",
+      "discoverTopics",
+      "discoverWorldEditions",
+    ],
+  })
   const feeds = useStore(catalogFeedsState)
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -135,6 +144,13 @@ const DiscoverHeadlines = ({ renderActions, hiddenHosts }) => {
   const editions = region === "WORLD" ? discoverWorldEditions : NO_EDITIONS
 
   const { data, error, reload, status } = useDiscoverHeadlines({ region, topic, editions })
+
+  useDiscoverAutoRefresh({
+    enabled: discoverAutoRefresh,
+    minutes: discoverRefreshMinutes,
+    reload,
+    settled: data ?? error,
+  })
 
   const followedHosts = useMemo(() => {
     const hosts = followedSourceHosts(feeds)

@@ -4,14 +4,23 @@ import test from "node:test"
 
 import { parseSync } from "@babel/core"
 
-const source = readFileSync(new URL("../src/components/Main/Main.jsx", import.meta.url), "utf8")
+const readSource = (file) => readFileSync(new URL(file, import.meta.url), "utf8")
+const parseSource = (code) =>
+  parseSync(code, {
+    babelrc: false,
+    configFile: false,
+    parserOpts: { sourceType: "module", plugins: ["jsx"] },
+  }).program
+
+// Add Feed (Main), the prompt dialog it shares with Discover and the hook holding the prompt state.
+const source = readSource("../src/components/Main/Main.jsx")
+const promptSource = readSource("../src/components/FeedDiscovery/FeedDiscoveryPrompt.jsx")
+const hookSource = readSource("../src/hooks/useFeedDiscoveryPrompt.js")
 const mainCss = readFileSync(new URL("../src/components/Main/Main.css", import.meta.url), "utf8")
 
-const ast = parseSync(source, {
-  babelrc: false,
-  configFile: false,
-  parserOpts: { sourceType: "module", plugins: ["jsx"] },
-}).program
+const ast = parseSource(source)
+const promptAst = parseSource(promptSource)
+const hookAst = parseSource(hookSource)
 
 const walk = (node, visitor) => {
   if (!node || typeof node !== "object") {
@@ -51,7 +60,7 @@ const getZIndex = (element, attributeName) => {
 
 test("discovery modal stacks both mask and wrapper above Add Feed", () => {
   let discoveryModal
-  walk(ast, (node) => {
+  walk(promptAst, (node) => {
     if (node.type !== "JSXElement" || jsxName(node.openingElement.name) !== "AccessibleModal") {
       return
     }
@@ -133,8 +142,15 @@ test("discovery trigger is focused before the child modal opens", () => {
 
   let addFeedModal
   let discoveryModal
+  let promptElement
   walk(ast, (node) => {
-    if (node.type !== "JSXElement" || jsxName(node.openingElement.name) !== "AccessibleModal") {
+    if (node.type !== "JSXElement") {
+      return
+    }
+    if (jsxName(node.openingElement.name) === "FeedDiscoveryPrompt") {
+      promptElement = node
+    }
+    if (jsxName(node.openingElement.name) !== "AccessibleModal") {
       return
     }
 
@@ -142,7 +158,13 @@ test("discovery trigger is focused before the child modal opens", () => {
     if (className === "add-feed-modal") {
       addFeedModal = node
     }
-    if (className === "add-feed-discovery-modal") {
+  })
+  walk(promptAst, (node) => {
+    if (
+      node.type === "JSXElement" &&
+      jsxName(node.openingElement.name) === "AccessibleModal" &&
+      getAttribute(node, "className")?.value?.value === "add-feed-discovery-modal"
+    ) {
       discoveryModal = node
     }
   })
@@ -160,9 +182,14 @@ test("discovery trigger is focused before the child modal opens", () => {
   )
   assert.ok(discoveryModal, "the candidate dialog uses AccessibleModal")
   assert.equal(
-    getAttribute(discoveryModal, "fallbackFocusSelector")?.value?.value,
+    getAttribute(discoveryModal, "fallbackFocusSelector")?.value?.expression?.name,
+    "fallbackFocusSelector",
+    "the shared child dialog restores focus to the selector its caller names",
+  )
+  assert.equal(
+    getAttribute(promptElement, "fallbackFocusSelector")?.value?.value,
     ".add-feed-discover-trigger",
-    "the child dialog restores focus to the discovery trigger",
+    "Add Feed's child dialog restores focus to the discovery trigger",
   )
 })
 
@@ -173,7 +200,7 @@ test("discovery prompt content stays intact until the child modal finishes closi
   let discoveryModal
   let discoveryTrigger
 
-  walk(ast, (node) => {
+  walk(hookAst, (node) => {
     if (node.type === "VariableDeclarator") {
       switch (node.id?.name) {
         case "resolveDiscoveryCandidate": {
@@ -193,7 +220,8 @@ test("discovery prompt content stays intact until the child modal finishes closi
         }
       }
     }
-
+  })
+  walk(promptAst, (node) => {
     if (
       node.type === "JSXElement" &&
       jsxName(node.openingElement.name) === "AccessibleModal" &&
@@ -201,9 +229,16 @@ test("discovery prompt content stays intact until the child modal finishes closi
     ) {
       discoveryModal = node
     }
-
+  })
+  let promptElement
+  walk(ast, (node) => {
+    if (node.type !== "JSXElement") {
+      return
+    }
+    if (jsxName(node.openingElement.name) === "FeedDiscoveryPrompt") {
+      promptElement = node
+    }
     if (
-      node.type === "JSXElement" &&
       jsxName(node.openingElement.name) === "Button" &&
       getAttribute(node, "className")?.value?.value === "add-feed-discover-trigger"
     ) {
@@ -213,13 +248,13 @@ test("discovery prompt content stays intact until the child modal finishes closi
 
   assert.ok(resolveCandidate, "discovery candidates create a prompt for the child modal")
   assert.match(
-    source.slice(resolveCandidate.start, resolveCandidate.end),
-    /setDiscoveryPrompt\(\{[^}]*candidates,[^}]*mode:[^}]*visible:\s*true/s,
+    hookSource.slice(resolveCandidate.start, resolveCandidate.end),
+    /setDiscoveryPrompt\(\{[^}]*candidates,[^}]*mode[:,][^}]*visible:\s*true/s,
     "the prompt stores its mode, candidates, and visible state together",
   )
 
   assert.ok(finishPrompt, "the prompt has a single close handler")
-  const finishSource = source.slice(finishPrompt.start, finishPrompt.end)
+  const finishSource = hookSource.slice(finishPrompt.start, finishPrompt.end)
   assert.match(
     finishSource,
     /setDiscoveryPrompt\(\(current\)\s*=>\s*\(current\s*\?\s*\{\s*\.\.\.current,\s*visible:\s*false\s*\}\s*:\s*current\)\)/,
@@ -237,7 +272,7 @@ test("discovery prompt content stays intact until the child modal finishes closi
   assert.doesNotMatch(finishSource, /await|afterClose/)
 
   assert.ok(afterClose, "the child modal cleans up after its close transition")
-  const afterCloseSource = source.slice(afterClose.start, afterClose.end)
+  const afterCloseSource = hookSource.slice(afterClose.start, afterClose.end)
   assert.match(afterCloseSource, /setDiscoveryPrompt\(null\)/)
   assert.match(afterCloseSource, /setSelectedDiscoveryUrl\(""\)/)
 
@@ -249,14 +284,19 @@ test("discovery prompt content stays intact until the child modal finishes closi
   )
   assert.equal(
     getAttribute(discoveryModal, "afterClose")?.value?.expression?.name,
-    "handleDiscoveryPromptAfterClose",
+    "onAfterClose",
     "cleanup runs only after AccessibleModal completes its exit",
   )
-  assert.match(source, /discoveryPrompt\?\.mode === "confirm"/)
-  assert.match(source, /discoveryPrompt\.candidates\.map\(/)
+  assert.equal(
+    getAttribute(promptElement, "onAfterClose")?.value?.expression?.name,
+    "handleDiscoveryPromptAfterClose",
+    "Add Feed clears its prompt from the dialog's afterClose",
+  )
+  assert.match(promptSource, /prompt\?\.mode === "confirm"/)
+  assert.match(promptSource, /prompt\.candidates\.map\(/)
   assert.match(
-    source,
-    /discoveryPrompt\?\.mode === "confirm"\s*\?\s*"main\.add_feed_discover_single_title"/,
+    promptSource,
+    /prompt\?\.mode === "confirm"\s*\?\s*"main\.add_feed_discover_single_title"/,
   )
 
   assert.ok(discoveryTrigger, "the existing discovery trigger remains available")
