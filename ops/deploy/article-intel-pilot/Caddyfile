@@ -51,6 +51,28 @@ handle /api/story-candidates/* {
     respond 403
 }
 
+# Discover headlines (ADR 0004): optional stateless sidecar that never touches
+# Miniflux. Only the exact headlines read is routed, GET only, with a Miniflux API
+# key and only from the trusted TLS edge; the sidecar authenticates the key and
+# Origin itself and trusts HTTPS only from this Caddy (DISCOVER_TRUSTED_PROXY_IPS).
+# Everything else under the prefix is refused here.
+@discoverHeadlines {
+    path /api/discover/v1/headlines
+    method GET
+    header X-Miniflux-API-Key *
+    header X-Forwarded-Proto https
+    remote_ip {$NEWSFLUX_PILOT_TRUSTED_PROXY_IP}
+}
+handle @discoverHeadlines {
+    uri strip_prefix /api/discover
+    reverse_proxy {$DISCOVER_UPSTREAM:discover-headlines:8796} {
+        header_up X-Forwarded-Proto https
+    }
+}
+handle /api/discover/* {
+    respond 403
+}
+
 # Only the explicitly identified TLS proxy may forward a summary request.
 # The edge proxy must overwrite X-Forwarded-Proto and cannot be client-controlled.
 @pilotSummary {
