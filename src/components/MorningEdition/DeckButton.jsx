@@ -1,14 +1,15 @@
 import classNames from "classnames"
 
 /**
- * One desk-mode deck action: a 32px icon, the label, and the gesture it stands for ("swipe ←").
- * The hint is visual only; the button's name is its label, as in the action bar.
+ * One desk-mode deck key: a 32px icon, the label, and its keyboard accelerator ("← · J"). The hint
+ * is visual only; the button's name is its label.
  */
-const DeckButton = ({ actionKey, hint, Icon, label, onClick, ref, shortcut }) => (
+const DeckButton = ({ actionKey, disabled, hint, Icon, label, onClick, ref, shortcut }) => (
   <button
     ref={ref}
     aria-keyshortcuts={shortcut}
     className={classNames("morning-deck-button", `morning-deck-button--${actionKey}`)}
+    disabled={disabled}
     type="button"
     onClick={onClick}
   >

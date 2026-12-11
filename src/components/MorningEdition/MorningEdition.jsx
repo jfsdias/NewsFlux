@@ -1,17 +1,15 @@
 import { Message } from "@arco-design/web-react"
-import { IconThunderbolt } from "@arco-design/web-react/icon"
+import { IconLeft, IconRight, IconThunderbolt } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
-import dayjs from "dayjs"
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { useNavigate } from "react-router"
 
 import CaughtUpCard from "./CaughtUpCard"
 import { FolderChips, FolderPill } from "./FolderChipRow"
 import IconLaptop from "./IconLaptop"
-import MorningActionBar from "./MorningActionBar"
+import MagazinePage from "./MagazinePage"
 import MorningDeck from "./MorningDeck"
-import StoryCard from "./StoryCard"
 import SummarySheet from "./SummarySheet"
 import UndoToast from "./UndoToast"
 
@@ -22,33 +20,28 @@ import { prefersReducedMotionState } from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import { contentState, filteredEntriesState } from "@/store/contentState"
 import { unreadTotalState, visibleCategoriesState } from "@/store/dataState"
-import {
-  MORNING_ALL_FOLDERS,
-  morningDeskModeState,
-  morningFolderState,
-  setMorningDeskMode,
-  setMorningFolder,
-} from "@/store/morningEditionState"
+import { morningDeskModeState, setMorningDeskMode } from "@/store/morningEditionState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { canOfferDeskToggle, resolveDeskMode } from "@/utils/desk-posture"
-import getEntryDisplayTitle from "@/utils/entry-display-title"
+import { computePageLayout } from "@/utils/magazine-layout"
 import {
-  createQueueState,
-  MORNING_DECISIONS,
-  queueReducer,
-  selectCurrentId,
-  selectLastDecision,
-  selectProgress,
-  selectQueueStatus,
-  selectTally,
-} from "@/utils/morning-queue"
+  buildMagazinePages,
+  findPageOf,
+  findSectionStart,
+  mergeSessionIds,
+  selectTurnMarkIds,
+} from "@/utils/magazine-pages"
 
 import "./morning-edition.css"
 
 const EDITABLE_TARGET = "input, select, textarea, [contenteditable]:not([contenteditable='false'])"
+const ALL_SECTIONS = "all"
+// Where the reader is: the first page (null), the page holding a story ({ id }), or past the
+// last page (END, the caught-up page). Anchoring on a story keeps the place when pages are re-cut.
+const END = "end"
+const SWIPE_TURN_PX = 64
 
-// Keys are accelerators for the action bar. Enter and O open; on a focused control Enter keeps
-// its own meaning.
+// Keys turn pages. Enter on a story's headline opens it (a link); Z undoes the last turn.
 const keyToAction = (event) => {
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
   if ((event.metaKey || event.ctrlKey) && key === "z") {
@@ -59,18 +52,14 @@ const keyToAction = (event) => {
   }
   switch (key) {
     case "ArrowLeft":
+    case "PageUp":
     case "j": {
-      return "skip"
+      return "previous"
     }
     case "ArrowRight":
+    case "PageDown":
     case "l": {
-      return "later"
-    }
-    case "o": {
-      return "open"
-    }
-    case "Enter": {
-      return event.target.closest?.("button, a, [role='button']") ? null : "open"
+      return "next"
     }
     case "s": {
       return "summarize"
@@ -84,45 +73,70 @@ const keyToAction = (event) => {
   }
 }
 
+/** The page area's size, kept in step with resizes and rotations. */
+const useMeasuredSize = (ref) => {
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  useLayoutEffect(() => {
+    const node = ref.current
+    if (!node) {
+      return
+    }
+    const update = () => {
+      const { width, height } = node.getBoundingClientRect()
+      setSize((current) =>
+        Math.abs(current.width - width) < 0.5 && Math.abs(current.height - height) < 0.5
+          ? current
+          : { width, height },
+      )
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(node)
+    return () => observer.disconnect()
+  })
+  return size
+}
+
 /**
- * Catch up (formerly Morning Edition): unread stories, oldest first, one card at a time, at any
- * hour.
- * Rendered by Content as its list (see pages/Morning), so Open uses the app's reader and the
- * decisions use the same entry mutations as every list, keeping counts consistent everywhere.
+ * Catch up as a magazine: this session's unread stories, oldest first, grouped by folder into
+ * sections and cut into pages that fit the screen. Turning a page forward marks what was on it
+ * read (starred stories stay unread), with Undo; turning back marks nothing.
+ * Rendered by Content as its list (see pages/Morning), so opening a story uses the app's reader and
+ * every status change goes through the same entry mutations as the lists.
  */
 const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   const { polyglot } = useStore(polyglotState)
   const navigate = useNavigate()
   const { isDesktop } = useWindowClass()
   const prefersReducedMotion = useStore(prefersReducedMotionState)
-  const folder = useStore(morningFolderState)
   const prefersDesk = useStore(morningDeskModeState)
   const posture = useDeskPosture()
-  const categoryId = folder === MORNING_ALL_FOLDERS ? "" : folder
-  const { activeContent, articleListError, infoFrom, infoId, isArticleListReady } = useStore(
-    contentState,
-    { keys: ["activeContent", "articleListError", "infoFrom", "infoId", "isArticleListReady"] },
-  )
+  const { activeContent, articleListError, infoFrom, isArticleListReady } = useStore(contentState, {
+    keys: ["activeContent", "articleListError", "infoFrom", "isArticleListReady"],
+  })
   const entries = useStore(filteredEntriesState)
   const categories = useStore(visibleCategoriesState)
   const unreadTotal = useStore(unreadTotalState)
   const { handleToggleStarred } = useEntryActions()
 
-  const [queue, dispatch] = useReducer(queueReducer, undefined, createQueueState)
+  const [sessionIds, setSessionIds] = useState(null)
+  const [anchor, setAnchor] = useState(null)
+  const [turn, setTurn] = useState({ direction: "none", count: 0 })
+  const [undoTurn, setUndoTurn] = useState(null)
   const [toast, setToast] = useState(null)
   const [announcement, setAnnouncement] = useState("")
   const [sheetEntryId, setSheetEntryId] = useState(null)
-  const [enterFrom, setEnterFrom] = useState("fade")
+  const stageRef = useRef(null)
   const summarizeRef = useRef(null)
-  const openRef = useRef(null)
+  const nextRef = useRef(null)
   const deskToggleRef = useRef(null)
-  // After the toggle is pressed, where focus should land once the layout has switched.
   const pendingFocusRef = useRef(null)
-  // What each decision changed in Miniflux, so undo reverts exactly that.
-  const effectsRef = useRef(new Map())
-  const entriesById = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries])
-  // Every story seen this session, so a decided story can still come back on undo after the list
-  // was fetched again without it.
+  const swipeRef = useRef(null)
+  const swallowClickRef = useRef(false)
+  const turnKeyRef = useRef(0)
+
+  // Every story seen this session, so a read story keeps its place after the list was fetched
+  // again without it.
   const [knownEntries, setKnownEntries] = useState(() => new Map())
   const [knownSource, setKnownSource] = useState(null)
   if (knownSource !== entries) {
@@ -135,169 +149,252 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
       return next
     })
   }
-  const findEntry = useCallback(
+  const entriesById = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries])
+  const entryOf = useCallback(
     (id) => entriesById.get(id) ?? knownEntries.get(id) ?? null,
     [entriesById, knownEntries],
   )
 
-  // The list Content fetched for this folder becomes the queue (refreshes only add to it).
-  const isScopeLoaded =
-    infoFrom === "morning" && String(infoId ?? "") === categoryId && isArticleListReady
-  useEffect(() => {
-    if (!isScopeLoaded || articleListError) {
+  // The list Content fetched becomes the session (refreshes only add to it).
+  const isLoaded = infoFrom === "morning" && isArticleListReady && !articleListError
+  const [loadedSource, setLoadedSource] = useState(null)
+  if (isLoaded && loadedSource !== entries) {
+    setLoadedSource(entries)
+    const loaded = entries.filter((entry) => entry.status === "unread").map((entry) => entry.id)
+    setSessionIds((current) => mergeSessionIds(current ?? [], loaded))
+  }
+
+  // Desk mode: on a real horizontal fold, or by the remembered toggle in landscape. The open book
+  // (a vertical fold) shows two pages as a spread instead.
+  const spread = posture.spread ?? null
+  const deskMode = resolveDeskMode({ ...posture, preferred: prefersDesk })
+  const showDeskToggle = canOfferDeskToggle(posture)
+
+  const stageSize = useMeasuredSize(stageRef)
+  const layout = useMemo(
+    () =>
+      computePageLayout({
+        width: spread ? stageSize.width * 2 + spread.hingeWidth : stageSize.width,
+        height: stageSize.height,
+        posture: {
+          desk: Boolean(deskMode),
+          portrait: posture.height > posture.width,
+          spread: spread ? { hingeWidth: spread.hingeWidth } : null,
+        },
+      }),
+    [deskMode, posture.height, posture.width, spread, stageSize],
+  )
+  const { pagesPerView } = layout
+
+  const categoryById = useMemo(
+    () => new Map(categories.map((category) => [String(category.id), category])),
+    [categories],
+  )
+  const pages = useMemo(() => {
+    if (!sessionIds) {
+      return []
+    }
+    const stories = sessionIds
+      .map((id) => entryOf(id))
+      .filter(Boolean)
+      .map((entry) => ({
+        id: entry.id,
+        sectionId: String(entry.feed?.category?.id ?? 0),
+        hasImage: Boolean(entry.coverSource),
+      }))
+    return buildMagazinePages(stories, {
+      sectionOrder: categories.map((category) => String(category.id)),
+      slotsPerPage: layout.slots,
+    })
+  }, [categories, entryOf, layout.slots, sessionIds])
+
+  const sectionName = useCallback(
+    (sectionId) => {
+      const page = pages.find((candidate) => candidate.sectionId === sectionId)
+      const category =
+        categoryById.get(sectionId) ?? (page ? entryOf(page.ids[0])?.feed?.category : null)
+      return category ? formatCategoryDisplayName(category) : polyglot.t("morning_edition.all")
+    },
+    [categoryById, entryOf, pages, polyglot],
+  )
+
+  let index = 0
+  if (anchor === END) {
+    index = pages.length
+  } else if (anchor) {
+    index = Math.max(0, findPageOf(pages, anchor.id))
+  }
+  const isEnd = index >= pages.length
+  const currentPage = isEnd ? null : pages[index]
+  let status = "pages"
+  if (sessionIds === null) {
+    status = "loading"
+  } else if (pages.length === 0) {
+    status = sessionIds.length === 0 ? "empty" : "loading"
+  } else if (isEnd) {
+    status = "caught-up"
+  }
+  const isReading = status === "pages"
+
+  const sheetEntry = sheetEntryId === null ? null : entryOf(sheetEntryId)
+  const tally = useMemo(() => {
+    const stories = (sessionIds ?? []).map((id) => entryOf(id)).filter(Boolean)
+    return {
+      read: stories.filter((entry) => entry.status === "read").length,
+      saved: stories.filter((entry) => entry.starred).length,
+    }
+  }, [entryOf, sessionIds])
+
+  const pageLabel = useCallback(
+    (pageIndex) =>
+      polyglot.t("morning_edition.page_label", {
+        page: pageIndex + 1,
+        total: pages.length,
+        section: sectionName(pages[pageIndex].sectionId),
+      }),
+    [pages, polyglot, sectionName],
+  )
+  const pageIndicator = useCallback(
+    (pageIndex) =>
+      polyglot.t("morning_edition.page_indicator", {
+        section: sectionName(pages[pageIndex].sectionId),
+        page: pageIndex + 1,
+        total: pages.length,
+      }),
+    [pages, polyglot, sectionName],
+  )
+
+  const anchorFor = useCallback(
+    (pageIndex) => (pageIndex >= pages.length ? END : { id: pages[pageIndex].ids[0] }),
+    [pages],
+  )
+
+  const announceArrival = useCallback(
+    (pageIndex, suffix = "") => {
+      const where =
+        pageIndex >= pages.length
+          ? `${polyglot.t("morning_edition.caught_up_title")}.`
+          : `${pageLabel(pageIndex)}.`
+      setAnnouncement(suffix ? `${where} ${suffix}` : where)
+    },
+    [pageLabel, pages.length, polyglot],
+  )
+
+  const goTo = useCallback(
+    (pageIndex, direction) => {
+      setAnchor(anchorFor(pageIndex))
+      setTurn((current) => ({ direction, count: current.count + 1 }))
+      setSheetEntryId(null)
+    },
+    [anchorFor],
+  )
+
+  const next = useCallback(() => {
+    if (!isReading || activeContent) {
       return
     }
-    dispatch({
-      type: "load",
-      scopeKey: folder,
-      ids: entries.filter((entry) => entry.status === "unread").map((entry) => entry.id),
-    })
-  }, [articleListError, entries, folder, isScopeLoaded])
-
-  // A remembered folder that no longer exists falls back to All.
-  useEffect(() => {
-    if (
-      folder !== MORNING_ALL_FOLDERS &&
-      categories.length > 0 &&
-      !categories.some((category) => String(category.id) === folder)
-    ) {
-      setMorningFolder(MORNING_ALL_FOLDERS)
+    const target = Math.min(pages.length, index + pagesPerView)
+    const ids = selectTurnMarkIds(pages, { entryOf, fromIndex: index, pagesPerView })
+    goTo(target, "forward")
+    if (ids.length === 0) {
+      announceArrival(target)
+      return
     }
-  }, [categories, folder])
-
-  const folders = useMemo(
-    () => [
-      {
-        id: MORNING_ALL_FOLDERS,
-        name: polyglot.t("morning_edition.all"),
-        count: unreadTotal,
+    turnKeyRef.current += 1
+    const key = turnKeyRef.current
+    const message = polyglot.t("morning_edition.marked_read", { smart_count: ids.length })
+    updateEntriesStatusOptimistically(
+      ids.map((id) => entryOf(id)),
+      "read",
+      () => {
+        // Miniflux refused: the stories are unread again (rolled back), so there is nothing to
+        // undo. The reader stays on the page they turned to.
+        setUndoTurn((current) => (current?.key === key ? null : current))
+        setToast((current) => (current?.key === key ? null : current))
+        Message.error(polyglot.t("morning_edition.mark_read_error"))
       },
-      ...categories
-        .filter((category) => category.unreadCount > 0 || String(category.id) === folder)
-        .map((category) => ({
-          id: String(category.id),
-          name: formatCategoryDisplayName(category),
-          count: category.unreadCount,
-        })),
-    ],
-    [categories, folder, polyglot, unreadTotal],
-  )
+    )
+    setUndoTurn({ key, ids, anchor: anchorFor(index) })
+    setToast({ key, message })
+    announceArrival(target, `${message}.`)
+  }, [
+    activeContent,
+    anchorFor,
+    announceArrival,
+    entryOf,
+    goTo,
+    index,
+    isReading,
+    pages,
+    pagesPerView,
+    polyglot,
+  ])
 
-  // Until this folder's list has loaded into the queue, whatever the queue holds is another scope.
-  const isStale = queue.scopeKey !== folder
-  const status = isStale ? "loading" : selectQueueStatus(queue)
-  const currentId = isStale ? null : selectCurrentId(queue)
-  const currentEntry = currentId === null ? null : findEntry(currentId)
-  const progress = selectProgress(queue)
-  const tally = selectTally(queue)
-  const sheetEntry = sheetEntryId === null ? null : findEntry(sheetEntryId)
-
-  const titleOf = useCallback(
-    (entry) => getEntryDisplayTitle(entry?.title, polyglot.t("article_card.untitled_article")),
-    [polyglot],
-  )
-
-  const reportMutationError = useCallback(
-    (key) => () => Message.error(polyglot.t(`actions.${key}`)),
-    [polyglot],
-  )
-
-  const markRead = useCallback(
-    (entry) => {
-      const fresh = findEntry(entry.id) ?? entry
-      if (fresh.status !== "unread") {
-        return false
-      }
-      updateEntriesStatusOptimistically([fresh], "read", reportMutationError("mark_as_read_error"))
-      return true
-    },
-    [findEntry, reportMutationError],
-  )
-
-  const decide = useCallback(
-    (decision) => {
-      if (!currentEntry || activeContent) {
-        return
-      }
-      const entry = currentEntry
-      const title = titleOf(entry)
-      const effects = { starred: false, read: false }
-      if (decision === MORNING_DECISIONS.LATER && !entry.starred) {
-        handleToggleStarred(entry)
-        effects.starred = true
-      }
-      effects.read = markRead(entry)
-      effectsRef.current.set(entry.id, effects)
-      dispatch({ type: "decide", id: entry.id, decision })
-      setSheetEntryId(null)
-
-      if (decision === MORNING_DECISIONS.OPEN) {
-        setToast(null)
-        setEnterFrom("fade")
-        setAnnouncement(polyglot.t("morning_edition.opened", { title }))
-        handleEntryClick({ ...(findEntry(entry.id) ?? entry), status: "read" })
-        return
-      }
-      const message = polyglot.t(
-        decision === MORNING_DECISIONS.SKIP ? "morning_edition.skipped" : "morning_edition.saved",
-        { title },
-      )
-      setEnterFrom(decision === MORNING_DECISIONS.SKIP ? "right" : "left")
-      setToast({ key: `${entry.id}:${decision}`, message })
-      setAnnouncement(message)
-    },
-    [
-      activeContent,
-      currentEntry,
-      findEntry,
-      handleEntryClick,
-      handleToggleStarred,
-      markRead,
-      polyglot,
-      titleOf,
-    ],
-  )
+  const previous = useCallback(() => {
+    if (activeContent || index === 0 || pages.length === 0) {
+      return
+    }
+    const target = Math.max(0, index - pagesPerView)
+    goTo(target, "back")
+    announceArrival(target)
+  }, [activeContent, announceArrival, goTo, index, pages.length, pagesPerView])
 
   const undo = useCallback(() => {
-    const last = selectLastDecision(queue)
-    if (!last || activeContent) {
+    if (!undoTurn || activeContent) {
       return
     }
-    const effects = effectsRef.current.get(last.id)
-    const entry = findEntry(last.id)
-    if (entry && effects?.starred && entry.starred) {
-      handleToggleStarred(entry)
-    }
-    const fresh = findEntry(last.id)
-    if (fresh && effects?.read && fresh.status === "read") {
-      updateEntriesStatusOptimistically(
-        [fresh],
-        "unread",
-        reportMutationError("mark_as_unread_error"),
-      )
-    }
-    effectsRef.current.delete(last.id)
-    dispatch({ type: "undo" })
+    const restore = undoTurn.ids
+      .map((id) => entryOf(id))
+      .filter((entry) => entry?.status === "read")
+    updateEntriesStatusOptimistically(restore, "unread", () =>
+      Message.error(polyglot.t("actions.mark_as_unread_error")),
+    )
+    setAnchor(undoTurn.anchor)
+    setTurn((current) => ({ direction: "back", count: current.count + 1 }))
+    setUndoTurn(null)
     setToast(null)
-    setEnterFrom("fade")
-    setAnnouncement(polyglot.t("morning_edition.restored", { title: titleOf(entry) }))
-  }, [activeContent, findEntry, handleToggleStarred, polyglot, queue, reportMutationError, titleOf])
+    const restored = polyglot.t("morning_edition.restored", { smart_count: undoTurn.ids.length })
+    announceArrival(Math.max(0, findPageOf(pages, undoTurn.anchor.id)), `${restored}.`)
+  }, [activeContent, announceArrival, entryOf, pages, polyglot, undoTurn])
 
-  const handlers = useMemo(
-    () => ({
-      skip: () => decide(MORNING_DECISIONS.SKIP),
-      later: () => decide(MORNING_DECISIONS.LATER),
-      open: () => decide(MORNING_DECISIONS.OPEN),
-      summarize: () => {
-        if (currentEntry) {
-          setSheetEntryId(currentEntry.id)
-        }
-      },
-    }),
-    [currentEntry, decide],
+  const open = useCallback(
+    (entry) => {
+      if (activeContent) {
+        return
+      }
+      const fresh = entryOf(entry.id) ?? entry
+      if (fresh.status === "unread") {
+        updateEntriesStatusOptimistically([fresh], "read", () =>
+          Message.error(polyglot.t("actions.mark_as_read_error")),
+        )
+      }
+      setSheetEntryId(null)
+      handleEntryClick({ ...fresh, status: "read" })
+    },
+    [activeContent, entryOf, handleEntryClick, polyglot],
   )
 
-  // Accelerator keys, ahead of the app's list hotkeys (which would move through the list).
+  const toggleStar = useCallback(
+    (entry) => handleToggleStarred(entryOf(entry.id) ?? entry),
+    [entryOf, handleToggleStarred],
+  )
+  const summarize = useCallback((entry) => setSheetEntryId(entry.id), [])
+  const summarizeLead = useCallback(() => {
+    if (currentPage) {
+      setSheetEntryId(currentPage.leadId)
+    }
+  }, [currentPage])
+
+  const storyHandlers = useMemo(
+    () => ({ open, summarize, toggleStar }),
+    [open, summarize, toggleStar],
+  )
+  const pageHandlers = useMemo(
+    () => ({ previous, next, undo, summarize: summarizeLead }),
+    [next, previous, summarizeLead, undo],
+  )
+
+  // Accelerator keys, ahead of the app's list hotkeys (which would move through a list).
   useEffect(() => {
     const handleKeyDown = (event) => {
       if (
@@ -310,50 +407,89 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
         return
       }
       const action = keyToAction(event)
-      if (!action) {
+      if (!action || (action === "summarize" && !currentPage)) {
         return
       }
-      if (action === "undo") {
-        undo()
-      } else if (currentEntry) {
-        handlers[action]()
-      } else {
-        return
-      }
+      pageHandlers[action]()
       event.preventDefault()
       event.stopPropagation()
     }
     globalThis.addEventListener("keydown", handleKeyDown, { capture: true })
     return () => globalThis.removeEventListener("keydown", handleKeyDown, { capture: true })
-  }, [currentEntry, handlers, sheetEntryId, undo])
+  }, [currentPage, pageHandlers, sheetEntryId])
 
-  const dismissToast = useCallback(() => setToast(null), [])
-  const handleSelectFolder = useCallback(
-    (nextFolder) => {
-      if (nextFolder === folder) {
+  // Swipe the page: right to left turns forward, left to right turns back.
+  const swipeHandlers = {
+    onClickCapture: (event) => {
+      if (swallowClickRef.current) {
+        swallowClickRef.current = false
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    },
+    onPointerCancel: () => {
+      swipeRef.current = null
+    },
+    onPointerDown: (event) => {
+      swallowClickRef.current = false
+      swipeRef.current =
+        event.button === 0 && !event.target.closest("button")
+          ? { x: event.clientX, y: event.clientY }
+          : null
+    },
+    onPointerUp: (event) => {
+      const start = swipeRef.current
+      swipeRef.current = null
+      if (!start) {
         return
       }
-      setToast(null)
-      setSheetEntryId(null)
-      setMorningFolder(nextFolder)
+      const dx = event.clientX - start.x
+      const dy = event.clientY - start.y
+      if (Math.abs(dx) < SWIPE_TURN_PX || Math.abs(dx) < Math.abs(dy) * 1.2) {
+        return
+      }
+      swallowClickRef.current = true
+      if (dx < 0) {
+        next()
+      } else {
+        previous()
+      }
     },
-    [folder],
+  }
+
+  const dismissToast = useCallback(() => setToast(null), [])
+
+  const folders = useMemo(() => {
+    const sectionIds = [...new Set(pages.map((page) => page.sectionId))]
+    return [
+      { id: ALL_SECTIONS, name: polyglot.t("morning_edition.all"), count: unreadTotal },
+      ...sectionIds.map((sectionId) => ({
+        id: sectionId,
+        name: sectionName(sectionId),
+        count: categoryById.get(sectionId)?.unreadCount ?? 0,
+      })),
+    ]
+  }, [categoryById, pages, polyglot, sectionName, unreadTotal])
+  const selectedSection = currentPage?.sectionId ?? ALL_SECTIONS
+
+  const jumpToSection = useCallback(
+    (sectionId) => {
+      const target = sectionId === ALL_SECTIONS ? 0 : findSectionStart(pages, sectionId)
+      if (target < 0 || pages.length === 0 || target === index) {
+        return
+      }
+      goTo(target, target < index ? "back" : "forward")
+      announceArrival(target)
+    },
+    [announceArrival, goTo, index, pages],
   )
 
   const Heading = isDesktop ? "h2" : "h1"
-  const isDeciding = status === "deciding" && Boolean(currentEntry)
-  const progressRatio = progress.total > 0 ? progress.decided / progress.total : 0
-  const folderName =
-    folders.find((candidate) => candidate.id === folder)?.name ?? polyglot.t("morning_edition.all")
-
-  // Desk mode: on a real horizontal fold, or by the remembered toggle in landscape. It is for
-  // deciding, so it steps aside for the reader, the caught-up card and load states.
-  const deskMode = resolveDeskMode({ ...posture, preferred: prefersDesk })
-  const showDeskToggle = canOfferDeskToggle(posture)
-  const isDesk = Boolean(deskMode) && !activeContent && (isDeciding || status === "loading")
+  const isDesk = Boolean(deskMode) && !activeContent && (isReading || status === "loading")
+  const isSpread = Boolean(spread) && !isDesk
 
   const toggleDesk = useCallback(() => {
-    pendingFocusRef.current = prefersDesk ? "toggle" : "open"
+    pendingFocusRef.current = prefersDesk ? "toggle" : "next"
     setMorningDeskMode(!prefersDesk)
   }, [prefersDesk])
 
@@ -363,7 +499,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
       return
     }
     pendingFocusRef.current = null
-    const target = pending === "open" && isDesk ? openRef.current : deskToggleRef.current
+    const target = pending === "next" && isDesk ? nextRef.current : deskToggleRef.current
     target?.focus()
   }, [isDesk])
 
@@ -381,9 +517,21 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
     </button>
   )
 
-  let stage
+  const renderPage = (pageIndex, side) => (
+    <MagazinePage
+      entryOf={entryOf}
+      handlers={storyHandlers}
+      label={pageLabel(pageIndex)}
+      layout={layout}
+      page={pages[pageIndex]}
+      polyglot={polyglot}
+      side={side}
+    />
+  )
+
+  let stageContent
   if (articleListError && status === "loading") {
-    stage = (
+    stageContent = (
       <div className="morning-state" role="alert">
         <p>{polyglot.t("morning_edition.load_error")}</p>
         <button className="morning-state-button" type="button" onClick={() => retryArticleList()}>
@@ -391,14 +539,14 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
         </button>
       </div>
     )
-  } else if (status === "loading" || (status === "deciding" && !currentEntry)) {
-    stage = (
+  } else if (status === "loading") {
+    stageContent = (
       <div aria-busy="true" className="morning-state" role="status">
         <p>{polyglot.t("morning_edition.loading")}</p>
       </div>
     )
   } else if (status === "empty" || status === "caught-up") {
-    stage = (
+    stageContent = (
       <CaughtUpCard
         empty={status === "empty"}
         polyglot={polyglot}
@@ -408,29 +556,69 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
       />
     )
   } else {
-    stage = (
-      <StoryCard
-        key={currentEntry.id}
-        enterFrom={enterFrom}
-        entry={currentEntry}
-        polyglot={polyglot}
-        prefersReducedMotion={prefersReducedMotion}
-        onLater={handlers.later}
-        onOpen={handlers.open}
-        onSkip={handlers.skip}
-        onSummarize={handlers.summarize}
-      />
-    )
+    stageContent = renderPage(index, isSpread ? "left" : "single")
   }
 
-  const progressLabel = polyglot.t("morning_edition.progress_label", {
-    index: progress.position,
-    total: progress.total,
-  })
-  const progressText = polyglot.t("morning_edition.progress", {
-    index: progress.position,
-    total: progress.total,
-  })
+  const turnKey = `${index}:${turn.count}`
+  const turnDirection = prefersReducedMotion ? "fade" : turn.direction
+  const stage = (
+    <div ref={stageRef} className="mag-stage" {...swipeHandlers}>
+      <div key={turnKey} className="mag-turn" data-turn={turnDirection}>
+        {stageContent}
+      </div>
+    </div>
+  )
+
+  const previousButton = (
+    <button
+      aria-label={polyglot.t("morning_edition.previous_page")}
+      className="mag-turn-button"
+      disabled={index === 0 || pages.length === 0}
+      title={polyglot.t("morning_edition.previous_page")}
+      type="button"
+      onClick={previous}
+    >
+      <IconLeft aria-hidden="true" />
+    </button>
+  )
+  const nextButton = (
+    <button
+      aria-label={polyglot.t("morning_edition.next_page")}
+      className="mag-turn-button mag-turn-button--next"
+      disabled={!isReading}
+      title={polyglot.t("morning_edition.next_page")}
+      type="button"
+      onClick={next}
+    >
+      <IconRight aria-hidden="true" />
+    </button>
+  )
+  const indicator = (pageIndex) => (
+    <p className="mag-page-indicator" data-testid="magazine-indicator">
+      {isReading && pageIndex < pages.length ? pageIndicator(pageIndex) : ""}
+    </p>
+  )
+  const undoToast = (
+    <UndoToast
+      message={toast?.message ?? null}
+      polyglot={polyglot}
+      toastKey={toast?.key}
+      onDismiss={dismissToast}
+      onUndo={undo}
+    />
+  )
+  // The undo toast takes the indicator's place in the footer while it shows, so it never covers
+  // a story.
+  const footerCentre = (pageIndex) => (toast ? undoToast : indicator(pageIndex))
+  const footer = (
+    <nav aria-label={polyglot.t("morning_edition.pages")} className="mag-footer">
+      {previousButton}
+      {footerCentre(index)}
+      {nextButton}
+    </nav>
+  )
+
+  const progressRatio = pages.length > 0 ? Math.min(1, index / pages.length) : 0
   const announcer = (
     <p aria-live="polite" className="a11y-visually-hidden" data-testid="morning-announcer">
       {announcement}
@@ -441,18 +629,32 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
       entry={sheetEntry}
       returnFocusRef={summarizeRef}
       onClose={() => setSheetEntryId(null)}
-      onLater={handlers.later}
-      onRead={handlers.open}
+      onRead={() => sheetEntry && open(sheetEntry)}
+      onLater={
+        sheetEntry && !sheetEntry.starred
+          ? () => {
+              toggleStar(sheetEntry)
+              setSheetEntryId(null)
+            }
+          : undefined
+      }
     />
   )
-  const undoToast = (
-    <UndoToast
-      message={toast?.message ?? null}
-      polyglot={polyglot}
-      toastKey={toast?.key}
-      onDismiss={dismissToast}
-      onUndo={undo}
-    />
+  const sectionProps = {
+    folders,
+    polyglot,
+    selected: selectedSection,
+    onSelect: jumpToSection,
+  }
+  const title = (
+    <Heading className="morning-title" id="morning-edition-title">
+      {polyglot.t("morning_edition.title")}
+    </Heading>
+  )
+  const dateline = unreadTotal > 0 && (
+    <p className="morning-dateline">
+      {polyglot.t("morning_edition.new_count", { smart_count: unreadTotal })}
+    </p>
   )
 
   if (isDesk) {
@@ -476,33 +678,29 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
           <header className="morning-desk-header">
             <Heading className="morning-desk-title" id="morning-edition-title">
               {polyglot.t("morning_edition.title")}
-              <span className="morning-desk-folder"> · {folderName}</span>
             </Heading>
+            <FolderPill {...sectionProps} />
             {deskToggle}
           </header>
-          <div className="morning-stage">{stage}</div>
+          {stage}
         </div>
         {deskMode === "fold" && <div aria-hidden="true" className="morning-desk-hinge" />}
         <div className="morning-desk-deck" data-testid="morning-deck">
           <div className="morning-desk-toast-slot">{undoToast}</div>
-          {isDeciding && (
+          {isReading && (
             <MorningDeck
-              handlers={handlers}
-              openRef={openRef}
+              canGoBack={index > 0}
+              canGoForward={isReading}
+              canUndo={Boolean(undoTurn)}
+              handlers={pageHandlers}
+              nextRef={nextRef}
               polyglot={polyglot}
               summarizeRef={summarizeRef}
             />
           )}
           <div className="morning-desk-footer">
             <div className="morning-desk-progress">
-              <p>
-                {isDeciding && (
-                  <span aria-label={progressLabel} data-testid="morning-progress">
-                    {progressText}
-                  </span>
-                )}
-                <span className="morning-desk-progress-folder"> · {folderName}</span>
-              </p>
+              {indicator(index)}
               <div aria-hidden="true" className="morning-desk-progress-bar">
                 <span style={{ transform: `scaleX(${progressRatio})` }} />
               </div>
@@ -520,47 +718,77 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
     )
   }
 
+  if (isSpread) {
+    // The open book: one page per segment, nothing under the hinge, two pages per turn.
+    let rightContent = null
+    if (isReading && index + 1 < pages.length) {
+      rightContent = renderPage(index + 1, "right")
+    } else if (isReading) {
+      rightContent = <p className="mag-colophon">{polyglot.t("morning_edition.last_page")}</p>
+    }
+    return createPortal(
+      <section
+        aria-labelledby="morning-edition-title"
+        className="morning-edition morning-edition--spread"
+        style={{
+          "--mag-spread-left": `${spread.leftWidth}px`,
+          "--mag-spread-hinge": `${spread.hingeWidth}px`,
+        }}
+      >
+        <header className="morning-header mag-spread-header">
+          <div className="morning-heading">
+            {title}
+            {dateline}
+          </div>
+          <FolderPill {...sectionProps} />
+        </header>
+        <div className="mag-spread-chips">
+          <FolderChips {...sectionProps} />
+        </div>
+        {stage}
+        <nav
+          aria-label={polyglot.t("morning_edition.pages")}
+          className="mag-footer mag-footer--left"
+        >
+          {previousButton}
+          {footerCentre(index)}
+        </nav>
+        <div aria-hidden="true" className="mag-spread-hinge" />
+        <div className="mag-stage mag-stage--right" {...swipeHandlers}>
+          <div key={turnKey} className="mag-turn" data-turn={turnDirection}>
+            {rightContent}
+          </div>
+        </div>
+        <nav
+          aria-label={polyglot.t("morning_edition.pages")}
+          className="mag-footer mag-footer--right"
+        >
+          {indicator(index + 1)}
+          {nextButton}
+        </nav>
+        {announcer}
+        {summarySheet}
+      </section>,
+      document.body,
+    )
+  }
+
   return (
     <section aria-labelledby="morning-edition-title" className="morning-edition">
       <header className="morning-header">
         <div className="morning-heading">
-          <Heading className="morning-title" id="morning-edition-title">
-            {polyglot.t("morning_edition.title")}
-          </Heading>
-          {progress.total > 0 && (
-            <p className="morning-dateline">
-              {dayjs().format("dddd")} ·{" "}
-              {polyglot.t("morning_edition.new_overnight", { smart_count: progress.total })}
-            </p>
-          )}
+          {title}
+          {dateline}
         </div>
-        <FolderPill
-          folders={folders}
-          polyglot={polyglot}
-          selected={folder}
-          onSelect={handleSelectFolder}
-        />
+        <FolderPill {...sectionProps} />
         {deskToggle}
-        {isDeciding && (
-          <p aria-label={progressLabel} className="morning-progress" data-testid="morning-progress">
-            {progressText}
-          </p>
-        )}
       </header>
-      <FolderChips
-        folders={folders}
-        polyglot={polyglot}
-        selected={folder}
-        onSelect={handleSelectFolder}
-      />
+      <FolderChips {...sectionProps} />
       <div aria-hidden="true" className="morning-progress-bar">
         <span style={{ transform: `scaleX(${progressRatio})` }} />
       </div>
-      <div className="morning-stage">{stage}</div>
-      {isDeciding && (
-        <MorningActionBar handlers={handlers} polyglot={polyglot} summarizeRef={summarizeRef} />
-      )}
-      {undoToast}
+      {stage}
+      {status !== "empty" && footer}
       {announcer}
       {summarySheet}
     </section>

@@ -2,8 +2,8 @@ import { IconCheckCircle } from "@arco-design/web-react/icon"
 import { useEffect, useRef } from "react"
 
 /**
- * The explicit end of the queue — and the whole view when there is nothing new.
- * `tally`: { decided, later } for this session; `empty`: nothing was there to decide.
+ * The page after the last page — and the whole view when there is nothing new.
+ * `tally`: { read, saved } for this session's stories; `empty`: there was nothing to read.
  */
 const CaughtUpCard = ({ empty, onDone, onOpenLater, polyglot, tally }) => {
   const headingRef = useRef(null)
@@ -26,8 +26,8 @@ const CaughtUpCard = ({ empty, onDone, onOpenLater, polyglot, tally }) => {
         {empty
           ? polyglot.t("morning_edition.caught_up_empty")
           : `${polyglot.t("morning_edition.caught_up_tally", {
-              smart_count: tally.decided,
-            })} · ${polyglot.t("morning_edition.caught_up_saved", { smart_count: tally.later })}`}
+              smart_count: tally.read,
+            })} · ${polyglot.t("morning_edition.caught_up_saved", { smart_count: tally.saved })}`}
       </p>
       <div className="morning-caught-up-actions">
         <button className="morning-caught-up-button" type="button" onClick={onOpenLater}>
