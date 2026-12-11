@@ -101,9 +101,10 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
       const dialog = page.getByRole("dialog", { name: "Settings" })
       await expect(dialog).toBeVisible()
 
-      // One row per category, no horizontal tab strip, desktop-only tabs stay out.
+      // One row per category, no horizontal tab strip, desktop-only tabs stay out. The Discover row
+      // comes last and only in the build with Discover, which is the build the scenarios run against.
       const rows = dialog.locator("[data-settings-tab-key]")
-      await expect(rows).toHaveText([/General/, /Reading/, /Appearance/, /Categories/])
+      await expect(rows).toHaveText([/General/, /Reading/, /Appearance/, /Categories/, /Discover/])
       await expect(page.getByRole("tab")).toHaveCount(0)
       await expect(rows.nth(2)).toContainText(scheme === "dark" ? "Dark" : "Light")
       for (const row of await rows.all()) {
