@@ -48,6 +48,7 @@ const router = createBrowserRouter(
           children: [
             ...routes,
             { path: "sources", lazy: lazyRoute(() => import("./pages/Sources")) },
+            { path: "discover", lazy: lazyRoute(() => import("./pages/Discover")) },
             { path: "settings", lazy: lazyRoute(() => import("./pages/SettingsRedirect")) },
             { path: "*", lazy: lazyRoute(() => import("./pages/ErrorPage")) },
             {

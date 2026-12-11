@@ -2,7 +2,14 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
 
-const source = readFileSync(new URL("../src/components/Main/Main.jsx", import.meta.url), "utf8")
+// The shared candidate prompt (Add Feed and Discover's Follow) and the label helper it renders.
+const source = [
+  "../src/components/FeedDiscovery/FeedDiscoveryPrompt.jsx",
+  "../src/utils/feed-discovery.js",
+  "../src/components/Main/Main.jsx",
+]
+  .map((file) => readFileSync(new URL(file, import.meta.url), "utf8"))
+  .join("\n")
 const mainCss = readFileSync(new URL("../src/components/Main/Main.css", import.meta.url), "utf8")
 const cssRules = mainCss.replaceAll(/\/\*[\s\S]*?\*\//g, "")
 

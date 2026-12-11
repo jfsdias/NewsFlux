@@ -1,0 +1,91 @@
+/* Settings > Discover: multi-choice toggles as chips, each one a full touch target. */
+.discover-settings-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 360px;
+}
+
+.discover-settings-option {
+  min-height: 44px;
+  border: 1px solid color-mix(in srgb, var(--nf-text-primary) 14%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  padding: 0 14px;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-label);
+  cursor: pointer;
+}
+
+.discover-settings-option--on {
+  border-color: var(--nf-accent);
+  background-color: var(--nf-accent-soft);
+  color: var(--nf-accent-text);
+  font-weight: 600;
+}
+
+.discover-settings-option[aria-disabled="true"] {
+  cursor: default;
+}
+
+.discover-settings-option[aria-disabled="true"]:not(.discover-settings-option--on) {
+  opacity: 0.5;
+}
+
+.discover-settings-option:focus-visible {
+  outline: 2px solid var(--nf-accent-focus);
+  outline-offset: 2px;
+}
+
+@media screen and (max-width: 768px) {
+  .discover-settings-options {
+    max-width: none;
+  }
+}
+
+.discover-settings-empty {
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-label);
+}
+
+.discover-blocked-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 360px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.discover-blocked-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.discover-blocked-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.discover-blocked-host {
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-label);
+}
+
+.discover-blocked-item .discover-unblock-button.arco-btn {
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  border-radius: 999px;
+}
+
+@media screen and (max-width: 768px) {
+  .discover-blocked-list {
+    max-width: none;
+  }
+}

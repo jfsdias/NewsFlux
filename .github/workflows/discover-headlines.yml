@@ -1,0 +1,101 @@
+name: Discover Headlines
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "services/discover_headlines/**"
+      - "services/article_intel_auth/**"
+      - "services/content_fallback/http_client.py"
+      - "Caddyfile"
+      - "Dockerfile"
+      - "ops/deploy/discover/**"
+      - "ops/deploy/article-intel-pilot/Caddyfile"
+      - "ops/deploy/release-governance/ai-functional-release.sh"
+      - ".github/workflows/discover-headlines.yml"
+      - "src/utils/discover.js"
+      - "src/utils/discover-api.js"
+      - "src/utils/discover*.test.js"
+
+permissions:
+  contents: read
+
+jobs:
+  sidecar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Shellcheck the sidecar deploy script
+        run: shellcheck ops/deploy/discover/deploy.sh
+
+      - name: Setup Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Compile the sidecar
+        run: python -m compileall -q services/discover_headlines
+
+      - name: Run sidecar unit tests (no network; the upstream is faked)
+        run: PYTHONDONTWRITEBYTECODE=1 python -W error::ResourceWarning -m unittest discover -s services/discover_headlines/tests -p "test_*.py" -v
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run frontend Discover tests
+        run: node --test src/utils/discover.test.js src/utils/discover-api.test.js
+
+      # The Reader-only release reads the build flags back from the served bundle (bundle_flags). Build exactly as
+      # the Dockerfile does (Discover off by default), then with Discover on, and check the real minified output.
+      - name: Build frontend (Dockerfile defaults, Discover off)
+        env:
+          VITE_ARTICLE_INTELLIGENCE_ENABLED: "0"
+          VITE_CONTENT_FALLBACK_READER_BASE_PATH: ""
+          VITE_WALLHOP_EXTERNAL_OPEN_ENABLED: ""
+          VITE_STORY_CANDIDATE_RANKING: ""
+          VITE_DISCOVER: ""
+        run: pnpm build
+
+      - name: Release tooling reads Discover off from the bundle
+        run: |
+          find build -path '*/assets/*.js' -type f -exec cat {} + \
+            | APPROVED_SHA="$(git rev-parse HEAD)" bash ops/deploy/release-governance/ai-functional-release.sh bundle-flags \
+            | tee "$RUNNER_TEMP/flags-off.txt"
+          grep -qx 'READER_DISCOVER=' "$RUNNER_TEMP/flags-off.txt"
+          grep -qx 'READER_STORY_RANKING=' "$RUNNER_TEMP/flags-off.txt"
+
+      - name: Build frontend (Discover on)
+        env:
+          VITE_ARTICLE_INTELLIGENCE_ENABLED: "0"
+          VITE_CONTENT_FALLBACK_READER_BASE_PATH: ""
+          VITE_WALLHOP_EXTERNAL_OPEN_ENABLED: ""
+          VITE_STORY_CANDIDATE_RANKING: ""
+          VITE_DISCOVER: "1"
+        run: pnpm build
+
+      - name: Release tooling reads Discover on from the bundle
+        run: |
+          find build -path '*/assets/*.js' -type f -exec cat {} + \
+            | APPROVED_SHA="$(git rev-parse HEAD)" bash ops/deploy/release-governance/ai-functional-release.sh bundle-flags \
+            | tee "$RUNNER_TEMP/flags-on.txt"
+          grep -qx 'READER_DISCOVER=1' "$RUNNER_TEMP/flags-on.txt"
+          grep -qx 'READER_STORY_RANKING=' "$RUNNER_TEMP/flags-on.txt"

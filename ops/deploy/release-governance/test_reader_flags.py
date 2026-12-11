@@ -1,4 +1,5 @@
-"""Reader build flags of ai-functional-release.sh: story candidate ranking (READER_STORY_RANKING).
+"""Reader build flags of ai-functional-release.sh: story candidate ranking (READER_STORY_RANKING) and Discover
+(READER_DISCOVER).
 
 Runs the real operator script (bundle-flags, preflight-reader, build-reader) against a fake `docker` on PATH that
 serves a synthetic live bundle and candidate bundle. No Docker daemon, network or host path is used. The
@@ -20,6 +21,9 @@ SCRIPT = HERE / "ai-functional-release.sh"
 BASE = "const a=(e=`1`)=>e===`1`,b=(e=`true`)=>e===`true`;"
 STORY_ON = "const s=(e=`1`,t=`/api/story-candidates/v1/rank`)=>e===`1`?t:null;"
 STORY_OFF = "const s=(e=``,t=`/api/story-candidates/v1/rank`)=>e===`1`?t:null;"
+# discoverHeadlinesEndpoint (src/utils/discover-api.js): the literal endpoint first, then the flag.
+DISCOVER_ON = "const d=(e=`/api/discover/v1/headlines`,t=`1`)=>t===`1`?e:null;"
+DISCOVER_OFF = "const d=(e=`/api/discover/v1/headlines`,t=``)=>t===`1`?e:null;"
 
 FAKE_DOCKER = textwrap.dedent(r'''
     #!/usr/bin/env bash
@@ -36,6 +40,10 @@ FAKE_DOCKER = textwrap.dedent(r'''
         if [[ "$args" == *"/healthz"* && "$args" == *"8787"* ]]; then
           [[ -n "${FAKE_RANKER_DOWN:-}" ]] && exit 1
           echo '{"status":"ok","model":{},"persistent_state":false}'; exit 0
+        fi
+        if [[ "$args" == *"/healthz"* && "$args" == *"8796"* ]]; then
+          [[ -n "${FAKE_DISCOVER_DOWN:-}" ]] && exit 1
+          echo '{"status":"ok","provider":"google_news","persistent_state":false}'; exit 0
         fi
         if [[ "$args" == *"find /srv"* ]]; then cat "$FAKE_LIVE_BUNDLE"; exit 0; fi
         if [[ "$args" == *"id=.root."* ]]; then exit 0; fi
@@ -89,7 +97,8 @@ class ReaderStoryRankingFlagTests(unittest.TestCase):
         self.candidate.write_text(BASE + STORY_OFF + "\n")
         self.caddy = root / "Caddyfile"
         self.caddy.write_text(
-            ":2000\n@storyRank {\n    path /api/story-candidates/v1/rank\n}\nhandle /api/story-candidates/* {\n    respond 403\n}\n")
+            ":2000\n@storyRank {\n    path /api/story-candidates/v1/rank\n}\nhandle /api/story-candidates/* {\n    respond 403\n}\n"
+            "@discoverHeadlines {\n    path /api/discover/v1/headlines\n}\nhandle /api/discover/* {\n    respond 403\n}\n")
         bindir = root / "bin"
         bindir.mkdir()
         (bindir / "docker").write_text(FAKE_DOCKER)
@@ -107,7 +116,7 @@ class ReaderStoryRankingFlagTests(unittest.TestCase):
             "FAKE_CADDY": str(self.caddy),
         }
         for name in ("READER_SET_AI_ENABLED", "READER_SET_WALLHOP_EXTERNAL_OPEN", "READER_SET_STORY_RANKING",
-                     "READER_STORY_RANKING"):
+                     "READER_STORY_RANKING", "READER_SET_DISCOVER", "READER_DISCOVER"):
             self.env.pop(name, None)
 
     def op(self, command, stdin=None, **env):
@@ -204,6 +213,84 @@ class ReaderStoryRankingFlagTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("--build-arg VITE_STORY_CANDIDATE_RANKING= ", self.build_args())
         self.assertIn("READER_FLAG_CHANGES=READER_STORY_RANKING:1->\n", out)
+
+
+class ReaderDiscoverFlagTests(ReaderStoryRankingFlagTests):
+    """READER_DISCOVER follows the same rules: reproduced from the live bundle, changed only on request."""
+
+    # The inherited story tests run again here unchanged; they must also hold with a Discover helper present.
+    def setUp(self):
+        super().setUp()
+        self.candidate.write_text(BASE + STORY_OFF + DISCOVER_OFF + "\n")
+
+    def test_bundle_flags_reads_discover_and_old_bundles_as_off(self):
+        cases = {
+            BASE: "",
+            BASE + STORY_ON: "",
+            BASE + DISCOVER_OFF: "",
+            BASE + DISCOVER_ON: "1",
+            BASE + STORY_ON + DISCOVER_ON: "1",
+            # Unset flag (no literal default) and an explicit "0".
+            BASE + "const d=(e=`/api/discover/v1/headlines`,t)=>t===`1`?e:null;": "",
+            BASE + "const d=(e=`/api/discover/v1/headlines`,t=`0`)=>t===`1`?e:null;": "",
+        }
+        for bundle, expected in cases.items():
+            with self.subTest(bundle):
+                code, out = self.op("bundle-flags", stdin=bundle + "\n")
+                self.assertEqual(code, 0, out)
+                self.assertIn(f"READER_DISCOVER={expected}\n", out)
+                self.assertIn("READER_AI_ENABLED=1\n", out)
+        # The Discover helper never reads as story ranking, and vice versa.
+        code, out = self.op("bundle-flags", stdin=BASE + STORY_OFF + DISCOVER_ON + "\n")
+        self.assertIn("READER_STORY_RANKING=\n", out)
+        self.assertIn("READER_DISCOVER=1\n", out)
+
+    def test_bundle_flags_blocks_on_two_discover_helpers(self):
+        code, out = self.op("bundle-flags", stdin=BASE + DISCOVER_ON + DISCOVER_OFF.replace("const d", "const r") + "\n")
+        self.assertNotEqual(code, 0)
+        self.assertIn("CODE=FLAGS_UNDETECTABLE", out)
+
+    def test_invalid_discover_values_are_refused(self):
+        for env in ({"READER_SET_DISCOVER": "yes"}, {"READER_SET_DISCOVER": ""}, {"READER_DISCOVER": "true"}):
+            with self.subTest(env):
+                code, out = self.op("preflight-reader", **env)
+                self.assertNotEqual(code, 0)
+                self.assertIn(f"CODE={next(iter(env))}_INVALID", out)
+
+    def test_explicit_discover_enable_needs_the_route_and_a_healthy_sidecar(self):
+        code, out = self.op("preflight-reader", READER_SET_DISCOVER="1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("READER_FLAG_CHANGES=READER_DISCOVER:->1\n", out)
+        self.assertIn("DISCOVER_READY=PASS\n", out)
+        self.assertNotIn("STORY_RANKER_READY", out)
+        code, out = self.op("preflight-reader", READER_SET_DISCOVER="1", FAKE_DISCOVER_DOWN="1")
+        self.assertNotEqual(code, 0)
+        self.assertIn("CODE=DISCOVER_NOT_READY", out)
+        self.caddy.write_text(":2000\n@storyRank {\n}\n")
+        code, out = self.op("preflight-reader", READER_SET_DISCOVER="1")
+        self.assertNotEqual(code, 0)
+        self.assertIn("CODE=DISCOVER_ROUTE_MISSING_RUN_UPDATE_CADDY", out)
+
+    def test_explicit_discover_enable_builds_and_verifies_the_candidate(self):
+        self.candidate.write_text(BASE + STORY_OFF + DISCOVER_ON + "\n")
+        code, out = self.op("build-reader", READER_SET_DISCOVER="1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("--build-arg VITE_DISCOVER=1 ", self.build_args())
+        state = (self.release_dir / "reader-only.env").read_text().splitlines()
+        self.assertIn("READER_DISCOVER=1", state)
+        self.assertIn("READER_FLAG_CHANGES=READER_DISCOVER:->1", state)
+
+    def test_discover_candidate_without_the_requested_flag_is_refused(self):
+        code, out = self.op("build-reader", READER_SET_DISCOVER="1")
+        self.assertNotEqual(code, 0)
+        self.assertIn("CODE=CANDIDATE_FLAGS_DIFFER", out)
+
+    def test_explicit_discover_disable_needs_no_sidecar(self):
+        self.live.write_text(BASE + DISCOVER_ON + "\n")
+        code, out = self.op("build-reader", READER_SET_DISCOVER="0", FAKE_DISCOVER_DOWN="1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("--build-arg VITE_DISCOVER= ", self.build_args())
+        self.assertIn("READER_FLAG_CHANGES=READER_DISCOVER:1->\n", out)
 
 
 if __name__ == "__main__":

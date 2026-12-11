@@ -570,6 +570,62 @@ const buildListPhotoPng = (id) => {
 const listPhotos = new Map()
 let photoPng = null
 
+// Discover headlines sidecar stand-in (ADR 0004), reached through the app server's exact-path
+// proxy like the Caddy route. Invented outlets and headlines only; links point at an .invalid host so
+// nothing a scenario does can reach Google News. `feed1`/`feed2` match the synthetic Miniflux feeds
+// (followed, so Discover hides them); bridged-weekly.test is followed once a scenario points a feed
+// at it through an RSS-Bridge URL.
+const DISCOVER_SOURCES = {
+  BR: [
+    { name: "Jornal do Exemplo", host: "jornal-exemplo.test" },
+    { name: "Folha Fictícia", host: "folha-ficticia.test" },
+    { name: "Rádio Teste", host: "radio-teste.test" },
+    { name: "Alfa Tech", host: "feed1.example.invalid" },
+  ],
+  WORLD: [
+    { name: "Example News", host: "example-news.test" },
+    { name: "Daily Lantern", host: "daily-lantern.test" },
+    { name: "Harbour Courier", host: "harbour-courier.test" },
+    { name: "Bridged Weekly", host: "bridged-weekly.test" },
+    { name: "Beta Mundo", host: "feed2.example.invalid" },
+  ],
+}
+const DISCOVER_PHRASES = [
+  "Lantern festival returns to the old harbour",
+  "Quiet orbit: a small probe keeps its course",
+  "Kitchen co-op opens a second pantry",
+  "Night trains add a slower scenic route",
+  "Library extends its reading-room hours",
+  "Field lens survey maps the river delta",
+]
+
+const discoverHeadlines = ({ region, topic, editions, stale }) => {
+  const sources = DISCOVER_SOURCES[region] ?? []
+  const items = sources.flatMap((source, sourceIndex) =>
+    [0, 1].map((round) => {
+      const index = sourceIndex * 2 + round
+      return {
+        id: `${region}-${topic}-${index}`,
+        title: `${topic} · ${DISCOVER_PHRASES[index % DISCOVER_PHRASES.length]} (${source.name} ${round + 1})`,
+        source_name: source.name,
+        source_url: `https://www.${source.host}`,
+        source_host: source.host,
+        link: `https://news.example.invalid/articles/${region}-${topic}-${index}`,
+        published_at: new Date(Date.now() - (index + 1) * 17 * MINUTE).toISOString(),
+        topic,
+        region,
+        lang: region === "BR" ? "pt-BR" : "en-US",
+      }
+    }),
+  )
+  return {
+    items,
+    editions,
+    fetched_at: new Date(Date.now() - (stale ? 95 : 2) * MINUTE).toISOString(),
+    stale,
+  }
+}
+
 const send = (response, status, body, headers = {}) => {
   response.writeHead(status, { ...CORS_HEADERS, "Content-Type": "application/json", ...headers })
   response.end(typeof body === "string" ? body : JSON.stringify(body))
@@ -649,12 +705,27 @@ const createMockMiniflux = ({ port }) => {
   // What a refresh of a feed does to its error: "clear" (the feed recovers) or "keep" (it fails again).
   const refreshOutcomes = {}
   let mode = "ok"
+  // Discover stand-in: "ok", "stale", "empty" or "error"; requests are recorded with their query.
+  let discoverMode = "ok"
+  const discoverRequests = []
+  // Miniflux's own discovery and subscribe calls that Follow makes: what POST /v1/discover answers
+  // ("one", "many", "none" or "error") and what was asked and subscribed.
+  let followMode = "one"
+  const followDiscoveries = []
+  const feedPosts = []
+  let nextFeedId = 1000
 
   const reset = () => {
     for (const key of Object.keys(faults)) {
       delete faults[key]
     }
     mode = "ok"
+    discoverMode = "ok"
+    discoverRequests.length = 0
+    followMode = "one"
+    followDiscoveries.length = 0
+    feedPosts.length = 0
+    defaultFeeds.length = pristineFeeds.length
     categories = defaultCategories
     feeds = defaultFeeds
     entries = defaultEntries
@@ -769,6 +840,9 @@ const createMockMiniflux = ({ port }) => {
     hits: hits.toSpliced(0, Math.max(0, hits.length - 60)),
     mutations: [...mutations],
     feedUpdates: [...feedUpdates],
+    discoverRequests: [...discoverRequests],
+    followDiscoveries: [...followDiscoveries],
+    feedPosts: [...feedPosts],
   })
 
   const control = (url, response) => {
@@ -786,6 +860,10 @@ const createMockMiniflux = ({ port }) => {
         count: Number(searchParams.get("count") ?? 3),
         refresh: searchParams.get("refresh") ?? undefined,
       })
+    } else if (pathname === "/__e2e/discover") {
+      discoverMode = searchParams.get("mode") ?? "ok"
+    } else if (pathname === "/__e2e/follow") {
+      followMode = searchParams.get("mode") ?? "one"
     } else if (pathname === "/__e2e/dataset") {
       useDataset(searchParams.get("name"))
     } else if (pathname === "/__e2e/inject") {
@@ -931,7 +1009,65 @@ const createMockMiniflux = ({ port }) => {
     const feedRefreshMatch = pathname.match(/^\/v1\/feeds\/(\d+)\/refresh$/)
     const feedItemMatch = pathname.match(/^\/v1\/feeds\/(\d+)$/)
 
-    if (pathname === "/v1/version") {
+    if (pathname === "/api/discover/v1/headlines") {
+      const region = searchParams.get("region")
+      const topic = searchParams.get("topic")
+      discoverRequests.push({
+        region,
+        topic,
+        editions: searchParams.get("editions"),
+        apiKey: request.headers["x-miniflux-api-key"] ?? null,
+      })
+      if (request.headers["x-miniflux-api-key"] !== "e2e-token") {
+        send(response, 401, { error: "unauthorized" })
+      } else if (discoverMode === "error") {
+        send(response, 503, { error: "unavailable" })
+      } else {
+        const payload = discoverHeadlines({
+          region,
+          topic,
+          editions: searchParams.get("editions"),
+          stale: discoverMode === "stale",
+        })
+        send(response, 200, discoverMode === "empty" ? { ...payload, items: [] } : payload)
+      }
+    } else if (request.method === "POST" && pathname === "/v1/discover") {
+      const { url: websiteUrl } = JSON.parse((await readBody(request)) || "{}")
+      followDiscoveries.push(websiteUrl)
+      const { origin } = new URL(websiteUrl)
+      if (followMode === "error") {
+        send(response, 500, { error_message: "discovery failed" })
+      } else if (followMode === "none") {
+        send(response, 404, { error_message: "Unable to find any feed" })
+      } else {
+        const found = [{ url: `${origin}/rss.xml`, title: "Main feed", type: "rss" }]
+        if (followMode === "many") {
+          found.push({ url: `${origin}/atom.xml`, title: "Everything", type: "atom" })
+        }
+        send(response, 200, found)
+      }
+    } else if (request.method === "POST" && pathname === "/v1/feeds") {
+      const payload = JSON.parse((await readBody(request)) || "{}")
+      feedPosts.push(payload)
+      const id = nextFeedId
+      nextFeedId += 1
+      const { origin } = new URL(payload.feed_url)
+      feeds.push({
+        id,
+        user_id: 1,
+        title: new URL(origin).hostname,
+        site_url: origin,
+        feed_url: payload.feed_url,
+        checked_at: new Date().toISOString(),
+        parsing_error_count: 0,
+        parsing_error_message: "",
+        disabled: false,
+        hide_globally: false,
+        category: categories.find((category) => category.id === payload.category_id),
+        icon: null,
+      })
+      send(response, 201, { feed_id: id })
+    } else if (pathname === "/v1/version") {
       send(response, 200, { version: "2.3.2", commit: "mock", build_date: "2026-01-01" })
     } else if (pathname === "/v1/me") {
       send(response, 200, { id: 1, username: "audit", is_admin: false, theme: "dark" })

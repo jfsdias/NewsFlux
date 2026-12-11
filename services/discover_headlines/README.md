@@ -1,0 +1,18 @@
+# Discover headlines sidecar
+
+Stateless sidecar behind `GET /api/discover/v1/headlines` (ADR 0004). It serves the latest Google News
+headlines by region and topic, with the publisher's name and homepage for each item, and never writes to
+Miniflux: it only reads `/v1/me` to authenticate the caller's Miniflux API key.
+
+- `editions.py`: closed enums (regions, topics, editions) and the only place upstream URLs are built.
+- `parser.py`: pure RSS parser (declared encoding honoured, DTDs refused, 50 items).
+- `provider.py`: `HeadlineProvider` interface, `GoogleNewsProvider`, and the `news.google.com` allowlist resolver
+  for the pinned-DNS client.
+- `service.py`: 30-minute in-memory cache, single-flight per (edition, topic), stale on failure, World merge.
+- `server.py`: HTTP API (`/healthz`, `/v1/headlines`).
+
+Environment: `NEWSFLUX_AI_MINIFLUX_BASE_URL`, `NEWSFLUX_AI_ALLOWED_WEB_ORIGINS`, `DISCOVER_TRUSTED_PROXY_IPS`;
+optional `DISCOVER_PORT` (8796) and `DISCOVER_CACHE_TTL_SECONDS` (1800).
+
+Tests: `python -m unittest discover -s services/discover_headlines/tests -p 'test_*.py'`. They never contact
+the upstream; every fixture is invented. Deploy: `ops/deploy/discover/deploy.sh`.

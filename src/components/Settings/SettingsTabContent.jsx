@@ -1,6 +1,7 @@
 import {
   IconBook,
   IconCommand,
+  IconCompass,
   IconFile,
   IconFolder,
   IconSettings,
@@ -9,6 +10,7 @@ import {
 
 import Appearance from "./Appearance"
 import CategoryList from "./CategoryList"
+import DiscoverSettings from "./DiscoverSettings"
 import FeedList from "./FeedList"
 import General from "./General"
 import Hotkeys from "./Hotkeys"
@@ -24,6 +26,7 @@ const TAB_CONTENT = {
   [SETTINGS_TAB_KEYS.FEEDS]: { Component: FeedList, Icon: IconFile },
   [SETTINGS_TAB_KEYS.CATEGORIES]: { Component: CategoryList, Icon: IconFolder },
   [SETTINGS_TAB_KEYS.HOTKEYS]: { Component: Hotkeys, Icon: IconCommand },
+  [SETTINGS_TAB_KEYS.DISCOVER]: { Component: DiscoverSettings, Icon: IconCompass },
 }
 
 export default TAB_CONTENT
