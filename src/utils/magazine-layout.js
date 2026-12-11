@@ -1,0 +1,93 @@
+/**
+ * How many stories a Catch up page holds (docs/design/morning-edition.md): pure geometry. Given
+ * the measured page area (the space between the header and the page footer) and the posture, it
+ * picks a composition and the number of secondary stories that fit beside the lead without
+ * scrolling or clipping. The CSS reads the same row heights (set inline from the result), so a
+ * page is never taller than this function allows.
+ *
+ * Compositions:
+ * - wide: the lead across the top (image beside the text), secondaries in one row below.
+ * - short: the same with a smaller lead and text-only secondaries (the outer screen, landscape).
+ * - portrait: the lead on top (image above the text), compact rows below; any page taller than
+ *   wide, or any page in a portrait window.
+ * - band: one row, lead first (the top half of desk mode).
+ */
+
+export const PAGE_GAP = 12
+
+export const PAGE_LAYOUTS = Object.freeze({
+  wide: Object.freeze({ leadMin: 220, rowHeight: 196, cardMinWidth: 172, min: 2, max: 4 }),
+  short: Object.freeze({ leadMin: 156, rowHeight: 124, cardMinWidth: 150, min: 1, max: 3 }),
+  portrait: Object.freeze({ leadMin: 176, rowHeight: 68, rowGap: 8, min: 0, max: 6 }),
+  band: Object.freeze({ leadShare: 0.4, leadMinWidth: 280, cardMinWidth: 150, min: 1, max: 3 }),
+})
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
+
+const fitColumns = (width, cardMinWidth) =>
+  Math.floor((width + PAGE_GAP) / (cardMinWidth + PAGE_GAP))
+
+const pickKind = ({ desk, height, portrait, width }) => {
+  if (desk) {
+    return "band"
+  }
+  if (portrait || height > width) {
+    return "portrait"
+  }
+  const { wide, short } = PAGE_LAYOUTS
+  if (height >= wide.leadMin + PAGE_GAP + wide.rowHeight) {
+    return "wide"
+  }
+  if (height >= short.leadMin + PAGE_GAP + short.rowHeight) {
+    return "short"
+  }
+  return "band"
+}
+
+/**
+ * @param {{ width: number, height: number,
+ *   posture?: { desk?: boolean, portrait?: boolean, spread?: { hingeWidth: number } | null } }} area
+ *   the page area in CSS pixels (on a spread, both pages and the hinge between them); `portrait`
+ *   is the window's orientation, `desk` the laptop posture's top half
+ * @returns {{ kind: string, pagesPerView: number, pageWidth: number, pageHeight: number,
+ *   secondaries: number, slots: number, rowHeight: number }}
+ */
+export const computePageLayout = ({ height, posture = {}, width }) => {
+  const spread = posture.spread ?? null
+  const pagesPerView = spread ? 2 : 1
+  const pageWidth = Math.max(0, spread ? (width - spread.hingeWidth) / 2 : width)
+  const pageHeight = Math.max(0, height)
+  const kind = pickKind({
+    desk: Boolean(posture.desk),
+    height: pageHeight,
+    portrait: Boolean(posture.portrait),
+    width: pageWidth,
+  })
+
+  let secondaries
+  let rowHeight = 0
+  if (kind === "portrait") {
+    const { leadMin, max, min, rowGap } = PAGE_LAYOUTS.portrait
+    rowHeight = PAGE_LAYOUTS.portrait.rowHeight
+    const rows = Math.floor((pageHeight - leadMin - PAGE_GAP + rowGap) / (rowHeight + rowGap))
+    secondaries = clamp(rows, min, max)
+  } else if (kind === "band") {
+    const { cardMinWidth, leadMinWidth, leadShare, max, min } = PAGE_LAYOUTS.band
+    const leadWidth = Math.max(leadMinWidth, pageWidth * leadShare)
+    secondaries = clamp(fitColumns(pageWidth - leadWidth - PAGE_GAP, cardMinWidth), min, max)
+  } else {
+    const layout = PAGE_LAYOUTS[kind]
+    rowHeight = layout.rowHeight
+    secondaries = clamp(fitColumns(pageWidth, layout.cardMinWidth), layout.min, layout.max)
+  }
+
+  return {
+    kind,
+    pagesPerView,
+    pageWidth,
+    pageHeight,
+    secondaries,
+    slots: secondaries + 1,
+    rowHeight,
+  }
+}

@@ -1,95 +1,152 @@
+import { writeFileSync } from "node:fs"
 import process from "node:process"
 
 import { expect, test } from "./support/fixtures.js"
 
 /*
- * MORNING — the Catch up triage view, formerly Morning Edition (docs/design/morning-edition.md,
- * stage 1). The mock swaps in a small invented queue: six unread stories in three folders (oldest first:
- * 501 … 506), one story without an image (503), and a fourth folder with nothing unread.
+ * MAGAZINE — Catch up as a magazine you leaf through (docs/design/morning-edition.md). The mock
+ * swaps in an invented account: 22 unread stories in three folders (Cities 8, Kitchen 7, Science
+ * Desk 7; oldest first) and a fourth folder with nothing unread. Five have no image (503, 509, 511,
+ * 516, 518). Pages never mix folders; turning forward marks the page left read (starred excepted).
  */
 
 const INNER_LANDSCAPE = { width: 951, height: 669 }
 const OUTER_LANDSCAPE = { width: 678, height: 466 }
-const INNER_PORTRAIT = { width: 669, height: 951 }
 const OUTER_PORTRAIT = { width: 466, height: 678 }
-const QUEUE = [501, 502, 503, 504, 505, 506]
-const ACTIONS = ["Skip", "Later", "Open", "Summarize"]
-// Set MORNING_SCREENSHOTS=1 to keep a picture of each posture under test-results/morning-edition.
+const SECTIONS = {
+  11: [501, 504, 508, 511, 514, 517, 520, 523],
+  12: [502, 505, 509, 512, 515, 518, 521],
+  13: [503, 506, 510, 513, 516, 519, 522],
+}
+const SECTION_OF = new Map(
+  Object.entries(SECTIONS).flatMap(([section, ids]) => ids.map((id) => [id, section])),
+)
+const SECTION_NAMES = ["Cities", "Cities", "Kitchen", "Kitchen", "Science Desk", "Science Desk"]
+// Set MORNING_SCREENSHOTS=1 to keep a picture of each posture under test-results/magazine.
 const SCREENSHOTS = process.env.MORNING_SCREENSHOTS === "1"
 
-const openMorning = async (openApp, mock, viewport, settings = {}) => {
+const openMagazine = async (openApp, mock, viewport, settings = {}) => {
   await mock.dataset("morning")
-  return openApp({
+  const opened = await openApp({
     path: "/catch-up",
     ...viewport,
     touch: true,
     settings: { markReadBy: "manually", ...settings },
   })
+  await expect(opened.page.getByTestId("magazine-lead").first()).toBeVisible()
+  return opened
 }
 
-const story = (page) => page.getByTestId("morning-story")
-const actionBar = (page) => page.getByRole("group", { name: "Story actions" })
-const action = (page, name) => actionBar(page).getByRole("button", { name, exact: true })
-const progress = (page) => page.getByTestId("morning-progress")
+const pages = (page) => page.getByTestId("magazine-page")
+const lead = (page) => page.getByTestId("magazine-lead").first()
+const story = (page, id) => page.locator(`.mag-story[data-entry-id="${id}"]`)
+const announcer = (page) => page.getByTestId("morning-announcer")
+const toast = (page) => page.getByTestId("morning-undo-toast")
+const nextButton = (page) => page.getByRole("button", { name: "Next page", exact: true }).first()
+const previousButton = (page) =>
+  page.getByRole("button", { name: "Previous page", exact: true }).first()
+const chips = (page) => page.getByRole("group", { name: "Sections" })
+const chip = (page, name) => chips(page).getByRole("button", { name: new RegExp(`^${name},`) })
+const mutationsOf = async (mock, status) => {
+  const mutations = await mock.mutations()
+  return mutations.filter((mutation) => mutation.status === status)
+}
+const readMutations = (mock) => mutationsOf(mock, "read")
+const unreadMutations = (mock) => mutationsOf(mock, "unread")
+const countOf = async (mock, status) => {
+  const mutations = await mutationsOf(mock, status)
+  return mutations.length
+}
+// The ids of the first PUT with that status, sorted.
+const idsOf = async (mock, status) => {
+  const [first] = await mutationsOf(mock, status)
+  return first.entryIds.toSorted((a, b) => a - b)
+}
 const starredIds = async (mock) => {
   const state = await mock.state()
   return state.starred
 }
-
-const expectStory = async (page, id) => {
-  await expect(story(page)).toHaveAttribute("data-entry-id", String(id))
+// 507 (the Gadgets folder) starts read in the dataset; the rest are the session's doing.
+const sessionReadIds = async (mock) => {
+  const read = await mock.readIds()
+  return read.filter((id) => id !== 507).toSorted((a, b) => a - b)
+}
+const pageIds = (page) =>
+  pages(page)
+    .first()
+    .evaluate((node) =>
+      [...node.querySelectorAll(".mag-story")].map((element) => Number(element.dataset.entryId)),
+    )
+const expectPage = async (page, label) => {
+  await expect(pages(page).first()).toHaveAttribute("aria-label", label)
 }
 
-const storyGeometry = (page) =>
-  page.evaluate(async () => {
-    const card = document.querySelector('[data-testid="morning-story"]')
-    const media = card.querySelector(".morning-story-media").getBoundingClientRect()
-    const body = card.querySelector(".morning-story-body").getBoundingClientRect()
-    const headline = card.querySelector(".morning-story-headline")
-    const buttons = [
-      ...document.querySelectorAll('[role="group"][aria-label="Story actions"] button'),
-    ].map((button) => {
-      const box = button.getBoundingClientRect()
-      const label = button.querySelector(".morning-action-label")
+// Everything on the page sits inside the page: no story outside the stage, no control outside its
+// story, nothing below the footer, every headline a whole number of lines, controls at touch size.
+const pageGeometry = (page) =>
+  page.evaluate(() => {
+    // eslint-disable-next-line unicorn/consistent-function-scoping -- runs inside page.evaluate
+    const rect = (node) => node.getBoundingClientRect()
+    const footerBottom = Math.max(
+      ...[...document.querySelectorAll(".mag-footer")].map((footer) => rect(footer).bottom),
+    )
+    const stage = document.querySelector(".mag-stage")
+    const stories = [...document.querySelectorAll(".mag-story")].map((node) => {
+      const box = rect(node)
+      const outside = [
+        ...node.querySelectorAll(".mag-headline, .mag-eyebrow, .mag-star, .mag-lead-meta"),
+      ]
+        .filter((child) => {
+          const childBox = rect(child)
+          return (
+            childBox.height > 0 &&
+            (childBox.bottom > box.bottom + 0.5 ||
+              childBox.right > box.right + 0.5 ||
+              childBox.top < box.top - 0.5 ||
+              childBox.left < box.left - 0.5)
+          )
+        })
+        .map((child) => child.className)
+      const headline = node.querySelector(".mag-headline")
+      const style = getComputedStyle(headline)
       return {
-        name: button.textContent.trim(),
+        id: Number(node.dataset.entryId),
         top: box.top,
         bottom: box.bottom,
-        left: box.left,
         right: box.right,
-        height: box.height,
-        width: box.width,
-        labelClipped: label ? label.scrollWidth > label.clientWidth + 1 : true,
-        color: getComputedStyle(button).color,
-        background: getComputedStyle(button).backgroundColor,
+        outside,
+        lines: rect(headline).height / Number.parseFloat(style.lineHeight),
+        headlineFontSize: Number.parseFloat(style.fontSize),
       }
     })
-    const parse = (value) =>
-      value
-        .match(/\d+(\.\d+)?/g)
-        .slice(0, 3)
-        .map(Number)
-    const cardStyle = getComputedStyle(card)
+    const below = [...document.querySelectorAll(".morning-edition *")]
+      .filter((node) => {
+        const box = rect(node)
+        return box.width > 1 && box.height > 1 && box.bottom > footerBottom + 0.5
+      })
+      .map((node) => node.className)
+    const targets = [
+      ...document.querySelectorAll(".mag-turn-button, .mag-star, .mag-summarize"),
+    ].map((node) => ({ name: node.getAttribute("aria-label"), ...rect(node).toJSON() }))
+    const stageBox = rect(stage)
     return {
-      media: { top: media.top, bottom: media.bottom, left: media.left, right: media.right },
-      body: { top: body.top, bottom: body.bottom, left: body.left, right: body.right },
-      headlineSize: Number.parseFloat(getComputedStyle(headline).fontSize),
-      cardsOnScreen: document.querySelectorAll('[data-testid="morning-story"]').length,
-      tint: parse(cardStyle.backgroundColor),
-      ink: parse(getComputedStyle(headline).color),
-      buttons,
-      title: getComputedStyle(document.querySelector(".morning-title")).color,
-      paper: getComputedStyle(document.querySelector(".morning-edition")).backgroundColor,
       viewport: { width: innerWidth, height: innerHeight },
       scrollWidth: document.documentElement.scrollWidth,
+      stage: { top: stageBox.top, bottom: stageBox.bottom, right: stageBox.right },
+      stageScrolls: stage.scrollHeight > stage.clientHeight + 1,
+      footerBottom,
+      stories,
+      below,
+      targets,
+      kind: document.querySelector(".mag-page").dataset.kind,
     }
   })
 
-// "rgb(r, g, b)" → [r, g, b]; a transparent "rgba(…, 0)" has no fill and yields [].
-const parse = (value) => {
-  const channels = value.match(/[\d.]+/g)?.map(Number) ?? []
-  return channels.length === 4 && channels[3] === 0 ? [] : channels.slice(0, 3)
-}
+const parseRgb = (value) =>
+  value
+    .match(/[\d.]+/g)
+    .slice(0, 3)
+    .map(Number)
 const luminance = (rgb) => {
   const [r, g, b] = rgb.map((channel) => {
     const value = channel / 255
@@ -102,273 +159,237 @@ const contrast = (first, second) => {
   return (high + 0.05) / (low + 0.05)
 }
 
+const settle = (page) =>
+  page.evaluate(async () => {
+    await document.fonts.ready
+    await Promise.all(document.getAnimations().map((animation) => animation.finished))
+  })
+
 const postures = [
-  { id: "951-light", viewport: INNER_LANDSCAPE, landscape: true, theme: "light" },
-  { id: "951-dark", viewport: INNER_LANDSCAPE, landscape: true, theme: "dark" },
-  { id: "678-light", viewport: OUTER_LANDSCAPE, landscape: true, theme: "light" },
-  { id: "678-dark", viewport: OUTER_LANDSCAPE, landscape: true, theme: "dark" },
-  { id: "669", viewport: INNER_PORTRAIT, landscape: false, theme: "light" },
-  { id: "466", viewport: OUTER_PORTRAIT, landscape: false, theme: "dark" },
+  { id: "951-light", viewport: INNER_LANDSCAPE, theme: "light", kind: "wide", slots: 5 },
+  { id: "951-dark", viewport: INNER_LANDSCAPE, theme: "dark", kind: "wide", slots: 5 },
+  { id: "678-dark", viewport: OUTER_LANDSCAPE, theme: "dark", kind: "short", slots: 4 },
+  { id: "466-dark", viewport: OUTER_PORTRAIT, theme: "dark", kind: "portrait", slots: 4 },
 ]
 
 for (const posture of postures) {
-  test(`MORNING-1-${posture.id}: one story at a time, image ${posture.landscape ? "beside" : "above"} the text, four full-size actions`, async ({
+  test(`MAGAZINE-1-${posture.id}: a ${posture.kind} page of ${posture.slots} stories fits the screen, lead with its image, touch-size controls`, async ({
     mock,
     openApp,
   }) => {
-    const { page, errors } = await openMorning(openApp, mock, posture.viewport, {
+    const { page, errors } = await openMagazine(openApp, mock, posture.viewport, {
       themeMode: posture.theme,
     })
-    await expectStory(page, QUEUE[0])
-    await expect(progress(page)).toHaveText("1 of 6")
-    // Time-neutral: the view is read at any hour.
     await expect(page.getByRole("heading", { name: "Catch up", exact: true })).toBeVisible()
+    await expectPage(page, "Page 1 of 6, Cities")
+    await expect(page.getByTestId("magazine-indicator").first()).toHaveText("Cities · 1 / 6")
+    // Time-neutral: the view is read at any hour.
     await expect(page.locator(".morning-edition")).not.toContainText(
-      /overnight|this morning|last night|Morning Edition/i,
+      /overnight|this morning|last night|tonight|Morning Edition/i,
     )
-    await expect(page.locator(".morning-story-media img")).toBeVisible()
-    await expect(story(page)).toHaveAttribute("data-tint-source", "image")
+    // The lead is the first story with an image, and the card takes its colour from the image.
+    await expect(lead(page)).toHaveAttribute("data-entry-id", "501")
+    await expect(lead(page).locator(".mag-lead-media img")).toBeVisible()
+    await expect(lead(page)).toHaveAttribute("data-tint-source", "image")
+    expect(await pageIds(page)).toEqual(SECTIONS[11].slice(0, posture.slots))
+    await settle(page)
 
-    const geometry = await storyGeometry(page)
-    expect(geometry.cardsOnScreen).toBe(1)
-    if (posture.landscape) {
-      expect(geometry.media.right).toBeLessThanOrEqual(geometry.body.left + 1)
-    } else {
-      expect(geometry.media.bottom).toBeLessThanOrEqual(geometry.body.top + 1)
-    }
-    expect(geometry.headlineSize).toBeGreaterThanOrEqual(22)
-    expect(geometry.headlineSize).toBeLessThanOrEqual(30)
-    // Text on the derived tint keeps at least 4.5:1.
-    expect(contrast(geometry.tint, geometry.ink)).toBeGreaterThanOrEqual(4.5)
-
-    expect(geometry.buttons.map(({ name }) => name)).toEqual(ACTIONS)
-    // Solid buttons and the title read at ≥ 4.5:1 (Summarize is a gradient wash, checked by eye).
-    expect(contrast(parse(geometry.title), parse(geometry.paper))).toBeGreaterThanOrEqual(4.5)
-    for (const button of geometry.buttons.filter(({ name }) => name !== "Summarize")) {
-      expect(parse(button.background).length, `${button.name} has a fill`).toBe(3)
-      expect(
-        contrast(parse(button.color), parse(button.background)),
-        button.name,
-      ).toBeGreaterThanOrEqual(4.5)
-    }
-    for (const button of geometry.buttons) {
-      expect(button.height, button.name).toBeGreaterThanOrEqual(44)
-      expect(button.width, button.name).toBeGreaterThanOrEqual(44)
-      expect(button.labelClipped, button.name).toBe(false)
-      expect(button.top, button.name).toBeGreaterThanOrEqual(0)
-      expect(button.left, button.name).toBeGreaterThanOrEqual(0)
-      expect(button.bottom, button.name).toBeLessThanOrEqual(geometry.viewport.height)
-      expect(button.right, button.name).toBeLessThanOrEqual(geometry.viewport.width)
-    }
-    // The action bar sits under the card, never over it.
-    expect(Math.min(...geometry.buttons.map(({ top }) => top))).toBeGreaterThanOrEqual(
-      Math.max(geometry.media.bottom, geometry.body.bottom) - 1,
-    )
+    const geometry = await pageGeometry(page)
+    expect(geometry.kind).toBe(posture.kind)
+    expect(geometry.stories).toHaveLength(posture.slots)
+    expect(geometry.stageScrolls, "no scrolling inside a page").toBe(false)
     expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.viewport.width)
+    expect(geometry.below, "nothing below the page footer").toEqual([])
+    expect(geometry.footerBottom).toBeLessThanOrEqual(geometry.viewport.height)
+    for (const item of geometry.stories) {
+      expect(item.outside, `story ${item.id} keeps its parts inside`).toEqual([])
+      expect(item.top, `story ${item.id}`).toBeGreaterThanOrEqual(geometry.stage.top - 0.5)
+      expect(item.bottom, `story ${item.id}`).toBeLessThanOrEqual(geometry.stage.bottom + 0.5)
+      expect(item.right, `story ${item.id}`).toBeLessThanOrEqual(geometry.stage.right + 0.5)
+      // Never clipped mid-line: the headline box holds a whole number of lines.
+      const whole = Math.round(item.lines)
+      expect(Math.abs(item.lines - whole), `story ${item.id} lines`).toBeLessThan(0.05)
+      expect(whole, `story ${item.id} lines`).toBeGreaterThanOrEqual(1)
+      expect(item.headlineFontSize, `story ${item.id} headline size`).toBeGreaterThanOrEqual(15)
+    }
+    for (const target of geometry.targets) {
+      expect(target.width, target.name).toBeGreaterThanOrEqual(44)
+      expect(target.height, target.name).toBeGreaterThanOrEqual(44)
+    }
+    // The lead's headline reads on its tint at ≥ 4.5:1.
+    const colours = await lead(page).evaluate((node) => ({
+      tint: getComputedStyle(node).backgroundColor,
+      ink: getComputedStyle(node.querySelector(".mag-headline")).color,
+    }))
+    expect(contrast(parseRgb(colours.tint), parseRgb(colours.ink))).toBeGreaterThanOrEqual(4.5)
 
     if (SCREENSHOTS) {
-      await page.evaluate(async () => {
-        await document.fonts.ready
-        await Promise.all(document.getAnimations().map((animation) => animation.finished))
-      })
-      await page.screenshot({ path: `test-results/morning-edition/morning-${posture.id}.png` })
+      await page.screenshot({ path: `test-results/magazine/magazine-${posture.id}.png` })
     }
     expect(errors).toEqual([])
   })
 }
 
-test("MORNING-2: Skip marks the story read and advances; Undo in the toast restores it", async ({
+test("MAGAZINE-2: the section chips are a table of contents; pages never mix sections", async ({
   mock,
   openApp,
 }) => {
-  const { page } = await openMorning(openApp, mock, INNER_LANDSCAPE)
-  await expectStory(page, 501)
-  await action(page, "Skip").click()
+  const { page } = await openMagazine(openApp, mock, INNER_LANDSCAPE)
+  await expect(chips(page).getByRole("button")).toHaveCount(4)
+  await expect(chip(page, "All")).toHaveAccessibleName("All, 22 unread")
+  await expect(chip(page, "Cities")).toHaveAccessibleName("Cities, 8 unread")
+  await expect(chip(page, "Kitchen")).toHaveAccessibleName("Kitchen, 7 unread")
+  await expect(chip(page, "Science Desk")).toHaveAccessibleName("Science Desk, 7 unread")
+  // A folder with nothing unread has no section.
+  await expect(chip(page, "Gadgets")).toHaveCount(0)
+  await expect(chip(page, "Cities")).toHaveAttribute("aria-pressed", "true")
 
-  await expectStory(page, 502)
-  await expect(progress(page)).toHaveText("2 of 6")
-  await expect.poll(() => mock.readIds()).toContain(501)
-  const toast = page.getByTestId("morning-undo-toast")
-  await expect(toast).toContainText("Skipped “Canal boats carry the early shift")
-  await expect(page.getByTestId("morning-announcer")).toContainText("Skipped")
+  await chip(page, "Kitchen").click()
+  await expectPage(page, "Page 3 of 6, Kitchen")
+  await expect(chip(page, "Kitchen")).toHaveAttribute("aria-pressed", "true")
+  expect(await pageIds(page)).toEqual([502, 505, 509, 512, 515])
 
-  await toast.getByRole("button", { name: "Undo" }).click()
-  await expectStory(page, 501)
-  await expect(progress(page)).toHaveText("1 of 6")
-  await expect.poll(() => mock.readIds()).not.toContain(501)
-  await expect(toast).toBeHidden()
-})
+  await chip(page, "Science Desk").click()
+  await expectPage(page, "Page 5 of 6, Science Desk")
+  // 503 is first but has no image: 506 leads, 503 follows as a secondary.
+  await expect(lead(page)).toHaveAttribute("data-entry-id", "506")
+  expect(await pageIds(page)).toEqual([506, 503, 510, 513, 516])
 
-test("MORNING-3: Later stars and reads the story; Z undoes it (unstar, unread)", async ({
-  mock,
-  openApp,
-}) => {
-  const { page } = await openMorning(openApp, mock, OUTER_LANDSCAPE)
-  await expectStory(page, 501)
-  await action(page, "Later").click()
-
-  await expectStory(page, 502)
-  await expect(page.getByTestId("morning-undo-toast")).toContainText("Saved “Canal boats")
-  await expect.poll(() => starredIds(mock)).toContain(501)
-  await expect.poll(() => mock.readIds()).toContain(501)
-
-  await page.keyboard.press("z")
-  await expectStory(page, 501)
-  await expect.poll(() => starredIds(mock)).not.toContain(501)
-  await expect.poll(() => mock.readIds()).not.toContain(501)
-
-  // Keyboard accelerators: → saves for later, ← skips.
-  await page.keyboard.press("ArrowRight")
-  await expectStory(page, 502)
-  await page.keyboard.press("ArrowLeft")
-  await expectStory(page, 503)
-  await expect.poll(() => mock.readIds()).toEqual(expect.arrayContaining([501, 502]))
-})
-
-test("MORNING-4-951: folder chips filter the queue and its count; the choice persists", async ({
-  mock,
-  openApp,
-}) => {
-  const { page } = await openMorning(openApp, mock, INNER_LANDSCAPE)
-  const folders = page.getByRole("group", { name: "Folders" })
-  await expect(folders.getByRole("button")).toHaveText([
-    "All6",
-    "Cities2",
-    "Kitchen2",
-    "Science Desk2",
-  ])
-  // A folder with nothing unread has no chip.
-  await expect(folders.getByRole("button", { name: /Gadgets/ })).toHaveCount(0)
-  await expect(folders.getByRole("button", { name: /^All/ })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
-
-  await folders.getByRole("button", { name: /^Kitchen/ }).click()
-  await expect(folders.getByRole("button", { name: /^Kitchen/ })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  )
-  await expectStory(page, 502)
-  await expect(progress(page)).toHaveText("1 of 2")
-  await action(page, "Skip").click()
-  await expectStory(page, 505)
-  await expect(folders.getByRole("button", { name: /^Kitchen/ })).toHaveText("Kitchen1")
-  await expect(folders.getByRole("button", { name: /^All/ })).toHaveText("All5")
-
-  await page.reload()
-  await expect(
-    page.getByRole("group", { name: "Folders" }).getByRole("button", { name: /^Kitchen/ }),
-  ).toHaveAttribute("aria-pressed", "true")
-  await expectStory(page, 505)
-  await expect(progress(page)).toHaveText("1 of 1")
-})
-
-test("MORNING-4-678: the outer screen picks the folder from a compact pill", async ({
-  mock,
-  openApp,
-}) => {
-  const { page } = await openMorning(openApp, mock, OUTER_LANDSCAPE)
-  await expect(page.getByRole("group", { name: "Folders" })).toBeHidden()
-  const pill = page.getByRole("combobox", { name: "Folder" })
-  await expect(pill).toBeVisible()
-  await expect(pill.locator("option:checked")).toHaveText("All · 6")
-  await pill.selectOption({ label: "Science Desk · 2" })
-  await expectStory(page, 503)
-  await expect(progress(page)).toHaveText("1 of 2")
-  // Without an image the card is a full tinted panel, tinted from the feed.
-  await expect(story(page)).toHaveAttribute("data-tint-source", "feed")
-  await expect(story(page)).toHaveClass(/morning-story--text-only/)
-})
-
-test("MORNING-5: the last decision ends on the Caught-up card with a tally", async ({
-  mock,
-  openApp,
-}) => {
-  const { page } = await openMorning(openApp, mock, INNER_LANDSCAPE)
-  await expectStory(page, 501)
-  for (const [index, name] of ["Later", "Skip", "Skip", "Later", "Skip", "Skip"].entries()) {
-    await expectStory(page, QUEUE[index])
-    await action(page, name).click()
+  // Every page holds one section only (walking back never marks anything).
+  await page.keyboard.press("l")
+  await expectPage(page, "Page 6 of 6, Science Desk")
+  for (let index = 6; index >= 1; index -= 1) {
+    await expectPage(page, `Page ${index} of 6, ${SECTION_NAMES[index - 1]}`)
+    const ids = await pageIds(page)
+    expect(new Set(ids.map((id) => SECTION_OF.get(id))).size, `page ${index}`).toBe(1)
+    if (index > 1) {
+      await page.keyboard.press("j")
+    }
   }
-  const caughtUp = page.getByTestId("morning-caught-up")
-  await expect(caughtUp.getByRole("heading", { name: "You're caught up" })).toBeVisible()
-  await expect(caughtUp).toContainText("6 stories triaged · 2 saved for later")
-  await expect(story(page)).toHaveCount(0)
-  await expect(actionBar(page)).toHaveCount(0)
-
-  await caughtUp.getByRole("button", { name: "Open Later list" }).click()
-  await expect(page).toHaveURL(/\/starred$/)
+  await chip(page, "Kitchen").click()
+  await chip(page, "All").click()
+  await expectPage(page, "Page 1 of 6, Cities")
+  // Jumping is not turning: only the one turn forward (page 5 → 6) marked anything.
+  await expect.poll(() => countOf(mock, "read")).toBe(1)
+  await page.waitForTimeout(300)
+  const marked = await readMutations(mock)
+  expect(marked).toHaveLength(1)
+  expect(marked[0].entryIds.toSorted()).toEqual([503, 506, 510, 513, 516])
 })
 
-test("MORNING-6: nothing unread opens straight on the Caught-up card", async ({
+test("MAGAZINE-3: turning forward sends ONE PUT with the page's unread, unstarred stories; back sends none", async ({
   mock,
   openApp,
 }) => {
-  await mock.dataset("morning")
-  await mock.fault("entries", "empty")
-  const { page } = await openApp({ path: "/catch-up", ...INNER_PORTRAIT, touch: true })
-  const caughtUp = page.getByTestId("morning-caught-up")
-  await expect(caughtUp.getByRole("heading", { name: "You're caught up" })).toBeVisible()
-  await expect(caughtUp).toContainText("Nothing new right now")
-  await caughtUp.getByRole("button", { name: "Done" }).click()
-  await expect(page).toHaveURL(/\/$/)
+  const { page } = await openMagazine(openApp, mock, INNER_LANDSCAPE, { themeMode: "dark" })
+  // Later on 504: it stays unread and out of the turn.
+  const later = story(page, 504).getByRole("button", { name: "Later" })
+  await later.click()
+  await expect(later).toHaveAttribute("aria-pressed", "true")
+  await expect.poll(() => starredIds(mock)).toContain(504)
+
+  await nextButton(page).click()
+  await expectPage(page, "Page 2 of 6, Cities")
+  await expect.poll(() => countOf(mock, "read")).toBe(1)
+  const [mutation] = await readMutations(mock)
+  expect(mutation.entryIds.toSorted()).toEqual([501, 508, 511, 514])
+  await expect(toast(page)).toContainText("4 marked read")
+  await expect(announcer(page)).toHaveText("Page 2 of 6, Cities. 4 marked read.")
+  if (SCREENSHOTS) {
+    await settle(page)
+    await page.screenshot({ path: "test-results/magazine/magazine-undo-toast-dark.png" })
+  }
+
+  // Back: nothing is marked; the read stories keep their place, dimmed, and 504 is still unread.
+  await previousButton(page).click()
+  await expectPage(page, "Page 1 of 6, Cities")
+  await expect(announcer(page)).toHaveText("Page 1 of 6, Cities.")
+  expect(await pageIds(page)).toEqual([501, 504, 508, 511, 514])
+  for (const id of [501, 508, 511, 514]) {
+    await expect(story(page, id)).toHaveAttribute("data-read", "true")
+    await expect(story(page, id).locator(".mag-read-tag")).toHaveText("Read")
+  }
+  await expect(story(page, 504)).not.toHaveAttribute("data-read", "true")
+  await page.waitForTimeout(300)
+  expect(await readMutations(mock)).toHaveLength(1)
+  expect(await sessionReadIds(mock)).toEqual([501, 508, 511, 514])
 })
 
-test("MORNING-7: Open shows the story in the reader; back returns to the next story", async ({
+test("MAGAZINE-4: Undo restores the turn in one PUT and returns to that page", async ({
   mock,
   openApp,
 }) => {
-  const { page } = await openMorning(openApp, mock, OUTER_PORTRAIT)
-  await expectStory(page, 501)
-  await action(page, "Open").click()
-  await expect(page).toHaveURL(/\/catch-up\/entry\/501$/)
-  await expect(page.locator(".article-title, .article-header h1").first()).toContainText(
-    "Canal boats carry the early shift",
-  )
-  await expect.poll(() => mock.readIds()).toContain(501)
+  const { page } = await openMagazine(openApp, mock, INNER_LANDSCAPE)
+  await nextButton(page).click()
+  await expectPage(page, "Page 2 of 6, Cities")
+  await nextButton(page).click()
+  await expectPage(page, "Page 3 of 6, Kitchen")
+  await expect.poll(() => countOf(mock, "read")).toBe(2)
+  await expect(toast(page)).toContainText("3 marked read")
 
-  await page.keyboard.press("Escape")
-  await expect(page).toHaveURL(/\/catch-up$/)
-  await expectStory(page, 502)
-  await expect(progress(page)).toHaveText("2 of 6")
+  await toast(page).getByRole("button", { name: "Undo" }).click()
+  await expectPage(page, "Page 2 of 6, Cities")
+  await expect(toast(page)).toBeHidden()
+  await expect.poll(() => countOf(mock, "unread")).toBe(1)
+  expect(await idsOf(mock, "unread")).toEqual([517, 520, 523])
+  await expect.poll(() => sessionReadIds(mock)).toEqual([501, 504, 508, 511, 514])
+  await expect(announcer(page)).toHaveText("Page 2 of 6, Cities. 3 stories back to unread.")
+  for (const id of [517, 520, 523]) {
+    await expect(story(page, id)).not.toHaveAttribute("data-read", "true")
+  }
+  // Nothing left to undo: Z does nothing more.
+  await page.keyboard.press("z")
+  await page.waitForTimeout(300)
+  expect(await unreadMutations(mock)).toHaveLength(1)
 })
 
-test("MORNING-8: Summarize opens the summary sheet; Esc returns focus; Later saves from it", async ({
+test("MAGAZINE-5: when Miniflux refuses the turn, the stories stay unread and the page stays put", async ({
   mock,
   openApp,
 }) => {
-  const { page } = await openMorning(openApp, mock, INNER_PORTRAIT)
-  await expectStory(page, 501)
-  await action(page, "Summarize").click()
-  const sheet = page.getByRole("dialog", { name: "Summary" })
-  await expect(sheet).toBeVisible()
-  await expect(sheet).toContainText("Canal boats carry the early shift")
-  await expect(sheet.getByRole("button", { name: "Read the article" })).toBeVisible()
-  await expect(sheet).not.toContainText(/Apple Intelligence|on-device/i)
-
-  await page.keyboard.press("Escape")
-  await expect(sheet).toBeHidden()
-  await expect(action(page, "Summarize")).toBeFocused()
-  await expectStory(page, 501)
-
-  await page.keyboard.press("s")
-  await expect(sheet).toBeVisible()
-  await sheet.getByRole("button", { name: "Later" }).click()
-  await expect(sheet).toBeHidden()
-  await expectStory(page, 502)
-  await expect.poll(() => starredIds(mock)).toContain(501)
+  const { page } = await openMagazine(openApp, mock, INNER_LANDSCAPE)
+  await mock.fault("status-mutation", "500")
+  await nextButton(page).click()
+  await expectPage(page, "Page 2 of 6, Cities")
+  await expect
+    .poll(async () => {
+      const mutations = await mock.mutations()
+      return mutations.at(-1)?.outcome
+    })
+    .toBe("rejected")
+  await expect(page.locator(".arco-message")).toContainText("Couldn't mark this page as read")
+  await expect(toast(page)).toBeHidden()
+  await expectPage(page, "Page 2 of 6, Cities")
+  expect(await sessionReadIds(mock)).toEqual([])
+  await previousButton(page).click()
+  for (const id of SECTIONS[11].slice(0, 5)) {
+    await expect(story(page, id)).not.toHaveAttribute("data-read", "true")
+  }
 })
 
-test("MORNING-9: swipes are accelerators — left skips, right saves for later", async ({
+test("MAGAZINE-6: keys, swipes and the aria-live announcement; reduced motion crossfades", async ({
   mock,
   openApp,
 }) => {
-  const { page } = await openMorning(openApp, mock, INNER_LANDSCAPE)
-  await expectStory(page, 501)
+  const { page } = await openMagazine(openApp, mock, INNER_LANDSCAPE)
+  const turn = page.locator(".mag-turn").first()
+  for (const [index, key] of ["ArrowRight", "l", "PageDown"].entries()) {
+    await page.keyboard.press(key)
+    await expectPage(page, `Page ${index + 2} of 6, ${SECTION_NAMES[index + 1]}`)
+  }
+  await expect(turn).toHaveAttribute("data-turn", "forward")
+  await expect(announcer(page)).toHaveText("Page 4 of 6, Kitchen. 5 marked read.")
+  for (const [index, key] of ["ArrowLeft", "j", "PageUp"].entries()) {
+    await page.keyboard.press(key)
+    await expectPage(page, `Page ${3 - index} of 6, ${SECTION_NAMES[2 - index]}`)
+  }
+  await expect(turn).toHaveAttribute("data-turn", "back")
+  await expect.poll(() => countOf(mock, "read")).toBe(3)
+
+  // A horizontal swipe turns the page (right to left: forward); it does not open the story.
   const drag = async (dx) => {
-    const box = await story(page).boundingBox()
-    const y = box.y + box.height / 2
+    const box = await page.locator(".mag-stage").first().boundingBox()
+    const y = box.y + box.height * 0.3
     const x = box.x + box.width / 2
     await page.mouse.move(x, y)
     await page.mouse.down()
@@ -376,20 +397,198 @@ test("MORNING-9: swipes are accelerators — left skips, right saves for later",
     await page.mouse.move(x + dx, y, { steps: 4 })
     await page.mouse.up()
   }
-  await drag(-220)
-  await expectStory(page, 502)
-  await expect.poll(() => mock.readIds()).toContain(501)
-  await drag(220)
-  await expectStory(page, 503)
-  await expect.poll(() => starredIds(mock)).toContain(502)
+  await drag(-200)
+  await expectPage(page, "Page 2 of 6, Cities")
+  await drag(200)
+  await expectPage(page, "Page 1 of 6, Cities")
+  await expect(page).toHaveURL(/\/catch-up$/)
+
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.keyboard.press("ArrowRight")
+  await expectPage(page, "Page 2 of 6, Cities")
+  await expect(turn).toHaveAttribute("data-turn", "fade")
+  expect(await turn.evaluate((node) => getComputedStyle(node).animationName)).toBe("mag-fade")
 })
 
-test("MORNING-10: on the outer screen every rail destination and Settings fit, at touch size", async ({
+test("MAGAZINE-7: the last page is followed by the caught-up page with the session's tally", async ({
   mock,
   openApp,
 }) => {
-  const { page } = await openMorning(openApp, mock, OUTER_LANDSCAPE)
-  await expectStory(page, 501)
+  const { page } = await openMagazine(openApp, mock, INNER_LANDSCAPE, { themeMode: "dark" })
+  await story(page, 501).getByRole("button", { name: "Later" }).click()
+  await expect.poll(() => starredIds(mock)).toContain(501)
+  for (let index = 1; index <= 6; index += 1) {
+    await expectPage(page, `Page ${index} of 6, ${SECTION_NAMES[index - 1]}`)
+    await nextButton(page).click()
+  }
+  const caughtUp = page.getByTestId("morning-caught-up")
+  await expect(caughtUp.getByRole("heading", { name: "You're caught up" })).toBeVisible()
+  await expect(caughtUp).toContainText("21 stories marked read · 1 saved for later")
+  await expect(nextButton(page)).toBeDisabled()
+  await expect(announcer(page)).toHaveText("You're caught up. 2 marked read.")
+  // One PUT per turn, and the saved story was never in one.
+  await expect.poll(() => countOf(mock, "read")).toBe(6)
+  const turns = await readMutations(mock)
+  expect(turns.flatMap(({ entryIds }) => entryIds)).not.toContain(501)
+  if (SCREENSHOTS) {
+    await settle(page)
+    await page.screenshot({ path: "test-results/magazine/magazine-caught-up-dark.png" })
+  }
+
+  await caughtUp.getByRole("button", { name: "Open Later list" }).click()
+  await expect(page).toHaveURL(/\/starred$/)
+})
+
+test("MAGAZINE-8: nothing unread opens straight on the caught-up page", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("morning")
+  await mock.fault("entries", "empty")
+  const { page } = await openApp({ path: "/catch-up", ...OUTER_PORTRAIT, touch: true })
+  const caughtUp = page.getByTestId("morning-caught-up")
+  await expect(caughtUp.getByRole("heading", { name: "You're caught up" })).toBeVisible()
+  await expect(caughtUp).toContainText("Nothing new right now")
+  await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(0)
+  await caughtUp.getByRole("button", { name: "Done" }).click()
+  await expect(page).toHaveURL(/\/$/)
+})
+
+test("MAGAZINE-9: a story opens in the reader; back returns to the same page, the story read", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openMagazine(openApp, mock, OUTER_PORTRAIT)
+  await nextButton(page).click()
+  await nextButton(page).click()
+  await expectPage(page, "Page 3 of 6, Kitchen")
+  const before = await countOf(mock, "read")
+  await page.getByRole("link", { name: "Five pantry staples that keep for a whole season" }).click()
+  await expect(page).toHaveURL(/\/catch-up\/entry\/505$/)
+  await expect(page.locator(".article-title, .article-header h1").first()).toContainText(
+    "Five pantry staples",
+  )
+  await expect.poll(() => mock.readIds()).toContain(505)
+
+  await page.keyboard.press("Escape")
+  await expect(page).toHaveURL(/\/catch-up$/)
+  await expectPage(page, "Page 3 of 6, Kitchen")
+  await expect(story(page, 505)).toHaveAttribute("data-read", "true")
+  // Opening is not turning: only the opened story was marked.
+  const after = await readMutations(mock)
+  expect(after.slice(before).map(({ entryIds }) => entryIds)).toEqual([[505]])
+})
+
+test("MAGAZINE-10: hold a story for its summary (Summary · NewsFlux); S summarizes the lead", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openMagazine(openApp, mock, INNER_LANDSCAPE)
+  const box = await story(page, 508).locator(".mag-headline").boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(700)
+  await page.mouse.up()
+  const sheet = page.getByRole("dialog", { name: "Summary" })
+  await expect(sheet).toBeVisible()
+  await expect(sheet).toContainText("The ferry timetable that nobody has changed in forty years")
+  await expect(sheet).toContainText("Summary · NewsFlux")
+  await expect(sheet).not.toContainText(/Apple Intelligence|on-device/i)
+  // The hold did not open the story.
+  await expect(page).toHaveURL(/\/catch-up$/)
+  await page.keyboard.press("Escape")
+  await expect(sheet).toBeHidden()
+
+  await page.keyboard.press("s")
+  await expect(sheet).toBeVisible()
+  await expect(sheet).toContainText("Canal boats carry the early shift")
+  await sheet.getByRole("button", { name: "Later" }).click()
+  await expect(sheet).toBeHidden()
+  await expect.poll(() => starredIds(mock)).toContain(501)
+  await expect(story(page, 501).getByRole("button", { name: "Later" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  // The lead's Summarize button opens the same sheet.
+  await lead(page).getByRole("button", { name: "Summarize" }).click()
+  await expect(sheet).toBeVisible()
+  await expect(sheet).toContainText("Summary · NewsFlux")
+})
+
+test("MAGAZINE-11: the open book shows a spread, one page per segment, and turns two at a time", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("morning")
+  const { page, errors } = await openApp({
+    path: "",
+    ...INNER_LANDSCAPE,
+    touch: true,
+    settings: { markReadBy: "manually", themeMode: "dark" },
+  })
+  // The book posture: two 467px segments beside a 16px vertical hinge.
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 951,
+    height: 669,
+    deviceScaleFactor: 2,
+    mobile: true,
+    displayFeature: { orientation: "vertical", offset: 467, maskLength: 16 },
+  })
+  await page.goto("/catch-up")
+  await expect(pages(page)).toHaveCount(2)
+  await expect(pages(page).nth(0)).toHaveAttribute("aria-label", "Page 1 of 6, Cities")
+  await expect(pages(page).nth(1)).toHaveAttribute("aria-label", "Page 2 of 6, Cities")
+  // No desk toggle on a spread.
+  await expect(page.getByRole("button", { name: "Desk mode" })).toHaveCount(0)
+
+  const boxes = await pages(page).evaluateAll((nodes) =>
+    nodes.map((node) => node.getBoundingClientRect().toJSON()),
+  )
+  expect(boxes[0].left).toBeGreaterThanOrEqual(0)
+  expect(boxes[0].right).toBeLessThanOrEqual(467)
+  expect(boxes[1].left).toBeGreaterThanOrEqual(483)
+  expect(boxes[1].right).toBeLessThanOrEqual(951)
+  const interactiveInHinge = await page.evaluate(() => {
+    const found = []
+    for (let x = 468; x < 483; x += 2) {
+      for (let y = 2; y < innerHeight; y += 16) {
+        const hit = document
+          .elementFromPoint(x, y)
+          ?.closest("a, button, input, select, textarea, [tabindex], [role='button']")
+        if (hit) {
+          found.push(`${x},${y}:${hit.tagName}`)
+        }
+      }
+    }
+    return found
+  })
+  expect(interactiveInHinge).toEqual([])
+  if (SCREENSHOTS) {
+    await settle(page)
+    const { data } = await cdp.send("Page.captureScreenshot", { format: "png" })
+    writeFileSync("test-results/magazine/magazine-spread-dark.png", Buffer.from(data, "base64"))
+  }
+
+  await nextButton(page).click()
+  await expect(pages(page).nth(0)).toHaveAttribute("aria-label", "Page 3 of 6, Kitchen")
+  await expect(pages(page).nth(1)).toHaveAttribute("aria-label", "Page 4 of 6, Kitchen")
+  await expect.poll(() => countOf(mock, "read")).toBe(1)
+  expect(await idsOf(mock, "read")).toEqual(SECTIONS[11])
+  await expect(toast(page)).toContainText("8 marked read")
+
+  await previousButton(page).click()
+  await expect(pages(page).nth(0)).toHaveAttribute("aria-label", "Page 1 of 6, Cities")
+  await page.waitForTimeout(300)
+  expect(await readMutations(mock)).toHaveLength(1)
+  expect(errors).toEqual([])
+})
+
+test("MAGAZINE-12: on the outer screen every rail destination and Settings fit, at touch size", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openMagazine(openApp, mock, OUTER_LANDSCAPE)
   const rail = page.getByTestId("medium-navigation-rail")
   await expect(rail.getByRole("link", { name: "Catch up" })).toHaveAttribute("aria-current", "page")
   const items = await rail.evaluate((node) =>
@@ -421,98 +620,55 @@ test("MORNING-10: on the outer screen every rail destination and Settings fit, a
 // fallbackTint(21) in src/utils/card-tint.js: the colour story 501's card has if sampling never runs.
 const FEED_21_FALLBACK_TINT = "#002d32"
 
-// Story 501 (feed 21) carries the one photo-like raster in the mock: a graded sky over a dark hill line.
-const hero = (page) =>
-  page.evaluate(async () => {
-    const card = document.querySelector('[data-testid="morning-story"]')
-    const media = card.querySelector(".morning-story-media")
-    const image = media.querySelector("img")
-    const [imageBox, mediaBox, bodyBox] = [
-      image,
-      media,
-      card.querySelector(".morning-story-body"),
-    ].map((node) => {
-      const { top, right, bottom, left } = node.getBoundingClientRect()
-      return { top, right, bottom, left }
-    })
-    // Coarse colour buckets in a 32×32 sample of the same file (fetched with CORS, as the app's
-    // sampler does): a flat fill has 1, a photo many.
-    const copy = new Image()
-    copy.crossOrigin = "anonymous"
-    copy.src = image.currentSrc
-    await copy.decode()
-    const canvas = document.createElement("canvas")
-    canvas.width = 32
-    canvas.height = 32
-    const context = canvas.getContext("2d")
-    context.drawImage(copy, 0, 0, 32, 32)
-    const { data } = context.getImageData(0, 0, 32, 32)
-    const buckets = new Set()
-    for (let index = 0; index < data.length; index += 4) {
-      buckets.add(`${data[index] >> 5},${data[index + 1] >> 5},${data[index + 2] >> 5}`)
-    }
-    const overlay = getComputedStyle(media, "::after")
-    return {
-      src: image.currentSrc,
-      naturalWidth: image.naturalWidth,
-      objectFit: getComputedStyle(image).objectFit,
-      image: imageBox,
-      media: mediaBox,
-      body: bodyBox,
-      colourBuckets: buckets.size,
-      overlay: { width: overlay.width, right: overlay.right, background: overlay.backgroundImage },
-      tint: card.style.getPropertyValue("--card-tint").trim().toLowerCase(),
-      source: card.dataset.tintSource,
-    }
-  })
-
 for (const viewport of [INNER_LANDSCAPE, OUTER_LANDSCAPE]) {
-  test(`MORNING-11-${viewport.width}: the hero photo fills its column and gives the card its colour`, async ({
+  test(`MAGAZINE-13-${viewport.width}: the lead's photo fills its column, melts into the tint and gives the card its colour`, async ({
     mock,
     openApp,
   }) => {
-    const { page } = await openMorning(openApp, mock, viewport)
-    await expectStory(page, 501)
-    await expect(story(page)).toHaveAttribute("data-tint-source", "image")
+    const { page } = await openMagazine(openApp, mock, viewport)
+    await expect(lead(page)).toHaveAttribute("data-tint-source", "image")
     await page.waitForFunction(
-      () => document.querySelector(".morning-story-media img")?.complete === true,
+      () => document.querySelector(".mag-lead-media img")?.complete === true,
     )
-    const result = await hero(page)
+    const result = await lead(page).evaluate((card) => {
+      const media = card.querySelector(".mag-lead-media")
+      const image = media.querySelector("img")
+      // eslint-disable-next-line unicorn/consistent-function-scoping -- runs inside evaluate
+      const box = (node) => {
+        const { top, right, bottom, left } = node.getBoundingClientRect()
+        return { top, right, bottom, left }
+      }
+      const overlay = getComputedStyle(media, "::after")
+      return {
+        src: image.currentSrc,
+        objectFit: getComputedStyle(image).objectFit,
+        image: box(image),
+        media: box(media),
+        body: box(card.querySelector(".mag-lead-body")),
+        overlay: { right: overlay.right, background: overlay.backgroundImage },
+        tint: card.style.getPropertyValue("--card-tint").trim().toLowerCase(),
+      }
+    })
     expect(result.src).toMatch(/\/img\/501\.png/)
-    expect(result.naturalWidth).toBeGreaterThanOrEqual(800)
-    expect(result.colourBuckets, "a photo, not a flat fill").toBeGreaterThanOrEqual(8)
-    // object-fit: cover, edge to edge in the image column.
     expect(result.objectFit).toBe("cover")
     for (const side of ["top", "right", "bottom", "left"]) {
       expect(Math.abs(result.image[side] - result.media[side]), side).toBeLessThanOrEqual(1)
     }
-    // The blend sits over the image's own edge; the text column lies wholly on the tint.
     expect(result.overlay.right).toBe("0px")
-    expect(Number.parseFloat(result.overlay.width)).toBeGreaterThanOrEqual(32)
     expect(result.overlay.background).toContain("linear-gradient")
     expect(result.body.left).toBeGreaterThanOrEqual(result.media.right - 1)
-    // Sampling ran: the card colour is the photo's, not feed 21's fallback.
-    expect(result.source).toBe("image")
     expect(result.tint).toMatch(/^#[0-9a-f]{6}$/)
     expect(result.tint).not.toBe(FEED_21_FALLBACK_TINT)
+    // The eyebrow keeps the source in small caps and the age in plain words.
+    const eyebrow = lead(page).locator(".mag-eyebrow")
+    await expect(eyebrow).toHaveText("Morning Lantern · 9 hours ago")
+    const styles = await eyebrow.evaluate((node) => ({
+      source: getComputedStyle(node.querySelector(".mag-source")).textTransform,
+      age: getComputedStyle(node.querySelector("time")).textTransform,
+    }))
+    expect(styles).toEqual({ source: "uppercase", age: "none" })
   })
 }
-
-test("MORNING-12: the eyebrow keeps the source in small caps and the age in plain words", async ({
-  mock,
-  openApp,
-}) => {
-  const { page } = await openMorning(openApp, mock, INNER_LANDSCAPE)
-  await expectStory(page, 501)
-  const eyebrow = story(page).locator(".morning-story-eyebrow")
-  await expect(eyebrow).toHaveText("Morning Lantern · 9 hours ago")
-  const styles = await eyebrow.evaluate((node) => ({
-    source: getComputedStyle(node.querySelector(".morning-story-source")).textTransform,
-    age: getComputedStyle(node.querySelector("time")).textTransform,
-  }))
-  expect(styles.source).toBe("uppercase")
-  expect(styles.age).toBe("none")
-})
 
 test("CATCH-UP-REDIRECT-1: the old /morning address moves to /catch-up in place", async ({
   mock,
@@ -530,7 +686,7 @@ test("CATCH-UP-REDIRECT-1: the old /morning address moves to /catch-up in place"
   // A bookmark keeps its query and hash, and replaces itself: Back skips the old address.
   await page.goto("/morning?from=bookmark#queue")
   await expect(page).toHaveURL(/\/catch-up\?from=bookmark#queue$/)
-  await expectStory(page, 501)
+  await expect(lead(page)).toHaveAttribute("data-entry-id", "501")
   await page.goBack()
   await expect(page).toHaveURL(/\/all$/)
 

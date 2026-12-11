@@ -1,23 +1,33 @@
 import { useEffect, useState } from "react"
 
-import { detectHorizontalFold, readViewportSegments } from "@/utils/desk-posture"
+import {
+  detectHorizontalFold,
+  detectVerticalFold,
+  readViewportSegments,
+} from "@/utils/desk-posture"
 
-const SEGMENTS_QUERY = "(vertical-viewport-segments: 2)"
+const SEGMENTS_QUERIES = ["(vertical-viewport-segments: 2)", "(horizontal-viewport-segments: 2)"]
 
-const measure = () => ({
-  fold: detectHorizontalFold(readViewportSegments(globalThis)),
-  width: globalThis.innerWidth,
-  height: globalThis.innerHeight,
-})
+const measure = () => {
+  const segments = readViewportSegments(globalThis)
+  return {
+    fold: detectHorizontalFold(segments),
+    spread: detectVerticalFold(segments),
+    width: globalThis.innerWidth,
+    height: globalThis.innerHeight,
+  }
+}
 
 const isSamePosture = (first, second) =>
   first.width === second.width &&
   first.height === second.height &&
-  JSON.stringify(first.fold) === JSON.stringify(second.fold)
+  JSON.stringify(first.fold) === JSON.stringify(second.fold) &&
+  JSON.stringify(first.spread) === JSON.stringify(second.spread)
 
 /**
- * The window's size and, where the Viewport Segments API reports one, its horizontal fold:
- * { fold, width, height }. Updates on resize, rotation and posture changes.
+ * The window's size and, where the Viewport Segments API reports one, its fold: a horizontal one
+ * (laptop posture, `fold`) or a vertical one (the open book, `spread`): { fold, spread, width,
+ * height }. Updates on resize, rotation and posture changes.
  */
 const useDeskPosture = () => {
   const [posture, setPosture] = useState(measure)
@@ -27,13 +37,17 @@ const useDeskPosture = () => {
       const next = measure()
       setPosture((current) => (isSamePosture(current, next) ? current : next))
     }
-    const segmentsQuery = globalThis.matchMedia?.(SEGMENTS_QUERY)
+    const segmentsQueries = SEGMENTS_QUERIES.map((query) => globalThis.matchMedia?.(query))
     globalThis.addEventListener("resize", update)
-    segmentsQuery?.addEventListener?.("change", update)
+    for (const query of segmentsQueries) {
+      query?.addEventListener?.("change", update)
+    }
     update()
     return () => {
       globalThis.removeEventListener("resize", update)
-      segmentsQuery?.removeEventListener?.("change", update)
+      for (const query of segmentsQueries) {
+        query?.removeEventListener?.("change", update)
+      }
     }
   }, [])
 

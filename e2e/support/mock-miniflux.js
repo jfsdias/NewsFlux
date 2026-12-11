@@ -100,8 +100,8 @@ const buildEntries = (now, feeds, imageBase) =>
     }
   })
 
-// Morning Edition dataset (`/__e2e/dataset?name=morning`): a small overnight queue with invented
-// outlets, folders and stories. One folder has no unread stories, one story has no image.
+// Catch up dataset (`/__e2e/dataset?name=morning`): invented outlets, folders and stories. 22 unread
+// stories in three folders (some without an image) and a fourth folder with nothing unread.
 const MORNING_HOUR = 60 * MINUTE
 const morningCategories = [
   { id: 11, title: "Cities" },
@@ -114,6 +114,9 @@ const morningFeedSpecs = [
   { id: 22, title: "Pantry Dispatch", categoryId: 12 },
   { id: 23, title: "Quiet Orbit", categoryId: 13 },
   { id: 24, title: "Circuit Almanac", categoryId: 14 },
+  { id: 25, title: "Harbour Notes", categoryId: 11 },
+  { id: 26, title: "Slow Oven", categoryId: 12 },
+  { id: 27, title: "Field Lens", categoryId: 13 },
 ]
 const morningStories = [
   [501, 21, 9, true, "Canal boats carry the early shift across the old harbour"],
@@ -129,6 +132,29 @@ const morningStories = [
     "A patient survey of tide pools finds that the smallest snails travel the farthest, and nobody quite knows why they bother to make the trip",
   ],
   [507, 24, 3, true, "A pocket radio that runs for a month on one battery"],
+  // The magazine's later pages: sixteen more across the same three folders (newer than the above).
+  [508, 25, 2.9, true, "The ferry timetable that nobody has changed in forty years"],
+  [509, 26, 2.8, false, "Brown butter, explained in three pans"],
+  [510, 27, 2.7, true, "A lichen survey on one stone wall turns up nine species"],
+  [511, 21, 2.6, false, "Street lamps that dim when the last bus has gone"],
+  [512, 22, 2.5, true, "The quiet return of the neighbourhood soup kitchen"],
+  [
+    513,
+    23,
+    2.4,
+    true,
+    "What a decade of backyard rain gauges says about the hills above the town, and why the numbers keep surprising the people who collect them",
+  ],
+  [514, 25, 2.2, true, "A map of every public bench along the river walk"],
+  [515, 26, 2.1, true, "Why sourdough starters travel better than their bakers"],
+  [516, 27, 2, false, "Counting moths by lantern light in a city park"],
+  [517, 21, 1.8, true, "The bridge painters who start at one end and never finish"],
+  [518, 22, 1.6, false, "A pantry inventory, by a cook who hates waste"],
+  [519, 23, 1.4, true, "Ice cores from a small glacier hold a record of old fires"],
+  [520, 25, 1.2, true, "Bicycle couriers trade shortcuts on a shared paper map"],
+  [521, 26, 1, true, "Three ways to rescue a sauce that has split"],
+  [522, 27, 0.8, true, "Seabirds that nest on rooftops are changing their timetable"],
+  [523, 21, 0.5, true, "A night market returns to the square after a long winter"],
 ]
 const morningParagraph =
   "The morning crew arrives before the light does, and the work moves at the pace of the water. Neighbours trade notes, the kettles start, and the day takes shape one small errand at a time. "

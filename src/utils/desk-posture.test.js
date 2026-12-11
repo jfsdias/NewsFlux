@@ -5,6 +5,7 @@ const {
   canOfferDeskToggle,
   DESK_MIN_WIDTH,
   detectHorizontalFold,
+  detectVerticalFold,
   readViewportSegments,
   resolveDeskMode,
 } = await import(new URL("desk-posture.js", import.meta.url))
@@ -112,4 +113,32 @@ test("DESK-POSTURE-5: the toggle is offered only where it can apply and no fold 
   assert.equal(canOfferDeskToggle({ fold: null, width: 466, height: 678 }), false)
   assert.equal(canOfferDeskToggle({ fold: null, width: 599, height: 400 }), false)
   assert.equal(canOfferDeskToggle({ fold, width: 951, height: 669 }), false)
+})
+
+// The open book: two 467×669 segments side by side around a 16px hinge.
+const DUO_BOOK = [
+  { x: 0, y: 0, width: 467, height: 669 },
+  { x: 483, y: 0, width: 468, height: 669 },
+]
+
+test("DESK-POSTURE-6: side-by-side segments are a spread, never a desk", () => {
+  assert.deepEqual(detectVerticalFold(DUO_BOOK), {
+    leftWidth: 467,
+    hingeLeft: 467,
+    hingeWidth: 16,
+    rightLeft: 483,
+    rightWidth: 468,
+  })
+  assert.deepEqual(detectVerticalFold([DUO_BOOK[1], DUO_BOOK[0]]).hingeWidth, 16)
+  // Stacked segments (laptop posture), one segment or junk are not a spread.
+  assert.equal(detectVerticalFold(DUO_LAPTOP), null)
+  assert.equal(detectVerticalFold([DUO_BOOK[0]]), null)
+  assert.equal(detectVerticalFold(null), null)
+  const spread = detectVerticalFold(DUO_BOOK)
+  // A spread is not a desk, even with desk mode remembered.
+  assert.equal(
+    resolveDeskMode({ fold: null, spread, preferred: true, width: 951, height: 669 }),
+    null,
+  )
+  assert.equal(canOfferDeskToggle({ fold: null, spread, width: 951, height: 669 }), false)
 })

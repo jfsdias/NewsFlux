@@ -1,18 +1,16 @@
 /*
- * Morning Edition (docs/design/morning-edition.md). Tokens are declared once here and reused; the
+ * Catch up (docs/design/morning-edition.md). Tokens are declared once here and reused; the
  * per-story --card-tint / --card-on-tint / --card-accent come from useCardTint at runtime. Cards
  * keep the same tints in both themes ("printed photographs"); only the paper and controls flip.
  */
 :root {
   --me-crema-50: #fbf7f1;
   --me-crema-100: #f3ece1;
-  --me-crema-200: #e6daca;
   --me-espresso-900: #0f0c0a;
   --me-espresso-800: #17120e;
   --me-espresso-700: #231b15;
   --me-stone-500: #8a7d71;
   --me-brass-400: #d2ad62;
-  --me-ink-skip: #3b2f25;
   --me-ink-summarize: #14181f;
   --me-cream-label: #f6efe4;
   --me-ai-1: #7c6cf0;
@@ -21,7 +19,6 @@
   --me-radius-card: 24px;
   --me-radius-card-outer: 20px;
   --me-radius-sheet: 28px;
-  --me-radius-action: 16px;
   --me-shadow-card: 0 20px 48px -18px rgb(0 0 0 / 45%);
   --me-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --me-dur-card: 320ms;
@@ -39,25 +36,22 @@ body {
   --me-accent: var(--nf-accent);
   --me-on-accent: var(--nf-on-accent);
   --me-hairline: color-mix(in srgb, var(--me-text) 12%, transparent);
-  --me-skip-bg: var(--me-crema-200);
-  --me-skip-text: var(--me-ink-skip);
-  --me-later-bg: var(--me-brass-400);
-  --me-later-text: var(--me-espresso-800);
   --me-summarize-text: var(--me-ink-summarize);
   --me-toast-bg: var(--me-espresso-800);
   --me-toast-text: var(--me-crema-50);
   --me-toast-action: var(--me-brass-400);
+  --me-toast-border: transparent;
   --me-panel: var(--me-crema-50);
 }
 
 body[arco-theme="dark"] {
   --me-surface-paper: var(--me-espresso-900);
-  --me-skip-bg: #2a231d;
-  --me-skip-text: #ede6dd;
   --me-summarize-text: var(--me-cream-label);
-  --me-toast-bg: var(--me-crema-100);
-  --me-toast-text: var(--me-espresso-800);
-  --me-toast-action: #6b4a10;
+  /* Night: a warm dark pill with a hairline, not a cream slab. */
+  --me-toast-bg: #2a221b;
+  --me-toast-text: var(--me-crema-50);
+  --me-toast-action: var(--me-brass-400);
+  --me-toast-border: rgb(251 247 241 / 16%);
   --me-panel: var(--me-espresso-700);
 }
 
@@ -175,7 +169,6 @@ body[arco-theme="dark"] {
 
 .morning-chip:focus-visible,
 .morning-folder-pill select:focus-visible,
-.morning-action:focus-visible,
 .morning-caught-up-button:focus-visible,
 .morning-state-button:focus-visible,
 .morning-undo-toast-action:focus-visible {
@@ -223,55 +216,219 @@ body[arco-theme="dark"] {
   transition: transform var(--me-dur-card) var(--me-ease);
 }
 
-.morning-stage {
+/*
+ * The magazine. The stage is the page area between the header and the page footer: the view
+ * measures it and cuts pages to fit (utils/magazine-layout), so nothing here scrolls. Row heights
+ * come in as --mag-row-h and the number of secondary columns as --mag-cols.
+ */
+.mag-stage {
   position: relative;
-  display: flex;
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 16px 0;
-}
-
-/* Story card: image beside the text when the window is wider than tall. */
-.morning-story {
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
+  margin: 14px 0 0;
   overflow: hidden;
-  border-radius: var(--me-radius-card);
+  touch-action: pan-y;
+}
+
+.mag-turn {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  transform-origin: left center;
+}
+
+/* The page turn: a light slide with a touch of peel, under 300 ms; reduced motion crossfades. */
+.mag-turn[data-turn="forward"] {
+  animation: mag-turn-forward 260ms var(--me-ease) backwards;
+}
+
+.mag-turn[data-turn="back"] {
+  transform-origin: right center;
+  animation: mag-turn-back 260ms var(--me-ease) backwards;
+}
+
+.mag-turn[data-turn="fade"] {
+  animation: mag-fade 160ms linear backwards;
+}
+
+.mag-page {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 1fr) var(--mag-row-h);
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mag-secondaries {
+  display: grid;
+  grid-template-columns: repeat(var(--mag-cols), minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mag-page[data-kind="portrait"] {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.mag-page[data-kind="portrait"] .mag-secondaries {
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: var(--mag-row-h);
+  gap: 8px;
+}
+
+.mag-page[data-kind="band"] {
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(280px, 40%) minmax(0, 1fr);
+}
+
+/* A story: its own tint (from its image, else its feed), the serif headline, source · age. */
+.mag-story {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 18px;
   color: var(--card-on-tint);
   background: var(--card-tint);
   box-shadow: var(--me-shadow-card);
-  cursor: grab;
-  touch-action: pan-y;
   user-select: none;
   -webkit-touch-callout: none;
   transition:
-    transform var(--me-dur-card) var(--me-ease),
+    opacity var(--me-dur-card) ease,
     background-color var(--me-dur-card) ease;
-  animation: morning-card-in var(--me-dur-card) var(--me-ease) backwards;
 }
 
-.morning-story[data-enter="left"] {
-  --me-enter-x: -40px;
+.mag-story:has(.mag-story-link:focus-visible) {
+  outline: 3px solid var(--me-accent);
+  outline-offset: -3px;
 }
 
-.morning-story[data-enter="right"] {
-  --me-enter-x: 40px;
+/* Read (after a turn, or opened): the story keeps its place, dimmed. */
+.mag-story--read {
+  opacity: 0.55;
+  filter: saturate(0.6);
 }
 
-.morning-story--dragging {
-  cursor: grabbing;
+.mag-headline {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--card-on-tint);
+  font-family: var(--me-font-headline);
+  font-weight: 600;
+  -webkit-box-orient: vertical;
+  text-wrap: pretty;
 }
 
-.morning-story-media {
+/* The headline is the link; its hit area covers the whole story. */
+.mag-story-link {
+  margin: 0;
+  color: inherit;
+  text-decoration: none;
+  outline: none;
+  -webkit-user-drag: none;
+}
+
+.mag-story-link::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  content: "";
+}
+
+.mag-eyebrow {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--card-on-tint) 78%, var(--card-tint));
+  font: 600 12px/16px var(--nf-font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The source is set in tracked capitals; the age stays in plain words ("9 hours ago"). */
+.mag-source {
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.mag-read-tag {
+  margin-right: 8px;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--card-on-tint) 40%, transparent);
+  border-radius: 999px;
+  color: var(--card-on-tint);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+/* Controls on a story sit above the stretched link. */
+.mag-star,
+.mag-summarize {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--card-on-tint) 86%, var(--card-tint));
+  background: transparent;
+  font-size: 20px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.mag-star[aria-pressed="true"] {
+  color: var(--me-brass-400);
+}
+
+.mag-star:hover,
+.mag-summarize:hover {
+  background: color-mix(in srgb, var(--card-on-tint) 10%, transparent);
+}
+
+.mag-star:focus-visible,
+.mag-summarize:focus-visible {
+  outline: 2px solid var(--card-on-tint);
+  outline-offset: -2px;
+}
+
+.mag-summarize {
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--card-on-tint) 24%, transparent);
+  font: 600 13px/18px var(--nf-font-ui);
+}
+
+.mag-summarize .arco-icon {
+  font-size: 15px;
+}
+
+/* The lead: image beside the text, which sits on the tint. */
+.mag-lead {
+  display: flex;
+  border-radius: var(--me-radius-card);
+}
+
+.mag-lead-media {
   position: relative;
   flex: 0 0 40%;
   min-width: 0;
   overflow: hidden;
 }
 
-.morning-story-media img {
+.mag-lead-media img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -281,7 +438,8 @@ body[arco-theme="dark"] {
 }
 
 /* The image melts into the tint: no hard seam. */
-.morning-story-media::after {
+.mag-lead-media::after,
+.mag-secondary-thumb::after {
   --me-blend:
     transparent 0%, color-mix(in srgb, var(--card-tint) 12%, transparent) 25%,
     color-mix(in srgb, var(--card-tint) 40%, transparent) 50%,
@@ -289,222 +447,388 @@ body[arco-theme="dark"] {
 
   position: absolute;
   inset: 0 0 0 auto;
-  width: clamp(48px, 30%, 128px);
+  width: clamp(40px, 30%, 128px);
   background: linear-gradient(to right, var(--me-blend));
   content: "";
 }
 
-.morning-story-body {
+.mag-lead-body {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
   min-height: 0;
-  padding: 28px;
+  padding: 20px 24px 14px;
   overflow: hidden;
+  container: mag-lead / size;
 }
 
-.morning-story-eyebrow {
-  margin: 0;
-  overflow: hidden;
-  color: color-mix(in srgb, var(--card-on-tint) 80%, var(--card-tint));
-  font: 600 12px/16px var(--nf-font-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The source is set in tracked capitals; the age stays in plain words ("9 hours ago"). */
-.morning-story-source {
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.morning-story-headline {
-  display: -webkit-box;
-  margin: 0;
-  overflow: hidden;
-  color: var(--card-on-tint);
-  font-family: var(--me-font-headline);
-  font-size: clamp(22px, 2.4vw + 6px, 30px);
-  font-weight: 600;
-  line-height: 1.15;
-  text-wrap: balance;
-  -webkit-box-orient: vertical;
+.mag-lead-headline {
+  font-size: clamp(22px, 1.6vw + 12px, 30px);
+  line-height: 1.14;
   -webkit-line-clamp: 3;
   line-clamp: 3;
 }
 
-.morning-story-excerpt {
+.mag-lead-excerpt {
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
-  color: color-mix(in srgb, var(--card-on-tint) 88%, var(--card-tint));
-  font: 400 16px/24px var(--nf-font-ui);
+  color: color-mix(in srgb, var(--card-on-tint) 86%, var(--card-tint));
+  font: 400 15px/22px var(--nf-font-ui);
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
-.morning-story-meta {
+.mag-lead-meta {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  margin: 4px 0 0;
-  color: color-mix(in srgb, var(--card-on-tint) 88%, var(--card-tint));
-  font: 500 14px/20px var(--nf-font-ui);
-}
-
-.morning-story-reading-time {
-  color: var(--card-accent);
-}
-
-.morning-story-folder {
-  padding: 2px 8px;
-  border: 1px solid color-mix(in srgb, var(--card-on-tint) 30%, transparent);
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-/* No image: the whole card is the tinted panel, the source mark large, the headline bigger. */
-.morning-story--text-only .morning-story-body {
-  padding: 32px 40px;
-}
-
-.morning-story-mark {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--card-on-tint) 12%, transparent);
-}
-
-.morning-story-mark-icon,
-.morning-story-mark .feed-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-}
-
-.morning-story--text-only .morning-story-headline {
-  font-size: clamp(26px, 3vw + 6px, 36px);
-}
-
-/* Portrait (either screen): image on top, text below. */
-@media (orientation: portrait) {
-  .morning-story {
-    flex-direction: column;
-  }
-
-  .morning-story-media {
-    flex: 0 0 38%;
-  }
-
-  .morning-story-media::after {
-    inset: auto 0 0;
-    width: auto;
-    height: clamp(48px, 30%, 112px);
-    background: linear-gradient(to bottom, var(--me-blend));
-  }
-
-  .morning-story-body {
-    justify-content: flex-start;
-    padding: 20px 24px 24px;
-  }
-}
-
-@media (min-height: 900px) {
-  .morning-story-excerpt {
-    -webkit-line-clamp: 5;
-    line-clamp: 5;
-  }
-}
-
-/* Action bar: the contract. Same order and icons everywhere. */
-.morning-action-bar {
-  display: grid;
-  flex: 0 0 auto;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  width: 100%;
-  max-width: 760px;
-  margin: 0 auto;
-}
-
-.morning-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   gap: 8px;
-  min-width: 0;
-  height: 56px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--me-radius-action);
-  font: 600 15px/20px var(--nf-font-ui);
-  cursor: pointer;
-  touch-action: manipulation;
-  transition:
-    transform var(--me-dur-chip) ease,
-    filter var(--me-dur-chip) ease;
+  margin: 0 -10px 0 0;
+  color: color-mix(in srgb, var(--card-on-tint) 86%, var(--card-tint));
+  font: 500 13px/18px var(--nf-font-ui);
 }
 
-.morning-action:active {
-  transform: scale(0.97);
-  filter: brightness(0.92);
-}
-
-.morning-action-icon {
-  flex: 0 0 auto;
-  width: 20px;
-  height: 20px;
-  font-size: 20px;
-}
-
-.morning-action-label {
+.mag-lead-reading-time {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
+  color: var(--card-accent);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.morning-action--skip {
-  color: var(--me-skip-text);
-  background: var(--me-skip-bg);
+/* A tall lead (a portrait page) has room for more of the excerpt. */
+@container mag-lead (min-height: 260px) {
+  .mag-lead-excerpt {
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+  }
 }
 
-.morning-action--later {
-  color: var(--me-later-text);
-  background: var(--me-later-bg);
+/* A narrow lead keeps the Summarize icon and drops its word. */
+@container mag-lead (max-width: 340px) {
+  .mag-summarize {
+    padding: 0;
+  }
+
+  .mag-summarize-label {
+    display: none;
+  }
 }
 
-.morning-action--open {
+/* A short lead drops the excerpt before anything else. */
+@container mag-lead (max-height: 236px) {
+  .mag-lead-excerpt {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+}
+
+@container mag-lead (max-height: 200px) {
+  .mag-lead-excerpt {
+    display: none;
+  }
+}
+
+@container mag-lead (max-height: 150px) {
+  .mag-lead-headline {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+
+/* No image: the whole lead is the tinted panel, with the source mark. */
+.mag-lead--text-only .mag-lead-body {
+  padding-inline: 32px;
+}
+
+.mag-lead-mark {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card-on-tint) 12%, transparent);
+}
+
+.mag-lead-mark-icon,
+.mag-lead-mark .feed-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+
+@container mag-lead (max-height: 260px) {
+  .mag-lead-mark {
+    display: none;
+  }
+}
+
+/* Portrait: the image above the text, short. */
+.mag-page[data-kind="portrait"] .mag-lead {
+  flex-direction: column;
+}
+
+.mag-page[data-kind="portrait"] .mag-lead-media {
+  flex: 0 0 34%;
+  max-height: 280px;
+}
+
+.mag-page[data-kind="portrait"] .mag-lead-media::after,
+.mag-page[data-kind="wide"] .mag-secondary-thumb::after {
+  inset: auto 0 0;
+  width: auto;
+  height: clamp(32px, 45%, 96px);
+  background: linear-gradient(to bottom, var(--me-blend));
+}
+
+/* The portrait lead is short: source · age share a row with the Summarize and Later controls. */
+.mag-page[data-kind="portrait"] .mag-lead-body {
+  display: grid;
+  grid-template:
+    "eyebrow meta" 44px
+    "headline headline" auto
+    "excerpt excerpt" auto / minmax(0, 1fr) auto;
+  align-content: start;
+  gap: 2px 8px;
+  padding: 4px 8px 10px 18px;
+}
+
+.mag-page[data-kind="portrait"] .mag-lead-body > .mag-eyebrow {
+  grid-area: eyebrow;
+  align-self: center;
+}
+
+.mag-page[data-kind="portrait"] .mag-lead-meta {
+  grid-area: meta;
+  margin: 0;
+}
+
+.mag-page[data-kind="portrait"] .mag-lead-reading-time,
+.mag-page[data-kind="portrait"] .mag-lead-mark {
+  display: none;
+}
+
+.mag-page[data-kind="portrait"] .mag-lead-headline {
+  grid-area: headline;
+  padding-right: 10px;
+  font-size: 21px;
+  line-height: 1.16;
+}
+
+.mag-page[data-kind="portrait"] .mag-lead-excerpt {
+  grid-area: excerpt;
+  margin-top: 6px;
+  padding-right: 10px;
+}
+
+/* The secondaries: a grid of areas, so the headline, source and star never collide. */
+.mag-secondary {
+  display: grid;
+  grid-template:
+    "headline headline" minmax(0, 1fr)
+    "eyebrow star" 44px / minmax(0, 1fr) 44px;
+  column-gap: 4px;
+  padding: 12px 4px 2px 14px;
+}
+
+.mag-secondary--thumb {
+  grid-template:
+    "thumb thumb" 72px
+    "headline headline" minmax(0, 1fr)
+    "eyebrow star" 44px / minmax(0, 1fr) 44px;
+  row-gap: 10px;
+  padding-top: 0;
+}
+
+.mag-secondary-thumb {
+  position: relative;
+  grid-area: thumb;
+  margin: 0 -4px 0 -14px;
+  overflow: hidden;
+}
+
+.mag-secondary-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.mag-secondary-headline {
+  grid-area: headline;
+  align-self: start;
+  padding-right: 10px;
+  font-size: 17px;
+  line-height: 1.22;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+/* Without a thumbnail there is room for a fourth line, set a little larger. */
+.mag-page[data-kind="wide"] .mag-secondary:not(.mag-secondary--thumb) .mag-secondary-headline {
+  font-size: 19px;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+}
+
+/* Source over age, so a narrow card keeps both. */
+.mag-secondary .mag-eyebrow {
+  display: flex;
+  flex-direction: column;
+  grid-area: eyebrow;
+  align-self: center;
+}
+
+.mag-secondary .mag-eyebrow > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mag-secondary .mag-eyebrow time {
+  font-weight: 500;
+}
+
+.mag-secondary .mag-eyebrow-dot {
+  display: none;
+}
+
+.mag-secondary .mag-read-tag {
+  margin-right: 6px;
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.mag-secondary .mag-star {
+  grid-area: star;
+}
+
+/* Portrait rows: thumbnail, two lines of headline over the source, the star at the end. */
+.mag-page[data-kind="portrait"] .mag-secondary {
+  grid-template:
+    "headline star" minmax(0, 1fr)
+    "eyebrow star" auto / minmax(0, 1fr) 44px;
+  row-gap: 2px;
+  padding: 7px 2px 7px 14px;
+  border-radius: 14px;
+}
+
+.mag-page[data-kind="portrait"] .mag-secondary--thumb {
+  grid-template:
+    "thumb headline star" minmax(0, 1fr)
+    "thumb eyebrow star" auto / 48px minmax(0, 1fr) 44px;
+  column-gap: 12px;
+  padding-left: 10px;
+}
+
+.mag-page[data-kind="portrait"] .mag-secondary-thumb {
+  align-self: center;
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  border-radius: 10px;
+}
+
+.mag-page[data-kind="portrait"] .mag-secondary-thumb::after {
+  display: none;
+}
+
+.mag-page[data-kind="portrait"] .mag-secondary-headline {
+  align-self: end;
+  padding-right: 0;
+  font-size: 15.5px;
+  line-height: 1.2;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.mag-page[data-kind="portrait"] .mag-secondary .mag-star {
+  align-self: center;
+}
+
+/* A row has one line for source · age. */
+.mag-page[data-kind="portrait"] .mag-secondary .mag-eyebrow {
+  display: block;
+}
+
+.mag-page[data-kind="portrait"] .mag-secondary .mag-eyebrow-dot {
+  display: inline;
+}
+
+/* The page footer: ‹ Section · n / N ›. */
+.mag-footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin-top: 10px;
+}
+
+.mag-page-indicator {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--me-text-muted);
+  font: 600 13px/18px var(--nf-font-ui);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mag-turn-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 48px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--me-hairline);
+  border-radius: 999px;
+  color: var(--me-text);
+  background: transparent;
+  font-size: 20px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.mag-turn-button--next:not(:disabled) {
+  border-color: transparent;
   color: var(--me-on-accent);
   background: var(--me-accent);
 }
 
-/* The only gradient in the view: the AI wash, 28% over the paper in both themes. */
-.morning-action--summarize {
-  color: var(--me-summarize-text);
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--me-ai-1) 28%, var(--me-surface-paper)),
-    color-mix(in srgb, var(--me-ai-2) 28%, var(--me-surface-paper)),
-    color-mix(in srgb, var(--me-ai-3) 28%, var(--me-surface-paper))
-  );
+.mag-turn-button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
-/* Undo toast: bottom centre, above the action bar. */
+.mag-turn-button:focus-visible {
+  outline: 2px solid var(--me-accent);
+  outline-offset: 3px;
+}
+
+/* The caught-up page and the loading states sit centred on the stage. */
+.mag-turn > .morning-caught-up,
+.mag-turn > .morning-state {
+  align-self: center;
+}
+
+/* Undo toast: in the middle of the page footer (desk mode: just above the deck). */
 .morning-undo-toast {
-  position: absolute;
-  bottom: calc(56px + 28px);
-  left: 50%;
+  flex: 0 1 auto;
+  margin: 0 auto;
   z-index: 5;
   display: flex;
   align-items: center;
@@ -513,13 +837,13 @@ body[arco-theme="dark"] {
   max-width: calc(100% - 32px);
   min-height: 44px;
   padding: 4px 4px 4px 16px;
+  border: 1px solid var(--me-toast-border);
   border-radius: 999px;
   color: var(--me-toast-text);
   background: var(--me-toast-bg);
   box-shadow: 0 10px 28px -10px rgb(0 0 0 / 45%);
   font: 500 14px/20px var(--nf-font-ui);
-  transform: translateX(-50%);
-  animation: morning-toast-in var(--me-dur-chip) var(--me-ease) both;
+  animation: mag-toast-in var(--me-dur-chip) var(--me-ease) both;
 }
 
 .morning-undo-toast-message {
@@ -622,10 +946,10 @@ body[arco-theme="dark"] {
   margin: 0;
 }
 
-/* Outer screen, landscape (≈678×466): compact header with the folder pill, slimmer bar. */
+/* Outer screen, landscape (≈678×466): compact header with the section pill, tighter page. */
 @media (max-height: 520px) {
   .morning-edition {
-    padding: 8px 16px 10px;
+    padding: 8px 16px 8px;
   }
 
   .morning-title {
@@ -646,45 +970,38 @@ body[arco-theme="dark"] {
     margin-top: 8px;
   }
 
-  .morning-stage {
-    padding: 10px 0;
+  .mag-stage {
+    margin-top: 10px;
   }
 
-  .morning-story {
+  .mag-footer {
+    margin-top: 6px;
+  }
+
+  .mag-lead {
     border-radius: var(--me-radius-card-outer);
   }
 
-  .morning-story-media {
-    flex-basis: 42%;
-  }
-
-  .morning-story-body {
+  .mag-lead-body {
     gap: 8px;
-    padding: 18px;
+    padding: 14px 18px 8px;
   }
 
-  .morning-story-excerpt {
-    font-size: 15px;
-    line-height: 22px;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+  .mag-lead-headline {
+    font-size: 21px;
+    line-height: 1.16;
   }
 
-  .morning-action-bar {
-    gap: 8px;
+  .mag-secondary {
+    border-radius: 14px;
   }
 
-  .morning-action {
-    height: 48px;
-    border-radius: 12px;
-  }
-
-  .morning-undo-toast {
-    bottom: calc(48px + 20px);
+  .mag-secondary-headline {
+    font-size: 16px;
   }
 }
 
-/* Narrow (outer portrait): icon over label so every label stays whole. */
+/* Narrow (outer portrait). */
 @media (max-width: 560px) {
   .morning-edition {
     padding-inline: 16px;
@@ -699,45 +1016,92 @@ body[arco-theme="dark"] {
     font-size: 24px;
     line-height: 30px;
   }
+}
 
-  .morning-story-body {
-    gap: 10px;
-    padding: 16px 20px 20px;
-  }
+/*
+ * The open book (two segments side by side): one page per segment, the hinge column empty. The
+ * header and the chips sit over the left page; the right page lines up with it.
+ */
+.morning-edition--spread {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: grid;
+  grid-template:
+    "header hinge head-right" auto
+    "chips hinge head-right" auto
+    "left hinge right" minmax(0, 1fr)
+    "foot-left hinge foot-right" auto
+    / var(--mag-spread-left) var(--mag-spread-hinge) minmax(0, 1fr);
+  width: auto;
+  height: auto;
+  padding: 0;
+}
 
-  .morning-story-excerpt {
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
+@media (horizontal-viewport-segments: 2) {
+  .morning-edition--spread {
+    grid-template-columns:
+      env(viewport-segment-width 0 0, var(--mag-spread-left))
+      calc(env(viewport-segment-left 1 0, 0px) - env(viewport-segment-right 0 0, 0px))
+      minmax(0, 1fr);
   }
 }
 
-/* A narrow view (outer portrait, or the inner screen beside the rail): icon over label, so every
-   label stays whole. Measured on the view, not the window, because the rail takes 80px. */
-@container (max-width: 600px) {
-  .morning-action-bar {
-    gap: 8px;
-  }
-
-  .morning-action {
-    flex-direction: column;
-    gap: 2px;
-    padding: 0 4px;
-    font-size: 13px;
-    line-height: 16px;
-  }
+.morning-edition--spread > * {
+  min-width: 0;
 }
 
-/* COMPACT window class: the floating tab bar covers the bottom of the page. */
-@media (max-width: 599px) and (min-height: 480px) {
-  .morning-edition {
-    padding-bottom: calc(var(--nf-floating-bar-clearance) + 8px);
-  }
+.mag-spread-header {
+  grid-area: header;
+  padding: 14px 20px 0;
 }
 
-@keyframes morning-card-in {
+.mag-spread-chips {
+  grid-area: chips;
+  min-width: 0;
+  padding: 0 20px;
+  overflow: hidden;
+}
+
+.mag-spread-chips .morning-chips {
+  margin-inline: -20px;
+  padding-inline: 20px;
+}
+
+.morning-edition--spread > .mag-stage {
+  grid-area: left;
+  margin: 12px 20px 0;
+}
+
+.morning-edition--spread > .mag-stage--right {
+  grid-area: right;
+}
+
+.mag-spread-hinge {
+  grid-area: hinge;
+  background: #000;
+}
+
+.mag-footer--left {
+  grid-area: foot-left;
+  padding: 0 20px 12px;
+}
+
+.mag-footer--right {
+  grid-area: foot-right;
+  padding: 0 20px 12px;
+}
+
+.mag-colophon {
+  margin: auto;
+  color: var(--me-text-muted);
+  font: italic 500 17px/24px var(--me-font-headline);
+}
+
+@keyframes mag-turn-forward {
   from {
     opacity: 0;
-    transform: translateX(var(--me-enter-x, 0));
+    transform: translateX(32px) perspective(1400px) rotateY(-7deg);
   }
 
   to {
@@ -746,28 +1110,50 @@ body[arco-theme="dark"] {
   }
 }
 
-@keyframes morning-toast-in {
+@keyframes mag-turn-back {
   from {
     opacity: 0;
-    transform: translate(-50%, 8px);
+    transform: translateX(-32px) perspective(1400px) rotateY(7deg);
   }
 
   to {
     opacity: 1;
-    transform: translateX(-50%);
+    transform: none;
+  }
+}
+
+@keyframes mag-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mag-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .morning-story,
+  .mag-story,
   .morning-progress-bar span,
-  .morning-action,
   .morning-chip {
     transition: none;
   }
 
-  .morning-story {
-    --me-enter-x: 0;
+  .mag-turn[data-turn="forward"],
+  .mag-turn[data-turn="back"] {
+    animation: mag-fade 160ms linear backwards;
   }
 
   .morning-undo-toast {
@@ -776,7 +1162,7 @@ body[arco-theme="dark"] {
 }
 
 /*
- * Desk (laptop) mode, stage 2. The whole window, like a laptop: the story on the paper above, the
+ * Desk (laptop) mode, stage 2. The whole window, like a laptop: the page on the paper above, the
  * control deck below. The deck stays espresso in both themes (it is the "keyboard"). On a real
  * horizontal fold the rows follow the segments and the hinge row holds nothing interactive;
  * otherwise the window splits about 45 / 55.
@@ -853,36 +1239,33 @@ body {
   font: 500 15px/20px var(--nf-font-ui);
 }
 
-.morning-edition--desk .morning-stage {
-  padding: 0;
+.morning-edition--desk .mag-stage {
+  margin: 0;
 }
 
-/* The compact card: image left, eyebrow, a two-line headline and a one-line excerpt. */
-.morning-edition--desk .morning-story {
-  flex-direction: row;
-  border-radius: var(--me-radius-card-outer);
+.morning-edition--desk .morning-folder-pill {
+  display: block;
 }
 
-.morning-edition--desk .morning-story-media {
-  flex: 0 0 34%;
+/* The band: the lead and its secondaries in one row on the top half. */
+.mag-page[data-kind="band"] .mag-lead-body {
+  gap: 6px;
+  padding: 12px 18px 4px;
 }
 
-.morning-edition--desk .morning-story-body {
-  justify-content: center;
-  gap: 8px;
-  padding: 16px 28px;
+.mag-page[data-kind="band"] .mag-lead-headline {
+  font-size: 20px;
+  line-height: 1.16;
 }
 
-.morning-edition--desk .morning-story-headline {
-  font-size: 24px;
-  line-height: 1.15;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+.mag-page[data-kind="band"] .mag-lead-media {
+  flex-basis: 36%;
 }
 
-.morning-edition--desk .morning-story-excerpt {
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
+.mag-page[data-kind="band"] .mag-secondary-headline {
+  font-size: 17px;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
 }
 
 /* The deck: toast row, the four buttons, then progress and provenance. */
@@ -938,7 +1321,7 @@ body {
 
 .morning-deck {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
   align-self: center;
   gap: 14px;
   width: 100%;
@@ -997,27 +1380,20 @@ body {
   letter-spacing: 0.02em;
 }
 
-.morning-deck-button--skip {
+.morning-deck-button--previous,
+.morning-deck-button--undo {
   border-color: var(--me-deck-line);
   color: var(--me-deck-text);
   background: var(--me-deck-skip);
 }
 
-.morning-deck-button--skip .morning-deck-hint {
+.morning-deck-button--previous .morning-deck-hint,
+.morning-deck-button--undo .morning-deck-hint {
   color: var(--me-deck-muted);
 }
 
-.morning-deck-button--later {
-  color: var(--me-espresso-800);
-  background: var(--me-brass-400);
-}
-
-.morning-deck-button--later .morning-deck-hint {
-  color: #4a3b24;
-}
-
-/* Open: the primary action, wider, ringed in the deck accent. */
-.morning-deck-button--open {
+/* Next page: the primary key, wider, ringed in the deck accent. */
+.morning-deck-button--next {
   color: var(--me-espresso-800);
   background: var(--me-crema-50);
   box-shadow:
@@ -1025,25 +1401,36 @@ body {
     0 0 0 6px var(--me-deck-accent);
 }
 
-.morning-deck-button--open .morning-deck-hint {
+.morning-deck-button--next .morning-deck-hint {
   color: #5a4e42;
 }
 
-.morning-deck-button--open:focus-visible {
+.morning-deck-button--next:focus-visible {
   outline-color: var(--me-crema-50);
   outline-offset: 8px;
 }
 
-/* Dark theme is the night read: a cream slab this large glares in a dark room, so Open becomes a
+/* Dark theme is the night read: a cream slab this large glares in a dark room, so Next becomes a
    warm dark key with a cream label; the accent ring still marks it as the primary action. */
-body[arco-theme="dark"] .morning-deck-button--open {
+body[arco-theme="dark"] .morning-deck-button--next {
   border-color: rgb(251 247 241 / 22%);
   color: var(--me-cream-label);
   background: color-mix(in srgb, var(--me-crema-50) 14%, var(--me-deck-bg));
 }
 
-body[arco-theme="dark"] .morning-deck-button--open .morning-deck-hint {
+body[arco-theme="dark"] .morning-deck-button--next .morning-deck-hint {
   color: var(--me-deck-muted);
+}
+
+/* Nothing to go back to, or nothing to undo: the key stays in place, quiet. */
+.morning-deck-button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.morning-deck-button:disabled:active {
+  transform: none;
+  filter: none;
 }
 
 .morning-deck-button--summarize {
@@ -1151,19 +1538,6 @@ body[arco-theme="dark"] .morning-deck-button--open .morning-deck-hint {
   .morning-desk-top {
     gap: 6px;
     padding: 8px 16px 10px;
-  }
-
-  .morning-edition--desk .morning-story-body {
-    gap: 6px;
-    padding: 12px 20px;
-  }
-
-  .morning-edition--desk .morning-story-headline {
-    font-size: 20px;
-  }
-
-  .morning-edition--desk .morning-story-meta {
-    display: none;
   }
 
   .morning-desk-deck {

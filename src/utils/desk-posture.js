@@ -54,16 +54,48 @@ export const detectHorizontalFold = (segments) => {
   }
 }
 
+/**
+ * Two segments side by side (a vertical hinge, the open book): the left segment's width, the
+ * hinge band between them and the right segment. Catch up lays a two-page spread across them.
+ * Null for anything else.
+ */
+export const detectVerticalFold = (segments) => {
+  if (!Array.isArray(segments) || segments.length !== 2) {
+    return null
+  }
+  const [left, right] = segments
+    .map((segment) => toRect(segment))
+    .toSorted((first, second) => first.x - second.x)
+  const leftRight = left.x + left.width
+  const isSideBySide =
+    Math.abs(left.y - right.y) < EPSILON &&
+    Math.abs(left.height - right.height) < EPSILON &&
+    right.x >= leftRight - EPSILON
+  if (!isSideBySide) {
+    return null
+  }
+  return {
+    leftWidth: left.width,
+    hingeLeft: leftRight,
+    hingeWidth: Math.max(0, right.x - leftRight),
+    rightLeft: right.x,
+    rightWidth: right.width,
+  }
+}
+
 const isLandscapeDesk = ({ width, height }) => width > height && width >= DESK_MIN_WIDTH
 
-/** "fold" (lay out on the real segments), "toggle" (the remembered split) or null (normal view). */
-export const resolveDeskMode = ({ fold, preferred, width, height }) => {
+/**
+ * "fold" (lay out on the real segments), "toggle" (the remembered split) or null (normal view).
+ * An open book (a vertical fold) is read as a spread, never as a desk.
+ */
+export const resolveDeskMode = ({ fold, preferred, spread, width, height }) => {
   if (fold) {
     return "fold"
   }
-  return preferred && isLandscapeDesk({ width, height }) ? "toggle" : null
+  return preferred && !spread && isLandscapeDesk({ width, height }) ? "toggle" : null
 }
 
 /** The header toggle: only in landscape ≥ 600, and not when a real fold already decides. */
-export const canOfferDeskToggle = ({ fold, width, height }) =>
-  !fold && isLandscapeDesk({ width, height })
+export const canOfferDeskToggle = ({ fold, spread, width, height }) =>
+  !fold && !spread && isLandscapeDesk({ width, height })
