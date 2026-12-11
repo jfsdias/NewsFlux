@@ -1,0 +1,232 @@
+/*
+ * Immersive reader side rail and floating Back button (docs/design/immersive-reader.md). Round
+ * glass buttons, 48px (44px minimum on the smallest screens), stacked on the trailing edge and
+ * anchored low, where a thumb rests. They float over the hero and the tint, so the glass keeps
+ * its own polarity instead of following the page; reduced transparency makes it solid.
+ */
+.imm-chrome {
+  --imm-rail-size: 48px;
+  --imm-rail-gap: 10px;
+  --imm-rail-edge: 12px;
+  --imm-glass-fill: rgb(18 18 20 / 44%);
+  --imm-glass-border: rgb(255 255 255 / 16%);
+  --imm-glass-ink: #f5f1ea;
+  --imm-glass-shadow: 0 6px 18px rgb(0 0 0 / 28%);
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+body:not([arco-theme="dark"]) .imm-chrome {
+  --imm-glass-fill: rgb(255 255 255 / 66%);
+  --imm-glass-border: rgb(20 16 12 / 12%);
+  --imm-glass-ink: #1f1b16;
+  --imm-glass-shadow: 0 6px 18px rgb(40 30 20 / 16%);
+}
+
+.article-container[data-reader-theme="dark"] .imm-chrome,
+.article-container[data-reader-theme="black"] .imm-chrome,
+.article-container[data-reader-theme="warm-night"] .imm-chrome {
+  --imm-glass-fill: rgb(18 18 20 / 44%);
+  --imm-glass-border: rgb(255 255 255 / 16%);
+  --imm-glass-ink: #f5f1ea;
+  --imm-glass-shadow: 0 6px 18px rgb(0 0 0 / 28%);
+}
+
+.article-container[data-reader-theme="light"] .imm-chrome,
+.article-container[data-reader-theme="sepia"] .imm-chrome {
+  --imm-glass-fill: rgb(255 255 255 / 66%);
+  --imm-glass-border: rgb(20 16 12 / 12%);
+  --imm-glass-ink: #1f1b16;
+  --imm-glass-shadow: 0 6px 18px rgb(40 30 20 / 16%);
+}
+
+.nf-round-glass {
+  display: inline-flex;
+  box-sizing: border-box;
+  width: var(--imm-rail-size);
+  height: var(--imm-rail-size);
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--imm-glass-border);
+  border-radius: 50%;
+  background-color: var(--imm-glass-fill);
+  box-shadow: var(--imm-glass-shadow);
+  color: var(--imm-glass-ink);
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  touch-action: manipulation;
+  transition:
+    transform var(--nf-motion-fast, 120ms) ease,
+    background-color var(--nf-motion-fast, 120ms) ease;
+}
+
+.nf-round-glass .arco-icon {
+  width: 22px;
+  height: 22px;
+}
+
+@media (hover: hover) {
+  .nf-round-glass:hover:not(:disabled) {
+    background-image: linear-gradient(rgb(255 255 255 / 10%), rgb(255 255 255 / 10%));
+  }
+}
+
+.nf-round-glass:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.nf-round-glass:focus-visible {
+  outline: 3px solid var(--nf-accent-focus, var(--nf-focus-ring, #9bbaff));
+  outline-offset: 2px;
+}
+
+.nf-round-glass:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* Back sits in the top corner on the start side, clear of the status area. */
+.imm-chrome__back {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + var(--imm-rail-edge));
+  inset-inline-start: calc(env(safe-area-inset-left, 0px) + var(--imm-rail-edge));
+}
+
+.reader-rail {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  inset-inline-end: calc(env(safe-area-inset-right, 0px) + var(--imm-rail-edge));
+  display: flex;
+  flex-direction: column;
+  gap: var(--imm-rail-gap);
+  pointer-events: none;
+}
+
+.reader-rail,
+.imm-chrome__back {
+  transition:
+    transform 200ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 160ms ease;
+}
+
+/* Hidden while reading down; scrolling up (or focus inside) brings it back. */
+.reader-rail--hidden:not(:focus-within) {
+  transform: translateX(calc(100% + var(--imm-rail-edge) + 8px));
+  opacity: 0;
+}
+
+[dir="rtl"] .reader-rail--hidden:not(:focus-within) {
+  transform: translateX(calc(-100% - var(--imm-rail-edge) - 8px));
+}
+
+.imm-chrome--hidden .imm-chrome__back:not(:focus-visible) {
+  transform: translateY(calc(-100% - var(--imm-rail-edge)));
+  opacity: 0;
+}
+
+.reader-rail--hidden:not(:focus-within) .nf-round-glass,
+.imm-chrome--hidden .imm-chrome__back:not(:focus-visible) {
+  pointer-events: none;
+}
+
+/* Colour as an accent only: a small tinted circle behind the icon of Later, Read and Summarize. */
+.reader-rail__icon {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.reader-rail__button[data-tone="later"] .reader-rail__icon {
+  background-color: rgb(77 148 255 / 26%);
+  color: #a9cbff;
+}
+
+.reader-rail__button[data-tone="dismiss"] .reader-rail__icon {
+  background-color: rgb(255 92 92 / 24%);
+  color: #ffb3ad;
+}
+
+.reader-rail__button[data-tone="summarize"] .reader-rail__icon {
+  background-color: rgb(164 120 255 / 26%);
+  color: #d6c4ff;
+}
+
+body:not([arco-theme="dark"]) .reader-rail__button[data-tone="later"] .reader-rail__icon {
+  background-color: rgb(30 110 230 / 14%);
+  color: #1458c4;
+}
+
+body:not([arco-theme="dark"]) .reader-rail__button[data-tone="dismiss"] .reader-rail__icon {
+  background-color: rgb(210 40 40 / 12%);
+  color: #b3261e;
+}
+
+body:not([arco-theme="dark"]) .reader-rail__button[data-tone="summarize"] .reader-rail__icon {
+  background-color: rgb(120 70 220 / 13%);
+  color: #6a3fc8;
+}
+
+.reader-rail__button[aria-pressed="true"][data-tone="later"] .reader-rail__icon {
+  background-color: rgb(77 148 255 / 48%);
+}
+
+/* A fold (Duo half-open): the rail starts below the hinge, in the lower segment. */
+@media (vertical-viewport-segments: 2) {
+  .imm-chrome {
+    --imm-rail-size: 44px;
+    --imm-rail-gap: 8px;
+  }
+
+  .reader-rail {
+    top: calc(env(viewport-segment-top 0 1, 342px) + 8px);
+    bottom: auto;
+  }
+}
+
+/* Small screens: 44px buttons, closer together, still above the 44px minimum. */
+@container reader (max-width: 520px) {
+  .imm-chrome {
+    --imm-rail-size: 44px;
+    --imm-rail-gap: 8px;
+    --imm-rail-edge: 10px;
+  }
+
+  .reader-rail__icon {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-rail,
+  .imm-chrome__back,
+  .nf-round-glass {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .nf-round-glass {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: color-mix(in srgb, var(--imm-glass-fill) 100%, #121214);
+  }
+
+  body:not([arco-theme="dark"]) .nf-round-glass {
+    background-color: #fbf8f3;
+  }
+
+  body[arco-theme="dark"] .nf-round-glass {
+    background-color: #1c1b1d;
+  }
+}

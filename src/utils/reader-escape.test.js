@@ -46,3 +46,11 @@ test("reader Escape is deferred while the summary sheet is mounted", () => {
 
   assert.equal(shouldDeferReaderEscape({ defaultPrevented: false }, documentRef), true)
 })
+
+test("reader Escape is deferred while the immersive reader's coach mark is open", () => {
+  const documentRef = {
+    querySelector: (selector) => (selector.split(", ").includes(".reader-coach-wrap") ? {} : null),
+  }
+
+  assert.equal(shouldDeferReaderEscape({ defaultPrevented: false }, documentRef), true)
+})
