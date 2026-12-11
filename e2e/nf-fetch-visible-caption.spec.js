@@ -1,5 +1,8 @@
 import { expect, test } from "./support/fixtures.js"
 
+// The classic reader (Settings › Appearance › Immersive reader off): this spec covers its bars;
+// the immersive rail is covered by e2e/immersive-reader.spec.js.
+
 test("NF-FETCH-1: visible figure caption preserves editorial line breaks", async ({
   openApp,
   mock,
@@ -42,7 +45,7 @@ test("NF-FETCH-2: fetched full content saved in Miniflux replaces the teaser for
     width: 466,
     height: 678,
     touch: true,
-    settings: { markReadBy: "manually", updateContentOnFetch: true },
+    settings: { markReadBy: "manually", updateContentOnFetch: true, immersiveReader: false },
   })
   const fullBody = "<h2>Synthetic full section</h2><p>Synthetic full article body.</p>"
   const fetchQueries = []

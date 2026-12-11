@@ -1,5 +1,8 @@
 import { expect, test } from "./support/fixtures.js"
 
+// The classic reader (Settings › Appearance › Immersive reader off): this spec covers its bars;
+// the immersive rail is covered by e2e/immersive-reader.spec.js.
+
 /**
  * NF-R4: Reader chrome (top bar, "Aa" sheet, "more" menu, end-of-article navigation) at the phone
  * (390x844) and Fold-open (884x1104) viewports, in the light and dark themes. On the phone the
@@ -40,7 +43,7 @@ for (const { width, height, phone } of VIEWPORTS) {
         width,
         height,
         touch: true,
-        settings: { themeMode: theme, markReadBy: "manually" },
+        settings: { themeMode: theme, markReadBy: "manually", immersiveReader: false },
       })
       await page.emulateMedia({ colorScheme: theme })
       const bar = page.locator(".action-buttons")
