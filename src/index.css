@@ -1,11 +1,11 @@
 :root {
   --app-lightbox-background: #000;
-  --app-shell-background: #f2f3f5;
+  --app-shell-background: #f1f1ee;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --app-shell-background: #0b0d10;
+    --app-shell-background: #0f0f10;
   }
 }
 
