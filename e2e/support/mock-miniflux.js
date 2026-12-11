@@ -211,6 +211,54 @@ const buildMorningEntries = (now, feeds, imageBase) =>
     }
   })
 
+// Immersive reader dataset (`/__e2e/dataset?name=immersive`): the same invented outlets, five
+// stories with long bodies; three carry photo-like heroes in different light (dusk, forest, harbour
+// at night), two have no image at all.
+const immersiveStories = [
+  [601, 21, 1, "dusk", "Lamplighters walk the canal path one last time this season"],
+  [602, 27, 2, "forest", "A fern survey in a wet valley counts forty kinds in one afternoon"],
+  [603, 23, 3, null, "Why the quietest hour on the river is just before the tide turns"],
+  [604, 25, 4, "harbour", "The harbour pilots who steer by the lights of the old pier"],
+  [605, 22, 5, null, "A recipe card box, passed down three times, still smells of cloves"],
+]
+const immersiveParagraphs = [
+  "The path along the water is narrow, and the people who use it know each other by their footsteps. A bicycle bell, a dog that stops at every post, a runner who never looks up. The light comes from the windows on the far bank and from the lamps that still hang every forty paces.",
+  "Nobody remembers who put the first lamps here. The oldest ones are iron, painted green so many times that the bolts have disappeared under the paint. The newer ones are copies, made to look old, and they flicker in the same way when the wind comes off the water.",
+  "Each evening the round begins at the lock and ends at the boatyard, and it takes about an hour if nobody stops to talk. Somebody always stops to talk. The conversation is about the weather, mostly, and about the water level, and about who has moved away.",
+  "There is a notebook, kept in a tin box at the lock, where every round is written down: the date, the time, which lamps would not light. Some pages are neat and some are written in a hurry with cold hands. Read together they are a kind of diary of the path itself.",
+  "When the season ends the lamps are left dark until spring, and the path belongs to the moon and the windows again. The last round is slower than the others. People come out to walk it, and the notebook gets one more line.",
+]
+const buildImmersiveEntries = (now, feeds, imageBase) =>
+  immersiveStories.map(([id, feedId, hoursAgo, palette, title]) => {
+    const feed = feeds.find((candidate) => candidate.id === feedId)
+    const published = new Date(now - hoursAgo * MORNING_HOUR).toISOString()
+    const image = palette
+      ? `<figure><img src="${imageBase}/img/${id}.png?palette=${palette}" width="${PHOTO_WIDTH}" height="${PHOTO_HEIGHT}" alt="Illustration ${id}"></figure>`
+      : ""
+    const [first, second, third, fourth, fifth] = immersiveParagraphs
+    return {
+      id,
+      user_id: 1,
+      feed_id: feed.id,
+      status: "unread",
+      hash: `i${id}`,
+      title,
+      url: `https://feed${feed.id}.example.invalid/story/${id}`,
+      comments_url: "",
+      published_at: published,
+      created_at: published,
+      changed_at: published,
+      content: `${image}<p>${first}</p><p>${second} <a href="https://feed${feed.id}.example.invalid/notes">The notebook</a> is kept at the lock.</p><blockquote><p>${third}</p></blockquote><h2>The round</h2><p>${fourth}</p><p>${fifth}</p><p>${first}</p><p>${second}</p><p>${fourth}</p>`,
+      author: "Field Desk",
+      share_code: "",
+      starred: false,
+      reading_time: 4,
+      enclosures: [],
+      tags: [],
+      feed,
+    }
+  })
+
 const sortEntries = (list, order, direction) =>
   list.toSorted((left, right) => {
     const leftValue = order === "id" ? left.id : Date.parse(left[order] ?? left.published_at)
@@ -282,17 +330,58 @@ const SKY_STOPS = [
   [0.62, [224, 122, 79]],
   [0.78, [247, 200, 115]],
 ]
+// Other light for the immersive dataset: a misty forest and a harbour at night. Same drawing,
+// different sky and ground, so each hero gives the reader a different tint.
+const PHOTO_PALETTES = {
+  dusk: {
+    sky: SKY_STOPS,
+    ground: [
+      [46, 30, 40],
+      [14, 11, 16],
+    ],
+    horizon: 0.7,
+    seed: 7,
+  },
+  forest: {
+    sky: [
+      [0, [70, 98, 92]],
+      [0.45, [138, 164, 140]],
+      [0.8, [196, 206, 178]],
+      [1, [222, 224, 198]],
+    ],
+    ground: [
+      [38, 66, 44],
+      [10, 26, 16],
+    ],
+    horizon: 0.58,
+    seed: 11,
+  },
+  harbour: {
+    sky: [
+      [0, [8, 14, 36]],
+      [0.5, [22, 44, 86]],
+      [0.85, [54, 96, 140]],
+      [1, [120, 150, 170]],
+    ],
+    ground: [
+      [20, 34, 58],
+      [4, 8, 18],
+    ],
+    horizon: 0.64,
+    seed: 23,
+  },
+}
 const mix = (from, to, amount) =>
   from.map((channel, index) => channel + (to[index] - channel) * amount)
-const skyAt = (position) => {
-  for (let index = 1; index < SKY_STOPS.length; index += 1) {
-    const [end, endColour] = SKY_STOPS[index]
-    const [start, startColour] = SKY_STOPS[index - 1]
+const skyAt = (position, stops = SKY_STOPS) => {
+  for (let index = 1; index < stops.length; index += 1) {
+    const [end, endColour] = stops[index]
+    const [start, startColour] = stops[index - 1]
     if (position <= end) {
       return mix(startColour, endColour, (position - start) / (end - start))
     }
   }
-  return SKY_STOPS.at(-1)[1]
+  return stops.at(-1)[1]
 }
 const crcTable = Array.from({ length: 256 }, (_, value) => {
   let crc = value
@@ -316,18 +405,23 @@ const pngChunk = (type, data) => {
   crc.writeUInt32BE(crc32(body))
   return Buffer.concat([length, body, crc])
 }
-const buildPhotoPng = () => {
+const buildPhotoPng = (palette = PHOTO_PALETTES.dusk) => {
   const rows = []
-  let seed = 7
+  let { seed } = palette
   for (let y = 0; y < PHOTO_HEIGHT; y += 1) {
     const row = Buffer.alloc(1 + PHOTO_WIDTH * 3)
     for (let x = 0; x < PHOTO_WIDTH; x += 1) {
       const horizon =
-        PHOTO_HEIGHT * (0.7 + 0.07 * Math.sin(x * 0.011) + 0.035 * Math.sin(x * 0.043 + 1.3))
+        PHOTO_HEIGHT *
+        (palette.horizon + 0.07 * Math.sin(x * 0.011) + 0.035 * Math.sin(x * 0.043 + 1.3))
       const colour =
         y < horizon
-          ? skyAt(y / horizon)
-          : mix([46, 30, 40], [14, 11, 16], Math.min(1, (y - horizon) / (PHOTO_HEIGHT * 0.2)))
+          ? skyAt(y / horizon, palette.sky)
+          : mix(
+              palette.ground[0],
+              palette.ground[1],
+              Math.min(1, (y - horizon) / (PHOTO_HEIGHT * 0.2)),
+            )
       seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648
       const grain = (seed % 9) - 4
       for (let channel = 0; channel < 3; channel += 1) {
@@ -347,7 +441,7 @@ const buildPhotoPng = () => {
     pngChunk("IEND", Buffer.alloc(0)),
   ])
 }
-let photoPng = null
+const photoPngs = new Map()
 
 const send = (response, status, body, headers = {}) => {
   response.writeHead(status, { ...CORS_HEADERS, "Content-Type": "application/json", ...headers })
@@ -361,7 +455,13 @@ const image = (url, response) => {
     return
   }
   if (url.pathname.endsWith(".png")) {
-    photoPng ??= buildPhotoPng()
+    const paletteName = PHOTO_PALETTES[url.searchParams.get("palette")]
+      ? url.searchParams.get("palette")
+      : "dusk"
+    if (!photoPngs.has(paletteName)) {
+      photoPngs.set(paletteName, buildPhotoPng(PHOTO_PALETTES[paletteName]))
+    }
+    const photoPng = photoPngs.get(paletteName)
     response.writeHead(200, {
       ...CORS_HEADERS,
       "Content-Type": "image/png",
@@ -401,6 +501,11 @@ const createMockMiniflux = ({ port }) => {
       categories = morningCategories
       feeds = buildMorningFeeds(datasetNow)
       entries = buildMorningEntries(datasetNow, feeds, imageBase)
+    } else if (name === "immersive") {
+      const datasetNow = Date.now()
+      categories = morningCategories
+      feeds = buildMorningFeeds(datasetNow)
+      entries = buildImmersiveEntries(datasetNow, feeds, imageBase)
     }
   }
   const faults = {}

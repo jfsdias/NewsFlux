@@ -76,6 +76,9 @@ export const test = base.extend({
   // Specs that assert Home cards by position run with Essentials off; specs about Essentials (or
   // about how Home sections share stories) opt in with `test.use({ essentials: true })`.
   essentials: [false, { option: true }],
+  // The immersive reader's first-run coach mark is a modal; specs that are not about it start with
+  // it already seen. Specs about the coach mark opt in with `test.use({ readerCoach: true })`.
+  readerCoach: [false, { option: true }],
 
   // eslint-disable-next-line no-empty-pattern
   mock: async ({}, use) => {
@@ -85,7 +88,7 @@ export const test = base.extend({
     await client.reset()
   },
 
-  openApp: async ({ browser, baseURL, essentials, mock }, use) => {
+  openApp: async ({ browser, baseURL, essentials, mock, readerCoach }, use) => {
     const contexts = []
 
     const open = async ({
@@ -116,6 +119,11 @@ export const test = base.extend({
           localStorage.setItem("home-essentials-enabled", shown ? "1" : "0")
         }
       }, essentials)
+      await context.addInitScript((shown) => {
+        if (!shown && localStorage.getItem("reader-coach-seen") === null) {
+          localStorage.setItem("reader-coach-seen", "1")
+        }
+      }, readerCoach)
       if (authenticated) {
         await context.addInitScript(seedAuth, {
           server: mock.url,
