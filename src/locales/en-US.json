@@ -1015,6 +1015,8 @@
   },
   "category_list": {
     "add_category": "Add category",
+    "delete_category": "Delete category %{title}",
+    "source_count": "%{smart_count} source |||| %{smart_count} sources",
     "add_category_success": "Category added successfully",
     "add_category_error": "Failed to add category",
     "update_category_success": "Category updated successfully",
@@ -1313,6 +1315,9 @@
     "key": "Key",
     "function": "Function",
     "reset_action": "Reset shortcut for %{action}",
+    "not_set": "Not set",
+    "add_key": "Add a key for %{action}",
+    "edit_keys": "Edit keys for %{action}",
     "exitDetailView": "Exit the article view and return to the list",
     "fetchOriginalArticle": "Fetch and display the original content of the current article",
     "navigateToNextArticle": "Navigate to the next article in the list",

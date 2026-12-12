@@ -1,7 +1,8 @@
-import { Table } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 
 import EditableTagGroup from "./EditableTagGroup"
+import SettingItem from "./SettingItem"
+import SettingSection from "./SettingSection"
 
 import { polyglotState } from "@/hooks/useLanguage"
 import { hotkeysState } from "@/store/hotkeysState"
@@ -31,36 +32,17 @@ const Hotkeys = () => {
     "showHotkeysSettings",
   ]
 
-  const columns = [
-    {
-      title: polyglot.t("hotkeys.key"),
-      dataIndex: "keys",
-      fixed: "left",
-      width: "50%",
-      render: (keys, record) => <EditableTagGroup keys={keys} record={record} />,
-    },
-    {
-      title: polyglot.t("hotkeys.function"),
-      dataIndex: "description",
-    },
-  ]
-
-  const hotkeysMapping = hotkeyActions.map((action) => ({
-    action,
-    key: action,
-    keys: hotkeys[action],
-    description: polyglot.t(`hotkeys.${action}`),
-  }))
-
   return (
-    <Table
-      borderCell={true}
-      columns={columns}
-      data={hotkeysMapping}
-      pagination={false}
-      size="small"
-      style={{ margin: "0 auto", width: "90%" }}
-    />
+    <SettingSection title={polyglot.t("settings.hotkeys")}>
+      {hotkeyActions.map((action) => {
+        const description = polyglot.t(`hotkeys.${action}`)
+        return (
+          <SettingItem key={action} title={description}>
+            <EditableTagGroup keys={hotkeys[action]} record={{ action, description }} />
+          </SettingItem>
+        )
+      })}
+    </SettingSection>
   )
 }
 
