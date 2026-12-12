@@ -2,7 +2,7 @@ import { expect, test } from "./support/fixtures.js"
 
 /*
  * The "Show 1 duplicate" control of a grouped story in the card GRID layout. On a wide touch pane
- * (a dual-screen phone opened in landscape) the grid shows two columns. The control belongs to its
+ * (a dual-screen phone opened in landscape) the grid shows three columns. The control belongs to its
  * card: the card keeps the full column width like its neighbours and the control sits inside or
  * under it, never beside it in the cell.
  */
@@ -42,8 +42,9 @@ test.describe("duplicates toggle in the card grid", () => {
 
     const groupedCell = page.locator(".article-card-grid-cell").filter({ has: toggle })
     const row = page.locator(".article-card-grid-row").filter({ has: groupedCell })
-    await expect(row.locator(".article-card-grid-cell")).toHaveCount(2)
-    const neighbourCell = row.locator(".article-card-grid-cell").filter({ hasNot: toggle })
+    // Three tiles per row on the open dual screen (docs/design/list-views.md).
+    await expect(row.locator(".article-card-grid-cell")).toHaveCount(3)
+    const neighbourCell = row.locator(".article-card-grid-cell").filter({ hasNot: toggle }).first()
 
     const groupedCard = groupedCell.locator("a.article-entry")
     const neighbourCard = neighbourCell.locator("a.article-entry")

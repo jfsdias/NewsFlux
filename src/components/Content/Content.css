@@ -147,3 +147,104 @@
 .app[data-window-class="COMPACT"] .entry-col {
   padding-bottom: var(--nf-floating-bar-clearance);
 }
+
+/*
+ * Rail windows (docs/design/list-views.md): the list's controls float in a vertical column of
+ * round glass buttons on the trailing edge, inside the list column (never over the navigation
+ * rail). The list keeps a gutter for it, so no card ever sits under a button.
+ */
+.entry-col--rail {
+  /* Round rail buttons: 44px for a fine pointer, 48px on touch UIs (UX-REACH-01 touch target). */
+  --list-rail-size: 44px;
+  --list-gutter-end: calc(12px + var(--list-rail-size) + 12px);
+  position: relative;
+  isolation: isolate;
+}
+
+/* Under a full-size reader the column keeps the window's width, so the list keeps its layout (and
+   its scroll position) for the way back; its rows are absolutely placed and give it no width. */
+.entry-col--rail:not(.entry-col-split) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.entry-col--rail .entry-list.entry-list-with-chrome {
+  padding-top: 12px;
+  padding-inline-end: var(--list-gutter-end);
+}
+
+.list-control-rail {
+  position: absolute;
+  z-index: 6;
+  /* Centred with a flex column, not a transform: a transformed ancestor would become the containing
+     block of the dragged (position: fixed) Mark all as read control and offset it. */
+  top: 0;
+  bottom: 0;
+  inset-inline-end: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.list-rail-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.list-rail-group:empty {
+  display: none;
+}
+
+.list-rail-group {
+  pointer-events: auto;
+}
+
+.list-control-rail .arco-btn.list-rail-button,
+.list-control-rail .mark-all-read-floating:not(.mark-all-read-floating--active) .arco-btn {
+  box-sizing: border-box;
+  width: var(--list-rail-size);
+  min-width: var(--list-rail-size);
+  height: var(--list-rail-size);
+  padding: 0;
+  border-radius: 50%;
+  font-size: 18px;
+}
+
+.list-control-rail .mark-all-read-floating:not(.mark-all-read-floating--active) {
+  flex: none;
+  width: var(--list-rail-size);
+  height: var(--list-rail-size);
+}
+
+.app[data-touch-ui] .entry-col--rail {
+  --list-rail-size: 48px;
+}
+
+/* Mark all as read closes the rail: the one filled (accent) button. */
+.list-control-rail .mark-all-read-action.arco-btn:not(.arco-btn-disabled) {
+  border-color: transparent;
+  background-color: var(--nf-accent);
+  color: var(--nf-on-accent);
+}
+
+.list-control-rail .mark-all-read-action.arco-btn:not(.arco-btn-disabled):hover {
+  background-color: var(--nf-accent-focus);
+}
+
+.list-rail-group-end {
+  padding-top: 8px;
+  border-top: 1px solid var(--nf-separator-subtle);
+}
+
+.entry-panel.entry-panel-rail {
+  display: contents;
+}
+
+/* The reader covering the list hides the rail with it (the column is inert). */
+.entry-col--rail[inert] .list-control-rail {
+  visibility: hidden;
+}

@@ -47,6 +47,7 @@ import { readerDockedState, splitViewState } from "@/store/splitViewState"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
 import prepareEntry from "@/utils/entry-presentation"
+import { isRailWindowClass } from "@/utils/list-views"
 import { getRequestErrorCategory, getSafeRequestErrorDetails } from "@/utils/safe-request-error"
 import { extractBasePath } from "@/utils/url"
 
@@ -129,9 +130,14 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
   const swipeDirectionRef = useRef(null)
 
   const pageTitle = useDocumentTitle()
-  const { isDesktop } = useWindowClass()
-  // Home below desktop shows its own visible h1 (HomeHeader), so the page keeps exactly one h1.
-  const hasVisiblePageHeading = Boolean(ListContent) && !isDesktop
+  const { isDesktop, windowClass } = useWindowClass()
+  // Article lists outside phones held upright: the header scrolls with the list and every list
+  // control sits in a floating rail on the trailing edge (docs/design/list-views.md).
+  const isRailLayout = !ListContent && isRailWindowClass(windowClass)
+  const [railTop, setRailTop] = useState(null)
+  // Home below desktop shows its own visible h1 (HomeHeader) and article lists show theirs (the
+  // list title), so the page keeps exactly one h1.
+  const hasVisiblePageHeading = ListContent ? !isDesktop : true
 
   const {
     entryDetailRef,
@@ -175,7 +181,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
   const { isBelowMedium } = useScreenWidth()
   const hasCoarsePointer = useStore(hasCoarsePointerState)
   // Touch lists scroll natively: the glass header overlays them and the rows scroll under it.
-  const isListHeaderOverlay = isBelowMedium || hasCoarsePointer
+  const isListHeaderOverlay = !isRailLayout && (isBelowMedium || hasCoarsePointer)
   const entryColRef = useRef(null)
   const listHeaderRef = useRef(null)
   useListHeaderInset({
@@ -407,6 +413,27 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
     }
   }, [activeEntryId, entryListRef, isReaderDocked])
 
+  const railHeader = isRailLayout ? (
+    <>
+      <SearchAndSortBar
+        railMode
+        fullWidth={isEntryColFullWidth || isReaderDocked}
+        railTarget={railTop}
+        selectedCount={selection.selectedCount}
+        selectionAvailable={selection.isAvailable}
+        selectionBusy={isMarkingSelectedRead}
+        selectionMode={selection.isSelectionMode}
+        selectionTriggerRef={selection.selectionTriggerRef}
+        onCancelSelection={selection.exitSelectionMode}
+        onEnterSelectionMode={selection.enterSelectionMode}
+        onMarkOlderRead={setAgePresetDays}
+        onMarkSelectedRead={markSelectedRead}
+        onRefresh={fetchArticleListWithRelatedData}
+      />
+      <MutedNotice />
+    </>
+  ) : null
+
   return (
     <ReaderCommandsContext.Provider value={readerCommands}>
       <>
@@ -425,6 +452,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
             "entry-col--header-overlay": isListHeaderOverlay,
             "entry-col-full-width": isEntryColFullWidth,
             "entry-col-split": isReaderDocked && isDetailLayerActive,
+            "entry-col--rail": isRailLayout,
           })}
           style={{
             opacity: isBelowMedium && isArticleLoading ? 0 : 1,
@@ -442,32 +470,37 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
             />
           ) : (
             <>
-              <div
-                ref={listHeaderRef}
-                className={classNames("list-header-overlay", {
-                  "nf-glass-bar nf-glass-bar--header": isListHeaderOverlay,
-                })}
-              >
-                <SearchAndSortBar
-                  fullWidth={isEntryColFullWidth || isReaderDocked}
-                  selectedCount={selection.selectedCount}
-                  selectionAvailable={selection.isAvailable}
-                  selectionBusy={isMarkingSelectedRead}
-                  selectionMode={selection.isSelectionMode}
-                  selectionTriggerRef={selection.selectionTriggerRef}
-                  onCancelSelection={selection.exitSelectionMode}
-                  onEnterSelectionMode={selection.enterSelectionMode}
-                  onMarkOlderRead={setAgePresetDays}
-                  onMarkSelectedRead={markSelectedRead}
-                  onRefresh={fetchArticleListWithRelatedData}
-                />
-                <MutedNotice />
-              </div>
+              {/* One ArticleList for both arrangements, at the same place in the tree, so a window
+                  that crosses into or out of the rail classes keeps its list (and scroll anchor). */}
+              {isRailLayout ? null : (
+                <div
+                  ref={listHeaderRef}
+                  className={classNames("list-header-overlay", {
+                    "nf-glass-bar nf-glass-bar--header": isListHeaderOverlay,
+                  })}
+                >
+                  <SearchAndSortBar
+                    fullWidth={isEntryColFullWidth || isReaderDocked}
+                    selectedCount={selection.selectedCount}
+                    selectionAvailable={selection.isAvailable}
+                    selectionBusy={isMarkingSelectedRead}
+                    selectionMode={selection.isSelectionMode}
+                    selectionTriggerRef={selection.selectionTriggerRef}
+                    onCancelSelection={selection.exitSelectionMode}
+                    onEnterSelectionMode={selection.enterSelectionMode}
+                    onMarkOlderRead={setAgePresetDays}
+                    onMarkSelectedRead={markSelectedRead}
+                    onRefresh={fetchArticleListWithRelatedData}
+                  />
+                  <MutedNotice />
+                </div>
+              )}
               <ArticleList
                 ref={entryListRef}
                 cardsRef={cardsRef}
                 getEntries={getEntries}
                 handleEntryClick={handleEntryClick}
+                header={railHeader}
                 refreshArticleList={fetchArticleListWithRelatedData}
                 retryArticleList={fetchArticleList}
                 selectedEntryIds={selection.selectedIds}
@@ -477,15 +510,37 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
                 onSelectionCheckboxFocus={selection.noteCheckboxFocus}
                 onToggleSelection={selection.toggleEntry}
               />
-              <FooterPanel
-                agePresetDays={agePresetDays}
-                bulkOperationsDisabled={isMarkingSelectedRead}
-                getEntries={getEntries}
-                info={info}
-                refreshArticleList={fetchArticleListWithRelatedData}
-                onAgePresetDaysChange={setAgePresetDays}
-                onMarkAllReadJumpPendingChange={setMarkAllReadJumpRequestKey}
-              />
+              {isRailLayout ? (
+                <div
+                  aria-label={polyglot.t("article_list.controls_label")}
+                  className="list-control-rail"
+                  role="group"
+                >
+                  <div ref={setRailTop} className="list-rail-group" />
+                  <div className="list-rail-group list-rail-group-end">
+                    <FooterPanel
+                      rail
+                      agePresetDays={agePresetDays}
+                      bulkOperationsDisabled={isMarkingSelectedRead}
+                      getEntries={getEntries}
+                      info={info}
+                      refreshArticleList={fetchArticleListWithRelatedData}
+                      onAgePresetDaysChange={setAgePresetDays}
+                      onMarkAllReadJumpPendingChange={setMarkAllReadJumpRequestKey}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <FooterPanel
+                  agePresetDays={agePresetDays}
+                  bulkOperationsDisabled={isMarkingSelectedRead}
+                  getEntries={getEntries}
+                  info={info}
+                  refreshArticleList={fetchArticleListWithRelatedData}
+                  onAgePresetDaysChange={setAgePresetDays}
+                  onMarkAllReadJumpPendingChange={setMarkAllReadJumpRequestKey}
+                />
+              )}
             </>
           )}
         </div>

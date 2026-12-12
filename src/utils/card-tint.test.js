@@ -7,6 +7,7 @@ const {
   deriveCardTint,
   fallbackTint,
   hexToRgb,
+  LIGHT_TINT_C_MAX,
   oklchToSrgb,
   ON_TINT_DARK,
   ON_TINT_LIGHT,
@@ -170,4 +171,16 @@ test("DOMINANT-3: ties keep the bucket seen first; empty input is null", () => {
   )
   assert.equal(pickDominantColor(new Uint8ClampedArray(0)), null)
   assert.equal(pickDominantColor(null), null)
+})
+
+test("TINT-LIGHT: the light theme's tile tint is a pale wash of the same hue, dark text on it", () => {
+  for (const rgb of [[255, 0, 0], [20, 120, 40], null]) {
+    const { lightTint } = deriveCardTint({ rgb, feedId: 3 })
+    const lightRgb = hexToRgb(lightTint)
+    const { l, c } = srgbToOklch(lightRgb)
+    assert.ok(l > 0.93 && l < 0.98, `${lightTint} lightness ${l}`)
+    assert.ok(c <= LIGHT_TINT_C_MAX + 0.005, `${lightTint} chroma ${c}`)
+    // The light theme's tertiary text still reads at 4.5:1 on it.
+    assert.ok(contrastRatio(lightRgb, hexToRgb("#5a6572")) >= 4.5)
+  }
 })

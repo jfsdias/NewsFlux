@@ -14,6 +14,9 @@ export const ON_TINT_DARK = "#17120E"
 const MIN_TEXT_CONTRAST = 4.5
 const ACCENT_L = 0.78
 const ACCENT_C_MAX = 0.1
+// The light theme's tile tint: the same hue as a pale wash behind dark text.
+const LIGHT_TINT_L = 0.955
+export const LIGHT_TINT_C_MAX = 0.03
 
 // Six quiet tints for stories without a usable image, picked by feed id: same depth as a clamped
 // image tint, hues spread across the accent families.
@@ -123,6 +126,9 @@ const describeTint = (oklch, source) => {
     accent: rgbToHex(
       oklchToSrgb({ l: ACCENT_L, c: Math.min(oklch.c * 2, ACCENT_C_MAX), h: oklch.h }),
     ),
+    lightTint: rgbToHex(
+      oklchToSrgb({ l: LIGHT_TINT_L, c: Math.min(oklch.c, LIGHT_TINT_C_MAX), h: oklch.h }),
+    ),
     source,
   }
 }
@@ -133,7 +139,8 @@ export const fallbackTint = (feedId) =>
 
 /**
  * The card's colours: from the image's key colour when there is one, clamped deep and quiet;
- * otherwise the feed's fallback. Returns hex `tint`, `onTint` (text), `accent` and `source`.
+ * otherwise the feed's fallback. Returns hex `tint`, `onTint` (text), `accent`, `lightTint` (the
+ * pale wash the light theme uses) and `source`.
  */
 export const deriveCardTint = ({ rgb, feedId }) =>
   rgb ? describeTint(clampTint(srgbToOklch(rgb)), "image") : fallbackTint(feedId)

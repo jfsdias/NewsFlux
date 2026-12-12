@@ -3,6 +3,7 @@ import { IconAlignLeft, IconRecord, IconStarFill } from "@arco-design/web-react/
 import { useStore } from "@nanostores/react"
 import { memo } from "react"
 
+import CustomTooltip from "@/components/ui/CustomTooltip"
 import { polyglotState } from "@/hooks/useLanguage"
 import { settingsState, updateSettings } from "@/store/settingsState"
 
@@ -11,14 +12,16 @@ const handleFilterChange = (value) => {
 }
 
 /**
- * Unread | All (| Starred) status filter. The "icons" variant is the footer control (icon and
- * label); the "segmented" variant is the compact list header control (labels only). Every option
- * shows its label, so the choices read the same whichever one is selected.
+ * Unread | All (| Starred) status filter, a radio group. The "pills" variant is the list header
+ * control (docs/design/list-views.md): round pills, the selected one filled with the accent and
+ * showing its icon and label, the others icon only (the label stays as their accessible name and
+ * tooltip). The "segmented" variant shows labels only; "icons" shows icon and label on each.
  */
 const ArticleStatusFilter = memo(({ source, variant = "icons" }) => {
   const { showStatus } = useStore(settingsState, { keys: ["showStatus"] })
   const { polyglot } = useStore(polyglotState)
   const isSegmented = variant === "segmented"
+  const isPills = variant === "pills"
 
   const baseFilterOptions = [
     {
@@ -42,6 +45,30 @@ const ArticleStatusFilter = memo(({ source, variant = "icons" }) => {
     : baseFilterOptions
 
   const renderRadioButton = (option) => {
+    if (isPills) {
+      const isSelected = option.value === showStatus
+      const radio = (
+        <Radio key={option.value} value={option.value}>
+          <span className="list-status-pill-content" data-status={option.value}>
+            {option.icon}
+            <span
+              data-pill-label
+              className={isSelected ? "list-status-pill-label" : "a11y-visually-hidden"}
+            >
+              {option.label}
+            </span>
+          </span>
+        </Radio>
+      )
+      return isSelected ? (
+        radio
+      ) : (
+        <CustomTooltip key={option.value} mini content={option.label}>
+          {radio}
+        </CustomTooltip>
+      )
+    }
+
     if (isSegmented) {
       return (
         <Radio key={option.value} value={option.value}>
@@ -62,10 +89,16 @@ const ArticleStatusFilter = memo(({ source, variant = "icons" }) => {
     <Radio.Group
       aria-hidden={source === "history" || undefined}
       aria-label={polyglot.t("article_list.filter_status_group_label")}
-      className={isSegmented ? "list-status-segmented" : "nf-glass-group entry-panel-filter-group"}
       style={{ visibility: source === "history" ? "hidden" : "visible" }}
       type="button"
       value={showStatus}
+      className={
+        isPills
+          ? "list-status-pills"
+          : isSegmented
+            ? "list-status-segmented"
+            : "nf-glass-group entry-panel-filter-group"
+      }
       onChange={handleFilterChange}
     >
       {filterOptions.map((option) => renderRadioButton(option))}

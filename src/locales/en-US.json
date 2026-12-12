@@ -334,7 +334,12 @@
     "save_to_third_party_services_tooltip": "Save to third-party services",
     "share_tooltip": "Share",
     "copy_link_tooltip": "Copy link",
-    "view_comments_tooltip": "View comments"
+    "view_comments_tooltip": "View comments",
+    "media_podcast": "Podcast",
+    "media_video": "Video",
+    "media_minutes": "%{minutes} min",
+    "media_hours": "%{hours} h %{minutes} min",
+    "row_actions_hint": "Press Shift+F10 for actions"
   },
   "article_selection": {
     "select_articles": "Select",
@@ -439,7 +444,12 @@
     "mark_relative_as_read_success_scoped": "Marked %{smart_count} article %{direction} as read in %{scope} |||| Marked %{smart_count} articles %{direction} as read in %{scope}",
     "mark_relative_as_read_error_scoped": "Could not mark articles %{direction} as read in %{scope}",
     "mark_relative_as_read_partial_scoped": "Only %{marked} of %{total} articles %{direction} were confirmed as read in %{scope}",
-    "resume_list_position": "Resume list position"
+    "resume_list_position": "Resume list position",
+    "hero_count": "%{smart_count} article |||| %{smart_count} articles",
+    "controls_label": "List actions",
+    "folder_icon_label": "Folder",
+    "view_picker_all": "All folders",
+    "view_picker_option": "%{name}, %{count} unread"
   },
   "article_toc": {
     "tooltip": "Table of contents",

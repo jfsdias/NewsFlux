@@ -192,12 +192,13 @@ test("UX-REACH-01: coarse-pointer control stays reachable without blocking artic
   const wideTouchBefore = await wideTouchControl.boundingBox()
   const wideTouchAction = await getAction(wideTouchPage).boundingBox()
   const wideTouchClient = await wideTouchPage.context().newCDPSession(wideTouchPage)
+  // Rail windows dock the control on the trailing edge, so the free direction is toward the list.
   await holdAndDragWithTouch(wideTouchClient, wideTouchPage, centreOf(wideTouchAction), {
-    x: 64,
+    x: -64,
     y: 24,
   })
   const wideTouchAfter = await wideTouchControl.boundingBox()
-  expect(wideTouchAfter.x).toBeGreaterThan(wideTouchBefore.x + 32)
+  expect(wideTouchAfter.x).toBeLessThan(wideTouchBefore.x - 32)
   expect(await getMutationRequests(mock)).toHaveLength(0)
   await expect(wideTouchPage.getByText("Mark all as read?", { exact: true })).toBeHidden()
   await wideTouchClient.detach()
@@ -439,11 +440,12 @@ test("UX-REACH-01: keyboard can reposition and reset without losing action activ
   await expect(floating).not.toHaveClass(/mark-all-read-floating--active/)
 
   await action.focus()
-  await page.keyboard.press("Shift+ArrowRight")
+  // The control starts on the trailing edge of the list, so it can only move toward the leading side.
+  await page.keyboard.press("Shift+ArrowLeft")
   expect(await action.evaluate((element) => getComputedStyle(element).outlineWidth)).toBe("2px")
   await expect(action).toHaveAttribute("aria-describedby", "mark-all-read-position-help")
   const moved = await floating.boundingBox()
-  expect(moved.x).toBeGreaterThan(initial.x)
+  expect(moved.x).toBeLessThan(initial.x)
   expect(await getMutationRequests(mock)).toHaveLength(0)
 
   await page.keyboard.press("Shift+F10")
@@ -763,17 +765,14 @@ test("UX-REACH-01: fine-pointer desktop retains the existing conventional Footer
     expect(bounds.x).toBe(initialPosition.x)
     expect(bounds.y).toBe(initialPosition.y)
 
-    const dragX = isCompactViewport(width, height) ? -72 : 72
+    // Both layouts dock the control on the trailing edge (tab bar pill / list control rail).
+    const dragX = -72
     await holdAndDragWithMouse(page, centreOf(bounds), { x: dragX, y: -48 })
 
     await expect(floating).toHaveCSS("position", "fixed")
     await expect(floating).toHaveClass(/mark-all-read-floating--active/)
     const afterMouseDrag = await floating.boundingBox()
-    if (dragX > 0) {
-      expect(afterMouseDrag.x).toBeGreaterThan(initialPosition.x + 32)
-    } else {
-      expect(afterMouseDrag.x).toBeLessThan(initialPosition.x - 32)
-    }
+    expect(afterMouseDrag.x).toBeLessThan(initialPosition.x - 32)
     expect(afterMouseDrag.y).toBeLessThan(initialPosition.y - 16)
     expect(await getMutationRequests(mock)).toHaveLength(0)
     await expect(page.getByText("Mark all as read?", { exact: true })).toBeHidden()

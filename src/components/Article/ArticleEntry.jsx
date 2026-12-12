@@ -166,9 +166,11 @@ const ArticleEntry = ({
     : displayTitle
   // `compactRow` lets Home use the same compact row at every width (strips, Fold open grid).
   const isCompactRow = (isCompact || compactRow) && layout === "column"
-  const cardActionsLabel = isCompactRow
-    ? polyglot.t("article_card.more_actions_for", { title: displayTitle })
-    : polyglot.t("article_card.card_quick_actions_tooltip")
+  // List rows and tiles name the story; Home's compact rows too.
+  const cardActionsLabel =
+    isCompactRow || presentationClassName
+      ? polyglot.t("article_card.more_actions_for", { title: displayTitle })
+      : polyglot.t("article_card.card_quick_actions_tooltip")
   const selectionCheckboxLabel = polyglot.t(
     bulkSelected ? "article_selection.deselect_article" : "article_selection.select_article",
     { title: displayTitle },
@@ -301,6 +303,27 @@ const ArticleEntry = ({
       })
     }
   }
+  // Keyboard: Shift+F10 or the context-menu key on a focused row opens its actions, as a right
+  // click does. The menu's first item takes focus.
+  const handleLinkKeyDown = (event) => {
+    primaryLinkProps.onKeyDown?.(event)
+    if (
+      event.defaultPrevented ||
+      !enableContextMenu ||
+      !(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))
+    ) {
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    openContextMenu(event.currentTarget, event.currentTarget)
+    globalThis.requestAnimationFrame?.(() => {
+      document
+        .querySelector(`#${CSS.escape(contextMenuId)}`)
+        ?.querySelector('[role="menuitem"]:not([aria-disabled="true"])')
+        ?.focus({ preventScroll: true })
+    })
+  }
   const articleLink = (
     <a
       {...primaryLinkProps}
@@ -308,6 +331,7 @@ const ArticleEntry = ({
       {...longPressProps}
       aria-current={isSelected ? "true" : undefined}
       aria-describedby={describedBy}
+      aria-keyshortcuts={enableContextMenu ? "Shift+F10" : undefined}
       aria-label={accessibleLabel}
       data-entry-id={entry.id}
       className={classNames(
@@ -316,6 +340,7 @@ const ArticleEntry = ({
         presentationClassName,
         entryStateClassNames,
       )}
+      onKeyDown={handleLinkKeyDown}
     >
       {!isEditorialCard && (
         <Presenter

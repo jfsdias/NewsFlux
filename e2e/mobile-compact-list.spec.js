@@ -124,28 +124,35 @@ for (const scheme of ["light", "dark"]) {
         const { bottom, top } = row.getBoundingClientRect()
         return top >= 0 && bottom <= nav.top
       })
-      const withThumb = rows.filter((row) => row.querySelector(".card-compact-thumb"))
+      const withThumb = rows.filter((row) => row.querySelector(".row-card-thumb"))
       const first = rows[0]
-      const title = first.querySelector(".card-title")
+      const title = first.querySelector(".row-card-title")
       const unread = rows.find((row) => row.classList.contains("unread"))
-      const unreadTitle = unread.querySelector(".card-title")
+      const unreadTitle = unread.querySelector(".row-card-title")
+      const unreadHeadline = unread.querySelector(".list-card-headline")
       return {
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
         fullyVisible: fullyVisible.length,
         thumbs: withThumb.slice(0, 5).map((row) => {
-          const thumb = rectOf(row.querySelector(".card-compact-thumb"))
-          const copy = rectOf(row.querySelector(".card-title"))
-          const image = getComputedStyle(row.querySelector(".card-thumbnail img"))
-          return { ...thumb, copyRight: copy.right, objectFit: image.objectFit }
+          const thumb = rectOf(row.querySelector(".row-card-thumb"))
+          const copy = rectOf(row.querySelector(".row-card-title"))
+          const image = getComputedStyle(row.querySelector(".row-card-thumb img"))
+          const card = rectOf(row)
+          return {
+            ...thumb,
+            copyRight: copy.right,
+            cardRight: card.right,
+            objectFit: image.objectFit,
+          }
         }),
         title: {
           fontSize: getComputedStyle(title).fontSize,
           lineHeight: getComputedStyle(title).lineHeight,
           fontWeight: getComputedStyle(unreadTitle).fontWeight,
         },
-        unreadDot: getComputedStyle(unreadTitle, "::before").display,
-        meta: getComputedStyle(first.querySelector(".card-compact-meta")).color,
+        unreadDot: getComputedStyle(unreadHeadline, "::before").display,
+        meta: getComputedStyle(first.querySelector(".row-card-meta")).color,
         tertiary: getComputedStyle(document.body).getPropertyValue("--nf-text-tertiary").trim(),
         muted: getComputedStyle(document.body).getPropertyValue("--nf-text-muted").trim(),
         more: rectOf(first.querySelector(".card-quick-actions")),
@@ -158,39 +165,42 @@ for (const scheme of ["light", "dark"]) {
     expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.innerWidth)
     expect(metrics.fullyVisible).toBeGreaterThanOrEqual(5)
     expect(metrics.thumbs.length).toBeGreaterThan(0)
+    // Rounded row cards (docs/design/list-views.md): an 88px trailing thumbnail inside the card's
+    // 14px padding. (Before the list views redesign: 76px, flush with a 16px page margin.)
     for (const thumb of metrics.thumbs) {
-      expect(thumb.width).toBe(76)
-      expect(thumb.height).toBe(76)
-      expect(thumb.right).toBe(metrics.innerWidth - 16)
+      expect(thumb.width).toBe(88)
+      expect(thumb.height).toBe(88)
+      expect(Math.abs(thumb.right - (thumb.cardRight - 14))).toBeLessThanOrEqual(1.5)
       expect(thumb.copyRight).toBeLessThanOrEqual(thumb.left)
       expect(thumb.objectFit).toBe("cover")
     }
     expect(metrics.title.fontSize).toBe("17px")
     expect(metrics.title.lineHeight).toBe("22px")
-    expect(metrics.title.fontWeight).toBe("600")
-    expect(metrics.unreadDot).toBe("inline-block")
-    expect(metrics.tertiary).toBe(scheme === "light" ? "#5a6572" : "#8f99a4")
+    expect(metrics.title.fontWeight).toBe("700")
+    expect(metrics.unreadDot).toBe("block")
+    expect(metrics.tertiary).toBe(scheme === "light" ? "#5a6572" : "#9e9b96")
     expect(metrics.meta).not.toBe(metrics.muted)
     expect(metrics.more.width).toBeGreaterThanOrEqual(44)
     expect(metrics.more.height).toBeGreaterThanOrEqual(44)
     expect(metrics.moreLabel).toMatch(/^More actions for /)
     expect(metrics.linkTag).toBe("A")
 
-    // A read row uses the secondary colour, weight 400 and no dot.
+    // A read row uses the secondary colour, weight 500 and no dot. The row's "⋯" shows on focus.
+    await page.locator(".article-entry-card-shell > a.article-entry").first().focus()
     await page.locator(".article-entry-card-shell .card-quick-actions").first().click()
     await page.getByRole("menuitem", { name: /Mark as read/i }).click()
     const readRow = page.locator(".article-entry-card-shell.read").first()
     await expect(readRow).toBeVisible()
     const readStyle = await readRow.evaluate((row) => {
-      const title = row.querySelector(".card-title")
+      const title = row.querySelector(".row-card-title")
       return {
         weight: getComputedStyle(title).fontWeight,
         color: getComputedStyle(title).color,
-        dot: getComputedStyle(title, "::before").display,
+        dot: getComputedStyle(row.querySelector(".list-card-headline"), "::before").content,
         secondary: getComputedStyle(document.body).getPropertyValue("--nf-text-secondary").trim(),
       }
     })
-    expect(readStyle.weight).toBe("400")
+    expect(readStyle.weight).toBe("500")
     expect(readStyle.dot).toBe("none")
     expect(readStyle.color).not.toBe("")
   })
@@ -208,7 +218,8 @@ test("MOBILE-LIST-2: the header shows title, unread count, Unread | All, search 
 
   const filter = page.getByRole("radiogroup", { name: "Filter articles by status" })
   await expect(filter.getByRole("radio", { name: "Unread" })).toBeChecked()
-  await filter.getByText("All", { exact: true }).click()
+  // Pills: the inactive ones are icon-only, so tap the pill itself (named for assistive tech).
+  await filter.getByRole("radio", { name: "All" }).locator("xpath=ancestor::label[1]").click()
   await expect(filter.getByRole("radio", { name: "All" })).toBeChecked()
   await expect(header.locator(".list-header-meta").first()).toHaveText(/^\d+ stories$/)
 
@@ -591,7 +602,8 @@ test("MOBILE-LIST-15: the open Duo gets 44pt targets 8pt apart in the footer and
   const controls = await page.evaluate(() =>
     [
       ...document.querySelectorAll(
-        ".entry-panel button, .entry-panel label.arco-radio-button, .search-and-sort-bar button",
+        // The list's controls live in the floating rail on the open Duo (docs/design/list-views.md).
+        ".list-control-rail button, .list-status-pills label.arco-radio-button, .search-and-sort-bar button, .list-title-button",
       ),
     ]
       .map((element) => {

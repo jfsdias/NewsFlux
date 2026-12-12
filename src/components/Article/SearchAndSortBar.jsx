@@ -4,6 +4,7 @@ import {
   IconCheckSquare,
   IconClockCircle,
   IconDown,
+  IconFolder,
   IconHistory,
   IconLeft,
   IconMore,
@@ -17,13 +18,16 @@ import {
   IconUp,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
+import classNames from "classnames"
 import { Fragment, lazy, memo, Suspense, useEffect, useId, useMemo, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { useHotkeys } from "react-hotkeys-hook"
 import { useNavigate, useParams } from "react-router"
 
 import ActiveSmartView from "./ActiveSmartView.jsx"
 import ArticleSelectionControls from "./ArticleSelectionControls.jsx"
 import ArticleStatusFilter from "./ArticleStatusFilter.jsx"
+import ListTitlePicker from "./ListTitlePicker.jsx"
 import SidebarTrigger from "./SidebarTrigger.jsx"
 import SmartViews from "./SmartViews.jsx"
 
@@ -40,6 +44,7 @@ import useWindowClass from "@/hooks/useWindowClass"
 import {
   contentState,
   dynamicCountState,
+  filteredEntriesState,
   setActiveContent,
   setFilterDate,
   setFilterString,
@@ -57,9 +62,12 @@ import {
   createArticleListSearchScopeKey,
   resolveArticleListSearchInputValue,
 } from "@/utils/article-list-search-scope"
+import { fallbackTint } from "@/utils/card-tint"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { formatLocalizedDate, generateRelativeTime, getStartOfToday } from "@/utils/date"
+import { pickHeroImage } from "@/utils/list-views"
 import "./SearchAndSortBar.css"
+import "./ListChrome.css"
 
 // The query field shared by the search dialog and the compact inline search: same label, syntax
 // help and Enter-to-search, so both keep the existing search semantics.
@@ -230,6 +238,7 @@ const CompactSearchPanel = ({
 const ActiveButton = ({
   active,
   buttonRef,
+  className,
   controls,
   expanded,
   hasPopup = "dialog",
@@ -248,11 +257,14 @@ const ActiveButton = ({
       icon={icon}
       shape="circle"
       size="small"
-      className={
-        plain
-          ? `list-header-button${active ? " list-header-button-active" : ""}`
-          : `nf-glass-control${active ? " nf-glass-control-active" : ""}`
-      }
+      className={classNames(
+        plain ? "list-header-button" : "nf-glass-control",
+        {
+          "list-header-button-active": plain && active,
+          "nf-glass-control-active": !plain && active,
+        },
+        className,
+      )}
       onClick={onClick}
     />
   </CustomTooltip>
@@ -263,7 +275,15 @@ const ActiveButton = ({
 const loadDatePicker = () => import("@/arco-date-picker")
 const DatePicker = lazy(loadDatePicker)
 
-const DateFilter = ({ anchored = false, filterDate, from, polyglot, onVisibleChange, visible }) => {
+const DateFilter = ({
+  anchored = false,
+  className,
+  filterDate,
+  from,
+  polyglot,
+  onVisibleChange,
+  visible,
+}) => {
   // Anchored: the compact list menu owns the open state and the picker hangs off an invisible anchor.
   const [ownVisible, setOwnVisible] = useState(false)
   const calendarVisible = anchored ? visible : ownVisible
@@ -294,9 +314,9 @@ const DateFilter = ({ anchored = false, filterDate, from, polyglot, onVisibleCha
           icon={<IconCalendar aria-hidden="true" />}
           shape="circle"
           size="small"
-          className={`nf-glass-control${
-            isArticleListDateFilterActive({ from, filterDate }) ? " nf-glass-control-active" : ""
-          }`}
+          className={classNames("nf-glass-control", className, {
+            "nf-glass-control-active": isArticleListDateFilterActive({ from, filterDate }),
+          })}
           onClick={onClick}
         />
       </CustomTooltip>
@@ -308,7 +328,7 @@ const DateFilter = ({ anchored = false, filterDate, from, polyglot, onVisibleCha
     <Suspense fallback={calendarTrigger(() => setCalendarVisible(true))}>
       <DatePicker
         popupVisible={calendarVisible}
-        position={anchored ? "br" : "bottom"}
+        position={anchored ? "br" : className ? "left" : "bottom"}
         showNowBtn={false}
         triggerElement={calendarTrigger()}
         value={filterDate}
@@ -607,6 +627,9 @@ const ListOptionsMenu = ({
 const SearchAndSortBar = ({
   fullWidth = false,
   homeMode = false,
+  // Rail windows: the header scrolls with the list and its buttons go to the control rail.
+  railTarget = null,
+  railMode = false,
   selectionAvailable = false,
   selectionMode = false,
   selectedCount = 0,
@@ -644,6 +667,7 @@ const SearchAndSortBar = ({
   const feeds = useStore(catalogFeedsState)
   const categories = useStore(catalogCategoriesState)
   const dynamicCount = useStore(dynamicCountState)
+  const listEntries = useStore(filteredEntriesState)
   const duplicateHotkeys = useStore(duplicateHotkeysState)
   const hotkeys = useStore(hotkeysState)
 
@@ -831,7 +855,11 @@ const SearchAndSortBar = ({
           <>
             <div className="list-header-row">
               <div className="list-header-title">
-                <span className="list-header-name">{title}</span>
+                <ListTitlePicker
+                  className="list-header-name list-title"
+                  current={{ from: infoFrom, id }}
+                  title={title}
+                />
                 {isArticleListReady && !articleListError && count >= 0 && (
                   <span className="list-header-meta">{getCountLabel()}</span>
                 )}
@@ -900,7 +928,7 @@ const SearchAndSortBar = ({
             <div className="list-header-collapsible">
               <div className="list-header-collapsible-inner">
                 <div className="list-header-row list-header-row-secondary">
-                  <ArticleStatusFilter source={infoFrom} variant="segmented" />
+                  <ArticleStatusFilter source={infoFrom} variant="pills" />
                   {isArticleListReady && !articleListError && (
                     <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
                   )}
@@ -911,6 +939,144 @@ const SearchAndSortBar = ({
           </>
         )}
       </div>
+    )
+  }
+
+  if (railMode && !homeMode) {
+    const isSourceView = infoFrom === "category" || infoFrom === "feed"
+    const showCount = isArticleListReady && !articleListError && count >= 0
+    const hero = isSourceView ? pickHeroImage(listEntries) : null
+    const sourceTint = fallbackTint(Number(id)).tint
+    const sortIcon =
+      orderDirection === "desc" ? (
+        <IconSortDescending aria-hidden="true" />
+      ) : (
+        <IconSortAscending aria-hidden="true" />
+      )
+    const railButtons = (
+      <>
+        <ActiveButton
+          active={!!filterString}
+          className="list-rail-button"
+          expanded={searchModalVisible}
+          icon={<IconSearch aria-hidden="true" />}
+          tooltip={searchLabel}
+          onClick={openSearchModal}
+        />
+        {showDateFilter && (
+          <DateFilter
+            className="list-rail-button"
+            filterDate={filterDate}
+            from={infoFrom}
+            polyglot={polyglot}
+          />
+        )}
+        <CustomTooltip mini content={sortLabel}>
+          <Button
+            aria-label={sortLabel}
+            className="nf-glass-control list-rail-button"
+            icon={sortIcon}
+            shape="circle"
+            onClick={toggleOrderDirection}
+          />
+        </CustomTooltip>
+        {selectionAvailable && !selectionMode && (
+          <CustomTooltip mini content={polyglot.t("article_selection.select_articles")}>
+            <Button
+              ref={selectionTriggerRef}
+              aria-label={polyglot.t("article_selection.select_articles")}
+              className="nf-glass-control list-rail-button article-selection-trigger"
+              disabled={!isArticleListReady || Boolean(articleListError)}
+              icon={<IconCheckSquare aria-hidden="true" />}
+              shape="circle"
+              onClick={onEnterSelectionMode}
+            />
+          </CustomTooltip>
+        )}
+      </>
+    )
+    const titleLine = (
+      <div className="list-title-line">
+        <ListTitlePicker current={{ from: infoFrom, id }} title={title} />
+        {showCount && !isSourceView && <span className="list-title-count">{getCountLabel()}</span>}
+        {!isSourceView && isArticleListReady && !articleListError && (
+          <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
+        )}
+      </div>
+    )
+
+    return (
+      <>
+        {isSourceView ? (
+          <header
+            className={classNames("list-hero", { "list-hero-has-image": Boolean(hero) })}
+            style={{ "--list-hero-tint": sourceTint }}
+          >
+            {hero && (
+              <div aria-hidden="true" className="list-hero-media">
+                <img key={hero.src} alt="" decoding="async" src={hero.src} />
+              </div>
+            )}
+            <div className="list-hero-body">
+              <SidebarTrigger />
+              <span aria-hidden="true" className="list-hero-icon">
+                {infoFrom === "feed" && feed ? (
+                  <FeedSourceMark className="list-hero-favicon" feed={feed} size={28} />
+                ) : (
+                  <IconFolder />
+                )}
+              </span>
+              {titleLine}
+              <p className="list-hero-count">
+                {showCount && (
+                  <span>{polyglot.t("article_list.hero_count", { smart_count: count })}</span>
+                )}
+                {isArticleListReady && !articleListError && (
+                  <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
+                )}
+              </p>
+            </div>
+          </header>
+        ) : (
+          <div className="list-title-row">
+            <SidebarTrigger />
+            <div className="list-title-block">{titleLine}</div>
+          </div>
+        )}
+        <div className="list-pill-bar">
+          {selectionMode ? (
+            <ArticleSelectionControls
+              available={selectionAvailable}
+              busy={selectionBusy}
+              disabled={!isArticleListReady || articleListError}
+              mode={selectionMode}
+              selectTriggerRef={selectionTriggerRef}
+              selectedCount={selectedCount}
+              onCancel={onCancelSelection}
+              onEnter={onEnterSelectionMode}
+              onMarkAsRead={onMarkSelectedRead}
+            />
+          ) : (
+            infoFrom !== "history" && <ArticleStatusFilter source={infoFrom} variant="pills" />
+          )}
+        </div>
+        <ActiveSmartView />
+        {railTarget && createPortal(railButtons, railTarget)}
+        <SearchModal
+          filterDate={filterDate}
+          source={infoFrom}
+          sourceId={infoId}
+          value={modalInputValue}
+          visible={searchModalVisible}
+          onCancel={closeSearchModal}
+          onChange={handleModalInputChange}
+          onConfirm={handleConfirmSearch}
+          onOpenView={() => {
+            setActiveContent(null)
+            entryListRef.current?.getScrollElement()?.scroll({ top: 0 })
+          }}
+        />
+      </>
     )
   }
 

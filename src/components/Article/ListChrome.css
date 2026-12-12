@@ -1,0 +1,466 @@
+/*
+ * List chrome (docs/design/list-views.md): the big title with its folder picker and muted count,
+ * the status pills, the folder or feed hero, and (in rail windows) the header that scrolls away
+ * with the list while the pills stay pinned under the top edge.
+ */
+
+/* ---------- title ---------- */
+.list-title {
+  flex: 0 1 auto;
+  margin: 0;
+  min-width: 0;
+  color: var(--nf-text-primary);
+  font-family: var(--nf-font-ui);
+  font-size: var(--nf-list-title-size, 32px);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.list-title-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.list-title-button:hover {
+  background-color: var(--nf-state-hover);
+}
+
+.list-title-button:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: 2px;
+}
+
+.list-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-title-chevron {
+  flex: none;
+  width: 0.55em;
+  height: 0.55em;
+  color: var(--nf-text-tertiary);
+  stroke-width: 6;
+}
+
+.list-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  min-width: 0;
+}
+
+.list-title-line .list-header-updated {
+  margin-inline-start: auto;
+}
+
+.list-title-count {
+  flex: none;
+  color: var(--nf-text-tertiary);
+  font: 600 calc(var(--nf-list-title-size, 32px) * 0.69) / 1.2 var(--nf-font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The folder picker: a rounded glass popover. */
+.list-title-picker-popup .list-title-picker-menu.arco-dropdown-menu {
+  min-width: 260px;
+  max-height: min(60vh, 420px);
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--nf-glass-border);
+  border-radius: 20px;
+  /* Nearly opaque: the menu sits over bold titles, which must not read through it. */
+  background-color: color-mix(in srgb, var(--nf-glass-fill-solid) 94%, transparent);
+  box-shadow: var(--nf-glass-shadow);
+  backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
+  -webkit-backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
+}
+
+.list-title-picker-menu .arco-dropdown-menu-item {
+  min-height: 44px;
+  border-radius: 12px;
+  line-height: 44px;
+}
+
+.list-title-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--nf-text-primary);
+  font: 500 15px/20px var(--nf-font-ui);
+}
+
+.list-title-picker-item .arco-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--nf-text-secondary);
+}
+
+.list-title-picker-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-title-picker-count {
+  flex: none;
+  color: var(--nf-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.list-title-picker-check {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
+  width: 18px;
+  color: var(--nf-accent-text, var(--nf-accent));
+}
+
+.list-title-picker-check .arco-icon {
+  color: inherit;
+}
+
+.list-title-picker-menu .list-menu-divider.arco-divider {
+  margin: 4px 10px;
+  border-bottom-color: var(--nf-separator-subtle);
+}
+
+/* ---------- status pills ---------- */
+.list-status-pills.arco-radio-group {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.list-status-pills .arco-radio-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--nf-card-border, var(--nf-separator-subtle));
+  border-radius: 22px;
+  background-color: var(--nf-surface-card, var(--nf-surface-raised));
+  color: var(--nf-text-secondary);
+  line-height: 1;
+  transition:
+    background-color var(--nf-motion-fast, 180ms) ease-out,
+    color var(--nf-motion-fast, 180ms) ease-out;
+}
+
+.list-status-pills .arco-radio-button::after,
+.list-status-pills .arco-radio-button::before {
+  display: none;
+}
+
+.list-status-pills .arco-radio-button-inner {
+  display: inline-flex;
+  align-items: center;
+  /* Fill the whole 44px pill (its 1px border included), so the target is the pill. */
+  height: calc(100% + 2px);
+  margin: -1px 0;
+  padding: 0;
+  color: inherit;
+  line-height: inherit;
+}
+
+.list-status-pill-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.list-status-pill-content .arco-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.list-status-pills .arco-radio-button:hover:not(.arco-radio-checked) {
+  background-color: color-mix(
+    in srgb,
+    var(--nf-surface-card, var(--nf-surface-raised)) 88%,
+    var(--nf-text-primary)
+  );
+  color: var(--nf-text-primary);
+}
+
+body .list-status-pills .arco-radio-button.arco-radio-checked,
+body[arco-theme="dark"]
+  .list-status-pills
+  .arco-radio-button.arco-radio-checked:not(.arco-radio-disabled) {
+  padding: 0 18px 0 15px;
+  border-color: transparent;
+  background-color: var(--nf-accent);
+  color: var(--nf-on-accent);
+}
+
+body[arco-theme="dark"]
+  .list-status-pills
+  .arco-radio-button.arco-radio-checked:not(.arco-radio-disabled):hover {
+  background-color: var(--nf-accent);
+  color: var(--nf-on-accent);
+}
+
+.list-status-pill-label {
+  font: 700 15px/20px var(--nf-font-ui);
+  white-space: nowrap;
+}
+
+.list-status-pills .arco-radio-button:focus-within {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: 2px;
+}
+
+/* ---------- rail windows: the header scrolls away, the pills stay ---------- */
+.list-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 4px 2px;
+}
+
+/* Short windows (the outer screen in landscape): a tighter header, more rows. */
+@media (max-height: 560px) {
+  .entry-col--rail {
+    --nf-list-title-size: 28px;
+  }
+
+  .list-title-row {
+    padding-top: 4px;
+  }
+
+  .list-pill-bar {
+    padding-block: 6px;
+  }
+
+  .list-hero {
+    min-height: 120px;
+    padding-top: 40px;
+  }
+
+  .list-hero-has-image {
+    min-height: 170px;
+  }
+}
+
+.list-title-block {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.list-title-row .list-header-updated,
+.list-hero .list-header-updated {
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-meta);
+  text-align: start;
+}
+
+.list-pill-bar {
+  position: sticky;
+  /* The list's 12px top padding would otherwise leave a strip of cards above the pinned pills. */
+  top: -12px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0 -12px 8px;
+  padding: 10px 12px;
+  background-color: color-mix(
+    in srgb,
+    var(--nf-surface-list, var(--nf-surface-content)) 86%,
+    transparent
+  );
+  backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
+  -webkit-backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
+}
+
+.list-pill-bar .article-selection-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- folder and feed hero ---------- */
+.list-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  box-sizing: border-box;
+  min-height: 150px;
+  /* Bleeds under the list padding and the rail gutter, to the edges of the column. */
+  margin: -12px calc(-1 * var(--list-gutter-end, 12px)) 0 -12px;
+  padding: 56px calc(var(--list-gutter-end, 12px) + 4px) 8px 16px;
+  overflow: hidden;
+  /* No image: the folder's or feed's own tint, fading into the page. */
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--list-hero-tint, var(--nf-accent)) 85%, transparent) 0%,
+    color-mix(in srgb, var(--list-hero-tint, var(--nf-accent)) 35%, transparent) 55%,
+    transparent 100%
+  );
+}
+
+body:not([arco-theme="dark"]) .list-hero:not(.list-hero-has-image) {
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--list-hero-tint, var(--nf-accent)) 30%, transparent) 0%,
+    color-mix(in srgb, var(--list-hero-tint, var(--nf-accent)) 10%, transparent) 60%,
+    transparent 100%
+  );
+}
+
+.list-hero-has-image {
+  min-height: 230px;
+  background-image: none;
+}
+
+.list-hero-media {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 0;
+  /* The newest story's image fades into the page background. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 75%) 45%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 75%) 45%, transparent 100%);
+}
+
+.list-hero-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 35%;
+}
+
+/* A soft wash of the page colour under the title keeps it readable on any photo. */
+.list-hero-has-image::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background-image: linear-gradient(
+    to bottom,
+    transparent 30%,
+    color-mix(in srgb, var(--nf-surface-list, var(--nf-surface-content)) 70%, transparent) 70%,
+    var(--nf-surface-list, var(--nf-surface-content)) 100%
+  );
+  content: "";
+}
+
+.list-hero-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.list-hero-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  border: 1px solid var(--nf-glass-border);
+  border-radius: 14px;
+  background-color: var(--nf-glass-fill);
+  color: var(--nf-text-primary);
+  box-shadow: var(--nf-glass-shadow);
+  backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
+  -webkit-backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
+}
+
+.list-hero-icon .arco-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.list-hero-favicon {
+  width: 28px;
+  height: 28px;
+}
+
+.list-hero-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+  color: var(--nf-text-secondary);
+  font: 600 15px/20px var(--nf-font-ui);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .list-hero-media {
+    inset: 0 0 auto;
+    height: 55%;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .list-hero-has-image::after {
+    background-image: linear-gradient(
+      to bottom,
+      transparent 55%,
+      var(--nf-surface-list, var(--nf-surface-content)) 55%
+    );
+  }
+
+  .list-pill-bar {
+    background-color: var(--nf-surface-list, var(--nf-surface-content));
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list-status-pills .arco-radio-button {
+    transition: none;
+  }
+}
+
+/* ---------- phones held upright: the glass header keeps its overlay ---------- */
+.search-and-sort-bar-compact .list-title {
+  --nf-list-title-size: 26px;
+}
+
+.search-and-sort-bar-compact .list-header-title {
+  min-width: 0;
+}
+
+.search-and-sort-bar-compact .list-status-pills {
+  flex: none;
+}

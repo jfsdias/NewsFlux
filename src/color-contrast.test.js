@@ -137,7 +137,7 @@ test("dark links (accent mixed 55% with white) reach 4.5:1 on content for the de
 
 test("glass recipe: 55-64% fill, blur 20px, saturate 180%, a specular rim, no backdrop dimming", () => {
   assert.equal(light["--nf-glass-fill"], "rgb(255 255 255 / 60%)")
-  assert.equal(dark["--nf-glass-fill"], "rgb(14 17 21 / 62%)")
+  assert.equal(dark["--nf-glass-fill"], "rgb(14 14 15 / 62%)")
   for (const [name, theme] of [
     ["light", light],
     ["dark", dark],

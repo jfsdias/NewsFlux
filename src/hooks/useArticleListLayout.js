@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { createEditorialLayoutSession, getEditorialWidth } from "@/utils/editorial-layout"
+import { getListColumns } from "@/utils/list-views"
 
-const CARD_GRID_GAP = 12
-const CARD_GRID_MAX_COLUMNS = 3
-const CARD_GRID_MIN_WIDTH = 300
+// Column and Card lay their entries out in rows of one to three cards.
+const GRID_LAYOUTS = new Set(["card", "column"])
+const FOLD_QUERY = "(horizontal-viewport-segments: 2)"
+const FOLD_GUTTER = 8
+// The editorial list sizes its modules from this older card count (300px minimum, three at most).
+const EDITORIAL_GAP = 12
+const EDITORIAL_MIN_WIDTH = 300
+const EDITORIAL_MAX_COLUMNS = 3
 
 const requestFrame = (callback) =>
   typeof globalThis.requestAnimationFrame === "function"
@@ -29,23 +35,40 @@ const setRefValue = (ref, value) => {
 
 const getLayoutElement = (scrollRoot) => scrollRoot?.closest?.(".entry-list") ?? scrollRoot
 
-const getCardColumnCount = (layoutElement) => {
+const getLayoutMetrics = (layoutElement, layout) => {
   if (!layoutElement) {
-    return 1
+    return { columns: 1, fold: null }
   }
 
   const { paddingLeft, paddingRight } = globalThis.getComputedStyle(layoutElement)
-  const horizontalPadding =
-    (Number.parseFloat(paddingLeft) || 0) + (Number.parseFloat(paddingRight) || 0)
-  const availableWidth = Math.max(
-    0,
-    layoutElement.getBoundingClientRect().width - horizontalPadding,
-  )
-  const columns = Math.floor(
-    (availableWidth + CARD_GRID_GAP) / (CARD_GRID_MIN_WIDTH + CARD_GRID_GAP),
-  )
+  const left = Number.parseFloat(paddingLeft) || 0
+  const right = Number.parseFloat(paddingRight) || 0
+  const box = layoutElement.getBoundingClientRect()
+  const availableWidth = Math.max(0, box.width - left - right)
+  if (!GRID_LAYOUTS.has(layout)) {
+    const columns = Math.floor(
+      (availableWidth + EDITORIAL_GAP) / (EDITORIAL_MIN_WIDTH + EDITORIAL_GAP),
+    )
+    return { columns: Math.max(1, Math.min(EDITORIAL_MAX_COLUMNS, columns)), fold: null }
+  }
+  // A vertical hinge (two side-by-side segments): one column per half, the gap over the hinge.
+  const segments = globalThis.matchMedia?.(FOLD_QUERY).matches
+    ? globalThis.viewport?.segments
+    : null
+  const [first, second] = segments?.length === 2 ? segments : []
+  const contentLeft = box.left + left
+  const spansFold = Boolean(first && second && first.right > contentLeft + 120)
+  const fold = spansFold
+    ? {
+        left: Math.round(first.right - contentLeft - FOLD_GUTTER),
+        gap: Math.round(second.left - first.right + FOLD_GUTTER * 2),
+      }
+    : null
 
-  return Math.max(1, Math.min(CARD_GRID_MAX_COLUMNS, columns))
+  return {
+    columns: getListColumns({ availableWidth, layout, listWidth: box.width, spansFold }),
+    fold,
+  }
 }
 
 const groupEntriesIntoRows = (entries, columnCount) => {
@@ -66,6 +89,8 @@ const useArticleListLayout = ({
   scrollRootRef,
 }) => {
   const [cardColumnCount, setCardColumnCount] = useState(1)
+  const [foldGrid, setFoldGrid] = useState(null)
+  const isGrid = GRID_LAYOUTS.has(layout)
   const [assignEditorialLayout] = useState(createEditorialLayoutSession)
   const isEditorial = layout === "editorial"
   const editorialWidth = getEditorialWidth(cardColumnCount)
@@ -82,7 +107,7 @@ const useArticleListLayout = ({
   )
   const toVirtualIndex = useCallback(
     (entryIndex) => {
-      if (layout === "card") {
+      if (isGrid) {
         return Math.floor(entryIndex / cardColumnCount)
       }
       if (editorialLayout) {
@@ -90,7 +115,7 @@ const useArticleListLayout = ({
       }
       return entryIndex
     },
-    [cardColumnCount, editorialLayout, entries, layout],
+    [cardColumnCount, editorialLayout, entries, isGrid],
   )
   const [scrollRootRevision, setScrollRootRevision] = useState(0)
   const cardColumnCountRef = useRef(1)
@@ -160,7 +185,10 @@ const useArticleListLayout = ({
     }
 
     const updateColumnCount = () => {
-      const nextColumnCount = getCardColumnCount(layoutElement)
+      const { columns: nextColumnCount, fold } = getLayoutMetrics(layoutElement, layout)
+      setFoldGrid((current) =>
+        current?.left === fold?.left && current?.gap === fold?.gap ? current : fold,
+      )
       if (nextColumnCount === cardColumnCountRef.current) {
         return
       }
@@ -202,7 +230,7 @@ const useArticleListLayout = ({
     const layoutChanged = previousStructure.layout !== layout
     const cardColumnCountChanged =
       (previousStructure.cardColumnCount !== cardColumnCount &&
-        (previousStructure.layout === "card" || layout === "card")) ||
+        (GRID_LAYOUTS.has(previousStructure.layout) || isGrid)) ||
       (previousStructure.editorialWidth !== editorialWidth && layout === "editorial")
     const scrollRootChanged = previousStructure.scrollRootRevision !== scrollRootRevision
 
@@ -249,6 +277,7 @@ const useArticleListLayout = ({
     cardColumnCount,
     editorialWidth,
     entries,
+    isGrid,
     layout,
     scheduleAnchorCapture,
     scrollRootRevision,
@@ -271,20 +300,20 @@ const useArticleListLayout = ({
     if (editorialLayout) {
       return editorialLayout.rows
     }
-    return layout === "card" ? groupEntriesIntoRows(entries, cardColumnCount) : entries
-  }, [cardColumnCount, editorialLayout, entries, layout])
+    return isGrid ? groupEntriesIntoRows(entries, cardColumnCount) : entries
+  }, [cardColumnCount, editorialLayout, entries, isGrid])
   const scrollRootKey = Math.max(0, scrollRootRevision - 1)
-  const layoutKey =
-    layout === "card"
-      ? `card-${cardColumnCount}`
-      : isEditorial
-        ? `editorial-${editorialWidth}`
-        : layout
+  const layoutKey = isGrid
+    ? `${layout}-${cardColumnCount}`
+    : isEditorial
+      ? `editorial-${editorialWidth}`
+      : layout
   const virtualizerKey = `${layoutKey}-root-${scrollRootKey}`
 
   return {
     cardColumnCount,
     editorialWidth,
+    foldGrid,
     scrollRootRevision,
     handleVirtualizerScroll: scheduleAnchorCapture,
     setScrollRoot,

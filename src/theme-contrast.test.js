@@ -107,3 +107,34 @@ for (const [themeName, theme] of [
     }
   })
 }
+
+// List views (docs/design/list-views.md): media labels and the text ladder on the list page and on
+// row cards and tiles. Tokens that alias another token resolve through it.
+const resolve = (theme, value) => {
+  const alias = /^var\((--nf-[\w-]+)\)$/.exec(value)
+  return alias ? resolve(theme, theme[alias[1]]) : value
+}
+
+for (const [themeName, theme] of [
+  ["light", light],
+  ["dark", dark],
+]) {
+  test(`${themeName} media labels and list text meet 4.5:1 on the list page and on cards`, () => {
+    for (const surfaceToken of ["--nf-surface-list", "--nf-surface-card"]) {
+      const surface = parseColor(resolve(theme, theme[surfaceToken])).rgb
+      for (const textToken of [
+        "--nf-text-primary",
+        "--nf-text-secondary",
+        "--nf-text-tertiary",
+        "--nf-media-podcast",
+        "--nf-media-video",
+      ]) {
+        const ratio = contrast(parseColor(resolve(theme, theme[textToken])).rgb, surface)
+        assert.ok(
+          ratio >= 4.5,
+          `${themeName} ${textToken} on ${surfaceToken} is ${ratio.toFixed(2)}:1, below 4.5:1`,
+        )
+      }
+    }
+  })
+}
