@@ -21,7 +21,10 @@ FOCUSES = (
     "limitations_open_questions",
 )
 SECTIONS = ("summary", "key_points", "facts", "implications", "actions", "limitations")
-LANGUAGES = ("pt-BR", "original")
+# "en" and "es" are additive within summary-profile-v1: an older server rejects them as an invalid
+# option, so the catalog advertises the accepted set (see catalog_document) and the Reader only sends
+# a language the server lists.
+LANGUAGES = ("pt-BR", "original", "en", "es")
 
 # Output fields produced by the model for each section. "summary" maps to the
 # two summary fields and is mandatory.
@@ -68,6 +71,8 @@ _LANGUAGE_TEXT = {
         "Write every generated text in the article's own language when it is identifiable with confidence; "
         "otherwise write in Brazilian Portuguese (pt-BR)."
     ),
+    "en": "Write every generated text in English, whatever language the article uses.",
+    "es": "Write every generated text in Spanish, whatever language the article uses.",
 }
 
 

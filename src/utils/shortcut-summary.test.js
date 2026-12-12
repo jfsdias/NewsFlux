@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import {
+  BASELINE_SUMMARY_LANGUAGES,
   buildSummaryProfile,
   serverSummaryLanguage,
   SUMMARY_LANGUAGE_OPTIONS,
@@ -38,17 +39,27 @@ const pending = { nonce: NONCE, entryId: 501, createdAt: NOW - 1000, returnPath:
 // --- language option mapping ---------------------------------------------------------------
 
 test("every Settings language reaches the server as a value its contract accepts", () => {
+  const modern = ["pt-BR", "original", "en", "es"]
   for (const language of SUMMARY_LANGUAGE_OPTIONS) {
-    assert.ok(SUMMARY_LANGUAGES.includes(serverSummaryLanguage(language)), language)
+    assert.ok(SUMMARY_LANGUAGES.includes(serverSummaryLanguage(language, modern)), language)
+    // With no catalog (or an older server's) only the baseline is assumed.
+    assert.ok(BASELINE_SUMMARY_LANGUAGES.includes(serverSummaryLanguage(language)), language)
   }
   assert.equal(serverSummaryLanguage("pt-BR"), "pt-BR")
   assert.equal(serverSummaryLanguage("original"), "original")
-  // Not in the server contract yet: the article's own language, never a silent pt-BR.
+  // A server that does not list en/es is asked for the article's own language, never a silent pt-BR.
   assert.equal(serverSummaryLanguage("en"), "original")
   assert.equal(serverSummaryLanguage("es"), "original")
-  assert.equal(serverSummaryLanguage("klingon"), "pt-BR")
+  assert.equal(serverSummaryLanguage("en", modern), "en")
+  assert.equal(serverSummaryLanguage("es", modern), "es")
+  assert.equal(serverSummaryLanguage("klingon", modern), "pt-BR")
   assert.equal(buildSummaryProfile({ aiSummaryLanguage: "en" }).language, "original")
   assert.equal(buildSummaryProfile({ aiSummaryLanguage: "pt-BR" }).language, "pt-BR")
+  const catalog = { summaryLanguages: modern }
+  assert.equal(buildSummaryProfile({ aiSummaryLanguage: "en" }, catalog).language, "en")
+  assert.equal(buildSummaryProfile({ aiSummaryLanguage: "es" }, catalog).language, "es")
+  assert.equal(buildSummaryProfile({ aiSummaryLanguage: "original" }, catalog).language, "original")
+  assert.equal(buildSummaryProfile({ aiSummaryLanguage: "pt-BR" }, catalog).language, "pt-BR")
 })
 
 test("the Shortcut prompt names the chosen language", () => {

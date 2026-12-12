@@ -734,7 +734,7 @@
     "language_original": "Article's original language (when identifiable)",
     "language_en": "English",
     "language_es": "Spanish",
-    "language_server_note": "The NewsFlux server writes summaries in Brazilian Portuguese or in the article's own language. With this choice, server summaries use the article's language; Shortcut summaries use the language you chose.",
+    "language_server_note": "This NewsFlux server cannot write summaries in %{language} yet, so it uses the article's own language. Shortcut summaries use the language you chose.",
     "litellm_state_connected": "Connected",
     "litellm_state_not_configured": "Not configured",
     "litellm_state_validation_failed": "Validation failed",

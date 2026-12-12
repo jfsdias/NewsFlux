@@ -20,6 +20,13 @@
     },
     "profile_version": { "const": "summary-profile-v1" },
     "default_profile": { "type": "object" },
+    "summary_languages": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": { "enum": ["pt-BR", "original", "en", "es"] }
+    },
     "discovery": {
       "type": "object",
       "additionalProperties": false,

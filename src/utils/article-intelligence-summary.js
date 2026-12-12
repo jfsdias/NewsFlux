@@ -584,6 +584,10 @@ const validateModelCatalogV2 = (payload) => {
   return {
     default_model_id: payload.default_model_id,
     discoveryStatus: payload.discovery.status,
+    // Absent on a server from before "en" and "es": see serverSummaryLanguages.
+    summaryLanguages: Array.isArray(payload.summary_languages)
+      ? payload.summary_languages.filter((language) => typeof language === "string")
+      : null,
     models,
   }
 }

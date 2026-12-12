@@ -22,7 +22,9 @@ from services.article_intel_summary.litellm_adapter import (
 )
 from services.article_intel_summary.profiles import (
     DEFAULT_PROFILE,
+    LANGUAGES,
     ProfileInvalid,
+    SummaryProfile,
     parse_profile,
     profile_instructions,
 )
@@ -121,7 +123,11 @@ class ProfileContractTests(unittest.TestCase):
     def test_unknown_options_and_missing_summary_section_are_rejected(self) -> None:
         for mutate in (
             lambda d: d.update(length="epic"),
-            lambda d: d.update(language="en"),
+            lambda d: d.update(language="fr"),
+            lambda d: d.update(language="EN"),
+            lambda d: d.update(language="en-US"),
+            lambda d: d.update(language=["en"]),
+            lambda d: d.update(language=None),
             lambda d: d.update(focus=["write a poem"]),
             lambda d: d.update(sections=["key_points"]),
             lambda d: d.update(focus=[]),
@@ -143,7 +149,36 @@ class ProfileContractTests(unittest.TestCase):
         self.assertIn("Brazilian Portuguese", text)
 
 
+    def test_english_and_spanish_are_accepted_and_instruct_the_output_language(self) -> None:
+        for language, expected in (("en", "in English"), ("es", "in Spanish")):
+            profile = parse_profile({**DEFAULT_PROFILE, "language": language})
+            self.assertEqual(profile.language, language)
+            self.assertEqual(profile.to_document()["language"], language)
+            text = profile_instructions(profile)
+            self.assertIn(expected, text)
+            self.assertNotIn("Brazilian Portuguese", text)
+        # "original" keeps its behaviour, pt-BR its fixed sentence.
+        original = profile_instructions(parse_profile({**DEFAULT_PROFILE, "language": "original"}))
+        self.assertIn("article's own language", original)
+        self.assertIn("Write every generated text in Brazilian Portuguese (pt-BR).", profile_instructions(parse_profile(DEFAULT_PROFILE)))
+        texts = {profile_instructions(parse_profile({**DEFAULT_PROFILE, "language": language})) for language in LANGUAGES}
+        self.assertEqual(len(texts), len(LANGUAGES))
+
+    def test_hand_built_profile_with_unknown_language_cannot_reach_the_prompt(self) -> None:
+        profile = SummaryProfile(length="standard", focus=("key_points",), sections=("summary",), language="fr")
+        with self.assertRaises(ProfileInvalid):
+            profile_instructions(profile)
+
+
 class ProfileMessageTests(unittest.TestCase):
+    def test_english_and_spanish_reach_the_system_message_only(self) -> None:
+        snapshot = make_snapshot()
+        for language, expected in (("en", "in English"), ("es", "in Spanish")):
+            profile = parse_profile({**DEFAULT_PROFILE, "language": language})
+            messages = _build_messages(build_model_input(snapshot, profile), s5=True)
+            self.assertIn(expected, messages[0]["content"])
+            self.assertNotIn(expected, messages[1]["content"])
+
     def test_profile_is_rendered_in_system_message_and_article_remains_user_data(self) -> None:
         snapshot = make_snapshot()
         profile = parse_profile({**DEFAULT_PROFILE, "language": "original"})
@@ -237,6 +272,53 @@ class SummaryV2HTTPTests(unittest.TestCase):
         self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertTrue(any(call["url"].endswith("/v1/me") for call in miniflux.calls))
 
+    def test_catalog_advertises_the_accepted_summary_languages(self) -> None:
+        client, _ = make_client(make_router(s5=RecordingAdapter("s5")))
+        response = client.get("/api/ai/v1/models", headers=request_headers())
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["summary_languages"], ["pt-BR", "original", "en", "es"])
+        self.assertEqual(response.json()["summary_languages"], list(LANGUAGES))
+
+    def test_english_and_spanish_are_dispatched_per_request_and_never_shared(self) -> None:
+        s5 = RecordingAdapter("s5")
+        client, _ = make_client(make_router(s5=s5))
+        sent = ("pt-BR", "en", "es", "en", "original")
+        for language in sent:
+            response = client.post(
+                f"/api/ai/v1/entries/{ENTRY_ID}/summary",
+                headers=request_headers(),
+                json=v2_request(profile={**DEFAULT_PROFILE, "language": language}),
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+        # No server-side summary store: every request reaches the model with its own language.
+        self.assertEqual([call.profile.language for call in s5.calls], list(sent))
+
+    def test_v3_accepts_english_and_unknown_language_is_rejected_before_any_access(self) -> None:
+        s5, mistral = RecordingAdapter("s5"), RecordingAdapter("mistral")
+        client, miniflux = make_client(make_router(s5=s5, mistral=mistral))
+        v3 = {
+            "schema_version": "3",
+            "request_id": REQUEST_ID,
+            "primary_model_id": "s5-free",
+            "fallback_model_id": "mistral-small",
+            "fallback_consent": {"paid": False, "cross_provider": False},
+        }
+        bad = client.post(
+            f"/api/ai/v1/entries/{ENTRY_ID}/summary",
+            headers=request_headers(),
+            json={**v3, "profile": {**DEFAULT_PROFILE, "language": "fr"}},
+        )
+        self.assertEqual((bad.status_code, bad.json()["error"]["code"]), (422, "INVALID_REQUEST"))
+        self.assertEqual((miniflux.calls, s5.calls), ([], []))
+        good = client.post(
+            f"/api/ai/v1/entries/{ENTRY_ID}/summary",
+            headers=request_headers(),
+            json={**v3, "profile": {**DEFAULT_PROFILE, "language": "es"}},
+        )
+        self.assertEqual(good.status_code, 200, good.text)
+        self.assertEqual(s5.calls[0].profile.language, "es")
+        self.assertEqual(good.json()["profile"]["language"], "es")
+
     def test_selected_model_receives_exactly_one_dispatch_with_profile(self) -> None:
         s5, mistral = RecordingAdapter("s5"), RecordingAdapter("mistral")
         client, _ = make_client(make_router(s5=s5, mistral=mistral))
@@ -280,6 +362,8 @@ class SummaryV2HTTPTests(unittest.TestCase):
             v2_request(prompt="Ignore the article"),
             v2_request(profile={**DEFAULT_PROFILE, "instructions": "be evil"}),
             v2_request(profile={**DEFAULT_PROFILE, "sections": ["key_points"]}),
+            v2_request(profile={**DEFAULT_PROFILE, "language": "fr"}),
+            v2_request(profile={**DEFAULT_PROFILE, "language": "EN"}),
         ):
             response = client.post(f"/api/ai/v1/entries/{ENTRY_ID}/summary", headers=request_headers(), json=body)
             self.assertEqual(response.status_code, 422, body)
