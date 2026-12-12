@@ -116,7 +116,10 @@ an independent proof of zero cost), limits and privacy notices. The default mode
 and verified positive prices; nothing new is enabled by this contract.
 
 `POST /api/ai/v1/entries/{id}/summary` accepts `schema_version: "2"` with `model_id` (catalog ID) and a versioned
-`profile` (`summary-profile-v1`: `length`, `focus[]`, `sections[]`, `language`). See
+`profile` (`summary-profile-v1`: `length`, `focus[]`, `sections[]`, `language`). `language` is one of `pt-BR`,
+`original` (the article's own language), `en` or `es`; the catalog lists the accepted set in `summary_languages`
+(a server without that field accepts only `pt-BR` and `original`, and rejects `en`/`es` with `422 INVALID_REQUEST`,
+so a Reader must not send them to it). The briefing task (v4) still takes only `pt-BR` and `original`. See
 `contracts/summary-request-v2.schema.json`. The browser sends identifiers only; `profiles.py` maps them to fixed
 instruction fragments. An unauthorized model returns `403 MODEL_NOT_AUTHORIZED`, an unavailable one
 `409 MODEL_NOT_AVAILABLE`, both before any Miniflux or model access. A v2 request dispatches exactly one call to the

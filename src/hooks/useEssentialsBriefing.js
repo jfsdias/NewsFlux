@@ -99,6 +99,7 @@ const useEssentialsBriefing = (items) => {
         return
       }
       const entryIds = entries.map((entry) => Number(entry.id))
+      // The briefing task only takes the baseline languages (contract v4).
       const { language } = buildSummaryProfile(settings)
       const result = await requestArticleTask({
         entryId: entryIds[0],

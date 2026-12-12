@@ -15,9 +15,9 @@ import { authState } from "@/store/authState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import isArticleIntelligenceEnabled from "@/utils/article-intelligence-feature"
 import {
-  isServerSummaryLanguage,
   sanitizeSummaryFocus,
   sanitizeSummarySections,
+  serverSupportsSummaryLanguage,
   SUMMARY_FOCUSES,
   SUMMARY_LANGUAGE_OPTIONS,
   SUMMARY_LENGTHS,
@@ -471,11 +471,18 @@ const ArticleIntelligence = () => {
               </Select.Option>
             ))}
           </Select>
-          {!isServerSummaryLanguage(aiSummaryLanguage) && (
-            <Typography.Text className="ai-preference-status" role="status" type="secondary">
-              {polyglot.t("article_intelligence.language_server_note")}
-            </Typography.Text>
-          )}
+          {/* Only said once the server's catalog is known: never promise, or deny, a language before then. */}
+          {catalog &&
+            SUMMARY_LANGUAGE_OPTIONS.includes(aiSummaryLanguage) &&
+            !serverSupportsSummaryLanguage(catalog, aiSummaryLanguage) && (
+              <Typography.Text className="ai-preference-status" role="status" type="secondary">
+                {polyglot.t("article_intelligence.language_server_note", {
+                  language: polyglot.t(
+                    `article_intelligence.language_${aiSummaryLanguage.replace("-", "_")}`,
+                  ),
+                })}
+              </Typography.Text>
+            )}
         </SettingItem>
       </SettingSection>
     </>

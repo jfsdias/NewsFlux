@@ -64,7 +64,7 @@ from services.article_intel_summary.litellm_adapter import (
     load_litellm_settings,
     valid_catalog_model_id,
 )
-from services.article_intel_summary.profiles import DEFAULT_PROFILE, PROFILE_VERSION
+from services.article_intel_summary.profiles import DEFAULT_PROFILE, LANGUAGES, PROFILE_VERSION
 
 CATALOG_SCHEMA_VERSION = "2"
 MAX_CATALOG_MODELS = 32
@@ -692,6 +692,9 @@ class ModelRouter:
             "default_model_id": state.default_model_id,
             "profile_version": PROFILE_VERSION,
             "default_profile": DEFAULT_PROFILE,
+            # Capability signal: the summary languages this server accepts. A server without the
+            # field only accepts pt-BR and original.
+            "summary_languages": list(LANGUAGES),
             "discovery": {"status": state.discovery_status},
             "policy": {"status": state.policy_status},
             "models": [entry.to_document() for entry in list(state.entries.values())[:MAX_CATALOG_MODELS]],
