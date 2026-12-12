@@ -1,31 +1,15 @@
-import { Button, Space, Tag } from "@arco-design/web-react"
+import { Button, Space } from "@arco-design/web-react"
 import { IconPlus, IconRefresh } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useEffect, useRef, useState } from "react"
 
 import EditableTag from "./EditableTag"
 
+import "./Hotkeys.css"
+
 import { polyglotState } from "@/hooks/useLanguage"
 import { duplicateHotkeysState, resetHotkey, updateHotkey } from "@/store/hotkeysState"
-
-const capitalizeFirstLetter = (word) => word.charAt(0).toUpperCase() + word.slice(1)
-
-const processKeyName = (keys) =>
-  keys
-    .map((key) => {
-      const modifiedKey = key
-        .replace("left", "←")
-        .replace("right", "→")
-        .replace("up", "↑")
-        .replace("down", "↓")
-      return modifiedKey.includes("+")
-        ? modifiedKey
-            .split("+")
-            .map((k) => capitalizeFirstLetter(k))
-            .join(" + ")
-        : capitalizeFirstLetter(modifiedKey)
-    })
-    .join(" / ")
+import { formatHotkey } from "@/utils/hotkey-labels"
 
 const EditableTagGroup = ({ keys, record }) => {
   const duplicateHotkeys = useStore(duplicateHotkeysState)
@@ -60,9 +44,9 @@ const EditableTagGroup = ({ keys, record }) => {
   const hasDuplicateKey = keys.some((key) => duplicateHotkeys.includes(key))
 
   return (
-    <div ref={groupRef}>
+    <div ref={groupRef} className="hotkey-group">
       {isEditing ? (
-        <Space wrap style={{ marginBottom: -8 }}>
+        <Space wrap className="hotkey-editor" size={8}>
           {keys.map((key, keyIndex) => (
             <EditableTag
               key={`${record.action}-${key}`}
@@ -79,19 +63,17 @@ const EditableTagGroup = ({ keys, record }) => {
               }}
             />
           ))}
-          <Tag
-            icon={<IconPlus />}
-            style={{
-              backgroundColor: "var(--color-bg-1)",
-              border: "1px dashed var(--color-border-2)",
-              cursor: "pointer",
-              width: "32px",
-            }}
+          <button
+            aria-label={polyglot.t("hotkeys.add_key", { action: record.description })}
+            className="hotkey-add"
+            type="button"
             onClick={() => {
               const newKeys = [...keys, ""]
               updateHotkey(record.action, newKeys)
             }}
-          />
+          >
+            <IconPlus aria-hidden="true" />
+          </button>
           <Button
             aria-label={polyglot.t("hotkeys.reset_action", { action: record.description })}
             className="settings-touch-target"
@@ -102,18 +84,25 @@ const EditableTagGroup = ({ keys, record }) => {
           />
         </Space>
       ) : (
-        <Tag
-          style={{
-            cursor: "pointer",
-            backgroundColor: hasDuplicateKey
-              ? "var(--color-danger-light-4)"
-              : "var(--color-fill-2)",
-            color: hasDuplicateKey ? "white" : "var(--color-text-1)",
-          }}
+        <button
+          aria-label={polyglot.t("hotkeys.edit_keys", { action: record.description })}
+          className={`hotkey-caps${hasDuplicateKey ? " is-duplicate" : ""}`}
+          type="button"
           onClick={() => setIsEditing(true)}
         >
-          {processKeyName(keys)}
-        </Tag>
+          {keys.length === 0 ? (
+            <span className="hotkey-cap hotkey-cap--empty">{polyglot.t("hotkeys.not_set")}</span>
+          ) : (
+            keys.map((key) => (
+              <kbd
+                key={key}
+                className={`hotkey-cap${duplicateHotkeys.includes(key) ? " is-duplicate" : ""}`}
+              >
+                {formatHotkey(key)}
+              </kbd>
+            ))
+          )}
+        </button>
       )}
     </div>
   )

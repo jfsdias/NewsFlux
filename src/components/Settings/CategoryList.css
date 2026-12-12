@@ -1,79 +1,98 @@
-.add-category-button {
-  display: inline-flex;
+/* Categories: one raised group (SettingSection), one tappable row per category. */
+.category-row.setting-row {
+  gap: 4px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.category-edit-button {
+  display: flex;
+  flex: 1 1 auto;
   align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  border: 1px dashed var(--color-border-2);
-  border-radius: var(--border-radius-small);
-  background-color: var(--color-bg-1);
-  padding: 0;
-  width: 32px;
-  min-height: 28px;
-  color: var(--color-text-2);
-  font: inherit;
-  vertical-align: top;
+  gap: 12px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--nf-radius-card);
+  background: transparent;
+  padding: 0 4px;
+  min-width: 0;
+  min-height: var(--mobile-form-control-size);
+  color: var(--nf-text-primary);
+  font: var(--nf-type-body);
+  font-weight: 600;
+  text-align: start;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
-.add-category-button:hover,
-.add-category-button:focus-visible {
-  border-color: var(--nf-accent, rgb(var(--primary-6)));
-  color: var(--nf-accent, rgb(var(--primary-6)));
+.category-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
+.category-meta {
+  flex: none;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-meta);
+  font-weight: 400;
+}
+
+.category-chevron {
+  flex: none;
+  color: var(--nf-text-secondary);
+}
+
+.category-edit-button:hover {
+  background-color: var(--nf-state-hover);
+}
+
+.category-edit-button:focus-visible,
 .add-category-button:focus-visible {
-  outline: 2px solid var(--nf-accent-focus, var(--nf-focus-ring, rgb(var(--primary-6))));
+  outline: 2px solid var(--nf-focus-ring);
   outline-offset: 2px;
 }
 
-.input-style {
-  width: 84px;
+.category-delete.arco-btn {
+  flex: none;
+  min-width: var(--mobile-form-control-size);
+  min-height: var(--mobile-form-control-size);
+  color: var(--nf-danger-text);
+}
+
+.add-category-button {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--nf-radius-card);
+  background: transparent;
+  padding: 0 4px;
+  min-height: var(--mobile-form-control-size);
+  color: var(--nf-accent);
+  font: var(--nf-type-body);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.add-category-button:hover {
+  background-color: var(--nf-state-hover);
+}
+
+.category-row .input-style {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.category-row .input-style.arco-input-inner-wrapper {
+  border-radius: var(--nf-radius-card);
+  min-height: var(--mobile-form-control-size);
 }
 
 .modal-style {
   width: 400px;
   max-width: 95%;
-}
-
-.tag-style {
-  margin-right: 10px;
-  margin-bottom: 10px;
-}
-
-.category-edit-button {
-  display: inline-flex;
-  align-items: center;
-  border: 0;
-  padding: 0;
-  min-height: 24px;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-}
-
-.category-edit-button:focus-visible {
-  outline: 2px solid var(--nf-accent-focus, var(--nf-focus-ring, rgb(var(--primary-6))));
-  outline-offset: 2px;
-}
-
-@media screen and (max-width: 768px), (pointer: coarse) {
-  .add-category-button {
-    width: var(--mobile-form-control-size);
-    min-height: var(--mobile-form-control-size);
-    touch-action: manipulation;
-  }
-
-  .input-style,
-  .category-edit-button,
-  .tag-style .arco-tag-close-btn {
-    min-height: var(--mobile-form-control-size);
-  }
-
-  .tag-style .arco-tag-close-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    touch-action: manipulation;
-  }
 }

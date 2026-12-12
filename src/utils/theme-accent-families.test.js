@@ -110,7 +110,7 @@ test("Editorial Gold semantic family resolves correctly", () => {
   assert.equal(gold.name, "Editorial Gold")
   assert.equal(gold.dark.accent, "#E5B84B")
   assert.equal(gold.dark.surface, "#2A2314")
-  assert.equal(gold.dark.onAccent, "#0B0D10")
+  assert.equal(gold.dark.onAccent, "#0F0F10")
 })
 
 test("Editorial Crimson semantic family resolves correctly", () => {
@@ -118,7 +118,7 @@ test("Editorial Crimson semantic family resolves correctly", () => {
   assert.equal(crimson.name, "Editorial Crimson")
   assert.equal(crimson.dark.accent, "#F05257")
   assert.equal(crimson.dark.surface, "#271315")
-  assert.equal(crimson.dark.onAccent, "#0B0D10")
+  assert.equal(crimson.dark.onAccent, "#0F0F10")
 })
 
 test("getColorValue and getDisplayColorValue return valid hex for both modes", () => {
@@ -175,7 +175,7 @@ test("applyColor applies both Arco --primary-* and NewsFlux --nf-accent* tokens 
     assert.equal(setProperties.get("--nf-accent-surface"), "#2A2314")
     assert.equal(setProperties.get("--nf-accent-hover"), "#3C321C")
     assert.equal(setProperties.get("--nf-accent-border"), "#5E4E25")
-    assert.equal(setProperties.get("--nf-on-accent"), "#0B0D10")
+    assert.equal(setProperties.get("--nf-on-accent"), "#0F0F10")
     assert.equal(setProperties.get("--nf-accent-focus"), "#F6D37E")
     assert.equal(setProperties.get("--nf-accent-pressed"), "#4D4023")
 
@@ -316,4 +316,44 @@ test("deterministic contrast: resolves A11Y_CONTRAST_COMPACT_NAV_01 with safe ma
     crimsonLabelContrast >= 5,
     `Crimson label contrast ${crimsonLabelContrast.toFixed(2)}:1 >= 5.0:1`,
   )
+})
+
+test("on-accent policy: one dark ink and one light ink across every accent family", () => {
+  const darkInks = new Set()
+  const lightInks = new Set()
+  for (const name of REQUIRED_COLOR_NAMES) {
+    const { dark, light } = accentFamilies[name]
+    darkInks.add(dark.onAccent.toLowerCase())
+    lightInks.add(light.onAccent.toLowerCase())
+    // The chosen ink is the better of the two candidates against each accent.
+    const darkBest = Math.max(
+      getContrastRatio("#0F0F10", dark.accent),
+      getContrastRatio("#FFFFFF", dark.accent),
+    )
+    assert.equal(getContrastRatio(dark.onAccent, dark.accent), darkBest, `${name} dark ink`)
+    const lightBest = Math.max(
+      getContrastRatio("#0F0F10", light.accent),
+      getContrastRatio("#FFFFFF", light.accent),
+    )
+    assert.equal(getContrastRatio(light.onAccent, light.accent), lightBest, `${name} light ink`)
+    assert.ok(getContrastRatio(dark.onAccent, dark.accent) >= 4.5, `${name} dark >= 4.5:1`)
+    assert.ok(getContrastRatio(light.onAccent, light.accent) >= 4.5, `${name} light >= 4.5:1`)
+  }
+  assert.deepEqual([...darkInks], ["#0f0f10"])
+  assert.deepEqual([...lightInks], ["#ffffff"])
+})
+
+test("on-accent policy: stylesheet fallbacks use the same ink and meet 4.5:1", async () => {
+  const { readFileSync } = await import("node:fs")
+  const read = (rel) => readFileSync(path.join(sourceRoot, rel), "utf8")
+  const themeCss = read("theme.css")
+  const readerCss = read("components/Article/ReaderThemes.css")
+  const darkBlock = themeCss.slice(themeCss.indexOf('body[arco-theme="dark"] {'))
+  assert.match(darkBlock, /--nf-on-accent:\s*#0f0f10;/i)
+  assert.match(themeCss, /--nf-on-accent:\s*#ffffff;/i)
+  assert.match(readerCss, /--nf-on-accent:\s*#0f0f10;/i)
+  // Reader-theme accents that ship their own ink.
+  assert.ok(getContrastRatio("#15110c", "#e0a35f") >= 4.5, "warm-night ink on accent")
+  assert.ok(getContrastRatio("#0f0f10", "#5b8cff") >= 4.5, "reader dark ink on accent")
+  assert.ok(getContrastRatio("#ffffff", "#9a4a14") >= 4.5, "reader sepia ink on accent")
 })

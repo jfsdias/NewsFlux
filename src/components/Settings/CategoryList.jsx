@@ -1,7 +1,9 @@
-import { Form, Input, Tag } from "@arco-design/web-react"
-import { IconPlus } from "@arco-design/web-react/icon"
+import { Button, Form, Input } from "@arco-design/web-react"
+import { IconDelete, IconPlus, IconRight } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useState } from "react"
+
+import SettingSection from "./SettingSection"
 
 import EditCategoryModal from "@/components/ui/EditCategoryModal"
 import useCategoryOperations from "@/hooks/useCategoryOperations"
@@ -37,53 +39,68 @@ const CategoryList = () => {
 
   return (
     <>
-      <div>
-        {categories.map((category) => (
-          <Tag
-            key={category.id}
-            visible
-            className="tag-style"
-            closable={category.feedCount === 0}
-            size="medium"
-            onClose={async (event) => {
-              event.stopPropagation()
-              await handleDeleteCategory(category, false)
-            }}
-          >
-            <button
-              aria-expanded={categoryModalVisible && selectedCategory.id === category.id}
-              aria-haspopup="dialog"
-              className="category-edit-button"
-              data-category-edit-id={category.id}
-              type="button"
-              onClick={() => handleSelectCategory(category)}
-            >
-              {formatCategoryDisplayName(category)}
-            </button>
-          </Tag>
-        ))}
+      <SettingSection title={polyglot.t("settings.categories")}>
+        {categories.map((category) => {
+          const displayName = formatCategoryDisplayName(category)
+          return (
+            <div key={category.id} className="setting-row category-row">
+              <button
+                aria-expanded={categoryModalVisible && selectedCategory.id === category.id}
+                aria-haspopup="dialog"
+                className="category-edit-button"
+                data-category-edit-id={category.id}
+                type="button"
+                onClick={() => handleSelectCategory(category)}
+              >
+                <span className="category-name">{displayName}</span>
+                {typeof category.feedCount === "number" && (
+                  <span className="category-meta">
+                    {polyglot.t("category_list.source_count", { smart_count: category.feedCount })}
+                  </span>
+                )}
+                <IconRight aria-hidden="true" className="category-chevron" />
+              </button>
+              {category.feedCount === 0 && (
+                <Button
+                  aria-label={polyglot.t("category_list.delete_category", { title: displayName })}
+                  className="settings-touch-target category-delete"
+                  icon={<IconDelete aria-hidden="true" />}
+                  shape="circle"
+                  status="danger"
+                  type="text"
+                  onClick={async () => {
+                    await handleDeleteCategory(category, false)
+                  }}
+                />
+              )}
+            </div>
+          )
+        })}
         {showAddInput ? (
-          <Input
-            autoFocus
-            aria-label={addCategoryLabel}
-            className="input-style"
-            size="small"
-            value={inputAddValue}
-            onBlur={handleAddNewCategory}
-            onChange={setInputAddValue}
-            onPressEnter={handleAddNewCategory}
-          />
+          <div className="setting-row category-row">
+            <Input
+              autoFocus
+              aria-label={addCategoryLabel}
+              className="input-style"
+              value={inputAddValue}
+              onBlur={handleAddNewCategory}
+              onChange={setInputAddValue}
+              onPressEnter={handleAddNewCategory}
+            />
+          </div>
         ) : (
-          <button
-            aria-label={addCategoryLabel}
-            className="add-category-button"
-            type="button"
-            onClick={() => setShowAddInput(true)}
-          >
-            <IconPlus aria-hidden="true" />
-          </button>
+          <div className="setting-row category-row">
+            <button
+              className="add-category-button"
+              type="button"
+              onClick={() => setShowAddInput(true)}
+            >
+              <IconPlus aria-hidden="true" />
+              {addCategoryLabel}
+            </button>
+          </div>
         )}
-      </div>
+      </SettingSection>
       {selectedCategory && (
         <EditCategoryModal
           categoryForm={categoryForm}
