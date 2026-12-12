@@ -13,7 +13,17 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  background-color: var(--color-bg-3);
+  background-color: var(--nf-surface-list);
+}
+
+/* The dialog is the list surface and the groups inside it are raised cards, as on the lists. */
+.settings-modal:not(.settings-modal--compact) {
+  border-radius: var(--nf-radius-surface);
+  background-color: var(--nf-surface-list);
+}
+
+.settings-modal:not(.settings-modal--compact) .arco-modal-content {
+  background-color: var(--nf-surface-list);
 }
 
 .settings-modal .arco-modal-content::before {
@@ -23,7 +33,7 @@
   left: 0;
   z-index: 1;
   height: 28px;
-  background-color: var(--color-bg-3);
+  background-color: var(--nf-surface-list);
   content: "";
   pointer-events: none;
 }
@@ -39,6 +49,57 @@
 .custom-tab-title {
   font-size: 0.875rem;
   line-height: 1.4;
+}
+
+.settings-modal .custom-tabs .arco-tabs-header-title {
+  border-radius: var(--nf-radius-card);
+  min-height: 44px;
+}
+
+.settings-modal .custom-tabs .arco-tabs-header-title-active .custom-tab-title {
+  font-weight: 700;
+}
+
+.settings-modal .custom-tabs .arco-tabs-content {
+  padding-top: 16px;
+}
+
+/* Search, select and button fills on every tab are a neutral lift, not the accent tint. */
+.settings-modal .custom-tabs {
+  --color-fill-2: color-mix(in srgb, var(--nf-text-primary) 7%, transparent);
+  --color-fill-3: color-mix(in srgb, var(--nf-text-primary) 12%, transparent);
+}
+
+/* Tables and plain panels on the Sources and Hotkeys tabs: the same raised card. */
+.settings-modal .feed-health-dashboard {
+  border: 1px solid var(--nf-card-border);
+  border-radius: var(--nf-radius-group);
+  background-color: var(--nf-surface-card);
+  box-shadow: var(--nf-card-shadow);
+  padding: 16px 20px;
+}
+
+.settings-modal .custom-tabs .arco-table {
+  border-radius: var(--nf-radius-group);
+  background-color: var(--nf-surface-card);
+  overflow: hidden;
+}
+
+.settings-modal .custom-tabs .arco-table-th,
+.settings-modal .custom-tabs .arco-table-td {
+  background-color: transparent;
+  border-bottom-color: var(--nf-separator-subtle);
+}
+
+.settings-modal .custom-tabs .arco-table-th {
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-group);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.settings-modal .custom-tabs .arco-table-th-item {
+  background-color: transparent;
 }
 
 .input-select,

@@ -22,15 +22,15 @@ export const READER_THEME_OPTIONS = Object.freeze([
   {
     value: "dark",
     labelKey: "reader_chrome.theme_dark",
-    background: "#181b20",
-    text: "#cfd4da",
+    background: "#181818",
+    text: "#cfcdc9",
     isDark: true,
   },
   {
     value: "black",
     labelKey: "reader_chrome.theme_black",
     background: "#000000",
-    text: "#d2d6db",
+    text: "#d2d0cd",
     isDark: true,
   },
   {

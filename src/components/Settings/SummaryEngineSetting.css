@@ -7,15 +7,49 @@
   max-width: 420px;
 }
 
-.summary-engine__choices .arco-radio {
+/* Two long labels stay a plain radio list: undo the pill segmented style Settings gives other
+   Radio.Groups (SettingItem.css), which hides the circle and cannot fit these labels. */
+.setting-control .summary-engine__choices.arco-radio-group {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+}
+
+.setting-control .summary-engine__choices .arco-radio {
   display: flex;
   align-items: center;
+  margin: 0;
+  border-radius: var(--nf-radius-control);
+  padding: 0;
   min-height: 44px;
-  margin-right: 0;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-body);
+  font-weight: 400;
+  box-shadow: none;
+  background-color: transparent;
+}
+
+.setting-control .summary-engine__choices .arco-radio-mask-wrapper {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.setting-control .summary-engine__choices .arco-radio-text {
+  margin-inline-start: 8px;
+  overflow-wrap: break-word;
+  word-break: normal;
+  color: inherit;
+  font: inherit;
 }
 
 /* The unchecked circle needs a visible edge on the dark surface. */
-.summary-engine__choices .arco-radio:not(.arco-radio-checked) .arco-radio-mask {
+.setting-control .summary-engine__choices .arco-radio:not(.arco-radio-checked) .arco-radio-mask {
   border-color: var(--nf-separator-strong);
 }
 
@@ -118,7 +152,7 @@
 
 @media (pointer: coarse) {
   .summary-engine__button,
-  .summary-engine__choices .arco-radio,
+  .setting-control .summary-engine__choices .arco-radio,
   .summary-engine__name-input.arco-input {
     min-height: 48px;
   }

@@ -88,7 +88,7 @@ const FeedRow = ({ actions, feed, health, homeTarget, polyglot }) => {
         to={`/feed/${feed.id}`}
         onClick={() => setActiveContent(null)}
       >
-        <FeedSourceMark className="sources-feed-icon" feed={feed} size={20} />
+        <FeedSourceMark className="sources-feed-icon" feed={feed} size={24} />
         <span className="sources-feed-text">
           <span className="sources-feed-title">{feed.title}</span>
           <span className="sources-feed-meta">{feedMeta({ health, polyglot })}</span>

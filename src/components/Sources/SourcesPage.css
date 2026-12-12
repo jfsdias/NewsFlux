@@ -13,6 +13,13 @@
   color: var(--nf-text-primary);
 }
 
+.sources-header,
+.sources-body {
+  box-sizing: border-box;
+  margin-inline: auto;
+  max-width: 760px;
+}
+
 .sources-header {
   padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
 }
@@ -80,10 +87,11 @@
   align-items: center;
   gap: 8px;
   margin: 0 16px;
-  border: 1px solid var(--nf-separator-subtle);
-  border-radius: var(--nf-radius-control);
-  background-color: var(--nf-surface-content);
-  padding: 0 12px;
+  border: 1px solid var(--nf-card-border);
+  border-radius: 999px;
+  background-color: var(--nf-surface-card);
+  box-shadow: var(--nf-card-shadow);
+  padding: 0 16px;
   color: var(--nf-text-tertiary);
 }
 
@@ -137,11 +145,11 @@
   align-items: center;
   gap: 6px;
   box-sizing: border-box;
-  border: 1px solid var(--nf-separator-subtle);
-  border-radius: 16px;
-  background-color: var(--nf-surface-content);
-  padding: 0 12px;
-  height: 32px;
+  border: 1px solid var(--nf-card-border);
+  border-radius: 999px;
+  background-color: var(--nf-surface-card);
+  padding: 0 14px;
+  height: 34px;
   font: var(--nf-type-label);
 }
 
@@ -177,8 +185,10 @@
 /* ---------- category card ---------- */
 .sources-category {
   margin: 0 16px 12px;
-  border-radius: var(--nf-radius-card);
-  background-color: var(--nf-surface-content);
+  border: 1px solid var(--nf-card-border);
+  border-radius: var(--nf-radius-row);
+  background-color: var(--nf-surface-card);
+  box-shadow: var(--nf-card-shadow);
   overflow: hidden;
 }
 
@@ -199,9 +209,9 @@
   margin: 0;
   border: 0;
   background: transparent;
-  padding: 8px 16px;
+  padding: 8px 8px 8px 20px;
   width: 100%;
-  min-height: 56px;
+  min-height: 64px;
   color: var(--nf-text-primary);
   font: inherit;
   text-align: left;
@@ -226,13 +236,14 @@ button.sources-category-toggle:focus-visible {
   display: block;
   overflow: hidden;
   font: var(--nf-type-card-title);
+  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .sources-category-meta {
   display: block;
-  color: var(--nf-text-tertiary);
+  color: var(--nf-text-secondary);
   font: var(--nf-type-meta);
   font-variant-numeric: tabular-nums;
 }
@@ -241,6 +252,7 @@ button.sources-category-toggle:focus-visible {
 .sources-category-chevron {
   flex: none;
   margin-left: 48px;
+  margin-right: 4px;
   color: var(--nf-text-tertiary);
   font-size: 20px;
   transition: transform 180ms ease;
@@ -295,14 +307,19 @@ button.sources-category-toggle:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 60px;
+  min-height: 64px;
+}
+
+.app[data-touch-ui] .sources-feed,
+.app[data-touch-ui] .sources-feed-link {
+  min-height: 68px;
 }
 
 .sources-feed + .sources-feed::before {
   position: absolute;
   top: 0;
   right: 0;
-  left: 48px;
+  left: 64px;
   height: 1px;
   background-color: var(--nf-separator-subtle);
   content: "";
@@ -314,9 +331,9 @@ button.sources-category-toggle:focus-visible {
   align-items: center;
   gap: 12px;
   box-sizing: border-box;
-  padding: 10px 0 10px 16px;
+  padding: 10px 0 10px 20px;
   min-width: 0;
-  min-height: 60px;
+  min-height: 64px;
   color: inherit;
   text-decoration: none;
 }
@@ -328,6 +345,18 @@ button.sources-category-toggle:focus-visible {
 
 .sources-feed-icon {
   flex: none;
+  border-radius: 30%;
+}
+
+/* Unread counts are quiet: a soft accent tint with accent text, not a solid pill (the sidebar and
+   the compact navigation keep the loud one). */
+.sources-page .count-badge {
+  background-color: var(--nf-accent-soft);
+  min-width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  color: var(--nf-accent-text);
+  font-size: 13px;
 }
 
 .sources-feed-text {
@@ -348,7 +377,7 @@ button.sources-category-toggle:focus-visible {
 .sources-feed-meta {
   display: -webkit-box;
   overflow: hidden;
-  color: var(--nf-text-tertiary);
+  color: var(--nf-text-secondary);
   font: var(--nf-type-meta);
   font-variant-numeric: tabular-nums;
   -webkit-line-clamp: 2;
@@ -360,8 +389,8 @@ button.sources-category-toggle:focus-visible {
 }
 
 .sources-feed-empty {
-  padding: 14px 16px;
-  color: var(--nf-text-tertiary);
+  padding: 14px 20px;
+  color: var(--nf-text-secondary);
   font: var(--nf-type-meta);
 }
 
@@ -372,7 +401,7 @@ button.sources-category-toggle:focus-visible {
   align-items: center;
   box-sizing: border-box;
   border-radius: 12px;
-  background-color: var(--nf-surface-raised);
+  background-color: var(--nf-surface-list);
   padding: 0 9px;
   height: 24px;
   color: var(--nf-text-secondary);
@@ -413,8 +442,10 @@ button.sources-category-toggle:focus-visible {
 /* ---------- states ---------- */
 .sources-state {
   margin: 0 16px 12px;
-  border-radius: var(--nf-radius-card);
-  background-color: var(--nf-surface-content);
+  border: 1px solid var(--nf-card-border);
+  border-radius: var(--nf-radius-row);
+  background-color: var(--nf-surface-card);
+  box-shadow: var(--nf-card-shadow);
   padding: 24px 16px;
   color: var(--nf-text-secondary);
   text-align: center;
@@ -437,16 +468,18 @@ button.sources-category-toggle:focus-visible {
 .saved-views-nav--page .section-title.arco-typography {
   margin: 0;
   padding: 0 16px 8px !important;
-  color: var(--nf-text-tertiary);
-  font: var(--nf-type-group);
+  color: var(--nf-text-secondary);
+  font: 700 13px/18px var(--nf-font-ui);
   font-style: normal;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .saved-views-nav--page .saved-views-nav__list {
-  border-radius: var(--nf-radius-card);
-  background-color: var(--nf-surface-content);
+  border: 1px solid var(--nf-card-border);
+  border-radius: var(--nf-radius-row);
+  background-color: var(--nf-surface-card);
+  box-shadow: var(--nf-card-shadow);
   overflow: hidden;
 }
 
@@ -454,11 +487,11 @@ button.sources-category-toggle:focus-visible {
   box-sizing: border-box;
   border-radius: 0;
   background-color: transparent;
-  padding: 0 16px;
-  min-height: 52px;
+  padding: 0 20px;
+  min-height: 56px;
   color: var(--nf-text-primary);
   font: var(--nf-type-body);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 24px;
 }
 
@@ -481,9 +514,11 @@ button.sources-category-toggle:focus-visible {
   align-items: baseline;
   gap: 8px;
   margin: 0;
-  padding: 0 4px 8px;
-  color: var(--nf-text-primary);
-  font: var(--nf-type-card-title);
+  padding: 0 20px 10px;
+  color: var(--nf-text-secondary);
+  font: 700 13px/18px var(--nf-font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .sources-attention-title:focus-visible {
@@ -506,19 +541,21 @@ button.sources-category-toggle:focus-visible {
 }
 
 .sources-attention-card {
-  border-left: 4px solid var(--nf-text-tertiary);
-  border-radius: var(--nf-radius-card);
-  background-color: var(--nf-surface-content);
-  padding: 12px;
+  border: 1px solid var(--nf-card-border);
+  border-radius: var(--nf-radius-row);
+  background-color: var(--nf-surface-card);
+  box-shadow: var(--nf-card-shadow);
+  padding: 14px 16px;
   min-width: 0;
 }
 
+/* Calm, not alarming: a tinted hairline all round, the word and pill carry the meaning. */
 .sources-attention-card[data-attention-status="error"] {
-  border-left-color: var(--nf-err-text);
+  border-color: color-mix(in srgb, var(--nf-err-text) 40%, var(--nf-card-border));
 }
 
 .sources-attention-card[data-attention-status="stale"] {
-  border-left-color: var(--nf-warn-text);
+  border-color: color-mix(in srgb, var(--nf-warn-text) 40%, var(--nf-card-border));
 }
 
 .sources-attention-head {
@@ -596,9 +633,9 @@ button.sources-category-toggle:focus-visible {
   box-sizing: border-box;
   margin: 0;
   border: 1px solid var(--nf-separator-subtle);
-  border-radius: var(--nf-radius-control);
-  background-color: var(--nf-surface-raised);
-  padding: 0 14px;
+  border-radius: 999px;
+  background-color: var(--nf-surface-list);
+  padding: 0 16px;
   min-width: var(--mobile-form-control-size);
   min-height: var(--mobile-form-control-size);
   color: var(--nf-text-primary);
