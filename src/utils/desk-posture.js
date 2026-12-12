@@ -8,6 +8,12 @@
 
 export const DESK_MIN_WIDTH = 600
 
+// Which half of the desk holds the control deck (the setting); the stories take the other half.
+export const DESK_CONTROLS_POSITIONS = Object.freeze(["bottom", "top"])
+
+/** True when the deck goes on the top half (and the stories below it). */
+export const isDeskSwapped = (position) => position === "top"
+
 const EPSILON = 1
 
 const toRect = ({ x, y, width, height }) => ({

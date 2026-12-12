@@ -38,7 +38,11 @@ export const getDefaultSettings = () => ({ ...defaultSettings })
 const selectShallowSettings = (selector) => selectStore(settingsState, selector, shallowEqual)
 
 export const articleEntryInteractionSettingsState = selectShallowSettings(
-  ({ enableContextMenu, markReadOnScroll }) => ({ enableContextMenu, markReadOnScroll }),
+  ({ enableContextMenu, markReadOnScroll, swipeLeftAction }) => ({
+    enableContextMenu,
+    markReadOnScroll,
+    swipeLeftAction,
+  }),
 )
 
 export const articleCardSettingsState = selectShallowSettings(

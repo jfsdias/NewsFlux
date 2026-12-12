@@ -1,0 +1,255 @@
+/* First-run quick tour (AppTour.jsx): a non-modal card above the bottom bar, no backdrop, so the
+   list behind it stays readable and usable. Tokens only, so it follows the dark theme. */
+.app-tour {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: calc(var(--nf-floating-bar-clearance, 0px) + 12px);
+  left: max(12px, env(safe-area-inset-left, 0px));
+  z-index: 1000;
+  box-sizing: border-box;
+  width: auto;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 16px 16px 12px;
+  border: 1px solid var(--nf-card-border);
+  border-radius: var(--nf-radius-group, 24px);
+  background: var(--nf-surface-elevated);
+  color: var(--nf-text-primary);
+  box-shadow:
+    0 12px 32px rgb(0 0 0 / 28%),
+    0 2px 6px rgb(0 0 0 / 18%);
+  animation: app-tour-in var(--nf-motion-medium, 220ms) ease-out both;
+}
+
+/* Wider windows have no bottom bar: the card sits near the bottom edge. */
+.app-tour:not([data-bottom-bar]) {
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+}
+
+.app-tour__text {
+  margin-top: 12px;
+}
+
+.app-tour__count {
+  margin: 0 0 2px;
+  color: var(--nf-text-muted);
+  font: var(--nf-type-group);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.app-tour__title {
+  margin: 0;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-title-l);
+}
+
+.app-tour__body {
+  margin: 6px 0 0;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-body);
+}
+
+.app-tour__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.app-tour__spacer {
+  flex: 1 1 auto;
+}
+
+.app-tour__button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--nf-separator-subtle);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-label);
+  cursor: pointer;
+}
+
+.app-tour__button--quiet {
+  padding-inline: 8px;
+  border-color: transparent;
+  color: var(--nf-text-secondary);
+}
+
+.app-tour__button--primary {
+  border-color: var(--nf-accent);
+  background: var(--nf-accent);
+  color: var(--nf-on-accent);
+  font-weight: 600;
+}
+
+.app-tour__button:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: 2px;
+}
+
+/* ---------- the drawings ---------- */
+.app-tour__art {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 64px;
+  overflow: hidden;
+  border-radius: var(--nf-radius-card, 12px);
+  background: var(--nf-surface-raised);
+  color: var(--nf-text-secondary);
+}
+
+.app-tour__art .arco-icon {
+  width: 20px;
+  height: 20px;
+  font-size: 20px;
+}
+
+.app-tour__swipe-side {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  width: 50%;
+  padding: 0 16px;
+  box-sizing: border-box;
+  color: var(--nf-on-accent);
+}
+
+.app-tour__swipe-side--left {
+  left: 0;
+  justify-content: flex-start;
+  background: var(--nf-favorite);
+}
+
+.app-tour__swipe-side--right {
+  right: 0;
+  justify-content: flex-end;
+  background: var(--nf-accent);
+}
+
+.app-tour__art--swipe[data-swapped] .app-tour__swipe-side--left {
+  background: var(--nf-accent);
+}
+
+.app-tour__art--swipe[data-swapped] .app-tour__swipe-side--right {
+  background: var(--nf-favorite);
+}
+
+/* The row rests with both actions peeking out, then slides one way, back, and the other way. */
+.app-tour__swipe-row {
+  position: absolute;
+  inset: 0 64px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 20px;
+  background: var(--nf-surface-card);
+  animation: app-tour-swipe 3.2s ease-in-out infinite;
+}
+
+.app-tour__swipe-line {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--nf-separator-subtle);
+}
+
+.app-tour__swipe-line--short {
+  width: 60%;
+}
+
+.app-tour__hold-ring {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--nf-accent);
+  border-radius: 50%;
+  animation: app-tour-hold 1.6s ease-out infinite;
+}
+
+.app-tour__hold-dot {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--nf-accent);
+  color: var(--nf-on-accent);
+}
+
+.app-tour__art--settings {
+  gap: 12px;
+}
+
+.app-tour__settings-key {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--nf-separator-subtle);
+  border-radius: 50%;
+  background: var(--nf-surface-card);
+  color: var(--nf-text-primary);
+}
+
+.app-tour__settings-arrow {
+  width: 28px;
+  height: 2px;
+  background: var(--nf-text-muted);
+}
+
+@keyframes app-tour-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes app-tour-swipe {
+  0%,
+  12% {
+    transform: translateX(0);
+  }
+  30%,
+  42% {
+    transform: translateX(-48px);
+  }
+  55%,
+  62% {
+    transform: translateX(0);
+  }
+  80%,
+  90% {
+    transform: translateX(48px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes app-tour-hold {
+  from {
+    opacity: 0.9;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+/* Reduced motion: no sliding or pulsing; the row rests with both actions visible. */
+@media (prefers-reduced-motion: reduce) {
+  .app-tour,
+  .app-tour__swipe-row,
+  .app-tour__hold-ring {
+    animation: none;
+  }
+}

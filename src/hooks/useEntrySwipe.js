@@ -3,22 +3,28 @@ import { useCallback, useRef, useState } from "react"
 import {
   canStartSwipe,
   clampSwipeOffset,
-  resolveSwipeAction,
+  computeSwipeVelocity,
+  decideSwipe,
+  resolveArmedSwipeAction,
   resolveSwipeAxis,
 } from "@/utils/entry-swipe"
 
 const IDLE = { action: null, offset: 0 }
+// Samples kept for the release speed: a few frames are enough.
+const MAX_SAMPLES = 6
 
 /**
- * Touch swipe on a list row. Vertical movement is left to the browser (`touch-action: pan-y` on
- * the row), so scrolling never fights the gesture; only a clear leftward drag moves the row.
- * Mouse and pen input never start a swipe, and the row menu stays the accessible alternative.
+ * Touch swipe on a list row, both ways. Vertical movement is left to the browser (`touch-action:
+ * pan-y` on the row), so scrolling and pull-to-refresh never fight the gesture; only a clear
+ * horizontal drag that starts away from the screen edges moves the row. Mouse and pen input never
+ * start a swipe, and the row menu stays the accessible alternative for both actions.
  *
  * @param {object} params
  * @param {boolean} params.enabled - Touch device, row layout and no selection mode or open menu.
+ * @param {boolean} [params.swapped] - A swipe left saves for later (and right marks read).
  * @param {(action: string) => void} params.onCommit - Called with the action on release.
  */
-const useEntrySwipe = ({ enabled, onCommit }) => {
+const useEntrySwipe = ({ enabled, onCommit, swapped = false }) => {
   const gestureRef = useRef(null)
   const suppressClickRef = useRef(false)
   const [swipe, setSwipe] = useState(IDLE)
@@ -30,7 +36,12 @@ const useEntrySwipe = ({ enabled, onCommit }) => {
 
   const handlePointerDown = useCallback(
     (event) => {
-      if (!enabled || event.pointerType !== "touch" || !event.isPrimary || !canStartSwipe(event)) {
+      if (
+        !enabled ||
+        event.pointerType !== "touch" ||
+        !event.isPrimary ||
+        !canStartSwipe(event, globalThis.innerWidth)
+      ) {
         return
       }
       suppressClickRef.current = false
@@ -38,6 +49,7 @@ const useEntrySwipe = ({ enabled, onCommit }) => {
         axis: "pending",
         pointerId: event.pointerId,
         rowWidth: event.currentTarget.getBoundingClientRect().width,
+        samples: [{ t: event.timeStamp, x: event.clientX }],
         startX: event.clientX,
         startY: event.clientY,
       }
@@ -45,32 +57,44 @@ const useEntrySwipe = ({ enabled, onCommit }) => {
     [enabled],
   )
 
-  const handlePointerMove = useCallback((event) => {
-    const gesture = gestureRef.current
-    if (!gesture || gesture.pointerId !== event.pointerId) {
-      return
-    }
-    const dx = event.clientX - gesture.startX
-    const dy = event.clientY - gesture.startY
-    if (gesture.axis === "pending") {
-      gesture.axis = resolveSwipeAxis({ dx, dy })
-      if (gesture.axis === "vertical") {
-        gestureRef.current = null
+  const handlePointerMove = useCallback(
+    (event) => {
+      const gesture = gestureRef.current
+      if (!gesture || gesture.pointerId !== event.pointerId) {
         return
+      }
+      const dx = event.clientX - gesture.startX
+      const dy = event.clientY - gesture.startY
+      gesture.samples.push({ t: event.timeStamp, x: event.clientX })
+      if (gesture.samples.length > MAX_SAMPLES) {
+        gesture.samples.shift()
       }
       if (gesture.axis === "pending") {
-        return
+        gesture.axis = resolveSwipeAxis({ dx, dy })
+        if (gesture.axis === "vertical") {
+          gestureRef.current = null
+          return
+        }
+        if (gesture.axis === "pending") {
+          return
+        }
+        // A text selection in progress is never turned into a swipe.
+        if (globalThis.getSelection?.()?.toString()) {
+          gestureRef.current = null
+          return
+        }
+        // Keep receiving moves even if the finger leaves the row while dragging.
+        try {
+          event.currentTarget.setPointerCapture?.(event.pointerId)
+        } catch {
+          // Capture is an optimisation; the gesture still ends on pointerup or cancel.
+        }
       }
-      // Keep receiving moves even if the finger leaves the row while dragging.
-      try {
-        event.currentTarget.setPointerCapture?.(event.pointerId)
-      } catch {
-        // Capture is an optimisation; the gesture still ends on pointerup or cancel.
-      }
-    }
-    const offset = clampSwipeOffset(dx, gesture.rowWidth)
-    setSwipe({ action: resolveSwipeAction({ offset, rowWidth: gesture.rowWidth }), offset })
-  }, [])
+      const offset = clampSwipeOffset(dx, gesture.rowWidth)
+      setSwipe({ action: resolveArmedSwipeAction({ offset, swapped }), offset })
+    },
+    [swapped],
+  )
 
   const handlePointerUp = useCallback(
     (event) => {
@@ -81,15 +105,20 @@ const useEntrySwipe = ({ enabled, onCommit }) => {
       if (gesture.axis === "horizontal") {
         // A drag is never also a tap: swallow the click that may follow the release.
         suppressClickRef.current = true
-        const offset = clampSwipeOffset(event.clientX - gesture.startX, gesture.rowWidth)
-        const action = resolveSwipeAction({ offset, rowWidth: gesture.rowWidth })
+        gesture.samples.push({ t: event.timeStamp, x: event.clientX })
+        const action = decideSwipe({
+          dx: clampSwipeOffset(event.clientX - gesture.startX, gesture.rowWidth),
+          dy: event.clientY - gesture.startY,
+          swapped,
+          velocity: computeSwipeVelocity(gesture.samples),
+        })
         if (action) {
           onCommit(action)
         }
       }
       reset()
     },
-    [onCommit, reset],
+    [onCommit, reset, swapped],
   )
 
   const handlePointerCancel = useCallback(

@@ -1,4 +1,4 @@
-import { InputNumber, Message, Select, Slider, Switch } from "@arco-design/web-react"
+import { Button, InputNumber, Message, Radio, Select, Slider, Switch } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 
 import ArticleIntelligence from "./ArticleIntelligence"
@@ -7,7 +7,9 @@ import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
 import { polyglotState } from "@/hooks/useLanguage"
+import useModalToggle from "@/hooks/useModalToggle"
 import useScreenWidth from "@/hooks/useScreenWidth"
+import { requestAppTour } from "@/store/appTourState"
 import { setContentBrowsingDirection } from "@/store/contentBrowsingDirectionState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { MAX_ENTRIES_PER_PAGE, MIN_ENTRIES_PER_PAGE } from "@/utils/constants"
@@ -15,6 +17,9 @@ import {
   CONTENT_BROWSING_DIRECTION_LTR,
   CONTENT_BROWSING_DIRECTION_RTL,
 } from "@/utils/content-browsing-direction"
+import { DESK_CONTROLS_POSITIONS } from "@/utils/desk-posture"
+import { SWIPE_LEFT_ACTIONS } from "@/utils/entry-swipe"
+import { DEFAULT_SETTINGS_TAB } from "@/utils/settings-navigation"
 
 const REMOVE_DUPLICATES_OPTIONS = [
   { labelKey: "settings.remove_duplicates_option_none", value: "none" },
@@ -26,6 +31,7 @@ const REMOVE_DUPLICATES_OPTIONS = [
 const Reading = () => {
   const {
     contentBrowsingDirection,
+    deskControlsPosition,
     enableContextMenu,
     enableSwipeGesture,
     groupHomeStories,
@@ -37,11 +43,13 @@ const Reading = () => {
     pageSize,
     removeDuplicates,
     skipMarkAllReadConfirmation,
+    swipeLeftAction,
     swipeSensitivity,
     updateContentOnFetch,
   } = useStore(settingsState, {
     keys: [
       "contentBrowsingDirection",
+      "deskControlsPosition",
       "enableContextMenu",
       "enableSwipeGesture",
       "groupHomeStories",
@@ -53,12 +61,20 @@ const Reading = () => {
       "pageSize",
       "removeDuplicates",
       "skipMarkAllReadConfirmation",
+      "swipeLeftAction",
       "swipeSensitivity",
       "updateContentOnFetch",
     ],
   })
   const { polyglot } = useStore(polyglotState)
   const { isBelowMedium } = useScreenWidth()
+  const { setSettingsModalVisible, setSettingsTabsActiveTab } = useModalToggle()
+  // The tour shows over the page, not behind Settings: close Settings, the tour follows.
+  const showTourAgain = () => {
+    requestAppTour()
+    setSettingsModalVisible(false)
+    setSettingsTabsActiveTab(DEFAULT_SETTINGS_TAB)
+  }
 
   const handleContentBrowsingDirectionChange = (value) => {
     const { conflicts } = setContentBrowsingDirection(value)
@@ -261,6 +277,55 @@ const Reading = () => {
             />
           </SettingItem>
         )}
+      </SettingSection>
+
+      <SettingSection title={polyglot.t("settings.section_gestures")}>
+        <SettingItem
+          description={polyglot.t("settings.swipe_left_action_description")}
+          title={polyglot.t("settings.swipe_left_action_label")}
+        >
+          <Radio.Group
+            aria-label={polyglot.t("settings.swipe_left_action_label")}
+            data-testid="setting-swipe-left-action"
+            type="button"
+            value={swipeLeftAction}
+            onChange={(value) => updateSettings({ swipeLeftAction: value })}
+          >
+            {SWIPE_LEFT_ACTIONS.map((value) => (
+              <Radio key={value} value={value}>
+                {polyglot.t(`settings.swipe_left_action_option_${value}`)}
+              </Radio>
+            ))}
+          </Radio.Group>
+        </SettingItem>
+
+        <SettingItem
+          description={polyglot.t("settings.desk_controls_description")}
+          title={polyglot.t("settings.desk_controls_label")}
+        >
+          <Radio.Group
+            aria-label={polyglot.t("settings.desk_controls_label")}
+            data-testid="setting-desk-controls"
+            type="button"
+            value={deskControlsPosition}
+            onChange={(value) => updateSettings({ deskControlsPosition: value })}
+          >
+            {DESK_CONTROLS_POSITIONS.map((value) => (
+              <Radio key={value} value={value}>
+                {polyglot.t(`settings.desk_controls_option_${value}`)}
+              </Radio>
+            ))}
+          </Radio.Group>
+        </SettingItem>
+
+        <SettingItem
+          description={polyglot.t("settings.app_tour_description")}
+          title={polyglot.t("settings.app_tour_label")}
+        >
+          <Button data-testid="setting-app-tour" size="small" onClick={showTourAgain}>
+            {polyglot.t("settings.app_tour_action")}
+          </Button>
+        </SettingItem>
       </SettingSection>
       <ReadingSignals />
       <ArticleIntelligence />

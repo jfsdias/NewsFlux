@@ -37,6 +37,10 @@ const DEVICES = [
 
 const base = `http://localhost:${appPort}`
 const engines = { chromium, webkit }
+// The first-run quick tour is a card over the list on touch screens. Like the canonical E2E
+// fixture, the matrix starts with it already seen so the screenshots show the screens themselves;
+// DEVICE_MATRIX_APP_TOUR=1 keeps it, to capture the tour on each device.
+const showAppTour = process.env.DEVICE_MATRIX_APP_TOUR === "1"
 
 // Expected noise: the mock serves one deliberately broken image (broken=1), and request freshness
 // aborts superseded /v1/entries requests. Every other error fails the run.
@@ -199,6 +203,11 @@ const runDevice = async (device, scheme) => {
     userAgent: device.engine === "webkit" ? IOS_USER_AGENT : ANDROID_USER_AGENT,
     colorScheme: scheme,
   })
+  await context.addInitScript((shown) => {
+    if (!shown && localStorage.getItem("app-tour-seen") === null) {
+      localStorage.setItem("app-tour-seen", "1")
+    }
+  }, showAppTour)
   const page = await context.newPage()
   const errors = []
   page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`))

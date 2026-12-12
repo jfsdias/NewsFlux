@@ -30,7 +30,13 @@ import { catalogFeedsByIdState, hasIntegrationsState } from "@/store/dataState"
 import { requestMuteSource } from "@/store/muteState"
 import { articleEntryInteractionSettingsState } from "@/store/settingsState"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
-import { getSwipeLabelKeys, getSwipeResult, SWIPE_ACTIONS } from "@/utils/entry-swipe"
+import {
+  getSwipeDirectionAction,
+  getSwipeLabelKeys,
+  getSwipeResult,
+  isSwipeSwapped,
+  SWIPE_ACTIONS,
+} from "@/utils/entry-swipe"
 import {
   createTimedOneShotActionStore,
   MARK_ALL_READ_UNDO_DURATION_MS,
@@ -94,7 +100,9 @@ const ArticleEntry = ({
   onToggleSelection,
   onSelectionCheckboxFocus,
 }) => {
-  const { enableContextMenu, markReadOnScroll } = useStore(articleEntryInteractionSettingsState)
+  const { enableContextMenu, markReadOnScroll, swipeLeftAction } = useStore(
+    articleEntryInteractionSettingsState,
+  )
   const { infoFrom } = useStore(contentState, { keys: ["infoFrom"] })
   const catalogFeedsById = useStore(catalogFeedsByIdState)
   const hasIntegrations = useStore(hasIntegrationsState)
@@ -250,34 +258,41 @@ const ArticleEntry = ({
   // the row menu open.
   const canSwipe =
     hasCoarsePointer && (swipeable ?? layout === "column") && !selectionMode && !isContextMenuOpen
+  const swipeSwapped = isSwipeSwapped(swipeLeftAction)
   const { isSwiping, swipeAction, swipeOffset, swipeProps } = useEntrySwipe({
     enabled: canSwipe,
     onCommit: handleSwipeCommit,
+    swapped: swipeSwapped,
   })
-  const swipeIndicator = isSwiping ? (
-    <span
-      aria-hidden="true"
-      className={classNames("entry-swipe-indicator", {
-        "entry-swipe-indicator-armed": swipeAction !== null,
-        "entry-swipe-indicator-star": swipeAction === SWIPE_ACTIONS.STAR,
-      })}
-    >
-      {swipeAction === SWIPE_ACTIONS.STAR ? (
-        isStarred ? (
-          <IconStar />
+  // What the uncovered strip names: the action this direction does, armed (coloured) once a
+  // release would commit it.
+  const swipeDirectionAction = getSwipeDirectionAction(swipeOffset, swipeSwapped)
+  const swipeIndicator =
+    isSwiping && swipeDirectionAction ? (
+      <span
+        aria-hidden="true"
+        data-side={swipeOffset < 0 ? "right" : "left"}
+        className={classNames("entry-swipe-indicator", {
+          "entry-swipe-indicator-armed": swipeAction !== null,
+          "entry-swipe-indicator-star": swipeDirectionAction === SWIPE_ACTIONS.STAR,
+        })}
+      >
+        {swipeDirectionAction === SWIPE_ACTIONS.STAR ? (
+          isStarred ? (
+            <IconStar />
+          ) : (
+            <IconStarFill />
+          )
+        ) : isUnread ? (
+          <IconMinusCircle />
         ) : (
-          <IconStarFill />
-        )
-      ) : isUnread ? (
-        <IconMinusCircle />
-      ) : (
-        <IconRecord />
-      )}
-      <span className="entry-swipe-indicator-label">
-        {polyglot.t(getSwipeLabelKeys(swipeAction ?? SWIPE_ACTIONS.STATUS, entry).indicator)}
+          <IconRecord />
+        )}
+        <span className="entry-swipe-indicator-label">
+          {polyglot.t(getSwipeLabelKeys(swipeDirectionAction, entry).indicator)}
+        </span>
       </span>
-    </span>
-  ) : null
+    ) : null
   const swipeClassNames = {
     "entry-swipe-enabled": canSwipe,
     "entry-swiping": isSwiping,

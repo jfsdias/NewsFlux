@@ -15,6 +15,7 @@ import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle, { setSettingsOpenRequested } from "@/hooks/useModalToggle"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
+import { appTourRequestedState, startRequestedAppTour } from "@/store/appTourState"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { discoverAndSubscribeFeed } from "@/utils/feed-discovery"
@@ -87,9 +88,19 @@ const SettingsModal = () => {
     handleClose()
   }
 
+  // "Show the tour again" (Settings › Reading) closes Settings; the tour starts once the modal has
+  // gone, so the modal's focus lock and focus return never fight the tour's.
+  const handleAfterClose = () => {
+    if (appTourRequestedState.get()) {
+      setCompactPage(null)
+      startRequestedAppTour()
+    }
+  }
+
   return (
     <AccessibleModal
       unmountOnExit
+      afterClose={handleAfterClose}
       alignCenter={false}
       className={classNames("settings-modal", { "settings-modal--compact": isCompact })}
       closable={!isCompact}

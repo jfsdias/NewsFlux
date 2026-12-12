@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react"
 
 import "./App.css"
 import AppNotifications from "./AppNotifications"
+import AppTour from "./components/AppTour/AppTour"
 import HomePageManager from "./components/HomePageManager"
 import Main from "./components/Main/Main"
 import CompactNavigation from "./components/Navigation/CompactNavigation"
@@ -135,6 +136,7 @@ const App = () => {
     polyglot && (
       <ConfigProvider locale={enUS}>
         <AppNotifications />
+        <AppTour />
         <HomePageManager />
         <DesktopSidebarContext.Provider value={desktopSidebarContextValue}>
           <a className="skip-link" href="#main-content">

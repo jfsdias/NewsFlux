@@ -1205,6 +1205,42 @@ body {
   background: #000;
 }
 
+/* Settings › Reading can put the deck on the top half and the stories below it. The DOM order
+   (and so the reading order) stays the same; only the rows swap. On a fold the deck
+   takes the top segment, the hinge keeps its row and the stories take the bottom segment. */
+.morning-edition--desk[data-controls="top"]:not([data-desk="fold"]) {
+  grid-template-rows: minmax(0, 55fr) minmax(0, 45fr);
+}
+
+/* Explicit rows (not `order`): the announcer and the summary sheet stay out of the grid's cells. */
+.morning-edition--desk[data-controls="top"] .morning-desk-deck {
+  grid-row: 1;
+  /* Any spare height goes above the buttons, so they sit by the fold with no dead band there. */
+  align-content: end;
+  border-top: 0;
+  border-bottom: 1px solid var(--me-deck-line);
+  box-shadow: inset 0 -14px 16px -14px rgb(0 0 0 / 55%);
+}
+
+.morning-edition--desk[data-controls="top"] .morning-desk-top {
+  grid-row: 2;
+}
+
+.morning-edition--desk[data-controls="top"][data-desk="fold"] .morning-desk-hinge {
+  grid-row: 2;
+}
+
+.morning-edition--desk[data-controls="top"][data-desk="fold"] .morning-desk-top {
+  grid-row: 3;
+}
+
+/* With the deck on top, the undo toast floats just below it, over the stories (on a fold: below
+   the hinge, in the bottom segment). */
+.morning-edition--desk[data-controls="top"] .morning-desk-toast-slot {
+  top: calc(100% + var(--me-desk-hinge, 0px) + 10px);
+  bottom: auto;
+}
+
 .morning-desk-top {
   display: flex;
   flex-direction: column;
