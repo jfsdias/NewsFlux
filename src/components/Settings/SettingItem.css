@@ -106,6 +106,8 @@
 .setting-control {
   flex: 0 0 auto;
   min-width: 0;
+  /* A long hint or form under a control must wrap, never squeeze the title column below its minimum. */
+  max-width: calc(100% - 168px);
 }
 
 @media screen and (max-width: 768px) {
@@ -117,6 +119,7 @@
 
   .setting-control {
     width: 100%;
+    max-width: none;
   }
 }
 

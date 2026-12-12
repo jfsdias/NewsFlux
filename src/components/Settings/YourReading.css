@@ -7,6 +7,7 @@
 
 .setting-row:has(.your-reading-actions) .setting-control {
   width: 100%;
+  max-width: none;
 }
 
 .your-reading-actions {
