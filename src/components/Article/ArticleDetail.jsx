@@ -790,6 +790,19 @@ const ArticleDetail = forwardRef((_, ref) => {
     }
   }, [activeContent.id])
 
+  const metaParts = [
+    activeContent.author,
+    formatShortDate(activeContent.published_at),
+    generateReadingTime(activeContent.reading_time),
+  ].filter(Boolean)
+
+  // The separator trails the item before it, so a wrapped line never starts with one.
+  const sourceSeparator = readerSourceIdentity.displayName && metaParts.length > 0 && (
+    <span aria-hidden="true" className="article-meta-separator">
+      ·
+    </span>
+  )
+
   const articleHeader = (
     <div
       className="article-header"
@@ -834,25 +847,20 @@ const ArticleDetail = forwardRef((_, ref) => {
                   </span>
                 </div>
               )}
+              {sourceSeparator}
             </div>
           )}
           <span className="article-meta-tail">
-            {[
-              activeContent.author,
-              formatShortDate(activeContent.published_at),
-              generateReadingTime(activeContent.reading_time),
-            ]
-              .filter(Boolean)
-              .map((part, index) => (
-                <span key={part} className="article-date">
-                  {(index > 0 || readerSourceIdentity.displayName) && (
-                    <span aria-hidden="true" className="article-meta-separator">
-                      ·
-                    </span>
-                  )}
-                  {part}
-                </span>
-              ))}
+            {metaParts.map((part, index) => (
+              <span key={part} className="article-date">
+                {part}
+                {index < metaParts.length - 1 && (
+                  <span aria-hidden="true" className="article-meta-separator">
+                    ·
+                  </span>
+                )}
+              </span>
+            ))}
           </span>
         </div>
         {categoryId && categoryTitle && (
@@ -912,6 +920,7 @@ const ArticleDetail = forwardRef((_, ref) => {
       className={`article-content ${edgeToEdgeImages ? "edge-to-edge" : ""} ${immersive ? "article-content--immersive" : ""}`.trim()}
       data-reader-presentation={immersive ? "immersive" : "classic"}
       data-tint-source={immersive ? (readerTint.source ?? undefined) : undefined}
+      data-title-align={immersive ? "left" : titleAlignment}
       data-wide-mode={wideMode}
       tabIndex={-1}
       style={{

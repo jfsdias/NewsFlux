@@ -1,9 +1,9 @@
 {
-  "lastUpdate": "2026-10-07T14:17:29.837Z",
+  "lastUpdate": "2026-12-12T22:44:53.038Z",
   "fonts": {
     "Fira Sans": {
       "dir": "fira-sans",
-      "files": 7,
+      "files": 14,
       "hashes": [
         {
           "filename": "va9E4kDNxMZdWfMOD5VvmojLeTY.woff2",
@@ -32,6 +32,34 @@
         {
           "filename": "va9E4kDNxMZdWfMOD5Vvl4jL.woff2",
           "hash": "3e38d8c01fe97529fbf0a086bf958d724b723ca7fc8be77b4ba5745f6259b6ca"
+        },
+        {
+          "filename": "va9B4kDNxMZdWfMOD5VnLK3eSxf6TF0.woff2",
+          "hash": "4abb7e17f54d78aaa2d397e27f811b3f181e18d7e75ca6de75cf80c4681e986e"
+        },
+        {
+          "filename": "va9B4kDNxMZdWfMOD5VnLK3eQhf6TF0.woff2",
+          "hash": "c3d7b0dd41e1723b1ca2ec421e8dedc594e683c3a26bcbb6a9ab2ae1454deaa9"
+        },
+        {
+          "filename": "va9B4kDNxMZdWfMOD5VnLK3eShf6TF0.woff2",
+          "hash": "c9794e98561e1109e5a41d587da9c4f69f0ebe606d8c1c5bccc23e30f3a29cc2"
+        },
+        {
+          "filename": "va9B4kDNxMZdWfMOD5VnLK3eRRf6TF0.woff2",
+          "hash": "8e3f41fe197239ed6be9dd58387d649d226a351567f24608b506f2c5d95fb0cd"
+        },
+        {
+          "filename": "va9B4kDNxMZdWfMOD5VnLK3eSRf6TF0.woff2",
+          "hash": "aa39818a6846679c0c84520b99f7f665a8dadb8436b0817a3048ad5dbbf63454"
+        },
+        {
+          "filename": "va9B4kDNxMZdWfMOD5VnLK3eSBf6TF0.woff2",
+          "hash": "9ff55b176e58ac7e0e6c3115858c7120d532957105fde0ca82d47a1e895db730"
+        },
+        {
+          "filename": "va9B4kDNxMZdWfMOD5VnLK3eRhf6.woff2",
+          "hash": "c753d7153cac2cfeb877264d18f11197ca672d3e04ba1472154a54777a4e354d"
         }
       ]
     },
@@ -40,36 +68,36 @@
       "files": 8,
       "hashes": [
         {
-          "filename": "o-0mIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjcz6L1SoM-jCpoiyD9A-9X6VLKzA.woff2",
-          "hash": "fa8331498f2c20fe4e4288eb00ed832c9ebcd8f5e7529a45a557e870baeaed93"
+          "filename": "o-0bIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjc5aPdu2ui.woff2",
+          "hash": "82ff72b28e6610f2c62de49d0f295c160a157b2718fa814bb6c512ebfdebb31d"
         },
         {
-          "filename": "o-0mIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjcz6L1SoM-jCpoiyD9A-9e6VLKzA.woff2",
-          "hash": "05af9e705d3b63aedba67197d19fb448b97353e1386930716c7e835b08f126ba"
+          "filename": "o-0bIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjc5ardu2ui.woff2",
+          "hash": "6ab64433de6077ca5ad31b05420450ce986a616a4ea47b6ad16f3217055dafc3"
         },
         {
-          "filename": "o-0mIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjcz6L1SoM-jCpoiyD9A-9b6VLKzA.woff2",
-          "hash": "1ccb720178c307d17a30f2f8eda43c2f9ffa831c02cb7f7d9d7b8708bcbaf43c"
+          "filename": "o-0bIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjc5a_du2ui.woff2",
+          "hash": "ea6a530b75d93de7dde68b1271c5b67a1af45031810db7cd4883f6620b7b1d3d"
         },
         {
-          "filename": "o-0mIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjcz6L1SoM-jCpoiyD9A-9W6VLKzA.woff2",
-          "hash": "cf9669423c4b33c00dca35269187661f7311d23c753190afb7af9f36d701e5ba"
+          "filename": "o-0bIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjc5aLdu2ui.woff2",
+          "hash": "790b255c10c32e0b10bdcd961abad098c9697b7ffbabc1b09aca0b17af3201fd"
         },
         {
-          "filename": "o-0mIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjcz6L1SoM-jCpoiyD9A-9Z6VLKzA.woff2",
-          "hash": "c7c42b4b60ab0553cabd0a22b12d7ac595ae1fb90f4dff814e1a42e4eb95d0d6"
+          "filename": "o-0bIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjc5a3du2ui.woff2",
+          "hash": "7f655207c2f6c140c327d6bd263bccc7a11833084f4fb0c51d9a24b7cd753651"
         },
         {
-          "filename": "o-0mIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjcz6L1SoM-jCpoiyD9A-9V6VLKzA.woff2",
-          "hash": "0f0c8a4858f1f5b2701331cf0a471ee00824ed92d33ecb21c9248ded975e297f"
+          "filename": "o-0bIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjc5aHdu2ui.woff2",
+          "hash": "791e3f213c155a5b1f4bbe4cbf8e33f321cfb7f46248a5ed11077dc79209a63c"
         },
         {
-          "filename": "o-0mIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjcz6L1SoM-jCpoiyD9A-9U6VLKzA.woff2",
-          "hash": "c8e6bf928ae88c948ebc49dbe1df01ea5505d12408904ea3302309b26487fbca"
+          "filename": "o-0bIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjc5aDdu2ui.woff2",
+          "hash": "6d5a79315528df191b9d86f97b0c4272a8b588fcb166773fe6588ac795de0613"
         },
         {
-          "filename": "o-0mIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjcz6L1SoM-jCpoiyD9A-9a6VI.woff2",
-          "hash": "09aee8065d25508f23a4c3d92cd777ac869c52d93fd868a88f025d888a7937d6"
+          "filename": "o-0bIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjc5a7duw.woff2",
+          "hash": "51ca196f49a33e79e7870ff88ebd2829a3f627a51e7d690986618f0e7ad2b52d"
         }
       ]
     },
@@ -78,36 +106,36 @@
       "files": 8,
       "hashes": [
         {
-          "filename": "ga6iaw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTa32J4wsL2JAlAhZqFCTyscKtq8.woff2",
-          "hash": "0755b43b6a12ecbc955540aabe0e2753093eb744b6e0dbbab50c7a133bc5519b"
+          "filename": "ga6daw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTYf3D33Esw.woff2",
+          "hash": "7c7afb20d33e30ec38245187464419281115615db288f294414f49802396b612"
         },
         {
-          "filename": "ga6iaw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTa32J4wsL2JAlAhZqFCTw8cKtq8.woff2",
-          "hash": "8deaf453448fb06f5cdd79262bc0a22a8af999541ef2639202f6dc44d0cae392"
+          "filename": "ga6daw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTYf-D33Esw.woff2",
+          "hash": "54e3bd0c4a002b0f76bf9c758507fe9bb170f9e364ea4ecc85fc8b22819bca7e"
         },
         {
-          "filename": "ga6iaw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTa32J4wsL2JAlAhZqFCTy8cKtq8.woff2",
-          "hash": "82791822ba505972b0be62837a4875a07547859f0f66189572372c05614fda66"
+          "filename": "ga6daw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTYf2D33Esw.woff2",
+          "hash": "9b3f4c4ff3adefd2476a2ac234ac3c72bea116c21a6f98dbe5d524c38b239c46"
         },
         {
-          "filename": "ga6iaw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTa32J4wsL2JAlAhZqFCTxMcKtq8.woff2",
-          "hash": "4f87b0a2fc2f0a9ce734414bb54edb9bb3e9f0143c4d17e3879881adf8058cfa"
+          "filename": "ga6daw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTYf5D33Esw.woff2",
+          "hash": "1252037b6f1d6e86c49f59cd4b2cc953413fcad1fc3659a55aacfb4ae5f42531"
         },
         {
-          "filename": "ga6iaw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTa32J4wsL2JAlAhZqFCTu8cKtq8.woff2",
-          "hash": "4c33efa73f0b53a28a48dae9034f12f32a23669e935f426ee8202936b3ef5680"
+          "filename": "ga6daw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTYeGD33Esw.woff2",
+          "hash": "d4a6aba2cb4636b371991a197aed964f2308b7e3d5f5748bfe8d1b9af191f3a7"
         },
         {
-          "filename": "ga6iaw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTa32J4wsL2JAlAhZqFCTyMcKtq8.woff2",
-          "hash": "207dac0723db2e3832fb864c23a416dd953df68b27289acaec79ed94cd37b7ee"
+          "filename": "ga6daw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTYf1D33Esw.woff2",
+          "hash": "fb6a5ed734c2fbe39794a1e11ea075c70676ed82b8e8cd57c175ebbb4af805c1"
         },
         {
-          "filename": "ga6iaw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTa32J4wsL2JAlAhZqFCTyccKtq8.woff2",
-          "hash": "536857e8de0e3b12176fefbf1233a294c7dece1f2f4d018d26cb386a8de75cd0"
+          "filename": "ga6daw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTYf0D33Esw.woff2",
+          "hash": "2654f8d1261a420fc81628122bee9d494b493227e3d7d9baa4238360b92b11d3"
         },
         {
-          "filename": "ga6iaw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTa32J4wsL2JAlAhZqFCTx8cK.woff2",
-          "hash": "4c0cbe3eec50d260754d681c17ee2af49a43d7fd93ce42877f665fcb1a889b87"
+          "filename": "ga6daw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTYf6D30.woff2",
+          "hash": "46281456234014ceb2a79bff447245de0f76b8d803be0738972ed374c3206c5b"
         }
       ]
     },
@@ -116,50 +144,50 @@
       "files": 10,
       "hashes": [
         {
-          "filename": "memSYaGs126MiZpBA-UvWbX2vVnXBbObj2OVZyOOSr4dVJWUgsjZ0B4taVIGxA.woff2",
-          "hash": "d18e67d924951d195e8687eff9260216064559f973924228741117811dec185f"
+          "filename": "memvYaGs126MiZpBA-UvWbX2vVnXBbObj2OVTSKmu1aB.woff2",
+          "hash": "95dd03b930aca04ab393f625101f7367e3abc83b3b09e6074de1fc081ba6fd1c"
         },
         {
-          "filename": "memSYaGs126MiZpBA-UvWbX2vVnXBbObj2OVZyOOSr4dVJWUgsjZ0B4kaVIGxA.woff2",
-          "hash": "dbb0be746ac930892a1f0303d33f4cca4520120d2699ecadf34efeb6dd52a7f4"
+          "filename": "memvYaGs126MiZpBA-UvWbX2vVnXBbObj2OVTSumu1aB.woff2",
+          "hash": "2809606237a64bd9c1461e727f369ddfd77a350e4900fffe64e8bfe16a2b3454"
         },
         {
-          "filename": "memSYaGs126MiZpBA-UvWbX2vVnXBbObj2OVZyOOSr4dVJWUgsjZ0B4saVIGxA.woff2",
-          "hash": "944d5844f65414cc5b896678ccf898a41f1cfb5f5f942d41fcf669b52e266d25"
+          "filename": "memvYaGs126MiZpBA-UvWbX2vVnXBbObj2OVTSOmu1aB.woff2",
+          "hash": "197ef1e4874d6f8f59bcb8f303029b7fd40aebd7a23aa96c1b649b3faea5d57c"
         },
         {
-          "filename": "memSYaGs126MiZpBA-UvWbX2vVnXBbObj2OVZyOOSr4dVJWUgsjZ0B4jaVIGxA.woff2",
-          "hash": "8e22e3852c3c18cd2a96393c07d072af4f9db1432825c5c19101ef7adb3dfcc9"
+          "filename": "memvYaGs126MiZpBA-UvWbX2vVnXBbObj2OVTSymu1aB.woff2",
+          "hash": "08ea4cf0a7c61077656395aa7dc728a6d184ee4bdae03a1bc34c17ee97e8f31c"
         },
         {
-          "filename": "memSYaGs126MiZpBA-UvWbX2vVnXBbObj2OVZyOOSr4dVJWUgsjZ0B4iaVIGxA.woff2",
-          "hash": "953b3b71db3d794626aee2d0b6d5b22d130ac650de0f0b1aea2fcbc8fa7f989b"
+          "filename": "memvYaGs126MiZpBA-UvWbX2vVnXBbObj2OVTS2mu1aB.woff2",
+          "hash": "7abb700b280437b795e68b3a85a1dcbfdf04bb815555762033ade4f7894f2554"
         },
         {
-          "filename": "memSYaGs126MiZpBA-UvWbX2vVnXBbObj2OVZyOOSr4dVJWUgsjZ0B5caVIGxA.woff2",
-          "hash": "3604db99ff4f144a968229d8b168ba4c58b6ff34f791f9ea38750931d4934eef"
+          "filename": "memvYaGs126MiZpBA-UvWbX2vVnXBbObj2OVTVOmu1aB.woff2",
+          "hash": "a093b888254afd7deb8e37cccfd434e7d06ed47d22cfed9621631d80e1e81554"
         },
         {
-          "filename": "memSYaGs126MiZpBA-UvWbX2vVnXBbObj2OVZyOOSr4dVJWUgsjZ0B5OaVIGxA.woff2",
-          "hash": "c6c1ab23bf9b597a33167d2dccb714a5ca66f1dd7b9ba0d789b0319da16482ee"
+          "filename": "memvYaGs126MiZpBA-UvWbX2vVnXBbObj2OVTUGmu1aB.woff2",
+          "hash": "8f80f993e523f2e6c2d097552740fd26331658da23ffad31d26edcdd3aeec370"
         },
         {
-          "filename": "memSYaGs126MiZpBA-UvWbX2vVnXBbObj2OVZyOOSr4dVJWUgsjZ0B4vaVIGxA.woff2",
-          "hash": "e65e991fc802db5131f7744e688ec3a07825827e708ee6b9319aece650bf61c0"
+          "filename": "memvYaGs126MiZpBA-UvWbX2vVnXBbObj2OVTSCmu1aB.woff2",
+          "hash": "cc762462ea67b7815649ea3cc005699e3b95b3244b59eb2ce2d22e3ad33497c2"
         },
         {
-          "filename": "memSYaGs126MiZpBA-UvWbX2vVnXBbObj2OVZyOOSr4dVJWUgsjZ0B4uaVIGxA.woff2",
-          "hash": "c260ffc9d1acb022e1037cb8ffc8baa8fe8c44c2ae74429d3231c7ce6d2b7f21"
+          "filename": "memvYaGs126MiZpBA-UvWbX2vVnXBbObj2OVTSGmu1aB.woff2",
+          "hash": "d5bab8e28732fe3d10dcef4f77b9c248605bbb2a87d289a2539251ceafab536a"
         },
         {
-          "filename": "memSYaGs126MiZpBA-UvWbX2vVnXBbObj2OVZyOOSr4dVJWUgsjZ0B4gaVI.woff2",
-          "hash": "0e44026ad31376af1b56593cd4acb4f353f8e8789c51759e18f64578e4ef296a"
+          "filename": "memvYaGs126MiZpBA-UvWbX2vVnXBbObj2OVTS-muw.woff2",
+          "hash": "d8e4fe0452aa2076429a9bb5d8757d00a994dd95986cf950e9a1a371b9a072a0"
         }
       ]
     },
     "Source Sans Pro": {
       "dir": "source-sans-pro",
-      "files": 7,
+      "files": 14,
       "hashes": [
         {
           "filename": "6xK3dSBYKcSV-LCoeQqfX1RYOo3qNa7lqDY.woff2",
@@ -188,12 +216,40 @@
         {
           "filename": "6xK3dSBYKcSV-LCoeQqfX1RYOo3qOK7l.woff2",
           "hash": "fb7b366bd65fb747ebc7d6e2af9d8a25b056c27c4551db320fe68799ca43dc91"
+        },
+        {
+          "filename": "6xKydSBYKcSV-LCoeQqfX1RYOo3ig4vwmhduz8A.woff2",
+          "hash": "5634396d17b8aa38aebc559ddc643d0b818fa78a1c7ba32ae00cb98cc9e61622"
+        },
+        {
+          "filename": "6xKydSBYKcSV-LCoeQqfX1RYOo3ig4vwkxduz8A.woff2",
+          "hash": "d647d4342add27cd4240f11304d37ff02256a0eb0fbcee318ea4e81ac0f571a5"
+        },
+        {
+          "filename": "6xKydSBYKcSV-LCoeQqfX1RYOo3ig4vwmxduz8A.woff2",
+          "hash": "bcad16c7c9d6ae15cc0932006369b9ad55986197f2d083ae7268d370bcc159e2"
+        },
+        {
+          "filename": "6xKydSBYKcSV-LCoeQqfX1RYOo3ig4vwlBduz8A.woff2",
+          "hash": "e1a5d300e8a3549aade68418c866510e7d9c0129d8170202cc0f38062759b885"
+        },
+        {
+          "filename": "6xKydSBYKcSV-LCoeQqfX1RYOo3ig4vwmBduz8A.woff2",
+          "hash": "e0ee1fb63c53c7e2347d9665232d097dfc257ccfca08b703552523355cec9900"
+        },
+        {
+          "filename": "6xKydSBYKcSV-LCoeQqfX1RYOo3ig4vwmRduz8A.woff2",
+          "hash": "3fbcbab63801644b5ee648bac0d2f2c9819caf58a44b31614447bbbd153ba63c"
+        },
+        {
+          "filename": "6xKydSBYKcSV-LCoeQqfX1RYOo3ig4vwlxdu.woff2",
+          "hash": "45c6a51457cd1a536fcbf11d51ecdc225daf9635073cf6bc95381f57e87f6f46"
         }
       ]
     },
     "Source Serif Pro": {
       "dir": "source-serif-pro",
-      "files": 6,
+      "files": 12,
       "hashes": [
         {
           "filename": "neIQzD-0qpwxpaWvjeD0X88SAOeauXk-oBOL.woff2",
@@ -218,6 +274,30 @@
         {
           "filename": "neIQzD-0qpwxpaWvjeD0X88SAOeauXQ-oA.woff2",
           "hash": "6bae98b6ef3e41f86c78e508601c8a111c8782fea625837a4aebd17090a1dba9"
+        },
+        {
+          "filename": "neIXzD-0qpwxpaWvjeD0X88SAOeasc8btSGqxLUv.woff2",
+          "hash": "34f8c3ea0d22b5f2bb3813c18719a9bcc8e93d05edfd86bde81e2c5383b63a0c"
+        },
+        {
+          "filename": "neIXzD-0qpwxpaWvjeD0X88SAOeasc8btSiqxLUv.woff2",
+          "hash": "46ff0a0e90ade7bac4b5930c6fa7d4ba3c3f67152e5d361d0db1f0f9a138e221"
+        },
+        {
+          "filename": "neIXzD-0qpwxpaWvjeD0X88SAOeasc8btS-qxLUv.woff2",
+          "hash": "774b4c8dcc2d448add280afb0b4b1bdf5c32f59c798cb0cb1b91d98c74f70106"
+        },
+        {
+          "filename": "neIXzD-0qpwxpaWvjeD0X88SAOeasc8btSOqxLUv.woff2",
+          "hash": "bc539b069feb7325c03001fb8f5c83137f229a2da012141aa951ddf462662868"
+        },
+        {
+          "filename": "neIXzD-0qpwxpaWvjeD0X88SAOeasc8btSKqxLUv.woff2",
+          "hash": "1edf5b6d9bc516b840f58807fafbadfff3f105604f4f0de01ea399d60cf72a67"
+        },
+        {
+          "filename": "neIXzD-0qpwxpaWvjeD0X88SAOeasc8btSyqxA.woff2",
+          "hash": "b242a036d7d2c6fd7505277f7106295f8025c9e85613d8e70e9a6aabd6d6ba13"
         }
       ]
     }

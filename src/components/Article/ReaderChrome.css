@@ -55,8 +55,10 @@
 }
 
 .article-meta-line .article-source {
+  display: flex;
   min-width: 0;
   flex: 0 1 auto;
+  align-items: center;
   font: inherit;
 }
 
@@ -95,8 +97,18 @@
   font: inherit;
 }
 
+/* The separator trails the item before it (ArticleDetail), so a wrapped line never starts with one. */
 .article-meta-separator {
-  margin-inline: 6px;
+  flex: none;
+  margin-inline-start: 6px;
+}
+
+.article-meta-line .article-source .article-meta-separator {
+  margin-inline-end: 6px;
+}
+
+.article-meta-tail .article-date + .article-date {
+  margin-inline-start: 6px;
 }
 
 .article-content .article-meta {

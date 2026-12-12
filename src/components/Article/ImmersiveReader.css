@@ -49,9 +49,12 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
 
 /* Every text role of the reader reads the clamped colours (each checked at 4.5:1 or better). */
 .article-content.article-content--immersive .imm-stage {
-  /* Text column: about 65ch at the reader's font size, following the Article width setting.
-     Declared below the reader container so the container queries further down can adjust it. */
-  --imm-frame: calc(var(--article-width) * var(--reader-fs, 1.125rem) * 0.52);
+  /* Text column: the Article width setting counts characters, so the column is that many average
+     Latin prose characters wide (about 0.42em each, spaces included; the ch unit is the "0" glyph,
+     about 0.55em, and would overshoot). em-based on --reader-fs rather than ch so the title, body and
+     media blocks, which differ in font, share one column. Declared below the reader container so the
+     container queries further down can adjust it. */
+  --imm-frame: calc(var(--article-width) * var(--reader-fs, 1.125rem) * 0.42);
   --imm-rail-gutter: 76px;
   --imm-pad-start: 20px;
   --imm-pad-end: var(--imm-rail-gutter);
@@ -209,6 +212,22 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   flex-wrap: wrap;
   row-gap: 2px;
   white-space: normal;
+}
+
+/* The tail wraps between items (never before a separator, which trails its item). */
+.article-content--immersive .imm-hero .article-meta-tail {
+  display: flex;
+  flex-wrap: wrap;
+  overflow: visible;
+  column-gap: 6px;
+  row-gap: 2px;
+  white-space: normal;
+}
+
+.article-content--immersive .imm-hero .article-meta-tail .article-date {
+  min-width: 0;
+  margin-inline-start: 0;
+  overflow-wrap: anywhere;
 }
 
 .article-content--immersive .imm-hero .article-meta {

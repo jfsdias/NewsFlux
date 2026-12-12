@@ -2,12 +2,13 @@
  * Reader themes (audit §8.2, §8.3). A colour scheme for the reading surface that is independent of the app's
  * light/dark mode. Content.jsx sets data-reader-theme on .article-container (absent for "auto", which keeps the
  * app theme untouched); every token below is redeclared on that element, so the whole reader subtree (article,
- * header, actions) follows it. Values are checked in src/reader-theme-contrast.test.js. Black is true #000 for
+ * header, actions) follows it. The portaled bottom bar and the sheets are outside that element, so they carry the
+ * same attribute and share these declarations (see ReaderActionBar, useReaderThemeAttribute). Values are checked in src/reader-theme-contrast.test.js. Black is true #000 for
  * OLED, with off-white text (never #fff) and separation by surfaces and 1px borders, since shadows vanish on black.
  */
 
 /* ---------- shared: Arco roles and accent surfaces derived from the theme tokens ---------- */
-.article-container[data-reader-theme] {
+:is(.article-container, .reader-action-bar, .reader-sheet)[data-reader-theme] {
   --nf-accent-soft: color-mix(in srgb, var(--nf-accent) 14%, transparent);
   --nf-accent-surface: color-mix(in srgb, var(--nf-accent) 12%, var(--nf-surface-content));
   --nf-accent-hover: color-mix(in srgb, var(--nf-accent) 20%, var(--nf-surface-content));
@@ -40,8 +41,8 @@
 }
 
 /* ---------- light polarity: Light, Sepia ---------- */
-.article-container[data-reader-theme="light"],
-.article-container[data-reader-theme="sepia"] {
+:is(.article-container, .reader-action-bar, .reader-sheet)[data-reader-theme="light"],
+:is(.article-container, .reader-action-bar, .reader-sheet)[data-reader-theme="sepia"] {
   --nf-state-hover: rgb(29 33 41 / 4%);
   --nf-state-selected: color-mix(in srgb, var(--nf-accent) 10%, transparent);
   --nf-state-pressed: color-mix(in srgb, var(--nf-accent) 16%, transparent);
@@ -62,9 +63,9 @@
 }
 
 /* ---------- dark polarity: Dark (dim), Black, Warm night ---------- */
-.article-container[data-reader-theme="dark"],
-.article-container[data-reader-theme="black"],
-.article-container[data-reader-theme="warm-night"] {
+:is(.article-container, .reader-action-bar, .reader-sheet)[data-reader-theme="dark"],
+:is(.article-container, .reader-action-bar, .reader-sheet)[data-reader-theme="black"],
+:is(.article-container, .reader-action-bar, .reader-sheet)[data-reader-theme="warm-night"] {
   --nf-state-hover: rgb(245 245 244 / 5%);
   --nf-state-selected: color-mix(in srgb, var(--nf-accent) 15%, transparent);
   --nf-state-pressed: color-mix(in srgb, var(--nf-accent) 22%, transparent);
@@ -86,18 +87,18 @@
 }
 
 /* Accent as the app's own accent family, in the polarity of the reader theme (see applyColor). */
-.article-container[data-reader-theme="light"] {
+:is(.article-container, .reader-action-bar, .reader-sheet)[data-reader-theme="light"] {
   --nf-accent: var(--nf-accent-on-light, #1864ab);
   --nf-accent-text: var(--nf-accent);
 }
-.article-container[data-reader-theme="dark"],
-.article-container[data-reader-theme="black"] {
+:is(.article-container, .reader-action-bar, .reader-sheet)[data-reader-theme="dark"],
+:is(.article-container, .reader-action-bar, .reader-sheet)[data-reader-theme="black"] {
   --nf-accent: var(--nf-accent-on-dark, #5b8cff);
   --nf-accent-text: color-mix(in srgb, var(--nf-accent) 55%, #fff);
 }
 
 /* ---------- Light (the app's light palette, also when the app is dark) ---------- */
-.article-container[data-reader-theme="light"] {
+:is(.article-container, .reader-action-bar, .reader-sheet)[data-reader-theme="light"] {
   --nf-canvas: #f2f3f5;
   --nf-surface-content: #fff;
   --nf-surface-elevated: #fff;
@@ -114,7 +115,7 @@
 }
 
 /* ---------- Sepia (warm paper) ---------- */
-.article-container[data-reader-theme="sepia"] {
+:is(.article-container, .reader-action-bar, .reader-sheet)[data-reader-theme="sepia"] {
   --nf-canvas: #ebe1c8;
   --nf-surface-content: #f4ecd8;
   --nf-surface-elevated: #fbf5e6;
@@ -133,7 +134,7 @@
 }
 
 /* ---------- Dark (dim, lower contrast than the app's dark for long night reading) ---------- */
-.article-container[data-reader-theme="dark"] {
+:is(.article-container, .reader-action-bar, .reader-sheet)[data-reader-theme="dark"] {
   --nf-canvas: #131313;
   --nf-surface-content: #181818;
   --nf-surface-elevated: #1e1e1f;
@@ -150,7 +151,7 @@
 }
 
 /* ---------- Black (true OLED #000; elevation by surface, not shadow) ---------- */
-.article-container[data-reader-theme="black"] {
+:is(.article-container, .reader-action-bar, .reader-sheet)[data-reader-theme="black"] {
   --nf-canvas: #000;
   --nf-surface-content: #000;
   --nf-surface-elevated: #0e0e0f;
@@ -165,11 +166,13 @@
   --nf-separator-strong: #6e6c69;
   --nf-glass-fill: rgb(6 6 7 / 62%);
   --shadow: none;
+}
+.article-container[data-reader-theme="black"] {
   box-shadow: 0 0 0 1px var(--nf-separator-subtle);
 }
 
 /* ---------- Warm night (dim amber on near-black: lower peak brightness at night) ---------- */
-.article-container[data-reader-theme="warm-night"] {
+:is(.article-container, .reader-action-bar, .reader-sheet)[data-reader-theme="warm-night"] {
   --nf-canvas: #0f0c08;
   --nf-surface-content: #15110c;
   --nf-surface-elevated: #1c1710;
@@ -225,7 +228,7 @@
 
 /* ---------- user preferences: same behaviour as the app themes (theme.css) ---------- */
 @media (prefers-reduced-transparency: reduce) {
-  .article-container[data-reader-theme] {
+  :is(.article-container, .reader-action-bar, .reader-sheet)[data-reader-theme] {
     --nf-glass-fill: var(--nf-glass-fill-solid);
     --nf-glass-border: var(--nf-separator-subtle);
     --nf-glass-highlight: transparent;
@@ -238,7 +241,7 @@
 }
 
 @media (prefers-contrast: more) {
-  .article-container[data-reader-theme] {
+  :is(.article-container, .reader-action-bar, .reader-sheet)[data-reader-theme] {
     --nf-glass-fill: var(--nf-glass-fill-solid);
     --nf-glass-brightness: 1;
     --nf-glass-blur: 0px;

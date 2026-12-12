@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react"
-import { useState } from "react"
+import { cloneElement, useState } from "react"
 
 import AccessibleModal from "@/components/ui/AccessibleModal"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -99,6 +99,11 @@ const ReaderTextSheet = ({ onClose, optimizedReading, visible }) => {
       title={polyglot.t("reader_chrome.text_title")}
       visible={visible}
       wrapClassName="reader-sheet-wrap"
+      modalRender={(modal) =>
+        cloneElement(modal, {
+          "data-reader-theme": readerTheme === READER_THEME_AUTO ? undefined : readerTheme,
+        })
+      }
       onCancel={onClose}
     >
       <section aria-labelledby="reader-sheet-theme" className="reader-sheet__field">

@@ -81,11 +81,30 @@
   height: auto;
 }
 
+/* Caption sits close under its image (6px above) and apart from what follows (figure margin below). */
 .article-body figcaption {
-  margin: 0 auto;
+  margin: 6px auto 0;
   color: var(--color-text-2);
   font-size: 0.875em;
   text-align: center;
+}
+
+/* Left title alignment (always on in the immersive reader): captions follow the body text. */
+.article-content[data-title-align="left"] .article-body figcaption {
+  margin-inline: 0;
+  text-align: start;
+}
+
+.article-body figure:has(> figcaption) img:not(.icon-image) {
+  margin-bottom: 0;
+}
+
+.article-body figure:has(> figcaption) .image-container {
+  vertical-align: top;
+}
+
+.article-body figure:has(> figcaption) {
+  margin-bottom: 24px;
 }
 
 .article-content figure {
