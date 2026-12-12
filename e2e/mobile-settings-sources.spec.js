@@ -77,6 +77,68 @@ const retryHits = async (mock, feedId) => {
   return requests.filter((hit) => hit.startsWith(`PUT /v1/feeds/${feedId}/refresh`)).length
 }
 
+// Contrast and geometry helpers for the restyle scenarios. Colours are read from computed styles
+// (hex tokens resolve to rgb(); colour-mix to color(srgb ...)), so the check follows the real tokens.
+const PAINT_HELPERS = String.raw`
+  const parse = (value) => {
+    const srgb = /color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)/.exec(value)
+    if (srgb) return { rgb: srgb.slice(1, 4).map((part) => Math.round(Number(part) * 255)), alpha: srgb[4] === undefined ? 1 : Number(srgb[4]) }
+    const rgb = /rgba?\(([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+))?\)/.exec(value)
+    return { rgb: rgb.slice(1, 4).map(Number), alpha: rgb[4] === undefined ? 1 : Number(rgb[4]) }
+  }
+  const lum = ([r, g, b]) => {
+    const [x, y, z] = [r, g, b].map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
+    return 0.2126 * x + 0.7152 * y + 0.0722 * z
+  }
+  const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((m, n) => n - m); return (hi + 0.05) / (lo + 0.05) }
+  const paint = (element) => parse(getComputedStyle(element).backgroundColor).rgb
+  const opaqueBackground = (element) => {
+    for (let node = element; node; node = node.parentElement) {
+      const { rgb, alpha } = parse(getComputedStyle(node).backgroundColor)
+      if (alpha === 1) return rgb
+    }
+    return [255, 255, 255]
+  }
+  const textContrast = (element) => ratio(parse(getComputedStyle(element).color).rgb, opaqueBackground(element))
+`
+
+const settingsPaint = (page) =>
+  page.evaluate(`(() => {
+    ${PAINT_HELPERS}
+    const card = document.querySelector(".settings-compact .setting-section-items")
+    const canvas = document.querySelector(".settings-compact")
+    const rows = [...document.querySelectorAll(".settings-compact .setting-row")]
+    const titles = [...document.querySelectorAll(".settings-compact .setting-row-header .arco-typography:not(.arco-typography-secondary)")]
+    const notes = [...document.querySelectorAll(".settings-compact .setting-row-header .arco-typography-secondary")]
+    return {
+      cardLift: ratio(paint(card), paint(canvas)),
+      rowHeights: rows.map((row) => row.getBoundingClientRect().height),
+      selectHeights: [...document.querySelectorAll(".settings-compact .arco-select-view")].map((el) => el.getBoundingClientRect().height),
+      titleContrast: Math.min(...titles.map(textContrast)),
+      noteContrast: Math.min(...notes.map(textContrast)),
+      count: rows.length,
+    }
+  })()`)
+
+const sourcesPaint = (page) =>
+  page.evaluate(`(() => {
+    ${PAINT_HELPERS}
+    const card = document.querySelector(".sources-category")
+    const page = document.querySelector(".sources-page")
+    const titles = [...document.querySelectorAll(".sources-feed-title, .sources-category-name")]
+    const notes = [...document.querySelectorAll(".sources-feed-meta, .sources-category-meta")]
+    const badges = [...document.querySelectorAll(".sources-page .count-badge")]
+    return {
+      cardLift: ratio(paint(card), paint(page)),
+      feedHeights: [...document.querySelectorAll(".sources-feed-link")].map((el) => el.getBoundingClientRect().height),
+      headerHeights: [...document.querySelectorAll("button.sources-category-toggle")].map((el) => el.getBoundingClientRect().height),
+      titleContrast: Math.min(...titles.map(textContrast)),
+      noteContrast: Math.min(...notes.map(textContrast)),
+      badgeContrast: Math.min(...badges.map(textContrast)),
+      feeds: titles.length,
+    }
+  })()`)
+
 const SIGNALS = "**/api/reading-signals/**"
 const learningService = (page, { sources }) =>
   page.route(SIGNALS, async (route) => {
@@ -767,4 +829,50 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     await expect(section.locator('[data-feed-attention-id="3"]')).toHaveCount(0)
     await expect(section.locator("article")).toHaveCount(1)
   })
+})
+
+test.describe("MOBILE-RESTYLE grouped cards on the canvas", () => {
+  for (const scheme of SCHEMES) {
+    test(`MOBILE-RESTYLE-1-${scheme}: Settings and Sources rows are raised cards with readable text at 375`, async ({
+      openApp,
+    }) => {
+      const { page } = await openPhone(openApp, { width: 375, settings: { themeMode: scheme } })
+      await openSettingsPage(page, "reading")
+      await expect(page.getByRole("heading", { name: "Article list" })).toBeVisible()
+
+      const settings = await settingsPaint(page)
+      expect(settings.count).toBeGreaterThan(3)
+      expect(await hasHorizontalOverflow(page)).toBe(false)
+      // The group card is visibly lifted off the canvas it sits on (1.08:1 or more), in both themes.
+      expect(settings.cardLift).toBeGreaterThanOrEqual(1.08)
+      for (const height of settings.rowHeights) {
+        expect(height).toBeGreaterThanOrEqual(48)
+      }
+      for (const height of settings.selectHeights) {
+        expect(height).toBeGreaterThanOrEqual(MIN_TARGET)
+      }
+      expect(settings.titleContrast).toBeGreaterThanOrEqual(4.5)
+      expect(settings.noteContrast).toBeGreaterThanOrEqual(4.5)
+
+      // Sources: close Settings, open every folder, then measure rows, cards and text.
+      await page.keyboard.press("Escape")
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("dialog", { name: "Settings" })).toBeHidden()
+      await expect(page.getByRole("heading", { name: "Sources", level: 1 })).toBeVisible()
+      const collapsed = page.locator("button.sources-category-toggle[aria-expanded=false]")
+      while ((await collapsed.count()) > 0) {
+        await collapsed.first().click()
+      }
+      const sources = await sourcesPaint(page)
+      expect(sources.feeds).toBeGreaterThan(4)
+      expect(await hasHorizontalOverflow(page)).toBe(false)
+      expect(sources.cardLift).toBeGreaterThanOrEqual(1.08)
+      for (const height of [...sources.feedHeights, ...sources.headerHeights]) {
+        expect(height).toBeGreaterThanOrEqual(48)
+      }
+      expect(sources.titleContrast).toBeGreaterThanOrEqual(4.5)
+      expect(sources.noteContrast).toBeGreaterThanOrEqual(4.5)
+      expect(sources.badgeContrast).toBeGreaterThanOrEqual(4.5)
+    })
+  }
 })
