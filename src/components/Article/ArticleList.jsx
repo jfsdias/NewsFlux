@@ -19,6 +19,7 @@ import useArticleCardActivation from "@/hooks/useArticleCardActivation"
 import useArticleListLayout from "@/hooks/useArticleListLayout"
 import { polyglotState } from "@/hooks/useLanguage"
 import useListContinuity from "@/hooks/useListContinuity"
+import useListStartMargin from "@/hooks/useListStartMargin"
 import usePullToRefresh from "@/hooks/usePullToRefresh"
 import useReadOnScroll from "@/hooks/useReadOnScroll"
 import useWindowClass from "@/hooks/useWindowClass"
@@ -221,6 +222,15 @@ const ArticleList = forwardRef(
       scrollRootRef: cardsRef,
     })
 
+    // The rows share the scroller with the header above them: virtua must know where they start,
+    // or it takes scrollTop as a position in the list and unmounts rows still under the header.
+    const [listElement, setListElement] = useState(null)
+    const startMargin = useListStartMargin({
+      listElement,
+      scrollRootRef: cardsRef,
+      scrollRootRevision,
+    })
+
     const pullToRefresh = usePullToRefresh({
       enabled: isCompactRows && !selectionMode && Boolean(refreshArticleList),
       onRefresh: () => (isArticleListReady ? refreshArticleList() : undefined),
@@ -369,7 +379,7 @@ const ArticleList = forwardRef(
           </div>
         )}
         {canRenderResults && filteredEntries.length > 0 && (
-          <FadeTransition role="list">
+          <FadeTransition ref={setListElement} role="list">
             <Virtualizer
               key={virtualizerKey}
               ref={virtualizerRef}
@@ -377,6 +387,7 @@ const ArticleList = forwardRef(
               data={virtualItems}
               itemSize={ROW_ESTIMATED_HEIGHTS[articleListLayout]}
               scrollRef={cardsRef}
+              startMargin={startMargin}
               onScroll={handleVirtualizerScroll}
             >
               {(item, index) => {
