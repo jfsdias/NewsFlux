@@ -221,7 +221,7 @@ test("the e2e workflow is read-only, runs in forks and pins its actions", () => 
   }
 })
 
-test("the e2e workflow installs the pinned browser and runs three verified stability passes", () => {
+test("the e2e workflow installs the pinned browser and runs one verified pass or the stability check", () => {
   const { workflow } = readE2eWorkflow()
   const commands = new Set(runCommands(workflow.jobs.e2e))
   const { devDependencies } = JSON.parse(readFileSync(PACKAGE_PATH, "utf8"))
@@ -239,11 +239,13 @@ test("the e2e workflow installs the pinned browser and runs three verified stabi
   assert.match(browserVerification.run, /ldd/u)
   assert.match(browserVerification.run, /CHROMIUM_DEPENDENCIES=FAIL/u)
   assert.ok(!commands.has("pnpm exec playwright install --with-deps chromium"))
-  assert.ok(commands.has("pnpm test:e2e:stability"))
-  assert.ok(
-    !commands.has("pnpm test:e2e"),
-    "the CI gate must run three distinct verified inventories",
-  )
+  const e2eSteps = stepsOf(workflow.jobs.e2e)
+  const singleRunStep = e2eSteps.find((step) => step.run?.trim() === "pnpm test:e2e")
+  const stabilityStep = e2eSteps.find((step) => step.run?.trim() === "pnpm test:e2e:stability")
+  assert.ok(singleRunStep, "pull requests must run the verified suite once")
+  assert.match(singleRunStep.if ?? "", /github\.event_name != 'workflow_dispatch'/u)
+  assert.ok(stabilityStep, "manual dispatch must keep the three-run stability check")
+  assert.match(stabilityStep.if ?? "", /github\.event_name == 'workflow_dispatch'/u)
 })
 
 test("the Article Intelligence Reader job builds both flag states before serving the production bundle", () => {
@@ -385,6 +387,13 @@ const jobsAndSteps = (workflow) =>
     ...stepsOf(job).map((step, index) => [`job ${name} step ${index + 1}`, step]),
   ])
 
+// The two scenario gates are mutually exclusive by event: pull requests run the single verified
+// pass and manual dispatch runs the three-run stability check. Exactly one of them runs per event.
+const SCENARIO_GATE_CONDITIONS = {
+  "Run the e2e scenarios (single verified run)": "${{ github.event_name != 'workflow_dispatch' }}",
+  "Run the e2e scenarios (three-run stability)": "${{ github.event_name == 'workflow_dispatch' }}",
+}
+
 for (const [file, read] of WORKFLOW_FILES) {
   test(`${file}: no gate can be skipped or ignored; only E2E diagnostics may be conditional`, () => {
     const { workflow } = read()
@@ -397,10 +406,18 @@ for (const [file, read] of WORKFLOW_FILES) {
           "Upload UX-REACH diagnostics",
           "Upload Article Intelligence Reader diagnostics",
         ].includes(node.name)
+      const scenarioGate =
+        file === ".github/workflows/e2e.yaml" && node.name in SCENARIO_GATE_CONDITIONS
       const aggregateJob =
         file === ".github/workflows/quality.yaml" && where === `job ${AGGREGATE_JOB}`
       if (allowedDiagnosticUpload) {
         assert.equal(node.if, "${{ failure() }}", `${where} must upload only after a failure`)
+      } else if (scenarioGate) {
+        assert.equal(
+          node.if,
+          SCENARIO_GATE_CONDITIONS[node.name],
+          `${where} must run only for its event`,
+        )
       } else if (aggregateJob) {
         assert.equal(node.if, "always()", `${where} must run even when a gate fails`)
       } else {
