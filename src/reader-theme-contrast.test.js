@@ -17,7 +17,7 @@ const typographyCss = read("components/Article/ReaderTypography.css")
 const colorsSource = read("utils/colors.js")
 
 // The bottom bar and the sheets are portaled out of .article-container and share its palettes.
-const SCOPE = ":is(.article-container, .reader-action-bar, .reader-sheet)"
+const SCOPE = ":is(.article-container, .reader-action-bar, .reader-sheet, .reader-speech)"
 
 // Custom properties of every rule whose selector list contains this selector, merged in file order.
 const readBlock = (selector) => {
@@ -29,7 +29,15 @@ const readBlock = (selector) => {
     if (
       !selectors
         .split(/,(?![^()]*\))/)
-        .some((candidate) => candidate.trim().replace(SCOPE, ".article-container") === selector)
+        .some(
+          (candidate) =>
+            candidate
+              .replaceAll(/\s+/g, " ")
+              .replace("( ", "(")
+              .replace(" )", ")")
+              .trim()
+              .replace(SCOPE, ".article-container") === selector,
+        )
     ) {
       continue
     }

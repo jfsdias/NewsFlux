@@ -348,10 +348,11 @@ export const EXPECTED_SCENARIOS = [
   { id: "AUDIT-FIX-3", state: "PASSED" },
   { id: "AUDIT-READER-1-light-app-dark-reader", state: "PASSED" },
   { id: "AUDIT-READER-1-dark-app-light-reader", state: "PASSED" },
+  { id: "AUDIT-READER-1-speech-player", state: "PASSED" },
   { id: "AUDIT-READER-2", state: "PASSED" },
   { id: "AUDIT-READER-3-left", state: "PASSED" },
   { id: "AUDIT-READER-3-center", state: "PASSED" },
   { id: "AUDIT-READER-4", state: "PASSED" },
   { id: "AUDIT-READER-5-Fira-Sans", state: "PASSED" },
-  { id: "AUDIT-READER-5-Open-Sans", state: "PASSED" },
+  { id: "AUDIT-READER-5-Noto-Serif", state: "PASSED" },
 ]

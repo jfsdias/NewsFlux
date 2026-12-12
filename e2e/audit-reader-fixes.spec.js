@@ -116,6 +116,46 @@ for (const [appTheme, readerTheme] of [
   })
 }
 
+test("AUDIT-READER-1-speech-player: the Listen mini player follows the reader theme (dark app, light reader)", async ({
+  openApp,
+}) => {
+  const { page, errors } = await openReader(openApp, {
+    ...PHONE,
+    path: null,
+    settings: { themeMode: "dark", readerTheme: "light", immersiveReader: false },
+  })
+  await page.addInitScript(() => {
+    class FakeUtterance extends EventTarget {}
+    const synth = {
+      cancel() {},
+      getVoices: () => [{ default: true, lang: "en-US", localService: true, name: "Stub" }],
+      speak() {},
+    }
+    Object.defineProperty(globalThis, "speechSynthesis", { configurable: true, value: synth })
+    globalThis.SpeechSynthesisUtterance = FakeUtterance
+  })
+  await page.goto(ENTRY)
+  await page.getByRole("button", { name: "More actions", exact: true }).click()
+  await page
+    .getByRole("dialog", { name: "More", exact: true })
+    .getByRole("button", { name: "Listen" })
+    .click()
+  const player = page.getByTestId("reader-speech-player")
+  await expect(player).toBeVisible()
+  const colours = await player.evaluate((element) => ({
+    background: getComputedStyle(element).backgroundColor,
+    text: getComputedStyle(element).color,
+  }))
+  expect(colours.background).toBe(
+    await readerToken(page, "backgroundColor", "--nf-surface-elevated"),
+  )
+  expect(colours.text).toBe(await readerToken(page, "color", "--nf-text-primary"))
+  expect(
+    contrast(channels(colours.text).slice(0, 3), channels(colours.background).slice(0, 3)),
+  ).toBeGreaterThanOrEqual(4.5)
+  expect(errors).toEqual([])
+})
+
 test("AUDIT-READER-2: a wrapped meta line never starts a line with the separator", async ({
   openApp,
 }) => {
@@ -198,9 +238,16 @@ for (const alignment of ["left", "center"]) {
 }
 
 test("AUDIT-READER-4: the default Article width gives 65 to 75 characters per line in the wide immersive reader", async ({
+  mock,
   openApp,
 }) => {
-  const { page, errors } = await openReader(openApp, { ...DUO_OPEN, settings: {} })
+  // English prose, not the lorem filler of the default account: the setting counts real text.
+  await mock.dataset("immersive")
+  const { page, errors } = await openReader(openApp, {
+    ...DUO_OPEN,
+    path: "/all/entry/601",
+    settings: {},
+  })
   await expect(page.locator(".article-content--immersive")).toBeVisible()
   const paragraph = page.locator(".article-body p").first()
   await expect(paragraph).toBeVisible()
@@ -232,13 +279,18 @@ test("AUDIT-READER-4: the default Article width gives 65 to 75 characters per li
   expect(errors).toEqual([])
 })
 
-for (const family of ["Fira Sans", "Open Sans"]) {
+const FONT_SETTINGS = {
+  "Fira Sans": "'Fira Sans', sans-serif",
+  "Noto Serif": "'Noto Serif', 'Noto Serif SC', serif",
+}
+
+for (const [family, fontFamily] of Object.entries(FONT_SETTINGS)) {
   test(`AUDIT-READER-5-${family.replace(" ", "-")}: ${family} has a real bold face and the headline uses it`, async ({
     openApp,
   }) => {
     const { page, errors } = await openReader(openApp, {
       ...DUO_OPEN,
-      settings: { fontFamily: `'${family}', sans-serif`, immersiveReader: false },
+      settings: { fontFamily, immersiveReader: false },
     })
     const title = page.locator(".article-title").first()
     await expect(title).toBeVisible()
@@ -248,22 +300,29 @@ for (const family of ["Fira Sans", "Open Sans"]) {
       await document.fonts.load(`400 16px "${name}"`, "Aa")
       const faces = [...document.fonts].filter((face) => face.family.replaceAll('"', "") === name)
       const heading = document.querySelector(".article-title")
-      const widthAt = (weight) => {
-        const probe = document.createElement("span")
-        probe.textContent = heading.textContent
-        probe.style.cssText = `position:absolute;white-space:nowrap;font:${getComputedStyle(heading).fontSize} "${name}";font-weight:${weight};font-synthesis-weight:none`
-        document.body.append(probe)
-        const { width } = probe.getBoundingClientRect()
-        probe.remove()
-        return width
+      // Ink (painted pixels) of the headline at a weight: some families (Fira Sans) keep the same
+      // advance widths in bold, so width cannot tell the faces apart, ink can.
+      const inkAt = (weight) => {
+        const canvas = document.createElement("canvas")
+        canvas.width = 1600
+        canvas.height = 120
+        const context = canvas.getContext("2d")
+        context.font = `${weight} 40px "${name}"`
+        context.fillText(heading.textContent.slice(0, 40), 4, 70)
+        const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+        let ink = 0
+        for (let index = 3; index < data.length; index += 4) {
+          ink += data[index]
+        }
+        return ink
       }
       return {
         bold: document.fonts.check(`700 16px "${name}"`),
         boldFaceLoaded: faces.some((face) => face.weight === "700" && face.status === "loaded"),
         headingWeight: Number(getComputedStyle(heading).fontWeight),
         headingFamily: getComputedStyle(heading).fontFamily,
-        regular: widthAt(400),
-        bolder: widthAt(heading ? Number(getComputedStyle(heading).fontWeight) : 700),
+        regular: inkAt(400),
+        bolder: inkAt(Number(getComputedStyle(heading).fontWeight)),
       }
     }, family)
 
@@ -271,8 +330,8 @@ for (const family of ["Fira Sans", "Open Sans"]) {
     expect(result.bold).toBe(true)
     expect(result.boldFaceLoaded).toBe(true)
     expect(result.headingWeight).toBeGreaterThanOrEqual(600)
-    // With synthesis off, a different width can only come from a real bold face.
-    expect(Math.abs(result.bolder - result.regular)).toBeGreaterThan(1)
+    // The headline's weight paints visibly more ink than regular: a real bold face is applied.
+    expect(result.bolder / result.regular, JSON.stringify(result)).toBeGreaterThan(1.08)
     expect(errors).toEqual([])
   })
 }
