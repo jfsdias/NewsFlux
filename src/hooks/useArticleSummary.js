@@ -13,7 +13,12 @@ import {
   shortcutResultsState,
 } from "@/store/shortcutSummaryState"
 import isArticleIntelligenceEnabled from "@/utils/article-intelligence-feature"
-import { buildSummaryProfile, resolveSummaryRouting } from "@/utils/article-intelligence-profile"
+import {
+  BASELINE_SUMMARY_LANGUAGES,
+  buildSummaryProfile,
+  markSummaryLanguageRefused,
+  resolveSummaryRouting,
+} from "@/utils/article-intelligence-profile"
 import { isCurrentArticleSummaryRequest } from "@/utils/article-intelligence-summary"
 import {
   peekCachedSummary,
@@ -315,21 +320,39 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
           // This request already summarizes the saved body: no automatic one on top of it.
           autoStartedRef.current = keyFor(request.contentVersion)
         }
-        const profile = buildSummaryProfile(settings)
+        let profile = buildSummaryProfile(settings, catalog)
         request.phase = "summary"
         setState((current) =>
           current.requestId === request.requestId
             ? { ...current, phase: request.phase, contentVersion: request.contentVersion }
             : current,
         )
-        const result = await requestArticleSummary({
-          entryId,
-          signal: controller.signal,
-          modelId: selection.modelId,
-          fallbackModelId: selection.fallbackModelId,
-          consent: selection.consent,
-          profile,
-        })
+        const send = () =>
+          requestArticleSummary({
+            entryId,
+            signal: controller.signal,
+            modelId: selection.modelId,
+            fallbackModelId: selection.fallbackModelId,
+            consent: selection.consent,
+            profile,
+          })
+        let result = await send()
+        if (
+          result?.kind === "error" &&
+          result.error.code === "INVALID_REQUEST" &&
+          !BASELINE_SUMMARY_LANGUAGES.includes(profile.language) &&
+          isCurrent()
+        ) {
+          // A server older than its catalog said (or rolled back since): it refused this language.
+          // Ask once for the article's own language and remember the refusal for this tab, so the
+          // reader sees a summary, not an error.
+          const refused = profile.language
+          profile = { ...profile, language: "original" }
+          result = await send()
+          if (result?.kind !== "error" || result.error.code !== "INVALID_REQUEST") {
+            markSummaryLanguageRefused(refused)
+          }
+        }
         if (!result || !isCurrent()) {
           return
         }

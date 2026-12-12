@@ -34,6 +34,11 @@ import "@/components/Content/Content.css"
 
 const articleSummaryMode = new URLSearchParams(location.search).get("article_summary")
 const autoSummary = new URLSearchParams(location.search).get("auto_summary") === "1"
+// Summary language scenarios: `summary_language` is the Settings choice; `server_languages` is what the
+// mock Summary API does with en/es: "old" (default: catalog without `summary_languages`, refuses en/es
+// with 422), "new" (catalog lists them, accepts them) or "stale" (catalog lists them, server refuses).
+const summaryLanguage = new URLSearchParams(location.search).get("summary_language")
+const serverLanguages = new URLSearchParams(location.search).get("server_languages") ?? "old"
 const polyglot = new Polyglot({ phrases, locale: "en-US" })
 polyglotState.set({ polyglot })
 
@@ -84,6 +89,7 @@ settingsState.set({
   markReadBy: "manually",
   aiSummaryAutoOnOpen: autoSummary,
   aiSummaryAutoConsent: autoSummary,
+  ...(summaryLanguage ? { aiSummaryLanguage: summaryLanguage } : {}),
 })
 // The immersive reader's first-run coach mark is a modal that would cover the Summarize action;
 // these scenarios are about the summary, so the harness starts with it already seen.
@@ -151,6 +157,48 @@ const syntheticModelCatalog = {
   ],
 }
 
+const syntheticCatalogV2 = {
+  schema_version: "2",
+  default_model_id: "s5-free",
+  profile_version: "summary-profile-v1",
+  default_profile: {},
+  summary_languages: ["pt-BR", "original", "en", "es"],
+  discovery: { status: "DISABLED" },
+  policy: { status: "LEGACY" },
+  models: [
+    {
+      id: "s5-free",
+      label: "S5",
+      provider: "LiteLLM",
+      status: "AVAILABLE",
+      available: true,
+      unavailable_reason: null,
+      requires_paid_authorization: false,
+      checks: {
+        discovered: null,
+        compatible: true,
+        operator_approved: true,
+        pricing_verified: true,
+        paid_authorized: false,
+        transfer_authorized: true,
+      },
+      pricing: { status: "verified_zero", input_usd_per_million: "0", output_usd_per_million: "0" },
+      limits: {
+        max_input_tokens: 4096,
+        max_output_tokens: 2048,
+        requests_per_minute: 5,
+        timeout_seconds: 25,
+      },
+      notices: ["ARTICLE_SENT_TO_MODEL_PROVIDER", "PRICE_DECLARED_BY_OPERATOR"],
+    },
+  ],
+}
+const modelCatalog = () =>
+  ["new", "stale"].includes(serverLanguages) ? syntheticCatalogV2 : syntheticModelCatalog
+// What a server from before en/es answers to them.
+const refusesLanguage = (requestBody) =>
+  serverLanguages !== "new" && ["en", "es"].includes(requestBody.profile?.language)
+
 const syntheticPoint = (text) => [{ text, paragraph_ids: ["p1"] }]
 const syntheticV2Summary = (requestUrl, requestBody) => {
   const { sections } = requestBody.profile
@@ -193,10 +241,10 @@ globalThis.fetch = async (url, options = {}) => {
     if (articleSummaryMode === "catalog-paused" && !delayedCatalogUsed) {
       delayedCatalogUsed = true
       return new Promise((resolve) => {
-        pendingCatalogResolve = () => resolve(Response.json(syntheticModelCatalog))
+        pendingCatalogResolve = () => resolve(Response.json(modelCatalog()))
       })
     }
-    return Response.json(syntheticModelCatalog)
+    return Response.json(modelCatalog())
   }
   if (requestUrl.includes("/api/ai/v1/entries/")) {
     articleSummaryLedger.push({
@@ -204,6 +252,7 @@ globalThis.fetch = async (url, options = {}) => {
       method: String(options.method ?? "GET").toUpperCase(),
       headerNames: Object.keys(options.headers ?? {}).toSorted(),
       bodyKeys: Object.keys(JSON.parse(options.body ?? "{}")).toSorted(),
+      language: JSON.parse(options.body ?? "{}").profile?.language ?? null,
     })
     report()
     if (articleSummaryMode === "pilot-http") {
@@ -211,6 +260,16 @@ globalThis.fetch = async (url, options = {}) => {
     }
     const requestBody = JSON.parse(options.body)
     const requestId = requestBody.request_id
+    if (refusesLanguage(requestBody)) {
+      return Response.json(
+        {
+          schema_version: "1",
+          request_id: requestId,
+          error: { code: "INVALID_REQUEST", retryable: false },
+        },
+        { status: 422 },
+      )
+    }
     const payload =
       requestBody.schema_version === "2"
         ? syntheticV2Summary(requestUrl, requestBody)

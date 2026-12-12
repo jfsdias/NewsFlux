@@ -28,18 +28,41 @@ export const SUMMARY_SECTIONS = [
   "actions",
   "limitations",
 ]
-// Languages the Summary API accepts in a profile (server contract, see services/.../profiles.py).
-export const SUMMARY_LANGUAGES = ["pt-BR", "original"]
-// What Settings offers. The Shortcut engine writes any of these; the server only knows
-// SUMMARY_LANGUAGES, so a choice outside them is sent as "original" (see serverSummaryLanguage).
+// Languages the current Summary API contract can accept in a profile (services/.../profiles.py).
+export const SUMMARY_LANGUAGES = ["pt-BR", "original", "en", "es"]
+// What every server accepted before "en" and "es" joined the contract. A server that does not list
+// its languages in the model catalog (`summary_languages`) is an older one: only these are safe.
+export const BASELINE_SUMMARY_LANGUAGES = ["pt-BR", "original"]
+// What Settings offers. The Shortcut engine writes any of these.
 export const SUMMARY_LANGUAGE_OPTIONS = ["pt-BR", "original", "en", "es"]
 
-export const isServerSummaryLanguage = (language) => SUMMARY_LANGUAGES.includes(language)
+// The languages a server says it accepts, read from its model catalog; an older server's catalog has
+// no list, so it gets the baseline. Never more than this Reader knows.
+export const serverSummaryLanguages = (catalog) => {
+  const listed = catalog?.summaryLanguages
+  return Array.isArray(listed)
+    ? SUMMARY_LANGUAGES.filter((language) => listed.includes(language))
+    : [...BASELINE_SUMMARY_LANGUAGES]
+}
 
-// The value the Summary API receives for a Settings choice. English and Spanish are not in the
-// server contract yet: the server is asked for the article's own language instead.
-export const serverSummaryLanguage = (language) =>
-  isServerSummaryLanguage(language)
+// Languages a server refused at runtime in this tab (a catalog that promised more than the server
+// accepted, for example after a rollback). In memory only: a reload asks the catalog again.
+const refusedLanguages = new Set()
+export const markSummaryLanguageRefused = (language) => {
+  refusedLanguages.add(language)
+}
+export const resetRefusedSummaryLanguages = () => refusedLanguages.clear()
+
+// Whether the server can write a summary in `language`: the Settings hint and the request mapping
+// both ask this, so what Settings promises is what is sent.
+export const serverSupportsSummaryLanguage = (catalog, language) =>
+  serverSummaryLanguages(catalog).includes(language) && !refusedLanguages.has(language)
+
+// The value the Summary API receives for a Settings choice. A language the server does not accept
+// is asked for as the article's own ("original"), never as another language and never as an error.
+// Without `supported` (no catalog) only the baseline is assumed.
+export const serverSummaryLanguage = (language, supported = BASELINE_SUMMARY_LANGUAGES) =>
+  supported.includes(language) && !refusedLanguages.has(language)
     ? language
     : SUMMARY_LANGUAGE_OPTIONS.includes(language)
       ? "original"
@@ -87,14 +110,15 @@ export const sanitizeSummarySections = (value, fallback) => {
   return fallbackSubset?.includes("summary") ? fallbackSubset : [...DEFAULT_SUMMARY_SECTIONS]
 }
 
-export const buildSummaryProfile = (settings = {}) => ({
+// `catalog` is the server's model catalog: it says which summary languages the server accepts.
+export const buildSummaryProfile = (settings = {}, catalog = null) => ({
   version: SUMMARY_PROFILE_VERSION,
   length: SUMMARY_LENGTHS.includes(settings.aiSummaryLength)
     ? settings.aiSummaryLength
     : "standard",
   focus: sanitizeSummaryFocus(settings.aiSummaryFocus, DEFAULT_SUMMARY_FOCUS),
   sections: sanitizeSummarySections(settings.aiSummarySections, DEFAULT_SUMMARY_SECTIONS),
-  language: serverSummaryLanguage(settings.aiSummaryLanguage),
+  language: serverSummaryLanguage(settings.aiSummaryLanguage, serverSummaryLanguages(catalog)),
 })
 
 // No silent substitution: a stored choice that the catalog does not authorize is an error,

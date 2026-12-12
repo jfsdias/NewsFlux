@@ -64,3 +64,17 @@ test("the cache is bounded and evicts the least recently used entry", () => {
   assert.equal(readCachedSummary(key({ entryId: 2 })), null)
   assert.ok(readCachedSummary(key({ entryId: 51 })))
 })
+
+const withLanguage = (aiSummaryLanguage) => key({ settings: { ...settings, aiSummaryLanguage } })
+
+test("the summary language separates cached summaries", () => {
+  clearSummaryCache()
+  storeCachedSummary(withLanguage("pt-BR"), finished())
+  for (const language of ["en", "es", "original"]) {
+    assert.equal(readCachedSummary(withLanguage(language)), null, language)
+  }
+  storeCachedSummary(withLanguage("en"), { ...finished(), marker: "en" })
+  assert.equal(readCachedSummary(withLanguage("en")).marker, "en")
+  assert.equal(readCachedSummary(withLanguage("pt-BR")).marker, undefined)
+  assert.equal(readCachedSummary(withLanguage("es")), null)
+})

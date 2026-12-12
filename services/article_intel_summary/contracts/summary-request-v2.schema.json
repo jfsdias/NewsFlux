@@ -43,7 +43,7 @@
             "enum": ["summary", "key_points", "facts", "implications", "actions", "limitations"]
           }
         },
-        "language": { "enum": ["pt-BR", "original"] }
+        "language": { "enum": ["pt-BR", "original", "en", "es"] }
       }
     }
   }

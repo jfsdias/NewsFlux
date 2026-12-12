@@ -61,8 +61,14 @@ registerHooks({
 })
 
 const { default: requestArticleSummary, fetchModelCatalog } = await import("./article-intelligence")
-const { buildSummaryProfile, resolveSummaryModel } =
-  await import("@/utils/article-intelligence-profile")
+const {
+  buildSummaryProfile,
+  markSummaryLanguageRefused,
+  resetRefusedSummaryLanguages,
+  resolveSummaryModel,
+  serverSummaryLanguages,
+  serverSupportsSummaryLanguage,
+} = await import("@/utils/article-intelligence-profile")
 const { sanitizeSettings } = await import("@/utils/settings-schema")
 
 const REQUEST_FIELDS = ["model_id", "profile", "request_id", "schema_version"]
@@ -651,6 +657,88 @@ test("v3 request carries primary, fallback and consent only; provenance is cross
     const single = await requestArticleSummary({ entryId: 42, modelId: "free-a", profile })
     assert.equal(body.schema_version, "2")
     assert.equal(single.kind, "summary")
+  } finally {
+    fetchImplementation = null
+  }
+})
+
+test("the v2 catalog lists the summary languages the server accepts; an older one lists none", async () => {
+  installFetchDispatcher()
+  try {
+    fetchImplementation = async () =>
+      Response.json(catalogV2({ summary_languages: ["pt-BR", "original", "en", "es", "xx", 7] }))
+    const modern = await fetchModelCatalog()
+    // Only languages this Reader knows survive.
+    assert.deepEqual(serverSummaryLanguages(modern), ["pt-BR", "original", "en", "es"])
+    assert.equal(buildSummaryProfile({ aiSummaryLanguage: "en" }, modern).language, "en")
+    assert.equal(buildSummaryProfile({ aiSummaryLanguage: "es" }, modern).language, "es")
+
+    fetchImplementation = async () => Response.json(catalogV2())
+    const older = await fetchModelCatalog()
+    assert.deepEqual(serverSummaryLanguages(older), ["pt-BR", "original"])
+    assert.equal(serverSupportsSummaryLanguage(older, "en"), false)
+    assert.equal(serverSupportsSummaryLanguage(older, "pt-BR"), true)
+    // Old server: English is asked for as the article's own language, never as an unknown value.
+    assert.equal(buildSummaryProfile({ aiSummaryLanguage: "en" }, older).language, "original")
+    assert.equal(buildSummaryProfile({ aiSummaryLanguage: "es" }, older).language, "original")
+
+    fetchImplementation = async () => Response.json(catalogPayload())
+    const v1 = await fetchModelCatalog()
+    assert.equal(buildSummaryProfile({ aiSummaryLanguage: "en" }, v1).language, "original")
+    assert.equal(buildSummaryProfile({ aiSummaryLanguage: "en" }, null).language, "original")
+  } finally {
+    fetchImplementation = null
+  }
+})
+
+test("a language the server refused at runtime is no longer sent in this tab", () => {
+  resetRefusedSummaryLanguages()
+  try {
+    const catalog = { summaryLanguages: ["pt-BR", "original", "en", "es"] }
+    assert.equal(serverSupportsSummaryLanguage(catalog, "en"), true)
+    markSummaryLanguageRefused("en")
+    assert.equal(serverSupportsSummaryLanguage(catalog, "en"), false)
+    assert.equal(buildSummaryProfile({ aiSummaryLanguage: "en" }, catalog).language, "original")
+    // Other languages are unaffected.
+    assert.equal(buildSummaryProfile({ aiSummaryLanguage: "es" }, catalog).language, "es")
+  } finally {
+    resetRefusedSummaryLanguages()
+  }
+})
+
+test("v2 request carries en and es; an older server's refusal is an ordinary error result", async () => {
+  try {
+    const sent = []
+    fetchImplementation = async (_url, options) => {
+      const body = JSON.parse(options.body)
+      sent.push(body.profile.language)
+      return Response.json(v2Response(body.request_id, { profile: body.profile }))
+    }
+    const catalog = { summaryLanguages: ["pt-BR", "original", "en", "es"] }
+    for (const aiSummaryLanguage of ["en", "es", "pt-BR", "original"]) {
+      const profile = buildSummaryProfile({ aiSummaryLanguage }, catalog)
+      const result = await requestArticleSummary({ entryId: 42, modelId: "s5-free", profile })
+      assert.equal(result.kind, "summary", aiSummaryLanguage)
+    }
+    assert.deepEqual(sent, ["en", "es", "pt-BR", "original"])
+
+    // What a server from before en/es answers to them (422 INVALID_REQUEST), for the hook to retry.
+    fetchImplementation = async (_url, options) =>
+      Response.json(
+        {
+          schema_version: "1",
+          request_id: JSON.parse(options.body).request_id,
+          error: { code: "INVALID_REQUEST", retryable: false },
+        },
+        { status: 422 },
+      )
+    const refused = await requestArticleSummary({
+      entryId: 42,
+      modelId: "s5-free",
+      profile: buildSummaryProfile({ aiSummaryLanguage: "en" }, catalog),
+    })
+    assert.equal(refused.kind, "error")
+    assert.equal(refused.error.code, "INVALID_REQUEST")
   } finally {
     fetchImplementation = null
   }

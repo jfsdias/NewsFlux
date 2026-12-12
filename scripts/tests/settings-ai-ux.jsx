@@ -172,10 +172,18 @@ if (params.get("catalog") === "d1-same-label") {
     entry.label === "kimi-k2" ? { ...catalog.models[1], id: "gw-d1-same-label" } : entry,
   )
 }
+// ?languages=new: the catalog lists the summary languages the server accepts (en, es included);
+// default: an older server, whose catalog has no such list. ?summary_language=<id> sets the choice.
+if (params.get("languages") === "new") {
+  catalog.summary_languages = ["pt-BR", "original", "en", "es"]
+}
 // ?fallback=<id> starts with that fallback enabled; default: fallback off.
 // ?primary=<id> sets the saved primary (default S5); it may name a model not in the catalog.
 const fallback = params.get("fallback")
 const primary = params.get("primary") ?? "s5-free"
+updateSettings(
+  params.get("summary_language") ? { aiSummaryLanguage: params.get("summary_language") } : {},
+)
 updateSettings(
   fallback
     ? {
