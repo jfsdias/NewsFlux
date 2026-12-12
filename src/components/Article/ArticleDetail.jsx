@@ -971,13 +971,17 @@ const ArticleDetail = forwardRef((_, ref) => {
                   )}
                 </button>
                 {/* Before anything is sent, say what a tap sends (or that it is sent on open). */}
-                {articleSummary.status === "idle" && (
+                {articleSummary.status === "idle" && !articleSummary.shortcutResult && (
                   <p className="article-intelligence-summary__notice">
-                    {polyglot.t(
-                      articleSummary.autoOnOpen
-                        ? "article_intelligence.transfer_notice_auto"
-                        : "article_intelligence.transfer_notice",
-                    )}
+                    {articleSummary.engine === "shortcut"
+                      ? polyglot.t("article_intelligence.shortcut_transfer_notice", {
+                          name: articleSummary.shortcutName,
+                        })
+                      : polyglot.t(
+                          articleSummary.autoOnOpen
+                            ? "article_intelligence.transfer_notice_auto"
+                            : "article_intelligence.transfer_notice",
+                        )}
                   </p>
                 )}
               </div>

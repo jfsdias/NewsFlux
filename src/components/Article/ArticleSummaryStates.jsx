@@ -1,5 +1,6 @@
 import AiShortVersionSource from "./AiShortVersionSource"
 import ArticleSummaryResult from "./ArticleSummaryResult"
+import { ShortcutSummaryResult, ShortcutSummaryWaiting } from "./ShortcutSummary"
 
 import summaryErrorMessageKey from "@/utils/article-summary-errors"
 
@@ -12,6 +13,21 @@ import "./ArticleSummaryStates.css"
  */
 const ArticleSummaryStates = ({ articleSummary, polyglot }) => (
   <>
+    {articleSummary.notice === "shortcut_not_apple" && (
+      <p className="article-intelligence-summary__status" role="status">
+        {polyglot.t("article_intelligence.shortcut_not_apple")}
+      </p>
+    )}
+    {articleSummary.status === "shortcut_waiting" && (
+      <ShortcutSummaryWaiting articleSummary={articleSummary} polyglot={polyglot} />
+    )}
+    {articleSummary.shortcutResult && (
+      <ShortcutSummaryResult
+        polyglot={polyglot}
+        result={articleSummary.shortcutResult}
+        shortcutName={articleSummary.shortcutName}
+      />
+    )}
     {articleSummary.status === "loading" && (
       <p aria-live="polite" className="article-intelligence-summary__status" role="status">
         {polyglot.t("article_intelligence.loading")}

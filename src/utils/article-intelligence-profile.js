@@ -28,7 +28,22 @@ export const SUMMARY_SECTIONS = [
   "actions",
   "limitations",
 ]
+// Languages the Summary API accepts in a profile (server contract, see services/.../profiles.py).
 export const SUMMARY_LANGUAGES = ["pt-BR", "original"]
+// What Settings offers. The Shortcut engine writes any of these; the server only knows
+// SUMMARY_LANGUAGES, so a choice outside them is sent as "original" (see serverSummaryLanguage).
+export const SUMMARY_LANGUAGE_OPTIONS = ["pt-BR", "original", "en", "es"]
+
+export const isServerSummaryLanguage = (language) => SUMMARY_LANGUAGES.includes(language)
+
+// The value the Summary API receives for a Settings choice. English and Spanish are not in the
+// server contract yet: the server is asked for the article's own language instead.
+export const serverSummaryLanguage = (language) =>
+  isServerSummaryLanguage(language)
+    ? language
+    : SUMMARY_LANGUAGE_OPTIONS.includes(language)
+      ? "original"
+      : "pt-BR"
 
 export const DEFAULT_SUMMARY_FOCUS = [
   "factual_synthesis",
@@ -79,9 +94,7 @@ export const buildSummaryProfile = (settings = {}) => ({
     : "standard",
   focus: sanitizeSummaryFocus(settings.aiSummaryFocus, DEFAULT_SUMMARY_FOCUS),
   sections: sanitizeSummarySections(settings.aiSummarySections, DEFAULT_SUMMARY_SECTIONS),
-  language: SUMMARY_LANGUAGES.includes(settings.aiSummaryLanguage)
-    ? settings.aiSummaryLanguage
-    : "pt-BR",
+  language: serverSummaryLanguage(settings.aiSummaryLanguage),
 })
 
 // No silent substitution: a stored choice that the catalog does not authorize is an error,

@@ -1,0 +1,436 @@
+import process from "node:process"
+
+import { expect, test } from "./support/fixtures.js"
+
+/*
+ * ON-DEVICE — summaries made on the reader's iPhone through an iOS Shortcut ("Use Model").
+ * Settings › Summaries › Summary engine chooses the NewsFlux server (default) or the Shortcut.
+ * Nothing here runs a Shortcut: the app's launch event is cancelled, so the test reads the
+ * shortcuts:// URL without leaving the page, and the Shortcut's answer is simulated (pasted from
+ * the clipboard, or arriving as an x-callback). iOS is simulated by the user agent.
+ *
+ * Summaries are a build-time choice: run against a build made with
+ * VITE_ARTICLE_INTELLIGENCE_ENABLED=1 (and the same variable set for Playwright). Set
+ * ON_DEVICE_SCREENSHOTS=1 to keep pictures under test-results/on-device.
+ */
+
+const AI_BUILD = process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED === "1"
+const SCREENSHOTS = process.env.ON_DEVICE_SCREENSHOTS === "1"
+
+const WIDE = { width: 951, height: 669 }
+const COMPACT = { width: 466, height: 900 }
+const IPHONE_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1"
+const TITLE = "Canal boats carry the early shift"
+const NONCE_PATTERN = /^[0-9a-f]{32}$/u
+
+const catalog = {
+  schema_version: "1",
+  default_model_id: "s5-free",
+  profile_version: "summary-profile-v1",
+  default_profile: {},
+  models: [
+    {
+      id: "s5-free",
+      label: "S5",
+      provider: "LiteLLM",
+      available: true,
+      unavailable_reason: null,
+      requires_paid_authorization: false,
+      pricing: {
+        status: "operator_declared_zero",
+        input_usd_per_million: "0",
+        output_usd_per_million: "0",
+      },
+      limits: {
+        max_input_tokens: 4096,
+        max_output_tokens: 2048,
+        requests_per_minute: 5,
+        timeout_seconds: 25,
+      },
+      notices: ["ARTICLE_SENT_TO_MODEL_PROVIDER"],
+    },
+  ],
+}
+
+const pretendIPhone = (context) =>
+  context.addInitScript((userAgent) => {
+    Object.defineProperty(Navigator.prototype, "userAgent", { get: () => userAgent })
+    Object.defineProperty(Navigator.prototype, "platform", { get: () => "iPhone" })
+    Object.defineProperty(Navigator.prototype, "maxTouchPoints", { get: () => 5 })
+  }, IPHONE_UA)
+
+// Records every shortcuts:// launch and cancels it: the page never leaves.
+const interceptLaunches = (context) =>
+  context.addInitScript(() => {
+    globalThis.__shortcutLaunches = []
+    globalThis.addEventListener("newsflux:shortcut-launch", (event) => {
+      globalThis.__shortcutLaunches.push(event.detail.url)
+      event.preventDefault()
+    })
+  })
+
+const launches = (page) => page.evaluate(() => globalThis.__shortcutLaunches)
+
+// Every AI request is recorded; the catalog answers, summaries are refused (503).
+const recordAi = async (page) => {
+  const requests = []
+  await page.route("**/api/ai/**", (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    requests.push({ path, body: request.postData() })
+    if (path.endsWith("/models")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(catalog),
+      })
+    }
+    return route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "unavailable" }),
+    })
+  })
+  return requests
+}
+
+const openReader = async (
+  openApp,
+  mock,
+  { viewport = WIDE, iphone = true, settings = {} } = {},
+) => {
+  await mock.dataset("morning")
+  const opened = await openApp({
+    ...viewport,
+    path: null,
+    touch: true,
+    provisionedApiKey: true,
+    settings: {
+      markReadBy: "manually",
+      immersiveReader: false,
+      themeMode: "dark",
+      aiSummaryEngine: "shortcut",
+      aiSummaryLanguage: "en",
+      ...settings,
+    },
+  })
+  if (iphone) {
+    await pretendIPhone(opened.context)
+  }
+  await interceptLaunches(opened.context)
+  const requests = await recordAi(opened.page)
+  await opened.page.goto("/catch-up/entry/501")
+  await expect(opened.page.locator(".article-title")).toContainText(TITLE)
+  return { ...opened, requests }
+}
+
+const sheet = (page) => page.getByRole("dialog", { name: "Summary" })
+
+const openSheet = async (page) => {
+  await page
+    .locator(".action-buttons")
+    .getByRole("button", { name: "Summarize", exact: true })
+    .click()
+  await expect(sheet(page)).toBeVisible()
+}
+
+const settle = (page) =>
+  page.evaluate(async () => {
+    await document.fonts.ready
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => {})),
+    )
+  })
+
+const shoot = async (page, name, options = {}) => {
+  if (SCREENSHOTS) {
+    await settle(page)
+    await page.screenshot({ path: `test-results/on-device/${name}.png`, ...options })
+  }
+}
+
+const payloadOf = (url) => {
+  const parsed = new URL(url)
+  return { parsed, payload: JSON.parse(parsed.searchParams.get("text")) }
+}
+
+// Summaries are off in this build: no engine setting, no Summarize, nothing launched or sent.
+const expectSummariesOff = async (page, errors, requests) => {
+  await expect(page.locator(".article-title")).toContainText(TITLE)
+  await expect(page.getByRole("button", { name: "Summarize", exact: true })).toHaveCount(0)
+  await expect(page.getByTestId("article-intelligence-summary")).toHaveCount(0)
+  expect(await launches(page)).toEqual([])
+  expect(requests).toEqual([])
+  expect(errors).toEqual([])
+}
+
+const expectTarget = async (locator, min = 44) => {
+  const box = await locator.boundingBox()
+  expect(box.height).toBeGreaterThanOrEqual(min)
+  expect(box.width).toBeGreaterThanOrEqual(44)
+}
+
+test("ON-DEVICE-1: the Summary engine and language choices persist, with the setup guide", async ({
+  mock,
+  openApp,
+}) => {
+  for (const viewport of AI_BUILD ? [COMPACT, WIDE] : [WIDE]) {
+    await mock.dataset("morning")
+    const { page, context, errors } = await openApp({
+      ...viewport,
+      path: null,
+      touch: viewport === COMPACT,
+      provisionedApiKey: true,
+    })
+    await pretendIPhone(context)
+    await recordAi(page)
+    await page.goto("/settings")
+    await page.locator('[data-settings-tab-key="reading"]').click()
+    const setting = page.getByTestId("summary-engine-setting")
+    if (!AI_BUILD) {
+      await expect(page.locator('[data-settings-tab-key="reading"]')).toBeVisible()
+      await expect(setting).toHaveCount(0)
+      expect(errors).toEqual([])
+      return
+    }
+    await expect(setting).toBeVisible()
+    const server = setting.getByRole("radio", { name: "NewsFlux server" })
+    const shortcut = setting.getByRole("radio", { name: "On this iPhone (Shortcut)" })
+    await expect(server).toBeChecked()
+    await expect(setting.getByRole("textbox", { name: "Shortcut name" })).toHaveCount(0)
+
+    await setting.getByText("On this iPhone (Shortcut)").click()
+    await expect(shortcut).toBeChecked()
+    const name = setting.getByRole("textbox", { name: "Shortcut name" })
+    await expect(name).toHaveValue("NewsFlux Summary")
+    await name.fill("Night Summary")
+    await name.press("Enter")
+    const row = page.locator(".setting-row", { has: setting })
+    await row.evaluate((node) => node.scrollIntoView({ block: "start" }))
+    await shoot(page, `settings-engine-${viewport.width}-dark`)
+
+    // Summary language: English is offered, and Settings says what the server does with it.
+    const language = page.locator(".ai-language-select")
+    await language.scrollIntoViewIfNeeded()
+    await language.click()
+    await page.locator(".ai-language-select-popup").getByText("English", { exact: true }).click()
+    await expect(page.getByText(/server summaries use the article's language/u)).toBeVisible()
+
+    // A fresh load: the choices come back from storage.
+    await page.goto("/")
+    await page.goto("/settings")
+    await page.locator('[data-settings-tab-key="reading"]').click()
+    const again = page.getByTestId("summary-engine-setting")
+    await expect(again.getByRole("radio", { name: "On this iPhone (Shortcut)" })).toBeChecked()
+    await expect(again.getByRole("textbox", { name: "Shortcut name" })).toHaveValue("Night Summary")
+    await expect(page.locator(".ai-language-select")).toContainText("English")
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("settings")))
+    expect(stored).toMatchObject({
+      aiSummaryEngine: "shortcut",
+      aiSummaryShortcutName: "Night Summary",
+      aiSummaryLanguage: "en",
+    })
+
+    // The setup guide: the steps name the Shortcut and the actions, and say how to test it.
+    const toggle = again.getByRole("button", { name: "How to set up the Shortcut" })
+    await expectTarget(toggle, viewport === COMPACT ? 48 : 44)
+    await toggle.click()
+    const guide = again.getByTestId("shortcut-setup-guide")
+    await expect(guide).toBeVisible()
+    await expect(guide.locator("ol > li")).toHaveCount(8)
+    await expect(guide).toContainText("“Night Summary”")
+    await expect(guide).toContainText("Use Model")
+    await expect(guide).toContainText("On-Device")
+    await expect(guide).toContainText("can't check which model")
+    await expect(again.getByRole("button", { name: "Test the Shortcut" })).toBeVisible()
+    // Readable: nothing in the guide overflows the window.
+    const overflow = await guide.evaluate((node) => node.scrollWidth - node.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(0)
+    await guide.evaluate((node) => node.scrollIntoView({ block: "start" }))
+    await shoot(page, `setup-guide-${viewport.width}-dark`)
+    expect(errors).toEqual([])
+    await context.close()
+  }
+})
+
+test("ON-DEVICE-2: Summarize opens the Shortcut with the article and language, and a pasted answer shows under the Shortcut label", async ({
+  mock,
+  openApp,
+}) => {
+  const { page, context, errors, requests } = await openReader(openApp, mock)
+  if (!AI_BUILD) {
+    await expectSummariesOff(page, errors, requests)
+    return
+  }
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await openSheet(page)
+  await expect(sheet(page)).toContainText("Summary · on this iPhone (Shortcut)")
+  await expect(sheet(page)).toContainText("opens your Shortcut “NewsFlux Summary”")
+  await sheet(page).getByRole("button", { name: "Summarize with AI" }).click()
+
+  await expect.poll(() => launches(page)).toHaveLength(1)
+  const [url] = await launches(page)
+  // A Safari tab (not the installed app): x-callback back to this origin, in the fragment.
+  expect(url.startsWith("shortcuts://x-callback-url/run-shortcut?")).toBe(true)
+  const { parsed, payload } = payloadOf(url)
+  expect(parsed.searchParams.get("name")).toBe("NewsFlux Summary")
+  expect(parsed.searchParams.get("input")).toBe("text")
+  const { origin } = new URL(page.url())
+  expect(parsed.searchParams.get("x-success")).toBe(`${origin}/#nf-shortcut=success`)
+  expect(Object.keys(payload).toSorted()).toEqual(["nonce", "prompt", "v"])
+  expect(payload.nonce).toMatch(NONCE_PATTERN)
+  expect(payload.prompt).toContain("Write the summary in English.")
+  expect(payload.prompt).toContain(`Title: ${TITLE}`)
+  expect(payload.prompt).not.toMatch(/<[a-z]/u)
+  // Nothing went to the Summary API, not even the model catalog.
+  expect(requests).toEqual([])
+
+  const waiting = sheet(page).getByTestId("shortcut-summary-waiting")
+  await expect(waiting).toContainText("Your Shortcut “NewsFlux Summary” is running.")
+  // Chromium never leaves for Shortcuts: the app says so after a moment.
+  await expect(waiting).toContainText("Shortcuts didn't open.", { timeout: 8000 })
+  for (const button of await waiting.getByRole("button").all()) {
+    await expectTarget(button, 48)
+  }
+
+  // A forged answer (another nonce) is refused and nothing is shown.
+  const forged = `NFS1 ${"f".repeat(32)}\nForged text for another request.`
+  await page.evaluate((text) => navigator.clipboard.writeText(text), forged)
+  await waiting.getByRole("button", { name: "Paste summary" }).click()
+  await expect(waiting).toContainText("belongs to a different request")
+  await expect(page.getByText("Forged text for another request.")).toHaveCount(0)
+
+  // Text without the NFS1 header is refused too.
+  await page.evaluate(() => navigator.clipboard.writeText("Just some copied text"))
+  await waiting.getByRole("button", { name: "Paste summary" }).click()
+  await expect(waiting).toContainText("isn't a NewsFlux Shortcut result")
+
+  const answer = `NFS1 ${payload.nonce}\nThe early canal boats run on time.\n- <b>Two</b> boats run before dawn.`
+  await page.evaluate((text) => navigator.clipboard.writeText(text), answer)
+  await waiting.getByRole("button", { name: "Paste summary" }).click()
+  const result = sheet(page).getByTestId("shortcut-summary-result")
+  await expect(result).toBeVisible()
+  await expect(sheet(page).locator(".summary-sheet__provenance")).toHaveText(
+    "Summary · on this iPhone (Shortcut)",
+  )
+  await expect(result).toContainText("The early canal boats run on time.")
+  // Plain text: the markup is shown as written, never rendered.
+  await expect(result).toContainText("<b>Two</b> boats run before dawn.")
+  await expect(result.locator("b")).toHaveCount(0)
+  await expect(result).toContainText("NewsFlux can't see which model the Shortcut used.")
+  await expect(result).not.toContainText(/Apple Intelligence|private/iu)
+  await shoot(page, "shortcut-summary-951-dark")
+  expect(requests).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("ON-DEVICE-3: an x-callback answer lands on its own article; one with a wrong nonce is ignored", async ({
+  mock,
+  openApp,
+}) => {
+  const { page, errors, requests } = await openReader(openApp, mock, { viewport: COMPACT })
+  if (!AI_BUILD) {
+    await expectSummariesOff(page, errors, requests)
+    return
+  }
+  const section = page.getByTestId("article-intelligence-summary")
+  await section.getByRole("button", { name: "Summarize with AI" }).click()
+  await expect.poll(() => launches(page)).toHaveLength(1)
+  const [url] = await launches(page)
+  const { payload } = payloadOf(url)
+
+  // A callback with another nonce: removed from the address, nothing attached anywhere.
+  const forged = encodeURIComponent(`NFS1 ${"0".repeat(32)}\nForged callback text.`)
+  await page.goto(`/#nf-shortcut=success?result=${forged}`)
+  await expect.poll(() => new URL(page.url()).hash).toBe("")
+  expect(page.url()).not.toContain("result")
+  await page.goto("/catch-up/entry/501")
+  await expect(page.locator(".article-title")).toContainText(TITLE)
+  await expect(page.getByText("Forged callback text.")).toHaveCount(0)
+  await expect(page.getByTestId("shortcut-summary-result")).toHaveCount(0)
+
+  // The real answer, as Shortcuts appends it (to the query here): back on article 501, shown under
+  // the Shortcut label, and the address no longer carries it.
+  const result = encodeURIComponent(`NFS1 ${payload.nonce}\nBoats leave the harbour before dawn.`)
+  await page.goto(`/?result=${result}#nf-shortcut=success`)
+  await expect(page).toHaveURL(/\/catch-up\/entry\/501$/u)
+  expect(page.url()).not.toContain("result")
+  const answer = page.getByTestId("shortcut-summary-result")
+  await expect(answer).toContainText("Boats leave the harbour before dawn.")
+  await expect(answer).toContainText("Made by your Shortcut “NewsFlux Summary” on this device.")
+  await answer.scrollIntoViewIfNeeded()
+  await shoot(page, "shortcut-summary-466-dark")
+
+  // Used once: the same callback again is refused, and another article shows nothing.
+  await page.goto(`/?result=${result}#nf-shortcut=success`)
+  await expect(page).not.toHaveURL(/entry\/501/u)
+  await page.goto("/catch-up/entry/502")
+  await expect(page.getByTestId("shortcut-summary-result")).toHaveCount(0)
+  expect(requests).toEqual([])
+
+  // "Use NewsFlux instead" while the Shortcut waits: the server is asked, and the sheet no longer
+  // claims the Shortcut.
+  await page
+    .getByTestId("reader-action-bar")
+    .getByRole("button", { name: "Summarize", exact: true })
+    .click()
+  await expect(sheet(page)).toContainText("Summary · on this iPhone (Shortcut)")
+  await sheet(page).getByRole("button", { name: "Summarize with AI" }).click()
+  await expect.poll(() => launches(page)).toHaveLength(1)
+  await sheet(page).getByRole("button", { name: "Use NewsFlux instead" }).click()
+  await expect.poll(() => requests.filter(({ path }) => path.endsWith("/summary")).length).toBe(1)
+  await expect(sheet(page).locator(".summary-sheet__provenance")).toHaveText("Summary · NewsFlux")
+  await expect(sheet(page).getByTestId("shortcut-summary-waiting")).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test("ON-DEVICE-4: off iPhone the server answers, says why, and gets the summary language", async ({
+  mock,
+  openApp,
+}) => {
+  const { page, errors, requests } = await openReader(openApp, mock, { iphone: false })
+  if (!AI_BUILD) {
+    await expectSummariesOff(page, errors, requests)
+    return
+  }
+  await openSheet(page)
+  await expect(sheet(page)).toContainText("Summary · NewsFlux")
+  await expect(sheet(page)).not.toContainText(/on this iPhone/u)
+  await sheet(page).getByRole("button", { name: "Summarize with AI" }).click()
+  await expect(sheet(page)).toContainText(
+    "Summaries with a Shortcut work only on iPhone and iPad, so this one comes from NewsFlux.",
+  )
+  await expect.poll(() => requests.filter(({ path }) => path.endsWith("/summary")).length).toBe(1)
+  expect(await launches(page)).toEqual([])
+  const summary = requests.find(({ path }) => path.endsWith("/summary"))
+  // English is not in the server contract: the server is asked for the article's language.
+  expect(JSON.parse(summary.body).profile.language).toBe("original")
+  await expect(sheet(page).getByRole("button", { name: "Try again" })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test("ON-DEVICE-5: with the server engine, Summarize never opens Shortcuts and sends the chosen language", async ({
+  mock,
+  openApp,
+}) => {
+  const { page, errors, requests } = await openReader(openApp, mock, {
+    settings: { aiSummaryEngine: "server", aiSummaryLanguage: "pt-BR" },
+  })
+  if (!AI_BUILD) {
+    await expectSummariesOff(page, errors, requests)
+    return
+  }
+  await openSheet(page)
+  await expect(sheet(page)).toContainText("Summary · NewsFlux")
+  await sheet(page).getByRole("button", { name: "Summarize with AI" }).click()
+  await expect.poll(() => requests.filter(({ path }) => path.endsWith("/summary")).length).toBe(1)
+  const summary = requests.find(({ path }) => path.endsWith("/summary"))
+  expect(JSON.parse(summary.body).profile.language).toBe("pt-BR")
+  expect(await launches(page)).toEqual([])
+  await expect(sheet(page)).not.toContainText(/Shortcut/u)
+  expect(errors).toEqual([])
+})

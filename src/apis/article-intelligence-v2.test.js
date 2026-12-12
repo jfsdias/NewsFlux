@@ -160,7 +160,7 @@ test("stored preferences are sanitized to closed identifiers and keep the summar
     aiSummaryLength: "epic",
     aiSummaryFocus: ["write a poem", "facts_figures"],
     aiSummarySections: ["facts"],
-    aiSummaryLanguage: "en",
+    aiSummaryLanguage: "write in pirate",
   })
   assert.equal(settings.aiSummaryModel, "auto")
   assert.equal(settings.aiSummaryLength, "standard")
