@@ -77,6 +77,14 @@ test("AUDIT-SET-S2: Settings selects fit their value and the title column keeps 
     settings: { themeMode: "system" },
   })
   const dialog = await openSettings(page, "Appearance")
+  // Pick the longest option of every select (a font name is the longest, 140px of text).
+  const selects = dialog.locator(".input-select")
+  for (let index = 0; index < (await selects.count()); index += 1) {
+    await selects.nth(index).evaluate((node) => node.querySelector(".arco-select-view").click())
+    const names = await page.getByRole("option").allTextContents()
+    const longest = names.toSorted((a, b) => b.length - a.length)[0]
+    await page.getByRole("option", { name: longest, exact: true }).evaluate((node) => node.click())
+  }
   for (const rootSize of ["16px", "24px"]) {
     await page.evaluate((size) => {
       document.documentElement.style.fontSize = size
@@ -226,6 +234,16 @@ for (const themeMode of SCHEMES) {
     const faded = await fade()
     expect(faded.mask).not.toBe("none")
     expect(overflowing.snap).toContain("x")
+    await expect(row).toHaveAttribute("data-fade-end", "")
+    await expect(row).not.toHaveAttribute("data-fade-start", "")
+    await row.evaluate((node) => {
+      node.scrollLeft = node.scrollWidth
+    })
+    await expect(row).toHaveAttribute("data-fade-start", "")
+    await expect(row).not.toHaveAttribute("data-fade-end", "")
+    await row.evaluate((node) => {
+      node.scrollLeft = 0
+    })
 
     await row.evaluate((node) => {
       for (const chip of [...node.children].slice(2)) {

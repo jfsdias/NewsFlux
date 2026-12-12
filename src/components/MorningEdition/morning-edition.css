@@ -135,64 +135,37 @@ body[arco-theme="dark"] {
   scroll-snap-align: start;
 }
 
-/* Overflow cue: the row fades on the edge that has more chips. The fade widths follow the row's own
-   scroll position (a scroll-driven animation), so a row that fits has no scroll range, the animation is
-   inactive and both widths stay 0. The fade is a cue, not motion: reduced motion keeps it. */
-@property --chips-fade-start {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
+/* Overflow cue: the row fades on the edge that has more chips. FolderChips sets data-fade-start /
+   data-fade-end from the row's scroll position (a scroll-driven CSS animation would work in some
+   engines only, and would never finish for tests that wait on document.getAnimations()). A row
+   that fits has neither attribute, so both widths stay 0 and nothing fades. The fade is a cue, not
+   motion: reduced motion keeps it. */
+.morning-chips {
+  --chips-fade-start: 0px;
+  --chips-fade-end: 0px;
+
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--chips-fade-start),
+    #000 calc(100% - var(--chips-fade-end)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--chips-fade-start),
+    #000 calc(100% - var(--chips-fade-end)),
+    transparent 100%
+  );
 }
 
-@property --chips-fade-end {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
+.morning-chips[data-fade-start] {
+  --chips-fade-start: 28px;
 }
 
-@keyframes chips-edge-fade {
-  0% {
-    --chips-fade-start: 0px;
-    --chips-fade-end: 28px;
-  }
-
-  8%,
-  92% {
-    --chips-fade-start: 28px;
-    --chips-fade-end: 28px;
-  }
-
-  100% {
-    --chips-fade-start: 28px;
-    --chips-fade-end: 0px;
-  }
-}
-
-@supports (animation-timeline: scroll()) {
-  .morning-chips {
-    animation: chips-edge-fade linear both;
-    animation-timeline: scroll(self inline);
-    -webkit-mask-image: linear-gradient(
-      to right,
-      transparent 0,
-      #000 var(--chips-fade-start),
-      #000 calc(100% - var(--chips-fade-end)),
-      transparent 100%
-    );
-    mask-image: linear-gradient(
-      to right,
-      transparent 0,
-      #000 var(--chips-fade-start),
-      #000 calc(100% - var(--chips-fade-end)),
-      transparent 100%
-    );
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .morning-chips {
-      animation-duration: auto !important;
-    }
-  }
+.morning-chips[data-fade-end] {
+  --chips-fade-end: 28px;
 }
 
 .morning-chip {

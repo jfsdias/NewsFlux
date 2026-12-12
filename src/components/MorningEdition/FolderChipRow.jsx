@@ -1,4 +1,5 @@
 import classNames from "classnames"
+import { useEffect, useRef } from "react"
 
 /**
  * The magazine's table of contents: one chip per section (a Miniflux folder with stories in this
@@ -9,6 +10,34 @@ import classNames from "classnames"
  * `folders`: [{ id: "all" | "<category id>", name, count }], first one is All. Discover reuses the
  * chips for its topics: without a `count` a chip is just its name, and `label` names the group.
  */
+// Overflow cue: `data-fade-start` / `data-fade-end` are set while chips are hidden before / after the
+// visible ones, and the CSS fades those edges. Plain scroll and resize listeners, so it works in every
+// engine (iOS Safari included).
+const useOverflowCue = (ref) => {
+  useEffect(() => {
+    const row = ref.current
+    if (!row) {
+      return
+    }
+    const update = () => {
+      const max = row.scrollWidth - row.clientWidth
+      row.toggleAttribute("data-fade-start", max > 1 && row.scrollLeft > 1)
+      row.toggleAttribute("data-fade-end", max > 1 && row.scrollLeft < max - 1)
+    }
+    update()
+    row.addEventListener("scroll", update, { passive: true })
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update)
+    observer?.observe(row)
+    for (const child of row.children) {
+      observer?.observe(child)
+    }
+    return () => {
+      row.removeEventListener("scroll", update)
+      observer?.disconnect()
+    }
+  }, [ref])
+}
+
 export const FolderChips = ({
   folders,
   label,
@@ -16,34 +45,39 @@ export const FolderChips = ({
   polyglot,
   selected,
   className = "morning-chips",
-}) => (
-  <div
-    aria-label={label ?? polyglot.t("morning_edition.sections")}
-    className={className}
-    role="group"
-  >
-    {folders.map(({ count, id, name }) => {
-      const isActive = id === selected
-      return (
-        <button
-          key={id}
-          aria-pressed={isActive}
-          className={classNames("morning-chip", { "morning-chip--active": isActive })}
-          type="button"
-          aria-label={
-            count === undefined
-              ? undefined
-              : polyglot.t("sidebar.unread_count_aria", { label: name, count })
-          }
-          onClick={() => onSelect(id)}
-        >
-          <span className="morning-chip-name">{name}</span>
-          {count !== undefined && <span className="morning-chip-count">{count}</span>}
-        </button>
-      )
-    })}
-  </div>
-)
+}) => {
+  const rowRef = useRef(null)
+  useOverflowCue(rowRef)
+  return (
+    <div
+      ref={rowRef}
+      aria-label={label ?? polyglot.t("morning_edition.sections")}
+      className={className}
+      role="group"
+    >
+      {folders.map(({ count, id, name }) => {
+        const isActive = id === selected
+        return (
+          <button
+            key={id}
+            aria-pressed={isActive}
+            className={classNames("morning-chip", { "morning-chip--active": isActive })}
+            type="button"
+            aria-label={
+              count === undefined
+                ? undefined
+                : polyglot.t("sidebar.unread_count_aria", { label: name, count })
+            }
+            onClick={() => onSelect(id)}
+          >
+            <span className="morning-chip-name">{name}</span>
+            {count !== undefined && <span className="morning-chip-count">{count}</span>}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 export const FolderPill = ({ folders, onSelect, polyglot, selected }) => (
   <label className="morning-folder-pill">
