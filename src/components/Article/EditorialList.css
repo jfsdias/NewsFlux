@@ -12,8 +12,10 @@
    under the rail buttons. */
 .entry-list.entry-list-layout-editorial {
   box-sizing: border-box;
+  --entry-list-pad-top: 0px;
+  --entry-list-pad-bottom: 0px;
   width: 100%;
-  padding: 0;
+  padding-inline: 0;
 }
 
 .editorial-section,

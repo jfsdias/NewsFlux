@@ -43,7 +43,8 @@
 /*
  * Touch lists: the header (and the muted-sources notice) is a glass sheet laid over the top of the
  * list, which scrolls under it. useListHeaderInset publishes its height as --nf-list-header-height;
- * the list reserves that much above its first row (it scrolls away) and as scroll padding.
+ * the list reserves that much above its first row (it scrolls away; see --entry-list-pad-top in
+ * ArticleList.css) and as scroll padding.
  */
 .entry-col--header-overlay {
   position: relative;
@@ -68,8 +69,12 @@
 }
 
 .entry-col.entry-col--header-overlay .entry-list.entry-list {
-  padding-top: calc(var(--nf-list-header-height, 0px) + 6px);
+  --entry-list-pad-top: calc(var(--nf-list-header-height, 0px) + 6px);
   scroll-padding-top: var(--nf-list-header-height, 0px);
+  /* The reserve resizes while the header folds and unfolds. Scroll anchoring would answer each
+     frame with a scroll that folds or unfolds the header again; the rows' own size changes are
+     compensated by the virtualizer, so the list needs no anchoring. */
+  overflow-anchor: none;
 }
 
 .entry-col-full-width {
@@ -169,7 +174,7 @@
 }
 
 .entry-col--rail .entry-list.entry-list-with-chrome {
-  padding-top: 12px;
+  --entry-list-pad-top: 12px;
   padding-inline-end: var(--list-gutter-end);
 }
 

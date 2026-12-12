@@ -37,8 +37,8 @@ export default function useListStartMargin({ listElement, scrollRootRef, scrollR
     }
     const observer =
       typeof ResizeObserver === "function" ? new ResizeObserver(() => measure()) : null
-    // The scroller's content box changes with its top padding (the glass header's reserve); the
-    // elements before the list change with the header (a hero folding, a notice appearing).
+    // The elements before the list change with the header (a hero folding, a notice appearing,
+    // the glass header's reserve); the scroller's width reflows all of them.
     const observe = () => {
       if (!observer) {
         return

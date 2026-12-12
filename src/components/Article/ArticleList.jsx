@@ -289,6 +289,9 @@ const ArticleList = forwardRef(
         className={`entry-list entry-list-layout-${articleListLayout}${header ? " entry-list-with-chrome" : ""}`}
         scrollableNodeProps={{ ref: setScrollRoot, tabIndex: 0 }}
       >
+        {/* The space above and below the rows (and the glass header's reserve) is in flow, not
+            padding on the scroller: virtua takes its viewport from the scroller's content box. */}
+        <div aria-hidden="true" className="entry-list-reserve" />
         {header}
         {isCompactRows && (
           <div
@@ -461,6 +464,7 @@ const ArticleList = forwardRef(
         <LoadMoreSentinel getEntries={getEntries} scrollRootRef={cardsRef} />
         {/* Phones: room under the last row for the floating Mark all as read in every layout. */}
         {isCompact && <div aria-hidden="true" className="article-list-end-spacer" />}
+        <div aria-hidden="true" className="entry-list-reserve entry-list-reserve-end" />
       </AdaptiveScrollArea>
     )
   },
