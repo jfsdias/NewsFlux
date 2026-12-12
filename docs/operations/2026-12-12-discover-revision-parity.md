@@ -1,0 +1,3 @@
+# NF-DISCOVER revision parity — 2026-12-12
+
+CONFIRMED_GITHUB: owner-supplied candidate `fd4ac287b0b7aee4f5391ca074db79d063d383fb` is three commits ahead and zero behind `ec5cbc736c603b97702c9ae5c99e139ef6f22174`. Exact `ops/deploy/discover/deploy.sh` blob unchanged: `15bb31b23beedd43430210ce77fae8e568022427`. Compare lists no changes under the Discover service or deploy paths. Previous network admission wrapper reusable with new APPROVED_SHA only, subject to existing source, live topology and preflight gates. New staged path and actual deployment status UNVERIFIED. No host operations or production authorization inferred. NEXT_GATE=NF_DISCOVER_OWNER_RUNTIME_RECEIPT.
