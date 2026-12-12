@@ -141,10 +141,10 @@
   margin: 0 0 0 16px;
 }
 
-/* The floating Mark all as read sits 16px above the bottom bar and is at most 52px tall (Fold
-   closed); the last row ends a further 16px above it, so it never covers a thumbnail. */
+/* The floating Mark all as read is a 48px round button 16px above the bottom bar; the last row
+   ends a further 16px above it, so it never covers a thumbnail. */
 .article-list-end-spacer {
-  height: calc(16px + 52px + 16px);
+  height: calc(16px + 48px + 16px);
 }
 
 .article-list-state-compact {

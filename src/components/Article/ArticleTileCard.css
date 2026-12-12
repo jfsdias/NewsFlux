@@ -29,6 +29,14 @@ body:not([arco-theme="dark"]) .tile-card {
   background-color: var(--nf-surface-media, var(--color-fill-2));
 }
 
+/* Phones: a full-width 16 / 10 cover is over 225px tall, so a 390 x 844 screen held about one card.
+   A wider frame, capped in height, fits two whole cards between the header and the tab bar; the
+   image stays above the text and is cropped to fill the frame. */
+.app[data-window-class="COMPACT"] .tile-card-media {
+  aspect-ratio: 2.2 / 1;
+  max-height: 176px;
+}
+
 .tile-card-media img {
   display: block;
   width: 100%;

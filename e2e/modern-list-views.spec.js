@@ -370,7 +370,13 @@ test.describe("MODERN-LIST card tiles", () => {
         .first()
       const shellBox = await box(tile)
       const image = await box(tile.locator(".tile-card-media"))
-      expect(Math.abs(image.width / image.height - 1.6)).toBeLessThan(0.03)
+      if (viewport === DUO_CLOSED) {
+        // Phone widths crop the cover to a wider, height-capped frame so two cards fit a screen.
+        expect(image.width / image.height).toBeGreaterThanOrEqual(2.19)
+        expect(image.height).toBeLessThanOrEqual(176.5)
+      } else {
+        expect(Math.abs(image.width / image.height - 1.6)).toBeLessThan(0.03)
+      }
       const radius = await tile.evaluate((node) =>
         Number.parseFloat(getComputedStyle(node).borderRadius),
       )

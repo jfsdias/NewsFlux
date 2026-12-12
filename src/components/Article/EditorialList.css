@@ -6,7 +6,12 @@
   background-color: var(--nf-surface-content, var(--color-bg-1));
 }
 
+/* border-box: on rail windows the list keeps a gutter for the control rail as padding-inline-end.
+   With the default content-box, width: 100% plus that gutter made the scroller wider than its
+   column, so the centered 760 px column sat 36px right of the middle of what is visible and ran
+   under the rail buttons. */
 .entry-list.entry-list-layout-editorial {
+  box-sizing: border-box;
   width: 100%;
   padding: 0;
 }
@@ -215,6 +220,30 @@
   padding-top: 0;
 }
 
+/* Rail windows: the list header (title, count, filter pills) starts at the same left edge as the
+   rows' text. The shared list chrome assumes the 12px list padding of the column and card layouts;
+   the editorial list has none, so the header sat against the navigation rail. Rows and sections
+   inset their text 16px inside the column, so the header does too. */
+.entry-list-layout-editorial .list-hero {
+  margin-inline-start: 0;
+  padding-inline-start: 16px;
+}
+
+.entry-list-layout-editorial .list-title-row {
+  padding-inline-start: 16px;
+}
+
+/* The title button has 6px of inner padding for its hover shape; the text, not the shape, aligns. */
+.entry-list-layout-editorial .list-title-button {
+  max-width: calc(100% + 6px);
+  margin-inline-start: -6px;
+}
+
+.entry-list-layout-editorial .list-pill-bar {
+  margin-inline-start: 0;
+  padding-inline-start: 16px;
+}
+
 /* Wide panes (the same >= 612 px threshold as the two-column card grid): a centered column with a
    readable measure and a split lead. */
 @container article-list (min-width: 612px) {
@@ -223,6 +252,13 @@
   .editorial-pair {
     max-width: 760px;
     margin-inline: auto;
+  }
+
+  /* The column is centered in the list's content box; the header follows it (100cqw is that box). */
+  .entry-list-layout-editorial .list-hero,
+  .entry-list-layout-editorial .list-title-row,
+  .entry-list-layout-editorial .list-pill-bar {
+    padding-inline-start: calc(16px + (100cqw - 760px) / 2);
   }
 
   .editorial-lead .grid-card-content {

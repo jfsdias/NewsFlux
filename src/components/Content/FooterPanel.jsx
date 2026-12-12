@@ -72,24 +72,6 @@ const updateEntriesAsRead = (entryIds) => {
   setEntries((prev) => reconcileEntriesAfterMarkRead(prev, markedEntryIds, showStatus))
 }
 
-// Double check mark used by the phone pill; Arco has no equivalent glyph.
-const IconCheckAll = () => (
-  <svg
-    aria-hidden="true"
-    className="arco-icon"
-    fill="none"
-    height="1em"
-    stroke="currentColor"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    strokeWidth="2"
-    viewBox="0 0 24 24"
-    width="1em"
-  >
-    <path d="M2.5 12.5l4.5 4.5L16 8M12.2 16.3l.7.7L21.5 8.5" />
-  </svg>
-)
-
 const MARK_ALL_READ_POSITION_STORAGE_KEY = "newsflux:ux-reach-01:mark-all-read-position"
 const readPositionPreference = () => {
   try {
@@ -623,9 +605,9 @@ const MarkAllReadButton = ({
         aria-expanded={skipMarkAllReadConfirmation ? undefined : confirmVisible}
         aria-keyshortcuts={positionKeyboardShortcuts}
         aria-label={markAllReadLabel}
-        className={`mark-all-read-action ${compact ? "mark-all-read-pill" : "nf-glass-control"}${isMoving ? " mark-all-read-action--moving" : ""}`}
+        className={`mark-all-read-action ${compact ? "mark-all-read-compact-button" : "nf-glass-control"}${isMoving ? " mark-all-read-action--moving" : ""}`}
         disabled={disabled || loading}
-        icon={compact ? <IconCheckAll /> : <IconCheck aria-hidden="true" />}
+        icon={<IconCheck aria-hidden="true" />}
         loading={loading}
         shape="circle"
         onClick={handleActionClick}
@@ -636,9 +618,7 @@ const MarkAllReadButton = ({
         onPointerDown={handleActionPointerDown}
         onPointerMove={handleActionPointerMove}
         onPointerUp={finishPointerDrag}
-      >
-        {compact && <span className="mark-all-read-label">{markAllReadLabel}</span>}
-      </Button>
+      />
     </CustomTooltip>
   )
 
