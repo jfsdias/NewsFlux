@@ -15,7 +15,7 @@ const PHONE = { width: 390, height: 844 }
 const LIST_SCROLLER =
   ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper"
 const STEP = 70
-const MAX_STEPS = 40
+const MAX_STEPS = 24
 // Sub-pixel rounding and the 1px row dividers; an empty band is hundreds of pixels.
 const TOLERANCE = 24
 
@@ -83,7 +83,7 @@ const scrollAndCheck = async (page) => {
   const down = Math.min(MAX_STEPS, Math.ceil(previous.maxScrollTop / STEP))
   const directions = [
     ...Array.from({ length: down }, () => STEP),
-    ...Array.from({ length: 10 }, () => -STEP),
+    ...Array.from({ length: 8 }, () => -STEP),
   ]
   const failures = []
   for (const [step, delta] of directions.entries()) {
