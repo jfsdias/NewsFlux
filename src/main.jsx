@@ -7,6 +7,8 @@ import { registerSW } from "virtual:pwa-register"
 import "simplebar-react/dist/simplebar.min.css"
 
 import "./index.css"
+// Before the router: it must not see a Shortcuts callback address.
+import "./shortcut-return"
 import router from "./routes"
 import pwaUpdateState from "./store/pwaUpdateState"
 import { installPwaChunkRecovery } from "./utils/pwa-chunk-recovery"

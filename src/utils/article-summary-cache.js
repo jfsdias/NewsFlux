@@ -18,6 +18,7 @@ export const SUMMARY_SETTING_KEYS = [
   "aiSummaryFocus",
   "aiSummarySections",
   "aiSummaryLanguage",
+  "aiSummaryEngine",
 ]
 
 export const summaryCacheKey = ({
