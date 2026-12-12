@@ -22,7 +22,8 @@ import { buildAffinityRows } from "@/utils/reading-affinity"
 import "./DataSettings.css"
 
 // How many sources the learning service holds data for. `count` is null while unknown (off,
-// loading or failed): the reset stays available only when there is data or the count is unknown.
+// loading or failed): the reset stays available unless the count is known to be zero, so the
+// action never disables itself under a tap while the count loads.
 const useLearningSourceCount = (enabled) => {
   const feedsById = useStore(catalogFeedsByIdState)
   const [{ payload, status }, setState] = useState({ payload: null, status: "idle" })
@@ -184,7 +185,7 @@ const DataSettings = () => {
         ? polyglot.t("settings.learn_from_reading_no_data")
         : polyglot.t("settings.learn_from_reading_sources", { smart_count: sources.count })
   }
-  const learningDisabled = !learning || sources.status === "loading" || sources.count === 0
+  const learningDisabled = !learning || sources.count === 0
 
   return (
     <SettingSection
