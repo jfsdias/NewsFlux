@@ -91,6 +91,10 @@ export const test = base.extend({
   // The immersive reader's first-run coach mark is a modal; specs that are not about it start with
   // it already seen. Specs about the coach mark opt in with `test.use({ readerCoach: true })`.
   readerCoach: [false, { option: true }],
+  // The quick tour (a non-modal card on touch screens, once per device) would sit over the list in
+  // every touch spec; specs start with it already seen, and the tour's own spec opts in with
+  // `test.use({ appTour: true })`.
+  appTour: [false, { option: true }],
 
   // eslint-disable-next-line no-empty-pattern
   mock: async ({}, use) => {
@@ -100,7 +104,7 @@ export const test = base.extend({
     await client.reset()
   },
 
-  openApp: async ({ browser, baseURL, essentials, mock, readerCoach }, use) => {
+  openApp: async ({ appTour, browser, baseURL, essentials, mock, readerCoach }, use) => {
     const contexts = []
 
     const open = async ({
@@ -136,6 +140,11 @@ export const test = base.extend({
           localStorage.setItem("reader-coach-seen", "1")
         }
       }, readerCoach)
+      await context.addInitScript((shown) => {
+        if (!shown && localStorage.getItem("app-tour-seen") === null) {
+          localStorage.setItem("app-tour-seen", "1")
+        }
+      }, appTour)
       if (authenticated) {
         await context.addInitScript(seedAuth, {
           server: mock.url,

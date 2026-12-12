@@ -3,9 +3,11 @@ import test from "node:test"
 
 const {
   canOfferDeskToggle,
+  DESK_CONTROLS_POSITIONS,
   DESK_MIN_WIDTH,
   detectHorizontalFold,
   detectVerticalFold,
+  isDeskSwapped,
   readViewportSegments,
   resolveDeskMode,
 } = await import(new URL("desk-posture.js", import.meta.url))
@@ -141,4 +143,12 @@ test("DESK-POSTURE-6: side-by-side segments are a spread, never a desk", () => {
     null,
   )
   assert.equal(canOfferDeskToggle({ fold: null, spread, width: 951, height: 669 }), false)
+})
+
+test("the deck goes on the top half only when the setting says so", () => {
+  assert.deepEqual(DESK_CONTROLS_POSITIONS, ["bottom", "top"])
+  assert.equal(isDeskSwapped("top"), true)
+  assert.equal(isDeskSwapped("bottom"), false)
+  assert.equal(isDeskSwapped(), false)
+  assert.equal(isDeskSwapped("left"), false)
 })

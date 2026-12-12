@@ -76,13 +76,23 @@ const dispatchDrag = async (page, { from, to, steps = 10, release = true }) => {
   return end
 }
 
-// Row swipes go leftward, starting away from the screen edges.
+// Row swipes start away from the screen edges (the back gesture and rail keep 24px each side).
 const swipeRowLeft = async (page, row, fraction, options = {}) => {
   const box = await row.boundingBox()
   const from = { x: box.x + box.width - 32, y: box.y + box.height / 2 }
   return dispatchDrag(page, {
     from,
     to: { x: from.x - box.width * fraction, y: from.y },
+    ...options,
+  })
+}
+
+const swipeRowRight = async (page, row, fraction, options = {}) => {
+  const box = await row.boundingBox()
+  const from = { x: Math.max(box.x, 0) + 40, y: box.y + box.height / 2 }
+  return dispatchDrag(page, {
+    from,
+    to: { x: from.x + box.width * fraction, y: from.y },
     ...options,
   })
 }
@@ -425,7 +435,7 @@ test("MOBILE-LIST-9: a short swipe toggles read with an indicator and Undo, with
   await expect(page).toHaveURL(/\/all$/)
 })
 
-test("MOBILE-LIST-10: a long swipe toggles the star instead of read, with Undo", async ({
+test("MOBILE-LIST-10: a swipe right saves the story for later (the star) instead of read, with Undo", async ({
   openApp,
   mock,
 }) => {
@@ -436,7 +446,7 @@ test("MOBILE-LIST-10: a long swipe toggles the star instead of read, with Undo",
   const wasStarred = await isStarred(mock, entryId)
   const readBefore = await isRead(mock, entryId)
 
-  const release = await swipeRowLeft(page, row, 0.75, { release: false })
+  const release = await swipeRowRight(page, row, 0.5, { release: false })
   await expect(row).toHaveAttribute("data-swipe-action", "star")
   await expect(row.locator(".entry-swipe-indicator-star")).toBeVisible()
   await release()

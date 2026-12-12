@@ -14,6 +14,7 @@ import {
   CONTENT_BROWSING_DIRECTION_LTR,
   CONTENT_BROWSING_DIRECTIONS,
 } from "@/utils/content-browsing-direction"
+import { DESK_CONTROLS_POSITIONS } from "@/utils/desk-posture"
 import {
   DISCOVER_REFRESH_MINUTES,
   DISCOVER_REGIONS,
@@ -24,6 +25,7 @@ import {
   sanitizeDiscoverTopics,
   sanitizeDiscoverWorldEditions,
 } from "@/utils/discover"
+import { DEFAULT_SWIPE_LEFT_ACTION, SWIPE_LEFT_ACTIONS } from "@/utils/entry-swipe"
 import { createDefaultHomePages, sanitizeHomePages } from "@/utils/home-page"
 import { DEFAULT_WIDE_SCREEN_MODE, WIDE_SCREEN_MODES } from "@/utils/immersive-reader"
 import { READER_LINE_HEIGHTS, READER_THEME_AUTO, READER_THEMES } from "@/utils/reader-themes"
@@ -167,6 +169,9 @@ const SETTINGS_SCHEMA = {
     CONTENT_BROWSING_DIRECTION_LTR,
     CONTENT_BROWSING_DIRECTIONS,
   ),
+  // Half-folded (laptop) posture in Catch up: which half holds the big buttons; the stories take
+  // the other half. "bottom" is the original layout.
+  deskControlsPosition: enumSetting("bottom", DESK_CONTROLS_POSITIONS),
   coverDisplayMode: enumSetting("auto", ["auto", "banner", "thumbnail", "none"]),
   edgeToEdgeImages: booleanSetting(false),
   enableContextMenu: booleanSetting(true),
@@ -217,6 +222,8 @@ const SETTINGS_SCHEMA = {
   showStatus: enumSetting("unread", ["unread", "all", "starred"]),
   showUnreadFeedsOnly: booleanSetting(false),
   skipMarkAllReadConfirmation: booleanSetting(true),
+  // List rows on touch: what a swipe to the left does; a swipe to the right does the other one.
+  swipeLeftAction: enumSetting(DEFAULT_SWIPE_LEFT_ACTION, SWIPE_LEFT_ACTIONS),
   swipeSensitivity: nearestNumberSetting(1, SWIPE_SENSITIVITIES),
   themeColor: enumSetting("Blue", ["Red", "Orange", "Yellow", "Green", "Blue", "Violet"]),
   themeMode: enumSetting("system", THEME_MODES),

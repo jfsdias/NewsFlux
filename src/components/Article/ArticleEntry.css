@@ -43,7 +43,7 @@
 }
 
 /* ---------- touch swipe on rows (useEntrySwipe) ---------- */
-/* Vertical panning stays with the browser, so the list always scrolls; a leftward drag is ours. */
+/* Vertical panning stays with the browser, so the list always scrolls; a horizontal drag is ours. */
 .article-entry-card-shell.entry-swipe-enabled {
   touch-action: pan-y;
 }
@@ -84,6 +84,12 @@
   color: var(--nf-text-secondary, var(--color-text-2));
   font: var(--nf-type-label);
   pointer-events: none;
+}
+
+/* Dragging right uncovers the left edge: the label follows the uncovered strip. */
+.entry-swipe-indicator[data-side="left"] {
+  justify-content: flex-start;
+  padding-inline: 20px 0;
 }
 
 .entry-swipe-indicator .arco-icon {

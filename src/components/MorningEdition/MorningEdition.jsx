@@ -21,8 +21,9 @@ import useWindowClass from "@/hooks/useWindowClass"
 import { contentState, filteredEntriesState } from "@/store/contentState"
 import { unreadTotalState, visibleCategoriesState } from "@/store/dataState"
 import { morningDeskModeState, setMorningDeskMode } from "@/store/morningEditionState"
+import { settingsState } from "@/store/settingsState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
-import { canOfferDeskToggle, resolveDeskMode } from "@/utils/desk-posture"
+import { canOfferDeskToggle, isDeskSwapped, resolveDeskMode } from "@/utils/desk-posture"
 import { computePageLayout } from "@/utils/magazine-layout"
 import {
   buildMagazinePages,
@@ -110,6 +111,8 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   const { isDesktop } = useWindowClass()
   const prefersReducedMotion = useStore(prefersReducedMotionState)
   const prefersDesk = useStore(morningDeskModeState)
+  // Settings › Reading: which half holds the deck (the bottom one unless swapped).
+  const { deskControlsPosition } = useStore(settingsState, { keys: ["deskControlsPosition"] })
   const posture = useDeskPosture()
   const { activeContent, articleListError, infoFrom, isArticleListReady } = useStore(contentState, {
     keys: ["activeContent", "articleListError", "infoFrom", "isArticleListReady"],
@@ -671,6 +674,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
       <section
         aria-labelledby="morning-edition-title"
         className="morning-edition morning-edition--desk"
+        data-controls={isDeskSwapped(deskControlsPosition) ? "top" : "bottom"}
         data-desk={deskMode}
         style={foldStyle}
       >
