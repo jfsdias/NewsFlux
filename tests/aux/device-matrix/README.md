@@ -14,7 +14,8 @@ node tests/aux/device-matrix/device-matrix.js "$PWD" 4683 8591 test-results/devi
 ```
 
 Arguments: repository root, app port, mock API port, output directory. The script starts and stops
-its own servers. It needs the Chromium and WebKit Playwright browsers
+its own servers. Like the canonical E2E fixture, each device starts with the first-run quick tour
+already seen; set `DEVICE_MATRIX_APP_TOUR=1` to keep the tour in the screenshots. It needs the Chromium and WebKit Playwright browsers
 (`pnpm exec playwright install chromium webkit`).
 
 `load-profile.js` (same arguments, without the output directory) prints the JS and CSS bytes fetched
