@@ -1,0 +1,125 @@
+/* Settings › Summary engine: the engine choice, the Shortcut's name, its setup guide and test. */
+.summary-engine {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 420px;
+}
+
+.summary-engine__choices .arco-radio {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-right: 0;
+}
+
+/* The unchecked circle needs a visible edge on the dark surface. */
+.summary-engine__choices .arco-radio:not(.arco-radio-checked) .arco-radio-mask {
+  border-color: var(--nf-separator-strong);
+}
+
+.summary-engine__note {
+  display: block;
+  margin: 0;
+  /* Arco typography breaks words anywhere ("Sh|ortcuts"); keep whole words. */
+  word-break: normal;
+  overflow-wrap: break-word;
+  color: var(--nf-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.summary-engine__name {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.summary-engine__name label {
+  color: var(--nf-text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.summary-engine__name-input.arco-input {
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+.summary-engine__button {
+  align-self: flex-start;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--nf-separator-strong);
+  border-radius: var(--nf-radius-control);
+  color: var(--nf-text-primary);
+  background: transparent;
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.summary-engine__button:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: 2px;
+}
+
+.summary-engine-guide {
+  color: var(--nf-text-primary);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.summary-engine-guide p {
+  margin: 0 0 10px;
+}
+
+.summary-engine-guide h4 {
+  margin: 16px 0 4px;
+  color: var(--nf-text-primary);
+  font-size: 0.9375rem;
+}
+
+.summary-engine-guide__steps {
+  margin: 0 0 8px;
+  padding-inline-start: 1.5em;
+}
+
+.summary-engine-guide__steps li {
+  margin-bottom: 8px;
+  padding-inline-start: 2px;
+}
+
+.summary-engine-test {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.summary-engine-test__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.summary-engine-test__ok p {
+  margin: 0 0 4px;
+  color: var(--nf-text-primary);
+}
+
+.summary-engine-test__answer {
+  color: var(--nf-text-secondary);
+  white-space: pre-line;
+}
+
+@media (pointer: coarse) {
+  .summary-engine__button,
+  .summary-engine__choices .arco-radio,
+  .summary-engine__name-input.arco-input {
+    min-height: 48px;
+  }
+}

@@ -7,6 +7,7 @@ import LiteLlmPolicyMigration from "./LiteLlmPolicyMigration"
 import ModelCombobox from "./ModelCombobox"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
+import SummaryEngineSetting from "./SummaryEngineSetting"
 
 import { fetchModelCatalog } from "@/apis/article-intelligence"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -14,10 +15,11 @@ import { authState } from "@/store/authState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import isArticleIntelligenceEnabled from "@/utils/article-intelligence-feature"
 import {
+  isServerSummaryLanguage,
   sanitizeSummaryFocus,
   sanitizeSummarySections,
   SUMMARY_FOCUSES,
-  SUMMARY_LANGUAGES,
+  SUMMARY_LANGUAGE_OPTIONS,
   SUMMARY_LENGTHS,
   SUMMARY_MODEL_AUTO,
   SUMMARY_SECTIONS,
@@ -235,6 +237,7 @@ const ArticleIntelligence = () => {
         onPolicyChanged={() => setReloadCount((count) => count + 1)}
       />
       <SettingSection title={polyglot.t("article_intelligence.settings_section")}>
+        <SummaryEngineSetting />
         <SettingItem
           description={polyglot.t("article_intelligence.model_description")}
           title={polyglot.t("article_intelligence.model_label")}
@@ -462,12 +465,17 @@ const ArticleIntelligence = () => {
               }
             }}
           >
-            {SUMMARY_LANGUAGES.map((language) => (
+            {SUMMARY_LANGUAGE_OPTIONS.map((language) => (
               <Select.Option key={language} value={language}>
                 {polyglot.t(`article_intelligence.language_${language.replace("-", "_")}`)}
               </Select.Option>
             ))}
           </Select>
+          {!isServerSummaryLanguage(aiSummaryLanguage) && (
+            <Typography.Text className="ai-preference-status" role="status" type="secondary">
+              {polyglot.t("article_intelligence.language_server_note")}
+            </Typography.Text>
+          )}
         </SettingItem>
       </SettingSection>
     </>

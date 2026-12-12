@@ -119,7 +119,7 @@ for (const viewport of VIEWPORTS) {
     expect(await modalScrollTop(page)).toBe(scrollBefore)
     // Mounted outside the modal so the modal's overflow cannot cut the list.
     expect(await popup.evaluate((element) => element.closest(".arco-modal") === null)).toBe(true)
-    await expect.poll(() => optionsAreReallyVisible(popup)).toEqual([true, true])
+    await expect.poll(() => optionsAreReallyVisible(popup)).toEqual([true, true, true, true])
     // The whole list, borders and full option texts included, stays inside the screen.
     const fits = await popup.evaluate((element) => {
       const box = element.getBoundingClientRect()
@@ -185,7 +185,7 @@ test("SETTINGS_UX_LANGUAGE_SELECT dark theme: popup readable over the modal", as
   await languageRow(page).locator(".arco-select-view").click()
   const popup = page.locator(".arco-select-popup").last()
   await expect(popup).toBeVisible()
-  await expect.poll(() => optionsAreReallyVisible(popup)).toEqual([true, true])
+  await expect.poll(() => optionsAreReallyVisible(popup)).toEqual([true, true, true, true])
   await page.screenshot({ path: testInfo.outputPath("settings-language-fold-dark.png") })
 })
 
