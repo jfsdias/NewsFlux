@@ -5,7 +5,7 @@ import {
   sanitizeSummaryFocus,
   sanitizeSummarySections,
   SUMMARY_FALLBACK_NONE,
-  SUMMARY_LANGUAGES,
+  SUMMARY_LANGUAGE_OPTIONS,
   SUMMARY_LENGTHS,
   SUMMARY_MODEL_AUTO,
 } from "@/utils/article-intelligence-profile"
@@ -39,6 +39,12 @@ import {
   THEME_MODES,
   TITLE_ALIGNMENTS,
 } from "@/utils/settings-options"
+import {
+  DEFAULT_SHORTCUT_NAME,
+  sanitizeShortcutName,
+  SUMMARY_ENGINE_SERVER,
+  SUMMARY_ENGINES,
+} from "@/utils/shortcut-summary"
 
 const FONT_FAMILY_MIGRATIONS = {
   "'Noto Sans SC', sans-serif": "'Noto Sans', 'Noto Sans SC', sans-serif",
@@ -129,8 +135,11 @@ const SETTINGS_SCHEMA = {
   discoverWorldEditions: { defaultValue: ["US"], sanitize: sanitizeDiscoverWorldEditions },
   // Article Intelligence preferences: closed identifiers only, never prompts, keys or articles.
   aiSummaryFocus: { defaultValue: DEFAULT_SUMMARY_FOCUS, sanitize: sanitizeSummaryFocus },
-  aiSummaryLanguage: enumSetting("pt-BR", SUMMARY_LANGUAGES),
+  aiSummaryLanguage: enumSetting("pt-BR", SUMMARY_LANGUAGE_OPTIONS),
   aiSummaryLength: enumSetting("standard", SUMMARY_LENGTHS),
+  // Where summaries are made: the NewsFlux Summary API, or an iOS Shortcut on this device.
+  aiSummaryEngine: enumSetting(SUMMARY_ENGINE_SERVER, SUMMARY_ENGINES),
+  aiSummaryShortcutName: { defaultValue: DEFAULT_SHORTCUT_NAME, sanitize: sanitizeShortcutName },
   // Dynamic catalog: any well-formed catalog ID is kept (even if the model later disappears, so
   // it is never silently replaced); availability is checked against the server catalog.
   aiSummaryModel: {

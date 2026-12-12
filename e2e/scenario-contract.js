@@ -317,4 +317,9 @@ export const EXPECTED_SCENARIOS = [
   { id: "DISCOVER-13", state: "PASSED" },
   { id: "DISCOVER-14", state: "PASSED" },
   { id: "DISCOVER-15", state: "PASSED" },
+  { id: "ON-DEVICE-1", state: "PASSED" },
+  { id: "ON-DEVICE-2", state: "PASSED" },
+  { id: "ON-DEVICE-3", state: "PASSED" },
+  { id: "ON-DEVICE-4", state: "PASSED" },
+  { id: "ON-DEVICE-5", state: "PASSED" },
 ]

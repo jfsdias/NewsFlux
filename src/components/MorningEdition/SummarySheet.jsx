@@ -41,8 +41,12 @@ const SummaryBody = ({ entry, inReader, onLater, onRead, polyglot }) => {
 
   return (
     <>
-      <p className="summary-sheet__provenance">
-        {polyglot.t("morning_edition.summary_provenance")}
+      <p className="summary-sheet__provenance" data-engine={articleSummary.provenance}>
+        {articleSummary.provenance === "shortcut"
+          ? polyglot.t(
+              `morning_edition.summary_provenance_shortcut_${articleSummary.shortcutDevice}`,
+            )
+          : polyglot.t("morning_edition.summary_provenance")}
       </p>
       <h3 className="summary-sheet__headline">
         {getEntryDisplayTitle(entry.title, polyglot.t("article_card.untitled_article"))}
@@ -55,7 +59,7 @@ const SummaryBody = ({ entry, inReader, onLater, onRead, polyglot }) => {
       >
         {canSummarize ? (
           <>
-            {(status === "idle" || canRetry) && (
+            {(status === "idle" || canRetry) && !articleSummary.shortcutResult && (
               <div className="summary-sheet__ask">
                 <button
                   className="summary-sheet__summarize"
@@ -68,7 +72,11 @@ const SummaryBody = ({ entry, inReader, onLater, onRead, polyglot }) => {
                 </button>
                 {status === "idle" && (
                   <p className="summary-sheet__notice">
-                    {polyglot.t("article_intelligence.transfer_notice")}
+                    {articleSummary.engine === "shortcut"
+                      ? polyglot.t("article_intelligence.shortcut_transfer_notice", {
+                          name: articleSummary.shortcutName,
+                        })
+                      : polyglot.t("article_intelligence.transfer_notice")}
                   </p>
                 )}
               </div>

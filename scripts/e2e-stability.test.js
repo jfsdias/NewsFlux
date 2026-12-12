@@ -217,7 +217,8 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("CATCH-UP-") &&
         !id.startsWith("MODERN-LIST-") &&
         !id.startsWith("IMMERSIVE-") &&
-        !id.startsWith("DISCOVER-"),
+        !id.startsWith("DISCOVER-") &&
+        !id.startsWith("ON-DEVICE-"),
     ).length,
     69,
   )
@@ -271,6 +272,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MODERN-LIST-")).length, 15)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("IMMERSIVE-")).length, 14)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DISCOVER-")).length, 18)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("ON-DEVICE-")).length, 5)
   assert.deepEqual(states, { PASSED: EXPECTED_SCENARIOS.length })
   for (const id of ["F02-2", "F04-1", "F04-3", "QA-001-884", "QA-001-939"]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")

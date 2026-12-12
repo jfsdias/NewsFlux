@@ -7,6 +7,11 @@ import { authState } from "@/store/authState"
 import { contentState } from "@/store/contentState"
 import { getDataSessionRevision } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
+import {
+  acceptShortcutText,
+  clearShortcutResult,
+  shortcutResultsState,
+} from "@/store/shortcutSummaryState"
 import isArticleIntelligenceEnabled from "@/utils/article-intelligence-feature"
 import { buildSummaryProfile, resolveSummaryRouting } from "@/utils/article-intelligence-profile"
 import { isCurrentArticleSummaryRequest } from "@/utils/article-intelligence-summary"
@@ -25,6 +30,13 @@ import {
   mustSaveBeforeAi,
   storedContentVersion,
 } from "@/utils/fetched-content"
+import {
+  canRunShortcuts,
+  launchShortcutSummary,
+  shortcutDeviceKind,
+  watchShortcutOpened,
+} from "@/utils/shortcut-launch"
+import { SUMMARY_ENGINE_SHORTCUT } from "@/utils/shortcut-summary"
 
 // Opening an article summarizes it after this dwell time, so skimming quickly through
 // several articles does not spend the model's rate limit.
@@ -41,8 +53,20 @@ const idleState = (entryId, authSessionKey, sessionRevision) => ({
 const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => {
   const auth = useStore(authState)
   const settings = useStore(settingsState, {
-    keys: [...SUMMARY_SETTING_KEYS, "aiSummaryAutoOnOpen", "aiSummaryAutoConsent"],
+    keys: [
+      ...SUMMARY_SETTING_KEYS,
+      "aiSummaryAutoOnOpen",
+      "aiSummaryAutoConsent",
+      "aiSummaryShortcutName",
+    ],
   })
+  // The Shortcut engine runs only on iPhone and iPad; elsewhere the server answers, and says so.
+  const shortcutChosen = settings.aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT
+  const shortcutEngine = shortcutChosen && canRunShortcuts()
+  const shortcutResults = useStore(shortcutResultsState)
+  // { entryId, code }: why this article's summary did not come from the chosen engine.
+  const [engineNotice, setEngineNotice] = useState(null)
+  const stopWatchingRef = useRef(null)
   const authSessionKey = getAuthSessionKey(auth)
   const [state, setState] = useState(() =>
     idleState(activeContent?.id ?? null, authSessionKey, sessionRevision),
@@ -133,10 +157,51 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
 
   // `source` is "save" when the reader already chose to save the fetched content on screen.
   const run = useCallback(
-    async ({ automatic, source: chosenSource = null }) => {
+    async ({ automatic, source: chosenSource = null, engine = null }) => {
       if (!canSummarize) {
         return
       }
+      stopWatchingRef.current?.()
+      stopWatchingRef.current = null
+      const useShortcut = engine === null && settings.aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT
+      if (useShortcut && automatic) {
+        // Leaving for another app is never automatic.
+        return
+      }
+      if (useShortcut && canRunShortcuts()) {
+        // Synchronous up to the launch: iOS opens another app only from inside the tap.
+        requestRef.current?.controller.abort()
+        requestRef.current = null
+        setEngineNotice(null)
+        clearShortcutResult(entryId)
+        const requestId = globalThis.crypto?.randomUUID?.() ?? `request-${Date.now()}`
+        launchShortcutSummary({
+          entry: displayedEntry(),
+          name: settings.aiSummaryShortcutName,
+          language: settings.aiSummaryLanguage,
+          length: settings.aiSummaryLength,
+        })
+        setState({
+          entryId,
+          authSessionKey,
+          sessionRevision: getDataSessionRevision(),
+          status: "shortcut_waiting",
+          summary: null,
+          requestId,
+          shortcutOpened: null,
+          shortcutError: null,
+        })
+        stopWatchingRef.current = watchShortcutOpened((opened) => {
+          stopWatchingRef.current = null
+          setState((current) =>
+            current.requestId === requestId && current.status === "shortcut_waiting"
+              ? { ...current, shortcutOpened: opened }
+              : current,
+          )
+        })
+        return
+      }
+      setEngineNotice(useShortcut ? { entryId, code: "shortcut_not_apple" } : null)
       // Fetched content Miniflux has not saved is summarized only on a tap, and only once the
       // reader chose how (see confirmAiSource): saved first, or from the feed's short version.
       let source = "direct"
@@ -328,13 +393,33 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     },
     [authSessionKey, canSummarize, displayedEntry, entryId, keyFor, settings],
   )
+  useEffect(() => () => stopWatchingRef.current?.(), [])
   const summarize = useCallback((automatic) => run({ automatic: automatic === true }), [run])
+  // "Use NewsFlux instead": this one summary from the server, whatever the chosen engine.
+  const summarizeWithServer = useCallback(() => run({ automatic: false, engine: "server" }), [run])
+  // The Shortcut's answer, pasted by the reader (from the clipboard, or typed into the field).
+  // Returns the outcome; a refused text leaves the request waiting.
+  const acceptShortcutResult = useCallback(
+    (raw) => {
+      const outcome = acceptShortcutText(raw, entryId)
+      setState((current) => {
+        if (current.entryId !== entryId || current.status !== "shortcut_waiting") {
+          return current
+        }
+        return outcome.ok
+          ? idleState(entryId, current.authSessionKey, current.sessionRevision)
+          : { ...current, shortcutError: outcome.reason }
+      })
+      return outcome
+    },
+    [entryId],
+  )
   // From a summary of the short version: save the full text on screen, then summarize it.
   const redoWithFullText = useCallback(() => run({ automatic: false, source: "save" }), [run])
 
   // Opening an article: show this tab's cached summary at once; otherwise, with automatic
   // summaries on, request one after a short dwell. Errors are never retried automatically.
-  const autoOnOpen = automaticSummaryEnabled(settings)
+  const autoOnOpen = automaticSummaryEnabled(settings) && !shortcutChosen
   useEffect(() => {
     if (!canSummarize) {
       return
@@ -369,8 +454,16 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     const short = peekCachedSummary(keyFor(shortVersion))
     return short && { ...short, contentVersion: shortVersion }
   }
-  const cached = canSummarize && (!stateIsCurrent || state.status === "idle") ? peekCached() : null
-  const view = cached ?? (stateIsCurrent ? state : null)
+  const shortcutWaiting = stateIsCurrent && state.status === "shortcut_waiting"
+  const shortcutResult =
+    canSummarize && shortcutChosen && !shortcutWaiting ? (shortcutResults[entryId] ?? null) : null
+  const cached =
+    canSummarize && !shortcutResult && (!stateIsCurrent || state.status === "idle")
+      ? peekCached()
+      : null
+  const view = shortcutResult
+    ? { status: "complete", summary: null }
+    : (cached ?? (stateIsCurrent ? state : null))
 
   return {
     canSummarize,
@@ -389,6 +482,24 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
       view?.contentVersion !== undefined &&
       aiResultSource(view.contentVersion, versions) === "short",
     redoWithFullText,
+    // Engine: "shortcut" while the chosen Shortcut engine can run here, else "server".
+    engine: shortcutEngine ? "shortcut" : "server",
+    // Who made (or is about to make) what is on screen: a server answer, even one asked for with
+    // "Use NewsFlux instead", is never labelled as the Shortcut's.
+    provenance:
+      shortcutResult ||
+      (shortcutEngine && (view === null || view.status === "idle" || shortcutWaiting))
+        ? "shortcut"
+        : "server",
+    shortcutName: settings.aiSummaryShortcutName,
+    shortcutDevice: shortcutEngine ? shortcutDeviceKind() : null,
+    // The Shortcut's accepted answer for this article: { summary, truncated }.
+    shortcutResult,
+    shortcutOpened: shortcutWaiting ? state.shortcutOpened : null,
+    shortcutError: shortcutWaiting ? state.shortcutError : null,
+    notice: engineNotice?.entryId === entryId ? engineNotice.code : null,
+    summarizeWithServer,
+    acceptShortcutResult,
   }
 }
 
