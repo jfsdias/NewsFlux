@@ -65,6 +65,9 @@
 .article-meta-line .article-source-link {
   gap: 6px;
   max-width: 100%;
+  /* The global "a" rule gives links 0.25rem side margins; they would put extra space before the
+     first separator and inset the source from the title's left edge. */
+  margin: 0;
 }
 
 .article-meta-line .article-source-copy {

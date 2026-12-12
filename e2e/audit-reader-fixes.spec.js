@@ -403,8 +403,9 @@ for (const immersiveReader of [false, true]) {
       }
       return found
     })
-    // Source, author, date and reading time: three separators, all on one row at this width.
-    expect(gaps.length).toBeGreaterThanOrEqual(3)
+    // Source, author, date and reading time: the classic row holds all three separators, the
+    // immersive one wraps its last item at this width.
+    expect(gaps.length).toBeGreaterThanOrEqual(immersiveReader ? 2 : 3)
     for (const { after, before } of gaps) {
       expect(Math.abs(before - after), JSON.stringify(gaps)).toBeLessThanOrEqual(1)
     }
@@ -436,5 +437,49 @@ test("AUDIT-READER-7: a caption never renders without its image (immersive hero)
   expect(state.hasVisibleImage).toBe(false)
   expect(state.credit).toBe(true)
   expect(state.size).toBeLessThan(state.body)
+  expect(errors).toEqual([])
+})
+
+test("AUDIT-READER-8: the source link keeps a 44px hit area in the immersive hero without covering its neighbours", async ({
+  openApp,
+}) => {
+  const { page, errors } = await openReader(openApp, {
+    ...PHONE,
+    settings: { immersiveReader: true },
+  })
+  const link = page.locator(".imm-hero .article-source-link").first()
+  await expect(link).toBeVisible()
+  const probe = await page.evaluate(() => {
+    const target = document.querySelector(".imm-hero .article-source-link")
+    const box = target.getBoundingClientRect()
+    const x = box.left + box.width / 2
+    const y = box.top + box.height / 2
+    const hit = (pointX, pointY) => {
+      const element = document.elementFromPoint(pointX, pointY)
+      return Boolean(element && target.contains(element))
+    }
+    const centreOf = (selector) => {
+      const other = document.querySelector(selector).getBoundingClientRect()
+      return [other.left + other.width / 2, other.top + other.height / 2]
+    }
+    const tag = centreOf(".imm-hero .article-meta .arco-tag")
+    const back = centreOf('button[aria-label="Back to list"]')
+    return {
+      above: hit(x, y - 20),
+      below: hit(x, y + 20),
+      farAbove: hit(x, y - 30),
+      farBelow: hit(x, y + 30),
+      tagIsLink: hit(...tag),
+      backIsLink: hit(...back),
+      height: box.height,
+    }
+  })
+  // 20px either side of the text centre is inside the 44px target; 30px is outside it.
+  expect(probe.above).toBe(true)
+  expect(probe.below).toBe(true)
+  expect(probe.farAbove).toBe(false)
+  expect(probe.farBelow).toBe(false)
+  expect(probe.tagIsLink).toBe(false)
+  expect(probe.backIsLink).toBe(false)
   expect(errors).toEqual([])
 })

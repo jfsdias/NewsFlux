@@ -212,6 +212,11 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
 /* The source and author line may wrap rather than lose its end. */
 .article-content--immersive .imm-hero .article-meta-line {
   flex-wrap: wrap;
+  /* Visible, not the base rule's hidden, so the source link's pseudo-element target is not clipped. */
+  overflow: visible;
+  /* The source row used to be 44px tall and gave the title about 22px; now it is a text row, and
+     this margin (which collapses with the title's own 10px) keeps that room. */
+  margin-top: 22px;
   row-gap: 0;
   white-space: normal;
 }
