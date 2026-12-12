@@ -1,0 +1,5 @@
+# NF-DISCOVER — live network admission
+
+2026-12-11 (America/Bahia) · HOLD_RUNTIME_VERIFICATION
+
+CONFIRMED_GITHUB: requested revision `ec5cbc736c603b97702c9ae5c99e139ef6f22174`, `ops/deploy/discover/deploy.sh` blob `15bb31b23beedd43430210ce77fae8e568022427`. Reviewed preflight, apply, status, rollback. Historical operator evidence establishes the shared Reader/Summary network and HTTPS endpoints; live Summary-to-Miniflux and Google News routes are UNVERIFIED. Do not assume the LiteLLM network is the correct egress. Owner-run fallback because PM has no verified privileged runtime connection. Proposed wrapper validates pinned script, configured HTTPS endpoints, shared fixed-IP Reader network and existing Summary IPv4 route source for both hosts; holds if routes are ambiguous, differ, or use an internal network. No new networks, privilege changes, NPM/Miniflux modifications, Reader feature flag changes, or deploy by PM. Original preflight/apply/status retained; apply only in owner-run scope after successful gates. Runtime NOT_RUN; no authorization inferred from this record. If apply fails, stop and assess rollback hint. NEXT_GATE=NF_DISCOVER_OWNER_RUNTIME_RECEIPT.
