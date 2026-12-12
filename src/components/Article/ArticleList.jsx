@@ -19,6 +19,7 @@ import useArticleCardActivation from "@/hooks/useArticleCardActivation"
 import useArticleListLayout from "@/hooks/useArticleListLayout"
 import { polyglotState } from "@/hooks/useLanguage"
 import useListContinuity from "@/hooks/useListContinuity"
+import useListStartMargin from "@/hooks/useListStartMargin"
 import usePullToRefresh from "@/hooks/usePullToRefresh"
 import useReadOnScroll from "@/hooks/useReadOnScroll"
 import useWindowClass from "@/hooks/useWindowClass"
@@ -221,6 +222,15 @@ const ArticleList = forwardRef(
       scrollRootRef: cardsRef,
     })
 
+    // The rows share the scroller with the header above them: virtua must know where they start,
+    // or it takes scrollTop as a position in the list and unmounts rows still under the header.
+    const [listElement, setListElement] = useState(null)
+    const startMargin = useListStartMargin({
+      listElement,
+      scrollRootRef: cardsRef,
+      scrollRootRevision,
+    })
+
     const pullToRefresh = usePullToRefresh({
       enabled: isCompactRows && !selectionMode && Boolean(refreshArticleList),
       onRefresh: () => (isArticleListReady ? refreshArticleList() : undefined),
@@ -279,6 +289,9 @@ const ArticleList = forwardRef(
         className={`entry-list entry-list-layout-${articleListLayout}${header ? " entry-list-with-chrome" : ""}`}
         scrollableNodeProps={{ ref: setScrollRoot, tabIndex: 0 }}
       >
+        {/* The space above and below the rows (and the glass header's reserve) is in flow, not
+            padding on the scroller: virtua takes its viewport from the scroller's content box. */}
+        <div aria-hidden="true" className="entry-list-reserve" />
         {header}
         {isCompactRows && (
           <div
@@ -369,7 +382,7 @@ const ArticleList = forwardRef(
           </div>
         )}
         {canRenderResults && filteredEntries.length > 0 && (
-          <FadeTransition role="list">
+          <FadeTransition ref={setListElement} role="list">
             <Virtualizer
               key={virtualizerKey}
               ref={virtualizerRef}
@@ -377,6 +390,7 @@ const ArticleList = forwardRef(
               data={virtualItems}
               itemSize={ROW_ESTIMATED_HEIGHTS[articleListLayout]}
               scrollRef={cardsRef}
+              startMargin={startMargin}
               onScroll={handleVirtualizerScroll}
             >
               {(item, index) => {
@@ -450,6 +464,7 @@ const ArticleList = forwardRef(
         <LoadMoreSentinel getEntries={getEntries} scrollRootRef={cardsRef} />
         {/* Phones: room under the last row for the floating Mark all as read in every layout. */}
         {isCompact && <div aria-hidden="true" className="article-list-end-spacer" />}
+        <div aria-hidden="true" className="entry-list-reserve entry-list-reserve-end" />
       </AdaptiveScrollArea>
     )
   },

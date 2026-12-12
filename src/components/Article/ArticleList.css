@@ -1,15 +1,43 @@
+/*
+ * The list's space above and below its rows is set as --entry-list-pad-top/-bottom, never as
+ * vertical padding on a native scroller: virtua sizes its viewport from the scroller's content box,
+ * so vertical padding there would make it unmount rows still showing at the bottom of the screen.
+ * A native scroller gets the space from two in-flow reserves instead; SimpleBar's scroll element
+ * sits inside the padded root, so there the padding stays.
+ */
 .entry-list {
+  --entry-list-pad-top: 10px;
+  --entry-list-pad-bottom: 10px;
   flex: 1;
   contain: strict;
   container: article-list / inline-size;
-  padding: 10px;
+  padding: 0 10px;
   height: 100%;
   overflow-x: hidden;
   overscroll-behavior-y: contain;
 }
 
+.entry-list:not(.adaptive-scroll-area-native) {
+  padding-top: var(--entry-list-pad-top);
+  padding-bottom: var(--entry-list-pad-bottom);
+}
+
+.entry-list-reserve {
+  display: none;
+}
+
+.adaptive-scroll-area-native.entry-list > .entry-list-reserve {
+  display: block;
+  flex: none;
+  height: var(--entry-list-pad-top);
+}
+
+.adaptive-scroll-area-native.entry-list > .entry-list-reserve-end {
+  height: var(--entry-list-pad-bottom);
+}
+
 .entry-list-layout-list {
-  padding-top: 6px;
+  --entry-list-pad-top: 6px;
 }
 
 .article-card-grid-row {
@@ -129,8 +157,10 @@
 }
 
 .app[data-window-class="COMPACT"] .entry-list-layout-column {
+  --entry-list-pad-top: 0px;
+  --entry-list-pad-bottom: 0px;
   width: 100%;
-  padding: 0;
+  padding-inline: 0;
 }
 
 .app[data-window-class="COMPACT"]
@@ -249,9 +279,11 @@
 
 .entry-list-layout-column,
 .entry-list-layout-card {
+  --entry-list-pad-top: 12px;
+  --entry-list-pad-bottom: 12px;
   box-sizing: border-box;
   width: 100%;
-  padding: 12px;
+  padding-inline: 12px;
 }
 
 .entry-list-layout-column .article-card-grid-row,

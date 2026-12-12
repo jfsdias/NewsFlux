@@ -290,8 +290,9 @@ body[arco-theme="dark"]
 
 .list-pill-bar {
   position: sticky;
-  /* The list's 12px top padding would otherwise leave a strip of cards above the pinned pills. */
-  top: -12px;
+  /* The list's top space (--entry-list-pad-top) is padding on a SimpleBar list, which would
+     otherwise leave a strip of cards above the pinned pills; a native list has no top padding. */
+  top: calc(0px - var(--entry-list-pad-top, 12px));
   z-index: 4;
   display: flex;
   align-items: center;
@@ -306,6 +307,10 @@ body[arco-theme="dark"]
   );
   backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
   -webkit-backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
+}
+
+.adaptive-scroll-area-native .list-pill-bar {
+  top: 0;
 }
 
 .list-pill-bar .article-selection-controls {
