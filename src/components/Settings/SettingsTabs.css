@@ -64,6 +64,12 @@
   padding-top: 16px;
 }
 
+/* Search, select and button fills on every tab are a neutral lift, not the accent tint. */
+.settings-modal .custom-tabs {
+  --color-fill-2: color-mix(in srgb, var(--nf-text-primary) 7%, transparent);
+  --color-fill-3: color-mix(in srgb, var(--nf-text-primary) 12%, transparent);
+}
+
 /* Tables and plain panels on the Sources and Hotkeys tabs: the same raised card. */
 .settings-modal .feed-health-dashboard {
   border: 1px solid var(--nf-card-border);
