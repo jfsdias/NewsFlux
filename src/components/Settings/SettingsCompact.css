@@ -85,8 +85,10 @@
 /* ---------- category list ---------- */
 .settings-compact-list {
   margin: 0 16px 24px;
-  border-radius: var(--nf-radius-card);
-  background-color: var(--nf-surface-content);
+  border: 1px solid var(--nf-card-border);
+  border-radius: var(--nf-radius-group);
+  background-color: var(--nf-surface-card);
+  box-shadow: var(--nf-card-shadow);
   padding: 0;
   list-style: none;
   overflow: hidden;
@@ -116,10 +118,10 @@
   background: transparent;
   padding: 4px 16px;
   width: 100%;
-  min-height: 52px;
+  min-height: 56px;
   color: var(--nf-text-primary);
   font: var(--nf-type-body);
-  font-weight: 500;
+  font-weight: 600;
   text-align: left;
   cursor: pointer;
   touch-action: manipulation;
@@ -134,10 +136,10 @@
   display: grid;
   flex: none;
   place-items: center;
-  border-radius: 8px;
+  border-radius: 10px;
   background-color: var(--nf-accent-soft);
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   color: var(--nf-accent);
   font-size: 20px;
 }
@@ -149,7 +151,7 @@
 
 .settings-compact-nav-value {
   flex: none;
-  color: var(--nf-text-tertiary);
+  color: var(--nf-text-secondary);
   font: var(--nf-type-meta);
   white-space: nowrap;
 }
@@ -175,43 +177,15 @@
 }
 
 .settings-compact .setting-section-title.arco-typography {
-  margin: 0 !important;
-  padding: 0 16px 8px;
-  color: var(--nf-text-tertiary) !important;
-  font: var(--nf-type-group) !important;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.settings-compact .setting-section-items {
-  border-radius: var(--nf-radius-card);
-  background-color: var(--nf-surface-content);
-  overflow: hidden;
+  padding: 0 16px;
 }
 
 .settings-compact .setting-section-items > .arco-divider-horizontal {
   margin: 0 0 0 16px;
-  width: auto;
-  min-width: 0;
-  border-bottom-color: var(--nf-separator-subtle);
 }
 
 .settings-compact .setting-row {
-  box-sizing: border-box;
   padding: 14px 16px;
-}
-
-.settings-compact .setting-row-header .arco-typography:not(.arco-typography-secondary) {
-  margin: 0;
-  color: var(--nf-text-primary);
-  font: var(--nf-type-body);
-  font-weight: 500;
-}
-
-.settings-compact .setting-row-header .arco-typography-secondary {
-  margin-top: 2px;
-  color: var(--nf-text-secondary);
-  font: var(--nf-type-meta);
 }
 
 /* R1: switches sit at the end of the row, aligned with the title. */
@@ -254,7 +228,9 @@
 /* Categories is a plain tag list rather than grouped rows: give it a card. */
 .settings-compact-panel[data-settings-panel-key="categories"] > div:first-child {
   margin-bottom: 24px;
-  border-radius: var(--nf-radius-card);
-  background-color: var(--nf-surface-content);
-  padding: 12px;
+  border: 1px solid var(--nf-card-border);
+  border-radius: var(--nf-radius-group);
+  background-color: var(--nf-surface-card);
+  box-shadow: var(--nf-card-shadow);
+  padding: 16px;
 }
