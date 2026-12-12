@@ -1,0 +1,92 @@
+/* Shortcut engine: the waiting panel and the answer. Shared by the reader and the summary sheet. */
+.shortcut-summary--waiting {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.shortcut-summary__status,
+.shortcut-summary__hint {
+  margin: 0;
+  color: var(--nf-text-secondary);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.shortcut-summary__hint {
+  color: var(--nf-text-tertiary);
+}
+
+.shortcut-summary__error {
+  margin: 0;
+  color: rgb(var(--danger-6));
+  font-size: 0.9375rem;
+}
+
+.shortcut-summary__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shortcut-summary__button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--nf-separator-strong);
+  border-radius: var(--nf-radius-control);
+  color: var(--nf-text-primary);
+  background: transparent;
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.shortcut-summary__button--primary {
+  border-color: var(--nf-accent);
+  color: var(--nf-on-accent);
+  background: var(--nf-accent);
+}
+
+.shortcut-summary__button:focus-visible,
+.shortcut-summary__field:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: 2px;
+}
+
+.shortcut-summary__manual {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.shortcut-summary__manual label {
+  color: var(--nf-text-secondary);
+  font-size: 0.875rem;
+}
+
+.shortcut-summary__field {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--nf-separator-strong);
+  border-radius: var(--nf-radius-control);
+  color: var(--nf-text-primary);
+  background: var(--nf-surface-raised);
+  font: inherit;
+  font-size: 1rem;
+}
+
+/* The answer is plain text: keep the Shortcut's line breaks (key points on their own lines). */
+.shortcut-summary__text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .shortcut-summary__button {
+    min-height: 48px;
+  }
+}
