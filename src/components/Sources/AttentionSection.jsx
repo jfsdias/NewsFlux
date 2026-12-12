@@ -110,7 +110,7 @@ const AttentionCard = ({ actions, feed, health, polyglot, onResolved }) => {
       data-feed-attention-id={feed.id}
     >
       <header className="sources-attention-head">
-        <FeedSourceMark className="sources-feed-icon" feed={feed} size={20} />
+        <FeedSourceMark className="sources-feed-icon" feed={feed} size={24} />
         <h3 className="sources-attention-name">{feed.title}</h3>
       </header>
       <p className="sources-attention-message">{statusLine({ feed, health, polyglot })}</p>
