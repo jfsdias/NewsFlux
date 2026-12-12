@@ -280,7 +280,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READ-GESTURE-")).length, 9)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-SCROLL-")).length, 6)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-FIX-")).length, 4)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-READER-")).length, 9)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-READER-")).length, 12)
   assert.deepEqual(states, { PASSED: EXPECTED_SCENARIOS.length })
   for (const id of ["F02-2", "F04-1", "F04-3", "QA-001-884", "QA-001-939"]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")

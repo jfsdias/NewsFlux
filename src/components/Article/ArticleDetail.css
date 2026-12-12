@@ -95,6 +95,17 @@
   text-align: start;
 }
 
+/* The caption of an image that the immersive hero shows: a small credit line, no image gap. */
+.article-body figure.article-hero-credit {
+  margin: 0 0 16px;
+}
+
+.article-body figure.article-hero-credit > figcaption {
+  margin: 0;
+  font-size: 0.8125em;
+  font-style: italic;
+}
+
 .article-body figure:has(> figcaption) img:not(.icon-image) {
   margin-bottom: 0;
 }

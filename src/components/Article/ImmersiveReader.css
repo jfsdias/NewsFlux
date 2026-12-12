@@ -212,7 +212,7 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
 /* The source and author line may wrap rather than lose its end. */
 .article-content--immersive .imm-hero .article-meta-line {
   flex-wrap: wrap;
-  row-gap: 2px;
+  row-gap: 0;
   white-space: normal;
 }
 
@@ -221,9 +221,22 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   display: flex;
   flex-wrap: wrap;
   overflow: visible;
-  column-gap: 6px;
-  row-gap: 2px;
+  column-gap: 0;
+  row-gap: 0;
   white-space: normal;
+}
+
+/* Wrapped rows share one gap: the source row is as tall as the others, and its 44px touch target
+   comes from a pseudo-element instead of a tall box. */
+.article-content--immersive .imm-hero .article-meta-line .article-source-link {
+  position: relative;
+  min-height: 0;
+}
+
+.article-content--immersive .imm-hero .article-meta-line .article-source-link::after {
+  position: absolute;
+  inset: -13px -4px;
+  content: "";
 }
 
 .article-content--immersive .imm-hero .article-meta-tail .article-date {

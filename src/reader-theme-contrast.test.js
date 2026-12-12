@@ -122,6 +122,16 @@ for (const name of THEME_NAMES) {
     }
   })
 
+  test(`reader theme ${name}: the category chip is readable and outlined against the page`, () => {
+    // ReaderChrome.css paints the chip with text-primary on surface-raised and a separator-strong border.
+    const chip = rgbOf(theme["--nf-surface-raised"])
+    assert.ok(ratio(rgbOf(theme["--nf-text-primary"]), chip) >= 4.5, `${name} chip text`)
+    assert.ok(
+      ratio(rgbOf(theme["--nf-separator-strong"]), rgbOf(theme["--nf-surface-content"])) >= 3,
+      `${name} chip outline against the page`,
+    )
+  })
+
   test(`reader theme ${name}: body sits between primary and secondary, disabled below muted`, () => {
     const content = rgbOf(theme["--nf-surface-content"])
     const strength = (token) => ratio(rgbOf(theme[token]), content)
@@ -194,6 +204,14 @@ test("links in every accent family reach 4.5:1 on content in each reader theme",
       assert.ok(value >= 4.5, `${name} link ${accent} is ${value.toFixed(2)}:1`)
     }
   }
+})
+
+test("the category chip takes reader tokens", () => {
+  const chrome = read("components/Article/ReaderChrome.css")
+  const rule = chrome.match(/\.article-content \.article-meta \.arco-tag \{[^}]*\}/u)?.[0] ?? ""
+  assert.match(rule, /color: var\(--nf-text-primary\)/u)
+  assert.match(rule, /background-color: var\(--nf-surface-raised\)/u)
+  assert.match(rule, /border: 1px solid var\(--nf-separator-strong\)/u)
 })
 
 test("auto adds no override and unknown values are not themes", () => {

@@ -99,6 +99,21 @@ for (const [appTheme, readerTheme] of [
       expect(contrast(channels(colours.text).slice(0, 3), effectiveBar)).toBeGreaterThanOrEqual(4.5)
     }
 
+    // The category chip is reader content: its colours come from the reader theme as well.
+    const tag = page.locator(".article-meta .arco-tag").first()
+    await expect(tag).toBeVisible()
+    const chip = await tag.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return { background: style.backgroundColor, border: style.borderTopColor, text: style.color }
+    })
+    expect(chip.text).toBe(expectedText)
+    expect(chip.background).toBe(await readerToken(page, "backgroundColor", "--nf-surface-raised"))
+    expect(chip.border).toBe(await readerToken(page, "backgroundColor", "--nf-separator-strong"))
+    expect(
+      contrast(channels(chip.text).slice(0, 3), channels(chip.background).slice(0, 3)),
+    ).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(channels(chip.border).slice(0, 3), surface)).toBeGreaterThanOrEqual(3)
+
     await page.getByRole("button", { name: "More actions", exact: true }).click()
     const sheet = page.getByRole("dialog", { name: "More", exact: true })
     await expect(sheet).toBeVisible()
@@ -203,6 +218,24 @@ test("AUDIT-READER-2: a wrapped meta line never starts a line with the separator
       .map(([, items]) => items.toSorted((a, b) => a.left - b.left)[0].char)
   })
   expect(lines.length, "the meta line wrapped").toBeGreaterThanOrEqual(2)
+  const tops = await metaLine.evaluate((root) => {
+    const found = new Set()
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (let index = 0; index < node.length; index += 1) {
+        const range = document.createRange()
+        range.setStart(node, index)
+        range.setEnd(node, index + 1)
+        const [box] = range.getClientRects()
+        if (box && node.data[index].trim()) {
+          found.add(Math.round(box.top))
+        }
+      }
+    }
+    return [...found].toSorted((a, b) => a - b)
+  })
+  const steps = tops.slice(1).map((top, index) => top - tops[index])
+  expect(Math.max(...steps) - Math.min(...steps), `row steps ${steps}`).toBeLessThanOrEqual(1)
   for (const first of lines) {
     expect(first).not.toBe("·")
   }
@@ -335,3 +368,73 @@ for (const [family, fontFamily] of Object.entries(FONT_SETTINGS)) {
     expect(errors).toEqual([])
   })
 }
+
+for (const immersiveReader of [false, true]) {
+  test(`AUDIT-READER-6-${immersiveReader ? "immersive" : "classic"}: every separator has the same space on both sides`, async ({
+    openApp,
+  }) => {
+    const { page, errors } = await openReader(openApp, {
+      ...PHONE,
+      settings: { themeMode: "dark", readerTheme: "light", immersiveReader },
+    })
+    const metaLine = page.locator(".article-meta-line").first()
+    await expect(metaLine).toContainText("minutes read")
+    const gaps = await metaLine.evaluate((root) => {
+      const chars = []
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        for (let index = 0; index < node.length; index += 1) {
+          const range = document.createRange()
+          range.setStart(node, index)
+          range.setEnd(node, index + 1)
+          const [box] = range.getClientRects()
+          if (box && node.data[index].trim()) {
+            chars.push({ char: node.data[index], left: box.left, right: box.right, top: box.top })
+          }
+        }
+      }
+      const found = []
+      for (const [index, item] of chars.entries()) {
+        const previous = chars[index - 1]
+        const next = chars[index + 1]
+        if (item.char === "·" && previous && next && Math.abs(next.top - item.top) < 6) {
+          found.push({ before: item.left - previous.right, after: next.left - item.right })
+        }
+      }
+      return found
+    })
+    // Source, author, date and reading time: three separators, all on one row at this width.
+    expect(gaps.length).toBeGreaterThanOrEqual(3)
+    for (const { after, before } of gaps) {
+      expect(Math.abs(before - after), JSON.stringify(gaps)).toBeLessThanOrEqual(1)
+    }
+    expect(errors).toEqual([])
+  })
+}
+
+test("AUDIT-READER-7: a caption never renders without its image (immersive hero)", async ({
+  openApp,
+}) => {
+  const { page, errors } = await openReader(openApp, {
+    ...PHONE,
+    settings: { immersiveReader: true },
+  })
+  const caption = page.locator(".article-body figcaption").first()
+  await expect(caption).toHaveText("Legenda 3")
+  const state = await caption.evaluate((element) => {
+    const figure = element.closest("figure")
+    const image = figure.querySelector("img")
+    return {
+      credit: figure.classList.contains("article-hero-credit"),
+      hasVisibleImage: Boolean(image && image.getBoundingClientRect().height > 0),
+      size: Number.parseFloat(getComputedStyle(element).fontSize),
+      body: Number.parseFloat(getComputedStyle(figure.parentElement).fontSize),
+    }
+  })
+  // The lead image is the hero background, so its caption is the hero's credit line: marked as
+  // such and smaller than the text, never a figure caption floating where the image used to be.
+  expect(state.hasVisibleImage).toBe(false)
+  expect(state.credit).toBe(true)
+  expect(state.size).toBeLessThan(state.body)
+  expect(errors).toEqual([])
+})

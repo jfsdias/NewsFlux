@@ -284,8 +284,11 @@ const handleFigure = (node, getImageIndex, togglePhotoSlider, options, heroSourc
 
   // Handle multiple images in figure with figcaption support
   if (hasImages) {
+    // The lead image lives in the immersive hero; a caption it leaves behind is kept (not hidden)
+    // as the hero's credit line, styled apart from a figure caption.
+    const isLiftedHero = images.every((image) => isHeroImage(image, heroSource))
     return (
-      <figure>
+      <figure className={isLiftedHero ? "article-hero-credit" : undefined}>
         {node.children.map((child, index) => {
           if (child.name === "img") {
             return (

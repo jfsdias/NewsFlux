@@ -97,18 +97,15 @@
   font: inherit;
 }
 
-/* The separator trails the item before it (ArticleDetail), so a wrapped line never starts with one. */
+/* The separator trails the item before it (ArticleDetail), so a wrapped line never starts with one.
+   A fixed-width box with the dot centred in it gives every separator the same space on both sides,
+   whatever item precedes or follows it. */
 .article-meta-separator {
+  display: inline-block;
   flex: none;
-  margin-inline-start: 6px;
-}
-
-.article-meta-line .article-source .article-meta-separator {
-  margin-inline-end: 6px;
-}
-
-.article-meta-tail .article-date + .article-date {
-  margin-inline-start: 6px;
+  width: 14px;
+  margin: 0;
+  text-align: center;
 }
 
 .article-content .article-meta {
@@ -119,6 +116,11 @@
 .article-content .article-meta .arco-tag {
   position: relative;
   margin-inline: 0;
+  /* Reader tokens, so the chip follows the reader theme and not the app theme: text on the raised
+     surface is at least 4.5:1, and the strong separator outlines the chip against the page. */
+  border: 1px solid var(--nf-separator-strong);
+  background-color: var(--nf-surface-raised);
+  color: var(--nf-text-primary);
 }
 
 .article-content .article-meta .arco-tag::after {
