@@ -477,7 +477,7 @@ test.describe("MODERN-LIST chrome", () => {
     const hero = page.locator(".list-hero")
     await expect(hero).toBeVisible()
     await expect(hero.locator(".list-title")).toContainText("Cities")
-    await expect(hero.locator(".list-hero-count")).toContainText(/\d+ articles?/)
+    await expect(hero.locator(".list-hero-count")).toContainText(/\d+ (stories|story)/)
     await expect(hero.locator(".list-hero-media img")).toBeVisible()
     const mask = await hero
       .locator(".list-hero-media")

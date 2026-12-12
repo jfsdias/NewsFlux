@@ -5,6 +5,19 @@
   max-height: 80dvh;
 }
 
+/* Wide dialog: the scroller ends a padding short of the modal edge, so fade the last 24px out instead of
+   hard-clipping a row, and leave the same clearance below the last setting so it scrolls fully into view. */
+@media screen and (min-width: 769px) {
+  .settings-tabs-scroll {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  }
+
+  .settings-tabs-scroll .settings-tabs-content {
+    padding-bottom: 28px;
+  }
+}
+
 .settings-modal .custom-tabs {
   overflow: visible;
 }
@@ -102,10 +115,18 @@
   background-color: transparent;
 }
 
-.input-select,
 .input-slider {
   margin-left: 16px;
   width: 130px;
+}
+
+/* A select fits its longest option (font size 1 to 1.5rem) instead of truncating it. The title column
+   keeps its 120px minimum through .setting-control's max-width. */
+.input-select {
+  margin-left: 16px;
+  width: fit-content;
+  min-width: 130px;
+  max-width: 100%;
 }
 
 .input-number {

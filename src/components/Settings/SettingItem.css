@@ -103,6 +103,28 @@
   border-radius: 0;
 }
 
+/* Button mode: Arco borders both the addon wrapper and the step button inside it, so each seam is drawn
+   twice. Drop both and draw one 1px seam on the button edge that faces the field. */
+.setting-control .arco-input-number-mode-button .arco-input-group-addbefore,
+.setting-control .arco-input-number-mode-button .arco-input-group-addafter,
+.setting-control .arco-input-number-mode-button .arco-input-number-step-button {
+  border: 0;
+}
+
+.setting-control
+  .arco-input-number-mode-button
+  .arco-input-group-addbefore
+  .arco-input-number-step-button {
+  border-right: 1px solid var(--nf-separator-subtle);
+}
+
+.setting-control
+  .arco-input-number-mode-button
+  .arco-input-group-addafter
+  .arco-input-number-step-button {
+  border-left: 1px solid var(--nf-separator-subtle);
+}
+
 .setting-control {
   flex: 0 0 auto;
   min-width: 0;
