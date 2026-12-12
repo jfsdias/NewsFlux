@@ -5,7 +5,9 @@ import { expect, test } from "./support/fixtures.js"
  * reader scrolls in small steps. The list sits below a header (a single source's hero, or the glass
  * header that overlays a touch list), so the rows' scroll positions start below that header; when
  * the virtualizer ignored that offset it unmounted rows that were still on screen and left an empty
- * band at the top of the viewport.
+ * band at the top of the viewport. Virtua also sizes its viewport from the scroller's content box,
+ * so vertical padding on the scroller (the glass header's reserve) left rows at the bottom of the
+ * screen unmounted while scrolling back up.
  */
 
 const DUO_OPEN = { width: 951, height: 669 }
@@ -67,8 +69,8 @@ const settle = (page) =>
   )
 
 // Scrolls with the wheel in small steps (down, then part of the way back up) and checks after each
-// step that the top of the visible list is covered by a mounted row and that rows which were well
-// inside the viewport before the step are still mounted.
+// step that the top and the bottom of the visible list are covered by mounted rows and that rows
+// which were well inside the viewport before the step are still mounted.
 const scrollAndCheck = async (page) => {
   const scroller = page.locator(LIST_SCROLLER).first()
   await expect(scroller.locator("[role=list] a.article-entry").first()).toBeVisible()
@@ -100,6 +102,20 @@ const scrollAndCheck = async (page) => {
       )
       failures.push(
         `step ${step} (scrollTop ${Math.round(current.scrollTop)}): empty band of ${Math.round(firstTop - reference)}px above the first row`,
+      )
+    }
+    // The same at the bottom: virtua only renders ahead in the scroll direction, so on the way back
+    // up the rows at the bottom of the viewport are the ones it may wrongly leave out.
+    const bottom = Math.min(current.viewportBottom, current.listBottom)
+    const coveringBottom = current.rows.some(
+      (row) => row.top < bottom && row.bottom >= bottom - TOLERANCE,
+    )
+    if (bottom > reference + TOLERANCE && !coveringBottom) {
+      const lastBottom = Math.max(
+        ...current.rows.filter((row) => row.top < bottom).map((row) => row.bottom),
+      )
+      failures.push(
+        `step ${step} (scrollTop ${Math.round(current.scrollTop)}): empty band of ${Math.round(bottom - lastBottom)}px below the last row`,
       )
     }
     const moved = current.scrollTop - previous.scrollTop
