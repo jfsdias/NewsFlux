@@ -28,7 +28,7 @@
 
 .setting-section-items > .arco-divider-horizontal {
   margin: 0 20px;
-  width: auto;
+  width: calc(100% - 40px);
   min-width: 0;
   border-bottom-color: var(--nf-separator-subtle);
 }
