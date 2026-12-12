@@ -1,0 +1,123 @@
+/* Hotkeys: each action is a setting row; the keys are caps on the right (below the title when narrow). */
+.hotkey-group {
+  min-width: 0;
+}
+
+.hotkey-caps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--nf-radius-card);
+  background: transparent;
+  padding: 4px;
+  min-height: var(--mobile-form-control-size);
+  max-width: 100%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.hotkey-caps:hover {
+  background-color: var(--nf-state-hover);
+}
+
+.hotkey-caps:focus-visible,
+.hotkey-add:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: 2px;
+}
+
+.hotkey-cap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1px solid var(--nf-separator-subtle);
+  border-radius: var(--nf-radius-control);
+  background-color: var(--nf-surface-list);
+  padding: 0 10px;
+  min-width: 32px;
+  min-height: 32px;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-label);
+  font-family: var(--nf-font-ui);
+  white-space: nowrap;
+}
+
+.hotkey-cap--empty {
+  border-style: dashed;
+  background-color: transparent;
+  color: var(--nf-text-secondary);
+  font-weight: 400;
+}
+
+.hotkey-cap.is-duplicate {
+  border-color: var(--nf-danger-text);
+  background-color: color-mix(in srgb, var(--nf-danger-text) 14%, transparent);
+  color: var(--nf-danger-text);
+}
+
+.hotkey-editor {
+  justify-content: flex-end;
+}
+
+.hotkey-editor .hotkey-tag.arco-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--nf-radius-control);
+  padding: 0 10px;
+  min-height: 32px;
+  font: var(--nf-type-label);
+  cursor: pointer;
+}
+
+.hotkey-editor .hotkey-input.arco-input-inner-wrapper {
+  border-radius: var(--nf-radius-control);
+  min-height: 32px;
+}
+
+.hotkey-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border: 1px dashed var(--nf-separator-strong);
+  border-radius: var(--nf-radius-control);
+  background: transparent;
+  padding: 0;
+  width: 32px;
+  min-height: 32px;
+  color: var(--nf-text-secondary);
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .hotkey-editor .hotkey-tag.arco-tag,
+  .hotkey-editor .hotkey-input.arco-input-inner-wrapper,
+  .hotkey-add {
+    min-height: var(--mobile-form-control-size);
+  }
+
+  .hotkey-add {
+    width: var(--mobile-form-control-size);
+  }
+
+  .hotkey-editor .hotkey-tag .arco-tag-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
+  }
+}
+
+@media screen and (max-width: 768px) {
+  .hotkey-caps,
+  .hotkey-editor {
+    justify-content: flex-start;
+  }
+}

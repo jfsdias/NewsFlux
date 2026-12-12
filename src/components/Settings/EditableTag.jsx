@@ -74,6 +74,7 @@ const EditableTag = ({ value, onChange, onRemove, editOnMount = false }) => {
   return isEditing ? (
     <Input
       autoFocus
+      className="hotkey-input"
       size="mini"
       status={duplicateHotkeys.includes(value) ? "error" : undefined}
       style={{ width: 80 }}
@@ -84,6 +85,7 @@ const EditableTag = ({ value, onChange, onRemove, editOnMount = false }) => {
     />
   ) : (
     <Tag
+      className="hotkey-tag"
       closable={!!onRemove}
       style={{
         backgroundColor: duplicateHotkeys.includes(value)

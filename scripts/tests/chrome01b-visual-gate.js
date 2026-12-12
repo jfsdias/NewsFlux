@@ -292,7 +292,7 @@ async function run() {
 
     // Verification 4: Editorial Gold palette rendering
     // Editorial Gold dark mode: primary-6 is #E5B84B -> rgb(229, 184, 75)
-    // On-accent text: #0B0D10 -> rgb(11, 13, 16)
+    // On-accent text: #0F0F10 -> rgb(15, 15, 16)
     assert.equal(
       mobileMetrics.neutralBg,
       "rgb(229, 184, 75)",
@@ -300,8 +300,8 @@ async function run() {
     )
     assert.equal(
       mobileMetrics.neutralColor,
-      "rgb(11, 13, 16)",
-      "Editorial Gold primary button text must use dark on-accent #0B0D10 / rgb(11, 13, 16)",
+      "rgb(15, 15, 16)",
+      "Editorial Gold primary button text must use dark on-accent #0F0F10 / rgb(15, 15, 16)",
     )
 
     await cdp.screenshot(`${screenshotsDir}/390x844-notification-undo.png`)
@@ -362,8 +362,8 @@ async function run() {
     )
     assert.equal(
       crimsonComparison.neutralColor,
-      "rgb(11, 13, 16)",
-      "Editorial Crimson neutral button must use dark on-accent text rgb(11, 13, 16)",
+      "rgb(15, 15, 16)",
+      "Editorial Crimson neutral button must use dark on-accent text rgb(15, 15, 16)",
     )
     assert.equal(
       crimsonComparison.neutralBg,

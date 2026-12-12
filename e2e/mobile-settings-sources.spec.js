@@ -876,3 +876,167 @@ test.describe("MOBILE-RESTYLE grouped cards on the canvas", () => {
     })
   }
 })
+
+// MOBILE-RESTYLE-2: the Categories and Hotkeys tabs share the grouped-card language of the other tabs.
+// RESTYLE_SHOTS=<dir> saves screenshots of both tabs for visual review.
+const shoot = async (page, name) => {
+  if (process.env.RESTYLE_SHOTS) {
+    await page.screenshot({ path: `${process.env.RESTYLE_SHOTS}/${name}.png` })
+  }
+}
+
+const openDesktopSettingsTab = async (page, tabName) => {
+  const userMenu = page.getByRole("button", { name: "User menu" })
+  if (!(await userMenu.isVisible())) {
+    await page.getByTestId("medium-nav-sources").click()
+  }
+  await userMenu.click()
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
+  await page.getByRole("tab", { name: tabName, exact: true }).click()
+  // The tab panes slide; measure once the active pane has stopped moving.
+  const pane = page.locator(".settings-modal .arco-tabs-content-item-active")
+  let previous = Number.NaN
+  await expect
+    .poll(async () => {
+      const paneBox = await pane.boundingBox()
+      const left = paneBox?.x
+      const settled = left === previous
+      previous = left
+      return settled
+    })
+    .toBe(true)
+}
+
+const tabGeometry = (page, scopeSelector) =>
+  page.evaluate((scope) => {
+    const root = document.querySelector(scope)
+    // eslint-disable-next-line unicorn/consistent-function-scoping
+    const box = (el) => el.getBoundingClientRect()
+    const modal = document.querySelector(
+      ".settings-modal .arco-modal-content, .settings-compact-scroll",
+    )
+    const rows = [...root.querySelectorAll(".setting-row")]
+    return {
+      docOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      scrollerOverflow: modal ? modal.scrollWidth > modal.clientWidth + 1 : false,
+      cardOverflow: [...root.querySelectorAll(".setting-section-items")].some(
+        (card) => card.scrollWidth > card.clientWidth + 1,
+      ),
+      rowHeights: rows.map((row) => box(row).height),
+      rowClipped: rows.some((row) => {
+        const rowBox = box(row)
+        return [...row.querySelectorAll("button, .arco-btn, input")].some((el) => {
+          const b = box(el)
+          return b.right > rowBox.right + 0.5 || b.left < rowBox.left - 0.5
+        })
+      }),
+      targets: [
+        ...root.querySelectorAll(
+          ".category-edit-button, .add-category-button, .category-delete, .hotkey-caps",
+        ),
+      ].map((el) => ({ cls: el.className, h: box(el).height, w: box(el).width })),
+      caps: [...root.querySelectorAll(".hotkey-caps")].map((el) => el.textContent.trim()),
+      tables: root.querySelectorAll(".arco-table").length,
+    }
+  }, scopeSelector)
+
+test.describe("MOBILE-RESTYLE-2 Categories and Hotkeys", () => {
+  for (const scheme of SCHEMES) {
+    test(`MOBILE-RESTYLE-2-categories-466-${scheme}: Categories is a raised card of 44px rows without overflow`, async ({
+      openApp,
+    }) => {
+      const { page } = await openPhone(openApp, { width: 466, settings: { themeMode: scheme } })
+      await openSettingsPage(page, "categories")
+      await expect(page.getByRole("heading", { name: "Categories", level: 1 })).toBeVisible()
+      await expect(page.locator(".category-edit-button").first()).toBeVisible()
+      await shoot(page, `after-categories-466-${scheme}`)
+
+      const geometry = await tabGeometry(page, ".settings-compact")
+      expect(geometry.docOverflow).toBe(false)
+      expect(geometry.scrollerOverflow).toBe(false)
+      expect(geometry.cardOverflow).toBe(false)
+      expect(geometry.rowClipped).toBe(false)
+      expect(geometry.rowHeights.length).toBeGreaterThan(4)
+      for (const height of geometry.rowHeights) {
+        expect(height).toBeGreaterThanOrEqual(56)
+      }
+      expect(geometry.targets.length).toBeGreaterThan(4)
+      for (const { h, w } of geometry.targets) {
+        expect(h).toBeGreaterThanOrEqual(MIN_TARGET)
+        expect(w).toBeGreaterThanOrEqual(MIN_TARGET)
+      }
+      const paint = await settingsPaint(page)
+      expect(paint.cardLift).toBeGreaterThanOrEqual(1.08)
+    })
+
+    test(`MOBILE-RESTYLE-2-hotkeys-951-${scheme}: Hotkeys rows show non-empty key caps or Not set in the 951x669 dialog`, async ({
+      openApp,
+    }) => {
+      const { page } = await openApp({
+        path: "/all",
+        width: 951,
+        height: 669,
+        settings: { showStatus: "all", themeMode: scheme },
+      })
+      await expect(cards(page).first()).toBeVisible()
+      await openDesktopSettingsTab(page, "Hotkeys")
+      await expect(page.locator(".hotkey-caps").first()).toBeVisible()
+      await shoot(page, `after-hotkeys-951-${scheme}`)
+
+      const geometry = await tabGeometry(page, ".settings-modal .arco-tabs-content-item-active")
+      expect(geometry.docOverflow).toBe(false)
+      expect(geometry.scrollerOverflow).toBe(false)
+      expect(geometry.cardOverflow).toBe(false)
+      expect(geometry.rowClipped).toBe(false)
+      expect(geometry.tables).toBe(0)
+      expect(geometry.caps).toHaveLength(18)
+      for (const text of geometry.caps) {
+        expect(text.length).toBeGreaterThan(0)
+      }
+      // The four actions without a default binding are shown as unassigned, never as an empty cap.
+      expect(geometry.caps.filter((text) => text === "Not set")).toHaveLength(4)
+      for (const height of geometry.rowHeights) {
+        expect(height).toBeGreaterThanOrEqual(56)
+      }
+      for (const { h } of geometry.targets) {
+        expect(h).toBeGreaterThanOrEqual(MIN_TARGET)
+      }
+    })
+  }
+
+  test("MOBILE-RESTYLE-2-hotkeys-edit: a key can be added, shown as a cap and removed again", async ({
+    openApp,
+  }) => {
+    const { page } = await openApp({
+      path: "/all",
+      width: 951,
+      height: 669,
+      settings: { showStatus: "all" },
+    })
+    await expect(cards(page).first()).toBeVisible()
+    await openDesktopSettingsTab(page, "Hotkeys")
+    const row = page.locator(".setting-row").filter({ hasText: "Navigate to the next category" })
+    await expect(row.locator(".hotkey-caps")).toHaveText("Not set")
+
+    await row.getByRole("button", { name: /Edit keys for/ }).focus()
+    await page.keyboard.press("Enter")
+    await row.getByRole("button", { name: /Add a key for/ }).click()
+    await page.keyboard.press("g")
+    await expect(row.locator(".hotkey-tag")).toHaveText("g")
+    await shoot(page, "after-hotkeys-951-editing")
+
+    // Leaving edit mode shows the key as a cap.
+    await page
+      .locator(".settings-modal .arco-tabs-content-item-active .setting-section-title")
+      .click()
+    await expect(row.locator(".hotkey-cap")).toHaveText("G")
+
+    // Remove it again: the row is unassigned.
+    await row.getByRole("button", { name: /Edit keys for/ }).click()
+    await row.locator(".hotkey-tag .arco-tag-close-btn").click()
+    await page
+      .locator(".settings-modal .arco-tabs-content-item-active .setting-section-title")
+      .click()
+    await expect(row.locator(".hotkey-caps")).toHaveText("Not set")
+  })
+})

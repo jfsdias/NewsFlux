@@ -18,11 +18,11 @@ const SettingItem = ({ title, description, children }) => {
       if (!control.hasAttribute("aria-label") && !control.hasAttribute("aria-labelledby")) {
         control.setAttribute("aria-labelledby", titleId)
       }
-      if (!control.hasAttribute("aria-describedby")) {
+      if (description && !control.hasAttribute("aria-describedby")) {
         control.setAttribute("aria-describedby", descriptionId)
       }
     }
-  }, [descriptionId, titleId])
+  }, [description, descriptionId, titleId])
 
   return (
     <section className="setting-row">
@@ -30,9 +30,11 @@ const SettingItem = ({ title, description, children }) => {
         <Typography.Title heading={6} id={titleId} style={{ marginTop: 0 }}>
           {title}
         </Typography.Title>
-        <Typography.Text id={descriptionId} type="secondary">
-          {description}
-        </Typography.Text>
+        {description ? (
+          <Typography.Text id={descriptionId} type="secondary">
+            {description}
+          </Typography.Text>
+        ) : null}
       </header>
       <div ref={controlRef} className="setting-control">
         {children}
