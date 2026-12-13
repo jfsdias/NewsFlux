@@ -231,8 +231,9 @@ const ArticleList = forwardRef(
       scrollRootRevision,
     })
 
+    const canPullToRefresh = isCompactRows && !selectionMode && Boolean(refreshArticleList)
     const pullToRefresh = usePullToRefresh({
-      enabled: isCompactRows && !selectionMode && Boolean(refreshArticleList),
+      enabled: canPullToRefresh,
       onRefresh: () => (isArticleListReady ? refreshArticleList() : undefined),
       scrollRef: cardsRef,
       scrollRootRevision,
@@ -353,7 +354,11 @@ const ArticleList = forwardRef(
               </Typography.Text>
               {emptyState.reason === "no-unread-articles" && (
                 <Typography.Text className="article-list-state-hint">
-                  {polyglot.t("article_list.no_unread_hint")}
+                  {polyglot.t(
+                    canPullToRefresh
+                      ? "article_list.no_unread_hint"
+                      : "article_list.no_unread_hint_short",
+                  )}
                 </Typography.Text>
               )}
               {emptySummary && (

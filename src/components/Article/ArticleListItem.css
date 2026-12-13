@@ -26,9 +26,7 @@
 
 .list-entry-content {
   display: grid;
-  /* The source column fits its name (up to 14rem, then it truncates), so the headline starts one
-     column gap after it instead of after a fixed 11-14rem band. */
-  grid-template-columns: fit-content(14rem) minmax(0, 1fr) max-content;
+  grid-template-columns: clamp(11rem, 22%, 14rem) minmax(0, 1fr) max-content;
   align-items: center;
   gap: 12px;
   min-height: 24px;

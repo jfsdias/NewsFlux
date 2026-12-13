@@ -8,7 +8,7 @@ import { expect, test } from "./support/fixtures.js"
  *     the same way in every theme.
  *  4. The compact mark-all button never covers the last row at the end of the list.
  *  5. The empty state is one component on a phone and on a wide window.
- *  6. The wide "list" layout has no dead band between the source and the headline.
+ *  6. The wide "list" layout keeps its headlines aligned on one column.
  *  7. The reader rail's star and close glyphs keep 3:1 against their own button in every
  *     reader theme and app theme.
  */
@@ -277,10 +277,10 @@ for (const layout of ["list", "column", "card", "editorial"]) {
   })
 }
 
-for (const [name, viewport, layout, touch] of [
-  ["phone-column", PHONE, "column", true],
-  ["wide-list", WIDE, "list", false],
-  ["duo-card", DUO_OPEN, "card", true],
+for (const [name, viewport, layout, touch, canPull] of [
+  ["phone-column", PHONE, "column", true, true],
+  ["wide-list", WIDE, "list", false, false],
+  ["duo-card", DUO_OPEN, "card", true, false],
 ]) {
   test(`AUDIT-R2-5-${name}: the empty Unread state is the same component and copy`, async ({
     mock,
@@ -297,15 +297,18 @@ for (const [name, viewport, layout, touch] of [
     await expect(state.locator(".article-list-state-halo")).toBeVisible()
     await expect(state.locator(".article-list-state-icon")).toHaveCount(0)
     await expect(state.locator(".article-list-empty-message")).toHaveText("No unread stories")
+    // "Pull down" only where pull-to-refresh exists (phone Column and Editorial rows).
     await expect(state.locator(".article-list-state-hint")).toHaveText(
-      "You're all caught up. Pull down to check for new stories.",
+      canPull
+        ? "You're all caught up. Pull down to check for new stories."
+        : "You're all caught up.",
     )
     await expect(state.getByRole("button", { name: "Show all" })).toBeVisible()
     await page.screenshot({ path: `test-results/audit-round-2/empty-${name}.png` })
   })
 }
 
-test("AUDIT-R2-6: the wide list layout puts the headline one column gap after the source", async ({
+test("AUDIT-R2-6: the wide list layout keeps one headline column x on every row", async ({
   openApp,
 }) => {
   const { page } = await open(openApp, {
@@ -315,32 +318,16 @@ test("AUDIT-R2-6: the wide list layout puts the headline one column gap after th
     settings: { showStatus: "all", articleListLayout: "list" },
   })
   await page.waitForSelector(".list-entry-content")
-  const rows = await page.evaluate(() => {
-    const out = []
-    for (const content of [...document.querySelectorAll(".list-entry-content")].slice(0, 8)) {
-      const name = content.querySelector(".list-entry-source-title")
-      const range = document.createRange()
-      range.selectNodeContents(name)
-      const text = range.getBoundingClientRect()
-      const title = content.querySelector(".list-entry-story").getBoundingClientRect()
-      const meta = content.querySelector(".list-entry-meta").getBoundingClientRect()
-      out.push({
-        name: name.textContent,
-        gap: title.left - text.right,
-        columnGap: Number.parseFloat(getComputedStyle(content).columnGap),
-        columns: getComputedStyle(content).gridTemplateColumns.split(" ").length,
-        metaRight: meta.right,
-        contentRight: content.getBoundingClientRect().right,
-      })
-    }
-    return out
-  })
+  const rows = await page.evaluate(() =>
+    [...document.querySelectorAll(".list-entry-content")].slice(0, 8).map((content) => ({
+      name: content.querySelector(".list-entry-source-title").textContent,
+      x: content.querySelector(".list-entry-story").getBoundingClientRect().left,
+    })),
+  )
   expect(rows.length).toBeGreaterThan(3)
+  expect(new Set(rows.map(({ name }) => name)).size, JSON.stringify(rows)).toBeGreaterThan(1)
   for (const row of rows) {
-    const label = JSON.stringify(row)
-    expect(row.columns, label).toBe(3)
-    // The source text and the headline are one grid gap apart (the name's own box ends with it).
-    expect(row.gap, label).toBeLessThanOrEqual(row.columnGap + 1)
+    expect(Math.abs(row.x - rows[0].x), JSON.stringify(rows)).toBeLessThan(0.5)
   }
   await page.screenshot({ path: "test-results/audit-round-2/list-wide.png" })
 })

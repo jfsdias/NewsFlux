@@ -397,6 +397,7 @@
     "no_unread_articles": "No unread articles",
     "no_unread_stories": "No unread stories",
     "no_unread_hint": "You're all caught up. Pull down to check for new stories.",
+    "no_unread_hint_short": "You're all caught up.",
     "show_all": "Show all",
     "section_today": "Today",
     "section_undated": "Undated",
