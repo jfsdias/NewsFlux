@@ -237,10 +237,11 @@ const decideNewEntry = ({ entry, image, rules, section, sinceFeature, width }) =
   const isUnread = entry.status === "unread"
   const isStrong = image === EDITORIAL_IMAGE_CLASSES.STRONG
 
-  // A section's lead is its first entry still unread when laid out: an image lead when its cover
-  // is strong, a text-only lead (no image frame) otherwise. It only depends on the entries before
-  // it, so the fold stays prefix-stable.
-  if (isUnread && !section.leadTaken) {
+  // A section's lead is its first unread entry with a strong image, wherever it sits in the
+  // section: a text-only story is never promoted to the enlarged lead, so a section without such
+  // an image opens with normal rows. It only depends on the entries before it, so the fold stays
+  // prefix-stable.
+  if (isUnread && isStrong && !section.leadTaken) {
     return DECISIONS.LEAD
   }
   if (isUnread && isStrong && sinceFeature >= rules.featureInterval[width]) {

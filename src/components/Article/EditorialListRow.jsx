@@ -1,5 +1,6 @@
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
+import { useMemo, useReducer } from "react"
 
 import ArticleCard from "./ArticleCard"
 import ArticleGridCard from "./ArticleGridCard"
@@ -44,14 +45,6 @@ const LEAD_ENTRY = Object.freeze({
   presenterProps: Object.freeze({ deck: "always", media: "reserve" }),
   swipeable: true,
 })
-// A section lead whose cover is not strong: big headline and dek, no image frame.
-const LEAD_TEXT_ENTRY = Object.freeze({
-  layout: "card",
-  presentationClassName: "editorial-module editorial-lead editorial-lead-text",
-  presenter: ArticleGridCard,
-  presenterProps: Object.freeze({ deck: "always", media: "none" }),
-  swipeable: true,
-})
 const TILE_MEDIA_ENTRY = Object.freeze({
   layout: "card",
   presentationClassName: "editorial-module editorial-tile",
@@ -87,7 +80,32 @@ const EditorialSection = ({ dayKey }) => {
 
 // One virtualized row of the editorial list. `renderEntry(entry, moduleProps)` renders the
 // ArticleEntry with the list's own props (activation, selection, read-on-scroll).
+// Leads whose image failed to load. Kept outside the component so a virtualized row that scrolls
+// away and back does not try the broken image again.
+const failedLeadCovers = new Set()
+
 const EditorialListRow = ({ renderEntry, row }) => {
+  const [, rerender] = useReducer((count) => count + 1, 0)
+  const leadId = row.type === EDITORIAL_MODULES.LEAD ? row.entry.id : null
+  // A lead is chosen for its image: when every candidate fails it is a normal row, not an empty
+  // frame above a headline.
+  const leadModule = useMemo(
+    () =>
+      leadId === null
+        ? null
+        : Object.freeze({
+            ...LEAD_ENTRY,
+            presenterProps: Object.freeze({
+              ...LEAD_ENTRY.presenterProps,
+              onCoverFailed: () => {
+                failedLeadCovers.add(leadId)
+                rerender()
+              },
+            }),
+          }),
+    [leadId],
+  )
+
   if (row.type === EDITORIAL_MODULES.SECTION) {
     return <EditorialSection dayKey={row.dayKey} />
   }
@@ -119,18 +137,19 @@ const EditorialListRow = ({ renderEntry, row }) => {
     )
   }
 
-  const isTextLead =
-    row.type === EDITORIAL_MODULES.LEAD && row.image !== EDITORIAL_IMAGE_CLASSES.STRONG
+  const isFailedLead = leadId !== null && failedLeadCovers.has(leadId)
+  const type = isFailedLead ? EDITORIAL_MODULES.ROW : row.type
 
   return (
     <div
-      data-editorial-module={row.type}
+      className={`editorial-item editorial-item-${type}`}
+      data-editorial-module={type}
       role="listitem"
-      className={classNames(`editorial-item editorial-item-${row.type}`, {
-        "editorial-item-lead-text": isTextLead,
-      })}
     >
-      {renderEntry(row.entry, isTextLead ? LEAD_TEXT_ENTRY : SINGLE_ENTRY_MODULES[row.type])}
+      {renderEntry(
+        row.entry,
+        leadId !== null && !isFailedLead ? leadModule : SINGLE_ENTRY_MODULES[type],
+      )}
     </div>
   )
 }

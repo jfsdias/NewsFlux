@@ -12,6 +12,7 @@ import { polyglotState } from "@/hooks/useLanguage"
 import useRefreshCounts from "@/hooks/useRefreshCounts"
 import useWindowClass from "@/hooks/useWindowClass"
 import articleListEmptyState from "@/store/articleListEmptyState"
+import articleListLoadPhaseState from "@/store/articleListLoadPhaseState"
 import {
   contentState,
   invalidateArticleList,
@@ -598,27 +599,29 @@ const MarkAllReadButton = ({
     "Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+F10 ContextMenu Home"
   const button = (
     <CustomTooltip mini content={markAllReadLabel}>
-      <Button
-        ref={triggerRef}
-        aria-busy={loading}
-        aria-describedby="mark-all-read-position-help"
-        aria-expanded={skipMarkAllReadConfirmation ? undefined : confirmVisible}
-        aria-keyshortcuts={positionKeyboardShortcuts}
-        aria-label={markAllReadLabel}
-        className={`mark-all-read-action ${compact ? "mark-all-read-compact-button" : "nf-glass-control"}${isMoving ? " mark-all-read-action--moving" : ""}`}
-        disabled={disabled || loading}
-        icon={<IconCheck aria-hidden="true" />}
-        loading={loading}
-        shape="circle"
-        onClick={handleActionClick}
-        onContextMenu={(event) => event.preventDefault()}
-        onKeyDown={handleActionKeyDown}
-        onLostPointerCapture={cancelPointerDrag}
-        onPointerCancel={handleActionPointerCancel}
-        onPointerDown={handleActionPointerDown}
-        onPointerMove={handleActionPointerMove}
-        onPointerUp={finishPointerDrag}
-      />
+      <span className="footer-button-slot">
+        <Button
+          ref={triggerRef}
+          aria-busy={loading}
+          aria-describedby="mark-all-read-position-help"
+          aria-expanded={skipMarkAllReadConfirmation ? undefined : confirmVisible}
+          aria-keyshortcuts={positionKeyboardShortcuts}
+          aria-label={markAllReadLabel}
+          className={`mark-all-read-action ${compact ? "mark-all-read-compact-button" : "nf-glass-control"}${isMoving ? " mark-all-read-action--moving" : ""}`}
+          disabled={disabled || loading}
+          icon={<IconCheck aria-hidden="true" />}
+          loading={loading}
+          shape="circle"
+          onClick={handleActionClick}
+          onContextMenu={(event) => event.preventDefault()}
+          onKeyDown={handleActionKeyDown}
+          onLostPointerCapture={cancelPointerDrag}
+          onPointerCancel={handleActionPointerCancel}
+          onPointerDown={handleActionPointerDown}
+          onPointerMove={handleActionPointerMove}
+          onPointerUp={finishPointerDrag}
+        />
+      </span>
     </CustomTooltip>
   )
 
@@ -630,6 +633,7 @@ const MarkAllReadButton = ({
       focusLock
       cancelText={polyglot.t("search.cancel")}
       className="mark-all-read-popconfirm"
+      disabled={disabled || loading}
       okText={polyglot.t("sidebar.context_menu.mark_all_as_read")}
       popupVisible={confirmVisible}
       title={polyglot.t("article_list.mark_all_as_read_confirm")}
@@ -714,6 +718,8 @@ const FooterPanel = ({
   const { activeContent } = useStore(contentState, { keys: ["activeContent"] })
   const { isCompact } = useWindowClass()
   const isListEmpty = useStore(articleListEmptyState)?.phase === "empty"
+  // Mark all as read acts on a loaded list: not on a failed or still-loading first load.
+  const isListLoaded = useStore(articleListLoadPhaseState) === "ready"
   const [markingAllRead, setMarkingAllRead] = useState(false)
   const markingAllReadRef = useRef(false)
   const [markingOlderRead, setMarkingOlderRead] = useState(false)
@@ -1209,10 +1215,13 @@ const FooterPanel = ({
   }, [source, showStatus])
 
   const isRail = rail
+  const isOlderReadDisabled =
+    !isArticleListReady || markingAllRead || markingOlderRead || bulkOperationsDisabled
   const controls = (
     <>
       {!isCompact && source !== "history" && (
         <Dropdown
+          disabled={isOlderReadDisabled}
           droplist={agePresetMenu}
           popupVisible={ageMenuVisible}
           position={isRail ? "left" : "bottom"}
@@ -1220,20 +1229,20 @@ const FooterPanel = ({
           onVisibleChange={setAgeMenuVisible}
         >
           <CustomTooltip mini content={markOlderReadLabel}>
-            <Button
-              ref={ageMenuTriggerRef}
-              aria-expanded={ageMenuVisible}
-              aria-haspopup="menu"
-              aria-label={markOlderReadLabel}
-              className="nf-glass-control mark-older-read-trigger list-rail-button"
-              icon={<IconClockCircle aria-hidden="true" />}
-              loading={markingOlderRead}
-              shape="circle"
-              size="small"
-              disabled={
-                !isArticleListReady || markingAllRead || markingOlderRead || bulkOperationsDisabled
-              }
-            />
+            <span className="footer-button-slot">
+              <Button
+                ref={ageMenuTriggerRef}
+                aria-expanded={ageMenuVisible}
+                aria-haspopup="menu"
+                aria-label={markOlderReadLabel}
+                className="nf-glass-control mark-older-read-trigger list-rail-button"
+                disabled={isOlderReadDisabled}
+                icon={<IconClockCircle aria-hidden="true" />}
+                loading={markingOlderRead}
+                shape="circle"
+                size="small"
+              />
+            </span>
           </CustomTooltip>
         </Dropdown>
       )}
@@ -1251,7 +1260,7 @@ const FooterPanel = ({
       )}
       <MarkAllReadButton
         compact={false}
-        disabled={!isArticleListReady || bulkOperationsDisabled}
+        disabled={!isArticleListReady || !isListLoaded || bulkOperationsDisabled}
         from={source}
         hidden={Boolean(activeContent)}
         id={sourceId}
@@ -1267,9 +1276,9 @@ const FooterPanel = ({
       {!isRail && (
         <MarkAllReadButton
           compact={isCompact}
-          disabled={!isArticleListReady || bulkOperationsDisabled}
+          disabled={!isArticleListReady || !isListLoaded || bulkOperationsDisabled}
           from={source}
-          hidden={Boolean(activeContent) || (isCompact && isListEmpty)}
+          hidden={Boolean(activeContent) || (isCompact && (isListEmpty || !isListLoaded))}
           id={sourceId}
           loading={markingAllRead}
           onConfirm={handleMarkAllAsRead}
@@ -1277,26 +1286,27 @@ const FooterPanel = ({
       )}
       {!isRail && !isCompact && source !== "history" && (
         <Dropdown
+          disabled={isOlderReadDisabled}
           droplist={agePresetMenu}
           popupVisible={ageMenuVisible}
           trigger="click"
           onVisibleChange={setAgeMenuVisible}
         >
           <CustomTooltip mini content={markOlderReadLabel}>
-            <Button
-              ref={ageMenuTriggerRef}
-              aria-expanded={ageMenuVisible}
-              aria-haspopup="menu"
-              aria-label={markOlderReadLabel}
-              className="nf-glass-control mark-older-read-trigger"
-              icon={<IconClockCircle aria-hidden="true" />}
-              loading={markingOlderRead}
-              shape="circle"
-              size="small"
-              disabled={
-                !isArticleListReady || markingAllRead || markingOlderRead || bulkOperationsDisabled
-              }
-            />
+            <span className="footer-button-slot">
+              <Button
+                ref={ageMenuTriggerRef}
+                aria-expanded={ageMenuVisible}
+                aria-haspopup="menu"
+                aria-label={markOlderReadLabel}
+                className="nf-glass-control mark-older-read-trigger"
+                disabled={isOlderReadDisabled}
+                icon={<IconClockCircle aria-hidden="true" />}
+                loading={markingOlderRead}
+                shape="circle"
+                size="small"
+              />
+            </span>
           </CustomTooltip>
         </Dropdown>
       )}
