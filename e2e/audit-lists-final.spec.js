@@ -343,7 +343,7 @@ test("LISTS-FINAL-6: an empty Unread list does not sit next to an unread count",
   })
   const allLink = page.locator('a[href="/all"]').first()
   await expect(allLink).toBeVisible()
-  await expect(page.locator(".list-hero-count")).toContainText("articles")
+  await expect(page.locator(".list-hero-count")).toContainText(/^\d+ unread/)
   const everything = await mock.json("/v1/entries?limit=500")
   expect(everything.entries.length).toBeGreaterThan(0)
   await fetch(`${mock.url}/v1/entries`, {
@@ -360,5 +360,5 @@ test("LISTS-FINAL-6: an empty Unread list does not sit next to an unread count",
   // The folder views settle on their own (they refresh the counters on entry).
   await page.locator('a[href="/category/2"]').first().click()
   await expect(page.locator(".article-list-state[role='status']")).toBeVisible()
-  await expect(page.locator(".list-hero-count")).toContainText("0 articles")
+  await expect(page.locator(".list-hero-count")).toContainText("0 unread")
 })

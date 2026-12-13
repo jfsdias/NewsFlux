@@ -61,7 +61,30 @@ const smallTargets = (page) =>
     ].join(", ")
     return [...document.querySelectorAll(selector)]
       .filter((element) => !element.closest("[inert], [aria-hidden=true], .visually-hidden"))
-      .map((element) => ({ element, box: element.getBoundingClientRect() }))
+      .map((element) => {
+        const box = element.getBoundingClientRect()
+        // A target can be an absolutely positioned ::after that extends the box (the immersive
+        // reader's source link); it is what a finger hits, so it counts.
+        const after = getComputedStyle(element, "::after")
+        const extended =
+          after.content !== "none" && after.position === "absolute"
+            ? {
+                width: Math.max(box.width, Number.parseFloat(after.width) || 0),
+                height: Math.max(box.height, Number.parseFloat(after.height) || 0),
+              }
+            : box
+        return {
+          element,
+          box: {
+            bottom: box.bottom,
+            height: extended.height,
+            left: box.left,
+            right: box.right,
+            top: box.top,
+            width: extended.width,
+          },
+        }
+      })
       .filter(
         ({ box }) =>
           box.width > 0 &&

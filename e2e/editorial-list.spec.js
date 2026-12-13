@@ -13,8 +13,8 @@ const FOLD_OPEN = { width: 884, height: 1104 }
 const DUO_OPEN = { width: 951, height: 669 }
 const LIST_SCROLLER =
   ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper"
-// A section's lead is its first unread entry with a strong image: every lead has an image frame
-// and a text-only story is never promoted to one.
+// A section's lead is its first unread entry with a strong image among its first four: every lead
+// has an image frame and a text-only story is never promoted to one.
 const IMAGE_LEAD = '[data-editorial-module="lead"]'
 
 const openEditorial = (openApp, viewport, settings = {}) =>
@@ -151,7 +151,37 @@ test("EDITORIAL-2: on the closed Duo the lead's ⋯ menu marks it read without c
   openApp,
   mock,
 }) => {
-  const { page } = await openEditorial(openApp, DUO_CLOSED, { showStatus: "all" })
+  // The synthetic feed's first four stories have square, tall, strip and small images, and a lead
+  // must be one of a section's first four with a strong image: give the first story a photo.
+  const { page } = await openApp({
+    path: "",
+    ...DUO_CLOSED,
+    touch: true,
+    settings: {
+      articleListLayout: "editorial",
+      markReadBy: "manually",
+      markReadOnScroll: false,
+      showStatus: "all",
+    },
+  })
+  await page.route("**/v1/entries?*", async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.continue()
+      return
+    }
+    const response = await route.fetch()
+    const body = await response.json()
+    const entries = body.entries.map((entry) =>
+      entry.id === 1
+        ? {
+            ...entry,
+            content: `<figure><img src="${mock.url}/img/1.svg?w=1200&h=675" width="1200" height="675" alt=""></figure><p>Story with a photo.</p>`,
+          }
+        : entry,
+    )
+    await route.fulfill({ response, json: { ...body, entries } })
+  })
+  await page.goto("/all")
   const lead = page.locator('[data-editorial-module="lead"]').first()
   await expect(lead).toBeVisible()
   const entryId = await lead.locator("a.article-entry").getAttribute("data-entry-id")

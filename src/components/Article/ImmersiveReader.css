@@ -240,7 +240,7 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
 
 .article-content--immersive .imm-hero .article-meta-line .article-source-link::after {
   position: absolute;
-  inset: -13px -4px;
+  inset: -14px -4px;
   content: "";
 }
 
