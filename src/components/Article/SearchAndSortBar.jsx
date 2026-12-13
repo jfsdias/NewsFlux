@@ -982,15 +982,20 @@ const SearchAndSortBar = ({
         </CustomTooltip>
         {selectionAvailable && !selectionMode && (
           <CustomTooltip mini content={polyglot.t("article_selection.select_articles")}>
-            <Button
-              ref={selectionTriggerRef}
-              aria-label={polyglot.t("article_selection.select_articles")}
-              className="nf-glass-control list-rail-button article-selection-trigger"
-              disabled={!isArticleListReady || Boolean(articleListError)}
-              icon={<IconCheckSquare aria-hidden="true" />}
-              shape="circle"
-              onClick={onEnterSelectionMode}
-            />
+            {/* Arco's Trigger wraps a disabled Button in a span and moves the button's className onto
+                that span, so the button loses the rail's size and glass classes. This slot is the
+                tooltip's child instead, and the disabled button keeps its own classes. */}
+            <span className="list-rail-button-slot">
+              <Button
+                ref={selectionTriggerRef}
+                aria-label={polyglot.t("article_selection.select_articles")}
+                className="nf-glass-control list-rail-button article-selection-trigger"
+                disabled={!isArticleListReady || Boolean(articleListError)}
+                icon={<IconCheckSquare aria-hidden="true" />}
+                shape="circle"
+                onClick={onEnterSelectionMode}
+              />
+            </span>
           </CustomTooltip>
         )}
       </>
@@ -1028,9 +1033,7 @@ const SearchAndSortBar = ({
               </span>
               {titleLine}
               <p className="list-hero-count">
-                {showCount && (
-                  <span>{polyglot.t("article_list.hero_count", { smart_count: count })}</span>
-                )}
+                {showCount && <span>{getCountLabel()}</span>}
                 {isArticleListReady && !articleListError && (
                   <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
                 )}

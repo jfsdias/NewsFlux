@@ -20,8 +20,10 @@ import {
   setTotal,
 } from "@/store/contentState"
 import {
+  clearVisibleUnreadCounts,
   dataState,
   getDataSessionRevision,
+  globallyHiddenFeedIdsState,
   setHistoryCount,
   setStarredCount,
   setUnreadInfo,
@@ -61,6 +63,10 @@ import {
   createTemporalPaginationState,
   getArticleListTemporalSortProperty,
 } from "@/utils/temporal-tie-drain"
+import {
+  getHiddenFeedSignature,
+  shouldReconcileEmptyUnreadAll,
+} from "@/utils/unread-count-reconcile"
 
 const handleResponses = (
   response,
@@ -227,6 +233,7 @@ const useArticleList = (source, sourceId, getEntries) => {
       sessionRevision: requestSessionRevision,
     })
     const loadingKey = `${requestSessionRevision}:${requestKey}`
+    const hiddenFeedSignatureAtRequest = getHiddenFeedSignature(globallyHiddenFeedIdsState.get())
 
     if (loadingRequestKey.current === loadingKey) {
       return
@@ -364,6 +371,30 @@ const useArticleList = (source, sourceId, getEntries) => {
           case "today": {
             if (settings.showStatus === "unread") {
               setUnreadTodayCount(response.total)
+            }
+            break
+          }
+          case "all": {
+            // Its header count is the sum of the per-feed counters, which only a counters refresh
+            // rewrites: an empty Unread answer must not sit next to a stale non-zero count.
+            if (
+              shouldReconcileEmptyUnreadAll({
+                source,
+                showStatus: settings.showStatus,
+                total: response.total,
+                offline: response.offline,
+                filterString: content.filterString,
+                filterDate: content.filterDate,
+                // The automatic request is always the first page.
+                offset: 0,
+                isCurrent: isLatestRequest() && isRequestSessionCurrent(),
+                showHiddenFeeds: settings.showHiddenFeeds,
+                catalogReady: dataState.get().loadState.catalog.hasSnapshot,
+                hiddenFeedSignatureAtRequest,
+                hiddenFeedSignatureNow: getHiddenFeedSignature(globallyHiddenFeedIdsState.get()),
+              })
+            ) {
+              clearVisibleUnreadCounts()
             }
             break
           }

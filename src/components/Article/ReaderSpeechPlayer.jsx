@@ -9,6 +9,8 @@ import classNames from "classnames"
 import { memo } from "react"
 import { createPortal } from "react-dom"
 
+import { useReaderThemeAttribute } from "@/hooks/useReaderSurface"
+
 import "./ReaderSpeechPlayer.css"
 
 /**
@@ -27,11 +29,15 @@ const ReaderSpeechPlayer = ({
   onTogglePause,
   paused,
   position,
-}) =>
-  createPortal(
+}) => {
+  // Portaled out of .article-container, so it carries the reader theme itself (ReaderThemes.css).
+  const readerTheme = useReaderThemeAttribute()
+
+  return createPortal(
     <section
       aria-label={labels.player}
       className={classNames("reader-speech", { "reader-speech--above-bar": aboveBar })}
+      data-reader-theme={readerTheme}
       data-testid="reader-speech-player"
     >
       <button
@@ -74,5 +80,6 @@ const ReaderSpeechPlayer = ({
     </section>,
     document.body,
   )
+}
 
 export default memo(ReaderSpeechPlayer)

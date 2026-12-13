@@ -135,6 +135,19 @@
   }
 }
 
+/* Touch (coarse pointer): every row is at least a 44px target at any width. A fine pointer keeps the
+   dense desktop rows. The narrow-container rules below are taller and still win. */
+@media (pointer: coarse) {
+  .list-entry-wrapper {
+    box-sizing: border-box;
+    min-height: 44px;
+  }
+
+  .list-entry-content {
+    min-height: 32px;
+  }
+}
+
 @container article-list (max-width: 48rem) {
   .list-entry-wrapper {
     padding: 7px 10px 7px 18px;

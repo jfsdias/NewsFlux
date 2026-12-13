@@ -1,13 +1,27 @@
 import { Button, Popover } from "@arco-design/web-react"
+import { IconClockCircle, IconCloseCircle } from "@arco-design/web-react/icon"
 import { useRef, useState } from "react"
 
 import { generateReadableDate } from "@/utils/date"
 import describeFeedError from "@/utils/feed-error-copy"
 
+// Status never rests on colour alone: Error is a crossed circle, Stale a clock. The word is always
+// beside it, so the icon is decorative.
+export const SourceStatusIcon = ({ status }) => {
+  if (status === "error") {
+    return <IconCloseCircle aria-hidden="true" className="source-status-icon" />
+  }
+  if (status === "stale") {
+    return <IconClockCircle aria-hidden="true" className="source-status-icon" />
+  }
+  return null
+}
+
 // Soft status pill. Always carries text: colour alone never says what is wrong. A healthy source
 // shows no pill at all (the caller does not render one for "ok").
 export const SourceHealthPill = ({ polyglot, status }) => (
   <span className={`source-pill source-pill--${status}`}>
+    <SourceStatusIcon status={status} />
     {polyglot.t(`sources.pill_${status}`)}
   </span>
 )

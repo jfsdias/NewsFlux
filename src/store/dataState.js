@@ -286,6 +286,18 @@ export const setVerifiedServer = ({ authSessionKey, version }) => {
   })
 }
 export const setUnreadInfo = createResourceFieldSetter("unreadInfo", "counts")
+// The Unread list of "All" came back empty: no visible feed has anything unread, whatever the
+// per-feed counters (loaded before another client read the articles) still say.
+export const clearVisibleUnreadCounts = () => {
+  const stale = visibleFeedsState.get().filter((feed) => feed.unreadCount > 0)
+  if (stale.length === 0) {
+    return
+  }
+  setUnreadInfo((previous) => ({
+    ...previous,
+    ...Object.fromEntries(stale.map((feed) => [feed.id, 0])),
+  }))
+}
 export const setUnreadStarredCount = createResourceFieldSetter("unreadStarredCount", "counts")
 export const setUnreadTodayCount = createResourceFieldSetter("unreadTodayCount", "counts")
 export const resetData = () => {

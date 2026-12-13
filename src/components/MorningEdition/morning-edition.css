@@ -125,6 +125,49 @@ body[arco-theme="dark"] {
   display: none;
 }
 
+/* Snap so a chip never rests half-cut at the start edge. */
+.morning-chips {
+  scroll-padding-inline: 16px;
+  scroll-snap-type: x proximity;
+}
+
+.morning-chips > .morning-chip {
+  scroll-snap-align: start;
+}
+
+/* Overflow cue: the row fades on the edge that has more chips. FolderChips sets data-fade-start /
+   data-fade-end from the row's scroll position (a scroll-driven CSS animation would work in some
+   engines only, and would never finish for tests that wait on document.getAnimations()). A row
+   that fits has neither attribute, so both widths stay 0 and nothing fades. The fade is a cue, not
+   motion: reduced motion keeps it. */
+.morning-chips {
+  --chips-fade-start: 0px;
+  --chips-fade-end: 0px;
+
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--chips-fade-start),
+    #000 calc(100% - var(--chips-fade-end)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--chips-fade-start),
+    #000 calc(100% - var(--chips-fade-end)),
+    transparent 100%
+  );
+}
+
+.morning-chips[data-fade-start] {
+  --chips-fade-start: 28px;
+}
+
+.morning-chips[data-fade-end] {
+  --chips-fade-end: 28px;
+}
+
 .morning-chip {
   position: relative;
   display: inline-flex;

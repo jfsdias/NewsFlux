@@ -1,7 +1,7 @@
 import { IconClockCircle, IconStarFill } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { memo, useLayoutEffect, useRef, useState } from "react"
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import ResponsiveCover from "./ResponsiveCover"
 
@@ -151,6 +151,7 @@ const ArticleGridCard = ({
   entry,
   feed,
   media = "auto",
+  onCoverFailed,
   quickActions,
   sourceDescriptionId,
   sourceName,
@@ -194,6 +195,12 @@ const ArticleGridCard = ({
   // Once a card has a cover candidate its frame stays, even when every candidate fails: a
   // virtualized row that shrinks on screen is drawn over its neighbours for a frame.
   const showMedia = media === "reserve" || (media !== "none" && candidates.length > 0)
+  const hasExhaustedCovers = media !== "none" && candidates.length > 0 && currentCover === null
+  useEffect(() => {
+    if (hasExhaustedCovers) {
+      onCoverFailed?.()
+    }
+  }, [hasExhaustedCovers, onCoverFailed])
   const cardDeckCandidates = Array.isArray(entry.cardDeckCandidates)
     ? entry.cardDeckCandidates
     : EMPTY_CARD_DECK_CANDIDATES

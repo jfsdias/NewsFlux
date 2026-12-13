@@ -10,12 +10,12 @@ import baseline from "./font-baseline.json" with { type: "json" }
 const { join } = path
 
 const FONT_REQUESTS = [
-  { name: "Fira Sans", weights: [400], styles: ["normal"] },
-  { name: "Noto Sans", weights: [400], styles: ["normal"] },
-  { name: "Noto Serif", weights: [400], styles: ["normal"] },
-  { name: "Open Sans", weights: [400], styles: ["normal"] },
-  { name: "Source Sans Pro", weights: [400], styles: ["normal"] },
-  { name: "Source Serif Pro", weights: [400], styles: ["normal"] },
+  { name: "Fira Sans", weights: [400, 700], styles: ["normal"] },
+  { name: "Noto Sans", weights: [400, 700], styles: ["normal"] },
+  { name: "Noto Serif", weights: [400, 700], styles: ["normal"] },
+  { name: "Open Sans", weights: [400, 700], styles: ["normal"] },
+  { name: "Source Sans Pro", weights: [400, 700], styles: ["normal"] },
+  { name: "Source Serif Pro", weights: [400, 700], styles: ["normal"] },
 ]
 
 export const FONT_FAMILIES = FONT_REQUESTS.map((request) => {
@@ -30,7 +30,7 @@ export const FONT_FAMILIES = FONT_REQUESTS.map((request) => {
 export const FONT_LIMITS = Object.freeze({
   cssBytes: 512 * 1024,
   familyBytes: 2 * 1024 * 1024,
-  familyFilesMax: 15,
+  familyFilesMax: 24,
   familyFilesMin: 3,
   fontBytesMax: 256 * 1024,
   fontBytesMin: 2 * 1024,
@@ -181,8 +181,11 @@ function parseFontStylesheet(css, fontConfig, source) {
 
 export function localizeGoogleFontCss(css, fontConfig) {
   const { root, fontFaces } = parseFontStylesheet(css, fontConfig, `${fontConfig.name} Google CSS`)
-  const seenFilenames = new Set()
-  const fonts = fontFaces.map((rule) => {
+  // A variable font file serves several weights: the same file may back one face per weight, but
+  // never two faces of the same weight (and subset), so a repeat is only allowed across weights.
+  const weightsByFilename = new Map()
+  const fonts = []
+  for (const rule of fontFaces) {
     const src = readRequiredDeclaration(rule, "src")
     const match = src.value.trim().match(REMOTE_SRC_PATTERN)
     if (!match) {
@@ -195,14 +198,19 @@ export function localizeGoogleFontCss(css, fontConfig) {
     if (!filename || !SAFE_FONT_FILENAME.test(filename)) {
       throw new Error(`Unsafe WOFF2 filename in ${remoteUrl.href}`)
     }
-    if (seenFilenames.has(filename)) {
+    const weight = unquote(readRequiredDeclaration(rule, "font-weight").value)
+    const weights = weightsByFilename.get(filename) ?? new Set()
+    if (weights.has(weight)) {
       throw new Error(`Duplicate WOFF2 filename for ${fontConfig.name}: ${filename}`)
     }
-    seenFilenames.add(filename)
+    if (weights.size === 0) {
+      fonts.push({ filename, url: remoteUrl.href })
+    }
+    weights.add(weight)
+    weightsByFilename.set(filename, weights)
 
     src.value = `url(../fonts/${fontConfig.dir}/${filename}) format('woff2')`
-    return { filename, url: remoteUrl.href }
-  })
+  }
 
   const localizedCss = root.toString()
   if (/https?:\/\//i.test(localizedCss)) {
@@ -390,7 +398,11 @@ export async function validateFontAssets({
       fontConfig,
       `${cssPath} (${fontConfig.name})`,
     )
-    assertSameMembers(cssFilenames, manifestFilenames, `${fontConfig.name} CSS references`)
+    assertSameMembers(
+      [...new Set(cssFilenames)],
+      manifestFilenames,
+      `${fontConfig.name} CSS references`,
+    )
 
     const seenManifestFiles = new Set()
     let familyBytes = 0

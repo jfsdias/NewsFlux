@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate } from "react-router"
 
 import AttentionSection from "./AttentionSection"
-import { SourceErrorPill, SourceHealthPill } from "./SourceHealthPill"
+import { SourceErrorPill, SourceHealthPill, SourceStatusIcon } from "./SourceHealthPill"
 
 import MoreOptionsDropdown from "@/components/Sidebar/MoreOptionsDropdown"
 import Profile from "@/components/Sidebar/Profile"
@@ -61,16 +61,19 @@ const feedMeta = ({ health, polyglot }) => {
   }
 }
 
-const FilterChip = ({ count, label, pressed, testId, tone, onClick }) => (
+const FilterChip = ({ count, label, pressed, statusIcon, testId, tone, onClick }) => (
   <button
     aria-pressed={pressed}
-    className={classNames("sources-chip", tone && `sources-chip--${tone}`)}
+    className={classNames("sources-chip", tone && count > 0 && `sources-chip--${tone}`)}
     data-testid={testId}
     type="button"
     onClick={onClick}
   >
     <span>
-      {label} <b>{count}</b>
+      <SourceStatusIcon status={statusIcon} />
+      <span>
+        {label} <b>{count}</b>
+      </span>
     </span>
   </button>
 )
@@ -165,11 +168,13 @@ const CategoryCard = ({
       </span>
       {!expanded && errors > 0 && (
         <span className="source-pill source-pill--error">
+          <SourceStatusIcon status="error" />
           {polyglot.t("sources.category_errors", { smart_count: errors })}
         </span>
       )}
       {!expanded && stale > 0 && (
         <span className="source-pill source-pill--stale">
+          <SourceStatusIcon status="stale" />
           {polyglot.t("sources.category_stale", { smart_count: stale })}
         </span>
       )}
@@ -421,6 +426,7 @@ const SourcesPage = () => {
             count={counts.stale}
             label={polyglot.t("sources.filter_stale")}
             pressed={activeFilter === SOURCE_HEALTH_FILTERS.STALE}
+            statusIcon="stale"
             testId="filter-stale"
             tone="warn"
             onClick={() => selectFilter(SOURCE_HEALTH_FILTERS.STALE)}
@@ -429,6 +435,7 @@ const SourcesPage = () => {
             count={counts.error}
             label={polyglot.t("sources.filter_error")}
             pressed={activeFilter === SOURCE_HEALTH_FILTERS.ERROR}
+            statusIcon="error"
             testId="filter-error"
             tone="err"
             onClick={() => selectFilter(SOURCE_HEALTH_FILTERS.ERROR)}

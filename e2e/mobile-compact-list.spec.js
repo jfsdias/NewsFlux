@@ -4,7 +4,7 @@ import { expect, test } from "./support/fixtures.js"
 /*
  * MOBILE-LIST — compact article list, list header and the single floating Mark all control.
  * Phones (COMPACT window class: width < 600 and height >= 480) get one compact row, a header with
- * Unread | All, search and a menu, pull-to-refresh, and one tonal "Mark all as read" pill.
+ * Unread | All, search and a menu, pull-to-refresh, and one round icon "Mark all as read" button.
  */
 
 const PHONE = { width: 390, height: 844 }
@@ -305,8 +305,9 @@ test("MOBILE-LIST-4: the floating Mark all pill marks on the first tap and offer
   await expect(cards(page).first()).toBeVisible()
   const pill = markAllPill(page)
   await expect(pill).toBeVisible()
-  await expect(pill).toContainText("Mark all")
+  await expect(pill).toHaveText("")
   const box = await pill.boundingBox()
+  expect(box.width).toBeGreaterThanOrEqual(48)
   expect(box.height).toBeGreaterThanOrEqual(48)
   expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width - 16 + 1)
   const nav = await page.locator(".compact-nav-bar").boundingBox()
@@ -354,16 +355,17 @@ test("MOBILE-LIST-5: pull-to-refresh and the menu command both refresh the list"
   await expect.poll(entryRequests).toBeGreaterThan(afterPull)
 })
 
-test("MOBILE-LIST-6: on a short Fold closed screen the pill is icon only", async ({ openApp }) => {
+test("MOBILE-LIST-6: on a short Fold closed screen Mark all is a round icon button", async ({
+  openApp,
+}) => {
   const { page } = await openPhone(openApp, { viewport: FOLD_CLOSED })
   await expect(cards(page).first()).toBeVisible()
   const pill = markAllPill(page)
   await expect(pill).toBeVisible()
   const box = await pill.boundingBox()
-  expect(box.width).toBe(52)
-  expect(box.height).toBe(52)
-  const label = await pill.locator(".mark-all-read-label").boundingBox()
-  expect(label.width).toBeLessThanOrEqual(1)
+  expect(box.width).toBe(48)
+  expect(box.height).toBe(48)
+  await expect(pill.locator(".mark-all-read-label")).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     FOLD_CLOSED.width,
   )

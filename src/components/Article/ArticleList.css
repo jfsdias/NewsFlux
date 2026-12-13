@@ -171,10 +171,10 @@
   margin: 0 0 0 16px;
 }
 
-/* The floating Mark all as read sits 16px above the bottom bar and is at most 52px tall (Fold
-   closed); the last row ends a further 16px above it, so it never covers a thumbnail. */
+/* The floating Mark all as read is a 48px round button 16px above the bottom bar; the last row
+   ends a further 16px above it, so it never covers a thumbnail. */
 .article-list-end-spacer {
-  height: calc(16px + 52px + 16px);
+  height: calc(16px + 48px + 16px);
 }
 
 .article-list-state-compact {
@@ -201,9 +201,12 @@
 
 /* Arco typography sets word-break: break-all, which splits ordinary words
    ("check f|or new"). Break only words that cannot fit on a line. */
+/* Every line of error and empty-state copy: wrap at word boundaries; split a word only when it
+   cannot fit on a line by itself (long unbroken strings such as URLs). */
+.article-list-state .arco-typography,
 .article-list-state-hint {
   word-break: normal;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   text-wrap: pretty;
 }
 

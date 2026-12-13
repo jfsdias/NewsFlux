@@ -81,11 +81,41 @@
   height: auto;
 }
 
+/* Caption sits close under its image (6px above) and apart from what follows (figure margin below). */
 .article-body figcaption {
-  margin: 0 auto;
+  margin: 6px auto 0;
   color: var(--color-text-2);
   font-size: 0.875em;
   text-align: center;
+}
+
+/* Left title alignment (always on in the immersive reader): captions follow the body text. */
+.article-content[data-title-align="left"] .article-body figcaption {
+  margin-inline: 0;
+  text-align: start;
+}
+
+/* The caption of an image that the immersive hero shows: a small credit line, no image gap. */
+.article-body figure.article-hero-credit {
+  margin: 0 0 16px;
+}
+
+.article-body figure.article-hero-credit > figcaption {
+  margin: 0;
+  font-size: 0.8125em;
+  font-style: italic;
+}
+
+.article-body figure:has(> figcaption) img:not(.icon-image) {
+  margin-bottom: 0;
+}
+
+.article-body figure:has(> figcaption) .image-container {
+  vertical-align: top;
+}
+
+.article-body figure:has(> figcaption) {
+  margin-bottom: 24px;
 }
 
 .article-content figure {

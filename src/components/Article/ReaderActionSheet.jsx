@@ -1,4 +1,7 @@
+import { cloneElement } from "react"
+
 import AccessibleModal from "@/components/ui/AccessibleModal"
+import { useReaderThemeAttribute } from "@/hooks/useReaderSurface"
 import "./ReaderTextSheet.css"
 import "./ReaderActionSheet.css"
 
@@ -9,54 +12,59 @@ import "./ReaderActionSheet.css"
  *
  * @param {{ groups: Array<{ key: string, label: string, items: Array<{ key: string, label: string, Icon: import("react").ElementType, disabled?: boolean, busy?: boolean, keepOpen?: boolean, onClick: () => void }> }> }} props
  */
-const ReaderActionSheet = ({ children, closeLabel, groups, label, onClose, title, visible }) => (
-  <AccessibleModal
-    maskClosable
-    unmountOnExit
-    className="reader-sheet reader-action-sheet"
-    closeLabel={closeLabel}
-    dialogLabel={label}
-    footer={null}
-    visible={visible}
-    wrapClassName="reader-sheet-wrap"
-    title={
-      // Not in the tab order; the focus lock picks it first (data-autofocus).
-      <span data-autofocus className="reader-action-sheet__title" tabIndex={-1}>
-        {title}
-      </span>
-    }
-    onCancel={onClose}
-  >
-    {children ??
-      groups
-        .filter(({ items }) => items.length > 0)
-        .map(({ items, key, label: groupLabel }) => (
-          <section key={key} aria-label={groupLabel} className="reader-action-sheet__group">
-            <h3 className="reader-action-sheet__heading">{groupLabel}</h3>
-            {items.map(
-              ({ busy, disabled, Icon, key: itemKey, keepOpen, label: itemLabel, onClick }) => (
-                <button
-                  key={itemKey}
-                  aria-busy={busy || undefined}
-                  className="reader-action-sheet__item"
-                  data-action={itemKey}
-                  disabled={disabled}
-                  type="button"
-                  onClick={() => {
-                    if (!keepOpen) {
-                      onClose()
-                    }
-                    onClick()
-                  }}
-                >
-                  <Icon aria-hidden="true" />
-                  <span>{itemLabel}</span>
-                </button>
-              ),
-            )}
-          </section>
-        ))}
-  </AccessibleModal>
-)
+const ReaderActionSheet = ({ children, closeLabel, groups, label, onClose, title, visible }) => {
+  const readerTheme = useReaderThemeAttribute()
+
+  return (
+    <AccessibleModal
+      maskClosable
+      unmountOnExit
+      className="reader-sheet reader-action-sheet"
+      closeLabel={closeLabel}
+      dialogLabel={label}
+      footer={null}
+      modalRender={(modal) => cloneElement(modal, { "data-reader-theme": readerTheme })}
+      visible={visible}
+      wrapClassName="reader-sheet-wrap"
+      title={
+        // Not in the tab order; the focus lock picks it first (data-autofocus).
+        <span data-autofocus className="reader-action-sheet__title" tabIndex={-1}>
+          {title}
+        </span>
+      }
+      onCancel={onClose}
+    >
+      {children ??
+        groups
+          .filter(({ items }) => items.length > 0)
+          .map(({ items, key, label: groupLabel }) => (
+            <section key={key} aria-label={groupLabel} className="reader-action-sheet__group">
+              <h3 className="reader-action-sheet__heading">{groupLabel}</h3>
+              {items.map(
+                ({ busy, disabled, Icon, key: itemKey, keepOpen, label: itemLabel, onClick }) => (
+                  <button
+                    key={itemKey}
+                    aria-busy={busy || undefined}
+                    className="reader-action-sheet__item"
+                    data-action={itemKey}
+                    disabled={disabled}
+                    type="button"
+                    onClick={() => {
+                      if (!keepOpen) {
+                        onClose()
+                      }
+                      onClick()
+                    }}
+                  >
+                    <Icon aria-hidden="true" />
+                    <span>{itemLabel}</span>
+                  </button>
+                ),
+              )}
+            </section>
+          ))}
+    </AccessibleModal>
+  )
+}
 
 export default ReaderActionSheet

@@ -273,6 +273,37 @@ body[arco-theme="dark"]
   }
 }
 
+/* Short wide windows (about 720px and below, phone windows excluded): a smaller icon and less top
+   space, so the hero and the filter pills take under a third of the screen and leave the rows
+   room. The title keeps its left edge, aligned with the rows. */
+@media (max-height: 720px) {
+  .app:not([data-window-class="COMPACT"]) .list-hero {
+    min-height: 0;
+    padding-top: 12px;
+  }
+
+  .app:not([data-window-class="COMPACT"]) .list-hero-has-image {
+    min-height: min(120px, 16vh);
+  }
+
+  .app:not([data-window-class="COMPACT"]) .list-hero-icon {
+    width: 32px;
+    height: 32px;
+    margin-bottom: 0;
+    border-radius: 10px;
+  }
+
+  .app:not([data-window-class="COMPACT"]) .list-hero-icon .arco-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .app:not([data-window-class="COMPACT"]) .list-hero-favicon {
+    width: 20px;
+    height: 20px;
+  }
+}
+
 .list-title-block {
   display: flex;
   flex: 1 1 auto;

@@ -887,3 +887,22 @@ body[arco-theme="dark"]
   margin: 6px 0;
   border-bottom-color: var(--nf-separator-subtle, var(--color-border-2));
 }
+
+/* A disabled rail button (selection trigger while the list errors) keeps its round glass shape and size;
+   only the opacity says it is disabled. The slot, not the button, is what the tooltip wraps. */
+.list-rail-button-slot {
+  display: inline-flex;
+  border-radius: 50%;
+  cursor: not-allowed;
+}
+
+.list-rail-button-slot > .arco-btn:disabled {
+  pointer-events: none;
+}
+
+.list-control-rail .arco-btn.list-rail-button:disabled {
+  border-color: var(--nf-glass-border);
+  background-color: var(--nf-glass-fill);
+  color: var(--nf-text-primary);
+  opacity: 0.4;
+}
