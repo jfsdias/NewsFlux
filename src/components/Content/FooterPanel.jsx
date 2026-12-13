@@ -719,7 +719,8 @@ const FooterPanel = ({
   const { isCompact } = useWindowClass()
   const isListEmpty = useStore(articleListEmptyState)?.phase === "empty"
   // Mark all as read acts on a loaded list: not on a failed or still-loading first load.
-  const isListLoaded = useStore(articleListLoadPhaseState) === "ready"
+  const listLoadPhase = useStore(articleListLoadPhaseState)
+  const isListLoaded = listLoadPhase === "ready"
   const [markingAllRead, setMarkingAllRead] = useState(false)
   const markingAllReadRef = useRef(false)
   const [markingOlderRead, setMarkingOlderRead] = useState(false)
@@ -1278,9 +1279,13 @@ const FooterPanel = ({
           compact={isCompact}
           disabled={!isArticleListReady || !isListLoaded || bulkOperationsDisabled}
           from={source}
-          hidden={Boolean(activeContent) || (isCompact && (isListEmpty || !isListLoaded))}
+          // Compact keeps the button in place while a list loads (disabled) so it does not blink on
+          // every navigation; it only goes away for an empty list or a failed load.
           id={sourceId}
           loading={markingAllRead}
+          hidden={
+            Boolean(activeContent) || (isCompact && (isListEmpty || listLoadPhase === "error"))
+          }
           onConfirm={handleMarkAllAsRead}
         />
       )}

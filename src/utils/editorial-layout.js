@@ -26,6 +26,8 @@ export const EDITORIAL_IMAGE_CLASSES = Object.freeze({
 export const EDITORIAL_RULES = Object.freeze({
   // Standard modules (rows and briefs) between two features.
   featureInterval: Object.freeze({ narrow: 6, wide: 4 }),
+  // Only one of a section's first N entries (read or not) can become its lead.
+  leadMaxPosition: 4,
   // A "strong" image can carry a lead or a tile.
   strongImageMinWidth: 560,
   strongImageMinAspect: 1.15,
@@ -237,11 +239,12 @@ const decideNewEntry = ({ entry, image, rules, section, sinceFeature, width }) =
   const isUnread = entry.status === "unread"
   const isStrong = image === EDITORIAL_IMAGE_CLASSES.STRONG
 
-  // A section's lead is its first unread entry with a strong image, wherever it sits in the
-  // section: a text-only story is never promoted to the enlarged lead, so a section without such
-  // an image opens with normal rows. It only depends on the entries before it, so the fold stays
-  // prefix-stable.
-  if (isUnread && isStrong && !section.leadTaken) {
+  // A section's lead is the first unread entry with a strong image among the section's first
+  // `leadMaxPosition` entries: a text-only story is never promoted to the enlarged lead, and a
+  // lead never appears deep in a section, so a section without such an image in its first entries
+  // has no lead and opens with normal rows. It only depends on the entries before it, so the fold
+  // stays prefix-stable.
+  if (isUnread && isStrong && !section.leadTaken && section.count < rules.leadMaxPosition) {
     return DECISIONS.LEAD
   }
   if (isUnread && isStrong && sinceFeature >= rules.featureInterval[width]) {
@@ -314,7 +317,7 @@ export const assignEditorialLayout = (
     const dayKey = getEditorialDayKey(entry[dateField] ?? entry.published_at)
     if (section?.dayKey !== dayKey) {
       closePendingPair()
-      section = { dayKey, leadTaken: false }
+      section = { count: 0, dayKey, leadTaken: false }
       sinceFeature = 0
       rows.push({ type: EDITORIAL_MODULES.SECTION, key: `section-${dayKey}`, dayKey })
     }
@@ -375,6 +378,7 @@ export const assignEditorialLayout = (
     }
 
     decisions.set(entry.id, { decision, image })
+    section.count += 1
   }
 
   return { width: activeWidth, dateField, decisions, rows, rowIndexByEntryId }

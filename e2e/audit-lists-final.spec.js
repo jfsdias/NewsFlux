@@ -7,7 +7,7 @@ import { expect, test } from "./support/fixtures.js"
  *  2. Mark all as read is hidden (phone) or disabled (wide) while the list failed or has not loaded.
  *  3. A disabled round button in the footer rail keeps its box, shape and glass fill.
  *  4. The feed hero takes at most 30% of a short wide window and is unchanged in a tall one.
- *  5. An Editorial section's lead always has an image; a text-only story is never the lead.
+ *  5. An Editorial section's lead always has an image and is one of the section's first 4 stories.
  *  6. The unread count in the header agrees with an empty Unread list once it has loaded.
  */
 
@@ -129,7 +129,13 @@ test("LISTS-FINAL-2: Mark all as read is unavailable while the list failed or is
   await mock.fault("entries", "slow")
   const loading = await openList(openApp, { viewport: PHONE, path: "/all" })
   await expect(loading.page.locator(".app")).toBeVisible()
-  await expect(markAll(loading.page)).toBeHidden()
+  // The compact button stays in place while the list loads, disabled, so it does not blink out on
+  // every navigation; a click does not open the confirmation.
+  await expect(markAll(loading.page)).toBeVisible()
+  await expect(markAll(loading.page)).toBeDisabled()
+  await markAll(loading.page).click({ force: true })
+  await expect(loading.page.locator(".mark-all-read-popconfirm")).toHaveCount(0)
+  await loading.page.screenshot({ path: "test-results/audit-integration/phone-loading.png" })
   const loadingWide = await openList(openApp, { viewport: DUO_OPEN })
   await expect(markAll(loadingWide.page)).toBeDisabled()
 })
@@ -281,6 +287,22 @@ test("LISTS-FINAL-5: an Editorial lead always has an image", async ({ mock, open
   expect(modules[1].titleSize).toBeGreaterThanOrEqual(22)
   await expect(first.page.locator(".editorial-item-lead-text, .editorial-lead-text")).toHaveCount(0)
   await first.page.screenshot({ path: "test-results/audit-lists-final/f5-text-first.png" })
+
+  // The lead is one of the section's first 4 stories: the 4th may lead, a photo deeper does not.
+  const fourth = await openList(openApp, { viewport: PHONE, layout: "editorial", path: "" })
+  await craftStories(fourth.page, mock, ["text", "text", "text", "photo", "text"])
+  await fourth.page.goto("/all")
+  await expect(fourth.page.getByText("Story 4 (photo)")).toBeVisible()
+  modules = await editorialModules(fourth.page)
+  expect(modules.map(({ module }) => module)).toEqual(["row", "row", "row", "lead", "row"])
+
+  const deep = await openList(openApp, { viewport: PHONE, layout: "editorial", path: "" })
+  await craftStories(deep.page, mock, ["text", "text", "text", "text", "photo", "text"])
+  await deep.page.goto("/all")
+  await expect(deep.page.getByText("Story 5 (photo)")).toBeVisible()
+  modules = await editorialModules(deep.page)
+  expect(modules.map(({ module }) => module)).toEqual(["row", "row", "row", "row", "row", "row"])
+  await deep.page.screenshot({ path: "test-results/audit-integration/editorial-capped-lead.png" })
 
   // No story has an image: the section starts with normal rows.
   const none = await openList(openApp, { viewport: PHONE, layout: "editorial", path: "" })

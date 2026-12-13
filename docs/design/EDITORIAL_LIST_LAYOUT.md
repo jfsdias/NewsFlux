@@ -73,11 +73,12 @@ it):
 2. A pending pair takes this item as its second tile if it is in the same section (whatever its
    read state or image; a read tile keeps read styling). A section break closes the pair with one
    tile, which then spans the row.
-3. Lead: no lead yet in this section, the item is unread and its image class is `strong`, so a
-   section's lead is its first unread item with a strong image, wherever it sits (items before it
-   are rows or briefs). A text-only item is never promoted to the enlarged lead: a section without
-   a strong image starts with normal rows. A lead whose image fails to load renders as a row. A lead
-   resets the feature interval.
+3. Lead: no lead yet in this section, the item is unread, its image class is `strong` and it is
+   one of the section's first 4 items (`leadMaxPosition`, read items count), so a section's lead is
+   its first unread item with a strong image among those 4 (items before it are rows or briefs). A
+   text-only item is never promoted to the enlarged lead, and if none of the first 4 qualifies the
+   section has no lead and starts with normal rows. A lead whose image fails to load renders as a
+   row. A lead resets the feature interval.
 4. Feature: at least N standard items since the last lead/pair (narrow N = 6, wide N = 4), unread,
    `strong`. Narrow: `lead`. Wide: opens a `pair`. Features always need a strong image.
 5. Read: `brief`.

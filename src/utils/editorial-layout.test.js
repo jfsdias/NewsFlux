@@ -601,3 +601,75 @@ test("leads stay prefix-stable and frozen", () => {
   const muted = session([entry(2), entry(3), entry(4, { image: "strong" })], { scopeKey: "all" })
   assert.deepEqual(shape(muted), ["section:2026-12-07", "row:2", "row:3", "lead:4"])
 })
+
+test("only one of a section's first 4 entries can become its lead", () => {
+  assert.equal(EDITORIAL_RULES.leadMaxPosition, 4)
+  const plain = (count) => Array.from({ length: count }, (_, index) => entry(index + 1))
+
+  // The 4th entry still qualifies.
+  const fourth = [...plain(3), entry(4, { image: "strong" })]
+  assert.deepEqual(shape(assignEditorialLayout(fourth)), [
+    "section:2026-12-07",
+    "row:1",
+    "row:2",
+    "row:3",
+    "lead:4",
+  ])
+
+  // From the 5th on a strong image is no lead: narrow keeps a row (fewer than 6 rows precede it);
+  // wide reaches its periodic feature after 4 rows and opens a pair, never a lead.
+  const fifth = [...plain(4), entry(5, { image: "strong" }), entry(6, { image: "strong" })]
+  assert.deepEqual(shape(assignEditorialLayout(fifth, { width: "narrow" })), [
+    "section:2026-12-07",
+    "row:1",
+    "row:2",
+    "row:3",
+    "row:4",
+    "row:5",
+    "row:6",
+  ])
+  assert.deepEqual(shape(assignEditorialLayout(fifth, { width: "wide" })), [
+    "section:2026-12-07",
+    "row:1",
+    "row:2",
+    "row:3",
+    "row:4",
+    "pair:5+6",
+  ])
+
+  // Read entries count toward the 4, and the first qualifying one of them wins.
+  const readFirst = [
+    entry(1, { status: "read" }),
+    entry(2, { status: "read" }),
+    entry(3, { status: "read" }),
+    entry(4, { status: "read" }),
+    entry(5, { image: "strong" }),
+  ]
+  assert.deepEqual(shape(assignEditorialLayout(readFirst)), [
+    "section:2026-12-07",
+    "brief:1",
+    "brief:2",
+    "brief:3",
+    "brief:4",
+    "row:5",
+  ])
+
+  // Each section counts from its own start.
+  const twoDays = [...plain(6), entry(7, { offset: 1 }), entry(8, { offset: 1, image: "strong" })]
+  assert.deepEqual(shape(assignEditorialLayout(twoDays)).slice(-3), [
+    "section:2026-12-06",
+    "row:7",
+    "lead:8",
+  ])
+})
+
+test("the lead cap keeps the fold prefix-stable when pages are appended", () => {
+  const session = createEditorialLayoutSession()
+  const first = [entry(1), entry(2), entry(3), entry(4)]
+  const before = shape(session(first, { scopeKey: "all" }))
+  const after = shape(
+    session([...first, entry(5, { image: "strong" }), entry(6)], { scopeKey: "all" }),
+  )
+  assert.deepEqual(after.slice(0, before.length), before)
+  assert.equal(after.includes("lead:5"), false)
+})
