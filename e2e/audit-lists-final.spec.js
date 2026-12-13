@@ -233,7 +233,10 @@ test("LISTS-FINAL-4: the feed hero takes at most 30% of a short wide window", as
 })
 
 // The first entries of the list are replaced by stories of one day: "text" has no image, "photo" a
-// large one, "broken" a large one that fails to load.
+// large one, "broken" a large one that fails to load. Editorial sections follow the sort field (the
+// list sorts by created_at), so both dates are set: the mock's own created_at spreads its entries
+// over hours, and a section boundary at local midnight would open a second section (with its own
+// lead) inside the crafted stories.
 const craftStories = async (page, mock, kinds) => {
   await page.route("**/v1/entries?*", async (route) => {
     if (route.request().method() !== "GET") {
@@ -248,10 +251,12 @@ const craftStories = async (page, mock, kinds) => {
         kind === "text"
           ? ""
           : `<figure><img src="${mock.url}/img/${entry.id}.svg?w=1200&h=800${kind === "broken" ? "&broken=1" : ""}" width="1200" height="800" alt=""></figure>`
+      const date = new Date(2026, 0, 5, 12, 0, 0, 0 - index).toISOString()
       return {
         ...entry,
         content: `${image}<p>Plain paragraph of the story.</p>`,
-        published_at: new Date(2026, 0, 5, 12, 0, 0, 0 - index).toISOString(),
+        created_at: date,
+        published_at: date,
         title: `Story ${index + 1} (${kind})`,
       }
     })

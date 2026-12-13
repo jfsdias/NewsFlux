@@ -37,7 +37,7 @@ const getLayoutElement = (scrollRoot) => scrollRoot?.closest?.(".entry-list") ??
 
 const getLayoutMetrics = (layoutElement, layout) => {
   if (!layoutElement) {
-    return { columns: 1, fold: null }
+    return { columns: 1, fold: null, width: null }
   }
 
   const { paddingLeft, paddingRight } = globalThis.getComputedStyle(layoutElement)
@@ -49,7 +49,11 @@ const getLayoutMetrics = (layoutElement, layout) => {
     const columns = Math.floor(
       (availableWidth + EDITORIAL_GAP) / (EDITORIAL_MIN_WIDTH + EDITORIAL_GAP),
     )
-    return { columns: Math.max(1, Math.min(EDITORIAL_MAX_COLUMNS, columns)), fold: null }
+    return {
+      columns: Math.max(1, Math.min(EDITORIAL_MAX_COLUMNS, columns)),
+      fold: null,
+      width: box.width,
+    }
   }
   // A vertical hinge (two side-by-side segments): one column per half, the gap over the hinge.
   const segments = globalThis.matchMedia?.(FOLD_QUERY).matches
@@ -68,6 +72,7 @@ const getLayoutMetrics = (layoutElement, layout) => {
   return {
     columns: getListColumns({ availableWidth, layout, listWidth: box.width, spansFold }),
     fold,
+    width: box.width,
   }
 }
 
@@ -119,6 +124,9 @@ const useArticleListLayout = ({
   )
   const [scrollRootRevision, setScrollRootRevision] = useState(0)
   const cardColumnCountRef = useRef(1)
+  // The list width the current rows were laid out for. Between a resize and the ResizeObserver
+  // callback that regroups the rows, the old rows are laid out at the new width.
+  const layoutWidthRef = useRef(null)
   const scrollRootElementRef = useRef(null)
   const virtualizerRef = useRef(null)
   const visibleAnchorRef = useRef(null)
@@ -130,6 +138,16 @@ const useArticleListLayout = ({
     const scrollRoot = scrollRootElementRef.current ?? scrollRootRef.current
     if (!scrollRoot) {
       return null
+    }
+
+    // A capture from the old rows at the new width would replace the anchor the regrouping must
+    // restore with an entry from that passing layout (a scroll event from the resize schedules one).
+    const layoutWidth = layoutWidthRef.current
+    if (
+      layoutWidth !== null &&
+      getLayoutElement(scrollRoot)?.getBoundingClientRect().width !== layoutWidth
+    ) {
+      return visibleAnchorRef.current
     }
 
     const rootRect = scrollRoot.getBoundingClientRect()
@@ -185,17 +203,16 @@ const useArticleListLayout = ({
     }
 
     const updateColumnCount = () => {
-      const { columns: nextColumnCount, fold } = getLayoutMetrics(layoutElement, layout)
+      const { columns: nextColumnCount, fold, width } = getLayoutMetrics(layoutElement, layout)
       setFoldGrid((current) =>
         current?.left === fold?.left && current?.gap === fold?.gap ? current : fold,
       )
-      if (nextColumnCount === cardColumnCountRef.current) {
-        return
+      if (nextColumnCount !== cardColumnCountRef.current) {
+        pendingAnchorRef.current = visibleAnchorRef.current ?? captureVisibleAnchor()
+        cardColumnCountRef.current = nextColumnCount
+        setCardColumnCount(nextColumnCount)
       }
-
-      pendingAnchorRef.current = visibleAnchorRef.current ?? captureVisibleAnchor()
-      cardColumnCountRef.current = nextColumnCount
-      setCardColumnCount(nextColumnCount)
+      layoutWidthRef.current = width
     }
 
     updateColumnCount()

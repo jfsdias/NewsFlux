@@ -663,6 +663,48 @@ test("only one of a section's first 4 entries can become its lead", () => {
   ])
 })
 
+// Stories of one publication day, the 5th the only one with a strong image, created that many days ago.
+const fifthImageStories = (createdOffsets) =>
+  createdOffsets.map((offset, index) => ({
+    ...entry(index + 1, { image: index === 4 ? "strong" : "none" }),
+    created_at: day(offset),
+  }))
+
+test("the lead cap counts positions in the section of the active sort field", () => {
+  // Six stories of one publication day whose only strong image is the 5th: listed by created_at,
+  // they stay one section as long as they were also created on one day, and the 5th is no lead.
+  assert.deepEqual(
+    shape(
+      assignEditorialLayout(fifthImageStories([0, 0, 0, 0, 0, 0]), { dateField: "created_at" }),
+    ),
+    ["section:2026-12-07", "row:1", "row:2", "row:3", "row:4", "row:5", "row:6"],
+  )
+  // Created across a day boundary, the 5th opens its own created_at section and is its first
+  // story: it leads that section, although its published_at day is the first four's.
+  assert.deepEqual(
+    shape(
+      assignEditorialLayout(fifthImageStories([0, 0, 0, 0, 1, 1]), { dateField: "created_at" }),
+    ),
+    [
+      "section:2026-12-07",
+      "row:1",
+      "row:2",
+      "row:3",
+      "row:4",
+      "section:2026-12-06",
+      "lead:5",
+      "row:6",
+    ],
+  )
+  // Sorted by published_at, the same stories are one section and the cap holds.
+  assert.equal(
+    shape(
+      assignEditorialLayout(fifthImageStories([0, 0, 0, 0, 1, 1]), { dateField: "published_at" }),
+    ).includes("lead:5"),
+    false,
+  )
+})
+
 test("the lead cap keeps the fold prefix-stable when pages are appended", () => {
   const session = createEditorialLayoutSession()
   const first = [entry(1), entry(2), entry(3), entry(4)]
