@@ -5,6 +5,25 @@
   max-height: 80dvh;
 }
 
+/* Wide dialog: the scroller ends a padding short of the modal edge, so fade the last 24px out instead of
+   hard-clipping a row, and leave the same clearance below the last setting so it scrolls fully into view. */
+@media screen and (min-width: 769px) {
+  .settings-tabs-scroll {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  }
+
+  .settings-tabs-scroll .settings-tabs-content {
+    padding-bottom: 28px;
+  }
+
+  /* The -20px margin trick above makes SimpleBar see 20px of horizontal overflow; its horizontal track
+     would sit as a stray bar at the bottom edge. Settings never scrolls sideways. */
+  .settings-tabs-scroll .simplebar-track.simplebar-horizontal {
+    display: none;
+  }
+}
+
 .settings-modal .custom-tabs {
   overflow: visible;
 }
@@ -102,10 +121,18 @@
   background-color: transparent;
 }
 
-.input-select,
 .input-slider {
   margin-left: 16px;
   width: 130px;
+}
+
+/* Wide enough for the longest option in Settings (a font name, measured at 142px of text plus 38px of
+   padding and arrow), so no selected value is truncated. Arco sizes a select by neither its content nor
+   its options, so the width is fixed. The title column keeps its 120px minimum through
+   .setting-control's max-width. */
+.input-select {
+  margin-left: 16px;
+  width: 184px;
 }
 
 .input-number {

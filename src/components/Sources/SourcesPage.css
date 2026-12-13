@@ -165,10 +165,12 @@
   font-weight: 600;
 }
 
+.sources-chip--warn .source-status-icon,
 .sources-chip--warn b {
   color: var(--nf-warn-text);
 }
 
+.sources-chip--err .source-status-icon,
 .sources-chip--err b {
   color: var(--nf-err-text);
 }
@@ -408,6 +410,18 @@ button.sources-category-toggle:focus-visible {
   font: var(--nf-type-meta);
   font-weight: 600;
   white-space: nowrap;
+}
+
+.source-pill {
+  align-items: center;
+  gap: 4px;
+}
+
+.source-status-icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  font-size: 14px;
 }
 
 .source-pill--stale {

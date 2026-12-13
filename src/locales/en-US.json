@@ -447,7 +447,6 @@
     "mark_relative_as_read_error_scoped": "Could not mark articles %{direction} as read in %{scope}",
     "mark_relative_as_read_partial_scoped": "Only %{marked} of %{total} articles %{direction} were confirmed as read in %{scope}",
     "resume_list_position": "Resume list position",
-    "hero_count": "%{smart_count} article |||| %{smart_count} articles",
     "controls_label": "List actions",
     "folder_icon_label": "Folder",
     "view_picker_all": "All folders",

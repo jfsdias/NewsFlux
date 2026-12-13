@@ -7,7 +7,6 @@ import {
   IconLaunch,
   IconMinusCircle,
   IconMore,
-  IconMoreVertical,
   IconRecord,
   IconSave,
   IconStar,
@@ -382,7 +381,7 @@ const ArticleEntry = ({
       onClick={handleOpenCardActions}
       onContextMenu={longPressProps.onContextMenu}
     >
-      {isCompactRow ? <IconMore aria-hidden="true" /> : <IconMoreVertical aria-hidden="true" />}
+      <IconMore aria-hidden="true" />
     </button>
   ) : null
   const cardActionTriggerProps = isEditorialCard
