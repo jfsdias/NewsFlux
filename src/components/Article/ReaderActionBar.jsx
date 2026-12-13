@@ -2,6 +2,8 @@ import classNames from "classnames"
 import { memo } from "react"
 import { createPortal } from "react-dom"
 
+import { useReaderThemeAttribute } from "@/hooks/useReaderSurface"
+
 import "./ReaderActionBar.css"
 
 /**
@@ -13,12 +15,16 @@ import "./ReaderActionBar.css"
  *
  * @param {{ items: Array<{ key: string, label: string, ariaLabel?: string, icon: import("react").ReactNode, disabled?: boolean, pressed?: boolean, popup?: string, expanded?: boolean, triggerAttr?: Record<string, string|boolean>, onClick: () => void }> }} props
  */
-const ReaderActionBar = ({ isVisible, items, label, visibilityState }) =>
-  createPortal(
+const ReaderActionBar = ({ isVisible, items, label, visibilityState }) => {
+  // Outside .article-container, so it carries the reader theme itself (ReaderThemes.css).
+  const readerTheme = useReaderThemeAttribute()
+
+  return createPortal(
     <nav
       aria-label={label}
       className={classNames("reader-action-bar", { "reader-action-bar--hidden": !isVisible })}
       data-chrome-state={visibilityState}
+      data-reader-theme={readerTheme}
       data-testid="reader-action-bar"
     >
       <div className="reader-action-bar__items nf-glass-bar">
@@ -59,6 +65,7 @@ const ReaderActionBar = ({ isVisible, items, label, visibilityState }) =>
     </nav>,
     document.body,
   )
+}
 
 ReaderActionBar.displayName = "ReaderActionBar"
 

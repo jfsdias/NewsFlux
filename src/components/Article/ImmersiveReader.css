@@ -49,9 +49,14 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
 
 /* Every text role of the reader reads the clamped colours (each checked at 4.5:1 or better). */
 .article-content.article-content--immersive .imm-stage {
-  /* Text column: about 65ch at the reader's font size, following the Article width setting.
-     Declared below the reader container so the container queries further down can adjust it. */
-  --imm-frame: calc(var(--article-width) * var(--reader-fs, 1.125rem) * 0.52);
+  /* Text column: the Article width setting counts characters, so the column is that many average
+     prose characters wide. Measured with English prose in the default font (system-ui), a character
+     averages about 0.465em, spaces included, which puts the default 69 at about 70 characters a line.
+     Narrower fonts fit a few more. The ch unit is not used: it is the width of "0" (about 0.58em)
+     and resolves against each element's own font, so the title, body and media blocks, which differ
+     in font, would no longer share one column. Declared below the reader container so the container
+     queries further down can adjust it. */
+  --imm-frame: calc(var(--article-width) * var(--reader-fs, 1.125rem) * 0.465);
   --imm-rail-gutter: 76px;
   --imm-pad-start: 20px;
   --imm-pad-end: var(--imm-rail-gutter);
@@ -207,8 +212,43 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
 /* The source and author line may wrap rather than lose its end. */
 .article-content--immersive .imm-hero .article-meta-line {
   flex-wrap: wrap;
-  row-gap: 2px;
+  /* Visible, not the base rule's hidden, so the source link's pseudo-element target is not clipped. */
+  overflow: visible;
+  /* The source row used to be 44px tall and gave the title about 22px; now it is a text row, and
+     this margin (which collapses with the title's own 10px) keeps that room. */
+  margin-top: 22px;
+  row-gap: 0;
   white-space: normal;
+}
+
+/* The tail wraps between items (never before a separator, which trails its item). */
+.article-content--immersive .imm-hero .article-meta-tail {
+  display: flex;
+  flex-wrap: wrap;
+  overflow: visible;
+  column-gap: 0;
+  row-gap: 0;
+  white-space: normal;
+}
+
+/* Wrapped rows share one gap: the source row is as tall as the others, and its 44px touch target
+   comes from a pseudo-element instead of a tall box. */
+.article-content--immersive .imm-hero .article-meta-line .article-source-link {
+  position: relative;
+  min-height: 0;
+}
+
+.article-content--immersive .imm-hero .article-meta-line .article-source-link::after {
+  position: absolute;
+  inset: -13px -4px;
+  content: "";
+}
+
+.article-content--immersive .imm-hero .article-meta-tail .article-date {
+  min-width: 0;
+  /* ArticleDetail.css centres .article-date with auto margins, which would eat the free space here. */
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .article-content--immersive .imm-hero .article-meta {
