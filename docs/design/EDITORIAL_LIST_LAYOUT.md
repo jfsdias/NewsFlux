@@ -25,13 +25,13 @@ does the same, deterministically, from data the list already has.
 
 ## Module vocabulary
 
-| Module    | Used for                                                 | Content                                                                                  | Image                                                                                                                 |
-| --------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `section` | First item of each day (by the active sort field)        | Day label: "Today", "Yesterday", or the localized date. `h2`.                            | none                                                                                                                  |
-| `lead`    | A section's top story; periodic feature on narrow widths | Source, time, ⋯; headline (`--nf-type-title-l`); dek (two lines, best sentence)          | Strong image, 16:9 reserved frame (wide: 3:2, left); text-only lead (section opener without a strong image): no frame |
-| `pair`    | Periodic feature on wide widths: two tiles side by side  | Per tile: source, time, ⋯; headline (`--nf-type-card-title`, 3 lines); dek when no image | 16:9 reserved frame on tiles with a strong image; else text                                                           |
-| `row`     | Default for unread items                                 | Source · time, ⋯; headline (3 lines). The existing compact row.                          | 76 px trailing square only if the item has a usable image                                                             |
-| `brief`   | Items that were already read when first laid out         | One meta line (source · time), headline (2 lines, `--nf-type-label`), ⋯                  | none                                                                                                                  |
+| Module    | Used for                                                 | Content                                                                                  | Image                                                       |
+| --------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `section` | First item of each day (by the active sort field)        | Day label: "Today", "Yesterday", or the localized date. `h2`.                            | none                                                        |
+| `lead`    | A section's top story; periodic feature on narrow widths | Source, time, ⋯; headline (`--nf-type-title-l`); dek (two lines, best sentence)          | Strong image, 16:9 reserved frame (wide: 3:2, left)         |
+| `pair`    | Periodic feature on wide widths: two tiles side by side  | Per tile: source, time, ⋯; headline (`--nf-type-card-title`, 3 lines); dek when no image | 16:9 reserved frame on tiles with a strong image; else text |
+| `row`     | Default for unread items                                 | Source · time, ⋯; headline (3 lines). The existing compact row.                          | 76 px trailing square only if the item has a usable image   |
+| `brief`   | Items that were already read when first laid out         | One meta line (source · time), headline (2 lines, `--nf-type-label`), ⋯                  | none                                                        |
 
 Story clusters: the list keeps the existing duplicate projection (`removeDuplicates`, URL by
 default). A grouped item keeps its "Show N duplicates" control under whatever module it gets.
@@ -73,10 +73,11 @@ it):
 2. A pending pair takes this item as its second tile if it is in the same section (whatever its
    read state or image; a read tile keeps read styling). A section break closes the pair with one
    tile, which then spans the row.
-3. Lead: no lead yet in this section and the item is unread, so a section's lead is its first item
-   still unread when laid out (read items before it are briefs). `strong` image: image lead.
-   Otherwise: text-only lead, rendered without an image frame (big headline + dek). A section with
-   only read items has no lead. A lead resets the feature interval.
+3. Lead: no lead yet in this section, the item is unread and its image class is `strong`, so a
+   section's lead is its first unread item with a strong image, wherever it sits (items before it
+   are rows or briefs). A text-only item is never promoted to the enlarged lead: a section without
+   a strong image starts with normal rows. A lead whose image fails to load renders as a row. A lead
+   resets the feature interval.
 4. Feature: at least N standard items since the last lead/pair (narrow N = 6, wide N = 4), unread,
    `strong`. Narrow: `lead`. Wide: opens a `pair`. Features always need a strong image.
 5. Read: `brief`.

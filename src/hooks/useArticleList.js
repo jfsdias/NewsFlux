@@ -20,6 +20,7 @@ import {
   setTotal,
 } from "@/store/contentState"
 import {
+  clearVisibleUnreadCounts,
   dataState,
   getDataSessionRevision,
   setHistoryCount,
@@ -364,6 +365,14 @@ const useArticleList = (source, sourceId, getEntries) => {
           case "today": {
             if (settings.showStatus === "unread") {
               setUnreadTodayCount(response.total)
+            }
+            break
+          }
+          case "all": {
+            // Its header count is the sum of the per-feed counters, which only a counters refresh
+            // rewrites: an empty Unread answer must not sit next to a stale non-zero count.
+            if (settings.showStatus === "unread" && response.total === 0) {
+              clearVisibleUnreadCounts()
             }
             break
           }

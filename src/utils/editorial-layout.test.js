@@ -343,7 +343,12 @@ test("sections use the active sort field and fall back to published_at", () => {
 
 test("invalid input and repeated IDs are safe", () => {
   assert.deepEqual(assignEditorialLayout(null).rows, [])
-  const result = assignEditorialLayout([entry(1), null, { status: "unread" }, entry(1)])
+  const result = assignEditorialLayout([
+    entry(1, { image: "strong" }),
+    null,
+    { status: "unread" },
+    entry(1, { image: "strong" }),
+  ])
   assert.deepEqual(shape(result), ["section:2026-12-07", "lead:1"])
   assert.equal(getEditorialModule(result, 99), null)
 })
@@ -519,7 +524,7 @@ test("unsized primary images with small signs stay thumbnails", () => {
   )
 })
 
-test("a section's first unread entry without a strong image is a text-only lead", () => {
+test("a text-only story is never the lead: the first unread strong-image entry is", () => {
   const entries = [
     entry(1, { image: "thumb" }),
     entry(2),
@@ -531,10 +536,9 @@ test("a section's first unread entry without a strong image is a text-only lead"
   const narrow = assignEditorialLayout(entries, { width: "narrow" })
   assert.deepEqual(shape(narrow), [
     "section:2026-12-07",
-    "lead:1",
+    "row:1",
     "row:2",
-    // Periodic features still need a strong image and a full interval since the lead.
-    "row:3",
+    "lead:3",
     "row:4",
     "row:5",
     "row:6",
@@ -544,41 +548,56 @@ test("a section's first unread entry without a strong image is a text-only lead"
     "lead:10",
     "row:11",
   ])
-  // The lead keeps its image class, so the row component renders it without an image frame.
-  assert.equal(narrow.rows[1].image, "thumb")
-  assert.equal(narrow.rows.at(-2).image, "strong")
-  assert.equal(getEditorialModule(narrow, 1), "lead")
+  assert.equal(narrow.rows[3].image, "strong")
+  assert.equal(getEditorialModule(narrow, 1), "row")
+  assert.equal(getEditorialModule(narrow, 3), "lead")
 
   const wide = assignEditorialLayout(entries, { width: "wide" })
-  assert.deepEqual(shape(wide).slice(0, 3), ["section:2026-12-07", "lead:1", "row:2"])
-  assert.equal(shape(wide).at(-1), "pair:10+11")
-
-  // A text-only entry leads too, and every section gets its own lead.
-  assert.deepEqual(shape(assignEditorialLayout([entry(1), entry(2), entry(3, { offset: 1 })])), [
+  assert.deepEqual(shape(wide).slice(0, 5), [
     "section:2026-12-07",
-    "lead:1",
+    "row:1",
     "row:2",
-    "section:2026-12-06",
     "lead:3",
+    "row:4",
   ])
+  assert.equal(shape(wide).at(-1), "pair:10+11")
 })
 
-test("text-only leads stay prefix-stable and frozen", () => {
+test("a section without any strong image has no lead, and each section picks its own", () => {
+  assert.deepEqual(
+    shape(assignEditorialLayout([entry(1), entry(2, { image: "thumb" }), entry(3)])),
+    ["section:2026-12-07", "row:1", "row:2", "row:3"],
+  )
+  assert.deepEqual(
+    shape(
+      assignEditorialLayout([
+        entry(1),
+        entry(2, { image: "strong" }),
+        entry(3, { offset: 1 }),
+        entry(4, { offset: 1, image: "strong" }),
+      ]),
+    ),
+    ["section:2026-12-07", "row:1", "lead:2", "section:2026-12-06", "row:3", "lead:4"],
+  )
+})
+
+test("leads stay prefix-stable and frozen", () => {
   const session = createEditorialLayoutSession()
   const before = session([entry(1), entry(2)], { scopeKey: "all" })
-  assert.deepEqual(shape(before), ["section:2026-12-07", "lead:1", "row:2"])
+  assert.deepEqual(shape(before), ["section:2026-12-07", "row:1", "row:2"])
 
-  // The next page never changes earlier modules.
+  // The next page never changes earlier modules; a later strong image becomes the lead.
   const paged = session([entry(1), entry(2), entry(3), entry(4, { image: "strong" })], {
     scopeKey: "all",
   })
-  assert.deepEqual(shape(paged), ["section:2026-12-07", "lead:1", "row:2", "row:3", "row:4"])
+  assert.deepEqual(shape(paged), ["section:2026-12-07", "row:1", "row:2", "row:3", "lead:4"])
 
-  // Marking the lead read or removing it (mute) does not make a new lead.
-  const read = session([entry(1, { status: "read" }), entry(2), entry(3), entry(4)], {
-    scopeKey: "all",
-  })
-  assert.deepEqual(shape(read), ["section:2026-12-07", "lead:1", "row:2", "row:3", "row:4"])
-  const muted = session([entry(2), entry(3), entry(4)], { scopeKey: "all" })
-  assert.deepEqual(shape(muted), ["section:2026-12-07", "row:2", "row:3", "row:4"])
+  // Marking the lead read or removing earlier rows (mute) does not make a new lead.
+  const read = session(
+    [entry(1), entry(2), entry(3), entry(4, { image: "strong", status: "read" })],
+    { scopeKey: "all" },
+  )
+  assert.deepEqual(shape(read), ["section:2026-12-07", "row:1", "row:2", "row:3", "lead:4"])
+  const muted = session([entry(2), entry(3), entry(4, { image: "strong" })], { scopeKey: "all" })
+  assert.deepEqual(shape(muted), ["section:2026-12-07", "row:2", "row:3", "lead:4"])
 })

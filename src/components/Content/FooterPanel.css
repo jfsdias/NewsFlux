@@ -547,3 +547,26 @@ body[arco-theme="dark"]
 .app[data-window-class="COMPACT"] .mark-all-read-compact-button.arco-btn-disabled {
   opacity: 0.6;
 }
+
+/* Arco's Trigger moves a disabled Button's className onto a wrapper span, so the button loses its
+   size, glass fill and round shape. The slot keeps the Button's own classes by being the element
+   the tooltip wraps; the disabled button ignores the pointer and only dims. */
+.footer-button-slot {
+  display: inline-flex;
+  flex: none;
+  vertical-align: top;
+  border-radius: 50%;
+}
+
+.footer-button-slot > .arco-btn:disabled,
+.footer-button-slot > .arco-btn.arco-btn-disabled {
+  pointer-events: none;
+  opacity: 0.4;
+}
+
+.footer-button-slot > .arco-btn.nf-glass-control:disabled,
+.footer-button-slot > .arco-btn.nf-glass-control.arco-btn-disabled {
+  border-color: var(--nf-glass-border);
+  background-color: var(--nf-glass-fill);
+  color: var(--nf-text-disabled);
+}

@@ -13,9 +13,9 @@ const FOLD_OPEN = { width: 884, height: 1104 }
 const DUO_OPEN = { width: 951, height: 669 }
 const LIST_SCROLLER =
   ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper"
-// A lead with an image frame. A section's lead is its first unread entry; without a strong image
-// it is a text-only lead (`.editorial-item-lead-text`), so the first lead may have no media.
-const IMAGE_LEAD = '[data-editorial-module="lead"]:not(.editorial-item-lead-text)'
+// A section's lead is its first unread entry with a strong image: every lead has an image frame
+// and a text-only story is never promoted to one.
+const IMAGE_LEAD = '[data-editorial-module="lead"]'
 
 const openEditorial = (openApp, viewport, settings = {}) =>
   openApp({
@@ -94,14 +94,11 @@ for (const scheme of ["light", "dark"]) {
           getComputedStyle(lead.querySelector(".grid-card-title")).fontSize,
         ),
         mediaRatio: media.width / media.height,
-        textLeadTitleSizes: [...document.querySelectorAll(".editorial-item-lead-text")].map(
-          (textLead) =>
-            Number.parseFloat(
-              getComputedStyle(textLead.querySelector(".grid-card-title")).fontSize,
-            ),
-        ),
-        textLeadFrames: document.querySelectorAll(".editorial-item-lead-text .grid-card-media")
+        textLeads: document.querySelectorAll(".editorial-item-lead-text, .editorial-lead-text")
           .length,
+        leadsWithoutFrame: [...document.querySelectorAll('[data-editorial-module="lead"]')].filter(
+          (lead) => !lead.querySelector(".grid-card-media"),
+        ).length,
         emptyThumbs: [...document.querySelectorAll(".card-compact-thumb")].filter(
           (thumb) => !thumb.querySelector("img"),
         ).length,
@@ -117,11 +114,9 @@ for (const scheme of ["light", "dark"]) {
     expect(firstModule.heading.length).toBeGreaterThan(0)
     expect(metrics.leadTitleSize).toBeGreaterThanOrEqual(22)
     expect(Math.abs(metrics.mediaRatio - 16 / 9)).toBeLessThan(0.05)
-    // Text-only leads keep the lead headline and never show an empty image frame.
-    for (const size of metrics.textLeadTitleSizes) {
-      expect(size).toBeGreaterThanOrEqual(22)
-    }
-    expect(metrics.textLeadFrames).toBe(0)
+    // A text-only story is never the lead, so every lead has its image frame.
+    expect(metrics.textLeads).toBe(0)
+    expect(metrics.leadsWithoutFrame).toBe(0)
     expect(metrics.emptyThumbs).toBe(0)
     expect(metrics.linkCounts.every((count) => count === 1)).toBe(true)
     expect(metrics.actionSizes.length).toBeGreaterThan(0)
