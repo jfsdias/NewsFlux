@@ -1,8 +1,9 @@
 name: E2E
 
-# Three-run Playwright stability against the production build and a synthetic Miniflux. Read-only:
-# no secrets and no deployment permissions. Making this check required is a repository setting and
-# is intentionally not done here.
+# Playwright e2e against the production build and a synthetic Miniflux: one verified pass on pull
+# requests, the three-run stability check on manual dispatch. Read-only: no secrets and no
+# deployment permissions. Making this check required is a repository setting and is intentionally
+# not done here.
 
 on:
   pull_request:
@@ -28,8 +29,8 @@ jobs:
     # Playwright 1.63.0 image, pinned to the verified OCI index digest.
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
-    # Three full stability runs take about 8-10 minutes each and grow with the scenario contract;
-    # 30 minutes was reached on a docs-only PR (Dec 2026).
+    # Pull requests run one verified pass (about 13-15 minutes); the three-run stability check runs
+    # on manual dispatch. Keep this limit for that manual path: three runs took about 39 of 45 minutes.
     timeout-minutes: 45
     steps:
       - name: Checkout code
@@ -74,7 +75,14 @@ jobs:
       # the DISCOVER-* scenarios, so the one build under test enables it. The flag-off product path
       # is covered by the build-gate unit tests and the discover-headlines workflow, which reads
       # READER_DISCOVER back from real flag-off and flag-on production bundles.
-      - name: Run the e2e scenarios
+      - name: Run the e2e scenarios (single verified run)
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        env:
+          VITE_DISCOVER: "1"
+        run: pnpm test:e2e
+
+      - name: Run the e2e scenarios (three-run stability)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         env:
           VITE_DISCOVER: "1"
         run: pnpm test:e2e:stability
