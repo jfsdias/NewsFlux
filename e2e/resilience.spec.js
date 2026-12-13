@@ -64,7 +64,7 @@ test.describe("F12 Miniflux failures", () => {
 
     await page.goto("/all")
 
-    await expect(page.getByText("No unread articles")).toBeVisible()
+    await expect(page.getByText("No unread stories")).toBeVisible()
   })
 
   test("F12-6: a 401 clears the session and returns to the login form", async ({
