@@ -12,6 +12,13 @@
   --imm-glass-border: rgb(255 255 255 / 16%);
   --imm-glass-ink: #f5f1ea;
   --imm-glass-shadow: 0 6px 18px rgb(0 0 0 / 28%);
+  --imm-tone-later-bg: rgb(77 148 255 / 26%);
+  --imm-tone-later-bg-on: rgb(77 148 255 / 48%);
+  --imm-tone-later-ink: #a9cbff;
+  --imm-tone-dismiss-bg: rgb(255 92 92 / 24%);
+  --imm-tone-dismiss-ink: #ffb3ad;
+  --imm-tone-summarize-bg: rgb(164 120 255 / 26%);
+  --imm-tone-summarize-ink: #d6c4ff;
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -23,6 +30,13 @@ body:not([arco-theme="dark"]) .imm-chrome {
   --imm-glass-border: rgb(20 16 12 / 12%);
   --imm-glass-ink: #1f1b16;
   --imm-glass-shadow: 0 6px 18px rgb(40 30 20 / 16%);
+  --imm-tone-later-bg: rgb(30 110 230 / 14%);
+  --imm-tone-later-bg-on: rgb(30 110 230 / 26%);
+  --imm-tone-later-ink: #1458c4;
+  --imm-tone-dismiss-bg: rgb(210 40 40 / 12%);
+  --imm-tone-dismiss-ink: #b3261e;
+  --imm-tone-summarize-bg: rgb(120 70 220 / 13%);
+  --imm-tone-summarize-ink: #6a3fc8;
 }
 
 .article-container[data-reader-theme="dark"] .imm-chrome,
@@ -32,6 +46,13 @@ body:not([arco-theme="dark"]) .imm-chrome {
   --imm-glass-border: rgb(255 255 255 / 16%);
   --imm-glass-ink: #f5f1ea;
   --imm-glass-shadow: 0 6px 18px rgb(0 0 0 / 28%);
+  --imm-tone-later-bg: rgb(77 148 255 / 26%);
+  --imm-tone-later-bg-on: rgb(77 148 255 / 48%);
+  --imm-tone-later-ink: #a9cbff;
+  --imm-tone-dismiss-bg: rgb(255 92 92 / 24%);
+  --imm-tone-dismiss-ink: #ffb3ad;
+  --imm-tone-summarize-bg: rgb(164 120 255 / 26%);
+  --imm-tone-summarize-ink: #d6c4ff;
 }
 
 .article-container[data-reader-theme="light"] .imm-chrome,
@@ -40,6 +61,13 @@ body:not([arco-theme="dark"]) .imm-chrome {
   --imm-glass-border: rgb(20 16 12 / 12%);
   --imm-glass-ink: #1f1b16;
   --imm-glass-shadow: 0 6px 18px rgb(40 30 20 / 16%);
+  --imm-tone-later-bg: rgb(30 110 230 / 14%);
+  --imm-tone-later-bg-on: rgb(30 110 230 / 26%);
+  --imm-tone-later-ink: #1458c4;
+  --imm-tone-dismiss-bg: rgb(210 40 40 / 12%);
+  --imm-tone-dismiss-ink: #b3261e;
+  --imm-tone-summarize-bg: rgb(120 70 220 / 13%);
+  --imm-tone-summarize-ink: #6a3fc8;
 }
 
 .nf-round-glass {
@@ -136,7 +164,8 @@ body:not([arco-theme="dark"]) .imm-chrome {
   pointer-events: none;
 }
 
-/* Colour as an accent only: a small tinted circle behind the icon of Later, Read and Summarize. */
+/* Colour as an accent only: a small tinted circle behind the icon of Later, Read and Summarize. The
+   tones follow the glass polarity (the reader theme), not the app theme, like the glass itself. */
 .reader-rail__icon {
   display: inline-flex;
   width: 34px;
@@ -147,37 +176,22 @@ body:not([arco-theme="dark"]) .imm-chrome {
 }
 
 .reader-rail__button[data-tone="later"] .reader-rail__icon {
-  background-color: rgb(77 148 255 / 26%);
-  color: #a9cbff;
+  background-color: var(--imm-tone-later-bg);
+  color: var(--imm-tone-later-ink);
 }
 
 .reader-rail__button[data-tone="dismiss"] .reader-rail__icon {
-  background-color: rgb(255 92 92 / 24%);
-  color: #ffb3ad;
+  background-color: var(--imm-tone-dismiss-bg);
+  color: var(--imm-tone-dismiss-ink);
 }
 
 .reader-rail__button[data-tone="summarize"] .reader-rail__icon {
-  background-color: rgb(164 120 255 / 26%);
-  color: #d6c4ff;
-}
-
-body:not([arco-theme="dark"]) .reader-rail__button[data-tone="later"] .reader-rail__icon {
-  background-color: rgb(30 110 230 / 14%);
-  color: #1458c4;
-}
-
-body:not([arco-theme="dark"]) .reader-rail__button[data-tone="dismiss"] .reader-rail__icon {
-  background-color: rgb(210 40 40 / 12%);
-  color: #b3261e;
-}
-
-body:not([arco-theme="dark"]) .reader-rail__button[data-tone="summarize"] .reader-rail__icon {
-  background-color: rgb(120 70 220 / 13%);
-  color: #6a3fc8;
+  background-color: var(--imm-tone-summarize-bg);
+  color: var(--imm-tone-summarize-ink);
 }
 
 .reader-rail__button[aria-pressed="true"][data-tone="later"] .reader-rail__icon {
-  background-color: rgb(77 148 255 / 48%);
+  background-color: var(--imm-tone-later-bg-on);
 }
 
 /* A fold (Duo half-open): the rail starts below the hinge, in the lower segment. */

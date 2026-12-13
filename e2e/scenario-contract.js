@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 72
+export const E2E_SCENARIO_CONTRACT_VERSION = 73
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -376,6 +376,23 @@ export const EXPECTED_SCENARIOS = [
   { id: "LISTS-FINAL-2", state: "PASSED" },
   { id: "LISTS-FINAL-3", state: "PASSED" },
   { id: "LISTS-FINAL-4", state: "PASSED" },
+  { id: "AUDIT-R2-1-left", state: "PASSED" },
+  { id: "AUDIT-R2-1-center", state: "PASSED" },
+  { id: "AUDIT-R2-2", state: "PASSED" },
+  { id: "AUDIT-R2-3-phone-light", state: "PASSED" },
+  { id: "AUDIT-R2-3-phone-dark", state: "PASSED" },
+  { id: "AUDIT-R2-3-duo-light", state: "PASSED" },
+  { id: "AUDIT-R2-3-duo-dark", state: "PASSED" },
+  { id: "AUDIT-R2-4-list", state: "PASSED" },
+  { id: "AUDIT-R2-4-column", state: "PASSED" },
+  { id: "AUDIT-R2-4-card", state: "PASSED" },
+  { id: "AUDIT-R2-4-editorial", state: "PASSED" },
+  { id: "AUDIT-R2-5-phone-column", state: "PASSED" },
+  { id: "AUDIT-R2-5-wide-list", state: "PASSED" },
+  { id: "AUDIT-R2-5-duo-card", state: "PASSED" },
+  { id: "AUDIT-R2-6", state: "PASSED" },
+  { id: "AUDIT-R2-7-light-app", state: "PASSED" },
+  { id: "AUDIT-R2-7-dark-app", state: "PASSED" },
   { id: "LISTS-FINAL-5", state: "PASSED" },
   { id: "LISTS-FINAL-6", state: "PASSED" },
 ]

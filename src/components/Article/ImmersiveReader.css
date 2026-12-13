@@ -263,6 +263,10 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
 
 /* ---------- the column ---------- */
 .imm-stage > :not(.imm-hero) {
+  /* The hero media (positioned, taller than a short title block) reaches below the hero box; the
+     column paints above it so the first lines are never covered. */
+  position: relative;
+  z-index: 1;
   box-sizing: content-box;
   max-width: min(var(--imm-frame), 100% - var(--imm-pad-start) - var(--imm-pad-end));
   margin-inline: auto;
@@ -279,6 +283,11 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   --reader-prose-measure: 100000px;
   margin-top: 20px;
   line-height: var(--reader-leading, 1.72);
+}
+
+/* A lead-image credit line sits right under the meta block (6px), not a body-start gap below it. */
+.article-content--immersive .imm-stage .article-body:has(> figure.article-hero-credit:first-child) {
+  margin-top: 2px;
 }
 
 .article-content--immersive .imm-stage .article-body figcaption {

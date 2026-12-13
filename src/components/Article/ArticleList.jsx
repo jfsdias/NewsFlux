@@ -338,7 +338,7 @@ const ArticleList = forwardRef(
             <Button onClick={() => void retryArticleList()}>{polyglot.t("actions.retry")}</Button>
           </div>
         )}
-        {canRenderResults && showEmptyState && !suppressEmptyState && isCompactRows && (
+        {canRenderResults && showEmptyState && !suppressEmptyState && (
           <div className="article-list-state article-list-state-compact" role="status">
             <div aria-hidden="true" className="article-list-state-halo">
               {emptyState.reason === "no-unread-articles" ? <IconCheck /> : <IconEmpty />}
@@ -356,22 +356,6 @@ const ArticleList = forwardRef(
                   {polyglot.t("article_list.no_unread_hint")}
                 </Typography.Text>
               )}
-              {emptySummary && (
-                <Typography.Text className="article-list-state-summary">
-                  {emptySummary}
-                </Typography.Text>
-              )}
-            </div>
-            {emptyState.showAll && showAllButton}
-          </div>
-        )}
-        {canRenderResults && showEmptyState && !suppressEmptyState && !isCompactRows && (
-          <div className="article-list-state" role="status">
-            <IconEmpty aria-hidden="true" className="article-list-state-icon" />
-            <div className="article-list-state-copy">
-              <Typography.Text className="article-list-empty-message">
-                {polyglot.t(emptyMessageKey)}
-              </Typography.Text>
               {emptySummary && (
                 <Typography.Text className="article-list-state-summary">
                   {emptySummary}

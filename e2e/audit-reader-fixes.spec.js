@@ -437,6 +437,23 @@ test("AUDIT-READER-7: a caption never renders without its image (immersive hero)
   expect(state.hasVisibleImage).toBe(false)
   expect(state.credit).toBe(true)
   expect(state.size).toBeLessThan(state.body)
+  // The credit line is whole: inside every clipping ancestor and not painted over (the hero media
+  // used to cover its top half when the title block was short).
+  const visible = await caption.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    for (let node = element.parentElement; node; node = node.parentElement) {
+      const style = getComputedStyle(node)
+      if (style.overflowX !== "visible" || style.overflowY !== "visible") {
+        const clip = node.getBoundingClientRect()
+        if (box.top < clip.top - 0.5 || box.bottom > clip.bottom + 0.5) {
+          return false
+        }
+      }
+    }
+    const hit = document.elementFromPoint(box.left + 4, box.top + 2)
+    return hit === element || element.contains(hit)
+  })
+  expect(visible).toBe(true)
   expect(errors).toEqual([])
 })
 
