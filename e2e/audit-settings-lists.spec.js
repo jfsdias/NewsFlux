@@ -71,20 +71,39 @@ test("AUDIT-SET-S1: the wide Settings scroller fades out and the last row scroll
 test("AUDIT-SET-S2: Settings selects fit their value and the title column keeps 120px", async ({
   openApp,
 }) => {
+  // Every Appearance select starts on its longest label ("System theme", "Editorial", "Thumbnail",
+  // "Blurred", "Warm night", "LXGW WenKai Screen" - 140px of text -, "Relaxed", "Center"), so the
+  // measurement needs no popup: a value wider than its select would show as truncated. The old
+  // 130px select could not hold the 140px font name; the new width must.
   const { page } = await openApp({
     path: "/",
     ...WIDE,
-    settings: { themeMode: "system" },
+    settings: {
+      themeMode: "system",
+      articleListLayout: "editorial",
+      coverDisplayMode: "thumbnail",
+      readerWideMode: "blurred",
+      readerTheme: "warm-night",
+      fontFamily: "'LXGW WenKai Screen', sans-serif",
+      readerLineHeight: "relaxed",
+      titleAlignment: "center",
+    },
   })
   const dialog = await openSettings(page, "Appearance")
-  // Pick the longest option of every select (a font name is the longest, 140px of text).
-  const selects = dialog.locator(".input-select")
-  for (let index = 0; index < (await selects.count()); index += 1) {
-    await selects.nth(index).evaluate((node) => node.querySelector(".arco-select-view").click())
-    const names = await page.getByRole("option").allTextContents()
-    const longest = names.toSorted((a, b) => b.length - a.length)[0]
-    await page.getByRole("option", { name: longest, exact: true }).evaluate((node) => node.click())
-  }
+  const values = await dialog
+    .locator(".setting-control .arco-select-view-value")
+    .evaluateAll((nodes) => nodes.map((node) => node.textContent))
+  expect(values).toContain("LXGW WenKai Screen")
+  expect(values.length).toBeGreaterThanOrEqual(7)
+  // The font name needs more than the old 130px select width, so truncation here means a regression.
+  const fontTextWidth = await dialog
+    .locator(".setting-control .arco-select-view-value", { hasText: "LXGW WenKai Screen" })
+    .evaluate((node) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      return range.getBoundingClientRect().width
+    })
+  expect(fontTextWidth).toBeGreaterThan(130)
   for (const rootSize of ["16px", "24px"]) {
     await page.evaluate((size) => {
       document.documentElement.style.fontSize = size
