@@ -231,8 +231,9 @@ const ArticleList = forwardRef(
       scrollRootRevision,
     })
 
+    const canPullToRefresh = isCompactRows && !selectionMode && Boolean(refreshArticleList)
     const pullToRefresh = usePullToRefresh({
-      enabled: isCompactRows && !selectionMode && Boolean(refreshArticleList),
+      enabled: canPullToRefresh,
       onRefresh: () => (isArticleListReady ? refreshArticleList() : undefined),
       scrollRef: cardsRef,
       scrollRootRevision,
@@ -338,7 +339,7 @@ const ArticleList = forwardRef(
             <Button onClick={() => void retryArticleList()}>{polyglot.t("actions.retry")}</Button>
           </div>
         )}
-        {canRenderResults && showEmptyState && !suppressEmptyState && isCompactRows && (
+        {canRenderResults && showEmptyState && !suppressEmptyState && (
           <div className="article-list-state article-list-state-compact" role="status">
             <div aria-hidden="true" className="article-list-state-halo">
               {emptyState.reason === "no-unread-articles" ? <IconCheck /> : <IconEmpty />}
@@ -353,25 +354,13 @@ const ArticleList = forwardRef(
               </Typography.Text>
               {emptyState.reason === "no-unread-articles" && (
                 <Typography.Text className="article-list-state-hint">
-                  {polyglot.t("article_list.no_unread_hint")}
+                  {polyglot.t(
+                    canPullToRefresh
+                      ? "article_list.no_unread_hint"
+                      : "article_list.no_unread_hint_short",
+                  )}
                 </Typography.Text>
               )}
-              {emptySummary && (
-                <Typography.Text className="article-list-state-summary">
-                  {emptySummary}
-                </Typography.Text>
-              )}
-            </div>
-            {emptyState.showAll && showAllButton}
-          </div>
-        )}
-        {canRenderResults && showEmptyState && !suppressEmptyState && !isCompactRows && (
-          <div className="article-list-state" role="status">
-            <IconEmpty aria-hidden="true" className="article-list-state-icon" />
-            <div className="article-list-state-copy">
-              <Typography.Text className="article-list-empty-message">
-                {polyglot.t(emptyMessageKey)}
-              </Typography.Text>
               {emptySummary && (
                 <Typography.Text className="article-list-state-summary">
                   {emptySummary}

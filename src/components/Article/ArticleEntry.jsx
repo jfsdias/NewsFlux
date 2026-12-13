@@ -384,9 +384,12 @@ const ArticleEntry = ({
       <IconMore aria-hidden="true" />
     </button>
   ) : null
-  const cardActionTriggerProps = isEditorialCard
-    ? { ...dropdownProps.triggerProps, className: "card-quick-actions-popup" }
-    : dropdownProps.triggerProps
+  // The popup's own box carries a margin (ArticleEntry.css), so Arco's fit-to-viewport keeps
+  // the menu clear of every screen edge.
+  const cardActionTriggerProps = {
+    ...dropdownProps.triggerProps,
+    className: isEditorialCard ? "row-action-popup card-quick-actions-popup" : "row-action-popup",
+  }
 
   return (
     <Dropdown

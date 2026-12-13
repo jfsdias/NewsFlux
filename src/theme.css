@@ -344,6 +344,16 @@ body[arco-theme="dark"] .arco-dropdown-menu .arco-dropdown-menu-item {
   color: var(--nf-text-primary);
 }
 
+/* One disabled look in every theme: the reduced-emphasis text token, no hover wash. Placed after
+   the dark item colour above, which would otherwise make a disabled item look enabled. */
+body .arco-dropdown-menu .arco-dropdown-menu-item.arco-dropdown-menu-disabled,
+body[arco-theme="dark"]
+  .arco-dropdown-menu
+  .arco-dropdown-menu-item.arco-dropdown-menu-disabled:hover {
+  background-color: transparent;
+  color: var(--nf-text-muted);
+}
+
 body[arco-theme="dark"] .arco-select-option:hover,
 body[arco-theme="dark"] .arco-dropdown-menu .arco-dropdown-menu-item:hover {
   background-color: var(--nf-state-hover);

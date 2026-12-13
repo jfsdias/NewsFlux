@@ -237,6 +237,15 @@
   }
 }
 
+/* Action menus: label left, icon in one right-aligned column. Declared here, not with the reader
+   toolbar, so it applies wherever a menu opens (the list's row menu loads no reader styles). */
+.mobile-action-menu .settings-menu-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
 /* Touch sizing (44px targets, 16px text so iOS does not zoom on focus) follows the pointer, not
    only the width: the open Duo (951px, coarse) needs it too. Arco menus, selects and modals are
    portalled to <body>, so this cannot hang off .app[data-touch-ui]. */
