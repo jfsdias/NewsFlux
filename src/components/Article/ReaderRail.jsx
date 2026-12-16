@@ -10,7 +10,7 @@ import "./ReaderRail.css"
  * only: every button has its icon, an accessible name and a tooltip, and toggles report
  * aria-pressed. It follows the reader chrome's scroll-hide state.
  *
- * @param {{ isVisible: boolean, items: Array<{ key: string, label: string, icon: import("react").ReactNode, tone?: "later" | "dismiss" | "summarize", disabled?: boolean, pressed?: boolean, popup?: string, expanded?: boolean, triggerAttr?: Record<string, string | boolean>, onClick: () => void }>, label: string, visibilityState: string }} props
+ * @param {{ isVisible: boolean, items: Array<{ key: string, label: string, icon: import("react").ReactNode, tone?: "later" | "dismiss" | "summarize", busy?: boolean, disabled?: boolean, pressed?: boolean, popup?: string, expanded?: boolean, triggerAttr?: Record<string, string | boolean>, onClick: () => void }>, label: string, visibilityState: string }} props
  */
 const ReaderRail = ({ isVisible, items, label, tooltipPosition = "left", visibilityState }) => (
   <nav
@@ -21,6 +21,7 @@ const ReaderRail = ({ isVisible, items, label, tooltipPosition = "left", visibil
   >
     {items.map(
       ({
+        busy,
         disabled,
         expanded,
         icon,
@@ -35,6 +36,7 @@ const ReaderRail = ({ isVisible, items, label, tooltipPosition = "left", visibil
         const button = (
           <button
             key={key}
+            aria-busy={busy || undefined}
             aria-expanded={expanded}
             aria-haspopup={popup}
             aria-label={itemLabel}

@@ -147,17 +147,19 @@ export const resolveWideScreenMode = ({
 }
 
 /**
- * The side rail, top to bottom: Next, Later (star), Read/unread, Summarize when this article can
- * be summarized, Share (or Open original where the system share sheet is missing) and More last.
- * Back stays its own button in the top corner; Previous, Text and the rest live in More.
+ * The side rail, top to bottom: Next, Later (star), Read/unread, Fetch original content, Summarize
+ * when this article can be summarized, Share (or Open original where the system share sheet is
+ * missing) and More last. Back stays its own button in the top corner; Previous, Text and the rest
+ * live in More.
  *
  * @param {{ canSummarize?: boolean, canShare?: boolean }} params
- * @returns {Array<"next" | "star" | "status" | "summarize" | "share" | "open" | "more">}
+ * @returns {Array<"next" | "star" | "status" | "fetch" | "summarize" | "share" | "open" | "more">}
  */
 export const resolveReaderRailOrder = ({ canShare = false, canSummarize = false } = {}) => [
   "next",
   "star",
   "status",
+  "fetch",
   ...(canSummarize ? ["summarize"] : []),
   canShare ? "share" : "open",
   "more",
