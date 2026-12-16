@@ -2,6 +2,7 @@ import { Button, Input, Message, Spin, Typography } from "@arco-design/web-react
 import {
   IconCalendar,
   IconCheck,
+  IconCheckCircle,
   IconEyeInvisible,
   IconFolder,
   IconHistory,
@@ -36,6 +37,7 @@ const VIEW_ICONS = {
   home: IconHome,
   all: IconUnorderedList,
   today: IconCalendar,
+  "catch-up": IconCheckCircle,
   starred: IconStar,
   history: IconHistory,
 }

@@ -380,7 +380,7 @@ const AddFeedModal = () => {
                 )}
                 <a
                   href="https://github.com/plenaryapp/awesome-rss-feeds/tree/9ab2482cae9031a5a39635c887fcfc8ece7e130a"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   target="_blank"
                 >
                   {polyglot.t("main.suggestions_source")}

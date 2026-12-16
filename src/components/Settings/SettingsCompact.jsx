@@ -1,6 +1,6 @@
-import { IconLeft, IconRight } from "@arco-design/web-react/icon"
+import { IconClose, IconLeft, IconRight, IconSearch } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
-import { useEffect, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 import TAB_CONTENT from "./SettingsTabContent"
 
@@ -9,6 +9,7 @@ import { categoriesState } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
 import { getVisibleSettingsTabs, SETTINGS_TAB_KEYS } from "@/utils/settings-navigation"
 import { ARTICLE_LIST_LAYOUT_OPTIONS, THEME_MODE_OPTIONS } from "@/utils/settings-options"
+import { focusSettingTarget, searchSettingsCatalog } from "@/utils/settings-search"
 
 import "./SettingsCompact.css"
 
@@ -45,14 +46,29 @@ const SettingsCompact = ({ page, onClose, onPageChange }) => {
   const rowRefs = useRef(new Map())
   const previousPageRef = useRef(page)
   const scrollRef = useRef(null)
+  const panelRef = useRef(null)
+  const searchInputRef = useRef(null)
+  const pendingTargetRef = useRef(null)
+  const [searchQuery, setSearchQuery] = useState("")
 
   const categories = getVisibleSettingsTabs(true)
   const settingsLabel = polyglot.t("sidebar.settings")
   const activeCategory = categories.find(({ key }) => key === page) ?? null
   const title = activeCategory ? polyglot.t(activeCategory.labelKey) : settingsLabel
+  const trimmedSearchQuery = searchQuery.trim()
+  const hasSearchQuery = trimmedSearchQuery.length > 0
+  const searchResults = useMemo(
+    () =>
+      searchSettingsCatalog({
+        query: trimmedSearchQuery,
+        polyglot,
+        isBelowMedium: true,
+      }),
+    [polyglot, trimmedSearchQuery],
+  )
 
-  // Navigation moves focus: into a subpage it goes to the title, back to the list it returns to
-  // the row that opened the subpage.
+  // Navigation moves focus: into a subpage it goes to the title (or matched setting from search),
+  // back to the list it returns to the row that opened the subpage.
   useEffect(() => {
     const previous = previousPageRef.current
     previousPageRef.current = page
@@ -60,9 +76,25 @@ const SettingsCompact = ({ page, onClose, onPageChange }) => {
       return
     }
     scrollRef.current?.scrollTo({ top: 0 })
+    if (page && pendingTargetRef.current?.tabKey === page) {
+      const pendingTarget = pendingTargetRef.current
+      pendingTargetRef.current = null
+      const frameId = globalThis.requestAnimationFrame(() => {
+        if (!focusSettingTarget(panelRef.current, pendingTarget)) {
+          titleRef.current?.focus({ preventScroll: true })
+        }
+      })
+      return () => globalThis.cancelAnimationFrame(frameId)
+    }
     const target = page ? titleRef.current : (rowRefs.current.get(previous) ?? titleRef.current)
     target?.focus({ preventScroll: true })
   }, [page])
+
+  const handleSelectSearchResult = (result) => {
+    pendingTargetRef.current = result
+    setSearchQuery("")
+    onPageChange(result.tabKey)
+  }
 
   const Content = activeCategory ? TAB_CONTENT[activeCategory.key].Component : null
 
@@ -96,41 +128,118 @@ const SettingsCompact = ({ page, onClose, onPageChange }) => {
           {title}
         </h1>
         {Content ? (
-          <div className="settings-compact-panel" data-settings-panel-key={activeCategory.key}>
+          <div
+            ref={panelRef}
+            className="settings-compact-panel"
+            data-settings-panel-key={activeCategory.key}
+          >
             <Content />
           </div>
         ) : (
-          <ul aria-label={settingsLabel} className="settings-compact-list">
-            {categories.map(({ key, labelKey }) => {
-              const { Icon } = TAB_CONTENT[key]
-              const value = values[key]
-
-              return (
-                <li key={key}>
+          <>
+            <div className="settings-compact-search-wrap">
+              <label className="settings-compact-search">
+                <IconSearch aria-hidden="true" className="settings-compact-search-icon" />
+                <input
+                  ref={searchInputRef}
+                  aria-label={polyglot.t("settings.search_label")}
+                  autoComplete="off"
+                  data-testid="settings-compact-search"
+                  placeholder={polyglot.t("settings.search_placeholder")}
+                  type="search"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape" && searchQuery) {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      setSearchQuery("")
+                    }
+                  }}
+                />
+                {searchQuery && (
                   <button
-                    ref={(node) => {
-                      if (node) {
-                        rowRefs.current.set(key, node)
-                      } else {
-                        rowRefs.current.delete(key)
-                      }
-                    }}
-                    className="settings-compact-nav-row"
-                    data-settings-tab-key={key}
+                    aria-label={polyglot.t("settings.search_clear")}
+                    className="settings-compact-search-clear"
                     type="button"
-                    onClick={() => onPageChange(key)}
+                    onClick={() => {
+                      setSearchQuery("")
+                      searchInputRef.current?.focus()
+                    }}
                   >
-                    <span aria-hidden="true" className="settings-compact-nav-icon">
-                      <Icon />
-                    </span>
-                    <span className="settings-compact-nav-label">{polyglot.t(labelKey)}</span>
-                    {value && <span className="settings-compact-nav-value">{value}</span>}
-                    <IconRight aria-hidden="true" className="settings-compact-nav-chevron" />
+                    <IconClose aria-hidden="true" />
                   </button>
-                </li>
-              )
-            })}
-          </ul>
+                )}
+              </label>
+            </div>
+            {hasSearchQuery ? (
+              <section
+                aria-label={polyglot.t("settings.search_results_label")}
+                className="settings-compact-search-section"
+              >
+                <div className="settings-compact-search-status" role="status">
+                  {searchResults.length === 0
+                    ? polyglot.t("settings.search_no_results")
+                    : polyglot.t("settings.search_result_count", {
+                        smart_count: searchResults.length,
+                      })}
+                </div>
+                {searchResults.length > 0 && (
+                  <ul className="settings-compact-list settings-compact-search-results">
+                    {searchResults.map((result) => (
+                      <li key={result.id}>
+                        <button
+                          className="settings-compact-nav-row settings-compact-search-row"
+                          type="button"
+                          onClick={() => handleSelectSearchResult(result)}
+                        >
+                          <span className="settings-compact-search-copy">
+                            <span className="settings-compact-nav-label">{result.title}</span>
+                            <span className="settings-compact-search-path">
+                              {result.tabLabel} · {result.sectionTitle}
+                            </span>
+                          </span>
+                          <IconRight aria-hidden="true" className="settings-compact-nav-chevron" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            ) : (
+              <ul aria-label={settingsLabel} className="settings-compact-list">
+                {categories.map(({ key, labelKey }) => {
+                  const { Icon } = TAB_CONTENT[key]
+                  const value = values[key]
+
+                  return (
+                    <li key={key}>
+                      <button
+                        ref={(node) => {
+                          if (node) {
+                            rowRefs.current.set(key, node)
+                          } else {
+                            rowRefs.current.delete(key)
+                          }
+                        }}
+                        className="settings-compact-nav-row"
+                        data-settings-tab-key={key}
+                        type="button"
+                        onClick={() => onPageChange(key)}
+                      >
+                        <span aria-hidden="true" className="settings-compact-nav-icon">
+                          <Icon />
+                        </span>
+                        <span className="settings-compact-nav-label">{polyglot.t(labelKey)}</span>
+                        {value && <span className="settings-compact-nav-value">{value}</span>}
+                        <IconRight aria-hidden="true" className="settings-compact-nav-chevron" />
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </>
         )}
       </div>
     </div>

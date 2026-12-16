@@ -144,7 +144,9 @@ test("filters inline styles that load resources, overlay the app or use CSS esca
       String.raw`<p id="d" style="background:u\72l(https://tracker.example/p.gif)">d</p>`,
     ].join(""),
   )
-  const styles = Object.fromEntries(nodes.map((node) => [node.attribs.id, node.attribs.style]))
+  const styles = Object.fromEntries(
+    nodes.map(({ attribs, children: [text] }) => [text.data, attribs.style]),
+  )
 
   assert.deepEqual(styles, { a: "text-align:center", b: undefined, c: undefined, d: undefined })
 })
@@ -169,8 +171,9 @@ test("keeps what the technical reader needs", () => {
   const markup = render(html)
 
   for (const expected of [
-    '<h2 id="intro" class="title">Intro</h2>',
-    '<a href="#fn:1" class="footnote-ref" rel="footnote">1</a>',
+    '<h2 id="feed-anchor-intro">Intro</h2>',
+    '<a href="#feed-anchor-fn:1" class="footnote-ref" rel="footnote">1</a>',
+    '<div class="footnotes">',
     '<pre data-lang="js"><code class="language-js">const a = 1 &lt; 2</code></pre>',
     '<th scope="col">k</th>',
     '<td colSpan="2">v</td>',
@@ -179,7 +182,7 @@ test("keeps what the technical reader needs", () => {
     'src="data:image/png;base64,iVBORw0KGgo="',
     '<source src="https://cdn.example.com/v.mp4" type="video/mp4"/>',
     '<audio controls="" src="https://cdn.example.com/a.mp3"></audio>',
-    '<li id="fn:1">',
+    '<li id="feed-anchor-fn:1">',
     '<a href="https://docs.example.com/page" rel="noopener noreferrer" target="_blank">external</a>',
     '<details open=""><summary>More</summary><p>Hidden</p></details>',
     '<blockquote cite="https://docs.example.com/q">',
@@ -188,7 +191,73 @@ test("keeps what the technical reader needs", () => {
     assert.ok(markup.includes(expected), `missing ${expected} in ${markup}`)
   }
   // Fragment links stay in the page.
-  assert.doesNotMatch(markup, /href="#fn:1"[^>]*target=/)
+  assert.doesNotMatch(markup, /href="#feed-anchor-fn:1"[^>]*target=/)
+})
+
+test("drops feed class names, keeping only footnote hooks and code language markers", () => {
+  const markup = render(
+    [
+      '<p class="nf-glass-bar skip-link article-body">a</p>',
+      '<div class="footnotes footnote-ref-x nf-glass-bar">b</div>',
+      '<code class="language-js nf-glass-bar">c</code>',
+      '<pre class="hljs no-highlight">d</pre>',
+      '<span class="language-js">s</span>',
+    ].join(""),
+  )
+
+  assert.equal(
+    markup,
+    '<p>a</p><div class="footnotes">b</div><code class="language-js">c</code><pre class="no-highlight">d</pre><span>s</span>',
+  )
+})
+
+test("prefixes feed ids and fragment references so they cannot target app elements", () => {
+  const markup = render(
+    [
+      '<h2 id="skip-link">Top</h2>',
+      '<p><a href="#skip-link">jump</a><a href="#">top</a><a name="root" href="https://example.com/">n</a></p>',
+      '<span id="root" aria-labelledby="skip-link root">x</span>',
+      '<table><tr><th id="h1">h</th></tr><tr><td headers="h1 other">v</td></tr></table>',
+    ].join(""),
+  )
+
+  assert.match(markup, /<h2 id="feed-anchor-skip-link">Top<\/h2>/)
+  assert.match(markup, /<a href="#feed-anchor-skip-link">jump<\/a>/)
+  assert.match(markup, /<a href="#">top<\/a>/)
+  assert.match(markup, /<a name="feed-anchor-root"/)
+  assert.match(
+    markup,
+    /<span id="feed-anchor-root" aria-labelledby="feed-anchor-skip-link feed-anchor-root">x<\/span>/,
+  )
+  assert.match(markup, /<td headers="feed-anchor-h1 feed-anchor-other">v<\/td>/)
+  assert.doesNotMatch(markup, / id="(?:skip-link|root|h1)"/)
+})
+
+test("removes inline styles that hide content or stack it above the app", () => {
+  const nodes = parseSanitizedArticleHtml(
+    [
+      '<p style="z-index:2147483647">a</p>',
+      '<p style="opacity:0">b</p>',
+      '<p style="opacity: 0.0;">c</p>',
+      '<p style="margin-left:-9999px">d</p>',
+      '<p style="text-indent:-9999px">e</p>',
+      '<p style="margin:0 -4px">f</p>',
+      '<p style="opacity:0.5">g</p>',
+    ].join(""),
+  )
+  const styles = Object.fromEntries(
+    nodes.map(({ attribs, children: [text] }) => [text.data, attribs.style]),
+  )
+
+  assert.deepEqual(styles, {
+    a: undefined,
+    b: undefined,
+    c: undefined,
+    d: undefined,
+    e: undefined,
+    f: "margin:0 -4px",
+    g: "opacity:0.5",
+  })
 })
 
 test("unwraps unknown and legacy elements but keeps their content", () => {

@@ -1,5 +1,12 @@
 import { Button, Dropdown, Skeleton } from "@arco-design/web-react"
-import { IconMoreVertical, IconPlus, IconRight, IconSearch } from "@arco-design/web-react/icon"
+import {
+  IconCheckCircle,
+  IconCompass,
+  IconMoreVertical,
+  IconPlus,
+  IconRight,
+  IconSearch,
+} from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -16,6 +23,7 @@ import { buildCategoryActionsMenu, buildFeedActionsMenu } from "@/components/Sid
 import CountBadge from "@/components/ui/CountBadge"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import useAppData from "@/hooks/useAppData"
+import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
 import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle from "@/hooks/useModalToggle"
 import useSourceActions from "@/hooks/useSourceActions"
@@ -278,6 +286,7 @@ const SourcesPage = () => {
   const { showUnreadFeedsOnly } = useStore(settingsState, { keys: ["showUnreadFeedsOnly"] })
   const { setAddFeedModalVisible } = useModalToggle()
   const { refreshFeedData } = useAppData()
+  const discoverAvailable = useDiscoverAvailable()
   const actions = useSourceActions({ containerSelector: ".sources-page" })
 
   const [query, setQuery] = useState("")
@@ -471,6 +480,49 @@ const SourcesPage = () => {
                 polyglot={polyglot}
                 onResolved={focusAfterResolve}
               />
+            )}
+            {!isFiltering && (
+              <section
+                aria-labelledby="sources-views-heading"
+                className="sources-views"
+                data-testid="sources-views"
+              >
+                <h2 className="sources-section-title" id="sources-views-heading">
+                  {polyglot.t("sources.views_title")}
+                </h2>
+                <ul className="sources-views-list">
+                  <li>
+                    <Link
+                      className="sources-view-link"
+                      data-testid="sources-catch-up"
+                      to="/catch-up"
+                      onClick={() => setActiveContent(null)}
+                    >
+                      <span aria-hidden="true" className="sources-view-icon">
+                        <IconCheckCircle />
+                      </span>
+                      <span className="sources-view-label">{polyglot.t("sidebar.morning")}</span>
+                      <IconRight aria-hidden="true" className="sources-view-chevron" />
+                    </Link>
+                  </li>
+                  {discoverAvailable && (
+                    <li>
+                      <Link
+                        className="sources-view-link"
+                        data-testid="sources-discover"
+                        to="/discover"
+                        onClick={() => setActiveContent(null)}
+                      >
+                        <span aria-hidden="true" className="sources-view-icon">
+                          <IconCompass />
+                        </span>
+                        <span className="sources-view-label">{polyglot.t("sidebar.discover")}</span>
+                        <IconRight aria-hidden="true" className="sources-view-chevron" />
+                      </Link>
+                    </li>
+                  )}
+                </ul>
+              </section>
             )}
             {!isFiltering && <SavedViewsNav variant="page" />}
             {groups.map(({ category, feeds, totalFeeds }) => (

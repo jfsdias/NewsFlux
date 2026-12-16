@@ -179,6 +179,15 @@ class ModelContract:
                 self._value = _model_contract(embedder=self._embedder, reranker=self._reranker)
 
 
+def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
 def make_handler(
     *,
     auth,
@@ -250,8 +259,9 @@ def make_handler(
                 return
 
             try:
-                payload = json.loads(self.rfile.read(content_length))
-            except (json.JSONDecodeError, UnicodeDecodeError):
+                raw_body = self.rfile.read(content_length).decode("utf-8", errors="strict")
+                payload = json.loads(raw_body, object_pairs_hook=_reject_duplicate_keys)
+            except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
                 self._write_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_json"})
                 return
 

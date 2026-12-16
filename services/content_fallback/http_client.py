@@ -21,6 +21,10 @@ class UnsafeURL(FetchError):
     pass
 
 
+class _ResponsePolicyError(FetchError):
+    """Response violated policy (size/encoding); never retry across alternate IPs."""
+
+
 @dataclass(frozen=True)
 class HTTPResponse:
     status: int
@@ -60,8 +64,8 @@ def _validate_url(url: str) -> str:
     return urlunsplit(parts)
 
 
-def resolve_host(host: str, port: int, allow_private: bool = False) -> str:
-    """Resolve all answers and pin the request to one validated address."""
+def resolve_host_all(host: str, port: int, allow_private: bool = False) -> tuple[str, ...]:
+    """Resolve all answers, validate every IP, and return them in DNS order."""
 
     if not host:
         raise UnsafeURL("hostname is missing")
@@ -84,7 +88,79 @@ def resolve_host(host: str, port: int, allow_private: bool = False) -> str:
         if not allow_private and (not classified.is_global or classified.is_multicast):
             raise UnsafeURL("URL resolves to a non-public address")
         addresses.append(str(address))
-    return addresses[0]
+    return tuple(dict.fromkeys(addresses))
+
+
+def resolve_host(host: str, port: int, allow_private: bool = False) -> str:
+    """Resolve all answers and pin the request to one validated address."""
+    return resolve_host_all(host, port, allow_private)[0]
+
+
+def _send_pinned_request(
+    method: str,
+    url: str,
+    pinned_ip: str,
+    port: int,
+    headers: dict[str, str],
+    timeout: float,
+    max_bytes: int,
+    *,
+    body: bytes | None = None,
+) -> HTTPResponse:
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    target = parts.path or "/"
+    if parts.query:
+        target += "?" + parts.query
+    if target.startswith("//") or "\r" in target or "\n" in target:
+        raise UnsafeURL("invalid request path")
+
+    scheme = parts.scheme.casefold()
+    request_headers = {
+        "Host": host
+        if (scheme == "http" and port == 80) or (scheme == "https" and port == 443)
+        else f"{host}:{port}",
+        "Connection": "close",
+        "Accept-Encoding": "identity",
+        "User-Agent": "NewsFlux-ContentFallback/0.1",
+    }
+    if body is not None:
+        request_headers["Content-Length"] = str(len(body))
+    request_headers.update(headers)
+
+    sock: socket.socket | None = None
+    connection: http.client.HTTPConnection | None = None
+    try:
+        sock = socket.create_connection((pinned_ip, port), timeout=timeout)
+        sock.settimeout(timeout)
+        if scheme == "https":
+            context = ssl.create_default_context()
+            sock = context.wrap_socket(sock, server_hostname=host)
+        connection_type = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
+        connection = connection_type(host, port=port, timeout=timeout)
+        connection.sock = sock
+        sock = None
+        if body is None:
+            connection.request(method, target, headers=request_headers)
+        else:
+            connection.request(method, target, body=body, headers=request_headers)
+        response = connection.getresponse()
+        response_body = response.read(max_bytes + 1)
+        if len(response_body) > max_bytes:
+            raise _ResponsePolicyError("response exceeds the configured size limit")
+        response_headers = {key.casefold(): value for key, value in response.getheaders()}
+        if response_headers.get("content-encoding", "identity").casefold() not in {"", "identity"}:
+            raise _ResponsePolicyError("compressed responses are not accepted")
+        return HTTPResponse(response.status, response_headers, response_body, url)
+    except (UnsafeURL, _ResponsePolicyError):
+        raise
+    except (OSError, http.client.HTTPException, ssl.SSLError, TimeoutError) as exc:
+        raise FetchError("upstream request failed") from exc
+    finally:
+        if connection is not None:
+            connection.close()
+        if sock is not None:
+            sock.close()
 
 
 def _request_pinned(
@@ -95,52 +171,7 @@ def _request_pinned(
     timeout: float,
     max_bytes: int,
 ) -> HTTPResponse:
-    parts = urlsplit(url)
-    host = parts.hostname or ""
-    target = parts.path or "/"
-    if parts.query:
-        target += "?" + parts.query
-    if target.startswith("//") or "\r" in target or "\n" in target:
-        raise UnsafeURL("invalid request path")
-
-    request_headers = {
-        "Host": host
-        if (parts.scheme.casefold() == "http" and port == 80)
-        or (parts.scheme.casefold() == "https" and port == 443)
-        else f"{host}:{port}",
-        "Connection": "close",
-        "Accept-Encoding": "identity",
-        "User-Agent": "NewsFlux-ContentFallback/0.1",
-        **headers,
-    }
-    sock: socket.socket | None = None
-    connection: http.client.HTTPConnection | None = None
-    try:
-        sock = socket.create_connection((pinned_ip, port), timeout=timeout)
-        sock.settimeout(timeout)
-        if parts.scheme.casefold() == "https":
-            context = ssl.create_default_context()
-            sock = context.wrap_socket(sock, server_hostname=host)
-        connection_type = http.client.HTTPSConnection if parts.scheme.casefold() == "https" else http.client.HTTPConnection
-        connection = connection_type(host, port=port, timeout=timeout)
-        connection.sock = sock
-        sock = None
-        connection.request("GET", target, headers=request_headers)
-        response = connection.getresponse()
-        body = response.read(max_bytes + 1)
-        if len(body) > max_bytes:
-            raise FetchError("response exceeds the configured size limit")
-        response_headers = {key.casefold(): value for key, value in response.getheaders()}
-        if response_headers.get("content-encoding", "identity").casefold() not in {"", "identity"}:
-            raise FetchError("compressed responses are not accepted")
-        return HTTPResponse(response.status, response_headers, body, url)
-    except (OSError, http.client.HTTPException, ssl.SSLError, TimeoutError) as exc:
-        raise FetchError("upstream request failed") from exc
-    finally:
-        if connection is not None:
-            connection.close()
-        if sock is not None:
-            sock.close()
+    return _send_pinned_request("GET", url, pinned_ip, port, headers, timeout, max_bytes)
 
 
 def _request_pinned_post(
@@ -152,53 +183,7 @@ def _request_pinned_post(
     max_bytes: int,
     body: bytes,
 ) -> HTTPResponse:
-    parts = urlsplit(url)
-    host = parts.hostname or ""
-    target = parts.path or "/"
-    if parts.query:
-        target += "?" + parts.query
-    if target.startswith("//") or "\r" in target or "\n" in target:
-        raise UnsafeURL("invalid request path")
-
-    request_headers = {
-        "Host": host
-        if (parts.scheme.casefold() == "http" and port == 80)
-        or (parts.scheme.casefold() == "https" and port == 443)
-        else f"{host}:{port}",
-        "Connection": "close",
-        "Accept-Encoding": "identity",
-        "User-Agent": "NewsFlux-ContentFallback/0.1",
-        "Content-Length": str(len(body)),
-        **headers,
-    }
-    sock: socket.socket | None = None
-    connection: http.client.HTTPConnection | None = None
-    try:
-        sock = socket.create_connection((pinned_ip, port), timeout=timeout)
-        sock.settimeout(timeout)
-        if parts.scheme.casefold() == "https":
-            context = ssl.create_default_context()
-            sock = context.wrap_socket(sock, server_hostname=host)
-        connection_type = http.client.HTTPSConnection if parts.scheme.casefold() == "https" else http.client.HTTPConnection
-        connection = connection_type(host, port=port, timeout=timeout)
-        connection.sock = sock
-        sock = None
-        connection.request("POST", target, body=body, headers=request_headers)
-        response = connection.getresponse()
-        response_body = response.read(max_bytes + 1)
-        if len(response_body) > max_bytes:
-            raise FetchError("response exceeds the configured size limit")
-        response_headers = {key.casefold(): value for key, value in response.getheaders()}
-        if response_headers.get("content-encoding", "identity").casefold() not in {"", "identity"}:
-            raise FetchError("compressed responses are not accepted")
-        return HTTPResponse(response.status, response_headers, response_body, url)
-    except (OSError, http.client.HTTPException, ssl.SSLError, TimeoutError) as exc:
-        raise FetchError("upstream request failed") from exc
-    finally:
-        if connection is not None:
-            connection.close()
-        if sock is not None:
-            sock.close()
+    return _send_pinned_request("POST", url, pinned_ip, port, headers, timeout, max_bytes, body=body)
 
 
 class PinnedHTTPClient:
@@ -221,6 +206,42 @@ class PinnedHTTPClient:
         if validate is not None:
             return validate(host, port)
         return self._resolver(host, port, False)
+
+    def _resolve_addresses(self, host: str, port: int, allow_private: bool) -> tuple[str, ...]:
+        if self._resolver is resolve_host:
+            return resolve_host_all(host, port, allow_private)
+        resolve_all = getattr(self._resolver, "resolve_all", None)
+        resolved = resolve_all(host, port, allow_private) if resolve_all is not None else self._resolver(host, port, allow_private)
+        if isinstance(resolved, str):
+            return (resolved,)
+        addresses = tuple(resolved)
+        if not addresses:
+            raise FetchError("DNS returned no addresses")
+        return addresses
+
+    def _send_with_fallback(
+        self,
+        pinned_ips: tuple[str, ...],
+        sender: Callable[[str], HTTPResponse],
+        max_bytes: int,
+    ) -> HTTPResponse:
+        last_error: Exception | None = None
+        for pinned_ip in pinned_ips:
+            try:
+                response = sender(pinned_ip)
+            except (UnsafeURL, _ResponsePolicyError):
+                raise
+            except (FetchError, OSError, TimeoutError) as exc:
+                last_error = exc
+                continue
+            if len(response.body) > max_bytes:
+                raise _ResponsePolicyError("response exceeds the configured size limit")
+            if response.headers.get("content-encoding", "identity").casefold() not in {"", "identity"}:
+                raise _ResponsePolicyError("compressed responses are not accepted")
+            return response
+        if isinstance(last_error, FetchError):
+            raise last_error
+        raise FetchError("upstream request failed") from last_error
 
     def get(
         self,
@@ -246,13 +267,13 @@ class PinnedHTTPClient:
             scheme, host, port = _origin(current_url)
             if allowed_origin is not None and _origin(current_url) != allowed_origin:
                 raise UnsafeURL("redirect is outside the configured service origin")
-            pinned_ip = self._resolver(host, port, allow_private_origin and allowed_origin is not None)
-            response = self._requester(current_url, pinned_ip, port, current_headers, timeout, max_bytes)
-            if len(response.body) > max_bytes:
-                raise FetchError("response exceeds the configured size limit")
+            pinned_ips = self._resolve_addresses(host, port, allow_private_origin and allowed_origin is not None)
+            response = self._send_with_fallback(
+                pinned_ips,
+                lambda pinned_ip: self._requester(current_url, pinned_ip, port, current_headers, timeout, max_bytes),
+                max_bytes,
+            )
             if response.status not in {301, 302, 303, 307, 308}:
-                if response.headers.get("content-encoding", "identity").casefold() not in {"", "identity"}:
-                    raise FetchError("compressed responses are not accepted")
                 return response
             location = response.headers.get("location")
             if not location:
@@ -289,21 +310,21 @@ class PinnedHTTPClient:
         if _origin(initial_url) != allowed_origin:
             raise UnsafeURL("request is outside the configured service origin")
         _, host, port = _origin(initial_url)
-        pinned_ip = self._resolver(host, port, allow_private_origin)
-        response = self._post_requester(
-            initial_url,
-            pinned_ip,
-            port,
-            dict(headers or {}),
-            timeout,
+        pinned_ips = self._resolve_addresses(host, port, allow_private_origin)
+        request_headers = dict(headers or {})
+        return self._send_with_fallback(
+            pinned_ips,
+            lambda pinned_ip: self._post_requester(
+                initial_url,
+                pinned_ip,
+                port,
+                request_headers,
+                timeout,
+                max_bytes,
+                body,
+            ),
             max_bytes,
-            body,
         )
-        if len(response.body) > max_bytes:
-            raise FetchError("response exceeds the configured size limit")
-        if response.headers.get("content-encoding", "identity").casefold() not in {"", "identity"}:
-            raise FetchError("compressed responses are not accepted")
-        return response
 
 
 class EgressRelayResolver:
@@ -340,10 +361,16 @@ class EgressRelayResolver:
         WallHop will fetch): public DNS, every answer must be a global address."""
         return self._resolver(host, port, False)
 
-    def __call__(self, host: str, port: int, allow_private: bool = False) -> str:
+    def resolve_all(self, host: str, port: int, allow_private: bool = False) -> tuple[str, ...]:
         del allow_private
         candidate = (host or "").casefold().rstrip(".")
         if port != 443 or candidate not in self.allowed_hosts:
             raise UnsafeURL("destination is outside the egress allowlist")
         # The relay is a private service on an internal network; nothing else may be private.
-        return self._resolver(self.relay_host, 443, True)
+        if self._resolver is resolve_host:
+            return resolve_host_all(self.relay_host, 443, True)
+        resolved = self._resolver(self.relay_host, 443, True)
+        return (resolved,) if isinstance(resolved, str) else tuple(resolved)
+
+    def __call__(self, host: str, port: int, allow_private: bool = False) -> str:
+        return self.resolve_all(host, port, allow_private)[0]

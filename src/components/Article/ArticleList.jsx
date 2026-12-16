@@ -2,7 +2,15 @@ import { Button, Divider, Typography } from "@arco-design/web-react"
 import { IconCheck, IconEmpty, IconExclamationCircle } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { forwardRef, useLayoutEffect, useRef, useState } from "react"
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import { Virtualizer } from "virtua"
 
 import ArticleEntry from "./ArticleEntry"
@@ -19,6 +27,7 @@ import useArticleCardActivation from "@/hooks/useArticleCardActivation"
 import useArticleListLayout from "@/hooks/useArticleListLayout"
 import { polyglotState } from "@/hooks/useLanguage"
 import useListContinuity from "@/hooks/useListContinuity"
+import { LIST_HEADER_INSET_PROPERTY } from "@/hooks/useListHeaderInset"
 import useListStartMargin from "@/hooks/useListStartMargin"
 import usePullToRefresh from "@/hooks/usePullToRefresh"
 import useReadOnScroll from "@/hooks/useReadOnScroll"
@@ -93,6 +102,23 @@ const getEmptyStateSummary = ({ date, query, status }, polyglot) => {
   }
 
   return summaryParts.join(" · ")
+}
+
+const handleListKeyDown = (event) => {
+  if (
+    event.defaultPrevented ||
+    event.key !== " " ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  ) {
+    return
+  }
+  if (event.target?.matches?.("a.article-entry[data-entry-id]")) {
+    event.preventDefault()
+    event.target.click()
+  }
 }
 
 const ArticleList = forwardRef(
@@ -225,6 +251,101 @@ const ArticleList = forwardRef(
     // The rows share the scroller with the header above them: virtua must know where they start,
     // or it takes scrollTop as a position in the list and unmounts rows still under the header.
     const [listElement, setListElement] = useState(null)
+    const scrollAreaRef = useRef(null)
+    const pendingFocusFrameRef = useRef(null)
+
+    const cancelPendingFocus = useCallback(() => {
+      if (pendingFocusFrameRef.current !== null) {
+        globalThis.cancelAnimationFrame?.(pendingFocusFrameRef.current)
+        pendingFocusFrameRef.current = null
+      }
+    }, [])
+
+    useEffect(() => cancelPendingFocus, [cancelPendingFocus])
+
+    const focusMountedEntry = useCallback(
+      (entryId) => {
+        const listRoot = scrollAreaRef.current?.el
+        if (!listRoot) {
+          return false
+        }
+        const selector = `a.article-entry[data-entry-id="${CSS.escape(String(entryId))}"]`
+        const link = listRoot.querySelector(selector)
+        if (!link) {
+          return false
+        }
+
+        const scroller = scrollAreaRef.current?.getScrollElement?.()
+        if (scroller) {
+          const row =
+            link.closest(".article-entry-card-shell, .article-entry-shell, [role='listitem']") ??
+            link
+          const rowBox = row.getBoundingClientRect()
+          const scrollerBox = scroller.getBoundingClientRect()
+          const headerInset =
+            Number.parseFloat(
+              getComputedStyle(scroller).getPropertyValue(LIST_HEADER_INSET_PROPERTY),
+            ) || 0
+          const bottomInset = isCompact ? 72 : 12
+          if (rowBox.top < scrollerBox.top + headerInset) {
+            scroller.scrollTop += rowBox.top - scrollerBox.top - headerInset - 8
+          } else if (rowBox.bottom > scrollerBox.bottom - bottomInset) {
+            scroller.scrollTop += rowBox.bottom - scrollerBox.bottom + bottomInset
+          }
+        }
+
+        link.focus({ preventScroll: true })
+        return true
+      },
+      [isCompact],
+    )
+
+    const focusEntryById = useCallback(
+      (entryId) => {
+        cancelPendingFocus()
+        if (focusMountedEntry(entryId)) {
+          return true
+        }
+
+        const entryIndex = projection.entries.findIndex(
+          (entry) => String(entry.id) === String(entryId),
+        )
+        if (entryIndex === -1) {
+          return false
+        }
+
+        virtualizerRef.current?.scrollToIndex?.(toVirtualIndex(entryIndex), { align: "center" })
+
+        let remainingFrames = 4
+        const tryFocus = () => {
+          pendingFocusFrameRef.current = null
+          if (focusMountedEntry(entryId) || remainingFrames <= 0) {
+            return
+          }
+          remainingFrames -= 1
+          pendingFocusFrameRef.current = globalThis.requestAnimationFrame?.(tryFocus) ?? null
+        }
+        pendingFocusFrameRef.current = globalThis.requestAnimationFrame?.(tryFocus) ?? null
+        return true
+      },
+      [cancelPendingFocus, focusMountedEntry, projection.entries, toVirtualIndex, virtualizerRef],
+    )
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        get contentWrapperEl() {
+          return scrollAreaRef.current?.contentWrapperEl ?? null
+        },
+        get el() {
+          return scrollAreaRef.current?.el ?? null
+        },
+        getScrollElement: () => scrollAreaRef.current?.getScrollElement?.() ?? null,
+        focusEntryById,
+      }),
+      [focusEntryById],
+    )
+
     const startMargin = useListStartMargin({
       listElement,
       scrollRootRef: cardsRef,
@@ -286,7 +407,7 @@ const ArticleList = forwardRef(
 
     return (
       <AdaptiveScrollArea
-        ref={ref}
+        ref={scrollAreaRef}
         className={`entry-list entry-list-layout-${articleListLayout}${header ? " entry-list-with-chrome" : ""}`}
         scrollableNodeProps={{ ref: setScrollRoot, tabIndex: 0 }}
       >
@@ -371,7 +492,7 @@ const ArticleList = forwardRef(
           </div>
         )}
         {canRenderResults && filteredEntries.length > 0 && (
-          <FadeTransition ref={setListElement} role="list">
+          <FadeTransition ref={setListElement} role="list" onKeyDown={handleListKeyDown}>
             <Virtualizer
               key={virtualizerKey}
               ref={virtualizerRef}

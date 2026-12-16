@@ -14,6 +14,8 @@ test("defaults new identities to Home", () => {
   assert.deepEqual(homePage.getHomeTargetForIdentity(undefined, null), homeTarget)
   assert.equal(homePage.getHomeTargetPath(homeTarget), "/")
   assert.deepEqual(homePage.createViewHomeTarget("home"), homeTarget)
+  assert.deepEqual(homePage.createViewHomeTarget("catch-up"), { type: "view", id: "catch-up" })
+  assert.equal(homePage.getHomeTargetPath({ type: "view", id: "catch-up" }), "/catch-up")
 })
 
 test("migrates legacy All destination to Home once", () => {

@@ -94,7 +94,7 @@ const useMeasuredSize = (ref) => {
     const observer = new ResizeObserver(update)
     observer.observe(node)
     return () => observer.disconnect()
-  })
+  }, [ref])
   return size
 }
 
@@ -142,9 +142,19 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   // again without it.
   const [knownEntries, setKnownEntries] = useState(() => new Map())
   const [knownSource, setKnownSource] = useState(null)
-  if (knownSource !== entries) {
+  if (entries.length > 0 && knownSource !== entries) {
     setKnownSource(entries)
     setKnownEntries((previous) => {
+      let changed = false
+      for (const entry of entries) {
+        if (previous.get(entry.id) !== entry) {
+          changed = true
+          break
+        }
+      }
+      if (!changed) {
+        return previous
+      }
       const next = new Map(previous)
       for (const entry of entries) {
         next.set(entry.id, entry)

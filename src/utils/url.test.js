@@ -53,6 +53,8 @@ test("opens feed-supplied links only for http(s) and without an opener", (t) => 
   assert.equal(openExternalUrl(""), false)
   assert.equal(openExternalUrl("https://news.example.com/item?id=1"), true)
 
-  assert.deepEqual(opened, [["https://news.example.com/item?id=1", "_blank", "noopener"]])
+  assert.deepEqual(opened, [
+    ["https://news.example.com/item?id=1", "_blank", "noopener,noreferrer"],
+  ])
   assert.equal(getSafeExternalUrl(" JAVASCRIPT:alert(1)"), null)
 })

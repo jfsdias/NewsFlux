@@ -1,9 +1,10 @@
-import { IconCompass, IconUser } from "@arco-design/web-react/icon"
+import { IconCheckCircle, IconCompass, IconUser } from "@arco-design/web-react/icon"
 import { Link } from "react-router"
 
 import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
 import useModalToggle from "@/hooks/useModalToggle"
 import useWindowClass from "@/hooks/useWindowClass"
+import { setActiveContent } from "@/store/contentState"
 import { formatHomeDate } from "@/utils/home-essentials"
 
 import "./HomeHeader.css"
@@ -26,12 +27,24 @@ const HomeHeader = ({ polyglot, search }) => {
         <h1 tabIndex={-1}>{polyglot.t("settings.post_login_page_option_home")}</h1>
       </div>
       {search}
+      {isCompact && (
+        <Link
+          aria-label={polyglot.t("sidebar.morning")}
+          className="home-header-action home-header-catch-up"
+          data-testid="home-header-catch-up"
+          to="/catch-up"
+          onClick={() => setActiveContent(null)}
+        >
+          <IconCheckCircle aria-hidden="true" />
+        </Link>
+      )}
       {discoverAvailable && isCompact && (
         <Link
           aria-label={polyglot.t("sidebar.discover")}
-          className="home-header-discover"
+          className="home-header-action home-header-discover"
           data-testid="home-header-discover"
           to="/discover"
+          onClick={() => setActiveContent(null)}
         >
           <IconCompass aria-hidden="true" />
         </Link>

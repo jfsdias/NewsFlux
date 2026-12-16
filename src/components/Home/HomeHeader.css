@@ -36,8 +36,11 @@
 
 .home-header-date {
   display: block;
+  overflow: hidden;
   color: var(--nf-text-tertiary, var(--color-text-3));
   font: var(--nf-type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .home-header .list-header-button {
@@ -47,6 +50,7 @@
   color: var(--nf-text-primary, var(--color-text-1));
 }
 
+.home-header-action,
 .home-header-discover {
   display: grid;
   flex: 0 0 auto;
@@ -60,6 +64,7 @@
   touch-action: manipulation;
 }
 
+.home-header-action:focus-visible,
 .home-header-discover:focus-visible {
   outline: 2px solid var(--nf-focus-ring, var(--color-text-1));
   outline-offset: -2px;
@@ -93,6 +98,13 @@
   outline: 2px solid var(--nf-focus-ring, var(--color-text-1));
   outline-offset: -2px;
   border-radius: 50%;
+}
+
+@media (max-width: 380px) {
+  .home-header {
+    gap: 2px;
+    padding: 6px 6px 10px 12px;
+  }
 }
 
 @media (min-width: 600px) {

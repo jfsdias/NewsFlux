@@ -176,6 +176,14 @@ class ServerTests(unittest.TestCase):
     def test_invalid_payloads_are_rejected_without_ranking(self):
         status, body, _ = self.request("POST", "/v1/rank", raw=b"{not json")
         self.assertEqual((status, body["error"]), (400, "invalid_json"))
+        status, body, _ = self.request("POST", "/v1/rank", raw=b'{"entries":[],"entries":[]}')
+        self.assertEqual((status, body["error"]), (400, "invalid_json"))
+        status, body, _ = self.request(
+            "POST",
+            "/v1/rank",
+            raw=b'{"entries":[{"id":1,"id":2}]}',
+        )
+        self.assertEqual((status, body["error"]), (400, "invalid_json"))
         status, body, _ = self.request("POST", "/v1/rank", {"entries": "nope"})
         self.assertEqual((status, body["error"]), (400, "invalid_entries"))
         status, body, _ = self.request("POST", "/v1/rank", {"entries": [ENTRIES[0]] * (ranker_server.MAX_ENTRIES + 1)})

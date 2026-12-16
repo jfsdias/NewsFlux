@@ -65,7 +65,11 @@ const AppNotifications = () => {
         <NotificationActions
           polyglot={polyglot}
           onCheck={() => {
-            window.open(`https://github.com/${PRODUCT_GITHUB_REPO_PATH}/commits/main`, "_blank")
+            window.open(
+              `https://github.com/${PRODUCT_GITHUB_REPO_PATH}/commits/main`,
+              "_blank",
+              "noopener,noreferrer",
+            )
             Notification.remove(NEW_VERSION_NOTIFICATION_ID)
           }}
           onDismiss={() => {

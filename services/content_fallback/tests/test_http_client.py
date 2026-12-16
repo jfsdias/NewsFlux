@@ -11,6 +11,7 @@ from services.content_fallback.http_client import (
     PinnedHTTPClient,
     UnsafeURL,
     resolve_host,
+    resolve_host_all,
 )
 
 
@@ -74,6 +75,18 @@ class ResolveHostTests(unittest.TestCase):
         with patch("socket.getaddrinfo", return_value=answers):
             with self.assertRaises(UnsafeURL):
                 resolve_host("mixed.example", 443)
+
+    def test_resolve_host_all_returns_all_validated_addresses_in_order(self) -> None:
+        answers = [
+            address_info("2606:4700:4700::1111", 443),
+            address_info("1.1.1.1", 443),
+            address_info("1.1.1.1", 443),
+        ]
+        with patch("socket.getaddrinfo", return_value=answers):
+            self.assertEqual(
+                resolve_host_all("dualstack.example", 443),
+                ("2606:4700:4700::1111", "1.1.1.1"),
+            )
 
     def test_invalid_address_and_dns_errors_fail_with_controlled_errors(self) -> None:
         invalid_answer = (
@@ -319,6 +332,102 @@ class PinnedHTTPClientTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(Exception, "size limit"):
             client.get("https://wallhop.io/raw/x", max_bytes=4)
+
+    def test_dual_stack_fallback_connects_to_second_validated_ip(self) -> None:
+        attempted_ips: list[str] = []
+        answers = [
+            address_info("2606:4700:4700::1111", 443),
+            address_info("93.184.216.34", 443),
+        ]
+
+        class FakeSocket:
+            def settimeout(self, _timeout):
+                pass
+
+            def close(self):
+                pass
+
+        class FakeResponse:
+            status = 200
+
+            def read(self, _limit):
+                return b"ok-v4"
+
+            def getheaders(self):
+                return [("content-type", "text/plain")]
+
+        class FakeConnection:
+            def __init__(self, _host, *, port, timeout):
+                self.port = port
+                self.timeout = timeout
+                self.sock = None
+
+            def request(self, _method, _target, *, headers):
+                del headers
+
+            def getresponse(self):
+                return FakeResponse()
+
+            def close(self):
+                pass
+
+        class FakeSSLContext:
+            def wrap_socket(self, sock, *, server_hostname):
+                del server_hostname
+                return sock
+
+        def create_connection(addr, timeout=None):
+            del timeout
+            attempted_ips.append(addr[0])
+            if addr[0] == "2606:4700:4700::1111":
+                raise OSError("network unreachable")
+            return FakeSocket()
+
+        with (
+            patch("socket.getaddrinfo", return_value=answers),
+            patch("socket.create_connection", side_effect=create_connection),
+            patch("ssl.create_default_context", return_value=FakeSSLContext()),
+            patch("http.client.HTTPSConnection", FakeConnection),
+        ):
+            response = PinnedHTTPClient().get("https://dualstack.example/article", max_redirects=0)
+
+        self.assertEqual(response.body, b"ok-v4")
+        self.assertEqual(attempted_ips, ["2606:4700:4700::1111", "93.184.216.34"])
+
+    def test_post_falls_back_to_second_validated_ip_and_does_not_retry_policy_errors(self) -> None:
+        attempted: list[str] = []
+        answers = [
+            address_info("2606:4700:4700::1111", 8790),
+            address_info("93.184.216.34", 8790),
+        ]
+
+        def post_requester(url, pinned_ip, _port, _headers, _timeout, _max_bytes, body):
+            attempted.append(pinned_ip)
+            if pinned_ip == "2606:4700:4700::1111":
+                raise FetchError("upstream request failed")
+            return HTTPResponse(200, {"content-type": "application/json"}, body, url)
+
+        with patch("socket.getaddrinfo", return_value=answers):
+            response = PinnedHTTPClient(post_requester=post_requester).post(
+                "https://relay.example:8790/v1/recover",
+                b"{}",
+                same_origin="https://relay.example:8790",
+            )
+
+        self.assertEqual(response.body, b"{}")
+        self.assertEqual(attempted, ["2606:4700:4700::1111", "93.184.216.34"])
+
+        # Oversized responses fail immediately on the first IP instead of retrying the second.
+        policy_attempts: list[str] = []
+        with patch("socket.getaddrinfo", return_value=answers):
+            client = PinnedHTTPClient(
+                requester=lambda url, ip, *_args: (
+                    policy_attempts.append(ip) or HTTPResponse(200, {}, b"12345", url)
+                ),
+            )
+            with self.assertRaisesRegex(FetchError, "size limit"):
+                client.get("https://dualstack.example/x", max_bytes=4, max_redirects=0)
+        self.assertEqual(policy_attempts, ["2606:4700:4700::1111"])
 
     def test_https_redirect_cannot_downgrade_to_http(self) -> None:
         client = PinnedHTTPClient(

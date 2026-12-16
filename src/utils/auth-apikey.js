@@ -8,7 +8,7 @@ import isValidAuth, {
   isLegacyPasswordAuth,
 } from "@/utils/auth"
 import { checkMinifluxCompatibility } from "@/utils/miniflux-compatibility"
-import { clearSession, startSession } from "@/utils/session"
+import { clearSession, startSession } from "@/utils/session-state"
 import { forgetStaleApiKey, staleApiKeyIdsFor } from "@/utils/stale-api-keys"
 
 let descriptionCounter = 0

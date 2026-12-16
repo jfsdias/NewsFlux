@@ -93,10 +93,26 @@ const CARD_DECK_TERM_ALIASES = {
   ai: ["artificial", "intelligence", "inteligencia"],
   ia: ["artificial", "intelligence", "inteligencia"],
 }
-const SENTENCE_SEGMENTER =
+const DEFAULT_SENTENCE_SEGMENTER =
   typeof Intl.Segmenter === "function"
-    ? new Intl.Segmenter("pt-BR", { granularity: "sentence" })
+    ? new Intl.Segmenter(undefined, { granularity: "sentence" })
     : null
+const sentenceSegmenterCache = new Map()
+const getSentenceSegmenter = (locale) => {
+  if (!locale || typeof Intl.Segmenter !== "function") {
+    return DEFAULT_SENTENCE_SEGMENTER
+  }
+  if (sentenceSegmenterCache.has(locale)) {
+    return sentenceSegmenterCache.get(locale)
+  }
+  try {
+    const segmenter = new Intl.Segmenter(locale, { granularity: "sentence" })
+    sentenceSegmenterCache.set(locale, segmenter)
+    return segmenter
+  } catch {
+    return DEFAULT_SENTENCE_SEGMENTER
+  }
+}
 const DECORATIVE_IMAGE_PATTERN =
   /(?:^|[\W_])(?:logo|favicon|avatar|author|profile|social|share|icon|sprite|badge|ad|ads|advert|advertisement|sponsor|tracking|tracker|pixel|beacon|spacer|blank|analytics)(?:$|[\W_])/i
 const DECORATIVE_CONTEXT_PATTERN =
@@ -110,6 +126,16 @@ const EXCLUDED_PREVIEW_SELECTOR =
 const SEMANTIC_TEXT_BLOCK_SELECTOR = "article, main, section, div, li, blockquote, p"
 const DOCUMENT_BLOCK_SELECTOR =
   "address, article, blockquote, dd, div, dl, dt, fieldset, figcaption, h1, h2, h3, h4, h5, h6, li, main, ol, p, pre, section, table, td, th, tr, ul"
+const FALLBACK_MEDIA_TAGS = new Set([
+  "img",
+  "video",
+  "audio",
+  "iframe",
+  "canvas",
+  "svg",
+  "picture",
+  "source",
+])
 
 const getUriScheme = (url) => {
   const match = /^([a-z][a-z\d+.-]*):/i.exec(url)
@@ -783,11 +809,64 @@ const getNodeText = (node) => {
     return normalizeText(node.textContent ?? "")
   }
 
-  const clone = node.cloneNode(true)
-  for (const lineBreak of clone.querySelectorAll("br")) {
-    lineBreak.replaceWith(clone.ownerDocument.createTextNode(" "))
+  let text = ""
+  const walk = (current) => {
+    for (let child = current.firstChild; child; child = child.nextSibling) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        text += child.nodeValue ?? ""
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        if (child.tagName.toLowerCase() === "br") {
+          text += " "
+        } else {
+          walk(child)
+        }
+      }
+    }
   }
-  return normalizeText(clone.textContent ?? "")
+  walk(node)
+  return normalizeText(text)
+}
+
+const getOwnBlockTextAndLinkDensity = (block) => {
+  let text = ""
+  let linkedTextLength = 0
+
+  const walk = (node, linkBuffer) => {
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        const value = child.nodeValue ?? ""
+        text += value
+        if (linkBuffer !== null) {
+          linkBuffer.value += value
+        }
+        continue
+      }
+      if (child.nodeType !== Node.ELEMENT_NODE) {
+        continue
+      }
+      if (child.matches(SEMANTIC_TEXT_BLOCK_SELECTOR)) {
+        continue
+      }
+      const tagName = child.tagName.toLowerCase()
+      if (tagName === "br") {
+        text += " "
+        continue
+      }
+      if (tagName === "a" && linkBuffer === null) {
+        const nextLinkBuffer = { value: "" }
+        walk(child, nextLinkBuffer)
+        linkedTextLength += normalizeText(nextLinkBuffer.value).length
+        continue
+      }
+      walk(child, linkBuffer)
+    }
+  }
+
+  walk(block, null)
+  const normalizedText = normalizeText(text)
+  const linkDensity =
+    normalizedText.length === 0 ? 1 : Math.min(1, linkedTextLength / normalizedText.length)
+  return { linkDensity, text: normalizedText }
 }
 
 const isSentenceLikeLead = (text) =>
@@ -801,7 +880,15 @@ const isBoilerplateText = (text) =>
   PREVIEW_BOILERPLATE_PATTERN.test(normalizeBoilerplateText(text)) ||
   /^(?:by|written by|author|por|escrito por)\s+/i.test(text)
 
-const createPreviewCandidate = ({ author, element, index, linkElement = element, text, title }) => {
+const createPreviewCandidate = ({
+  author,
+  element,
+  index,
+  linkDensity: providedLinkDensity,
+  linkElement = element,
+  text,
+  title,
+}) => {
   const normalizedText = normalizeText(text)
   const comparableText = normalizeComparableText(normalizedText)
   if (
@@ -814,7 +901,12 @@ const createPreviewCandidate = ({ author, element, index, linkElement = element,
     return null
   }
 
-  const linkDensity = linkElement ? getParagraphLinkDensity(linkElement, normalizedText.length) : 0
+  const linkDensity =
+    typeof providedLinkDensity === "number"
+      ? providedLinkDensity
+      : linkElement
+        ? getParagraphLinkDensity(linkElement, normalizedText.length)
+        : 0
   if (linkDensity > 0.55) {
     return null
   }
@@ -827,14 +919,15 @@ const selectBestPreviewCandidate = (candidates) =>
   candidates.toSorted((left, right) => right.score - left.score || left.index - right.index)[0] ??
   null
 
-const splitIntoSentences = (text) => {
+const splitIntoSentences = (text, locale) => {
   const normalizedText = normalizeText(text)
   if (!normalizedText) {
     return []
   }
 
-  if (SENTENCE_SEGMENTER) {
-    return [...SENTENCE_SEGMENTER.segment(normalizedText)]
+  const segmenter = getSentenceSegmenter(locale)
+  if (segmenter) {
+    return [...segmenter.segment(normalizedText)]
       .map(({ segment }) => normalizeText(segment))
       .filter(Boolean)
   }
@@ -1002,7 +1095,12 @@ const isEligibleCardDeckFallback = (text, title, author) =>
   !isCardDeckTitleRepeat(text, title) &&
   (!author || normalizeComparableText(text) !== normalizeComparableText(author))
 
-const collectDocumentTextSegments = (root) => {
+const prepareDocumentFallback = (doc) => {
+  const root = doc.body ?? doc.documentElement
+  if (!root) {
+    return []
+  }
+
   const segments = []
   let text = ""
   let linkedTextLength = 0
@@ -1014,125 +1112,125 @@ const collectDocumentTextSegments = (root) => {
     text = ""
     linkedTextLength = 0
   }
-  const walker = root.ownerDocument.createTreeWalker(
-    root,
-    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
-  )
 
-  while (walker.nextNode()) {
-    const node = walker.currentNode
-    if (node.nodeType === Node.ELEMENT_NODE) {
-      const tagName = node.tagName.toLowerCase()
+  const walk = (node, insideLink) => {
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        const nodeText = child.nodeValue ?? ""
+        text += nodeText
+        if (insideLink) {
+          linkedTextLength += nodeText.length
+        }
+        continue
+      }
+      if (child.nodeType !== Node.ELEMENT_NODE) {
+        continue
+      }
+      const tagName = child.tagName.toLowerCase()
+      if (FALLBACK_MEDIA_TAGS.has(tagName) || hasBoilerplateContext(child)) {
+        continue
+      }
       if (tagName === "br") {
         flush()
-      } else if (
-        node !== root &&
-        node.matches(DOCUMENT_BLOCK_SELECTOR) &&
-        (text.trim() || linkedTextLength)
-      ) {
+        continue
+      }
+      if (child.matches(DOCUMENT_BLOCK_SELECTOR) && (text.trim() || linkedTextLength)) {
         flush()
       }
-      continue
-    }
-
-    const nodeText = node.nodeValue ?? ""
-    text += nodeText
-    if (node.parentElement?.closest("a")) {
-      linkedTextLength += nodeText.length
+      walk(child, insideLink || tagName === "a")
     }
   }
 
+  walk(root, false)
   flush()
   return segments
 }
 
-const prepareDocumentFallback = (doc) => {
-  const root = doc.body?.cloneNode(true) ?? doc.documentElement?.cloneNode(true)
-  if (!root) {
-    return []
-  }
-
-  for (const element of root.querySelectorAll("*")) {
-    if (element.parentElement && hasBoilerplateContext(element)) {
-      element.remove()
+const collectParagraphCandidates = (doc, { author, limit = Number.POSITIVE_INFINITY, title }) => {
+  const candidates = []
+  for (const [index, paragraph] of [...doc.querySelectorAll("p")].entries()) {
+    const candidate = createPreviewCandidate({
+      author,
+      element: paragraph,
+      index,
+      text: getNodeText(paragraph),
+      title,
+    })
+    if (candidate) {
+      candidates.push(candidate)
+      if (candidates.length >= limit) {
+        break
+      }
     }
   }
-  for (const node of root.querySelectorAll(
-    "img, video, audio, iframe, canvas, svg, picture, source",
-  )) {
-    node.remove()
-  }
-  for (const figure of root.querySelectorAll("figure")) {
-    if (!normalizeText(figure.textContent ?? "")) {
-      figure.remove()
-    }
-  }
-
-  return collectDocumentTextSegments(root)
+  return candidates
 }
 
-const extractSemanticPreview = (doc, entry) => {
+const collectSemanticBlockCandidates = (
+  doc,
+  { author, limit = Number.POSITIVE_INFINITY, title },
+) => {
+  const candidates = []
+  for (const [index, block] of [
+    ...doc.querySelectorAll("article, main, section, div, li, blockquote"),
+  ].entries()) {
+    const { linkDensity, text } = getOwnBlockTextAndLinkDensity(block)
+    const candidate = createPreviewCandidate({
+      author,
+      element: block,
+      index,
+      linkDensity,
+      text,
+      title,
+    })
+    if (candidate) {
+      candidates.push(candidate)
+      if (candidates.length >= limit) {
+        break
+      }
+    }
+  }
+  return candidates
+}
+
+const collectFallbackCandidates = (doc, { author, limit = Number.POSITIVE_INFINITY, title }) => {
+  const candidates = []
+  for (const [index, { linkedTextLength, text }] of prepareDocumentFallback(doc).entries()) {
+    const candidate = createPreviewCandidate({
+      author,
+      index,
+      linkDensity: Math.min(1, linkedTextLength / text.length),
+      text,
+      title,
+    })
+    if (candidate) {
+      candidates.push(candidate)
+      if (candidates.length >= limit) {
+        break
+      }
+    }
+  }
+  return candidates
+}
+
+const resolvePreviewCandidates = (doc, entry) => {
   const title = normalizeComparableText(entry.title ?? "")
   const author = normalizeComparableText(entry.author ?? "")
-  const paragraphCandidates = [...doc.querySelectorAll("p")]
-    .map((paragraph, index) =>
-      createPreviewCandidate({
-        author,
-        element: paragraph,
-        index,
-        text: getNodeText(paragraph),
-        title,
-      }),
-    )
-    .filter(Boolean)
-  let selected = selectBestPreviewCandidate(paragraphCandidates)
-  let previewSource = "paragraph"
-
-  if (!selected) {
-    const semanticBlocks = [...doc.querySelectorAll("article, main, section, div, li, blockquote")]
-    const blockCandidates = semanticBlocks
-      .map((block, index) => {
-        const ownText = block.cloneNode(true)
-        for (const child of ownText.querySelectorAll(SEMANTIC_TEXT_BLOCK_SELECTOR)) {
-          child.remove()
-        }
-        return createPreviewCandidate({
-          author,
-          element: block,
-          index,
-          linkElement: ownText,
-          text: getNodeText(ownText),
-          title,
-        })
-      })
-      .filter(Boolean)
-    selected = selectBestPreviewCandidate(blockCandidates)
-    previewSource = "block"
+  const paragraphCandidates = collectParagraphCandidates(doc, { author, title })
+  if (paragraphCandidates.length > 0) {
+    return { candidates: paragraphCandidates, previewSource: "paragraph" }
   }
 
-  if (!selected) {
-    const fallbackCandidates = prepareDocumentFallback(doc)
-      .map(({ linkedTextLength, text }, index) => {
-        const candidate = createPreviewCandidate({ author, index, text, title })
-        if (!candidate) {
-          return null
-        }
-        const linkDensity = Math.min(1, linkedTextLength / text.length)
-        if (linkDensity > 0.55) {
-          return null
-        }
-        return {
-          ...getTextCandidateScore({ index, linkDensity, text }),
-          index,
-          linkDensity,
-          text,
-        }
-      })
-      .filter(Boolean)
-    selected = selectBestPreviewCandidate(fallbackCandidates)
-    previewSource = "document-fallback"
+  const blockCandidates = collectSemanticBlockCandidates(doc, { author, title })
+  if (blockCandidates.length > 0) {
+    return { candidates: blockCandidates, previewSource: "block" }
   }
 
+  const fallbackCandidates = collectFallbackCandidates(doc, { author, title })
+  return { candidates: fallbackCandidates, previewSource: "document-fallback" }
+}
+
+const formatSemanticPreview = (selected, previewSource) => {
   if (!selected) {
     return {
       previewConfidence: 0,
@@ -1151,79 +1249,50 @@ const extractSemanticPreview = (doc, entry) => {
   }
 }
 
+const extractSemanticPreview = (doc, entry) => {
+  const { candidates, previewSource } = resolvePreviewCandidates(doc, entry)
+  return formatSemanticPreview(selectBestPreviewCandidate(candidates), previewSource)
+}
+
 const collectCardDeckBlocks = (doc, entry) => {
   const title = normalizeComparableText(entry.title ?? "")
   const author = normalizeComparableText(entry.author ?? "")
-  const paragraphs = []
-  for (const [index, paragraph] of [...doc.querySelectorAll("p")].entries()) {
-    const candidate = createPreviewCandidate({
-      author,
-      element: paragraph,
-      index,
-      text: getNodeText(paragraph),
-      title,
-    })
-    if (candidate) {
-      paragraphs.push(candidate)
-      if (paragraphs.length >= MAX_CARD_DECK_BLOCKS) {
-        break
-      }
-    }
-  }
+  const paragraphs = collectParagraphCandidates(doc, {
+    author,
+    limit: MAX_CARD_DECK_BLOCKS,
+    title,
+  })
   if (paragraphs.length > 0) {
     return paragraphs
   }
 
-  const semanticBlocks = []
-  for (const [index, block] of [
-    ...doc.querySelectorAll("article, main, section, div, li, blockquote"),
-  ].entries()) {
-    const ownText = block.cloneNode(true)
-    for (const child of ownText.querySelectorAll(SEMANTIC_TEXT_BLOCK_SELECTOR)) {
-      child.remove()
-    }
-    const candidate = createPreviewCandidate({
-      author,
-      element: block,
-      index,
-      linkElement: ownText,
-      text: getNodeText(ownText),
-      title,
-    })
-    if (candidate) {
-      semanticBlocks.push(candidate)
-      if (semanticBlocks.length >= MAX_CARD_DECK_BLOCKS) {
-        break
-      }
-    }
-  }
+  const semanticBlocks = collectSemanticBlockCandidates(doc, {
+    author,
+    limit: MAX_CARD_DECK_BLOCKS,
+    title,
+  })
   if (semanticBlocks.length > 0) {
     return semanticBlocks
   }
 
-  return prepareDocumentFallback(doc)
-    .map(({ linkedTextLength, text }, index) => {
-      const candidate = createPreviewCandidate({ author, index, text, title })
-      if (!candidate) {
-        return null
-      }
-      const linkDensity = Math.min(1, linkedTextLength / text.length)
-      return linkDensity <= 0.55 ? { ...candidate, linkDensity } : null
-    })
-    .filter(Boolean)
-    .slice(0, MAX_CARD_DECK_BLOCKS)
+  return collectFallbackCandidates(doc, {
+    author,
+    limit: MAX_CARD_DECK_BLOCKS,
+    title,
+  })
 }
 
-const extractCardDeck = (doc, entry, preview) => {
-  const blocks = collectCardDeckBlocks(doc, entry)
+const extractCardDeck = (doc, entry, preview, { blocks: providedBlocks, locale } = {}) => {
+  const blocks = providedBlocks ?? collectCardDeckBlocks(doc, entry)
   const title = normalizeText(entry.title ?? "")
   const titleTerms = getCardDeckTerms(title)
   const author = normalizeText(entry.author ?? "")
+  const resolvedLocale = locale ?? entry?.locale ?? undefined
   const candidates = []
   let sentenceIndex = 0
 
   for (const block of blocks) {
-    for (const sentence of splitIntoSentences(block.text)) {
+    for (const sentence of splitIntoSentences(block.text, resolvedLocale)) {
       sentenceIndex += 1
       const candidate = scoreCardDeckCandidate({
         linkDensity: block.linkDensity ?? 0,
@@ -1271,7 +1340,7 @@ const extractCardDeck = (doc, entry, preview) => {
   }
 }
 
-const prepareEntry = (entry) => {
+const prepareEntry = (entry, { includeHeadings = false, locale } = {}) => {
   const content = typeof entry.content === "string" ? entry.content : ""
   const doc = new DOMParser().parseFromString(content, "text/html")
   const isWeiboFeed =
@@ -1286,15 +1355,22 @@ const prepareEntry = (entry) => {
     weiboImage?.getAttribute("src") ?? "",
   )
   const cover = imageSelection.candidates[0] ?? null
-  const preview = extractSemanticPreview(doc, entry)
-  const cardDeck = extractCardDeck(doc, entry, preview)
-
-  return {
+  const { candidates: previewCandidates, previewSource } = resolvePreviewCandidates(doc, entry)
+  const preview = formatSemanticPreview(
+    selectBestPreviewCandidate(previewCandidates),
+    previewSource,
+  )
+  const cardDeck = extractCardDeck(doc, entry, preview, {
+    blocks: previewCandidates.slice(0, MAX_CARD_DECK_BLOCKS),
+    locale,
+  })
+  // Headings are only needed in the reader (articleHeadingsState extracts on demand when omitted);
+  // skipping eager heading extraction in batch list preparation avoids unnecessary DOM queries.
+  const prepared = {
     ...entry,
     content,
     enclosures,
     attachments,
-    headings: extractHeadingsFromDocument(doc),
     coverCandidates: imageSelection.candidates,
     coverCardCandidates: imageSelection.cardCandidates,
     coverSource: cover?.src ?? null,
@@ -1307,6 +1383,12 @@ const prepareEntry = (entry) => {
     ...cardDeck,
     isMedia: Boolean(attachments.primaryMedia || embeddedMedia),
   }
+
+  if (includeHeadings) {
+    prepared.headings = extractHeadingsFromDocument(doc)
+  }
+
+  return prepared
 }
 
 export { extractCardDeck, extractImageCandidates, extractSemanticPreview }

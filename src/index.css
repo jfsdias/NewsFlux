@@ -117,7 +117,9 @@ html[data-status-scrim="on"] .pwa-status-bar {
   }
 }
 
-a {
+/* Inline links in feed prose keep their breathing room. The rule is scoped to the article body:
+   a global anchor margin also moved navigation, menu and icon links across the app. */
+.article-body a {
   margin-left: 0.25rem;
   margin-right: 0.25rem;
 }

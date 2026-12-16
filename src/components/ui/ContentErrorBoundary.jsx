@@ -24,7 +24,7 @@ const ContentErrorFallback = ({ originalUrl, onRetry }) => {
           <a
             className="content-error-boundary-link"
             href={actions.originalUrl}
-            rel="noopener"
+            rel="noopener noreferrer"
             target="_blank"
           >
             {polyglot.t("reader_chrome.open_original")}

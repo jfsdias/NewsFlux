@@ -1,4 +1,4 @@
-export const HOME_PAGE_VIEWS = ["home", "all", "today", "starred", "history"]
+export const HOME_PAGE_VIEWS = ["home", "all", "today", "catch-up", "starred", "history"]
 export const DEFAULT_HOME_TARGET = Object.freeze({ type: "view", id: "home" })
 
 const HOME_PAGE_VIEW_SET = new Set(HOME_PAGE_VIEWS)

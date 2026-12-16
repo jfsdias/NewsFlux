@@ -69,7 +69,12 @@ const extractTextFromHtml = (html) => {
   return html
     .replaceAll(/<[^>]*>/g, "")
     .replaceAll("&nbsp;", " ")
-    .replaceAll(/&#(\d+);/g, (_match, codePoint) => String.fromCodePoint(codePoint))
+    .replaceAll(/&#(\d+);/g, (match, digits) => {
+      const codePoint = Number(digits)
+      return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10_ff_ff
+        ? String.fromCodePoint(codePoint)
+        : match
+    })
     .replaceAll(/&([a-z]+);/g, (_match, entity) => NAMED_HTML_ENTITIES[entity] ?? "")
     .trim()
 }

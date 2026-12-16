@@ -83,9 +83,37 @@ jobs:
        needs.validate.outputs.dependency-type == 'direct:development')
     runs-on: ubuntu-latest
     permissions:
+      checks: read
       contents: write
       pull-requests: write
     steps:
+      - name: Require the quality gate to pass on the PR head
+        # "All required checks" is the aggregate job (ci-ok) of quality.yaml. It must have concluded
+        # success on this exact head SHA before the PR is merged. Waits up to 30 minutes for it.
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          for attempt in $(seq 1 60); do
+            state=$(gh api "repos/$REPO/commits/$EXPECTED_HEAD/check-runs?check_name=All+required+checks&per_page=100" \
+              --jq '.check_runs | sort_by(.id) | last | if . == null then "missing" else "\(.status) \(.conclusion // "none")" end')
+            case "$state" in
+              "completed success")
+                echo "All required checks passed for $EXPECTED_HEAD"
+                exit 0
+                ;;
+              completed*)
+                echo "::error::All required checks did not pass for $EXPECTED_HEAD: $state"
+                exit 1
+                ;;
+            esac
+            echo "Waiting for All required checks on $EXPECTED_HEAD (attempt $attempt): $state"
+            sleep 30
+          done
+          echo "::error::Timed out waiting for All required checks on $EXPECTED_HEAD"
+          exit 1
+
       - name: Merge eligible Dependabot PR
         run: gh pr merge --squash --match-head-commit "$EXPECTED_HEAD" "$PR_URL"
         env:
