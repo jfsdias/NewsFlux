@@ -41,8 +41,8 @@ for (const width of [466, 884]) {
     }
     const toggle = page.getByRole("switch", { name: "Optimized reading" })
     const article = page.locator(".article-body")
-    // Feed markup keeps ids but not data-* attributes (article HTML sanitizer).
-    const prose = page.locator("#presentation-prose")
+    // Feed markup prefixes ids (`feed-anchor-`) to prevent DOM clobbering, and drops data-* attributes.
+    const prose = page.locator("#feed-anchor-presentation-prose")
     const marker = prose.locator("[hidden]")
     const lead = prose.locator("p").first()
     await expect(prose).toBeVisible()
