@@ -231,11 +231,12 @@ const expectImmersiveFrame = async (page, { fold = false } = {}) => {
 
   // The rail: named round buttons of 44px or more, clear of every line of text.
   const buttons = rail(page).getByRole("button")
-  await expect(buttons).toHaveCount(5)
+  await expect(buttons).toHaveCount(6)
   for (const name of [
     "Next article",
     "Save for later",
     "Mark as read",
+    "Fetch original content",
     /^(Share|Open original)$/,
     "More actions",
   ]) {
@@ -313,7 +314,7 @@ test("IMMERSIVE-3: every former reader action is still reachable from the rail o
 }) => {
   const { page, errors } = await openReader(openApp, mock, { viewport: VIEWPORTS["466"] })
 
-  // Rail: Later stars the story and reports it; Mark as read toggles the status.
+  // Rail: Later stars the story and reports it; Mark as read toggles the status; Fetch loads full content.
   const later = rail(page).getByRole("button", { name: "Save for later" })
   await later.click()
   await expect(rail(page).getByRole("button", { name: "Remove from later" })).toHaveAttribute(
@@ -322,6 +323,22 @@ test("IMMERSIVE-3: every former reader action is still reachable from the rail o
   )
   await rail(page).getByRole("button", { name: "Mark as read" }).click()
   await expect(rail(page).getByRole("button", { name: "Mark as unread" })).toBeVisible()
+
+  await page.context().route(`${mock.url}/v1/entries/601/fetch-content*`, (route) =>
+    route.fulfill({
+      json: {
+        content: "<h2>Fetched section</h2><p>Full original story fetched from the side rail.</p>",
+        reading_time: 5,
+      },
+    }),
+  )
+  const fetchButton = rail(page).getByRole("button", { name: "Fetch original content" })
+  await expect(fetchButton).toBeEnabled()
+  await fetchButton.click()
+  await expect(
+    page.getByText("Full original story fetched from the side rail.", { exact: true }),
+  ).toBeVisible()
+  await expect(fetchButton).toBeDisabled()
 
   // More: the grouped sheet carries everything else the classic bars offered.
   await rail(page).getByRole("button", { name: "More actions" }).click()
@@ -454,8 +471,9 @@ test.describe("IMMERSIVE coach mark", () => {
     await expect(coach(page)).toContainText("Swipe up for the next story.")
     // The rail's main buttons, enlarged with their names.
     const listed = coach(page).getByRole("list", { name: "Reader buttons" }).getByRole("listitem")
-    await expect(listed).toHaveCount(5)
+    await expect(listed).toHaveCount(6)
     await expect(listed.first()).toContainText("Next")
+    await expect(listed.filter({ hasText: "Full text" })).toHaveCount(1)
     // Focus starts on Skip and stays inside the dialog.
     const skip = coach(page).getByRole("button", { name: "Skip" })
     await expect(skip).toBeFocused()

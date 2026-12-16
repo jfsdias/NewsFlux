@@ -11,6 +11,7 @@ import {
   IconFontColors,
   IconLaunch,
   IconLeft,
+  IconLoading,
   IconMessage,
   IconMinusCircle,
   IconMore,
@@ -834,6 +835,14 @@ const ActionButtons = ({
         label: actionLabels.status,
         onClick: () => handleToggleStatus(activeContent),
         tone: isUnread ? "dismiss" : undefined,
+      },
+      fetch: {
+        busy: isOriginalContentLoading,
+        disabled: isOriginalContentFetchDisabled,
+        icon: isOriginalContentLoading ? <IconLoading /> : <IconCloudDownload />,
+        key: "fetch",
+        label: actionLabels.fetch,
+        onClick: handleFetchOriginalContent,
       },
       summarize: {
         icon: <IconThunderbolt />,

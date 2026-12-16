@@ -205,6 +205,12 @@ body:not([arco-theme="dark"]) .imm-chrome {
     top: calc(env(viewport-segment-top 0 1, 342px) + 8px);
     bottom: auto;
   }
+
+  /* Seven 44px buttons fit under the 342px hinge on a 669px display with a tighter 2px gap. */
+  .reader-rail:has(> :nth-child(7)) {
+    top: calc(env(viewport-segment-top 0 1, 342px) + 3px);
+    gap: 2px;
+  }
 }
 
 /* Small screens: 44px buttons, closer together, still above the 44px minimum. */

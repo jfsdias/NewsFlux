@@ -119,6 +119,7 @@ test("rail action order", () => {
     "next",
     "star",
     "status",
+    "fetch",
     "summarize",
     "share",
     "more",
@@ -127,19 +128,24 @@ test("rail action order", () => {
     "next",
     "star",
     "status",
+    "fetch",
     "open",
     "more",
   ])
-  assert.deepEqual(resolveReaderRailOrder(), ["next", "star", "status", "open", "more"])
-  // More is always last and Summarize never shows without AI.
+  assert.deepEqual(resolveReaderRailOrder(), ["next", "star", "status", "fetch", "open", "more"])
+  // More is always last, Fetch stays on the rail, and Summarize never shows without AI.
   for (const canSummarize of [true, false]) {
     for (const canShare of [true, false]) {
       const order = resolveReaderRailOrder({ canShare, canSummarize })
       assert.equal(order.at(-1), "more")
       assert.equal(order.at(0), "next")
+      assert.equal(order.includes("fetch"), true)
       assert.equal(order.includes("summarize"), canSummarize)
-      // Six buttons of 44px and 8px gaps fit under a fold's hinge on the 669px inner display.
-      assert.ok(order.length * 44 + (order.length - 1) * 8 <= 669 - 342 - 16)
+      // Up to seven 44px buttons fit under a fold's hinge on the 669px inner display
+      // (8px gap for 6 buttons; 2px gap with 3px top/bottom inset for 7 buttons).
+      const gap = order.length >= 7 ? 2 : 8
+      const inset = order.length >= 7 ? 6 : 16
+      assert.ok(order.length * 44 + (order.length - 1) * gap <= 669 - 342 - inset)
     }
   }
 })
