@@ -50,8 +50,8 @@ class RateLimiter:
     """In-memory token bucket per key: `limit_per_minute` requests a minute, with bursts up to that many.
 
     Thread-safe. Keys are opaque strings (a client IP or a hash of an API key). A bucket that has fully
-    refilled is forgotten, and the table never holds more than `max_keys` buckets, so memory stays
-    bounded however many clients come and go.
+    refilled is forgotten. At capacity, new identities are refused until an idle bucket expires;
+    active limits are never evicted. Saturation can temporarily deny new clients.
     """
 
     def __init__(
@@ -63,6 +63,8 @@ class RateLimiter:
     ) -> None:
         if not 1 <= limit_per_minute <= MAX_RATE_LIMIT_PER_MINUTE:
             raise ValueError("limit_per_minute is out of range")
+        if max_keys < 1:
+            raise ValueError("max_keys must be positive")
         self._capacity = float(limit_per_minute)
         self._refill_per_second = limit_per_minute / RATE_LIMIT_WINDOW_SECONDS
         self._clock = clock
@@ -73,9 +75,12 @@ class RateLimiter:
 
     def retry_after(self, key: str) -> int:
         """Spends one token of `key`. Returns 0 when the request may proceed, else whole seconds to wait."""
-        now = self._clock()
         with self._lock:
+            now = self._clock()
             self._forget_full_buckets(now)
+            if key not in self._buckets and len(self._buckets) >= self._max_keys:
+                _, (_, oldest) = next(iter(self._buckets.items()))
+                return max(1, math.ceil(RATE_LIMIT_WINDOW_SECONDS - (now - oldest)))
             tokens, updated = self._buckets.pop(key, (self._capacity, now))
             tokens = min(self._capacity, tokens + (now - updated) * self._refill_per_second)
             if tokens >= 1.0:
@@ -84,8 +89,6 @@ class RateLimiter:
             else:
                 retry = max(1, math.ceil((1.0 - tokens) / self._refill_per_second))
             self._buckets[key] = (tokens, now)
-            while len(self._buckets) > self._max_keys:
-                self._buckets.popitem(last=False)
             return retry
 
     def _forget_full_buckets(self, now: float) -> None:
@@ -206,12 +209,12 @@ def make_handler(*, auth, settings: ServerSettings, cache: HeadlineCache):
 
         def _throttled(self, cors: dict[str, str]) -> bool:
             """Answers 429 when this client or this API key has used up its minute. Runs before authentication,
-            because authenticating costs a Miniflux call. Both buckets are charged on every request."""
+            because authenticating costs a Miniflux call. A rejected IP does not consume a key bucket."""
             ip_wait = limiter.retry_after("ip:" + client_ip(
                 str(self.client_address[0]), self.headers.get("X-Forwarded-For"), settings.trusted_proxy_ips))
             api_key = self.headers.get("X-Miniflux-API-Key")
             key_wait = 0
-            if api_key:
+            if api_key and not ip_wait:
                 key_digest = hashlib.sha256(api_key.encode("utf-8")).hexdigest()
                 key_wait = limiter.retry_after("key:" + key_digest)
             wait = max(ip_wait, key_wait)

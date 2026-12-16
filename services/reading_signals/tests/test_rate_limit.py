@@ -4,6 +4,7 @@ import json
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 import urllib.error
 import urllib.request
 from datetime import date
@@ -61,6 +62,34 @@ class RateLimiterTests(unittest.TestCase):
         clock.now += 61.0
         limiter.retry_after("ip:d")
         self.assertEqual(list(limiter._buckets), ["ip:d"])
+
+    def test_saturation_preserves_active_limits_and_recovers_after_idle(self) -> None:
+        clock = FakeClock()
+        limiter = RateLimiter(1, clock=clock, max_keys=2)
+        self.assertEqual(limiter.retry_after("victim"), 0)
+        self.assertEqual(limiter.retry_after("attacker"), 0)
+        for index in range(100):
+            self.assertEqual(limiter.retry_after(f"new-{index}"), 60)
+        self.assertEqual(limiter.retry_after("victim"), 60)
+        self.assertEqual(len(limiter._buckets), 2)
+        clock.now += 60
+        self.assertEqual(limiter.retry_after("new-client"), 0)
+
+    def test_invalid_capacity_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            RateLimiter(1, max_keys=0)
+
+    def test_concurrent_new_keys_cannot_evict_an_active_bucket(self) -> None:
+        limiter = RateLimiter(1, clock=FakeClock(), max_keys=2)
+        self.assertEqual(limiter.retry_after("victim"), 0)
+        self.assertEqual(limiter.retry_after("attacker"), 0)
+        threads = [threading.Thread(target=limiter.retry_after, args=(f"new-{i}",)) for i in range(100)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(limiter.retry_after("victim"), 60)
+        self.assertEqual(len(limiter._buckets), 2)
 
     def test_invalid_limits_are_rejected(self) -> None:
         for limit in (0, 10_001):
@@ -152,6 +181,25 @@ class RateLimitHttpTests(unittest.TestCase):
         self.assertEqual(self.request("GET", "/v1/export")[0], 200)
         self.assertEqual(self.request("GET", "/v1/affinity")[0], 200)
         self.assertEqual(self.request("POST", "/v1/signals/reset")[0], 429)
+
+    def test_denied_ip_does_not_create_key_buckets(self) -> None:
+        calls = []
+        original = RateLimiter.retry_after
+
+        def record(limiter, key):
+            calls.append(key)
+            return original(limiter, key)
+
+        with patch.object(RateLimiter, "retry_after", record):
+            for _ in range(3):
+                self.assertEqual(self.request()[0], 200)
+            calls.clear()
+            status, body, headers = self.request(key="untrusted-new-key")
+        self.assertEqual((status, body), (429, {"error": "rate_limited"}))
+        self.assertEqual(len(calls), 1)
+        self.assertTrue(calls[0].startswith("ip:"))
+        self.assertGreaterEqual(int(headers["Retry-After"]), 1)
+        self.assertEqual(headers["Access-Control-Allow-Origin"], ORIGIN)
 
     def test_healthz_is_not_throttled(self) -> None:
         for _ in range(3):
