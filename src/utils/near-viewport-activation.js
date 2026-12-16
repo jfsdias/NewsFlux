@@ -76,5 +76,3 @@ export const observeNearViewport = (
     observer.disconnect()
   }
 }
-
-export default observeNearViewport

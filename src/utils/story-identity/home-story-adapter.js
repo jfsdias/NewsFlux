@@ -162,5 +162,3 @@ export function storyRows(items, othersById = new Map()) {
     return { entry, others, story: item.data }
   })
 }
-
-export default applyStoryProjection

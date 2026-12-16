@@ -160,5 +160,3 @@ export function useHomeStoryProjection({
 
   return context.projectedItems
 }
-
-export default useHomeStoryProjection

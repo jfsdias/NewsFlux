@@ -476,5 +476,3 @@ export function resetGlobalStoryIdentity() {
     globalController = null
   }
 }
-
-export default StoryRequestController

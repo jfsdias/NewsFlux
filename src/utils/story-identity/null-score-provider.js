@@ -8,6 +8,7 @@ import { ScoreProvider } from "./score-provider"
  * - Always yields flat, unclustered Home feed.
  * - No ML models, no network egress, no performance overhead.
  */
+// eslint-disable-next-line import/prefer-default-export
 export class NullScoreProvider extends ScoreProvider {
   /**
    * @param {Array<Object>} articles
@@ -22,5 +23,3 @@ export class NullScoreProvider extends ScoreProvider {
     }
   }
 }
-
-export default NullScoreProvider

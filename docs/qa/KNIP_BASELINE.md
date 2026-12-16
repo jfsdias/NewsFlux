@@ -25,7 +25,7 @@ Before this change `pnpm knip` exited 1 with 56 unused files, 38 unused exports 
 
 (\*) The `/src/` unresolved import only appeared after the harness files became entries.
 
-The accepted findings are recorded in [`knip-baseline.json`](../../knip-baseline.json) (43 entries). `pnpm knip:check` (`scripts/check-knip-baseline.js`) fails when:
+The accepted findings are recorded in [`knip-baseline.json`](../../knip-baseline.json) (none at the latest update, see [Current status](#current-status-wave-2-burn-down)). `pnpm knip:check` (`scripts/check-knip-baseline.js`) fails when:
 
 1. any **blocking** finding appears (unused file, dependency, unlisted dependency, unresolved import, binary...);
 2. a **new** unused or duplicate export appears that is not in the baseline;
@@ -33,7 +33,7 @@ The accepted findings are recorded in [`knip-baseline.json`](../../knip-baseline
 
 To accept a reviewed change run `node scripts/check-knip-baseline.js --update`; the command refuses to record a baseline while blocking findings exist.
 
-## Classification of the 43 accepted entries
+## Classification of the 43 accepted entries (historical snapshot)
 
 | Category              | Entries | Notes                                                                                                                                                                           |
 | --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -41,6 +41,18 @@ To accept a reviewed change run `node scripts/check-knip-baseline.js --update`; 
 | Product API surface   | 29      | Utilities that expose helpers no other module imports today (for example `markCategoryAsRead`, `getUTCDate`, `isDarkMode`, `extractCardDeck`). None were removed in this phase. |
 
 Each entry is a **candidate for a later, separately authorized cleanup**, not a defect. Removing an export can break tests that import it, so every removal needs its own change, the suite and the build.
+
+## Current status (Wave 2 burn-down)
+
+The accepted baseline is empty (`knip-baseline.json` holds `"accepted": []`). The 24 entries open when Wave 2 started were burned down by removing the export, not by accepting it:
+
+- named exports nothing imported: `isDarkMode`, `extractCardDeck`, `extractImageCandidates`, the `WINDOW_CLASSES` re-export in `windowClassState.js`, and the `detectCodeLanguage` re-export in `highlighter.js`. `extractSemanticPreview` had no caller at all, so the function was deleted;
+- default exports nothing imported: the story-identity modules, `near-viewport-activation.js` and the story harness. `highlighter.js` also lost a duplicate language table (`CodeBlock` uses `code-languages.js`);
+- single-export modules that lost their default now carry `// eslint-disable-next-line import/prefer-default-export`, the same precedent as `home-headline-substance.js`.
+
+Test imports count as usage for knip: `near-viewport-activation.test.js` was the last consumer of a default export, and once it imports the named export the finding disappeared without a new one. An export that only a test imports is therefore kept alive by that test.
+
+After `node scripts/check-knip-baseline.js --update`, run `prettier --write knip-baseline.json`: the script writes `JSON.stringify` layout, which prettier reformats.
 
 ## Known limitation: code used only by harnesses
 

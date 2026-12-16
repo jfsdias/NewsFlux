@@ -3,3 +3,8 @@
   color: var(--nf-text-tertiary);
   font: var(--nf-type-meta);
 }
+
+.offline-sync-button.arco-btn {
+  min-width: 44px;
+  min-height: var(--mobile-form-control-size, 44px);
+}

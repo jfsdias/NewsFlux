@@ -7,6 +7,7 @@ import { ScoreProvider } from "./score-provider"
  * Supports failure simulation and delay testing.
  * MUST NEVER be used as an implicit production provider.
  */
+// eslint-disable-next-line import/prefer-default-export
 export class FixtureScoreProvider extends ScoreProvider {
   /**
    * @param {Array<{ articleAId: number|string, articleBId: number|string, score: number }>} pairs
@@ -37,5 +38,3 @@ export class FixtureScoreProvider extends ScoreProvider {
     }
   }
 }
-
-export default FixtureScoreProvider

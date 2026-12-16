@@ -1249,11 +1249,6 @@ const formatSemanticPreview = (selected, previewSource) => {
   }
 }
 
-const extractSemanticPreview = (doc, entry) => {
-  const { candidates, previewSource } = resolvePreviewCandidates(doc, entry)
-  return formatSemanticPreview(selectBestPreviewCandidate(candidates), previewSource)
-}
-
 const collectCardDeckBlocks = (doc, entry) => {
   const title = normalizeComparableText(entry.title ?? "")
   const author = normalizeComparableText(entry.author ?? "")
@@ -1391,5 +1386,4 @@ const prepareEntry = (entry, { includeHeadings = false, locale } = {}) => {
   return prepared
 }
 
-export { extractCardDeck, extractImageCandidates, extractSemanticPreview }
 export default prepareEntry

@@ -1,28 +1,3 @@
 {
-  "accepted": [
-    "duplicates|scripts/tests/story-identity-a2-browser-harness.jsx|StoryIdentityHarness,default",
-    "duplicates|src/utils/article-selection-escape.js|default,shouldExitArticleSelectionOnEscape",
-    "duplicates|src/utils/near-viewport-activation.js|default,observeNearViewport",
-    "duplicates|src/utils/story-identity/fixture-score-provider.js|FixtureScoreProvider,default",
-    "duplicates|src/utils/story-identity/home-story-adapter.js|applyStoryProjection,default",
-    "duplicates|src/utils/story-identity/null-score-provider.js|NullScoreProvider,default",
-    "duplicates|src/utils/story-identity/request-controller.js|StoryRequestController,default",
-    "duplicates|src/utils/story-identity/story-engine.js|default,runP3Clustering",
-    "duplicates|src/utils/story-identity/use-home-story-projection.js|default,useHomeStoryProjection",
-    "exports|src/store/windowClassState.js|WINDOW_CLASSES",
-    "exports|src/utils/article-selection-escape.js|shouldExitArticleSelectionOnEscape",
-    "exports|src/utils/colors.js|isDarkMode",
-    "exports|src/utils/entry-presentation.js|extractCardDeck",
-    "exports|src/utils/entry-presentation.js|extractImageCandidates",
-    "exports|src/utils/entry-presentation.js|extractSemanticPreview",
-    "exports|src/utils/highlighter.js|LANGUAGE_DISPLAY_NAMES",
-    "exports|src/utils/highlighter.js|SUPPORTED_LANGUAGES",
-    "exports|src/utils/highlighter.js|detectCodeLanguage",
-    "exports|src/utils/story-identity/fixture-score-provider.js|default",
-    "exports|src/utils/story-identity/home-story-adapter.js|default",
-    "exports|src/utils/story-identity/null-score-provider.js|default",
-    "exports|src/utils/story-identity/request-controller.js|default",
-    "exports|src/utils/story-identity/story-engine.js|default",
-    "exports|src/utils/story-identity/use-home-story-projection.js|default"
-  ]
+  "accepted": []
 }

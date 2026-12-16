@@ -16,6 +16,7 @@ const getInitialWindowClass = () => {
   return classifyWindowClass(getWindowDimensions())
 }
 
+// eslint-disable-next-line import/prefer-default-export
 export const windowClassState = atom(getInitialWindowClass())
 
 const updateWindowClassState = () => {
@@ -38,5 +39,3 @@ onMount(windowClassState, () => {
     globalThis.removeEventListener("resize", updateWindowClassState)
   }
 })
-
-export { WINDOW_CLASSES } from "@/utils/window-class"

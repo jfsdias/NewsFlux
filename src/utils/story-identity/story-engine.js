@@ -26,6 +26,7 @@ import {
  * @param {boolean} [options.requireKnownFeeds=true]
  * @returns {Array<Array<number|string>>} Array of clusters (each cluster is array of article IDs)
  */
+// eslint-disable-next-line import/prefer-default-export
 export function runP3Clustering(articles, pairScores, options = {}) {
   if (!Array.isArray(articles) || articles.length === 0) {
     return []
@@ -181,5 +182,3 @@ export function runP3Clustering(articles, pairScores, options = {}) {
 
   return clusters
 }
-
-export default runP3Clustering
