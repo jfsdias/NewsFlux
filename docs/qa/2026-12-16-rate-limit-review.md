@@ -112,3 +112,38 @@ printf '%s\n' "$b" | python3 - --focal
 **Limitations:** the fixed parser was verified only by synthetic offline tests — the host `nginx -T` dump behind the operator's `INCLUDE_MISSING` was not available to this session, so the actual host cause remains a hypothesis (H1–H4) until the focal run reports its category; `nginx -T` still reads disk, not worker memory, and says nothing about an additional edge (real_ip / fixed IP) or network topology — those stay `UNVERIFIED`; host Python ≥ 3.11 is needed for the container DB path. No merge, no deploy, no productive changes, no sudo change, no host writes; hosts 37/111 and E3C remain untouched; per-client buckets stay gated (`HOLD`).
 
 **Next step:** run the pinned focal command once in the operator's existing authorized root session on OMV and record the sanitized output — in particular `CODE`/`INCLUDE_MISSING_CATEGORY`/`INCLUDE_MISSING_KIND`/`INCLUDE_*_COUNT` if it still blocks, or `VHOST111_XFF_MODE` + `PARTIAL_DISK_ONLY`/`HOLD` if it completes; worker config, additional edge and network still need verification by other means before any trust change.
+
+## Operator root focal return — clean run: PARTIAL_DISK_ONLY with HOLD (2026-12-17, PR #445 head `60f46558`)
+
+**Operator receipt (REPORTED, not assumed):** the pinned focal command (commit `d8aca2c78ae1b1d9d931b8d0665bf46f472ff61e`, script SHA-256 `3ea833a68b05247b99f0992b7fed60ad973f16544cbdd2d18a51d6ceb5faf847`) was executed once in the operator's existing authorized root session on OMV and returned the following sanitized output:
+
+```text
+ADDITIONAL_EDGE_REAL_IP=UNVERIFIED CADDY_XFF_TRUST_GATE=HOLD CONTAINER_IDENTITY=EXACT_UNIQUE DB_ADVANCED_LEN=0 DB_DELETED=FALSE DB_ENABLED=TRUE DB_READ=OK DB_ROW_111=PRESENT DB_SOURCE=CONTAINER DB_XFF_MODE=UNVERIFIED DOCKER_IDENTITY_UNCHANGED=TRUE EDGE_FIXED_IP=UNVERIFIED HOST111_ON_DISK=READ HOST_WRITES=NONE INCLUDE_ABSOLUTE_COUNT=2 INCLUDE_EMPTY_GLOB_COUNT=70 INCLUDE_EXPANSIONS_COUNT=312 INCLUDE_FOCAL=ON INCLUDE_GLOB_COUNT=77 INCLUDE_PREFIX_SOURCE=DERIVED INCLUDE_RELATIVE_COUNT=231 NETWORK_TOPOLOGY=UNVERIFIED NGINX_LOADED_PROCESS_CONFIG=UNVERIFIED NGINX_T_RETURN_CODE=OK RETIRED_FALLBACK_CONTAINER=ABSENT SECRETS_PRINTED=NO VHOST111_INCLUDE_FILES=68 VHOST111_ROOT_DIAG=PARTIAL_DISK_ONLY VHOST111_XFF_MODE=REPLACE VHOST111_XFF_MODE_SAFE=TRUE
+```
+
+No `CODE` key and no `INCLUDE_MISSING_*` keys: a clean parse, with exit 0 implied by `VHOST111_ROOT_DIAG=PARTIAL_DISK_ONLY` + `CADDY_XFF_TRUST_GATE=HOLD` (any ambiguity would have been `BLOCKED` + `KEEP_FAIL_CLOSED`, exit 2).
+
+**Reconciliation against the diagnostic code (CONFIRMED offline, this session):** all 30 reported keys are emittable by `ops/deploy/npm111-g2c/vhost111_root_diag.py` at the pinned commit, and every reported value passes the `emit()` `[A-Z0-9_]+` sanitization. The focal counters are internally consistent: `INCLUDE_ABSOLUTE_COUNT=2` + `INCLUDE_GLOB_COUNT=77` + `INCLUDE_RELATIVE_COUNT=231` = 310 include directives; `INCLUDE_EXPANSIONS_COUNT=312` is under `MAX_EXPANSIONS=512`; `INCLUDE_EMPTY_GLOB_COUNT=70` is a subset of the 77 glob includes (an empty glob is a valid optional include, never an error); `VHOST111_INCLUDE_FILES=68` is under the 99 cap. `INCLUDE_PREFIX_SOURCE=DERIVED` means `NGINX_CONF_PREFIX` was unset and the conf prefix was derived from the root dump section. The earlier `BLOCKED`/`CODE=INCLUDE_MISSING` is therefore resolved by the fixed parser; which of the hypotheses H1–H4 was the actual host cause remains NOT proven (the host dump was not available to this session) and stays classified REPORTED only.
+
+**Semantics of the reported values:** `VHOST111_XFF_MODE=REPLACE` is the on-disk effective mode (`$remote_addr`) resolved with full http/server/location inheritance; `REPLACE ∈ SAFE_MODES`, hence `VHOST111_XFF_MODE_SAFE=TRUE`. DB cross-check: `DB_SOURCE=CONTAINER` (no host `/data/database.sqlite`; streamed via `docker exec <npm> cat` and loaded with in-memory `sqlite3.deserialize`, so host Python ≥ 3.11 and `DB_READ=OK`), row 111 `PRESENT`, `DB_ENABLED=TRUE`, `DB_DELETED=FALSE`, `DB_ADVANCED_LEN=0`; `DB_XFF_MODE=UNVERIFIED` is consistent rather than contradictory — an empty `advanced_config` carries no inline `proxy_set_header X-Forwarded-For`, so the DB holds no XFF override and the disk mode stands alone. `CONTAINER_IDENTITY=EXACT_UNIQUE` and `DOCKER_IDENTITY_UNCHANGED=TRUE` (exact unique match of `npm`/`newsflux` before AND after; substring/first-match refused). `RETIRED_FALLBACK_CONTAINER=ABSENT` matches the 2026-11-29 ledger retirement and never gates. `HOST_WRITES=NONE`, `SECRETS_PRINTED=NO`.
+
+**Gate kept:** `CADDY_XFF_TRUST_GATE=HOLD`. `nginx -T` reads disk, not worker memory, so `NGINX_LOADED_PROCESS_CONFIG`, `ADDITIONAL_EDGE_REAL_IP`, `EDGE_FIXED_IP` and `NETWORK_TOPOLOGY` remain `UNVERIFIED`; the tool never emits `SAFE_TO_ENABLE`/`PASS`. Nothing is inferred about the active workers or about total security: the whole receipt is classified **REPORTED**. Per-client buckets stay gated and `NEWSFLUX_PILOT_CADDY_TRUSTED_PROXIES` stays unset (empty fail-closed default).
+
+**Doc nit (CONFIRMED, no behavior change):** the module docstring names the focal counter `INCLUDE_LITERAL_COUNT`, but the code emits `INCLUDE_ABSOLUTE_COUNT` (stats key `ABSOLUTE`); the operator output matches the code. Docstring-only discrepancy, left unchanged in this docs-only pass.
+
+**Tests this session (CONFIRMED local):** `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s ops/deploy/npm111-g2c -p 'test_*.py'` → 63/63 OK; `python3 -m py_compile` on both ops modules → OK. No code changed in this pass, so no other suites were required. CI at head `60f46558`: 24 checks SUCCESS + 3 Dependabot jobs SKIPPED, including `NPM111 G2C read-only static audit tests` (run 50174202031).
+
+**Next read-only verification step — prepared for `codex-ha@OMV` (no Docker socket, no sudo, no files written, no productive action; run from the owner's Mac via `ssh omv-codex` with strict host key validation):**
+
+```bash
+# Read-only inventory of host-level edge and published binds (no docker, no sudo):
+ss -tln
+ps -eo pid,args | grep -Ei 'docker-proxy|nginx|caddy|traefik|haproxy' | grep -v grep
+curl -fsS --max-time 10 -o /dev/null -w 'NPM_ADMIN_UI_HTTP=%{http_code}\n' "http://$(hostname):81/"
+# Cross-check proxy host 111 through NPM's own admin API (GET only; the Bearer token comes
+# from the operator's NPM UI session at run time and is never recorded):
+curl -fsS --max-time 10 -H "Authorization: Bearer $NPM_TOKEN" "http://$(hostname):81/api/nginx/proxy-hosts/111" \
+  | python3 -c 'import json,sys; d=json.load(sys.stdin); print("API_ROW111_PRESENT=%s API_ENABLED=%s API_DELETED=%s API_ADVANCED_LEN=%d API_DOMAINS=%d" % (str(d is not None).upper(), str(bool(d.get("enabled"))).upper(), str(bool(d.get("is_deleted"))).upper(), len(d.get("advanced_config") or ""), len(d.get("domains") or [])))'
+```
+
+**Expected reading:** `ss -tln` + `ps` classify the HOST-level edge only — if 80/443 are bound by `docker-proxy` for the `npm` container, no additional host-level reverse proxy exists (`ADDITIONAL_EDGE_REAL_IP` at host level → absent); upstream topology (router/ISP) and `EDGE_FIXED_IP` remain UNVERIFIED. The admin-API GET cross-checks row 111 through NPM's own app (expected to corroborate `DB_ENABLED=TRUE`/`DB_DELETED=FALSE`/`DB_ADVANCED_LEN=0`) — still disk/DB evidence, never worker-loaded config, so `NGINX_LOADED_PROCESS_CONFIG` stays UNVERIFIED even after this step. Record results as sanitized `KEY=VALUE` tokens only. No micro-approvals needed: every command above is a read-only `ss`/`ps`/`curl GET`. No merge, no deploy, no productive change; hosts 37/111 and E3C remain untouched; per-client buckets stay gated (`HOLD`).
