@@ -4,6 +4,10 @@ services:
     image: ${NEWSFLUX_PILOT_WEB_IMAGE:?exact image digest required}
     environment:
       NEWSFLUX_PILOT_TRUSTED_PROXY_IP: ${NEWSFLUX_PILOT_TRUSTED_PROXY_IP:?exact proxy IP required}
+      # Optional: set to the TLS edge address only after verifying the edge appends the true
+      # client IP to X-Forwarded-For. Default 192.0.0.9 (TEST-NET-1) trusts no one, so the
+      # sidecars rate-limit on the edge address itself: fail-closed, never spoofable.
+      NEWSFLUX_PILOT_CADDY_TRUSTED_PROXIES: ${NEWSFLUX_PILOT_CADDY_TRUSTED_PROXIES:-192.0.0.9}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     networks:

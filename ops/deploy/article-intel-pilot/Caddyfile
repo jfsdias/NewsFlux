@@ -1,3 +1,19 @@
+{
+	servers :2000 {
+		# X-Forwarded-For is honored only from the TLS edge, and only when the operator enables it
+		# here after verifying that the edge appends the true client address to the header (nginx
+		# $proxy_add_x_forwarded_for). The default 192.0.0.9 is TEST-NET-1 and can never be a real
+		# peer, so an unset variable means "trust no one": sidecars then see only the edge's own
+		# address (fail-closed, no client spoofing, but all clients share one rate-limit bucket).
+		trusted_proxies static {$NEWSFLUX_PILOT_CADDY_TRUSTED_PROXIES:192.0.0.9}
+		# Strict parsing: from a trusted edge, the client IP is the rightmost X-Forwarded-For hop
+		# that is not itself a trusted proxy, so client-supplied entries on the left cannot spoof it.
+		# (Without strict, Caddy 2.11 would take the leftmost entry, which is client-controlled when
+		# the edge appends.) Fail-closed: if every hop is trusted, the socket peer is used.
+		trusted_proxies_strict
+	}
+}
+
 :2000
 
 root * /srv
@@ -45,6 +61,9 @@ handle @storyRank {
     uri strip_prefix /api/story-candidates
     reverse_proxy {$STORY_RANKER_UPSTREAM:story-ranker:8787} {
         header_up X-Forwarded-Proto https
+        # Replace, never append: the sidecar receives exactly one client address, validated
+        # by this layer (the socket peer, or the trusted edge's rightmost untrusted XFF hop).
+        header_up X-Forwarded-For {client_ip}
     }
 }
 handle /api/story-candidates/* {
@@ -67,6 +86,9 @@ handle @discoverHeadlines {
     uri strip_prefix /api/discover
     reverse_proxy {$DISCOVER_UPSTREAM:discover-headlines:8796} {
         header_up X-Forwarded-Proto https
+        # Replace, never append: the sidecar receives exactly one client address, validated
+        # by this layer (the socket peer, or the trusted edge's rightmost untrusted XFF hop).
+        header_up X-Forwarded-For {client_ip}
     }
 }
 handle /api/discover/* {
@@ -152,6 +174,9 @@ handle @readingSignals {
     uri strip_prefix /api/reading-signals
     reverse_proxy reading-signals:8791 {
         header_up X-Forwarded-Proto https
+        # Replace, never append: the sidecar receives exactly one client address, validated
+        # by this layer (the socket peer, or the trusted edge's rightmost untrusted XFF hop).
+        header_up X-Forwarded-For {client_ip}
     }
 }
 handle /api/reading-signals/* {

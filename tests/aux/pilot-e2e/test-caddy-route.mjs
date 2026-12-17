@@ -21,28 +21,34 @@ const upstream = http.createServer((request, res) => {
   res.end(JSON.stringify({ path: request.url, protocol: request.headers["x-forwarded-proto"] }))
 })
 await new Promise((resolve) => upstream.listen(18_889, "127.0.0.1", resolve))
-const config = (await readFile("ops/deploy/article-intel-pilot/Caddyfile", "utf8"))
-  .replace(":2000", ":18890")
+const base = (await readFile("ops/deploy/article-intel-pilot/Caddyfile", "utf8"))
   .replaceAll("summary-api:8788", "127.0.0.1:18889")
   .replaceAll("story-ranker:8787", "127.0.0.1:18889")
-await writeFile(path.join(dir, "Caddyfile"), config)
-const proc = spawn(
-  binary,
-  ["run", "--config", path.join(dir, "Caddyfile"), "--adapter", "caddyfile"],
-  {
+// The site address and the `servers :2000` global option both carry the port.
+const configFor = (port) => base.replaceAll(":2000", `:${port}`)
+await writeFile(path.join(dir, "Caddyfile"), configFor(18_890))
+await writeFile(path.join(dir, "Caddyfile.trusted"), configFor(18_891))
+const spawnCaddy = (configPath, extraEnv) =>
+  spawn(binary, ["run", "--config", configPath, "--adapter", "caddyfile"], {
     env: {
       ...process.env,
       NEWSFLUX_PILOT_TRUSTED_PROXY_IP: "127.0.0.1",
       DISCOVER_UPSTREAM: "127.0.0.1:18889",
+      ...extraEnv,
     },
     stdio: "ignore",
-  },
-)
+  })
+const proc = spawnCaddy(path.join(dir, "Caddyfile"), {})
+// Second instance with the TLS edge explicitly trusted for X-Forwarded-For.
+const trustedProc = spawnCaddy(path.join(dir, "Caddyfile.trusted"), {
+  NEWSFLUX_PILOT_CADDY_TRUSTED_PROXIES: "127.0.0.1",
+})
 try {
   let ready = false
   for (let index = 0; index < 100 && !ready; index += 1) {
     try {
       await fetch("http://127.0.0.1:18890/api/ai/other")
+      await fetch("http://127.0.0.1:18891/api/ai/other")
       ready = true
     } catch {
       await sleep(50)
@@ -164,8 +170,9 @@ try {
   assert.equal(ranked.status, 200)
   assert.deepEqual(await ranked.json(), { path: "/v1/rank", protocol: "https" })
   assert.equal(ranked.headers.has("strict-transport-security"), false)
-  // Caddy's default forwarding policy discards the edge's incoming XFF unless the edge is
-  // explicitly trusted. Two purported clients therefore reach Discover as the same peer.
+  // Default mode (no trusted_proxies): Caddy replaces the incoming XFF with the socket peer,
+  // so client-supplied values never pass through. Two purported clients reach Discover as the
+  // same peer — fail-closed against spoofing, at the cost of one shared rate-limit bucket.
   for (const claimedClient of ["198.51.100.1", "198.51.100.2"]) {
     const discover = await fetch("http://127.0.0.1:18890/api/discover/v1/headlines", {
       headers: { ...rankHeaders, "X-Forwarded-For": claimedClient },
@@ -173,6 +180,25 @@ try {
     assert.equal(discover.status, 200)
     assert.deepEqual(await discover.json(), { forwardedFor: "127.0.0.1" })
   }
+  // Trusted mode: with the edge in trusted_proxies, Caddy validates the chain itself and
+  // forwards exactly the rightmost untrusted hop — never the client-supplied list. The route
+  // still matches on the socket peer (remote_ip), so this 200 also pins that semantics.
+  const trustedDiscover = "http://127.0.0.1:18891/api/discover/v1/headlines"
+  const edgeChain = await fetch(trustedDiscover, {
+    headers: { ...rankHeaders, "X-Forwarded-For": "203.0.113.9, 198.51.100.7" },
+  })
+  assert.equal(edgeChain.status, 200)
+  assert.deepEqual(await edgeChain.json(), { forwardedFor: "198.51.100.7" })
+  const singleHop = await fetch(trustedDiscover, {
+    headers: { ...rankHeaders, "X-Forwarded-For": "198.51.100.8" },
+  })
+  assert.equal(singleHop.status, 200)
+  assert.deepEqual(await singleHop.json(), { forwardedFor: "198.51.100.8" })
+  // An untrusted peer cannot impersonate the edge even by claiming its address in XFF.
+  const spoofedEdge = await fetch("http://[::1]:18891/api/discover/v1/headlines", {
+    headers: { ...rankHeaders, "X-Forwarded-For": "127.0.0.1" },
+  })
+  assert.equal(spoofedEdge.status, 403)
   for (const [url, init] of [
     [rank, { method: "POST", headers: { "X-Forwarded-Proto": "https" } }],
     [rank, { method: "POST", headers: { "X-Miniflux-API-Key": "synthetic-key" } }],
@@ -187,6 +213,7 @@ try {
   console.log("CADDY_ROUTE=PASS")
 } finally {
   proc.kill("SIGTERM")
+  trustedProc.kill("SIGTERM")
   upstream.close()
   await rm(dir, { recursive: true, force: true })
 }
