@@ -14,6 +14,10 @@ if (!binary) throw new Error("PILOT_CADDY_BINARY is required")
 const dir = await mkdtemp(path.join(os.tmpdir(), "newsflux-caddy-test-"))
 const upstream = http.createServer((request, res) => {
   res.writeHead(200, { "content-type": "application/json" })
+  if (request.url.startsWith("/v1/headlines")) {
+    res.end(JSON.stringify({ forwardedFor: request.headers["x-forwarded-for"] }))
+    return
+  }
   res.end(JSON.stringify({ path: request.url, protocol: request.headers["x-forwarded-proto"] }))
 })
 await new Promise((resolve) => upstream.listen(18_889, "127.0.0.1", resolve))
@@ -26,7 +30,11 @@ const proc = spawn(
   binary,
   ["run", "--config", path.join(dir, "Caddyfile"), "--adapter", "caddyfile"],
   {
-    env: { ...process.env, NEWSFLUX_PILOT_TRUSTED_PROXY_IP: "127.0.0.1" },
+    env: {
+      ...process.env,
+      NEWSFLUX_PILOT_TRUSTED_PROXY_IP: "127.0.0.1",
+      DISCOVER_UPSTREAM: "127.0.0.1:18889",
+    },
     stdio: "ignore",
   },
 )
@@ -156,6 +164,15 @@ try {
   assert.equal(ranked.status, 200)
   assert.deepEqual(await ranked.json(), { path: "/v1/rank", protocol: "https" })
   assert.equal(ranked.headers.has("strict-transport-security"), false)
+  // Caddy's default forwarding policy discards the edge's incoming XFF unless the edge is
+  // explicitly trusted. Two purported clients therefore reach Discover as the same peer.
+  for (const claimedClient of ["198.51.100.1", "198.51.100.2"]) {
+    const discover = await fetch("http://127.0.0.1:18890/api/discover/v1/headlines", {
+      headers: { ...rankHeaders, "X-Forwarded-For": claimedClient },
+    })
+    assert.equal(discover.status, 200)
+    assert.deepEqual(await discover.json(), { forwardedFor: "127.0.0.1" })
+  }
   for (const [url, init] of [
     [rank, { method: "POST", headers: { "X-Forwarded-Proto": "https" } }],
     [rank, { method: "POST", headers: { "X-Miniflux-API-Key": "synthetic-key" } }],
