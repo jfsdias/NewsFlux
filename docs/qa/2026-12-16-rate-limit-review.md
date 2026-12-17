@@ -46,3 +46,30 @@ Three achados from the PM review of PR #445 were fixed on branch `fix/audit-wave
 **Evidence:** `PILOT_CADDY_BINARY=<official caddy 2.11.7 mac build of v2.11.7> node tests/aux/pilot-e2e/test-caddy-route.mjs` → `CADDY_ROUTE=PASS`; `caddy validate` (unset / empty / `10.0.0.2 fd00::2`) → `Valid configuration`; `pnpm test:ops` → 4/4; `python -m unittest discover -s ops/deploy/npm111-g2c` → 38/38; `python -m py_compile` both ops modules → OK; ESLint + Prettier clean on changed files.
 
 **Limitations:** the diagnostic was **not** executed on the OMV host (no authorized access from this session; read-only by design) — verified only by synthetic offline tests. The container-based DB read (`docker exec cat` + `deserialize`) needs Python ≥ 3.11 on the host; older hosts report `DB_READ=UNVERIFIED` rather than writing a temp file. A WAL-mode DB streamed without its `-wal` sidecar may show slightly stale rows — acceptable for a cross-check that never gates. The empty-default design is proven for Caddy 2.11.7 (CI-pinned); other versions are out of scope. The central ledger copy of this record (`2026-12-16/NEWSFLUX/AUDIT-PR445-REVIEW` in `jfsdias/homeserver`, draft PR #42) is outside this checkout and remains `DUAL_SYNC=PENDING` until updated there and read back. Effective vhost-111 worker config, additional edge and network topology remain UNVERIFIED; per-client buckets stay gated (`HOLD`).
+
+## Read-only verification of the active NPM→NewsFlux configuration — Mistral executor, 2026-12-17 (PR #445 head `74d7eb4f`)
+
+**Legitimate existing means of obtaining evidence (CONFIRMED from homeserver docs):** (1) SSH `codex-ha@OMV` — connectivity verified 2026-11-17 from the owner's Mac, but no Docker socket, no TCP forwarding, and sudoers refuses `docker ps` even after the password (event H0-F6-D1, 2026-11-14; reconfirmed in this campaign) — legitimate but insufficient for proxy evidence; **not** widened. (2) The operator's already-authorized root session on OMV (the same one used for the H0-F6-D1 audit and the FININTEL-G01-R3-LIVE-BASELINE) — the existing legitimate channel for one single read-only command, with no new privileges. (3) NPM's own admin API/UI (`GET /api/nginx/proxy-hosts`) — root-free cross-check of `proxy_host` row 111 when reachable; still disk/DB evidence, never worker-loaded config. (4) The existing supervised-executor pattern in `ops/deploy/release-governance/s5-r3-omv-executor.sh` — pattern followed here, adapted to create no files.
+
+**Single self-contained, read-only, no-files-created command (run in the operator's existing authorized root session on OMV; via `codex-ha` sudoers refuses — do not change it):**
+
+```bash
+set -euo pipefail
+C=74d7eb4fda105e4dad351fa9aa19920684429f21
+S=b91f5549dd3a36cbd2ec2cf39fc92cfe9aefc28d84bca6109d748ed34e1f5993
+U="https://raw.githubusercontent.com/jfsdias/NewsFlux/${C}/ops/deploy/npm111-g2c/vhost111_root_diag.py"
+b="$(curl -fsS --max-time 60 "$U")"
+h="$(printf '%s\n' "$b" | sha256sum | cut -d' ' -f1)"
+[ "$h" = "$S" ] || { printf 'SHA256_MISMATCH got=%s expected=%s\n' "$h" "$S" >&2; exit 1; }
+printf '%s\n' "$b" | python3 -
+```
+
+**Pins:** full commit `74d7eb4fda105e4dad351fa9aa19920684429f21` (PR #445 head, branch `fix/audit-wave-1`); script SHA-256 `b91f5549dd3a36cbd2ec2cf39fc92cfe9aefc28d84bca6109d748ed34e1f5993`. CONFIRMED: `raw.githubusercontent.com` at the pinned commit serves exactly this hash, and the `$(cat)` + `printf '%s\n'` roundtrip reproduces it (the file ends in a single `\n`), so the command is hash-safe without writing anything to disk.
+
+**Risks checked:** `docker ps -a --format` is read-only; `docker exec` is limited to `cat` and `nginx -T` — `nginx -T` parses and dumps to stdout and does **not** signal the master (no reload/restart/config write; non-zero rc is BLOCKED, fail-closed); container identity (`npm`, `newsflux`) is exact and unique, tested before AND after (`DOCKER_IDENTITY_UNCHANGED`); host SQLite is opened `mode=ro` (no journal, no writes; failure → `UNVERIFIED`) and the container path streams via `docker exec cat` into `sqlite3.deserialize` on `:memory:` (no temp file, no journal; a WAL DB streamed without its `-wal` sidecar may show slightly stale rows — acceptable because the DB cross-check never gates); output is sanitized `KEY=VALUE` only (`HOST_WRITES=NONE`, `SECRETS_PRINTED=NO`), bounded at 16 MiB and 30 s per subprocess.
+
+**Trust is never taken from disk config alone:** the script NEVER emits `SAFE_TO_ENABLE`/`PASS` — a clean run is `VHOST111_ROOT_DIAG=PARTIAL_DISK_ONLY` + `CADDY_XFF_TRUST_GATE=HOLD` (exit 0) with `NGINX_LOADED_PROCESS_CONFIG`/`ADDITIONAL_EDGE_REAL_IP`/`EDGE_FIXED_IP`/`NETWORK_TOPOLOGY=UNVERIFIED`; any ambiguity is `BLOCKED` + `KEEP_FAIL_CLOSED` (exit 2).
+
+**Synthetic test (CONFIRMED in this session):** `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s ops/deploy/npm111-g2c -p 'test_*.py'` → 38/38 OK; `python3 -m py_compile` on both ops modules → OK. The command was **not** run on the OMV host from this session (no authorized host access here); only the pin and the offline tests were verified.
+
+**Limitations:** host Python ≥ 3.11 is needed for the container DB path (older hosts report `DB_READ=UNVERIFIED` instead of writing a temp file); `nginx -T` reads disk, not worker memory; it says nothing about an additional edge (real_ip / fixed IP) or network topology; the command requires the already-authorized root session — sudoers was not changed and must not be. No merge, no deploy, no new privileges, no productive changes; hosts 37/111 and E3C remain protected and untouched. Per-client buckets stay gated (`HOLD`).
