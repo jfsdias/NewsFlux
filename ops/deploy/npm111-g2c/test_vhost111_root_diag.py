@@ -10,6 +10,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+import unittest.mock
 
 import vhost111_root_diag as diag
 
@@ -31,7 +32,7 @@ BASE = {
     ),
     "/data/nginx/proxy_host/111.conf": (
         "server {\n    listen 80;\n    location / {\n"
-        "        proxy_pass http://newsflux-pr188-content-fallback:8790;\n"
+        "        proxy_pass http://newsflux:8080;\n"
         "    }\n}\n"
     ),
 }
@@ -52,17 +53,24 @@ def parsed_pair(sections: dict[str, str]):
 
 
 class ExactIdentityTests(unittest.TestCase):
-    PS = "abc123\tnpm\ndef456\tlifeos-sync-caddy\nghi789\tnewsflux\njkl012\tnewsflux-pr188-content-fallback\n"
+    # Current inventory: npm + newsflux exactly; the retired fallback container
+    # (ledger 2026-11-29) is absent and must not be required.
+    PS = "abc123\tnpm\ndef456\tlifeos-sync-caddy\nghi789\tnewsflux\n"
 
     def test_exact_unique_match(self):
         self.assertEqual(diag.exact_container_id(self.PS, "npm"), "abc123")
-        self.assertEqual(diag.exact_container_id(self.PS, "newsflux"), "ghi789")
-        self.assertEqual(diag.exact_container_id(self.PS, diag.LEGACY_CONTAINER), "jkl012")
+        self.assertEqual(diag.exact_container_id(self.PS, diag.NEWSFLUX_CONTAINER), "ghi789")
 
     def test_substring_or_partial_never_matches(self):
-        for want in ("caddy", "newsflux-caddy", "sync-caddy", "pr188", "news"):
+        for want in ("caddy", "newsflux-caddy", "sync-caddy", "pr188", "news", "flux"):
             with self.assertRaises(ValueError):
                 diag.exact_container_id(self.PS, want)
+
+    def test_retired_fallback_absent_is_not_an_error_for_identity(self):
+        # Absence of the retired container raises only in the exact-match helper;
+        # main() treats that as informational (RETIRED_FALLBACK_CONTAINER=ABSENT).
+        with self.assertRaises(ValueError):
+            diag.exact_container_id(self.PS, diag.RETIRED_FALLBACK_CONTAINER)
 
     def test_duplicate_exact_name_is_ambiguous(self):
         with self.assertRaises(ValueError):
@@ -79,7 +87,7 @@ class DumpParsingTests(unittest.TestCase):
         sections = dict(BASE)
         sections["/data/nginx/proxy_host/111.conf"] = (
             "server {\n    include /data/nginx/proxy.conf;\n"
-            "    location / { proxy_pass http://newsflux-pr188-content-fallback:8790; }\n}\n"
+            "    location / { proxy_pass http://newsflux:8080; }\n}\n"
         )
         http_parsed, server_parsed = parsed_pair(sections)
         self.assertEqual(diag.effective_xff(http_parsed, server_parsed), diag.APPEND)
@@ -182,6 +190,7 @@ class SqliteCrossCheckTests(unittest.TestCase):
     def test_row_111_classified(self):
         r = diag.classify_db(self.path)
         self.assertEqual(r["DB_READ"], "OK")
+        self.assertEqual(r["DB_SOURCE"], "HOST")
         self.assertEqual(r["DB_ROW_111"], "PRESENT")
         self.assertEqual(r["DB_ENABLED"], "TRUE")
         self.assertEqual(r["DB_DELETED"], "FALSE")
@@ -197,6 +206,7 @@ class SqliteCrossCheckTests(unittest.TestCase):
     def test_missing_db_is_unverified(self):
         r = diag.classify_db(self.path + ".does-not-exist")
         self.assertEqual(r["DB_READ"], "UNVERIFIED")
+        self.assertEqual(r["DB_SOURCE"], "UNVERIFIED")
         self.assertEqual(r["DB_XFF_MODE"], "UNVERIFIED")
 
     def test_unexpected_schema_is_unverified(self):
@@ -211,6 +221,37 @@ class SqliteCrossCheckTests(unittest.TestCase):
             self.assertEqual(r["DB_READ"], "UNVERIFIED")
         finally:
             os.remove(path)
+
+    def test_container_db_classified_from_bytes_in_memory(self):
+        # The DB may live only inside the NPM container: `docker exec cat` streams it
+        # out and classify_db_bytes loads it into a :memory: connection (no temp file).
+        with open(self.path, "rb") as fh:
+            data = fh.read()
+        r = diag.classify_db_bytes(data)
+        self.assertEqual(r["DB_READ"], "OK")
+        self.assertEqual(r["DB_ROW_111"], "PRESENT")
+        self.assertEqual(r["DB_XFF_MODE"], diag.APPEND)
+
+    def test_classify_db_falls_back_to_container_read(self):
+        with open(self.path, "rb") as fh:
+            data = fh.read()
+        missing = self.path + ".inside-container-only"
+        with unittest.mock.patch.object(diag, "output_bytes", return_value=(0, data)) as m:
+            r = diag.classify_db(missing, npm_id="abc123")
+        m.assert_called_once()
+        self.assertEqual(r["DB_SOURCE"], "CONTAINER")
+        self.assertEqual(r["DB_READ"], "OK")
+        self.assertEqual(r["DB_XFF_MODE"], diag.APPEND)
+
+    def test_classify_db_container_failure_is_unverified(self):
+        missing = self.path + ".inside-container-only"
+        with unittest.mock.patch.object(diag, "output_bytes", return_value=(1, b"")):
+            r = diag.classify_db(missing, npm_id="abc123")
+        self.assertEqual(r["DB_READ"], "UNVERIFIED")
+        self.assertEqual(r["DB_SOURCE"], "UNVERIFIED")
+
+    def test_classify_db_garbage_bytes_is_unverified(self):
+        self.assertEqual(diag.classify_db_bytes(b"not a sqlite db")["DB_READ"], "UNVERIFIED")
 
 
 class ReportSanitizerTests(unittest.TestCase):
@@ -227,6 +268,29 @@ class ReportSanitizerTests(unittest.TestCase):
 
     def test_safe_modes(self):
         self.assertEqual(diag.SAFE_MODES, {diag.APPEND, diag.REPLACE})
+
+
+class GateTests(unittest.TestCase):
+    def test_clean_run_is_partial_with_hold_gate(self):
+        # Disk mode (even APPEND/REPLACE) never yields SAFE_TO_ENABLE/PASS:
+        # worker config, additional edge (real_ip/fixed IP) and network stay UNVERIFIED.
+        fields = diag.gate_fields(identity_unchanged=True)
+        self.assertEqual(fields["VHOST111_ROOT_DIAG"], "PARTIAL_DISK_ONLY")
+        self.assertEqual(fields["CADDY_XFF_TRUST_GATE"], "HOLD")
+        self.assertNotIn("SAFE_TO_ENABLE", fields.values())
+        self.assertNotIn("PASS", fields.values())
+
+    def test_identity_drift_is_blocked(self):
+        fields = diag.gate_fields(identity_unchanged=False)
+        self.assertEqual(fields["VHOST111_ROOT_DIAG"], "BLOCKED")
+        self.assertEqual(fields["CADDY_XFF_TRUST_GATE"], "HOLD")
+
+    def test_sanitized_gate_values_pass_emit(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            diag.emit(diag.gate_fields(True))
+        for line in buf.getvalue().splitlines():
+            self.assertRegex(line, r"^[A-Z0-9_]+=[A-Z0-9_]+$")
 
 
 if __name__ == "__main__":

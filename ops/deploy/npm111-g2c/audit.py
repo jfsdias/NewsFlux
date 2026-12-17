@@ -3,18 +3,24 @@
 
 nginx -T tests files on disk, NOT the configuration loaded in worker memory.
 Never prints raw config, credentials, HTTP requests, IP addresses or headers.
-Never changes Docker/NPM/PR188 or sends HTTP traffic.
+Never changes Docker/NPM/NewsFlux or sends HTTP traffic.
+
+Container identity is the CURRENT inventory only: `npm` + `newsflux`, matched
+exactly and uniquely, before and after. The retired `newsflux-pr188-content-fallback`
+(ledger 2026-11-29) is absent from the current inventory and is never required —
+its absence must not block this audit.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
 
-LEGACY = "newsflux-pr188-content-fallback"
-NPM = "npm"
+NPM = os.environ.get("NPM_CONTAINER", "npm")
+NEWSFLUX = os.environ.get("NEWSFLUX_CONTAINER", "newsflux")
 HOST_FILE = "/data/nginx/proxy_host/111.conf"
 MAX_BYTES = 16 * 1024 * 1024
 PROXY_PASS = re.compile(r"(?m)^[ \t]*proxy_pass[ \t]+([^;\r\n]+);")
@@ -25,8 +31,8 @@ def proxy_pass_targets(contents: str) -> list[str]:
     return [m.strip() for m in PROXY_PASS.findall(contents)]
 
 
-def names_legacy(target: str) -> bool:
-    return bool(re.search(r"(?<![a-zA-Z0-9_-])" + re.escape(LEGACY) +
+def names_container(target: str, name: str) -> bool:
+    return bool(re.search(r"(?<![a-zA-Z0-9_-])" + re.escape(name) +
                           r"(?![a-zA-Z0-9_-])", target))
 
 
@@ -49,18 +55,18 @@ def output(cmd: list[str]) -> tuple[int, str]:
 
 def container_status(items: list[dict]) -> dict[str, bool]:
     by_name = {item["Name"].lstrip("/"): item for item in items}
-    if len(items) != 2 or set(by_name) != {NPM, LEGACY}:
+    if len(items) != 2 or set(by_name) != {NPM, NEWSFLUX}:
         raise ValueError("CONTAINER_IDENTITY")
-    npm, legacy = by_name[NPM], by_name[LEGACY]
+    npm, newsflux = by_name[NPM], by_name[NEWSFLUX]
     return {
         "NPM_RUNNING": npm["State"]["Running"] is True,
-        "LEGACY_RUNNING": legacy["State"]["Running"] is True,
-        "LEGACY_NPM_NETWORK": "npm-proxyyml_default" in legacy["NetworkSettings"]["Networks"],
-        "LEGACY_RW_DATA_VOLUME": any(
+        "NEWSFLUX_RUNNING": newsflux["State"]["Running"] is True,
+        "NEWSFLUX_NPM_NETWORK": "npm-proxyyml_default" in newsflux["NetworkSettings"]["Networks"],
+        "NEWSFLUX_RW_DATA_VOLUME": any(
             m.get("Destination") == "/data"
             and m.get("RW") is True
             and m.get("Type") == "volume"
-            for m in legacy.get("Mounts", [])
+            for m in newsflux.get("Mounts", [])
         ),
     }
 
@@ -68,7 +74,7 @@ def container_status(items: list[dict]) -> dict[str, bool]:
 def main() -> int:
     print("=== NEWSFLUX NPM111 G2C EFFECTIVE FILE AUDIT (READ ONLY) ===")
     try:
-        rc, raw = output(["docker", "inspect", NPM, LEGACY])
+        rc, raw = output(["docker", "inspect", NPM, NEWSFLUX])
         if rc != 0:
             raise ValueError("CONTAINER_INSPECT")
         old = json.loads(raw)
@@ -83,8 +89,8 @@ def main() -> int:
             raise ValueError("PERSISTED_CONFIG_NOT_FOUND")
         target_disk = proxy_pass_targets(on_disk)
         print("NPM111_ON_DISK_PASS_COUNT=" + str(len(target_disk)))
-        print("NPM111_ON_DISK_LEGACY=" + str(any(map(names_legacy, target_disk))).lower())
-        if len(target_disk) != 1 or not names_legacy(target_disk[0]):
+        print("NPM111_ON_DISK_NEWSFLUX=" + str(any(names_container(t, NEWSFLUX) for t in target_disk)).lower())
+        if len(target_disk) != 1 or not names_container(target_disk[0], NEWSFLUX):
             raise ValueError("DISK_TARGET_MISMATCH")
 
         rc, expanded = output(["docker", "exec", NPM, "nginx", "-T"])
@@ -102,7 +108,7 @@ def main() -> int:
         if not matching:
             raise ValueError("NGINX_T_TARGET_DRIFT")
 
-        rc, after_raw = output(["docker", "inspect", NPM, LEGACY])
+        rc, after_raw = output(["docker", "inspect", NPM, NEWSFLUX])
         if rc != 0:
             raise ValueError("POSTSTATE_INSPECT")
         before = {x["Name"]: (x["Id"], x["Image"], x["State"]["Running"]) for x in old}

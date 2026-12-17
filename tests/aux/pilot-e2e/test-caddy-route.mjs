@@ -26,8 +26,10 @@ const base = (await readFile("ops/deploy/article-intel-pilot/Caddyfile", "utf8")
   .replaceAll("story-ranker:8787", "127.0.0.1:18889")
 // The site address and the `servers :2000` global option both carry the port.
 const configFor = (port) => base.replaceAll(":2000", `:${port}`)
-await writeFile(path.join(dir, "Caddyfile"), configFor(18_890))
+await writeFile(path.join(dir, "Caddyfile.default"), configFor(18_890))
+await writeFile(path.join(dir, "Caddyfile.empty"), configFor(18_892))
 await writeFile(path.join(dir, "Caddyfile.trusted"), configFor(18_891))
+await writeFile(path.join(dir, "Caddyfile.trusted-dual"), configFor(18_893))
 const spawnCaddy = (configPath, extraEnv) =>
   spawn(binary, ["run", "--config", configPath, "--adapter", "caddyfile"], {
     env: {
@@ -38,10 +40,20 @@ const spawnCaddy = (configPath, extraEnv) =>
     },
     stdio: "ignore",
   })
-const proc = spawnCaddy(path.join(dir, "Caddyfile"), {})
-// Second instance with the TLS edge explicitly trusted for X-Forwarded-For.
+// Default instance: NEWSFLUX_PILOT_CADDY_TRUSTED_PROXIES unset -> empty trusted list.
+const proc = spawnCaddy(path.join(dir, "Caddyfile.default"), {})
+// Compose parity: the variable is set but EMPTY -> still an empty trusted list.
+const emptyProc = spawnCaddy(path.join(dir, "Caddyfile.empty"), {
+  NEWSFLUX_PILOT_CADDY_TRUSTED_PROXIES: "",
+})
+// Opt-in: the TLS edge explicitly trusted for X-Forwarded-For (IPv4 only).
 const trustedProc = spawnCaddy(path.join(dir, "Caddyfile.trusted"), {
   NEWSFLUX_PILOT_CADDY_TRUSTED_PROXIES: "127.0.0.1",
+})
+// Opt-in dual-stack: IPv4 + IPv6 edge trusted; the socket-peer matcher also allows ::1.
+const dualProc = spawnCaddy(path.join(dir, "Caddyfile.trusted-dual"), {
+  NEWSFLUX_PILOT_CADDY_TRUSTED_PROXIES: "127.0.0.1 ::1",
+  NEWSFLUX_PILOT_TRUSTED_PROXY_IP: "127.0.0.1 ::1",
 })
 try {
   let ready = false
@@ -49,6 +61,8 @@ try {
     try {
       await fetch("http://127.0.0.1:18890/api/ai/other")
       await fetch("http://127.0.0.1:18891/api/ai/other")
+      await fetch("http://127.0.0.1:18892/api/ai/other")
+      await fetch("http://127.0.0.1:18893/api/ai/other")
       ready = true
     } catch {
       await sleep(50)
@@ -170,16 +184,32 @@ try {
   assert.equal(ranked.status, 200)
   assert.deepEqual(await ranked.json(), { path: "/v1/rank", protocol: "https" })
   assert.equal(ranked.headers.has("strict-transport-security"), false)
-  // Default mode (no trusted_proxies): Caddy replaces the incoming XFF with the socket peer,
-  // so client-supplied values never pass through. Two purported clients reach Discover as the
-  // same peer — fail-closed against spoofing, at the cost of one shared rate-limit bucket.
-  for (const claimedClient of ["198.51.100.1", "198.51.100.2"]) {
+  // Default mode (empty trusted_proxies list): Caddy trusts no proxy at all, so it replaces
+  // the incoming XFF with the socket peer and client-supplied values never pass through.
+  // Two purported clients reach Discover as the same peer — fail-closed against spoofing,
+  // at the cost of one shared rate-limit bucket. No reserved address is relied on: the
+  // default is structurally "trust no one".
+  for (const claimedClient of ["198.51.100.1", "198.51.100.2", "203.0.113.9, 198.51.100.7"]) {
     const discover = await fetch("http://127.0.0.1:18890/api/discover/v1/headlines", {
       headers: { ...rankHeaders, "X-Forwarded-For": claimedClient },
     })
     assert.equal(discover.status, 200)
     assert.deepEqual(await discover.json(), { forwardedFor: "127.0.0.1" })
   }
+  // Compose parity: an explicitly EMPTY trusted-proxies variable behaves exactly like unset.
+  const emptyDiscover = "http://127.0.0.1:18892/api/discover/v1/headlines"
+  for (const claimedClient of ["198.51.100.1", "203.0.113.9, 198.51.100.7"]) {
+    const discover = await fetch(emptyDiscover, {
+      headers: { ...rankHeaders, "X-Forwarded-For": claimedClient },
+    })
+    assert.equal(discover.status, 200)
+    assert.deepEqual(await discover.json(), { forwardedFor: "127.0.0.1" })
+  }
+  // In default mode an IPv6 peer that is not the configured proxy IP is refused outright.
+  const emptyV6 = await fetch("http://[::1]:18892/api/discover/v1/headlines", {
+    headers: { ...rankHeaders, "X-Forwarded-For": "198.51.100.7" },
+  })
+  assert.equal(emptyV6.status, 403)
   // Trusted mode: with the edge in trusted_proxies, Caddy validates the chain itself and
   // forwards exactly the rightmost untrusted hop — never the client-supplied list. The route
   // still matches on the socket peer (remote_ip), so this 200 also pins that semantics.
@@ -199,6 +229,22 @@ try {
     headers: { ...rankHeaders, "X-Forwarded-For": "127.0.0.1" },
   })
   assert.equal(spoofedEdge.status, 403)
+  // Dual-stack opt-in (IPv4 + IPv6 edge trusted): strict parsing still forwards the rightmost
+  // untrusted hop for both peer families, and an all-trusted chain fails closed to the peer.
+  const dualV4 = "http://127.0.0.1:18893/api/discover/v1/headlines"
+  const dualV6 = "http://[::1]:18893/api/discover/v1/headlines"
+  for (const url of [dualV4, dualV6]) {
+    const chain = await fetch(url, {
+      headers: { ...rankHeaders, "X-Forwarded-For": "203.0.113.9, 198.51.100.7" },
+    })
+    assert.equal(chain.status, 200)
+    assert.deepEqual(await chain.json(), { forwardedFor: "198.51.100.7" })
+  }
+  const allTrusted = await fetch(dualV6, {
+    headers: { ...rankHeaders, "X-Forwarded-For": "127.0.0.1, ::1" },
+  })
+  assert.equal(allTrusted.status, 200)
+  assert.deepEqual(await allTrusted.json(), { forwardedFor: "::1" })
   for (const [url, init] of [
     [rank, { method: "POST", headers: { "X-Forwarded-Proto": "https" } }],
     [rank, { method: "POST", headers: { "X-Miniflux-API-Key": "synthetic-key" } }],
@@ -213,7 +259,9 @@ try {
   console.log("CADDY_ROUTE=PASS")
 } finally {
   proc.kill("SIGTERM")
+  emptyProc.kill("SIGTERM")
   trustedProc.kill("SIGTERM")
+  dualProc.kill("SIGTERM")
   upstream.close()
   await rm(dir, { recursive: true, force: true })
 }

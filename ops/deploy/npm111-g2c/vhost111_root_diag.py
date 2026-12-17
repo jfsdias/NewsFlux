@@ -6,23 +6,32 @@ worker memory), and included files such as proxy.conf appear as separate
 `# configuration file ...` sections. A raw grep of the dump therefore does not
 prove what vhost 111 effectively does with X-Forwarded-For. This tool resolves
 the include chain and nginx `proxy_set_header` inheritance for vhost 111
-(http level vs server level), classifies the effective mode, and cross-checks
+(http level vs server level), classifies the on-disk mode, and cross-checks
 the proxy_host row in SQLite (readable by root where the operator account
 cannot).
 
 Hard rules:
-- Read-only: no writes to the host or containers. SQLite is opened with mode=ro
-  (the tool never writes; no journal recovery is requested); docker is used only
-  with `ps`/`inspect`-style reads and `exec ... cat` / `exec ... nginx -T`; no
-  restart, reload or mutation.
-- Exact container identity: names must match EXACTLY and uniquely. Substring or
-  first-match selection is refused (a previous inspection matched
-  "lifeos-sync-caddy" instead of the NewsFlux container).
+- Read-only: no writes to the host or containers, ever. SQLite is read either
+  from the host path with mode=ro (no journal recovery is requested) or, when
+  the DB lives inside the NPM container, via `docker exec <npm> cat` streamed
+  into memory and loaded with `sqlite3.deserialize` (in-memory, no temp files,
+  no journal). docker is used only with `ps` and `exec ... cat` /
+  `exec ... nginx -T`; no restart, reload or mutation.
+- Exact container identity: names must match EXACTLY and uniquely, tested
+  BEFORE and AFTER the inspection. Substring or first-match selection is
+  refused (a previous inspection matched "lifeos-sync-caddy" instead of the
+  NewsFlux container). The current inventory is `npm` + `newsflux`; the
+  retired `newsflux-pr188-content-fallback` (ledger 2026-11-29) is reported
+  informationally only and its absence NEVER blocks.
 - Sanitized output only: `KEY=VALUE` lines with `[A-Z0-9_]+` values. Never prints
   raw config, headers, IP addresses, file contents or DB rows.
-- Fail-closed: any ambiguity or missing evidence yields UNVERIFIED and a
-  non-zero exit. A PASS is evidence for the Caddy XFF-trust gate only; it is not
-  a deployment authorization and does not prove the loaded worker config.
+- Fail-closed with PARTIAL status: disk configuration does not prove what the
+  workers have loaded, nor any additional edge (real_ip / fixed IP) or network
+  topology. Therefore this tool NEVER emits SAFE_TO_ENABLE or PASS: a clean run
+  yields VHOST111_ROOT_DIAG=PARTIAL_DISK_ONLY with CADDY_XFF_TRUST_GATE=HOLD
+  (exit 0); any ambiguity yields BLOCKED with KEEP_FAIL_CLOSED (exit 2). The
+  gate stays HOLD until worker config, the additional edge and the network are
+  verified by other means. Nothing here is a deployment authorization.
 
 Intended run (on the OMV host, as root):  sudo python3 vhost111_root_diag.py
 """
@@ -37,7 +46,10 @@ import subprocess
 import sys
 
 NPM_CONTAINER = os.environ.get("NPM_CONTAINER", "npm")
-LEGACY_CONTAINER = os.environ.get("LEGACY_CONTAINER", "newsflux-pr188-content-fallback")
+NEWSFLUX_CONTAINER = os.environ.get("NEWSFLUX_CONTAINER", "newsflux")
+# Retired 2026-11-29 (ledger); absent from the current inventory. Reported
+# informationally only — its presence or absence NEVER blocks the diagnostic.
+RETIRED_FALLBACK_CONTAINER = os.environ.get("RETIRED_FALLBACK_CONTAINER", "newsflux-pr188-content-fallback")
 HOST_111_CONF = os.environ.get("HOST_111_CONF", "/data/nginx/proxy_host/111.conf")
 NPM_DB = os.environ.get("NPM_DB", "/data/database.sqlite")
 MAX_BYTES = 16 * 1024 * 1024
@@ -62,6 +74,13 @@ def output(cmd: list[str]) -> tuple[int, str]:
     if len(proc.stdout) + len(proc.stderr) > MAX_BYTES:
         raise ValueError("OUTPUT_LIMIT")
     return proc.returncode, (proc.stdout + b"\n" + proc.stderr).decode("utf-8", "replace")
+
+
+def output_bytes(cmd: list[str]) -> tuple[int, bytes]:
+    proc = subprocess.run(cmd, capture_output=True, timeout=30, check=False)
+    if len(proc.stdout) + len(proc.stderr) > MAX_BYTES:
+        raise ValueError("OUTPUT_LIMIT")
+    return proc.returncode, proc.stdout
 
 
 # --- exact container identity (never substring, never first match) ------------
@@ -218,24 +237,20 @@ def count_server_blocks(server_parsed: list[tuple[tuple[str, ...], str, str]]) -
 
 # --- read-only SQLite cross-check ----------------------------------------------
 
-def classify_db(db_path: str) -> dict[str, str]:
-    result = {"DB_READ": "UNVERIFIED", "DB_ROW_111": "UNVERIFIED", "DB_ENABLED": "UNVERIFIED",
-              "DB_DELETED": "UNVERIFIED", "DB_ADVANCED_LEN": "0", "DB_XFF_MODE": "UNVERIFIED"}
-    if not os.path.exists(db_path):
+def _db_defaults() -> dict[str, str]:
+    return {"DB_READ": "UNVERIFIED", "DB_SOURCE": "UNVERIFIED", "DB_ROW_111": "UNVERIFIED",
+            "DB_ENABLED": "UNVERIFIED", "DB_DELETED": "UNVERIFIED", "DB_ADVANCED_LEN": "0",
+            "DB_XFF_MODE": "UNVERIFIED"}
+
+
+def _classify_db_connection(con: sqlite3.Connection) -> dict[str, str]:
+    result = _db_defaults()
+    cols = {row[1] for row in con.execute("PRAGMA table_info(proxy_host)")}
+    if not {"id", "advanced_config"} <= cols:
         return result
-    try:
-        con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-        try:
-            cols = {row[1] for row in con.execute("PRAGMA table_info(proxy_host)")}
-            if not {"id", "advanced_config"} <= cols:
-                return result
-            row = con.execute(
-                "SELECT advanced_config, enabled, is_deleted FROM proxy_host WHERE id = 111"
-            ).fetchone()
-        finally:
-            con.close()
-    except sqlite3.Error:
-        return result
+    row = con.execute(
+        "SELECT advanced_config, enabled, is_deleted FROM proxy_host WHERE id = 111"
+    ).fetchone()
     result["DB_READ"] = "OK"
     if row is None:
         return result
@@ -252,7 +267,64 @@ def classify_db(db_path: str) -> dict[str, str]:
     return result
 
 
+def classify_db_bytes(data: bytes) -> dict[str, str]:
+    """Classify a DB image held in memory. Read-only: `deserialize` loads the bytes
+    into a :memory: connection — no temp file, no journal, no write to the source.
+    Requires Python >= 3.11; older hosts yield UNVERIFIED rather than writing a temp file."""
+    if not hasattr(sqlite3.Connection, "deserialize"):
+        return _db_defaults()
+    try:
+        con = sqlite3.connect(":memory:")
+        try:
+            con.deserialize(data)
+            return _classify_db_connection(con)
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return _db_defaults()
+
+
+def classify_db(db_path: str, npm_id: str | None = None) -> dict[str, str]:
+    """Read-only cross-check of the NPM SQLite DB. The file may exist on the host
+    (opened with mode=ro, no journal recovery) or only inside the NPM container
+    (streamed out with `docker exec <npm> cat`, bounded, classified in memory).
+    Neither path writes anywhere; the result is informational and never gates."""
+    if os.path.exists(db_path):
+        try:
+            con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+            try:
+                result = _classify_db_connection(con)
+            finally:
+                con.close()
+        except sqlite3.Error:
+            result = _db_defaults()
+        result["DB_SOURCE"] = "HOST"
+        return result
+    if npm_id:
+        try:
+            rc, data = output_bytes(["docker", "exec", npm_id, "cat", db_path])
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return _db_defaults()
+        if rc != 0 or not data:
+            return _db_defaults()
+        result = classify_db_bytes(data)
+        result["DB_SOURCE"] = "CONTAINER"
+        return result
+    return _db_defaults()
+
+
 # --- sanitized report ------------------------------------------------------------
+
+def gate_fields(identity_unchanged: bool) -> dict[str, str]:
+    """Disk evidence alone never authorizes XFF trust: the vhost mode from
+    `nginx -T` does not prove the loaded worker config, an additional edge
+    (real_ip / fixed IP) or the network. A clean run is PARTIAL_DISK_ONLY with a
+    HOLD gate; SAFE_TO_ENABLE / PASS are never emitted by this tool."""
+    return {
+        "CADDY_XFF_TRUST_GATE": "HOLD",
+        "VHOST111_ROOT_DIAG": "PARTIAL_DISK_ONLY" if identity_unchanged else "BLOCKED",
+    }
+
 
 def emit(report: dict[str, str]) -> None:
     for key in sorted(report):
@@ -265,9 +337,17 @@ def emit(report: dict[str, str]) -> None:
 def main() -> int:
     report: dict[str, str] = {"HOST_WRITES": "NONE", "SECRETS_PRINTED": "NO"}
     try:
-        npm_id = exact_container_id(docker_ps(), NPM_CONTAINER)
-        legacy_id = exact_container_id(docker_ps(), LEGACY_CONTAINER)
+        ps_before = docker_ps()
+        npm_id = exact_container_id(ps_before, NPM_CONTAINER)
+        newsflux_id = exact_container_id(ps_before, NEWSFLUX_CONTAINER)
         report["CONTAINER_IDENTITY"] = "EXACT_UNIQUE"
+        # The retired fallback container (ledger 2026-11-29) is informational only:
+        # absent from the current inventory, and its absence must NEVER block.
+        try:
+            exact_container_id(ps_before, RETIRED_FALLBACK_CONTAINER)
+            report["RETIRED_FALLBACK_CONTAINER"] = "PRESENT"
+        except ValueError:
+            report["RETIRED_FALLBACK_CONTAINER"] = "ABSENT"
 
         rc, _host_conf = output(["docker", "exec", npm_id, "cat", HOST_111_CONF])
         if rc != 0:
@@ -296,18 +376,26 @@ def main() -> int:
 
         mode = effective_xff(http_parsed, server_parsed)
         report["VHOST111_XFF_MODE"] = mode
+        report["VHOST111_XFF_MODE_SAFE"] = "TRUE" if mode in SAFE_MODES else "FALSE"
         report["VHOST111_INCLUDE_FILES"] = str(min(len({s for _, s in server_directives}), 99))
+        # Disk evidence only: `nginx -T` reads files, not worker memory, and says
+        # nothing about an additional edge (real_ip / fixed IP) or the network.
+        # Those stay UNVERIFIED; the DB cross-check is informational and never gates.
         report["NGINX_LOADED_PROCESS_CONFIG"] = "UNVERIFIED"
-        report.update(classify_db(NPM_DB))
+        report["ADDITIONAL_EDGE_REAL_IP"] = "UNVERIFIED"
+        report["EDGE_FIXED_IP"] = "UNVERIFIED"
+        report["NETWORK_TOPOLOGY"] = "UNVERIFIED"
+        report.update(classify_db(NPM_DB, npm_id))
 
-        after = {exact_container_id(docker_ps(), NPM_CONTAINER), exact_container_id(docker_ps(), LEGACY_CONTAINER)}
-        report["DOCKER_IDENTITY_UNCHANGED"] = "TRUE" if after == {npm_id, legacy_id} else "FALSE"
+        ps_after = docker_ps()
+        after = {exact_container_id(ps_after, NPM_CONTAINER), exact_container_id(ps_after, NEWSFLUX_CONTAINER)}
+        unchanged = after == {npm_id, newsflux_id}
+        report["DOCKER_IDENTITY_UNCHANGED"] = "TRUE" if unchanged else "FALSE"
 
-        safe = mode in SAFE_MODES
-        report["CADDY_XFF_TRUST_GATE"] = "SAFE_TO_ENABLE" if safe else "KEEP_FAIL_CLOSED"
-        report["VHOST111_ROOT_DIAG"] = "PASS" if safe and report["DOCKER_IDENTITY_UNCHANGED"] == "TRUE" else "BLOCKED"
+        # Never SAFE_TO_ENABLE/PASS from the vhost mode alone: partial status + HOLD gate.
+        report.update(gate_fields(unchanged))
         emit(report)
-        return 0 if report["VHOST111_ROOT_DIAG"] == "PASS" else 2
+        return 0 if unchanged else 2
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
         reason = str(exc) if isinstance(exc, ValueError) else "UNVERIFIED"
         if not re.fullmatch(r"[A-Z_]+", reason):
