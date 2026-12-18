@@ -813,6 +813,10 @@ const createMockMiniflux = ({ port }) => {
   // Discover stand-in: "ok", "stale", "empty" or "error"; requests are recorded with their query.
   let discoverMode = "ok"
   const discoverRequests = []
+  // Story ranker stand-in (the sidecar behind /api/story-candidates/): the profile list mode
+  // ("ok" or "hosted-unavailable") and every rank request body, recorded for the specs.
+  let storyProfilesMode = "ok"
+  const storyRankRequests = []
   // Miniflux's own discovery and subscribe calls that Follow makes: what POST /v1/discover answers
   // ("one", "many", "none" or "error") and what was asked and subscribed.
   let followMode = "one"
@@ -827,6 +831,8 @@ const createMockMiniflux = ({ port }) => {
     mode = "ok"
     discoverMode = "ok"
     discoverRequests.length = 0
+    storyProfilesMode = "ok"
+    storyRankRequests.length = 0
     followMode = "one"
     followDiscoveries.length = 0
     feedPosts.length = 0
@@ -946,6 +952,7 @@ const createMockMiniflux = ({ port }) => {
     mutations: [...mutations],
     feedUpdates: [...feedUpdates],
     discoverRequests: [...discoverRequests],
+    storyRankRequests: [...storyRankRequests],
     followDiscoveries: [...followDiscoveries],
     feedPosts: [...feedPosts],
   })
@@ -973,6 +980,8 @@ const createMockMiniflux = ({ port }) => {
       }
     } else if (pathname === "/__e2e/discover") {
       discoverMode = searchParams.get("mode") ?? "ok"
+    } else if (pathname === "/__e2e/storyprofiles") {
+      storyProfilesMode = searchParams.get("mode") ?? "ok"
     } else if (pathname === "/__e2e/follow") {
       followMode = searchParams.get("mode") ?? "one"
     } else if (pathname === "/__e2e/dataset") {
@@ -1142,6 +1151,121 @@ const createMockMiniflux = ({ port }) => {
         })
         send(response, 200, discoverMode === "empty" ? { ...payload, items: [] } : payload)
       }
+    } else if (pathname === "/api/story-candidates/v1/profiles") {
+      // The story ranker's profile list, as the sidecar's GET /v1/profiles answers it.
+      if (request.headers["x-miniflux-api-key"] === "e2e-token") {
+        const hostedUnavailable = storyProfilesMode === "hosted-unavailable"
+        send(response, 200, {
+          default: "qwen-local",
+          profiles: [
+            {
+              id: "qwen-local",
+              label: "Qwen (local)",
+              locality: "local",
+              available: true,
+              calibration: {
+                status: "calibrated",
+                dataset: "R3C holdout",
+                date: "2026-10-24",
+                precision_at_10: 0.9,
+                precision_at_20: 0.6,
+              },
+              thresholds: {
+                min_score: 2.125,
+                max_rank: 10,
+                min_local_similarity: 0.2,
+                near_dup_min_cosine: 0.92,
+              },
+            },
+            {
+              id: "mistral-hosted",
+              label: "Mistral (hosted)",
+              locality: "hosted",
+              available: !hostedUnavailable,
+              ...(hostedUnavailable
+                ? { reason: "LiteLLM não configurado neste servidor" }
+                : {}),
+              calibration: {
+                status: "provisional",
+                dataset: "R3C holdout (calibrated with the qwen-local profile)",
+                date: "2026-12-18",
+                precision_at_10: null,
+                precision_at_20: null,
+              },
+              thresholds: {
+                min_score: 2.125,
+                max_rank: 10,
+                min_local_similarity: 0.2,
+                near_dup_min_cosine: 0.92,
+              },
+            },
+          ],
+        })
+      } else {
+        send(response, 401, { error: "unauthenticated" })
+      }
+    } else if (request.method === "POST" && pathname === "/api/story-candidates/v1/rank") {
+      // The rank endpoint: records the request body, refuses unknown profiles with
+      // PROFILE_UNAVAILABLE (like the sidecar) and otherwise answers a small ranked set.
+      const payload = JSON.parse((await readBody(request)) || "{}")
+      const entries = Array.isArray(payload.entries) ? payload.entries : []
+      storyRankRequests.push({
+        profile: typeof payload.profile === "string" ? payload.profile : null,
+        entries: entries.length,
+        apiKey: request.headers["x-miniflux-api-key"] ?? null,
+      })
+      if (request.headers["x-miniflux-api-key"] !== "e2e-token") {
+        send(response, 401, { error: "unauthenticated" })
+        return
+      }
+      const known = ["qwen-local", "mistral-hosted"]
+      const profile = typeof payload.profile === "string" && payload.profile ? payload.profile : "qwen-local"
+      if (!known.includes(profile)) {
+        send(response, 400, {
+          error: "profile_unavailable",
+          code: "PROFILE_UNAVAILABLE",
+          profile,
+          reason: "unknown profile",
+        })
+        return
+      }
+      const candidates = []
+      for (let index = 0; index + 1 < entries.length && candidates.length < 250; index += 1) {
+        const left = entries[index]
+        const right = entries[index + 1]
+        if (!left?.id || !right?.id || left.feed_id === right.feed_id) {
+          continue
+        }
+        const withinWindow =
+          Math.abs(Date.parse(left.published_at) - Date.parse(right.published_at)) <= 24 * 3600 * 1000
+        if (!withinWindow) {
+          continue
+        }
+        candidates.push({
+          entry_a_id: Math.min(left.id, right.id),
+          entry_b_id: Math.max(left.id, right.id),
+          rank: candidates.length + 1,
+          qwen_score: 0.9,
+          reranker_score: 4,
+        })
+      }
+      send(response, 200, {
+        candidates,
+        model: {
+          candidate_k: 250,
+          candidate_generator: "qwen3-embedding:0.6b",
+          embedding_backend: "ollama",
+          embedding_digest: "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+          embedding_dimension: 1024,
+          reranker_backend: "qwen",
+          reranker: "Qwen/Qwen3-Reranker-0.6B",
+          reranker_revision: "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+          scoring: "mean(raw_logit_A_B,raw_logit_B_A)",
+        },
+        profile,
+        thresholds: { min_score: 2.125, max_rank: 10, min_local_similarity: 0.2, near_dup_min_cosine: 0.92 },
+        persistent_state: false,
+      })
     } else if (request.method === "POST" && pathname === "/v1/discover") {
       const { url: websiteUrl } = JSON.parse((await readBody(request)) || "{}")
       followDiscoveries.push(websiteUrl)
@@ -1277,7 +1401,14 @@ const createMockMiniflux = ({ port }) => {
     if (applyFault(response, url, faultFor(request, url))) {
       return
     }
-    void route(request, response, url)
+    request.on("error", () => {}) // a client that aborts mid-body must not take the mock down
+    void route(request, response, url).catch(() => {
+      try {
+        send(response, 500, { error_message: "mock: route failed" })
+      } catch {
+        // the socket is already gone
+      }
+    })
   })
 
   return {
