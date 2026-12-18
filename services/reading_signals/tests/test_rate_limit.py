@@ -192,7 +192,7 @@ class RateLimitHttpTests(unittest.TestCase):
 
         with patch.object(RateLimiter, "retry_after", record):
             for _ in range(3):
-                self.assertEqual(self.request()[0], 200)
+                self.assertEqual(self.request(key=None)[0], 401)
             calls.clear()
             status, body, headers = self.request(key="untrusted-new-key")
         self.assertEqual((status, body), (429, {"error": "rate_limited"}))
@@ -209,7 +209,7 @@ class RateLimitHttpTests(unittest.TestCase):
 
     def test_each_client_behind_the_proxy_has_its_own_bucket(self) -> None:
         for _ in range(3):
-            self.assertEqual(self.request(key="key-a", forwarded_for="203.0.113.1")[0], 200)
+            self.assertEqual(self.request(key=None, forwarded_for="203.0.113.1")[0], 401)
         self.assertEqual(self.request(key="key-b", forwarded_for="203.0.113.1")[0], 429, "same client IP")
         self.assertEqual(self.request(key="key-c", forwarded_for="203.0.113.2")[0], 200, "another client IP")
 
@@ -224,6 +224,22 @@ class RateLimitHttpTests(unittest.TestCase):
         self.assertEqual(self.request(key=None)[0], 429)
         self.assertEqual(self.auth.calls, 3)
 
+
+    def test_a_verified_key_is_not_locked_out_by_its_shared_client_ip(self) -> None:
+        # Behind an untrusted proxy every client shares one IP; unauthenticated traffic must not lock out the owner.
+        self.assertEqual(self.request(key="key-a")[0], 200)
+        self.assertEqual([self.request(key=None)[0] for _ in range(3)], [401, 401, 429])
+        self.assertEqual(self.request(key="key-guess")[0], 429, "an unknown key still pays the IP bucket")
+        self.assertEqual(self.request(key="key-a")[0], 200, "the verified key only spends its own bucket")
+        self.assertEqual(self.request(key="key-a")[0], 200)
+        self.assertEqual(self.request(key="key-a")[0], 429, "and its own bucket still applies")
+
+    def test_a_rejected_key_loses_its_verified_status(self) -> None:
+        self.assertEqual(self.request(key="key-a")[0], 200)
+        self.auth.authenticate = lambda **_: (_ for _ in ()).throw(AuthError("unauthenticated", 401))
+        self.assertEqual(self.request(key="key-a")[0], 401)
+        self.assertEqual([self.request(key=None)[0] for _ in range(2)], [401, 401])
+        self.assertEqual(self.request(key="key-a")[0], 429, "once revoked, the key pays the IP bucket again")
 
 if __name__ == "__main__":
     unittest.main()

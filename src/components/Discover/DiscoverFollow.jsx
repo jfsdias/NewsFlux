@@ -58,7 +58,7 @@ const useDiscoverFollow = () => {
   const navigate = useNavigate()
   const prompt = useFeedDiscoveryPrompt()
 
-  const sessionRevision = useStore(dataState, { keys: ["sessionRevision"] })
+  const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const [busyHost, setBusyHost] = useState(null)
   const [folderId, setFolderId] = useState(null)
   // Hosts followed in this tab, kept in sessionStorage so revisiting /discover keeps them hidden

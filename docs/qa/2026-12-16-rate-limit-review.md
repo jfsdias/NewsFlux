@@ -155,3 +155,17 @@ The owner closed the proxy-chain verification. Rationale: NewsFlux is single-own
 - `CADDY_XFF_TRUST_GATE=CLOSED_NOT_NEEDED` — the variable stays unset in production; do not enable without reopening this item.
 - The read-only next steps above (codex-ha `ss`/`ps`/NPM-API, loaded-worker-config check) are **withdrawn**; they need not be run.
 - Last operator evidence stays as recorded (REPORTED): vhost 111 `X-Forwarded-For` mode `REPLACE` on disk, `PARTIAL_DISK_ONLY`.
+
+## Final PM review of PR #445 — 2026-12-17 (Claude)
+
+Fixed in this pass:
+
+- **Unauthenticated lockout of the shared IP bucket (security).** With the fail-closed proxy default every client shares the edge IP, and the IP bucket was spent before authentication, so ~1 unauthenticated request/second could 429 the owner on Discover and Reading Signals. Both sidecars now keep a bounded LRU of API-key digests that Miniflux accepted (`VerifiedKeys`, 1,024 entries): a verified key spends only its own bucket; unknown keys and keyless requests still pay the IP bucket (key guessing stays bounded); a key Miniflux rejects loses its verified status. Tests: `test_a_verified_key_is_not_locked_out_by_its_shared_client_ip`, `test_a_rejected_key_loses_its_verified_status` (both services). This corrects the earlier statement that the per-API-key bucket alone protects the owner.
+- `DiscoverFollow`: `sessionRevision` was read as the whole store object, so followed hosts were wiped on every visit and never hidden.
+- `useContentHotkeys`: closed Arco modals stay mounted (`role="dialog"`, `display:none`) and disabled j/k/arrow navigation for the rest of the session; only rendered dialogs block navigation now.
+
+Accepted, not blocking (recorded):
+
+- `ops/deploy/npm111-g2c/vhost111_root_diag.py` merges same-named blocks across vhosts, lets include globs cross `/`, and does not strip trailing comments. Its `VHOST111_XFF_MODE=REPLACE` result is therefore **not reliable**. The proxy verification is closed (`CLOSED_NOT_NEEDED`) and the script must not be used to enable trust without fixing these first.
+- Default CSP `connect-src` is now `https:` only: a plain-HTTP LAN Miniflux must be listed in `NEWSFLUX_CSP_CONNECT_SRC`. The owner's deployment is same-origin over HTTPS and is not affected; release-note item.
+- Nits: "Sync now" success toast without a sync result; content-fallback client retries POST on read timeouts across DNS addresses; sanitizer only rejects `opacity` exactly 0.

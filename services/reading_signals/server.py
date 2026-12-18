@@ -42,7 +42,44 @@ DEFAULT_RATE_LIMIT_PER_MINUTE = 120
 MAX_RATE_LIMIT_PER_MINUTE = 10_000
 RATE_LIMIT_WINDOW_SECONDS = 60.0
 MAX_RATE_LIMIT_KEYS = 10_000
+MAX_VERIFIED_KEYS = 1_024
 _JSON_HEADERS = {"Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+
+
+class VerifiedKeys:
+    """Digests of API keys that Miniflux accepted recently, least recently used first.
+
+    A verified key is throttled by its own bucket only, never by the client-IP bucket: behind a proxy that
+    is not trusted every client shares one IP, and anyone could otherwise drain it with unauthenticated
+    requests and lock the owner out. An unknown key still pays the IP bucket, so guessing keys stays bounded.
+    """
+
+    def __init__(self, max_keys: int = MAX_VERIFIED_KEYS) -> None:
+        self._max_keys = max_keys
+        self._lock = threading.Lock()
+        self._digests: OrderedDict[str, None] = OrderedDict()
+
+    def __contains__(self, digest: str) -> bool:
+        with self._lock:
+            if digest not in self._digests:
+                return False
+            self._digests.move_to_end(digest)
+            return True
+
+    def add(self, digest: str) -> None:
+        with self._lock:
+            self._digests[digest] = None
+            self._digests.move_to_end(digest)
+            while len(self._digests) > self._max_keys:
+                self._digests.popitem(last=False)
+
+    def discard(self, digest: str) -> None:
+        with self._lock:
+            self._digests.pop(digest, None)
+
+
+def key_digest(api_key: str | None) -> str | None:
+    return hashlib.sha256(api_key.encode("utf-8")).hexdigest() if api_key else None
 
 
 class RateLimiter:
@@ -180,6 +217,7 @@ def _utc_today() -> date:
 
 def make_handler(*, store: SignalStore, auth, settings: ServerSettings, today: Callable[[], date] = _utc_today):
     limiter = RateLimiter(settings.rate_limit_per_minute)
+    verified_keys = VerifiedKeys()
 
     class ReadingSignalsHandler(BaseHTTPRequestHandler):
         server_version = "NewsFluxReadingSignals/1"
@@ -254,16 +292,16 @@ def make_handler(*, store: SignalStore, auth, settings: ServerSettings, today: C
 
         def _throttled(self, cors: dict[str, str]) -> bool:
             """Answers 429 when this client or this API key has used up its minute. Runs before authentication,
-            because authenticating costs a Miniflux call. A rejected IP does not consume a key bucket."""
-            ip_wait = limiter.retry_after(
-                "ip:" + client_ip(str(self.client_address[0]), self.headers.get("X-Forwarded-For"), settings.trusted_proxy_ips)
-            )
-            api_key = self.headers.get("X-Miniflux-API-Key")
-            key_wait = 0
-            if api_key and not ip_wait:
-                key_digest = hashlib.sha256(api_key.encode("utf-8")).hexdigest()
-                key_wait = limiter.retry_after("key:" + key_digest)
-            wait = max(ip_wait, key_wait)
+            because authenticating costs a Miniflux call. A rejected IP does not consume a key bucket. A key Miniflux
+            already accepted skips the IP bucket (see VerifiedKeys)."""
+            digest = key_digest(self.headers.get("X-Miniflux-API-Key"))
+            if digest and digest in verified_keys:
+                wait = limiter.retry_after("key:" + digest)
+            else:
+                wait = limiter.retry_after("ip:" + client_ip(
+                    str(self.client_address[0]), self.headers.get("X-Forwarded-For"), settings.trusted_proxy_ips))
+                if digest and not wait:
+                    wait = limiter.retry_after("key:" + digest)
             if not wait:
                 return False
             self._write(HTTPStatus.TOO_MANY_REQUESTS, {"error": "rate_limited"}, {**cors, "Retry-After": str(wait)})
@@ -281,8 +319,12 @@ def make_handler(*, store: SignalStore, auth, settings: ServerSettings, today: C
                     request_origin=self.headers.get("Origin"),
                     request_is_secure=self._request_is_secure(),
                 )
+                if digest := key_digest(self.headers.get("X-Miniflux-API-Key")):
+                    verified_keys.add(digest)
                 status, body = action(account_digest(principal.miniflux_base_url, principal.user_id))
             except AuthError as exc:
+                if digest := key_digest(self.headers.get("X-Miniflux-API-Key")):
+                    verified_keys.discard(digest)
                 self._write(HTTPStatus(exc.status_code), {"error": exc.code}, cors)
                 return
             except Exception:  # never leak internals or client data

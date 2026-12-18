@@ -53,6 +53,11 @@ const SPATIAL_NAV_IGNORE_SELECTOR = [
   "[role='tablist']",
 ].join(", ")
 
+const isRenderedDialog = (element) =>
+  typeof element.checkVisibility === "function"
+    ? element.checkVisibility()
+    : element.getClientRects().length > 0
+
 const ARTICLE_NAV_HOTKEY_OPTIONS = {
   ignoreEventWhen: (event) => {
     if (event.defaultPrevented) {
@@ -68,7 +73,10 @@ const ARTICLE_NAV_HOTKEY_OPTIONS = {
     ) {
       return true
     }
-    return Boolean(document.querySelector("[role='dialog'], [role='alertdialog'], dialog[open]"))
+    // Closed Arco modals stay mounted with display:none, so only a visible dialog blocks navigation.
+    return [
+      ...document.querySelectorAll("[role='dialog'], [role='alertdialog'], dialog[open]"),
+    ].some((element) => isRenderedDialog(element))
   },
 }
 
