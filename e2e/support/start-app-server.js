@@ -71,6 +71,46 @@ const resolveFile = (pathname) => {
 
 const apiPort = Number(process.env.E2E_API_PORT ?? 8081)
 const DISCOVER_HEADLINES_PATH = "/api/discover/v1/headlines"
+const STORY_CANDIDATES_PATHS = new Set([
+  "/api/story-candidates/v1/rank",
+  "/api/story-candidates/v1/near-duplicates",
+])
+
+// The repository Caddyfile's story-candidates routes: only POST of the exact rank and
+// near-duplicates paths with a Miniflux key reaches the sidecar (here the mock server's
+// stand-in); anything else under the prefix is refused.
+const proxyStoryCandidates = (request, response, pathname) => {
+  if (
+    !STORY_CANDIDATES_PATHS.has(pathname) ||
+    request.method !== "POST" ||
+    !request.headers["x-miniflux-api-key"]
+  ) {
+    response.writeHead(403, provenanceHeaders)
+    response.end()
+    return
+  }
+  const upstream = httpRequest(
+    {
+      host: "127.0.0.1",
+      port: apiPort,
+      path: request.url,
+      method: "POST",
+      headers: { "x-miniflux-api-key": request.headers["x-miniflux-api-key"] },
+    },
+    (upstreamResponse) => {
+      response.writeHead(upstreamResponse.statusCode ?? 502, {
+        "Content-Type": upstreamResponse.headers["content-type"] ?? "application/json",
+        ...provenanceHeaders,
+      })
+      upstreamResponse.pipe(response)
+    },
+  )
+  upstream.on("error", () => {
+    response.writeHead(502, provenanceHeaders)
+    response.end()
+  })
+  request.pipe(upstream)
+}
 
 // The repository Caddyfile's Discover route: only GET of the exact headlines path with a Miniflux
 // key reaches the sidecar (here the mock server's stand-in); anything else under /api/discover/ is
@@ -112,6 +152,10 @@ createServer((request, response) => {
   const { pathname } = new URL(request.url, "http://app")
   if (pathname.startsWith("/api/discover/")) {
     proxyDiscover(request, response, pathname)
+    return
+  }
+  if (pathname.startsWith("/api/story-candidates/")) {
+    proxyStoryCandidates(request, response, pathname)
     return
   }
   const file = resolveFile(pathname)

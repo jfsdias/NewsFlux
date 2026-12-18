@@ -46,7 +46,9 @@ const open = (openApp, { viewport, path = "/all", settings = {}, touch = true })
     path,
     ...viewport,
     touch,
-    settings: { markReadBy: "manually", markReadOnScroll: false, ...settings },
+    // Row-menu geometry is asserted on the base list; feed triage adds a badge/menu item and
+    // is covered by e2e/feed-triage.spec.js.
+    settings: { feedTriage: false, markReadBy: "manually", markReadOnScroll: false, ...settings },
   })
 
 const intersects = (a, b) =>

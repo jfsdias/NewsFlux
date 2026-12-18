@@ -1,8 +1,10 @@
 """HTTP API of the NewsFlux story-candidate ranker sidecar.
 
-Routes: GET /healthz, POST /v1/rank. Ranking authenticates the caller's existing Miniflux API key (the
-same gate as the reading-signals sidecar) and runs through a bounded, per-account fair queue, because one
-ranking request keeps the CPU busy for a long time.
+Routes: GET /healthz, POST /v1/rank, POST /v1/near-duplicates. Both POST routes authenticate the
+caller's existing Miniflux API key (the same gate as the reading-signals sidecar) and run through a
+bounded, per-account fair queue, because one inference request keeps the CPU busy for a long time.
+/v1/near-duplicates answers raw title-embedding cosine pairs (same feed included, 72 h window, no
+rerank) for the client's feed triage; /v1/rank is unchanged.
 """
 
 from __future__ import annotations
@@ -36,7 +38,15 @@ from services.story_ranker.adapters import (
     build_runtime_provenance_receipt,
     configure_deterministic_cpu_runtime,
 )
-from services.story_ranker.core import CANDIDATE_K, PAIR_WINDOW_HOURS, rank_story_candidates
+from services.story_ranker.core import (
+    CANDIDATE_K,
+    NEAR_DUP_TOP_K,
+    NEAR_DUP_WINDOW_HOURS,
+    PAIR_WINDOW_HOURS,
+    find_near_duplicates,
+    near_duplicate_min_cosine as resolve_near_dup_min_cosine,
+    rank_story_candidates,
+)
 
 MAX_ENTRIES = 200
 MAX_REQUEST_BYTES = 256 * 1024
@@ -196,7 +206,13 @@ def make_handler(
     reranker,
     contract: ModelContract,
     gate: InferenceGate,
+    near_dup_min_cosine: float | None = None,
 ):
+    # The near-duplicate cosine floor comes from STORY_RANKER_NEAR_DUP_MIN_COSINE (validated range);
+    # None resolves it from the environment once, at handler construction.
+    near_dup_cosine_floor = (
+        near_dup_min_cosine if near_dup_min_cosine is not None else resolve_near_dup_min_cosine()
+    )
     class StoryRankerHandler(BaseHTTPRequestHandler):
         server_version = "NewsFluxStoryRanker/1"
         sys_version = ""
@@ -225,7 +241,7 @@ def make_handler(
             )
 
         def do_POST(self) -> None:  # noqa: N802
-            if self.path != "/v1/rank":
+            if self.path not in ("/v1/rank", "/v1/near-duplicates"):
                 self._write_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
                 return
 
@@ -280,13 +296,30 @@ def make_handler(
                 return
 
             try:
-                candidates = rank_story_candidates(
-                    entries,
-                    embedder=embedder,
-                    reranker=reranker,
-                    candidate_k=CANDIDATE_K,
-                    window_hours=PAIR_WINDOW_HOURS,
-                )
+                if self.path == "/v1/rank":
+                    payload = {
+                        "candidates": rank_story_candidates(
+                            entries,
+                            embedder=embedder,
+                            reranker=reranker,
+                            candidate_k=CANDIDATE_K,
+                            window_hours=PAIR_WINDOW_HOURS,
+                        ),
+                        "model": contract.get(),
+                        "persistent_state": False,
+                    }
+                else:
+                    payload = {
+                        "pairs": find_near_duplicates(
+                            entries,
+                            embedder=embedder,
+                            min_cosine=near_dup_cosine_floor,
+                            window_hours=NEAR_DUP_WINDOW_HOURS,
+                            top_k=NEAR_DUP_TOP_K,
+                        ),
+                        "model": contract.get(),
+                        "persistent_state": False,
+                    }
             except ValueError as exc:
                 self._write_json(
                     HTTPStatus.BAD_REQUEST,
@@ -306,10 +339,7 @@ def make_handler(
                 gate.release(account)
 
             contract.settle()
-            self._write_json(
-                HTTPStatus.OK,
-                {"candidates": candidates, "model": contract.get(), "persistent_state": False},
-            )
+            self._write_json(HTTPStatus.OK, payload)
 
         def _request_is_secure(self) -> bool:
             if isinstance(self.connection, ssl.SSLSocket):
@@ -349,6 +379,7 @@ def main() -> None:
         reranker=reranker,
         contract=contract,
         gate=gate,
+        near_dup_min_cosine=resolve_near_dup_min_cosine(),
     )
     server = ThreadingHTTPServer((settings.host, settings.port), handler)
     server.daemon_threads = True

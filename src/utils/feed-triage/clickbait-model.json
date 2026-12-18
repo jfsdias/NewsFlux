@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "features": [
+    "curiosity_lexicon",
+    "question_in_title",
+    "list_number_start",
+    "deictic_no_referent",
+    "superlative_emotion",
+    "uppercase_ratio",
+    "title_length_outlier",
+    "ends_with_colon_or_ellipsis",
+    "keyword_stuffing",
+    "low_title_lead_overlap",
+    "short_body"
+  ],
+  "weights": [
+    1.1801349319951933, 0.6246119999279158, 2.849697217110621, 3.0405919389456306,
+    1.364367054369422, -0.22217000515743737, 0.0, 0.6118371379373051, 0.6716365345012215,
+    1.498802482318003, -0.007108443384889835
+  ],
+  "bias": -2.6889385266768477,
+  "threshold": 0.57
+}

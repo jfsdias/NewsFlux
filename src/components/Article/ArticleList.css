@@ -337,3 +337,9 @@
 .app[data-window-class="COMPACT"] .entry-col:has(.entry-list-layout-column) {
   background-color: var(--nf-surface-list, var(--nf-surface-content));
 }
+
+/* Feed triage: the "+N repeats" line under a representative entry shares the duplicates toggle
+   chrome, so it lines up with it in every layout. */
+.article-repeated-toggle {
+  color: var(--nf-text-secondary, var(--color-text-2));
+}
