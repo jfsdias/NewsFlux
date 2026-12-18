@@ -521,6 +521,77 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
     expect(pageErrors(errors)).toEqual([])
   })
 
+  test("DUO-BOOK-9: [touch] every way out of the Settings sheet leaves the history as it is without it", async ({
+    openApp,
+  }) => {
+    const { page, errors } = await openApp({ path: "/", ...BOOK, settings: SETTINGS })
+    const sheet = page.locator(".settings-modal")
+    const closeButton = sheet.locator(".accessible-modal-close-button").first()
+    // The sheet's mark and its visibility agree: the marked entry is the open sheet's, and only it.
+    const expectCoherent = async (pathname, open) => {
+      await expect.poll(() => new URL(page.url()).pathname).toBe(pathname)
+      await (open ? expect(sheet).toBeVisible() : expect(sheet).toBeHidden())
+      expect(await page.evaluate(() => Boolean(history.state?.nfSettingsSheet))).toBe(open)
+    }
+    const openAll = async () => {
+      await page.getByTestId("medium-nav-all").tap()
+      await expect(page).toHaveURL(/\/all$/)
+      await expect(cards(page).first()).toBeVisible()
+    }
+    const openSheet = async () => {
+      await page.getByTestId("medium-nav-settings").tap()
+      await expectCoherent("/all", true)
+    }
+    // Back from /all goes to Home, once: /all is on the history a single time.
+    const expectAllThenHome = async () => {
+      await expectCoherent("/all", false)
+      await page.goBack()
+      await expectCoherent("/", false)
+    }
+
+    // A source followed from Settings › Sources takes the sheet's place: Back goes to /all, then
+    // to Home, as without the sheet (Home, All, the source).
+    await openAll()
+    const length = await page.evaluate(() => history.length)
+    await openSheet()
+    await sheet.getByRole("tab", { name: /Sources/ }).tap()
+    const source = sheet.locator('a[href^="/feed/"]').first()
+    await source.scrollIntoViewIfNeeded()
+    const sourcePath = await source.getAttribute("href")
+    await source.tap()
+    await expectCoherent(sourcePath, false)
+    expect(await page.evaluate(() => history.length)).toBe(length + 1)
+    // Close has nothing left to close: the sheet went with the link.
+    await expect(closeButton).toBeHidden()
+    await page.goBack()
+    await expectAllThenHome()
+
+    // Back: the sheet closes, the route stays.
+    await openAll()
+    await openSheet()
+    await page.goBack()
+    await expectAllThenHome()
+
+    // Close (X): the entry comes off; Forward onto it opens the sheet again, Back closes it.
+    await openAll()
+    await openSheet()
+    await closeButton.tap()
+    await expectCoherent("/all", false)
+    await page.goForward()
+    await expectCoherent("/all", true)
+    await page.goBack()
+    await expectAllThenHome()
+
+    // Escape: the same.
+    await openAll()
+    await page.getByTestId("medium-nav-settings").focus()
+    await page.keyboard.press("Enter")
+    await expectCoherent("/all", true)
+    await page.keyboard.press("Escape")
+    await expectAllThenHome()
+    expect(pageErrors(errors)).toEqual([])
+  })
+
   test("DUO-BOOK-7: [touch] the Settings sheet's own controls are 44px targets: Import, Export and the switch", async ({
     openApp,
   }) => {

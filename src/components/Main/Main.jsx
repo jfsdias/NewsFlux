@@ -1,8 +1,8 @@
 import { Button, Form, Input, Message, Select, Switch } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { useEffect, useRef, useState } from "react"
-import { Outlet, useLocation, useNavigate } from "react-router"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { Outlet, useBlocker, useLocation, useNavigate } from "react-router"
 
 import { addFeed, discoverFeeds } from "@/apis"
 import { ContextProvider } from "@/components/Content/ContentContext"
@@ -32,6 +32,7 @@ const crawlerRule = [{ type: "boolean" }]
 // The open book's Settings sheet owns one history entry (the same address, this flag in its state),
 // so Back closes the sheet first and leaves the page behind it where it was.
 const SETTINGS_SHEET_HISTORY_KEY = "nfSettingsSheet"
+const isSettingsSheetEntry = (history) => Boolean(history?.state?.[SETTINGS_SHEET_HISTORY_KEY])
 
 const SettingsModal = () => {
   const location = useLocation()
@@ -72,21 +73,59 @@ const SettingsModal = () => {
   ])
 
   // The open book: opening the sheet pushes its own history entry (the same address and router
-  // state, this flag added, outside the router so the page behind it does not navigate). Back,
-  // which leaves that entry, closes the sheet and keeps the route; closing it any other way (Close,
-  // Escape) takes the entry back off, so the next Back leaves the page as it would have without it.
+  // state, this flag added, outside the router so the page behind it does not navigate). Every way
+  // out leaves the history as it would have been without the sheet:
+  // - Back leaves that entry: the sheet closes and the route stays;
+  // - Close and Escape take the entry back off (Forward onto it opens the sheet again);
+  // - a link followed from the sheet (a source, an article, the rail) takes the entry's place
+  //   instead of stacking on it, and the sheet closes with it.
+  const navigate = useNavigate()
+  const sheetOpen = Boolean(bookPage && settingsModalVisible)
+  // Set when a link replaces the sheet's entry, so closing the sheet does not step back past it.
+  const leavingSheetRef = useRef(false)
+  const shouldBlockForSheet = useCallback(
+    ({ historyAction }) =>
+      historyAction === "PUSH" && sheetOpen && isSettingsSheetEntry(globalThis.history),
+    [sheetOpen],
+  )
+  const blocker = useBlocker(shouldBlockForSheet)
+
   useEffect(() => {
-    const { history } = globalThis
-    if (!bookPage || !settingsModalVisible || !history) {
+    if (blocker.state !== "blocked") {
       return
     }
-    const isSheetEntry = () => Boolean(history.state?.[SETTINGS_SHEET_HISTORY_KEY])
-    if (!isSheetEntry()) {
-      history.pushState({ ...history.state, [SETTINGS_SHEET_HISTORY_KEY]: true }, "")
+    const { hash, pathname, search, state } = blocker.location
+    leavingSheetRef.current = true
+    blocker.reset()
+    setSettingsModalVisible(false)
+    setSettingsTabsActiveTab(DEFAULT_SETTINGS_TAB)
+    navigate({ hash, pathname, search }, { replace: true, state })
+  }, [blocker, navigate, setSettingsModalVisible, setSettingsTabsActiveTab])
+
+  useEffect(() => {
+    const { history } = globalThis
+    if (!bookPage || !history) {
+      return
+    }
+    if (!settingsModalVisible) {
+      // Forward onto an entry the sheet left behind (closed with Close or Escape) opens it again.
+      const handleForward = () => {
+        if (isSettingsSheetEntry(history)) {
+          setSettingsModalVisible(true)
+        }
+      }
+      globalThis.addEventListener("popstate", handleForward)
+      return () => globalThis.removeEventListener("popstate", handleForward)
+    }
+    leavingSheetRef.current = false
+    if (!isSettingsSheetEntry(history)) {
+      // One past the page's own index, as a push through the router would number it.
+      const index = Number.isInteger(history.state?.idx) ? history.state.idx + 1 : undefined
+      history.pushState({ ...history.state, idx: index, [SETTINGS_SHEET_HISTORY_KEY]: true }, "")
     }
     let leftByBack = false
     const handlePopState = () => {
-      if (!isSheetEntry()) {
+      if (!isSettingsSheetEntry(history)) {
         leftByBack = true
         setSettingsModalVisible(false)
         setSettingsTabsActiveTab(DEFAULT_SETTINGS_TAB)
@@ -95,7 +134,9 @@ const SettingsModal = () => {
     globalThis.addEventListener("popstate", handlePopState)
     return () => {
       globalThis.removeEventListener("popstate", handlePopState)
-      if (!leftByBack && isSheetEntry()) {
+      const leftByLink = leavingSheetRef.current
+      leavingSheetRef.current = false
+      if (!leftByBack && !leftByLink && isSettingsSheetEntry(history)) {
         history.back()
       }
     }

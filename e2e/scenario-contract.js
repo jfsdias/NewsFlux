@@ -225,6 +225,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "DUO-BOOK-6", state: "PASSED" },
   { id: "DUO-BOOK-7", state: "PASSED" },
   { id: "DUO-BOOK-8", state: "PASSED" },
+  { id: "DUO-BOOK-9", state: "PASSED" },
   { id: "DUO-SPLIT-1-384", state: "PASSED" },
   { id: "DUO-SPLIT-1-467", state: "PASSED" },
   { id: "DUO-SPLIT-2", state: "PASSED" },
