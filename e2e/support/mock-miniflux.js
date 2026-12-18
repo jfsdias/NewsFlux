@@ -65,8 +65,49 @@ const buildEntryContent = (index, imageBase) => {
   const image = hasImage
     ? `<figure><img src="${imageBase}/img/${index}.svg?w=${width}&h=${height}${broken ? "&broken=1" : ""}" width="${width}" height="${height}" alt="Imagem ${index}"><figcaption>Legenda ${index}</figcaption></figure>`
     : ""
-  return `${image}<p>${filler.repeat(3)}</p><h2>Subtítulo</h2><p>${filler.repeat(8)}</p><blockquote>${filler}</blockquote><pre><code>const x = ${index}\nconsole.log(x)</code></pre><p>${filler.repeat(6)}</p>`
+  return `${image}<p>${filler.repeat(3)}</p><h2>Subtítulo</h2><p>${filler.repeat(8)}</p><blockquote>${filler}</blockquote><pre><code>const x = ${index}\nconsole.log(x)</code></pre><p>${filler.repeat(6)}</p>${uniqueParagraph(index)}`
 }
+
+// A per-index paragraph of distinct words, so two different synthetic entries are not
+// SimHash-near each other (feed triage would otherwise group the whole default list).
+const UNIQUE_VOCAB = [
+  "montanha",
+  "rio",
+  "cidade",
+  "estrada",
+  "ponte",
+  "mercado",
+  "escola",
+  "hospital",
+  "porto",
+  "aeroporto",
+  "parque",
+  "teatro",
+  "cinema",
+  "biblioteca",
+  "estadio",
+  "universidade",
+  "fabrica",
+  "jardim",
+  "praia",
+  "farol",
+  "castelo",
+  "moinho",
+  "vinhedo",
+  "serra",
+  "vale",
+]
+const uniqueParagraph = (index) => {
+  const words = []
+  let n = (index * 2_654_435_761) % 2_147_483_647
+  for (let step = 0; step < 24; step += 1) {
+    n = (n * 1_103_515_245 + 12_345) % 2_147_483_648
+    words.push(UNIQUE_VOCAB[n % UNIQUE_VOCAB.length])
+  }
+  return `<p>Registro ${index}: ${words.join(" ")}.</p>`
+}
+
+const short = (text) => `<p>${text}</p>`
 
 const buildEntries = (now, feeds, imageBase) =>
   Array.from({ length: BASE_ENTRY_COUNT }, (_, offset) => {
@@ -833,6 +874,249 @@ const image = (url, response) => {
   )
 }
 
+// Feed triage dataset (`/__e2e/triage`): one big aggregator feed with 60+ entries, including the
+// cases the FEED-TRIAGE scenarios assert: 3 republications of one story (utm/amp), 2 "ATUALIZADO"
+// prefix variants, 1 pair with different numbers (must NOT group), 5 clickbait titles, 5
+// legitimate "Veja ..." titles and 1 same-feed paraphrase that only the L2 cosine pair catches.
+const TRIAGE_FEED_ID = 90
+const buildTriageDataset = (now) => {
+  const feed = {
+    id: TRIAGE_FEED_ID,
+    user_id: 1,
+    title: "Grande Portal",
+    site_url: "https://grande.example.invalid",
+    feed_url: "https://grande.example.invalid/rss",
+    checked_at: new Date(now).toISOString(),
+    parsing_error_count: 0,
+    parsing_error_message: "",
+    disabled: false,
+    hide_globally: false,
+    category: defaultCategories[0],
+    icon: null,
+  }
+  const stamp = (minutesAgo) => new Date(now - minutesAgo * MINUTE).toISOString()
+  const make = (id, title, url, minutesAgo, content) => {
+    const published = stamp(minutesAgo)
+    return {
+      id,
+      user_id: 1,
+      feed_id: feed.id,
+      status: "unread",
+      hash: `t${id}`,
+      title,
+      url,
+      comments_url: "",
+      published_at: published,
+      created_at: published,
+      changed_at: published,
+      content,
+      author: "Redação",
+      share_code: "",
+      starred: false,
+      reading_time: 2,
+      enclosures: [],
+      tags: [],
+      feed,
+    }
+  }
+  const entries = []
+  let id = 5000
+  const push = (...args) => {
+    entries.push(make(id, ...args))
+    id += 1
+  }
+  // 3 republications of one story: same title, tracking/amp URL variants.
+  push(
+    "Chuva forte causa alagamentos na zona sul da cidade",
+    "https://grande.example.invalid/noticia/chuva-zona-sul?id=1",
+    30,
+    short(
+      "A chuva forte desta madrugada causou alagamentos em vários pontos da zona sul da cidade.",
+    ),
+  )
+  push(
+    "Chuva forte causa alagamentos na zona sul da cidade",
+    "https://grande.example.invalid/noticia/chuva-zona-sul/?id=1&utm_source=rss&fbclid=xyz",
+    29,
+    short(
+      "A chuva forte desta madrugada causou alagamentos em vários pontos da zona sul da cidade.",
+    ),
+  )
+  push(
+    "Chuva forte causa alagamentos na zona sul da cidade",
+    "https://grande.example.invalid/amp/noticia/chuva-zona-sul?outputType=amp&id=1",
+    28,
+    short(
+      "A chuva forte desta madrugada causou alagamentos em vários pontos da zona sul da cidade.",
+    ),
+  )
+  // 2 "ATUALIZADO"/site-suffix variants of one story (different URLs).
+  push(
+    "Incêndio em galpão deixa dois feridos",
+    "https://grande.example.invalid/noticia/incendio-galpao?id=2",
+    40,
+    short("Um incêndio em um galpão industrial deixou duas pessoas feridas na noite passada."),
+  )
+  push(
+    "ATUALIZADO: Incêndio em galpão deixa dois feridos - Grande Portal",
+    "https://grande.example.invalid/noticia/incendio-galpao-atualizado?id=3",
+    39,
+    short("Um incêndio em um galpão industrial deixou duas pessoas feridas na noite passada."),
+  )
+  // 1 pair with different numbers: same shape, different figures -> veto, never grouped.
+  push(
+    "Acidente deixa 3 mortos em rodovia federal",
+    "https://grande.example.invalid/noticia/acidente-3-mortos?id=4",
+    50,
+    short("Um acidente de trânsito deixou três mortos na rodovia federal na noite de ontem."),
+  )
+  push(
+    "Acidente deixa 5 mortos em rodovia federal",
+    "https://grande.example.invalid/noticia/acidente-5-mortos?id=5",
+    49,
+    short("Um acidente de trânsito deixou cinco mortos na rodovia federal na noite de ontem."),
+  )
+  // 5 clickbait titles (generic, short bodies).
+  push(
+    "Você não vai acreditar no que este cachorro fez no casamento",
+    "https://grande.example.invalid/noticia/cachorro-casamento?id=6",
+    60,
+    short("Autoridades locais informaram que os detalhes completos serão divulgados em breve."),
+  )
+  push(
+    "7 coisas que você nunca deve fazer no chuveiro, segundo especialistas",
+    "https://grande.example.invalid/noticia/chuveiro?id=7",
+    59,
+    short("O estudo foi publicado em uma revista científica e reúne anos de dados."),
+  )
+  push(
+    "O que acontece com o seu corpo quando você para de beber água",
+    "https://grande.example.invalid/noticia/agua?id=8",
+    58,
+    short("Especialistas explicam as adaptações do organismo nas primeiras horas sem hidratação."),
+  )
+  push(
+    "Elle abriu uma mala antiga e você não vai adivinhar o que havia dentro".replace("Elle", "Ela"),
+    "https://grande.example.invalid/noticia/mala-antiga?id=9",
+    57,
+    short("A família encontrou o objeto guardado em um sótão e decidiu leiloar o conteúdo."),
+  )
+  push(
+    "8 sinais de que você é mais inteligente que a média, diz a ciência",
+    "https://grande.example.invalid/noticia/inteligencia?id=10",
+    56,
+    short("Pesquisadores cruzaram dados de testes com hábitos de sono dos participantes."),
+  )
+  // 5 legitimate "Veja ..." titles (must NOT be badged).
+  push(
+    "Veja as fotos do novo estádio do clube",
+    "https://grande.example.invalid/noticia/estadio-fotos?id=11",
+    55,
+    short("As fotos do novo estádio do clube mostram a fachada de vidro e o gramado reformado."),
+  )
+  push(
+    "Veja a programação da TV aberta nesta semana",
+    "https://grande.example.invalid/noticia/programacao-tv?id=12",
+    54,
+    short("A programação da TV aberta desta semana inclui a estreia da nova novela das nove."),
+  )
+  push(
+    "Veja os horários dos ônibus no feriado prolongado",
+    "https://grande.example.invalid/noticia/onibus-feriado?id=13",
+    53,
+    short(
+      "Os horários dos ônibus no feriado prolongado foram divulgados pela empresa de transporte.",
+    ),
+  )
+  push(
+    "Veja como acompanhar o jogo desta noite ao vivo",
+    "https://grande.example.invalid/noticia/jogo-ao-vivo?id=14",
+    52,
+    short("O jogo desta noite será transmitido ao vivo pelo canal de esportes às 21h30."),
+  )
+  push(
+    "Veja a receita completa do bolo de cenoura com chocolate",
+    "https://grande.example.invalid/noticia/bolo-cenoura?id=15",
+    51,
+    short(
+      "A receita completa do bolo de cenoura com chocolate leva três ovos e meia xícara de chocolate.",
+    ),
+  )
+  // 1 same-feed paraphrase pair that only the L2 cosine catches (Dice < 0.6 is impossible to
+  // arrange with near-identical titles, so this pair is grouped by the semantic clause).
+  push(
+    "Presidente sanciona lei que amplia o programa nacional de merenda escolar reforçada",
+    "https://grande.example.invalid/noticia/merenda?id=16",
+    45,
+    short("A lei amplia o programa nacional de merenda escolar para todas as escolas públicas."),
+  )
+  push(
+    "Presidente sanciona lei que amplia o programa nacional de merenda escolar reforçada agora",
+    "https://grande.example.invalid/noticia/merenda-atualizada?id=17",
+    44,
+    short(
+      "A lei amplia o programa nacional de merenda escolar para todas as escolas públicas do país.",
+    ),
+  )
+  // Filler: 45 distinct normal headlines so the view is large (>= 60 entries) and busy.
+  const fillerTitles = [
+    "Banco Central mantém taxa de juros em 10,5% ao ano",
+    "Exportações de café batem recorde histórico em 2026",
+    "Temporal derruba árvores e causa falta de energia em Minas Gerais",
+    "Justiça decreta prisão de dois suspeitos por fraude bancária",
+    "Mercado de trabalho cria 240 mil vagas em outubro",
+    "Casos de dengue caem 30% após campanha de vacinação",
+    "Ministério anuncia pacote de R$ 2 bilhões para a saúde",
+    "Senado aprova em primeiro turno reforma tributária",
+    "Aeroporto divulga novo plano de obras para o terminal 2",
+    "Universidade abre inscrições para o vestibular de verão",
+    "Time da casa vence por 2 a 1 e segue na liderança",
+    "Bolsa de valores fecha em alta com bancos e mineradoras",
+    "Cientistas identificam nova espécie de besouro na Amazônia",
+    "Prefeitura anuncia concurso para cem vagas de professor",
+    "Novo chip promete dobrar a autonomia de baterias",
+    "Ingressos para a final da Copa esgotam em duas horas",
+    "ONU reúne 190 países para novo acordo climático",
+    "Anvisa aprova novo medicamento contra a obesidade",
+    "Polícia prende quadrilha que clonava cartões em caixas eletrônicos",
+    "Frigorífico é interditado após denúncias de trabalho análogo à escravidão",
+    "Museu reabre ala reformada com acervo de arte sacra",
+    "Chuva de meteoros ilumina o céu do interior paulista",
+    "Novo terminal de ônibus interestaduais é inaugurado",
+    "Pesquisadores da USP criam teste rápido para dengue",
+    "Rodovia federal tem trecho interditado após deslizamento",
+    "Prefeitura lança aplicativo para denunciar buracos nas ruas",
+    "Feira de adoção reúne mais de mil pessoas no parque municipal",
+    "Hospital universitário amplia número de leitos de UTI",
+    "Festival de música reúne quarenta mil pessoas na orla",
+    "Metrô bate recorde de passageiros em um único dia",
+    "Setor hoteleiro registra ocupação de noventa por cento no reveillon",
+    "Defesa Civil emite alerta para onda de calor na próxima semana",
+    "Voo internacional é desviado por mau tempo",
+    "Estudantes de escola pública conquistam medalha em olimpíada de matemática",
+    "Farmácias passam a oferecer teste gratuito de HIV e hepatite",
+    "Conselho tutelar aplica advertência a pais por falta de vacinas",
+    "Servidores de saúde encerram greve após acordo salarial",
+    "Construção do novo viaduto entra na reta final",
+    "Justiça absolve prefeito em processo por licitação",
+    "Ciclovia da orla ganha novo trecho de quatro quilômetros",
+    "Orquestra sinfônica abre temporada com concerto gratuito",
+    "Exportações de suco de laranja crescem quinze por cento",
+    "Sindicato e empresas fecham acordo que repõe pérdidas salariais".replace("pérdidas", "perdas"),
+  ]
+  for (const [index, title] of fillerTitles.entries()) {
+    push(
+      title,
+      `https://grande.example.invalid/noticia/item-${index}?id=${100 + index}`,
+      100 + index,
+      short(
+        `Matéria normal ${index + 1} do portal, com conteúdo próprio sobre o assunto anunciado no título.`,
+      ),
+    )
+  }
+  return { feed, entries }
+}
+
 const createMockMiniflux = ({ port }) => {
   const imageBase = `http://127.0.0.1:${port}`
   const now = Date.now()
@@ -1051,6 +1335,10 @@ const createMockMiniflux = ({ port }) => {
       followMode = searchParams.get("mode") ?? "one"
     } else if (pathname === "/__e2e/dataset") {
       useDataset(searchParams.get("name"))
+    } else if (pathname === "/__e2e/triage") {
+      const dataset = buildTriageDataset(Date.now())
+      feeds = [...defaultFeeds, dataset.feed]
+      entries = dataset.entries
     } else if (pathname === "/__e2e/inject") {
       inject(Number(searchParams.get("count") ?? 3), {
         title: searchParams.get("title") ?? undefined,
@@ -1077,6 +1365,8 @@ const createMockMiniflux = ({ port }) => {
       target = "me"
     } else if (pathname.startsWith("/v1/entries/") && request.method === "GET") {
       target = "entry"
+    } else if (pathname === "/api/story-candidates/v1/near-duplicates") {
+      target = "near-duplicates"
     }
     return target ? { target, kind: faults[target] } : {}
   }
@@ -1194,7 +1484,59 @@ const createMockMiniflux = ({ port }) => {
     const feedRefreshMatch = pathname.match(/^\/v1\/feeds\/(\d+)\/refresh$/)
     const feedItemMatch = pathname.match(/^\/v1\/feeds\/(\d+)$/)
 
-    if (pathname === "/api/discover/v1/headlines") {
+    if (pathname === "/api/story-candidates/v1/near-duplicates" && request.method === "POST") {
+      // Stand-in for the ranker sidecar: set-based "cosine" of normalized title tokens, same-feed
+      // pairs included, 72 h window, top 400, floor 0.92 — the same contract as the real service.
+      const payload = JSON.parse((await readBody(request)) || "{}")
+      const list = Array.isArray(payload.entries) ? payload.entries : []
+      const tokenSet = (title) =>
+        new Set(
+          String(title ?? "")
+            .normalize("NFKD")
+            .replaceAll(/[\u0300-\u036F]/g, "")
+            .toLowerCase()
+            .match(/[a-z0-9]+/g),
+        )
+      const windowMs = 72 * 60 * 60 * 1000
+      const pairs = []
+      for (let i = 0; i < list.length; i += 1) {
+        for (let j = i + 1; j < list.length; j += 1) {
+          const a = list[i]
+          const b = list[j]
+          const ta = Date.parse(a?.published_at ?? "")
+          const tb = Date.parse(b?.published_at ?? "")
+          if (Math.abs(ta - tb) > windowMs) {
+            continue
+          }
+          const setA = tokenSet(a?.title)
+          const setB = tokenSet(b?.title)
+          if (setA.size === 0 || setB.size === 0) {
+            continue
+          }
+          let shared = 0
+          for (const token of setA) {
+            if (setB.has(token)) {
+              shared += 1
+            }
+          }
+          const cosine = shared / Math.sqrt(setA.size * setB.size)
+          if (cosine >= 0.92) {
+            const [entryAId, entryBId] = [Number(a.id), Number(b.id)].toSorted((x, y) => x - y)
+            pairs.push({ entry_a_id: entryAId, entry_b_id: entryBId, cosine })
+          }
+        }
+      }
+      pairs.sort((left, right) => right.cosine - left.cosine || left.entry_a_id - right.entry_a_id)
+      send(response, 200, {
+        pairs: pairs.slice(0, 400),
+        model: { candidate_k: 250 },
+        persistent_state: false,
+      })
+    } else if (pathname.startsWith("/api/story-candidates/")) {
+      // Only the near-duplicates route is mocked; /v1/rank stays unavailable (fail-open), like the
+      // E2E deployment without the sidecar.
+      send(response, 503, { error: "model_unavailable" })
+    } else if (pathname === "/api/discover/v1/headlines") {
       const region = searchParams.get("region")
       const topic = searchParams.get("topic")
       discoverRequests.push({
