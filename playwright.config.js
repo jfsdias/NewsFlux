@@ -26,13 +26,23 @@ export default defineConfig({
   outputDir: process.env.E2E_OUTPUT_DIR ?? "test-results/artifacts",
   use: {
     baseURL: `http://localhost:${appPort}`,
-    ...(process.env.NEWSFLUX_CHROME_EXECUTABLE
-      ? { launchOptions: { executablePath: process.env.NEWSFLUX_CHROME_EXECUTABLE } }
-      : {}),
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { browserName: "chromium" } }],
+  // Each scenario ID belongs to one engine so the inventory stays unique.
+  projects: [
+    {
+      name: "chromium",
+      grepInvert: /@webkit/,
+      use: {
+        browserName: "chromium",
+        ...(process.env.NEWSFLUX_CHROME_EXECUTABLE
+          ? { launchOptions: { executablePath: process.env.NEWSFLUX_CHROME_EXECUTABLE } }
+          : {}),
+      },
+    },
+    { name: "webkit", grep: /@webkit/, use: { browserName: "webkit" } },
+  ],
   webServer: [
     {
       command: "node e2e/support/start-mock-server.js",

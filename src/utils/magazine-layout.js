@@ -1,9 +1,8 @@
 /**
  * How many stories a Catch up page holds (docs/design/morning-edition.md): pure geometry. Given
  * the measured page area (the space between the header and the page footer) and the posture, it
- * picks a composition and the number of secondary stories that fit beside the lead without
- * scrolling or clipping. The CSS reads the same row heights (set inline from the result), so a
- * page is never taller than this function allows.
+ * picks a composition and a slot count using minimum card heights. CSS lets the cards grow
+ * for full headlines and the page scroll vertically without changing which stories it holds.
  *
  * Compositions:
  * - wide: the lead across the top (image beside the text), secondaries in one row below.
