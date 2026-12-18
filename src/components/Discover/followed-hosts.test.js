@@ -28,6 +28,7 @@ registerHooks({
 const followedHostsModule = await import("./followed-hosts.js")
 const {
   clearFollowedHosts,
+  followedHostsStamp,
   FOLLOWED_HOSTS_STORAGE_KEY,
   MAX_FOLLOWED_HOSTS,
   readFollowedHosts,
@@ -123,4 +124,20 @@ test("a missing or throwing storage is a no-op", () => {
   assert.deepEqual(readFollowedHosts(throwing, 1), [])
   clearFollowedHosts(throwing, 1)
   writeFollowedHosts(throwing, 1, ["a.test"])
+})
+
+test("another account on the same tab never inherits followed hosts after a reload", () => {
+  const values = new Map()
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  }
+  // Both sessions start at revision 0 after a reload; only the account tells them apart.
+  const accountA = followedHostsStamp(0, "https://rss.example", "alice")
+  const accountB = followedHostsStamp(0, "https://rss.example", "bob")
+  writeFollowedHosts(storage, accountA, ["news.example"])
+  assert.deepEqual(readFollowedHosts(storage, accountA), ["news.example"])
+  assert.deepEqual(readFollowedHosts(storage, accountB), [])
+  assert.deepEqual(readFollowedHosts(storage, accountA), [], "the other account's set was dropped")
 })

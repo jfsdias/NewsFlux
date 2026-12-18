@@ -288,7 +288,9 @@ def make_handler(*, auth, settings: ServerSettings, cache: HeadlineCache):
                 if digest := key_digest(self.headers.get("X-Miniflux-API-Key")):
                     verified_keys.add(digest)
             except AuthError as exc:
-                if digest := key_digest(self.headers.get("X-Miniflux-API-Key")):
+                # Only a definitive credential rejection revokes; a transient Miniflux failure (502) must not
+                # push the owner back onto the shared IP bucket.
+                if exc.code == "unauthenticated" and (digest := key_digest(self.headers.get("X-Miniflux-API-Key"))):
                     verified_keys.discard(digest)
                 self._write_json(HTTPStatus(exc.status_code), {"error": exc.code}, cors)
                 return

@@ -169,3 +169,9 @@ Accepted, not blocking (recorded):
 - `ops/deploy/npm111-g2c/vhost111_root_diag.py` merges same-named blocks across vhosts, lets include globs cross `/`, and does not strip trailing comments. Its `VHOST111_XFF_MODE=REPLACE` result is therefore **not reliable**. The proxy verification is closed (`CLOSED_NOT_NEEDED`) and the script must not be used to enable trust without fixing these first.
 - Default CSP `connect-src` is now `https:` only: a plain-HTTP LAN Miniflux must be listed in `NEWSFLUX_CSP_CONNECT_SRC`. The owner's deployment is same-origin over HTTPS and is not affected; release-note item.
 - Nits: "Sync now" success toast without a sync result; content-fallback client retries POST on read timeouts across DNS addresses; sanitizer only rejects `opacity` exactly 0.
+
+### Cross-family review of the PM fix (Codex, 2026-12-17) — BLOCKED → fixed
+
+- Any `AuthError` (including a transient `502 miniflux_unavailable`) revoked a verified key, sending the owner back to the shared IP bucket. Now only `unauthenticated` (401) revokes. Test: `test_a_transient_miniflux_failure_keeps_the_key_verified` (both services).
+- The followed-hosts stamp used only the session revision, which restarts at 0 after a reload, so another account on the same tab could inherit hidden hosts. The stamp is now `followedHostsStamp(revision, server, username)`. Test: `another account on the same tab never inherits followed hosts after a reload`.
+- Accepted, not blocking: a late successful auth can re-add a digest just revoked by a concurrent 401 (the next request still authenticates and stays key-bounded); before the first successful auth after a restart the owner can still meet the shared IP bucket (cold start); dialogs hidden by `visibility:hidden`/`opacity:0` still block hotkeys.

@@ -4,7 +4,12 @@ import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 
 import DiscoverRowActions from "./DiscoverRowActions"
-import { clearFollowedHosts, readFollowedHosts, writeFollowedHosts } from "./followed-hosts"
+import {
+  clearFollowedHosts,
+  followedHostsStamp,
+  readFollowedHosts,
+  writeFollowedHosts,
+} from "./followed-hosts"
 
 import { addFeed, discoverFeeds } from "@/apis"
 import FeedDiscoveryPrompt from "@/components/FeedDiscovery/FeedDiscoveryPrompt"
@@ -13,6 +18,7 @@ import useAppData from "@/hooks/useAppData"
 import useFeedDiscoveryPrompt from "@/hooks/useFeedDiscoveryPrompt"
 import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
+import { authState } from "@/store/authState"
 import {
   catalogCategoriesState,
   catalogFeedsState,
@@ -59,14 +65,18 @@ const useDiscoverFollow = () => {
   const prompt = useFeedDiscoveryPrompt()
 
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
+  const { server, username } = useStore(authState)
+  // The revision restarts at 0 on reload, so the account is part of the stamp: another account
+  // signing in on the same tab never inherits these hosts.
+  const sessionStamp = followedHostsStamp(sessionRevision, server, username)
   const [busyHost, setBusyHost] = useState(null)
   const [folderId, setFolderId] = useState(null)
   // Hosts followed in this tab, kept in sessionStorage so revisiting /discover keeps them hidden
   // even when the followed feed serves from another domain. The state is stamped with the
   // session revision it was read under.
   const [hidden, setHidden] = useState(() => ({
-    revision: sessionRevision,
-    hosts: new Set(readFollowedHosts(getSessionStorage(), sessionRevision)),
+    revision: sessionStamp,
+    hosts: new Set(readFollowedHosts(getSessionStorage(), sessionStamp)),
   }))
   const [noFeedItem, setNoFeedItem] = useState(null)
   const folderRef = useRef(null)
@@ -75,18 +85,19 @@ const useDiscoverFollow = () => {
   // A new account or session drops the persisted set: the old session's stamp is cleared, and its
   // hosts no longer apply while the component is still mounted.
   useEffect(() => {
-    if (hidden.revision !== sessionRevision) {
+    if (hidden.revision !== sessionStamp) {
       clearFollowedHosts(getSessionStorage(), hidden.revision)
     }
-  }, [hidden.revision, sessionRevision])
-  const hiddenHosts = hidden.revision === sessionRevision ? hidden.hosts : NO_FOLLOWED_HOSTS
+  }, [hidden.revision, sessionStamp])
+  const hiddenHosts = hidden.revision === sessionStamp ? hidden.hosts : NO_FOLLOWED_HOSTS
 
   const chooseFolder = (value) => {
     folderRef.current = value
     setFolderId(value)
   }
   const hideSource = (host) => {
-    const revision = getDataSessionRevision()
+    const auth = authState.get()
+    const revision = followedHostsStamp(getDataSessionRevision(), auth.server, auth.username)
     setHidden((current) => {
       const hosts = new Set(current.hosts)
       if (host) {

@@ -274,5 +274,14 @@ class RateLimitHttpTests(unittest.TestCase):
         self.assertEqual([self.get(key=None)[0] for _ in range(2)], [401, 401])
         self.assertEqual(self.get(key="key-a")[0], 429, "once revoked, the key pays the IP bucket again")
 
+    def test_a_transient_miniflux_failure_keeps_the_key_verified(self) -> None:
+        self.assertEqual(self.get(key="key-a")[0], 200)
+        authenticate = self.auth.authenticate
+        self.auth.authenticate = lambda **_: (_ for _ in ()).throw(AuthError("miniflux_unavailable", 502))
+        self.assertEqual(self.get(key="key-a")[0], 502)
+        self.auth.authenticate = authenticate
+        self.assertEqual([self.get(key=None)[0] for _ in range(3)], [401, 401, 429])
+        self.assertEqual(self.get(key="key-a")[0], 200, "still verified after Miniflux recovers")
+
 if __name__ == "__main__":
     unittest.main()

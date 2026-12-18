@@ -46,6 +46,11 @@ export const sanitizeFollowedHosts = (value) => {
   return hosts.slice(-MAX_FOLLOWED_HOSTS)
 }
 
+// The stamp a followed-hosts set is bound to: the data session revision plus the signed-in account.
+// The revision alone restarts at 0 after a reload, so it cannot tell two accounts on one tab apart.
+export const followedHostsStamp = (sessionRevision, server, username) =>
+  JSON.stringify([sessionRevision, server ?? "", username ?? ""])
+
 // The hosts hidden in this session. A stamp from another session (account switch) is removed and
 // reads as empty, so one account's follows never hide another account's Discover.
 export const readFollowedHosts = (storage, sessionRevision) => {
