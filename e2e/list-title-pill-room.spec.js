@@ -432,19 +432,31 @@ for (const viewport of ROOM_VIEWPORTS) {
 
 // The box that scrolls the list: the nearest scrolling ancestor of the filters, which scroll with
 // the rows in the rail layout, or else of the rows (a phone held upright keeps the filters above).
+// The box is found once, when the list first scrolls down, and marked: scrolling back to the top
+// must move that same box, not merely the first scrollable ancestor (any of them can reach 0).
 const scrollListTo = async (page, top) => {
   const scrolled = await page.evaluate((y) => {
-    for (const selector of [".list-status-pills", ".entry-list"]) {
-      const start = document.querySelector(selector)
-      for (let node = start; node; node = node.parentElement) {
-        const { overflowY } = getComputedStyle(node)
-        if (/(auto|scroll)/.test(overflowY) && node.scrollHeight - node.clientHeight >= y) {
-          node.scrollTop = y
-          return node.scrollTop
+    let box = document.querySelector("[data-e2e-list-scroller]")
+    if (!box) {
+      search: for (const selector of [".list-status-pills", ".entry-list"]) {
+        for (let node = document.querySelector(selector); node; node = node.parentElement) {
+          const { overflowY } = getComputedStyle(node)
+          if (
+            /(auto|scroll)/.test(overflowY) &&
+            node.scrollHeight - node.clientHeight >= Math.max(y, 1)
+          ) {
+            box = node
+            break search
+          }
         }
       }
+      box?.setAttribute("data-e2e-list-scroller", "")
     }
-    return null
+    if (!box) {
+      return null
+    }
+    box.scrollTop = y
+    return box.scrollTop
   }, top)
   expect(scrolled, `the list scrolls to ${top}`).toBe(top)
   await nextFrames(page)
@@ -547,4 +559,40 @@ for (const viewport of ROOM_VIEWPORTS) {
       },
     )
   }
+}
+
+/*
+ * LIST-ROOM-5 — a status filter that is not selected shows its name in a tooltip. Arco's Radio
+ * takes no ref, and with React 19 the tooltip could not find its trigger once the hover delay
+ * ran out: opening it threw "null is not an object (evaluating 'n.offsetParent')" and the list
+ * fell to the error page. LIST-ROOM-4-drag met it whenever the pointer, left on the pinned Unread
+ * filter after the drop, rested there for the tooltip's 200ms before the list returned to the top.
+ * Hovering the filter, at the top and pinned, opens the tooltip and never the error page.
+ */
+for (const { suffix, details } of ENGINES) {
+  test(
+    `LIST-ROOM-5-tooltip-1280x800${suffix}: hovering an unselected status filter, at the top and pinned, opens its tooltip and never the error page`,
+    details,
+    async ({ openApp }) => {
+      const { page } = await openRoomList(openApp, { width: 1280, height: 800, touch: false })
+      const errorPage = page.locator("#error-page")
+
+      for (const [label, top] of [
+        ["at the top", 0],
+        ["pinned, scrolled 500px", 500],
+        ["back at the top", 0],
+      ]) {
+        await scrollListTo(page, top)
+        const target = await unreadTarget(page, label)
+        await page.mouse.move(target.x, target.y)
+        const tooltip = page.locator(".arco-tooltip-content", { hasText: "Unread" })
+        await expect(tooltip, `${label}: the Unread tooltip opens`).toBeVisible()
+        await expect(errorPage, `${label}: no error page`).toHaveCount(0)
+        // Off the filter, onto the empty middle of the list header, so the tooltip closes.
+        await page.mouse.move(640, 400)
+        await expect(tooltip, `${label}: the Unread tooltip closes`).toBeHidden()
+      }
+      await expect(errorPage).toHaveCount(0)
+    },
+  )
 }
