@@ -31,6 +31,7 @@ const ArticleRowCard = ({
   feed,
   previewContent,
   quickActions,
+  metaBadge,
   sourceDescriptionId,
   sourceName,
 }) => {
@@ -66,6 +67,7 @@ const ArticleRowCard = ({
           </p>
         )}
         <div className="row-card-meta">
+          {metaBadge}
           {showFeedIcon && <FeedSourceMark className="row-card-favicon" feed={feed} size={16} />}
           <span className="row-card-source" id={sourceDescriptionId}>
             {sourceName}

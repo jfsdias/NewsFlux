@@ -37,8 +37,14 @@ export const canonicalUrl = (value) => {
 
   const params = [...url.searchParams.entries()]
     .filter(([name]) => !TRACKING_PARAM.test(name))
-    .filter(([name, paramValue]) => !(name.toLowerCase() === "outputtype" && AMP_OUTPUT_TYPE.test(paramValue)))
-    .toSorted(([nameA, valueA], [nameB, valueB]) => nameA.localeCompare(nameB) || valueA.localeCompare(valueB))
+    .filter(
+      ([name, paramValue]) =>
+        !(name.toLowerCase() === "outputtype" && AMP_OUTPUT_TYPE.test(paramValue)),
+    )
+    .toSorted(
+      ([nameA, valueA], [nameB, valueB]) =>
+        nameA.localeCompare(nameB) || valueA.localeCompare(valueB),
+    )
   const search = params.length > 0 ? `?${new URLSearchParams(params).toString()}` : ""
 
   return `${url.protocol}//${host}${pathname}${search}`

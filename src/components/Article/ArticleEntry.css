@@ -383,3 +383,43 @@ body[arco-theme="dark"] .article-selection-checkbox {
   max-width: 100vw;
   padding: 9px;
 }
+
+/* Feed triage: a discreet clickbait badge in the row's meta line (dark theme first, like the
+   other meta chips). The title itself is never truncated with an ellipsis. */
+.clickbait-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  margin-inline-end: 6px;
+  padding: 0 7px;
+  border: 1px solid var(--nf-border-subtle, var(--color-border-2));
+  border-radius: 999px;
+  background: var(--nf-fill-subtle, var(--color-fill-1));
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  cursor: help;
+}
+
+.clickbait-badge:hover,
+.clickbait-badge:focus-visible {
+  color: var(--nf-text-primary, var(--color-text-1));
+  border-color: var(--nf-border-strong, var(--color-border-3));
+}
+
+.clickbait-tooltip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 260px;
+}
+
+.clickbait-tooltip-title {
+  font-weight: 600;
+}
+
+.clickbait-tooltip-signals {
+  margin: 0;
+  padding-inline-start: 16px;
+}

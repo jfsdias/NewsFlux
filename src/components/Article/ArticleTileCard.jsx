@@ -29,6 +29,7 @@ const ArticleTileCard = ({
   feed,
   previewContent,
   quickActions,
+  metaBadge,
   sourceDescriptionId,
   sourceName,
 }) => {
@@ -70,6 +71,7 @@ const ArticleTileCard = ({
         </div>
         {showCardSummary && previewContent && <p className="tile-card-excerpt">{previewContent}</p>}
         <div className="tile-card-meta">
+          {metaBadge}
           {showFeedIcon && <FeedSourceMark className="tile-card-favicon" feed={feed} size={16} />}
           <span className="tile-card-source" id={sourceDescriptionId}>
             {sourceName}

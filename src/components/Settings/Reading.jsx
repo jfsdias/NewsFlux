@@ -34,7 +34,9 @@ const Reading = () => {
     deskControlsPosition,
     enableContextMenu,
     enableSwipeGesture,
+    feedTriage,
     groupHomeStories,
+    hideClickbait,
     markAllReadJumpToNext,
     markReadBy,
     markReadOnScroll,
@@ -52,7 +54,9 @@ const Reading = () => {
       "deskControlsPosition",
       "enableContextMenu",
       "enableSwipeGesture",
+      "feedTriage",
       "groupHomeStories",
+      "hideClickbait",
       "markAllReadJumpToNext",
       "markReadBy",
       "markReadOnScroll",
@@ -150,6 +154,30 @@ const Reading = () => {
             onChange={(value) => updateSettings({ groupHomeStories: value })}
           />
         </SettingItem>
+
+        <SettingItem
+          description={polyglot.t("settings.feed_triage_description")}
+          title={polyglot.t("settings.feed_triage_label")}
+        >
+          <Switch
+            checked={feedTriage}
+            data-testid="setting-feed-triage"
+            onChange={(value) => updateSettings({ feedTriage: value })}
+          />
+        </SettingItem>
+
+        {feedTriage && (
+          <SettingItem
+            description={polyglot.t("settings.hide_clickbait_description")}
+            title={polyglot.t("settings.hide_clickbait_label")}
+          >
+            <Switch
+              checked={hideClickbait}
+              data-testid="setting-hide-clickbait"
+              onChange={(value) => updateSettings({ hideClickbait: value })}
+            />
+          </SettingItem>
+        )}
       </SettingSection>
 
       <SettingSection title={polyglot.t("settings.section_read_status")}>

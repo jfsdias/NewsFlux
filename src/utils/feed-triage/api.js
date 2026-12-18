@@ -1,0 +1,114 @@
+// Client for the feed-triage L2 endpoint: POST /api/story-candidates/v1/near-duplicates on the
+// story ranker sidecar. Same privacy contract as /v1/rank — the request carries only
+// id/feed_id/published_at/title (createStoryCandidateRequest enforces exactly that) — same
+// auth headers, same build flag (VITE_STORY_CANDIDATE_RANKING). The caller treats every failure
+// as fail-open: error/429/flag off means L1+L3 still run without L2.
+
+// Node's direct contract tests require explicit sibling extensions.
+import {
+  createStoryCandidateRequest,
+  STORY_CANDIDATE_K,
+  // eslint-disable-next-line import/no-relative-parent-imports -- reuses the rank request builder (privacy contract) one level up
+} from "../story-candidate-request.js" // eslint-disable-line import/extensions
+
+export const NEAR_DUPLICATES_ENDPOINT = "/api/story-candidates/v1/near-duplicates"
+
+// The near-duplicates endpoint when this build enables story candidate ranking, else null (same
+// flag as /v1/rank; the ternary shape is read back by the release governance bundle check).
+export const nearDuplicatesEndpoint = (
+  configured = import.meta.env?.VITE_STORY_CANDIDATE_RANKING,
+  endpoint = NEAR_DUPLICATES_ENDPOINT,
+) => (configured === "1" ? endpoint : null)
+
+const normalizePositiveInteger = (value) => {
+  const numeric = Number(value)
+  return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : null
+}
+
+const normalizePair = (pair) => {
+  const entryAId = normalizePositiveInteger(pair?.entry_a_id)
+  const entryBId = normalizePositiveInteger(pair?.entry_b_id)
+  const cosine = Number(pair?.cosine)
+  if (
+    entryAId === null ||
+    entryBId === null ||
+    entryAId === entryBId ||
+    !Number.isFinite(cosine) ||
+    cosine < -1 ||
+    cosine > 1
+  ) {
+    throw new TypeError("Invalid near-duplicate pair")
+  }
+  return Object.freeze({
+    entryAId: Math.min(entryAId, entryBId),
+    entryBId: Math.max(entryAId, entryBId),
+    cosine,
+  })
+}
+
+export const normalizeNearDuplicatesResponse = (response) => {
+  if (!Array.isArray(response?.pairs)) {
+    throw new TypeError("Invalid near-duplicates response")
+  }
+  if (
+    Number(response?.model?.candidate_k) !== STORY_CANDIDATE_K ||
+    response?.persistent_state !== false
+  ) {
+    throw new TypeError("Near-duplicates model contract mismatch")
+  }
+  const seen = new Set()
+  const pairs = response.pairs.map((pair) => normalizePair(pair))
+  for (const pair of pairs) {
+    const key = `${pair.entryAId}:${pair.entryBId}`
+    if (seen.has(key)) {
+      throw new TypeError("Near-duplicates response contains duplicate pairs")
+    }
+    seen.add(key)
+  }
+  return Object.freeze({ pairs: Object.freeze(pairs) })
+}
+
+// Same sidecar auth as the rank call: the caller's Miniflux API key. A real Origin header is
+// required by the service (see story-candidate-api.js), so the referrer policy is relaxed here too.
+const authHeaders = (auth) => {
+  if (!auth?.token || !auth?.server) {
+    throw new Error("Near-duplicate detection requires a Miniflux API key")
+  }
+  return { "X-Miniflux-API-Key": auth.token, "X-NewsFlux-Miniflux-Server": auth.server }
+}
+
+export const getNearDuplicates = async (
+  entries,
+  { fetchImpl = globalThis.fetch, signal, auth } = {},
+) => {
+  const request = createStoryCandidateRequest(entries)
+  if (request.entries.length < 2) {
+    return normalizeNearDuplicatesResponse({
+      pairs: [],
+      model: { candidate_k: STORY_CANDIDATE_K },
+      persistent_state: false,
+    })
+  }
+  if (typeof fetchImpl !== "function") {
+    throw new TypeError("Near-duplicate detection requires fetch")
+  }
+
+  const headers = { "content-type": "application/json", ...authHeaders(auth) }
+  const response = await fetchImpl(NEAR_DUPLICATES_ENDPOINT, {
+    method: "POST",
+    mode: "same-origin",
+    credentials: "omit",
+    cache: "no-store",
+    redirect: "error",
+    referrerPolicy: "strict-origin",
+    headers,
+    body: JSON.stringify({ entries: request.entries }),
+    signal,
+  })
+
+  if (!response?.ok) {
+    throw new Error(`Near-duplicate detection failed with HTTP ${response?.status ?? "unknown"}`)
+  }
+
+  return normalizeNearDuplicatesResponse(await response.json())
+}

@@ -41,6 +41,11 @@ import {
   toggleDuplicateGroup,
 } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
+import {
+  feedTriageProjectionState,
+  startFeedTriageRuntime,
+  toggleRepeatedGroup,
+} from "@/store/feedTriageState"
 import { homeIdentityState } from "@/store/homePageState"
 import {
   articleListLayoutState,
@@ -171,6 +176,8 @@ const ArticleList = forwardRef(
     const emptyState = useStore(articleListEmptyState)
     const filteredEntries = useStore(filteredEntriesState)
     const projection = useStore(duplicateProjectionState)
+    const triage = useStore(feedTriageProjectionState)
+    useEffect(() => startFeedTriageRuntime(), [])
     useLayoutEffect(() => {
       setDuplicateSelectionMode(selectionMode)
       return () => setDuplicateSelectionMode(false)
@@ -192,6 +199,28 @@ const ArticleList = forwardRef(
           onClick={() => toggleGroup(entry.id)}
         >
           {getDuplicateToggleLabel(polyglot, { hidden: count - 1, expanded: isExpanded })}
+        </Button>
+      )
+    }
+    // Feed triage: repeated articles of one story collapse under their representative entry.
+    const repeatedControl = (entry) => {
+      const count = triage.counts.get(entry.id)
+      if (!count) {
+        return null
+      }
+      const isExpanded = triage.ids.has(entry.id)
+      return (
+        <Button
+          aria-expanded={isExpanded}
+          className="article-duplicates-toggle article-repeated-toggle"
+          data-entry-id={entry.id}
+          data-testid="repeated-toggle"
+          size="small"
+          onClick={() => toggleRepeatedGroup(entry.id)}
+        >
+          {isExpanded
+            ? polyglot.t("article_list.hide_repeated")
+            : polyglot.t("article_list.show_repeated", { smart_count: count - 1 })}
         </Button>
       )
     }
@@ -242,7 +271,7 @@ const ArticleList = forwardRef(
       virtualizerRef,
     } = useArticleListLayout({
       dateField: requestSettings.orderBy,
-      entries: projection.entries,
+      entries: triage.entries,
       layout: articleListLayout,
       // A refresh or any change of source, filter or sort starts a new editorial scope.
       scopeKey: `${continuitySnapshot}|${sessionRevision}|${listState.articleListRevision}`,
@@ -308,9 +337,7 @@ const ArticleList = forwardRef(
           return true
         }
 
-        const entryIndex = projection.entries.findIndex(
-          (entry) => String(entry.id) === String(entryId),
-        )
+        const entryIndex = triage.entries.findIndex((entry) => String(entry.id) === String(entryId))
         if (entryIndex === -1) {
           return false
         }
@@ -329,7 +356,7 @@ const ArticleList = forwardRef(
         pendingFocusFrameRef.current = globalThis.requestAnimationFrame?.(tryFocus) ?? null
         return true
       },
-      [cancelPendingFocus, focusMountedEntry, projection.entries, toVirtualIndex, virtualizerRef],
+      [cancelPendingFocus, focusMountedEntry, triage.entries, toVirtualIndex, virtualizerRef],
     )
 
     useImperativeHandle(
@@ -373,7 +400,7 @@ const ArticleList = forwardRef(
       account,
       snapshot: continuitySnapshot,
       ready: hasCurrentSnapshot && isArticleListReady,
-      entries: projection.entries,
+      entries: triage.entries,
       toVirtualIndex,
       scrollRef: cardsRef,
       scrollRootRevision,
@@ -422,6 +449,7 @@ const ArticleList = forwardRef(
           onToggleSelection={onToggleSelection}
         />
         {groupControl(entry)}
+        {repeatedControl(entry)}
       </>
     )
 
@@ -587,6 +615,7 @@ const ArticleList = forwardRef(
                             onToggleSelection={onToggleSelection}
                           />
                           {groupControl(entry)}
+                          {repeatedControl(entry)}
                         </div>
                       ))}
                     </div>
@@ -596,6 +625,7 @@ const ArticleList = forwardRef(
                 return (
                   <div key={item.id} role="listitem">
                     {renderListEntry(item)}
+                    {repeatedControl(item)}
                     {index < virtualItems.length - 1 && (
                       <Divider className="article-list-divider" />
                     )}
