@@ -4,6 +4,8 @@ import { expect, test } from "@playwright/test"
 const harnessBasePath = process.env.PILOT_READER_HARNESS_PATH?.replace(/\/$/, "") ?? ""
 const harnessUrl = (query) =>
   `${harnessBasePath}/scripts/tests/reader-summary-harness.html?${query}`
+// The reader's Summarize (rail, top bar or compact bar): one tap opens the summary sheet and sends.
+const summarize = (page) => page.locator('button[data-action="summarize"]:visible').first().click()
 
 test("opening and navigating articles never starts inference", async ({ page, request }) => {
   const summaryRequests = []
@@ -39,7 +41,7 @@ test("explicit Reader action reaches the real Summary API and synthetic gateway 
   expect((await (await request.get("/__pilot/metrics")).json()).inference_calls).toBe(0)
   expect(summaryRequests).toEqual([])
   await page.setExtraHTTPHeaders({ "X-Forwarded-Proto": "http" })
-  await page.getByRole("button", { name: "Summarize with AI" }).click()
+  await summarize(page)
   await expect(page.getByText("Synthetic pilot summary.")).toBeVisible()
   await expect(page.getByText("Synthetic pilot key point.")).toBeVisible()
   await expect(page.getByText("Synthetic pilot open question.")).toBeVisible()
@@ -74,7 +76,7 @@ for (const scenario of [
     await expect(page.getByTestId("reader-harness-report")).toHaveAttribute("data-status", "pass")
     const before = await (await request.get("/__pilot/metrics")).json()
     expect(before.inference_calls).toBe(0)
-    await page.getByRole("button", { name: "Summarize with AI" }).click()
+    await summarize(page)
     await expect(page.getByText(scenario.expected)).toBeVisible()
     const after = await (await request.get("/__pilot/metrics")).json()
     expect(after.inference_calls).toBe(scenario.calls)
@@ -89,7 +91,7 @@ test("navigation discards a late real API response", async ({ page, request }) =
   const pendingSummaryRequest = page.waitForRequest(
     (event) => event.url().includes("/api/ai/v1/entries/") && event.method() === "POST",
   )
-  await page.getByRole("button", { name: "Summarize with AI" }).click()
+  await summarize(page)
   await pendingSummaryRequest
   await expect
     .poll(async () => (await (await request.get("/__pilot/metrics")).json()).inference_calls)
@@ -112,7 +114,7 @@ test("session change discards a late real API response", async ({ page, request 
   const pendingSummaryRequest = page.waitForRequest(
     (event) => event.url().includes("/api/ai/v1/entries/") && event.method() === "POST",
   )
-  await page.getByRole("button", { name: "Summarize with AI" }).click()
+  await summarize(page)
   await pendingSummaryRequest
   await expect
     .poll(async () => (await (await request.get("/__pilot/metrics")).json()).inference_calls)

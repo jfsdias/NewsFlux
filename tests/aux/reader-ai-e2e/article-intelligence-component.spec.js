@@ -95,7 +95,8 @@ test("ARTICLE_INTELLIGENCE_COMPONENT: explicit keyboard action summarizes withou
   })
 
   const before = await mock.state()
-  const summaryButton = page.getByRole("button", { name: "Summarize with AI" })
+  // The reader's Summarize: one tap (here, Enter) opens the summary sheet and sends.
+  const summaryButton = page.locator('button[data-action="summarize"]:visible').first()
   await expect(summaryButton).toBeVisible()
   expect(summaryRequestCount).toBe(0)
   await summaryButton.focus()

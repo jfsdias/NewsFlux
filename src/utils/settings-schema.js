@@ -1,7 +1,6 @@
 import {
   DEFAULT_SUMMARY_FOCUS,
   DEFAULT_SUMMARY_SECTIONS,
-  defaultSummaryLanguage,
   isSummaryModelId,
   sanitizeSummaryFocus,
   sanitizeSummarySections,
@@ -138,12 +137,8 @@ const SETTINGS_SCHEMA = {
   discoverWorldEditions: { defaultValue: ["US"], sanitize: sanitizeDiscoverWorldEditions },
   // Article Intelligence preferences: closed identifiers only, never prompts, keys or articles.
   aiSummaryFocus: { defaultValue: DEFAULT_SUMMARY_FOCUS, sanitize: sanitizeSummaryFocus },
-  // Until the reader picks one, summaries follow the interface language (en-US → "en"). A stored
-  // value, including the former "pt-BR" default, is kept as it is: it may be someone's choice.
-  aiSummaryLanguage: enumSetting(
-    defaultSummaryLanguage(INTERFACE_LANGUAGE),
-    SUMMARY_LANGUAGE_OPTIONS,
-  ),
+  // Summaries default to Brazilian Portuguese (the owner's choice); a stored choice is kept.
+  aiSummaryLanguage: enumSetting("pt-BR", SUMMARY_LANGUAGE_OPTIONS),
   aiSummaryLength: enumSetting("standard", SUMMARY_LENGTHS),
   // Where summaries are made: the NewsFlux Summary API, or an iOS Shortcut on this device.
   aiSummaryEngine: enumSetting(SUMMARY_ENGINE_SERVER, SUMMARY_ENGINES),
@@ -156,9 +151,11 @@ const SETTINGS_SCHEMA = {
       value === SUMMARY_MODEL_AUTO || isSummaryModelId(value) ? value : fallback,
   },
   aiSummarySections: { defaultValue: DEFAULT_SUMMARY_SECTIONS, sanitize: sanitizeSummarySections },
-  // Fallback is off by default; consent for paid or cross-provider fallback is explicit.
+  // No longer read: automatic summaries on open were removed (a tap on Summarize is the only way
+  // a summary is made). Kept so stored settings decode unchanged.
   aiSummaryAutoOnOpen: booleanSetting(false),
   aiSummaryAutoConsent: booleanSetting(false),
+  // Fallback is off by default; consent for paid or cross-provider fallback is explicit.
   aiSummaryFallbackEnabled: booleanSetting(false),
   aiSummaryFallbackModel: {
     defaultValue: SUMMARY_FALLBACK_NONE,

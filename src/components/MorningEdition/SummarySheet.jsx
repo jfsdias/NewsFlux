@@ -1,11 +1,12 @@
 import { useStore } from "@nanostores/react"
-import { useEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 
 import ArticleSummaryStates from "@/components/Article/ArticleSummaryStates"
 import AccessibleModal from "@/components/ui/AccessibleModal"
 import useArticleSummary from "@/hooks/useArticleSummary"
 import { polyglotState } from "@/hooks/useLanguage"
 import { dataState } from "@/store/dataState"
+import { startsSummaryOnOpen } from "@/utils/article-summary-consent"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 
 // The sheet's tokens (--me-*) live there; the reader opens it without the Morning view loaded.
@@ -13,28 +14,14 @@ import "./morning-edition.css"
 import "./SummarySheet.css"
 
 /**
- * The summary of one story in a bottom sheet (a dialog). It runs the same summary path as the
- * reader (useArticleSummary: consent, model routing, cache and errors) and shows its states with
- * the reader's own ArticleSummaryStates. Nothing is sent before the reader asks: with automatic
- * summaries off the sheet first says what a tap sends; with them on (consent given) it starts.
+ * The summary of one story in a bottom sheet (a dialog): the reader's one summary surface, and
+ * Morning Edition's. It runs the reader's summary path (useArticleSummary: model routing, cache
+ * and errors) and shows its states with ArticleSummaryStates. The tap that opened it (Summarize, a
+ * held press, S) is the consent: the summary starts at once, with no second tap. Nothing is sent
+ * before such a tap.
  */
-const SummaryBody = ({ entry, inReader, onLater, onRead, polyglot }) => {
-  const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
-  const articleSummary = useArticleSummary({
-    activeContent: entry,
-    routeEntryId: entry.id,
-    sessionRevision,
-  })
-  const { autoOnOpen, canSummarize, status, summarize } = articleSummary
-  const startedRef = useRef(false)
-
-  useEffect(() => {
-    if (canSummarize && autoOnOpen && status === "idle" && !startedRef.current) {
-      startedRef.current = true
-      void summarize()
-    }
-  }, [autoOnOpen, canSummarize, status, summarize])
-
+const SummaryView = ({ articleSummary, entry, inReader, onLater, onRead, polyglot }) => {
+  const { canSummarize, status, summarize } = articleSummary
   const isLoading = status === "loading"
   const canRetry = status === "error" || status === "model_unavailable"
   const source = entry.feed?.title
@@ -111,6 +98,27 @@ const SummaryBody = ({ entry, inReader, onLater, onRead, polyglot }) => {
   )
 }
 
+// Morning Edition: the story on the card is not the reader's open article, so the sheet runs its
+// own summary for it and starts it as it opens.
+const OwnSummaryBody = ({ entry, ...props }) => {
+  const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
+  const articleSummary = useArticleSummary({
+    activeContent: entry,
+    routeEntryId: entry.id,
+    sessionRevision,
+  })
+  const { canSummarize, engine, status, summarize } = articleSummary
+  const startedRef = useRef(false)
+  // Before paint, so the sheet opens on the summary loading, not on a Summarize button.
+  useLayoutEffect(() => {
+    if (!startedRef.current && startsSummaryOnOpen({ canSummarize, engine, status })) {
+      startedRef.current = true
+      void summarize()
+    }
+  }, [canSummarize, engine, status, summarize])
+  return <SummaryView articleSummary={articleSummary} entry={entry} {...props} />
+}
+
 /**
  * Props:
  * - `entry`: the story (a prepared Miniflux entry) or null; the sheet is open while it is set.
@@ -118,10 +126,20 @@ const SummaryBody = ({ entry, inReader, onLater, onRead, polyglot }) => {
  * - `onRead()`: "Read the article" — the caller opens it.
  * - `onLater()`: optional "Later" — the caller saves it; omit to hide the button.
  * - `returnFocusRef`: where focus goes when the sheet closes (defaults to where it was).
- * - `inReader`: opened over the article itself (the reader's hold-to-summarize), so the copy does
+ * - `inReader`: opened over the article itself (the reader's Summarize or hold), so the copy does
  *   not send the reader to open it. Defaults to false (Morning Edition).
+ * - `articleSummary`: the reader's own summary (useArticleSummary) for `entry`, already started by
+ *   the tap that opened the sheet. Without it the sheet runs and starts its own (Morning Edition).
  */
-const SummarySheet = ({ entry, inReader = false, onClose, onLater, onRead, returnFocusRef }) => {
+const SummarySheet = ({
+  articleSummary,
+  entry,
+  inReader = false,
+  onClose,
+  onLater,
+  onRead,
+  returnFocusRef,
+}) => {
   const { polyglot } = useStore(polyglotState)
   // Keep the last story while the sheet animates out.
   const [shownEntry, setShownEntry] = useState(entry)
@@ -143,16 +161,26 @@ const SummarySheet = ({ entry, inReader = false, onClose, onLater, onRead, retur
       wrapClassName="summary-sheet-wrap"
       onCancel={onClose}
     >
-      {shownEntry && (
-        <SummaryBody
-          key={shownEntry.id}
-          entry={shownEntry}
-          inReader={inReader}
-          polyglot={polyglot}
-          onLater={onLater}
-          onRead={onRead}
-        />
-      )}
+      {shownEntry &&
+        (articleSummary ? (
+          <SummaryView
+            articleSummary={articleSummary}
+            entry={shownEntry}
+            inReader={inReader}
+            polyglot={polyglot}
+            onLater={onLater}
+            onRead={onRead}
+          />
+        ) : (
+          <OwnSummaryBody
+            key={shownEntry.id}
+            entry={shownEntry}
+            inReader={inReader}
+            polyglot={polyglot}
+            onLater={onLater}
+            onRead={onRead}
+          />
+        ))}
     </AccessibleModal>
   )
 }

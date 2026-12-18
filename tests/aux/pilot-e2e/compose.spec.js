@@ -51,7 +51,8 @@ test("the HTTPS edge overwrites a client-supplied forwarded protocol", async ({
     "/pilot-test/scripts/tests/reader-summary-harness.html?article_summary=pilot-http",
   )
   await expect(page.getByTestId("reader-harness-report")).toHaveAttribute("data-status", "pass")
-  await page.getByRole("button", { name: "Summarize with AI" }).click()
+  // The reader's Summarize: one tap opens the summary sheet and sends.
+  await page.locator('button[data-action="summarize"]:visible').first().click()
   await expect(page.getByText("Synthetic pilot summary.")).toBeVisible()
   const metricsResponse = await request.get("/__pilot/metrics")
   const metrics = await metricsResponse.json()
@@ -95,7 +96,8 @@ test("internal provider credentials never reach browser requests or rendered con
     "/pilot-test/scripts/tests/reader-summary-harness.html?article_summary=pilot-http",
   )
   await expect(page.getByTestId("reader-harness-report")).toHaveAttribute("data-status", "pass")
-  await page.getByRole("button", { name: "Summarize with AI" }).click()
+  // The reader's Summarize: one tap opens the summary sheet and sends.
+  await page.locator('button[data-action="summarize"]:visible').first().click()
   await expect(page.getByText("Synthetic pilot summary.")).toBeVisible()
 
   const headers = await Promise.all(observedHeaders)

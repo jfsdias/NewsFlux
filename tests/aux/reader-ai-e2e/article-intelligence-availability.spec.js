@@ -24,4 +24,5 @@ test("summary action stays hidden by default even with a provisioned Miniflux ke
   await expect(page.getByRole("heading", { name: "Subtítulo" })).toBeVisible()
   await expect(page.locator(".article-body")).toContainText("const x = 1")
   await expect(page.getByTestId("article-intelligence-summary")).toHaveCount(0)
+  await expect(page.locator('button[data-action="summarize"]')).toHaveCount(0)
 })

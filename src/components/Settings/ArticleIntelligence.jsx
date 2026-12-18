@@ -24,7 +24,6 @@ import {
   SUMMARY_MODEL_AUTO,
   SUMMARY_SECTIONS,
 } from "@/utils/article-intelligence-profile"
-import { automaticSummaryChoice, automaticSummaryEnabled } from "@/utils/article-summary-consent"
 import { getAuthSessionKey } from "@/utils/auth"
 import { buildFallbackModelOptions, buildPrimaryModelOptions } from "@/utils/summary-model-options"
 import {
@@ -115,8 +114,6 @@ const ArticleIntelligence = () => {
   const auth = useStore(authState)
   const authSessionKey = getAuthSessionKey(auth)
   const {
-    aiSummaryAutoOnOpen,
-    aiSummaryAutoConsent,
     aiSummaryFallbackAllowCrossProvider,
     aiSummaryFallbackAllowPaid,
     aiSummaryFallbackEnabled,
@@ -128,8 +125,6 @@ const ArticleIntelligence = () => {
     aiSummarySections,
   } = useStore(settingsState, {
     keys: [
-      "aiSummaryAutoOnOpen",
-      "aiSummaryAutoConsent",
       "aiSummaryFallbackAllowCrossProvider",
       "aiSummaryFallbackAllowPaid",
       "aiSummaryFallbackEnabled",
@@ -276,16 +271,6 @@ const ArticleIntelligence = () => {
               {polyglot.t("article_intelligence.preference_inert")}
             </Typography.Text>
           )}
-        </SettingItem>
-        <SettingItem
-          description={polyglot.t("article_intelligence.auto_on_open_description")}
-          title={polyglot.t("article_intelligence.auto_on_open_label")}
-        >
-          <Switch
-            aria-label={polyglot.t("article_intelligence.auto_on_open_label")}
-            checked={automaticSummaryEnabled({ aiSummaryAutoOnOpen, aiSummaryAutoConsent })}
-            onChange={(value) => updateSettings(automaticSummaryChoice(value))}
-          />
         </SettingItem>
         {catalog && (
           <SettingItem

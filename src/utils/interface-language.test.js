@@ -32,7 +32,6 @@ registerHooks({
 
 const { createDefaultSettings, decodeSettings, sanitizeSettings } =
   await import("@/utils/settings-schema")
-const { defaultSummaryLanguage } = await import("@/utils/article-intelligence-profile")
 
 test("English is the only shipped interface locale", () => {
   const files = readdirSync(path.join(sourceRoot, "locales")).filter((name) =>
@@ -65,33 +64,21 @@ test("a saved or browser language from a removed locale resolves to en-US", () =
   assert.equal(sanitizeSettings({}).language, "en-US")
 })
 
-// The AI summary language nobody chose follows the interface (en-US → "en"), so a summary does not
-// arrive in Portuguese under an English screen. Whatever is stored is kept: a stored "pt-BR" may be
-// the former default or someone's choice, and the two cannot be told apart.
-test("an unchosen summary language follows the interface; a stored one is kept", () => {
+// The AI summary language defaults to Brazilian Portuguese, whatever the interface language.
+// Whatever is stored is kept.
+test("an unchosen summary language is pt-BR; a stored one is kept", () => {
   assert.equal(createDefaultSettings().language, "en-US")
-  assert.equal(createDefaultSettings().aiSummaryLanguage, "en")
-  assert.equal(createDefaultSettings("pt-BR").aiSummaryLanguage, "en")
-  assert.equal(sanitizeSettings({}).aiSummaryLanguage, "en")
-  assert.equal(decodeSettings("{}", createDefaultSettings()).aiSummaryLanguage, "en")
-  assert.equal(decodeSettings("not json", createDefaultSettings()).aiSummaryLanguage, "en")
+  assert.equal(createDefaultSettings().aiSummaryLanguage, "pt-BR")
+  assert.equal(createDefaultSettings("pt-BR").aiSummaryLanguage, "pt-BR")
+  assert.equal(sanitizeSettings({}).aiSummaryLanguage, "pt-BR")
+  assert.equal(decodeSettings("{}", createDefaultSettings()).aiSummaryLanguage, "pt-BR")
+  assert.equal(decodeSettings("not json", createDefaultSettings()).aiSummaryLanguage, "pt-BR")
   // Not a language at all: back to the default, never to the stored nonsense.
-  assert.equal(sanitizeSettings({ aiSummaryLanguage: "klingon" }).aiSummaryLanguage, "en")
+  assert.equal(sanitizeSettings({ aiSummaryLanguage: "klingon" }).aiSummaryLanguage, "pt-BR")
 
   for (const chosen of ["pt-BR", "original", "en", "es"]) {
     const stored = JSON.stringify({ aiSummaryLanguage: chosen })
     assert.equal(decodeSettings(stored, createDefaultSettings()).aiSummaryLanguage, chosen)
     assert.equal(sanitizeSettings({ aiSummaryLanguage: chosen }).aiSummaryLanguage, chosen)
   }
-})
-
-test("defaultSummaryLanguage maps an interface language to a summary option", () => {
-  assert.equal(defaultSummaryLanguage("en-US"), "en")
-  assert.equal(defaultSummaryLanguage("en-GB"), "en")
-  assert.equal(defaultSummaryLanguage("es-ES"), "es")
-  assert.equal(defaultSummaryLanguage("pt-BR"), "pt-BR")
-  // No option for these: the article's own language, never a guess at another one.
-  assert.equal(defaultSummaryLanguage("pt-PT"), "original")
-  assert.equal(defaultSummaryLanguage("ja-JP"), "original")
-  assert.equal(defaultSummaryLanguage(null), "original")
 })
