@@ -45,9 +45,10 @@ import { runEntryMutation } from "@/utils/entry-mutation-state"
 import {
   clampFloatingPosition,
   createFloatingPositionBounds,
-  denormalizeFloatingPosition,
-  normalizeFloatingPosition,
-  parseFloatingPositionPreference,
+  readFloatingPositionPreference,
+  readVisibleViewport,
+  resolveFloatingPosition,
+  serializeFloatingPosition,
 } from "@/utils/floating-mark-all-position"
 import { startLongPress } from "@/utils/long-press"
 import {
@@ -83,7 +84,7 @@ const DOCKED_END_SPACE_PX = 80
 const END_SPACE_PROPERTY = "--nf-mark-all-end-space"
 const readPositionPreference = () => {
   try {
-    return parseFloatingPositionPreference(
+    return readFloatingPositionPreference(
       globalThis.localStorage.getItem(MARK_ALL_READ_POSITION_STORAGE_KEY),
     )
   } catch {
@@ -165,10 +166,15 @@ const MarkAllReadButton = ({
     const desktopSidebarRight = desktopSidebar?.getBoundingClientRect().right ?? 0
     const compactNavigationHeight = compactNavigation?.getBoundingClientRect().height ?? 0
     const safeBottom = readSafeArea("bottom")
+    // The visible area, not the layout viewport: on iOS the keyboard shrinks only the former, and
+    // a pill clamped to innerHeight would rest behind it.
+    const viewport = readVisibleViewport()
 
     return createFloatingPositionBounds({
-      viewportWidth: globalThis.innerWidth,
-      viewportHeight: globalThis.innerHeight,
+      viewportWidth: viewport.width,
+      viewportHeight: viewport.height,
+      viewportTop: viewport.top,
+      viewportLeft: viewport.left,
       controlWidth: Math.max(48, rect.width),
       controlHeight: Math.max(48, rect.height),
       safeArea: {
@@ -219,12 +225,12 @@ const MarkAllReadButton = ({
         return
       }
 
-      const normalized = normalizeFloatingPosition(nextPosition, bounds)
+      const preference = serializeFloatingPosition(nextPosition, bounds)
       setMarkAllReadMoved(true)
       try {
         globalThis.localStorage.setItem(
           MARK_ALL_READ_POSITION_STORAGE_KEY,
-          JSON.stringify({ version: 1, ...normalized }),
+          JSON.stringify(preference),
         )
       } catch {
         // Local placement is optional; blocked storage must not affect Mark All.
@@ -300,7 +306,7 @@ const MarkAllReadButton = ({
         return
       }
 
-      setFloatingMode(denormalizeFloatingPosition(storedPosition, bounds))
+      setFloatingMode(resolveFloatingPosition(storedPosition, bounds))
     }
 
     let resizeFrame = null
@@ -319,8 +325,12 @@ const MarkAllReadButton = ({
     // event already fired: reconcile again next frame, once the navigation has its final size.
     handleResize()
     globalThis.addEventListener("resize", handleResize)
+    // iOS opens the keyboard by shrinking only the visual viewport; window gets no resize then.
+    const { visualViewport } = globalThis
+    visualViewport?.addEventListener("resize", handleResize)
     return () => {
       globalThis.removeEventListener("resize", handleResize)
+      visualViewport?.removeEventListener("resize", handleResize)
       if (resizeFrame !== null) {
         globalThis.cancelAnimationFrame(resizeFrame)
       }
@@ -341,6 +351,8 @@ const MarkAllReadButton = ({
     }
 
     const compactNavigation = globalThis.document.querySelector(".compact-nav-bar")
+    // Layout-viewport coordinates on both sides: the list and the fixed pill share that box, even
+    // while the keyboard narrows what is visible (the pill's bounds follow the visual viewport).
     const listBottom =
       globalThis.innerHeight - (compactNavigation?.getBoundingClientRect().height ?? 0)
     const space = Math.ceil(listBottom - actionButton.getBoundingClientRect().top + 16)

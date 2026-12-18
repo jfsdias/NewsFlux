@@ -40,6 +40,7 @@ import { polyglotState } from "@/hooks/useLanguage"
 import useListHeaderCollapse from "@/hooks/useListHeaderCollapse"
 import useModalToggle from "@/hooks/useModalToggle"
 import useScreenWidth from "@/hooks/useScreenWidth"
+import useTitleWrap from "@/hooks/useTitleWrap"
 import useWindowClass from "@/hooks/useWindowClass"
 import {
   contentState,
@@ -358,9 +359,10 @@ const DateFilter = ({
   )
 }
 
-// Phones: a source name longer than this steps down a size (and may take two lines) instead of
-// being cut to "Agência Pú…" beside the search and options buttons.
-const COMPACT_TITLE_FULL_SIZE_CHARS = 12
+// Phones: a source name that does not fit its row at full size steps down a size and may take two
+// lines instead of being cut to "MUNDO M…" beside the search and options buttons (useTitleWrap
+// measures the row; the character count cannot tell).
+const COMPACT_TITLE_WRAP_CLASS = "list-header-name-long"
 
 // "Updated 2 minutes ago", refreshed every 30 seconds without touching the list itself.
 const UpdatedLabel = ({ polyglot, updatedAt }) => {
@@ -741,6 +743,12 @@ const SearchAndSortBar = ({
     const info = infoMap[infoFrom] || { key: "", count: 0 }
     return { feed: null, title: info.key ? polyglot.t(info.key) : "", count: info.count }
   }, [infoFrom, id, categories, feeds, dynamicCount, polyglot])
+  const compactTitleRef = useRef(null)
+  const compactTitleWraps = useTitleWrap(compactTitleRef, {
+    enabled: isCompactHeader && !selectionMode,
+    title,
+    wrapClass: COMPACT_TITLE_WRAP_CLASS,
+  })
 
   const toggleOrderDirection = () => {
     const newOrderDirection = orderDirection === "desc" ? "asc" : "desc"
@@ -859,14 +867,12 @@ const SearchAndSortBar = ({
           <>
             {/* The source's name owns the title row; its count sits with "Updated …" below. */}
             <div className="list-header-row">
-              <div className="list-header-title">
+              <div ref={compactTitleRef} className="list-header-title">
                 <ListTitlePicker
                   current={{ from: infoFrom, id }}
                   title={title}
                   className={`list-header-name list-title${
-                    String(title ?? "").length > COMPACT_TITLE_FULL_SIZE_CHARS
-                      ? " list-header-name-long"
-                      : ""
+                    compactTitleWraps ? ` ${COMPACT_TITLE_WRAP_CLASS}` : ""
                   }`}
                 />
               </div>

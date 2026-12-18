@@ -730,7 +730,7 @@
 }
 
 .list-header-status .list-header-count {
-  color: var(--nf-text-secondary, var(--color-text-2));
+  color: var(--nf-text-secondary);
 }
 
 .list-header-date-anchor {

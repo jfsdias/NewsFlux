@@ -11,12 +11,19 @@ export const createFloatingPositionBounds = ({
   // How far above its lowest place the control may rest (phones: a band above the tab bar, so it
   // never parks over the stories being read). Omitted: anywhere up to the top edge.
   maxLift = Number.POSITIVE_INFINITY,
+  // Where the visible area starts inside the layout viewport. On phones the on-screen keyboard
+  // shrinks only the visual viewport, so the bounds follow it (see readVisibleViewport).
+  viewportTop = 0,
+  viewportLeft = 0,
 }) => {
-  const minX = Math.max(0, safeArea.left ?? 0) + edgeSpacing
-  const topEdge = Math.max(0, safeArea.top ?? 0) + edgeSpacing
+  const minX = Math.max(0, viewportLeft) + Math.max(0, safeArea.left ?? 0) + edgeSpacing
+  // The highest the control may ever go, whatever the band: v1 preferences were fractions of
+  // [topY, maxY], so their migration needs it.
+  const topY = Math.max(0, viewportTop) + Math.max(0, safeArea.top ?? 0) + edgeSpacing
   const maxY = Math.max(
-    topEdge,
-    viewportHeight -
+    topY,
+    Math.max(0, viewportTop) +
+      viewportHeight -
       Math.max(0, safeArea.bottom ?? 0) -
       Math.max(0, bottomReserved) -
       edgeSpacing -
@@ -26,13 +33,33 @@ export const createFloatingPositionBounds = ({
 
   return {
     minX,
-    minY: Math.max(topEdge, maxY - lift),
+    minY: Math.max(topY, maxY - lift),
     maxX: Math.max(
       minX,
-      viewportWidth - Math.max(0, safeArea.right ?? 0) - edgeSpacing - controlWidth,
+      Math.max(0, viewportLeft) +
+        viewportWidth -
+        Math.max(0, safeArea.right ?? 0) -
+        edgeSpacing -
+        controlWidth,
     ),
     maxY,
+    topY,
   }
+}
+
+// The part of the page the reader can see. The layout viewport (innerWidth × innerHeight) does not
+// shrink for the on-screen keyboard on iOS; the visual viewport does.
+export const readVisibleViewport = (scope = globalThis) => {
+  const visual = scope.visualViewport
+  if (visual && Number.isFinite(visual.height) && visual.height > 0) {
+    return {
+      width: visual.width,
+      height: visual.height,
+      top: Math.max(0, visual.offsetTop || 0),
+      left: Math.max(0, visual.offsetLeft || 0),
+    }
+  }
+  return { width: scope.innerWidth, height: scope.innerHeight, top: 0, left: 0 }
 }
 
 export const clampFloatingPosition = (position, bounds) => ({
@@ -66,6 +93,7 @@ export const denormalizeFloatingPosition = (normalizedPosition, bounds) =>
     bounds,
   )
 
+// Version 1 (legacy): x and y as fractions of the travel. The y fraction was of [topY, maxY].
 export const parseFloatingPositionPreference = (value) => {
   try {
     const preference = JSON.parse(value)
@@ -82,3 +110,62 @@ export const parseFloatingPositionPreference = (value) => {
     return null
   }
 }
+
+export const FLOATING_POSITION_VERSION = 2
+
+// Version 2: x as a fraction of the sideways travel, and `lift`, how many pixels the control rests
+// above its lowest (docked) row. The lift means the same thing whatever the band, the window class
+// or the orientation, so a saved place never jumps when the phone turns or the band changes.
+export const serializeFloatingPosition = (position, bounds) => {
+  const clamped = clampFloatingPosition(position, bounds)
+  const width = bounds.maxX - bounds.minX
+
+  return {
+    version: FLOATING_POSITION_VERSION,
+    x: width > 0 ? clampRatio((clamped.x - bounds.minX) / width) : 0,
+    lift: Math.max(0, Math.round(bounds.maxY - clamped.y)),
+  }
+}
+
+// Reads either version. A v1 value is kept as it was saved and converted against the live bounds
+// in resolveFloatingPosition, so its absolute pixel is preserved (then clamped to the band).
+export const readFloatingPositionPreference = (value) => {
+  const legacy = parseFloatingPositionPreference(value)
+  if (legacy) {
+    return { version: 1, ...legacy }
+  }
+
+  try {
+    const preference = JSON.parse(value)
+    if (
+      preference?.version !== FLOATING_POSITION_VERSION ||
+      !Number.isFinite(preference.x) ||
+      !Number.isFinite(preference.lift)
+    ) {
+      return null
+    }
+
+    return {
+      version: FLOATING_POSITION_VERSION,
+      x: clampRatio(preference.x),
+      lift: Math.max(0, preference.lift),
+    }
+  } catch {
+    return null
+  }
+}
+
+export const resolveFloatingPosition = (preference, bounds) => {
+  const x = bounds.minX + clampRatio(preference?.x) * Math.max(0, bounds.maxX - bounds.minX)
+  if (preference?.version === 1) {
+    const topY = Number.isFinite(bounds.topY) ? bounds.topY : bounds.minY
+    const y = topY + clampRatio(preference.y) * Math.max(0, bounds.maxY - topY)
+    return clampFloatingPosition({ x, y }, bounds)
+  }
+
+  return clampFloatingPosition({ x, y: bounds.maxY - Math.max(0, preference?.lift ?? 0) }, bounds)
+}
+
+// A v1 value written as v2 against the bounds it is read with: the same pixel, limited to the band.
+export const migrateFloatingPositionPreference = (preference, bounds) =>
+  serializeFloatingPosition(resolveFloatingPosition(preference, bounds), bounds)

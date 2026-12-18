@@ -493,7 +493,8 @@ body:not([arco-theme="dark"]) .list-hero:not(.list-hero-has-image) {
   --nf-list-title-size: 26px;
 }
 
-/* A long source name steps down to 22px and may wrap to a second line before it is cut. */
+/* A source name that does not fit its row at 26px (measured: useTitleWrap) steps down to 22px and
+   may wrap to a second line; only a name too long for two lines is cut. */
 .search-and-sort-bar-compact .list-title.list-header-name-long {
   --nf-list-title-size: 22px;
   padding-block: 4px;
