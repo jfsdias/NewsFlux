@@ -6,6 +6,7 @@ const {
   hasTouchscreen,
   hasViewportSegmentsApi,
   isBookFoldWindow,
+  isIPhone,
   isSyntheticBookFold,
   readWindowSegments,
   syntheticFoldSegments,
@@ -15,12 +16,22 @@ const {
 // WebKit has no Viewport Segments API.
 const DUO_FULL = {
   segmentsApi: false,
+  iPhone: true,
   touch: true,
   width: 951,
   height: 669,
   screenWidth: 951,
   screenHeight: 669,
 }
+
+const IPHONE_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1"
+const ANDROID_UA =
+  "Mozilla/5.0 (Linux; Android 16; Pixel Fold) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36"
+const IPAD_UA =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Safari/605.1.15"
+const WINDOWS_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
 
 const fakeWindow = ({
   width,
@@ -29,12 +40,14 @@ const fakeWindow = ({
   screenHeight,
   coarse = true,
   maxTouchPoints = coarse ? 5 : 0,
+  userAgent = IPHONE_UA,
+  platform = "iPhone",
   viewport,
 }) => ({
   innerWidth: width,
   innerHeight: height,
   screen: { width: screenWidth, height: screenHeight },
-  navigator: { maxTouchPoints },
+  navigator: { maxTouchPoints, userAgent, platform },
   matchMedia: (query) => ({ matches: query === "(any-pointer: coarse)" && coarse }),
   ...(viewport === undefined ? {} : { viewport }),
 })
@@ -45,20 +58,22 @@ test("BOOK-FOLD-1: the open iPhone Duo, full screen in landscape, gets the fold"
   assert.equal(isBookFoldWindow({ ...DUO_FULL, screenWidth: 669, screenHeight: 951 }), true)
   // In a Safari tab the toolbars take some height; the window still spans the screen's width.
   assert.equal(isBookFoldWindow({ ...DUO_FULL, height: 600 }), true)
-  // The limits of the size band are inclusive.
+  // Only the Duo's screen (within 2px): another foldable-sized screen is not the Duo's.
   for (const [long, short] of [
     [880, 600],
     [1100, 760],
+    [951, 720],
+    [954, 669],
   ]) {
     assert.equal(
       isBookFoldWindow({
         ...DUO_FULL,
         width: long,
-        height: short,
+        height: Math.min(669, short),
         screenWidth: short,
         screenHeight: long,
       }),
-      true,
+      false,
       `${long}x${short}`,
     )
   }
@@ -213,4 +228,136 @@ test("BOOK-FOLD-8: readWindowSegments reads a WebKit window", () => {
     true,
   )
   assert.equal(readWindowSegments(), null)
+})
+
+test("BOOK-FOLD-9: isIPhone reads the user agent and the platform, never Android", () => {
+  assert.equal(isIPhone({ navigator: { userAgent: IPHONE_UA, platform: "iPhone" } }), true)
+  // A home-screen app or a UA override still reports the platform.
+  assert.equal(isIPhone({ navigator: { userAgent: "", platform: "iPhone" } }), true)
+  assert.equal(isIPhone({ navigator: { userAgent: IPAD_UA, platform: "MacIntel" } }), false)
+  assert.equal(isIPhone({ navigator: { userAgent: ANDROID_UA, platform: "Linux armv8l" } }), false)
+  // An Android user agent wins over a stray "iPhone" token.
+  assert.equal(
+    isIPhone({ navigator: { userAgent: `${ANDROID_UA} iPhone`, platform: "iPhone" } }),
+    false,
+  )
+  assert.equal(isIPhone({ navigator: { userAgent: WINDOWS_UA, platform: "Win32" } }), false)
+  assert.equal(isIPhone({}), false)
+  assert.equal(isIPhone(), false)
+})
+
+/*
+ * BOOK-FOLD-10: the review's counterexamples (PR #452, review of cf244311, heuristic.log): windows
+ * the size of the Duo's, without the Viewport Segments API, that are not the Duo. None gets the
+ * synthetic fold, so none splits.
+ */
+test("BOOK-FOLD-10: an ordinary 951x720 touch screen without the API does not get the fold", () => {
+  const generic = fakeWindow({
+    width: 951,
+    height: 669,
+    screenWidth: 951,
+    screenHeight: 720,
+    userAgent: WINDOWS_UA,
+    platform: "Win32",
+  })
+  assert.equal(hasTouchscreen(generic), true)
+  assert.equal(isSyntheticBookFold(generic), false)
+  assert.equal(readWindowSegments(generic), null)
+  // Even if it claimed to be an iPhone, its screen is not the Duo's.
+  const claimsIPhone = fakeWindow({ width: 951, height: 669, screenWidth: 951, screenHeight: 720 })
+  assert.equal(readWindowSegments(claimsIPhone), null)
+})
+
+test("BOOK-FOLD-11: an Android device without the API does not get the fold", () => {
+  for (const [screenWidth, screenHeight] of [
+    [951, 669],
+    [669, 951],
+    [951, 720],
+  ]) {
+    const android = fakeWindow({
+      width: 951,
+      height: 669,
+      screenWidth,
+      screenHeight,
+      userAgent: ANDROID_UA,
+      platform: "Linux armv8l",
+    })
+    assert.equal(isSyntheticBookFold(android), false, `${screenWidth}x${screenHeight}`)
+    assert.equal(readWindowSegments(android), null, `${screenWidth}x${screenHeight}`)
+  }
+})
+
+test("BOOK-FOLD-12: an iPad in Split View does not get the fold", () => {
+  for (const [width, height, screenWidth, screenHeight] of [
+    // Split View halves and two thirds on an iPad Air (820x1180) and an iPad Pro 11in (834x1194).
+    [590, 820, 820, 1180],
+    [951, 669, 820, 1180],
+    [678, 834, 834, 1194],
+    [951, 669, 1194, 834],
+  ]) {
+    const ipad = fakeWindow({
+      width,
+      height,
+      screenWidth,
+      screenHeight,
+      userAgent: IPAD_UA,
+      platform: "MacIntel",
+    })
+    assert.equal(
+      readWindowSegments(ipad),
+      null,
+      `${width}x${height} on ${screenWidth}x${screenHeight}`,
+    )
+  }
+})
+
+test("BOOK-FOLD-13: a desktop browser resized to the Duo's window does not get the fold", () => {
+  for (const [screenWidth, screenHeight, coarse] of [
+    [1920, 1080, false],
+    [1920, 1080, true],
+    [951, 669, false],
+  ]) {
+    const desktop = fakeWindow({
+      width: 951,
+      height: 669,
+      screenWidth,
+      screenHeight,
+      coarse,
+      userAgent: WINDOWS_UA,
+      platform: "Win32",
+    })
+    assert.equal(readWindowSegments(desktop), null, `${screenWidth}x${screenHeight} ${coarse}`)
+  }
+})
+
+test("BOOK-FOLD-14: only the Duo itself gets the fold among the review's windows", () => {
+  const duo = fakeWindow({ width: 951, height: 669, screenWidth: 669, screenHeight: 951 })
+  assert.equal(isSyntheticBookFold(duo), true)
+  // The same window and screen without the iPhone signal, or without touch, is not the Duo.
+  assert.equal(
+    isSyntheticBookFold(
+      fakeWindow({
+        width: 951,
+        height: 669,
+        screenWidth: 669,
+        screenHeight: 951,
+        userAgent: IPAD_UA,
+        platform: "MacIntel",
+      }),
+    ),
+    false,
+  )
+  assert.equal(
+    isSyntheticBookFold(
+      fakeWindow({
+        width: 951,
+        height: 669,
+        screenWidth: 669,
+        screenHeight: 951,
+        coarse: false,
+        maxTouchPoints: 0,
+      }),
+    ),
+    false,
+  )
 })

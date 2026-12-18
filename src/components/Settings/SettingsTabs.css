@@ -378,6 +378,12 @@
     min-height: var(--mobile-form-control-size);
   }
 
+  /* Import and Export: 44px touch targets on every touch screen, the open book's sheet included
+     (the 768px rule above covers only narrow windows). */
+  .settings-transfer-actions > .arco-btn {
+    min-height: var(--mobile-form-control-size);
+  }
+
   .settings-touch-target.arco-btn {
     min-width: var(--mobile-form-control-size);
     min-height: var(--mobile-form-control-size);

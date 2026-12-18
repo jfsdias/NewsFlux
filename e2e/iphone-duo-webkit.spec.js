@@ -1,3 +1,6 @@
+// eslint-disable-next-line import/no-relative-parent-imports -- exercise every layout offered by the product.
+import { ARTICLE_LIST_LAYOUT_OPTIONS } from "../src/utils/settings-options.js"
+
 import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
@@ -27,7 +30,12 @@ test.beforeEach(({ browserName }) => {
 })
 
 const FOLD = 951 / 2
-const BOOK = { width: 951, height: 669, touch: true }
+// The synthetic fold is the iPhone Duo's alone: an iPhone user agent on the Duo's screen.
+const IPHONE_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1"
+const ANDROID_UA =
+  "Mozilla/5.0 (Linux; Android 16; Pixel Fold) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36"
+const BOOK = { width: 951, height: 669, touch: true, userAgent: IPHONE_UA }
 const DUO_SCREEN = { width: 951, height: 669 }
 const SETTINGS = { showStatus: "all", markReadBy: "manually", markReadOnScroll: false }
 const MIN_TARGET = 44
@@ -140,6 +148,94 @@ const smallTargets = (page) =>
       .map(
         ({ element, extended }) =>
           `${element.getAttribute("aria-label") ?? element.textContent.trim().slice(0, 30)} ${Math.round(extended.width)}x${Math.round(extended.height)}`,
+      )
+  }, MIN_TARGET)
+
+// The band over the crease (the review's 470-482): no touch target may answer a tap there.
+const BAND = { from: 470, to: 482 }
+const TARGET_SELECTOR = [
+  "a[href]",
+  "button",
+  "input",
+  "select",
+  "textarea",
+  "label",
+  "[role=button]",
+  "[role=link]",
+  "[role=switch]",
+  "[role=tab]",
+  "[role=checkbox]",
+  "[role=radio]",
+  "[role=option]",
+].join(", ")
+
+/** Touch targets elementFromPoint finds in the band, every pixel column, every 6px down. */
+const targetsInBand = (page, { from = BAND.from, to = BAND.to } = {}) =>
+  page.evaluate(
+    ({ selector, from: left, to: right }) => {
+      const hits = new Set()
+      for (let x = left; x <= right; x += 1) {
+        for (let y = 0; y < innerHeight; y += 6) {
+          const target = document.elementFromPoint(x, y)?.closest(selector)
+          if (target) {
+            const label =
+              target.getAttribute("aria-label") ?? target.textContent.trim().slice(0, 30)
+            hits.add(`${target.tagName.toLowerCase()} "${label}" at ${x},${y}`)
+          }
+        }
+      }
+      return [...hits].slice(0, 12)
+    },
+    { selector: TARGET_SELECTOR, from, to },
+  )
+
+/** Boxes of `selector` that intersect the band [left, right] (a real hinge). */
+const boxesInBand = (page, selector, left, right) =>
+  page.locator(selector).evaluateAll(
+    (nodes, band) =>
+      nodes
+        .map((node) => ({ node, box: node.getBoundingClientRect() }))
+        .filter(
+          ({ box }) =>
+            box.width > 0 &&
+            box.height > 0 &&
+            box.bottom > 0 &&
+            box.top < innerHeight &&
+            box.left < band.right - 0.5 &&
+            box.right > band.left + 0.5,
+        )
+        .map(
+          ({ node, box }) =>
+            `${node.className || node.tagName} ${Math.round(box.left)}-${Math.round(box.right)}`,
+        ),
+    { left, right },
+  )
+
+// Controls in the Settings sheet smaller than 44px, counting a target extended by an absolutely
+// positioned ::before or ::after (the switch's).
+const sheetSmallTargets = (page) =>
+  page.locator(".settings-modal").evaluate((sheet, min) => {
+    const selector =
+      "button, [role=button], [role=switch], [role=tab], [role=radio], select, input:not([type=hidden]), a[href]"
+    return [...sheet.querySelectorAll(selector)]
+      .filter((element) => !element.closest("[inert], [aria-hidden=true], .arco-tabs-pane-hidden"))
+      .map((element) => {
+        const box = element.getBoundingClientRect()
+        let { width, height } = box
+        for (const pseudo of ["::before", "::after"]) {
+          const style = getComputedStyle(element, pseudo)
+          if (style.content !== "none" && style.position === "absolute") {
+            width = Math.max(width, Number.parseFloat(style.width) || 0)
+            height = Math.max(height, Number.parseFloat(style.height) || 0)
+          }
+        }
+        return { element, box, width, height }
+      })
+      .filter(({ box }) => box.width > 0 && box.height > 0)
+      .filter(({ width, height }) => width < min - 0.5 || height < min - 0.5)
+      .map(
+        ({ element, width, height }) =>
+          `${element.getAttribute("aria-label") ?? element.textContent.trim().slice(0, 30)} ${Math.round(width)}x${Math.round(height)}`,
       )
   }, MIN_TARGET)
 
@@ -284,6 +380,191 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
       expect(sheetTargets.every((size) => size >= MIN_TARGET - 0.5)).toBe(true)
       expect(pageErrors(errors)).toEqual([])
     })
+  })
+})
+
+test.describe("DUO-BOOK the list layouts and the crease (WebKit)", () => {
+  // Every list layout the Appearance settings offer: none may put a row, a line of text or a touch
+  // target on the crease (review of cf244311, blocker 1).
+  for (const { value: layout } of ARTICLE_LIST_LAYOUT_OPTIONS) {
+    test(`DUO-BOOK-4-${layout}: [touch] the ${layout} layout keeps every row and target off the crease`, async ({
+      openApp,
+    }) => {
+      const { page, errors } = await openApp({
+        path: "/all",
+        ...BOOK,
+        settings: { ...SETTINGS, articleListLayout: layout },
+      })
+      await expect(page.locator(".app")).toHaveAttribute("data-book-fold", "synthetic")
+      await expect(page.locator(`.entry-list-layout-${layout}`)).toBeVisible()
+      await expect(cards(page).first()).toBeVisible()
+
+      // Rows on both pages, none across the crease.
+      await expect
+        .poll(() =>
+          cards(page).evaluateAll((links, fold) => {
+            const boxes = links
+              .map((link) => link.getBoundingClientRect())
+              .filter((box) => box.width > 0 && box.bottom > 0 && box.top < innerHeight)
+            return {
+              crossing: boxes.filter((box) => box.left < fold + 6 && box.right > fold - 6).length,
+              left: boxes.some((box) => box.right <= fold - 6),
+              right: boxes.some((box) => box.left >= fold + 6),
+            }
+          }, FOLD),
+        )
+        .toEqual({ crossing: 0, left: true, right: true })
+      expect(await targetsInBand(page)).toEqual([])
+      expect(await textAcrossFold(page, ".entry-list")).toEqual([])
+
+      // Further down the list too.
+      await listScroller(page).evaluate((node) => {
+        node.scrollTop = 900
+      })
+      await page.waitForTimeout(200)
+      expect(await targetsInBand(page)).toEqual([])
+      expect(await textAcrossFold(page, ".entry-list")).toEqual([])
+      expect(pageErrors(errors)).toEqual([])
+    })
+  }
+})
+
+test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
+  test.use({ essentials: true })
+
+  test("DUO-BOOK-5: [touch] Home answers no tap on the crease, and a real hinge band stays clear", async ({
+    openApp,
+  }) => {
+    const { page, errors } = await openApp({ path: "/", ...BOOK, settings: SETTINGS })
+    await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+    const expand = page.locator(".home-essentials-expand")
+    await expect(expand).toBeVisible()
+    // The expand action keeps to the left page (it spanned 104-927 before).
+    const expandBox = await boxOf(expand)
+    expect(expandBox.right).toBeLessThanOrEqual(FOLD - 6)
+    expect(await targetsInBand(page)).toEqual([])
+    await page.locator(".home-editorial-content").evaluate((node) => {
+      const scroller = node.closest(".adaptive-scroll-area-native") ?? document.scrollingElement
+      scroller.scrollTop = 700
+    })
+    await page.waitForTimeout(200)
+    expect(await targetsInBand(page)).toEqual([])
+
+    // A real hinge (the Viewport Segments API, segments 0-460 and 491-951): nothing of Home sits in
+    // the 31px band, and each page keeps 12px from it.
+    const { page: hinged, errors: hingedErrors } = await openApp({
+      path: null,
+      ...BOOK,
+      settings: SETTINGS,
+    })
+    await hinged.addInitScript(() => {
+      Object.defineProperty(globalThis, "viewport", {
+        configurable: true,
+        value: {
+          segments: [new DOMRect(0, 0, 460, innerHeight), new DOMRect(491, 0, 460, innerHeight)],
+        },
+      })
+    })
+    await hinged.goto("/")
+    await expect(hinged.locator(".app")).toHaveAttribute("data-book-fold", "segments")
+    await expect(hinged.locator(".home-essentials-item").first()).toBeVisible()
+    expect(
+      await boxesInBand(
+        hinged,
+        ".home-essentials-item, .home-row, .home-highlight-slot, .home-essentials-expand, .home-editorial-content a[href], .home-editorial-content button",
+        460 - 12,
+        491 + 12,
+      ),
+    ).toEqual([])
+    expect(await targetsInBand(hinged, { from: 449, to: 502 })).toEqual([])
+    expect(pageErrors(errors)).toEqual([])
+    expect(pageErrors(hingedErrors)).toEqual([])
+  })
+
+  test("DUO-BOOK-6: [touch] Back closes the Settings sheet first and keeps the route; Escape leaves no stale entry", async ({
+    openApp,
+  }) => {
+    const { page, errors } = await openApp({ path: "/", ...BOOK, settings: SETTINGS })
+    await page.getByTestId("medium-nav-all").tap()
+    await expect(page).toHaveURL(/\/all$/)
+    await expect(cards(page).first()).toBeVisible()
+
+    const sheet = page.locator(".settings-modal")
+    await page.getByTestId("medium-nav-settings").tap()
+    await expect(sheet).toBeVisible()
+    await page.goBack()
+    await expect(sheet).toBeHidden()
+    await expect(page).toHaveURL(/\/all$/)
+    await expect(cards(page).first()).toBeVisible()
+    // The next Back leaves the page as it would have without Settings.
+    await page.goBack()
+    await expect(page).toHaveURL(/\/$/)
+
+    // With a keyboard: focus goes into Settings, Escape closes it, focus goes back to the rail
+    // button and the sheet's entry comes off the history.
+    await page.getByTestId("medium-nav-all").tap()
+    await expect(page).toHaveURL(/\/all$/)
+    await page.getByTestId("medium-nav-settings").focus()
+    await page.keyboard.press("Enter")
+    await expect(sheet).toBeVisible()
+    // Focus moves into the sheet (the modal's focus lock).
+    await expect
+      .poll(() => page.evaluate(() => Boolean(document.activeElement?.closest(".settings-modal"))))
+      .toBe(true)
+    await page.keyboard.press("Escape")
+    await expect(sheet).toBeHidden()
+    await expect(page).toHaveURL(/\/all$/)
+    await expect(page.getByTestId("medium-nav-settings")).toBeFocused()
+    await page.goBack()
+    await expect(page).toHaveURL(/\/$/)
+    await expect(sheet).toBeHidden()
+    expect(pageErrors(errors)).toEqual([])
+  })
+
+  test("DUO-BOOK-7: [touch] the Settings sheet's own controls are 44px targets: Import, Export and the switch", async ({
+    openApp,
+  }) => {
+    const { page, errors } = await openApp({ path: "/", ...BOOK, settings: SETTINGS })
+    await page.getByTestId("medium-nav-settings").tap()
+    const sheet = page.locator(".settings-modal")
+    await expect(sheet).toBeVisible()
+    await expect(sheet.getByRole("tab", { name: /General/ })).toBeVisible()
+
+    const transfer = await sheet
+      .locator(".settings-transfer-actions > .arco-btn")
+      .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().height))
+    expect(transfer).toHaveLength(2)
+    expect(transfer.every((height) => height >= MIN_TARGET - 0.5)).toBe(true)
+    await expect(sheet.locator(".arco-switch").first()).toBeVisible()
+    // Every control in the sheet, the switch (40x24, extended by its ::before) included.
+    expect(await sheetSmallTargets(page)).toEqual([])
+    expect(pageErrors(errors)).toEqual([])
+  })
+})
+
+test.describe("DUO-BOOK only the iPhone Duo gets the synthetic fold (WebKit)", () => {
+  test("DUO-BOOK-8: [touch] a 951x669 touch window that is not the Duo (an ordinary 951x720 screen, Android) gets no fold", async ({
+    openApp,
+  }) => {
+    for (const device of [
+      // An ordinary touch screen: the browser's own user agent, a taller screen.
+      { screen: { width: 951, height: 720 } },
+      // An Android device on a screen of the Duo's size.
+      { screen: { width: 951, height: 669 }, userAgent: ANDROID_UA },
+    ]) {
+      const { page, errors } = await openApp({
+        path: "/all",
+        width: 951,
+        height: 669,
+        touch: true,
+        ...device,
+        settings: SETTINGS,
+      })
+      await expect(cards(page).first()).toBeVisible()
+      await expect(page.locator(".app")).toHaveAttribute("data-window-class", "MEDIUM")
+      await expect(page.locator(".app")).not.toHaveAttribute("data-book-fold", /.*/)
+      expect(pageErrors(errors)).toEqual([])
+    }
   })
 })
 

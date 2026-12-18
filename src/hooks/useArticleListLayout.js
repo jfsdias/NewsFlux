@@ -36,6 +36,22 @@ const setRefValue = (ref, value) => {
 
 const getLayoutElement = (scrollRoot) => scrollRoot?.closest?.(".entry-list") ?? scrollRoot
 
+// A vertical hinge (two side-by-side segments, real or the synthetic open book) the list's content
+// crosses: { left, gap } puts a two-up grid's gap over it, or null. Only when the list itself crosses
+// the hinge: a list docked in the left page beside the reader is clear of it. Stacked segments
+// (laptop posture) are not one.
+const getFoldGrid = ({ contentLeft, contentRight, hinge }) => {
+  const spansFold = Boolean(
+    hinge && hinge.hingeLeft > contentLeft + 120 && contentRight > hinge.rightLeft + 120,
+  )
+  return spansFold
+    ? {
+        left: Math.round(hinge.hingeLeft - contentLeft - FOLD_GUTTER),
+        gap: Math.round(hinge.hingeWidth + FOLD_GUTTER * 2),
+      }
+    : null
+}
+
 const getLayoutMetrics = (layoutElement, layout) => {
   if (!layoutElement) {
     return { columns: 1, fold: null, width: null }
@@ -46,31 +62,25 @@ const getLayoutMetrics = (layoutElement, layout) => {
   const right = Number.parseFloat(paddingRight) || 0
   const box = layoutElement.getBoundingClientRect()
   const availableWidth = Math.max(0, box.width - left - right)
+  // Every layout reads the fold: no row, line of text or touch target may sit on the crease.
+  const fold = getFoldGrid({
+    contentLeft: box.left + left,
+    contentRight: box.right - right,
+    hinge: detectVerticalFold(readWindowSegments(globalThis)?.segments),
+  })
+  const spansFold = Boolean(fold)
   if (!GRID_LAYOUTS.has(layout)) {
+    // Editorial sizes its modules from the older card count; across a fold each page is a phone
+    // page, one module wide (the rows then pair up, one per page: see FOLD_PAIR below).
     const columns = Math.floor(
       (availableWidth + EDITORIAL_GAP) / (EDITORIAL_MIN_WIDTH + EDITORIAL_GAP),
     )
     return {
-      columns: Math.max(1, Math.min(EDITORIAL_MAX_COLUMNS, columns)),
-      fold: null,
+      columns: spansFold ? 1 : Math.max(1, Math.min(EDITORIAL_MAX_COLUMNS, columns)),
+      fold,
       width: box.width,
     }
   }
-  // A vertical hinge (two side-by-side segments, real or the synthetic open book): one column per
-  // half, the gap over the hinge. Only when the list itself crosses the hinge: a list docked in
-  // the left page beside the reader keeps one column. Stacked segments (laptop posture) are not one.
-  const hinge = detectVerticalFold(readWindowSegments(globalThis)?.segments)
-  const contentLeft = box.left + left
-  const contentRight = box.right - right
-  const spansFold = Boolean(
-    hinge && hinge.hingeLeft > contentLeft + 120 && contentRight > hinge.rightLeft + 120,
-  )
-  const fold = spansFold
-    ? {
-        left: Math.round(hinge.hingeLeft - contentLeft - FOLD_GUTTER),
-        gap: Math.round(hinge.hingeWidth + FOLD_GUTTER * 2),
-      }
-    : null
 
   return {
     columns: getListColumns({ availableWidth, layout, listWidth: box.width, spansFold }),
@@ -78,6 +88,10 @@ const getLayoutMetrics = (layoutElement, layout) => {
     width: box.width,
   }
 }
+
+// List and Editorial across a fold: their rows (entries, or editorial rows) pair up, one per page,
+// in the two-up fold grid the Card and Column layouts use, so nothing sits on the crease.
+const FOLD_PAIR = 2
 
 const groupEntriesIntoRows = (entries, columnCount) => {
   const rows = []
@@ -99,6 +113,7 @@ const useArticleListLayout = ({
   const [cardColumnCount, setCardColumnCount] = useState(1)
   const [foldGrid, setFoldGrid] = useState(null)
   const isGrid = GRID_LAYOUTS.has(layout)
+  const isFoldPaired = !isGrid && Boolean(foldGrid)
   const [assignEditorialLayout] = useState(createEditorialLayoutSession)
   const isEditorial = layout === "editorial"
   const editorialWidth = getEditorialWidth(cardColumnCount)
@@ -118,12 +133,12 @@ const useArticleListLayout = ({
       if (isGrid) {
         return Math.floor(entryIndex / cardColumnCount)
       }
-      if (editorialLayout) {
-        return editorialLayout.rowIndexByEntryId.get(entries[entryIndex]?.id) ?? entryIndex
-      }
-      return entryIndex
+      const rowIndex = editorialLayout
+        ? (editorialLayout.rowIndexByEntryId.get(entries[entryIndex]?.id) ?? entryIndex)
+        : entryIndex
+      return isFoldPaired ? Math.floor(rowIndex / FOLD_PAIR) : rowIndex
     },
-    [cardColumnCount, editorialLayout, entries, isGrid],
+    [cardColumnCount, editorialLayout, entries, isFoldPaired, isGrid],
   )
   const [scrollRootRevision, setScrollRootRevision] = useState(0)
   const cardColumnCountRef = useRef(1)
@@ -239,7 +254,13 @@ const useArticleListLayout = ({
 
   useLayoutEffect(() => {
     const previousStructure = previousStructureRef.current
-    const currentStructure = { cardColumnCount, editorialWidth, layout, scrollRootRevision }
+    const currentStructure = {
+      cardColumnCount,
+      editorialWidth,
+      isFoldPaired,
+      layout,
+      scrollRootRevision,
+    }
     previousStructureRef.current = currentStructure
 
     if (!previousStructure) {
@@ -253,8 +274,9 @@ const useArticleListLayout = ({
         (GRID_LAYOUTS.has(previousStructure.layout) || isGrid)) ||
       (previousStructure.editorialWidth !== editorialWidth && layout === "editorial")
     const scrollRootChanged = previousStructure.scrollRootRevision !== scrollRootRevision
+    const foldPairingChanged = previousStructure.isFoldPaired !== isFoldPaired
 
-    if (!layoutChanged && !cardColumnCountChanged && !scrollRootChanged) {
+    if (!layoutChanged && !cardColumnCountChanged && !scrollRootChanged && !foldPairingChanged) {
       pendingAnchorRef.current = null
       scheduleAnchorCapture()
       return
@@ -297,6 +319,7 @@ const useArticleListLayout = ({
     cardColumnCount,
     editorialWidth,
     entries,
+    isFoldPaired,
     isGrid,
     layout,
     scheduleAnchorCapture,
@@ -317,23 +340,26 @@ const useArticleListLayout = ({
   )
 
   const virtualItems = useMemo(() => {
-    if (editorialLayout) {
-      return editorialLayout.rows
+    if (isGrid) {
+      return groupEntriesIntoRows(entries, cardColumnCount)
     }
-    return isGrid ? groupEntriesIntoRows(entries, cardColumnCount) : entries
-  }, [cardColumnCount, editorialLayout, entries, isGrid])
+    const rows = editorialLayout ? editorialLayout.rows : entries
+    return isFoldPaired ? groupEntriesIntoRows(rows, FOLD_PAIR) : rows
+  }, [cardColumnCount, editorialLayout, entries, isFoldPaired, isGrid])
   const scrollRootKey = Math.max(0, scrollRootRevision - 1)
-  const layoutKey = isGrid
+  const baseLayoutKey = isGrid
     ? `${layout}-${cardColumnCount}`
     : isEditorial
       ? `editorial-${editorialWidth}`
       : layout
+  const layoutKey = isFoldPaired ? `${baseLayoutKey}-fold` : baseLayoutKey
   const virtualizerKey = `${layoutKey}-root-${scrollRootKey}`
 
   return {
     cardColumnCount,
     editorialWidth,
     foldGrid,
+    isFoldPaired,
     scrollRootRevision,
     handleVirtualizerScroll: scheduleAnchorCapture,
     setScrollRoot,

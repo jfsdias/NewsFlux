@@ -470,7 +470,11 @@ button.home-essentials-sources {
   display: none;
 }
 
+/* The expand action is a left-page control: as wide as the left column, never across the crease. */
 .app[data-book-fold][data-window-class="MEDIUM"] .home-essentials-expand {
+  box-sizing: border-box;
+  width: var(--home-fold-col);
+  max-width: 100%;
   justify-content: flex-start;
   margin-top: 12px;
   border-top: 0;

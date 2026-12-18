@@ -117,6 +117,8 @@ export const test = base.extend({
       // The screen behind the window; defaults to the viewport. A Split View window passes the
       // whole screen (the window is a part of it).
       screen,
+      // A device's user agent (the iPhone Duo's, for the synthetic fold); defaults to the browser's.
+      userAgent,
       authenticated = true,
       serviceWorkers = "block",
       deviceScaleFactor = 2,
@@ -128,6 +130,7 @@ export const test = base.extend({
         baseURL,
         viewport: { width, height },
         ...(screen ? { screen } : {}),
+        ...(userAgent ? { userAgent } : {}),
         deviceScaleFactor,
         hasTouch: touch,
         isMobile: touch && width < 1000,

@@ -309,6 +309,24 @@
   max-width: none;
 }
 
+/* List and Editorial across a vertical fold: two rows side by side, one per page. Each page keeps
+   to its side of the gap; a list row is separated from the next by a hairline, as in one column. */
+.article-card-grid-row.article-fold-pair {
+  align-items: start;
+  row-gap: 0;
+  padding-bottom: 0;
+}
+
+/* Each page is the container its rows size from (a list row takes its phone arrangement there). */
+.article-fold-page {
+  min-width: 0;
+  container: article-list / inline-size;
+}
+
+.entry-list-layout-list .article-fold-page {
+  border-bottom: 1px solid var(--nf-separator-subtle, var(--color-border-1));
+}
+
 /* Phones: the cards keep a small margin from the screen edges. */
 .app[data-window-class="COMPACT"] .entry-list.entry-list-layout-column,
 .app[data-window-class="COMPACT"] .entry-list.entry-list-layout-card {

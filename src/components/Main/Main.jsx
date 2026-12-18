@@ -29,6 +29,10 @@ const urlRule = [{ required: true }]
 const categoryRule = [{ required: true }]
 const crawlerRule = [{ type: "boolean" }]
 
+// The open book's Settings sheet owns one history entry (the same address, this flag in its state),
+// so Back closes the sheet first and leaves the page behind it where it was.
+const SETTINGS_SHEET_HISTORY_KEY = "nfSettingsSheet"
+
 const SettingsModal = () => {
   const location = useLocation()
   const { polyglot } = useStore(polyglotState)
@@ -66,6 +70,36 @@ const SettingsModal = () => {
     setSettingsTabsActiveTab,
     settingsModalVisible,
   ])
+
+  // The open book: opening the sheet pushes its own history entry (the same address and router
+  // state, this flag added, outside the router so the page behind it does not navigate). Back,
+  // which leaves that entry, closes the sheet and keeps the route; closing it any other way (Close,
+  // Escape) takes the entry back off, so the next Back leaves the page as it would have without it.
+  useEffect(() => {
+    const { history } = globalThis
+    if (!bookPage || !settingsModalVisible || !history) {
+      return
+    }
+    const isSheetEntry = () => Boolean(history.state?.[SETTINGS_SHEET_HISTORY_KEY])
+    if (!isSheetEntry()) {
+      history.pushState({ ...history.state, [SETTINGS_SHEET_HISTORY_KEY]: true }, "")
+    }
+    let leftByBack = false
+    const handlePopState = () => {
+      if (!isSheetEntry()) {
+        leftByBack = true
+        setSettingsModalVisible(false)
+        setSettingsTabsActiveTab(DEFAULT_SETTINGS_TAB)
+      }
+    }
+    globalThis.addEventListener("popstate", handlePopState)
+    return () => {
+      globalThis.removeEventListener("popstate", handlePopState)
+      if (!leftByBack && isSheetEntry()) {
+        history.back()
+      }
+    }
+  }, [bookPage, setSettingsModalVisible, setSettingsTabsActiveTab, settingsModalVisible])
 
   // The /settings link redirects home and asks for Settings: open it once the redirect landed, so
   // the route change above does not close it again.

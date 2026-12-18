@@ -372,13 +372,16 @@
 /*
  * The open book (a vertical fold on a MEDIUM window: the iPhone Duo open flat in landscape): every
  * two-up grid puts its gap over the crease, so no tile, row or line of text crosses it. The left
- * column ends 12px before the fold (after the rail and the gutter), the right one starts 12px after.
+ * column ends 12px before the fold (after the rail and the gutter), the right one starts 12px after
+ * its far edge: the gap is the hinge's width (0 on the seamless synthetic fold, the band between the
+ * segments on a real hinge) plus 12px on each side.
  */
 .app[data-book-fold][data-window-class="MEDIUM"] .home-editorial-content {
-  --home-fold-gap: 24px;
+  --home-fold-inset: 12px;
+  --home-fold-gap: calc(var(--nf-fold-right) - var(--nf-fold-left) + var(--home-fold-inset) * 2);
   --home-fold-col: calc(
     var(--nf-fold-left) - var(--medium-navigation-width, 0px) - var(--home-gutter) -
-      var(--home-fold-gap) / 2
+      var(--home-fold-inset)
   );
 }
 
