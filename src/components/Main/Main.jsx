@@ -83,20 +83,24 @@ const SettingsModal = () => {
   //   instead of stacking on it, and the sheet closes with it; a link to the page already behind
   //   the sheet only closes it, as Close does;
   // - a reload starts with the sheet closed, so it takes the entry it left back off.
+  // A redirect the app makes while the sheet is open (deleting the source on show sends Home)
+  // replaces the sheet's entry with another page: it goes through and the sheet stays, but the
+  // entry is that page's now, not the sheet's. From then on the sheet has no entry: Close, Escape
+  // and a link only close it, and Back moves through the history as it would without the sheet.
   const navigate = useNavigate()
   const sheetOpen = Boolean(bookPage && settingsModalVisible)
   // Set when a link replaces the sheet's entry, so closing the sheet does not step back past it
   // (and the replacing navigation itself is not blocked again).
   const leavingSheetRef = useRef(false)
+  // Set when a redirect took the sheet's entry: no way out of the sheet may take an entry off.
+  const sheetEntrylessRef = useRef(false)
   // A link to another page is a push; a link to the page already behind the sheet is a replace
-  // (the router's own rule), and so is a redirect the app makes while the sheet is open (deleting
-  // the source on show sends Home), which goes through: the sheet stays and its entry is marked again
-  // below.
+  // (the router's own rule). A redirect to another page is a replace too, and is not blocked.
   const shouldBlockForSheet = useCallback(
     ({ currentLocation, historyAction, nextLocation }) =>
       sheetOpen &&
       !leavingSheetRef.current &&
-      isSettingsSheetEntry(globalThis.history) &&
+      (sheetEntrylessRef.current || isSettingsSheetEntry(globalThis.history)) &&
       (historyAction === "PUSH" ||
         (historyAction === "REPLACE" && isSamePage(currentLocation, nextLocation))),
     [sheetOpen],
@@ -105,6 +109,14 @@ const SettingsModal = () => {
 
   useEffect(() => {
     if (blocker.state !== "blocked") {
+      return
+    }
+    if (sheetEntrylessRef.current) {
+      // No entry of the sheet's to replace: the link goes as it would without the sheet, which
+      // closes.
+      setSettingsModalVisible(false)
+      setSettingsTabsActiveTab(DEFAULT_SETTINGS_TAB)
+      blocker.proceed()
       return
     }
     const { hash, pathname, search, state } = blocker.location
@@ -132,8 +144,8 @@ const SettingsModal = () => {
     lastLocationRef.current = location
     const { history } = globalThis
     historyIndexRef.current = history?.state?.idx
-    // A redirect that replaced the open sheet's entry dropped its mark: the entry is still the
-    // sheet's (Back closes it), so mark it again.
+    // A redirect that replaced the open sheet's entry dropped its mark: the entry is the new
+    // page's, and the sheet has none from now on (it is not marked again).
     if (
       navigationType === "REPLACE" &&
       sheetOpen &&
@@ -141,12 +153,20 @@ const SettingsModal = () => {
       history &&
       !isSettingsSheetEntry(history)
     ) {
-      history.replaceState({ ...history.state, [SETTINGS_SHEET_HISTORY_KEY]: true }, "")
+      sheetEntrylessRef.current = true
     }
   }, [location, navigationType, sheetOpen])
 
-  // The sheet always starts closed: an entry of its own found at start (a reload with the sheet
-  // open) would be an extra step for Back and would open Settings when reached again.
+  // Only an open sheet can be without an entry: the next one starts with its own.
+  useEffect(() => {
+    if (!settingsModalVisible) {
+      sheetEntrylessRef.current = false
+    }
+  }, [settingsModalVisible])
+
+  // The open book's sheet always starts closed: an entry of its own found at start (a reload with
+  // the sheet open) would be an extra step for Back and would open Settings when reached again.
+  // Outside the open book a mark left over is ignored: nothing opens and the history stays as it is.
   const orphanClearedRef = useRef(false)
   useEffect(() => {
     const { history } = globalThis
@@ -154,10 +174,10 @@ const SettingsModal = () => {
       return
     }
     orphanClearedRef.current = true
-    if (isSettingsSheetEntry(history) && !settingsModalVisible) {
+    if (bookPage && isSettingsSheetEntry(history) && !settingsModalVisible) {
       history.back()
     }
-  }, [settingsModalVisible])
+  }, [bookPage, settingsModalVisible])
 
   useEffect(() => {
     const { history } = globalThis
@@ -186,7 +206,7 @@ const SettingsModal = () => {
       return () => globalThis.removeEventListener("popstate", handleForward)
     }
     leavingSheetRef.current = false
-    if (!isSettingsSheetEntry(history)) {
+    if (!sheetEntrylessRef.current && !isSettingsSheetEntry(history)) {
       // One past the page's own index, as a push through the router would number it.
       const index = Number.isInteger(history.state?.idx) ? history.state.idx + 1 : undefined
       history.pushState({ ...history.state, idx: index, [SETTINGS_SHEET_HISTORY_KEY]: true }, "")
@@ -204,7 +224,12 @@ const SettingsModal = () => {
       globalThis.removeEventListener("popstate", handlePopState)
       const leftByLink = leavingSheetRef.current
       leavingSheetRef.current = false
-      if (!leftByBack && !leftByLink && isSettingsSheetEntry(history)) {
+      if (
+        !leftByBack &&
+        !leftByLink &&
+        !sheetEntrylessRef.current &&
+        isSettingsSheetEntry(history)
+      ) {
         history.back()
       }
     }

@@ -678,6 +678,97 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
     expect(pageErrors(errors)).toEqual([])
   })
 
+  test("DUO-BOOK-12: [touch] deleting the source on show from the Settings sheet sends Home, and Close stays there", async ({
+    openApp,
+  }) => {
+    const { page, errors } = await openApp({ path: "/", ...BOOK, settings: SETTINGS })
+    const { expectCoherent, historyIndex, openAll, openSheet, sheet } = sheetHistory(page)
+    const closeButton = sheet.locator(".accessible-modal-close-button").first()
+    const firstSource = () => sheet.locator('a[href^="/feed/"]').first()
+    await page.route("**/feeds/*", (route) =>
+      route.request().method() === "DELETE"
+        ? route.fulfill({ status: 204, headers: { "Access-Control-Allow-Origin": "*" } })
+        : route.fallback(),
+    )
+
+    // Home, All, a source followed from Settings › Sources, then Settings again on its page.
+    await openAll()
+    await openSheet("/all")
+    await sheet.getByRole("tab", { name: /Sources/ }).tap()
+    await firstSource().scrollIntoViewIfNeeded()
+    const sourcePath = await firstSource().getAttribute("href")
+    await firstSource().tap()
+    await expectCoherent(sourcePath, false)
+    const sourceIndex = await historyIndex()
+    await openSheet(sourcePath)
+
+    // Settings › Sources › delete the source on show: the app replaces its page with Home. The
+    // sheet stays open over Home, with no entry of its own (the entry it had is Home's now).
+    await sheet.getByRole("tab", { name: /Sources/ }).tap()
+    const more = sheet.locator(".feed-more-action:visible").first()
+    if (await more.count()) {
+      await more.click()
+      await page.getByRole("menuitem", { name: /Delete source/i }).click()
+    } else {
+      await sheet.locator(".feed-desktop-actions:visible").first().locator("button").last().click()
+    }
+    await page
+      .locator(
+        ".arco-modal-confirm .arco-btn-status-danger, .arco-modal-footer .arco-btn-status-danger",
+      )
+      .last()
+      .click()
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/")
+    await expect(sheet).toBeVisible()
+    await expect
+      .poll(() => page.evaluate(() => Boolean(history.state?.nfSettingsSheet)))
+      .toBe(false)
+    const homeIndex = await historyIndex()
+    expect(homeIndex).toBe(sourceIndex + 1)
+
+    // Close only closes the sheet: Home stays, nothing is taken off the history.
+    await closeButton.tap()
+    await expectCoherent("/", false)
+    await page.waitForTimeout(300)
+    await expectCoherent("/", false)
+    expect(await historyIndex()).toBe(homeIndex)
+
+    // Back follows the history as it stands: the source's page, then /all.
+    await page.goBack()
+    await expectCoherent(sourcePath, false)
+    await page.goBack()
+    await expectCoherent("/all", false)
+    expect(pageErrors(errors)).toEqual([])
+  })
+
+  test("DUO-BOOK-13: [touch] outside the open book, a reload on the sheet's old entry leaves the history alone", async ({
+    openApp,
+  }) => {
+    const { page, errors } = await openApp({ path: "/", ...BOOK, settings: SETTINGS })
+    const { expectCoherent, historyIndex, openAll, openSheet, sheet } = sheetHistory(page)
+
+    // The sheet's entry is left behind by Back (Forward would reopen it in the open book).
+    await openAll()
+    await openSheet("/all")
+    const sheetIndex = await historyIndex()
+    await page.goBack()
+    await expectCoherent("/all", false)
+
+    // The phone (no fold): Forward onto that entry, then a reload. The old mark is ignored: the
+    // sheet stays closed and the reload consumes no entry.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.locator(".app")).not.toHaveAttribute("data-book-fold", /.+/)
+    await page.goForward()
+    await expect.poll(() => historyIndex()).toBe(sheetIndex)
+    await page.reload()
+    await expect(cards(page).first()).toBeVisible()
+    await page.waitForTimeout(500)
+    expect(await historyIndex()).toBe(sheetIndex)
+    expect(new URL(page.url()).pathname).toBe("/all")
+    await expect(sheet).toBeHidden()
+    expect(pageErrors(errors)).toEqual([])
+  })
+
   test("DUO-BOOK-7: [touch] the Settings sheet's own controls are 44px targets: Import, Export and the switch", async ({
     openApp,
   }) => {
