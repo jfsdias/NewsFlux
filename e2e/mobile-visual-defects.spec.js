@@ -47,7 +47,7 @@ const paintedPanelBackground = (locator) =>
     return getComputedStyle(document.body).backgroundColor
   })
 
-const openReadingSettings = async (page, { compact }) => {
+const openOfflineDataSettings = async (page, { compact }) => {
   // The user menu lives on the Sources page, opened from the tab bar (390) or the rail (884).
   await page.getByTestId(compact ? "compact-nav-sources" : "medium-nav-sources").click()
   await page.getByRole("button", { name: "User menu" }).click()
@@ -55,8 +55,8 @@ const openReadingSettings = async (page, { compact }) => {
   // Compact Settings is a list of categories; wider layouts keep the tabs.
   await (
     compact
-      ? page.locator('[data-settings-tab-key="reading"]')
-      : page.getByRole("tab", { name: "Reading", exact: true })
+      ? page.locator('[data-settings-tab-key="offline-data"]')
+      : page.getByRole("tab", { name: "Offline & data", exact: true })
   ).click()
   return page.getByRole("switch", { name: "Learn from my reading" })
 }
@@ -77,7 +77,7 @@ test.describe("NF-VISUAL off-state switches", () => {
           settings: { themeMode },
         })
         await expect(cards(page).first()).toBeVisible()
-        const learning = await openReadingSettings(page, { compact })
+        const learning = await openOfflineDataSettings(page, { compact })
         await expect(learning).toHaveAttribute("aria-checked", "false")
 
         const offSwitches = page.locator('button[role="switch"][aria-checked="false"]')

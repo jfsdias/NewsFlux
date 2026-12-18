@@ -128,7 +128,7 @@ for (const scheme of SCHEMES) {
     openApp,
   }) => {
     const { page } = await openApp({ path: "/", ...WIDE, settings: { themeMode: scheme } })
-    const dialog = await openSettings(page, "Reading")
+    const dialog = await openSettings(page, "Reading & gestures")
     const stepper = dialog.locator(".arco-input-number-mode-button").first()
     await expect(stepper).toBeVisible()
     const borders = await stepper.evaluate((node) => {

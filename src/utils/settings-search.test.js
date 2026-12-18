@@ -94,3 +94,57 @@ test("searchSettingsCatalog supports multi-word and accent-insensitive matching"
   })
   assert.ok(results.some((item) => item.id === "swipe-left-action"))
 })
+
+test("every catalog entry points at a known settings tab", async () => {
+  const { SETTINGS_TAB_KEYS } = await import(new URL("settings-navigation.js", import.meta.url))
+  const known = new Set(Object.values(SETTINGS_TAB_KEYS))
+  for (const item of SETTINGS_SEARCH_CATALOG) {
+    assert.ok(known.has(item.tabKey), `${item.id} points at unknown tab ${item.tabKey}`)
+  }
+})
+
+test("the split moved each Reading block to its new tab and search still finds it there", () => {
+  const find = (id, query) => {
+    const result = searchSettingsCatalog({
+      query,
+      polyglot,
+      isBelowMedium: false,
+      discoverBuild: true,
+    }).find((candidate) => candidate.id === id)
+    assert.ok(result, `${id} not found with query "${query}"`)
+    return result
+  }
+
+  // Reading & Gestures keeps reading, gestures and mutes.
+  for (const [id, query] of [
+    ["mark-read-on-scroll", "scroll"],
+    ["swipe-left-action", "swipe left"],
+    ["desk-controls", "half-folded"],
+    ["mutes-word", "mute"],
+  ]) {
+    assert.equal(find(id, query).tabKey, "reading", `${id} should stay on Reading & Gestures`)
+  }
+
+  // AI & Summaries takes the AI and summary settings.
+  for (const [id, query] of [
+    ["ai-summary-engine", "summary engine"],
+    ["ai-model", "model"],
+    ["ai-summary-language", "summary language"],
+  ]) {
+    assert.equal(find(id, query).tabKey, "ai-summaries", `${id} should be on AI & Summaries`)
+  }
+
+  // Offline & Data takes offline, data and "Your reading" / learning.
+  for (const [id, query] of [
+    ["offline-articles", "offline"],
+    ["your-reading", "your reading"],
+    ["learn-from-reading", "learn from my reading"],
+    ["reset-all-settings", "reset all settings"],
+    ["clear-positions", "clear reading positions"],
+  ]) {
+    assert.equal(find(id, query).tabKey, "offline-data", `${id} should be on Offline & Data`)
+  }
+
+  // The result path shows the new tab label, so search leads to the new tab.
+  assert.equal(find("your-reading", "your reading").tabLabel, "Offline & data")
+})

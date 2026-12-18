@@ -81,7 +81,7 @@ const watchSignalRequests = (page) => {
   return paths
 }
 
-const openReadingSettings = async (page) => {
+const openOfflineDataSettings = async (page) => {
   const userMenu = page.getByRole("button", { name: "User menu" })
   const compact = page.viewportSize().width < 600
   if (compact) {
@@ -96,8 +96,8 @@ const openReadingSettings = async (page) => {
   // Compact Settings is a list of categories; wider layouts keep the tabs.
   await (
     compact
-      ? page.locator('[data-settings-tab-key="reading"]')
-      : page.getByRole("tab", { name: "Reading", exact: true })
+      ? page.locator('[data-settings-tab-key="offline-data"]')
+      : page.getByRole("tab", { name: "Offline & data", exact: true })
   ).click()
 }
 
@@ -120,7 +120,7 @@ test.describe("NF-0904 your reading", () => {
       const { page } = await openApp({ path: null, ...viewport })
       const requests = watchSignalRequests(page)
       await page.goto("/all")
-      await openReadingSettings(page)
+      await openOfflineDataSettings(page)
       await expect(
         page.getByText("Learning is off, so nothing is collected or requested."),
       ).toBeVisible()
@@ -160,7 +160,7 @@ test.describe("NF-0904 your reading", () => {
       const feeds = await mock.json("/v1/feeds")
       const names = new Map(feeds.map((feed) => [feed.id, feed.title]))
       await expect(cards(page).first()).toBeVisible()
-      await openReadingSettings(page)
+      await openOfflineDataSettings(page)
       expect(paths.filter((path) => path.endsWith("/v1/affinity"))).toEqual([])
 
       await page.getByRole("button", { name: "Show your reading" }).click()
@@ -232,7 +232,7 @@ test.describe("NF-0904 your reading", () => {
       await mockService(page, {
         affinity: { half_life_days: 30, account_open_rate: 0, sources: [] },
       })
-      await openReadingSettings(page)
+      await openOfflineDataSettings(page)
       await page.getByRole("button", { name: "Show your reading" }).click()
       await expect(
         page.getByText("No data yet — learning starts after you browse with learning on."),
@@ -245,7 +245,7 @@ test.describe("NF-0904 your reading", () => {
   test("NF-0904-5: a service error is shown without breaking Settings", async ({ openApp }) => {
     const { page } = await openApp({ path: "/all", ...PHONE, ...ON })
     await mockService(page, { affinity: { error: "boom" }, affinityStatus: 500 })
-    await openReadingSettings(page)
+    await openOfflineDataSettings(page)
     await page.getByRole("button", { name: "Show your reading" }).click()
     await expect(page.getByRole("alert")).toContainText(
       "Your reading could not be loaded right now.",
@@ -265,7 +265,7 @@ test.describe("NF-0904 your reading", () => {
   }) => {
     const { page } = await openApp({ path: "/all", ...FOLDABLE, ...ON })
     await mockService(page)
-    await openReadingSettings(page)
+    await openOfflineDataSettings(page)
     const downloadPromise = page.waitForEvent("download")
     await page.getByRole("button", { name: "Export my totals" }).click()
     const download = await downloadPromise
@@ -295,7 +295,7 @@ test.describe("NF-0904 your reading", () => {
       await mockService(page)
       const feeds = await mock.json("/v1/feeds")
       const names = new Map(feeds.map((feed) => [feed.id, feed.title]))
-      await openReadingSettings(page)
+      await openOfflineDataSettings(page)
       await page.getByRole("button", { name: "Show your reading" }).click()
       const rows = page
         .getByRole("list", { name: "Sources, most opened first" })

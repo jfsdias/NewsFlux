@@ -56,10 +56,10 @@ const hidePage = (page) =>
     document.dispatchEvent(new Event("visibilitychange"))
   })
 
-const openReadingSettings = async (page) => {
+const openOfflineDataSettings = async (page) => {
   await page.getByRole("button", { name: "User menu" }).click()
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
-  await page.getByRole("tab", { name: "Reading", exact: true }).click()
+  await page.getByRole("tab", { name: "Offline & data", exact: true }).click()
   return page.getByRole("switch", { name: "Learn from my reading" })
 }
 
@@ -87,7 +87,7 @@ test.describe("NF-0903 reading signals", () => {
   }) => {
     const { page } = await openApp({ path: "/all", width: 1440, height: 900 })
     const requests = watchSignalRequests(page)
-    const toggle = await openReadingSettings(page)
+    const toggle = await openOfflineDataSettings(page)
     await expect(toggle).not.toBeChecked()
     await toggle.click()
     await expect(page.getByText("The reading-signals service is not available")).toBeVisible()
@@ -193,7 +193,7 @@ test.describe("NF-0903 reading signals", () => {
     const { resets } = await mockHealthyService(page)
     await expect(cards(page).first()).toBeVisible()
     await page.waitForTimeout(1500)
-    await openReadingSettings(page)
+    await openOfflineDataSettings(page)
     await page.getByRole("button", { name: "Reset learning" }).click()
     await page.locator(".app-confirm-modal").getByRole("button", { name: "Reset learning" }).click()
     await expect(page.getByText("Learning was reset.")).toBeVisible()

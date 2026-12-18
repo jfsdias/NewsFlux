@@ -1,8 +1,6 @@
 import { Button, InputNumber, Message, Radio, Select, Slider, Switch } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 
-import ArticleIntelligence from "./ArticleIntelligence"
-import ReadingSignals from "./ReadingSignals"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
@@ -28,6 +26,8 @@ const REMOVE_DUPLICATES_OPTIONS = [
   { labelKey: "settings.remove_duplicates_option_url", value: "url" },
 ]
 
+// Reading & Gestures tab: article list, read status, content interaction and gestures. Mutes
+// follow on the same tab (ReadingPage); AI & Summaries and Offline & Data have their own tabs.
 const Reading = () => {
   const {
     contentBrowsingDirection,
@@ -327,8 +327,6 @@ const Reading = () => {
           </Button>
         </SettingItem>
       </SettingSection>
-      <ReadingSignals />
-      <ArticleIntelligence />
     </>
   )
 }

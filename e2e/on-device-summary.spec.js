@@ -189,10 +189,10 @@ test("ON-DEVICE-1: the Summary engine and language choices persist, with the set
     await pretendIPhone(context)
     await recordAi(page)
     await page.goto("/settings")
-    await page.locator('[data-settings-tab-key="reading"]').click()
+    await page.locator('[data-settings-tab-key="ai-summaries"]').click()
     const setting = page.getByTestId("summary-engine-setting")
     if (!AI_BUILD) {
-      await expect(page.locator('[data-settings-tab-key="reading"]')).toBeVisible()
+      await expect(page.locator('[data-settings-tab-key="ai-summaries"]')).toBeVisible()
       await expect(setting).toHaveCount(0)
       expect(errors).toEqual([])
       return
@@ -223,7 +223,7 @@ test("ON-DEVICE-1: the Summary engine and language choices persist, with the set
     // A fresh load: the choices come back from storage.
     await page.goto("/")
     await page.goto("/settings")
-    await page.locator('[data-settings-tab-key="reading"]').click()
+    await page.locator('[data-settings-tab-key="ai-summaries"]').click()
     const again = page.getByTestId("summary-engine-setting")
     await expect(again.getByRole("radio", { name: "On this iPhone (Shortcut)" })).toBeChecked()
     await expect(again.getByRole("textbox", { name: "Shortcut name" })).toHaveValue("Night Summary")
