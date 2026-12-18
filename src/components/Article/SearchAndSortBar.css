@@ -601,7 +601,8 @@
 
 .list-header-row-secondary {
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
   min-height: 52px;
   padding: 0 16px 8px;
 }
