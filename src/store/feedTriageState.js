@@ -269,7 +269,8 @@ export const feedTriageProjectionState = computed(
     settingsState,
     dismissedClickbaitEntriesState,
   ],
-  (entries, result, view, settings, dismissed) => {
+  (projection, result, view, settings, dismissed) => {
+    const entries = projection?.entries ?? []
     if (!settings.feedTriage || result.scope === null || !result.largeView) {
       return {
         scope: result.scope,
