@@ -18,6 +18,9 @@ const TITLE_A = "Duplicate story A"
 const TITLE_B = "Duplicate story B"
 const SETTINGS = {
   removeDuplicates: "title",
+  // Feed triage has its own spec (e2e/feed-triage.spec.js); these scenarios validate the
+  // duplicate projection itself, so the triage pass stays off here.
+  feedTriage: false,
   markReadBy: "manually",
   markReadOnScroll: false,
   showStatus: "all",
