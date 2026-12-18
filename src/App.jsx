@@ -20,6 +20,7 @@ import useLanguage, { polyglotState } from "./hooks/useLanguage"
 import useScreenWidth, { hasCoarsePointerState } from "./hooks/useScreenWidth"
 import useTheme from "./hooks/useTheme"
 import useWindowClass from "./hooks/useWindowClass"
+import bookFoldState from "./store/bookFoldState"
 import { contentState } from "./store/contentState"
 import { settingsState } from "./store/settingsState"
 import { desktopSidebarCollapsedState, toggleDesktopSidebar } from "./store/sidebarState"
@@ -64,6 +65,8 @@ const App = () => {
   const { polyglot } = useStore(polyglotState)
   const isDesktopSidebarCollapsed = useStore(desktopSidebarCollapsedState)
   const isReaderDocked = useStore(readerDockedState)
+  // The open book (a vertical fold, real or synthetic): CSS lines layouts up with the crease.
+  const bookFold = useStore(bookFoldState)
   const sidebarCollapseLabel = polyglot?.t("sidebar.collapse")
   const sidebarWidth = isDesktopSidebarCollapsed ? 0 : DESKTOP_SIDEBAR_WIDTH
   const desktopSidebarColumnWidth = isBelowLarge ? 0 : sidebarWidth
@@ -144,12 +147,17 @@ const App = () => {
           </a>
           <div
             className="app"
+            data-book-fold={bookFold ? (bookFold.synthetic ? "synthetic" : "segments") : undefined}
             data-reader-active={Boolean(activeContent)}
             data-touch-ui={isTouchUi({ hasCoarsePointer, windowClass }) || undefined}
             data-window-class={windowClass}
             style={{
               "--desktop-sidebar-width": `${desktopSidebarColumnWidth}px`,
               "--medium-navigation-width": `${mediumNavigationColumnWidth}px`,
+              ...(bookFold && {
+                "--nf-fold-left": `${bookFold.hingeLeft}px`,
+                "--nf-fold-right": `${bookFold.rightLeft}px`,
+              }),
             }}
           >
             <div className="desktop-sidebar-slot">

@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 81
+export const E2E_SCENARIO_CONTRACT_VERSION = 82
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -214,6 +214,25 @@ export const EXPECTED_SCENARIOS = [
   { id: "WIDE-SPLIT-4", state: "PASSED" },
   { id: "WIDE-SPLIT-5", state: "PASSED" },
   { id: "WIDE-SPLIT-6", state: "PASSED" },
+  { id: "DUO-BOOK-1", state: "PASSED" },
+  { id: "DUO-BOOK-2", state: "PASSED" },
+  { id: "DUO-BOOK-3", state: "PASSED" },
+  { id: "DUO-BOOK-4-column", state: "PASSED" },
+  { id: "DUO-BOOK-4-list", state: "PASSED" },
+  { id: "DUO-BOOK-4-card", state: "PASSED" },
+  { id: "DUO-BOOK-4-editorial", state: "PASSED" },
+  { id: "DUO-BOOK-5", state: "PASSED" },
+  { id: "DUO-BOOK-6", state: "PASSED" },
+  { id: "DUO-BOOK-7", state: "PASSED" },
+  { id: "DUO-BOOK-8", state: "PASSED" },
+  { id: "DUO-BOOK-9", state: "PASSED" },
+  { id: "DUO-BOOK-10", state: "PASSED" },
+  { id: "DUO-BOOK-11", state: "PASSED" },
+  { id: "DUO-BOOK-12", state: "PASSED" },
+  { id: "DUO-BOOK-13", state: "PASSED" },
+  { id: "DUO-SPLIT-1-384", state: "PASSED" },
+  { id: "DUO-SPLIT-1-467", state: "PASSED" },
+  { id: "DUO-SPLIT-2", state: "PASSED" },
   { id: "WIDE-SOURCES-1", state: "PASSED" },
   { id: "SKIP-LINK-1-669", state: "PASSED" },
   { id: "SKIP-LINK-1-466", state: "PASSED" },

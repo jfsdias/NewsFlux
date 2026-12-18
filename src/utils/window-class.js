@@ -60,15 +60,28 @@ const getNavigationWidth = (windowClass, sidebarCollapsed) => {
 }
 
 /**
- * Whether the list and the reader fit side by side: the window width minus the navigation beside
+ * Whether the list and the reader sit side by side: the window width minus the navigation beside
  * the content (medium rail, expanded desktop sidebar) is at least SPLIT_VIEW_MIN_CONTENT_WIDTH.
- * That is 1340px with the sidebar and 1100px with the sidebar collapsed. MEDIUM windows (under
- * 993px, with the rail) never split: the open Duo (951x669) opens the reader full size.
+ * That is 1340px with the sidebar and 1100px with the sidebar collapsed.
  *
- * @param {{width: number, windowClass: string, sidebarCollapsed?: boolean}} layout
+ * A MEDIUM window (under 993px, with the rail) splits only on an open book: a vertical fold, real
+ * (Viewport Segments API) or synthetic (utils/book-fold.js, the iPhone Duo open flat in landscape).
+ * Then the rail and the list fill the left page and the reader the right one, the divider on the
+ * crease; each pane is a phone-sized page (decision of 2026-12-18, reversing #410 for that device).
+ * Without a fold, a MEDIUM window (951x669 in a browser without the heuristic) opens the reader
+ * full size, as on a phone.
+ *
+ * @param {{width: number, windowClass: string, sidebarCollapsed?: boolean,
+ *   bookFold?: object | null}} layout `bookFold` is the vertical fold, if any
  * @returns {boolean}
  */
-export const isSplitViewWidth = ({ width, windowClass, sidebarCollapsed = false }) =>
+export const isSplitViewWidth = ({
+  width,
+  windowClass,
+  sidebarCollapsed = false,
+  bookFold = null,
+}) =>
+  (Boolean(bookFold) && windowClass === WINDOW_CLASSES.MEDIUM) ||
   Number(width) - getNavigationWidth(windowClass, sidebarCollapsed) >= SPLIT_VIEW_MIN_CONTENT_WIDTH
 
 /**

@@ -9,6 +9,11 @@ import { expect, test } from "./support/fixtures.js"
  * position. Below that, the open Duo (951x669) included, the reader opens full size, as on a phone.
  * Home stays a single pane. The Sources page is the Sources navigation at every width. Touch
  * targets are at least 44px on wide touch screens.
+ *
+ * These run in Chromium, which has the Viewport Segments API and reports one segment here: no fold,
+ * so 951x669 keeps the full-size reader (#410). A vertical fold changes that for a MEDIUM window:
+ * the iPhone Duo in WebKit gets a synthetic one and splits at the crease (owner's decision of
+ * 2026-12-18), covered by DUO-BOOK-1 in iphone-duo-webkit.spec.js.
  */
 
 const WIDE = { width: 1440, height: 900, touch: true }

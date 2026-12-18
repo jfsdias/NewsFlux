@@ -232,6 +232,7 @@ const ArticleList = forwardRef(
     const {
       cardColumnCount,
       foldGrid,
+      isFoldPaired,
       scrollRootRevision,
       handleVirtualizerScroll,
       setScrollRoot,
@@ -381,12 +382,31 @@ const ArticleList = forwardRef(
       resumeReadOnScroll,
     })
 
+    const foldStyle = foldGrid
+      ? { "--list-fold-left": `${foldGrid.left}px`, "--list-fold-gap": `${foldGrid.gap}px` }
+      : {}
     const gridRowStyle = {
       "--article-card-grid-columns": cardColumnCount,
-      ...(foldGrid && cardColumnCount === 2
-        ? { "--list-fold-left": `${foldGrid.left}px`, "--list-fold-gap": `${foldGrid.gap}px` }
-        : {}),
+      ...(foldGrid && cardColumnCount === 2 ? foldStyle : {}),
     }
+
+    const renderListEntry = (entry) => (
+      <>
+        <ArticleEntry
+          articleActivation={articleActivation}
+          bulkSelected={selectedEntryIds.has(entry.id)}
+          entry={entry}
+          layout={articleListLayout}
+          observeRead={observeRead}
+          presenter={EntryPresenter}
+          selectionDisabled={selectionBusy}
+          selectionMode={selectionMode}
+          onSelectionCheckboxFocus={onSelectionCheckboxFocus}
+          onToggleSelection={onToggleSelection}
+        />
+        {groupControl(entry)}
+      </>
+    )
 
     const renderEditorialEntry = (entry, moduleProps) => (
       <>
@@ -504,6 +524,32 @@ const ArticleList = forwardRef(
               onScroll={handleVirtualizerScroll}
             >
               {(item, index) => {
+                // List and Editorial across a vertical fold: two rows side by side, one per page,
+                // the gap over the crease (useArticleListLayout pairs them).
+                if (isFoldPaired) {
+                  const pairKey = isEditorialLayout ? item[0].key : item[0].id
+                  return (
+                    <div
+                      key={`${articleListLayout}-fold-${pairKey}`}
+                      className="article-card-grid-row article-card-grid-row-fold article-fold-pair"
+                      role="presentation"
+                      style={foldStyle}
+                    >
+                      {item.map((row) =>
+                        isEditorialLayout ? (
+                          <div key={row.key} className="article-fold-page" role="presentation">
+                            <EditorialListRow renderEntry={renderEditorialEntry} row={row} />
+                          </div>
+                        ) : (
+                          <div key={row.id} className="article-fold-page" role="listitem">
+                            {renderListEntry(row)}
+                          </div>
+                        ),
+                      )}
+                    </div>
+                  )
+                }
+
                 if (isEditorialLayout) {
                   return (
                     <EditorialListRow
@@ -549,19 +595,7 @@ const ArticleList = forwardRef(
 
                 return (
                   <div key={item.id} role="listitem">
-                    <ArticleEntry
-                      articleActivation={articleActivation}
-                      bulkSelected={selectedEntryIds.has(item.id)}
-                      entry={item}
-                      layout={articleListLayout}
-                      observeRead={observeRead}
-                      presenter={EntryPresenter}
-                      selectionDisabled={selectionBusy}
-                      selectionMode={selectionMode}
-                      onSelectionCheckboxFocus={onSelectionCheckboxFocus}
-                      onToggleSelection={onToggleSelection}
-                    />
-                    {groupControl(item)}
+                    {renderListEntry(item)}
                     {index < virtualItems.length - 1 && (
                       <Divider className="article-list-divider" />
                     )}

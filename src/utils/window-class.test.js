@@ -95,6 +95,32 @@ test("WINDOW-CLASS: split view needs 1100px of content beside the navigation", (
   assert.equal(split(390, 844), false)
 })
 
+test("WINDOW-CLASS: an open book splits a MEDIUM window at the fold", () => {
+  const bookFold = { leftWidth: 475.5, hingeLeft: 475.5, hingeWidth: 0, rightLeft: 475.5 }
+  // The iPhone Duo open flat in landscape (synthetic fold): rail and list | reader.
+  assert.equal(isSplitViewWidth({ width: 951, windowClass: WINDOW_CLASSES.MEDIUM, bookFold }), true)
+  // The same window without a fold keeps the reader full size (#410).
+  assert.equal(isSplitViewWidth({ width: 951, windowClass: WINDOW_CLASSES.MEDIUM }), false)
+  assert.equal(
+    isSplitViewWidth({ width: 951, windowClass: WINDOW_CLASSES.MEDIUM, bookFold: null }),
+    false,
+  )
+  // A fold does not change the other classes: a COMPACT window never splits, and DESKTOP keeps the
+  // 1100px rule (its sidebar does not fit a page).
+  assert.equal(
+    isSplitViewWidth({ width: 560, windowClass: WINDOW_CLASSES.COMPACT, bookFold }),
+    false,
+  )
+  assert.equal(
+    isSplitViewWidth({ width: 1114, windowClass: WINDOW_CLASSES.DESKTOP, bookFold }),
+    false,
+  )
+  assert.equal(
+    isSplitViewWidth({ width: 1440, windowClass: WINDOW_CLASSES.DESKTOP, bookFold }),
+    true,
+  )
+})
+
 test("touch UI applies to a coarse pointer at any width and to COMPACT/MEDIUM windows", async () => {
   const { isTouchUi } = await import(new URL("window-class.js", import.meta.url))
   assert.equal(isTouchUi({ hasCoarsePointer: false, windowClass: "COMPACT" }), true)

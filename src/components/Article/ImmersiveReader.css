@@ -131,6 +131,18 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   --imm-hero-h: clamp(200px, 36vh, 320px);
 }
 
+/* Short phone windows (a phone in Split View, the iPhone Duo's half screen): a lower hero, so the
+   headline and the first lines of the text show on the first screen. Wider windows keep theirs. */
+@media (max-height: 719px) {
+  .app[data-window-class="COMPACT"] .article-content.article-content--immersive {
+    --imm-hero-h: clamp(160px, 34vh, 240px);
+  }
+
+  .app[data-window-class="COMPACT"] .imm-hero[data-image="none"] {
+    --imm-hero-h: clamp(128px, 22vh, 180px);
+  }
+}
+
 .imm-hero__glow {
   position: absolute;
   inset: 0;
