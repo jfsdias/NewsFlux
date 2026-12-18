@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import { readWindowSegments } from "@/utils/book-fold"
+import { detectVerticalFold } from "@/utils/desk-posture"
 import { createEditorialLayoutSession, getEditorialWidth } from "@/utils/editorial-layout"
 import { getListColumns } from "@/utils/list-views"
 
@@ -57,20 +58,17 @@ const getLayoutMetrics = (layoutElement, layout) => {
   }
   // A vertical hinge (two side-by-side segments, real or the synthetic open book): one column per
   // half, the gap over the hinge. Only when the list itself crosses the hinge: a list docked in
-  // the left page beside the reader keeps one column.
-  const segments = readWindowSegments(globalThis)?.segments
-  const [first, second] =
-    segments?.length === 2 ? segments.toSorted((one, other) => one.x - other.x) : []
+  // the left page beside the reader keeps one column. Stacked segments (laptop posture) are not one.
+  const hinge = detectVerticalFold(readWindowSegments(globalThis)?.segments)
   const contentLeft = box.left + left
   const contentRight = box.right - right
-  const firstRight = first ? first.x + first.width : 0
   const spansFold = Boolean(
-    first && second && firstRight > contentLeft + 120 && contentRight > second.x + 120,
+    hinge && hinge.hingeLeft > contentLeft + 120 && contentRight > hinge.rightLeft + 120,
   )
   const fold = spansFold
     ? {
-        left: Math.round(firstRight - contentLeft - FOLD_GUTTER),
-        gap: Math.round(second.x - firstRight + FOLD_GUTTER * 2),
+        left: Math.round(hinge.hingeLeft - contentLeft - FOLD_GUTTER),
+        gap: Math.round(hinge.hingeWidth + FOLD_GUTTER * 2),
       }
     : null
 
