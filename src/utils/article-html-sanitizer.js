@@ -300,9 +300,32 @@ const isSafeSrcset = (value) =>
 
 // Inline styles keep presentational intent (alignment, widths, colours) but may not load anything,
 // overlay the app (positioning, stacking), hide tricks behind CSS escapes, make content transparent,
-// or push it off-screen with large negative offsets.
+// or push it off-screen with large negative offsets. (Transparency is checked separately, in
+// isUnsafeOpacity, because "below 0.1" needs a numeric comparison, not a pattern.)
 const UNSAFE_STYLE =
-  /url\s*\(|image-set|image\s*\(|expression|javascript:|@import|behavior|binding|\\|position\s*:\s*(?:fixed|absolute|sticky)|z-index\s*:|opacity\s*:\s*0*\.?0*(?![\d.])|(?:^|[\s:(,])-\s*\d{3,}/i
+  /url\s*\(|image-set|image\s*\(|expression|javascript:|@import|behavior|binding|\\|position\s*:\s*(?:fixed|absolute|sticky)|z-index\s*:|(?:^|[\s:(,])-\s*\d{3,}/i
+
+// Any opacity below 0.1 hides the content: plain numbers (0, .001, 0.05) and percentages (5%).
+// A declaration whose value cannot be resolved statically (calc(), var()) is rejected outright.
+const OPACITY_DECLARATION = /opacity\s*:\s*([^;]+)/gi
+const OPACITY_NUMBER = /([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s*(%?)/gi
+
+const isUnsafeOpacity = (style) => {
+  for (const declaration of style.matchAll(OPACITY_DECLARATION)) {
+    const raw = declaration[1]
+    if (/calc\s*\(|var\s*\(/i.test(raw)) {
+      return true
+    }
+    const values = [...raw.matchAll(OPACITY_NUMBER)].map((match) => {
+      const value = Number(match[1])
+      return match[2] === "%" ? value / 100 : value
+    })
+    if (values.some((value) => value < 0.1)) {
+      return true
+    }
+  }
+  return false
+}
 
 const isExternalLink = (href) => {
   const scheme = getUrlScheme(href)
@@ -311,7 +334,7 @@ const isExternalLink = (href) => {
 
 const sanitizeAttributeValue = (tagName, name, value) => {
   if (name === "style") {
-    return UNSAFE_STYLE.test(value) ? null : value
+    return UNSAFE_STYLE.test(value) || isUnsafeOpacity(value) ? null : value
   }
   if (name === "class") {
     return sanitizeClassValue(tagName, value)

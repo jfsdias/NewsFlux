@@ -4,6 +4,7 @@ import http.client
 import ipaddress
 import socket
 import ssl
+import time
 from dataclasses import dataclass
 from typing import Callable
 from urllib.parse import urljoin, urlsplit, urlunsplit
@@ -19,6 +20,14 @@ class FetchError(RuntimeError):
 
 class UnsafeURL(FetchError):
     pass
+
+
+class ConnectError(FetchError):
+    """The pinned address was unreachable before anything was written to the wire.
+
+    Only this failure is safe to retry on another pinned address: the request was never sent,
+    so resending it cannot duplicate a POST or a side effect.
+    """
 
 
 class _ResponsePolicyError(FetchError):
@@ -131,11 +140,17 @@ def _send_pinned_request(
     sock: socket.socket | None = None
     connection: http.client.HTTPConnection | None = None
     try:
-        sock = socket.create_connection((pinned_ip, port), timeout=timeout)
+        # Connect phase: nothing has been written to the wire yet, so a failure here is reported
+        # as ConnectError and may be retried on another pinned address. Everything below can have
+        # sent the request, so its failures stay plain FetchError and are never retried.
+        try:
+            sock = socket.create_connection((pinned_ip, port), timeout=timeout)
+            if scheme == "https":
+                context = ssl.create_default_context()
+                sock = context.wrap_socket(sock, server_hostname=host)
+        except (OSError, TimeoutError) as exc:
+            raise ConnectError("could not connect to the pinned address") from exc
         sock.settimeout(timeout)
-        if scheme == "https":
-            context = ssl.create_default_context()
-            sock = context.wrap_socket(sock, server_hostname=host)
         connection_type = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
         connection = connection_type(host, port=port, timeout=timeout)
         connection.sock = sock
@@ -152,7 +167,7 @@ def _send_pinned_request(
         if response_headers.get("content-encoding", "identity").casefold() not in {"", "identity"}:
             raise _ResponsePolicyError("compressed responses are not accepted")
         return HTTPResponse(response.status, response_headers, response_body, url)
-    except (UnsafeURL, _ResponsePolicyError):
+    except (UnsafeURL, _ResponsePolicyError, ConnectError):
         raise
     except (OSError, http.client.HTTPException, ssl.SSLError, TimeoutError) as exc:
         raise FetchError("upstream request failed") from exc
@@ -222,18 +237,32 @@ class PinnedHTTPClient:
     def _send_with_fallback(
         self,
         pinned_ips: tuple[str, ...],
-        sender: Callable[[str], HTTPResponse],
+        sender: Callable[[str, float], HTTPResponse],
         max_bytes: int,
+        timeout: float,
     ) -> HTTPResponse:
+        # Only connect-phase failures (nothing was written to the wire) are retried on the next
+        # pinned address — a POST that already went out must never be sent twice. The whole
+        # fallback chain shares one `timeout` budget: each attempt gets whatever time is left.
+        deadline = time.monotonic() + timeout
         last_error: Exception | None = None
         for pinned_ip in pinned_ips:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
             try:
-                response = sender(pinned_ip)
+                response = sender(pinned_ip, min(timeout, remaining))
             except (UnsafeURL, _ResponsePolicyError):
                 raise
-            except (FetchError, OSError, TimeoutError) as exc:
+            except ConnectError as exc:
                 last_error = exc
                 continue
+            except (FetchError, OSError, TimeoutError) as exc:
+                # The request may already have been written (e.g. a read timeout after a POST was
+                # sent): fail instead of resending it to another address.
+                if isinstance(exc, FetchError):
+                    raise
+                raise FetchError("upstream request failed") from exc
             if len(response.body) > max_bytes:
                 raise _ResponsePolicyError("response exceeds the configured size limit")
             if response.headers.get("content-encoding", "identity").casefold() not in {"", "identity"}:
@@ -270,8 +299,11 @@ class PinnedHTTPClient:
             pinned_ips = self._resolve_addresses(host, port, allow_private_origin and allowed_origin is not None)
             response = self._send_with_fallback(
                 pinned_ips,
-                lambda pinned_ip: self._requester(current_url, pinned_ip, port, current_headers, timeout, max_bytes),
+                lambda pinned_ip, attempt_timeout: self._requester(
+                    current_url, pinned_ip, port, current_headers, attempt_timeout, max_bytes
+                ),
                 max_bytes,
+                timeout,
             )
             if response.status not in {301, 302, 303, 307, 308}:
                 return response
@@ -314,16 +346,17 @@ class PinnedHTTPClient:
         request_headers = dict(headers or {})
         return self._send_with_fallback(
             pinned_ips,
-            lambda pinned_ip: self._post_requester(
+            lambda pinned_ip, attempt_timeout: self._post_requester(
                 initial_url,
                 pinned_ip,
                 port,
                 request_headers,
-                timeout,
+                attempt_timeout,
                 max_bytes,
                 body,
             ),
             max_bytes,
+            timeout,
         )
 
 

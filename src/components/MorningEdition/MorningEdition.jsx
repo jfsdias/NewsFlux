@@ -23,7 +23,13 @@ import { unreadTotalState, visibleCategoriesState } from "@/store/dataState"
 import { morningDeskModeState, setMorningDeskMode } from "@/store/morningEditionState"
 import { settingsState } from "@/store/settingsState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
+import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
 import { canOfferDeskToggle, isDeskSwapped, resolveDeskMode } from "@/utils/desk-posture"
+import {
+  normalizeEventKey,
+  resolveSwipeTurnAction,
+  resolveTurnKeyAction,
+} from "@/utils/magazine-keys"
 import { computePageLayout } from "@/utils/magazine-layout"
 import {
   buildMagazinePages,
@@ -42,36 +48,18 @@ const ALL_SECTIONS = "all"
 const END = "end"
 const SWIPE_TURN_PX = 64
 
-// Keys turn pages. Enter on a story's headline opens it (a link); Z undoes the last turn.
-const keyToAction = (event) => {
-  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
+// Keys turn pages with the same bindings as the app's list hotkeys (hotkeys-schema.js): J advances
+// and K goes back, the horizontal arrows follow contentBrowsingDirection, and Enter on a story's
+// headline opens it (a link); Z undoes the last turn.
+const keyToAction = (event, contentBrowsingDirection) => {
+  const key = normalizeEventKey(event)
   if ((event.metaKey || event.ctrlKey) && key === "z") {
     return "undo"
   }
   if (event.metaKey || event.ctrlKey || event.altKey) {
     return null
   }
-  switch (key) {
-    case "ArrowLeft":
-    case "PageUp":
-    case "j": {
-      return "previous"
-    }
-    case "ArrowRight":
-    case "PageDown":
-    case "l": {
-      return "next"
-    }
-    case "s": {
-      return "summarize"
-    }
-    case "z": {
-      return "undo"
-    }
-    default: {
-      return null
-    }
-  }
+  return resolveTurnKeyAction(key, contentBrowsingDirection)
 }
 
 /** The page area's size, kept in step with resizes and rotations. */
@@ -111,8 +99,12 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   const { isDesktop } = useWindowClass()
   const prefersReducedMotion = useStore(prefersReducedMotionState)
   const prefersDesk = useStore(morningDeskModeState)
-  // Settings › Reading: which half holds the deck (the bottom one unless swapped).
-  const { deskControlsPosition } = useStore(settingsState, { keys: ["deskControlsPosition"] })
+  // Settings › Reading: which half holds the deck (the bottom one unless swapped), how articles
+  // are marked as read, and which way content is browsed (the horizontal keys follow it).
+  const { contentBrowsingDirection, deskControlsPosition, markReadBy } = useStore(settingsState, {
+    keys: ["contentBrowsingDirection", "deskControlsPosition", "markReadBy"],
+  })
+  const rightToLeft = isRightToLeftBrowsing(contentBrowsingDirection)
   const posture = useDeskPosture()
   const { activeContent, articleListError, infoFrom, isArticleListReady } = useStore(contentState, {
     keys: ["activeContent", "articleListError", "infoFrom", "isArticleListReady"],
@@ -306,7 +298,12 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
       return
     }
     const target = Math.min(pages.length, index + pagesPerView)
-    const ids = selectTurnMarkIds(pages, { entryOf, fromIndex: index, pagesPerView })
+    // Like the rest of the app, a turn marks what was left behind read only when articles are
+    // marked as read on view; with "manually" the page turns without touching any status.
+    const ids =
+      markReadBy === "view"
+        ? selectTurnMarkIds(pages, { entryOf, fromIndex: index, pagesPerView })
+        : []
     goTo(target, "forward")
     if (ids.length === 0) {
       announceArrival(target)
@@ -337,6 +334,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
     goTo,
     index,
     isReading,
+    markReadBy,
     pages,
     pagesPerView,
     polyglot,
@@ -375,15 +373,12 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
         return
       }
       const fresh = entryOf(entry.id) ?? entry
-      if (fresh.status === "unread") {
-        updateEntriesStatusOptimistically([fresh], "read", () =>
-          Message.error(polyglot.t("actions.mark_as_read_error")),
-        )
-      }
       setSheetEntryId(null)
-      handleEntryClick({ ...fresh, status: "read" })
+      // handleEntryClick marks the story read itself when the settings say "view", exactly like
+      // opening a card in the list; with "manually" it opens without touching the status.
+      handleEntryClick(fresh)
     },
-    [activeContent, entryOf, handleEntryClick, polyglot],
+    [activeContent, entryOf, handleEntryClick],
   )
 
   const toggleStar = useCallback(
@@ -418,7 +413,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
       ) {
         return
       }
-      const action = keyToAction(event)
+      const action = keyToAction(event, contentBrowsingDirection)
       if (!action || (action === "summarize" && !currentPage)) {
         return
       }
@@ -428,9 +423,10 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
     }
     globalThis.addEventListener("keydown", handleKeyDown, { capture: true })
     return () => globalThis.removeEventListener("keydown", handleKeyDown, { capture: true })
-  }, [currentPage, pageHandlers, sheetEntryId])
+  }, [contentBrowsingDirection, currentPage, pageHandlers, sheetEntryId])
 
-  // Swipe the page: right to left turns forward, left to right turns back.
+  // Swipe the page like the arrow pointing the same way: right to left turns forward in LTR
+  // browsing, left to right in RTL browsing (the app's swipes swap the same way).
   const swipeHandlers = {
     onClickCapture: (event) => {
       if (swallowClickRef.current) {
@@ -461,9 +457,10 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
         return
       }
       swallowClickRef.current = true
-      if (dx < 0) {
+      const action = resolveSwipeTurnAction(dx, contentBrowsingDirection)
+      if (action === "next") {
         next()
-      } else {
+      } else if (action === "previous") {
         previous()
       }
     },
@@ -581,30 +578,27 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
     </div>
   )
 
-  const previousButton = (
-    <button
-      aria-label={polyglot.t("morning_edition.previous_page")}
-      className="mag-turn-button"
-      disabled={index === 0 || pages.length === 0}
-      title={polyglot.t("morning_edition.previous_page")}
-      type="button"
-      onClick={previous}
-    >
-      <IconLeft aria-hidden="true" />
-    </button>
-  )
-  const nextButton = (
-    <button
-      aria-label={polyglot.t("morning_edition.next_page")}
-      className="mag-turn-button mag-turn-button--next"
-      disabled={!isReading}
-      title={polyglot.t("morning_edition.next_page")}
-      type="button"
-      onClick={next}
-    >
-      <IconRight aria-hidden="true" />
-    </button>
-  )
+  // The footer's two turn buttons. In RTL browsing the horizontal direction swaps (like the app's
+  // reader bar): the left button turns forward and the right button turns back. Each side keeps its
+  // arrow icon; the label always names the action.
+  const leftTurnAction = rightToLeft ? "next" : "previous"
+  const rightTurnAction = rightToLeft ? "previous" : "next"
+  const turnButton = (action, side) => {
+    const isNext = action === "next"
+    const label = polyglot.t(isNext ? "morning_edition.next_page" : "morning_edition.previous_page")
+    return (
+      <button
+        aria-label={label}
+        className={isNext ? "mag-turn-button mag-turn-button--next" : "mag-turn-button"}
+        disabled={isNext ? !isReading : index === 0 || pages.length === 0}
+        title={label}
+        type="button"
+        onClick={isNext ? next : previous}
+      >
+        {side === "left" ? <IconLeft aria-hidden="true" /> : <IconRight aria-hidden="true" />}
+      </button>
+    )
+  }
   const indicator = (pageIndex) => (
     <p className="mag-page-indicator" data-testid="magazine-indicator">
       {isReading && pageIndex < pages.length ? pageIndicator(pageIndex) : ""}
@@ -624,9 +618,9 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   const footerCentre = (pageIndex) => (toast ? undoToast : indicator(pageIndex))
   const footer = (
     <nav aria-label={polyglot.t("morning_edition.pages")} className="mag-footer">
-      {previousButton}
+      {turnButton(leftTurnAction, "left")}
       {footerCentre(index)}
-      {nextButton}
+      {turnButton(rightTurnAction, "right")}
     </nav>
   )
 
@@ -708,6 +702,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
               handlers={pageHandlers}
               nextRef={nextRef}
               polyglot={polyglot}
+              rightToLeft={rightToLeft}
               summarizeRef={summarizeRef}
             />
           )}
@@ -763,7 +758,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
           aria-label={polyglot.t("morning_edition.pages")}
           className="mag-footer mag-footer--left"
         >
-          {previousButton}
+          {turnButton(leftTurnAction, "left")}
           {footerCentre(index)}
         </nav>
         <div aria-hidden="true" className="mag-spread-hinge" />
@@ -777,7 +772,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
           className="mag-footer mag-footer--right"
         >
           {indicator(index + 1)}
-          {nextButton}
+          {turnButton(rightTurnAction, "right")}
         </nav>
         {announcer}
         {summarySheet}

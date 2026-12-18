@@ -33,6 +33,8 @@ const calls = []
 const runtime = {
   result: undefined,
   queued: true,
+  syncResult: { status: "synced", entryCount: 3 },
+  syncError: null,
   readEntryList: async (url) => {
     calls.push(["read", url])
     return runtime.result
@@ -47,11 +49,26 @@ const runtime = {
   clear: async () => {
     calls.push(["clear"])
   },
+  sync: async () => {
+    calls.push(["sync"])
+    if (runtime.syncError) {
+      throw runtime.syncError
+    }
+    return runtime.syncResult
+  },
 }
 globalThis.__offlineRuntime = runtime
 globalThis.__offlineSettings = { offlineArticleLimit: 200 }
 
-const { withOfflineFallback, withOfflineQueue, clearOfflineData } = await import(
+// canKeepOfflineCopy() needs the browser storage surface; node has crypto.subtle already.
+Object.defineProperty(globalThis, "navigator", {
+  configurable: true,
+  value: { onLine: true, serviceWorker: { controller: {} } },
+})
+Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: {} })
+Object.defineProperty(globalThis, "caches", { configurable: true, value: {} })
+
+const { withOfflineFallback, withOfflineQueue, clearOfflineData, syncOfflineCopy } = await import(
   new URL("offline-reading.js", import.meta.url)
 )
 const { offlineState, resetOfflineState, setPendingEntryChanges } = await import(
@@ -65,6 +82,10 @@ beforeEach(() => {
   calls.length = 0
   runtime.result = undefined
   runtime.queued = true
+  runtime.syncResult = { status: "synced", entryCount: 3 }
+  runtime.syncError = null
+  globalThis.navigator.onLine = true
+  globalThis.__offlineSettings.offlineArticleLimit = 200
   resetOfflineState()
 })
 
@@ -165,4 +186,39 @@ test("clearing resets the visible state and the stored copy", async () => {
   assert.equal(offlineState.get().available, false)
   assert.equal(offlineState.get().pendingCount, 0)
   assert.deepEqual(calls, [["clear"]])
+})
+
+test("syncOfflineCopy reports synced and marks the server reachable when the copy was refreshed", async () => {
+  offlineState.setKey("unreachable", true)
+  runtime.syncResult = { status: "synced", entryCount: 12 }
+
+  assert.equal(await syncOfflineCopy(), "synced")
+  assert.deepEqual(calls, [["sync"]])
+  assert.equal(offlineState.get().unreachable, false)
+})
+
+test("syncOfflineCopy reports skipped when the runtime had nothing to sync", async () => {
+  runtime.syncResult = { status: "skipped" }
+
+  assert.equal(await syncOfflineCopy(), "skipped")
+  assert.deepEqual(calls, [["sync"]])
+})
+
+test("syncOfflineCopy reports failed when the sync itself throws", async () => {
+  offlineState.setKey("unreachable", true)
+  runtime.syncError = new Error("indexeddb exploded")
+
+  assert.equal(await syncOfflineCopy(), "failed")
+  assert.equal(offlineState.get().unreachable, true)
+})
+
+test("syncOfflineCopy reports skipped without a connection or with offline reading off", async () => {
+  globalThis.navigator.onLine = false
+  assert.equal(await syncOfflineCopy(), "skipped")
+  assert.deepEqual(calls, [])
+
+  globalThis.navigator.onLine = true
+  globalThis.__offlineSettings.offlineArticleLimit = 0
+  assert.equal(await syncOfflineCopy(), "skipped")
+  assert.deepEqual(calls, [])
 })

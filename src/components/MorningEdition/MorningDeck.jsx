@@ -2,10 +2,22 @@ import { IconLeft, IconRight, IconThunderbolt, IconUndo } from "@arco-design/web
 
 import DeckButton from "./DeckButton"
 
-// Desk mode's page keys, in their fixed order. Next page is the primary (wider) key.
-const DECK_ACTIONS = [
-  { key: "previous", label: "previous_page", Icon: IconLeft, shortcut: "ArrowLeft J PageUp" },
-  { key: "next", label: "next_page", Icon: IconRight, shortcut: "ArrowRight L PageDown" },
+// Desk mode's page keys, in their fixed order. Next page is the primary (wider) key. The keys
+// match the app's list hotkeys (J advances, K goes back) and the arrows follow the browsing
+// direction, so in RTL browsing they swap.
+const deckActions = (rightToLeft) => [
+  {
+    key: "previous",
+    label: "previous_page",
+    Icon: rightToLeft ? IconRight : IconLeft,
+    shortcut: `${rightToLeft ? "ArrowRight" : "ArrowLeft"} K PageUp`,
+  },
+  {
+    key: "next",
+    label: "next_page",
+    Icon: rightToLeft ? IconLeft : IconRight,
+    shortcut: `${rightToLeft ? "ArrowLeft" : "ArrowRight"} J PageDown`,
+  },
   { key: "undo", label: "undo", Icon: IconUndo, shortcut: "Z" },
   { key: "summarize", label: "summarize", Icon: IconThunderbolt, shortcut: "S" },
 ]
@@ -22,6 +34,7 @@ const MorningDeck = ({
   handlers,
   nextRef,
   polyglot,
+  rightToLeft,
   summarizeRef,
 }) => {
   const disabled = {
@@ -36,7 +49,7 @@ const MorningDeck = ({
       className="morning-deck"
       role="group"
     >
-      {DECK_ACTIONS.map(({ Icon, key, label, shortcut }) => (
+      {deckActions(rightToLeft).map(({ Icon, key, label, shortcut }) => (
         <DeckButton
           key={key}
           ref={{ next: nextRef, summarize: summarizeRef }[key]}

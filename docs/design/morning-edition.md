@@ -42,10 +42,13 @@ Dark theme is the primary target. All copy is time-neutral.
 ### Turning
 
 - Swipe (≥64px, mostly horizontal; slide/peel ≤300 ms, a crossfade under reduced motion),
-  `←`/`→`, `J`/`L`, `PageUp`/`PageDown`, and ‹ › buttons (≥44×44) in a footer showing
-  "Section · n / N". A spread turns two pages at a time.
+  `←`/`→`, `J`/`K`, `PageUp`/`PageDown`, and ‹ › buttons (≥44×44) in a footer showing
+  "Section · n / N". The keys follow the app's rules (hotkeys-schema.js): `J` advances and `K`
+  goes back in every browsing direction, and the arrows and swipes swap when
+  `contentBrowsingDirection` is RTL. A spread turns two pages at a time.
 - A forward turn sends **one** batch `updateEntriesStatus` PUT with the page's unread, unstarred
-  stories and shows the undo toast "5 marked read · Undo" in the footer. Undo (button, `Z`, ⌘Z)
+  stories — only when articles are marked as read on view (`markReadBy: "view"`); with
+  "manually" the page turns without touching any status — and shows the undo toast "5 marked read · Undo" in the footer. Undo (button, `Z`, ⌘Z)
   restores them with one batch PUT and returns to that page. If Miniflux refuses, the stories stay
   unread (optimistic rollback), an error toast says so, and the reader stays on the page turned to.
 - `aria-live` announces each arrival: "Page 4 of 12, Technology. 5 marked read."
@@ -54,7 +57,8 @@ Dark theme is the primary target. All copy is time-neutral.
 
 ### Per story
 
-- Tap / Enter opens the reader (and marks that story read); back returns to the same page.
+- Tap / Enter opens the reader (marking that story read only when `markReadBy` is "view", like a
+  list card); back returns to the same page.
 - Star toggle labelled "Later" (starred stories are never marked by a turn).
 - Long-press (500 ms) or the lead's Summarize button (`S`) opens the SummarySheet, labelled
   "Summary · NewsFlux".

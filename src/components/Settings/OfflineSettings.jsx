@@ -79,18 +79,23 @@ const OfflineSettings = () => {
   const summary = useOfflineSummary(enabled, summaryRefresh)
   const syncBusy = syncing || manualSync
 
-  // Explicit sync: the same runtime path the background refresh uses, with visible feedback.
+  // Explicit sync: the same runtime path the background refresh uses, with visible feedback that
+  // says what the sync actually did.
   const handleSyncNow = async () => {
     if (syncBusy) {
       return
     }
     setManualSync(true)
     try {
-      await syncOfflineCopy()
+      const status = await syncOfflineCopy()
       if (isBrowserOffline()) {
         Message.info(polyglot.t("settings.offline_sync_skipped_offline"))
-      } else {
+      } else if (status === "synced") {
         Message.success(polyglot.t("settings.offline_sync_done"))
+      } else if (status === "failed") {
+        Message.error(polyglot.t("settings.offline_sync_failed"))
+      } else {
+        Message.info(polyglot.t("settings.offline_sync_skipped"))
       }
     } finally {
       setManualSync(false)

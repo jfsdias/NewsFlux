@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from services.content_fallback.http_client import (
+    ConnectError,
     FetchError,
     HTTPResponse,
     PinnedHTTPClient,
@@ -404,7 +405,9 @@ class PinnedHTTPClientTests(unittest.TestCase):
         def post_requester(url, pinned_ip, _port, _headers, _timeout, _max_bytes, body):
             attempted.append(pinned_ip)
             if pinned_ip == "2606:4700:4700::1111":
-                raise FetchError("upstream request failed")
+                # What the real transport raises when the pinned address cannot be reached before
+                # the request is written: safe to retry on the next IP.
+                raise ConnectError("could not connect to the pinned address")
             return HTTPResponse(200, {"content-type": "application/json"}, body, url)
 
         with patch("socket.getaddrinfo", return_value=answers):
@@ -436,6 +439,86 @@ class PinnedHTTPClientTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(UnsafeURL, "downgrade"):
             client.get("https://wallhop.io/raw/x")
+
+    def test_post_failure_after_the_request_was_written_is_never_retried(self) -> None:
+        # A read timeout after the POST body was sent surfaces as a plain FetchError: resending
+        # it to another pinned IP could run the side effect twice, so it must fail immediately.
+        attempted: list[str] = []
+        answers = [
+            address_info("2606:4700:4700::1111", 8790),
+            address_info("93.184.216.34", 8790),
+        ]
+
+        def post_requester(url, pinned_ip, _port, _headers, _timeout, _max_bytes, body):
+            attempted.append(pinned_ip)
+            raise FetchError("upstream request failed")
+
+        with patch("socket.getaddrinfo", return_value=answers):
+            client = PinnedHTTPClient(post_requester=post_requester)
+            with self.assertRaisesRegex(FetchError, "upstream request failed"):
+                client.post(
+                    "https://relay.example:8790/v1/recover",
+                    b"{}",
+                    same_origin="https://relay.example:8790",
+                )
+        self.assertEqual(attempted, ["2606:4700:4700::1111"])
+
+    def test_raw_oserror_from_the_transport_is_not_retried_either(self) -> None:
+        attempted: list[str] = []
+        answers = [
+            address_info("93.184.216.34", 443),
+            address_info("1.1.1.1", 443),
+        ]
+
+        def requester(url, pinned_ip, _port, _headers, _timeout, _max_bytes):
+            attempted.append(pinned_ip)
+            raise OSError("timed out while reading the response")
+
+        with patch("socket.getaddrinfo", return_value=answers):
+            client = PinnedHTTPClient(requester=requester)
+            with self.assertRaisesRegex(FetchError, "upstream request failed"):
+                client.get("https://dualstack.example/x", max_redirects=0)
+        self.assertEqual(attempted, ["93.184.216.34"])
+
+    def test_connect_failures_on_every_ip_raise_the_connect_error(self) -> None:
+        answers = [
+            address_info("93.184.216.34", 443),
+            address_info("1.1.1.1", 443),
+        ]
+        with (
+            patch("socket.getaddrinfo", return_value=answers),
+            patch("socket.create_connection", side_effect=OSError("network unreachable")),
+        ):
+            client = PinnedHTTPClient()
+            with self.assertRaises(ConnectError):
+                client.get("https://dualstack.example/x", max_redirects=0, timeout=1)
+
+    def test_fallback_shares_one_time_budget_across_attempts(self) -> None:
+        # timeout=10 on a fake clock: the first attempt gets the full 10s, the second whatever is
+        # left (4s), and the third IP is never tried once the budget is spent.
+        attempts: list[tuple[str, float]] = []
+        answers = [
+            address_info("93.184.216.34", 443),
+            address_info("1.1.1.1", 443),
+            address_info("8.8.8.8", 443),
+        ]
+
+        def requester(url, pinned_ip, _port, _headers, attempt_timeout, _max_bytes):
+            attempts.append((pinned_ip, attempt_timeout))
+            raise ConnectError("could not connect to the pinned address")
+
+        with (
+            patch("socket.getaddrinfo", return_value=answers),
+            patch("time.monotonic", side_effect=[0, 0, 6, 10]),
+        ):
+            client = PinnedHTTPClient(requester=requester)
+            with self.assertRaises(ConnectError):
+                client.get("https://dualstack.example/x", max_redirects=0, timeout=10)
+
+        self.assertEqual(
+            attempts,
+            [("93.184.216.34", 10), ("1.1.1.1", 4)],
+        )
 
 
 if __name__ == "__main__":

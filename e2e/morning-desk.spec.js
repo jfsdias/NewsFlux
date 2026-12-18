@@ -211,10 +211,10 @@ test("MORNING-DESK-2: the deck turns, marks, undoes and summarizes exactly as th
   expect(await idsOf(mock, "unread")).toEqual([501, 504, 508, 511])
   await expect(action(page, "Undo")).toBeDisabled()
 
-  // The same keys: → turns (and marks), ← goes back (and marks nothing), Z undoes the turn.
+  // The same keys: →/J turns (and marks), ←/K goes back (and marks nothing), Z undoes the turn.
   await page.keyboard.press("ArrowRight")
   await expectPage(page, "Page 2 of 6, Cities")
-  await page.keyboard.press("j")
+  await page.keyboard.press("k")
   await expectPage(page, "Page 1 of 6, Cities")
   await page.keyboard.press("z")
   await expectPage(page, "Page 1 of 6, Cities")
