@@ -74,6 +74,13 @@ const updateEntriesAsRead = (entryIds) => {
 }
 
 const MARK_ALL_READ_POSITION_STORAGE_KEY = "newsflux:ux-reach-01:mark-all-read-position"
+// Phones: the pill may slide anywhere along the bottom (either thumb) but rise at most this far
+// above its docked place. Higher up it would park over the stories being read, where no scroll
+// position could ever uncover the text under it.
+const COMPACT_MAX_LIFT_PX = 96
+// Room under the last row for the docked pill: 16px gap + 48px pill + 16px gap (ArticleList.css).
+const DOCKED_END_SPACE_PX = 80
+const END_SPACE_PROPERTY = "--nf-mark-all-end-space"
 const readPositionPreference = () => {
   try {
     return parseFloatingPositionPreference(
@@ -170,8 +177,9 @@ const MarkAllReadButton = ({
         bottom: Math.max(safeBottom, compactNavigationHeight),
         left: Math.max(readSafeArea("left"), mediumNavigationRight, desktopSidebarRight),
       },
+      ...(compact ? { maxLift: COMPACT_MAX_LIFT_PX } : {}),
     })
-  }, [])
+  }, [compact])
 
   const applyFloatingPosition = useCallback((nextPosition) => {
     floatingPositionRef.current = nextPosition
@@ -321,6 +329,24 @@ const MarkAllReadButton = ({
       }
     }
   }, [applyFloatingPosition, cancelPointerDrag, getFloatingBounds, setFloatingMode])
+
+  // The list ends with room for the pill wherever it rests (docked or moved), so the last row can
+  // always scroll clear of it. ArticleList's end spacer reads this property.
+  useLayoutEffect(() => {
+    const root = globalThis.document.documentElement
+    const actionButton = floatingControlRef.current?.querySelector(".mark-all-read-action")
+    if (!compact || isHidden || !actionButton) {
+      root.style.removeProperty(END_SPACE_PROPERTY)
+      return
+    }
+
+    const compactNavigation = globalThis.document.querySelector(".compact-nav-bar")
+    const listBottom =
+      globalThis.innerHeight - (compactNavigation?.getBoundingClientRect().height ?? 0)
+    const space = Math.ceil(listBottom - actionButton.getBoundingClientRect().top + 16)
+    root.style.setProperty(END_SPACE_PROPERTY, `${Math.max(DOCKED_END_SPACE_PX, space)}px`)
+    return () => root.style.removeProperty(END_SPACE_PROPERTY)
+  }, [compact, isFloating, isHidden, position])
 
   const armClickSuppression = () => {
     suppressNextClickRef.current = true

@@ -493,6 +493,23 @@ body:not([arco-theme="dark"]) .list-hero:not(.list-hero-has-image) {
   --nf-list-title-size: 26px;
 }
 
+/* A long source name steps down to 22px and may wrap to a second line before it is cut. */
+.search-and-sort-bar-compact .list-title.list-header-name-long {
+  --nf-list-title-size: 22px;
+  padding-block: 4px;
+  line-height: 1.15;
+}
+
+.search-and-sort-bar-compact .list-header-name-long .list-title-text {
+  display: -webkit-box;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: break-word;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 .search-and-sort-bar-compact .list-header-title {
   min-width: 0;
 }

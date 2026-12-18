@@ -358,6 +358,10 @@ const DateFilter = ({
   )
 }
 
+// Phones: a source name longer than this steps down a size (and may take two lines) instead of
+// being cut to "Agência Pú…" beside the search and options buttons.
+const COMPACT_TITLE_FULL_SIZE_CHARS = 12
+
 // "Updated 2 minutes ago", refreshed every 30 seconds without touching the list itself.
 const UpdatedLabel = ({ polyglot, updatedAt }) => {
   const [, setTick] = useState(0)
@@ -853,16 +857,18 @@ const SearchAndSortBar = ({
           </div>
         ) : (
           <>
+            {/* The source's name owns the title row; its count sits with "Updated …" below. */}
             <div className="list-header-row">
               <div className="list-header-title">
                 <ListTitlePicker
-                  className="list-header-name list-title"
                   current={{ from: infoFrom, id }}
                   title={title}
+                  className={`list-header-name list-title${
+                    String(title ?? "").length > COMPACT_TITLE_FULL_SIZE_CHARS
+                      ? " list-header-name-long"
+                      : ""
+                  }`}
                 />
-                {isArticleListReady && !articleListError && count >= 0 && (
-                  <span className="list-header-meta">{getCountLabel()}</span>
-                )}
               </div>
               <ActiveButton
                 plain
@@ -930,7 +936,14 @@ const SearchAndSortBar = ({
                 <div className="list-header-row list-header-row-secondary">
                   <ArticleStatusFilter source={infoFrom} variant="pills" />
                   {isArticleListReady && !articleListError && (
-                    <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
+                    <div className="list-header-status">
+                      {count >= 0 && (
+                        <span className="list-header-meta list-header-count">
+                          {getCountLabel()}
+                        </span>
+                      )}
+                      <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
+                    </div>
                   )}
                 </div>
               </div>

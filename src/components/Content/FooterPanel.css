@@ -492,6 +492,8 @@ body[arco-theme="dark"]
   height: 48px;
 }
 
+/* Docked: 16px above the tab bar, at the trailing edge. ArticleList ends the list with
+   --nf-mark-all-end-space, so the last row always scrolls clear of the pill wherever it rests. */
 .app[data-window-class="COMPACT"]
   .mark-all-read-floating--compact:not(.mark-all-read-floating--active) {
   position: fixed;
@@ -544,8 +546,25 @@ body[arco-theme="dark"]
   font-size: 22px;
 }
 
+/* The pill floats over the list, so it is always opaque: a see-through disabled or busy pill let
+   the text under it show through and read as a glitch over the story (the owner's report). While
+   marking it keeps its accent fill with the spinner in the on-accent colour; while the list loads
+   it is a solid raised circle with a muted check. Arco's white busy wash is turned off. */
 .app[data-window-class="COMPACT"] .mark-all-read-compact-button.arco-btn-disabled {
-  opacity: 0.6;
+  border-color: var(--nf-glass-border);
+  background-color: var(--nf-surface-raised);
+  color: var(--nf-text-tertiary);
+  opacity: 1;
+}
+
+.app[data-window-class="COMPACT"] .mark-all-read-compact-button.arco-btn-loading {
+  border-color: transparent;
+  background-color: var(--nf-accent);
+  color: var(--nf-on-accent);
+}
+
+.app[data-window-class="COMPACT"] .mark-all-read-compact-button.arco-btn-loading::before {
+  content: none;
 }
 
 /* Arco's Trigger moves a disabled Button's className onto a wrapper span, so the button loses its

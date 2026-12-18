@@ -8,25 +8,30 @@ export const createFloatingPositionBounds = ({
   safeArea = {},
   bottomReserved = 0,
   edgeSpacing = 12,
+  // How far above its lowest place the control may rest (phones: a band above the tab bar, so it
+  // never parks over the stories being read). Omitted: anywhere up to the top edge.
+  maxLift = Number.POSITIVE_INFINITY,
 }) => {
   const minX = Math.max(0, safeArea.left ?? 0) + edgeSpacing
-  const minY = Math.max(0, safeArea.top ?? 0) + edgeSpacing
+  const topEdge = Math.max(0, safeArea.top ?? 0) + edgeSpacing
+  const maxY = Math.max(
+    topEdge,
+    viewportHeight -
+      Math.max(0, safeArea.bottom ?? 0) -
+      Math.max(0, bottomReserved) -
+      edgeSpacing -
+      controlHeight,
+  )
+  const lift = Number.isFinite(maxLift) ? Math.max(0, maxLift) : Number.POSITIVE_INFINITY
 
   return {
     minX,
-    minY,
+    minY: Math.max(topEdge, maxY - lift),
     maxX: Math.max(
       minX,
       viewportWidth - Math.max(0, safeArea.right ?? 0) - edgeSpacing - controlWidth,
     ),
-    maxY: Math.max(
-      minY,
-      viewportHeight -
-        Math.max(0, safeArea.bottom ?? 0) -
-        Math.max(0, bottomReserved) -
-        edgeSpacing -
-        controlHeight,
-    ),
+    maxY,
   }
 }
 

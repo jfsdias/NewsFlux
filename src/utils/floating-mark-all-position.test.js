@@ -22,6 +22,25 @@ test("floating Mark All bounds preserve safe areas and compact navigation cleara
   assert.deepEqual(bounds, { maxX: 320, maxY: 704, minX: 20, minY: 24 })
 })
 
+test("on phones the floating Mark All rests only in a band above the tab bar, never mid-list", () => {
+  const bounds = createFloatingPositionBounds({
+    viewportWidth: 390,
+    viewportHeight: 844,
+    controlWidth: 48,
+    controlHeight: 48,
+    safeArea: { top: 47, right: 0, bottom: 68, left: 0 },
+    maxLift: 96,
+  })
+
+  assert.deepEqual(bounds, { maxX: 330, maxY: 716, minX: 12, minY: 620 })
+  // The owner's report: a pill dragged to the middle of a story now settles at the band's top.
+  assert.deepEqual(clampFloatingPosition({ x: 330, y: 360 }, bounds), { x: 330, y: 620 })
+  // A stored mid-screen preference maps into the band too.
+  assert.equal(denormalizeFloatingPosition({ x: 1, y: 0 }, bounds).y, 620)
+  // Sideways reach is untouched.
+  assert.equal(clampFloatingPosition({ x: 0, y: 700 }, bounds).x, 12)
+})
+
 test("floating Mark All clamps both axes after a drag or viewport resize", () => {
   const bounds = createFloatingPositionBounds({
     viewportWidth: 390,
