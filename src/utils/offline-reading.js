@@ -140,19 +140,25 @@ export const clearOfflineData = async () => {
 
 let lastSyncAt = 0
 
-// Refreshes the offline copy from the server (newest unread, starred, sources and images).
+/**
+ * Refreshes the offline copy from the server (newest unread, starred, sources and images).
+ *
+ * @returns {Promise<"synced" | "skipped" | "failed">} "synced" when the copy was refreshed,
+ *   "skipped" when there was nothing to do (offline, offline reading off, or a superseded run),
+ *   "failed" when the sync itself errored.
+ */
 export const syncOfflineCopy = async () => {
   if (isBrowserOffline()) {
-    return
+    return "skipped"
   }
   if (getSettings("offlineArticleLimit") <= 0) {
     if (offlineState.get().available) {
       await clearOfflineData()
     }
-    return
+    return "skipped"
   }
   if (!canKeepOfflineCopy()) {
-    return
+    return "skipped"
   }
   lastSyncAt = Date.now()
   try {
@@ -160,9 +166,12 @@ export const syncOfflineCopy = async () => {
     const { status } = await runtime.sync()
     if (status === "synced") {
       markServerReachable()
+      return "synced"
     }
+    return "skipped"
   } catch {
     // The copy stays as it was; the next opening, foregrounding or reconnection tries again.
+    return "failed"
   }
 }
 

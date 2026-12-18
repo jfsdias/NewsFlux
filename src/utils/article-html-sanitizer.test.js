@@ -260,6 +260,68 @@ test("removes inline styles that hide content or stack it above the app", () => 
   })
 })
 
+test("rejects any opacity below 0.1, in number, .001, percentage and function notation", () => {
+  const rejected = [
+    '<p style="opacity:0">a</p>',
+    '<p style="opacity: 0.0;">b</p>',
+    '<p style="opacity:.0">c</p>',
+    '<p style="opacity:.001">d</p>',
+    '<p style="opacity:0.05">e</p>',
+    '<p style="opacity:0.0999">f</p>',
+    '<p style="opacity:-0.5">g</p>',
+    '<p style="opacity:1e-2">h</p>',
+    '<p style="opacity:5%">i</p>',
+    '<p style="opacity:9.9%">j</p>',
+    '<p style="opacity: 0.05 !important">k</p>',
+    '<p style="OPACITY:.05">l</p>',
+    '<p style="color:red;opacity:.001">m</p>',
+    '<p style="opacity:calc(0.05)">n</p>',
+    '<p style="opacity:var(--o)">o</p>',
+    '<p style="opacity/**/:0.01">A</p>',
+    '<p style="filter:opacity(1%)">B</p>',
+    '<p style="opacity:sin(0.5turn)">C</p>',
+    '<p style="fill-opacity:0">D</p>',
+    '<p style="filter: blur(0) opacity( .05 )">E</p>',
+    '<p style="color:/* x */red">F</p>',
+  ]
+  const kept = [
+    '<p style="opacity:0.1">p</p>',
+    '<p style="opacity:.1">q</p>',
+    '<p style="opacity:0.5">r</p>',
+    '<p style="opacity:1">s</p>',
+    '<p style="opacity:1e-1">t</p>',
+    '<p style="opacity:10%">u</p>',
+    '<p style="opacity:50%">v</p>',
+    '<p style="opacity:100%">w</p>',
+    '<p style="opacity:inherit">x</p>',
+    '<p style="color:red;opacity:0.75">y</p>',
+    '<p style="transition:opacity .2s">z</p>',
+    '<p style="filter:opacity(50%)">G</p>',
+    '<p style="will-change:opacity">H</p>',
+  ]
+  const nodes = parseSanitizedArticleHtml([...rejected, ...kept].join(""))
+  const styles = Object.fromEntries(
+    nodes.map(({ attribs, children: [text] }) => [text.data, attribs.style]),
+  )
+
+  for (const id of "abcdefghijklmnoABCDEF") {
+    assert.equal(styles[id], undefined, `style dropped for <p> ${id}`)
+  }
+  assert.equal(styles.p, "opacity:0.1")
+  assert.equal(styles.q, "opacity:.1")
+  assert.equal(styles.r, "opacity:0.5")
+  assert.equal(styles.s, "opacity:1")
+  assert.equal(styles.t, "opacity:1e-1")
+  assert.equal(styles.u, "opacity:10%")
+  assert.equal(styles.v, "opacity:50%")
+  assert.equal(styles.w, "opacity:100%")
+  assert.equal(styles.x, "opacity:inherit")
+  assert.equal(styles.y, "color:red;opacity:0.75")
+  assert.equal(styles.z, "transition:opacity .2s")
+  assert.equal(styles.G, "filter:opacity(50%)")
+  assert.equal(styles.H, "will-change:opacity")
+})
+
 test("unwraps unknown and legacy elements but keeps their content", () => {
   assert.equal(
     render(

@@ -1,8 +1,8 @@
 import classNames from "classnames"
 
 /**
- * One desk-mode deck key: a 32px icon, the label, and its keyboard accelerator ("← · J"). The hint
- * is visual only; the button's name is its label.
+ * One desk-mode deck key: a 32px icon, the label, and its keyboard accelerator ("ArrowLeft K
+ * PageUp"). The hint is visual only; the button's name is its label.
  */
 const DeckButton = ({ actionKey, disabled, hint, Icon, label, onClick, ref, shortcut }) => (
   <button

@@ -300,9 +300,37 @@ const isSafeSrcset = (value) =>
 
 // Inline styles keep presentational intent (alignment, widths, colours) but may not load anything,
 // overlay the app (positioning, stacking), hide tricks behind CSS escapes, make content transparent,
-// or push it off-screen with large negative offsets.
+// or push it off-screen with large negative offsets. (Transparency is checked separately, in
+// isUnsafeOpacity, because "below 0.1" needs a numeric comparison, not a pattern.)
 const UNSAFE_STYLE =
-  /url\s*\(|image-set|image\s*\(|expression|javascript:|@import|behavior|binding|\\|position\s*:\s*(?:fixed|absolute|sticky)|z-index\s*:|opacity\s*:\s*0*\.?0*(?![\d.])|(?:^|[\s:(,])-\s*\d{3,}/i
+  /\/\*|url\s*\(|image-set|image\s*\(|expression|javascript:|@import|behavior|binding|\\|position\s*:\s*(?:fixed|absolute|sticky)|z-index\s*:|(?:^|[\s:(,])-\s*\d{3,}/i
+
+// Any opacity below 0.1 hides the content: plain numbers (0, .001, 0.05) and percentages (5%).
+// Every opacity-like value is checked: the opacity property, its SVG variants (fill-, stroke-,
+// stop-, flood-opacity) and the opacity() filter function. Only a plain number or percentage at or
+// above 0.1, or a CSS-wide keyword, is kept; anything that cannot be resolved statically (calc(),
+// var(), sin(), …) is rejected. CSS comments are rejected outright (see UNSAFE_STYLE), so they
+// cannot split "opacity" from its value.
+const OPACITY_VALUE = /opacity\s*[:(]\s*([^;)]*)/gi
+const OPACITY_NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?%?$/i
+const CSS_WIDE_KEYWORDS = new Set(["inherit", "initial", "unset", "revert", "revert-layer"])
+
+const isUnsafeOpacity = (style) => {
+  for (const match of style.matchAll(OPACITY_VALUE)) {
+    const raw = match[1].replace(/!\s*important\s*$/i, "").trim()
+    if (CSS_WIDE_KEYWORDS.has(raw.toLowerCase())) {
+      continue
+    }
+    if (!OPACITY_NUMBER.test(raw)) {
+      return true
+    }
+    const value = raw.endsWith("%") ? Number(raw.slice(0, -1)) / 100 : Number(raw)
+    if (!(value >= 0.1)) {
+      return true
+    }
+  }
+  return false
+}
 
 const isExternalLink = (href) => {
   const scheme = getUrlScheme(href)
@@ -311,7 +339,7 @@ const isExternalLink = (href) => {
 
 const sanitizeAttributeValue = (tagName, name, value) => {
   if (name === "style") {
-    return UNSAFE_STYLE.test(value) ? null : value
+    return UNSAFE_STYLE.test(value) || isUnsafeOpacity(value) ? null : value
   }
   if (name === "class") {
     return sanitizeClassValue(tagName, value)

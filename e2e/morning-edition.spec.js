@@ -256,14 +256,14 @@ test("MAGAZINE-2: the section chips are a table of contents; pages never mix sec
   expect(await pageIds(page)).toEqual([506, 503, 510, 513, 516])
 
   // Every page holds one section only (walking back never marks anything).
-  await page.keyboard.press("l")
+  await page.keyboard.press("j")
   await expectPage(page, "Page 6 of 6, Science Desk")
   for (let index = 6; index >= 1; index -= 1) {
     await expectPage(page, `Page ${index} of 6, ${SECTION_NAMES[index - 1]}`)
     const ids = await pageIds(page)
     expect(new Set(ids.map((id) => SECTION_OF.get(id))).size, `page ${index}`).toBe(1)
     if (index > 1) {
-      await page.keyboard.press("j")
+      await page.keyboard.press("k")
     }
   }
   await chip(page, "Kitchen").click()
@@ -373,13 +373,13 @@ test("MAGAZINE-6: keys, swipes and the aria-live announcement; reduced motion cr
 }) => {
   const { page } = await openMagazine(openApp, mock, INNER_LANDSCAPE)
   const turn = page.locator(".mag-turn").first()
-  for (const [index, key] of ["ArrowRight", "l", "PageDown"].entries()) {
+  for (const [index, key] of ["ArrowRight", "j", "PageDown"].entries()) {
     await page.keyboard.press(key)
     await expectPage(page, `Page ${index + 2} of 6, ${SECTION_NAMES[index + 1]}`)
   }
   await expect(turn).toHaveAttribute("data-turn", "forward")
   await expect(announcer(page)).toHaveText("Page 4 of 6, Kitchen. 5 marked read.")
-  for (const [index, key] of ["ArrowLeft", "j", "PageUp"].entries()) {
+  for (const [index, key] of ["ArrowLeft", "k", "PageUp"].entries()) {
     await page.keyboard.press(key)
     await expectPage(page, `Page ${3 - index} of 6, ${SECTION_NAMES[2 - index]}`)
   }
