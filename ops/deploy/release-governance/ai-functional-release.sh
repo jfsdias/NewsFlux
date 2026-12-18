@@ -436,7 +436,7 @@ smoke() {
   } >"$RELEASE_DIR/receipt.txt"
   cat "$RELEASE_DIR/receipt.txt"
   gate SMOKE PASS
-  echo "NEXT=open NewsFlux over HTTPS > Settings > Reading > Article intelligence (catalog must list S5)."
+  echo "NEXT=open NewsFlux over HTTPS > Settings > AI & summaries > Article intelligence (catalog must list S5)."
 }
 
 S5_KEY_ATTESTATION="$RELEASE_DIR/s5-key-attestation.json"

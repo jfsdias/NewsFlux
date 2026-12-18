@@ -11,6 +11,9 @@ import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
+import { authState } from "@/store/authState"
+import { isAiSummariesTabAvailable } from "@/utils/ai-summaries-tab"
+import { isDiscoverBuildEnabled } from "@/utils/discover-api"
 import {
   getVisibleSettingsTabs,
   resolveSettingsTab,
@@ -36,19 +39,28 @@ const CustomTabTitle = ({ Icon, tabKey, title }) => (
 
 const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, onTabChange }) => {
   const { polyglot } = useStore(polyglotState)
+  const auth = useStore(authState)
   const { isBelowMedium } = useScreenWidth()
   const { isCompact } = useWindowClass()
+  // The AI & Summaries tab exists only with the AI build and a provisioned key.
+  const aiSummariesAvailable = isAiSummariesTabAvailable(auth)
   // Without a controller (compactPage undefined) the compact layout opens the page of the active
   // tab and keeps its own state, so hosts that only pass activeTab still reach every tab.
-  const [localPage, setLocalPage] = useState(() => resolveSettingsTab(activeTab, isBelowMedium))
+  const [localPage, setLocalPage] = useState(() =>
+    resolveSettingsTab(activeTab, isBelowMedium, aiSummariesAvailable),
+  )
   const [searchQuery, setSearchQuery] = useState("")
   const isCompactControlled = compactPage !== undefined
   const tabsRootRef = useRef(null)
   const focusedTabKeyRef = useRef(null)
   const searchInputRef = useRef(null)
   const pendingTargetRef = useRef(null)
-  const visibleTabs = getVisibleSettingsTabs(isBelowMedium)
-  const resolvedActiveTab = resolveSettingsTab(activeTab, isBelowMedium)
+  const visibleTabs = getVisibleSettingsTabs(
+    isBelowMedium,
+    isDiscoverBuildEnabled(),
+    aiSummariesAvailable,
+  )
+  const resolvedActiveTab = resolveSettingsTab(activeTab, isBelowMedium, aiSummariesAvailable)
   const trimmedSearchQuery = searchQuery.trim()
   const hasSearchQuery = trimmedSearchQuery.length > 0
   const searchResults = useMemo(
@@ -57,8 +69,9 @@ const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, on
         query: trimmedSearchQuery,
         polyglot,
         isBelowMedium,
+        aiSummariesAvailable,
       }),
-    [isBelowMedium, polyglot, trimmedSearchQuery],
+    [aiSummariesAvailable, isBelowMedium, polyglot, trimmedSearchQuery],
   )
 
   useEffect(() => {

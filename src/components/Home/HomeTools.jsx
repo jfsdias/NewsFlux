@@ -27,10 +27,10 @@ export const HomeToolsTrigger = ({ open, polyglot, onToggle }) => (
 export const HomeToolsSheet = ({ children, open, polyglot, onClose }) => {
   const { setSettingsModalVisible, setSettingsTabsActiveTab } = useModalToggle()
   const bridgeHeadingId = useId()
-  // Bridge to the implicit learning: open Settings straight on the Reading tab, where
+  // Bridge to the implicit learning: open Settings straight on the Offline & Data tab, where
   // "Your reading" shows what the reading-signals service learned per source.
   const openYourReading = () => {
-    setSettingsTabsActiveTab(SETTINGS_TAB_KEYS.READING)
+    setSettingsTabsActiveTab(SETTINGS_TAB_KEYS.OFFLINE_DATA)
     setSettingsModalVisible(true)
     onClose()
   }

@@ -227,6 +227,24 @@
   font-weight: 700;
 }
 
+/* The Arco nav arrows are bare 12×12 icons, so a touch 18px off-center misses them entirely. Give both
+   arrows a 44×44 target (WCAG 2.5.8): the icon stays centered and pixel-identical, only the hit box
+   grows. The box stays inside the header's overflow area, so taps near every edge of the 44px still
+   land on the arrow, and the theme's own icon/hover colors keep the visual unchanged in dark mode. */
+.settings-modal .custom-tabs .arco-tabs-header-scroll > .arco-tabs-left-icon,
+.settings-modal .custom-tabs .arco-tabs-header-scroll > .arco-tabs-right-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  touch-action: manipulation;
+}
+
 .settings-modal .custom-tabs .arco-tabs-content {
   padding-top: 16px;
 }

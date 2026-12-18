@@ -13,7 +13,7 @@ import { fetchModelCatalog } from "@/apis/article-intelligence"
 import { polyglotState } from "@/hooks/useLanguage"
 import { authState } from "@/store/authState"
 import { settingsState, updateSettings } from "@/store/settingsState"
-import isArticleIntelligenceEnabled from "@/utils/article-intelligence-feature"
+import { isAiSummariesTabAvailable } from "@/utils/ai-summaries-tab"
 import {
   sanitizeSummaryFocus,
   sanitizeSummarySections,
@@ -25,7 +25,7 @@ import {
   SUMMARY_SECTIONS,
 } from "@/utils/article-intelligence-profile"
 import { automaticSummaryChoice, automaticSummaryEnabled } from "@/utils/article-summary-consent"
-import { getAuthSessionKey, hasProvisionedApiKey } from "@/utils/auth"
+import { getAuthSessionKey } from "@/utils/auth"
 import { buildFallbackModelOptions, buildPrimaryModelOptions } from "@/utils/summary-model-options"
 import {
   describeFallbackPreference,
@@ -149,7 +149,8 @@ const ArticleIntelligence = () => {
   const [loaded, setLoaded] = useState({ key: null, status: "loading", catalog: null })
   const requestKey = `${authSessionKey}:${reloadCount}`
 
-  const enabled = isArticleIntelligenceEnabled() && hasProvisionedApiKey(auth)
+  // The same rule that gates the AI & Summaries tab itself.
+  const enabled = isAiSummariesTabAvailable(auth)
   useEffect(() => {
     if (!enabled) {
       return

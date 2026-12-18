@@ -1,7 +1,17 @@
 // Node's direct tests require explicit sibling extensions.
 import { getVisibleSettingsTabs, SETTINGS_TAB_KEYS } from "./settings-navigation.js" // eslint-disable-line import/extensions
 
-const { GENERAL, READING, APPEARANCE, FEEDS, CATEGORIES, HOTKEYS, DISCOVER } = SETTINGS_TAB_KEYS
+const {
+  GENERAL,
+  READING,
+  AI_SUMMARIES,
+  OFFLINE_DATA,
+  APPEARANCE,
+  FEEDS,
+  CATEGORIES,
+  HOTKEYS,
+  DISCOVER,
+} = SETTINGS_TAB_KEYS
 
 export const SETTINGS_SEARCH_CATALOG = Object.freeze([
   // General
@@ -33,7 +43,7 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
     keywords: ["import", "export", "backup", "restore", "json"],
   },
 
-  // Reading: Article list
+  // Reading & Gestures: Article list
   {
     id: "entries-order",
     tabKey: READING,
@@ -71,7 +81,7 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
     keywords: ["essentials", "home", "stories"],
   },
 
-  // Reading: Read status
+  // Reading & Gestures: Read status
   {
     id: "mark-read-by",
     tabKey: READING,
@@ -109,7 +119,7 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
     keywords: ["next unread", "jump"],
   },
 
-  // Reading: Content and interaction
+  // Reading & Gestures: Content and interaction
   {
     id: "content-browsing-direction",
     tabKey: READING,
@@ -167,7 +177,7 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
     keywords: ["touch", "gesture", "swipe"],
   },
 
-  // Reading: Gestures and folding
+  // Reading & Gestures: Gestures and folding
   {
     id: "swipe-left-action",
     tabKey: READING,
@@ -196,11 +206,11 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
     keywords: ["guide", "onboarding"],
   },
 
-  // Reading: Learning, Mutes, Offline, AI, Data
+  // Offline & Data: Learning ("Your reading")
   {
     id: "learn-from-reading",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
+    tabKey: OFFLINE_DATA,
+    tabLabelKey: "settings.offline_data",
     sectionKey: "settings.section_learning",
     titleKey: "settings.learn_from_reading_label",
     descriptionKey: "settings.learn_from_reading_description",
@@ -208,13 +218,14 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "your-reading",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
+    tabKey: OFFLINE_DATA,
+    tabLabelKey: "settings.offline_data",
     sectionKey: "settings.section_learning",
     titleKey: "settings.your_reading_label",
     descriptionKey: "settings.your_reading_description",
     keywords: ["affinity", "totals", "export"],
   },
+  // Reading & Gestures: Mutes
   {
     id: "mutes-word",
     tabKey: READING,
@@ -233,19 +244,21 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
     descriptionKey: "mutes.permanent_note",
     keywords: ["unmute", "muted"],
   },
+  // Offline & Data: Offline
   {
     id: "offline-articles",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
+    tabKey: OFFLINE_DATA,
+    tabLabelKey: "settings.offline_data",
     sectionKey: "settings.section_offline",
     titleKey: "settings.offline_articles_label",
     descriptionKey: "settings.offline_articles_description",
     keywords: ["cache", "download", "pwa"],
   },
+  // AI & Summaries: engine, model and summary preferences
   {
     id: "ai-summary-engine",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
+    tabKey: AI_SUMMARIES,
+    tabLabelKey: "settings.ai_summaries",
     sectionKey: "article_intelligence.settings_section",
     titleKey: "article_intelligence.engine_label",
     descriptionKey: "article_intelligence.engine_description",
@@ -253,8 +266,8 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "ai-model",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
+    tabKey: AI_SUMMARIES,
+    tabLabelKey: "settings.ai_summaries",
     sectionKey: "article_intelligence.settings_section",
     titleKey: "article_intelligence.model_label",
     descriptionKey: "article_intelligence.model_description",
@@ -262,8 +275,8 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "ai-auto-on-open",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
+    tabKey: AI_SUMMARIES,
+    tabLabelKey: "settings.ai_summaries",
     sectionKey: "article_intelligence.settings_section",
     titleKey: "article_intelligence.auto_on_open_label",
     descriptionKey: "article_intelligence.auto_on_open_description",
@@ -271,8 +284,8 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "ai-summary-length",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
+    tabKey: AI_SUMMARIES,
+    tabLabelKey: "settings.ai_summaries",
     sectionKey: "article_intelligence.settings_section",
     titleKey: "article_intelligence.length_label",
     descriptionKey: "article_intelligence.length_description",
@@ -280,8 +293,8 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "ai-summary-focus",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
+    tabKey: AI_SUMMARIES,
+    tabLabelKey: "settings.ai_summaries",
     sectionKey: "article_intelligence.settings_section",
     titleKey: "article_intelligence.focus_label",
     descriptionKey: "article_intelligence.focus_description",
@@ -289,8 +302,8 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "ai-summary-sections",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
+    tabKey: AI_SUMMARIES,
+    tabLabelKey: "settings.ai_summaries",
     sectionKey: "article_intelligence.settings_section",
     titleKey: "article_intelligence.sections_label",
     descriptionKey: "article_intelligence.sections_description",
@@ -298,41 +311,42 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
   },
   {
     id: "ai-summary-language",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
+    tabKey: AI_SUMMARIES,
+    tabLabelKey: "settings.ai_summaries",
     sectionKey: "article_intelligence.settings_section",
     titleKey: "article_intelligence.language_label",
     descriptionKey: "article_intelligence.language_description",
     keywords: ["ai", "summary", "language", "portuguese", "english"],
   },
+  // Offline & Data: Data actions
   {
     id: "clear-positions",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
+    tabKey: OFFLINE_DATA,
+    tabLabelKey: "settings.offline_data",
     sectionKey: "settings.section_data",
     titleKey: "settings.clear_positions_label",
     keywords: ["reading positions", "reset", "continuity"],
   },
   {
     id: "remove-offline",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
+    tabKey: OFFLINE_DATA,
+    tabLabelKey: "settings.offline_data",
     sectionKey: "settings.section_data",
     titleKey: "settings.offline_remove_label",
     keywords: ["offline", "delete", "cache"],
   },
   {
     id: "reset-learning",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
+    tabKey: OFFLINE_DATA,
+    tabLabelKey: "settings.offline_data",
     sectionKey: "settings.section_data",
     titleKey: "settings.learn_from_reading_reset_label",
     keywords: ["learning", "signals", "reset"],
   },
   {
     id: "reset-all-settings",
-    tabKey: READING,
-    tabLabelKey: "settings.reading",
+    tabKey: OFFLINE_DATA,
+    tabLabelKey: "settings.offline_data",
     sectionKey: "settings.section_data",
     titleKey: "sidebar.reset_settings",
     keywords: ["defaults", "reset"],
@@ -676,16 +690,26 @@ const tokenize = (query) => normalizeSearchText(query).split(/\s+/u).filter(Bool
  * @param {{ t: (key: string) => string }} params.polyglot
  * @param {boolean} params.isBelowMedium
  * @param {boolean} [params.discoverBuild]
+ * @param {boolean} [params.aiSummariesAvailable]
  * @returns {Array<{ id: string, tabKey: string, tabLabel: string, sectionTitle: string, title: string, description: string }>}
  */
-export const searchSettingsCatalog = ({ query, polyglot, isBelowMedium, discoverBuild }) => {
+export const searchSettingsCatalog = ({
+  query,
+  polyglot,
+  isBelowMedium,
+  discoverBuild,
+  aiSummariesAvailable,
+}) => {
   const tokens = tokenize(query)
   if (tokens.length === 0 || !polyglot) {
     return []
   }
 
+  // Entries of a hidden tab (e.g. the ai-* entries when AI & Summaries is unavailable) never match.
   const visibleTabKeys = new Set(
-    getVisibleSettingsTabs(isBelowMedium, discoverBuild).map(({ key }) => key),
+    getVisibleSettingsTabs(isBelowMedium, discoverBuild, aiSummariesAvailable).map(
+      ({ key }) => key,
+    ),
   )
 
   const scored = []

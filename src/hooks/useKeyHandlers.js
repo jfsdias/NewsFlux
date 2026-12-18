@@ -10,6 +10,7 @@ import usePhotoSlider from "./usePhotoSlider"
 import useScreenWidth from "./useScreenWidth"
 
 import useContentContext from "@/hooks/useContentContext"
+import { authState } from "@/store/authState"
 import {
   activeEntryIndexState,
   contentState,
@@ -20,6 +21,7 @@ import {
 } from "@/store/contentState"
 import { visibleCategoriesState } from "@/store/dataState"
 import { getDefaultSettings, settingsState } from "@/store/settingsState"
+import { isAiSummariesTabAvailable } from "@/utils/ai-summaries-tab"
 import { ANIMATION_DURATION_MS } from "@/utils/constants"
 import { getPreferredScrollBehavior } from "@/utils/dom"
 import buildArticleImageModel from "@/utils/images"
@@ -117,6 +119,7 @@ const scrollArticle = (direction, entryDetailRef, isRepeating) => {
 
 const useKeyHandlers = ({ readerNavigation } = {}) => {
   const { polyglot } = useStore(polyglotState)
+  const auth = useStore(authState)
   const { isBelowMedium } = useScreenWidth()
   const navigate = useNavigate()
 
@@ -329,7 +332,13 @@ const useKeyHandlers = ({ readerNavigation } = {}) => {
   )
 
   const showHotkeysSettings = () => {
-    if (!isSettingsTabAvailable(SETTINGS_TAB_KEYS.HOTKEYS, isBelowMedium)) {
+    if (
+      !isSettingsTabAvailable(
+        SETTINGS_TAB_KEYS.HOTKEYS,
+        isBelowMedium,
+        isAiSummariesTabAvailable(auth),
+      )
+    ) {
       Message.info(polyglot.t("settings.hotkeys_desktop_only"))
       return
     }

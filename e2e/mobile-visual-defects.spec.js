@@ -47,19 +47,38 @@ const paintedPanelBackground = (locator) =>
     return getComputedStyle(document.body).backgroundColor
   })
 
-const openReadingSettings = async (page, { compact }) => {
+const openSettings = async (page, { compact }) => {
   // The user menu lives on the Sources page, opened from the tab bar (390) or the rail (884).
   await page.getByTestId(compact ? "compact-nav-sources" : "medium-nav-sources").click()
   await page.getByRole("button", { name: "User menu" }).click()
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
+  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible()
+}
+
+const openSettingsCategory = async (page, { compact }, { key, tabName }) => {
   // Compact Settings is a list of categories; wider layouts keep the tabs.
   await (
     compact
-      ? page.locator('[data-settings-tab-key="reading"]')
-      : page.getByRole("tab", { name: "Reading", exact: true })
+      ? page.locator(`[data-settings-tab-key="${key}"]`)
+      : page.getByRole("tab", { name: tabName, exact: true })
   ).click()
+  await expect(page.locator(`[data-settings-panel-key="${key}"]`)).toBeVisible()
+}
+
+const openOfflineDataSettings = async (page, options) => {
+  await openSettings(page, options)
+  await openSettingsCategory(page, options, { key: "offline-data", tabName: "Offline & data" })
   return page.getByRole("switch", { name: "Learn from my reading" })
 }
+
+// The toggles that moved out of the old Reading tab into Reading & gestures (all off by
+// default), so both panels get the same off-switch validation.
+const READING_GESTURES_OFF_TOGGLES = [
+  "Mark articles as read when scrolled off screen",
+  "Jump to next unread after marking all as read",
+  "Open source links when clicking articles",
+  "Auto-save fetched content",
+]
 
 test.describe("NF-VISUAL off-state switches", () => {
   for (const [label, viewport, compact] of [
@@ -77,7 +96,7 @@ test.describe("NF-VISUAL off-state switches", () => {
           settings: { themeMode },
         })
         await expect(cards(page).first()).toBeVisible()
-        const learning = await openReadingSettings(page, { compact })
+        const learning = await openOfflineDataSettings(page, { compact })
         await expect(learning).toHaveAttribute("aria-checked", "false")
 
         const offSwitches = page.locator('button[role="switch"][aria-checked="false"]')
@@ -107,6 +126,12 @@ test.describe("NF-VISUAL off-state switches", () => {
           expect(parseRgb(background).rgb).toEqual(track.rgb)
         }
 
+        // Off switches on the Offline & data panel, counted before moving on.
+        const offlineOff = page.locator(
+          '[data-settings-panel-key="offline-data"] button[role="switch"][aria-checked="false"]',
+        )
+        const offlineOffCount = await offlineOff.count()
+
         // 44px hit area on touch layouts: points 21px above and below the centre still hit the switch.
         await learning.scrollIntoViewIfNeeded()
         if (compact) {
@@ -124,6 +149,49 @@ test.describe("NF-VISUAL off-state switches", () => {
             expect(hit).toBe("Learn from my reading")
           }
         }
+
+        // The Reading split moved four toggles into Reading & gestures: the same validation
+        // runs on that panel, so the off switches inspected total 5 at 390px and 6 at 884px.
+        if (compact) {
+          await page.getByRole("button", { name: "Back to Settings" }).click()
+          await expect(page.locator('[data-settings-tab-key="reading"]')).toBeVisible()
+        }
+        await openSettingsCategory(
+          page,
+          { compact },
+          { key: "reading", tabName: "Reading & gestures" },
+        )
+        const readingOff = page.locator(
+          '[data-settings-panel-key="reading"] button[role="switch"][aria-checked="false"]',
+        )
+        await expect(readingOff).toHaveCount(READING_GESTURES_OFF_TOGGLES.length)
+        for (const name of READING_GESTURES_OFF_TOGGLES) {
+          const toggle = page.getByRole("switch", { name, exact: true })
+          await expect(toggle).toHaveAttribute("aria-checked", "false")
+          const toggleTrack = parseRgb(
+            await toggle.evaluate((el) => getComputedStyle(el).backgroundColor),
+          )
+          expect(toggleTrack.alpha).toBe(1)
+          expect(toggleTrack.rgb).toEqual(track.rgb)
+          const togglePanel = parseRgb(await paintedPanelBackground(toggle))
+          expect(contrastRatio(toggleTrack.rgb, togglePanel.rgb)).toBeGreaterThanOrEqual(
+            MIN_TRACK_CONTRAST,
+          )
+        }
+
+        // Every off switch in the DOM — both visited panels at 884 — uses the visible track.
+        for (const background of await offSwitches.evaluateAll((elements) =>
+          elements.map((el) => getComputedStyle(el).backgroundColor),
+        )) {
+          expect(parseRgb(background).rgb).toEqual(track.rgb)
+        }
+
+        // Totals restored: 5 off switches at 390px (Offline & data + Reading & gestures), 6 at
+        // 884px, where the General pane stays mounted next to both visited panels.
+        const totalOff = compact
+          ? offlineOffCount + (await readingOff.count())
+          : await offSwitches.count()
+        expect(totalOff).toBe(compact ? 5 : 6)
       })
     }
   }

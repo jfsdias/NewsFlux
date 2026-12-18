@@ -165,10 +165,20 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
 
       // One row per category, no horizontal tab strip, desktop-only tabs stay out. The Discover row
       // comes last and only in the build with Discover, which is the build the scenarios run against.
+      // AI & summaries needs the AI build flag and a provisioned key; this build has neither, so
+      // the row must not appear (the tab would render empty).
       const rows = dialog.locator("[data-settings-tab-key]")
-      await expect(rows).toHaveText([/General/, /Reading/, /Appearance/, /Categories/, /Discover/])
+      await expect(rows).toHaveText([
+        /General/,
+        /Reading & gestures/,
+        /Offline & data/,
+        /Appearance/,
+        /Categories/,
+        /Discover/,
+      ])
+      await expect(dialog.locator('[data-settings-tab-key="ai-summaries"]')).toHaveCount(0)
       await expect(page.getByRole("tab")).toHaveCount(0)
-      await expect(rows.nth(2)).toContainText(scheme === "dark" ? "Dark" : "Light")
+      await expect(rows.nth(3)).toContainText(scheme === "dark" ? "Dark" : "Light")
       for (const row of await rows.all()) {
         const box = await row.boundingBox()
         expect(box.height).toBeGreaterThanOrEqual(MIN_TARGET)
@@ -178,7 +188,7 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
 
       // Into a subpage: large title takes focus, back is a 44px target.
       await rows.nth(1).click()
-      const title = dialog.getByRole("heading", { name: "Reading", level: 1 })
+      const title = dialog.getByRole("heading", { name: "Reading & gestures", level: 1 })
       await expect(title).toBeFocused()
       const back = dialog.getByRole("button", { name: "Back to Settings" })
       const backBox = await back.boundingBox()
@@ -194,7 +204,7 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
       await expect(rows.nth(1)).toBeFocused()
 
       // Escape steps back from a subpage first and closes Settings from the list.
-      await rows.nth(2).click()
+      await dialog.locator('[data-settings-tab-key="appearance"]').click()
       await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeFocused()
       await page.keyboard.press("Escape")
       await expect(dialog.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible()
@@ -241,12 +251,12 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
     await expect(toggle).toHaveAttribute("aria-checked", before)
   })
 
-  test("MOBILE-SETTINGS-3: the Data group ends Reading and every action confirms first", async ({
+  test("MOBILE-SETTINGS-3: the Data group ends Offline & Data and every action confirms first", async ({
     openApp,
   }) => {
     const { page } = await openPhone(openApp)
-    await openSettingsPage(page, "reading")
-    const panel = page.locator('[data-settings-panel-key="reading"]')
+    await openSettingsPage(page, "offline-data")
+    const panel = page.locator('[data-settings-panel-key="offline-data"]')
     const sections = panel.locator("section.setting-section")
     await expect(sections.last().getByRole("heading", { name: "Data" })).toBeVisible()
 
@@ -268,18 +278,29 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
     await confirm.getByRole("button", { name: "Cancel" }).click()
     await expect(confirm).toBeHidden()
 
-    // Reset all settings: change a setting, confirm the reset, the default is back.
+    // Reset all settings: change a setting on Reading & Gestures, confirm the reset on
+    // Offline & Data, the default is back.
+    await page.getByRole("button", { name: "Back to Settings" }).click()
+    await page.locator('[data-settings-tab-key="reading"]').click()
     const toggle = page.getByRole("switch", { name: /scrolled off screen/ })
     const initial = await toggle.getAttribute("aria-checked")
     await toggle.click()
     await expect(toggle).not.toHaveAttribute("aria-checked", initial)
+    await page.getByRole("button", { name: "Back to Settings" }).click()
+    await page.locator('[data-settings-tab-key="offline-data"]').click()
     await resetAll.scrollIntoViewIfNeeded()
     await resetAll.click()
     await expect(confirm.getByText("Confirm reset")).toBeVisible()
     await confirm.getByRole("button", { name: "Cancel" }).click()
+    await page.getByRole("button", { name: "Back to Settings" }).click()
+    await page.locator('[data-settings-tab-key="reading"]').click()
     await expect(toggle).not.toHaveAttribute("aria-checked", initial)
+    await page.getByRole("button", { name: "Back to Settings" }).click()
+    await page.locator('[data-settings-tab-key="offline-data"]').click()
     await resetAll.click()
     await confirm.getByRole("button", { name: "Reset all settings" }).click()
+    await page.getByRole("button", { name: "Back to Settings" }).click()
+    await page.locator('[data-settings-tab-key="reading"]').click()
     await expect(toggle).toHaveAttribute("aria-checked", initial)
   })
 
@@ -325,7 +346,7 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
     })
     await page.goto("/all")
     await expect(cards(page).first()).toBeVisible()
-    await openSettingsPage(page, "reading")
+    await openSettingsPage(page, "offline-data")
     const learning = page.getByRole("button", { name: /^Reset learning/ })
     await learning.scrollIntoViewIfNeeded()
     await expect(learning).toBeEnabled()
@@ -350,7 +371,7 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
     })
     await learningService(empty.page, { sources: [] })
     await empty.page.goto("/all")
-    await openSettingsPage(empty.page, "reading")
+    await openSettingsPage(empty.page, "offline-data")
     const emptyLearning = empty.page.getByRole("button", { name: /^Reset learning/ })
     await emptyLearning.scrollIntoViewIfNeeded()
     await expect(emptyLearning).toBeDisabled()
@@ -364,6 +385,8 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
     await openSettingsPage(page, "reading")
     await expect(page.getByText("Group duplicate stories")).toBeVisible()
     await expect(page.getByText("Remove duplicate articles")).toHaveCount(0)
+    await page.getByRole("button", { name: "Back to Settings" }).click()
+    await page.locator('[data-settings-tab-key="offline-data"]').click()
     const description = await page
       .locator(".setting-row")
       .filter({ hasText: "Learn from my reading" })
@@ -379,7 +402,7 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
     await expect(page.getByRole("menuitem", { name: /Reset/ })).toHaveCount(0)
   })
 
-  test("MOBILE-SETTINGS-6: the Fold open width keeps the Settings tabs and ends Reading with Data", async ({
+  test("MOBILE-SETTINGS-6: the Fold open width keeps the Settings tabs and splits the old Reading tab", async ({
     openApp,
   }) => {
     const { page } = await openApp({ path: "/all", ...FOLD_OPEN })
@@ -391,9 +414,11 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
     const dialog = page.getByRole("dialog", { name: "Settings" })
     await expect(dialog.getByRole("tab", { name: "General", exact: true })).toBeVisible()
     await expect(dialog.locator(".settings-compact")).toHaveCount(0)
-    await dialog.getByRole("tab", { name: "Reading", exact: true }).click()
-    await expect(dialog.getByRole("button", { name: "Reset all settings" })).toBeVisible()
+    await dialog.getByRole("tab", { name: "Reading & gestures", exact: true }).click()
     await expect(dialog.getByText("Group duplicate stories")).toBeVisible()
+    await expect(dialog.getByRole("button", { name: "Reset all settings" })).toHaveCount(0)
+    await dialog.getByRole("tab", { name: "Offline & data", exact: true }).click()
+    await expect(dialog.getByRole("button", { name: "Reset all settings" })).toBeVisible()
   })
 })
 

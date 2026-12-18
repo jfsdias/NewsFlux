@@ -1,19 +1,23 @@
 import {
   IconBook,
+  IconCloudDownload,
   IconCommand,
   IconCompass,
   IconFile,
   IconFolder,
+  IconRobot,
   IconSettings,
   IconSkin,
 } from "@arco-design/web-react/icon"
 
+import AiSummariesPage from "./AiSummariesPage"
 import Appearance from "./Appearance"
 import CategoryList from "./CategoryList"
 import DiscoverSettings from "./DiscoverSettings"
 import FeedList from "./FeedList"
 import General from "./General"
 import Hotkeys from "./Hotkeys"
+import OfflineDataPage from "./OfflineDataPage"
 import ReadingPage from "./ReadingPage"
 
 import { SETTINGS_TAB_KEYS } from "@/utils/settings-navigation"
@@ -22,6 +26,8 @@ import { SETTINGS_TAB_KEYS } from "@/utils/settings-navigation"
 const TAB_CONTENT = {
   [SETTINGS_TAB_KEYS.GENERAL]: { Component: General, Icon: IconSettings },
   [SETTINGS_TAB_KEYS.READING]: { Component: ReadingPage, Icon: IconBook },
+  [SETTINGS_TAB_KEYS.AI_SUMMARIES]: { Component: AiSummariesPage, Icon: IconRobot },
+  [SETTINGS_TAB_KEYS.OFFLINE_DATA]: { Component: OfflineDataPage, Icon: IconCloudDownload },
   [SETTINGS_TAB_KEYS.APPEARANCE]: { Component: Appearance, Icon: IconSkin },
   [SETTINGS_TAB_KEYS.FEEDS]: { Component: FeedList, Icon: IconFile },
   [SETTINGS_TAB_KEYS.CATEGORIES]: { Component: CategoryList, Icon: IconFolder },

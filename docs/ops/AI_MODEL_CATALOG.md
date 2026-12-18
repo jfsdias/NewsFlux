@@ -129,7 +129,7 @@ unavailable. Both are configuration-only changes applied with the governed `rele
 
 ## Primary and fallback (Track B, request/response v3)
 
-The user picks a **primary** model and an optional **fallback** in Settings → Reading → Article
+The user picks a **primary** model and an optional **fallback** in Settings → AI & summaries → Article
 intelligence. The fallback is off by default and must be a different model. Preferences stay
 where the existing Reader settings already live (this browser's local settings, identifiers only);
 no new server-side or Miniflux state is created. Miniflux remains the source of truth for feeds,
