@@ -23,6 +23,7 @@ AI_SETTINGS = "201d453332bd2cbc82f645471a9386b6a39acb9c26a63f607df41f7539346371"
 READING_SIGNALS = "5df9e3948217e90af03b17244a6d713041c12d70703a0cf38ef13f7c36e9d9d7"
 SECURITY_HEADERS = "2b2a82fe899f155809de0ba7bb4f6c32fec99f9d795d21e447d9453a9f836bd6"
 STORY_RANKER = "9f1aba16eec7c07413601aaa9824e05d26312508a77d3a45a194b84058b9b970"
+DISCOVER = "555694f91846f33be0c04e9e0e2bee0add56e8400e517895da72977888efabb9"
 REPO = HERE.parent.parent.parent
 
 FAKE_DOCKER = textwrap.dedent(r'''
@@ -90,6 +91,10 @@ class CaddyTransitionTests(unittest.TestCase):
             ["git", "show", "1058a7218752d2560b72cfba3e241f6d7648ba79:ops/deploy/article-intel-pilot/Caddyfile"],
             cwd=REPO, check=True, capture_output=True).stdout
         assert hashlib.sha256(self.story_ranker).hexdigest() == STORY_RANKER
+        self.discover = subprocess.run(
+            ["git", "show", "82d9e6c8891818abbb6073f318e7f4cfcdf083d7:ops/deploy/article-intel-pilot/Caddyfile"],
+            cwd=REPO, check=True, capture_output=True).stdout
+        assert hashlib.sha256(self.discover).hexdigest() == DISCOVER
         self.target = self.stage1 + b"\n# synthetic release target: admin routes would be added here\n"
         # Exact source repo the release script requires (clean checkout at APPROVED_SHA).
         src_repo = root / "origin"
@@ -205,6 +210,16 @@ class CaddyTransitionTests(unittest.TestCase):
         code, out = self.op("rollback-caddy")
         self.assertEqual(code, 0, out)
         self.assertEqual(sha(self.caddy), STORY_RANKER)
+
+    def test_discover_state_is_an_accepted_prior_state(self):
+        # The discover-route state (main before #445) must migrate to this release's Caddyfile and roll back exactly.
+        self.caddy.write_bytes(self.discover)
+        code, out = self.op("update-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"CADDY_FROM_SHA256={DISCOVER}", out)
+        code, out = self.op("rollback-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sha(self.caddy), DISCOVER)
 
     def test_update_caddy_runs_standalone_after_a_reader_only_release(self):
         # prepare -> reader -> update-caddy with the same APPROVED_SHA: the Caddy step needs only the exact
