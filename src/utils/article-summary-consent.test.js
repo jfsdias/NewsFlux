@@ -1,7 +1,11 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { startsSummaryOnOpen, withoutAutomaticSummaryConsent } from "./article-summary-consent.js" // eslint-disable-line import/extensions
+import {
+  opensSummaryOnShortcutReturn,
+  startsSummaryOnOpen,
+  withoutAutomaticSummaryConsent,
+} from "./article-summary-consent.js" // eslint-disable-line import/extensions
 
 test("imported settings never carry automatic-summary consent", () => {
   const imported = withoutAutomaticSummaryConsent({
@@ -28,4 +32,44 @@ test("a tap on Summarize sends at once; nothing starts without one", () => {
   // A Shortcut opens only from inside a tap.
   assert.equal(startsSummaryOnOpen({ ...ready, engine: "shortcut" }), false)
   assert.equal(startsSummaryOnOpen({ ...ready, engine: "shortcut", insideTap: true }), true)
+})
+
+test("a Shortcut answer opens the sheet by itself only for its own article, after a tap this session", () => {
+  const tappedAt = 1000
+  const results = {
+    501: { summary: "Boats.", truncated: false, receivedAt: 2000 },
+    502: { summary: "Bakery.", truncated: false, receivedAt: 3000 },
+  }
+  // The answer for this article, arrived after the tap: the sheet opens by itself.
+  assert.equal(opensSummaryOnShortcutReturn({ results, entryId: 501, tappedAt }), true)
+  assert.equal(opensSummaryOnShortcutReturn({ results, entryId: 502, tappedAt }), true)
+  // No answer for this article (another article's answer never opens it).
+  assert.equal(opensSummaryOnShortcutReturn({ results, entryId: 503, tappedAt }), false)
+  assert.equal(opensSummaryOnShortcutReturn({ results: {}, entryId: 501, tappedAt }), false)
+  assert.equal(opensSummaryOnShortcutReturn({ results: null, entryId: 501, tappedAt }), false)
+  // No tap in this session (the answer may be old, or from another tab's session).
+  assert.equal(opensSummaryOnShortcutReturn({ results, entryId: 501, tappedAt: null }), false)
+  assert.equal(opensSummaryOnShortcutReturn({ results, entryId: 501, tappedAt: Number.NaN }), false)
+  // An answer that arrived before the tap is not shown by itself.
+  assert.equal(
+    opensSummaryOnShortcutReturn({
+      results: { 501: { ...results[501], receivedAt: 500 } },
+      entryId: 501,
+      tappedAt,
+    }),
+    false,
+  )
+  // A malformed answer or article id never opens anything.
+  assert.equal(
+    opensSummaryOnShortcutReturn({
+      results: { 501: { summary: "x" } },
+      entryId: 501,
+      tappedAt,
+    }),
+    false,
+  )
+  assert.equal(opensSummaryOnShortcutReturn({ results, entryId: 0, tappedAt }), false)
+  assert.equal(opensSummaryOnShortcutReturn({ results, entryId: Number.NaN, tappedAt }), false)
+  assert.equal(opensSummaryOnShortcutReturn({ results, entryId: "501", tappedAt }), false)
+  assert.equal(opensSummaryOnShortcutReturn({}), false)
 })

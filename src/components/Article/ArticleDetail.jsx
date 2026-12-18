@@ -624,6 +624,23 @@ const ArticleDetail = forwardRef((_, ref) => {
   // The sheet belongs to the article it was opened on: moving to another one closes it.
   const holdSummaryEntry = holdSummaryEntryId === activeContent.id ? activeContent : null
 
+  // The Shortcut's x-callback answer to this article opens the sheet by itself when the reader
+  // comes back to it: only the answer that already arrived is shown — nothing is sent or launched
+  // (the tap on Summarize was the consent). Any other article opens without a sheet.
+  const { pendingShortcutReturn } = articleSummary
+  const autoShownReceivedAtRef = useRef(0)
+  useEffect(() => {
+    if (
+      !pendingShortcutReturn ||
+      pendingShortcutReturn.receivedAt <= autoShownReceivedAtRef.current
+    ) {
+      return
+    }
+    autoShownReceivedAtRef.current = pendingShortcutReturn.receivedAt
+    setIsSummarySheetLoaded(true)
+    setHoldSummaryEntryId(activeContent.id)
+  }, [pendingShortcutReturn, activeContent.id])
+
   const capturePhotoSliderSession = useCallback(
     (index, { targetElement = null } = {}) => {
       const scrollElement = scrollContainerRef.current?.getScrollElement()

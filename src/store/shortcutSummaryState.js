@@ -62,6 +62,23 @@ export const shortcutResultsState = atom(
   sanitizeResults(readJson(globalThis.sessionStorage, RESULTS_KEY)),
 )
 
+// When the reader last tapped Summarize to open the Shortcut, in this tab (sessionStorage, so a
+// new tab or a later session starts without one): a returned answer opens the summary sheet by
+// itself only when it arrived after such a tap.
+const TAP_KEY = "newsflux.shortcutSummary.tapAt"
+
+const readTapAt = () => {
+  const raw = readJson(globalThis.sessionStorage, TAP_KEY)
+  return typeof raw === "number" && Number.isFinite(raw) ? raw : null
+}
+
+export const shortcutTapState = atom(readTapAt())
+
+export const markShortcutTapped = (at = Date.now()) => {
+  shortcutTapState.set(at)
+  writeJson(globalThis.sessionStorage, TAP_KEY, at)
+}
+
 const getPendingShortcutRequest = () =>
   sanitizePending(readJson(globalThis.localStorage, PENDING_KEY))
 

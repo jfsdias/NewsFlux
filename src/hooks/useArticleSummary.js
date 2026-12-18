@@ -11,6 +11,7 @@ import {
   acceptShortcutText,
   clearShortcutResult,
   shortcutResultsState,
+  shortcutTapState,
 } from "@/store/shortcutSummaryState"
 import isArticleIntelligenceEnabled from "@/utils/article-intelligence-feature"
 import {
@@ -26,6 +27,7 @@ import {
   SUMMARY_SETTING_KEYS,
   summaryCacheKey,
 } from "@/utils/article-summary-cache"
+import { opensSummaryOnShortcutReturn } from "@/utils/article-summary-consent"
 import { requestErrorCode } from "@/utils/article-summary-errors"
 import { getAuthSessionKey, hasProvisionedApiKey } from "@/utils/auth"
 import {
@@ -59,6 +61,8 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
   const shortcutChosen = settings.aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT
   const shortcutEngine = shortcutChosen && canRunShortcuts()
   const shortcutResults = useStore(shortcutResultsState)
+  // When the reader last tapped Summarize to open the Shortcut in this session.
+  const shortcutTappedAt = useStore(shortcutTapState)
   // { entryId, code }: why this article's summary did not come from the chosen engine.
   const [engineNotice, setEngineNotice] = useState(null)
   const stopWatchingRef = useRef(null)
@@ -412,6 +416,14 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
   const shortcutWaiting = stateIsCurrent && state.status === "shortcut_waiting"
   const shortcutResult =
     canSummarize && shortcutChosen && !shortcutWaiting ? (shortcutResults[entryId] ?? null) : null
+  // The Shortcut answer waiting to be shown for this article when it came back by x-callback
+  // after a tap in this session: the reader's summary sheet opens by itself for it (ArticleDetail).
+  // Only an answer that already arrived is shown; nothing is sent or launched.
+  const pendingShortcutReturn =
+    shortcutResult &&
+    opensSummaryOnShortcutReturn({ results: shortcutResults, entryId, tappedAt: shortcutTappedAt })
+      ? shortcutResult
+      : null
   const cached =
     canSummarize && !shortcutResult && (!stateIsCurrent || state.status === "idle")
       ? peekCached()
@@ -449,6 +461,8 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     shortcutDevice: shortcutEngine ? shortcutDeviceKind() : null,
     // The Shortcut's accepted answer for this article: { summary, truncated }.
     shortcutResult,
+    // The answer that opens the sheet by itself on the x-callback return (null otherwise).
+    pendingShortcutReturn,
     shortcutOpened: shortcutWaiting ? state.shortcutOpened : null,
     shortcutError: shortcutWaiting ? state.shortcutError : null,
     notice: engineNotice?.entryId === entryId ? engineNotice.code : null,
