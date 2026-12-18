@@ -2,17 +2,18 @@
 # NF-E08 reading-signals sidecar (ADR 0002): owner-run apply / rollback / status on the OMV.
 #
 #   sudo -E APPROVED_SHA=<40-hex> \
+#     [READING_SIGNALS_READER_IP=10.254.254.30] \
 #     READING_SIGNALS_READER_NETWORK=<private network shared by the Reader Caddy and the Summary API> \
 #     READING_SIGNALS_EGRESS_NETWORK=<network the Summary API uses to reach Miniflux> \
 #     READING_SIGNALS_MINIFLUX_BASE_URL=https://<miniflux host> \
 #     READING_SIGNALS_ALLOWED_WEB_ORIGINS=https://<newsflux host> \
-#     bash deploy.sh apply | rollback | status | backup
+#     bash deploy.sh preflight | apply | rollback | status | backup
 #
 # apply: clone the approved commit, build the sidecar image from it, take the one trusted proxy IP from the
 # Reader's fixed address on the private network, write a 0600 env file, start the "reading-signals" profile
 # and wait until the container is healthy. Nothing else on the host changes; the Caddy route ships with
 # ai-functional-release.sh update-caddy.
-# rollback: redeploy the image that ran before this apply (saved in previous-image) with the same settings and
+# rollback: redeploy the image that ran before this apply (saved in previous-image) with the previous IP policy and
 # wait until it is healthy. When nothing ran before (previous-image is "none"), stop and remove the sidecar
 # container instead. The data volume is kept; deleting it is a separate, explicit
 # `docker volume rm newsflux-reading-signals_reading_signals_data`.
@@ -31,11 +32,17 @@ HEALTH_TIMEOUT="${READING_SIGNALS_HEALTH_TIMEOUT:-90}"
 PROJECT=newsflux-reading-signals
 CONTAINER=newsflux-reading-signals
 COMMAND="${1:-}"
+SIDECAR_IP="${READING_SIGNALS_READER_IP:-10.254.254.30}"
 
 die() { echo "GATE=BLOCKED STEP=$1 CODE=$2"; exit 1; }
 gate() { echo "$1=$2"; }
 
-[[ "$COMMAND" =~ ^(apply|rollback|status|backup)$ ]] || die USAGE COMMAND_REQUIRED
+check_sidecar_ip() {
+  PREVIOUS_IP="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/../sidecar_ip.py" \
+    "$READER_NETWORK" "$CONTAINER" "$SIDECAR_IP" "$1")" || die "$1" "${PREVIOUS_IP:-SIDECAR_IP_CHECK_FAILED}"
+}
+
+[[ "$COMMAND" =~ ^(preflight|apply|rollback|status|backup)$ ]] || die USAGE COMMAND_REQUIRED
 if [[ "$COMMAND" == backup ]]; then
   docker inspect "$CONTAINER" >/dev/null 2>&1 || die BACKUP SIDECAR_NOT_RUNNING
   BACKUP_FILE="$(docker exec "$CONTAINER" python -m services.reading_signals.maintenance backup)" || die BACKUP BACKUP_FAILED
@@ -53,13 +60,27 @@ if [[ "$COMMAND" == status ]]; then
 fi
 
 APPROVED_SHA="${APPROVED_SHA:-}"
-[[ "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ ]] || die PREFLIGHT APPROVED_SHA_INVALID
+[[ "$COMMAND" == preflight || "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ ]] || die PREFLIGHT APPROVED_SHA_INVALID
 RELEASE_DIR="$STATE_ROOT/${APPROVED_SHA:0:12}"
 SRC="$RELEASE_DIR/source"
 ENV_FILE="$RELEASE_DIR/reading-signals.env"
-compose() {
+COMPOSE_ENV_FILE="$ENV_FILE"
+compose() (
+  # The release file must win over caller overrides, especially during rollback.
+  unset READING_SIGNALS_READER_IP READING_SIGNALS_IMAGE READING_SIGNALS_READER_NETWORK READING_SIGNALS_TRUSTED_PROXY_IPS
   docker compose -p "$PROJECT" -f "$SRC/ops/deploy/reading-signals/compose.yaml" \
-    --env-file "${COMPOSE_ENV_FILE:-$ENV_FILE}" --profile reading-signals "$@"
+    --env-file "$COMPOSE_ENV_FILE" --profile reading-signals "$@"
+)
+# Validate the rendered config, since an older checkout can silently ignore the IP.
+check_compose_ip() {
+  compose config --format json | python3 -I -c '
+import json, sys
+config = json.load(sys.stdin)
+endpoint = config["services"]["reading-signals"]["networks"]["reader_private"]
+sys.exit(not (config["networks"]["reader_private"]["name"] == sys.argv[1]
+              and endpoint.get("ipv4_address", "") == sys.argv[2]
+              and "reading-signals" in endpoint["aliases"]))
+' "$READER_NETWORK" "$SIDECAR_IP" 2>/dev/null || die "$1" COMPOSE_READER_ENDPOINT_MISMATCH
 }
 wait_healthy() {
   local deadline=$((SECONDS + HEALTH_TIMEOUT))
@@ -85,11 +106,20 @@ if [[ "$COMMAND" == rollback ]]; then
   fi
   [[ "$PREVIOUS_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]] || die ROLLBACK PREVIOUS_IMAGE_INVALID
   docker image inspect "$PREVIOUS_IMAGE" >/dev/null 2>&1 || die ROLLBACK PREVIOUS_IMAGE_MISSING
-  # Same settings as the applied release, with only the image swapped back.
+  READER_NETWORK="$(sed -n 's/^READING_SIGNALS_READER_NETWORK=//p' "$ENV_FILE")"
+  SIDECAR_IP="$(head -n 1 "$RELEASE_DIR/previous-ip")" || die ROLLBACK PREVIOUS_IP_MISSING
+  check_sidecar_ip ROLLBACK
+  # Explicitly empty means legacy automatic allocation in Compose.
+  [[ "$SIDECAR_IP" != dynamic ]] || SIDECAR_IP=""
   ROLLBACK_ENV="$RELEASE_DIR/reading-signals.rollback.env"
-  { printf 'READING_SIGNALS_IMAGE=%s\n' "$PREVIOUS_IMAGE"; grep -v '^READING_SIGNALS_IMAGE=' "$ENV_FILE"; } >"$ROLLBACK_ENV"
+  {
+    printf 'READING_SIGNALS_IMAGE=%s\n' "$PREVIOUS_IMAGE"
+    printf 'READING_SIGNALS_READER_IP=%s\n' "$SIDECAR_IP"
+    grep -Ev '^READING_SIGNALS_(IMAGE|READER_IP)=' "$ENV_FILE"
+  } >"$ROLLBACK_ENV"
   chmod 0600 "$ROLLBACK_ENV"
   COMPOSE_ENV_FILE="$ROLLBACK_ENV"
+  check_compose_ip ROLLBACK
   compose up -d --no-build >/dev/null || die ROLLBACK COMPOSE_UP_FAILED
   wait_healthy
   [[ "$health" == healthy ]] || die ROLLBACK "HEALTH_${health:-TIMEOUT}"
@@ -122,8 +152,15 @@ docker network inspect "$EGRESS_NETWORK" >/dev/null 2>&1 || die PREFLIGHT EGRESS
 # or a Reader release could hand the trusted IP to another container.
 TRUSTED_IP="$(docker inspect -f "{{with index .NetworkSettings.Networks \"$READER_NETWORK\"}}{{if .IPAMConfig}}{{.IPAMConfig.IPv4Address}}{{end}}{{end}}" "$READER_CONTAINER" 2>/dev/null || true)"
 [[ "$TRUSTED_IP" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || die PREFLIGHT READER_IP_NOT_FIXED
+if docker inspect "$CONTAINER" >/dev/null 2>&1; then
+  owner="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}/{{index .Config.Labels "com.docker.compose.service"}}' "$CONTAINER")"
+  [[ "$owner" == "$PROJECT/reading-signals" ]] || die PREFLIGHT CONTAINER_NAME_TAKEN_BY_UNMANAGED_CONTAINER
+fi
+check_sidecar_ip PREFLIGHT
+gate SIDECAR_IP "$SIDECAR_IP"
 gate PREFLIGHT PASS
 gate TRUSTED_PROXY_IP "$TRUSTED_IP"
+if [[ "$COMMAND" == preflight ]]; then exit 0; fi
 
 # --- source at the approved commit -----------------------------------------------------------------------
 mkdir -p "$RELEASE_DIR"
@@ -145,11 +182,15 @@ gate BUILD PASS
 gate IMAGE "$IMAGE_ID"
 
 # --- env file (no secrets: URLs, origins, network names, the image id and the trusted IP) ----------------
+# Recheck after the build, before replacing the running sidecar.
+check_sidecar_ip APPLY
 PREVIOUS_IMAGE="$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null || true)"
 # Re-applying the release that is already running must not make it its own rollback target.
 if [[ "$PREVIOUS_IMAGE" == "$IMAGE_ID" && -s "$RELEASE_DIR/previous-image" ]]; then
   PREVIOUS_IMAGE="$(head -n 1 "$RELEASE_DIR/previous-image")"
   gate REAPPLY ROLLBACK_TARGET_KEPT
+else
+  printf '%s\n' "$PREVIOUS_IP" >"$RELEASE_DIR/previous-ip"
 fi
 {
   printf 'READING_SIGNALS_IMAGE=%s\n' "$IMAGE_ID"
@@ -158,12 +199,14 @@ fi
   printf 'READING_SIGNALS_MINIFLUX_BASE_URL=%s\n' "${MINIFLUX_URL%/}"
   printf 'READING_SIGNALS_ALLOWED_WEB_ORIGINS=%s\n' "$ORIGINS"
   printf 'READING_SIGNALS_READER_NETWORK=%s\n' "$READER_NETWORK"
+  printf 'READING_SIGNALS_READER_IP=%s\n' "$SIDECAR_IP"
   printf 'READING_SIGNALS_EGRESS_NETWORK=%s\n' "$EGRESS_NETWORK"
 } >"$ENV_FILE"
 chmod 0600 "$ENV_FILE"
 printf '%s\n' "${PREVIOUS_IMAGE:-none}" >"$RELEASE_DIR/previous-image"
 
 # --- start and wait for health ---------------------------------------------------------------------------
+check_compose_ip APPLY
 compose up -d --no-build >/dev/null || die APPLY COMPOSE_UP_FAILED
 wait_healthy
 [[ "$health" == healthy ]] || {

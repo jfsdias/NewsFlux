@@ -13,6 +13,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
+from ops.deploy.sidecar_ip_cases import NETWORK_COMMANDS, SidecarIPCases
+
 REPO = Path(__file__).resolve().parents[3]
 SCRIPT = REPO / "ops/deploy/discover/deploy.sh"
 IMAGE = "sha256:" + "ab" * 32
@@ -69,7 +71,7 @@ def git(*args, cwd):
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
 
-class DiscoverDeployScriptTests(unittest.TestCase):
+class DiscoverDeployScriptTests(SidecarIPCases, unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -84,7 +86,7 @@ class DiscoverDeployScriptTests(unittest.TestCase):
         self.sha = git("rev-parse", "HEAD", cwd=origin)
         bindir = root / "bin"
         bindir.mkdir()
-        (bindir / "docker").write_text(FAKE_DOCKER)
+        (bindir / "docker").write_text(FAKE_DOCKER.replace('case "$1" in', NETWORK_COMMANDS + 'case "$1" in'))
         (bindir / "docker").chmod(0o755)
         self.root = root
         self.log = root / "docker.log"
@@ -110,6 +112,8 @@ class DiscoverDeployScriptTests(unittest.TestCase):
         }
         for name in ("DISCOVER_NEWS_NETWORK", "DISCOVER_CPUS", "DISCOVER_MEMORY", "DISCOVER_PIDS"):
             self.env.pop(name, None)
+
+        self.setup_network("DISCOVER", "newsflux-discover-headlines", "10.254.254.28")
 
     def run_script(self, command, **env):
         result = subprocess.run(["bash", str(SCRIPT), command], env={**self.env, **env},

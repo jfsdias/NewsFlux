@@ -34,6 +34,8 @@ services:
       NEWSFLUX_AI_ALLOWED_WEB_ORIGINS: "${READING_SIGNALS_ALLOWED_WEB_ORIGINS:?exact NewsFlux origin required}"
     networks:
       reader_private:
+        # An explicitly empty value restores legacy dynamic allocation on rollback.
+        ipv4_address: "${READING_SIGNALS_READER_IP-10.254.254.30}"
         aliases: ["reading-signals"]
       egress: {}
     restart: unless-stopped

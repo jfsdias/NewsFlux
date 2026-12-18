@@ -2,6 +2,7 @@
 # Story candidate ranker sidecar (services/story_ranker): owner-run preflight / apply / rollback / status on the OMV.
 #
 #   sudo -E \
+#     [STORY_RANKER_READER_IP=10.254.254.29] \
 #     STORY_RANKER_READER_NETWORK=<private network shared by the Reader Caddy and the Summary API> \
 #     STORY_RANKER_EGRESS_NETWORK=<network the Summary API uses to reach Miniflux> \
 #     STORY_RANKER_MINIFLUX_BASE_URL=https://<miniflux host> \
@@ -41,7 +42,7 @@
 # sidecar container, waits until it is healthy, then proves from inside the sidecar that Ollama serves the frozen
 # model and that the Reader reaches the sidecar. Writes a receipt. Nothing else on the host changes; the Caddy route
 # ships with ai-functional-release.sh update-caddy and the client flag with READER_SET_STORY_RANKING=1.
-# rollback: recreates the sidecar from the image that ran before this apply with this apply's settings, or removes
+# rollback: recreates the sidecar from the image that ran before this apply with its previous IP policy and this apply's other settings, or removes
 # the sidecar when nothing ran before. No volume exists, so nothing else is left behind.
 # status: state, health, image, revision and limits of the sidecar.
 #
@@ -71,9 +72,15 @@ IMAGE_REPO=newsflux-story-ranker
 EMBEDDING_MODEL="qwen3-embedding:0.6b"
 EMBEDDING_DIGEST=ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d # services/story_ranker/adapters.py
 COMMAND="${1:-}"
+SIDECAR_IP="${STORY_RANKER_READER_IP:-10.254.254.29}"
 
 die() { echo "$1=BLOCKED"; echo "CODE=$2"; exit 1; }
 gate() { echo "$1=$2"; }
+
+check_sidecar_ip() {
+  PREVIOUS_IP="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/../sidecar_ip.py" \
+    "$READER_NETWORK" "$CONTAINER" "$SIDECAR_IP" "$1")" || die "$1" "${PREVIOUS_IP:-SIDECAR_IP_CHECK_FAILED}"
+}
 
 [[ "$COMMAND" =~ ^(preflight|apply|rollback|status)$ ]] || die USAGE COMMAND_REQUIRED
 
@@ -144,6 +151,7 @@ preflight() {
   [[ "$READER_NETWORK" != "$EGRESS_NETWORK" ]] || die PREFLIGHT NETWORKS_MUST_DIFFER
   [[ "${MINIFLUX_URL%/}" =~ $HTTPS_HOST_RE ]] || die PREFLIGHT MINIFLUX_URL_INVALID
   if [[ "$BACKEND" == ollama ]]; then
+    [[ "$OLLAMA_NETWORK" != "$READER_NETWORK" ]] || die PREFLIGHT NETWORKS_MUST_DIFFER
     [[ "$OLLAMA_NETWORK" =~ $NETWORK_RE ]] || die PREFLIGHT OLLAMA_NETWORK_INVALID
     [[ "${OLLAMA_URL%/}" =~ $OLLAMA_RE ]] || die PREFLIGHT OLLAMA_BASE_URL_INVALID
   else
@@ -175,6 +183,8 @@ preflight() {
   if container_exists && [[ "$(container_label)" != "${MANAGED_LABEL#*=}" ]]; then
     die PREFLIGHT CONTAINER_NAME_TAKEN_BY_UNMANAGED_CONTAINER
   fi
+  check_sidecar_ip PREFLIGHT
+  gate SIDECAR_IP "$SIDECAR_IP"
   gate TRUSTED_PROXY_IP "$TRUSTED_IP"
 
   # Resources: the limits must fit what the host has free now, and running the embedding model on this host's
@@ -322,9 +332,11 @@ start_sidecar() { # gate image -> the sidecar runs that image with this release'
   key_file="$(setting KEY_FILE)"
   # LiteLLM backend: the key file, read-only, at a fixed path. It is never copied, printed or put in the environment.
   [[ -n "$key_file" ]] && secret=(--mount "type=bind,src=$key_file,dst=$KEY_IN_CONTAINER,readonly")
+  local -a ip_args=()
+  [[ "$SIDECAR_IP" == dynamic ]] || ip_args=(--ip "$SIDECAR_IP")
   remove_sidecar "$1"
   docker create --name "$CONTAINER" --label "$MANAGED_LABEL" \
-    --network "$(setting READER_NETWORK)" --network-alias "$ALIAS" \
+    --network "$(setting READER_NETWORK)" --network-alias "$ALIAS" ${ip_args[@]+"${ip_args[@]}"} \
     --user 10001:10001 --read-only --tmpfs /tmp:rw,noexec,nosuid,size=256m \
     --cap-drop ALL --security-opt no-new-privileges:true \
     --cpus "$(setting CPUS)" --memory "$(setting MEMORY)" --memory-swap "$(setting MEMORY)" --pids-limit "$(setting PIDS)" \
@@ -333,7 +345,7 @@ start_sidecar() { # gate image -> the sidecar runs that image with this release'
   [[ "$(setting OLLAMA_NETWORK)" != "$(setting EGRESS_NETWORK)" ]] && networks+=("$(setting OLLAMA_NETWORK)")
   for network in "${networks[@]}"; do
     [[ "$network" == "$(setting READER_NETWORK)" ]] && continue
-    docker inspect -f "{{if index .NetworkSettings.Networks \"$network\"}}yes{{end}}" "$CONTAINER" | grep -qx yes && continue
+    docker inspect -f "{{if index .NetworkSettings.Networks \"$network\"}}yes{{end}}" "$CONTAINER" | grep -x yes >/dev/null && continue
     docker network connect "$network" "$CONTAINER" || die "$1" NETWORK_CONNECT_FAILED
   done
   docker start "$CONTAINER" >/dev/null || die "$1" START_FAILED
@@ -355,6 +367,9 @@ if [[ "$COMMAND" == rollback ]]; then
   else
     [[ "$PREVIOUS_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]] || die ROLLBACK PREVIOUS_IMAGE_INVALID
     docker image inspect "$PREVIOUS_IMAGE" >/dev/null 2>&1 || die ROLLBACK PREVIOUS_IMAGE_MISSING
+    READER_NETWORK="$(setting READER_NETWORK)"
+    SIDECAR_IP="$(head -n 1 "$RELEASE_DIR/previous-ip")" || die ROLLBACK PREVIOUS_IP_MISSING
+    check_sidecar_ip ROLLBACK
     start_sidecar ROLLBACK "$PREVIOUS_IMAGE"
     gate IMAGE "$PREVIOUS_IMAGE"
   fi
@@ -388,13 +403,18 @@ IMAGE_ID="$(docker build -q -f "$SRC/services/story_ranker/Dockerfile" \
 gate BUILD PASS
 gate IMAGE "$IMAGE_ID"
 
+# Recheck after the build, before replacing the running sidecar.
+check_sidecar_ip APPLY
 PREVIOUS_IMAGE="$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null || true)"
 # Re-applying the release that is already running must not make it its own rollback target.
 if [[ "$PREVIOUS_IMAGE" == "$IMAGE_ID" && -s "$RELEASE_DIR/previous-image" ]]; then
   PREVIOUS_IMAGE="$(head -n 1 "$RELEASE_DIR/previous-image")"
   gate REAPPLY ROLLBACK_TARGET_KEPT
+else
+  printf '%s\n' "$PREVIOUS_IP" >"$RELEASE_DIR/previous-ip"
 fi
 {
+  printf 'SIDECAR_IP=%s\n' "$SIDECAR_IP"
   printf 'READER_NETWORK=%s\n' "$READER_NETWORK"
   printf 'EGRESS_NETWORK=%s\n' "$EGRESS_NETWORK"
   printf 'OLLAMA_NETWORK=%s\n' "$OLLAMA_NETWORK"
@@ -438,7 +458,7 @@ if [[ "$RERANKER_BACKEND" == litellm ]]; then
     >/dev/null 2>&1 || { echo "$ROLLBACK_HINT"; die APPLY RERANKER_LITELLM_NOT_VERIFIED_FROM_SIDECAR; }
   gate RERANKER_LITELLM_FROM_SIDECAR PASS
 fi
-docker exec "$READER_CONTAINER" wget -qO- -T 5 "http://$ALIAS:8787/healthz" 2>/dev/null | grep -q '"status":"ok"' \
+docker exec "$READER_CONTAINER" wget -qO- -T 5 "http://$ALIAS:8787/healthz" 2>/dev/null | grep '"status":"ok"' >/dev/null \
   || { echo "$ROLLBACK_HINT"; die APPLY READER_CANNOT_REACH_SIDECAR; }
 gate READER_REACHES_SIDECAR PASS
 [[ "$(protected_identity)" == "$protected_before" ]] || { echo "$ROLLBACK_HINT"; die APPLY PROTECTED_CONTAINER_CHANGED; }
@@ -447,6 +467,7 @@ printf '%s\n' "$APPROVED_SHA" >"$STATE_ROOT/CURRENT"
   echo "APPROVED_SHA=$APPROVED_SHA"
   echo "SIDECAR=$CONTAINER $(docker inspect -f '{{.Image}} {{.State.Health.Status}}' "$CONTAINER")"
   echo "PREVIOUS_IMAGE=${PREVIOUS_IMAGE:-none}"
+  echo "SIDECAR_IP=$SIDECAR_IP"
   echo "TRUSTED_PROXY_IP=$TRUSTED_IP"
   echo "LIMITS=cpus=$CPUS memory=$MEMORY pids=$PIDS"
   echo "EMBEDDING_BACKEND=$BACKEND"
