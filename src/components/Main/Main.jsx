@@ -16,6 +16,7 @@ import useModalToggle, { setSettingsOpenRequested } from "@/hooks/useModalToggle
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import { appTourRequestedState, startRequestedAppTour } from "@/store/appTourState"
+import bookFoldState from "@/store/bookFoldState"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { discoverAndSubscribeFeed } from "@/utils/feed-discovery"
@@ -33,7 +34,11 @@ const SettingsModal = () => {
   const { polyglot } = useStore(polyglotState)
 
   const { isBelowMedium } = useScreenWidth()
-  const { isCompact } = useWindowClass()
+  const { isCompact, isMedium } = useWindowClass()
+  // The open book (a MEDIUM window with a vertical fold): Settings is a sheet on the right page,
+  // clear of the crease, instead of a dialog across it.
+  const bookFold = useStore(bookFoldState)
+  const bookPage = isMedium && bookFold ? bookFold : null
   const {
     setSettingsModalVisible,
     setSettingsTabsActiveTab,
@@ -110,8 +115,10 @@ const SettingsModal = () => {
       footer={null}
       title={null}
       visible={settingsModalVisible}
+      wrapStyle={bookPage ? { "--nf-fold-right": `${bookPage.rightLeft}px` } : undefined}
       wrapClassName={classNames("settings-modal-wrapper", {
         "settings-modal-wrapper--compact": isCompact,
+        "settings-modal-wrapper--book-page": bookPage,
       })}
       onCancel={handleCancel}
     >

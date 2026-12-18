@@ -441,3 +441,37 @@ button.home-essentials-sources {
   outline-offset: -2px;
   border-radius: 22px;
 }
+
+/*
+ * The open book (a vertical fold on a MEDIUM window): Essentials become tiles, two per row, the gap
+ * over the crease (the columns of HomeEditorial.css), and the expand action keeps to the left page.
+ */
+.app[data-book-fold][data-window-class="MEDIUM"] .home-essentials-card {
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"] .home-essentials-list {
+  display: grid;
+  grid-template-columns: minmax(0, var(--home-fold-col)) minmax(0, 1fr);
+  gap: 12px var(--home-fold-gap);
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"] .home-essentials-item {
+  padding-bottom: 8px;
+  border-radius: var(--nf-radius-card, 8px);
+  background: var(--nf-surface-content, var(--color-bg-1));
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .home-essentials-item
+  + .home-essentials-item::before {
+  display: none;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"] .home-essentials-expand {
+  justify-content: flex-start;
+  margin-top: 12px;
+  border-top: 0;
+}

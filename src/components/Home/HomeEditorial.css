@@ -368,3 +368,62 @@
     grid-column: auto;
   }
 }
+
+/*
+ * The open book (a vertical fold on a MEDIUM window: the iPhone Duo open flat in landscape): every
+ * two-up grid puts its gap over the crease, so no tile, row or line of text crosses it. The left
+ * column ends 12px before the fold (after the rail and the gutter), the right one starts 12px after.
+ */
+.app[data-book-fold][data-window-class="MEDIUM"] .home-editorial-content {
+  --home-fold-gap: 24px;
+  --home-fold-col: calc(
+    var(--nf-fold-left) - var(--medium-navigation-width, 0px) - var(--home-gutter) -
+      var(--home-fold-gap) / 2
+  );
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"] .home-rows,
+.app[data-book-fold][data-window-class="MEDIUM"] .home-rows.home-tiles {
+  grid-template-columns: minmax(0, var(--home-fold-col)) minmax(0, 1fr);
+  column-gap: var(--home-fold-gap);
+}
+
+/* An odd last tile stays on its page instead of spanning both. */
+.app[data-book-fold][data-window-class="MEDIUM"] .home-row:last-child:nth-child(odd) {
+  grid-column: auto;
+}
+
+/* Highlights: the lead card on the left page (the image above the text, as on a phone) and the
+   other highlights stacked on the right page. */
+.app[data-book-fold][data-window-class="MEDIUM"] .home-highlights {
+  display: grid;
+  grid-template-columns: minmax(0, var(--home-fold-col)) minmax(0, 1fr);
+  column-gap: var(--home-fold-gap);
+  row-gap: 12px;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"] .home-highlights > .home-section-head {
+  grid-column: 1 / -1;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"] .home-highlights > .home-highlight-secondaries {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .article-entry-card-shell.grid-card-wrapper.home-highlight-card
+  .grid-card-content {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"] .home-highlight-card .grid-card-media {
+  flex: none;
+  max-width: none;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"] .home-highlight-card .grid-card-copy {
+  margin-inline: 16px;
+  padding-block: 12px 16px;
+}

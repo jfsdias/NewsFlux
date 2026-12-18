@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
+import { readWindowSegments } from "@/utils/book-fold"
 import { createEditorialLayoutSession, getEditorialWidth } from "@/utils/editorial-layout"
 import { getListColumns } from "@/utils/list-views"
 
 // Column and Card lay their entries out in rows of one to three cards.
 const GRID_LAYOUTS = new Set(["card", "column"])
-const FOLD_QUERY = "(horizontal-viewport-segments: 2)"
 const FOLD_GUTTER = 8
 // The editorial list sizes its modules from this older card count (300px minimum, three at most).
 const EDITORIAL_GAP = 12
@@ -55,17 +55,22 @@ const getLayoutMetrics = (layoutElement, layout) => {
       width: box.width,
     }
   }
-  // A vertical hinge (two side-by-side segments): one column per half, the gap over the hinge.
-  const segments = globalThis.matchMedia?.(FOLD_QUERY).matches
-    ? globalThis.viewport?.segments
-    : null
-  const [first, second] = segments?.length === 2 ? segments : []
+  // A vertical hinge (two side-by-side segments, real or the synthetic open book): one column per
+  // half, the gap over the hinge. Only when the list itself crosses the hinge: a list docked in
+  // the left page beside the reader keeps one column.
+  const segments = readWindowSegments(globalThis)?.segments
+  const [first, second] =
+    segments?.length === 2 ? segments.toSorted((one, other) => one.x - other.x) : []
   const contentLeft = box.left + left
-  const spansFold = Boolean(first && second && first.right > contentLeft + 120)
+  const contentRight = box.right - right
+  const firstRight = first ? first.x + first.width : 0
+  const spansFold = Boolean(
+    first && second && firstRight > contentLeft + 120 && contentRight > second.x + 120,
+  )
   const fold = spansFold
     ? {
-        left: Math.round(first.right - contentLeft - FOLD_GUTTER),
-        gap: Math.round(second.left - first.right + FOLD_GUTTER * 2),
+        left: Math.round(firstRight - contentLeft - FOLD_GUTTER),
+        gap: Math.round(second.x - firstRight + FOLD_GUTTER * 2),
       }
     : null
 

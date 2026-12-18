@@ -95,6 +95,23 @@
   min-width: 0;
 }
 
+/*
+ * The open book (a vertical fold, real or synthetic: the iPhone Duo open flat in landscape): the
+ * rail and the list fill the left page and the reader the right page, flush, so the divider is the
+ * crease itself. Each page is a phone screen; nothing crosses the fold.
+ */
+.app[data-book-fold][data-window-class="MEDIUM"] .entry-col-split {
+  flex: 0 0 calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px));
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"] .article-container-docked {
+  flex: 1 1 0;
+  margin: 0 0 0 calc(var(--nf-fold-right) - var(--nf-fold-left));
+  border-inline-start: 1px solid var(--nf-separator-subtle, var(--color-border-2));
+  border-radius: 0;
+  box-shadow: none;
+}
+
 .article-container-full-size {
   position: absolute;
   z-index: 3;
@@ -149,8 +166,21 @@
   }
 }
 
-.app[data-window-class="COMPACT"] .entry-col {
+/*
+ * Phones: the floating tab bar is glass over the bottom of the screen. Pages without their own
+ * reserve stop above it; the article list runs to the screen's bottom edge and scrolls under the
+ * glass, like Home, with an inner reserve after its last row so that row can scroll clear of the
+ * bar (a row is never cut by a hard line above the bar).
+ */
+.app[data-window-class="COMPACT"] .entry-col:not(:has(> .entry-list)) {
   padding-bottom: var(--nf-floating-bar-clearance);
+}
+
+.app[data-window-class="COMPACT"] .entry-col > .entry-list.entry-list {
+  /* With the end spacer (room for the floating Mark all as read) the last row stops where it did
+     when the column stopped above the bar. */
+  --entry-list-pad-bottom: var(--nf-floating-bar-clearance);
+  scroll-padding-bottom: var(--nf-floating-bar-clearance);
 }
 
 /*

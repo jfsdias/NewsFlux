@@ -114,6 +114,9 @@ export const test = base.extend({
       width = 884,
       height = 1104,
       touch = false,
+      // The screen behind the window; defaults to the viewport. A Split View window passes the
+      // whole screen (the window is a part of it).
+      screen,
       authenticated = true,
       serviceWorkers = "block",
       deviceScaleFactor = 2,
@@ -124,6 +127,7 @@ export const test = base.extend({
       const context = await browser.newContext({
         baseURL,
         viewport: { width, height },
+        ...(screen ? { screen } : {}),
         deviceScaleFactor,
         hasTouch: touch,
         isMobile: touch && width < 1000,

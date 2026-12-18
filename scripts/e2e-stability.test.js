@@ -203,6 +203,8 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("MOBILE-RESTYLE-") &&
         !id.startsWith("NF-STORY-") &&
         !id.startsWith("WIDE-SPLIT-") &&
+        !id.startsWith("DUO-BOOK-") &&
+        !id.startsWith("DUO-SPLIT-") &&
         !id.startsWith("WIDE-SOURCES-") &&
         !id.startsWith("NF-MUTE-") &&
         !id.startsWith("EDITORIAL-") &&
@@ -268,6 +270,8 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-SETTINGS-")).length, 7)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-SOURCES-")).length, 13)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("WIDE-SPLIT-")).length, 6)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-BOOK-")).length, 3)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-SPLIT-")).length, 3)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("WIDE-SOURCES-")).length, 1)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-MUTE-")).length, 2)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("EDITORIAL-")).length, 5)

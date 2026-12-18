@@ -131,6 +131,19 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   --imm-hero-h: clamp(200px, 36vh, 320px);
 }
 
+/* Short windows (a phone in Split View, a phone or a foldable in landscape): a lower hero, so the
+   headline and the first lines of the text show on the first screen. A fold (below) still sets
+   the hero to its top segment. */
+@media (max-height: 719px) {
+  .article-content.article-content--immersive {
+    --imm-hero-h: clamp(160px, 34vh, 240px);
+  }
+
+  .imm-hero[data-image="none"] {
+    --imm-hero-h: clamp(128px, 22vh, 180px);
+  }
+}
+
 .imm-hero__glow {
   position: absolute;
   inset: 0;
