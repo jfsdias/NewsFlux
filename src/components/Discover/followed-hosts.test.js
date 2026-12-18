@@ -133,11 +133,28 @@ test("another account on the same tab never inherits followed hosts after a relo
     setItem: (key, value) => values.set(key, value),
     removeItem: (key) => values.delete(key),
   }
-  // Both sessions start at revision 0 after a reload; only the account tells them apart.
-  const accountA = followedHostsStamp(0, "https://rss.example", "alice")
-  const accountB = followedHostsStamp(0, "https://rss.example", "bob")
+  // Both sessions start at revision 0 after a reload and neither has a username: only the
+  // credential tells the two users apart.
+  const accountA = followedHostsStamp(0, { server: "https://rss.example", token: "token-a" })
+  const accountB = followedHostsStamp(0, { server: "https://rss.example", token: "token-b" })
+  assert.notEqual(accountA, accountB)
+  assert.ok(!accountA.includes("token-a"), "the stamp never carries the credential")
   writeFollowedHosts(storage, accountA, ["news.example"])
   assert.deepEqual(readFollowedHosts(storage, accountA), ["news.example"])
   assert.deepEqual(readFollowedHosts(storage, accountB), [])
   assert.deepEqual(readFollowedHosts(storage, accountA), [], "the other account's set was dropped")
+})
+
+test("without a known account nothing is persisted or read", () => {
+  const values = new Map()
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  }
+  const stamp = followedHostsStamp(0, { server: "https://rss.example", token: "", username: "" })
+  assert.equal(stamp, null)
+  writeFollowedHosts(storage, stamp, ["news.example"])
+  assert.equal(values.size, 0)
+  assert.deepEqual(readFollowedHosts(storage, stamp), [])
 })

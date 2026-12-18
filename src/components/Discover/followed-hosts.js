@@ -46,14 +46,36 @@ export const sanitizeFollowedHosts = (value) => {
   return hosts.slice(-MAX_FOLLOWED_HOSTS)
 }
 
+// FNV-1a: a short, one-way fingerprint so the stamp never carries the credential itself.
+const fingerprint = (text) => {
+  let hash = 0x81_1c_9d_c5
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.codePointAt(index)
+    hash = Math.imul(hash, 0x01_00_01_93) >>> 0
+  }
+  return hash.toString(36)
+}
+
 // The stamp a followed-hosts set is bound to: the data session revision plus the signed-in account.
-// The revision alone restarts at 0 after a reload, so it cannot tell two accounts on one tab apart.
-export const followedHostsStamp = (sessionRevision, server, username) =>
-  JSON.stringify([sessionRevision, server ?? "", username ?? ""])
+// The revision restarts at 0 after a reload and the username may be empty, so the account is the
+// server plus a fingerprint of its credential (a token or username and password), which differs
+// per user. Without a server or a credential there is no identity: null, and nothing is persisted.
+export const followedHostsStamp = (sessionRevision, auth) => {
+  const server = typeof auth?.server === "string" ? auth.server : ""
+  const credential =
+    auth?.token || (auth?.username ? `${auth.username}:${auth.password ?? ""}` : "")
+  if (!server || !credential) {
+    return null
+  }
+  return JSON.stringify([sessionRevision, server, fingerprint(credential)])
+}
 
 // The hosts hidden in this session. A stamp from another session (account switch) is removed and
 // reads as empty, so one account's follows never hide another account's Discover.
 export const readFollowedHosts = (storage, sessionRevision) => {
+  if (sessionRevision === null) {
+    return []
+  }
   const stored = readJson(storage, FOLLOWED_HOSTS_STORAGE_KEY)
   if (!stored) {
     return []
@@ -70,6 +92,9 @@ export const readFollowedHosts = (storage, sessionRevision) => {
 export const writeFollowedHosts = (storage, sessionRevision, hosts) => {
   const list = typeof hosts === "string" || hosts == null ? [] : [...hosts]
   const sanitized = sanitizeFollowedHosts(list)
+  if (sessionRevision === null) {
+    return sanitized
+  }
   writeJson(storage, FOLLOWED_HOSTS_STORAGE_KEY, { revision: sessionRevision, hosts: sanitized })
   return sanitized
 }
