@@ -174,6 +174,12 @@ class PinnedHTTPClientTests(unittest.TestCase):
             def settimeout(self, _timeout):
                 pass
 
+            def dup(self):
+                return self
+
+            def shutdown(self, _how):
+                pass
+
             def close(self):
                 pass
 
@@ -350,6 +356,12 @@ class PinnedHTTPClientTests(unittest.TestCase):
 
         class FakeSocket:
             def settimeout(self, _timeout):
+                pass
+
+            def dup(self):
+                return self
+
+            def shutdown(self, _how):
                 pass
 
             def close(self):
@@ -534,8 +546,33 @@ class PinnedHTTPClientTests(unittest.TestCase):
         )
 
 
-    def _serve_once(self, script):
+    # --- Real sockets: one deadline for the whole exchange, over HTTP and HTTPS --------------------
+
+    @classmethod
+    def _tls_material(cls):
+        """A throwaway self-signed certificate for 127.0.0.1 (None when openssl is unavailable)."""
+        if hasattr(cls, "_tls_dir"):
+            return cls._tls_dir
+        import shutil
+        import subprocess
+        import tempfile
+
+        cls._tls_dir = None
+        if shutil.which("openssl"):
+            directory = tempfile.mkdtemp(prefix="nf-fallback-tls-")
+            result = subprocess.run(
+                ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                 "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+                 "-keyout", f"{directory}/key.pem", "-out", f"{directory}/cert.pem"],
+                capture_output=True, check=False,
+            )
+            if result.returncode == 0:
+                cls._tls_dir = directory
+        return cls._tls_dir
+
+    def _serve_once(self, script, *, tls: bool = False):
         """Run `script(conn)` for one local connection; record when the client hung up."""
+        import ssl
         import threading
         import time as real_time
 
@@ -543,18 +580,30 @@ class PinnedHTTPClientTests(unittest.TestCase):
         listener.bind(("127.0.0.1", 0))
         listener.listen(1)
         seen: dict[str, float] = {}
+        server_context = None
+        if tls:
+            server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            directory = self._tls_material()
+            server_context.load_cert_chain(f"{directory}/cert.pem", f"{directory}/key.pem")
 
         def serve() -> None:
-            conn, _ = listener.accept()
+            raw, _ = listener.accept()
+            raw.settimeout(3)
+            try:
+                conn = server_context.wrap_socket(raw, server_side=True) if server_context else raw
+            except OSError:
+                raw.close()
+                seen["closed"] = real_time.monotonic()
+                return
             with conn:
-                conn.settimeout(3)
-                request = b""
-                while not request.endswith(b"\r\n\r\n{}"):  # the whole POST, or closing resets it
-                    chunk = conn.recv(65_536)
-                    if not chunk:
-                        return
-                    request += chunk
                 try:
+                    request = b""
+                    while not request.endswith(b"\r\n\r\n{}"):  # the whole POST, or closing resets it
+                        chunk = conn.recv(65_536)
+                        if not chunk:
+                            seen["closed"] = real_time.monotonic()
+                            return
+                        request += chunk
                     script(conn)
                     if conn.recv(1) == b"":
                         seen["closed"] = real_time.monotonic()
@@ -565,13 +614,25 @@ class PinnedHTTPClientTests(unittest.TestCase):
         server.start()
         return listener, listener.getsockname()[1], server, seen
 
-    def _post(self, port: int, timeout: float):
-        return _send_pinned_request(
-            "POST", f"http://127.0.0.1:{port}/x", "127.0.0.1", port, {}, timeout, 1024, body=b"{}"
-        )
+    def _post(self, port: int, timeout: float, *, tls: bool = False):
+        import ssl
+
+        scheme = "https" if tls else "http"
+        if not tls:
+            return _send_pinned_request(
+                "POST", f"{scheme}://127.0.0.1:{port}/x", "127.0.0.1", port, {}, timeout, 1024, body=b"{}"
+            )
+        trusted = ssl.create_default_context(cafile=f"{self._tls_material()}/cert.pem")
+        with patch("ssl.create_default_context", return_value=trusted):
+            return _send_pinned_request(
+                "POST", f"{scheme}://127.0.0.1:{port}/x", "127.0.0.1", port, {}, timeout, 1024, body=b"{}"
+            )
+
+    def _modes(self):
+        return (False, True) if self._tls_material() else (False,)
 
     def test_real_responses_with_length_or_chunked_body_still_succeed(self) -> None:
-        for raw, expected in (
+        cases = (
             (b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nzzzzzz", b"zzzzzz"),
             (
                 b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
@@ -579,37 +640,56 @@ class PinnedHTTPClientTests(unittest.TestCase):
                 b"ok",
             ),
             (b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nok", b"ok"),
-        ):
-            def script(conn, raw=raw):
-                conn.sendall(raw)
-                if b"Content-Length" not in raw and b"chunked" not in raw:
-                    conn.shutdown(socket.SHUT_WR)
+        )
+        for tls in self._modes():
+            for raw, expected in cases:
+                with self.subTest(tls=tls, expected=expected):
+                    def script(conn, raw=raw):
+                        conn.sendall(raw)
+                        if b"Content-Length" not in raw and b"chunked" not in raw:
+                            if hasattr(conn, "unwrap"):
+                                conn.unwrap()
+                            else:
+                                conn.shutdown(socket.SHUT_WR)
 
-            listener, port, server, _ = self._serve_once(script)
-            try:
-                response = self._post(port, 2.0)
-            finally:
-                server.join(timeout=3)
-                listener.close()
-            self.assertEqual((response.status, response.body), (200, expected))
+                    listener, port, server, _ = self._serve_once(script, tls=tls)
+                    try:
+                        response = self._post(port, 2.0, tls=tls)
+                    finally:
+                        server.join(timeout=3)
+                        listener.close()
+                    self.assertEqual((response.status, response.body), (200, expected))
 
-    def _assert_refused_within_budget(self, script, budget: float = 0.4) -> None:
+    @staticmethod
+    def _open_descriptors() -> int:
+        import os
+
+        return len(os.listdir("/proc/self/fd" if os.path.isdir("/proc/self/fd") else "/dev/fd"))
+
+    def _assert_refused_within_budget(self, script, *, tls: bool, budget: float = 0.3) -> None:
         import time as real_time
 
-        listener, port, server, seen = self._serve_once(script)
+        before = self._open_descriptors()
+        listener, port, server, seen = self._serve_once(script, tls=tls)
         started = real_time.monotonic()
+        held = None
         try:
-            with self.assertRaises(FetchError) as caught:
-                self._post(port, budget)
+            try:
+                self._post(port, budget, tls=tls)
+            except FetchError as exc:  # keep the traceback alive, unlike assertRaises
+                held = exc
             elapsed = real_time.monotonic() - started
-            # The exception (and its traceback) is still alive: the connection must already be closed.
             server.join(timeout=3)
         finally:
             listener.close()
-        self.assertNotIsInstance(caught.exception, ConnectError)  # sent: never retried elsewhere
-        self.assertLess(elapsed, budget + 0.3)
+        self.assertIsNotNone(held, "a late exchange must fail")
+        self.assertIsNotNone(held.__traceback__)
+        self.assertNotIsInstance(held, ConnectError)  # sent: never retried elsewhere
+        self.assertLess(elapsed, budget + 0.2)
         self.assertIn("closed", seen)
-        self.assertLess(seen["closed"] - started, budget + 0.6)
+        # With the exception and its frames still alive, no client descriptor is left open.
+        self.assertLessEqual(self._open_descriptors(), before)
+        del held
 
     def test_a_trickled_body_is_cut_at_the_budget(self) -> None:
         import time as real_time
@@ -617,20 +697,54 @@ class PinnedHTTPClientTests(unittest.TestCase):
         def script(conn):
             conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\n")
             for byte in b"0123456789":
-                real_time.sleep(0.12)
+                real_time.sleep(0.1)
                 conn.sendall(bytes([byte]))
 
-        self._assert_refused_within_budget(script)
+        for tls in self._modes():
+            with self.subTest(tls=tls):
+                self._assert_refused_within_budget(script, tls=tls)
 
     def test_trickled_headers_are_cut_at_the_budget(self) -> None:
         import time as real_time
 
         def script(conn):
             for line in (b"HTTP/1.1 200 OK\r\n", b"X-A: 1\r\n", b"X-B: 2\r\n", b"X-C: 3\r\n", b"X-D: 4\r\n", b"\r\n"):
-                real_time.sleep(0.12)
+                real_time.sleep(0.1)
                 conn.sendall(line)
 
-        self._assert_refused_within_budget(script)
+        for tls in self._modes():
+            with self.subTest(tls=tls):
+                self._assert_refused_within_budget(script, tls=tls)
+
+    def test_a_stalled_tls_handshake_is_cut_at_the_budget_as_a_connect_failure(self) -> None:
+        import threading
+        import time as real_time
+
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        port = listener.getsockname()[1]
+        release = threading.Event()
+
+        def serve() -> None:  # accepts TCP but never answers the TLS ClientHello
+            conn, _ = listener.accept()
+            with conn:
+                release.wait(3)
+
+        server = threading.Thread(target=serve, daemon=True)
+        server.start()
+        started = real_time.monotonic()
+        try:
+            with self.assertRaises(ConnectError):  # nothing was sent: may be retried elsewhere
+                _send_pinned_request(
+                    "GET", f"https://127.0.0.1:{port}/x", "127.0.0.1", port, {}, 0.3, 1024
+                )
+            elapsed = real_time.monotonic() - started
+        finally:
+            release.set()
+            server.join(timeout=3)
+            listener.close()
+        self.assertLess(elapsed, 0.3 + 0.2)
 
 if __name__ == "__main__":
     unittest.main()
