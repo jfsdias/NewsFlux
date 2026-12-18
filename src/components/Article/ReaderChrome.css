@@ -222,11 +222,8 @@
 }
 
 .article-end__title {
-  display: -webkit-box;
-  overflow: hidden;
   font: var(--nf-type-card-title);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
 }
 
 .article-end__meta {

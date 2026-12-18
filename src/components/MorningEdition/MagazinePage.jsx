@@ -6,7 +6,7 @@ const THUMB_KINDS = new Set(["wide", "portrait"])
 
 /**
  * One magazine page: the lead and its secondary stories, laid out by `layout.kind` (see
- * utils/magazine-layout). Row heights come from the same layout, so the page never overflows.
+ * utils/magazine-layout). Row heights are minimums. Long headlines can extend the page.
  */
 const MagazinePage = ({ entryOf, handlers, label, layout, page, polyglot, side }) => {
   const lead = entryOf(page.leadId)

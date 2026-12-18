@@ -57,16 +57,11 @@
 
 .row-card-shell .article-entry-title.row-card-title,
 .tile-card-shell .article-entry-title.tile-card-title {
-  display: -webkit-box;
   margin: 0;
   padding-inline-start: 0;
   color: var(--nf-text-primary, var(--color-text-1));
   font: 700 18px/24px var(--nf-font-ui);
   letter-spacing: -0.012em;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  overflow: hidden;
   overflow-wrap: anywhere;
 }
 
@@ -81,8 +76,7 @@
   font-weight: 500;
 }
 
-/* The unread dot sits in the card's leading gutter, level with the title's first line (the title
-   itself clips its overflow for the line clamp, so the dot hangs off a wrapper). */
+/* The unread dot sits in the card's leading gutter, level with the title's first line. */
 .list-card-headline {
   position: relative;
   --list-card-dot-top: 8px;

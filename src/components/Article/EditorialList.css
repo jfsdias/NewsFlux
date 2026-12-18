@@ -85,8 +85,6 @@
 
 .editorial-module.editorial-lead .grid-card-title {
   font: var(--nf-type-title-l);
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
 }
 
 .editorial-module.editorial-lead .grid-card-summary {
@@ -148,16 +146,11 @@
 
 :is(.article-entry-card-shell, .article-entry).editorial-module.editorial-brief
   .editorial-brief-title {
-  display: -webkit-box;
   margin: 0;
   padding-inline-start: 0;
   color: var(--nf-text-secondary, var(--color-text-2));
   font: var(--nf-type-label);
   font-weight: 400;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
   overflow-wrap: anywhere;
 }
 
@@ -192,8 +185,6 @@
 
 .editorial-module.editorial-tile .grid-card-title {
   font: var(--nf-type-card-title);
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
 }
 
 /* A pair that lost its partner (section break, mute) spans the row with the image beside the

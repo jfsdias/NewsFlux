@@ -261,7 +261,7 @@ body[arco-theme="dark"] {
 
 /*
  * The magazine. The stage is the page area between the header and the page footer: the view
- * measures it and cuts pages to fit (utils/magazine-layout), so nothing here scrolls. Row heights
+ * measures it and cuts pages to fit (utils/magazine-layout), with vertical scrolling for long headlines. Minimum row heights
  * come in as --mag-row-h and the number of secondary columns as --mag-cols.
  */
 .mag-stage {
@@ -273,6 +273,7 @@ body[arco-theme="dark"] {
   margin: 14px 0 0;
   overflow: hidden;
   touch-action: pan-y;
+  container: mag-stage / size;
 }
 
 .mag-turn {
@@ -300,7 +301,8 @@ body[arco-theme="dark"] {
 .mag-page {
   display: grid;
   flex: 1 1 auto;
-  grid-template-rows: minmax(0, 1fr) var(--mag-row-h);
+  overflow-y: auto;
+  grid-template-rows: minmax(min-content, 1fr) minmax(var(--mag-row-h), max-content);
   gap: 12px;
   min-width: 0;
   min-height: 0;
@@ -311,21 +313,21 @@ body[arco-theme="dark"] {
   grid-template-columns: repeat(var(--mag-cols), minmax(0, 1fr));
   gap: 12px;
   min-width: 0;
-  min-height: 0;
+  min-height: min-content;
 }
 
 .mag-page[data-kind="portrait"] {
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(min-content, 1fr) auto;
 }
 
 .mag-page[data-kind="portrait"] .mag-secondaries {
   grid-template-columns: minmax(0, 1fr);
-  grid-auto-rows: var(--mag-row-h);
+  grid-auto-rows: minmax(var(--mag-row-h), max-content);
   gap: 8px;
 }
 
 .mag-page[data-kind="band"] {
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: minmax(min-content, 1fr);
   grid-template-columns: minmax(280px, 40%) minmax(0, 1fr);
 }
 
@@ -333,7 +335,7 @@ body[arco-theme="dark"] {
 .mag-story {
   position: relative;
   min-width: 0;
-  min-height: 0;
+  min-height: min-content;
   overflow: hidden;
   border-radius: 18px;
   color: var(--card-on-tint);
@@ -358,14 +360,12 @@ body[arco-theme="dark"] {
 }
 
 .mag-headline {
-  display: -webkit-box;
   margin: 0;
-  overflow: hidden;
   color: var(--card-on-tint);
   font-family: var(--me-font-headline);
   font-weight: 600;
-  -webkit-box-orient: vertical;
   text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 
 /* The headline is the link; its hit area covers the whole story. */
@@ -502,17 +502,14 @@ body[arco-theme="dark"] {
   justify-content: center;
   gap: 10px;
   min-width: 0;
-  min-height: 0;
+  min-height: min-content;
   padding: 20px 24px 14px;
-  overflow: hidden;
-  container: mag-lead / size;
+  container: mag-lead / inline-size;
 }
 
 .mag-lead-headline {
   font-size: clamp(22px, 1.6vw + 12px, 30px);
-  line-height: 1.14;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  line-height: 1.2;
 }
 
 .mag-lead-excerpt {
@@ -545,7 +542,7 @@ body[arco-theme="dark"] {
 }
 
 /* A tall lead (a portrait page) has room for more of the excerpt. */
-@container mag-lead (min-height: 260px) {
+@container mag-stage (min-height: 540px) {
   .mag-lead-excerpt {
     -webkit-line-clamp: 4;
     line-clamp: 4;
@@ -564,23 +561,16 @@ body[arco-theme="dark"] {
 }
 
 /* A short lead drops the excerpt before anything else. */
-@container mag-lead (max-height: 236px) {
+@container mag-stage (max-height: 480px) {
   .mag-lead-excerpt {
     -webkit-line-clamp: 1;
     line-clamp: 1;
   }
 }
 
-@container mag-lead (max-height: 200px) {
+@container mag-stage (max-height: 420px) {
   .mag-lead-excerpt {
     display: none;
-  }
-}
-
-@container mag-lead (max-height: 150px) {
-  .mag-lead-headline {
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
   }
 }
 
@@ -606,7 +596,7 @@ body[arco-theme="dark"] {
   border-radius: 7px;
 }
 
-@container mag-lead (max-height: 260px) {
+@container mag-stage (max-height: 540px) {
   .mag-lead-mark {
     display: none;
   }
@@ -618,7 +608,8 @@ body[arco-theme="dark"] {
 }
 
 .mag-page[data-kind="portrait"] .mag-lead-media {
-  flex: 0 0 34%;
+  flex: 1 1 34%;
+  min-height: 64px;
   max-height: 280px;
 }
 
@@ -674,7 +665,7 @@ body[arco-theme="dark"] {
 .mag-secondary {
   display: grid;
   grid-template:
-    "headline headline" minmax(0, 1fr)
+    "headline headline" minmax(min-content, 1fr)
     "eyebrow star" 44px / minmax(0, 1fr) 44px;
   column-gap: 4px;
   padding: 12px 4px 2px 14px;
@@ -683,7 +674,7 @@ body[arco-theme="dark"] {
 .mag-secondary--thumb {
   grid-template:
     "thumb thumb" 72px
-    "headline headline" minmax(0, 1fr)
+    "headline headline" minmax(min-content, 1fr)
     "eyebrow star" 44px / minmax(0, 1fr) 44px;
   row-gap: 10px;
   padding-top: 0;
@@ -709,15 +700,11 @@ body[arco-theme="dark"] {
   padding-right: 10px;
   font-size: 17px;
   line-height: 1.22;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
 }
 
-/* Without a thumbnail there is room for a fourth line, set a little larger. */
+/* Headlines without a thumbnail use the larger type size. */
 .mag-page[data-kind="wide"] .mag-secondary:not(.mag-secondary--thumb) .mag-secondary-headline {
   font-size: 19px;
-  -webkit-line-clamp: 5;
-  line-clamp: 5;
 }
 
 /* Source over age, so a narrow card keeps both. */
@@ -752,10 +739,10 @@ body[arco-theme="dark"] {
   grid-area: star;
 }
 
-/* Portrait rows: thumbnail, two lines of headline over the source, the star at the end. */
+/* Portrait rows: thumbnail, headline over the source, the star at the end. */
 .mag-page[data-kind="portrait"] .mag-secondary {
   grid-template:
-    "headline star" minmax(0, 1fr)
+    "headline star" minmax(min-content, 1fr)
     "eyebrow star" auto / minmax(0, 1fr) 44px;
   row-gap: 2px;
   padding: 7px 2px 7px 14px;
@@ -764,7 +751,7 @@ body[arco-theme="dark"] {
 
 .mag-page[data-kind="portrait"] .mag-secondary--thumb {
   grid-template:
-    "thumb headline star" minmax(0, 1fr)
+    "thumb headline star" minmax(min-content, 1fr)
     "thumb eyebrow star" auto / 48px minmax(0, 1fr) 44px;
   column-gap: 12px;
   padding-left: 10px;
@@ -787,8 +774,6 @@ body[arco-theme="dark"] {
   padding-right: 0;
   font-size: 15.5px;
   line-height: 1.2;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
 }
 
 .mag-page[data-kind="portrait"] .mag-secondary .mag-star {
@@ -798,6 +783,7 @@ body[arco-theme="dark"] {
 /* A row has one line for source · age. */
 .mag-page[data-kind="portrait"] .mag-secondary .mag-eyebrow {
   display: block;
+  min-height: 1lh;
 }
 
 .mag-page[data-kind="portrait"] .mag-secondary .mag-eyebrow-dot {
@@ -1343,8 +1329,6 @@ body {
 
 .mag-page[data-kind="band"] .mag-secondary-headline {
   font-size: 17px;
-  -webkit-line-clamp: 5;
-  line-clamp: 5;
 }
 
 /* The deck: toast row, the four buttons, then progress and provenance. */
