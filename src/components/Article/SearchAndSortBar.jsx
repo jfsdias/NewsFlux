@@ -40,6 +40,7 @@ import { polyglotState } from "@/hooks/useLanguage"
 import useListHeaderCollapse from "@/hooks/useListHeaderCollapse"
 import useModalToggle from "@/hooks/useModalToggle"
 import useScreenWidth from "@/hooks/useScreenWidth"
+import useTitleWrap from "@/hooks/useTitleWrap"
 import useWindowClass from "@/hooks/useWindowClass"
 import {
   contentState,
@@ -357,6 +358,11 @@ const DateFilter = ({
     </Suspense>
   )
 }
+
+// Phones: a source name that does not fit its row at full size steps down a size and may take two
+// lines instead of being cut to "MUNDO M…" beside the search and options buttons (useTitleWrap
+// measures the row; the character count cannot tell).
+const COMPACT_TITLE_WRAP_CLASS = "list-header-name-long"
 
 // "Updated 2 minutes ago", refreshed every 30 seconds without touching the list itself.
 const UpdatedLabel = ({ polyglot, updatedAt }) => {
@@ -737,6 +743,12 @@ const SearchAndSortBar = ({
     const info = infoMap[infoFrom] || { key: "", count: 0 }
     return { feed: null, title: info.key ? polyglot.t(info.key) : "", count: info.count }
   }, [infoFrom, id, categories, feeds, dynamicCount, polyglot])
+  const compactTitleRef = useRef(null)
+  const compactTitleWraps = useTitleWrap(compactTitleRef, {
+    enabled: isCompactHeader && !selectionMode,
+    title,
+    wrapClass: COMPACT_TITLE_WRAP_CLASS,
+  })
 
   const toggleOrderDirection = () => {
     const newOrderDirection = orderDirection === "desc" ? "asc" : "desc"
@@ -853,16 +865,16 @@ const SearchAndSortBar = ({
           </div>
         ) : (
           <>
+            {/* The source's name owns the title row; its count sits with "Updated …" below. */}
             <div className="list-header-row">
-              <div className="list-header-title">
+              <div ref={compactTitleRef} className="list-header-title">
                 <ListTitlePicker
-                  className="list-header-name list-title"
                   current={{ from: infoFrom, id }}
                   title={title}
+                  className={`list-header-name list-title${
+                    compactTitleWraps ? ` ${COMPACT_TITLE_WRAP_CLASS}` : ""
+                  }`}
                 />
-                {isArticleListReady && !articleListError && count >= 0 && (
-                  <span className="list-header-meta">{getCountLabel()}</span>
-                )}
               </div>
               <ActiveButton
                 plain
@@ -930,7 +942,14 @@ const SearchAndSortBar = ({
                 <div className="list-header-row list-header-row-secondary">
                   <ArticleStatusFilter source={infoFrom} variant="pills" />
                   {isArticleListReady && !articleListError && (
-                    <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
+                    <div className="list-header-status">
+                      {count >= 0 && (
+                        <span className="list-header-meta list-header-count">
+                          {getCountLabel()}
+                        </span>
+                      )}
+                      <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
+                    </div>
                   )}
                 </div>
               </div>

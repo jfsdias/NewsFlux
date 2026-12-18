@@ -172,9 +172,10 @@
 }
 
 /* The floating Mark all as read is a 48px round button 16px above the bottom bar; the last row
-   ends a further 16px above it, so it never covers a thumbnail. */
+   ends a further 16px above it, so it never covers a thumbnail. A pill moved up its band publishes
+   the larger room it needs as --nf-mark-all-end-space (FooterPanel). */
 .article-list-end-spacer {
-  height: calc(16px + 48px + 16px);
+  height: var(--nf-mark-all-end-space, calc(16px + 48px + 16px));
 }
 
 .article-list-state-compact {

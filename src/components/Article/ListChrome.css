@@ -47,11 +47,13 @@
   outline-offset: 2px;
 }
 
+/* A list title is never cut (no ellipsis, no line clamp): a name too wide for its row wraps to as
+   many lines as it needs, breaking inside a word only when one word alone is wider than the row. */
 .list-title-text {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+  white-space: normal;
 }
 
 .list-title-chevron {
@@ -491,6 +493,14 @@ body:not([arco-theme="dark"]) .list-hero:not(.list-hero-has-image) {
 /* ---------- phones held upright: the glass header keeps its overlay ---------- */
 .search-and-sort-bar-compact .list-title {
   --nf-list-title-size: 26px;
+}
+
+/* A source name that takes more than one line at 26px (measured: useTitleWrap) steps down to 22px
+   with tighter lines. It still wraps to as many lines as it needs: nothing is ever cut. */
+.search-and-sort-bar-compact .list-title.list-header-name-long {
+  --nf-list-title-size: 22px;
+  padding-block: 4px;
+  line-height: 1.15;
 }
 
 .search-and-sort-bar-compact .list-header-title {

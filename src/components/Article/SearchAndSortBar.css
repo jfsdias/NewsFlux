@@ -688,13 +688,11 @@
   min-width: 0;
 }
 
+/* Never cut: the name wraps inside .list-title-text (ListChrome.css). */
 .list-header-name {
   min-width: 0;
-  overflow: hidden;
   color: var(--nf-text-primary, var(--color-text-1));
   font: var(--nf-type-title-l);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .list-header-meta {
@@ -710,6 +708,27 @@
   text-align: end;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Count over "Updated …" at the trailing end of the pill row: secondary to the source's name. */
+.list-header-status {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+}
+
+.list-header-status .list-header-meta {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-header-status .list-header-count {
+  color: var(--nf-text-secondary);
 }
 
 .list-header-date-anchor {

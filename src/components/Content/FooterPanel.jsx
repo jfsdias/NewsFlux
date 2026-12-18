@@ -45,9 +45,12 @@ import { runEntryMutation } from "@/utils/entry-mutation-state"
 import {
   clampFloatingPosition,
   createFloatingPositionBounds,
-  denormalizeFloatingPosition,
-  normalizeFloatingPosition,
-  parseFloatingPositionPreference,
+  hasClearFloatingPosition,
+  migrateFloatingPositionPreference,
+  readFloatingPositionPreference,
+  readVisibleViewport,
+  resolveFloatingPosition,
+  serializeFloatingPosition,
 } from "@/utils/floating-mark-all-position"
 import { startLongPress } from "@/utils/long-press"
 import {
@@ -74,9 +77,145 @@ const updateEntriesAsRead = (entryIds) => {
 }
 
 const MARK_ALL_READ_POSITION_STORAGE_KEY = "newsflux:ux-reach-01:mark-all-read-position"
+// Phones: the pill may slide anywhere along the bottom (either thumb) but rise at most this far
+// above its docked place. Higher up it would park over the stories being read, where no scroll
+// position could ever uncover the text under it.
+const COMPACT_MAX_LIFT_PX = 96
+// Room under the last row for the docked pill: 16px gap + 48px pill + 16px gap (ArticleList.css).
+const DOCKED_END_SPACE_PX = 80
+const END_SPACE_PROPERTY = "--nf-mark-all-end-space"
+// The other list controls the moved pill must never cover: the rail beside the list (as one column,
+// since its buttons recentre when the pill leaves it), the list header with Search and options, and
+// the footer's Mark older, filters and Refresh. The header's controls are also kept one by one
+// (readListHeaderControlRects), for the layouts where the header is not a single box.
+const LIST_CONTROL_SELECTORS = [
+  ".list-control-rail",
+  ".search-and-sort-bar",
+  ".entry-panel:not(.entry-panel-rail) > :not(.mark-all-read-floating)",
+]
+// The list header's own controls, whatever the layout draws there: the title picker, the status
+// filters (Unread, All, Starred), Search and the options. In the rail layout the header is the top
+// of the list's scroll content, not one box, so its controls are found one by one.
+const LIST_HEADER_CONTAINER_SELECTORS = [
+  ".search-and-sort-bar",
+  ".list-header-overlay",
+  ".list-title-row",
+  ".list-hero",
+  ".list-pill-bar",
+]
+const INTERACTIVE_SELECTORS = [
+  "a[href]",
+  "button",
+  "input:not([type=hidden])",
+  "select",
+  "textarea",
+  "label",
+  "summary",
+  "[role=button]",
+  "[role=link]",
+  "[role=tab]",
+  "[role=radio]",
+  "[role=checkbox]",
+  "[role=switch]",
+  "[role=combobox]",
+  "[role=menuitem]",
+  "[tabindex]:not([tabindex='-1'])",
+]
+const LIST_HEADER_CONTROL_SELECTOR = LIST_HEADER_CONTAINER_SELECTORS.flatMap((container) =>
+  INTERACTIVE_SELECTORS.map((control) => `${container} ${control}`),
+).join(",")
+// How far the element's scroll containers have carried it from the place it has with the list at
+// the top, where a reload, a new list or a scroll back up shows it again. A scroller is counted only
+// when the element moves with it: a sticky box (the rail layout's filters) stays pinned in its
+// scroller, and a fixed one in the window, so getBoundingClientRect already gives where they are.
+const readScrollOffset = (element) => {
+  let x = 0
+  let y = 0
+  let pinned = false
+  for (let node = element; node?.parentElement; node = node.parentElement) {
+    const { position } = globalThis.getComputedStyle(node)
+    if (position === "fixed") {
+      break
+    }
+    if (position === "sticky") {
+      pinned = true
+    }
+    const parent = node.parentElement
+    if (parent.scrollTop || parent.scrollLeft) {
+      if (pinned) {
+        // The scroller the sticky box is pinned in; the ones above it still carry it.
+        pinned = false
+        continue
+      }
+      x += parent.scrollLeft
+      y += parent.scrollTop
+    }
+  }
+  return { x, y }
+}
+const isRendered = (element) =>
+  typeof element.checkVisibility === "function"
+    ? element.checkVisibility({ visibilityProperty: true })
+    : globalThis.getComputedStyle(element).visibility !== "hidden"
+const readListHeaderControlRects = (floatingControl) => {
+  const rects = []
+  for (const element of globalThis.document.querySelectorAll(LIST_HEADER_CONTROL_SELECTOR)) {
+    if (floatingControl?.contains(element) || element.contains(floatingControl)) {
+      continue
+    }
+    const { left, top, right, bottom, width, height } = element.getBoundingClientRect()
+    if (width <= 0 || height <= 0 || !isRendered(element)) {
+      continue
+    }
+    // Where the control is now, and, when the list's scrolling has carried it away, where it is
+    // again with the list back at the top.
+    rects.push({ left, top, right, bottom })
+    const offset = readScrollOffset(element)
+    if (offset.x !== 0 || offset.y !== 0) {
+      rects.push({
+        left: left + offset.x,
+        top: top + offset.y,
+        right: right + offset.x,
+        bottom: bottom + offset.y,
+      })
+    }
+  }
+  return rects
+}
+const readListControlRects = (floatingControl) => {
+  const rects = readListHeaderControlRects(floatingControl)
+  for (const element of globalThis.document.querySelectorAll(LIST_CONTROL_SELECTORS.join(","))) {
+    if (floatingControl?.contains(element)) {
+      continue
+    }
+    const { left, top, right, bottom, width, height } = element.getBoundingClientRect()
+    if (width <= 0 || height <= 0) {
+      continue
+    }
+    if (element.matches(".list-control-rail")) {
+      // The rail's own box is padded around its buttons: keep the column the buttons span, over
+      // the rail's whole height, so the gap is measured from the buttons themselves.
+      const buttons = [...element.querySelectorAll(".arco-btn")]
+        .filter((button) => !floatingControl?.contains(button))
+        .map((button) => button.getBoundingClientRect())
+        .filter((rect) => rect.width > 0 && rect.height > 0)
+      if (buttons.length > 0) {
+        rects.push({
+          left: Math.min(...buttons.map((rect) => rect.left)),
+          top,
+          right: Math.max(...buttons.map((rect) => rect.right)),
+          bottom,
+        })
+        continue
+      }
+    }
+    rects.push({ left, top, right, bottom })
+  }
+  return rects
+}
 const readPositionPreference = () => {
   try {
-    return parseFloatingPositionPreference(
+    return readFloatingPositionPreference(
       globalThis.localStorage.getItem(MARK_ALL_READ_POSITION_STORAGE_KEY),
     )
   } catch {
@@ -158,10 +297,15 @@ const MarkAllReadButton = ({
     const desktopSidebarRight = desktopSidebar?.getBoundingClientRect().right ?? 0
     const compactNavigationHeight = compactNavigation?.getBoundingClientRect().height ?? 0
     const safeBottom = readSafeArea("bottom")
+    // The visible area, not the layout viewport: on iOS the keyboard shrinks only the former, and
+    // a pill clamped to innerHeight would rest behind it.
+    const viewport = readVisibleViewport()
 
     return createFloatingPositionBounds({
-      viewportWidth: globalThis.innerWidth,
-      viewportHeight: globalThis.innerHeight,
+      viewportWidth: viewport.width,
+      viewportHeight: viewport.height,
+      viewportTop: viewport.top,
+      viewportLeft: viewport.left,
       controlWidth: Math.max(48, rect.width),
       controlHeight: Math.max(48, rect.height),
       safeArea: {
@@ -170,10 +314,23 @@ const MarkAllReadButton = ({
         bottom: Math.max(safeBottom, compactNavigationHeight),
         left: Math.max(readSafeArea("left"), mediumNavigationRight, desktopSidebarRight),
       },
+      ...(compact ? { maxLift: COMPACT_MAX_LIFT_PX } : {}),
+      obstacles: readListControlRects(control),
+      obstacleGap: globalThis.matchMedia?.("(any-pointer: coarse)").matches ? 8 : 4,
+      ...(rect.width > 0 && rect.height > 0
+        ? { footprint: { width: rect.width, height: rect.height } }
+        : {}),
     })
-  }, [])
+  }, [compact])
 
   const applyFloatingPosition = useCallback((nextPosition) => {
+    const { current } = floatingPositionRef
+    if (
+      current === nextPosition ||
+      (current && nextPosition && current.x === nextPosition.x && current.y === nextPosition.y)
+    ) {
+      return
+    }
     floatingPositionRef.current = nextPosition
     setPosition(nextPosition)
   }, [])
@@ -211,18 +368,21 @@ const MarkAllReadButton = ({
         return
       }
 
-      const normalized = normalizeFloatingPosition(nextPosition, bounds)
+      const preference = serializeFloatingPosition(nextPosition, bounds)
+      // Show the place that was saved: the list may have scrolled under a held pill, so the
+      // controls it keeps clear of are not where they were when it last moved.
+      setFloatingMode(resolveFloatingPosition(preference, bounds))
       setMarkAllReadMoved(true)
       try {
         globalThis.localStorage.setItem(
           MARK_ALL_READ_POSITION_STORAGE_KEY,
-          JSON.stringify({ version: 1, ...normalized }),
+          JSON.stringify(preference),
         )
       } catch {
         // Local placement is optional; blocked storage must not affect Mark All.
       }
     },
-    [getFloatingBounds],
+    [getFloatingBounds, setFloatingMode],
   )
 
   const cancelPointerDrag = useCallback(
@@ -276,7 +436,7 @@ const MarkAllReadButton = ({
         cancelPointerDrag(activeDrag.pointerId)
       }
 
-      const storedPosition = readPositionPreference()
+      let storedPosition = readPositionPreference()
       setMarkAllReadMoved(Boolean(storedPosition))
       if (!storedPosition) {
         if (isFloatingRef.current) {
@@ -292,7 +452,32 @@ const MarkAllReadButton = ({
         return
       }
 
-      setFloatingMode(denormalizeFloatingPosition(storedPosition, bounds))
+      if (storedPosition.version === 1) {
+        // A v1 place was a fraction of the whole window's height: convert it once, against the
+        // bounds it is first read with, and keep the v2 value so later resizes never reinterpret it.
+        const migrated = migrateFloatingPositionPreference(storedPosition, bounds)
+        try {
+          globalThis.localStorage.setItem(
+            MARK_ALL_READ_POSITION_STORAGE_KEY,
+            JSON.stringify(migrated),
+          )
+        } catch {
+          // Unsaved, the v1 value is converted again next time, to the same place.
+        }
+        storedPosition = migrated
+      }
+
+      if (!hasClearFloatingPosition(bounds)) {
+        // No room clear of the other controls in this window: rest docked, keep the saved place.
+        if (isFloatingRef.current) {
+          isFloatingRef.current = false
+          setIsFloating(false)
+          applyFloatingPosition(null)
+        }
+        return
+      }
+
+      setFloatingMode(resolveFloatingPosition(storedPosition, bounds))
     }
 
     let resizeFrame = null
@@ -311,16 +496,60 @@ const MarkAllReadButton = ({
     // event already fired: reconcile again next frame, once the navigation has its final size.
     handleResize()
     globalThis.addEventListener("resize", handleResize)
+    // iOS opens the keyboard by shrinking only the visual viewport; window gets no resize then.
+    const { visualViewport } = globalThis
+    visualViewport?.addEventListener("resize", handleResize)
+    // Scrolling the list moves the controls the pill keeps clear of: the filters pin to the top
+    // of the list, then sit lower again with the list back at the top. Keep the saved place
+    // against where they are now, once a frame, unless a finger or the mouse is moving the pill.
+    let scrollFrame = null
+    const handleScroll = () => {
+      if (scrollFrame !== null || !isFloatingRef.current) {
+        return
+      }
+      scrollFrame = globalThis.requestAnimationFrame(() => {
+        scrollFrame = null
+        if (isFloatingRef.current && !pointerDragRef.current) {
+          reconcilePosition()
+        }
+      })
+    }
+    globalThis.document.addEventListener("scroll", handleScroll, { capture: true, passive: true })
     return () => {
       globalThis.removeEventListener("resize", handleResize)
+      visualViewport?.removeEventListener("resize", handleResize)
+      globalThis.document.removeEventListener("scroll", handleScroll, { capture: true })
       if (resizeFrame !== null) {
         globalThis.cancelAnimationFrame(resizeFrame)
+      }
+      if (scrollFrame !== null) {
+        globalThis.cancelAnimationFrame(scrollFrame)
       }
       if (suppressClickTimerRef.current !== null) {
         globalThis.clearTimeout(suppressClickTimerRef.current)
       }
     }
   }, [applyFloatingPosition, cancelPointerDrag, getFloatingBounds, setFloatingMode])
+
+  // The list ends with room for the pill wherever it rests (docked or moved), so the last row can
+  // always scroll clear of it. ArticleList's end spacer reads this property.
+  useLayoutEffect(() => {
+    const root = globalThis.document.documentElement
+    const actionButton = floatingControlRef.current?.querySelector(".mark-all-read-action")
+    if (!compact || isHidden || !actionButton) {
+      root.style.removeProperty(END_SPACE_PROPERTY)
+      return
+    }
+
+    const compactNavigation = globalThis.document.querySelector(".compact-nav-bar")
+    // Layout-viewport coordinates on both sides: the list and the fixed pill share that box, even
+    // while the keyboard narrows what is visible (the pill's bounds follow the visual viewport).
+    const listBottom =
+      globalThis.innerHeight - (compactNavigation?.getBoundingClientRect().height ?? 0)
+    const space = Math.ceil(listBottom - actionButton.getBoundingClientRect().top + 16)
+    root.style.setProperty(END_SPACE_PROPERTY, `${Math.max(DOCKED_END_SPACE_PX, space)}px`)
+    return () => root.style.removeProperty(END_SPACE_PROPERTY)
+  }, [compact, isFloating, isHidden, position])
 
   const armClickSuppression = () => {
     suppressNextClickRef.current = true
