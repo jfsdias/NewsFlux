@@ -521,5 +521,30 @@ for (const viewport of ROOM_VIEWPORTS) {
         await expectHeaderClearAfterReload(page, `walked to Unread at ${size}`)
       },
     )
+
+    test(
+      `LIST-ROOM-4-held-${size}${suffix}: scrolled 500px, dragged onto the pinned Unread filter and held while the list returns to the top, the pill rests clear once released`,
+      details,
+      async ({ openApp }) => {
+        const { page } = await openRoomList(openApp, viewport)
+        await scrollListTo(page, 500)
+        const target = await unreadTarget(page, `${size} scrolled`)
+
+        const start = await pillCentre(page)
+        await page.mouse.move(start.x, start.y)
+        await page.mouse.down()
+        await page.waitForTimeout(600)
+        await page.mouse.move(target.x, target.y, { steps: 10 })
+        await scrollListTo(page, 0)
+        await page.mouse.up()
+        await page.keyboard.press("Escape")
+        await nextFrames(page)
+        await expectNoControlCovered(
+          page,
+          `held on Unread at ${size} while the list returned to the top`,
+        )
+        await expectHeaderClearAfterReload(page, `held on Unread at ${size}`)
+      },
+    )
   }
 }

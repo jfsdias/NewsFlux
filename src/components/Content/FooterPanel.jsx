@@ -369,6 +369,9 @@ const MarkAllReadButton = ({
       }
 
       const preference = serializeFloatingPosition(nextPosition, bounds)
+      // Show the place that was saved: the list may have scrolled under a held pill, so the
+      // controls it keeps clear of are not where they were when it last moved.
+      setFloatingMode(resolveFloatingPosition(preference, bounds))
       setMarkAllReadMoved(true)
       try {
         globalThis.localStorage.setItem(
@@ -379,7 +382,7 @@ const MarkAllReadButton = ({
         // Local placement is optional; blocked storage must not affect Mark All.
       }
     },
-    [getFloatingBounds],
+    [getFloatingBounds, setFloatingMode],
   )
 
   const cancelPointerDrag = useCallback(
