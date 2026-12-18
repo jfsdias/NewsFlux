@@ -503,7 +503,19 @@ body:not([arco-theme="dark"]) .list-hero:not(.list-hero-has-image) {
   line-height: 1.15;
 }
 
+/* Owner rule: the list/feed title is never truncated with an ellipsis. On a narrow phone the
+   title wraps to a second line and the meta drops below it instead of being cut. */
+.search-and-sort-bar-compact .list-header-name,
+.search-and-sort-bar-compact .list-title-text {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .search-and-sort-bar-compact .list-header-title {
+  flex-wrap: wrap;
+  row-gap: 2px;
   min-width: 0;
 }
 
