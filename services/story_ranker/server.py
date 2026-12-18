@@ -1,15 +1,21 @@
 """HTTP API of the NewsFlux story-candidate ranker sidecar.
 
-Routes: GET /healthz, GET /v1/profiles, POST /v1/rank. Ranking authenticates the caller's existing Miniflux
-API key (the same gate as the reading-signals sidecar) and runs through a bounded, per-account fair queue,
-because one ranking request keeps the CPU busy for a long time.
+Routes: GET /healthz, GET /v1/profiles, POST /v1/rank, POST /v1/near-duplicates. Ranking and
+near-duplicate detection authenticate the caller's existing Miniflux API key (the same gate as the
+reading-signals sidecar) and run through a bounded, per-account fair queue, because one inference
+request keeps the CPU busy for a long time.
 
-Ranking runs on a similarity profile: the client may pass a `profile` id in the rank body, but only one the
-server declares in GET /v1/profiles; without one it gets the deployment's default. When STORY_RANKER_PROFILES
-is unset the server synthesizes a single `server-default` profile from the legacy environment variables, so a
-pre-profile deployment behaves exactly as before. Each profile has its own embedder/reranker pair, model
-contract and LRU caches (the profile id is part of every cache key). Unavailability and inference failures
-answer with code PROFILE_UNAVAILABLE and a machine-readable `reason_code` (never server text in the UI).
+Ranking runs on a similarity profile: the client may pass a `profile` id in the request body, but only
+one the server declares in GET /v1/profiles; without one it gets the deployment's default. When
+STORY_RANKER_PROFILES is unset the server synthesizes a single `server-default` profile from the legacy
+environment variables, so a pre-profile deployment behaves exactly as before. Each profile has its own
+embedder/reranker pair, model contract and LRU caches (the profile id is part of every cache key).
+Unavailability and inference failures answer with code PROFILE_UNAVAILABLE and a machine-readable
+`reason_code` (never server text in the UI).
+
+/v1/near-duplicates answers raw title-embedding cosine pairs (same feed included, 72 h window, no
+rerank) for the client's feed triage; the cosine floor is the active profile's `near_dup_min_cosine`
+when present, else STORY_RANKER_NEAR_DUP_MIN_COSINE. /v1/rank is unchanged.
 """
 
 from __future__ import annotations
@@ -43,7 +49,15 @@ from services.story_ranker.adapters import (
     build_runtime_provenance_receipt,
     configure_deterministic_cpu_runtime,
 )
-from services.story_ranker.core import CANDIDATE_K, PAIR_WINDOW_HOURS, rank_story_candidates
+from services.story_ranker.core import (
+    CANDIDATE_K,
+    NEAR_DUP_TOP_K,
+    NEAR_DUP_WINDOW_HOURS,
+    PAIR_WINDOW_HOURS,
+    find_near_duplicates,
+    near_duplicate_min_cosine,
+    rank_story_candidates,
+)
 from services.story_ranker.profiles import (
     REASON_INFERENCE_FAILED,
     REASON_UNAVAILABLE,
@@ -370,7 +384,7 @@ def make_handler(
             self._write_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
 
         def do_POST(self) -> None:  # noqa: N802
-            if self.path != "/v1/rank":
+            if self.path not in ("/v1/rank", "/v1/near-duplicates"):
                 self._write_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
                 return
 
@@ -433,14 +447,32 @@ def make_handler(
                 )
                 return
 
+            # The near-duplicate cosine floor comes from the active similarity profile when it
+            # declares one; STORY_RANKER_NEAR_DUP_MIN_COSINE is the fallback.
+            profile_min_cosine = profile.thresholds.get("near_dup_min_cosine")
+            min_cosine = (
+                float(profile_min_cosine)
+                if profile_min_cosine is not None
+                else near_duplicate_min_cosine()
+            )
+
             try:
-                candidates = rank_story_candidates(
-                    entries,
-                    embedder=runtime.embedder,
-                    reranker=runtime.reranker,
-                    candidate_k=CANDIDATE_K,
-                    window_hours=PAIR_WINDOW_HOURS,
-                )
+                if self.path == "/v1/rank":
+                    candidates = rank_story_candidates(
+                        entries,
+                        embedder=runtime.embedder,
+                        reranker=runtime.reranker,
+                        candidate_k=CANDIDATE_K,
+                        window_hours=PAIR_WINDOW_HOURS,
+                    )
+                else:
+                    pairs = find_near_duplicates(
+                        entries,
+                        embedder=runtime.embedder,
+                        min_cosine=min_cosine,
+                        window_hours=NEAR_DUP_WINDOW_HOURS,
+                        top_k=NEAR_DUP_TOP_K,
+                    )
             except ValueError as exc:
                 self._write_json(
                     HTTPStatus.BAD_REQUEST,
@@ -472,16 +504,24 @@ def make_handler(
                 gate.release(account)
 
             runtime.contract.settle()
-            self._write_json(
-                HTTPStatus.OK,
-                {
+            if self.path == "/v1/rank":
+                response = {
                     "candidates": candidates,
                     "model": runtime.contract.get(),
                     "profile": profile.id,
                     "thresholds": profile.thresholds,
                     "persistent_state": False,
-                },
-            )
+                }
+            else:
+                response = {
+                    "pairs": pairs,
+                    "model": runtime.contract.get(),
+                    "profile": profile.id,
+                    "thresholds": profile.thresholds,
+                    "near_dup_min_cosine": min_cosine,
+                    "persistent_state": False,
+                }
+            self._write_json(HTTPStatus.OK, response)
 
         def _request_is_secure(self) -> bool:
             if isinstance(self.connection, ssl.SSLSocket):
