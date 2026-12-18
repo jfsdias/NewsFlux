@@ -73,3 +73,49 @@ test("a Shortcut answer opens the sheet by itself only for its own article, afte
   assert.equal(opensSummaryOnShortcutReturn({ results, entryId: "501", tappedAt }), false)
   assert.equal(opensSummaryOnShortcutReturn({}), false)
 })
+
+test("an answer opens the sheet by itself at most once, even after a reload", () => {
+  const tappedAt = 1000
+  const results = {
+    501: { summary: "Boats.", truncated: false, receivedAt: 2000 },
+    502: { summary: "Bakery.", truncated: false, receivedAt: 3000 },
+  }
+  // The sheet already opened by itself for that answer (the marker persists with the answer, so
+  // a reload starts with it): not again.
+  assert.equal(
+    opensSummaryOnShortcutReturn({ results, entryId: 501, tappedAt, shown: { 501: 2000 } }),
+    false,
+  )
+  assert.equal(
+    opensSummaryOnShortcutReturn({ results, entryId: 501, tappedAt, shown: { 501: 5000 } }),
+    false,
+  )
+  // A newer answer for the same article (received after the marker) still opens once.
+  assert.equal(
+    opensSummaryOnShortcutReturn({
+      results: { 501: { summary: "Newer.", truncated: false, receivedAt: 4000 } },
+      entryId: 501,
+      tappedAt,
+      shown: { 501: 2000 },
+    }),
+    true,
+  )
+  // The marker of another article does not consume this one.
+  assert.equal(
+    opensSummaryOnShortcutReturn({ results, entryId: 502, tappedAt, shown: { 501: 9000 } }),
+    true,
+  )
+  // No marker: the first auto-open.
+  assert.equal(opensSummaryOnShortcutReturn({ results, entryId: 501, tappedAt, shown: {} }), true)
+  assert.equal(opensSummaryOnShortcutReturn({ results, entryId: 501, tappedAt, shown: null }), true)
+  // A malformed marker never blocks.
+  assert.equal(
+    opensSummaryOnShortcutReturn({
+      results,
+      entryId: 501,
+      tappedAt,
+      shown: { 501: "soon" },
+    }),
+    true,
+  )
+})

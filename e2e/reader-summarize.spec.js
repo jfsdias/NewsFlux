@@ -378,7 +378,6 @@ test("READER-SUMMARIZE-5: one tap on the rail's Summarize sends and the sheet sh
   mock,
   openApp,
 }) => {
-  test.skip(!AI_BUILD, "Summarize exists only where the article can be summarized (AI build)")
   const { page, errors, summaryRequests } = await openReader(openApp, mock, WIDE, {
     theme: "dark",
     immersive: true,
@@ -390,6 +389,16 @@ test("READER-SUMMARIZE-5: one tap on the rail's Summarize sends and the sheet sh
     name: "Summarize",
     exact: true,
   })
+  if (!AI_BUILD) {
+    // Summaries are off in this build: the rail has no Summarize, whatever the account — nothing
+    // is sent and no sheet opens (the scenario still runs and passes, the contract rejects
+    // SKIPPED).
+    await expect(button).toHaveCount(0)
+    await expect(sheet(page)).toHaveCount(0)
+    expect(summaryRequests).toEqual([])
+    expect(errors).toEqual([])
+    return
+  }
   await expect(button).toBeVisible()
   await button.click()
   // One tap: the request goes out and the summary appears in the sheet, nothing else to tap.

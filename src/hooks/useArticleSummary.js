@@ -11,6 +11,7 @@ import {
   acceptShortcutText,
   clearShortcutResult,
   shortcutResultsState,
+  shortcutShownState,
   shortcutTapState,
 } from "@/store/shortcutSummaryState"
 import isArticleIntelligenceEnabled from "@/utils/article-intelligence-feature"
@@ -63,6 +64,9 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
   const shortcutResults = useStore(shortcutResultsState)
   // When the reader last tapped Summarize to open the Shortcut in this session.
   const shortcutTappedAt = useStore(shortcutTapState)
+  // Answers the summary sheet already opened by itself for (persisted, so a reload does not
+  // open the sheet again for the same answer).
+  const shortcutShown = useStore(shortcutShownState)
   // { entryId, code }: why this article's summary did not come from the chosen engine.
   const [engineNotice, setEngineNotice] = useState(null)
   const stopWatchingRef = useRef(null)
@@ -121,9 +125,12 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     entryId,
   )
 
+  // Aborts the in-flight request only when this hook really goes away: on unmount, or when the
+  // article/session changes (React runs this cleanup before the next setup). The setup itself
+  // must not abort: a summary started in a layout effect while mounting (the Morning Edition
+  // sheet's own start-on-open) is already in requestRef by the time this effect first runs, and
+  // aborting here would cancel it before it ever left.
   useEffect(() => {
-    requestRef.current?.controller.abort()
-    requestRef.current = null
     return () => {
       requestRef.current?.controller.abort()
       requestRef.current = null
@@ -417,11 +424,17 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
   const shortcutResult =
     canSummarize && shortcutChosen && !shortcutWaiting ? (shortcutResults[entryId] ?? null) : null
   // The Shortcut answer waiting to be shown for this article when it came back by x-callback
-  // after a tap in this session: the reader's summary sheet opens by itself for it (ArticleDetail).
-  // Only an answer that already arrived is shown; nothing is sent or launched.
+  // after a tap in this session: the reader's summary sheet opens by itself for it, at most once
+  // per answer (ArticleDetail). Only an answer that already arrived is shown; nothing is sent
+  // or launched.
   const pendingShortcutReturn =
     shortcutResult &&
-    opensSummaryOnShortcutReturn({ results: shortcutResults, entryId, tappedAt: shortcutTappedAt })
+    opensSummaryOnShortcutReturn({
+      results: shortcutResults,
+      entryId,
+      tappedAt: shortcutTappedAt,
+      shown: shortcutShown,
+    })
       ? shortcutResult
       : null
   const cached =

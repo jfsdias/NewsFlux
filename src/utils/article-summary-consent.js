@@ -19,16 +19,22 @@ export const startsSummaryOnOpen = ({ canSummarize, engine, insideTap = false, s
 
 // A Shortcut answer that came back by x-callback opens the summary sheet by itself when the
 // reader returns to the article — but only when all of these hold: there is an answer pending for
-// this very article (same entry id), and it arrived after a tap in this session (`tappedAt`,
-// recorded when the reader tapped Summarize to open the Shortcut). The tap is the consent; here
-// only an answer that already arrived is shown, nothing is sent or opened. Any other case
-// leaves the article as it was.
-export const opensSummaryOnShortcutReturn = ({ results, entryId, tappedAt }) => {
+// this very article (same entry id), it arrived after a tap in this session (`tappedAt`,
+// recorded when the reader tapped Summarize to open the Shortcut), and the sheet has not already
+// opened by itself for that answer (`shown`, persisted with the answer, so a reload does not
+// open it again: at most once per answer). The tap is the consent; here only an answer that
+// already arrived is shown, nothing is sent or opened. Any other case leaves the article as
+// it was.
+export const opensSummaryOnShortcutReturn = ({ results, entryId, tappedAt, shown }) => {
   if (!Number.isSafeInteger(entryId) || entryId <= 0) {
     return false
   }
   const result = results?.[entryId] ?? null
   if (!result || !Number.isFinite(result.receivedAt)) {
+    return false
+  }
+  const shownAt = shown?.[entryId]
+  if (Number.isFinite(shownAt) && shownAt >= result.receivedAt) {
     return false
   }
   return Number.isFinite(tappedAt) && result.receivedAt >= tappedAt

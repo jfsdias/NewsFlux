@@ -552,5 +552,22 @@ test("ON-DEVICE-6: the x-callback answer opens the sheet by itself, but only aft
   )
   expect(await launches(page)).toEqual([])
   expect(requests).toEqual([])
+
+  // At most once per answer, even after a reload: the shown marker persisted with the answer, so
+  // the reloaded page does not open the sheet by itself — Summarize still shows the answer.
+  await page.keyboard.press("Escape")
+  await expect(sheet(page)).toBeHidden()
+  await page.reload()
+  await expect(page.locator(".article-title")).toContainText("A bakery that opens at four")
+  await expect(sheet(page)).toHaveCount(0)
+  await page
+    .getByTestId("reader-action-bar")
+    .getByRole("button", { name: "Summarize", exact: true })
+    .click()
+  await expect(sheet(page).getByTestId("shortcut-summary-result")).toContainText(
+    "The bakery queue answer came back by itself.",
+  )
+  expect(await launches(page)).toEqual([])
+  expect(requests).toEqual([])
   expect(errors).toEqual([])
 })

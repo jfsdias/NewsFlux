@@ -10,17 +10,17 @@ import { expect, test } from "./support/fixtures.js"
  *
  * A hold only ever opens a summary, so it exists only while the article can be summarized: AI on in
  * the build (VITE_ARTICLE_INTELLIGENCE_ENABLED=1) and a provisioned API key. Where it cannot be,
- * a held finger does nothing (READER-HOLD-9, which runs in every build). The scenarios that need
- * the hold to fire (1, 3, 7) run against an AI build; the default build has AI off and skips them.
- * A fired hold is a tap on Summarize: it sends at once, and the sheet shows the summary (here, the
- * refused request's recoverable error) with no second tap.
+ * a held finger does nothing (READER-HOLD-9). The scenarios that need the hold to fire (1, 3, 7)
+ * assert its absence in a build with AI off instead of skipping, so every ID runs and passes in
+ * every build — the scenario contract rejects SKIPPED. A fired hold is a tap on Summarize: it
+ * sends at once, and the sheet shows the summary (here, the refused request's recoverable error)
+ * with no second tap.
  */
 
 const INNER_LANDSCAPE = { id: "951", width: 951, height: 669 }
 const INNER_PORTRAIT = { id: "669", width: 669, height: 951 }
 const VIEWPORTS = [INNER_LANDSCAPE, INNER_PORTRAIT]
 const AI_BUILD = process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED === "1"
-const AI_BUILD_ONLY = "the hold exists only where the article can be summarized (AI build)"
 // Set HOLD_SCREENSHOTS=1 to keep pictures of the hold moment and the sheet under
 // test-results/reader-hold-summary.
 const SCREENSHOTS = process.env.HOLD_SCREENSHOTS === "1"
@@ -137,7 +137,6 @@ for (const posture of holdThemes) {
     mock,
     openApp,
   }) => {
-    test.skip(!AI_BUILD, AI_BUILD_ONLY)
     const { page, errors, aiRequests } = await openReader(openApp, mock, posture.viewport, {
       themeMode: posture.theme,
     })
@@ -145,6 +144,18 @@ for (const posture of holdThemes) {
     expect(aiRequests).toEqual([])
     const point = await holdPoint(page)
     const touch = await touchSession(page)
+    if (!AI_BUILD) {
+      // AI off in this build: the hold does not exist — the held touch does nothing.
+      await touch.down(point)
+      await page.waitForTimeout(1800)
+      await touch.up()
+      await touch.detach()
+      expect(await rippleSeen(page)).toBe(false)
+      await expect(sheet(page)).toHaveCount(0)
+      expect(aiRequests).toEqual([])
+      expect(errors).toEqual([])
+      return
+    }
 
     await touch.down(point)
     await expect(ripple(page)).toBeVisible()
@@ -225,10 +236,20 @@ for (const viewport of VIEWPORTS) {
     mock,
     openApp,
   }) => {
-    test.skip(!AI_BUILD, AI_BUILD_ONLY)
     const { page } = await openReader(openApp, mock, viewport)
     const point = await holdPoint(page)
     const touch = await touchSession(page)
+    if (!AI_BUILD) {
+      // AI off in this build: the hold never starts, so moving cannot call anything off.
+      await touch.down(point)
+      await touch.move({ x: point.x, y: point.y + 12 })
+      await page.waitForTimeout(1000)
+      await touch.up()
+      await touch.detach()
+      expect(await rippleSeen(page)).toBe(false)
+      await expect(sheet(page)).toHaveCount(0)
+      return
+    }
     await touch.down(point)
     await expect(ripple(page)).toBeVisible()
     // 12 px: past the hold's 10 px, short of the browser's own scroll slop, so it is the hold
@@ -311,10 +332,19 @@ test("READER-HOLD-7: under reduced motion the hold shows the arc without rings",
   mock,
   openApp,
 }) => {
-  test.skip(!AI_BUILD, AI_BUILD_ONLY)
   const { page } = await openReader(openApp, mock, INNER_LANDSCAPE)
   await page.emulateMedia({ reducedMotion: "reduce" })
   const touch = await touchSession(page)
+  if (!AI_BUILD) {
+    // AI off in this build: no hold, so no ripple under reduced motion either.
+    await touch.down(await holdPoint(page))
+    await page.waitForTimeout(1800)
+    await touch.up()
+    await touch.detach()
+    expect(await rippleSeen(page)).toBe(false)
+    await expect(sheet(page)).toHaveCount(0)
+    return
+  }
   await touch.down(await holdPoint(page))
   await expect(ripple(page)).toBeVisible()
   await expect(page.getByTestId("hold-ripple-arc")).toBeAttached()
@@ -358,14 +388,14 @@ test("READER-HOLD-8: a held mouse button does nothing (the desktop has the Summa
 // open a sheet saying summaries are not set up. The hold now does nothing there, in any build.
 for (const { id, provisionedApiKey } of [
   { id: "no-key", provisionedApiKey: false },
-  { id: "ai-off", provisionedApiKey: true },
+  // "ai-off" names the default build, where AI is off in the build itself. On an AI build the flag
+  // cannot be switched off, so the same "cannot summarize" check runs without a provisioned key.
+  { id: "ai-off", provisionedApiKey: AI_BUILD ? false : true },
 ]) {
   test(`READER-HOLD-9-${id}: where the article cannot be summarized, a held touch does nothing`, async ({
     mock,
     openApp,
   }) => {
-    // With AI on and a key, the article can be summarized: "ai-off" needs the default build.
-    test.skip(id === "ai-off" && AI_BUILD, "AI is on in this build")
     const { page, errors, aiRequests } = await openReader(
       openApp,
       mock,

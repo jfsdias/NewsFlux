@@ -61,6 +61,7 @@ import { activeContentState, contentState } from "@/store/contentState"
 import { catalogFeedsByIdState, dataState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
 import { articleDetailSettingsState } from "@/store/settingsState"
+import { markShortcutResultShown } from "@/store/shortcutSummaryState"
 import getExplicitArticleDoi from "@/utils/article-doi"
 import { parseSanitizedArticleHtml } from "@/utils/article-html-sanitizer"
 import returnToArticleImage from "@/utils/article-image-return"
@@ -626,7 +627,9 @@ const ArticleDetail = forwardRef((_, ref) => {
 
   // The Shortcut's x-callback answer to this article opens the sheet by itself when the reader
   // comes back to it: only the answer that already arrived is shown — nothing is sent or launched
-  // (the tap on Summarize was the consent). Any other article opens without a sheet.
+  // (the tap on Summarize was the consent). Any other article opens without a sheet. The sheet
+  // opens by itself at most once per answer: the shown marker is persisted with the answer, so a
+  // reload does not open it again.
   const { pendingShortcutReturn } = articleSummary
   const autoShownReceivedAtRef = useRef(0)
   useEffect(() => {
@@ -637,6 +640,8 @@ const ArticleDetail = forwardRef((_, ref) => {
       return
     }
     autoShownReceivedAtRef.current = pendingShortcutReturn.receivedAt
+    // Consume the answer for the auto-open (persisted, so it survives a reload).
+    markShortcutResultShown(activeContent.id, pendingShortcutReturn.receivedAt)
     setIsSummarySheetLoaded(true)
     setHoldSummaryEntryId(activeContent.id)
   }, [pendingShortcutReturn, activeContent.id])

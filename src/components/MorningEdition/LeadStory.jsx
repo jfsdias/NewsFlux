@@ -1,4 +1,5 @@
 import { IconThunderbolt } from "@arco-design/web-react/icon"
+import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { useState } from "react"
 
@@ -8,8 +9,10 @@ import ResponsiveCover from "@/components/Article/ResponsiveCover"
 import FeedIcon from "@/components/ui/FeedIcon"
 import useCardTint from "@/hooks/useCardTint"
 import useStoryHold from "@/hooks/useStoryHold"
+import { authState } from "@/store/authState"
 import { generateReadingTime } from "@/utils/date"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
+import { canSummarizeStories, isStoryHoldEnabled } from "@/utils/story-hold"
 
 const tintStyle = (tint) => ({
   "--card-tint": tint.tint,
@@ -25,7 +28,11 @@ const tintStyle = (tint) => ({
 const LeadStory = ({ entry, isRead, onOpen, onSummarize, onToggleStar, polyglot }) => {
   const tint = useCardTint(entry)
   const [imageFailed, setImageFailed] = useState(false)
-  const hold = useStoryHold(() => onSummarize(entry))
+  // The card's hold follows the reader's rule: it exists only while the story can be summarized
+  // (AI on in the build, a provisioned key); without that a held finger does nothing.
+  const hold = useStoryHold(() => onSummarize(entry), {
+    enabled: isStoryHoldEnabled({ canSummarize: canSummarizeStories(useStore(authState)) }),
+  })
   const hasImage = Boolean(entry.coverSource) && !imageFailed
   const title = getEntryDisplayTitle(entry.title, polyglot.t("article_card.untitled_article"))
   const excerpt = typeof entry.previewText === "string" ? entry.previewText : ""
