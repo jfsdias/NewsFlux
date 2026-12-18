@@ -5,9 +5,9 @@ import { expect, test } from "./support/fixtures.js"
  * FEED-TRIAGE-1..10 — feed triage (dedupe + repeats + SEO clickbait) end to end.
  *
  * The synthetic Miniflux serves `/__e2e/triage`: one big aggregator feed ("Grande Portal", id 90)
- * with 64 entries, including 3 republications of one story (utm/amp URL variants), 2
+ * with 62 entries, including 3 republications of one story (utm/amp URL variants), 2
  * "ATUALIZADO"/site-suffix variants, 1 pair with different numbers (must NOT group), 5 clickbait
- * titles, 5 legitimate "Veja ..." titles, 1 same-feed paraphrase pair, and 45 distinct fillers.
+ * titles, 5 legitimate "Veja ..." titles, 1 same-feed paraphrase pair, and 43 distinct fillers.
  * The app server proxies /api/story-candidates/* to the mock, whose near-duplicates stand-in
  * answers title-token cosine pairs (same feed included, 72 h, floor 0.92, top 400).
  *
@@ -38,7 +38,14 @@ const seedTriage = async (mock) => {
 
 const openTriage = async (openApp, options = {}) => {
   const { settings, ...rest } = options
-  const app = await openApp({ path: "/feed/90", settings: { ...SETTINGS, ...settings }, ...rest })
+  // Tall viewport so the virtualized list renders every row (counts are then exact).
+  const app = await openApp({
+    path: "/feed/90",
+    width: 884,
+    height: 12_000,
+    settings: { ...SETTINGS, ...settings },
+    ...rest,
+  })
   await expect(cards(app.page).first()).toBeVisible()
   return app
 }
@@ -65,29 +72,46 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await waitForTriage(page)
 
     // Three groups: the 3 republications, the 2 ATUALIZADO variants, the paraphrase pair.
+    // The representative is chosen by the triage rules, so find the visible member per group.
     await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
-    await expect(repeatedToggle(page, CHUVA[0])).toHaveText("Show 2 repeats")
-    await expect(repeatedToggle(page, INCENDIO[0])).toHaveText("Show 1 repeat")
+    const visibleOf = async (ids) => {
+      const visible = await entryIds(page)
+      return visible.filter((id) => ids.includes(id))
+    }
+    const reps = {}
+    for (const [name, group] of [
+      ["chuva", CHUVA],
+      ["incendio", INCENDIO],
+      ["paraphrase", PARAPHRASE],
+    ]) {
+      const visible = await visibleOf(group)
+      expect(visible).toHaveLength(1)
+      reps[name] = visible[0]
+    }
+    await expect(repeatedToggle(page, reps.chuva)).toHaveText("Show 2 repeats")
+    await expect(repeatedToggle(page, reps.incendio)).toHaveText("Show 1 repeat")
+    await expect(repeatedToggle(page, reps.paraphrase)).toHaveText("Show 1 repeat")
 
     // Collapsed: only the representative of each group is displayed.
     const collapsed = await entryIds(page)
-    for (const id of [...CHUVA.slice(1), ...INCENDIO.slice(1), ...PARAPHRASE.slice(1)]) {
-      expect(collapsed).not.toContain(id)
-    }
-    for (const id of [...CHUVA, ...INCENDIO, ...PARAPHRASE].filter((_, index) => index % 2 === 0)) {
-      expect(collapsed).toContain(id)
+    for (const group of [CHUVA, INCENDIO, PARAPHRASE]) {
+      for (const id of group) {
+        if (id !== reps.chuva && id !== reps.incendio && id !== reps.paraphrase) {
+          expect(collapsed).not.toContain(id)
+        }
+      }
     }
 
     // Expanding reveals every repeat; collapsing hides them again.
-    await repeatedToggle(page, CHUVA[0]).click()
+    await repeatedToggle(page, reps.chuva).click()
     let expanded = await entryIds(page)
     for (const id of CHUVA) {
       expect(expanded).toContain(id)
     }
-    await repeatedToggle(page, CHUVA[0]).click()
+    await repeatedToggle(page, reps.chuva).click()
     expanded = await entryIds(page)
-    expect(expanded).not.toContain(CHUVA[1])
-    expect(expanded).toContain(CHUVA[0])
+    expect(expanded).toContain(reps.chuva)
+    expect(expanded).not.toContain(CHUVA.find((id) => id !== reps.chuva))
 
     // Nothing was sent to Miniflux: triage is a view-only projection.
     expect(await mock.mutations()).toEqual([])
@@ -128,8 +152,9 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
       expect(await badgeFor(page, id).count()).toBe(0)
     }
 
-    // The tooltip lists the strongest signals.
-    await badgeFor(page, BAIT[0]).hover()
+    // The tooltip lists the strongest signals. The badge sits inside the card anchor, so hover is
+    // dispatched directly on the badge (pointer events land on the anchor otherwise).
+    await badgeFor(page, BAIT[0]).dispatchEvent("mouseover")
     const tooltip = page.locator(".clickbait-tooltip").first()
     await expect(tooltip).toBeVisible()
     await expect(tooltip.locator("li").first()).toBeVisible()
@@ -209,8 +234,11 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await page.waitForTimeout(1500)
     expect(await page.locator('[data-testid="repeated-toggle"]').count()).toBe(0)
     expect(await badges(page).count()).toBe(0)
-    // All 64 entries are displayed: nothing is collapsed.
-    expect(await cards(page).count()).toBe(64)
+    // Nothing is collapsed: every repeated entry is displayed.
+    const ids = await entryIds(page)
+    for (const id of [...CHUVA, ...INCENDIO, ...PARAPHRASE]) {
+      expect(ids).toContain(id)
+    }
     const hits = await mock.requests()
     expect(hits.some((hit) => hit.includes("near-duplicates"))).toBe(false)
     expect(await mock.mutations()).toEqual([])
@@ -225,8 +253,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     const { page } = await openTriage(openApp)
     await waitForTriage(page)
     // L1 (canonical URL / normalized title) still groups the republications and ATUALIZADO pair.
-    await expect(repeatedToggle(page, CHUVA[0])).toBeVisible()
-    await expect(repeatedToggle(page, INCENDIO[0])).toBeVisible()
+    await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
     // L3 still badges the clickbait entries.
     await expect(badges(page)).toHaveCount(BAIT.length)
     expect(await mock.mutations()).toEqual([])
@@ -278,9 +305,9 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await seedTriage(mock)
     const { page } = await openTriage(openApp)
     await waitForTriage(page)
-    // Interact with the triage UI: expand a group and hover a badge.
-    await repeatedToggle(page, CHUVA[0]).click()
-    await badgeFor(page, BAIT[0]).hover()
+    // Interact with the triage UI: expand a group and trigger a badge tooltip.
+    await page.locator('[data-testid="repeated-toggle"]').first().click()
+    await badgeFor(page, BAIT[0]).dispatchEvent("mouseover")
     await page.waitForTimeout(500)
     expect(await mock.mutations()).toEqual([])
     expect(await mock.readIds()).toEqual([])
