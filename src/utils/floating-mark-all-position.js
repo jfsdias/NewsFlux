@@ -1,3 +1,7 @@
+// Clear space kept between the control and any other list control it is moved away from: 8px
+// between touch targets, 4px for a mouse or pen.
+const OBSTACLE_GAP_PX = 8
+
 const clampRatio = (value) => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0))
 
 export const createFloatingPositionBounds = ({
@@ -15,6 +19,14 @@ export const createFloatingPositionBounds = ({
   // shrinks only the visual viewport, so the bounds follow it (see readVisibleViewport).
   viewportTop = 0,
   viewportLeft = 0,
+  // Rectangles ({ left, top, right, bottom }) of the other list controls (the rail beside the list,
+  // the header's Search and options, the footer's Mark older, filters and Refresh). The control
+  // never rests over one: clampFloatingPosition moves it to the nearest place clear of them all.
+  obstacles = [],
+  // The control's drawn size, when smaller than the size it is kept in the window with (a 32px
+  // desktop button kept as a 48px target): obstacles are cleared by what is drawn.
+  footprint = { width: controlWidth, height: controlHeight },
+  obstacleGap = OBSTACLE_GAP_PX,
 }) => {
   const minX = Math.max(0, viewportLeft) + Math.max(0, safeArea.left ?? 0) + edgeSpacing
   // The highest the control may ever go, whatever the band: v1 preferences were fractions of
@@ -30,8 +42,23 @@ export const createFloatingPositionBounds = ({
       controlHeight,
   )
   const lift = Number.isFinite(maxLift) ? Math.max(0, maxLift) : Number.POSITIVE_INFINITY
+  const blockers = (obstacles ?? []).filter(
+    (rect) =>
+      rect &&
+      [rect.left, rect.top, rect.right, rect.bottom].every((value) => Number.isFinite(value)) &&
+      rect.right > rect.left &&
+      rect.bottom > rect.top,
+  )
 
   return {
+    ...(blockers.length > 0
+      ? {
+          obstacles: blockers.map(({ left, top, right, bottom }) => ({ left, top, right, bottom })),
+          footprintWidth: footprint?.width ?? controlWidth,
+          footprintHeight: footprint?.height ?? controlHeight,
+          obstacleGap: Math.max(0, obstacleGap),
+        }
+      : {}),
     minX,
     minY: Math.max(topY, maxY - lift),
     maxX: Math.max(
@@ -62,7 +89,7 @@ export const readVisibleViewport = (scope = globalThis) => {
   return { width: scope.innerWidth, height: scope.innerHeight, top: 0, left: 0 }
 }
 
-export const clampFloatingPosition = (position, bounds) => ({
+const clampToBox = (position, bounds) => ({
   x: Math.min(
     bounds.maxX,
     Math.max(bounds.minX, Number.isFinite(position?.x) ? position.x : bounds.minX),
@@ -72,6 +99,65 @@ export const clampFloatingPosition = (position, bounds) => ({
     Math.max(bounds.minY, Number.isFinite(position?.y) ? position.y : bounds.minY),
   ),
 })
+
+// Whether the control at `position` comes within the gap of `rect`.
+const coversObstacle = (position, bounds, rect) => {
+  const gap = bounds.obstacleGap ?? 0
+  return (
+    position.x < rect.right + gap &&
+    position.x + bounds.footprintWidth > rect.left - gap &&
+    position.y < rect.bottom + gap &&
+    position.y + bounds.footprintHeight > rect.top - gap
+  )
+}
+
+const isClear = (position, bounds) =>
+  bounds.obstacles.every((rect) => !coversObstacle(position, bounds, rect))
+
+// The nearest place inside the bounds that keeps the gap from every obstacle: beside or above or
+// below one of them, or in a corner of the bounds. Null when the obstacles leave no room at all.
+const avoidObstacles = (position, bounds) => {
+  if (isClear(position, bounds)) {
+    return position
+  }
+
+  const gap = bounds.obstacleGap ?? 0
+  const xs = [position.x, bounds.minX, bounds.maxX]
+  const ys = [position.y, bounds.minY, bounds.maxY]
+  for (const rect of bounds.obstacles) {
+    xs.push(rect.left - gap - bounds.footprintWidth, rect.right + gap)
+    ys.push(rect.top - gap - bounds.footprintHeight, rect.bottom + gap)
+  }
+
+  let best = null
+  let bestDistance = Number.POSITIVE_INFINITY
+  for (const x of xs) {
+    for (const y of ys) {
+      const candidate = clampToBox({ x, y }, bounds)
+      const distance = Math.hypot(candidate.x - position.x, candidate.y - position.y)
+      if (distance < bestDistance && isClear(candidate, bounds)) {
+        best = candidate
+        bestDistance = distance
+      }
+    }
+  }
+  return best
+}
+
+// Inside the bounds and, when the bounds carry obstacles, clear of them. With no clear place left
+// the control goes to its lowest trailing corner, the docked place it is drawn from.
+export const clampFloatingPosition = (position, bounds) => {
+  const clamped = clampToBox(position, bounds)
+  if (!bounds.obstacles?.length) {
+    return clamped
+  }
+  return avoidObstacles(clamped, bounds) ?? { x: bounds.maxX, y: bounds.maxY }
+}
+
+// Whether the bounds' obstacles leave the control somewhere to rest.
+export const hasClearFloatingPosition = (bounds) =>
+  !bounds.obstacles?.length ||
+  avoidObstacles(clampToBox({ x: bounds.maxX, y: bounds.maxY }, bounds), bounds) !== null
 
 export const normalizeFloatingPosition = (position, bounds) => {
   const clamped = clampFloatingPosition(position, bounds)

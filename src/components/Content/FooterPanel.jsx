@@ -45,6 +45,8 @@ import { runEntryMutation } from "@/utils/entry-mutation-state"
 import {
   clampFloatingPosition,
   createFloatingPositionBounds,
+  hasClearFloatingPosition,
+  migrateFloatingPositionPreference,
   readFloatingPositionPreference,
   readVisibleViewport,
   resolveFloatingPosition,
@@ -82,6 +84,45 @@ const COMPACT_MAX_LIFT_PX = 96
 // Room under the last row for the docked pill: 16px gap + 48px pill + 16px gap (ArticleList.css).
 const DOCKED_END_SPACE_PX = 80
 const END_SPACE_PROPERTY = "--nf-mark-all-end-space"
+// The other list controls the moved pill must never cover: the rail beside the list (as one column,
+// since its buttons recentre when the pill leaves it), the list header with Search and options, and
+// the footer's Mark older, filters and Refresh.
+const LIST_CONTROL_SELECTORS = [
+  ".list-control-rail",
+  ".search-and-sort-bar",
+  ".entry-panel:not(.entry-panel-rail) > :not(.mark-all-read-floating)",
+]
+const readListControlRects = (floatingControl) => {
+  const rects = []
+  for (const element of globalThis.document.querySelectorAll(LIST_CONTROL_SELECTORS.join(","))) {
+    if (floatingControl?.contains(element)) {
+      continue
+    }
+    const { left, top, right, bottom, width, height } = element.getBoundingClientRect()
+    if (width <= 0 || height <= 0) {
+      continue
+    }
+    if (element.matches(".list-control-rail")) {
+      // The rail's own box is padded around its buttons: keep the column the buttons span, over
+      // the rail's whole height, so the gap is measured from the buttons themselves.
+      const buttons = [...element.querySelectorAll(".arco-btn")]
+        .filter((button) => !floatingControl?.contains(button))
+        .map((button) => button.getBoundingClientRect())
+        .filter((rect) => rect.width > 0 && rect.height > 0)
+      if (buttons.length > 0) {
+        rects.push({
+          left: Math.min(...buttons.map((rect) => rect.left)),
+          top,
+          right: Math.max(...buttons.map((rect) => rect.right)),
+          bottom,
+        })
+        continue
+      }
+    }
+    rects.push({ left, top, right, bottom })
+  }
+  return rects
+}
 const readPositionPreference = () => {
   try {
     return readFloatingPositionPreference(
@@ -184,6 +225,11 @@ const MarkAllReadButton = ({
         left: Math.max(readSafeArea("left"), mediumNavigationRight, desktopSidebarRight),
       },
       ...(compact ? { maxLift: COMPACT_MAX_LIFT_PX } : {}),
+      obstacles: readListControlRects(control),
+      obstacleGap: globalThis.matchMedia?.("(any-pointer: coarse)").matches ? 8 : 4,
+      ...(rect.width > 0 && rect.height > 0
+        ? { footprint: { width: rect.width, height: rect.height } }
+        : {}),
     })
   }, [compact])
 
@@ -290,7 +336,7 @@ const MarkAllReadButton = ({
         cancelPointerDrag(activeDrag.pointerId)
       }
 
-      const storedPosition = readPositionPreference()
+      let storedPosition = readPositionPreference()
       setMarkAllReadMoved(Boolean(storedPosition))
       if (!storedPosition) {
         if (isFloatingRef.current) {
@@ -303,6 +349,31 @@ const MarkAllReadButton = ({
 
       const bounds = getFloatingBounds()
       if (!bounds) {
+        return
+      }
+
+      if (storedPosition.version === 1) {
+        // A v1 place was a fraction of the whole window's height: convert it once, against the
+        // bounds it is first read with, and keep the v2 value so later resizes never reinterpret it.
+        const migrated = migrateFloatingPositionPreference(storedPosition, bounds)
+        try {
+          globalThis.localStorage.setItem(
+            MARK_ALL_READ_POSITION_STORAGE_KEY,
+            JSON.stringify(migrated),
+          )
+        } catch {
+          // Unsaved, the v1 value is converted again next time, to the same place.
+        }
+        storedPosition = migrated
+      }
+
+      if (!hasClearFloatingPosition(bounds)) {
+        // No room clear of the other controls in this window: rest docked, keep the saved place.
+        if (isFloatingRef.current) {
+          isFloatingRef.current = false
+          setIsFloating(false)
+          applyFloatingPosition(null)
+        }
         return
       }
 

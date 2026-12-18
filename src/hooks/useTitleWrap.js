@@ -1,11 +1,14 @@
 import { useLayoutEffect, useState } from "react"
 
 /**
- * Whether a list title must leave its one full-size line, measured instead of guessed from its
+ * Whether a list title takes more than one line at full size, measured instead of guessed from its
  * length: "MUNDO MÉDICO" is 12 characters yet does not fit beside the search and options buttons
- * of a 320px phone, while a longer name in narrow letters may. The title is put in its one-line
- * state (without `wrapClass`), measured, and its class restored in the same frame, before paint,
- * so nothing flickers. It is measured again when its box changes size and once the web fonts load.
+ * of a 320px phone, while a longer name in narrow letters may. The title always wraps (it is never
+ * cut), so this only picks its size. It is put in its full-size state (without `wrapClass`), its
+ * height compared with one line, and its class restored in the same frame, before paint, so
+ * nothing flickers. The browser's own line breaking decides, so a name that misses by a fraction
+ * of a pixel (rounded away by scrollWidth/clientWidth) still counts as two lines. It is measured
+ * again when its box changes size and once the web fonts load.
  */
 const useTitleWrap = (containerRef, { enabled = true, title, wrapClass }) => {
   const [wraps, setWraps] = useState(false)
@@ -27,11 +30,13 @@ const useTitleWrap = (containerRef, { enabled = true, title, wrapClass }) => {
 
       const hadWrapClass = heading.classList.contains(wrapClass)
       heading.classList.remove(wrapClass)
-      const overflows = text.scrollWidth - text.clientWidth > 1
+      const lineHeight = Number.parseFloat(globalThis.getComputedStyle(text).lineHeight)
+      const { height } = text.getBoundingClientRect()
+      const multiline = Number.isFinite(lineHeight) && lineHeight > 0 && height > lineHeight * 1.5
       if (hadWrapClass) {
         heading.classList.add(wrapClass)
       }
-      setWraps(overflows)
+      setWraps(multiline)
     }
 
     measure()

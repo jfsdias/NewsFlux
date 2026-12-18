@@ -57,6 +57,8 @@ const createMockClient = () => ({
     }
     return control(`/__e2e/feed?${query}`)
   },
+  renameFeed: (id, title) =>
+    control(`/__e2e/rename?${new URLSearchParams({ id: String(id), title })}`),
   feedUpdates: async () => {
     const body = await control("/__e2e/state")
     return body.state.feedUpdates

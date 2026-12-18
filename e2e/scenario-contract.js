@@ -421,4 +421,12 @@ export const EXPECTED_SCENARIOS = [
   { id: "FULL-HEADLINES-467-catch-up-webkit", state: "PASSED" },
   { id: "FULL-HEADLINES-1280-catch-up-webkit", state: "PASSED" },
   { id: "SETTINGS-TABS-TOUCH-1", state: "PASSED" },
+  { id: "LIST-ROOM-1-320x568", state: "PASSED" },
+  { id: "LIST-ROOM-1-354x678", state: "PASSED" },
+  { id: "LIST-ROOM-1-366x678", state: "PASSED" },
+  { id: "LIST-ROOM-2-v1", state: "PASSED" },
+  { id: "LIST-ROOM-2-v1-portrait", state: "PASSED" },
+  { id: "LIST-ROOM-2-v2", state: "PASSED" },
+  { id: "LIST-ROOM-2-rotate", state: "PASSED" },
+  { id: "LIST-ROOM-2-drag", state: "PASSED" },
 ]

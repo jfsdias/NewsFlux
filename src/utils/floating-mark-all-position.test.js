@@ -5,6 +5,7 @@ const {
   clampFloatingPosition,
   createFloatingPositionBounds,
   denormalizeFloatingPosition,
+  hasClearFloatingPosition,
   migrateFloatingPositionPreference,
   normalizeFloatingPosition,
   parseFloatingPositionPreference,
@@ -252,4 +253,78 @@ test("the bounds follow the visual viewport when the keyboard shrinks it", () =>
   })
   assert.equal(scrolled.topY, 132)
   assert.equal(scrolled.maxY, 120 + 508 - 12 - 48)
+})
+
+// The landscape phone (844x390, MEDIUM): the control rail is a 48px column at x 784-832, full height.
+const landscapeWithRail = () =>
+  createFloatingPositionBounds({
+    viewportWidth: 844,
+    viewportHeight: 390,
+    controlWidth: 48,
+    controlHeight: 48,
+    safeArea: { left: 80 },
+    obstacles: [{ left: 784, top: 0, right: 832, bottom: 390 }],
+  })
+
+const overlaps = (position, rect, size = 48) =>
+  position.x < rect.right &&
+  position.x + size > rect.left &&
+  position.y < rect.bottom &&
+  position.y + size > rect.top
+
+test("a restored v1 or v2 place never rests on the control rail", () => {
+  const bounds = landscapeWithRail()
+  const rail = bounds.obstacles[0]
+
+  const fromV1 = resolveFloatingPosition({ version: 1, x: 1, y: 0 }, bounds)
+  assert.equal(overlaps(fromV1, rail), false)
+  // Beside the rail with the 8px gap, at the same height.
+  assert.deepEqual(fromV1, { x: 784 - 8 - 48, y: 12 })
+
+  const fromV2 = resolveFloatingPosition({ version: 2, x: 1, lift: 68 }, bounds)
+  assert.equal(overlaps(fromV2, rail), false)
+  assert.deepEqual(fromV2, { x: 728, y: bounds.maxY - 68 })
+
+  const migrated = migrateFloatingPositionPreference({ version: 1, x: 1, y: 0 }, bounds)
+  assert.equal(migrated.version, 2)
+  assert.deepEqual(resolveFloatingPosition(migrated, bounds), fromV1)
+})
+
+test("a drag onto a control stops beside it, at the nearest clear place", () => {
+  const bounds = createFloatingPositionBounds({
+    viewportWidth: 1280,
+    viewportHeight: 800,
+    controlWidth: 48,
+    controlHeight: 48,
+    obstacles: [{ left: 600, top: 740, right: 700, bottom: 788 }],
+  })
+  // Dropped over the right half of the footer control: it moves just past its right edge (48px),
+  // a shorter move than going above it (56px).
+  const dropped = clampFloatingPosition({ x: 660, y: 740 }, bounds)
+  assert.deepEqual(dropped, { x: 700 + 8, y: 740 })
+  assert.equal(overlaps(dropped, bounds.obstacles[0]), false)
+  // A place already clear is left alone.
+  assert.deepEqual(clampFloatingPosition({ x: 100, y: 100 }, bounds), { x: 100, y: 100 })
+})
+
+test("bounds without obstacles keep their shape; full obstacles leave no clear place", () => {
+  const plain = createFloatingPositionBounds({
+    viewportWidth: 390,
+    viewportHeight: 844,
+    controlWidth: 48,
+    controlHeight: 48,
+    obstacles: [],
+  })
+  assert.equal("obstacles" in plain, false)
+  assert.equal(hasClearFloatingPosition(plain), true)
+  assert.equal(hasClearFloatingPosition(landscapeWithRail()), true)
+
+  const covered = createFloatingPositionBounds({
+    viewportWidth: 200,
+    viewportHeight: 200,
+    controlWidth: 48,
+    controlHeight: 48,
+    obstacles: [{ left: 0, top: 0, right: 200, bottom: 200 }],
+  })
+  assert.equal(hasClearFloatingPosition(covered), false)
 })

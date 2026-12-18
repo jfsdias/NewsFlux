@@ -688,13 +688,11 @@
   min-width: 0;
 }
 
+/* Never cut: the name wraps inside .list-title-text (ListChrome.css). */
 .list-header-name {
   min-width: 0;
-  overflow: hidden;
   color: var(--nf-text-primary, var(--color-text-1));
   font: var(--nf-type-title-l);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .list-header-meta {

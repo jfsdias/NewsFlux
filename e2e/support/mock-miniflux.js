@@ -965,6 +965,12 @@ const createMockMiniflux = ({ port }) => {
         count: Number(searchParams.get("count") ?? 3),
         refresh: searchParams.get("refresh") ?? undefined,
       })
+    } else if (pathname === "/__e2e/rename") {
+      // Renames one feed until the next reset (list-title scenarios need real long source names).
+      const feed = feeds.find(({ id }) => id === Number(searchParams.get("id")))
+      if (feed && searchParams.get("title")) {
+        feed.title = searchParams.get("title")
+      }
     } else if (pathname === "/__e2e/discover") {
       discoverMode = searchParams.get("mode") ?? "ok"
     } else if (pathname === "/__e2e/follow") {
