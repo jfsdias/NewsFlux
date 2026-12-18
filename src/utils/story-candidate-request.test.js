@@ -195,7 +195,11 @@ test("accepts ranked pairs only and freezes the normalized response", () => {
 test("the profile id is part of the request key, so switching profiles invalidates the cache", () => {
   const base = createStoryCandidateRequest([entry(), entry({ id: 11 })])
   const alpha = createStoryCandidateRequest([entry(), entry({ id: 11 })], undefined, "qwen-local")
-  const beta = createStoryCandidateRequest([entry(), entry({ id: 11 })], undefined, "mistral-hosted")
+  const beta = createStoryCandidateRequest(
+    [entry(), entry({ id: 11 })],
+    undefined,
+    "mistral-hosted",
+  )
   assert.match(alpha.requestKey, /^story-candidates:qwen-local:/)
   assert.match(beta.requestKey, /^story-candidates:mistral-hosted:/)
   assert.notEqual(alpha.requestKey, beta.requestKey)
@@ -238,12 +242,15 @@ test("an older sidecar without profile or thresholds falls back to nulls", () =>
   })
   assert.equal(response.profile, null)
   assert.equal(response.thresholds, null)
-  assert.equal(normalizeStoryCandidateResponse({
-    candidates: [],
-    model: MODEL,
-    profile: "",
-    thresholds: { min_score: "high" },
-  }).thresholds, null)
+  assert.equal(
+    normalizeStoryCandidateResponse({
+      candidates: [],
+      model: MODEL,
+      profile: "",
+      thresholds: { min_score: "high" },
+    }).thresholds,
+    null,
+  )
 })
 
 const PROFILE_DOC = {
@@ -254,29 +261,51 @@ const PROFILE_DOC = {
       label: "Qwen (local)",
       locality: "local",
       available: true,
-      calibration: { status: "calibrated", dataset: "R3C holdout", date: "2026-10-24", precision_at_10: 0.9, precision_at_20: 0.6 },
-      thresholds: { min_score: 2.125, max_rank: 10, min_local_similarity: 0.2, near_dup_min_cosine: 0.92 },
+      calibration: {
+        status: "calibrated",
+        dataset: "R3C holdout",
+        date: "2026-10-24",
+        precision_at_10: 0.9,
+        precision_at_20: 0.6,
+      },
+      thresholds: {
+        min_score: 2.125,
+        max_rank: 10,
+        min_local_similarity: 0.2,
+        near_dup_min_cosine: 0.92,
+      },
     },
     {
       id: "mistral-hosted",
       label: "Mistral (hosted)",
       locality: "hosted",
       available: false,
-      reason: "LiteLLM não configurado neste servidor",
-      calibration: { status: "provisional", dataset: "R3C holdout", date: "2026-12-18", precision_at_10: null, precision_at_20: null },
-      thresholds: { min_score: 2.125, max_rank: 10, min_local_similarity: 0.2, near_dup_min_cosine: 0.92 },
+      reason_code: "LITELLM_KEY_MISSING",
+      calibration: {
+        status: "provisional",
+        dataset: "R3C holdout",
+        date: "2026-12-18",
+        precision_at_10: null,
+        precision_at_20: null,
+      },
+      thresholds: {
+        min_score: 2.125,
+        max_rank: 10,
+        min_local_similarity: 0.2,
+        near_dup_min_cosine: 0.92,
+      },
     },
   ],
 }
 
-test("normalizes the /v1/profiles document, keeping the unavailable reason", () => {
+test("normalizes the /v1/profiles document, keeping the unavailable reason code only", () => {
   const { default: defaultId, profiles } = requestModule.normalizeStoryProfilesResponse(PROFILE_DOC)
   assert.equal(defaultId, "qwen-local")
   assert.equal(profiles.length, 2)
   const [local, hosted] = profiles
   assert.equal(local.locality, "local")
   assert.equal(local.available, true)
-  assert.equal(local.reason, null)
+  assert.equal(local.reasonCode, null)
   assert.equal(local.calibration.status, "calibrated")
   assert.equal(local.calibration.precisionAt10, 0.9)
   assert.deepEqual(local.thresholds, {
@@ -286,9 +315,17 @@ test("normalizes the /v1/profiles document, keeping the unavailable reason", () 
     nearDupMinCosine: 0.92,
   })
   assert.equal(hosted.available, false)
-  assert.equal(hosted.reason, "LiteLLM não configurado neste servidor")
+  assert.equal(hosted.reasonCode, "LITELLM_KEY_MISSING")
+  assert.equal("reason" in hosted, false, "free-text server reasons are dropped, never rendered")
   assert.equal(hosted.calibration.status, "provisional")
   assert.equal(hosted.calibration.precisionAt10, null)
+})
+
+test("reason codes are classified: known codes map to locale strings, anything else is generic", () => {
+  assert.equal(requestModule.isKnownProfileReasonCode("LITELLM_KEY_MISSING"), true)
+  assert.equal(requestModule.isKnownProfileReasonCode("GATEWAY_UNREACHABLE"), true)
+  assert.equal(requestModule.isKnownProfileReasonCode("SOMETHING_NEW"), false)
+  assert.equal(requestModule.isKnownProfileReasonCode(undefined), false)
 })
 
 test("rejects malformed /v1/profiles documents", () => {
@@ -299,9 +336,26 @@ test("rejects malformed /v1/profiles documents", () => {
     { default: "missing", profiles: PROFILE_DOC.profiles },
     { default: "qwen-local", profiles: [...PROFILE_DOC.profiles, PROFILE_DOC.profiles[0]] },
     { default: "qwen-local", profiles: [{ ...PROFILE_DOC.profiles[0], locality: "cloud" }] },
-    { default: "qwen-local", profiles: [{ ...PROFILE_DOC.profiles[1], available: false, reason: undefined }] },
-    { default: "qwen-local", profiles: [{ ...PROFILE_DOC.profiles[0], calibration: { status: "guessed" } }] },
+    {
+      default: "qwen-local",
+      profiles: [{ ...PROFILE_DOC.profiles[1], available: false, reason_code: undefined }],
+    },
+    // A free-text reason without a code is not enough: codes only, never server text.
+    {
+      default: "qwen-local",
+      profiles: [
+        { ...PROFILE_DOC.profiles[1], available: false, reason_code: undefined, reason: "motivo" },
+      ],
+    },
+    {
+      default: "qwen-local",
+      profiles: [{ ...PROFILE_DOC.profiles[0], calibration: { status: "guessed" } }],
+    },
   ]) {
-    assert.throws(() => normalizeStoryProfilesResponse(bad), TypeError, JSON.stringify(bad).slice(0, 80))
+    assert.throws(
+      () => normalizeStoryProfilesResponse(bad),
+      TypeError,
+      JSON.stringify(bad).slice(0, 80),
+    )
   }
 })

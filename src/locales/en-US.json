@@ -793,7 +793,15 @@
     "unavailable": "Unavailable on this server",
     "loading": "Loading similarity models",
     "error": "The similarity model list is unavailable; the server default is used.",
-    "fallback_warning": "The selected profile is not available on this server, so the server default was used for the latest ranking."
+    "fallback_warning": "The selected profile is not available on this server, so the server default was used for the latest ranking.",
+    "reasons": {
+      "OLLAMA_UNREACHABLE": "The home server's Ollama is not reachable from this server",
+      "LITELLM_NOT_CONFIGURED": "The hosted model gateway is not configured on this server",
+      "LITELLM_KEY_MISSING": "The hosted model key is missing on this server",
+      "GATEWAY_UNREACHABLE": "The hosted model gateway is not reachable from this server",
+      "GATEWAY_KEY_REJECTED": "The hosted model gateway rejected this server's key",
+      "LOCAL_RERANKER_MISSING": "The local reranker model is not installed on this server"
+    }
   },
   "content": {
     "mark_as_read_error": "Failed to mark as read, please try again later",

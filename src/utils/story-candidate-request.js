@@ -164,7 +164,9 @@ const normalizeThresholds = (raw) => {
   const minLocalSimilarity = Number(raw.min_local_similarity)
   const nearDupMinCosine = Number(raw.near_dup_min_cosine)
   if (
-    ![minScore, maxRank, minLocalSimilarity, nearDupMinCosine].every((value) => Number.isFinite(value)) ||
+    ![minScore, maxRank, minLocalSimilarity, nearDupMinCosine].every((value) =>
+      Number.isFinite(value),
+    ) ||
     minScore <= 0 ||
     maxRank < 1 ||
     minLocalSimilarity < 0 ||
@@ -186,6 +188,21 @@ const normalizePrecision = (value) => {
   return Number.isFinite(numeric) && numeric >= 0 && numeric <= 1 ? numeric : null
 }
 
+// The reason codes the server may send for an unavailable profile; each maps to a localized string in
+// en-US.json (similarity_profile.reasons.*). Any other code — and any free-text `reason` the server might
+// add — is never shown: the UI renders only locale strings, so raw server text cannot reach it.
+const KNOWN_REASON_CODES = new Set([
+  "OLLAMA_UNREACHABLE",
+  "LITELLM_NOT_CONFIGURED",
+  "LITELLM_KEY_MISSING",
+  "GATEWAY_UNREACHABLE",
+  "GATEWAY_KEY_REJECTED",
+  "LOCAL_RERANKER_MISSING",
+])
+
+// Whether a reason code has a localized string in en-US.json; anything else falls back to the generic seal.
+export const isKnownProfileReasonCode = (code) => KNOWN_REASON_CODES.has(code)
+
 const normalizeProfileEntry = (profile) => {
   if (
     typeof profile?.id !== "string" ||
@@ -197,8 +214,8 @@ const normalizeProfileEntry = (profile) => {
   ) {
     throw new TypeError("Invalid story profile entry")
   }
-  if (profile.available === false && typeof profile.reason !== "string") {
-    throw new TypeError("An unavailable story profile must carry a reason")
+  if (profile.available === false && typeof profile.reason_code !== "string") {
+    throw new TypeError("An unavailable story profile must carry a reason code")
   }
   if (
     typeof profile?.calibration?.status !== "string" ||
@@ -211,7 +228,7 @@ const normalizeProfileEntry = (profile) => {
     label: profile.label,
     locality: profile.locality,
     available: profile.available,
-    reason: profile.available ? null : profile.reason,
+    reasonCode: profile.available ? null : profile.reason_code,
     calibration: Object.freeze({
       status: profile.calibration.status,
       dataset: typeof profile.calibration.dataset === "string" ? profile.calibration.dataset : null,
@@ -219,12 +236,14 @@ const normalizeProfileEntry = (profile) => {
       precisionAt10: normalizePrecision(profile.calibration.precision_at_10),
       precisionAt20: normalizePrecision(profile.calibration.precision_at_20),
     }),
-    thresholds: normalizeThresholds(profile.thresholds) ?? Object.freeze({
-      minScore: 2.125,
-      maxRank: 10,
-      minLocalSimilarity: 0.2,
-      nearDupMinCosine: 0.92,
-    }),
+    thresholds:
+      normalizeThresholds(profile.thresholds) ??
+      Object.freeze({
+        minScore: 2.125,
+        maxRank: 10,
+        minLocalSimilarity: 0.2,
+        nearDupMinCosine: 0.92,
+      }),
   })
 }
 

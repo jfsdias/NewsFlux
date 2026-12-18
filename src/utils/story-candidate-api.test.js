@@ -106,14 +106,21 @@ test("sends the chosen similarity profile in the rank body only when set", async
     return {
       ok: true,
       json: async () => ({
-        candidates: [{ entry_a_id: 1, entry_b_id: 2, rank: 1, qwen_score: 0.8, reranker_score: 4.2 }],
+        candidates: [
+          { entry_a_id: 1, entry_b_id: 2, rank: 1, qwen_score: 0.8, reranker_score: 4.2 },
+        ],
         model: {
           candidate_k: 250,
           embedding_digest: "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
           reranker_revision: "e61197ed45024b0ed8a2d74b80b4d909f1255473",
         },
         profile: "qwen-local",
-        thresholds: { min_score: 2.125, max_rank: 10, min_local_similarity: 0.2, near_dup_min_cosine: 0.92 },
+        thresholds: {
+          min_score: 2.125,
+          max_rank: 10,
+          min_local_similarity: 0.2,
+          near_dup_min_cosine: 0.92,
+        },
       }),
     }
   }
@@ -145,8 +152,19 @@ test("lists the server-declared similarity profiles with the same key authentica
             label: "Qwen (local)",
             locality: "local",
             available: true,
-            calibration: { status: "calibrated", dataset: "R3C", date: "2026-10-24", precision_at_10: 0.9, precision_at_20: 0.6 },
-            thresholds: { min_score: 2.125, max_rank: 10, min_local_similarity: 0.2, near_dup_min_cosine: 0.92 },
+            calibration: {
+              status: "calibrated",
+              dataset: "R3C",
+              date: "2026-10-24",
+              precision_at_10: 0.9,
+              precision_at_20: 0.6,
+            },
+            thresholds: {
+              min_score: 2.125,
+              max_rank: 10,
+              min_local_similarity: 0.2,
+              near_dup_min_cosine: 0.92,
+            },
           },
         ],
       }),
@@ -176,21 +194,28 @@ test("a 400 PROFILE_UNAVAILABLE for the chosen profile falls back to the server 
           error: "profile_unavailable",
           code: "PROFILE_UNAVAILABLE",
           profile: "ghost",
-          reason: "unknown profile",
+          reason_code: "UNKNOWN_PROFILE",
         }),
       }
     }
     return {
       ok: true,
       json: async () => ({
-        candidates: [{ entry_a_id: 1, entry_b_id: 2, rank: 1, qwen_score: 0.8, reranker_score: 4.2 }],
+        candidates: [
+          { entry_a_id: 1, entry_b_id: 2, rank: 1, qwen_score: 0.8, reranker_score: 4.2 },
+        ],
         model: {
           candidate_k: 250,
           embedding_digest: "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
           reranker_revision: "e61197ed45024b0ed8a2d74b80b4d909f1255473",
         },
         profile: "qwen-local",
-        thresholds: { min_score: 2.125, max_rank: 10, min_local_similarity: 0.2, near_dup_min_cosine: 0.92 },
+        thresholds: {
+          min_score: 2.125,
+          max_rank: 10,
+          min_local_similarity: 0.2,
+          near_dup_min_cosine: 0.92,
+        },
       }),
     }
   }

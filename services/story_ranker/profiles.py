@@ -6,11 +6,17 @@ live in the versioned `profiles.json` next to this module and contain no secrets
 references the alias through an environment variable name, never through the key file.
 
 Which profiles are active in a deployment is decided by the environment:
-`STORY_RANKER_PROFILES` (comma-separated ids, default: every id in the file) and
-`STORY_RANKER_DEFAULT_PROFILE` (default: the active profile whose backends match the legacy
-`STORY_RANKER_EMBEDDING_BACKEND` / `STORY_RANKER_RERANKER_BACKEND` variables, so an unconfigured
-deployment keeps exactly its current behavior). The client never picks a model freely: it can only
-choose among the profiles the server declares in `GET /v1/profiles`.
+- `STORY_RANKER_PROFILES` unset: exactly one synthesized `server-default` profile is built from the
+  current environment (backends, aliases and models from the legacy `STORY_RANKER_EMBEDDING_BACKEND` /
+  `STORY_RANKER_RERANKER_BACKEND` variables, the pre-profile thresholds, provisional calibration), so a
+  legacy deployment keeps exactly its current behavior. The ids in `profiles.json` are inert then.
+- `STORY_RANKER_PROFILES` set: a comma-separated list of ids that must exist in `profiles.json`, without
+  duplicates; `STORY_RANKER_DEFAULT_PROFILE` (default: the active profile whose backends match the legacy
+  backend variables) must name one of them.
+
+The client never picks a model freely: it can only choose among the profiles the server declares in
+`GET /v1/profiles`. Unavailability is reported as a machine-readable `reason_code`, never as text: the
+client maps the code to its own localized string, so no server text ever reaches the UI.
 """
 
 from __future__ import annotations
@@ -18,6 +24,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
+import time
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,10 +46,30 @@ EMBEDDING_BACKEND_LITELLM = "litellm"
 RERANKER_BACKEND_QWEN = "qwen"
 RERANKER_BACKEND_LITELLM = "litellm"
 
-# Human-readable reasons (Portuguese, as specified) sent when a profile cannot run on this server.
-REASON_OLLAMA_UNREACHABLE = "Ollama não configurado ou não alcançável neste servidor"
-REASON_LITELLM_NOT_CONFIGURED = "LiteLLM não configurado neste servidor"
-REASON_LOCAL_RERANKER_MISSING = "O modelo local do reranker não está instalado neste servidor"
+# Machine-readable reason codes sent when a profile cannot run on this server. The client maps each
+# code to a localized string (src/locales/en-US.json); the raw code or any server text never reaches the UI.
+REASON_OLLAMA_UNREACHABLE = "OLLAMA_UNREACHABLE"
+REASON_LITELLM_NOT_CONFIGURED = "LITELLM_NOT_CONFIGURED"
+REASON_LITELLM_KEY_MISSING = "LITELLM_KEY_MISSING"
+REASON_GATEWAY_UNREACHABLE = "GATEWAY_UNREACHABLE"
+REASON_GATEWAY_KEY_REJECTED = "GATEWAY_KEY_REJECTED"
+REASON_LOCAL_RERANKER_MISSING = "LOCAL_RERANKER_MISSING"
+REASON_INFERENCE_FAILED = "INFERENCE_FAILED"
+REASON_UNKNOWN_PROFILE = "UNKNOWN_PROFILE"
+REASON_UNAVAILABLE = "UNAVAILABLE"
+
+# The profile synthesized for a deployment that sets no STORY_RANKER_PROFILES: exactly the legacy
+# environment's backends/aliases/models, the pre-profile thresholds and a provisional calibration.
+SERVER_DEFAULT_PROFILE_ID = "server-default"
+SERVER_DEFAULT_LABEL = "Server default"
+# The thresholds the server used before profiles existed (the client's fallback constants live in
+# src/utils/story-candidate-request.js; keep them in sync).
+LEGACY_THRESHOLDS = {
+    "min_score": 2.125,
+    "max_rank": 10,
+    "min_local_similarity": 0.2,
+    "near_dup_min_cosine": 0.92,
+}
 
 PROBE_TIMEOUT_SECONDS = 2.0
 
@@ -163,6 +191,46 @@ def load_profiles(path: str | Path | None = None) -> list[Profile]:
     return parse_profiles(document, source=str(resolved))
 
 
+def synthesize_server_default_profile(values: Mapping[str, str]) -> Profile:
+    """The single profile of a legacy deployment (no STORY_RANKER_PROFILES): built from the current
+    environment exactly like the pre-profile `build_embedder` / `build_reranker` did — same backends,
+    same alias env names, same models — with the pre-profile thresholds and a provisional calibration."""
+    embedding_backend = (values.get("STORY_RANKER_EMBEDDING_BACKEND") or EMBEDDING_BACKEND_OLLAMA).strip()
+    reranker_backend = (values.get("STORY_RANKER_RERANKER_BACKEND") or RERANKER_BACKEND_QWEN).strip()
+    if embedding_backend not in (EMBEDDING_BACKEND_OLLAMA, EMBEDDING_BACKEND_LITELLM):
+        raise ValueError(
+            f"STORY_RANKER_EMBEDDING_BACKEND must be one of {(EMBEDDING_BACKEND_OLLAMA, EMBEDDING_BACKEND_LITELLM)}"
+        )
+    if reranker_backend not in (RERANKER_BACKEND_QWEN, RERANKER_BACKEND_LITELLM):
+        raise ValueError(f"STORY_RANKER_RERANKER_BACKEND must be one of {(RERANKER_BACKEND_QWEN, RERANKER_BACKEND_LITELLM)}")
+    embedding: dict = {"backend": embedding_backend}
+    if embedding_backend == EMBEDDING_BACKEND_LITELLM:
+        embedding["model_alias_env"] = "STORY_RANKER_EMBEDDING_MODEL_ALIAS"
+    reranker: dict = {"backend": reranker_backend}
+    if reranker_backend == RERANKER_BACKEND_LITELLM:
+        reranker["model_alias_env"] = "STORY_RANKER_RERANKER_MODEL_ALIAS"
+    locality = (
+        LOCALITY_HOSTED
+        if EMBEDDING_BACKEND_LITELLM in (embedding_backend, reranker_backend)
+        else LOCALITY_LOCAL
+    )
+    return Profile(
+        id=SERVER_DEFAULT_PROFILE_ID,
+        label=SERVER_DEFAULT_LABEL,
+        locality=locality,
+        embedding=embedding,
+        reranker=reranker,
+        thresholds=dict(LEGACY_THRESHOLDS),
+        calibration={
+            "status": "provisional",
+            "dataset": "legacy environment variables",
+            "date": "unspecified",
+            "precision_at_10": None,
+            "precision_at_20": None,
+        },
+    )
+
+
 class ProfileRegistry:
     """The versioned profiles, filtered to the active ids, with the deployment's default resolved."""
 
@@ -178,17 +246,30 @@ class ProfileRegistry:
         profiles_path: str | Path | None = None,
     ) -> "ProfileRegistry":
         values = os.environ if environ is None else environ
-        profiles = load_profiles(profiles_path or values.get("STORY_RANKER_PROFILES_FILE") or None)
-        by_id = {profile.id: profile for profile in profiles}
 
         raw_active = values.get("STORY_RANKER_PROFILES", "").strip()
-        if raw_active:
-            active_ids = [item.strip() for item in raw_active.split(",") if item.strip()]
-            unknown = [profile_id for profile_id in active_ids if profile_id not in by_id]
-            if unknown or not active_ids:
-                raise ValueError(f"STORY_RANKER_PROFILES names unknown profiles: {unknown or raw_active!r}")
-        else:
-            active_ids = [profile.id for profile in profiles]
+        if not raw_active:
+            # Legacy deployment: no STORY_RANKER_PROFILES, so the ids in profiles.json are inert and the
+            # server runs exactly one synthesized profile built from the current environment.
+            profile = synthesize_server_default_profile(values)
+            raw_default = values.get("STORY_RANKER_DEFAULT_PROFILE", "").strip()
+            if raw_default and raw_default != profile.id:
+                raise ValueError("STORY_RANKER_DEFAULT_PROFILE must name an active profile")
+            return cls([profile], [profile.id], profile.id)
+
+        profiles = load_profiles(profiles_path or values.get("STORY_RANKER_PROFILES_FILE") or None)
+        by_id = {profile.id: profile for profile in profiles}
+        active_ids = [item.strip() for item in raw_active.split(",") if item.strip()]
+        if not active_ids:
+            raise ValueError(f"STORY_RANKER_PROFILES names unknown profiles: {raw_active!r}")
+        seen: set[str] = set()
+        for profile_id in active_ids:
+            if profile_id in seen:
+                raise ValueError(f"STORY_RANKER_PROFILES has duplicate profile id {profile_id!r}")
+            seen.add(profile_id)
+        unknown = [profile_id for profile_id in active_ids if profile_id not in by_id]
+        if unknown:
+            raise ValueError(f"STORY_RANKER_PROFILES names unknown profiles: {unknown}")
 
         default_id = cls._resolve_default(values, profiles, active_ids)
         return cls(profiles, active_ids, default_id)
@@ -228,10 +309,11 @@ class ProfileRegistry:
         return self._profiles[profile_id]
 
     def public_document(self, availability: Mapping[str, tuple[bool, str | None]]) -> dict:
-        """The GET /v1/profiles payload: no backends' internals, no secrets, no model aliases."""
+        """The GET /v1/profiles payload: no backends' internals, no secrets, no model aliases, and only
+        machine-readable reason codes (the client localizes them; server text never reaches the UI)."""
         profiles_payload = []
         for profile in self.active:
-            available, reason = availability.get(profile.id, (False, None))
+            available, reason_code = availability.get(profile.id, (False, None))
             entry = {
                 "id": profile.id,
                 "label": profile.label,
@@ -241,7 +323,7 @@ class ProfileRegistry:
                 "thresholds": dict(profile.thresholds),
             }
             if not available:
-                entry["reason"] = reason or "Perfil indisponível neste servidor"
+                entry["reason_code"] = reason_code or REASON_UNAVAILABLE
             profiles_payload.append(entry)
         return {"default": self._default_id, "profiles": profiles_payload}
 
@@ -263,11 +345,112 @@ def _local_reranker_snapshot_present() -> bool:
     return _resolve_hf_snapshot_dir().is_dir()
 
 
-def check_profile_availability(profile: Profile, environ: Mapping[str, str] | None = None) -> tuple[bool, str | None]:
-    """Whether `profile`'s backends are configured (and lightly reachable) on this server.
+class GatewayProbe:
+    """The light gateway probe behind a LiteLLM profile's `available` flag: one GET /v1/models per
+    probe, with the adapters' FailureCooldown in front, so a gateway that just failed is not asked
+    again until the cooldown expires (and a success resets it). One probe per (base URL, key file,
+    peer), shared by all profiles that use the same gateway."""
 
-    Returns (available, reason). Reasons are the readable Portuguese strings the client shows.
-    Never raises: an unavailable profile is a normal state, not an error.
+    def __init__(self, clock=time.monotonic) -> None:
+        from services.story_ranker.adapters import FailureCooldown
+
+        self._clock = clock
+        self._cooldowns: dict[tuple, object] = {}
+        self._lock = threading.Lock()
+        self._failure_cooldown = FailureCooldown
+
+    def probe(
+        self,
+        *,
+        base_url: str,
+        api_key: str,
+        private_peer: str | None,
+        aliases: Sequence[str],
+        timeout: float = PROBE_TIMEOUT_SECONDS,
+        connection_factory=None,
+    ) -> str | None:
+        """None when the gateway answers and lists every alias for this key, else a reason code."""
+        from services.story_ranker.gateway import GatewayClient, GatewayError
+
+        key = (base_url, private_peer)
+        with self._lock:
+            cooldown = self._cooldowns.get(key)
+            if cooldown is None:
+                cooldown = self._failure_cooldown(self._clock)
+                self._cooldowns[key] = cooldown
+        try:
+            cooldown.check("LiteLLM gateway probe")
+        except RuntimeError:
+            return REASON_GATEWAY_UNREACHABLE
+        try:
+            client = GatewayClient(
+                base_url,
+                api_key,
+                private_peer=private_peer,
+                timeout_seconds=timeout,
+                **({"connection_factory": connection_factory} if connection_factory is not None else {}),
+            )
+            models = client.list_models()
+        except GatewayError as error:
+            cooldown.failure()
+            return REASON_GATEWAY_KEY_REJECTED if error.code == "GATEWAY_KEY_REJECTED" else REASON_GATEWAY_UNREACHABLE
+        except Exception:
+            cooldown.failure()
+            return REASON_GATEWAY_UNREACHABLE
+        if any(alias not in models for alias in aliases):
+            cooldown.success()
+            return REASON_LITELLM_NOT_CONFIGURED
+        cooldown.success()
+        return None
+
+
+_GATEWAY_PROBE: GatewayProbe | None = None
+_GATEWAY_PROBE_LOCK = threading.Lock()
+
+
+def _gateway_probe() -> GatewayProbe:
+    global _GATEWAY_PROBE
+    with _GATEWAY_PROBE_LOCK:
+        if _GATEWAY_PROBE is None:
+            _GATEWAY_PROBE = GatewayProbe()
+        return _GATEWAY_PROBE
+
+
+def _litellm_gateway_check(
+    values: Mapping[str, str],
+    alias_envs: Sequence[str],
+    *,
+    gateway_probe: GatewayProbe | None = None,
+) -> str | None:
+    """The LiteLLM side of a hosted profile: configured (base URL + aliases), the key file present and
+    readable, and the gateway answering the probe. Returns None when usable, else a reason code."""
+    from services.story_ranker.gateway import read_private_key_file, valid_base_url
+
+    base_url = values.get("STORY_RANKER_LITELLM_BASE_URL", "").strip()
+    key_file = values.get("STORY_RANKER_LITELLM_API_KEY_FILE", "").strip()
+    peer = values.get("STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER", "").strip() or None
+    aliases = [values.get(env_name, "").strip() for env_name in alias_envs]
+    if not base_url or not valid_base_url(base_url) or any(not alias for alias in aliases):
+        return REASON_LITELLM_NOT_CONFIGURED
+    key = read_private_key_file(key_file)
+    if key is None:
+        return REASON_LITELLM_KEY_MISSING
+    probe = gateway_probe if gateway_probe is not None else _gateway_probe()
+    return probe.probe(base_url=base_url, api_key=key, private_peer=peer, aliases=aliases)
+
+
+def check_profile_availability(
+    profile: Profile,
+    environ: Mapping[str, str] | None = None,
+    *,
+    gateway_probe: GatewayProbe | None = None,
+) -> tuple[bool, str | None]:
+    """Whether `profile`'s backends are really available on this server.
+
+    Returns (available, reason_code). A LiteLLM backend is available only when the key file exists and
+    is readable and the gateway answers a light probe (probed at startup and re-probed on the service's
+    periodic refresh, with the FailureCooldown in front). Never raises: an unavailable profile is a
+    normal state, not an error.
     """
     values = os.environ if environ is None else environ
 
@@ -278,24 +461,22 @@ def check_profile_availability(profile: Profile, environ: Mapping[str, str] | No
             return False, REASON_OLLAMA_UNREACHABLE
     elif embedding.get("backend") == EMBEDDING_BACKEND_LITELLM:
         alias_env = str(embedding.get("model_alias_env", "STORY_RANKER_EMBEDDING_MODEL_ALIAS"))
-        if (
-            not values.get("STORY_RANKER_LITELLM_BASE_URL", "").strip()
-            or not values.get(alias_env, "").strip()
-            or not values.get("STORY_RANKER_LITELLM_API_KEY_FILE", "").strip()
-        ):
-            return False, REASON_LITELLM_NOT_CONFIGURED
+        reranker = profile.reranker
+        alias_envs = [alias_env]
+        if reranker.get("backend") == RERANKER_BACKEND_LITELLM:
+            alias_envs.append(str(reranker.get("model_alias_env", "STORY_RANKER_RERANKER_MODEL_ALIAS")))
+        reason_code = _litellm_gateway_check(values, alias_envs, gateway_probe=gateway_probe)
+        if reason_code is not None:
+            return False, reason_code
 
     reranker = profile.reranker
     if reranker.get("backend") == RERANKER_BACKEND_QWEN:
         if not _local_reranker_snapshot_present():
             return False, REASON_LOCAL_RERANKER_MISSING
-    elif reranker.get("backend") == RERANKER_BACKEND_LITELLM:
+    elif reranker.get("backend") == RERANKER_BACKEND_LITELLM and embedding.get("backend") != EMBEDDING_BACKEND_LITELLM:
         alias_env = str(reranker.get("model_alias_env", "STORY_RANKER_RERANKER_MODEL_ALIAS"))
-        if (
-            not values.get("STORY_RANKER_LITELLM_BASE_URL", "").strip()
-            or not values.get(alias_env, "").strip()
-            or not values.get("STORY_RANKER_LITELLM_API_KEY_FILE", "").strip()
-        ):
-            return False, REASON_LITELLM_NOT_CONFIGURED
+        reason_code = _litellm_gateway_check(values, [alias_env], gateway_probe=gateway_probe)
+        if reason_code is not None:
+            return False, reason_code
 
     return True, None

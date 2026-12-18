@@ -118,7 +118,7 @@ class ServerTests(unittest.TestCase):
         )
         self.gate = InferenceGate(max_waiting=1, wait_seconds=0.3)
         self.registry = ProfileRegistry(parse_profiles(PROFILES_DOC), ["alpha-local", "beta-hosted"], "alpha-local")
-        self.unavailable_reason = "LiteLLM não configurado neste servidor"
+        self.unavailable_reason = "LITELLM_KEY_MISSING"
         self.service = ProfileService(
             self.registry,
             {},
@@ -162,14 +162,24 @@ class ServerTests(unittest.TestCase):
             with error:
                 return error.code, json.loads(error.read() or b"null"), error.headers
 
-    def test_an_unavailable_model_answers_503_and_logs_the_reason_without_content(self):
+    def test_an_inference_failure_answers_400_profile_unavailable_and_marks_the_profile(self):
         self.rank_error = RuntimeError("LiteLLM reranking failed: GATEWAY_RESPONSE_INVALID")
         with self.assertLogs(ranker_server._LOGGER, level="WARNING") as logs:
             status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES})
-        self.assertEqual((status, body["error"]), (503, "model_unavailable"))
+        # Not a generic 503: PROFILE_UNAVAILABLE, so a client that chose the profile falls back once.
+        self.assertEqual(status, 400)
+        self.assertEqual(body["error"], "profile_unavailable")
+        self.assertEqual(body["code"], "PROFILE_UNAVAILABLE")
+        self.assertEqual(body["profile"], "alpha-local")
+        self.assertEqual(body["reason_code"], "INFERENCE_FAILED")
         self.assertIn("GATEWAY_RESPONSE_INVALID", "\n".join(logs.output))
         for entry in ENTRIES:
             self.assertNotIn(entry["title"], "\n".join(logs.output))
+        # The profile now reports unavailable until the periodic refresh probes it again.
+        self.assertEqual(self.service.availability()["alpha-local"], (False, "INFERENCE_FAILED"))
+        status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES, "profile": "alpha-local"})
+        self.assertEqual((status, body["code"], body["reason_code"]), (400, "PROFILE_UNAVAILABLE", "INFERENCE_FAILED"))
+        self.assertEqual(self.rank_calls, [2], "no second ranking runs after the failure")
 
     def test_rank_requires_a_valid_miniflux_key(self):
         status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES}, key=None)
@@ -222,7 +232,8 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(body["error"], "profile_unavailable")
         self.assertEqual(body["code"], "PROFILE_UNAVAILABLE")
         self.assertEqual(body["profile"], "beta-hosted")
-        self.assertEqual(body["reason"], self.unavailable_reason)
+        self.assertEqual(body["reason_code"], self.unavailable_reason)
+        self.assertNotIn("reason", body, "server text never leaves the server: codes only")
         self.assertEqual(self.rank_calls, [])
 
     def test_rank_with_an_unknown_profile_answers_400_profile_unavailable(self):
@@ -265,7 +276,8 @@ class ServerTests(unittest.TestCase):
         self.assertNotIn("reason", alpha)
         self.assertEqual(alpha["thresholds"], THRESHOLDS)
         self.assertEqual(alpha["calibration"]["status"], "calibrated")
-        self.assertEqual((beta["locality"], beta["available"], beta["reason"]), ("hosted", False, self.unavailable_reason))
+        self.assertEqual((beta["locality"], beta["available"], beta["reason_code"]), ("hosted", False, self.unavailable_reason))
+        self.assertNotIn("reason", beta)
         self.assertEqual(beta["calibration"]["status"], "provisional")
         # No gateway alias, base URL or key material ever leaves the server.
         self.assertNotIn("STORY_RANKER", json.dumps(body))
@@ -353,6 +365,109 @@ class ServerTests(unittest.TestCase):
         for _ in range(3):
             self.assertEqual(self.request("POST", "/v1/rank", {"entries": ENTRIES})[0], 200)
         self.assertEqual(self.contract_builds, 2)
+
+
+class LegacyDeploymentTests(unittest.TestCase):
+    """A deployment that sets no STORY_RANKER_PROFILES: the server synthesizes one `server-default`
+    profile from the legacy env, and /v1/rank without `profile` keeps the pre-profile behavior."""
+
+    COMBOS = [
+        ("ollama+qwen", {}),
+        ("litellm+qwen", {
+            "STORY_RANKER_EMBEDDING_BACKEND": "litellm",
+            "STORY_RANKER_RERANKER_BACKEND": "qwen",
+            "STORY_RANKER_LITELLM_BASE_URL": "https://llm.example.test",
+            "STORY_RANKER_EMBEDDING_MODEL_ALIAS": "story-embed",
+            "STORY_RANKER_LITELLM_API_KEY_FILE": "/run/secrets/story-ranker-litellm-key",
+        }),
+        ("litellm+litellm", {
+            "STORY_RANKER_EMBEDDING_BACKEND": "litellm",
+            "STORY_RANKER_RERANKER_BACKEND": "litellm",
+            "STORY_RANKER_LITELLM_BASE_URL": "https://llm.example.test",
+            "STORY_RANKER_EMBEDDING_MODEL_ALIAS": "story-embed",
+            "STORY_RANKER_RERANKER_MODEL_ALIAS": "story-rerank",
+            "STORY_RANKER_LITELLM_API_KEY_FILE": "/run/secrets/story-ranker-litellm-key",
+        }),
+    ]
+
+    def setUp(self) -> None:
+        self.auth = FakeAuth()
+        self.rank_calls: list[int] = []
+
+        def fake_rank(entries, **kwargs):
+            self.rank_calls.append(len(entries))
+            return [{"entry_a_id": 1, "entry_b_id": 2, "rank": 1, "qwen_score": 0.9, "reranker_score": 4.0}]
+
+        for patch in (
+            mock.patch.object(ranker_server, "_model_contract", lambda **_: {"candidate_k": 250, "runtime_provenance": {}}),
+            mock.patch.object(ranker_server, "rank_story_candidates", fake_rank),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def start_server(self, env):
+        registry = ProfileRegistry.from_env(env)
+        service = ProfileService(
+            registry,
+            env,
+            runtime_factory=lambda profile, environ, cache_namespace: ProfileRuntime(profile, object(), object()),
+            availability_probe=lambda profile: (True, None),
+        )
+        settings = ServerSettings(trusted_proxy_ips=frozenset({"127.0.0.1"}))
+        handler = make_handler(auth=self.auth, settings=settings, service=service, gate=InferenceGate(max_waiting=2, wait_seconds=1))
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_address[1]}", service, registry
+
+    def request(self, base, method, path, body=None):
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(base + path, data=data, method=method, headers={
+            "Origin": ORIGIN,
+            "X-Forwarded-Proto": "https",
+            "X-NewsFlux-Miniflux-Server": BASE,
+            "Content-Type": "application/json",
+            "X-Miniflux-API-Key": "key-user-1",
+        })
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return response.status, json.loads(response.read() or b"null")
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, json.loads(error.read() or b"null")
+
+    def test_each_legacy_combo_ranks_without_profile_exactly_as_before(self):
+        from services.story_ranker.profiles import LEGACY_THRESHOLDS, SERVER_DEFAULT_PROFILE_ID
+
+        for name, env in self.COMBOS:
+            with self.subTest(combo=name):
+                self.rank_calls.clear()
+                base, service, registry = self.start_server(env)
+                # One synthesized profile from the env; the profiles.json ids are inert.
+                self.assertEqual([profile.id for profile in registry.active], [SERVER_DEFAULT_PROFILE_ID])
+                self.assertEqual(registry.default_id, SERVER_DEFAULT_PROFILE_ID)
+                status, body = self.request(base, "GET", "/v1/profiles")
+                self.assertEqual(status, 200)
+                self.assertEqual(body["default"], SERVER_DEFAULT_PROFILE_ID)
+                self.assertEqual([entry["id"] for entry in body["profiles"]], [SERVER_DEFAULT_PROFILE_ID])
+                self.assertEqual(body["profiles"][0]["label"], "Server default")
+                self.assertEqual(body["profiles"][0]["calibration"]["status"], "provisional")
+                # /v1/rank without `profile` answers like the pre-profile server did.
+                status, body = self.request(base, "POST", "/v1/rank", {"entries": ENTRIES})
+                self.assertEqual(status, 200)
+                self.assertEqual(body["profile"], SERVER_DEFAULT_PROFILE_ID)
+                self.assertEqual(body["thresholds"], dict(LEGACY_THRESHOLDS))
+                self.assertEqual(body["candidates"][0]["rank"], 1)
+                # Naming the synthesized profile explicitly works too.
+                status, body = self.request(base, "POST", "/v1/rank", {"entries": ENTRIES, "profile": SERVER_DEFAULT_PROFILE_ID})
+                self.assertEqual((status, body["profile"]), (200, SERVER_DEFAULT_PROFILE_ID))
+                # A profiles.json id is unknown in this mode: PROFILE_UNAVAILABLE, no ranking.
+                self.assertEqual(self.rank_calls, [2, 2])
+                status, body = self.request(base, "POST", "/v1/rank", {"entries": ENTRIES, "profile": "qwen-local"})
+                self.assertEqual((status, body["code"], body["reason_code"]), (400, "PROFILE_UNAVAILABLE", "UNKNOWN_PROFILE"))
+                self.assertEqual(self.rank_calls, [2, 2])
 
 
 class ServerSettingsTests(unittest.TestCase):

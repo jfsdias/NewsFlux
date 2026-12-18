@@ -4,10 +4,12 @@ Routes: GET /healthz, GET /v1/profiles, POST /v1/rank. Ranking authenticates the
 API key (the same gate as the reading-signals sidecar) and runs through a bounded, per-account fair queue,
 because one ranking request keeps the CPU busy for a long time.
 
-Ranking runs on a similarity profile (services/story_ranker/profiles.json): the client may pass a `profile`
-id in the rank body, but only one the server declares in GET /v1/profiles; without one it gets the deployment's
-default, which keeps the pre-profile behavior. Each profile has its own embedder/reranker pair, model contract
-and LRU caches (the profile id is part of every cache key).
+Ranking runs on a similarity profile: the client may pass a `profile` id in the rank body, but only one the
+server declares in GET /v1/profiles; without one it gets the deployment's default. When STORY_RANKER_PROFILES
+is unset the server synthesizes a single `server-default` profile from the legacy environment variables, so a
+pre-profile deployment behaves exactly as before. Each profile has its own embedder/reranker pair, model
+contract and LRU caches (the profile id is part of every cache key). Unavailability and inference failures
+answer with code PROFILE_UNAVAILABLE and a machine-readable `reason_code` (never server text in the UI).
 """
 
 from __future__ import annotations
@@ -42,7 +44,14 @@ from services.story_ranker.adapters import (
     configure_deterministic_cpu_runtime,
 )
 from services.story_ranker.core import CANDIDATE_K, PAIR_WINDOW_HOURS, rank_story_candidates
-from services.story_ranker.profiles import Profile, ProfileRegistry, check_profile_availability
+from services.story_ranker.profiles import (
+    REASON_INFERENCE_FAILED,
+    REASON_UNAVAILABLE,
+    REASON_UNKNOWN_PROFILE,
+    Profile,
+    ProfileRegistry,
+    check_profile_availability,
+)
 
 MAX_ENTRIES = 200
 MAX_REQUEST_BYTES = 256 * 1024
@@ -197,10 +206,10 @@ def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]
 class ProfileUnavailable(Exception):
     """The requested profile is unknown or its backends are not available on this server."""
 
-    def __init__(self, profile_id: str, reason: str | None) -> None:
+    def __init__(self, profile_id: str, reason_code: str | None) -> None:
         super().__init__(f"profile {profile_id!r} is not available")
         self.profile_id = profile_id
-        self.reason = reason
+        self.reason_code = reason_code
 
 
 class ProfileRuntime:
@@ -266,13 +275,20 @@ class ProfileService:
         """The GET /v1/profiles payload."""
         return self.registry.public_document(self.availability())
 
+    def mark_unavailable(self, profile_id: str, reason_code: str) -> None:
+        """Record a runtime failure (for example an inference error) so /v1/profiles and /v1/rank report
+        the profile as unavailable until the periodic refresh probes it again."""
+        with self._lock:
+            if self._availability is not None:
+                self._availability[profile_id] = (False, reason_code)
+
     def runtime_for(self, profile_id: str) -> ProfileRuntime:
         with self._lock:
             runtime = self._runtimes.get(profile_id)
             if runtime is None:
                 profile = self.registry.get(profile_id)
                 if profile is None:
-                    raise ProfileUnavailable(profile_id, "unknown profile")
+                    raise ProfileUnavailable(profile_id, REASON_UNKNOWN_PROFILE)
                 runtime = self._runtime_factory(profile, self._environ, cache_namespace=profile.id)
                 self._runtimes[profile_id] = runtime
             return runtime
@@ -285,10 +301,10 @@ class ProfileService:
         requested = (profile_id or "").strip() or self.registry.default_id
         profile = self.registry.get(requested)
         if profile is None:
-            raise ProfileUnavailable(requested, "unknown profile")
-        available, reason = self.availability().get(profile.id, (False, None))
+            raise ProfileUnavailable(requested, REASON_UNKNOWN_PROFILE)
+        available, reason_code = self.availability().get(profile.id, (False, None))
         if not available:
-            raise ProfileUnavailable(profile.id, reason)
+            raise ProfileUnavailable(profile.id, reason_code or REASON_UNAVAILABLE)
         return profile, self.runtime_for(profile.id)
 
 
@@ -403,7 +419,7 @@ def make_handler(
                         "error": "profile_unavailable",
                         "code": "PROFILE_UNAVAILABLE",
                         "profile": exc.profile_id,
-                        "reason": exc.reason,
+                        "reason_code": exc.reason_code or REASON_UNAVAILABLE,
                     },
                 )
                 return
@@ -432,9 +448,21 @@ def make_handler(
                 )
                 return
             except RuntimeError as exc:
-                # The adapters' messages carry error codes only, never titles or keys.
-                _LOGGER.warning("story ranker model unavailable: %s", exc)
-                self._write_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "model_unavailable"})
+                # The adapters' messages carry error codes only, never titles or keys. An inference
+                # failure of a profile is a PROFILE_UNAVAILABLE (not a generic 503), so a client that
+                # chose the profile falls back to the server default exactly once; the profile is also
+                # marked unavailable until the periodic availability refresh probes it again.
+                _LOGGER.warning("story ranker profile %s inference failed: %s", profile.id, exc)
+                service.mark_unavailable(profile.id, REASON_INFERENCE_FAILED)
+                self._write_json(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "error": "profile_unavailable",
+                        "code": "PROFILE_UNAVAILABLE",
+                        "profile": profile.id,
+                        "reason_code": REASON_INFERENCE_FAILED,
+                    },
+                )
                 return
             except Exception:
                 _LOGGER.exception("unexpected story ranking failure")
@@ -486,6 +514,10 @@ def main() -> None:
     # behavior the legacy backend variables describe.
     registry = ProfileRegistry.from_env()
     service = ProfileService(registry)
+    try:
+        service.availability()  # the gateway/Ollama probes run once at startup, then refresh periodically
+    except Exception:
+        _LOGGER.exception("story ranker availability probe failed at startup")
     try:
         service.default_runtime().contract.get()  # provenance is computed once here, so /healthz never does the work
     except Exception:

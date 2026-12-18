@@ -19,9 +19,12 @@
 #               that serves one request at a time (the Mac); a hosted model such as mistral-embed takes 4] \
 #     [STORY_RANKER_RERANKER_BACKEND=qwen|litellm; default qwen (local CPU). litellm needs the litellm embedding
 #      backend, whose gateway and key it shares, and STORY_RANKER_RERANKER_MODEL_ALIAS=<chat model alias in LiteLLM>] \
-#     [STORY_RANKER_PROFILES=<comma-separated profile ids from services/story_ranker/profiles.json>;
-#      default: every id in the file. A profile whose backends are not configured here is listed by
-#      GET /v1/profiles with available=false and a reason, and /v1/rank refuses it] \
+#     [STORY_RANKER_PROFILES=<comma-separated profile ids from services/story_ranker/profiles.json>.
+#      Unset: the sidecar synthesizes one server-default profile from the backend variables above, so a
+#      deployment that sets nothing behaves exactly as before. Set: only the listed ids are active (they
+#      must exist in profiles.json, without duplicates, and STORY_RANKER_DEFAULT_PROFILE must name one
+#      of them); when the listed profiles span backends, the preflight validates each of them and the
+#      deploy wires them all: the Ollama network AND the egress network with the LiteLLM key file] \
 #     [STORY_RANKER_DEFAULT_PROFILE=<profile id>; default: the active profile matching the backend
 #      variables above, so a deployment that sets nothing behaves exactly as before] \
 #     [STORY_RANKER_CPUS=2] [STORY_RANKER_MEMORY=4g] [STORY_RANKER_PIDS=256] \
@@ -40,6 +43,10 @@
 #   disposable --rm probe container from the running Summary API image (it has Python), on the egress network with
 #   the key file mounted read-only, checks that LiteLLM answers, lists the alias for this key and returns a
 #   1024-dimension embedding for one text (services/story_ranker/gateway.py probe-litellm).
+# With STORY_RANKER_PROFILES set, the listed ids are validated against profiles.json first (unknown or duplicate
+# ids, or a default outside the active set, block with a CODE= line before anything changes), every backend the
+# active profiles need is validated as above, and the sidecar joins the Ollama network AND the egress network with
+# the LiteLLM key file mounted when the profiles span backends.
 # No other container, image, network or file is created. Ends with PREFLIGHT=PASS, or PREFLIGHT=BLOCKED and
 # CODE=<reason>.
 # apply: runs the same preflight and refuses unless it passes; clones the approved commit, builds the image from it
@@ -69,6 +76,8 @@ HOST_CPUS="${STORY_RANKER_HOST_CPUS:-$(getconf _NPROCESSORS_ONLN)}" # test hook;
 SIDECAR_UID="${STORY_RANKER_KEY_FILE_UID:-10001}" # test hook; the sidecar's user (Dockerfile USER 10001:10001)
 SUMMARY_SERVICE="${NEWSFLUX_SUMMARY_SERVICE:-summary-api}"
 GATEWAY_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../services/story_ranker" 2>/dev/null && pwd)/gateway.py"
+PROFILES_PREFLIGHT_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)/profiles_preflight.py"
+PROFILES_FILE="$(dirname "$GATEWAY_PY")/profiles.json"
 KEY_IN_CONTAINER=/run/secrets/story-ranker-litellm-key
 CONTAINER=newsflux-story-ranker
 ALIAS=story-ranker # the Caddy default upstream is story-ranker:8787
@@ -123,9 +132,11 @@ KEY_FILE="${STORY_RANKER_LITELLM_KEY_FILE:-}"
 EMBED_WORKERS="${STORY_RANKER_LITELLM_EMBED_WORKERS:-1}"
 RERANKER_BACKEND="${STORY_RANKER_RERANKER_BACKEND:-qwen}"
 RERANKER_ALIAS="${STORY_RANKER_RERANKER_MODEL_ALIAS:-}"
-# Similarity profiles (services/story_ranker/profiles.json). Empty means the sidecar's own defaults:
-# every profile in the file active, and the default profile derived from the backend variables above,
-# which keeps the current behavior unchanged.
+# Similarity profiles (services/story_ranker/profiles.json). Empty means the sidecar synthesizes one
+# server-default profile from the backend variables above, which keeps the current behavior unchanged.
+# Set, it lists the active profile ids; the preflight validates them against the file (unknown or
+# duplicate ids, and a default outside the active set, block before any container change) and the deploy
+# wires every backend those profiles need.
 PROFILES="${STORY_RANKER_PROFILES:-}"
 DEFAULT_PROFILE="${STORY_RANKER_DEFAULT_PROFILE:-}"
 # Conservative defaults for a 0.6B CPU reranker (float32 weights ~2.4 GB) plus the Python/torch runtime; override per host.
@@ -149,8 +160,31 @@ preflight() {
   [[ "$BACKEND" =~ ^(ollama|litellm)$ ]] || die PREFLIGHT EMBEDDING_BACKEND_INVALID
   [[ "$RERANKER_BACKEND" =~ ^(qwen|litellm)$ ]] || die PREFLIGHT RERANKER_BACKEND_INVALID
   [[ "$EMBED_WORKERS" =~ ^[1-8]$ ]] || die PREFLIGHT LITELLM_EMBED_WORKERS_INVALID
-  if [[ "$RERANKER_BACKEND" == litellm ]]; then
-    [[ "$BACKEND" == litellm ]] || die PREFLIGHT RERANKER_LITELLM_NEEDS_LITELLM_EMBEDDING
+  # Which backends the deployment needs. Without STORY_RANKER_PROFILES that is exactly the legacy
+  # STORY_RANKER_EMBEDDING_BACKEND (unchanged behavior); with it, the backends of the active profiles,
+  # validated against profiles.json first — unknown/duplicate ids or a default outside the active set
+  # block here, before any container change. (Globals, not local: apply reuses them after preflight.)
+  local profile_gates profile_code
+  NEEDS_OLLAMA=0 NEEDS_LITELLM=0 NEEDED_LITELLM_RERANKER=0 NEEDED_BACKENDS=""
+  if [[ -n "$PROFILES" ]]; then
+    [[ -f "$PROFILES_PREFLIGHT_PY" && -f "$PROFILES_FILE" ]] || die PREFLIGHT PROFILES_HELPER_MISSING
+    if ! profile_gates="$(python3 -I "$PROFILES_PREFLIGHT_PY" "$PROFILES_FILE" "$PROFILES" "$DEFAULT_PROFILE")"; then
+      profile_code="$(sed -n 's/^CODE=//p' <<<"$profile_gates" | head -n 1)"
+      die PREFLIGHT "${profile_code:-PROFILES_INVALID}"
+    fi
+    printf '%s\n' "$profile_gates"
+    NEEDED_BACKENDS="$(sed -n 's/^NEEDED_BACKENDS=//p' <<<"$profile_gates")"
+    NEEDED_LITELLM_RERANKER="$(sed -n 's/^NEEDED_LITELLM_RERANKER=//p' <<<"$profile_gates")"
+    case ",$NEEDED_BACKENDS," in *",ollama,"*) NEEDS_OLLAMA=1 ;; esac
+    case ",$NEEDED_BACKENDS," in *",litellm,"*) NEEDS_LITELLM=1 ;; esac
+    gate PROFILES "$PROFILES"
+  else
+    [[ "$BACKEND" == ollama ]] && NEEDS_OLLAMA=1
+    [[ "$BACKEND" == litellm ]] && NEEDS_LITELLM=1
+    [[ "$RERANKER_BACKEND" == litellm ]] && NEEDED_LITELLM_RERANKER=1
+  fi
+  if [[ "$RERANKER_BACKEND" == litellm || "$NEEDED_LITELLM_RERANKER" == 1 ]]; then
+    [[ "$NEEDS_LITELLM" == 1 ]] || die PREFLIGHT RERANKER_LITELLM_NEEDS_LITELLM_EMBEDDING
     [[ -z "$LITELLM_PEER" ]] || die PREFLIGHT RERANKER_LITELLM_PEER_UNSUPPORTED
     [[ "$RERANKER_ALIAS" =~ $ALIAS_RE ]] || die PREFLIGHT RERANKER_MODEL_ALIAS_INVALID
   else
@@ -160,12 +194,14 @@ preflight() {
   [[ "$EGRESS_NETWORK" =~ $NETWORK_RE ]] || die PREFLIGHT EGRESS_NETWORK_INVALID
   [[ "$READER_NETWORK" != "$EGRESS_NETWORK" ]] || die PREFLIGHT NETWORKS_MUST_DIFFER
   [[ "${MINIFLUX_URL%/}" =~ $HTTPS_HOST_RE ]] || die PREFLIGHT MINIFLUX_URL_INVALID
-  if [[ "$BACKEND" == ollama ]]; then
+  if [[ "$NEEDS_OLLAMA" == 1 ]]; then
     [[ "$OLLAMA_NETWORK" != "$READER_NETWORK" ]] || die PREFLIGHT NETWORKS_MUST_DIFFER
     [[ "$OLLAMA_NETWORK" =~ $NETWORK_RE ]] || die PREFLIGHT OLLAMA_NETWORK_INVALID
     [[ "${OLLAMA_URL%/}" =~ $OLLAMA_RE ]] || die PREFLIGHT OLLAMA_BASE_URL_INVALID
   else
     OLLAMA_NETWORK="$EGRESS_NETWORK" # the sidecar joins only the reader and egress networks
+  fi
+  if [[ "$NEEDS_LITELLM" == 1 ]]; then
     [[ "${LITELLM_URL%/}" =~ $HTTPS_HOST_RE || "${LITELLM_URL%/}" =~ $DOCKER_HTTP_RE ]] || die PREFLIGHT LITELLM_BASE_URL_INVALID
     [[ -z "$LITELLM_PEER" || "$LITELLM_PEER" =~ $PEER_RE ]] || die PREFLIGHT LITELLM_PEER_INVALID
     [[ -z "$LITELLM_PEER" || ! "${LITELLM_URL%/}" =~ $DOCKER_HTTP_RE ]] || die PREFLIGHT LITELLM_PEER_INVALID
@@ -217,13 +253,16 @@ preflight() {
   printf '%s\n' "$headroom"
   recommended="$(sed -n 's/^RECOMMENDED_BACKEND=//p' <<<"$headroom")"
   gate EMBEDDING_BACKEND "$BACKEND"
-  if [[ "$BACKEND" == ollama && "$recommended" != ollama ]]; then
+  [[ -n "$PROFILES" ]] && gate NEEDED_BACKENDS "$NEEDED_BACKENDS"
+  if [[ "$NEEDS_OLLAMA" == 1 && "$recommended" != ollama ]]; then
     die PREFLIGHT SERVER_HEADROOM_LOW_USE_LITELLM
   fi
 
-  if [[ "$BACKEND" == ollama ]]; then
+  # Every backend the deployment needs is validated, each from the network the sidecar will use for it.
+  if [[ "$NEEDS_OLLAMA" == 1 ]]; then
     preflight_ollama
-  else
+  fi
+  if [[ "$NEEDS_LITELLM" == 1 ]]; then
     preflight_litellm
   fi
   if container_exists; then gate CURRENT_SIDECAR_IMAGE "$(docker inspect -f '{{.Image}}' "$CONTAINER")"
@@ -405,6 +444,14 @@ git -C "$SRC" merge-base --is-ancestor "$APPROVED_SHA" origin/main || die SOURCE
 [[ "$(git -C "$SRC" rev-parse HEAD)" == "$APPROVED_SHA" ]] || die SOURCE HEAD_MISMATCH
 [[ -z "$(git -C "$SRC" status --porcelain)" ]] || die SOURCE NOT_CLEAN
 gate SOURCE PASS
+if [[ -n "$PROFILES" ]]; then
+  # The image ships this checkout's profiles.json: validate the ids against the exact file being deployed.
+  if ! source_profile_gates="$(python3 -I "$PROFILES_PREFLIGHT_PY" "$SRC/services/story_ranker/profiles.json" "$PROFILES" "$DEFAULT_PROFILE")"; then
+    source_profile_code="$(sed -n 's/^CODE=//p' <<<"$source_profile_gates" | head -n 1)"
+    die SOURCE "${source_profile_code:-PROFILES_INVALID}"
+  fi
+  gate SOURCE_PROFILES PASS
+fi
 
 IMAGE_ID="$(docker build -q -f "$SRC/services/story_ranker/Dockerfile" \
   --label "org.opencontainers.image.revision=$APPROVED_SHA" \
@@ -433,23 +480,44 @@ fi
   printf 'PIDS=%s\n' "$PIDS"
   printf 'IMAGE=%s\n' "$IMAGE_ID"
   printf 'BACKEND=%s\n' "$BACKEND"
-  if [[ "$BACKEND" == litellm ]]; then printf 'KEY_FILE=%s\n' "$KEY_FILE"; fi
+  if [[ "$NEEDS_LITELLM" == 1 ]]; then printf 'KEY_FILE=%s\n' "$KEY_FILE"; fi
 } >"$SETTINGS"
 {
-  if [[ "$BACKEND" == ollama ]]; then
-    printf 'OLLAMA_BASE_URL=%s\n' "${OLLAMA_URL%/}"
+  if [[ -n "$PROFILES" ]]; then
+    # Profiles mode: wire every backend the active profiles need (Ollama network and/or the LiteLLM
+    # egress route with its key file), and keep the legacy backend variables, which pick the default
+    # profile when STORY_RANKER_DEFAULT_PROFILE is unset.
+    printf 'STORY_RANKER_EMBEDDING_BACKEND=%s\n' "$BACKEND"
+    printf 'STORY_RANKER_RERANKER_BACKEND=%s\n' "$RERANKER_BACKEND"
+    if [[ "$NEEDS_OLLAMA" == 1 ]]; then
+      printf 'OLLAMA_BASE_URL=%s\n' "${OLLAMA_URL%/}"
+    fi
+    if [[ "$NEEDS_LITELLM" == 1 ]]; then
+      printf 'STORY_RANKER_LITELLM_BASE_URL=%s\n' "${LITELLM_URL%/}"
+      printf 'STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=%s\n' "$LITELLM_PEER"
+      printf 'STORY_RANKER_EMBEDDING_MODEL_ALIAS=%s\n' "$EMBEDDING_ALIAS"
+      printf 'STORY_RANKER_LITELLM_API_KEY_FILE=%s\n' "$KEY_IN_CONTAINER"
+      printf 'STORY_RANKER_LITELLM_EMBED_WORKERS=%s\n' "$EMBED_WORKERS"
+    fi
+    if [[ "$NEEDED_LITELLM_RERANKER" == 1 ]]; then
+      printf 'STORY_RANKER_RERANKER_MODEL_ALIAS=%s\n' "$RERANKER_ALIAS"
+    fi
+    printf 'STORY_RANKER_PROFILES=%s\n' "$PROFILES"
+    [[ -n "$DEFAULT_PROFILE" ]] && printf 'STORY_RANKER_DEFAULT_PROFILE=%s\n' "$DEFAULT_PROFILE"
   else
-    printf 'STORY_RANKER_EMBEDDING_BACKEND=litellm\n'
-    printf 'STORY_RANKER_LITELLM_BASE_URL=%s\n' "${LITELLM_URL%/}"
-    printf 'STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=%s\n' "$LITELLM_PEER"
-    printf 'STORY_RANKER_EMBEDDING_MODEL_ALIAS=%s\n' "$EMBEDDING_ALIAS"
-    printf 'STORY_RANKER_LITELLM_API_KEY_FILE=%s\n' "$KEY_IN_CONTAINER"
-    printf 'STORY_RANKER_LITELLM_EMBED_WORKERS=%s\n' "$EMBED_WORKERS"
+    if [[ "$BACKEND" == ollama ]]; then
+      printf 'OLLAMA_BASE_URL=%s\n' "${OLLAMA_URL%/}"
+    else
+      printf 'STORY_RANKER_EMBEDDING_BACKEND=litellm\n'
+      printf 'STORY_RANKER_LITELLM_BASE_URL=%s\n' "${LITELLM_URL%/}"
+      printf 'STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=%s\n' "$LITELLM_PEER"
+      printf 'STORY_RANKER_EMBEDDING_MODEL_ALIAS=%s\n' "$EMBEDDING_ALIAS"
+      printf 'STORY_RANKER_LITELLM_API_KEY_FILE=%s\n' "$KEY_IN_CONTAINER"
+      printf 'STORY_RANKER_LITELLM_EMBED_WORKERS=%s\n' "$EMBED_WORKERS"
+    fi
+    printf 'STORY_RANKER_RERANKER_BACKEND=%s\n' "$RERANKER_BACKEND"
+    if [[ "$RERANKER_BACKEND" == litellm ]]; then printf 'STORY_RANKER_RERANKER_MODEL_ALIAS=%s\n' "$RERANKER_ALIAS"; fi
   fi
-  printf 'STORY_RANKER_RERANKER_BACKEND=%s\n' "$RERANKER_BACKEND"
-  if [[ "$RERANKER_BACKEND" == litellm ]]; then printf 'STORY_RANKER_RERANKER_MODEL_ALIAS=%s\n' "$RERANKER_ALIAS"; fi
-  [[ -n "$PROFILES" ]] && printf 'STORY_RANKER_PROFILES=%s\n' "$PROFILES"
-  [[ -n "$DEFAULT_PROFILE" ]] && printf 'STORY_RANKER_DEFAULT_PROFILE=%s\n' "$DEFAULT_PROFILE"
   printf 'NEWSFLUX_AI_MINIFLUX_BASE_URL=%s\n' "${MINIFLUX_URL%/}"
   printf 'NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=%s\n' "$ORIGINS"
   printf 'STORY_RANKER_TRUSTED_PROXY_IPS=%s\n' "$TRUSTED_IP"
@@ -461,14 +529,32 @@ ROLLBACK_HINT="ROLLBACK=sudo -E APPROVED_SHA=$APPROVED_SHA bash $SRC/ops/deploy/
 ( start_sidecar APPLY "$IMAGE_ID" ) || { echo "$ROLLBACK_HINT"; exit 1; }
 # Health does not touch the embedding backend: prove it with the service's own check, from the sidecar (Ollama: the
 # frozen digest; LiteLLM: the alias is listed for the key and returns 1024 dimensions).
-BACKEND_GATE="$(tr '[:lower:]' '[:upper:]' <<<"$BACKEND")"
-docker exec "$CONTAINER" python -c 'from services.story_ranker.adapters import build_embedder; build_embedder().verify_model()' \
-  >/dev/null 2>&1 || { echo "$ROLLBACK_HINT"; die APPLY "${BACKEND_GATE}_NOT_VERIFIED_FROM_SIDECAR"; }
-gate "${BACKEND_GATE}_FROM_SIDECAR" PASS
-if [[ "$RERANKER_BACKEND" == litellm ]]; then
-  docker exec "$CONTAINER" python -c 'from services.story_ranker.adapters import build_reranker; build_reranker().verify_model()' \
-    >/dev/null 2>&1 || { echo "$ROLLBACK_HINT"; die APPLY RERANKER_LITELLM_NOT_VERIFIED_FROM_SIDECAR; }
-  gate RERANKER_LITELLM_FROM_SIDECAR PASS
+if [[ -n "$PROFILES" ]]; then
+  # Profiles mode: every active profile's embedder and reranker must verify inside the sidecar.
+  docker exec "$CONTAINER" python -c '
+import os
+from services.story_ranker.profiles import ProfileRegistry
+from services.story_ranker.adapters import build_embedder_for_spec, build_reranker_for_spec
+registry = ProfileRegistry.from_env()
+for profile in registry.active:
+    build_embedder_for_spec(profile.embedding, os.environ).verify_model()
+    reranker = build_reranker_for_spec(profile.reranker, os.environ)
+    if hasattr(reranker, "verify_model"):
+        reranker.verify_model()
+    else:
+        reranker.verify_offline_snapshot()
+' >/dev/null 2>&1 || { echo "$ROLLBACK_HINT"; die APPLY PROFILES_NOT_VERIFIED_FROM_SIDECAR; }
+  gate PROFILES_FROM_SIDECAR PASS
+else
+  BACKEND_GATE="$(tr '[:lower:]' '[:upper:]' <<<"$BACKEND")"
+  docker exec "$CONTAINER" python -c 'from services.story_ranker.adapters import build_embedder; build_embedder().verify_model()' \
+    >/dev/null 2>&1 || { echo "$ROLLBACK_HINT"; die APPLY "${BACKEND_GATE}_NOT_VERIFIED_FROM_SIDECAR"; }
+  gate "${BACKEND_GATE}_FROM_SIDECAR" PASS
+  if [[ "$RERANKER_BACKEND" == litellm ]]; then
+    docker exec "$CONTAINER" python -c 'from services.story_ranker.adapters import build_reranker; build_reranker().verify_model()' \
+      >/dev/null 2>&1 || { echo "$ROLLBACK_HINT"; die APPLY RERANKER_LITELLM_NOT_VERIFIED_FROM_SIDECAR; }
+    gate RERANKER_LITELLM_FROM_SIDECAR PASS
+  fi
 fi
 docker exec "$READER_CONTAINER" wget -qO- -T 5 "http://$ALIAS:8787/healthz" 2>/dev/null | grep '"status":"ok"' >/dev/null \
   || { echo "$ROLLBACK_HINT"; die APPLY READER_CANNOT_REACH_SIDECAR; }
@@ -487,6 +573,7 @@ printf '%s\n' "$APPROVED_SHA" >"$STATE_ROOT/CURRENT"
   else echo "LITELLM_EMBEDDING_ALIAS=$EMBEDDING_ALIAS dimension=1024"; fi
   if [[ "$RERANKER_BACKEND" == litellm ]]; then echo "RERANKER=litellm $RERANKER_ALIAS"
   else echo "RERANKER=qwen local CPU"; fi
+  if [[ -n "$PROFILES" ]]; then echo "PROFILES=$PROFILES DEFAULT_PROFILE=${DEFAULT_PROFILE:-auto} NEEDED_BACKENDS=$NEEDED_BACKENDS"; fi
   while IFS= read -r line; do echo "PROTECTED=$line"; done <<<"$protected_before"
 } >"$RELEASE_DIR/receipt.txt"
 cat "$RELEASE_DIR/receipt.txt"

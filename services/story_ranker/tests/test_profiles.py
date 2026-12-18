@@ -8,12 +8,18 @@ from unittest import mock
 
 from services.story_ranker import profiles as profiles_module
 from services.story_ranker.profiles import (
+    LEGACY_THRESHOLDS,
+    REASON_GATEWAY_UNREACHABLE,
+    REASON_LITELLM_KEY_MISSING,
     REASON_LITELLM_NOT_CONFIGURED,
+    REASON_LOCAL_RERANKER_MISSING,
     REASON_OLLAMA_UNREACHABLE,
+    SERVER_DEFAULT_PROFILE_ID,
     ProfileRegistry,
     check_profile_availability,
     load_profiles,
     parse_profiles,
+    synthesize_server_default_profile,
 )
 
 VALID_DOC = {
@@ -104,16 +110,89 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(registry.default_id, "qwen-local")
         self.assertEqual([profile.id for profile in registry.active], ["qwen-local", "mistral-hosted"])
 
-    def test_from_env_defaults_match_the_legacy_backends_so_behavior_is_unchanged(self):
+    def test_without_story_ranker_profiles_one_server_default_profile_is_synthesized_from_the_env(self):
+        # The ids in profiles.json are inert when STORY_RANKER_PROFILES is unset: exactly one profile,
+        # built from the legacy backend variables, with the pre-profile thresholds and provisional status.
+        combos = [
+            ({}, "ollama", "qwen", "local"),
+            ({"STORY_RANKER_EMBEDDING_BACKEND": "litellm", "STORY_RANKER_RERANKER_BACKEND": "qwen"}, "litellm", "qwen", "hosted"),
+            ({"STORY_RANKER_EMBEDDING_BACKEND": "litellm", "STORY_RANKER_RERANKER_BACKEND": "litellm"}, "litellm", "litellm", "hosted"),
+            ({"STORY_RANKER_EMBEDDING_BACKEND": "ollama", "STORY_RANKER_RERANKER_BACKEND": "qwen"}, "ollama", "qwen", "local"),
+        ]
+        for values, embedding_backend, reranker_backend, locality in combos:
+            with self.subTest(values=values):
+                registry = ProfileRegistry.from_env(values)
+                self.assertEqual([profile.id for profile in registry.active], [SERVER_DEFAULT_PROFILE_ID])
+                self.assertEqual(registry.default_id, SERVER_DEFAULT_PROFILE_ID)
+                profile = registry.active[0]
+                self.assertEqual(profile.label, "Server default")
+                self.assertEqual((profile.embedding_backend, profile.reranker_backend), (embedding_backend, reranker_backend))
+                self.assertEqual(profile.locality, locality)
+                self.assertEqual(profile.thresholds, dict(LEGACY_THRESHOLDS))
+                self.assertEqual(profile.calibration["status"], "provisional")
+                # The synthesized profile builds exactly the adapters the legacy env path built.
+                self.assertEqual(
+                    profile.embedding,
+                    {"backend": embedding_backend, **({"model_alias_env": "STORY_RANKER_EMBEDDING_MODEL_ALIAS"} if embedding_backend == "litellm" else {})},
+                )
+                self.assertEqual(
+                    profile.reranker,
+                    {"backend": reranker_backend, **({"model_alias_env": "STORY_RANKER_RERANKER_MODEL_ALIAS"} if reranker_backend == "litellm" else {})},
+                )
+                # A default naming anything but the only active profile is refused.
+                with self.assertRaises(ValueError):
+                    ProfileRegistry.from_env({**values, "STORY_RANKER_DEFAULT_PROFILE": "qwen-local"})
+                registry = ProfileRegistry.from_env({**values, "STORY_RANKER_DEFAULT_PROFILE": SERVER_DEFAULT_PROFILE_ID})
+                self.assertEqual(registry.default_id, SERVER_DEFAULT_PROFILE_ID)
+
+    def test_the_synthesized_profile_builds_the_same_adapters_as_the_legacy_env_builders(self):
+        from services.story_ranker.adapters import (
+            build_embedder,
+            build_embedder_for_spec,
+            build_reranker,
+            build_reranker_for_spec,
+        )
+
+        litellm_env = {
+            "STORY_RANKER_LITELLM_BASE_URL": "https://llm.example.test",
+            "STORY_RANKER_EMBEDDING_MODEL_ALIAS": "story-embed",
+            "STORY_RANKER_RERANKER_MODEL_ALIAS": "story-rerank",
+            "STORY_RANKER_LITELLM_API_KEY_FILE": "/run/secrets/story-ranker-litellm-key",
+        }
+        for values in [
+            {},
+            {"STORY_RANKER_EMBEDDING_BACKEND": "ollama", "STORY_RANKER_RERANKER_BACKEND": "qwen"},
+            {"STORY_RANKER_EMBEDDING_BACKEND": "litellm", "STORY_RANKER_RERANKER_BACKEND": "qwen", **litellm_env},
+            {"STORY_RANKER_EMBEDDING_BACKEND": "litellm", "STORY_RANKER_RERANKER_BACKEND": "litellm", **litellm_env},
+        ]:
+            with self.subTest(values=sorted(values)):
+                profile = ProfileRegistry.from_env(values).active[0]
+                legacy_embedder = build_embedder(values)
+                legacy_reranker = build_reranker(values)
+                spec_embedder = build_embedder_for_spec(profile.embedding, values, cache_namespace=profile.id)
+                spec_reranker = build_reranker_for_spec(profile.reranker, values, cache_namespace=profile.id)
+                self.assertEqual(type(spec_embedder), type(legacy_embedder))
+                self.assertEqual(type(spec_reranker), type(legacy_reranker))
+                for attribute in ("base_url", "model_alias", "api_key_file", "private_peer"):
+                    if hasattr(legacy_embedder, attribute):
+                        self.assertEqual(getattr(spec_embedder, attribute), getattr(legacy_embedder, attribute), attribute)
+                if hasattr(legacy_reranker, "model_alias"):
+                    self.assertEqual(spec_reranker.model_alias, legacy_reranker.model_alias)
+                    self.assertEqual(spec_reranker.base_url, legacy_reranker.base_url)
+                    self.assertEqual(spec_reranker.api_key_file, legacy_reranker.api_key_file)
+
+    def test_with_story_ranker_profiles_only_the_listed_file_profiles_are_active(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "profiles.json"
             path.write_text(json.dumps(VALID_DOC), encoding="utf-8")
             # ollama + qwen (the deploy defaults) resolve to the local profile.
-            registry = ProfileRegistry.from_env({"STORY_RANKER_PROFILES_FILE": str(path)})
+            registry = ProfileRegistry.from_env({"STORY_RANKER_PROFILES_FILE": str(path), "STORY_RANKER_PROFILES": "qwen-local,mistral-hosted"})
             self.assertEqual(registry.default_id, "qwen-local")
+            self.assertEqual([p.id for p in registry.active], ["qwen-local", "mistral-hosted"])
             # litellm + litellm resolves to the hosted profile.
             registry = ProfileRegistry.from_env({
                 "STORY_RANKER_PROFILES_FILE": str(path),
+                "STORY_RANKER_PROFILES": "qwen-local,mistral-hosted",
                 "STORY_RANKER_EMBEDDING_BACKEND": "litellm",
                 "STORY_RANKER_RERANKER_BACKEND": "litellm",
             })
@@ -121,6 +200,7 @@ class RegistryTests(unittest.TestCase):
             # An explicit default wins, but must be active.
             registry = ProfileRegistry.from_env({
                 "STORY_RANKER_PROFILES_FILE": str(path),
+                "STORY_RANKER_PROFILES": "qwen-local,mistral-hosted",
                 "STORY_RANKER_DEFAULT_PROFILE": "mistral-hosted",
             })
             self.assertEqual(registry.default_id, "mistral-hosted")
@@ -135,20 +215,61 @@ class RegistryTests(unittest.TestCase):
                     "STORY_RANKER_PROFILES_FILE": str(path),
                     "STORY_RANKER_PROFILES": "qwen-local,unknown",
                 })
+            # Duplicate ids in the list are rejected, as duplicate ids in the file are.
+            with self.assertRaises(ValueError):
+                ProfileRegistry.from_env({
+                    "STORY_RANKER_PROFILES_FILE": str(path),
+                    "STORY_RANKER_PROFILES": "qwen-local,qwen-local",
+                })
+            document = json.loads(json.dumps(VALID_DOC))
+            document["profiles"].append(dict(document["profiles"][0]))
+            path.write_text(json.dumps(document), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                ProfileRegistry.from_env({"STORY_RANKER_PROFILES_FILE": str(path), "STORY_RANKER_PROFILES": "qwen-local"})
 
     def test_active_filter_and_public_document(self):
         registry = ProfileRegistry(
             parse_profiles(VALID_DOC), ["mistral-hosted"], "mistral-hosted"
         )
         self.assertIsNone(registry.get("qwen-local"))
-        document = registry.public_document({"mistral-hosted": (False, "motivo")})
+        document = registry.public_document({"mistral-hosted": (False, "LITELLM_KEY_MISSING")})
         self.assertEqual(document["default"], "mistral-hosted")
         self.assertEqual(len(document["profiles"]), 1)
         entry = document["profiles"][0]
-        self.assertEqual((entry["available"], entry["reason"]), (False, "motivo"))
-        self.assertEqual(set(entry), {"id", "label", "locality", "available", "reason", "calibration", "thresholds"})
+        self.assertEqual((entry["available"], entry["reason_code"]), (False, "LITELLM_KEY_MISSING"))
+        self.assertEqual(set(entry), {"id", "label", "locality", "available", "reason_code", "calibration", "thresholds"})
+        self.assertNotIn("reason", entry)
         document = registry.public_document({"mistral-hosted": (True, None)})
-        self.assertNotIn("reason", document["profiles"][0])
+        self.assertNotIn("reason_code", document["profiles"][0])
+        # No reason text is ever synthesized: an unavailable profile without a code gets the generic one.
+        document = registry.public_document({})
+        self.assertEqual(document["profiles"][0]["reason_code"], profiles_module.REASON_UNAVAILABLE)
+
+
+class FakeGatewayProbe:
+    """Stands in for GatewayProbe: records the probes and returns a fixed reason code (None = healthy)."""
+
+    def __init__(self, result: str | None) -> None:
+        self.result = result
+        self.calls: list[dict] = []
+
+    def probe(self, **kwargs) -> str | None:
+        self.calls.append(kwargs)
+        return self.result
+
+
+def make_key_file(directory: Path) -> Path:
+    key_file = directory / "litellm.key"
+    key_file.write_text("sk-test-not-a-secret\n", encoding="ascii")
+    key_file.chmod(0o600)
+    return key_file
+
+
+LITELLM_ENV = {
+    "STORY_RANKER_LITELLM_BASE_URL": "https://llm.example.test",
+    "STORY_RANKER_EMBEDDING_MODEL_ALIAS": "story-embed",
+    "STORY_RANKER_RERANKER_MODEL_ALIAS": "story-rerank",
+}
 
 
 class AvailabilityTests(unittest.TestCase):
@@ -156,34 +277,155 @@ class AvailabilityTests(unittest.TestCase):
         self.local = parse_profiles(VALID_DOC)[0]
         self.hosted = parse_profiles(VALID_DOC)[1]
 
-    def test_hosted_profile_without_litellm_env_is_unavailable_with_a_readable_reason(self):
-        available, reason = check_profile_availability(self.hosted, {})
-        self.assertEqual((available, reason), (False, REASON_LITELLM_NOT_CONFIGURED))
-        available, reason = check_profile_availability(self.hosted, {
-            "STORY_RANKER_LITELLM_BASE_URL": "https://llm.example.test",
-            "STORY_RANKER_EMBEDDING_MODEL_ALIAS": "embed",
-            "STORY_RANKER_RERANKER_MODEL_ALIAS": "rank",
-            # key file still missing
+    def test_hosted_profile_without_litellm_env_is_unavailable_with_a_reason_code(self):
+        available, code = check_profile_availability(self.hosted, {})
+        self.assertEqual((available, code), (False, REASON_LITELLM_NOT_CONFIGURED))
+        available, code = check_profile_availability(self.hosted, {
+            "STORY_RANKER_EMBEDDING_MODEL_ALIAS": "story-embed",
+            "STORY_RANKER_RERANKER_MODEL_ALIAS": "story-rerank",
+            # no base URL, no key file
         })
-        self.assertEqual((available, reason), (False, REASON_LITELLM_NOT_CONFIGURED))
-        available, reason = check_profile_availability(self.hosted, {
-            "STORY_RANKER_LITELLM_BASE_URL": "https://llm.example.test",
-            "STORY_RANKER_EMBEDDING_MODEL_ALIAS": "embed",
-            "STORY_RANKER_RERANKER_MODEL_ALIAS": "rank",
-            "STORY_RANKER_LITELLM_API_KEY_FILE": "/run/secrets/key",
+        self.assertEqual((available, code), (False, REASON_LITELLM_NOT_CONFIGURED))
+        # An invalid base URL is not configured either.
+        available, code = check_profile_availability(self.hosted, {
+            **LITELLM_ENV,
+            "STORY_RANKER_LITELLM_BASE_URL": "http://llm.example.test",  # not a container name
         })
-        self.assertEqual((available, reason), (True, None))
+        self.assertEqual((available, code), (False, REASON_LITELLM_NOT_CONFIGURED))
+
+    def test_hosted_profile_with_a_missing_or_unreadable_key_file_reports_the_key_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = str(Path(tmp) / "absent.key")
+            for key_file in (missing,):
+                available, code = check_profile_availability(
+                    self.hosted, {**LITELLM_ENV, "STORY_RANKER_LITELLM_API_KEY_FILE": key_file},
+                    gateway_probe=FakeGatewayProbe(None),
+                )
+                self.assertEqual((available, code), (False, REASON_LITELLM_KEY_MISSING))
+            # Present but too open: not readable as a private key file.
+            open_key = Path(tmp) / "open.key"
+            open_key.write_text("sk-test-not-a-secret\n", encoding="ascii")
+            open_key.chmod(0o644)
+            available, code = check_profile_availability(
+                self.hosted, {**LITELLM_ENV, "STORY_RANKER_LITELLM_API_KEY_FILE": str(open_key)},
+                gateway_probe=FakeGatewayProbe(None),
+            )
+            self.assertEqual((available, code), (False, REASON_LITELLM_KEY_MISSING))
+
+    def test_hosted_profile_probes_the_gateway_and_the_probe_decides_availability(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            key_file = make_key_file(Path(tmp))
+            env = {**LITELLM_ENV, "STORY_RANKER_LITELLM_API_KEY_FILE": str(key_file)}
+            # Gateway unreachable: declared unavailable, not available.
+            probe = FakeGatewayProbe(profiles_module.REASON_GATEWAY_UNREACHABLE)
+            available, code = check_profile_availability(self.hosted, env, gateway_probe=probe)
+            self.assertEqual((available, code), (False, REASON_GATEWAY_UNREACHABLE))
+            self.assertEqual(len(probe.calls), 1)
+            self.assertEqual(probe.calls[0]["aliases"], ["story-embed", "story-rerank"])
+            # Gateway healthy and listing both aliases: available.
+            probe = FakeGatewayProbe(None)
+            available, code = check_profile_availability(self.hosted, env, gateway_probe=probe)
+            self.assertEqual((available, code), (True, None))
 
     def test_local_profile_probes_ollama_reachability(self):
         # Nothing listens on this port in the test environment.
-        available, reason = check_profile_availability(self.local, {"OLLAMA_BASE_URL": "http://127.0.0.1:1"})
-        self.assertEqual((available, reason), (False, REASON_OLLAMA_UNREACHABLE))
+        available, code = check_profile_availability(self.local, {"OLLAMA_BASE_URL": "http://127.0.0.1:1"})
+        self.assertEqual((available, code), (False, REASON_OLLAMA_UNREACHABLE))
 
     def test_local_profile_checks_the_reranker_snapshot_presence(self):
         with mock.patch.object(profiles_module, "_ollama_reachable", lambda base_url: True), \
                 mock.patch.object(profiles_module, "_local_reranker_snapshot_present", lambda: False):
-            available, reason = check_profile_availability(self.local, {})
-        self.assertEqual((available, reason), (False, profiles_module.REASON_LOCAL_RERANKER_MISSING))
+            available, code = check_profile_availability(self.local, {})
+        self.assertEqual((available, code), (False, REASON_LOCAL_RERANKER_MISSING))
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
+class FakeResponse:
+    def __init__(self, status: int, payload: dict) -> None:
+        self.status = status
+        self._body = json.dumps(payload).encode("utf-8")
+
+    def read(self, _size: int) -> bytes:
+        return self._body
+
+
+class FakeConnection:
+    def __init__(self, response: FakeResponse) -> None:
+        self._response = response
+        self.requests: list[tuple] = []
+
+    def request(self, method, path, body=None, headers=None) -> None:
+        self.requests.append((method, path))
+
+    def getresponse(self) -> FakeResponse:
+        return self._response
+
+    def close(self) -> None:
+        pass
+
+
+class GatewayProbeTests(unittest.TestCase):
+    def test_a_healthy_gateway_lists_the_aliases_and_a_failure_cools_down(self):
+        clock = FakeClock()
+        probe = profiles_module.GatewayProbe(clock=clock)
+        connections: list[FakeConnection] = []
+
+        def factory(_host, _port, _peer, _timeout):
+            connection = FakeConnection(FakeResponse(200, {"data": [{"id": "story-embed"}, {"id": "story-rerank"}]}))
+            connections.append(connection)
+            return connection
+
+        self.assertIsNone(probe.probe(
+            base_url="https://llm.example.test", api_key="sk-x", private_peer=None,
+            aliases=["story-embed"], connection_factory=factory,
+        ))
+        self.assertEqual(connections[0].requests, [("GET", "/v1/models")])
+
+        def failing_factory(_host, _port, _peer, _timeout):
+            connections.append(FakeConnection(FakeResponse(200, {"data": []})))
+            raise OSError("connection refused")
+
+        self.assertEqual(probe.probe(
+            base_url="https://llm.example.test", api_key="sk-x", private_peer=None,
+            aliases=["story-embed"], connection_factory=failing_factory,
+        ), REASON_GATEWAY_UNREACHABLE)
+        calls_after_failure = len(connections)
+        # While the FailureCooldown runs the gateway is not asked again.
+        self.assertEqual(probe.probe(
+            base_url="https://llm.example.test", api_key="sk-x", private_peer=None,
+            aliases=["story-embed"], connection_factory=failing_factory,
+        ), REASON_GATEWAY_UNREACHABLE)
+        self.assertEqual(len(connections), calls_after_failure)
+        clock.advance(601)  # past the first cooldown (600 s)
+        probe.probe(
+            base_url="https://llm.example.test", api_key="sk-x", private_peer=None,
+            aliases=["story-embed"], connection_factory=failing_factory,
+        )
+        self.assertEqual(len(connections), calls_after_failure + 1)
+
+    def test_a_rejected_key_and_an_unlisted_alias_have_their_own_codes(self):
+        rejected = profiles_module.GatewayProbe(clock=FakeClock())
+        self.assertEqual(rejected.probe(
+            base_url="https://llm.example.test", api_key="sk-x", private_peer=None,
+            aliases=["story-embed"],
+            connection_factory=lambda *_: FakeConnection(FakeResponse(401, {})),
+        ), profiles_module.REASON_GATEWAY_KEY_REJECTED)
+        unlisted = profiles_module.GatewayProbe(clock=FakeClock())
+        self.assertEqual(unlisted.probe(
+            base_url="https://llm.example.test", api_key="sk-x", private_peer=None,
+            aliases=["other-alias"],
+            connection_factory=lambda *_: FakeConnection(FakeResponse(200, {"data": [{"id": "story-embed"}]})),
+        ), REASON_LITELLM_NOT_CONFIGURED)
 
 
 if __name__ == "__main__":

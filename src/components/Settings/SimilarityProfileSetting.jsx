@@ -10,6 +10,7 @@ import { settingsState, updateSettings } from "@/store/settingsState"
 import { storyCandidateState } from "@/store/storyCandidateState"
 import { getAuthSessionKey } from "@/utils/auth"
 import { getStoryProfiles, storyCandidateRankingEndpoint } from "@/utils/story-candidate-api"
+import { isKnownProfileReasonCode } from "@/utils/story-candidate-request"
 
 import "./SimilarityProfileSetting.css"
 
@@ -32,7 +33,10 @@ const SimilarityProfileSetting = () => {
     const controller = new AbortController()
     const load = async () => {
       try {
-        const document = await getStoryProfiles({ signal: controller.signal, auth: authState.get() })
+        const document = await getStoryProfiles({
+          signal: controller.signal,
+          auth: authState.get(),
+        })
         if (!controller.signal.aborted) {
           setState({ status: "ready", profiles: document.profiles, defaultId: document.default })
         }
@@ -107,7 +111,12 @@ const SimilarityProfileSetting = () => {
                 )}
                 {!profile.available && (
                   <span className="similarity-profile-seal similarity-profile-seal--error">
-                    {profile.reason ?? polyglot.t("similarity_profile.unavailable")}
+                    {/* Only locale strings keyed by a known reason code: raw server text never renders. */}
+                    {polyglot.t(
+                      isKnownProfileReasonCode(profile.reasonCode)
+                        ? `similarity_profile.reasons.${profile.reasonCode}`
+                        : "similarity_profile.unavailable",
+                    )}
                   </span>
                 )}
               </span>

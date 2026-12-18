@@ -1182,9 +1182,8 @@ const createMockMiniflux = ({ port }) => {
               label: "Mistral (hosted)",
               locality: "hosted",
               available: !hostedUnavailable,
-              ...(hostedUnavailable
-                ? { reason: "LiteLLM não configurado neste servidor" }
-                : {}),
+              // Machine-readable code only, like the sidecar: the client localizes it.
+              ...(hostedUnavailable ? { reason_code: "LITELLM_KEY_MISSING" } : {}),
               calibration: {
                 status: "provisional",
                 dataset: "R3C holdout (calibrated with the qwen-local profile)",
@@ -1219,13 +1218,14 @@ const createMockMiniflux = ({ port }) => {
         return
       }
       const known = ["qwen-local", "mistral-hosted"]
-      const profile = typeof payload.profile === "string" && payload.profile ? payload.profile : "qwen-local"
+      const profile =
+        typeof payload.profile === "string" && payload.profile ? payload.profile : "qwen-local"
       if (!known.includes(profile)) {
         send(response, 400, {
           error: "profile_unavailable",
           code: "PROFILE_UNAVAILABLE",
           profile,
-          reason: "unknown profile",
+          reason_code: "UNKNOWN_PROFILE",
         })
         return
       }
@@ -1237,7 +1237,8 @@ const createMockMiniflux = ({ port }) => {
           continue
         }
         const withinWindow =
-          Math.abs(Date.parse(left.published_at) - Date.parse(right.published_at)) <= 24 * 3600 * 1000
+          Math.abs(Date.parse(left.published_at) - Date.parse(right.published_at)) <=
+          24 * 3600 * 1000
         if (!withinWindow) {
           continue
         }
@@ -1263,7 +1264,12 @@ const createMockMiniflux = ({ port }) => {
           scoring: "mean(raw_logit_A_B,raw_logit_B_A)",
         },
         profile,
-        thresholds: { min_score: 2.125, max_rank: 10, min_local_similarity: 0.2, near_dup_min_cosine: 0.92 },
+        thresholds: {
+          min_score: 2.125,
+          max_rank: 10,
+          min_local_similarity: 0.2,
+          near_dup_min_cosine: 0.92,
+        },
         persistent_state: false,
       })
     } else if (request.method === "POST" && pathname === "/v1/discover") {
