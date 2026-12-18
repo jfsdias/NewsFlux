@@ -302,7 +302,7 @@ body[arco-theme="dark"] {
   display: grid;
   flex: 1 1 auto;
   overflow-y: auto;
-  grid-template-rows: minmax(min-content, 1fr) minmax(var(--mag-row-h), max-content);
+  grid-template-rows: minmax(min-content, 1fr) min-content;
   gap: 12px;
   min-width: 0;
   min-height: 0;
@@ -316,13 +316,16 @@ body[arco-theme="dark"] {
   min-height: min-content;
 }
 
-.mag-page[data-kind="portrait"] {
-  grid-template-rows: minmax(min-content, 1fr) auto;
+/* WebKit can shrink a minmax(length, max-content) track to the length when the
+   lead fills the page. Size tracks from their content and put the floor on the card. */
+.mag-page:not([data-kind="band"]) .mag-secondary {
+  box-sizing: border-box;
+  min-height: var(--mag-row-h);
 }
 
 .mag-page[data-kind="portrait"] .mag-secondaries {
   grid-template-columns: minmax(0, 1fr);
-  grid-auto-rows: minmax(var(--mag-row-h), max-content);
+  grid-auto-rows: min-content;
   gap: 8px;
 }
 

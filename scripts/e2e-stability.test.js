@@ -240,7 +240,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 74)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 75)
   for (const id of ["NF-FETCH-1", "NF-FETCH-2"]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
@@ -288,7 +288,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-SET-")).length, 13)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LISTS-FINAL-")).length, 6)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-R2-")).length, 17)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FULL-HEADLINES-")).length, 21)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FULL-HEADLINES-")).length, 25)
   assert.deepEqual(states, { PASSED: EXPECTED_SCENARIOS.length })
   for (const id of ["F02-2", "F04-1", "F04-3", "QA-001-884", "QA-001-939"]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
@@ -613,16 +613,26 @@ test("the frozen scenario inventory exactly matches discovered Playwright test i
         timeout: 30_000,
       },
     )
-    const discoveredIds = result.stdout
+    const discovered = result.stdout
       .split("\n")
-      .filter((line) => /^\s*\[chromium\].*\.spec\.js:\d+:\d+/.test(line))
-      .map((line) => line.split("›").at(-1).trim().split(":", 1)[0])
-      .toSorted()
+      .filter((line) => /^\s*\[(?:chromium|webkit)\].*\.spec\.js:\d+:\d+/.test(line))
+      .map((line) => ({
+        id: line.split("›").at(-1).trim().split(":", 1)[0],
+        webkit: line.includes("[webkit]"),
+      }))
+    const discoveredIds = discovered.map(({ id }) => id).toSorted()
     const expectedIds = EXPECTED_SCENARIOS.map(({ id }) => id).toSorted()
 
     assert.equal(result.error, undefined, result.error?.message)
     assert.notEqual(result.status, 0, "list-only runs execute no scenario and must not be green")
     assert.deepEqual(discoveredIds, expectedIds)
+    assert.deepEqual(
+      discovered
+        .filter(({ webkit }) => webkit)
+        .map(({ id }) => id)
+        .toSorted(),
+      [390, 951, 467, 1280].map((width) => `FULL-HEADLINES-${width}-catch-up-webkit`).toSorted(),
+    )
     assert.equal(new Set(discoveredIds).size, expectedIds.length)
   } finally {
     rmSync(directory, { recursive: true, force: true })

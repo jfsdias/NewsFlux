@@ -93,6 +93,40 @@ const checkHeadlines = async (page) => {
   expect(failures).toEqual([])
 }
 
+const checkCatchUp = async ({ mock, openApp, width, height, touch = false }) => {
+  await mock.dataset("morning")
+  const { page } = await openApp({ path: "", width, height, touch })
+  await page.route("**/v1/entries?*", async (route) => {
+    const response = await route.fetch()
+    const data = await response.json()
+    for (const entry of data.entries) {
+      entry.title = `${entry.id} ${title}`
+    }
+    await route.fulfill({ response, json: data })
+  })
+  await page.goto("/catch-up")
+  await expect(page.locator(".mag-lead-headline").first()).toContainText(title)
+  await expect(page.locator(".mag-secondary-headline").first()).toContainText(title)
+  await page.evaluate(() => document.fonts.ready)
+  for (const headline of await page.locator(".mag-headline").all()) {
+    await headline.scrollIntoViewIfNeeded()
+    expect(
+      await headline.evaluate((node) => {
+        const rect = node.getBoundingClientRect()
+        const story = node.closest(".mag-story").getBoundingClientRect()
+        return [
+          rect.top >= story.top - 1,
+          rect.bottom <= story.bottom + 1,
+          node.scrollHeight <= node.clientHeight + 1,
+          node.scrollWidth <= node.clientWidth + 1,
+        ]
+      }),
+    ).toEqual([true, true, true, true])
+  }
+  await checkHeadlines(page)
+  await page.unrouteAll({ behavior: "wait" })
+}
+
 for (const [width, height] of [
   [390, 844],
   [467, 669],
@@ -178,35 +212,21 @@ for (const [width, height] of [
     mock,
     openApp,
   }) => {
-    await mock.dataset("morning")
-    const { page } = await openApp({ path: "", width, height })
-    await page.route("**/v1/entries?*", async (route) => {
-      const response = await route.fetch()
-      const data = await response.json()
-      for (const entry of data.entries) {
-        entry.title = `${entry.id} ${title}`
-      }
-      await route.fulfill({ response, json: data })
-    })
-    await page.goto("/catch-up")
-    await expect(page.locator(".mag-lead-headline").first()).toContainText(title)
-    await expect(page.locator(".mag-secondary-headline").first()).toContainText(title)
-    await page.evaluate(() => document.fonts.ready)
-    for (const headline of await page.locator(".mag-headline").all()) {
-      await headline.scrollIntoViewIfNeeded()
-      expect(
-        await headline.evaluate((node) => {
-          const rect = node.getBoundingClientRect()
-          const story = node.closest(".mag-story").getBoundingClientRect()
-          return [
-            rect.top >= story.top - 1,
-            rect.bottom <= story.bottom + 1,
-            node.scrollHeight <= node.clientHeight + 1,
-            node.scrollWidth <= node.clientWidth + 1,
-          ]
-        }),
-      ).toEqual([true, true, true, true])
-    }
-    await checkHeadlines(page)
+    await checkCatchUp({ mock, openApp, width, height })
   })
+}
+
+for (const [width, height] of [
+  [390, 844],
+  [951, 669],
+  [467, 669],
+  [1280, 800],
+]) {
+  test(
+    `FULL-HEADLINES-${width}-catch-up-webkit: Full Catch up headlines in WebKit at ${width}x${height}`,
+    { tag: "@webkit" },
+    async ({ mock, openApp }) => {
+      await checkCatchUp({ mock, openApp, width, height, touch: width < 1000 })
+    },
+  )
 }
