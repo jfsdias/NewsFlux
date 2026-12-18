@@ -11,6 +11,7 @@ from services.content_fallback.http_client import (
     HTTPResponse,
     PinnedHTTPClient,
     UnsafeURL,
+    _send_pinned_request,
     resolve_host,
     resolve_host_all,
 )
@@ -178,9 +179,12 @@ class PinnedHTTPClientTests(unittest.TestCase):
 
         class FakeResponse:
             status = 200
+            _body = b"ok"
 
-            def read(self, _limit):
-                return b"ok"
+            def read(self, limit):
+                # Like a real response: the body once, then end of stream.
+                chunk, self._body = self._body[:limit], self._body[limit:]
+                return chunk
 
             def getheaders(self):
                 return [("content-type", "text/plain")]
@@ -350,9 +354,12 @@ class PinnedHTTPClientTests(unittest.TestCase):
 
         class FakeResponse:
             status = 200
+            _body = b"ok-v4"
 
-            def read(self, _limit):
-                return b"ok-v4"
+            def read(self, limit):
+                # Like a real response: the body once, then end of stream.
+                chunk, self._body = self._body[:limit], self._body[limit:]
+                return chunk
 
             def getheaders(self):
                 return [("content-type", "text/plain")]
@@ -519,6 +526,47 @@ class PinnedHTTPClientTests(unittest.TestCase):
             attempts,
             [("93.184.216.34", 10), ("1.1.1.1", 4)],
         )
+
+
+    def test_a_slow_exchange_cannot_outlive_its_time_budget(self) -> None:
+        # A real local server that answers every step just inside a per-operation socket timeout
+        # (0.3s apart) but finishes the whole exchange well after the 0.5s budget: the late
+        # response is refused instead of returned.
+        import threading
+        import time as real_time
+
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        port = listener.getsockname()[1]
+
+        def serve() -> None:
+            conn, _ = listener.accept()
+            with conn:
+                conn.recv(65_536)
+                real_time.sleep(0.3)
+                conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\n")
+                for byte in (b"a", b"b", b"c", b"d"):
+                    real_time.sleep(0.3)
+                    try:
+                        conn.sendall(byte)
+                    except OSError:
+                        return
+
+        server = threading.Thread(target=serve, daemon=True)
+        server.start()
+        started = real_time.monotonic()
+        try:
+            with self.assertRaises(FetchError) as caught:
+                _send_pinned_request(
+                    "POST", f"http://127.0.0.1:{port}/x", "127.0.0.1", port, {}, 0.5, 1024, body=b"{}"
+                )
+            elapsed = real_time.monotonic() - started
+        finally:
+            server.join(timeout=3)
+            listener.close()
+        self.assertNotIsInstance(caught.exception, ConnectError)  # sent: never retried elsewhere
+        self.assertLess(elapsed, 0.9)
 
 
 if __name__ == "__main__":

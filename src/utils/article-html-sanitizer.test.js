@@ -277,6 +277,12 @@ test("rejects any opacity below 0.1, in number, .001, percentage and function no
     '<p style="color:red;opacity:.001">m</p>',
     '<p style="opacity:calc(0.05)">n</p>',
     '<p style="opacity:var(--o)">o</p>',
+    '<p style="opacity/**/:0.01">A</p>',
+    '<p style="filter:opacity(1%)">B</p>',
+    '<p style="opacity:sin(0.5turn)">C</p>',
+    '<p style="fill-opacity:0">D</p>',
+    '<p style="filter: blur(0) opacity( .05 )">E</p>',
+    '<p style="color:/* x */red">F</p>',
   ]
   const kept = [
     '<p style="opacity:0.1">p</p>',
@@ -290,13 +296,15 @@ test("rejects any opacity below 0.1, in number, .001, percentage and function no
     '<p style="opacity:inherit">x</p>',
     '<p style="color:red;opacity:0.75">y</p>',
     '<p style="transition:opacity .2s">z</p>',
+    '<p style="filter:opacity(50%)">G</p>',
+    '<p style="will-change:opacity">H</p>',
   ]
   const nodes = parseSanitizedArticleHtml([...rejected, ...kept].join(""))
   const styles = Object.fromEntries(
     nodes.map(({ attribs, children: [text] }) => [text.data, attribs.style]),
   )
 
-  for (const id of "abcdefghijklmno") {
+  for (const id of "abcdefghijklmnoABCDEF") {
     assert.equal(styles[id], undefined, `style dropped for <p> ${id}`)
   }
   assert.equal(styles.p, "opacity:0.1")
@@ -310,6 +318,8 @@ test("rejects any opacity below 0.1, in number, .001, percentage and function no
   assert.equal(styles.x, "opacity:inherit")
   assert.equal(styles.y, "color:red;opacity:0.75")
   assert.equal(styles.z, "transition:opacity .2s")
+  assert.equal(styles.G, "filter:opacity(50%)")
+  assert.equal(styles.H, "will-change:opacity")
 })
 
 test("unwraps unknown and legacy elements but keeps their content", () => {

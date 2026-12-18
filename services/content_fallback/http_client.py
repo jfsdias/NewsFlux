@@ -137,30 +137,59 @@ def _send_pinned_request(
         request_headers["Content-Length"] = str(len(body))
     request_headers.update(headers)
 
+    # One deadline for the whole exchange: connect, TLS, request, headers and body. Socket timeouts
+    # alone are per operation, so every blocking step gets only the time that is left, and a
+    # response that completes after the deadline is refused rather than returned late.
+    deadline = time.monotonic() + timeout
+
+    def time_left(connect_phase: bool = False) -> float:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            if connect_phase:
+                raise ConnectError("connect exceeded the time limit")
+            raise FetchError("upstream request exceeded the time limit")
+        return remaining
+
     sock: socket.socket | None = None
+    raw_sock: socket.socket | None = None
     connection: http.client.HTTPConnection | None = None
     try:
         # Connect phase: nothing has been written to the wire yet, so a failure here is reported
         # as ConnectError and may be retried on another pinned address. Everything below can have
         # sent the request, so its failures stay plain FetchError and are never retried.
         try:
-            sock = socket.create_connection((pinned_ip, port), timeout=timeout)
+            sock = socket.create_connection((pinned_ip, port), timeout=time_left(connect_phase=True))
             if scheme == "https":
+                sock.settimeout(time_left(connect_phase=True))
                 context = ssl.create_default_context()
                 sock = context.wrap_socket(sock, server_hostname=host)
         except (OSError, TimeoutError) as exc:
             raise ConnectError("could not connect to the pinned address") from exc
-        sock.settimeout(timeout)
+        sock.settimeout(time_left())
         connection_type = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
         connection = connection_type(host, port=port, timeout=timeout)
         connection.sock = sock
+        # http.client drops connection.sock once the response owns the socket (Connection: close),
+        # so keep a reference to keep tightening its timeout while the body is read.
+        raw_sock = sock
         sock = None
         if body is None:
             connection.request(method, target, headers=request_headers)
         else:
             connection.request(method, target, body=body, headers=request_headers)
+        raw_sock.settimeout(time_left())
         response = connection.getresponse()
-        response_body = response.read(max_bytes + 1)
+        chunks: list[bytes] = []
+        received = 0
+        while received <= max_bytes:
+            raw_sock.settimeout(time_left())
+            chunk = response.read(min(65_536, max_bytes + 1 - received))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            received += len(chunk)
+        response_body = b"".join(chunks)
+        time_left()  # a body that finished after the deadline is not returned
         if len(response_body) > max_bytes:
             raise _ResponsePolicyError("response exceeds the configured size limit")
         response_headers = {key.casefold(): value for key, value in response.getheaders()}
@@ -176,6 +205,8 @@ def _send_pinned_request(
             connection.close()
         if sock is not None:
             sock.close()
+        if raw_sock is not None:
+            raw_sock.close()
 
 
 def _request_pinned(
