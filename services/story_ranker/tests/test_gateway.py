@@ -216,6 +216,25 @@ class LiteLLMEmbedderTests(unittest.TestCase):
         embedder.embed([str(index) for index in range(5)])
         self.assertEqual(len(embedder._cache), 3)
 
+    def test_the_cache_namespace_is_part_of_every_key_so_profiles_never_share_vectors(self):
+        fake_a, fake_b = FakeGateway(), FakeGateway()
+        alpha = self.embedder(fake_a, cache_namespace="alpha-local")
+        beta = self.embedder(fake_b, cache_namespace="beta-hosted")
+        alpha.embed(["same title"])
+        beta.embed(["same title"])
+        self.assertEqual(len(alpha._cache), 1)
+        self.assertEqual(len(beta._cache), 1)
+        self.assertNotEqual(next(iter(alpha._cache)), next(iter(beta._cache)))
+        self.assertIn("alpha-local", next(iter(alpha._cache)))
+        # The same title under two profiles is sent to the gateway twice (once per profile).
+        sent = lambda fake: sum(len(body["input"]) for _, path, _, body in fake.requests if path.endswith("/v1/embeddings"))
+        self.assertEqual(sent(fake_a) - 1, 1)  # minus the model check
+        self.assertEqual(sent(fake_b) - 1, 1)
+        # Without a namespace the key is the plain title (legacy behavior).
+        plain = self.embedder(FakeGateway())
+        plain.embed(["same title"])
+        self.assertEqual(next(iter(plain._cache)), "same title")
+
     def test_after_a_failed_call_the_gateway_is_not_asked_during_the_cooldown(self):
         now = [0.0]
         fake = FakeGateway()

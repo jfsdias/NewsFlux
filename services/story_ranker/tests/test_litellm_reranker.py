@@ -133,6 +133,19 @@ class LiteLLMRerankerTests(unittest.TestCase):
         ranker.score([(str(index), "z") for index in range(5)])
         self.assertEqual(len(ranker._cache), 3)
 
+    def test_the_cache_namespace_is_part_of_every_pair_key_so_profiles_never_share_scores(self):
+        alpha = reranker(FakeChat(), cache_namespace="alpha-local")
+        beta = reranker(FakeChat(), cache_namespace="beta-hosted")
+        alpha.score([("a", "b")])
+        beta.score([("a", "b")])
+        self.assertEqual(len(alpha._cache), 1)
+        self.assertEqual(len(beta._cache), 1)
+        self.assertNotEqual(next(iter(alpha._cache)), next(iter(beta._cache)))
+        self.assertEqual(next(iter(alpha._cache))[0], "alpha-local")
+        plain = reranker(FakeChat())
+        plain.score([("a", "b")])
+        self.assertEqual(next(iter(plain._cache)), ("a", "b"))
+
     def test_a_truncated_batch_fails_alone_and_its_pairs_read_as_different(self):
         def reply(lines):
             return TRUNCATED_MISTRAL_REPLY if lines[0].startswith("1. A: bad") else same_lines(lines)

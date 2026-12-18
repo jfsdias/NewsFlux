@@ -19,6 +19,11 @@
 #               that serves one request at a time (the Mac); a hosted model such as mistral-embed takes 4] \
 #     [STORY_RANKER_RERANKER_BACKEND=qwen|litellm; default qwen (local CPU). litellm needs the litellm embedding
 #      backend, whose gateway and key it shares, and STORY_RANKER_RERANKER_MODEL_ALIAS=<chat model alias in LiteLLM>] \
+#     [STORY_RANKER_PROFILES=<comma-separated profile ids from services/story_ranker/profiles.json>;
+#      default: every id in the file. A profile whose backends are not configured here is listed by
+#      GET /v1/profiles with available=false and a reason, and /v1/rank refuses it] \
+#     [STORY_RANKER_DEFAULT_PROFILE=<profile id>; default: the active profile matching the backend
+#      variables above, so a deployment that sets nothing behaves exactly as before] \
 #     [STORY_RANKER_CPUS=2] [STORY_RANKER_MEMORY=4g] [STORY_RANKER_PIDS=256] \
 #     bash deploy.sh preflight
 #   sudo -E APPROVED_SHA=<40-hex commit on main> <same variables> bash deploy.sh apply
@@ -118,6 +123,11 @@ KEY_FILE="${STORY_RANKER_LITELLM_KEY_FILE:-}"
 EMBED_WORKERS="${STORY_RANKER_LITELLM_EMBED_WORKERS:-1}"
 RERANKER_BACKEND="${STORY_RANKER_RERANKER_BACKEND:-qwen}"
 RERANKER_ALIAS="${STORY_RANKER_RERANKER_MODEL_ALIAS:-}"
+# Similarity profiles (services/story_ranker/profiles.json). Empty means the sidecar's own defaults:
+# every profile in the file active, and the default profile derived from the backend variables above,
+# which keeps the current behavior unchanged.
+PROFILES="${STORY_RANKER_PROFILES:-}"
+DEFAULT_PROFILE="${STORY_RANKER_DEFAULT_PROFILE:-}"
 # Conservative defaults for a 0.6B CPU reranker (float32 weights ~2.4 GB) plus the Python/torch runtime; override per host.
 CPUS="${STORY_RANKER_CPUS:-2}"
 MEMORY="${STORY_RANKER_MEMORY:-4g}"
@@ -438,6 +448,8 @@ fi
   fi
   printf 'STORY_RANKER_RERANKER_BACKEND=%s\n' "$RERANKER_BACKEND"
   if [[ "$RERANKER_BACKEND" == litellm ]]; then printf 'STORY_RANKER_RERANKER_MODEL_ALIAS=%s\n' "$RERANKER_ALIAS"; fi
+  [[ -n "$PROFILES" ]] && printf 'STORY_RANKER_PROFILES=%s\n' "$PROFILES"
+  [[ -n "$DEFAULT_PROFILE" ]] && printf 'STORY_RANKER_DEFAULT_PROFILE=%s\n' "$DEFAULT_PROFILE"
   printf 'NEWSFLUX_AI_MINIFLUX_BASE_URL=%s\n' "${MINIFLUX_URL%/}"
   printf 'NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=%s\n' "$ORIGINS"
   printf 'STORY_RANKER_TRUSTED_PROXY_IPS=%s\n' "$TRUSTED_IP"

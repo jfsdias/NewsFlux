@@ -1,8 +1,13 @@
 """HTTP API of the NewsFlux story-candidate ranker sidecar.
 
-Routes: GET /healthz, POST /v1/rank. Ranking authenticates the caller's existing Miniflux API key (the
-same gate as the reading-signals sidecar) and runs through a bounded, per-account fair queue, because one
-ranking request keeps the CPU busy for a long time.
+Routes: GET /healthz, GET /v1/profiles, POST /v1/rank. Ranking authenticates the caller's existing Miniflux
+API key (the same gate as the reading-signals sidecar) and runs through a bounded, per-account fair queue,
+because one ranking request keeps the CPU busy for a long time.
+
+Ranking runs on a similarity profile (services/story_ranker/profiles.json): the client may pass a `profile`
+id in the rank body, but only one the server declares in GET /v1/profiles; without one it gets the deployment's
+default, which keeps the pre-profile behavior. Each profile has its own embedder/reranker pair, model contract
+and LRU caches (the profile id is part of every cache key).
 """
 
 from __future__ import annotations
@@ -31,12 +36,13 @@ from services.story_ranker.adapters import (
     LiteLLMReranker,
     OllamaEmbedder,
     QwenReranker,
-    build_embedder,
-    build_reranker,
+    build_embedder_for_spec,
+    build_reranker_for_spec,
     build_runtime_provenance_receipt,
     configure_deterministic_cpu_runtime,
 )
 from services.story_ranker.core import CANDIDATE_K, PAIR_WINDOW_HOURS, rank_story_candidates
+from services.story_ranker.profiles import Profile, ProfileRegistry, check_profile_availability
 
 MAX_ENTRIES = 200
 MAX_REQUEST_BYTES = 256 * 1024
@@ -188,13 +194,109 @@ def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]
     return result
 
 
+class ProfileUnavailable(Exception):
+    """The requested profile is unknown or its backends are not available on this server."""
+
+    def __init__(self, profile_id: str, reason: str | None) -> None:
+        super().__init__(f"profile {profile_id!r} is not available")
+        self.profile_id = profile_id
+        self.reason = reason
+
+
+class ProfileRuntime:
+    """One profile's embedder, reranker and provenance contract. Adapters (and with them the vector
+    and pair LRU caches) are built per profile, with the profile id as cache namespace."""
+
+    def __init__(self, profile: Profile, embedder, reranker) -> None:
+        self.profile = profile
+        self.embedder = embedder
+        self.reranker = reranker
+        self.contract = ModelContract(embedder=embedder, reranker=reranker)
+
+
+def build_profile_runtime(profile: Profile, environ: dict[str, str], *, cache_namespace: str) -> ProfileRuntime:
+    embedder = build_embedder_for_spec(profile.embedding, environ, cache_namespace=cache_namespace)
+    reranker = build_reranker_for_spec(profile.reranker, environ, cache_namespace=cache_namespace)
+    return ProfileRuntime(profile, embedder, reranker)
+
+
+class ProfileService:
+    """Active profiles, their availability and their lazily built runtimes.
+
+    Availability is probed (Ollama reachability, LiteLLM configuration, local snapshot presence) and
+    cached for `availability_ttl_seconds`, so /v1/profiles and /v1/rank do not probe on every request.
+    """
+
+    def __init__(
+        self,
+        registry: ProfileRegistry,
+        environ: dict[str, str] | None = None,
+        *,
+        runtime_factory=build_profile_runtime,
+        availability_probe=None,
+        availability_ttl_seconds: float = 30.0,
+        clock=time.monotonic,
+    ) -> None:
+        self.registry = registry
+        self._environ = os.environ if environ is None else environ
+        self._runtime_factory = runtime_factory
+        self._availability_probe = availability_probe
+        self._availability_ttl_seconds = availability_ttl_seconds
+        self._clock = clock
+        self._runtimes: dict[str, ProfileRuntime] = {}
+        self._availability: dict[str, tuple[bool, str | None]] | None = None
+        self._availability_at = 0.0
+        self._lock = threading.Lock()
+
+    def availability(self, *, refresh: bool = False) -> dict[str, tuple[bool, str | None]]:
+        with self._lock:
+            if (
+                refresh
+                or self._availability is None
+                or self._clock() - self._availability_at > self._availability_ttl_seconds
+            ):
+                probe = self._availability_probe or (
+                    lambda profile: check_profile_availability(profile, self._environ)
+                )
+                self._availability = {profile.id: probe(profile) for profile in self.registry.active}
+                self._availability_at = self._clock()
+            return dict(self._availability)
+
+    def document(self) -> dict:
+        """The GET /v1/profiles payload."""
+        return self.registry.public_document(self.availability())
+
+    def runtime_for(self, profile_id: str) -> ProfileRuntime:
+        with self._lock:
+            runtime = self._runtimes.get(profile_id)
+            if runtime is None:
+                profile = self.registry.get(profile_id)
+                if profile is None:
+                    raise ProfileUnavailable(profile_id, "unknown profile")
+                runtime = self._runtime_factory(profile, self._environ, cache_namespace=profile.id)
+                self._runtimes[profile_id] = runtime
+            return runtime
+
+    def default_runtime(self) -> ProfileRuntime:
+        return self.runtime_for(self.registry.default_id)
+
+    def resolve(self, profile_id: str | None) -> tuple[Profile, ProfileRuntime]:
+        """Map the client's optional profile field to a runnable profile; absent means the default."""
+        requested = (profile_id or "").strip() or self.registry.default_id
+        profile = self.registry.get(requested)
+        if profile is None:
+            raise ProfileUnavailable(requested, "unknown profile")
+        available, reason = self.availability().get(profile.id, (False, None))
+        if not available:
+            raise ProfileUnavailable(profile.id, reason)
+        return profile, self.runtime_for(profile.id)
+
+
 def make_handler(
     *,
     auth,
     settings: ServerSettings,
-    embedder,
-    reranker,
-    contract: ModelContract,
+    service: ProfileService,
     gate: InferenceGate,
 ):
     class StoryRankerHandler(BaseHTTPRequestHandler):
@@ -215,14 +317,41 @@ def make_handler(
             self.end_headers()
             self.wfile.write(body)
 
+        def _authenticate(self) -> AuthenticatedPrincipal | None:
+            """Authenticate like /v1/rank does; on failure the response is already written."""
+            try:
+                return auth.authenticate(
+                    api_key=self.headers.get("X-Miniflux-API-Key"),
+                    claimed_miniflux_base_url=self.headers.get("X-NewsFlux-Miniflux-Server"),
+                    request_origin=self.headers.get("Origin"),
+                    request_is_secure=self._request_is_secure(),
+                )
+            except AuthError as exc:
+                self._write_json(HTTPStatus(exc.status_code), {"error": exc.code})
+            except Exception:  # never leak internals
+                _LOGGER.exception("story ranker authentication failed unexpectedly")
+                self._write_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "internal_error"})
+            return None
+
         def do_GET(self) -> None:  # noqa: N802
-            if self.path != "/healthz":
-                self._write_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+            if self.path == "/healthz":
+                try:
+                    model = service.default_runtime().contract.get()
+                except Exception:  # a misconfigured default profile must not take the service down
+                    _LOGGER.exception("story ranker default profile contract failed")
+                    model = None
+                self._write_json(
+                    HTTPStatus.OK,
+                    {"status": "ok", "model": model, "persistent_state": False},
+                )
                 return
-            self._write_json(
-                HTTPStatus.OK,
-                {"status": "ok", "model": contract.get(), "persistent_state": False},
-            )
+            if self.path == "/v1/profiles":
+                # Same authentication as /v1/rank: the profile list is per deployment, not public.
+                if self._authenticate() is None:
+                    return
+                self._write_json(HTTPStatus.OK, service.document())
+                return
+            self._write_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
 
         def do_POST(self) -> None:  # noqa: N802
             if self.path != "/v1/rank":
@@ -243,19 +372,8 @@ def make_handler(
                 return
 
             # Authenticate before the body is read or any CPU is spent.
-            try:
-                principal: AuthenticatedPrincipal = auth.authenticate(
-                    api_key=self.headers.get("X-Miniflux-API-Key"),
-                    claimed_miniflux_base_url=self.headers.get("X-NewsFlux-Miniflux-Server"),
-                    request_origin=self.headers.get("Origin"),
-                    request_is_secure=self._request_is_secure(),
-                )
-            except AuthError as exc:
-                self._write_json(HTTPStatus(exc.status_code), {"error": exc.code})
-                return
-            except Exception:  # never leak internals
-                _LOGGER.exception("story ranker authentication failed unexpectedly")
-                self._write_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "internal_error"})
+            principal = self._authenticate()
+            if principal is None:
                 return
 
             try:
@@ -270,6 +388,26 @@ def make_handler(
                 self._write_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_entries"})
                 return
 
+            # Optional profile selection: absent means the deployment default; unknown or unavailable
+            # ids are refused before any CPU is spent, so an old client is unaffected.
+            profile_field = payload.get("profile") if isinstance(payload, dict) else None
+            if profile_field is not None and (not isinstance(profile_field, str) or not profile_field.strip()):
+                self._write_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_profile"})
+                return
+            try:
+                profile, runtime = service.resolve(profile_field)
+            except ProfileUnavailable as exc:
+                self._write_json(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "error": "profile_unavailable",
+                        "code": "PROFILE_UNAVAILABLE",
+                        "profile": exc.profile_id,
+                        "reason": exc.reason,
+                    },
+                )
+                return
+
             account = f"{principal.miniflux_base_url}\n{principal.user_id}"
             if not gate.acquire(account):
                 self._write_json(
@@ -282,8 +420,8 @@ def make_handler(
             try:
                 candidates = rank_story_candidates(
                     entries,
-                    embedder=embedder,
-                    reranker=reranker,
+                    embedder=runtime.embedder,
+                    reranker=runtime.reranker,
                     candidate_k=CANDIDATE_K,
                     window_hours=PAIR_WINDOW_HOURS,
                 )
@@ -305,10 +443,16 @@ def make_handler(
             finally:
                 gate.release(account)
 
-            contract.settle()
+            runtime.contract.settle()
             self._write_json(
                 HTTPStatus.OK,
-                {"candidates": candidates, "model": contract.get(), "persistent_state": False},
+                {
+                    "candidates": candidates,
+                    "model": runtime.contract.get(),
+                    "profile": profile.id,
+                    "thresholds": profile.thresholds,
+                    "persistent_state": False,
+                },
             )
 
         def _request_is_secure(self) -> bool:
@@ -337,17 +481,20 @@ def main() -> None:
     settings = ServerSettings.from_env()
     auth = MinifluxAuthService(AuthSettings.from_env())
     configure_deterministic_cpu_runtime()
-    embedder = build_embedder()  # STORY_RANKER_EMBEDDING_BACKEND=ollama (default) | litellm
-    reranker = build_reranker()  # STORY_RANKER_RERANKER_BACKEND=qwen (default) | litellm
-    contract = ModelContract(embedder=embedder, reranker=reranker)
-    contract.get()  # provenance is computed once here, so /healthz never does the work
+    # Profiles come from the versioned profiles.json; the active set and the default come from the
+    # environment (STORY_RANKER_PROFILES / STORY_RANKER_DEFAULT_PROFILE) and default to exactly the
+    # behavior the legacy backend variables describe.
+    registry = ProfileRegistry.from_env()
+    service = ProfileService(registry)
+    try:
+        service.default_runtime().contract.get()  # provenance is computed once here, so /healthz never does the work
+    except Exception:
+        _LOGGER.exception("story ranker default profile could not be built at startup")
     gate = InferenceGate(max_waiting=settings.max_waiting, wait_seconds=settings.queue_wait_seconds)
     handler = make_handler(
         auth=auth,
         settings=settings,
-        embedder=embedder,
-        reranker=reranker,
-        contract=contract,
+        service=service,
         gate=gate,
     )
     server = ThreadingHTTPServer((settings.host, settings.port), handler)

@@ -33,6 +33,14 @@ The LiteLLM route follows the Summary API's convention (`services/article_intel_
 
 The owner's rule: run the embedding on the server's Ollama when the server has room for it, otherwise on the Mac Mini through LiteLLM. `deploy.sh preflight` measures this and prints `RECOMMENDED_BACKEND` (below).
 
+## Similarity profiles
+
+A similarity profile is a calibrated, server-approved package of embedding backend + model/alias, reranker backend + model/alias, `locality` (`local` | `hosted`), `thresholds` (`min_score`, `max_rank`, `min_local_similarity`, `near_dup_min_cosine`) and a `calibration` block. Profiles live in the versioned `profiles.json` next to the code and contain no secrets (a hosted profile references its alias through an environment variable name). The client never picks a model freely: `GET /v1/profiles` (same Miniflux-key authentication as `/v1/rank`) lists the active profiles with `available` and a readable `reason` when a backend is not configured here, and `POST /v1/rank` accepts an optional `profile` id — absent means the deployment default, unknown or unavailable answers `400` with code `PROFILE_UNAVAILABLE` and the response reports the `profile` and `thresholds` actually used. Each profile gets its own embedder/reranker pair and its own LRU caches (the profile id is part of every cache key).
+
+Which profiles are active: `STORY_RANKER_PROFILES` (comma-separated ids, default every id in the file) and `STORY_RANKER_DEFAULT_PROFILE` (default: the active profile matching `STORY_RANKER_EMBEDDING_BACKEND` / `STORY_RANKER_RERANKER_BACKEND`, so a deployment that sets neither behaves exactly as before). Initial profiles: `mistral-hosted` (LiteLLM aliases from the environment, hosted, calibration `provisional`) and `qwen-local` (Ollama `qwen3-embedding:0.6b` with the frozen digest + the local Qwen reranker, local, calibration `calibrated` on the R3C holdout, P@10 90 %, P@20 60 %). Both start with the current thresholds (2.125 / 10 / 0.2, near-dup cosine 0.92).
+
+Recalibrating a profile is an operator action, never part of a PR: `python -m services.story_ranker.calibrate_profile --profile <id> [--labels r3c_pairs.json] [--write]` re-ranks the labeled set (default: the golden pairs in `eval_reranker.py`) with the profile's own backends, prints P@k and suggested thresholds and, with `--write`, stores the calibration block in `profiles.json`. Run against a hosted provider only deliberately: every pair is a paid call.
+
 ## Runtime
 
 The service listens on port `8787` and exposes:

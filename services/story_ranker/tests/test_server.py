@@ -13,7 +13,14 @@ from services.article_intel_auth.auth import AuthenticatedPrincipal
 from services.article_intel_auth.errors import AuthError
 from services.article_intel_auth.origin import OriginPolicy
 from services.story_ranker import server as ranker_server
-from services.story_ranker.server import InferenceGate, ModelContract, ServerSettings, make_handler
+from services.story_ranker.profiles import ProfileRegistry, parse_profiles
+from services.story_ranker.server import (
+    InferenceGate,
+    ProfileRuntime,
+    ProfileService,
+    ServerSettings,
+    make_handler,
+)
 
 ORIGIN = "https://newsflux.example"
 BASE = "https://miniflux.example"
@@ -21,6 +28,32 @@ ENTRIES = [
     {"id": 1, "feed_id": 10, "published_at": "2026-10-20T00:00:00Z", "title": "Alpha Tech ships a phone"},
     {"id": 2, "feed_id": 20, "published_at": "2026-10-20T01:00:00Z", "title": "Alpha Tech phone launch"},
 ]
+
+THRESHOLDS = {"min_score": 2.125, "max_rank": 10, "min_local_similarity": 0.2, "near_dup_min_cosine": 0.92}
+PROFILES_DOC = {
+    "profiles": [
+        {
+            "id": "alpha-local",
+            "label": "Alpha local",
+            "locality": "local",
+            "embedding": {"backend": "ollama", "model": "qwen3-embedding:0.6b", "digest": "abc"},
+            "reranker": {"backend": "qwen", "model": "Qwen/Qwen3-Reranker-0.6B", "revision": "def"},
+            "thresholds": dict(THRESHOLDS),
+            "calibration": {"status": "calibrated", "dataset": "test", "date": "2026-12-18",
+                            "precision_at_10": 0.9, "precision_at_20": 0.6},
+        },
+        {
+            "id": "beta-hosted",
+            "label": "Beta hosted",
+            "locality": "hosted",
+            "embedding": {"backend": "litellm", "model_alias_env": "STORY_RANKER_EMBEDDING_MODEL_ALIAS"},
+            "reranker": {"backend": "litellm", "model_alias_env": "STORY_RANKER_RERANKER_MODEL_ALIAS"},
+            "thresholds": dict(THRESHOLDS, min_score=2.5),
+            "calibration": {"status": "provisional", "dataset": "test", "date": "2026-12-18",
+                            "precision_at_10": None, "precision_at_20": None},
+        },
+    ]
+}
 
 
 class FakeAuth:
@@ -60,9 +93,11 @@ class ServerTests(unittest.TestCase):
             }
 
         self.rank_error: Exception | None = None
+        self.rank_kwargs: list[dict] = []
 
-        def fake_rank(entries, **_):
+        def fake_rank(entries, **kwargs):
             self.rank_calls.append(len(entries))
+            self.rank_kwargs.append(kwargs)
             if self.rank_error is not None:
                 raise self.rank_error
             self.release_rank.wait(5)
@@ -82,13 +117,23 @@ class ServerTests(unittest.TestCase):
             retry_after_seconds=7,
         )
         self.gate = InferenceGate(max_waiting=1, wait_seconds=0.3)
-        self.contract = ModelContract(embedder=object(), reranker=object())
+        self.registry = ProfileRegistry(parse_profiles(PROFILES_DOC), ["alpha-local", "beta-hosted"], "alpha-local")
+        self.unavailable_reason = "LiteLLM não configurado neste servidor"
+        self.service = ProfileService(
+            self.registry,
+            {},
+            runtime_factory=lambda profile, environ, cache_namespace: ProfileRuntime(
+                profile, object(), object()
+            ),
+            availability_probe=lambda profile: (
+                (False, self.unavailable_reason) if profile.id == "beta-hosted" else (True, None)
+            ),
+        )
+        self.contract = self.service.default_runtime().contract
         handler = make_handler(
             auth=self.auth,
             settings=self.settings,
-            embedder=object(),
-            reranker=object(),
-            contract=self.contract,
+            service=self.service,
             gate=self.gate,
         )
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -145,7 +190,7 @@ class ServerTests(unittest.TestCase):
     def test_untrusted_peer_cannot_claim_https(self):
         untrusted = ServerSettings(trusted_proxy_ips=frozenset({"10.0.0.9"}))
         handler = make_handler(
-            auth=self.auth, settings=untrusted, embedder=object(), reranker=object(), contract=self.contract, gate=self.gate
+            auth=self.auth, settings=untrusted, service=self.service, gate=self.gate
         )
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -163,6 +208,71 @@ class ServerTests(unittest.TestCase):
         self.assertFalse(body["persistent_state"])
         self.assertEqual(headers["cache-control"], "no-store")
         self.assertEqual(self.rank_calls, [2])
+
+    def test_rank_without_profile_uses_the_default_and_returns_profile_and_thresholds(self):
+        status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["profile"], "alpha-local")
+        self.assertEqual(body["thresholds"], THRESHOLDS)
+        self.assertIs(self.rank_kwargs[-1]["embedder"], self.service.runtime_for("alpha-local").embedder)
+
+    def test_rank_with_an_unavailable_profile_answers_400_profile_unavailable_without_ranking(self):
+        status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES, "profile": "beta-hosted"})
+        self.assertEqual(status, 400)
+        self.assertEqual(body["error"], "profile_unavailable")
+        self.assertEqual(body["code"], "PROFILE_UNAVAILABLE")
+        self.assertEqual(body["profile"], "beta-hosted")
+        self.assertEqual(body["reason"], self.unavailable_reason)
+        self.assertEqual(self.rank_calls, [])
+
+    def test_rank_with_an_unknown_profile_answers_400_profile_unavailable(self):
+        status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES, "profile": "nope"})
+        self.assertEqual((status, body["code"], body["profile"]), (400, "PROFILE_UNAVAILABLE", "nope"))
+        self.assertEqual(self.rank_calls, [])
+
+    def test_rank_with_a_malformed_profile_field_is_rejected(self):
+        for bad in ("", "   ", 42, ["alpha-local"]):
+            status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES, "profile": bad})
+            self.assertEqual((status, body["error"]), (400, "invalid_profile"), repr(bad))
+        self.assertEqual(self.rank_calls, [])
+
+    def test_rank_with_an_available_profile_uses_that_profiles_runtime_and_thresholds(self):
+        self.service._availability_probe = lambda profile: (True, None)
+        self.service.availability(refresh=True)
+        status, body, _ = self.request("POST", "/v1/rank", {"entries": ENTRIES, "profile": "beta-hosted"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["profile"], "beta-hosted")
+        self.assertEqual(body["thresholds"]["min_score"], 2.5)
+        self.assertIs(self.rank_kwargs[-1]["reranker"], self.service.runtime_for("beta-hosted").reranker)
+        # The runtimes (and with them the LRU caches) are per profile.
+        self.assertIsNot(
+            self.service.runtime_for("alpha-local"), self.service.runtime_for("beta-hosted")
+        )
+
+    def test_profiles_endpoint_requires_authentication(self):
+        status, body, _ = self.request("GET", "/v1/profiles", key=None)
+        self.assertEqual((status, body["error"]), (401, "unauthenticated"))
+        status, body, _ = self.request("GET", "/v1/profiles", key="wrong")
+        self.assertEqual((status, body["error"]), (401, "unauthenticated"))
+
+    def test_profiles_endpoint_lists_active_profiles_with_availability_and_no_secrets(self):
+        status, body, _ = self.request("GET", "/v1/profiles")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["default"], "alpha-local")
+        self.assertEqual([profile["id"] for profile in body["profiles"]], ["alpha-local", "beta-hosted"])
+        alpha, beta = body["profiles"]
+        self.assertEqual((alpha["label"], alpha["locality"], alpha["available"]), ("Alpha local", "local", True))
+        self.assertNotIn("reason", alpha)
+        self.assertEqual(alpha["thresholds"], THRESHOLDS)
+        self.assertEqual(alpha["calibration"]["status"], "calibrated")
+        self.assertEqual((beta["locality"], beta["available"], beta["reason"]), ("hosted", False, self.unavailable_reason))
+        self.assertEqual(beta["calibration"]["status"], "provisional")
+        # No gateway alias, base URL or key material ever leaves the server.
+        self.assertNotIn("STORY_RANKER", json.dumps(body))
+        self.assertNotIn("alias", json.dumps(body).lower().replace("model_alias_env", ""))
+
+    def test_post_on_profiles_is_not_found(self):
+        self.assertEqual(self.request("POST", "/v1/profiles", {"entries": ENTRIES})[0], 404)
 
     def test_request_shape_limits_are_checked_before_authentication(self):
         status, body, _ = self.request("POST", "/v1/rank", raw=b"{}", headers={"Content-Type": "text/plain"})
