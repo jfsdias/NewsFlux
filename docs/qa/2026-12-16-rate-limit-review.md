@@ -147,3 +147,11 @@ curl -fsS --max-time 10 -H "Authorization: Bearer $NPM_TOKEN" "http://$(hostname
 ```
 
 **Expected reading:** `ss -tln` + `ps` classify the HOST-level edge only — if 80/443 are bound by `docker-proxy` for the `npm` container, no additional host-level reverse proxy exists (`ADDITIONAL_EDGE_REAL_IP` at host level → absent); upstream topology (router/ISP) and `EDGE_FIXED_IP` remain UNVERIFIED. The admin-API GET cross-checks row 111 through NPM's own app (expected to corroborate `DB_ENABLED=TRUE`/`DB_DELETED=FALSE`/`DB_ADVANCED_LEN=0`) — still disk/DB evidence, never worker-loaded config, so `NGINX_LOADED_PROCESS_CONFIG` stays UNVERIFIED even after this step. Record results as sanitized `KEY=VALUE` tokens only. No micro-approvals needed: every command above is a read-only `ss`/`ps`/`curl GET`. No merge, no deploy, no productive change; hosts 37/111 and E3C remain untouched; per-client buckets stay gated (`HOLD`).
+
+## Owner decision — 2026-12-17: per-client buckets not needed (verification closed)
+
+The owner closed the proxy-chain verification. Rationale: NewsFlux is single-owner and every protected route requires login; the fail-closed default (`NEWSFLUX_PILOT_CADDY_TRUSTED_PROXIES` unset → empty list) already prevents `X-Forwarded-For` spoofing; the only cost is one shared IP bucket, and per-API-key buckets still bound each authenticated user. The residual risk is a volumetric abuse/DDoS exhausting the shared bucket (temporary 429s for the owner, no data exposure), accepted as lower priority than promoting pending work.
+
+- `CADDY_XFF_TRUST_GATE=CLOSED_NOT_NEEDED` — the variable stays unset in production; do not enable without reopening this item.
+- The read-only next steps above (codex-ha `ss`/`ps`/NPM-API, loaded-worker-config check) are **withdrawn**; they need not be run.
+- Last operator evidence stays as recorded (REPORTED): vhost 111 `X-Forwarded-For` mode `REPLACE` on disk, `PARTIAL_DISK_ONLY`.
