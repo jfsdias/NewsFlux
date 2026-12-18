@@ -7,6 +7,7 @@ import LiteLlmPolicyMigration from "./LiteLlmPolicyMigration"
 import ModelCombobox from "./ModelCombobox"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
+import SimilarityProfileSetting from "./SimilarityProfileSetting"
 import SummaryEngineSetting from "./SummaryEngineSetting"
 
 import { fetchModelCatalog } from "@/apis/article-intelligence"
@@ -234,6 +235,7 @@ const ArticleIntelligence = () => {
       />
       <SettingSection title={polyglot.t("article_intelligence.settings_section")}>
         <SummaryEngineSetting />
+        <SimilarityProfileSetting />
         <SettingItem
           description={polyglot.t("article_intelligence.model_description")}
           title={polyglot.t("article_intelligence.model_label")}
