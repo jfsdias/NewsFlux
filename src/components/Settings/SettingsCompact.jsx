@@ -5,8 +5,11 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import TAB_CONTENT from "./SettingsTabContent"
 
 import { polyglotState } from "@/hooks/useLanguage"
+import { authState } from "@/store/authState"
 import { categoriesState } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
+import { isAiSummariesTabAvailable } from "@/utils/ai-summaries-tab"
+import { isDiscoverBuildEnabled } from "@/utils/discover-api"
 import { getVisibleSettingsTabs, SETTINGS_TAB_KEYS } from "@/utils/settings-navigation"
 import { ARTICLE_LIST_LAYOUT_OPTIONS, THEME_MODE_OPTIONS } from "@/utils/settings-options"
 import { focusSettingTarget, searchSettingsCatalog } from "@/utils/settings-search"
@@ -41,6 +44,7 @@ const useCategoryValues = (polyglot) => {
 // presentation differs (see SettingsCompact.css).
 const SettingsCompact = ({ page, onClose, onPageChange }) => {
   const { polyglot } = useStore(polyglotState)
+  const auth = useStore(authState)
   const values = useCategoryValues(polyglot)
   const titleRef = useRef(null)
   const rowRefs = useRef(new Map())
@@ -51,7 +55,9 @@ const SettingsCompact = ({ page, onClose, onPageChange }) => {
   const pendingTargetRef = useRef(null)
   const [searchQuery, setSearchQuery] = useState("")
 
-  const categories = getVisibleSettingsTabs(true)
+  // The AI & Summaries page exists only with the AI build and a provisioned key.
+  const aiSummariesAvailable = isAiSummariesTabAvailable(auth)
+  const categories = getVisibleSettingsTabs(true, isDiscoverBuildEnabled(), aiSummariesAvailable)
   const settingsLabel = polyglot.t("sidebar.settings")
   const activeCategory = categories.find(({ key }) => key === page) ?? null
   const title = activeCategory ? polyglot.t(activeCategory.labelKey) : settingsLabel
@@ -63,8 +69,9 @@ const SettingsCompact = ({ page, onClose, onPageChange }) => {
         query: trimmedSearchQuery,
         polyglot,
         isBelowMedium: true,
+        aiSummariesAvailable: isAiSummariesTabAvailable(auth),
       }),
-    [polyglot, trimmedSearchQuery],
+    [auth, polyglot, trimmedSearchQuery],
   )
 
   // Navigation moves focus: into a subpage it goes to the title (or matched setting from search),

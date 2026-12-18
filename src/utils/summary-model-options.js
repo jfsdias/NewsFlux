@@ -1,5 +1,5 @@
 /**
- * Options for the summary model pickers (Settings → Reading → Article intelligence). Pure and
+ * Options for the summary model pickers (Settings → AI & summaries → Article intelligence). Pure and
  * read-only: it lists what the catalog offers and the saved preference as it is. It never
  * rewrites, swaps or approves a model; the server decides on every request.
  *

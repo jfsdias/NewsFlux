@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- Browser regression harness entrypoint. */
-// Settings → Reading → Article intelligence inside the real settings modal (AccessibleModal +
+// Settings → AI & summaries → Article intelligence inside the real settings modal (AccessibleModal +
 // SettingsTabs + AdaptiveScrollArea), with a synthetic catalog v2 (dynamic models, primary + optional fallback). Visual/UX gate only:
 // the AI controls are exercised as they are, never changed.
 import "@arco-design/web-react/es/_util/react-19-adapter"
@@ -210,7 +210,9 @@ const countSettingsCancel = () => {
 }
 
 const Harness = () => {
-  const [tab, setTab] = useState("reading")
+  // Article intelligence lives on the AI & summaries tab since the Reading split; this harness
+  // runs with the AI build flag on and a provisioned key, so the tab is registered.
+  const [tab, setTab] = useState("ai-summaries")
   return (
     // onCancel counts requests to close the settings (Escape, close button) for the Escape tests.
     <AccessibleModal

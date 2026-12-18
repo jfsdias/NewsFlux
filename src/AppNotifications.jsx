@@ -6,8 +6,10 @@ import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle from "@/hooks/useModalToggle"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useVersionCheck from "@/hooks/useVersionCheck"
+import { authState } from "@/store/authState"
 import { duplicateHotkeysState } from "@/store/hotkeysState"
 import pwaUpdateState from "@/store/pwaUpdateState"
+import { isAiSummariesTabAvailable } from "@/utils/ai-summaries-tab"
 import { PRODUCT_GITHUB_REPO_PATH } from "@/utils/constants"
 import { isSettingsTabAvailable, SETTINGS_TAB_KEYS } from "@/utils/settings-navigation"
 
@@ -32,6 +34,7 @@ const NotificationActions = ({ polyglot, onCheck, onDismiss, checkLabelKey = "ac
 
 const AppNotifications = () => {
   const { polyglot } = useStore(polyglotState)
+  const auth = useStore(authState)
   const duplicateHotkeys = useStore(duplicateHotkeysState)
   const { hasUpdate, dismissUpdate } = useVersionCheck()
   const {
@@ -47,7 +50,11 @@ const AppNotifications = () => {
 
   const duplicateHotkeysSignature = JSON.stringify(duplicateHotkeys.toSorted())
   const hasDuplicateHotkeys = duplicateHotkeys.length > 0
-  const canOpenHotkeysSettings = isSettingsTabAvailable(SETTINGS_TAB_KEYS.HOTKEYS, isBelowMedium)
+  const canOpenHotkeysSettings = isSettingsTabAvailable(
+    SETTINGS_TAB_KEYS.HOTKEYS,
+    isBelowMedium,
+    isAiSummariesTabAvailable(auth),
+  )
 
   useEffect(() => {
     if (!hasUpdate) {

@@ -20,7 +20,7 @@ sudo -E bash ai-functional-release.sh promote-reader   # HTTP readiness probe
 sudo -E bash ai-functional-release.sh smoke            # fail-closed catalog smoke + receipt
 ```
 
-Expected user-visible result: Settings → Reading → Article intelligence lists S5 and Mistral Small as
+Expected user-visible result: Settings → AI & summaries → Article intelligence lists S5 and Mistral Small as
 unavailable ("Disabled" / "Paid inference not authorized"); "Summarize with AI" explains the model is not
 available. No article leaves the server.
 

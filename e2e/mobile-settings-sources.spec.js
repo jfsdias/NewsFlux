@@ -165,18 +165,20 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
 
       // One row per category, no horizontal tab strip, desktop-only tabs stay out. The Discover row
       // comes last and only in the build with Discover, which is the build the scenarios run against.
+      // AI & summaries needs the AI build flag and a provisioned key; this build has neither, so
+      // the row must not appear (the tab would render empty).
       const rows = dialog.locator("[data-settings-tab-key]")
       await expect(rows).toHaveText([
         /General/,
         /Reading & gestures/,
-        /AI & summaries/,
         /Offline & data/,
         /Appearance/,
         /Categories/,
         /Discover/,
       ])
+      await expect(dialog.locator('[data-settings-tab-key="ai-summaries"]')).toHaveCount(0)
       await expect(page.getByRole("tab")).toHaveCount(0)
-      await expect(rows.nth(4)).toContainText(scheme === "dark" ? "Dark" : "Light")
+      await expect(rows.nth(3)).toContainText(scheme === "dark" ? "Dark" : "Light")
       for (const row of await rows.all()) {
         const box = await row.boundingBox()
         expect(box.height).toBeGreaterThanOrEqual(MIN_TARGET)

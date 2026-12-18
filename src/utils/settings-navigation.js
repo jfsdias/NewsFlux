@@ -40,9 +40,12 @@ const SETTINGS_TAB_DEFINITIONS = Object.freeze([
   },
   {
     // AI & Summaries: article intelligence and summaries, including the admin-only LiteLLM panels.
+    // Only when the build enables Article Intelligence and the session has a provisioned API
+    // key (isAiSummariesTabAvailable); otherwise the page would render empty.
     key: SETTINGS_TAB_KEYS.AI_SUMMARIES,
     labelKey: "settings.ai_summaries",
     availableBelowMedium: true,
+    requiresAiSummaries: true,
   },
   {
     // Offline & Data: offline reading, data actions and "Your reading" (reading signals).
@@ -80,18 +83,30 @@ const SETTINGS_TAB_DEFINITIONS = Object.freeze([
   },
 ])
 
-export const getVisibleSettingsTabs = (isBelowMedium, discoverBuild = isDiscoverBuildEnabled()) =>
+// aiSummariesAvailable is the app-side condition (isAiSummariesTabAvailable(authState.get()));
+// it defaults to false so a forgotten caller hides the tab (never an empty page).
+export const getVisibleSettingsTabs = (
+  isBelowMedium,
+  discoverBuild = isDiscoverBuildEnabled(),
+  aiSummariesAvailable = false,
+) =>
   SETTINGS_TAB_DEFINITIONS.filter(
-    ({ availableBelowMedium, requiresDiscoverBuild }) =>
-      (!isBelowMedium || availableBelowMedium) && (!requiresDiscoverBuild || discoverBuild),
+    ({ availableBelowMedium, requiresAiSummaries, requiresDiscoverBuild }) =>
+      (!isBelowMedium || availableBelowMedium) &&
+      (!requiresDiscoverBuild || discoverBuild) &&
+      (!requiresAiSummaries || aiSummariesAvailable),
   )
 
-export const isSettingsTabAvailable = (tabKey, isBelowMedium) =>
-  getVisibleSettingsTabs(isBelowMedium).some(({ key }) => key === tabKey)
+export const isSettingsTabAvailable = (tabKey, isBelowMedium, aiSummariesAvailable = false) =>
+  getVisibleSettingsTabs(isBelowMedium, isDiscoverBuildEnabled(), aiSummariesAvailable).some(
+    ({ key }) => key === tabKey,
+  )
 
 // Resolves a requested tab (including legacy aliases such as the old "reading" tab) to a visible
 // tab, falling back to the default tab.
-export const resolveSettingsTab = (tabKey, isBelowMedium) => {
+export const resolveSettingsTab = (tabKey, isBelowMedium, aiSummariesAvailable = false) => {
   const aliased = SETTINGS_TAB_ALIASES[tabKey] ?? tabKey
-  return isSettingsTabAvailable(aliased, isBelowMedium) ? aliased : DEFAULT_SETTINGS_TAB
+  return isSettingsTabAvailable(aliased, isBelowMedium, aiSummariesAvailable)
+    ? aliased
+    : DEFAULT_SETTINGS_TAB
 }

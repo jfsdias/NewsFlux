@@ -189,14 +189,17 @@ test("ON-DEVICE-1: the Summary engine and language choices persist, with the set
     await pretendIPhone(context)
     await recordAi(page)
     await page.goto("/settings")
-    await page.locator('[data-settings-tab-key="ai-summaries"]').click()
+    const aiSummariesTab = page.locator('[data-settings-tab-key="ai-summaries"]')
     const setting = page.getByTestId("summary-engine-setting")
     if (!AI_BUILD) {
-      await expect(page.locator('[data-settings-tab-key="ai-summaries"]')).toBeVisible()
+      // Without the AI build the AI & summaries tab is not registered at all (it would render
+      // empty), so it must not appear — even with a provisioned API key.
+      await expect(aiSummariesTab).toHaveCount(0)
       await expect(setting).toHaveCount(0)
       expect(errors).toEqual([])
       return
     }
+    await aiSummariesTab.click()
     await expect(setting).toBeVisible()
     const server = setting.getByRole("radio", { name: "NewsFlux server" })
     const shortcut = setting.getByRole("radio", { name: "On this iPhone (Shortcut)" })

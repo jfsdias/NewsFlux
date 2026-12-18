@@ -19,7 +19,7 @@ Official references:
 
 ## Confirmed current application capabilities (avoid duplicate work)
 
-- Primary and fallback selectors **already exist** in `src/components/Settings/ArticleIntelligence.jsx`, within `Settings → Reading → Article Intelligence`. An optional fallback switch, `SUMMARY_FALLBACK_NONE`, different-model check, paid-model consent and cross-provider consent are implemented.
+- Primary and fallback selectors **already exist** in `src/components/Settings/ArticleIntelligence.jsx`, within `Settings → AI & summaries → Article Intelligence`. An optional fallback switch, `SUMMARY_FALLBACK_NONE`, different-model check, paid-model consent and cross-provider consent are implemented.
 - Preferences `aiSummaryModel`, `aiSummaryFallbackEnabled`, `aiSummaryFallbackModel`, `aiSummaryFallbackAllowPaid`, `aiSummaryFallbackAllowCrossProvider` are **nonsecret identifiers**, persisted in browser via `src/store/settingsState.js`, validated by `src/utils/settings-schema.js`.
 - `src/apis/article-intelligence.js` authenticates `GET /api/ai/v1/models` using the existing Miniflux session and sends summary v2/v3 requests with model IDs and explicit fallback consent.
 - Summary backend `services/article_intel_summary/app.py` already authenticates its model catalog and summary endpoints. Shared auth module `services/article_intel_auth/auth.py` has `authorize_admin` and an explicit admin user-id allowlist.
@@ -29,7 +29,7 @@ Official references:
 
 ## Intended UX — minimal extension, not redesign
 
-**Existing location:** Settings → Reading → Article Intelligence. Admin-only **LiteLLM Integration** section placed before the existing model controls. Reuse current SettingSection/SettingItem/Arco components, editorial/OLED palette and opaque settings surface. Test phone 360/390 px, tablet 820 px, Fold 884×1104 and desktop.
+**Existing location:** Settings → AI & summaries → Article Intelligence. Admin-only **LiteLLM Integration** section placed before the existing model controls. Reuse current SettingSection/SettingItem/Arco components, editorial/OLED palette and opaque settings surface. Test phone 360/390 px, tablet 820 px, Fold 884×1104 and desktop.
 
 | Control                      | Behavior                                                                                                                                                   |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |

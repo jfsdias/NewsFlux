@@ -2,7 +2,7 @@ import process from "node:process"
 
 import { expect, test } from "@playwright/test"
 
-// Settings → Reading → Article intelligence inside the real settings modal. Visual/UX gate for
+// Settings → AI & summaries → Article intelligence inside the real settings modal. Visual/UX gate for
 // the Summary language select and the setting descriptions (Track D). Emulated viewports only:
 // this is not a physical-device verification.
 test.skip(

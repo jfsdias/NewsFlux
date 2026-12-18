@@ -690,16 +690,26 @@ const tokenize = (query) => normalizeSearchText(query).split(/\s+/u).filter(Bool
  * @param {{ t: (key: string) => string }} params.polyglot
  * @param {boolean} params.isBelowMedium
  * @param {boolean} [params.discoverBuild]
+ * @param {boolean} [params.aiSummariesAvailable]
  * @returns {Array<{ id: string, tabKey: string, tabLabel: string, sectionTitle: string, title: string, description: string }>}
  */
-export const searchSettingsCatalog = ({ query, polyglot, isBelowMedium, discoverBuild }) => {
+export const searchSettingsCatalog = ({
+  query,
+  polyglot,
+  isBelowMedium,
+  discoverBuild,
+  aiSummariesAvailable,
+}) => {
   const tokens = tokenize(query)
   if (tokens.length === 0 || !polyglot) {
     return []
   }
 
+  // Entries of a hidden tab (e.g. the ai-* entries when AI & Summaries is unavailable) never match.
   const visibleTabKeys = new Set(
-    getVisibleSettingsTabs(isBelowMedium, discoverBuild).map(({ key }) => key),
+    getVisibleSettingsTabs(isBelowMedium, discoverBuild, aiSummariesAvailable).map(
+      ({ key }) => key,
+    ),
   )
 
   const scored = []

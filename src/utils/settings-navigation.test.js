@@ -4,6 +4,7 @@ import path from "node:path"
 import test from "node:test"
 
 const {
+  DEFAULT_SETTINGS_TAB,
   getVisibleSettingsTabs,
   isSettingsTabAvailable,
   resolveSettingsTab,
@@ -19,7 +20,7 @@ test("compact Settings lists the same tabs as the tabbed Settings below the medi
     path.resolve("src/components/Settings/SettingsCompact.jsx"),
     "utf8",
   )
-  assert.ok(source.includes("getVisibleSettingsTabs(true)"))
+  assert.ok(source.includes("getVisibleSettingsTabs(true,"))
   for (const key of Object.values(SETTINGS_TAB_KEYS)) {
     assert.ok(!source.includes(`"${key}"`), `SettingsCompact must not hard-code the ${key} tab`)
   }
@@ -30,7 +31,7 @@ test("every visible tab has content for the compact list", () => {
     path.resolve("src/components/Settings/SettingsTabContent.jsx"),
     "utf8",
   )
-  for (const { key } of getVisibleSettingsTabs(true)) {
+  for (const { key } of getVisibleSettingsTabs(true, true, true)) {
     assert.ok(
       content.includes(`SETTINGS_TAB_KEYS.${constantNameOf(key)}]`),
       `${key} has no content`,
@@ -58,7 +59,7 @@ test("the Discover tab has content for the compact list", () => {
 
 test("Reading split into three cohesive tabs, in place of the old Reading tab, at every width", () => {
   for (const isBelowMedium of [false, true]) {
-    const keys = getVisibleSettingsTabs(isBelowMedium, true).map(({ key }) => key)
+    const keys = getVisibleSettingsTabs(isBelowMedium, true, true).map(({ key }) => key)
     const readingIndex = keys.indexOf(SETTINGS_TAB_KEYS.READING)
     assert.ok(readingIndex > 0, "the main Reading & Gestures tab follows General")
     assert.deepEqual(keys.slice(readingIndex, readingIndex + 3), [
@@ -72,7 +73,35 @@ test("Reading split into three cohesive tabs, in place of the old Reading tab, a
     SETTINGS_TAB_KEYS.AI_SUMMARIES,
     SETTINGS_TAB_KEYS.OFFLINE_DATA,
   ]) {
-    assert.ok(isSettingsTabAvailable(key, true), `${key} must exist on compact widths too`)
+    assert.ok(isSettingsTabAvailable(key, true, true), `${key} must exist on compact widths too`)
+  }
+})
+
+test("the AI & summaries tab shows only when the AI condition holds, at every width", () => {
+  for (const isBelowMedium of [false, true]) {
+    // Condition true (AI build + provisioned key): the tab is visible.
+    assert.ok(
+      getVisibleSettingsTabs(isBelowMedium, true, true).some(
+        ({ key }) => key === SETTINGS_TAB_KEYS.AI_SUMMARIES,
+      ),
+    )
+    assert.ok(isSettingsTabAvailable(SETTINGS_TAB_KEYS.AI_SUMMARIES, isBelowMedium, true))
+    assert.equal(
+      resolveSettingsTab(SETTINGS_TAB_KEYS.AI_SUMMARIES, isBelowMedium, true),
+      SETTINGS_TAB_KEYS.AI_SUMMARIES,
+    )
+    // Condition false (no AI build, or no provisioned key): the tab is hidden and a direct
+    // link to it falls back to the default tab.
+    assert.ok(
+      !getVisibleSettingsTabs(isBelowMedium, true, false).some(
+        ({ key }) => key === SETTINGS_TAB_KEYS.AI_SUMMARIES,
+      ),
+    )
+    assert.ok(!isSettingsTabAvailable(SETTINGS_TAB_KEYS.AI_SUMMARIES, isBelowMedium, false))
+    assert.equal(
+      resolveSettingsTab(SETTINGS_TAB_KEYS.AI_SUMMARIES, isBelowMedium, false),
+      DEFAULT_SETTINGS_TAB,
+    )
   }
 })
 

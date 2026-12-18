@@ -110,7 +110,7 @@ the exact prior bytes; success requires inode, hash and in-container readback. E
 3. In-container: `docker exec -u 10001 <summary> python3 -B -m services.article_intel_summary.operator_preflight_ai_settings`
    → `PREFLIGHT=PASS`, `KEY_SOURCE=BOOTSTRAP`, `WRITES_PERFORMED=NO`; with `--check-gateway` (GET-only discovery,
    no inference) → `GATEWAY_DISCOVERY=PASS_MODELS_n`.
-4. Browser, admin: Settings → Reading → Article intelligence shows "LiteLLM integration", status
+4. Browser, admin: Settings → AI & summaries → Article intelligence shows "LiteLLM integration", status
    **Connected**, "Server-provisioned key", empty masked field, "Changes are disabled on the server".
    Non-admin: section absent; `POST /api/ai/v1/admin/litellm/save-key` → 403.
 5. Edge: `POST …/status`, `GET …/save-key`, unknown actions → 403 at the Reader.

@@ -33,6 +33,7 @@ test("searchSettingsCatalog returns empty list for blank queries", () => {
       polyglot,
       isBelowMedium: false,
       discoverBuild: true,
+      aiSummariesAvailable: true,
     }),
     [],
   )
@@ -44,6 +45,7 @@ test("searchSettingsCatalog finds settings across tabs and ranks title matches f
     polyglot,
     isBelowMedium: false,
     discoverBuild: true,
+    aiSummariesAvailable: true,
   })
   assert.ok(results.length > 0)
   assert.equal(results[0].id, "immersive-reader")
@@ -56,6 +58,7 @@ test("searchSettingsCatalog respects viewport and discover build visibility", ()
     polyglot,
     isBelowMedium: true,
     discoverBuild: true,
+    aiSummariesAvailable: true,
   })
   assert.deepEqual(compactHotkeys, [])
 
@@ -64,6 +67,7 @@ test("searchSettingsCatalog respects viewport and discover build visibility", ()
     polyglot,
     isBelowMedium: false,
     discoverBuild: true,
+    aiSummariesAvailable: true,
   })
   assert.ok(desktopHotkeys.some((item) => item.id === "hotkey-navigateToNextArticle"))
 
@@ -72,6 +76,7 @@ test("searchSettingsCatalog respects viewport and discover build visibility", ()
     polyglot,
     isBelowMedium: false,
     discoverBuild: false,
+    aiSummariesAvailable: true,
   })
   assert.deepEqual(withoutDiscover, [])
 
@@ -80,6 +85,7 @@ test("searchSettingsCatalog respects viewport and discover build visibility", ()
     polyglot,
     isBelowMedium: false,
     discoverBuild: true,
+    aiSummariesAvailable: true,
   })
   assert.equal(withDiscover.length, 1)
   assert.equal(withDiscover[0].tabKey, "discover")
@@ -91,8 +97,47 @@ test("searchSettingsCatalog supports multi-word and accent-insensitive matching"
     polyglot,
     isBelowMedium: true,
     discoverBuild: true,
+    aiSummariesAvailable: true,
   })
   assert.ok(results.some((item) => item.id === "swipe-left-action"))
+})
+
+test("searchSettingsCatalog hides every AI & summaries entry when the tab is unavailable", () => {
+  // No AI build, or no provisioned key: the ai-* entries must not lead to an empty page.
+  for (const aiSummariesAvailable of [false, undefined]) {
+    const results = searchSettingsCatalog({
+      query: "summary",
+      polyglot,
+      isBelowMedium: false,
+      discoverBuild: true,
+      aiSummariesAvailable,
+    })
+    assert.ok(results.length > 0, "non-AI settings still match")
+    assert.ok(
+      results.every((item) => item.tabKey !== "ai-summaries"),
+      "ai-* entries must be hidden without the AI condition",
+    )
+    const model = searchSettingsCatalog({
+      query: "model",
+      polyglot,
+      isBelowMedium: false,
+      discoverBuild: true,
+      aiSummariesAvailable,
+    })
+    assert.ok(model.every((item) => !item.id.startsWith("ai-")))
+  }
+
+  // AI build + provisioned key: the entries appear on the AI & summaries tab.
+  const withAi = searchSettingsCatalog({
+    query: "summary language",
+    polyglot,
+    isBelowMedium: false,
+    discoverBuild: true,
+    aiSummariesAvailable: true,
+  })
+  const language = withAi.find((item) => item.id === "ai-summary-language")
+  assert.ok(language, "ai-summary-language is found with the AI condition")
+  assert.equal(language.tabKey, "ai-summaries")
 })
 
 test("every catalog entry points at a known settings tab", async () => {
@@ -110,6 +155,7 @@ test("the split moved each Reading block to its new tab and search still finds i
       polyglot,
       isBelowMedium: false,
       discoverBuild: true,
+      aiSummariesAvailable: true,
     }).find((candidate) => candidate.id === id)
     assert.ok(result, `${id} not found with query "${query}"`)
     return result
