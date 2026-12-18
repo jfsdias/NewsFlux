@@ -21,7 +21,7 @@ import "./ArticleRowCard.css"
 
 /**
  * Column layout row (docs/design/list-views.md): a rounded card with an optional media label, a
- * bold two-to-three line title, an excerpt when the card is wide enough, a meta line (favicon,
+ * bold full title, an excerpt when the card is wide enough, a meta line (favicon,
  * source | time) and a square thumbnail on the trailing side. No thumbnail, no placeholder: the
  * text takes the whole card.
  */

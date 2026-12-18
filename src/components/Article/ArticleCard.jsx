@@ -101,7 +101,7 @@ const ArticleCard = ({
   const shouldRenderCover = coverDisplayMode !== "none" && hasCandidates
 
   if (isCompact || compactRow) {
-    // One compact row on phones: source line, up to three title lines and a 76px square thumbnail
+    // One compact row on phones: source line, the full title and a 76px square thumbnail
     // on the right. The summary is intentionally omitted here.
     return (
       <div

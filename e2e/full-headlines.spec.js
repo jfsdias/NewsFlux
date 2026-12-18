@@ -1,0 +1,212 @@
+// eslint-disable-next-line import/no-relative-parent-imports -- exercise every layout offered by the product.
+import { ARTICLE_LIST_LAYOUT_OPTIONS } from "../src/utils/settings-options.js"
+
+import { expect, test } from "./support/fixtures.js"
+
+const title = `Harbor authority announces a new timetable for the reopening of the main port after extensive repairs to the breakwater and the completion of safety inspections ${"waterfront".repeat(
+  6,
+)}`
+
+const compactTitle = `Railway officials publish a revised schedule for commuter trains during bridge construction ${"railway".repeat(16)}`
+
+const headlines =
+  ".article-entry-title, .home-essentials-title, .home-essentials-other-title, .mag-headline"
+
+// Measure one snapshot so virtualized rows cannot change between counting and checking them.
+const checkHeadlines = async (page) => {
+  await page.evaluate(() => document.fonts.ready)
+  const failures = await page
+    .locator(headlines)
+    .filter({ visible: true })
+    .evaluateAll((nodes) => {
+      const problems = []
+      for (const node of nodes) {
+        const report = (reason) =>
+          problems.push(`${node.className} (${node.textContent.slice(0, 30)}): ${reason}`)
+        const style = getComputedStyle(node)
+        if (style.webkitLineClamp !== "none") {
+          report(`line clamp ${style.webkitLineClamp}`)
+        }
+        if (style.textOverflow === "ellipsis") {
+          report("ellipsis")
+        }
+        const vertical = node.scrollHeight - node.clientHeight
+        const horizontal = node.scrollWidth - node.clientWidth
+        if (vertical > 1 || horizontal > 1) {
+          report(`overflow: ${vertical}px vertical, ${horizontal}px horizontal`)
+        }
+
+        const card = node.closest(
+          ".article-entry-card-shell, .article-entry, .home-essentials-item, .home-other-sources, .mag-story",
+        )
+        if (!card) {
+          throw new Error(`Missing card for ${node.className}`)
+        }
+        const rect = node.getBoundingClientRect()
+        for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+          // Catch up also promises containment when the story itself allows overflow.
+          if (getComputedStyle(parent).overflow !== "visible" || parent.matches(".mag-story")) {
+            const bounds = parent.getBoundingClientRect()
+            if (
+              rect.top < bounds.top - 1 ||
+              rect.bottom > bounds.bottom + 1 ||
+              rect.left < bounds.left - 1 ||
+              rect.right > bounds.right + 1
+            ) {
+              report(`clipped by ${parent.className}`)
+            }
+          }
+          if (parent === card) {
+            break
+          }
+        }
+
+        // Essentials pads the link beyond the text to give it a 44px tap target.
+        let content = rect
+        if (node.matches(".home-essentials-title")) {
+          const text = document.createRange()
+          text.selectNodeContents(node)
+          content = text.getBoundingClientRect()
+        }
+        const neighbors = card.querySelectorAll(
+          [
+            ".mag-eyebrow, .mag-star, .mag-lead-meta",
+            ".media-label, .row-card-meta, .tile-card-meta, .row-card-star",
+            ".list-entry-source, .list-entry-meta, .list-entry-star",
+            ".card-meta, .card-compact-meta, .icon-starred, .editorial-brief-meta",
+            ".grid-card-meta, .grid-card-footer, .grid-card-star",
+            ".home-essentials-chip, .home-essentials-plus",
+          ].join(", "),
+        )
+        for (const neighbor of neighbors) {
+          const box = neighbor.getBoundingClientRect()
+          if (
+            Math.min(content.right, box.right) > Math.max(content.left, box.left) &&
+            Math.min(content.bottom, box.bottom) > Math.max(content.top, box.top)
+          ) {
+            report(`overlaps ${neighbor.getAttribute("class")}`)
+          }
+        }
+      }
+      return nodes.length > 0 ? problems : ["No visible headlines"]
+    })
+  expect(failures).toEqual([])
+}
+
+for (const [width, height] of [
+  [390, 844],
+  [467, 669],
+  [1280, 800],
+]) {
+  for (const layout of [...ARTICLE_LIST_LAYOUT_OPTIONS.map(({ value }) => value), "home"]) {
+    test(`FULL-HEADLINES-${width}-${layout}: Full headline in ${layout} at ${width}x${height}`, async ({
+      mock,
+      openApp,
+    }) => {
+      await mock.inject(1, { title, feed: 2, age: 1, starred: true })
+      if (layout === "home") {
+        await mock.inject(1, {
+          title: compactTitle,
+          feed: 3,
+          age: 2,
+        })
+      }
+      if (layout === "editorial") {
+        await mock.inject(1, {
+          title: `Brief: ${title}`,
+          feed: 3,
+          age: 0,
+          status: "read",
+          starred: true,
+        })
+      }
+      const { page } = await openApp({
+        path: layout === "home" ? "/" : "/all",
+        width,
+        height,
+        settings: {
+          articleListLayout: layout === "home" ? "column" : layout,
+          themeMode: "dark",
+          ...(layout === "editorial" && { showStatus: "all" }),
+          markReadBy: "manually",
+        },
+      })
+      await expect(
+        page.locator(".article-entry-title:not(.editorial-brief-title)").filter({ hasText: title }),
+      ).toBeVisible()
+      if (layout === "home") {
+        await expect(page.locator(".home-highlight-card .grid-card-title")).toContainText(title)
+        await expect(
+          page
+            .locator(".home-row .card-content-compact .card-title")
+            .filter({ hasText: compactTitle }),
+        ).toBeVisible()
+      }
+      if (layout === "editorial") {
+        await expect(
+          page.locator(".editorial-brief-title").filter({ hasText: title }),
+        ).toBeVisible()
+      }
+      await checkHeadlines(page)
+    })
+  }
+
+  test.describe("Home Essentials", () => {
+    test.use({ essentials: true })
+    test(`FULL-HEADLINES-${width}-essentials: Full grouped headlines at ${width}x${height}`, async ({
+      mock,
+      openApp,
+    }) => {
+      for (const feed of [2, 3, 4]) {
+        await mock.inject(1, { title, feed, age: feed - 1 })
+      }
+      const { page } = await openApp({
+        path: "/",
+        width,
+        height,
+        settings: { markReadBy: "manually" },
+      })
+      const item = page.locator(".home-essentials-item").filter({ hasText: title })
+      await expect(item.locator(".home-essentials-title:visible")).toHaveText(title)
+      await item.locator("button.home-essentials-sources").click()
+      await expect(item.locator(".home-essentials-other-title:visible")).toHaveText([title, title])
+      await checkHeadlines(page)
+    })
+  })
+
+  test(`FULL-HEADLINES-${width}-catch-up: Catch up keeps long leads and secondary headlines inside their stories at ${width}x${height}`, async ({
+    mock,
+    openApp,
+  }) => {
+    await mock.dataset("morning")
+    const { page } = await openApp({ path: "", width, height })
+    await page.route("**/v1/entries?*", async (route) => {
+      const response = await route.fetch()
+      const data = await response.json()
+      for (const entry of data.entries) {
+        entry.title = `${entry.id} ${title}`
+      }
+      await route.fulfill({ response, json: data })
+    })
+    await page.goto("/catch-up")
+    await expect(page.locator(".mag-lead-headline").first()).toContainText(title)
+    await expect(page.locator(".mag-secondary-headline").first()).toContainText(title)
+    await page.evaluate(() => document.fonts.ready)
+    for (const headline of await page.locator(".mag-headline").all()) {
+      await headline.scrollIntoViewIfNeeded()
+      expect(
+        await headline.evaluate((node) => {
+          const rect = node.getBoundingClientRect()
+          const story = node.closest(".mag-story").getBoundingClientRect()
+          return [
+            rect.top >= story.top - 1,
+            rect.bottom <= story.bottom + 1,
+            node.scrollHeight <= node.clientHeight + 1,
+            node.scrollWidth <= node.clientWidth + 1,
+          ]
+        }),
+      ).toEqual([true, true, true, true])
+    }
+    await checkHeadlines(page)
+  })
+}

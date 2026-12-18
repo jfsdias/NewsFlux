@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 73
+export const E2E_SCENARIO_CONTRACT_VERSION = 74
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -395,4 +395,25 @@ export const EXPECTED_SCENARIOS = [
   { id: "AUDIT-R2-7-dark-app", state: "PASSED" },
   { id: "LISTS-FINAL-5", state: "PASSED" },
   { id: "LISTS-FINAL-6", state: "PASSED" },
+  { id: "FULL-HEADLINES-390-column", state: "PASSED" },
+  { id: "FULL-HEADLINES-390-list", state: "PASSED" },
+  { id: "FULL-HEADLINES-390-card", state: "PASSED" },
+  { id: "FULL-HEADLINES-390-editorial", state: "PASSED" },
+  { id: "FULL-HEADLINES-390-home", state: "PASSED" },
+  { id: "FULL-HEADLINES-390-essentials", state: "PASSED" },
+  { id: "FULL-HEADLINES-390-catch-up", state: "PASSED" },
+  { id: "FULL-HEADLINES-467-column", state: "PASSED" },
+  { id: "FULL-HEADLINES-467-list", state: "PASSED" },
+  { id: "FULL-HEADLINES-467-card", state: "PASSED" },
+  { id: "FULL-HEADLINES-467-editorial", state: "PASSED" },
+  { id: "FULL-HEADLINES-467-home", state: "PASSED" },
+  { id: "FULL-HEADLINES-467-essentials", state: "PASSED" },
+  { id: "FULL-HEADLINES-467-catch-up", state: "PASSED" },
+  { id: "FULL-HEADLINES-1280-column", state: "PASSED" },
+  { id: "FULL-HEADLINES-1280-list", state: "PASSED" },
+  { id: "FULL-HEADLINES-1280-card", state: "PASSED" },
+  { id: "FULL-HEADLINES-1280-editorial", state: "PASSED" },
+  { id: "FULL-HEADLINES-1280-home", state: "PASSED" },
+  { id: "FULL-HEADLINES-1280-essentials", state: "PASSED" },
+  { id: "FULL-HEADLINES-1280-catch-up", state: "PASSED" },
 ]

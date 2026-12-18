@@ -160,12 +160,7 @@ button.home-essentials-sources {
 }
 
 .home-essentials-other-title {
-  display: -webkit-box;
-  overflow: hidden;
   font: var(--nf-type-body);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--home-title-max-lines);
-  line-clamp: var(--home-title-max-lines);
   overflow-wrap: anywhere;
 }
 

@@ -76,10 +76,8 @@
   font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.4;
-  overflow: hidden;
   padding-inline-start: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .article-entry-title.list-entry-title::before {

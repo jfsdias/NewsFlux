@@ -10,7 +10,7 @@ import getEntryDisplayTitle from "@/utils/entry-display-title"
 /**
  * A secondary story: a small thumbnail when the story has an image and the page has room for one
  * (`withThumb`), otherwise text on its own tint (from the image when it has one, else the feed's);
- * the serif headline in two or three lines, source · age, and the Later star.
+ * the full serif headline, source · age, and the Later star.
  */
 const SecondaryStory = ({
   entry,

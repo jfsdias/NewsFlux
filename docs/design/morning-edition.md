@@ -22,13 +22,13 @@ Dark theme is the primary target. All copy is time-neutral.
 - The section chips (`All` + one per section with its unread count) are a table of contents: a chip
   jumps to the section's first page; `All` jumps to page 1. Jumping never marks anything. The outer
   screen shows the same list as a pill (`<select>`).
-- No scrolling inside a page. A pure layout function (`src/utils/magazine-layout.js`,
+- Pages can scroll vertically to fit full headlines. A pure layout function (`src/utils/magazine-layout.js`,
   `computePageLayout`) turns the measured page area and posture into a composition and a slot count;
   `src/utils/magazine-pages.js` cuts the sections into pages of that many stories.
 - Lead = the first story on the page with an image, else the first story (a text lead with the feed
   mark). Order is stable for the session: stories read in it keep their place, dimmed, with a "Read"
   tag; a refresh only appends.
-- Headlines are clamped to whole lines with an ellipsis, never cut mid-line.
+- Headlines wrap in full. The wide lead uses `line-height: 1.2` because `1.14` caused 2px of vertical overflow in the 1280×800 Chromium regression test.
 
 | Posture (window)                     | Composition                                          | Stories per page |
 | ------------------------------------ | ---------------------------------------------------- | ---------------- |

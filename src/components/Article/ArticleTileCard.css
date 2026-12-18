@@ -74,8 +74,6 @@ body:not([arco-theme="dark"]) .tile-card {
 .tile-card-shell .tile-card-no-image .article-entry-title.tile-card-title {
   font-size: 22px;
   line-height: 28px;
-  -webkit-line-clamp: 5;
-  line-clamp: 5;
 }
 
 .tile-card-no-image .list-card-headline {
