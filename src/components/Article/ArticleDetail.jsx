@@ -70,6 +70,7 @@ import extractCodeContent from "@/utils/code-content"
 import { getCodeLanguage } from "@/utils/code-languages"
 import { formatShortDate, generateReadingTime } from "@/utils/date"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
+import { isReaderHoldEnabled } from "@/utils/hold-to-summarize"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import buildArticleImageModel from "@/utils/images"
 import { resolveWideScreenMode } from "@/utils/immersive-reader"
@@ -567,6 +568,8 @@ const ArticleDetail = forwardRef((_, ref) => {
 
   // Hold-to-summarize (touch and pen): a held press in the reading column opens the summary sheet.
   // The reader bar's Summarize button opens the same sheet, so the hold is never the only way in.
+  // Like that button, the hold exists only while this article can be summarized: without AI a held
+  // finger does nothing (no ripple, no sheet saying summaries are not set up).
   const [holdSummaryEntryId, setHoldSummaryEntryId] = useState(null)
   // Loaded on first use, then kept mounted so closing animates out and hands focus back to the
   // control that opened it.
@@ -586,7 +589,11 @@ const ArticleDetail = forwardRef((_, ref) => {
         closeHoldSummary()
       }
   const hold = useHoldToSummarize({
-    enabled: !isPhotoSliderVisible,
+    enabled: isReaderHoldEnabled({
+      bodyPending: isArticleBodyPending,
+      canSummarize: articleSummary.canSummarize,
+      photoSliderVisible: isPhotoSliderVisible,
+    }),
     getElement: getHoldElement,
     onHold: openSummarySheet,
   })

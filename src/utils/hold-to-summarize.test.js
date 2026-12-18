@@ -1,8 +1,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-const { HOLD_FIRE_MS, HOLD_MOVE_TOLERANCE_PX, HOLD_REVEAL_MS, createHoldController, holdProgress } =
-  await import(new URL("hold-to-summarize.js", import.meta.url))
+const {
+  HOLD_FIRE_MS,
+  HOLD_MOVE_TOLERANCE_PX,
+  HOLD_REVEAL_MS,
+  createHoldController,
+  holdProgress,
+  isReaderHoldEnabled,
+} = await import(new URL("hold-to-summarize.js", import.meta.url))
 
 // A fake clock and timer queue: `advance(ms)` moves time forward and runs every timer that falls due.
 const createClock = () => {
@@ -232,4 +238,22 @@ test("holdProgress runs 0 → 1 across the whole hold and clamps", () => {
   assert.equal(holdProgress(HOLD_FIRE_MS), 1)
   assert.equal(holdProgress(HOLD_FIRE_MS * 3), 1)
   assert.equal(holdProgress(-5), 0)
+})
+
+// Regression (audit: the hold opened a "Summaries aren't set up" dialog with AI off): the reader
+// listens for a hold only while the article can be summarized.
+test("the reader's hold is off whenever the article cannot be summarized", () => {
+  assert.equal(isReaderHoldEnabled({ canSummarize: false }), false)
+  assert.equal(isReaderHoldEnabled({ canSummarize: undefined }), false)
+  assert.equal(
+    isReaderHoldEnabled({ canSummarize: false, bodyPending: false, photoSliderVisible: false }),
+    false,
+  )
+  // Even with AI on: not while the body is still pending, nor while the lightbox has the touches.
+  assert.equal(isReaderHoldEnabled({ canSummarize: true, bodyPending: true }), false)
+  assert.equal(isReaderHoldEnabled({ canSummarize: true, photoSliderVisible: true }), false)
+  assert.equal(
+    isReaderHoldEnabled({ canSummarize: true, bodyPending: false, photoSliderVisible: false }),
+    true,
+  )
 })

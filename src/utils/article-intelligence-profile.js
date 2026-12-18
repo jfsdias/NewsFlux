@@ -36,6 +36,20 @@ export const BASELINE_SUMMARY_LANGUAGES = ["pt-BR", "original"]
 // What Settings offers. The Shortcut engine writes any of these.
 export const SUMMARY_LANGUAGE_OPTIONS = ["pt-BR", "original", "en", "es"]
 
+// The summary language nobody chose yet: the interface's own, so summaries read like the screen
+// around them. An interface language with no matching summary option keeps the article's own
+// language ("original") rather than guessing another one. A stored choice is never replaced.
+export const defaultSummaryLanguage = (interfaceLanguage) => {
+  if (typeof interfaceLanguage !== "string") {
+    return "original"
+  }
+  if (SUMMARY_LANGUAGE_OPTIONS.includes(interfaceLanguage)) {
+    return interfaceLanguage
+  }
+  const [base] = interfaceLanguage.toLowerCase().split("-", 1)
+  return SUMMARY_LANGUAGE_OPTIONS.includes(base) ? base : "original"
+}
+
 // The languages a server says it accepts, read from its model catalog; an older server's catalog has
 // no list, so it gets the baseline. Never more than this Reader knows.
 export const serverSummaryLanguages = (catalog) => {

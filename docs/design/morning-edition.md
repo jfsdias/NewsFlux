@@ -111,6 +111,9 @@ The owner reads NewsFlux mostly at night; the morning was only the first example
   a sixth slot before More (every slot is 64×48 at 466px), and Summarize is the first row of the More
   sheet. Closing the sheet with Esc stays in the article and returns focus to the button.
   Hold-to-summarize is unchanged (it yields to text selection and fires only on blank space).
+- The reader's hold follows the same rule as the button: it listens only while the article can be
+  summarized (`isReaderHoldEnabled`). With AI off, or an account without a provisioned key, a held
+  finger does nothing: no ripple, no sheet (READER-HOLD-9).
 
 The sections below are the original spec, kept for history.
 

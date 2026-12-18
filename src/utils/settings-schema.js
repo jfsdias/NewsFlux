@@ -1,6 +1,7 @@
 import {
   DEFAULT_SUMMARY_FOCUS,
   DEFAULT_SUMMARY_SECTIONS,
+  defaultSummaryLanguage,
   isSummaryModelId,
   sanitizeSummaryFocus,
   sanitizeSummarySections,
@@ -137,7 +138,12 @@ const SETTINGS_SCHEMA = {
   discoverWorldEditions: { defaultValue: ["US"], sanitize: sanitizeDiscoverWorldEditions },
   // Article Intelligence preferences: closed identifiers only, never prompts, keys or articles.
   aiSummaryFocus: { defaultValue: DEFAULT_SUMMARY_FOCUS, sanitize: sanitizeSummaryFocus },
-  aiSummaryLanguage: enumSetting("pt-BR", SUMMARY_LANGUAGE_OPTIONS),
+  // Until the reader picks one, summaries follow the interface language (en-US → "en"). A stored
+  // value, including the former "pt-BR" default, is kept as it is: it may be someone's choice.
+  aiSummaryLanguage: enumSetting(
+    defaultSummaryLanguage(INTERFACE_LANGUAGE),
+    SUMMARY_LANGUAGE_OPTIONS,
+  ),
   aiSummaryLength: enumSetting("standard", SUMMARY_LENGTHS),
   // Where summaries are made: the NewsFlux Summary API, or an iOS Shortcut on this device.
   aiSummaryEngine: enumSetting(SUMMARY_ENGINE_SERVER, SUMMARY_ENGINES),

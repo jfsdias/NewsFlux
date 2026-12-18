@@ -7,25 +7,47 @@ import { expect, test } from "./support/fixtures.js"
  * Holds are real touches sent through CDP (Input.dispatchTouchEvent), so Chromium produces touch
  * pointer events, its own long-press and scroll handling. The story is 501 from the invented
  * "morning" dataset, opened in the reader at /catch-up/entry/501.
+ *
+ * A hold only ever opens a summary, so it exists only while the article can be summarized: AI on in
+ * the build (VITE_ARTICLE_INTELLIGENCE_ENABLED=1) and a provisioned API key. Where it cannot be,
+ * a held finger does nothing (READER-HOLD-9, which runs in every build). The scenarios that need
+ * the hold to fire (1, 3, 7) run against an AI build; the default build has AI off and skips them.
  */
 
 const INNER_LANDSCAPE = { id: "951", width: 951, height: 669 }
 const INNER_PORTRAIT = { id: "669", width: 669, height: 951 }
 const VIEWPORTS = [INNER_LANDSCAPE, INNER_PORTRAIT]
+const AI_BUILD = process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED === "1"
+const AI_BUILD_ONLY = "the hold exists only where the article can be summarized (AI build)"
 // Set HOLD_SCREENSHOTS=1 to keep pictures of the hold moment and the sheet under
 // test-results/reader-hold-summary.
 const SCREENSHOTS = process.env.HOLD_SCREENSHOTS === "1"
 
-const openReader = async (openApp, mock, viewport, settings = {}) => {
+const openReader = async (
+  openApp,
+  mock,
+  viewport,
+  settings = {},
+  { provisionedApiKey = true } = {},
+) => {
   await mock.dataset("morning")
   const opened = await openApp({
     path: "/catch-up/entry/501",
     width: viewport.width,
     height: viewport.height,
     touch: true,
+    provisionedApiKey,
     settings: { markReadBy: "manually", ...settings },
   })
   const { page } = opened
+  // No AI request leaves the test: any that is sent is refused (and nothing is sent before a tap).
+  await page.route("**/api/ai/**", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "unavailable" }),
+    }),
+  )
   await expect(page.locator(".article-title")).toContainText("Canal boats carry the early shift")
   // Bring the first paragraph to the middle of the reading column.
   await page
@@ -111,6 +133,7 @@ for (const posture of holdThemes) {
     mock,
     openApp,
   }) => {
+    test.skip(!AI_BUILD, AI_BUILD_ONLY)
     const { page, errors } = await openReader(openApp, mock, posture.viewport, {
       themeMode: posture.theme,
     })
@@ -147,9 +170,9 @@ for (const posture of holdThemes) {
     await expect(sheet(page)).toContainText("Summary · NewsFlux")
     await expect(sheet(page)).toContainText("Canal boats carry the early shift")
     await expect(sheet(page)).not.toContainText(/Apple Intelligence|on-device/i)
-    // Summaries are off in this build: the sheet says so without sending the reader elsewhere
-    // (they are already reading the article).
-    await expect(sheet(page)).toContainText("Summaries aren't set up for this account.")
+    // The sheet offers the summary and says what a tap sends; nothing was sent by the hold.
+    await expect(sheet(page)).toContainText("Tapping sends this article's text to your AI model.")
+    await expect(sheet(page)).not.toContainText("Summaries aren't set up for this account.")
     await expect(sheet(page)).not.toContainText("Open the story")
     // Lifting the finger does not tap through and close the sheet.
     await page.waitForTimeout(400)
@@ -191,6 +214,7 @@ for (const viewport of VIEWPORTS) {
     mock,
     openApp,
   }) => {
+    test.skip(!AI_BUILD, AI_BUILD_ONLY)
     const { page } = await openReader(openApp, mock, viewport)
     const point = await holdPoint(page)
     const touch = await touchSession(page)
@@ -276,6 +300,7 @@ test("READER-HOLD-7: under reduced motion the hold shows the arc without rings",
   mock,
   openApp,
 }) => {
+  test.skip(!AI_BUILD, AI_BUILD_ONLY)
   const { page } = await openReader(openApp, mock, INNER_LANDSCAPE)
   await page.emulateMedia({ reducedMotion: "reduce" })
   const touch = await touchSession(page)
@@ -317,3 +342,35 @@ test("READER-HOLD-8: a held mouse button does nothing (the desktop has the Summa
   await page.waitForTimeout(300)
   await expect(sheet(page)).toBeHidden()
 })
+
+// Regression (audit): with AI off, or an account that cannot summarize, holding the text used to
+// open a sheet saying summaries are not set up. The hold now does nothing there, in any build.
+for (const { id, provisionedApiKey } of [
+  { id: "no-key", provisionedApiKey: false },
+  ...(AI_BUILD ? [] : [{ id: "ai-off", provisionedApiKey: true }]),
+]) {
+  test(`READER-HOLD-9-${id}: where the article cannot be summarized, a held touch does nothing`, async ({
+    mock,
+    openApp,
+  }) => {
+    const { page, errors } = await openReader(
+      openApp,
+      mock,
+      INNER_PORTRAIT,
+      { themeMode: "dark" },
+      { provisionedApiKey },
+    )
+    const touch = await touchSession(page)
+    await touch.down(await holdPoint(page))
+    // Well past the hold's 1.2 s: it would have fired by now.
+    await page.waitForTimeout(1800)
+    expect(await rippleSeen(page)).toBe(false)
+    await expect(sheet(page)).toHaveCount(0)
+    await touch.up()
+    await touch.detach()
+    await page.waitForTimeout(400)
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await expect(page).toHaveURL(/\/catch-up\/entry\/501$/)
+    expect(errors).toEqual([])
+  })
+}

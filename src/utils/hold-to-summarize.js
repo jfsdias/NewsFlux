@@ -18,6 +18,19 @@ const IDLE = Object.freeze({ phase: "idle" })
 
 const isActive = (state) => state.phase === "pending" || state.phase === "revealed"
 
+/**
+ * Whether the reader listens for a hold at all. A hold only ever opens a summary, so it exists only
+ * while this article can be summarized (AI on, a provisioned key, the body on screen); otherwise a
+ * held finger is just a held finger: no ripple, no sheet, no error. The lightbox owns its touches.
+ *
+ * @param {{ canSummarize: boolean, bodyPending?: boolean, photoSliderVisible?: boolean }} reader
+ */
+export const isReaderHoldEnabled = ({
+  bodyPending = false,
+  canSummarize,
+  photoSliderVisible = false,
+}) => canSummarize === true && !bodyPending && !photoSliderVisible
+
 /** Share of the whole hold that has passed, 0 → 1. */
 export const holdProgress = (elapsedMs) => Math.min(1, Math.max(0, elapsedMs / HOLD_FIRE_MS))
 

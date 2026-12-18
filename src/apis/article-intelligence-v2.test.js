@@ -172,7 +172,8 @@ test("stored preferences are sanitized to closed identifiers and keep the summar
   assert.equal(settings.aiSummaryLength, "standard")
   assert.deepEqual(settings.aiSummaryFocus, ["facts_figures"])
   assert.deepEqual(settings.aiSummarySections, ["summary", "key_points", "limitations"])
-  assert.equal(settings.aiSummaryLanguage, "pt-BR")
+  // An unknown language falls back to the default, which follows the interface (en-US).
+  assert.equal(settings.aiSummaryLanguage, "en")
   assert.equal(JSON.stringify(buildSummaryProfile(settings)).includes("poem"), false)
 })
 
