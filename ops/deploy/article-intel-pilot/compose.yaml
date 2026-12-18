@@ -4,6 +4,12 @@ services:
     image: ${NEWSFLUX_PILOT_WEB_IMAGE:?exact image digest required}
     environment:
       NEWSFLUX_PILOT_TRUSTED_PROXY_IP: ${NEWSFLUX_PILOT_TRUSTED_PROXY_IP:?exact proxy IP required}
+      # Optional: set to the verified TLS edge address(es) only after verifying the edge appends
+      # the true client IP to X-Forwarded-For. The default is EMPTY: Caddy then declares no
+      # trusted proxies at all (not a reserved address, which a private peer could still hold),
+      # so the sidecars rate-limit on the edge address itself: fail-closed, never spoofable.
+      # Never default to 192.0.0.9: it is the routable IETF PCP anycast (RFC 7723).
+      NEWSFLUX_PILOT_CADDY_TRUSTED_PROXIES: ${NEWSFLUX_PILOT_CADDY_TRUSTED_PROXIES:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     networks:

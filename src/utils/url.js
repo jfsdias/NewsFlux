@@ -19,7 +19,7 @@ export const openExternalUrl = (url) => {
     return false
   }
 
-  globalThis.open(safeUrl, "_blank", "noopener")
+  globalThis.open(safeUrl, "_blank", "noopener,noreferrer")
   return true
 }
 

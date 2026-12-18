@@ -1,12 +1,13 @@
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { useMemo, useReducer } from "react"
+import { useEffect, useMemo, useReducer } from "react"
 
 import ArticleCard from "./ArticleCard"
 import ArticleGridCard from "./ArticleGridCard"
 import EditorialBrief from "./EditorialBrief"
 
 import { polyglotState } from "@/hooks/useLanguage"
+import { dataState, getDataSessionRevision } from "@/store/dataState"
 import { formatSectionDate } from "@/utils/date"
 import {
   EDITORIAL_IMAGE_CLASSES,
@@ -81,12 +82,64 @@ const EditorialSection = ({ dayKey }) => {
 // One virtualized row of the editorial list. `renderEntry(entry, moduleProps)` renders the
 // ArticleEntry with the list's own props (activation, selection, read-on-scroll).
 // Leads whose image failed to load. Kept outside the component so a virtualized row that scrolls
-// away and back does not try the broken image again.
+// away and back does not try the broken image again, bounded per session and cleared when back online.
+const MAX_FAILED_LEAD_COVERS = 500
 const failedLeadCovers = new Set()
+let failedLeadCoversSessionRevision = getDataSessionRevision()
+
+const clearFailedLeadCovers = () => {
+  failedLeadCovers.clear()
+}
+
+const syncFailedLeadCoversSession = (sessionRevision) => {
+  if (failedLeadCoversSessionRevision !== sessionRevision) {
+    failedLeadCoversSessionRevision = sessionRevision
+    failedLeadCovers.clear()
+  }
+}
+
+const recordFailedLeadCover = (leadId, sessionRevision) => {
+  syncFailedLeadCoversSession(sessionRevision)
+  if (failedLeadCovers.has(leadId)) {
+    failedLeadCovers.delete(leadId)
+  } else if (failedLeadCovers.size >= MAX_FAILED_LEAD_COVERS) {
+    const oldest = failedLeadCovers.values().next().value
+    if (oldest !== undefined) {
+      failedLeadCovers.delete(oldest)
+    }
+  }
+  failedLeadCovers.add(leadId)
+}
+
+if (typeof globalThis.addEventListener === "function") {
+  globalThis.addEventListener("online", clearFailedLeadCovers)
+}
 
 const EditorialListRow = ({ renderEntry, row }) => {
   const [, rerender] = useReducer((count) => count + 1, 0)
+  const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const leadId = row.type === EDITORIAL_MODULES.LEAD ? row.entry.id : null
+  const isFailedLead =
+    leadId !== null &&
+    failedLeadCoversSessionRevision === sessionRevision &&
+    failedLeadCovers.has(leadId)
+
+  useEffect(() => {
+    syncFailedLeadCoversSession(sessionRevision)
+  }, [sessionRevision])
+
+  useEffect(() => {
+    if (!isFailedLead) {
+      return
+    }
+    const handleOnline = () => {
+      clearFailedLeadCovers()
+      rerender()
+    }
+    globalThis.addEventListener("online", handleOnline)
+    return () => globalThis.removeEventListener("online", handleOnline)
+  }, [isFailedLead])
+
   // A lead is chosen for its image: when every candidate fails it is a normal row, not an empty
   // frame above a headline.
   const leadModule = useMemo(
@@ -98,7 +151,7 @@ const EditorialListRow = ({ renderEntry, row }) => {
             presenterProps: Object.freeze({
               ...LEAD_ENTRY.presenterProps,
               onCoverFailed: () => {
-                failedLeadCovers.add(leadId)
+                recordFailedLeadCover(leadId, getDataSessionRevision())
                 rerender()
               },
             }),
@@ -137,7 +190,6 @@ const EditorialListRow = ({ renderEntry, row }) => {
     )
   }
 
-  const isFailedLead = leadId !== null && failedLeadCovers.has(leadId)
   const type = isFailedLead ? EDITORIAL_MODULES.ROW : row.type
 
   return (

@@ -28,6 +28,58 @@ const SCROLL_HOTKEY_OPTIONS = {
   ignoreEventWhen: ({ target }) => Boolean(target?.closest?.(SCROLL_HOTKEY_IGNORE_SELECTOR)),
 }
 
+const ARTICLE_NAV_IGNORE_SELECTOR = [
+  "dialog",
+  "input",
+  "select",
+  "textarea",
+  "[contenteditable]:not([contenteditable='false'])",
+  "[role='alertdialog']",
+  "[role='combobox']",
+  "[role='dialog']",
+  "[role='listbox']",
+  "[role='menu']",
+  "[role='menubar']",
+  "[role='menuitem']",
+].join(", ")
+
+const SPATIAL_NAV_IGNORE_SELECTOR = [
+  ARTICLE_NAV_IGNORE_SELECTOR,
+  "summary",
+  "[role='radio']",
+  "[role='radiogroup']",
+  "[role='slider']",
+  "[role='tab']",
+  "[role='tablist']",
+].join(", ")
+
+const isRenderedDialog = (element) =>
+  typeof element.checkVisibility === "function"
+    ? element.checkVisibility()
+    : element.getClientRects().length > 0
+
+const ARTICLE_NAV_HOTKEY_OPTIONS = {
+  ignoreEventWhen: (event) => {
+    if (event.defaultPrevented) {
+      return true
+    }
+    const { target } = event
+    if (target?.closest?.(ARTICLE_NAV_IGNORE_SELECTOR)) {
+      return true
+    }
+    if (
+      (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
+      target?.closest?.(SPATIAL_NAV_IGNORE_SELECTOR)
+    ) {
+      return true
+    }
+    // Closed Arco modals stay mounted with display:none, so only a visible dialog blocks navigation.
+    return [
+      ...document.querySelectorAll("[role='dialog'], [role='alertdialog'], dialog[open]"),
+    ].some((element) => isRenderedDialog(element))
+  },
+}
+
 const useContentHotkeys = ({ handleRefreshArticleList }) => {
   const duplicateHotkeys = useStore(duplicateHotkeysState)
   const hotkeys = useStore(hotkeysState)
@@ -76,18 +128,48 @@ const useContentHotkeys = ({ handleRefreshArticleList }) => {
 
   useHotkeys(filteredHotkeys.fetchOriginalArticle, () => fetchOriginalArticle(handleFetchContent))
 
-  useHotkeys(filteredHotkeys.navigateToNextArticle, () => navigateToNextArticle())
+  useHotkeys(
+    filteredHotkeys.navigateToNextArticle,
+    (event) => {
+      if (navigateToNextArticle() === true) {
+        event.preventDefault()
+      }
+    },
+    ARTICLE_NAV_HOTKEY_OPTIONS,
+  )
 
   useHotkeys(filteredHotkeys.navigateToNextCategory, () => navigateToNextCategory())
 
-  useHotkeys(filteredHotkeys.navigateToNextUnreadArticle, () => navigateToNextUnreadArticle())
+  useHotkeys(
+    filteredHotkeys.navigateToNextUnreadArticle,
+    (event) => {
+      if (navigateToNextUnreadArticle() === true) {
+        event.preventDefault()
+      }
+    },
+    ARTICLE_NAV_HOTKEY_OPTIONS,
+  )
 
-  useHotkeys(filteredHotkeys.navigateToPreviousArticle, () => navigateToPreviousArticle())
+  useHotkeys(
+    filteredHotkeys.navigateToPreviousArticle,
+    (event) => {
+      if (navigateToPreviousArticle() === true) {
+        event.preventDefault()
+      }
+    },
+    ARTICLE_NAV_HOTKEY_OPTIONS,
+  )
 
   useHotkeys(filteredHotkeys.navigateToPreviousCategory, () => navigateToPreviousCategory())
 
-  useHotkeys(filteredHotkeys.navigateToPreviousUnreadArticle, () =>
-    navigateToPreviousUnreadArticle(),
+  useHotkeys(
+    filteredHotkeys.navigateToPreviousUnreadArticle,
+    (event) => {
+      if (navigateToPreviousUnreadArticle() === true) {
+        event.preventDefault()
+      }
+    },
+    ARTICLE_NAV_HOTKEY_OPTIONS,
   )
 
   useHotkeys(filteredHotkeys.openLinkExternally, openLinkExternally)

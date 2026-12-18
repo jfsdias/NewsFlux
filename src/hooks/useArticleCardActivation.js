@@ -80,7 +80,7 @@ const useArticleCardActivation = (handleEntryClick) => {
         href: opensSourceExternally ? sourceHref : detailHref,
         onAuxClick: handleAuxClick,
         onClick: handleClick,
-        ...(opensSourceExternally && { rel: "noopener", target: "_blank" }),
+        ...(opensSourceExternally && { rel: "noopener noreferrer", target: "_blank" }),
       }
     },
     [baseHref, handleEntryClick, openSourceOnCardClick, polyglot, scheduleMarkAsReadOnView],

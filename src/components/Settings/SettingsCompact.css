@@ -82,6 +82,98 @@
   font: var(--nf-type-title-xl);
 }
 
+/* ---------- compact search ---------- */
+.settings-compact-search-wrap {
+  margin: 0 16px 12px;
+}
+
+.settings-compact-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--nf-card-border);
+  border-radius: 999px;
+  background-color: var(--nf-surface-card);
+  box-shadow: var(--nf-card-shadow);
+  padding: 0 6px 0 14px;
+  color: var(--nf-text-tertiary);
+}
+
+.settings-compact-search:focus-within {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: 1px;
+}
+
+.settings-compact-search-icon {
+  flex: none;
+  font-size: 18px;
+}
+
+.settings-compact-search input {
+  flex: 1 1 auto;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  min-width: 0;
+  height: var(--mobile-form-control-size);
+  color: var(--nf-text-primary);
+  font: var(--nf-type-body);
+}
+
+.settings-compact-search input::placeholder {
+  color: var(--nf-text-tertiary);
+}
+
+.settings-compact-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.settings-compact-search-clear {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  width: var(--mobile-form-control-size);
+  height: var(--mobile-form-control-size);
+  color: var(--nf-text-secondary);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.settings-compact-search-clear:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: -2px;
+}
+
+.settings-compact-search-status {
+  margin: 0 16px 8px;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-meta);
+}
+
+.settings-compact-search-results > li + li::before {
+  left: 16px;
+}
+
+.settings-compact-search-row {
+  padding-block: 10px;
+}
+
+.settings-compact-search-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-compact-search-path {
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-meta);
+}
+
 /* ---------- category list ---------- */
 .settings-compact-list {
   margin: 0 16px 24px;

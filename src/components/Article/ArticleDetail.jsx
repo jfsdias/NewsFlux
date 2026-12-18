@@ -9,6 +9,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -395,6 +396,7 @@ const ArticleDetail = forwardRef((_, ref) => {
   const prefersReducedMotion = useStore(prefersReducedMotionState)
   const { polyglot } = useStore(polyglotState)
 
+  const articleTitleId = useId()
   const activeContent = useStore(activeContentState)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const scrollContainerRef = useRef(null)
@@ -813,9 +815,14 @@ const ArticleDetail = forwardRef((_, ref) => {
       style={immersive ? undefined : { maxWidth: responsiveMaxWidth, textAlign: titleAlignment }}
     >
       <div className="article-header-column">
-        <Typography.Title className="article-title" heading={1} style={{ fontFamily: fontFamily }}>
+        <Typography.Title
+          className="article-title"
+          heading={1}
+          id={articleTitleId}
+          style={{ fontFamily: fontFamily }}
+        >
           {sourceUrl ? (
-            <a href={sourceUrl} rel="noopener" target="_blank">
+            <a href={sourceUrl} rel="noopener noreferrer" target="_blank">
               {displayTitle}
             </a>
           ) : (
@@ -920,6 +927,7 @@ const ArticleDetail = forwardRef((_, ref) => {
   return (
     <article
       ref={setArticleRef}
+      aria-labelledby={articleTitleId}
       className={`article-content ${edgeToEdgeImages ? "edge-to-edge" : ""} ${immersive ? "article-content--immersive" : ""}`.trim()}
       data-reader-presentation={immersive ? "immersive" : "classic"}
       data-tint-source={immersive ? (readerTint.source ?? undefined) : undefined}

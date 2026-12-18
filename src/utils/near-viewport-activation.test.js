@@ -2,9 +2,10 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 /* eslint-disable import/extensions -- Node ESM needs explicit extensions. */
-import observeNearViewport, {
+import {
   findNearestScrollableAncestor,
   importWhileMounted,
+  observeNearViewport,
 } from "./near-viewport-activation.js"
 /* eslint-enable import/extensions */
 

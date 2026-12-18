@@ -46,7 +46,7 @@ const useEntryCover = (entry) => {
     }
   }
 
-  return { cover, hasCandidates: candidates.some(({ src }) => src), onError, onLoad }
+  return { candidates, cover, hasCandidates: candidates.some(({ src }) => src), onError, onLoad }
 }
 
 export default useEntryCover

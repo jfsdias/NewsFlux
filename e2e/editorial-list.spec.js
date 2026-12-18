@@ -65,7 +65,6 @@ for (const scheme of ["light", "dark"]) {
   }) => {
     const { page } = await openEditorial(openApp, PHONE, { themeMode: scheme })
     await expect(page.locator(".editorial-section-title").first()).toBeVisible()
-    await expect(page.locator('[data-editorial-module="lead"]').first()).toBeVisible()
     const firstModule = await page.evaluate(() => {
       const first = document.querySelector("[data-editorial-module]")
       return {
@@ -73,7 +72,10 @@ for (const scheme of ["light", "dark"]) {
         heading: first.querySelector("h2")?.textContent ?? "",
       }
     })
+    // Where the first lead sits depends on the clock: a section's lead is among its first four entries,
+    // and the list is virtualized, so a lead below the first screen is only rendered after scrolling.
     await scrollUntilAttached(page, IMAGE_LEAD)
+    await expect(page.locator(IMAGE_LEAD).first()).toBeVisible()
 
     const metrics = await page.evaluate((imageLeadSelector) => {
       const modules = [...document.querySelectorAll("[data-editorial-module]")]

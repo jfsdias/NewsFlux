@@ -55,7 +55,7 @@ test("INPUT01A_HOTKEY_NEXT_USES_SHARED_COMMAND", async () => {
   assert.doesNotMatch(source, /useKeyHandlers/)
   assert.match(
     source,
-    /useHotkeys\(filteredHotkeys\.navigateToNextArticle,\s*\(\)\s*=>\s*navigateToNextArticle\(\)\)/,
+    /useHotkeys\(\s*filteredHotkeys\.navigateToNextArticle,[\s\S]*?navigateToNextArticle\(\)/,
   )
 })
 

@@ -128,16 +128,65 @@ const ALLOWED_TAGS = new Set([
 
 // `hidden` keeps author-hidden content hidden. data-* attributes are dropped: the reader keys its own
 // behaviour on some of them, and feed markup must not be able to spoof that.
-const GLOBAL_ATTRIBUTES = new Set([
-  "class",
-  "dir",
-  "hidden",
-  "id",
-  "lang",
-  "role",
-  "style",
-  "title",
+const GLOBAL_ATTRIBUTES = new Set(["dir", "hidden", "id", "lang", "role", "style", "title"])
+
+// Feeds may not pick arbitrary class names: the reader's stylesheet keys on its own (nf-glass-bar,
+// skip-link, article-body, ...). Only the hooks the reader depends on survive: footnote markers and
+// code-language markers, the latter only on code/pre.
+const FOOTNOTE_CLASSES = new Set([
+  "footnote",
+  "footnote-backref",
+  "footnote-ref",
+  "footnotes",
+  "reversefootnote",
 ])
+const CODE_TAGS = new Set(["code", "pre"])
+const CODE_LANGUAGE_CLASS = /^(?:language|lang)-[\d+#.a-z-]+$/i
+const NO_HIGHLIGHT_CLASS = /^no-?highlight$/i
+
+const isAllowedClass = (tagName, name) =>
+  FOOTNOTE_CLASSES.has(name) ||
+  (CODE_TAGS.has(tagName) && (CODE_LANGUAGE_CLASS.test(name) || NO_HIGHLIGHT_CLASS.test(name)))
+
+const sanitizeClassValue = (tagName, value) => {
+  const kept = value.split(/\s+/).filter((name) => name && isAllowedClass(tagName, name))
+  return kept.length > 0 ? kept.join(" ") : null
+}
+
+// Ids and the names that point at them are prefixed, so feed markup cannot target app elements
+// (skip links, portals, aria wiring) by id. Every reference a feed makes to its own ids is rewritten
+// with the same prefix, so in-article footnotes and anchors keep resolving.
+const FEED_ID_PREFIX = "feed-anchor-"
+const ID_REFERENCE_ATTRIBUTES = new Set([
+  "aria-activedescendant",
+  "aria-controls",
+  "aria-describedby",
+  "aria-details",
+  "aria-errormessage",
+  "aria-flowto",
+  "aria-labelledby",
+  "aria-owns",
+  "headers",
+])
+
+const prefixFeedId = (value) => {
+  const id = value.trim()
+  return id ? `${FEED_ID_PREFIX}${id}` : null
+}
+
+const prefixFeedIdList = (value) => {
+  const ids = value
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((id) => `${FEED_ID_PREFIX}${id}`)
+  return ids.length > 0 ? ids.join(" ") : null
+}
+
+const prefixFragment = (value) => {
+  const fragment = value.slice(1)
+  return fragment ? `#${FEED_ID_PREFIX}${fragment}` : "#"
+}
 
 const CELL_ATTRIBUTES = ["align", "valign", "width", "height"]
 const TAG_ATTRIBUTES = {
@@ -250,9 +299,10 @@ const isSafeSrcset = (value) =>
     .every((url) => isSafeUrl(url, MEDIA_SCHEMES, { allowDataImage: true }))
 
 // Inline styles keep presentational intent (alignment, widths, colours) but may not load anything,
-// overlay the app (positioning) or hide tricks behind CSS escapes.
+// overlay the app (positioning, stacking), hide tricks behind CSS escapes, make content transparent,
+// or push it off-screen with large negative offsets.
 const UNSAFE_STYLE =
-  /url\s*\(|image-set|image\s*\(|expression|javascript:|@import|behavior|binding|\\|position\s*:\s*(?:fixed|absolute|sticky)/i
+  /url\s*\(|image-set|image\s*\(|expression|javascript:|@import|behavior|binding|\\|position\s*:\s*(?:fixed|absolute|sticky)|z-index\s*:|opacity\s*:\s*0*\.?0*(?![\d.])|(?:^|[\s:(,])-\s*\d{3,}/i
 
 const isExternalLink = (href) => {
   const scheme = getUrlScheme(href)
@@ -262,6 +312,18 @@ const isExternalLink = (href) => {
 const sanitizeAttributeValue = (tagName, name, value) => {
   if (name === "style") {
     return UNSAFE_STYLE.test(value) ? null : value
+  }
+  if (name === "class") {
+    return sanitizeClassValue(tagName, value)
+  }
+  if (name === "id" || (name === "name" && tagName === "a")) {
+    return prefixFeedId(value)
+  }
+  if (ID_REFERENCE_ATTRIBUTES.has(name)) {
+    return prefixFeedIdList(value)
+  }
+  if (name === "href" && value.trim().startsWith("#")) {
+    return prefixFragment(value.trim())
   }
   if (name === "srcset") {
     return isSafeSrcset(value) ? value : null
@@ -275,6 +337,7 @@ const sanitizeAttributeValue = (tagName, name, value) => {
 }
 
 const isAllowedAttribute = (tagName, name) =>
+  name === "class" ||
   GLOBAL_ATTRIBUTES.has(name) ||
   name.startsWith("aria-") ||
   Boolean(ALLOWED_TAG_ATTRIBUTES[tagName]?.has(name))

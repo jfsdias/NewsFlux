@@ -74,9 +74,6 @@ const currentHomeSessionKey = () => {
 }
 
 const EMPTY_ENTRIES = Object.freeze([])
-// How long a loaded Home snapshot waits for the read entries requested with it before Essentials
-// is ranked without them.
-const RECENT_READ_WAIT_MS = 1500
 
 const HomeEditorial = ({
   cardsRef,
@@ -117,8 +114,8 @@ const HomeEditorial = ({
   useEffect(() => {
     let disposed = false
     // Entries read in the Essentials window, requested once per Home snapshot (the first load and
-    // each refresh) next to the list request. Essentials candidates only: the snapshot waits for
-    // them (at most RECENT_READ_WAIT_MS after the list) and ranks without them if they fail.
+    // each refresh) next to the list request. Essentials candidates only: Home renders as soon as
+    // the main list arrives and merges recent read entries into Essentials if they settle afterwards.
     let recentRead = null
     const getCanonicalRequestKey = () =>
       createArticleListRequestKey({
@@ -196,14 +193,10 @@ const HomeEditorial = ({
       if (recentRead?.snapshotRevision === snapshotRevision) {
         return
       }
-      if (recentRead) {
-        globalThis.clearTimeout(recentRead.timer)
-      }
       // Essentials off: nothing ranks read entries, so nothing is requested.
       const request = {
         snapshotRevision,
         entries: homeEssentialsEnabledState.get() ? null : EMPTY_ENTRIES,
-        timer: null,
       }
       recentRead = request
       if (request.entries !== null) {
@@ -220,27 +213,36 @@ const HomeEditorial = ({
           if (disposed || recentRead !== request || request.entries !== null) {
             return null
           }
-          globalThis.clearTimeout(request.timer)
           request.entries = entries
+          if (entries.length > 0) {
+            setSession((previous) => {
+              if (
+                previous?.requestKey !== requestKey ||
+                previous.snapshotRevision !== request.snapshotRevision
+              ) {
+                return previous
+              }
+              return {
+                ...previous,
+                essentialsSnapshot: createEssentialsSnapshot({
+                  entries: previous.essentialsSnapshot?.entries ?? getVisibleEntries(),
+                  now: previous.essentialsSnapshot?.now ?? Date.now(),
+                  readEntries: entries,
+                }),
+              }
+            })
+          }
           refreshSession()
           return null
         })
     }
-    // The read entries for a loaded snapshot, or null while they are still on their way.
+    // The read entries resolved so far for a loaded snapshot, falling back to EMPTY_ENTRIES while
+    // still in flight so Home never blocks initial rendering on them.
     const recentReadFor = (snapshotRevision) => {
       if (recentRead?.snapshotRevision !== snapshotRevision) {
         requestRecentRead(snapshotRevision)
       }
-      const request = recentRead
-      if (request.entries === null && request.timer === null) {
-        request.timer = globalThis.setTimeout(() => {
-          if (!disposed && recentRead === request && request.entries === null) {
-            request.entries = EMPTY_ENTRIES
-            refreshSession()
-          }
-        }, RECENT_READ_WAIT_MS)
-      }
-      return request.entries
+      return recentRead.entries ?? EMPTY_ENTRIES
     }
 
     const commitSnapshot = (generation, content, readEntries) => {
@@ -338,7 +340,7 @@ const HomeEditorial = ({
           return previous
         }
         if (previous.snapshotRevision !== content.articleListSnapshotRevision) {
-          if (!loadedSnapshot || readEntries === null) {
+          if (!loadedSnapshot) {
             return previous
           }
           return {
@@ -347,7 +349,7 @@ const HomeEditorial = ({
             essentialsSnapshot: createEssentialsSnapshot({
               entries: getVisibleEntries(),
               now: Date.now(),
-              readEntries,
+              readEntries: readEntries ?? EMPTY_ENTRIES,
             }),
           }
         }
@@ -400,8 +402,8 @@ const HomeEditorial = ({
         )
         return
       }
-      if (content.isArticleListReady && readEntries !== null) {
-        commitSnapshot(generation, content, readEntries)
+      if (content.isArticleListReady) {
+        commitSnapshot(generation, content, readEntries ?? EMPTY_ENTRIES)
       }
     }
     const unsubscribe = contentState.listen(refreshSession)
@@ -409,7 +411,6 @@ const HomeEditorial = ({
     return () => {
       disposed = true
       unsubscribe()
-      globalThis.clearTimeout(recentRead?.timer)
       if (generationRef.current?.status === "pending") {
         generationRef.current = invalidateHomePersonalizationGeneration(generationRef.current)
       }
@@ -601,7 +602,7 @@ const HomeEditorial = ({
   const hasProjectedEntries =
     projection?.highlightIds.some((id) => id != null) || projection?.recentIds.length > 0
   const isZeroUnread = Boolean(activeSession && total === 0 && !hasProjectedEntries)
-  // Still loading until the first session commits (it may wait briefly for the read entries).
+  // Still loading until the first session commits.
   const isInitialLoading = !activeSession && !(isArticleListReady && articleListError)
   const isInitialError = !activeSession && isArticleListReady && articleListError
   return (

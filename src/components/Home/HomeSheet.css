@@ -54,3 +54,46 @@
     border-radius: var(--nf-radius-surface, 16px);
   }
 }
+
+/* Bridge from the explicit Home tools to the implicit learning in Settings > Reading. */
+.home-tools-bridge {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--nf-separator-subtle, var(--color-border-2));
+  border-radius: 12px;
+  background-color: var(--nf-surface-content, var(--color-bg-1));
+  color: var(--nf-text-primary, var(--color-text-1));
+  overflow-wrap: anywhere;
+}
+
+.home-tools-bridge-heading {
+  margin: 0 0 8px;
+  font: var(--nf-type-body);
+  font-weight: 600;
+  color: var(--nf-text-primary, var(--color-text-1));
+}
+
+.home-tools-bridge p {
+  margin: 0 0 12px;
+  color: var(--nf-text-secondary, var(--color-text-2));
+}
+
+.home-tools-bridge-link {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nf-text-primary, var(--color-text-1));
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.home-tools-bridge-link:focus-visible {
+  outline: 2px solid var(--nf-focus-ring, var(--color-text-1));
+  outline-offset: 2px;
+}

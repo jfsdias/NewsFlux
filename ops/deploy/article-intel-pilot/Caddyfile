@@ -1,3 +1,25 @@
+{
+	servers :2000 {
+		# X-Forwarded-For is honored only from an explicitly trusted TLS edge, and only when the
+		# operator sets NEWSFLUX_PILOT_CADDY_TRUSTED_PROXIES after verifying that the edge appends
+		# the true client address to the header (nginx $proxy_add_x_forwarded_for).
+		# The default is an EMPTY list — no trusted proxies at all — not a "safe" reserved address:
+		# a documentation range such as 192.0.2.0/24 (RFC 5737) is not globally routable, but that
+		# is not proof of non-coincidence either, because a private network can still assign such
+		# an address to a real peer. With an empty list, Caddy trusts no proxy structurally and
+		# always uses the socket peer as the client address (verified with Caddy 2.11.7 over IPv4
+		# and IPv6): fail-closed against spoofing, but all clients share one rate-limit bucket.
+		# Never put any address literal here as a default — in particular not 192.0.0.9, the
+		# routable IETF PCP anycast (RFC 7723) inside 192.0.0.0/24.
+		trusted_proxies static {$NEWSFLUX_PILOT_CADDY_TRUSTED_PROXIES:}
+		# Strict parsing: from a trusted edge, the client IP is the rightmost X-Forwarded-For hop
+		# that is not itself a trusted proxy, so client-supplied entries on the left cannot spoof it.
+		# (Without strict, Caddy 2.11 would take the leftmost entry, which is client-controlled when
+		# the edge appends.) Fail-closed: if every hop is trusted, the socket peer is used.
+		trusted_proxies_strict
+	}
+}
+
 :2000
 
 root * /srv
@@ -45,6 +67,9 @@ handle @storyRank {
     uri strip_prefix /api/story-candidates
     reverse_proxy {$STORY_RANKER_UPSTREAM:story-ranker:8787} {
         header_up X-Forwarded-Proto https
+        # Replace, never append: the sidecar receives exactly one client address, validated
+        # by this layer (the socket peer, or the trusted edge's rightmost untrusted XFF hop).
+        header_up X-Forwarded-For {client_ip}
     }
 }
 handle /api/story-candidates/* {
@@ -67,6 +92,9 @@ handle @discoverHeadlines {
     uri strip_prefix /api/discover
     reverse_proxy {$DISCOVER_UPSTREAM:discover-headlines:8796} {
         header_up X-Forwarded-Proto https
+        # Replace, never append: the sidecar receives exactly one client address, validated
+        # by this layer (the socket peer, or the trusted edge's rightmost untrusted XFF hop).
+        header_up X-Forwarded-For {client_ip}
     }
 }
 handle /api/discover/* {
@@ -152,6 +180,9 @@ handle @readingSignals {
     uri strip_prefix /api/reading-signals
     reverse_proxy reading-signals:8791 {
         header_up X-Forwarded-Proto https
+        # Replace, never append: the sidecar receives exactly one client address, validated
+        # by this layer (the socket peer, or the trusted edge's rightmost untrusted XFF hop).
+        header_up X-Forwarded-For {client_ip}
     }
 }
 handle /api/reading-signals/* {

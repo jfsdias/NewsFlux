@@ -1,9 +1,15 @@
 import { Button, Message, Select } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 
 import DiscoverRowActions from "./DiscoverRowActions"
+import {
+  clearFollowedHosts,
+  followedHostsStamp,
+  readFollowedHosts,
+  writeFollowedHosts,
+} from "./followed-hosts"
 
 import { addFeed, discoverFeeds } from "@/apis"
 import FeedDiscoveryPrompt from "@/components/FeedDiscovery/FeedDiscoveryPrompt"
@@ -12,6 +18,7 @@ import useAppData from "@/hooks/useAppData"
 import useFeedDiscoveryPrompt from "@/hooks/useFeedDiscoveryPrompt"
 import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
+import { authState } from "@/store/authState"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
@@ -19,6 +26,18 @@ import { blockSource, isFeedUrlFollowed, pickFollowCategoryId } from "@/utils/di
 import { discoverAndSubscribeFeed } from "@/utils/feed-discovery"
 
 const TOAST_MS = 8000
+
+// sessionStorage can be unavailable (private mode); the in-memory set still works for the page.
+const getSessionStorage = () => {
+  try {
+    return globalThis.sessionStorage ?? null
+  } catch {
+    return null
+  }
+}
+
+// Shared empty set for a session revision change; never mutated.
+const NO_FOLLOWED_HOSTS = new Set()
 
 /**
  * Follow and Block for Discover's rows (ADR 0004). Follow asks Miniflux to discover the publisher's
@@ -40,18 +59,48 @@ const useDiscoverFollow = () => {
   const navigate = useNavigate()
   const prompt = useFeedDiscoveryPrompt()
 
+  const auth = useStore(authState)
+  // The revision restarts at 0 on reload, so the account is part of the stamp: another account
+  // signing in on the same tab never inherits these hosts.
+  const sessionStamp = followedHostsStamp(auth)
   const [busyHost, setBusyHost] = useState(null)
   const [folderId, setFolderId] = useState(null)
-  const [hiddenHosts, setHiddenHosts] = useState(() => new Set())
+  // Hosts followed in this tab, kept in sessionStorage so revisiting /discover keeps them hidden
+  // even when the followed feed serves from another domain. The state is stamped with the
+  // session revision it was read under.
+  const [hidden, setHidden] = useState(() => ({
+    revision: sessionStamp,
+    hosts: new Set(readFollowedHosts(getSessionStorage(), sessionStamp)),
+  }))
   const [noFeedItem, setNoFeedItem] = useState(null)
   const folderRef = useRef(null)
   const busyRef = useRef(false)
+
+  // A new account or session drops the persisted set: the old session's stamp is cleared, and its
+  // hosts no longer apply while the component is still mounted.
+  useEffect(() => {
+    if (hidden.revision !== sessionStamp) {
+      clearFollowedHosts(getSessionStorage(), hidden.revision)
+    }
+  }, [hidden.revision, sessionStamp])
+  const hiddenHosts = hidden.revision === sessionStamp ? hidden.hosts : NO_FOLLOWED_HOSTS
 
   const chooseFolder = (value) => {
     folderRef.current = value
     setFolderId(value)
   }
-  const hideSource = (host) => setHiddenHosts((current) => new Set(current).add(host))
+  const hideSource = (host) => {
+    const revision = followedHostsStamp(authState.get())
+    setHidden((current) => {
+      // A set read under another session or account never carries over.
+      const hosts = new Set(current.revision === revision ? current.hosts : [])
+      if (host) {
+        hosts.add(host)
+      }
+      writeFollowedHosts(getSessionStorage(), revision, hosts)
+      return { revision, hosts }
+    })
+  }
 
   const subscribe = async (feedUrl, item) => {
     if (isFeedUrlFollowed(feeds, feedUrl)) {

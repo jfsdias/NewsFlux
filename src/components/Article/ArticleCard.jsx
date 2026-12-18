@@ -1,12 +1,12 @@
 import { IconClockCircle, IconImage, IconStarFill } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { memo, useState } from "react"
+import { memo } from "react"
 
 import ResponsiveCover from "./ResponsiveCover"
 
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
-import useSourceOnlyRevision from "@/hooks/useSourceOnlyRevision"
+import useEntryCover from "@/hooks/useEntryCover"
 import useWindowClass from "@/hooks/useWindowClass"
 import { articleCardSettingsState } from "@/store/settingsState"
 import getArticleCardCoverGeometry from "@/utils/article-card-cover-geometry"
@@ -15,7 +15,6 @@ import {
   generateReadingTime,
   generateRelativeTime,
 } from "@/utils/date"
-import EMPTY_PICTURE_SRC from "@/utils/responsive-cover-placeholder"
 
 import "./ArticleCard.css"
 
@@ -87,54 +86,19 @@ const ArticleCard = ({
   } = useStore(articleCardSettingsState)
   const coverDisplayMode = coverDisplayModeOverride ?? coverDisplayModeSetting
   const { isCompact } = useWindowClass()
-  const candidates = Array.isArray(entry.coverCardCandidates)
-    ? entry.coverCardCandidates
-    : entry.coverCandidates?.length
-      ? entry.coverCandidates
-      : entry.coverSource
-        ? [{ src: entry.coverSource, width: entry.coverWidth, height: entry.coverHeight }]
-        : []
-  const sourceOnlyRevision = useSourceOnlyRevision(candidates)
-  const candidateKey = JSON.stringify([entry.id, candidates, sourceOnlyRevision])
-  const [failureState, setFailureState] = useState({ candidateKey, failedSources: [] })
-  const failedSources = failureState.candidateKey === candidateKey ? failureState.failedSources : []
-  const currentCover = candidates.find(({ src }) => !failedSources.includes(src))
+  const { candidates, cover, hasCandidates, onError, onLoad } = useEntryCover(entry)
   const coverEntry = {
     ...entry,
-    coverSource: currentCover?.src,
-    coverWidth: currentCover?.width,
-    coverHeight: currentCover?.height,
-    coverPicture: currentCover?.picture,
+    coverSource: cover?.src,
+    coverWidth: cover?.width,
+    coverHeight: cover?.height,
+    coverPicture: cover?.picture,
   }
   // The frame (banner or thumbnail, and the banner's ratio) comes from the first candidate's
   // metadata and stays put when the image loads, falls back or fails: a virtualized row that
   // changes height on screen overlaps its neighbours for a frame.
   const { aspectRatio, isWideImage } = getArticleCardCoverGeometry(candidates, coverDisplayMode)
-  const shouldRenderCover = coverDisplayMode !== "none" && candidates.some(({ src }) => src)
-
-  const handleCoverLoad = ({ currentTarget }) => {
-    if (
-      currentCover?.picture?.emptyFallback &&
-      currentTarget.currentSrc.startsWith(EMPTY_PICTURE_SRC)
-    ) {
-      handleCoverError()
-    }
-  }
-
-  const handleCoverError = () => {
-    if (!currentCover) {
-      return
-    }
-    setFailureState((previous) => ({
-      candidateKey,
-      failedSources: [
-        ...new Set([
-          ...(previous.candidateKey === candidateKey ? previous.failedSources : []),
-          currentCover.src,
-        ]),
-      ],
-    }))
-  }
+  const shouldRenderCover = coverDisplayMode !== "none" && hasCandidates
 
   if (isCompact || compactRow) {
     // One compact row on phones: source line, up to three title lines and a 76px square thumbnail
@@ -172,8 +136,8 @@ const ArticleCard = ({
               coverDisplayMode={coverDisplayMode}
               entry={coverEntry}
               isWideImage={false}
-              onError={handleCoverError}
-              onLoad={handleCoverLoad}
+              onError={onError}
+              onLoad={onLoad}
             />
           </div>
         )}
@@ -222,8 +186,8 @@ const ArticleCard = ({
             isWideImage
             coverDisplayMode={coverDisplayMode}
             entry={coverEntry}
-            onError={handleCoverError}
-            onLoad={handleCoverLoad}
+            onError={onError}
+            onLoad={onLoad}
           />
         </div>
       )}
@@ -251,8 +215,8 @@ const ArticleCard = ({
               coverDisplayMode={coverDisplayMode}
               entry={coverEntry}
               isWideImage={false}
-              onError={handleCoverError}
-              onLoad={handleCoverLoad}
+              onError={onError}
+              onLoad={onLoad}
             />
           </div>
         )}

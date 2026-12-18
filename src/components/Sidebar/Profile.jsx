@@ -110,7 +110,7 @@ export default function Profile() {
                 </Menu.Item>
                 <Menu.Item
                   key="miniflux-settings"
-                  onClick={() => window.open(`${server}/settings`, "_blank")}
+                  onClick={() => window.open(`${server}/settings`, "_blank", "noopener,noreferrer")}
                 >
                   <IconLink aria-hidden="true" className="icon-right" />
                   {polyglot.t("sidebar.miniflux_settings")}
@@ -121,6 +121,7 @@ export default function Profile() {
                     window.open(
                       `https://github.com/${PRODUCT_GITHUB_REPO_PATH}/issues/new/choose`,
                       "_blank",
+                      "noopener,noreferrer",
                     )
                   }
                 >

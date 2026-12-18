@@ -164,6 +164,7 @@ const STANDARD_FIXTURE_PAIRS = [
 // ---------------------------------------------------------------------------
 // 3. Harness Component
 // ---------------------------------------------------------------------------
+// eslint-disable-next-line import/prefer-default-export
 export function StoryIdentityHarness() {
   const [articles, setArticles] = useState(INITIAL_ARTICLES)
   const [activeRoute, setActiveRoute] = useState("home") // "home" | "all" | "unread"
@@ -448,5 +449,3 @@ const rootElement = document.querySelector("#root")
 if (rootElement) {
   createRoot(rootElement).render(<StoryIdentityHarness />)
 }
-
-export default StoryIdentityHarness

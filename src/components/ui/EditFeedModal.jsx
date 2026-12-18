@@ -635,7 +635,7 @@ const EditFeedModal = ({
           )}
         </section>
       </Form>
-      <Link href={minifluxEditUrl} target="_blank">
+      <Link href={minifluxEditUrl} rel="noopener noreferrer" target="_blank">
         {polyglot.t("feed_table.modal_edit_feed_miniflux_link")}
       </Link>
     </AccessibleModal>

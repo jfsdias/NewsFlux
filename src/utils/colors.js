@@ -140,7 +140,7 @@ export const colors = {
   Violet: { light: accentFamilies.Violet.light.accent, dark: accentFamilies.Violet.dark.accent },
 }
 
-export const isDarkMode = () => {
+const isDarkMode = () => {
   const isSystemDark =
     typeof globalThis.matchMedia === "function" &&
     globalThis.matchMedia("(prefers-color-scheme: dark)").matches

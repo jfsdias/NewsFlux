@@ -1,5 +1,6 @@
 import { Message } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
+import { useRef } from "react"
 import { useNavigate } from "react-router"
 
 import { handleOpenLinkExternally } from "./useEntryActions"
@@ -22,6 +23,10 @@ import { getDefaultSettings, settingsState } from "@/store/settingsState"
 import { ANIMATION_DURATION_MS } from "@/utils/constants"
 import { getPreferredScrollBehavior } from "@/utils/dom"
 import buildArticleImageModel from "@/utils/images"
+import {
+  getEntryIdFromFocusTarget,
+  resolveListKeyboardStep,
+} from "@/utils/list-keyboard-navigation"
 import findAdjacentItem from "@/utils/navigation"
 import { isSettingsTabAvailable, SETTINGS_TAB_KEYS } from "@/utils/settings-navigation"
 
@@ -116,6 +121,68 @@ const useKeyHandlers = ({ readerNavigation } = {}) => {
   const navigate = useNavigate()
 
   const { entryDetailRef, entryListRef, handleEntryClick, closeActiveContent } = useContentContext()
+  const lastFocusedListEntryRef = useRef({ scopeKey: null, entryId: null })
+
+  const moveListFocus = (direction, { unreadOnly = false } = {}) => {
+    const listRoot = entryListRef.current?.el
+    if (!listRoot) {
+      return false
+    }
+
+    const { articleListRevision, infoFrom, infoId } = contentState.get()
+    const scopeKey = `${infoFrom ?? ""}:${infoId ?? ""}:${articleListRevision}`
+    const browsingDirection = settingsState.get().contentBrowsingDirection
+    const activeEl = document.activeElement
+    const activeEntryId = listRoot.contains(activeEl) ? getEntryIdFromFocusTarget(activeEl) : null
+
+    if (typeof entryListRef.current.focusEntryById === "function") {
+      const entries = displayedEntriesState.get()
+      const scrollEl = entryListRef.current.getScrollElement?.()
+      const canReuseStoredFocus =
+        !activeEl || activeEl === document.body || activeEl === scrollEl || activeEl === listRoot
+      const currentId =
+        activeEntryId ??
+        (canReuseStoredFocus && lastFocusedListEntryRef.current.scopeKey === scopeKey
+          ? lastFocusedListEntryRef.current.entryId
+          : null)
+
+      const { item } = resolveListKeyboardStep({
+        items: entries,
+        currentId,
+        direction,
+        browsingDirection,
+        predicate: unreadOnly ? (entry) => entry.status === "unread" : undefined,
+      })
+      if (!item) {
+        return false
+      }
+
+      lastFocusedListEntryRef.current = { scopeKey, entryId: item.id }
+      return Boolean(entryListRef.current.focusEntryById(item.id))
+    }
+
+    const items = [...listRoot.querySelectorAll("a.article-entry[data-entry-id]")]
+      .filter((element) => !element.closest("[inert], [hidden], [aria-hidden='true']"))
+      .map((element) => ({
+        id: element.dataset.entryId,
+        element,
+        unread: element.classList.contains("unread"),
+      }))
+    const { item } = resolveListKeyboardStep({
+      items,
+      currentId: activeEntryId,
+      direction,
+      browsingDirection,
+      predicate: unreadOnly ? (entry) => entry.unread : undefined,
+    })
+    if (!item) {
+      return false
+    }
+
+    item.element.scrollIntoView({ behavior: getPreferredScrollBehavior(), block: "nearest" })
+    item.element.focus({ preventScroll: true })
+    return true
+  }
 
   const scrollSelectedCardIntoView = () => {
     if (entryListRef.current) {
@@ -186,19 +253,42 @@ const useKeyHandlers = ({ readerNavigation } = {}) => {
     }
   })
 
-  const navigateToPreviousArticle = readerNavigation
-    ? withPhotoSliderCheck(readerNavigation.navigateToPreviousArticle)
-    : legacyNavigateToPreviousArticle
-  const navigateToNextArticle = readerNavigation
-    ? withPhotoSliderCheck(readerNavigation.navigateToNextArticle)
-    : legacyNavigateToNextArticle
-  const navigateToAdjacentUnreadArticle = readerNavigation
-    ? withPhotoSliderCheck((direction) =>
-        direction === "prev"
-          ? readerNavigation.navigateToPreviousUnreadArticle()
-          : readerNavigation.navigateToNextUnreadArticle(),
-      )
-    : legacyNavigateToAdjacentUnreadArticle
+  const navigateToPreviousArticle = () => {
+    if (isPhotoSliderVisible) {
+      return
+    }
+    if (!contentState.get().activeContent) {
+      return moveListFocus("prev")
+    }
+    return readerNavigation
+      ? readerNavigation.navigateToPreviousArticle()
+      : legacyNavigateToPreviousArticle()
+  }
+  const navigateToNextArticle = () => {
+    if (isPhotoSliderVisible) {
+      return
+    }
+    if (!contentState.get().activeContent) {
+      return moveListFocus("next")
+    }
+    return readerNavigation
+      ? readerNavigation.navigateToNextArticle()
+      : legacyNavigateToNextArticle()
+  }
+  const navigateToAdjacentUnreadArticle = (direction) => {
+    if (isPhotoSliderVisible) {
+      return
+    }
+    if (!contentState.get().activeContent) {
+      return moveListFocus(direction, { unreadOnly: true })
+    }
+    if (readerNavigation) {
+      return direction === "prev"
+        ? readerNavigation.navigateToPreviousUnreadArticle()
+        : readerNavigation.navigateToNextUnreadArticle()
+    }
+    return legacyNavigateToAdjacentUnreadArticle(direction)
+  }
 
   const navigateToPreviousUnreadArticle = () => navigateToAdjacentUnreadArticle("prev")
   const navigateToNextUnreadArticle = () => navigateToAdjacentUnreadArticle("next")

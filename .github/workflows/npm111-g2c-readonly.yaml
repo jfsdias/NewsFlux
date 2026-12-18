@@ -19,4 +19,4 @@ jobs:
       - name: Run offline-only parser regression suite
         run: |
           python -m unittest discover -s ops/deploy/npm111-g2c -p "test_*.py" -v
-          python -m py_compile ops/deploy/npm111-g2c/audit.py
+          python -m py_compile ops/deploy/npm111-g2c/audit.py ops/deploy/npm111-g2c/vhost111_root_diag.py

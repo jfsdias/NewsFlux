@@ -51,3 +51,15 @@
     transform: scaleY(1.8);
   }
 }
+
+/* Users who ask for reduced motion get the bars as a static, visible indicator instead of the
+   endless grow loop. The explicit nth-child selectors match the specificity of the per-bar delays
+   above, and this block comes last so it wins. */
+@media (prefers-reduced-motion: reduce) {
+  .spinner span,
+  .spinner span:nth-child(2),
+  .spinner span:nth-child(3),
+  .spinner span:nth-child(4) {
+    animation: none;
+  }
+}

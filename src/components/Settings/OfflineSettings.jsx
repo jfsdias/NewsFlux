@@ -1,4 +1,4 @@
-import { Select } from "@arco-design/web-react"
+import { Button, Message, Select } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 import { useEffect, useState } from "react"
 
@@ -9,7 +9,7 @@ import { polyglotState } from "@/hooks/useLanguage"
 import { offlineState } from "@/store/offlineState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { generateRelativeTime } from "@/utils/date"
-import { loadOfflineRuntime, syncOfflineCopy } from "@/utils/offline-reading"
+import { isBrowserOffline, loadOfflineRuntime, syncOfflineCopy } from "@/utils/offline-reading"
 import { OFFLINE_ARTICLE_LIMITS } from "@/utils/settings-options"
 
 import "./OfflineSettings.css"
@@ -19,8 +19,26 @@ const isSupported = () =>
 
 const formatMegabytes = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 
-// What is saved now; refreshed whenever a sync ends or the copy appears or goes away.
-const useOfflineSummary = (enabled) => {
+// Follows the browser's online/offline events so the explicit sync action only appears while a
+// sync can actually reach the server.
+const useOnlineStatus = () => {
+  const [online, setOnline] = useState(() => !isBrowserOffline())
+  useEffect(() => {
+    const handleOnline = () => setOnline(true)
+    const handleOffline = () => setOnline(false)
+    globalThis.addEventListener("online", handleOnline)
+    globalThis.addEventListener("offline", handleOffline)
+    return () => {
+      globalThis.removeEventListener("online", handleOnline)
+      globalThis.removeEventListener("offline", handleOffline)
+    }
+  }, [])
+  return online
+}
+
+// What is saved now; refreshed whenever a sync ends, the copy appears or goes away, or the user
+// asked for a sync (`refreshKey`).
+const useOfflineSummary = (enabled, refreshKey = 0) => {
   const { available, syncing } = useStore(offlineState, { keys: ["available", "syncing"] })
   // `undefined` while loading, `null` when the saved articles cannot be read.
   const [summary, setSummary] = useState()
@@ -39,7 +57,7 @@ const useOfflineSummary = (enabled) => {
     return () => {
       active = false
     }
-  }, [available, enabled, syncing])
+  }, [available, enabled, refreshKey, syncing])
 
   return enabled ? summary : undefined
 }
@@ -52,8 +70,33 @@ const handleLimitChange = (value) => {
 const OfflineSettings = () => {
   const { polyglot } = useStore(polyglotState)
   const { offlineArticleLimit } = useStore(settingsState, { keys: ["offlineArticleLimit"] })
+  const { syncing } = useStore(offlineState, { keys: ["syncing"] })
   const supported = isSupported()
-  const summary = useOfflineSummary(supported && offlineArticleLimit > 0)
+  const online = useOnlineStatus()
+  const [manualSync, setManualSync] = useState(false)
+  const [summaryRefresh, setSummaryRefresh] = useState(0)
+  const enabled = supported && offlineArticleLimit > 0
+  const summary = useOfflineSummary(enabled, summaryRefresh)
+  const syncBusy = syncing || manualSync
+
+  // Explicit sync: the same runtime path the background refresh uses, with visible feedback.
+  const handleSyncNow = async () => {
+    if (syncBusy) {
+      return
+    }
+    setManualSync(true)
+    try {
+      await syncOfflineCopy()
+      if (isBrowserOffline()) {
+        Message.info(polyglot.t("settings.offline_sync_skipped_offline"))
+      } else {
+        Message.success(polyglot.t("settings.offline_sync_done"))
+      }
+    } finally {
+      setManualSync(false)
+      setSummaryRefresh((count) => count + 1)
+    }
+  }
 
   let status = null
   if (!supported) {
@@ -109,6 +152,23 @@ const OfflineSettings = () => {
           ))}
         </Select>
       </SettingItem>
+      {enabled && online && (
+        <SettingItem
+          description={polyglot.t("settings.offline_sync_description")}
+          title={polyglot.t("settings.offline_sync_label")}
+        >
+          <Button
+            aria-busy={syncBusy}
+            className="offline-sync-button"
+            disabled={syncBusy}
+            loading={syncBusy}
+            type="primary"
+            onClick={handleSyncNow}
+          >
+            {polyglot.t("settings.offline_sync_now")}
+          </Button>
+        </SettingItem>
+      )}
     </SettingSection>
   )
 }

@@ -75,10 +75,10 @@ const keyToAction = (event) => {
 }
 
 /** The page area's size, kept in step with resizes and rotations. */
-const useMeasuredSize = (ref) => {
+const useMeasuredSize = () => {
+  const [node, setNode] = useState(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   useLayoutEffect(() => {
-    const node = ref.current
     if (!node) {
       return
     }
@@ -94,8 +94,8 @@ const useMeasuredSize = (ref) => {
     const observer = new ResizeObserver(update)
     observer.observe(node)
     return () => observer.disconnect()
-  })
-  return size
+  }, [node])
+  return [setNode, size]
 }
 
 /**
@@ -129,7 +129,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   const [toast, setToast] = useState(null)
   const [announcement, setAnnouncement] = useState("")
   const [sheetEntryId, setSheetEntryId] = useState(null)
-  const stageRef = useRef(null)
+  const [stageRef, stageSize] = useMeasuredSize()
   const summarizeRef = useRef(null)
   const nextRef = useRef(null)
   const deskToggleRef = useRef(null)
@@ -142,9 +142,19 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   // again without it.
   const [knownEntries, setKnownEntries] = useState(() => new Map())
   const [knownSource, setKnownSource] = useState(null)
-  if (knownSource !== entries) {
+  if (entries.length > 0 && knownSource !== entries) {
     setKnownSource(entries)
     setKnownEntries((previous) => {
+      let changed = false
+      for (const entry of entries) {
+        if (previous.get(entry.id) !== entry) {
+          changed = true
+          break
+        }
+      }
+      if (!changed) {
+        return previous
+      }
       const next = new Map(previous)
       for (const entry of entries) {
         next.set(entry.id, entry)
@@ -173,7 +183,6 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   const deskMode = resolveDeskMode({ ...posture, preferred: prefersDesk })
   const showDeskToggle = canOfferDeskToggle(posture)
 
-  const stageSize = useMeasuredSize(stageRef)
   const layout = useMemo(
     () =>
       computePageLayout({

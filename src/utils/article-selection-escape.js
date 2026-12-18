@@ -21,7 +21,7 @@ const hasVisibleHigherOverlay = (documentRef) => {
   })
 }
 
-export const shouldExitArticleSelectionOnEscape = (
+const shouldExitArticleSelectionOnEscape = (
   event,
   { activeContent = null, documentRef = globalThis.document } = {},
 ) => {

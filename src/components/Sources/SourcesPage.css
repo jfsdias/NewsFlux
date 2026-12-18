@@ -474,6 +474,78 @@ button.sources-category-toggle:focus-visible {
   padding: 0 16px;
 }
 
+/* ---------- Quick view shortcuts (Catch up, Discover) ---------- */
+.sources-views {
+  margin: 0 16px 16px;
+}
+
+.sources-section-title {
+  margin: 0;
+  padding: 0 16px 8px;
+  color: var(--nf-text-secondary);
+  font: 700 13px/18px var(--nf-font-ui);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sources-views-list {
+  margin: 0;
+  border: 1px solid var(--nf-card-border);
+  border-radius: var(--nf-radius-row);
+  background-color: var(--nf-surface-card);
+  box-shadow: var(--nf-card-shadow);
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+}
+
+.sources-views-list > li + li {
+  border-top: 1px solid var(--nf-separator-subtle);
+}
+
+.sources-view-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  padding: 8px 16px 8px 20px;
+  width: 100%;
+  min-height: 56px;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-body);
+  font-weight: 600;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+
+.sources-view-link:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: -2px;
+}
+
+.sources-view-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  background-color: var(--nf-accent-soft);
+  width: 34px;
+  height: 34px;
+  color: var(--nf-accent);
+  font-size: 18px;
+}
+
+.sources-view-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sources-view-chevron {
+  flex: none;
+  color: var(--nf-text-tertiary);
+  font-size: 18px;
+}
+
 /* ---------- Saved views (Smart Views) on the page ---------- */
 .saved-views-nav--page {
   margin: 0 16px 16px;
