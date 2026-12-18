@@ -133,10 +133,9 @@ test("another account on the same tab never inherits followed hosts after a relo
     setItem: (key, value) => values.set(key, value),
     removeItem: (key) => values.delete(key),
   }
-  // Both sessions start at revision 0 after a reload and neither has a username: only the
-  // credential tells the two users apart.
-  const accountA = followedHostsStamp(0, { server: "https://rss.example", token: "token-a" })
-  const accountB = followedHostsStamp(0, { server: "https://rss.example", token: "token-b" })
+  // Neither account has a username: only the credential tells the two users apart.
+  const accountA = followedHostsStamp({ server: "https://rss.example", token: "token-a" })
+  const accountB = followedHostsStamp({ server: "https://rss.example", token: "token-b" })
   assert.notEqual(accountA, accountB)
   assert.ok(!accountA.includes("token-a"), "the stamp never carries the credential")
   writeFollowedHosts(storage, accountA, ["news.example"])
@@ -152,9 +151,29 @@ test("without a known account nothing is persisted or read", () => {
     setItem: (key, value) => values.set(key, value),
     removeItem: (key) => values.delete(key),
   }
-  const stamp = followedHostsStamp(0, { server: "https://rss.example", token: "", username: "" })
+  const stamp = followedHostsStamp({ server: "https://rss.example", token: "", username: "" })
   assert.equal(stamp, null)
   writeFollowedHosts(storage, stamp, ["news.example"])
   assert.equal(values.size, 0)
   assert.deepEqual(readFollowedHosts(storage, stamp), [])
+})
+
+test("the same account keeps its followed hosts across a reload and a new login", () => {
+  const values = new Map()
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  }
+  const auth = { server: "https://rss.example", token: "token-a", username: "" }
+  // Login bumps the in-memory session revision and a reload restarts it; the stamp ignores both.
+  writeFollowedHosts(storage, followedHostsStamp(auth), ["news.example"])
+  assert.deepEqual(readFollowedHosts(storage, followedHostsStamp({ ...auth })), ["news.example"])
+})
+
+test("a username without a password or token is not an identity", () => {
+  assert.equal(
+    followedHostsStamp({ server: "https://rss.example", username: "alice", password: "" }),
+    null,
+  )
 })

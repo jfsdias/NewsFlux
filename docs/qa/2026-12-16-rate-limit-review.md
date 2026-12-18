@@ -179,3 +179,7 @@ Accepted, not blocking (recorded):
 ### Codex re-check of `bf33e9f8` — key revocation RESOLVED; followed-hosts isolation BLOCKED → fixed
 
 The username can be empty (token login), so two users on one server collided after a reload. `followedHostsStamp(revision, auth)` now binds the set to the server plus a one-way FNV-1a fingerprint of the credential (token, or username and password); with no server or credential it returns `null` and nothing is persisted or read. `hideSource` no longer carries hosts from a set stamped for another session or account. Tests: `another account on the same tab never inherits followed hosts after a reload` (no usernames), `without a known account nothing is persisted or read`.
+
+### Codex re-check of `1d715241` — BLOCKED (list lost after first reload) → fixed
+
+Login bumps the in-memory session revision to 1 and a reload restarts it at 0, so the stamp never matched and the list was wiped. The persisted stamp is now the account only, `followedHostsStamp(auth)` = server + credential fingerprint; the session revision is no longer part of it. A username without a password or token is not an identity (`null`). Tests: `the same account keeps its followed hosts across a reload and a new login`, `a username without a password or token is not an identity`. Accepted: the 32-bit FNV fingerprint is not cryptographic (it could confirm offline guesses of a password-mode credential); the normal flow provisions a dedicated API key and discards the password before Discover is reachable.

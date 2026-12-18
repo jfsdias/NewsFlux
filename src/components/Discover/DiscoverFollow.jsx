@@ -19,12 +19,7 @@ import useFeedDiscoveryPrompt from "@/hooks/useFeedDiscoveryPrompt"
 import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import { authState } from "@/store/authState"
-import {
-  catalogCategoriesState,
-  catalogFeedsState,
-  dataState,
-  getDataSessionRevision,
-} from "@/store/dataState"
+import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { blockSource, isFeedUrlFollowed, pickFollowCategoryId } from "@/utils/discover"
@@ -64,11 +59,10 @@ const useDiscoverFollow = () => {
   const navigate = useNavigate()
   const prompt = useFeedDiscoveryPrompt()
 
-  const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const auth = useStore(authState)
   // The revision restarts at 0 on reload, so the account is part of the stamp: another account
   // signing in on the same tab never inherits these hosts.
-  const sessionStamp = followedHostsStamp(sessionRevision, auth)
+  const sessionStamp = followedHostsStamp(auth)
   const [busyHost, setBusyHost] = useState(null)
   const [folderId, setFolderId] = useState(null)
   // Hosts followed in this tab, kept in sessionStorage so revisiting /discover keeps them hidden
@@ -96,7 +90,7 @@ const useDiscoverFollow = () => {
     setFolderId(value)
   }
   const hideSource = (host) => {
-    const revision = followedHostsStamp(getDataSessionRevision(), authState.get())
+    const revision = followedHostsStamp(authState.get())
     setHidden((current) => {
       // A set read under another session or account never carries over.
       const hosts = new Set(current.revision === revision ? current.hosts : [])

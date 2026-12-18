@@ -56,18 +56,19 @@ const fingerprint = (text) => {
   return hash.toString(36)
 }
 
-// The stamp a followed-hosts set is bound to: the data session revision plus the signed-in account.
-// The revision restarts at 0 after a reload and the username may be empty, so the account is the
-// server plus a fingerprint of its credential (a token or username and password), which differs
-// per user. Without a server or a credential there is no identity: null, and nothing is persisted.
-export const followedHostsStamp = (sessionRevision, auth) => {
+// The stamp a followed-hosts set is bound to: the signed-in account, as the server plus a one-way
+// fingerprint of its credential (a token, or a username with its password). The username alone can
+// be empty, and the data session revision restarts at 0 on every reload, so neither is part of it:
+// the same account keeps its set across reloads, and another account never matches. Without a
+// complete identity the stamp is null and nothing is persisted.
+export const followedHostsStamp = (auth) => {
   const server = typeof auth?.server === "string" ? auth.server : ""
   const credential =
-    auth?.token || (auth?.username ? `${auth.username}:${auth.password ?? ""}` : "")
+    auth?.token || (auth?.username && auth?.password ? `${auth.username}:${auth.password}` : "")
   if (!server || !credential) {
     return null
   }
-  return JSON.stringify([sessionRevision, server, fingerprint(credential)])
+  return JSON.stringify([server, fingerprint(credential)])
 }
 
 // The hosts hidden in this session. A stamp from another session (account switch) is removed and
