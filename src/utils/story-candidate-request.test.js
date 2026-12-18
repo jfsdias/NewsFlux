@@ -191,3 +191,117 @@ test("accepts ranked pairs only and freezes the normalized response", () => {
   assert.equal(Object.isFrozen(normalized), true)
   assert.equal(Object.isFrozen(normalized.candidates), true)
 })
+
+test("the profile id is part of the request key, so switching profiles invalidates the cache", () => {
+  const base = createStoryCandidateRequest([entry(), entry({ id: 11 })])
+  const alpha = createStoryCandidateRequest([entry(), entry({ id: 11 })], undefined, "qwen-local")
+  const beta = createStoryCandidateRequest([entry(), entry({ id: 11 })], undefined, "mistral-hosted")
+  assert.match(alpha.requestKey, /^story-candidates:qwen-local:/)
+  assert.match(beta.requestKey, /^story-candidates:mistral-hosted:/)
+  assert.notEqual(alpha.requestKey, beta.requestKey)
+  assert.notEqual(alpha.requestKey, base.requestKey)
+  assert.equal(
+    createStoryCandidateRequest([entry(), entry({ id: 11 })], undefined, null).requestKey,
+    base.requestKey,
+  )
+  assert.equal(
+    createStoryCandidateRequest([entry(), entry({ id: 11 })], undefined, "").requestKey,
+    base.requestKey,
+  )
+})
+
+test("normalizes the profile and thresholds the rank response reports", () => {
+  const response = normalizeStoryCandidateResponse({
+    candidates: [{ entry_a_id: 1, entry_b_id: 2, rank: 1, qwen_score: 0.8, reranker_score: 4.2 }],
+    model: MODEL,
+    profile: "qwen-local",
+    thresholds: {
+      min_score: 2.5,
+      max_rank: 8,
+      min_local_similarity: 0.3,
+      near_dup_min_cosine: 0.9,
+    },
+  })
+  assert.equal(response.profile, "qwen-local")
+  assert.deepEqual(response.thresholds, {
+    minScore: 2.5,
+    maxRank: 8,
+    minLocalSimilarity: 0.3,
+    nearDupMinCosine: 0.9,
+  })
+})
+
+test("an older sidecar without profile or thresholds falls back to nulls", () => {
+  const response = normalizeStoryCandidateResponse({
+    candidates: [{ entry_a_id: 1, entry_b_id: 2, rank: 1, qwen_score: 0.8, reranker_score: 4.2 }],
+    model: MODEL,
+  })
+  assert.equal(response.profile, null)
+  assert.equal(response.thresholds, null)
+  assert.equal(normalizeStoryCandidateResponse({
+    candidates: [],
+    model: MODEL,
+    profile: "",
+    thresholds: { min_score: "high" },
+  }).thresholds, null)
+})
+
+const PROFILE_DOC = {
+  default: "qwen-local",
+  profiles: [
+    {
+      id: "qwen-local",
+      label: "Qwen (local)",
+      locality: "local",
+      available: true,
+      calibration: { status: "calibrated", dataset: "R3C holdout", date: "2026-10-24", precision_at_10: 0.9, precision_at_20: 0.6 },
+      thresholds: { min_score: 2.125, max_rank: 10, min_local_similarity: 0.2, near_dup_min_cosine: 0.92 },
+    },
+    {
+      id: "mistral-hosted",
+      label: "Mistral (hosted)",
+      locality: "hosted",
+      available: false,
+      reason: "LiteLLM não configurado neste servidor",
+      calibration: { status: "provisional", dataset: "R3C holdout", date: "2026-12-18", precision_at_10: null, precision_at_20: null },
+      thresholds: { min_score: 2.125, max_rank: 10, min_local_similarity: 0.2, near_dup_min_cosine: 0.92 },
+    },
+  ],
+}
+
+test("normalizes the /v1/profiles document, keeping the unavailable reason", () => {
+  const { default: defaultId, profiles } = requestModule.normalizeStoryProfilesResponse(PROFILE_DOC)
+  assert.equal(defaultId, "qwen-local")
+  assert.equal(profiles.length, 2)
+  const [local, hosted] = profiles
+  assert.equal(local.locality, "local")
+  assert.equal(local.available, true)
+  assert.equal(local.reason, null)
+  assert.equal(local.calibration.status, "calibrated")
+  assert.equal(local.calibration.precisionAt10, 0.9)
+  assert.deepEqual(local.thresholds, {
+    minScore: 2.125,
+    maxRank: 10,
+    minLocalSimilarity: 0.2,
+    nearDupMinCosine: 0.92,
+  })
+  assert.equal(hosted.available, false)
+  assert.equal(hosted.reason, "LiteLLM não configurado neste servidor")
+  assert.equal(hosted.calibration.status, "provisional")
+  assert.equal(hosted.calibration.precisionAt10, null)
+})
+
+test("rejects malformed /v1/profiles documents", () => {
+  const { normalizeStoryProfilesResponse } = requestModule
+  for (const bad of [
+    {},
+    { default: "x", profiles: [] },
+    { default: "missing", profiles: PROFILE_DOC.profiles },
+    { default: "qwen-local", profiles: [...PROFILE_DOC.profiles, PROFILE_DOC.profiles[0]] },
+    { default: "qwen-local", profiles: [{ ...PROFILE_DOC.profiles[0], locality: "cloud" }] },
+    { default: "qwen-local", profiles: [{ ...PROFILE_DOC.profiles[1], available: false, reason: undefined }] },
+    { default: "qwen-local", profiles: [{ ...PROFILE_DOC.profiles[0], calibration: { status: "guessed" } }] },
+  ]) {
+    assert.throws(() => normalizeStoryProfilesResponse(bad), TypeError, JSON.stringify(bad).slice(0, 80))
+  }
+})

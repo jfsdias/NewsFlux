@@ -216,3 +216,76 @@ test("fails open and ignores late results after disposal", async () => {
   assert.deepEqual(failingTransitions, ["pending", "failed"])
   failingRuntime.dispose()
 })
+
+test("passes the similarity profile to the rank call and reports it with the thresholds on ready", async () => {
+  const store = makeStore({
+    infoFrom: "home",
+    isArticleListReady: true,
+    articleListError: null,
+    total: 2,
+    entries: [makeEntry(1), makeEntry(2)],
+  })
+  const calls = []
+  const transitions = []
+  const runtime = startHomeStoryCandidateRuntime({
+    contentStore: store,
+    identityKey: "https://miniflux.example|user:7",
+    sessionRevision: 12,
+    profile: "mistral-hosted",
+    getCandidates: async (entries, options) => {
+      calls.push(options)
+      return {
+        candidates: Object.freeze([]),
+        model: Object.freeze({ candidateK: 250 }),
+        profile: "mistral-hosted",
+        thresholds: Object.freeze({ minScore: 2.5, maxRank: 8, minLocalSimilarity: 0.3, nearDupMinCosine: 0.9 }),
+      }
+    },
+    onPending: (value) => transitions.push(["pending", value]),
+    onReady: (value) => transitions.push(["ready", value]),
+  })
+
+  await flush()
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].profile, "mistral-hosted")
+  const ready = transitions.find(([kind]) => kind === "ready")
+  assert.equal(ready[1].profile, "mistral-hosted")
+  assert.equal(ready[1].responseProfile, "mistral-hosted")
+  assert.deepEqual(ready[1].thresholds, { minScore: 2.5, maxRank: 8, minLocalSimilarity: 0.3, nearDupMinCosine: 0.9 })
+  assert.match(ready[1].requestKey, /^story-candidates:mistral-hosted:/)
+  runtime.dispose()
+})
+
+test("a different profile produces a different request key, so candidates are re-ranked, not reused", async () => {
+  const content = () => ({
+    infoFrom: "home",
+    isArticleListReady: true,
+    articleListError: null,
+    total: 2,
+    entries: [makeEntry(1), makeEntry(2)],
+  })
+  const seen = []
+  const makeRuntime = (profile) => {
+    const store = makeStore(content())
+    const runtime = startHomeStoryCandidateRuntime({
+      contentStore: store,
+      identityKey: "id",
+      sessionRevision: 1,
+      profile,
+      getCandidates: async (entries, options) => {
+        seen.push(options?.profile ?? null)
+        return { candidates: Object.freeze([]), model: Object.freeze({ candidateK: 250 }) }
+      },
+    })
+    return runtime
+  }
+  // Two runtimes over the same snapshot, as Home does when the setting changes: each asks the
+  // sidecar with its own profile (the request keys differ, so no cached answer is reused).
+  const first = makeRuntime("qwen-local")
+  await flush()
+  first.dispose()
+  const second = makeRuntime(null)
+  await flush()
+  second.dispose()
+  assert.deepEqual(seen, ["qwen-local", null])
+})

@@ -54,15 +54,22 @@ const toUnitScore = (logit) => 1 / (1 + Math.exp(-logit))
 /**
  * The ranker pairs Home may treat as one story (see the module comment), as ScoreProvider pairs.
  * Pure. `candidates` are normalized ranker candidates: { entryAId, entryBId, rank, rerankerScore }.
+ * `thresholds` are the ones the server reported for the profile used ({ minScore, maxRank,
+ * minLocalSimilarity }); when the sidecar did not send them (older server) the calibrated constants
+ * above apply.
  *
  * @param {Array<Object>} articles - Home articles (id, title, feed, published_at)
  * @param {Array<Object>} candidates
+ * @param {{ minScore: number, maxRank: number, minLocalSimilarity: number } | null} [thresholds]
  * @returns {Array<{ articleAId: number|string, articleBId: number|string, score: number }>}
  */
-export const selectRankerPairs = (articles, candidates) => {
+export const selectRankerPairs = (articles, candidates, thresholds = null) => {
   if (!Array.isArray(articles) || !Array.isArray(candidates) || candidates.length === 0) {
     return []
   }
+  const minScore = thresholds?.minScore ?? STORY_RANKER_MIN_SCORE
+  const maxRank = thresholds?.maxRank ?? STORY_RANKER_UNSUPPORTED_MAX_RANK
+  const localFloor = thresholds?.minLocalSimilarity ?? STORY_RANKER_LOCAL_FLOOR
   const articleById = new Map()
   for (const article of articles) {
     if (article?.id != null) {
@@ -84,7 +91,7 @@ export const selectRankerPairs = (articles, candidates) => {
   for (const candidate of candidates) {
     const score = Number(candidate?.rerankerScore)
     const rank = Number(candidate?.rank)
-    if (!Number.isFinite(score) || score < STORY_RANKER_MIN_SCORE || !Number.isFinite(rank)) {
+    if (!Number.isFinite(score) || score < minScore || !Number.isFinite(rank)) {
       continue
     }
     const left = articleById.get(String(candidate.entryAId))
@@ -111,8 +118,8 @@ export const selectRankerPairs = (articles, candidates) => {
     if (headlineConflict(leftSignature, rightSignature)) {
       continue
     }
-    const supported = headlineSimilarity(leftSignature, rightSignature) >= STORY_RANKER_LOCAL_FLOOR
-    if (!supported && rank > STORY_RANKER_UNSUPPORTED_MAX_RANK) {
+    const supported = headlineSimilarity(leftSignature, rightSignature) >= localFloor
+    if (!supported && rank > maxRank) {
       continue
     }
     pairs.push({ articleAId: left.id, articleBId: right.id, score: toUnitScore(score) })
@@ -134,9 +141,13 @@ export class RankerScoreProvider extends ScoreProvider {
   async scorePairs(articles, context) {
     const state = this.readCandidates?.()
     return {
-      version: "ranker-1",
+      // The profile is part of the version: switching profiles regroups even identical candidates.
+      version: `ranker-1:${state?.profile ?? "default"}`,
       articleRevision: context?.articleRevision ?? "",
-      pairs: state?.status === "ready" ? selectRankerPairs(articles, state.candidates) : [],
+      pairs:
+        state?.status === "ready"
+          ? selectRankerPairs(articles, state.candidates, state.thresholds ?? null)
+          : [],
     }
   }
 }

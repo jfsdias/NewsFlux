@@ -55,8 +55,8 @@ const HomeRecent = ({
   const identity = useStore(homeIdentityState)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const identityKey = getHomeIdentityKey(identity)
-  const { groupHomeStories, pageSize } = useStore(settingsState, {
-    keys: ["groupHomeStories", "pageSize"],
+  const { groupHomeStories, pageSize, similarityProfile } = useStore(settingsState, {
+    keys: ["groupHomeStories", "pageSize", "similarityProfile"],
   })
   const candidates = useStore(storyCandidateState, { keys: ["status", "requestKey"] })
 
@@ -64,11 +64,14 @@ const HomeRecent = ({
     if (!STORY_CANDIDATE_RANKING_ENABLED) {
       return
     }
+    // similarityProfile in the deps restarts the runtime (and resets the candidate state) when the
+    // profile changes: the request key includes the profile, so candidates are re-ranked, not reused.
     const runtime = startHomeStoryCandidateRuntime({
       contentStore: contentState,
       identityKey,
       sessionRevision,
       pageSize,
+      profile: similarityProfile ?? null,
       getCandidates: getAuthenticatedStoryCandidates,
       onPending: setStoryCandidatePending,
       onReady: setStoryCandidateReady,
@@ -76,7 +79,7 @@ const HomeRecent = ({
       onDispose: resetStoryCandidateState,
     })
     return () => runtime.dispose()
-  }, [identityKey, sessionRevision, pageSize])
+  }, [identityKey, sessionRevision, pageSize, similarityProfile])
 
   const recentEntries = useMemo(() => {
     const entryById = new Map(

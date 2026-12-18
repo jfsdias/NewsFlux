@@ -4,7 +4,8 @@ const matchesGeneration = (generation, context) =>
   context.generationId === generation.generationId &&
   context.requestKey === generation.requestKey &&
   context.identityKey === generation.identityKey &&
-  context.sessionRevision === generation.sessionRevision
+  context.sessionRevision === generation.sessionRevision &&
+  context.profile === generation.profile
 
 const EMPTY_CANDIDATES = Object.freeze([])
 
@@ -13,11 +14,13 @@ export const createStoryCandidateGeneration = ({
   requestKey,
   identityKey,
   sessionRevision,
+  profile,
 }) => ({
   generationId,
   requestKey,
   identityKey,
   sessionRevision,
+  profile,
   status: "pending",
   candidates: EMPTY_CANDIDATES,
 })

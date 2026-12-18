@@ -276,3 +276,55 @@ test("the controller parses Miniflux ISO dates, so the 24 h span applies inside 
   assert.equal(posted.articles[0].publishedAt, BASE / 1000)
   assert.equal(posted.articles[1].publishedAt - posted.articles[0].publishedAt, 30 * 3600)
 })
+
+test("the thresholds come from the rank response, with the calibrated constants as fallback", () => {
+  const articles = [entry(1, 10, SUPPORTED_A), entry(2, 20, SUPPORTED_B, 1)]
+  // A higher server floor rejects a score the local constant would accept.
+  assert.equal(selectRankerPairs(articles, [candidate(1, 2, 2.5, 1)]).length, 1)
+  assert.deepEqual(
+    selectRankerPairs(articles, [candidate(1, 2, 2.5, 1)], { minScore: 3, maxRank: 10, minLocalSimilarity: 0.2 }),
+    [],
+  )
+  // A lower max_rank shrinks the top band for pairs without local evidence.
+  const paraphrase = [entry(1, 10, PARAPHRASE_EN), entry(2, 20, PARAPHRASE_PT, 2)]
+  assert.equal(
+    selectRankerPairs(paraphrase, [candidate(1, 2, 3, 5)], { minScore: 2.125, maxRank: 5, minLocalSimilarity: 0.2 }).length,
+    1,
+  )
+  assert.deepEqual(
+    selectRankerPairs(paraphrase, [candidate(1, 2, 3, 6)], { minScore: 2.125, maxRank: 5, minLocalSimilarity: 0.2 }),
+    [],
+  )
+  // Null thresholds (older sidecar) behave exactly like the constants.
+  assert.deepEqual(
+    selectRankerPairs(paraphrase, [candidate(1, 2, 3, 6)], null),
+    selectRankerPairs(paraphrase, [candidate(1, 2, 3, 6)]),
+  )
+})
+
+test("the provider reads the thresholds and profile from the candidate state", async () => {
+  const articles = [entry(1, 10, SUPPORTED_A), entry(2, 20, SUPPORTED_B, 1)]
+  const provider = new RankerScoreProvider({
+    readCandidates: () => ({
+      status: "ready",
+      profile: "mistral-hosted",
+      candidates: [candidate(1, 2, 2.5, 1)],
+      thresholds: { minScore: 3, maxRank: 10, minLocalSimilarity: 0.2 },
+    }),
+  })
+  const result = await provider.scorePairs(articles, { articleRevision: "r1" })
+  assert.equal(result.version, "ranker-1:mistral-hosted")
+  assert.deepEqual(result.pairs, [], "the response threshold (3) rejects the 2.5 score")
+
+  const fallback = new RankerScoreProvider({
+    readCandidates: () => ({
+      status: "ready",
+      profile: "qwen-local",
+      candidates: [candidate(1, 2, 2.5, 1)],
+      thresholds: null,
+    }),
+  })
+  const fallbackResult = await fallback.scorePairs(articles, { articleRevision: "r1" })
+  assert.equal(fallbackResult.version, "ranker-1:qwen-local")
+  assert.equal(fallbackResult.pairs.length, 1, "null thresholds fall back to the calibrated constants")
+})
