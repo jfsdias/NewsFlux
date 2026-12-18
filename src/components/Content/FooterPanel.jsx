@@ -124,15 +124,32 @@ const INTERACTIVE_SELECTORS = [
 const LIST_HEADER_CONTROL_SELECTOR = LIST_HEADER_CONTAINER_SELECTORS.flatMap((container) =>
   INTERACTIVE_SELECTORS.map((control) => `${container} ${control}`),
 ).join(",")
-// How far the element's scroll containers are scrolled: a header control inside the list's scroll
-// content is kept clear at the place it has with the list at the top, where a reload, a new list
-// or a scroll back up shows it again.
+// How far the element's scroll containers have carried it from the place it has with the list at
+// the top, where a reload, a new list or a scroll back up shows it again. A scroller is counted only
+// when the element moves with it: a sticky box (the rail layout's filters) stays pinned in its
+// scroller, and a fixed one in the window, so getBoundingClientRect already gives where they are.
 const readScrollOffset = (element) => {
   let x = 0
   let y = 0
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    x += node.scrollLeft || 0
-    y += node.scrollTop || 0
+  let pinned = false
+  for (let node = element; node?.parentElement; node = node.parentElement) {
+    const { position } = globalThis.getComputedStyle(node)
+    if (position === "fixed") {
+      break
+    }
+    if (position === "sticky") {
+      pinned = true
+    }
+    const parent = node.parentElement
+    if (parent.scrollTop || parent.scrollLeft) {
+      if (pinned) {
+        // The scroller the sticky box is pinned in; the ones above it still carry it.
+        pinned = false
+        continue
+      }
+      x += parent.scrollLeft
+      y += parent.scrollTop
+    }
   }
   return { x, y }
 }
@@ -150,13 +167,18 @@ const readListHeaderControlRects = (floatingControl) => {
     if (width <= 0 || height <= 0 || !isRendered(element)) {
       continue
     }
+    // Where the control is now, and, when the list's scrolling has carried it away, where it is
+    // again with the list back at the top.
+    rects.push({ left, top, right, bottom })
     const offset = readScrollOffset(element)
-    rects.push({
-      left: left + offset.x,
-      top: top + offset.y,
-      right: right + offset.x,
-      bottom: bottom + offset.y,
-    })
+    if (offset.x !== 0 || offset.y !== 0) {
+      rects.push({
+        left: left + offset.x,
+        top: top + offset.y,
+        right: right + offset.x,
+        bottom: bottom + offset.y,
+      })
+    }
   }
   return rects
 }
@@ -302,6 +324,13 @@ const MarkAllReadButton = ({
   }, [compact])
 
   const applyFloatingPosition = useCallback((nextPosition) => {
+    const { current } = floatingPositionRef
+    if (
+      current === nextPosition ||
+      (current && nextPosition && current.x === nextPosition.x && current.y === nextPosition.y)
+    ) {
+      return
+    }
     floatingPositionRef.current = nextPosition
     setPosition(nextPosition)
   }, [])
@@ -467,11 +496,31 @@ const MarkAllReadButton = ({
     // iOS opens the keyboard by shrinking only the visual viewport; window gets no resize then.
     const { visualViewport } = globalThis
     visualViewport?.addEventListener("resize", handleResize)
+    // Scrolling the list moves the controls the pill keeps clear of: the filters pin to the top
+    // of the list, then sit lower again with the list back at the top. Keep the saved place
+    // against where they are now, once a frame, unless a finger or the mouse is moving the pill.
+    let scrollFrame = null
+    const handleScroll = () => {
+      if (scrollFrame !== null || !isFloatingRef.current) {
+        return
+      }
+      scrollFrame = globalThis.requestAnimationFrame(() => {
+        scrollFrame = null
+        if (isFloatingRef.current && !pointerDragRef.current) {
+          reconcilePosition()
+        }
+      })
+    }
+    globalThis.document.addEventListener("scroll", handleScroll, { capture: true, passive: true })
     return () => {
       globalThis.removeEventListener("resize", handleResize)
       visualViewport?.removeEventListener("resize", handleResize)
+      globalThis.document.removeEventListener("scroll", handleScroll, { capture: true })
       if (resizeFrame !== null) {
         globalThis.cancelAnimationFrame(resizeFrame)
+      }
+      if (scrollFrame !== null) {
+        globalThis.cancelAnimationFrame(scrollFrame)
       }
       if (suppressClickTimerRef.current !== null) {
         globalThis.clearTimeout(suppressClickTimerRef.current)

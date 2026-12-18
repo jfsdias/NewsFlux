@@ -423,3 +423,103 @@ for (const viewport of ROOM_VIEWPORTS) {
     )
   }
 }
+
+/*
+ * LIST-ROOM-4 — the filters pin to the top of the list as it scrolls. With the list scrolled 500px,
+ * the pill dragged (or walked with Shift+arrows) onto the pinned Unread filter rests clear of it,
+ * and still does once the list is back at the top, where the filters sit lower again.
+ */
+
+// The box that scrolls the list: the nearest scrolling ancestor of the filters, which scroll with
+// the rows in the rail layout, or else of the rows (a phone held upright keeps the filters above).
+const scrollListTo = async (page, top) => {
+  const scrolled = await page.evaluate((y) => {
+    for (const selector of [".list-status-pills", ".entry-list"]) {
+      const start = document.querySelector(selector)
+      for (let node = start; node; node = node.parentElement) {
+        const { overflowY } = getComputedStyle(node)
+        if (/(auto|scroll)/.test(overflowY) && node.scrollHeight - node.clientHeight >= y) {
+          node.scrollTop = y
+          return node.scrollTop
+        }
+      }
+    }
+    return null
+  }, top)
+  expect(scrolled, `the list scrolls to ${top}`).toBe(top)
+  await nextFrames(page)
+}
+
+const unreadTarget = async (page, label) => {
+  const targets = await headerTargets(page)
+  const target = targets.find(({ name }) => name === "Unread")
+  expect(target, `${label}: Unread is visible`).toBeTruthy()
+  return target
+}
+
+for (const viewport of ROOM_VIEWPORTS) {
+  const size = `${viewport.width}x${viewport.height}`
+  for (const { suffix, details } of ENGINES) {
+    test(
+      `LIST-ROOM-4-drag-${size}${suffix}: scrolled 500px, dropped on the pinned Unread filter, the pill stays clear back at the top`,
+      details,
+      async ({ openApp }) => {
+        const { page } = await openRoomList(openApp, viewport)
+        await scrollListTo(page, 500)
+        const target = await unreadTarget(page, `${size} scrolled`)
+
+        await dragPillTo(page, target)
+        await expectNoControlCovered(page, `dropped on Unread at ${size}, scrolled 500`)
+        await scrollListTo(page, 0)
+        await expectNoControlCovered(page, `dropped on Unread at ${size}, back at the top`)
+        await expectHeaderClearAfterReload(page, `dropped on Unread at ${size}`)
+      },
+    )
+
+    test(
+      `LIST-ROOM-4-keys-${size}${suffix}: scrolled 500px, walked onto the pinned Unread filter with Shift+arrows, the pill stays clear back at the top`,
+      details,
+      async ({ openApp }) => {
+        const { page } = await openRoomList(openApp, viewport)
+        await scrollListTo(page, 500)
+        const target = await unreadTarget(page, `${size} scrolled`)
+        const pill = page.locator(".mark-all-read-action")
+        await pill.focus()
+
+        for (const axis of ["y", "x"]) {
+          for (let step = 0; step < 80; step += 1) {
+            const before = await pillCentre(page)
+            const distance = target[axis] - before[axis]
+            if (Math.abs(distance) < 16) {
+              break
+            }
+            const key =
+              axis === "y"
+                ? distance < 0
+                  ? "Shift+ArrowUp"
+                  : "Shift+ArrowDown"
+                : distance < 0
+                  ? "Shift+ArrowLeft"
+                  : "Shift+ArrowRight"
+            await page.keyboard.press(key)
+            await nextFrames(page)
+            const controls = await listControls(page)
+            const covered = controls.filter(({ coveredByPill }) => coveredByPill)
+            expect(
+              covered.map(({ name }) => name),
+              `${key} toward Unread at ${size}, scrolled 500`,
+            ).toEqual([])
+            const after = await pillCentre(page)
+            if (Math.abs(after[axis] - before[axis]) < 1) {
+              break
+            }
+          }
+        }
+        await expectNoControlCovered(page, `walked to Unread at ${size}, scrolled 500`)
+        await scrollListTo(page, 0)
+        await expectNoControlCovered(page, `walked to Unread at ${size}, back at the top`)
+        await expectHeaderClearAfterReload(page, `walked to Unread at ${size}`)
+      },
+    )
+  }
+}
