@@ -2,6 +2,7 @@
 # Discover headlines sidecar (services/discover_headlines, ADR 0004): owner-run preflight / apply / rollback / status.
 #
 #   sudo -E \
+#     [DISCOVER_READER_IP=10.254.254.28] \
 #     DISCOVER_READER_NETWORK=<private network shared by the Reader Caddy and the Summary API> \
 #     DISCOVER_EGRESS_NETWORK=<network the Summary API uses to reach Miniflux> \
 #     [DISCOVER_NEWS_NETWORK=<network with outbound HTTPS to news.google.com; default: the egress network>] \
@@ -21,7 +22,7 @@
 # inside the sidecar that news.google.com answers through the pinned, allowlisted client, and that the Reader
 # reaches the sidecar. Writes a receipt. The Caddy route ships with ai-functional-release.sh update-caddy and the
 # client flag with READER_SET_DISCOVER=1.
-# rollback: recreates the sidecar from the image that ran before this apply with this apply's settings, or removes
+# rollback: recreates the sidecar from the image that ran before this apply with its previous IP policy and this apply's other settings, or removes
 # the sidecar when nothing ran before. There is no volume, so nothing else is left behind.
 # status: state, health, image, revision and limits of the sidecar.
 #
@@ -42,9 +43,15 @@ PORT=8796
 MANAGED_LABEL=org.newsflux.managed-by=discover-deploy
 IMAGE_REPO=newsflux-discover-headlines
 COMMAND="${1:-}"
+SIDECAR_IP="${DISCOVER_READER_IP:-10.254.254.28}"
 
 die() { echo "$1=BLOCKED"; echo "CODE=$2"; exit 1; }
 gate() { echo "$1=$2"; }
+
+check_sidecar_ip() {
+  PREVIOUS_IP="$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/../sidecar_ip.py" \
+    "$READER_NETWORK" "$CONTAINER" "$SIDECAR_IP" "$1")" || die "$1" "${PREVIOUS_IP:-SIDECAR_IP_CHECK_FAILED}"
+}
 
 [[ "$COMMAND" =~ ^(preflight|apply|rollback|status)$ ]] || die USAGE COMMAND_REQUIRED
 
@@ -109,6 +116,8 @@ preflight() {
   if container_exists && [[ "$(container_label)" != "${MANAGED_LABEL#*=}" ]]; then
     die PREFLIGHT CONTAINER_NAME_TAKEN_BY_UNMANAGED_CONTAINER
   fi
+  check_sidecar_ip PREFLIGHT
+  gate SIDECAR_IP "$SIDECAR_IP"
   gate TRUSTED_PROXY_IP "$TRUSTED_IP"
   gate LIMIT_CPUS "$CPUS"
   gate LIMIT_MEMORY "$MEMORY"
@@ -150,9 +159,11 @@ remove_sidecar() { # only ever the managed sidecar
 
 start_sidecar() { # gate image -> the sidecar runs that image with this release's settings
   local network
+  local -a ip_args=()
+  [[ "$SIDECAR_IP" == dynamic ]] || ip_args=(--ip "$SIDECAR_IP")
   remove_sidecar "$1"
   docker create --name "$CONTAINER" --label "$MANAGED_LABEL" \
-    --network "$(setting READER_NETWORK)" --network-alias "$ALIAS" \
+    --network "$(setting READER_NETWORK)" --network-alias "$ALIAS" ${ip_args[@]+"${ip_args[@]}"} \
     --user 10001:10001 --read-only --tmpfs /tmp:rw,noexec,nosuid,size=16m \
     --cap-drop ALL --security-opt no-new-privileges:true \
     --cpus "$(setting CPUS)" --memory "$(setting MEMORY)" --memory-swap "$(setting MEMORY)" --pids-limit "$(setting PIDS)" \
@@ -161,7 +172,7 @@ start_sidecar() { # gate image -> the sidecar runs that image with this release'
   [[ "$(setting NEWS_NETWORK)" != "$(setting EGRESS_NETWORK)" ]] && networks+=("$(setting NEWS_NETWORK)")
   for network in "${networks[@]}"; do
     [[ "$network" == "$(setting READER_NETWORK)" ]] && continue
-    docker inspect -f "{{if index .NetworkSettings.Networks \"$network\"}}yes{{end}}" "$CONTAINER" | grep -qx yes && continue
+    docker inspect -f "{{if index .NetworkSettings.Networks \"$network\"}}yes{{end}}" "$CONTAINER" | grep -x yes >/dev/null && continue
     docker network connect "$network" "$CONTAINER" || die "$1" NETWORK_CONNECT_FAILED
   done
   docker start "$CONTAINER" >/dev/null || die "$1" START_FAILED
@@ -183,6 +194,9 @@ if [[ "$COMMAND" == rollback ]]; then
   else
     [[ "$PREVIOUS_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]] || die ROLLBACK PREVIOUS_IMAGE_INVALID
     docker image inspect "$PREVIOUS_IMAGE" >/dev/null 2>&1 || die ROLLBACK PREVIOUS_IMAGE_MISSING
+    READER_NETWORK="$(setting READER_NETWORK)"
+    SIDECAR_IP="$(head -n 1 "$RELEASE_DIR/previous-ip")" || die ROLLBACK PREVIOUS_IP_MISSING
+    check_sidecar_ip ROLLBACK
     start_sidecar ROLLBACK "$PREVIOUS_IMAGE"
     gate IMAGE "$PREVIOUS_IMAGE"
   fi
@@ -216,13 +230,18 @@ IMAGE_ID="$(docker build -q -f "$SRC/services/discover_headlines/Dockerfile" \
 gate BUILD PASS
 gate IMAGE "$IMAGE_ID"
 
+# Recheck after the build, before replacing the running sidecar.
+check_sidecar_ip APPLY
 PREVIOUS_IMAGE="$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null || true)"
 # Re-applying the release that is already running must not make it its own rollback target.
 if [[ "$PREVIOUS_IMAGE" == "$IMAGE_ID" && -s "$RELEASE_DIR/previous-image" ]]; then
   PREVIOUS_IMAGE="$(head -n 1 "$RELEASE_DIR/previous-image")"
   gate REAPPLY ROLLBACK_TARGET_KEPT
+else
+  printf '%s\n' "$PREVIOUS_IP" >"$RELEASE_DIR/previous-ip"
 fi
 {
+  printf 'SIDECAR_IP=%s\n' "$SIDECAR_IP"
   printf 'READER_NETWORK=%s\n' "$READER_NETWORK"
   printf 'EGRESS_NETWORK=%s\n' "$EGRESS_NETWORK"
   printf 'NEWS_NETWORK=%s\n' "$NEWS_NETWORK"
@@ -245,7 +264,7 @@ ROLLBACK_HINT="ROLLBACK=sudo -E APPROVED_SHA=$APPROVED_SHA bash $SRC/ops/deploy/
 docker exec "$CONTAINER" python -c 'from services.discover_headlines.editions import WORLD_EDITIONS; from services.discover_headlines.provider import GoogleNewsProvider; assert GoogleNewsProvider().fetch(WORLD_EDITIONS["US"], "TOP", region="WORLD")' \
   >/dev/null 2>&1 || { echo "$ROLLBACK_HINT"; die APPLY NEWS_UPSTREAM_NOT_REACHABLE_FROM_SIDECAR; }
 gate NEWS_UPSTREAM_FROM_SIDECAR PASS
-docker exec "$READER_CONTAINER" wget -qO- -T 5 "http://$ALIAS:$PORT/healthz" 2>/dev/null | grep -q '"status":"ok"' \
+docker exec "$READER_CONTAINER" wget -qO- -T 5 "http://$ALIAS:$PORT/healthz" 2>/dev/null | grep '"status":"ok"' >/dev/null \
   || { echo "$ROLLBACK_HINT"; die APPLY READER_CANNOT_REACH_SIDECAR; }
 gate READER_REACHES_SIDECAR PASS
 [[ "$(protected_identity)" == "$protected_before" ]] || { echo "$ROLLBACK_HINT"; die APPLY PROTECTED_CONTAINER_CHANGED; }
@@ -254,6 +273,7 @@ printf '%s\n' "$APPROVED_SHA" >"$STATE_ROOT/CURRENT"
   echo "APPROVED_SHA=$APPROVED_SHA"
   echo "SIDECAR=$CONTAINER $(docker inspect -f '{{.Image}} {{.State.Health.Status}}' "$CONTAINER")"
   echo "PREVIOUS_IMAGE=${PREVIOUS_IMAGE:-none}"
+  echo "SIDECAR_IP=$SIDECAR_IP"
   echo "TRUSTED_PROXY_IP=$TRUSTED_IP"
   echo "NETWORKS=reader:$READER_NETWORK egress:$EGRESS_NETWORK news:$NEWS_NETWORK"
   echo "LIMITS=cpus=$CPUS memory=$MEMORY pids=$PIDS"

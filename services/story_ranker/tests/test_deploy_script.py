@@ -14,6 +14,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
+from ops.deploy.sidecar_ip_cases import NETWORK_COMMANDS, SidecarIPCases
+
 REPO = Path(__file__).resolve().parents[3]
 SCRIPT = REPO / "ops/deploy/story-ranker/deploy.sh"
 IMAGE = "sha256:" + "ab" * 32
@@ -90,7 +92,7 @@ def tags(digest=DIGEST, name="qwen3-embedding:0.6b"):
     return json.dumps({"models": [{"name": "other:latest", "digest": "00"}, {"name": name, "digest": digest}]})
 
 
-class StoryRankerDeployScriptTests(unittest.TestCase):
+class StoryRankerDeployScriptTests(SidecarIPCases, unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -105,7 +107,7 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
         self.sha = git("rev-parse", "HEAD", cwd=origin)
         bindir = root / "bin"
         bindir.mkdir()
-        (bindir / "docker").write_text(FAKE_DOCKER)
+        (bindir / "docker").write_text(FAKE_DOCKER.replace('case "$1" in', NETWORK_COMMANDS + 'case "$1" in'))
         (bindir / "docker").chmod(0o755)
         meminfo = root / "meminfo"
         meminfo.write_text(MEMINFO.format(available=8192000))
@@ -154,6 +156,8 @@ class StoryRankerDeployScriptTests(unittest.TestCase):
                      "STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER", "STORY_RANKER_EMBEDDING_MODEL_ALIAS",
                      "STORY_RANKER_LITELLM_KEY_FILE", "STORY_RANKER_PROBE_IMAGE", "STORY_RANKER_KEY_FILE_UID"):
             self.env.pop(name, None)
+
+        self.setup_network("STORY_RANKER", "newsflux-story-ranker", "10.254.254.29")
 
     def run_script(self, command, **env):
         result = subprocess.run(["bash", str(SCRIPT), command], env={**self.env, **env},

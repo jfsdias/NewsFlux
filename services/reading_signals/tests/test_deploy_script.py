@@ -13,6 +13,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
+from ops.deploy.sidecar_ip_cases import NETWORK_COMMANDS, SidecarIPCases
+
 REPO = Path(__file__).resolve().parents[3]
 SCRIPT = REPO / "ops/deploy/reading-signals/deploy.sh"
 IMAGE = "sha256:" + "ab" * 32
@@ -32,9 +34,14 @@ FAKE_DOCKER = textwrap.dedent(r'''
         echo /data/backups/reading-signals-20261128T000000Z.sqlite3; exit 0 ;;
       image) [[ "$3" == "${FAKE_MISSING_IMAGE:-}" ]] && exit 1; exit 0 ;;
       compose)
+        env_file=""; prev=""
+        for arg in "$@"; do [[ "$prev" == "--env-file" ]] && env_file="$arg"; prev="$arg"; done
+        if [[ "$*" == *" config --format json" ]]; then
+          ip="$(sed -n 's/^READING_SIGNALS_READER_IP=//p' "$env_file")"
+          [[ -n "${FAKE_OLD_COMPOSE:-}" ]] && ip=""
+          printf '{"networks":{"reader_private":{"name":"newsflux_pilot_summary_private"}},"services":{"reading-signals":{"networks":{"reader_private":{"aliases":["reading-signals"],"ipv4_address":"%s"}}}}}\n' "${READING_SIGNALS_READER_IP-$ip}"
+        fi
         if [[ "$*" == *" up "* ]]; then
-          env_file=""; prev=""
-          for arg in "$@"; do [[ "$prev" == "--env-file" ]] && env_file="$arg"; prev="$arg"; done
           grep '^READING_SIGNALS_IMAGE=' "$env_file" | cut -d= -f2 >"$FAKE_RUNNING"
         fi
         [[ "$*" == *" down "* || "$*" == *" down" ]] && rm -f "$FAKE_RUNNING"
@@ -46,6 +53,7 @@ FAKE_DOCKER = textwrap.dedent(r'''
         fi
         [[ "$*" == *"newsflux-reading-signals"* ]] || exit 1
         [[ -f "$FAKE_RUNNING" ]] || exit 1
+        if [[ "$*" == *"com.docker.compose.project"* ]]; then echo newsflux-reading-signals/reading-signals; exit 0; fi
         if [[ "$*" == *"State.Health"* ]]; then printf '%s\n' "${FAKE_HEALTH:-healthy}"; exit 0; fi
         if [[ "$*" == *"{{.Image}}"* ]]; then cat "$FAKE_RUNNING"; exit 0; fi
         exit 0 ;;
@@ -58,7 +66,7 @@ def git(*args, cwd):
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
 
-class DeployScriptTests(unittest.TestCase):
+class DeployScriptTests(SidecarIPCases, unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -76,7 +84,7 @@ class DeployScriptTests(unittest.TestCase):
         self.sha = git("rev-parse", "HEAD", cwd=origin)
         bindir = root / "bin"
         bindir.mkdir()
-        (bindir / "docker").write_text(FAKE_DOCKER)
+        (bindir / "docker").write_text(FAKE_DOCKER.replace('case "$1" in', NETWORK_COMMANDS + 'case "$1" in'))
         (bindir / "docker").chmod(0o755)
         self.log = root / "docker.log"
         self.state = root / "state"
@@ -97,6 +105,8 @@ class DeployScriptTests(unittest.TestCase):
             "FAKE_IMAGE": IMAGE,
             "FAKE_READER_IP": "10.254.254.18",
         }
+
+        self.setup_network("READING_SIGNALS", "newsflux-reading-signals", "10.254.254.30")
 
     def run_script(self, command, **env):
         result = subprocess.run(["bash", str(SCRIPT), command], env={**self.env, **env},
@@ -123,12 +133,16 @@ class DeployScriptTests(unittest.TestCase):
             "READING_SIGNALS_MINIFLUX_BASE_URL=https://miniflux.example.test",
             "READING_SIGNALS_ALLOWED_WEB_ORIGINS=https://news.example.test",
             "READING_SIGNALS_READER_NETWORK=newsflux_pilot_summary_private",
+            "READING_SIGNALS_READER_IP=10.254.254.30",
             "READING_SIGNALS_EGRESS_NETWORK=ai_internal",
         ])
         self.assertEqual(git("rev-parse", "HEAD", cwd=self.release / "source"), self.sha)
         calls = self.docker_calls()
         build = next(c for c in calls if c.startswith("build "))
         self.assertIn(f"org.opencontainers.image.revision={self.sha}", build)
+        compose = (self.release / "source/ops/deploy/reading-signals/compose.yaml").read_text()
+        self.assertIn('ipv4_address: "${READING_SIGNALS_READER_IP-10.254.254.30}"', compose)
+        self.assertIn('aliases: ["reading-signals"]', compose)
         up = next(c for c in calls if c.startswith("compose ") and " up " in c)
         self.assertIn("-p newsflux-reading-signals", up)
         self.assertIn("--profile reading-signals", up)
@@ -150,6 +164,12 @@ class DeployScriptTests(unittest.TestCase):
         self.assertEqual(self.run_script("apply")[0], 0)
         code, out = self.run_script("backup", FAKE_BACKUP_FAILS="1")
         self.assertEqual((code, "BACKUP_FAILED" in out), (1, True))
+
+    def test_compose_ignoring_fixed_ip_is_blocked_before_up(self):
+        code, out = self.run_script("apply", FAKE_OLD_COMPOSE="1")
+        self.assertNotEqual(code, 0)
+        self.assertIn("CODE=COMPOSE_READER_ENDPOINT_MISMATCH", out)
+        self.assertFalse(any(" up " in c for c in self.docker_calls()))
 
     def test_invalid_inputs_block_before_any_write(self):
         cases = {
