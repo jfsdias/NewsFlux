@@ -47,8 +47,8 @@ Dark theme is the primary target. All copy is time-neutral.
   goes back in every browsing direction, and the arrows and swipes swap when
   `contentBrowsingDirection` is RTL. A spread turns two pages at a time.
 - A forward turn sends **one** batch `updateEntriesStatus` PUT with the page's unread, unstarred
-  stories — only when articles are marked as read on view (`markReadBy: "view"`); with
-  "manually" the page turns without touching any status — and shows the undo toast "5 marked read · Undo" in the footer. Undo (button, `Z`, ⌘Z)
+  stories (Catch up is a read-through mode, so this holds whatever `markReadBy` says for the
+  lists) and shows the undo toast "5 marked read · Undo" in the footer. Undo (button, `Z`, ⌘Z)
   restores them with one batch PUT and returns to that page. If Miniflux refuses, the stories stay
   unread (optimistic rollback), an error toast says so, and the reader stays on the page turned to.
 - `aria-live` announces each arrival: "Page 4 of 12, Technology. 5 marked read."
@@ -57,8 +57,7 @@ Dark theme is the primary target. All copy is time-neutral.
 
 ### Per story
 
-- Tap / Enter opens the reader (marking that story read only when `markReadBy` is "view", like a
-  list card); back returns to the same page.
+- Tap / Enter opens the reader (and marks that story read); back returns to the same page.
 - Star toggle labelled "Later" (starred stories are never marked by a turn).
 - Long-press (500 ms) or the lead's Summarize button (`S`) opens the SummarySheet, labelled
   "Summary · NewsFlux".

@@ -15,7 +15,7 @@ import { expect, test } from "./support/fixtures.js"
 const INNER_LANDSCAPE = { width: 951, height: 669 }
 const OUTER_LANDSCAPE = { width: 678, height: 466 }
 const ACTIONS = ["Previous page", "Next page", "Undo", "Summarize"]
-const HINTS = ["← · J", "→ · L", "Z", "S"]
+const HINTS = ["K", "J", "Z", "S"]
 // Deck buttons: the spec's 200×150 on the inner screen. On the outer screen (678×466, 256px for
 // the deck) four 200px buttons cannot fit; 140×120 keeps each one over three thumb widths wide and
 // well above the 44px touch minimum, with the toast row and progress line still visible.

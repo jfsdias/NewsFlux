@@ -99,10 +99,10 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   const { isDesktop } = useWindowClass()
   const prefersReducedMotion = useStore(prefersReducedMotionState)
   const prefersDesk = useStore(morningDeskModeState)
-  // Settings › Reading: which half holds the deck (the bottom one unless swapped), how articles
-  // are marked as read, and which way content is browsed (the horizontal keys follow it).
-  const { contentBrowsingDirection, deskControlsPosition, markReadBy } = useStore(settingsState, {
-    keys: ["contentBrowsingDirection", "deskControlsPosition", "markReadBy"],
+  // Settings › Reading: which half holds the deck (the bottom one unless swapped) and which way
+  // content is browsed (the horizontal keys follow it).
+  const { contentBrowsingDirection, deskControlsPosition } = useStore(settingsState, {
+    keys: ["contentBrowsingDirection", "deskControlsPosition"],
   })
   const rightToLeft = isRightToLeftBrowsing(contentBrowsingDirection)
   const posture = useDeskPosture()
@@ -298,12 +298,9 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
       return
     }
     const target = Math.min(pages.length, index + pagesPerView)
-    // Like the rest of the app, a turn marks what was left behind read only when articles are
-    // marked as read on view; with "manually" the page turns without touching any status.
-    const ids =
-      markReadBy === "view"
-        ? selectTurnMarkIds(pages, { entryOf, fromIndex: index, pagesPerView })
-        : []
+    // Catch up is a read-through mode: a forward turn marks what was left behind (undo restores
+    // it), whatever markReadBy says for the lists. See docs/design/morning-edition.md.
+    const ids = selectTurnMarkIds(pages, { entryOf, fromIndex: index, pagesPerView })
     goTo(target, "forward")
     if (ids.length === 0) {
       announceArrival(target)
@@ -334,7 +331,6 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
     goTo,
     index,
     isReading,
-    markReadBy,
     pages,
     pagesPerView,
     polyglot,
@@ -373,12 +369,15 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
         return
       }
       const fresh = entryOf(entry.id) ?? entry
+      if (fresh.status === "unread") {
+        updateEntriesStatusOptimistically([fresh], "read", () =>
+          Message.error(polyglot.t("actions.mark_as_read_error")),
+        )
+      }
       setSheetEntryId(null)
-      // handleEntryClick marks the story read itself when the settings say "view", exactly like
-      // opening a card in the list; with "manually" it opens without touching the status.
-      handleEntryClick(fresh)
+      handleEntryClick({ ...fresh, status: "read" })
     },
-    [activeContent, entryOf, handleEntryClick],
+    [activeContent, entryOf, handleEntryClick, polyglot],
   )
 
   const toggleStar = useCallback(
