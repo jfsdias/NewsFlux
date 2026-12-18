@@ -23,6 +23,27 @@ const readDismissCount = (feedId) => {
 
 export const feedTriageDismissalsState = atom({})
 
+// Entry ids the user marked "not clickbait" (local only); they lose the badge immediately and
+// their feed's counter rises (3 dismissals -> +0.1 threshold, ceiling 0.95).
+export const dismissedClickbaitEntriesState = atom(new Set())
+
+const ENTRIES_KEY = "feed-triage:not-clickbait-entries"
+
+const loadDismissedEntries = () => {
+  try {
+    const raw = globalThis.localStorage?.getItem(ENTRIES_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    if (Array.isArray(parsed)) {
+      dismissedClickbaitEntriesState.set(
+        new Set(parsed.map(Number).filter((value) => Number.isFinite(value))),
+      )
+    }
+  } catch {
+    // No storage (SSR/tests): nothing dismissed yet.
+  }
+}
+loadDismissedEntries()
+
 const loadDismissals = () => {
   const counts = {}
   try {
@@ -50,6 +71,14 @@ export const dismissClickbaitEntry = (entryId, feedId) => {
     // Feedback is best-effort local state.
   }
   feedTriageDismissalsState.set(next)
+  const entries = new Set(dismissedClickbaitEntriesState.get())
+  entries.add(Number(entryId))
+  try {
+    globalThis.localStorage?.setItem(ENTRIES_KEY, JSON.stringify([...entries]))
+  } catch {
+    // Best-effort local state.
+  }
+  dismissedClickbaitEntriesState.set(entries)
   return next[id]
 }
 
@@ -233,8 +262,14 @@ export const startFeedTriageRuntime = ({ getPairs = getNearDuplicates } = {}) =>
 // View-only projection: repeated groups collapsed under their representative, clickbait entries
 // hidden when the user asked for it (reversible), canonical order untouched.
 export const feedTriageProjectionState = computed(
-  [duplicateProjectionState, feedTriageResultState, feedTriageViewState, settingsState],
-  (entries, result, view, settings) => {
+  [
+    duplicateProjectionState,
+    feedTriageResultState,
+    feedTriageViewState,
+    settingsState,
+    dismissedClickbaitEntriesState,
+  ],
+  (entries, result, view, settings, dismissed) => {
     if (!settings.feedTriage || result.scope === null || !result.largeView) {
       return {
         scope: result.scope,
@@ -248,7 +283,11 @@ export const feedTriageProjectionState = computed(
     }
     const ids = view.scope === result.scope ? view.ids : new Set()
     const projected = projectRepeatedGroups(entries, result.groups, ids)
-    const clickbaitById = result.clickbait ?? {}
+    // Local "not clickbait" feedback removes the badge for that entry right away.
+    const clickbaitById = {}
+    for (const [id, value] of Object.entries(result.clickbait ?? {})) {
+      clickbaitById[id] = dismissed.has(Number(id)) ? { ...value, isClickbait: false } : value
+    }
     const visible = settings.hideClickbait
       ? projected.entries.filter((entry) => !clickbaitById[Number(entry?.id)]?.isClickbait)
       : projected.entries
