@@ -19,6 +19,7 @@ const ArticleListItem = ({
   displayTitle,
   entry,
   feed,
+  metaBadge,
   previewContent,
   sourceDescriptionId,
   sourceName,
@@ -49,6 +50,7 @@ const ArticleListItem = ({
       </div>
 
       <div className="list-entry-meta">
+        {metaBadge}
         {showEstimatedReadingTime && (
           <span className="list-entry-reading-time">
             <IconClockCircle aria-hidden="true" />

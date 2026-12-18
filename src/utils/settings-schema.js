@@ -185,6 +185,10 @@ const SETTINGS_SCHEMA = {
   edgeToEdgeImages: booleanSetting(false),
   enableContextMenu: booleanSetting(true),
   enableSwipeGesture: booleanSetting(true),
+  // Feed triage (repeated articles + SEO clickbait): groups and marks only, never hides without
+  // an explicit action. Kill switch on, "hide clickbait" off by default.
+  feedTriage: booleanSetting(true),
+  hideClickbait: booleanSetting(false),
   fontFamily: enumSetting("system-ui", FONT_FAMILIES, FONT_FAMILY_MIGRATIONS),
   fontSize: numberSetting(1.125, MIN_ARTICLE_FONT_SIZE, MAX_ARTICLE_FONT_SIZE, {
     precision: 2,

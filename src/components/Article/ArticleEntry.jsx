@@ -1,4 +1,4 @@
-import { Button, Divider, Dropdown, Menu, Notification } from "@arco-design/web-react/es"
+import { Button, Divider, Dropdown, Menu, Notification, Tooltip } from "@arco-design/web-react/es"
 import {
   IconArrowDown,
   IconArrowUp,
@@ -26,8 +26,9 @@ import { hasCoarsePointerState } from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import { contentState, createEntrySelectedState } from "@/store/contentState"
 import { catalogFeedsByIdState, hasIntegrationsState } from "@/store/dataState"
+import { dismissClickbaitEntry, feedTriageProjectionState } from "@/store/feedTriageState"
 import { requestMuteSource } from "@/store/muteState"
-import { articleEntryInteractionSettingsState } from "@/store/settingsState"
+import { articleEntryInteractionSettingsState, settingsState } from "@/store/settingsState"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 import {
   getSwipeDirectionAction,
@@ -36,6 +37,7 @@ import {
   isSwipeSwapped,
   SWIPE_ACTIONS,
 } from "@/utils/entry-swipe"
+import { feedTriageT } from "@/utils/feed-triage/strings"
 import {
   createTimedOneShotActionStore,
   MARK_ALL_READ_UNDO_DURATION_MS,
@@ -108,6 +110,8 @@ const ArticleEntry = ({
     articleEntryInteractionSettingsState,
   )
   const { infoFrom } = useStore(contentState, { keys: ["infoFrom"] })
+  const { language } = useStore(settingsState, { keys: ["language"] })
+  const triage = useStore(feedTriageProjectionState)
   const catalogFeedsById = useStore(catalogFeedsByIdState)
   const hasIntegrations = useStore(hasIntegrationsState)
   const { polyglot } = useStore(polyglotState)
@@ -121,6 +125,37 @@ const ArticleEntry = ({
     polyglot.t("article_card.untitled_article"),
   )
   const sourceFeed = catalogFeedsById.get(String(entry.feed?.id)) ?? entry.feed ?? {}
+  // Feed triage (L3): a discreet badge in the meta line, with the top signals in the tooltip.
+  const clickbait = triage.clickbaitById?.[Number(entry.id)]
+  const triageLocale = { locale: language }
+  const clickbaitBadge = clickbait?.isClickbait ? (
+    <Tooltip
+      trigger="hover"
+      content={
+        <div className="clickbait-tooltip" data-testid="clickbait-tooltip">
+          <div className="clickbait-tooltip-title">
+            {feedTriageT("tooltip_title", triageLocale)}
+          </div>
+          <ul className="clickbait-tooltip-signals">
+            {(clickbait.signals ?? []).map((signal) => (
+              <li key={signal}>{feedTriageT(`signals.${signal}`, triageLocale)}</li>
+            ))}
+          </ul>
+        </div>
+      }
+    >
+      <button
+        aria-label={feedTriageT("badge_label", triageLocale)}
+        className="clickbait-badge"
+        data-entry-id={entry.id}
+        data-testid="clickbait-badge"
+        type="button"
+        onClick={(event) => event.preventDefault()}
+      >
+        {feedTriageT("badge_label", triageLocale)}
+      </button>
+    </Tooltip>
+  ) : null
   const sourceName = getSourceDisplayName(sourceFeed) ?? ""
   const sourceDescriptionId = `${useId()}-source`
   const contextMenuId = `article-entry-menu-${useId()}`
@@ -367,6 +402,7 @@ const ArticleEntry = ({
           displayTitle={displayTitle}
           entry={entry}
           feed={sourceFeed}
+          metaBadge={clickbaitBadge}
           previewContent={previewContent}
           sourceDescriptionId={sourceDescriptionId}
           sourceName={sourceName}
@@ -468,6 +504,19 @@ const ArticleEntry = ({
             </Menu.Item>
           )}
 
+          {clickbaitBadge && (
+            <Menu.Item
+              key="not-clickbait"
+              data-testid="not-clickbait-action"
+              onClick={() => dismissClickbaitEntry(entry.id, entry.feed?.id)}
+            >
+              <div className="settings-menu-item">
+                <span>{feedTriageT("not_clickbait", triageLocale)}</span>
+                <IconRecord aria-hidden="true" />
+              </div>
+            </Menu.Item>
+          )}
+
           <Divider style={{ margin: "4px 0" }} />
 
           <Menu.Item
@@ -538,6 +587,7 @@ const ArticleEntry = ({
               displayTitle={displayTitle}
               entry={entry}
               feed={sourceFeed}
+              metaBadge={clickbaitBadge}
               previewContent={previewContent}
               quickActions={cardQuickActions}
               sourceDescriptionId={sourceDescriptionId}

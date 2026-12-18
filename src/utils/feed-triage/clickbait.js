@@ -5,7 +5,7 @@
 // The feature definitions mirror train_clickbait.py exactly (same names, same order, same
 // arithmetic), so the emitted weights apply as trained.
 
-import modelJson from "./clickbait-model.json" with { type: "json" } // eslint-disable-line import/extensions
+import modelJson from "./clickbait-model.json" with { type: "json" }
 
 export const CLICKBAIT_MODEL = Object.freeze(modelJson)
 
@@ -16,42 +16,136 @@ export const CLICKBAIT_FEATURES = Object.freeze([...CLICKBAIT_MODEL.features])
 // ("Veja as fotos...") score 0.5, so legitimate uses are not drowned. Mirrors train_clickbait.py.
 const CURIOSITY_STRONG = [
   // PT
-  "voce nao vai acreditar", "nao vai acreditar", "nao vai adivinhar", "voce nao vai adivinhar",
-  "o que acontece", "o que aconteceu", "o que vai acontecer", "vai te chocar", "vai te surpreender",
-  "sera que", "como assim", "o que isto", "o detalhe",
+  "voce nao vai acreditar",
+  "nao vai acreditar",
+  "nao vai adivinhar",
+  "voce nao vai adivinhar",
+  "o que acontece",
+  "o que aconteceu",
+  "o que vai acontecer",
+  "vai te chocar",
+  "vai te surpreender",
+  "sera que",
+  "como assim",
+  "o que isto",
+  "o detalhe",
   // EN
-  "you wont believe", "you will never guess", "you wont guess", "you wont guess what",
-  "what happened next", "what happens", "watch this", "the truth about", "you have been",
-  "you re", "shocking", "unbelievable", "the reason why", "heres why",
+  "you wont believe",
+  "you will never guess",
+  "you wont guess",
+  "you wont guess what",
+  "what happened next",
+  "what happens",
+  "watch this",
+  "the truth about",
+  "you have been",
+  "you re",
+  "shocking",
+  "unbelievable",
+  "the reason why",
+  "heres why",
   // ES
-  "no vas a creer", "no lo vas a creer", "no vas a adivinar", "esto es lo que",
-  "mira lo que", "lo que paso", "la verdad sobre", "lo que le pasa", "te sorprendera", "te chocara",
+  "no vas a creer",
+  "no lo vas a creer",
+  "no vas a adivinar",
+  "esto es lo que",
+  "mira lo que",
+  "lo que paso",
+  "la verdad sobre",
+  "lo que le pasa",
+  "te sorprendera",
+  "te chocara",
   "la razon por la que",
 ]
 const CURIOSITY_WEAK = [
-  "veja", "entenda", "saiba", "confira", "descubra", "por que", // PT
-  "see what", "find out", "learn how", "discover", "why", // EN
-  "descubre", "averigua", "mira", "por que", // ES
+  "veja",
+  "entenda",
+  "saiba",
+  "confira",
+  "descubra",
+  "por que", // PT
+  "see what",
+  "find out",
+  "learn how",
+  "discover",
+  "why", // EN
+  "descubre",
+  "averigua",
+  "mira",
+  "por que", // ES
 ]
 
 const SUPERLATIVE_EMOTION = [
   // PT
-  "maior", "melhor", "pior", "nunca", "sempre", "absurdo", "incrivel", "chocante",
-  "historico", "epico", "impressionante", "ultimo", "unico", "inedito", "surpreendente",
+  "maior",
+  "melhor",
+  "pior",
+  "nunca",
+  "sempre",
+  "absurdo",
+  "incrivel",
+  "chocante",
+  "historico",
+  "epico",
+  "impressionante",
+  "ultimo",
+  "unico",
+  "inedito",
+  "surpreendente",
   // EN
-  "greatest", "best", "worst", "never", "always", "absurd", "incredible", "shocking",
-  "historic", "epic", "amazing", "unprecedented", "unbelievable", "insane",
+  "greatest",
+  "best",
+  "worst",
+  "never",
+  "always",
+  "absurd",
+  "incredible",
+  "shocking",
+  "historic",
+  "epic",
+  "amazing",
+  "unprecedented",
+  "unbelievable",
+  "insane",
   // ES
-  "mayor", "mejor", "peor", "nunca", "siempre", "absurdo", "increible", "chocante",
-  "historico", "epico", "impresionante", "inedito",
+  "mayor",
+  "mejor",
+  "peor",
+  "nunca",
+  "siempre",
+  "absurdo",
+  "increible",
+  "chocante",
+  "historico",
+  "epico",
+  "impresionante",
+  "inedito",
 ]
 
 // Deictic pronouns without a referent in the title (demonstratives and 2nd person): bait uses
 // them to address the reader directly, hard news rarely does. Mirrors train_clickbait.py.
 const DEICTIC_TOKENS = new Set([
-  "isso", "este", "esta", "esse", "essa", "disto", "deste", "dessa", "voce", "você", // PT
-  "this", "that", "these", "those", "you", "your", // EN
-  "esto", "esta", "ese", "esa", "tu", "ti", "te", // ES
+  "isso",
+  "este",
+  "esta",
+  "esse",
+  "essa",
+  "disto",
+  "deste",
+  "dessa",
+  "voce", // PT
+  "this",
+  "that",
+  "these",
+  "those",
+  "you",
+  "your", // EN
+  "esto",
+  "ese",
+  "esa",
+  "tu",
+  "ti",
+  "te", // ES
 ])
 
 const STOP_WORDS = new Set(
@@ -80,7 +174,8 @@ export const CLICKBAIT_FEED_STEP = 0.1
 export const feedClickbaitThreshold = (baseThreshold, dismissCount) =>
   Math.min(
     CLICKBAIT_FEED_THRESHOLD_CEILING,
-    baseThreshold + CLICKBAIT_FEED_STEP * Math.floor((dismissCount ?? 0) / CLICKBAIT_DISMISSALS_PER_STEP),
+    baseThreshold +
+      CLICKBAIT_FEED_STEP * Math.floor((dismissCount ?? 0) / CLICKBAIT_DISMISSALS_PER_STEP),
   )
 
 const fold = (text) =>
@@ -91,13 +186,20 @@ const fold = (text) =>
     .replaceAll(/\s+/gu, " ")
     .trim()
 
-const escapeRegExp = (value) => value.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&")
+const escapeRegExp = (value) => value.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)
 
-const STRONG_RES = CURIOSITY_STRONG.map((phrase) => new RegExp(`\\b${escapeRegExp(phrase)}\\b`, "u"))
-const WEAK_RES = CURIOSITY_WEAK.map((phrase) => new RegExp(`\\b${escapeRegExp(phrase)}\\b`, "u"))
-const SUPERLATIVE_RES = SUPERLATIVE_EMOTION.map((word) => new RegExp(`\\b${escapeRegExp(word)}\\b`, "u"))
+const STRONG_RES = CURIOSITY_STRONG.map(
+  (phrase) => new RegExp(String.raw`\b${escapeRegExp(phrase)}\b`, "u"),
+)
+const WEAK_RES = CURIOSITY_WEAK.map(
+  (phrase) => new RegExp(String.raw`\b${escapeRegExp(phrase)}\b`, "u"),
+)
+const SUPERLATIVE_RES = SUPERLATIVE_EMOTION.map(
+  (word) => new RegExp(String.raw`\b${escapeRegExp(word)}\b`, "u"),
+)
 
-const hasAny = (foldedTitle, patterns) => (patterns.some((pattern) => pattern.test(foldedTitle)) ? 1 : 0)
+const hasAny = (foldedTitle, patterns) =>
+  patterns.some((pattern) => pattern.test(foldedTitle)) ? 1 : 0
 
 const curiosityLevel = (foldedTitle) => {
   if (hasAny(foldedTitle, STRONG_RES)) {
@@ -107,7 +209,8 @@ const curiosityLevel = (foldedTitle) => {
 }
 
 const wordTokens = (text) => String(text ?? "").match(WORD_RE) ?? []
-const contentTokens = (text) => wordTokens(text).filter((word) => word.length >= 2 && !STOP_WORDS.has(word))
+const contentTokens = (text) =>
+  wordTokens(text).filter((word) => word.length >= 2 && !STOP_WORDS.has(word))
 
 /**
  * The explainable features of one entry, all in [0, 1], keyed by CLICKBAIT_FEATURES order.
@@ -123,7 +226,8 @@ export const clickbaitFeatures = (title, body = "") => {
   const leadContent = new Set(contentTokens(bodyWords.slice(0, LEAD_WORDS).join(" ")))
   const titleContent = new Set(content)
   const union = new Set([...titleContent, ...leadContent])
-  const jaccard = union.size === 0 ? 0 : [...titleContent].filter((w) => leadContent.has(w)).length / union.size
+  const jaccard =
+    union.size === 0 ? 0 : [...titleContent].filter((w) => leadContent.has(w)).length / union.size
 
   const letters = original.match(LETTER_RE) ?? []
   const uppercase = letters.filter((ch) => UPPERCASE_RE.test(ch)).length

@@ -453,7 +453,12 @@
     "controls_label": "List actions",
     "folder_icon_label": "Folder",
     "view_picker_all": "All folders",
-    "view_picker_option": "%{name}, %{count} unread"
+    "view_picker_option": "%{name}, %{count} unread",
+    "show_repeated": "Show %{smart_count} repeat |||| Show %{smart_count} repeats",
+    "hide_repeated": "Hide repeats",
+    "clickbait_badge": "Likely clickbait",
+    "not_clickbait_action": "Not clickbait",
+    "clickbait_signals_title": "Clickbait signals"
   },
   "article_toc": {
     "tooltip": "Table of contents",
@@ -1233,7 +1238,11 @@
     "learn_from_reading_off": "Off",
     "learn_from_reading_no_data": "No data yet",
     "learn_from_reading_sources": "%{smart_count} source |||| %{smart_count} sources",
-    "discover": "Discover"
+    "discover": "Discover",
+    "feed_triage_label": "Feed triage",
+    "feed_triage_description": "In large views, group repeated articles under one entry and mark likely SEO clickbait. Nothing is hidden or marked read without your action.",
+    "hide_clickbait_label": "Hide clickbait",
+    "hide_clickbait_description": "When feed triage marks an entry as likely clickbait, hide it from the list. Reversible: turn this off to show them again."
   },
   "appearance": {
     "section_theme_interface": "Theme and interface",

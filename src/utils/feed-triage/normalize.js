@@ -15,8 +15,28 @@ const EDITORIAL_MARKERS = [
   "watch",
   "breaking",
 ]
-const BRACKET_PREFIX_RE = new RegExp(`^\\[(?:${EDITORIAL_MARKERS.join("|")})\\]\\s*`, "u")
-const MARKER_SEPARATOR_PREFIX_RE = new RegExp(`^(?:${EDITORIAL_MARKERS.join("|")})\\s*[|:]\\s*`, "u")
+// Accent-tolerant classes so raw titles like "VÍDEO:" or "ATUALIZADO" match the stripped markers.
+const ACCENT_CLASSES = {
+  a: "aàáâãä",
+  e: "eèéêë",
+  i: "iìíîï",
+  o: "oòóôõö",
+  u: "uùúûü",
+  c: "cç",
+  n: "nñ",
+  s: "sšś",
+  y: "yýÿ",
+}
+const markerPattern = (marker) =>
+  [...marker]
+    .map((ch) => {
+      const classChars = ACCENT_CLASSES[ch.toLowerCase()] ?? null
+      return classChars ? `[${classChars}]` : ch.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`)
+    })
+    .join("")
+const MARKER_PATTERN = EDITORIAL_MARKERS.map((marker) => markerPattern(marker)).join("|")
+const BRACKET_PREFIX_RE = new RegExp(String.raw`^\[(?:${MARKER_PATTERN})\]\s*`, "iu")
+const MARKER_SEPARATOR_PREFIX_RE = new RegExp(String.raw`^(?:${MARKER_PATTERN})\s*[|:]\s*`, "iu")
 const SITE_SUFFIX_RE = /\s+[|\-–—]\s+(.+)$/u
 
 // Small stop-word set (PT/EN/ES) for token Dice: function words never tell two stories apart.
@@ -40,31 +60,37 @@ export const foldText = (text) =>
     .trim()
 
 /**
- * The comparable form of a title: casefolded, accent-stripped, whitespace-collapsed, with editorial
- * prefixes ([URGENTE], "AO VIVO:", "WATCH |") and site suffixes (" - <feed title or host>",
- * " | <feed title or host>") removed. `siteNames` holds the normalized feed title and the entry URL's
- * host. Returns "" when nothing is left; callers must treat "" as no key.
+ * The raw title with editorial prefixes ([URGENTE], "AO VIVO:", "WATCH |") and site suffixes
+ * (" - <feed title or host>", " | <feed title or host>") removed, case preserved. Used for the
+ * headline-conflict vetoes, which must see the same text for every republished variant.
  */
-export const normalizeTitleKey = (title, siteNames = []) => {
-  let text = foldText(title)
+export const stripEditorialAffixes = (title, siteNames = []) => {
+  let text = String(title ?? "").trim()
   for (let pass = 0; pass < 5; pass += 1) {
-    let next = text.replace(BRACKET_PREFIX_RE, "")
-    next = next.replace(MARKER_SEPARATOR_PREFIX_RE, "")
+    const next = text.replace(BRACKET_PREFIX_RE, "").replace(MARKER_SEPARATOR_PREFIX_RE, "")
     if (next === text) {
       break
     }
     text = next.trim()
   }
-  const sites = siteNames.map((name) => foldText(name)).filter(Boolean)
+  const sites = new Set(siteNames.map((name) => foldText(name)).filter(Boolean))
   for (let pass = 0; pass < 5; pass += 1) {
     const match = text.match(SITE_SUFFIX_RE)
-    if (!match || !sites.includes(foldText(match[1]))) {
+    if (!match || !sites.has(foldText(match[1]))) {
       break
     }
     text = text.slice(0, match.index).trim()
   }
   return text
 }
+
+/**
+ * The comparable form of a title: casefolded, accent-stripped, whitespace-collapsed, with editorial
+ * prefixes and site suffixes removed. `siteNames` holds the feed title and the entry URL's host.
+ * Returns "" when nothing is left; callers must treat "" as no key.
+ */
+export const normalizeTitleKey = (title, siteNames = []) =>
+  foldText(stripEditorialAffixes(title, siteNames))
 
 /** Content tokens of a normalized title: words of 2+ chars, stop words removed, as a multiset. */
 export const titleTokens = (normalizedKey) => {
@@ -78,14 +104,15 @@ export const titleTokens = (normalizedKey) => {
 }
 
 /** Dice coefficient of two token multisets in [0, 1]: 2|A∩B| / (|A| + |B|). */
-export const tokenDice = (tokensA, tokensB) => {
-  const countsOf = (tokens) => {
-    const counts = new Map()
-    for (const token of tokens) {
-      counts.set(token, (counts.get(token) ?? 0) + 1)
-    }
-    return counts
+const countsOf = (tokens) => {
+  const counts = new Map()
+  for (const token of tokens) {
+    counts.set(token, (counts.get(token) ?? 0) + 1)
   }
+  return counts
+}
+
+export const tokenDice = (tokensA, tokensB) => {
   const countsA = countsOf(tokensA)
   const countsB = countsOf(tokensB)
   let shared = 0

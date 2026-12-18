@@ -1,3 +1,4 @@
+/* eslint-disable import/extensions -- node --test needs the explicit extension */
 import assert from "node:assert/strict"
 import test from "node:test"
 
@@ -92,7 +93,7 @@ test("the trained weights separate the labelled patterns", () => {
   assert.ok(!news.isClickbait, `news score ${news.score}`)
   assert.ok(bait.score > news.score)
   // Signals are feature names, at most 3, strongest first.
-  assert.ok(bait.signals.length >= 1 && bait.signals.length <= 3)
+  assert.ok(bait.signals.length > 0 && bait.signals.length <= 3)
   for (const signal of bait.signals) {
     assert.ok(CLICKBAIT_FEATURES.includes(signal), signal)
   }
@@ -106,7 +107,10 @@ test("legitimate 'veja' titles are not flagged", () => {
     "Veja os horários dos ônibus no feriado prolongado",
     "Veja a programação da TV aberta nesta semana",
   ]) {
-    const result = scoreClickbait(title, "A programação foi divulgada pela emissora nesta semana com os novos horários e estreias.")
+    const result = scoreClickbait(
+      title,
+      "A programação foi divulgada pela emissora nesta semana com os novos horários e estreias.",
+    )
     assert.ok(!result.isClickbait, `${title} scored ${result.score}`)
   }
 })

@@ -10,15 +10,15 @@ export const SIMHASH_MIN_WORDS = 80
 export const SIMHASH_MAX_HAMMING = 3
 
 const WORD_RE = /[\p{L}\p{N}]+/gu
-const FNV_OFFSET = 0xcbf2_9ce4_8422_325n
-const FNV_PRIME = 0x0000_0100_0000_01b3n
-const MASK_64 = 0xffff_ffff_ffff_ffffn
+const FNV_OFFSET = 0xc_bf_29_ce_48_42_23_25n
+const FNV_PRIME = 0x00_00_01_00_00_00_01_b3n
+const MASK_64 = 0xff_ff_ff_ff_ff_ff_ff_ffn
 
 /** FNV-1a 64-bit of a string, over its UTF-16 code units (stable across platforms and runs). */
 export const hash64 = (text) => {
   let hash = FNV_OFFSET
   for (const unit of String(text ?? "")) {
-    hash ^= BigInt(unit.charCodeAt(0))
+    hash ^= BigInt(unit.codePointAt(0))
     hash = BigInt.asUintN(64, hash * FNV_PRIME)
   }
   return hash & MASK_64
@@ -34,7 +34,7 @@ export const simhash64 = (text) => {
   if (wordCount(plain) < SIMHASH_MIN_WORDS) {
     return null
   }
-  const counters = new Array(64).fill(0)
+  const counters = Array.from({ length: 64 }, () => 0)
   for (const token of plain.match(WORD_RE) ?? []) {
     const tokenHash = hash64(token)
     for (let bit = 0; bit < 64; bit += 1) {

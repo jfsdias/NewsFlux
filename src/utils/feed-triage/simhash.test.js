@@ -1,7 +1,14 @@
+/* eslint-disable import/extensions -- node --test needs the explicit extension */
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { SIMHASH_MAX_HAMMING, SIMHASH_MIN_WORDS, hamming, simhash64, simhashNear } from "./simhash.js"
+import {
+  hamming,
+  simhash64,
+  SIMHASH_MAX_HAMMING,
+  SIMHASH_MIN_WORDS,
+  simhashNear,
+} from "./simhash.js"
 
 // A representative article body of ~180 words, written for this test.
 const BASE_TEXT = [
