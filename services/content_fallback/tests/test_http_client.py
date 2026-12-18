@@ -186,6 +186,9 @@ class PinnedHTTPClientTests(unittest.TestCase):
                 chunk, self._body = self._body[:limit], self._body[limit:]
                 return chunk
 
+            def close(self):
+                pass
+
             def getheaders(self):
                 return [("content-type", "text/plain")]
 
@@ -361,6 +364,9 @@ class PinnedHTTPClientTests(unittest.TestCase):
                 chunk, self._body = self._body[:limit], self._body[limit:]
                 return chunk
 
+            def close(self):
+                pass
+
             def getheaders(self):
                 return [("content-type", "text/plain")]
 
@@ -528,46 +534,103 @@ class PinnedHTTPClientTests(unittest.TestCase):
         )
 
 
-    def test_a_slow_exchange_cannot_outlive_its_time_budget(self) -> None:
-        # A real local server that answers every step just inside a per-operation socket timeout
-        # (0.3s apart) but finishes the whole exchange well after the 0.5s budget: the late
-        # response is refused instead of returned.
+    def _serve_once(self, script):
+        """Run `script(conn)` for one local connection; record when the client hung up."""
         import threading
         import time as real_time
 
         listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         listener.bind(("127.0.0.1", 0))
         listener.listen(1)
-        port = listener.getsockname()[1]
+        seen: dict[str, float] = {}
 
         def serve() -> None:
             conn, _ = listener.accept()
             with conn:
-                conn.recv(65_536)
-                real_time.sleep(0.3)
-                conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\n")
-                for byte in (b"a", b"b", b"c", b"d"):
-                    real_time.sleep(0.3)
-                    try:
-                        conn.sendall(byte)
-                    except OSError:
+                conn.settimeout(3)
+                request = b""
+                while not request.endswith(b"\r\n\r\n{}"):  # the whole POST, or closing resets it
+                    chunk = conn.recv(65_536)
+                    if not chunk:
                         return
+                    request += chunk
+                try:
+                    script(conn)
+                    if conn.recv(1) == b"":
+                        seen["closed"] = real_time.monotonic()
+                except OSError:
+                    seen["closed"] = real_time.monotonic()
 
         server = threading.Thread(target=serve, daemon=True)
         server.start()
+        return listener, listener.getsockname()[1], server, seen
+
+    def _post(self, port: int, timeout: float):
+        return _send_pinned_request(
+            "POST", f"http://127.0.0.1:{port}/x", "127.0.0.1", port, {}, timeout, 1024, body=b"{}"
+        )
+
+    def test_real_responses_with_length_or_chunked_body_still_succeed(self) -> None:
+        for raw, expected in (
+            (b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nzzzzzz", b"zzzzzz"),
+            (
+                b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
+                b"2\r\nok\r\n0\r\n\r\n",
+                b"ok",
+            ),
+            (b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nok", b"ok"),
+        ):
+            def script(conn, raw=raw):
+                conn.sendall(raw)
+                if b"Content-Length" not in raw and b"chunked" not in raw:
+                    conn.shutdown(socket.SHUT_WR)
+
+            listener, port, server, _ = self._serve_once(script)
+            try:
+                response = self._post(port, 2.0)
+            finally:
+                server.join(timeout=3)
+                listener.close()
+            self.assertEqual((response.status, response.body), (200, expected))
+
+    def _assert_refused_within_budget(self, script, budget: float = 0.4) -> None:
+        import time as real_time
+
+        listener, port, server, seen = self._serve_once(script)
         started = real_time.monotonic()
         try:
             with self.assertRaises(FetchError) as caught:
-                _send_pinned_request(
-                    "POST", f"http://127.0.0.1:{port}/x", "127.0.0.1", port, {}, 0.5, 1024, body=b"{}"
-                )
+                self._post(port, budget)
             elapsed = real_time.monotonic() - started
-        finally:
+            # The exception (and its traceback) is still alive: the connection must already be closed.
             server.join(timeout=3)
+        finally:
             listener.close()
         self.assertNotIsInstance(caught.exception, ConnectError)  # sent: never retried elsewhere
-        self.assertLess(elapsed, 0.9)
+        self.assertLess(elapsed, budget + 0.3)
+        self.assertIn("closed", seen)
+        self.assertLess(seen["closed"] - started, budget + 0.6)
 
+    def test_a_trickled_body_is_cut_at_the_budget(self) -> None:
+        import time as real_time
+
+        def script(conn):
+            conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\n")
+            for byte in b"0123456789":
+                real_time.sleep(0.12)
+                conn.sendall(bytes([byte]))
+
+        self._assert_refused_within_budget(script)
+
+    def test_trickled_headers_are_cut_at_the_budget(self) -> None:
+        import time as real_time
+
+        def script(conn):
+            for line in (b"HTTP/1.1 200 OK\r\n", b"X-A: 1\r\n", b"X-B: 2\r\n", b"X-C: 3\r\n", b"X-D: 4\r\n", b"\r\n"):
+                real_time.sleep(0.12)
+                conn.sendall(line)
+
+        self._assert_refused_within_budget(script)
 
 if __name__ == "__main__":
     unittest.main()

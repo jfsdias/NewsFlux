@@ -4,6 +4,7 @@ import http.client
 import ipaddress
 import socket
 import ssl
+import threading
 import time
 from dataclasses import dataclass
 from typing import Callable
@@ -138,58 +139,59 @@ def _send_pinned_request(
     request_headers.update(headers)
 
     # One deadline for the whole exchange: connect, TLS, request, headers and body. Socket timeouts
-    # alone are per operation, so every blocking step gets only the time that is left, and a
-    # response that completes after the deadline is refused rather than returned late.
+    # are per operation (and http.client loops several recv() calls inside one read), so a watchdog
+    # shuts the socket down when the deadline passes: whatever is blocked on it fails at once.
     deadline = time.monotonic() + timeout
+    expired = threading.Event()
 
-    def time_left(connect_phase: bool = False) -> float:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            if connect_phase:
-                raise ConnectError("connect exceeded the time limit")
-            raise FetchError("upstream request exceeded the time limit")
-        return remaining
+    def time_left() -> float:
+        return deadline - time.monotonic()
 
+    plain: socket.socket | None = None
     sock: socket.socket | None = None
-    raw_sock: socket.socket | None = None
     connection: http.client.HTTPConnection | None = None
-    try:
-        # Connect phase: nothing has been written to the wire yet, so a failure here is reported
-        # as ConnectError and may be retried on another pinned address. Everything below can have
-        # sent the request, so its failures stay plain FetchError and are never retried.
+    response: http.client.HTTPResponse | None = None
+    watchdog: threading.Timer | None = None
+
+    def expire() -> None:
+        expired.set()
         try:
-            sock = socket.create_connection((pinned_ip, port), timeout=time_left(connect_phase=True))
+            if plain is not None:
+                plain.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    try:
+        # Connect phase: nothing has been written to the wire yet, so a failure here (including the
+        # deadline) is reported as ConnectError and may be retried on another pinned address.
+        # Everything after it can have sent the request: those failures are never retried.
+        try:
+            if time_left() <= 0:
+                raise TimeoutError("deadline reached before connect")
+            plain = socket.create_connection((pinned_ip, port), timeout=time_left())
+            watchdog = threading.Timer(max(0.0, time_left()), expire)
+            watchdog.daemon = True
+            watchdog.start()
+            sock = plain
             if scheme == "https":
-                sock.settimeout(time_left(connect_phase=True))
                 context = ssl.create_default_context()
-                sock = context.wrap_socket(sock, server_hostname=host)
+                sock = context.wrap_socket(plain, server_hostname=host)
+            if expired.is_set():
+                raise TimeoutError("deadline reached during connect")
         except (OSError, TimeoutError) as exc:
             raise ConnectError("could not connect to the pinned address") from exc
-        sock.settimeout(time_left())
+        sock.settimeout(max(0.001, time_left()))
         connection_type = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
         connection = connection_type(host, port=port, timeout=timeout)
         connection.sock = sock
-        # http.client drops connection.sock once the response owns the socket (Connection: close),
-        # so keep a reference to keep tightening its timeout while the body is read.
-        raw_sock = sock
-        sock = None
         if body is None:
             connection.request(method, target, headers=request_headers)
         else:
             connection.request(method, target, body=body, headers=request_headers)
-        raw_sock.settimeout(time_left())
         response = connection.getresponse()
-        chunks: list[bytes] = []
-        received = 0
-        while received <= max_bytes:
-            raw_sock.settimeout(time_left())
-            chunk = response.read(min(65_536, max_bytes + 1 - received))
-            if not chunk:
-                break
-            chunks.append(chunk)
-            received += len(chunk)
-        response_body = b"".join(chunks)
-        time_left()  # a body that finished after the deadline is not returned
+        response_body = response.read(max_bytes + 1)
+        if expired.is_set() or time_left() <= 0:
+            raise FetchError("upstream request exceeded the time limit")
         if len(response_body) > max_bytes:
             raise _ResponsePolicyError("response exceeds the configured size limit")
         response_headers = {key.casefold(): value for key, value in response.getheaders()}
@@ -201,12 +203,18 @@ def _send_pinned_request(
     except (OSError, http.client.HTTPException, ssl.SSLError, TimeoutError) as exc:
         raise FetchError("upstream request failed") from exc
     finally:
+        if watchdog is not None:
+            watchdog.cancel()
+        # The response owns the socket once headers arrive (its file holds a reference): close it
+        # too, so the descriptor never outlives the call, even while an exception is still held.
+        if response is not None:
+            response.close()
         if connection is not None:
             connection.close()
         if sock is not None:
             sock.close()
-        if raw_sock is not None:
-            raw_sock.close()
+        if plain is not None:
+            plain.close()
 
 
 def _request_pinned(
