@@ -151,6 +151,13 @@ def _send_pinned_request(
     def time_left() -> float:
         return deadline - time.monotonic()
 
+    def budget_or_raise(make_error) -> float:
+        # One clock read per use: a value checked positive is the value used (no negative timeout).
+        remaining = time_left()
+        if remaining <= 0:
+            raise make_error("upstream request exceeded the time limit")
+        return remaining
+
     def expire() -> None:
         with guard:
             if state["done"] or killer is None:
@@ -170,30 +177,26 @@ def _send_pinned_request(
         # deadline) is reported as ConnectError and may be retried on another pinned address.
         # Everything after it can have sent the request: those failures are never retried.
         try:
-            if time_left() <= 0:
-                raise TimeoutError("deadline reached before connect")
-            plain = socket.create_connection((pinned_ip, port), timeout=time_left())
+            plain = socket.create_connection((pinned_ip, port), timeout=budget_or_raise(TimeoutError))
             killer = plain.dup()
             watchdog = threading.Timer(max(0.0, time_left()), expire)
             watchdog.daemon = True
             watchdog.start()
             sock = plain
             if scheme == "https":
-                if time_left() <= 0:
-                    raise TimeoutError("deadline reached before TLS")
-                plain.settimeout(time_left())
+                plain.settimeout(budget_or_raise(TimeoutError))
                 context = ssl.create_default_context()
                 sock = context.wrap_socket(plain, server_hostname=host)
-            if time_left() <= 0:
-                raise TimeoutError("deadline reached during connect")
+            budget_or_raise(TimeoutError)
         except (OSError, TimeoutError) as exc:
             raise ConnectError("could not connect to the pinned address") from exc
-        sock.settimeout(max(0.001, time_left()))
+        sock.settimeout(budget_or_raise(FetchError))
         connection_type = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
         connection = connection_type(host, port=port, timeout=timeout)
         connection.sock = sock
-        if time_left() <= 0:  # never start sending once the deadline has passed
-            raise FetchError("upstream request exceeded the time limit")
+        # Never start sending once the deadline has passed. (Precision is the scheduler's: the
+        # watchdog shuts the socket down at the deadline, so a send that loses that race fails.)
+        budget_or_raise(FetchError)
         if body is None:
             connection.request(method, target, headers=request_headers)
         else:
