@@ -72,6 +72,16 @@ const interceptLaunches = (context) =>
 
 const launches = (page) => page.evaluate(() => globalThis.__shortcutLaunches)
 
+// Changes the stored auth the way another tab would (the persistent atom listens to storage
+// events): the API key appears or disappears without the page touching its own state.
+const setStoredApiKey = (page, apiKeyId) =>
+  page.evaluate((keyId) => {
+    const auth = JSON.parse(localStorage.getItem("auth"))
+    const next = JSON.stringify({ ...auth, apiKeyId: keyId })
+    localStorage.setItem("auth", next)
+    globalThis.dispatchEvent(new StorageEvent("storage", { key: "auth", newValue: next }))
+  }, apiKeyId)
+
 // Every AI request is recorded; the catalog answers, summaries are refused (503).
 const recordAi = async (page) => {
   const requests = []
@@ -189,11 +199,19 @@ test("ON-DEVICE-1: the Summary engine and language choices persist, with the set
     await pretendIPhone(context)
     await recordAi(page)
     await page.goto("/settings")
+    const dialog = page.getByRole("dialog", { name: "Settings" })
     const aiSummariesTab = page.locator('[data-settings-tab-key="ai-summaries"]')
     const setting = page.getByTestId("summary-engine-setting")
     if (!AI_BUILD) {
       // Without the AI build the AI & summaries tab is not registered at all (it would render
-      // empty), so it must not appear — even with a provisioned API key.
+      // empty), so it must not appear — even with a provisioned API key. Settings mounts
+      // asynchronously after the /settings redirect (the tabs load lazily), so wait for a
+      // known tab and open Reading & gestures first: asserting absence on a page that has not
+      // loaded yet would pass with zero tabs even in a build with AI.
+      await expect(dialog).toBeVisible()
+      await expect(page.locator('[data-settings-tab-key="general"]')).toBeVisible()
+      await page.getByRole("tab", { name: "Reading & gestures", exact: true }).click()
+      await expect(page.locator('[data-settings-panel-key="reading"]')).toBeVisible()
       await expect(aiSummariesTab).toHaveCount(0)
       await expect(setting).toHaveCount(0)
       expect(errors).toEqual([])
@@ -201,6 +219,31 @@ test("ON-DEVICE-1: the Summary engine and language choices persist, with the set
     }
     await aiSummariesTab.click()
     await expect(setting).toBeVisible()
+    if (viewport === COMPACT) {
+      // The AI & summaries page exists only while the API key is provisioned. Removing the key
+      // (a storage event, as another tab signing out sends) must take compact Settings back
+      // to the category list — not leave the stale page selected — and Escape must then
+      // close Settings in a single press.
+      await setStoredApiKey(page, null)
+      await expect(page.locator('[data-settings-tab-key="ai-summaries"]')).toHaveCount(0)
+      await expect(page.locator('[data-settings-panel-key="ai-summaries"]')).toHaveCount(0)
+      await expect(page.locator(".settings-compact")).toHaveAttribute("data-settings-page", "list")
+      await expect(dialog.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible()
+      // Restoring the key must not reopen the page by itself: the list stays.
+      await setStoredApiKey(page, 9)
+      await expect(page.locator('[data-settings-tab-key="ai-summaries"]')).toHaveCount(1)
+      await expect(page.locator(".settings-compact")).toHaveAttribute("data-settings-page", "list")
+      await expect(page.locator('[data-settings-panel-key="ai-summaries"]')).toHaveCount(0)
+      // One Escape closes Settings from the list.
+      await page.keyboard.press("Escape")
+      await expect(dialog).toBeHidden()
+      // Back in: Settings reopens on the list and the page is reachable again with one tap.
+      await page.goto("/settings")
+      await expect(dialog).toBeVisible()
+      await expect(page.locator(".settings-compact")).toHaveAttribute("data-settings-page", "list")
+      await page.locator('[data-settings-tab-key="ai-summaries"]').click()
+      await expect(setting).toBeVisible()
+    }
     const server = setting.getByRole("radio", { name: "NewsFlux server" })
     const shortcut = setting.getByRole("radio", { name: "On this iPhone (Shortcut)" })
     await expect(server).toBeChecked()

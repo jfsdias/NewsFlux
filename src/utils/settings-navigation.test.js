@@ -7,6 +7,7 @@ const {
   DEFAULT_SETTINGS_TAB,
   getVisibleSettingsTabs,
   isSettingsTabAvailable,
+  resolveSettingsCompactPage,
   resolveSettingsTab,
   SETTINGS_TAB_ALIASES,
   SETTINGS_TAB_KEYS,
@@ -116,4 +117,44 @@ test("the old reading tab key redirects to the new main tab (Reading & Gestures)
 test("unknown tabs fall back to the default tab", () => {
   assert.equal(resolveSettingsTab("no-such-tab", false), SETTINGS_TAB_KEYS.GENERAL)
   assert.equal(resolveSettingsTab("hotkeys", true), SETTINGS_TAB_KEYS.GENERAL)
+})
+
+test("a compact page that is no longer available resolves to the list, never to a stale page", () => {
+  // The list itself (null) stays the list.
+  assert.equal(resolveSettingsCompactPage(null, true, true, true), null)
+  assert.equal(resolveSettingsCompactPage(undefined, false, true, false), null)
+  // Available pages stay, at both widths.
+  assert.equal(resolveSettingsCompactPage("reading", true, true, false), "reading")
+  assert.equal(resolveSettingsCompactPage("reading", false, true, false), "reading")
+  assert.equal(
+    resolveSettingsCompactPage(SETTINGS_TAB_KEYS.AI_SUMMARIES, true, true, true),
+    SETTINGS_TAB_KEYS.AI_SUMMARIES,
+  )
+  // AI & Summaries without the AI condition (no AI build, or the API key was removed): the
+  // list, so the caller clears the selection instead of keeping a page that no longer exists.
+  assert.equal(resolveSettingsCompactPage(SETTINGS_TAB_KEYS.AI_SUMMARIES, true, true, false), null)
+  assert.equal(resolveSettingsCompactPage(SETTINGS_TAB_KEYS.AI_SUMMARIES, false, true, false), null)
+  // Tabs hidden below the medium width, and the Discover tab without the build flag, too.
+  assert.equal(resolveSettingsCompactPage(SETTINGS_TAB_KEYS.FEEDS, true, true, true), null)
+  assert.equal(resolveSettingsCompactPage(SETTINGS_TAB_KEYS.FEEDS, false, true, true), "feeds")
+  assert.equal(resolveSettingsCompactPage(SETTINGS_TAB_KEYS.DISCOVER, true, false, true), null)
+  assert.equal(resolveSettingsCompactPage(SETTINGS_TAB_KEYS.DISCOVER, true, true, true), "discover")
+  // Unknown pages resolve to the list.
+  assert.equal(resolveSettingsCompactPage("no-such-tab", true, true, true), null)
+})
+
+test("SettingsCompact resolves the page and clears a stale selection through the controller", () => {
+  const source = fs.readFileSync(
+    path.resolve("src/components/Settings/SettingsCompact.jsx"),
+    "utf8",
+  )
+  assert.ok(
+    source.includes("resolveSettingsCompactPage("),
+    "SettingsCompact must resolve the requested page against the visible tabs",
+  )
+  assert.ok(
+    source.includes("page !== resolvedPage") && source.includes("onPageChange(resolvedPage)"),
+    "a page that is no longer available must be cleared via onPageChange, so the list shows, " +
+      "restoring the key does not reopen the page, and Escape closes Settings in one press",
+  )
 })

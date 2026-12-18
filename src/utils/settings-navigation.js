@@ -110,3 +110,22 @@ export const resolveSettingsTab = (tabKey, isBelowMedium, aiSummariesAvailable =
     ? aliased
     : DEFAULT_SETTINGS_TAB
 }
+
+// The compact Settings page: null is the category list. A page that is no longer visible —
+// the AI & Summaries page once the API key is gone, say — resolves to the list (never to a
+// stale page), so the caller can clear the selection instead of pointing at a page that no longer
+// exists.
+export const resolveSettingsCompactPage = (
+  page,
+  isBelowMedium,
+  discoverBuild = isDiscoverBuildEnabled(),
+  aiSummariesAvailable = false,
+) => {
+  const aliased = page ? (SETTINGS_TAB_ALIASES[page] ?? page) : null
+  return aliased &&
+    getVisibleSettingsTabs(isBelowMedium, discoverBuild, aiSummariesAvailable).some(
+      ({ key }) => key === aliased,
+    )
+    ? aliased
+    : null
+}

@@ -10,7 +10,11 @@ import { categoriesState } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
 import { isAiSummariesTabAvailable } from "@/utils/ai-summaries-tab"
 import { isDiscoverBuildEnabled } from "@/utils/discover-api"
-import { getVisibleSettingsTabs, SETTINGS_TAB_KEYS } from "@/utils/settings-navigation"
+import {
+  getVisibleSettingsTabs,
+  resolveSettingsCompactPage,
+  SETTINGS_TAB_KEYS,
+} from "@/utils/settings-navigation"
 import { ARTICLE_LIST_LAYOUT_OPTIONS, THEME_MODE_OPTIONS } from "@/utils/settings-options"
 import { focusSettingTarget, searchSettingsCatalog } from "@/utils/settings-search"
 
@@ -59,7 +63,15 @@ const SettingsCompact = ({ page, onClose, onPageChange }) => {
   const aiSummariesAvailable = isAiSummariesTabAvailable(auth)
   const categories = getVisibleSettingsTabs(true, isDiscoverBuildEnabled(), aiSummariesAvailable)
   const settingsLabel = polyglot.t("sidebar.settings")
-  const activeCategory = categories.find(({ key }) => key === page) ?? null
+  // A page that is no longer available (the AI & Summaries page once the API key is gone)
+  // resolves to the list; the effect below clears the stale selection through the controller.
+  const resolvedPage = resolveSettingsCompactPage(
+    page,
+    true,
+    isDiscoverBuildEnabled(),
+    aiSummariesAvailable,
+  )
+  const activeCategory = categories.find(({ key }) => key === resolvedPage) ?? null
   const title = activeCategory ? polyglot.t(activeCategory.labelKey) : settingsLabel
   const trimmedSearchQuery = searchQuery.trim()
   const hasSearchQuery = trimmedSearchQuery.length > 0
@@ -74,16 +86,25 @@ const SettingsCompact = ({ page, onClose, onPageChange }) => {
     [auth, polyglot, trimmedSearchQuery],
   )
 
+  // A page that stopped being available (AI & Summaries after the API key was removed) must
+  // not stay selected: clear it, so the category list shows, restoring the key does not reopen
+  // the page by itself, and Escape closes Settings in a single press.
+  useEffect(() => {
+    if (page !== resolvedPage) {
+      onPageChange(resolvedPage)
+    }
+  }, [page, resolvedPage, onPageChange])
+
   // Navigation moves focus: into a subpage it goes to the title (or matched setting from search),
   // back to the list it returns to the row that opened the subpage.
   useEffect(() => {
     const previous = previousPageRef.current
-    previousPageRef.current = page
-    if (previous === page) {
+    previousPageRef.current = resolvedPage
+    if (previous === resolvedPage) {
       return
     }
     scrollRef.current?.scrollTo({ top: 0 })
-    if (page && pendingTargetRef.current?.tabKey === page) {
+    if (resolvedPage && pendingTargetRef.current?.tabKey === resolvedPage) {
       const pendingTarget = pendingTargetRef.current
       pendingTargetRef.current = null
       const frameId = globalThis.requestAnimationFrame(() => {
@@ -93,9 +114,11 @@ const SettingsCompact = ({ page, onClose, onPageChange }) => {
       })
       return () => globalThis.cancelAnimationFrame(frameId)
     }
-    const target = page ? titleRef.current : (rowRefs.current.get(previous) ?? titleRef.current)
+    const target = resolvedPage
+      ? titleRef.current
+      : (rowRefs.current.get(previous) ?? titleRef.current)
     target?.focus({ preventScroll: true })
-  }, [page])
+  }, [resolvedPage])
 
   const handleSelectSearchResult = (result) => {
     pendingTargetRef.current = result
@@ -106,7 +129,7 @@ const SettingsCompact = ({ page, onClose, onPageChange }) => {
   const Content = activeCategory ? TAB_CONTENT[activeCategory.key].Component : null
 
   return (
-    <div className="settings-compact" data-settings-page={page ?? "list"}>
+    <div className="settings-compact" data-settings-page={resolvedPage ?? "list"}>
       <div className="settings-compact-bar">
         {activeCategory ? (
           <button
