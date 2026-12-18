@@ -429,6 +429,27 @@ test.describe("DUO-BOOK the list layouts and the crease (WebKit)", () => {
   }
 })
 
+// The sheet's mark and its visibility agree after every step (the DUO-BOOK-9 check).
+const sheetHistory = (page) => {
+  const sheet = page.locator(".settings-modal")
+  const expectCoherent = async (pathname, open) => {
+    await expect.poll(() => new URL(page.url()).pathname).toBe(pathname)
+    await (open ? expect(sheet).toBeVisible() : expect(sheet).toBeHidden())
+    await expect.poll(() => page.evaluate(() => Boolean(history.state?.nfSettingsSheet))).toBe(open)
+  }
+  const openAll = async () => {
+    await page.getByTestId("medium-nav-all").tap()
+    await expect(page).toHaveURL(/\/all$/)
+    await expect(cards(page).first()).toBeVisible()
+  }
+  const openSheet = async (pathname) => {
+    await page.getByTestId("medium-nav-settings").tap()
+    await expectCoherent(pathname, true)
+  }
+  const historyIndex = () => page.evaluate(() => history.state?.idx)
+  return { expectCoherent, historyIndex, openAll, openSheet, sheet }
+}
+
 test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
   test.use({ essentials: true })
 
@@ -589,6 +610,71 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
     await expectCoherent("/all", true)
     await page.keyboard.press("Escape")
     await expectAllThenHome()
+    expect(pageErrors(errors)).toEqual([])
+  })
+
+  test("DUO-BOOK-10: [touch] a reload with the Settings sheet open leaves no entry that Back reopens", async ({
+    openApp,
+  }) => {
+    const { page, errors } = await openApp({ path: "/", ...BOOK, settings: SETTINGS })
+    const { expectCoherent, historyIndex, openAll, openSheet } = sheetHistory(page)
+
+    await openAll()
+    const allIndex = await historyIndex()
+    await openSheet("/all")
+    await page.reload()
+    await expect(cards(page).first()).toBeVisible()
+    // The sheet starts closed after the reload, and so the entry it owned is gone with it.
+    await expectCoherent("/all", false)
+    expect(await historyIndex()).toBe(allIndex)
+
+    // Today, then Back: /all with no sheet; the next Back is Home, with no step in between.
+    await page.getByTestId("medium-nav-today").tap()
+    await expectCoherent("/today", false)
+    await page.goBack()
+    await expectCoherent("/all", false)
+    // Give a stray reopen the time to show.
+    await page.waitForTimeout(300)
+    await expectCoherent("/all", false)
+    await page.goBack()
+    await expectCoherent("/", false)
+    expect(pageErrors(errors)).toEqual([])
+  })
+
+  test("DUO-BOOK-11: [touch] a link to the page already behind the Settings sheet closes it and stacks nothing", async ({
+    openApp,
+  }) => {
+    const { page, errors } = await openApp({ path: "/", ...BOOK, settings: SETTINGS })
+    const { expectCoherent, historyIndex, openAll, openSheet, sheet } = sheetHistory(page)
+    const closeButton = sheet.locator(".accessible-modal-close-button").first()
+    const firstSource = () => sheet.locator('a[href^="/feed/"]').first()
+
+    // Home, All, then a source followed from Settings › Sources (it takes the sheet's place).
+    await openAll()
+    await openSheet("/all")
+    await sheet.getByRole("tab", { name: /Sources/ }).tap()
+    await firstSource().scrollIntoViewIfNeeded()
+    const sourcePath = await firstSource().getAttribute("href")
+    await firstSource().tap()
+    await expectCoherent(sourcePath, false)
+    const sourceIndex = await historyIndex()
+
+    // On the source's page, Settings › Sources › the same source: the sheet closes, the page stays
+    // and the history is as it was before the sheet opened.
+    await openSheet(sourcePath)
+    await sheet.getByRole("tab", { name: /Sources/ }).tap()
+    await firstSource().scrollIntoViewIfNeeded()
+    expect(await firstSource().getAttribute("href")).toBe(sourcePath)
+    await firstSource().tap()
+    await expectCoherent(sourcePath, false)
+    await expect(closeButton).toBeHidden()
+    expect(await historyIndex()).toBe(sourceIndex)
+
+    // Back goes to /all, then Home: no second entry for the source.
+    await page.goBack()
+    await expectCoherent("/all", false)
+    await page.goBack()
+    await expectCoherent("/", false)
     expect(pageErrors(errors)).toEqual([])
   })
 

@@ -2,7 +2,7 @@ import { Button, Form, Input, Message, Select, Switch } from "@arco-design/web-r
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Outlet, useBlocker, useLocation, useNavigate } from "react-router"
+import { Outlet, useBlocker, useLocation, useNavigate, useNavigationType } from "react-router"
 
 import { addFeed, discoverFeeds } from "@/apis"
 import { ContextProvider } from "@/components/Content/ContentContext"
@@ -33,6 +33,8 @@ const crawlerRule = [{ type: "boolean" }]
 // so Back closes the sheet first and leaves the page behind it where it was.
 const SETTINGS_SHEET_HISTORY_KEY = "nfSettingsSheet"
 const isSettingsSheetEntry = (history) => Boolean(history?.state?.[SETTINGS_SHEET_HISTORY_KEY])
+const isSamePage = (a, b) =>
+  Boolean(a && b) && a.pathname === b.pathname && a.search === b.search && a.hash === b.hash
 
 const SettingsModal = () => {
   const location = useLocation()
@@ -78,14 +80,25 @@ const SettingsModal = () => {
   // - Back leaves that entry: the sheet closes and the route stays;
   // - Close and Escape take the entry back off (Forward onto it opens the sheet again);
   // - a link followed from the sheet (a source, an article, the rail) takes the entry's place
-  //   instead of stacking on it, and the sheet closes with it.
+  //   instead of stacking on it, and the sheet closes with it; a link to the page already behind
+  //   the sheet only closes it, as Close does;
+  // - a reload starts with the sheet closed, so it takes the entry it left back off.
   const navigate = useNavigate()
   const sheetOpen = Boolean(bookPage && settingsModalVisible)
-  // Set when a link replaces the sheet's entry, so closing the sheet does not step back past it.
+  // Set when a link replaces the sheet's entry, so closing the sheet does not step back past it
+  // (and the replacing navigation itself is not blocked again).
   const leavingSheetRef = useRef(false)
+  // A link to another page is a push; a link to the page already behind the sheet is a replace
+  // (the router's own rule), and so is a redirect the app makes while the sheet is open (deleting
+  // the source on show sends Home), which goes through: the sheet stays and its entry is marked again
+  // below.
   const shouldBlockForSheet = useCallback(
-    ({ historyAction }) =>
-      historyAction === "PUSH" && sheetOpen && isSettingsSheetEntry(globalThis.history),
+    ({ currentLocation, historyAction, nextLocation }) =>
+      sheetOpen &&
+      !leavingSheetRef.current &&
+      isSettingsSheetEntry(globalThis.history) &&
+      (historyAction === "PUSH" ||
+        (historyAction === "REPLACE" && isSamePage(currentLocation, nextLocation))),
     [sheetOpen],
   )
   const blocker = useBlocker(shouldBlockForSheet)
@@ -95,12 +108,56 @@ const SettingsModal = () => {
       return
     }
     const { hash, pathname, search, state } = blocker.location
-    leavingSheetRef.current = true
+    const samePage = isSamePage(location, blocker.location)
+    // Leaving to another page replaces the sheet's entry; staying on this page only closes the
+    // sheet, which takes its entry back off as Close does.
+    leavingSheetRef.current = !samePage
     blocker.reset()
     setSettingsModalVisible(false)
     setSettingsTabsActiveTab(DEFAULT_SETTINGS_TAB)
-    navigate({ hash, pathname, search }, { replace: true, state })
-  }, [blocker, navigate, setSettingsModalVisible, setSettingsTabsActiveTab])
+    if (!samePage) {
+      navigate({ hash, pathname, search }, { replace: true, state })
+    }
+  }, [blocker, location, navigate, setSettingsModalVisible, setSettingsTabsActiveTab])
+
+  // The router's index of the entry the app last stood on, to tell Forward from Back.
+  const historyIndexRef = useRef(globalThis.history?.state?.idx)
+  const navigationType = useNavigationType()
+  // Only a change of address counts below: the sheet marks the entry it pushes itself when it opens.
+  const lastLocationRef = useRef(location)
+  useEffect(() => {
+    if (lastLocationRef.current === location) {
+      return
+    }
+    lastLocationRef.current = location
+    const { history } = globalThis
+    historyIndexRef.current = history?.state?.idx
+    // A redirect that replaced the open sheet's entry dropped its mark: the entry is still the
+    // sheet's (Back closes it), so mark it again.
+    if (
+      navigationType === "REPLACE" &&
+      sheetOpen &&
+      !leavingSheetRef.current &&
+      history &&
+      !isSettingsSheetEntry(history)
+    ) {
+      history.replaceState({ ...history.state, [SETTINGS_SHEET_HISTORY_KEY]: true }, "")
+    }
+  }, [location, navigationType, sheetOpen])
+
+  // The sheet always starts closed: an entry of its own found at start (a reload with the sheet
+  // open) would be an extra step for Back and would open Settings when reached again.
+  const orphanClearedRef = useRef(false)
+  useEffect(() => {
+    const { history } = globalThis
+    if (orphanClearedRef.current || !history) {
+      return
+    }
+    orphanClearedRef.current = true
+    if (isSettingsSheetEntry(history) && !settingsModalVisible) {
+      history.back()
+    }
+  }, [settingsModalVisible])
 
   useEffect(() => {
     const { history } = globalThis
@@ -108,10 +165,21 @@ const SettingsModal = () => {
       return
     }
     if (!settingsModalVisible) {
-      // Forward onto an entry the sheet left behind (closed with Close or Escape) opens it again.
+      // Forward onto an entry the sheet left behind (closed with Close or Escape) opens it again;
+      // Back onto one (never left by the sheet itself) steps over it to the page it duplicates.
       const handleForward = () => {
-        if (isSettingsSheetEntry(history)) {
+        const previousIndex = historyIndexRef.current
+        const index = history.state?.idx
+        historyIndexRef.current = index
+        if (!isSettingsSheetEntry(history)) {
+          return
+        }
+        const forward =
+          !Number.isInteger(index) || !Number.isInteger(previousIndex) || index > previousIndex
+        if (forward) {
           setSettingsModalVisible(true)
+        } else {
+          history.back()
         }
       }
       globalThis.addEventListener("popstate", handleForward)
