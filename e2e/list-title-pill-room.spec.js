@@ -129,6 +129,12 @@ const listControls = (page) =>
       ".list-status-pills .arco-radio-button",
       ".entry-panel button",
       ".entry-panel .arco-radio-button",
+      // The rail layout's header: the title picker and the status filters, one by one.
+      ".list-title-row button",
+      ".list-hero button",
+      ".list-pill-bar button",
+      ".list-pill-bar .arco-radio-button",
+      ":is(.search-and-sort-bar, .list-title-row, .list-hero, .list-pill-bar) :is(a[href], select, [role=tab])",
     ]
     const seen = new Set()
     const controls = []
@@ -251,3 +257,169 @@ test("LIST-ROOM-2-drag: dragging the pill onto the rail leaves it beside the rai
   await page.mouse.up()
   await expectNoControlCovered(page, "dragged onto Mark older at 844x390")
 })
+
+/*
+ * LIST-ROOM-3 — the header and the filters are list controls too. Dragged (and released) onto the
+ * centre of each status filter (Unread, All, and Starred where the list has it) and of each header control (the title picker,
+ * Search, the options), or walked onto each with Shift+arrows, the pill comes to rest clear of
+ * them all, and still does after a reload. Phones in both orientations and a desktop window, in
+ * Chromium and WebKit.
+ */
+
+const HEADER_CONTROL_SELECTOR = [
+  ":is(.search-and-sort-bar, .list-title-row, .list-hero, .list-pill-bar) button",
+  ":is(.search-and-sort-bar, .list-title-row, .list-hero, .list-pill-bar) .arco-radio-button",
+  ":is(.search-and-sort-bar, .list-title-row, .list-hero, .list-pill-bar) :is(a[href], select, [role=tab])",
+].join(",")
+
+// The header's and the filters' visible controls, with their centres, by accessible name.
+const headerTargets = (page) =>
+  page.evaluate((selector) => {
+    const pill = document.querySelector(".mark-all-read-action")
+    const targets = []
+    for (const element of document.querySelectorAll(selector)) {
+      if (pill?.contains(element) || targets.some(({ node }) => node === element)) {
+        continue
+      }
+      const rect = element.getBoundingClientRect()
+      const x = rect.left + rect.width / 2
+      const y = rect.top + rect.height / 2
+      if (rect.width === 0 || x < 0 || y < 0 || x > innerWidth || y > innerHeight) {
+        continue
+      }
+      targets.push({
+        node: element,
+        name: element.getAttribute("aria-label") || element.textContent.trim() || element.className,
+        x,
+        y,
+      })
+    }
+    return targets.map(({ name, x, y }) => ({ name, x, y }))
+  }, HEADER_CONTROL_SELECTOR)
+
+const nextFrames = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  )
+
+const pillCentre = async (page) => {
+  const box = await page.locator(".mark-all-read-action").boundingBox()
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+
+const dragPillTo = async (page, target) => {
+  const start = await pillCentre(page)
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.waitForTimeout(600)
+  await page.mouse.move(target.x, target.y, { steps: 10 })
+  await page.mouse.up()
+  // A hold that ended where it began opens the position menu; it is not under test here.
+  await page.keyboard.press("Escape")
+}
+
+const expectHeaderClearAfterReload = async (page, label) => {
+  await page.reload()
+  await expect(page.locator(".mark-all-read-action")).toBeVisible()
+  await expect(page.locator(".list-status-pills .arco-radio-button").first()).toBeVisible()
+  await expectNoControlCovered(page, `${label}, reloaded`)
+}
+
+const ROOM_VIEWPORTS = [
+  { width: 844, height: 390, touch: true },
+  { width: 390, height: 844, touch: true },
+  { width: 1280, height: 800, touch: false },
+]
+const ENGINES = [
+  { suffix: "", details: {} },
+  { suffix: "-webkit", details: { tag: "@webkit" } },
+]
+
+const openRoomList = async (openApp, { width, height, touch }) => {
+  const opened = await openApp({
+    path: "/all",
+    width,
+    height,
+    touch,
+    settings: { markReadBy: "manually", markReadOnScroll: false, showStatus: "all" },
+  })
+  await expect(opened.page.locator(".mark-all-read-action")).toBeVisible()
+  await expect(opened.page.locator(".list-status-pills .arco-radio-button").first()).toBeVisible()
+  return opened
+}
+
+for (const viewport of ROOM_VIEWPORTS) {
+  const size = `${viewport.width}x${viewport.height}`
+  for (const { suffix, details } of ENGINES) {
+    test(
+      `LIST-ROOM-3-drag-${size}${suffix}: dropped on each filter and header control, the pill rests clear of them`,
+      details,
+      async ({ openApp }) => {
+        const { page } = await openRoomList(openApp, viewport)
+        const targets = await headerTargets(page)
+        const names = targets.map(({ name }) => name)
+        // The status filters this list offers (Unread and All here; Starred where a list has it)
+        // and the title picker, named after the list.
+        for (const filter of ["Unread", "All"]) {
+          expect(names, `${size}: the ${filter} filter is a target`).toContain(filter)
+        }
+        expect(names.length, `${size}: header controls found`).toBeGreaterThanOrEqual(3)
+
+        for (const target of targets) {
+          await dragPillTo(page, target)
+          await expectNoControlCovered(page, `dropped on ${target.name} at ${size}`)
+          await expectHeaderClearAfterReload(page, `dropped on ${target.name} at ${size}`)
+        }
+      },
+    )
+
+    test(
+      `LIST-ROOM-3-keys-${size}${suffix}: walked onto each filter and header control with Shift+arrows, the pill never covers one`,
+      details,
+      async ({ openApp }) => {
+        const { page } = await openRoomList(openApp, viewport)
+        const targets = await headerTargets(page)
+        expect(targets.length, `${size}: header controls found`).toBeGreaterThanOrEqual(3)
+        const pill = page.locator(".mark-all-read-action")
+
+        for (const target of targets) {
+          await pill.focus()
+          // Up to the target's row, then across to its column: every step is checked, and a step
+          // the pill cannot take (a control in the way, or the edge of its band) ends that leg.
+          for (const axis of ["y", "x"]) {
+            for (let step = 0; step < 80; step += 1) {
+              const before = await pillCentre(page)
+              const distance = target[axis] - before[axis]
+              if (Math.abs(distance) < 16) {
+                break
+              }
+              const key =
+                axis === "y"
+                  ? distance < 0
+                    ? "Shift+ArrowUp"
+                    : "Shift+ArrowDown"
+                  : distance < 0
+                    ? "Shift+ArrowLeft"
+                    : "Shift+ArrowRight"
+              await page.keyboard.press(key)
+              await nextFrames(page)
+              const controls = await listControls(page)
+              const covered = controls.filter(({ coveredByPill }) => coveredByPill)
+              expect(
+                covered.map(({ name }) => name),
+                `${key} toward ${target.name} at ${size}`,
+              ).toEqual([])
+              const after = await pillCentre(page)
+              if (Math.abs(after[axis] - before[axis]) < 1) {
+                break
+              }
+            }
+          }
+          await expectNoControlCovered(page, `walked to ${target.name} at ${size}`)
+          await expectHeaderClearAfterReload(page, `walked to ${target.name} at ${size}`)
+        }
+      },
+    )
+  }
+}

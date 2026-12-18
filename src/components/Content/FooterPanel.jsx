@@ -86,14 +86,82 @@ const DOCKED_END_SPACE_PX = 80
 const END_SPACE_PROPERTY = "--nf-mark-all-end-space"
 // The other list controls the moved pill must never cover: the rail beside the list (as one column,
 // since its buttons recentre when the pill leaves it), the list header with Search and options, and
-// the footer's Mark older, filters and Refresh.
+// the footer's Mark older, filters and Refresh. The header's controls are also kept one by one
+// (readListHeaderControlRects), for the layouts where the header is not a single box.
 const LIST_CONTROL_SELECTORS = [
   ".list-control-rail",
   ".search-and-sort-bar",
   ".entry-panel:not(.entry-panel-rail) > :not(.mark-all-read-floating)",
 ]
-const readListControlRects = (floatingControl) => {
+// The list header's own controls, whatever the layout draws there: the title picker, the status
+// filters (Unread, All, Starred), Search and the options. In the rail layout the header is the top
+// of the list's scroll content, not one box, so its controls are found one by one.
+const LIST_HEADER_CONTAINER_SELECTORS = [
+  ".search-and-sort-bar",
+  ".list-header-overlay",
+  ".list-title-row",
+  ".list-hero",
+  ".list-pill-bar",
+]
+const INTERACTIVE_SELECTORS = [
+  "a[href]",
+  "button",
+  "input:not([type=hidden])",
+  "select",
+  "textarea",
+  "label",
+  "summary",
+  "[role=button]",
+  "[role=link]",
+  "[role=tab]",
+  "[role=radio]",
+  "[role=checkbox]",
+  "[role=switch]",
+  "[role=combobox]",
+  "[role=menuitem]",
+  "[tabindex]:not([tabindex='-1'])",
+]
+const LIST_HEADER_CONTROL_SELECTOR = LIST_HEADER_CONTAINER_SELECTORS.flatMap((container) =>
+  INTERACTIVE_SELECTORS.map((control) => `${container} ${control}`),
+).join(",")
+// How far the element's scroll containers are scrolled: a header control inside the list's scroll
+// content is kept clear at the place it has with the list at the top, where a reload, a new list
+// or a scroll back up shows it again.
+const readScrollOffset = (element) => {
+  let x = 0
+  let y = 0
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    x += node.scrollLeft || 0
+    y += node.scrollTop || 0
+  }
+  return { x, y }
+}
+const isRendered = (element) =>
+  typeof element.checkVisibility === "function"
+    ? element.checkVisibility({ visibilityProperty: true })
+    : globalThis.getComputedStyle(element).visibility !== "hidden"
+const readListHeaderControlRects = (floatingControl) => {
   const rects = []
+  for (const element of globalThis.document.querySelectorAll(LIST_HEADER_CONTROL_SELECTOR)) {
+    if (floatingControl?.contains(element) || element.contains(floatingControl)) {
+      continue
+    }
+    const { left, top, right, bottom, width, height } = element.getBoundingClientRect()
+    if (width <= 0 || height <= 0 || !isRendered(element)) {
+      continue
+    }
+    const offset = readScrollOffset(element)
+    rects.push({
+      left: left + offset.x,
+      top: top + offset.y,
+      right: right + offset.x,
+      bottom: bottom + offset.y,
+    })
+  }
+  return rects
+}
+const readListControlRects = (floatingControl) => {
+  const rects = readListHeaderControlRects(floatingControl)
   for (const element of globalThis.document.querySelectorAll(LIST_CONTROL_SELECTORS.join(","))) {
     if (floatingControl?.contains(element)) {
       continue

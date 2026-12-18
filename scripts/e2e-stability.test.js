@@ -242,7 +242,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 76)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 78)
   for (const id of ["NF-FETCH-1", "NF-FETCH-2"]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
@@ -289,6 +289,8 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-READER-")).length, 13)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-SET-")).length, 13)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LISTS-FINAL-")).length, 6)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-ROOM-")).length, 20)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-ROOM-3-")).length, 12)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-R2-")).length, 17)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FULL-HEADLINES-")).length, 25)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("SETTINGS-TABS-")).length, 1)
@@ -638,7 +640,12 @@ test("the frozen scenario inventory exactly matches discovered Playwright test i
         .filter(({ webkit }) => webkit)
         .map(({ id }) => id)
         .toSorted(),
-      [390, 951, 467, 1280].map((width) => `FULL-HEADLINES-${width}-catch-up-webkit`).toSorted(),
+      [
+        ...[390, 951, 467, 1280].map((width) => `FULL-HEADLINES-${width}-catch-up-webkit`),
+        ...["844x390", "390x844", "1280x800"].flatMap((size) =>
+          ["drag", "keys"].map((kind) => `LIST-ROOM-3-${kind}-${size}-webkit`),
+        ),
+      ].toSorted(),
     )
     assert.equal(new Set(discoveredIds).size, expectedIds.length)
   } finally {
