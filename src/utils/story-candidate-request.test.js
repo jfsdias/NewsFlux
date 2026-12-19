@@ -333,7 +333,7 @@ test("reason codes are classified: known codes map to locale strings, anything e
   // errors included): it must be a known code so the UI can show a localized string.
   assert.equal(requestModule.isKnownProfileReasonCode("INFERENCE_FAILED"), true)
   assert.equal(requestModule.isKnownProfileReasonCode("SOMETHING_NEW"), false)
-  assert.equal(requestModule.isKnownProfileReasonCode(undefined), false)
+  assert.equal(requestModule.isKnownProfileReasonCode(), false)
 })
 
 test("every localized reason code in en-US.json is a known code, and every known code has a string", () => {

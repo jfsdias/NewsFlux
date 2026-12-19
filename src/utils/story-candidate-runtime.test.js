@@ -238,7 +238,12 @@ test("passes the similarity profile to the rank call and reports it with the thr
         candidates: Object.freeze([]),
         model: Object.freeze({ candidateK: 250 }),
         profile: "mistral-hosted",
-        thresholds: Object.freeze({ minScore: 2.5, maxRank: 8, minLocalSimilarity: 0.3, nearDupMinCosine: 0.9 }),
+        thresholds: Object.freeze({
+          minScore: 2.5,
+          maxRank: 8,
+          minLocalSimilarity: 0.3,
+          nearDupMinCosine: 0.9,
+        }),
       }
     },
     onPending: (value) => transitions.push(["pending", value]),
@@ -251,19 +256,26 @@ test("passes the similarity profile to the rank call and reports it with the thr
   const ready = transitions.find(([kind]) => kind === "ready")
   assert.equal(ready[1].profile, "mistral-hosted")
   assert.equal(ready[1].responseProfile, "mistral-hosted")
-  assert.deepEqual(ready[1].thresholds, { minScore: 2.5, maxRank: 8, minLocalSimilarity: 0.3, nearDupMinCosine: 0.9 })
+  assert.deepEqual(ready[1].thresholds, {
+    minScore: 2.5,
+    maxRank: 8,
+    minLocalSimilarity: 0.3,
+    nearDupMinCosine: 0.9,
+  })
   assert.match(ready[1].requestKey, /^story-candidates:mistral-hosted:/)
   runtime.dispose()
 })
 
+const twoEntryHomeContent = () => ({
+  infoFrom: "home",
+  isArticleListReady: true,
+  articleListError: null,
+  total: 2,
+  entries: [makeEntry(1), makeEntry(2)],
+})
+
 test("a different profile produces a different request key, so candidates are re-ranked, not reused", async () => {
-  const content = () => ({
-    infoFrom: "home",
-    isArticleListReady: true,
-    articleListError: null,
-    total: 2,
-    entries: [makeEntry(1), makeEntry(2)],
-  })
+  const content = twoEntryHomeContent
   const seen = []
   const makeRuntime = (profile) => {
     const store = makeStore(content())
