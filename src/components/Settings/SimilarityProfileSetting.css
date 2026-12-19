@@ -29,7 +29,8 @@
   background-color: transparent;
 }
 
-.setting-control .similarity-profile-list .arco-radio-mask-wrapper {
+/* One class more than SettingItem.css's display:none, so the circle never depends on load order. */
+.setting-control .similarity-profile-list .similarity-profile-option .arco-radio-mask-wrapper {
   display: inline-flex;
   flex: 0 0 auto;
   margin-top: 3px;
@@ -54,7 +55,8 @@
   font: inherit;
 }
 
-.setting-control .similarity-profile-list .arco-radio-disabled {
+/* Must outrank the row rule above (same selector plus the disabled class). */
+.setting-control .similarity-profile-list .similarity-profile-option.arco-radio-disabled {
   color: var(--nf-text-secondary);
 }
 
