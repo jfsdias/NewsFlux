@@ -1,0 +1,110 @@
+// Client for the feed-triage LLM review: POST /api/story-candidates/v1/triage-review on the
+// story ranker sidecar. Same privacy contract as /v1/near-duplicates — the request carries only
+// id/feed_id/kind/title(/pair_title), never bodies or URLs — same auth headers, same build flag
+// (VITE_STORY_CANDIDATE_RANKING). The caller treats every failure as fail-open: the marks stay
+// exactly as the heuristics left them and nothing is surfaced as an error.
+
+// Node's direct contract tests require explicit sibling extensions.
+import { TRIAGE_REVIEW_MAX_ITEMS } from "./triage.js" // eslint-disable-line import/extensions
+
+export const TRIAGE_REVIEW_ENDPOINT = "/api/story-candidates/v1/triage-review"
+
+// The triage-review endpoint when this build enables story candidate ranking, else null (same
+// flag as /v1/rank and /v1/near-duplicates).
+export const triageReviewEndpoint = (
+  configured = import.meta.env?.VITE_STORY_CANDIDATE_RANKING,
+  endpoint = TRIAGE_REVIEW_ENDPOINT,
+) => (configured === "1" ? endpoint : null)
+
+export const REVIEW_KINDS = Object.freeze(["clickbait", "dup_pair"])
+export const REVIEW_VERDICTS = Object.freeze(["confirm", "clear"])
+
+const normalizeVerdict = (verdict) => {
+  const id = Number(verdict?.id)
+  const kind = verdict?.kind
+  const value = verdict?.verdict
+  if (
+    !Number.isSafeInteger(id) ||
+    id <= 0 ||
+    !REVIEW_KINDS.includes(kind) ||
+    !REVIEW_VERDICTS.includes(value)
+  ) {
+    throw new TypeError("Invalid triage-review verdict")
+  }
+  const signals = Array.isArray(verdict?.signals)
+    ? verdict.signals.filter((signal) => typeof signal === "string").slice(0, 8)
+    : []
+  return Object.freeze({ id, kind, verdict: value, signals: Object.freeze(signals) })
+}
+
+export const normalizeTriageReviewResponse = (response) => {
+  if (typeof response?.available !== "boolean") {
+    throw new TypeError("Invalid triage-review response")
+  }
+  if (response?.persistent_state !== false) {
+    throw new TypeError("Triage-review contract mismatch")
+  }
+  if (!Array.isArray(response?.verdicts)) {
+    throw new TypeError("Invalid triage-review verdicts")
+  }
+  const verdicts = response.verdicts.map((verdict) => normalizeVerdict(verdict))
+  const reasonCode =
+    typeof response?.reason_code === "string" && response.reason_code ? response.reason_code : null
+  return Object.freeze({
+    available: response.available,
+    verdicts: Object.freeze(verdicts),
+    reasonCode,
+  })
+}
+
+// Same sidecar auth as the rank and near-duplicates calls: the caller's Miniflux API key. A real
+// Origin header is required by the service, so the referrer policy is relaxed here too.
+const authHeaders = (auth) => {
+  if (!auth?.token || !auth?.server) {
+    throw new Error("Triage review requires a Miniflux API key")
+  }
+  return { "X-Miniflux-API-Key": auth.token, "X-NewsFlux-Miniflux-Server": auth.server }
+}
+
+/**
+ * Ask the sidecar to confirm or clear the uncertain triage marks (at most 40 items). Throws on
+ * HTTP errors so the caller can fail open; an {available: false} body is a normal answer, not an
+ * error.
+ */
+export const getTriageReview = async (
+  items,
+  { fetchImpl = globalThis.fetch, signal, auth } = {},
+) => {
+  if (!Array.isArray(items) || items.length === 0) {
+    return normalizeTriageReviewResponse({
+      available: false,
+      verdicts: [],
+      reason_code: null,
+      persistent_state: false,
+    })
+  }
+  if (items.length > TRIAGE_REVIEW_MAX_ITEMS) {
+    throw new RangeError("Triage review accepts at most 40 items per view")
+  }
+  if (typeof fetchImpl !== "function") {
+    throw new TypeError("Triage review requires fetch")
+  }
+
+  const response = await fetchImpl(TRIAGE_REVIEW_ENDPOINT, {
+    method: "POST",
+    mode: "same-origin",
+    credentials: "omit",
+    cache: "no-store",
+    redirect: "error",
+    referrerPolicy: "strict-origin",
+    headers: { "content-type": "application/json", ...authHeaders(auth) },
+    body: JSON.stringify({ items }),
+    signal,
+  })
+
+  if (!response?.ok) {
+    throw new Error(`Triage review failed with HTTP ${response?.status ?? "unknown"}`)
+  }
+
+  return normalizeTriageReviewResponse(await response.json())
+}

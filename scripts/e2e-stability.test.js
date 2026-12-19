@@ -307,7 +307,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("SETTINGS-TABS-")).length, 1)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-META-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-NAV-")).length, 18)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FEED-TRIAGE-")).length, 10)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FEED-TRIAGE-")).length, 12)
   assert.equal(
     EXPECTED_SCENARIOS.find((scenario) => scenario.id === "SETTINGS-TABS-TOUCH-1")?.state,
     "PASSED",

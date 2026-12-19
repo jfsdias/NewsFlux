@@ -47,6 +47,7 @@ const Reading = () => {
     skipMarkAllReadConfirmation,
     swipeLeftAction,
     swipeSensitivity,
+    triageReviewKeepCandidates,
     updateContentOnFetch,
   } = useStore(settingsState, {
     keys: [
@@ -67,6 +68,7 @@ const Reading = () => {
       "skipMarkAllReadConfirmation",
       "swipeLeftAction",
       "swipeSensitivity",
+      "triageReviewKeepCandidates",
       "updateContentOnFetch",
     ],
   })
@@ -175,6 +177,19 @@ const Reading = () => {
               checked={hideClickbait}
               data-testid="setting-hide-clickbait"
               onChange={(value) => updateSettings({ hideClickbait: value })}
+            />
+          </SettingItem>
+        )}
+
+        {feedTriage && (
+          <SettingItem
+            description={polyglot.t("settings.triage_review_keep_candidates_description")}
+            title={polyglot.t("settings.triage_review_keep_candidates_label")}
+          >
+            <Switch
+              checked={triageReviewKeepCandidates}
+              data-testid="setting-triage-review-keep-candidates"
+              onChange={(value) => updateSettings({ triageReviewKeepCandidates: value })}
             />
           </SettingItem>
         )}

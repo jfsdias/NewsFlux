@@ -189,6 +189,9 @@ const SETTINGS_SCHEMA = {
   // an explicit action. Kill switch on, "hide clickbait" off by default.
   feedTriage: booleanSetting(true),
   hideClickbait: booleanSetting(false),
+  // Opt-in, OFF by default: keep the LLM triage-review verdicts locally as distillation
+  // candidates (localStorage only, never sent anywhere).
+  triageReviewKeepCandidates: booleanSetting(false),
   fontFamily: enumSetting("system-ui", FONT_FAMILIES, FONT_FAMILY_MIGRATIONS),
   fontSize: numberSetting(1.125, MIN_ARTICLE_FONT_SIZE, MAX_ARTICLE_FONT_SIZE, {
     precision: 2,

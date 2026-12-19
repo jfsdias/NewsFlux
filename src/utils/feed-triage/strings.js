@@ -24,6 +24,7 @@ export const FEED_TRIAGE_STRINGS = Object.freeze({
       keyword_stuffing: "Palavras repetidas no título",
       low_title_lead_overlap: "Título não bate com o conteúdo",
       short_body: "Conteúdo muito curto",
+      llm: "Revisão por LLM",
     }),
   }),
   "en-US": Object.freeze({
@@ -44,6 +45,7 @@ export const FEED_TRIAGE_STRINGS = Object.freeze({
       keyword_stuffing: "Repeated words in the title",
       low_title_lead_overlap: "Title does not match the body",
       short_body: "Very short body",
+      llm: "LLM review",
     }),
   }),
   "es-ES": Object.freeze({
@@ -64,6 +66,7 @@ export const FEED_TRIAGE_STRINGS = Object.freeze({
       keyword_stuffing: "Palabras repetidas en el título",
       low_title_lead_overlap: "El título no coincide con el cuerpo",
       short_body: "Cuerpo muy corto",
+      llm: "Revisión por LLM",
     }),
   }),
 })

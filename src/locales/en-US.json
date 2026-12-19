@@ -1242,7 +1242,9 @@
     "feed_triage_label": "Feed triage",
     "feed_triage_description": "In large views, group repeated articles under one entry and mark likely SEO clickbait. Nothing is hidden or marked read without your action.",
     "hide_clickbait_label": "Hide clickbait",
-    "hide_clickbait_description": "When feed triage marks an entry as likely clickbait, hide it from the list. Reversible: turn this off to show them again."
+    "hide_clickbait_description": "When feed triage marks an entry as likely clickbait, hide it from the list. Reversible: turn this off to show them again.",
+    "triage_review_keep_candidates_label": "Keep LLM verdicts as training candidates",
+    "triage_review_keep_candidates_description": "When feed triage asks the server's review model about uncertain marks, keep those verdicts on this device as candidates for future model training. They are never sent anywhere. Off by default."
   },
   "appearance": {
     "section_theme_interface": "Theme and interface",

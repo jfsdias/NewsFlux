@@ -2,20 +2,26 @@ import { cards, entryIds } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /**
- * FEED-TRIAGE-1..10 — feed triage (dedupe + repeats + SEO clickbait) end to end.
+ * FEED-TRIAGE-1..12 — feed triage (dedupe + repeats + SEO clickbait + LLM review) end to end.
  *
  * The synthetic Miniflux serves `/__e2e/triage`: one big aggregator feed ("Grande Portal", id 90)
- * with 62 entries, including 3 republications of one story (utm/amp URL variants), 2
+ * with 63 entries, including 3 republications of one story (utm/amp URL variants), 2
  * "ATUALIZADO"/site-suffix variants, 1 pair with different numbers (must NOT group), 5 clickbait
- * titles, 5 legitimate "Veja ..." titles, 1 same-feed paraphrase pair, and 43 distinct fillers.
+ * titles, 5 legitimate "Veja ..." titles, 1 same-feed paraphrase pair, 43 distinct fillers and 1
+ * uncertain-band entry (5062) that only the mocked LLM review confirms (FEED-TRIAGE-11).
  * The app server proxies /api/story-candidates/* to the mock, whose near-duplicates stand-in
- * answers title-token cosine pairs (same feed included, 72 h, floor 0.92, top 400).
+ * answers title-token cosine pairs (same feed included, 72 h, raw pairs down to the 0.85 review
+ * floor, top 400, near_dup_min_cosine 0.92 echoed) and whose triage-review stand-in answers
+ * verdicts in "ok" mode (default: available:false).
  *
  * Entry ids: 5000-5002 chuva (republished), 5003-5004 incendio (ATUALIZADO), 5005 "3 mortos",
- * 5006 "5 mortos", 5007-5011 clickbait, 5012-5016 "Veja ..." legit, 5017-5018 paraphrase pair.
+ * 5006 "5 mortos", 5007-5011 clickbait, 5012-5016 "Veja ..." legit, 5017-5018 paraphrase pair,
+ * 5019-5061 fillers, 5062 uncertain-band "Entenda ..." entry.
  *
  * Invariant under test: triage only groups and marks. It never sends a read/unread mutation to
- * Miniflux and never hides anything without an explicit user action.
+ * Miniflux and never hides anything without an explicit user action. The LLM review only
+ * confirms or clears marks inside the uncertain band and never overrides heuristic hits,
+ * the number/negation vetoes or the owner's "not clickbait" feedback.
  */
 
 const SETTINGS = {
@@ -31,6 +37,7 @@ const NUMBERS = [5005, 5006]
 const BAIT = [5007, 5008, 5009, 5010, 5011]
 const VEJA = [5012, 5013, 5014, 5015, 5016]
 const PARAPHRASE = [5017, 5018]
+const UNCERTAIN = 5062
 
 const seedTriage = async (mock) => {
   await fetch(`${mock.url}/__e2e/triage`).then((r) => r.json())
@@ -314,5 +321,57 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     // Every entry is still unread on the server side.
     const state = await mock.state()
     expect(state.read).toEqual([])
+  })
+
+  test("FEED-TRIAGE-11: a mocked review upgrades an uncertain mark (LLM badge, band only)", async ({
+    openApp,
+    mock,
+  }) => {
+    await seedTriage(mock)
+    await mock.triageReview("ok")
+    const { page } = await openTriage(openApp)
+    await waitForTriage(page)
+    // The review request carried only the uncertain band: titles only, <= 40 items.
+    const reviewRequests = await mock.triageReviewRequests()
+    expect(reviewRequests.length).toBeGreaterThan(0)
+    for (const request of reviewRequests) {
+      expect(request.items).toBeLessThanOrEqual(40)
+      expect(request.titlesOnly).toBe(true)
+      expect(request.apiKey).toBe("e2e-token")
+    }
+    const allKinds = new Set(reviewRequests.flatMap((request) => request.kinds))
+    expect(allKinds.has("clickbait")).toBe(true)
+    // The uncertain "Entenda ..." entry (score in [0.35, 0.70), below the 0.57 threshold) is
+    // confirmed by the review and gets the badge with the LLM signal.
+    await expect(badgeFor(page, UNCERTAIN)).toBeVisible()
+    await badgeFor(page, UNCERTAIN).dispatchEvent("mouseover")
+    await expect(page.locator('[data-testid="clickbait-tooltip"]')).toContainText("LLM review")
+    // The 5 real clickbait entries stay badged; the "Veja ..." band entries are cleared, not badged.
+    await expect(badges(page)).toHaveCount(BAIT.length + 1)
+    for (const id of VEJA) {
+      await expect(badgeFor(page, id)).toHaveCount(0)
+    }
+    // The vetoed 3/5-mortos pair stays ungrouped even though the review "confirmed" it.
+    await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
+    expect(await mock.mutations()).toEqual([])
+  })
+
+  test("FEED-TRIAGE-12: endpoint unavailable leaves the marks unchanged, with no error toast", async ({
+    openApp,
+    mock,
+  }) => {
+    await seedTriage(mock)
+    await mock.fault("triage-review", "429")
+    const { page } = await openTriage(openApp)
+    await waitForTriage(page)
+    // The review was attempted (band items exist) but failed: marks stay exactly as L1+L3 left them.
+    const hits = await mock.requests()
+    expect(hits.some((hit) => hit.includes("triage-review"))).toBe(true)
+    await expect(badges(page)).toHaveCount(BAIT.length)
+    await expect(badgeFor(page, UNCERTAIN)).toHaveCount(0)
+    await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
+    // Fail-open is silent: no error toast or notification.
+    await expect(page.locator(".arco-notification, .arco-message")).toHaveCount(0)
+    expect(await mock.mutations()).toEqual([])
   })
 })

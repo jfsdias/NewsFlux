@@ -1114,6 +1114,15 @@ const buildTriageDataset = (now) => {
       ),
     )
   }
+  // 1 uncertain-band entry (id 5062): its L3 score lands in [0.35, 0.70) but below the 0.57
+  // threshold, so L3 alone does not badge it — only the mocked LLM review confirms it
+  // (FEED-TRIAGE-11). The "Veja ..." entries are also in the band and must be cleared by it.
+  push(
+    "Entenda o que muda para o seu bolso nesta semana",
+    "https://grande.example.invalid/noticia/bolso?id=200",
+    48,
+    short("Especialistas explicam as mudanças que começam a valer na próxima segunda-feira."),
+  )
   return { feed, entries }
 }
 
@@ -1166,6 +1175,10 @@ const createMockMiniflux = ({ port }) => {
   // ("ok" or "hosted-unavailable") and every rank request body, recorded for the specs.
   let storyProfilesMode = "ok"
   const storyRankRequests = []
+  // Triage-review stand-in: "ok" (answers verdicts) or "unavailable" (available:false, the default,
+  // so scenarios that do not exercise the review see unchanged marks). Requests are recorded.
+  let triageReviewMode = "unavailable"
+  const triageReviewRequests = []
   // Miniflux's own discovery and subscribe calls that Follow makes: what POST /v1/discover answers
   // ("one", "many", "none" or "error") and what was asked and subscribed.
   let followMode = "one"
@@ -1182,6 +1195,8 @@ const createMockMiniflux = ({ port }) => {
     discoverRequests.length = 0
     storyProfilesMode = "ok"
     storyRankRequests.length = 0
+    triageReviewMode = "unavailable"
+    triageReviewRequests.length = 0
     followMode = "one"
     followDiscoveries.length = 0
     feedPosts.length = 0
@@ -1302,6 +1317,7 @@ const createMockMiniflux = ({ port }) => {
     feedUpdates: [...feedUpdates],
     discoverRequests: [...discoverRequests],
     storyRankRequests: [...storyRankRequests],
+    triageReviewRequests: [...triageReviewRequests],
     followDiscoveries: [...followDiscoveries],
     feedPosts: [...feedPosts],
   })
@@ -1331,6 +1347,8 @@ const createMockMiniflux = ({ port }) => {
       discoverMode = searchParams.get("mode") ?? "ok"
     } else if (pathname === "/__e2e/storyprofiles") {
       storyProfilesMode = searchParams.get("mode") ?? "ok"
+    } else if (pathname === "/__e2e/triage-review") {
+      triageReviewMode = searchParams.get("mode") ?? "ok"
     } else if (pathname === "/__e2e/follow") {
       followMode = searchParams.get("mode") ?? "one"
     } else if (pathname === "/__e2e/dataset") {
@@ -1367,6 +1385,8 @@ const createMockMiniflux = ({ port }) => {
       target = "entry"
     } else if (pathname === "/api/story-candidates/v1/near-duplicates") {
       target = "near-duplicates"
+    } else if (pathname === "/api/story-candidates/v1/triage-review") {
+      target = "triage-review"
     }
     return target ? { target, kind: faults[target] } : {}
   }
@@ -1486,7 +1506,8 @@ const createMockMiniflux = ({ port }) => {
 
     if (pathname === "/api/story-candidates/v1/near-duplicates" && request.method === "POST") {
       // Stand-in for the ranker sidecar: set-based "cosine" of normalized title tokens, same-feed
-      // pairs included, 72 h window, top 400, floor 0.92 — the same contract as the real service.
+      // pairs included, 72 h window, top 400. Raw pairs are reported down to the 0.85 review
+      // floor; the echoed near_dup_min_cosine (0.92) is the grouping threshold the client applies.
       const payload = JSON.parse((await readBody(request)) || "{}")
       const list = Array.isArray(payload.entries) ? payload.entries : []
       const tokenSet = (title) =>
@@ -1520,7 +1541,7 @@ const createMockMiniflux = ({ port }) => {
             }
           }
           const cosine = shared / Math.sqrt(setA.size * setB.size)
-          if (cosine >= 0.92) {
+          if (cosine >= 0.85) {
             const [entryAId, entryBId] = [Number(a.id), Number(b.id)].toSorted((x, y) => x - y)
             pairs.push({ entry_a_id: entryAId, entry_b_id: entryBId, cosine })
           }
@@ -1530,6 +1551,55 @@ const createMockMiniflux = ({ port }) => {
       send(response, 200, {
         pairs: pairs.slice(0, 400),
         model: { candidate_k: 250 },
+        near_dup_min_cosine: 0.92,
+        persistent_state: false,
+      })
+    } else if (pathname === "/api/story-candidates/v1/triage-review" && request.method === "POST") {
+      // Stand-in for POST /v1/triage-review: titles only, <= 40 items, verdicts per item. In
+      // "ok" mode a clickbait item is confirmed when its title carries a bait marker the L3
+      // model alone scored inside the uncertain band (the "Entenda ..." entry); everything else
+      // is cleared. dup_pair items are confirmed (same event) — the client's vetoes still apply.
+      const payload = JSON.parse((await readBody(request)) || "{}")
+      const items = Array.isArray(payload.items) ? payload.items : []
+      triageReviewRequests.push({
+        items: items.length,
+        kinds: [...new Set(items.map((item) => item?.kind))],
+        titlesOnly: items.every((item) =>
+          Object.keys(item ?? {}).every((key) =>
+            ["id", "feed_id", "kind", "title", "pair_title"].includes(key),
+          ),
+        ),
+        apiKey: request.headers["x-miniflux-api-key"] ?? null,
+      })
+      if (request.headers["x-miniflux-api-key"] !== "e2e-token") {
+        send(response, 401, { error: "unauthenticated" })
+        return
+      }
+      if (triageReviewMode !== "ok") {
+        send(response, 200, {
+          available: false,
+          reason_code: "TRIAGE_LLM_NOT_CONFIGURED",
+          verdicts: [],
+          persistent_state: false,
+        })
+        return
+      }
+      const verdicts = items.map((item) => {
+        if (item?.kind === "dup_pair") {
+          return { id: item.id, kind: "dup_pair", verdict: "confirm", signals: ["same_event"] }
+        }
+        const bait = /\bentenda\b|\btruque\b|\bdescubra o que\b/i.test(String(item?.title ?? ""))
+        return {
+          id: item.id,
+          kind: "clickbait",
+          verdict: bait ? "confirm" : "clear",
+          signals: bait ? ["curiosity_gap"] : [],
+        }
+      })
+      send(response, 200, {
+        available: true,
+        verdicts,
+        reason_code: null,
         persistent_state: false,
       })
     } else if (pathname.startsWith("/api/story-candidates/")) {
