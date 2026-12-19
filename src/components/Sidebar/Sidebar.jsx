@@ -79,7 +79,6 @@ const CategoryTitle = ({
     0,
   )
 
-  const { isBelowMedium } = useScreenWidth()
   const { polyglot } = useStore(polyglotState)
 
   const { dropdownProps, longPressProps } = useLongPressContextMenu()
@@ -127,16 +126,7 @@ const CategoryTitle = ({
         })}
         onClick={() => setActiveContent(null)}
       >
-        <Typography.Ellipsis
-          expandable={false}
-          showTooltip={!isBelowMedium}
-          style={{
-            width: unreadCount ? "80%" : "100%",
-            fontWeight: 500,
-          }}
-        >
-          {displayCategoryTitle}
-        </Typography.Ellipsis>
+        <span style={{ fontWeight: 500 }}>{displayCategoryTitle}</span>
         <CountBadge className="unread-count" count={unreadCount} />
       </Link>
     </Dropdown>
@@ -406,15 +396,7 @@ const FeedMenuItem = ({
           }}
         >
           <div className="custom-menu-item">
-            <Typography.Ellipsis
-              expandable={false}
-              showTooltip={!isBelowMedium}
-              style={{
-                width: feed.unreadCount ? "80%" : "100%",
-                paddingLeft: "20px",
-                boxSizing: "border-box",
-              }}
-            >
+            <span style={{ paddingLeft: "20px", boxSizing: "border-box" }}>
               {showFeedIcon && (
                 <FeedSourceMark className="feed-icon-sidebar" feed={feed} size={16} />
               )}
@@ -424,7 +406,7 @@ const FeedMenuItem = ({
                 </span>
               )}
               {feed.title}
-            </Typography.Ellipsis>
+            </span>
             <CountBadge className="item-count" count={feed.unreadCount} showZero={showZeroCount} />
           </div>
         </Link>

@@ -190,7 +190,6 @@ const CategoryCard = ({
         count={unread}
         srLabel={polyglot.t("sources.unread_count", { smart_count: unread })}
       />
-      {expandable && <IconRight aria-hidden="true" className="sources-category-chevron" />}
     </>
   )
 
@@ -247,6 +246,7 @@ const CategoryCard = ({
             <IconMoreVertical aria-hidden="true" />
           </button>
         </Dropdown>
+        {expandable && <IconRight aria-hidden="true" className="sources-category-chevron" />}
       </div>
       <ul
         aria-labelledby={`${contentId}-heading`}

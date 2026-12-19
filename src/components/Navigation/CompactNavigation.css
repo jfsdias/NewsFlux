@@ -121,24 +121,26 @@
   max-width: 100%;
 }
 
-/* The badge sits on the icon's top-right corner and grows outward (to the right), so long counts
-   ("999+") never cover the glyph. The ring in the bar colour separates it from the icon. */
+/* The badge sits on the icon's top-right corner with a small offset. It is anchored by its RIGHT
+   edge, so it grows leftward into its own tab: capped at "99+" it can never cross the tab's
+   bounds, cover the label, or spill into the neighbouring tab, at any tab width. The ring in the
+   bar colour separates it from the icon. */
 .compact-nav-badge {
   position: absolute;
-  top: -7px;
-  left: calc(100% - 7px);
+  top: -6px;
+  right: -8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
+  min-width: 16px;
+  height: 16px;
   box-sizing: border-box;
-  padding: 0 5px;
-  border-radius: 9px;
+  padding: 0 4px;
+  border-radius: 8px;
   background-color: var(--nf-accent);
   box-shadow: 0 0 0 2px var(--nf-glass-fill-solid, var(--color-bg-2));
   color: var(--nf-on-accent);
-  font-size: 12px;
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   line-height: 1;

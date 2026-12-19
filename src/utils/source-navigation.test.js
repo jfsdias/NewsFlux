@@ -217,9 +217,9 @@ test("navigation badges cap long counts", () => {
   assert.equal(formatNavigationBadge(), null)
   assert.equal(formatNavigationBadge(Number.NaN), null)
   assert.equal(formatNavigationBadge(7), "7")
-  assert.equal(formatNavigationBadge(150), "150")
-  assert.equal(formatNavigationBadge(999), "999")
-  assert.equal(formatNavigationBadge(1000), "999+")
+  assert.equal(formatNavigationBadge(99), "99")
+  assert.equal(formatNavigationBadge(150), "99+")
+  assert.equal(formatNavigationBadge(1000), "99+")
 })
 
 test("the medium rail caps badges at 99+, so they stay inside the 80px rail", () => {
