@@ -17,8 +17,11 @@ import { expect, test } from "./support/fixtures.js"
  * DUO-NAV-3 checks the Duo open landscape (951x669, fold at x~475.5) for regressions, including
  * the medium rail. DUO-NAV-5 re-checks the badge geometry at 390/416/420/466/475.
  * DUO-NAV-6-475 covers the Duo-open Split View pane (~475x669, app in half the screen, touch).
- * DUO-NAV-7-1280 covers the desktop Sidebar with a long feed title (wrapped rows, no overlap,
- * real heights through the Virtualizer).
+ * DUO-NAV-7-1280 covers the desktop Sidebar's Virtualizer with an enlarged fixture (the mock's
+ * "sidebar" dataset: 8 categories, 53 feeds, several long titles spread through the first
+ * category): the category's own scroll container overflows for real and is scrolled in steps to
+ * its end, so rows really recycle; at the top, the middle and the end, wrapped titles keep their
+ * real height and no two rows overlap.
  */
 
 const PHONES = [
@@ -41,6 +44,14 @@ const LAST_TODAY_TITLE = "DUO-NAV-LAST-TODAY — the oldest entry still inside t
 const LAST_STARRED_TITLE = "DUO-NAV-LAST-STARRED — the oldest starred entry"
 const LAST_SOURCE_TITLE =
   "ZZZ DUO-NAV-LAST-SOURCE — feed 5 renamed, the last feed of the last category on Sources"
+// DUO-NAV-7-1280's enlarged sidebar fixture (the mock's "sidebar" dataset): the first category has
+// 32 feeds, several of them long-titled, and its last feed sorts last — the true last row of the
+// Virtualizer, identified by this known title.
+const LAST_SIDEBAR_ROW_TITLE = "ZZZ DUO-NAV-7-LAST"
+const SIDEBAR_FIRST_CATEGORY_FEED_COUNT = 32
+// A long-titled feed of the first category that sorts near the top, so it is mounted at the start
+// and again after scrolling back up (its row gets recycled in between).
+const FIRST_LONG_SIDEBAR_FEED_ID = "3"
 
 const openPhone = (openApp, { path, width, height, scheme }) =>
   openApp({
@@ -755,10 +766,14 @@ test("DUO-NAV-6-475: the Duo-open Split View pane (~475x669, app in half of the 
   expect(overflow, "475: no horizontal overflow").toBeLessThanOrEqual(475 + 1)
 })
 
-test("DUO-NAV-7-1280: the desktop Sidebar wraps the long feed title, measures the wrapped row at its real height and never overlaps rows, also after scrolling", async ({
+test("DUO-NAV-7-1280: the desktop Sidebar Virtualizer really overflows and recycles its rows — the category's own container is scrolled in steps to its end, and at the top, the middle and the end wrapped titles keep their real height with no overlapping rows", async ({
   mock,
   openApp,
-}) => {
+}, testInfo) => {
+  // Enlarged fixture: 8 categories and 53 feeds; the first category alone has 32 feeds (several
+  // with long wrapping titles, the last one "ZZZ DUO-NAV-7-LAST"), so its Virtualizer container
+  // (the group's SimpleBar, capped at 400px) overflows and must recycle rows while scrolling.
+  await mock.dataset("sidebar")
   await mock.renameFeed(1, LONG_FEED_TITLE)
 
   const { page } = await openApp({
@@ -773,140 +788,304 @@ test("DUO-NAV-7-1280: the desktop Sidebar wraps the long feed title, measures th
   const sidebar = page.locator(".sidebar-container")
   await expect(sidebar).toBeVisible()
 
-  // Expand the first category (its feeds include the long-title fixture, feed 1).
+  // Expand the first category (32 feeds, including the long-title ones).
   const disclosure = page.locator('button.category-disclosure-button[data-category-disclosure="1"]')
   await expect(disclosure).toBeVisible()
   if ((await disclosure.getAttribute("aria-expanded")) !== "true") {
     await disclosure.click()
   }
   await expect(disclosure).toHaveAttribute("aria-expanded", "true")
-  const longRow = page.locator('.feed-menu-item[data-feed-edit-id="1"]')
-  await expect(longRow).toBeVisible()
+  await expect(page.locator(".feed-menu-item-row").first()).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
-  await settle(page)
 
-  const measure = () =>
-    page.evaluate(() => {
-      const rows = [...document.querySelectorAll(".feed-menu-item-row")]
-      const longLink = document.querySelector('.feed-menu-item[data-feed-edit-id="1"]')
-      const longTitle = longLink?.querySelector(".custom-menu-item > span")
-      const titleStyle = longTitle ? getComputedStyle(longTitle) : null
-      const rects = rows.map((row) => row.getBoundingClientRect())
-      const sorted = [...rects].toSorted((a, b) => a.top - b.top)
-      let overlaps = 0
-      const overlapping = []
-      for (let index = 1; index < sorted.length; index += 1) {
-        if (sorted[index - 1].bottom > sorted[index].top + 0.5) {
-          overlaps += 1
-          overlapping.push(`${index - 1}/${index}`)
+  // Page-side helpers. The Virtualizer's own scroll container is the closest scrollable ancestor
+  // of the feed rows — the SimpleBar content wrapper handed to the Virtualizer as its scrollRef —
+  // not the outer sidebar scroller.
+  await page.evaluate(() => {
+    // eslint-disable-next-line unicorn/consistent-function-scoping -- runs inside page.evaluate
+    const container = () => {
+      const row = document.querySelector(".feed-menu-item-row")
+      if (!row) {
+        return null
+      }
+      for (
+        let node = row.parentElement;
+        node && node !== document.documentElement;
+        node = node.parentElement
+      ) {
+        if (/(auto|scroll)/u.test(getComputedStyle(node).overflowY)) {
+          return node
         }
       }
-      const longRect = longLink?.closest(".feed-menu-item-row")?.getBoundingClientRect()
-      const shortRow = rows.find(
-        (row) =>
-          row !== longLink?.closest(".feed-menu-item-row") &&
-          row.getBoundingClientRect().height > 0,
+      return null
+    }
+    globalThis.__duoNav7 = {
+      scrollTop: () => container()?.scrollTop ?? null,
+      setScrollTop: (value) => {
+        const node = container()
+        if (node) {
+          node.scrollTop = value
+        }
+        return node?.scrollTop ?? null
+      },
+      layout: () => {
+        const node = container()
+        const rows = [...document.querySelectorAll(".feed-menu-item-row")].map((row) => {
+          const rect = row.getBoundingClientRect()
+          const link = row.querySelector(".feed-menu-item")
+          const title = link?.querySelector(".custom-menu-item > span")
+          const style = title ? getComputedStyle(title) : null
+          return {
+            feedId: link?.dataset.feedEditId ?? null,
+            text: (link?.textContent ?? "").replaceAll(/\s+/gu, " ").trim(),
+            top: rect.top,
+            bottom: rect.bottom,
+            height: rect.height,
+            title: title
+              ? {
+                  textOverflow: style.textOverflow,
+                  whiteSpace: style.whiteSpace,
+                  scrollWidth: title.scrollWidth,
+                  clientWidth: title.clientWidth,
+                }
+              : null,
+          }
+        })
+        const rect = node?.getBoundingClientRect()
+        return {
+          container: node
+            ? {
+                cls: String(node.className).slice(0, 64),
+                scrollTop: node.scrollTop,
+                clientHeight: node.clientHeight,
+                scrollHeight: node.scrollHeight,
+                rectBottom: rect ? rect.bottom : null,
+              }
+            : null,
+          // The mounted row set with its measured heights, as one comparable signature.
+          signature: rows.map((row) => `${row.feedId}:${Math.round(row.height)}`).join("|"),
+          rows,
+        }
+      },
+    }
+  })
+  const readLayout = () => page.evaluate(() => globalThis.__duoNav7.layout())
+  const readScrollTop = () => page.evaluate(() => globalThis.__duoNav7.scrollTop())
+  const setScrollTop = (value) => page.evaluate((v) => globalThis.__duoNav7.setScrollTop(v), value)
+
+  // Observable stabilization instead of fixed wait cycles: poll until two reads 120 ms apart
+  // agree on the container's scrollTop/scrollHeight and on the mounted row set with its
+  // measured heights.
+  const stableLayout = async (label) => {
+    let layout = null
+    await expect
+      .poll(
+        async () => {
+          const first = await readLayout()
+          await page.waitForTimeout(120)
+          const second = await readLayout()
+          layout = JSON.stringify(first) === JSON.stringify(second) ? first : null
+          return layout !== null
+        },
+        {
+          timeout: 10_000,
+          message: `${label}: container metrics and mounted rows stable across two reads`,
+        },
       )
-      return {
-        rowCount: rows.length,
-        longTitle: longTitle
-          ? {
-              text: longTitle.textContent.slice(0, 32),
-              whiteSpace: titleStyle.whiteSpace,
-              textOverflow: titleStyle.textOverflow,
-              overflowWrap: titleStyle.overflowWrap,
-              scrollWidth: longTitle.scrollWidth,
-              clientWidth: longTitle.clientWidth,
-            }
-          : null,
-        longRowHeight: longRect ? longRect.height : null,
-        shortRowHeight: shortRow ? shortRow.getBoundingClientRect().height : null,
-        overlaps,
-        overlapping,
-        mountedRows: rows.filter((row) => row.getBoundingClientRect().height > 0).length,
-      }
-    })
+      .toBe(true)
+    return layout
+  }
 
-  const before = await measure()
-  expect(
-    before.rowCount,
-    "1280: feed rows rendered in the expanded category",
-  ).toBeGreaterThanOrEqual(2)
-  expect(before.longTitle, "1280: the long-title fixture row is rendered").toBeTruthy()
-  expect(before.longTitle.whiteSpace, "1280: the sidebar title may wrap").not.toBe("nowrap")
-  expect(before.longTitle.textOverflow, "1280: no ellipsis on the sidebar title").not.toBe(
-    "ellipsis",
-  )
-  expect(
-    before.longTitle.scrollWidth,
-    `1280: the wrapped title fits its box (scrollWidth ${before.longTitle.scrollWidth} > clientWidth ${before.longTitle.clientWidth})`,
-  ).toBeLessThanOrEqual(before.longTitle.clientWidth + 1)
-  expect(
-    before.longRowHeight,
-    `1280: the wrapped row is measured at its real height (long ${before.longRowHeight} vs short ${before.shortRowHeight})`,
-  ).toBeGreaterThan((before.shortRowHeight ?? 0) + 8)
-  expect(before.overlaps, `1280: rows overlap (${before.overlapping.join(", ")})`).toBe(0)
-
-  // Scroll every scrollable ancestor of the feed list to its end (the Virtualizer's scroller and
-  // the sidebar's), then re-check: still no overlaps among the mounted rows.
-  await page.evaluate(
-    async ({ pauseMs }) => {
-      const first = document.querySelector(".feed-menu-item")
-      const scrollers = new Set()
-      for (let node = first; node && node !== document.documentElement; node = node.parentElement) {
-        const style = getComputedStyle(node)
-        if (/(auto|scroll)/u.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) {
-          scrollers.add(node)
-        }
+  // The wrap + no-overlap contract for the currently mounted rows of the Virtualizer.
+  const expectWrappedRowsNoOverlap = (layout, label) => {
+    const { rows } = layout
+    expect(rows.length, `${label}: virtualized rows are mounted`).toBeGreaterThan(0)
+    for (const row of rows) {
+      if (!row.title) {
+        continue
       }
-      const sleep = () =>
-        new Promise((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, pauseMs))),
-        )
-      for (let round = 0; round < 8; round += 1) {
-        for (const scroller of scrollers) {
-          scroller.scrollTop = scroller.scrollHeight
-        }
-        await sleep()
-      }
-    },
-    { pauseMs: 50 },
-  )
-  await settle(page)
-  const after = await measure()
-  expect(
-    after.overlaps,
-    `1280 after scrolling to the end: rows overlap (${after.overlapping.join(", ")})`,
-  ).toBe(0)
-  expect(after.mountedRows, "1280 after scrolling: rows still mounted").toBeGreaterThanOrEqual(2)
-
-  // And back at the top.
-  await page.evaluate(
-    async ({ pauseMs }) => {
-      const first = document.querySelector(".feed-menu-item")
-      const scrollers = new Set()
-      for (let node = first; node && node !== document.documentElement; node = node.parentElement) {
-        const style = getComputedStyle(node)
-        if (/(auto|scroll)/u.test(style.overflowY)) {
-          scrollers.add(node)
-        }
-      }
-      for (const scroller of scrollers) {
-        scroller.scrollTop = 0
-      }
-      await new Promise((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, pauseMs))),
+      expect(row.title.textOverflow, `${label} feed ${row.feedId}: no ellipsis`).not.toBe(
+        "ellipsis",
       )
-    },
-    { pauseMs: 50 },
-  )
-  await settle(page)
-  const top = await measure()
-  expect(top.overlaps, "1280 back at the top: rows overlap").toBe(0)
+      expect(row.title.whiteSpace, `${label} feed ${row.feedId}: the title may wrap`).not.toBe(
+        "nowrap",
+      )
+      expect(
+        row.title.scrollWidth,
+        `${label} feed ${row.feedId} "${row.text.slice(0, 32)}": the wrapped title fits its box (scrollWidth ${row.title.scrollWidth} > clientWidth ${row.title.clientWidth})`,
+      ).toBeLessThanOrEqual(row.title.clientWidth + 1)
+    }
+    const shortRowHeight = Math.min(...rows.map((row) => row.height))
+    const wrappedRows = rows.filter((row) => row.height > shortRowHeight + 8)
+    expect(
+      wrappedRows.length,
+      `${label}: at least one wrapped (multi-line) row is mounted (shortest row ${shortRowHeight}px)`,
+    ).toBeGreaterThan(0)
+    const sorted = [...rows].toSorted((a, b) => a.top - b.top)
+    const overlapping = []
+    for (let index = 1; index < sorted.length; index += 1) {
+      if (sorted[index - 1].bottom > sorted[index].top + 0.5) {
+        overlapping.push(`${sorted[index - 1].feedId}/${sorted[index].feedId}`)
+      }
+    }
+    expect(overlapping.length, `${label}: rows overlap (${overlapping.join(", ")})`).toBe(0)
+    return { shortRowHeight, wrappedRows }
+  }
+
+  const metrics = { scenario: "DUO-NAV-7-1280" }
+
+  // Start: the Virtualizer's own container must overflow for real before anything is scrolled.
+  const start = await stableLayout("start")
+  expect(start.container, "1280: the Virtualizer's own scroll container is found").not.toBeNull()
+  const startOverflow = start.container.scrollHeight - start.container.clientHeight
   expect(
-    top.longRowHeight,
-    "1280 back at the top: the wrapped row keeps its real height",
-  ).toBeGreaterThan((top.shortRowHeight ?? 0) + 8)
+    startOverflow,
+    `1280: the Virtualizer container overflows for real (scrollHeight ${start.container.scrollHeight} - clientHeight ${start.container.clientHeight} = ${startOverflow}px, expected > 200)`,
+  ).toBeGreaterThan(200)
+  expect(start.container.scrollTop, "1280: the inner container starts at the top").toBe(0)
+  expect(
+    start.rows.length,
+    "1280: the Virtualizer mounts only part of the 32 feeds, so row recycling is active",
+  ).toBeLessThan(SIDEBAR_FIRST_CATEGORY_FEED_COUNT)
+  const startChecks = expectWrappedRowsNoOverlap(start, "start")
+  const longRowAtStart = start.rows.find((row) => row.feedId === FIRST_LONG_SIDEBAR_FEED_ID)
+  expect(longRowAtStart, "start: a known long-titled feed row is mounted near the top").toBeTruthy()
+  expect(
+    longRowAtStart.height,
+    `start: the wrapped row is measured at its real height (long ${longRowAtStart.height}px vs short ${startChecks.shortRowHeight}px)`,
+  ).toBeGreaterThan(startChecks.shortRowHeight + 8)
+  metrics.start = {
+    ...start.container,
+    overflowPx: startOverflow,
+    mountedRows: start.rows.length,
+    signature: start.signature,
+  }
+
+  // Scroll that inner container toward its end in viewport-sized steps, asserting scrollTop
+  // actually moves on every step. Rows are measured as they mount, so scrollHeight — and with it
+  // the reachable scrollTop — shifts while scrolling and the Virtualizer re-anchors scrollTop on
+  // resize; each step therefore waits for the layout to settle before asserting the movement.
+  const stepSize = start.container.clientHeight
+  let previousScrollTop = 0
+  let middle = null
+  for (let step = 1; step <= 12; step += 1) {
+    await setScrollTop(previousScrollTop + stepSize)
+    const settled = await stableLayout(`step ${step}`)
+    const { scrollTop, scrollHeight, clientHeight } = settled.container
+    const max = scrollHeight - clientHeight
+    expect(
+      Math.abs(scrollTop - previousScrollTop) > 0.5 || scrollTop >= max - 1,
+      `step ${step}: the inner container's scrollTop actually moved (${previousScrollTop} -> ${scrollTop}, max ${max})`,
+    ).toBe(true)
+    previousScrollTop = scrollTop
+    if (!middle && scrollTop >= max / 2) {
+      middle = settled
+      expectWrappedRowsNoOverlap(middle, "middle")
+      metrics.middle = {
+        ...middle.container,
+        mountedRows: middle.rows.length,
+        signature: middle.signature,
+      }
+    }
+    if (scrollTop >= max - 1) {
+      break
+    }
+  }
+  expect(middle, "the middle of the scroll range was reached").not.toBeNull()
+
+  // Pump to the very end: rows are measured as they mount (wrapped titles grow them), so
+  // scrollHeight can move while scrolling; keep jumping to the end until the container rests
+  // at its end with stable metrics.
+  let end = null
+  for (let pump = 0; pump < 12 && !end; pump += 1) {
+    await setScrollTop(Number.MAX_SAFE_INTEGER) // clamps to the current end
+    const settled = await stableLayout(`end pump ${pump}`)
+    const { scrollTop, scrollHeight, clientHeight } = settled.container
+    if (scrollTop >= scrollHeight - clientHeight - 1) {
+      end = settled
+    }
+  }
+  expect(end, "end: the inner container reached its very end and stabilized").not.toBeNull()
+  expect(
+    end.container.scrollTop,
+    "end: the inner container's scrollTop moved off the top",
+  ).toBeGreaterThan(0)
+  expect(
+    end.container.scrollTop,
+    `end: scrolled to the very end (scrollTop ${end.container.scrollTop} vs max ${end.container.scrollHeight - end.container.clientHeight})`,
+  ).toBeGreaterThanOrEqual(end.container.scrollHeight - end.container.clientHeight - 1)
+  // The true last row, identified by its known fixture title, is the bottom-most mounted row.
+  const bottomRow = [...end.rows].toSorted((a, b) => b.bottom - a.bottom)[0]
+  expect(
+    bottomRow.text.includes(LAST_SIDEBAR_ROW_TITLE),
+    `end: the bottom-most row is the known last fixture "${LAST_SIDEBAR_ROW_TITLE}" (got "${bottomRow.text.slice(0, 48)}")`,
+  ).toBe(true)
+  expect(
+    bottomRow.bottom,
+    "end: the last row is fully visible inside the container",
+  ).toBeLessThanOrEqual(end.container.rectBottom + 2)
+  expect(
+    end.rows.some((row) => row.feedId === FIRST_LONG_SIDEBAR_FEED_ID),
+    "end: the top long row was recycled out of the mounted window",
+  ).toBe(false)
+  expect(end.rows.length, "end: still only part of the 32 feeds are mounted").toBeLessThan(
+    SIDEBAR_FIRST_CATEGORY_FEED_COUNT,
+  )
+  expectWrappedRowsNoOverlap(end, "end")
+  metrics.end = {
+    ...end.container,
+    mountedRows: end.rows.length,
+    lastRow: bottomRow.text.slice(0, 64),
+    signature: end.signature,
+  }
+
+  // Back to the top in viewport-sized steps; the recycled rows must keep their correct heights.
+  previousScrollTop = end.container.scrollTop
+  for (let step = 1; step <= 12; step += 1) {
+    await setScrollTop(Math.max(0, previousScrollTop - stepSize))
+    const settled = await stableLayout(`back step ${step}`)
+    const { scrollTop } = settled.container
+    expect(
+      Math.abs(scrollTop - previousScrollTop) > 0.5 || scrollTop === 0,
+      `back step ${step}: the inner container's scrollTop moved back (${previousScrollTop} -> ${scrollTop})`,
+    ).toBe(true)
+    previousScrollTop = scrollTop
+    if (scrollTop === 0) {
+      break
+    }
+  }
+  await setScrollTop(0)
+  await expect
+    .poll(readScrollTop, { timeout: 5000, message: "back at top: scrollTop is 0" })
+    .toBe(0)
+  const top = await stableLayout("back at top")
+  const topChecks = expectWrappedRowsNoOverlap(top, "back at top")
+  const recycledLongRow = top.rows.find((row) => row.feedId === FIRST_LONG_SIDEBAR_FEED_ID)
+  expect(
+    recycledLongRow,
+    "back at top: the long-titled row is mounted again after being recycled",
+  ).toBeTruthy()
+  expect(
+    recycledLongRow.height,
+    `back at top: the recycled wrapped row keeps its real height (${recycledLongRow.height}px vs short ${topChecks.shortRowHeight}px, at start it was ${longRowAtStart.height}px)`,
+  ).toBeGreaterThan(topChecks.shortRowHeight + 8)
+  expect(
+    Math.abs(recycledLongRow.height - longRowAtStart.height),
+    "back at top: the recycled row's height matches its height before scrolling",
+  ).toBeLessThanOrEqual(1)
+  metrics.backAtTop = {
+    ...top.container,
+    mountedRows: top.rows.length,
+    longRowHeight: recycledLongRow.height,
+    shortRowHeight: topChecks.shortRowHeight,
+    signature: top.signature,
+  }
+
+  testInfo.annotations.push({
+    type: "DUO-NAV-7-1280 metrics",
+    description: JSON.stringify(metrics),
+  })
+  console.log(`DUO-NAV-7-1280 metrics: ${JSON.stringify(metrics)}`)
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth)
   expect(overflow, "1280: no horizontal overflow").toBeLessThanOrEqual(1280 + 1)

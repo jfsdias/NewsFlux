@@ -318,6 +318,66 @@ const buildImmersiveEntries = (now, feeds, imageBase) =>
     }
   })
 
+// Sidebar virtualizer dataset (`/__e2e/dataset?name=sidebar`): eight categories and 53 feeds, so
+// the desktop Sidebar's per-category Virtualizer (each group's SimpleBar caps at 400px) really
+// overflows and has to recycle rows while scrolling (DUO-NAV-7-1280). Category 1 carries 32
+// feeds — several with titles long enough to wrap — and ends in the known last row ("ZZZ ...",
+// which sorts last: titles starting with an ASCII letter compare by locale, and "Z" is last).
+const sidebarCategories = [
+  { id: 1, title: "Tecnologia" },
+  { id: 2, title: "Mundo" },
+  { id: 3, title: "Economia" },
+  { id: 4, title: "Ciência" },
+  { id: 5, title: "Cultura" },
+  { id: 6, title: "Esportes" },
+  { id: 7, title: "Saúde" },
+  { id: 8, title: "Viagem" },
+]
+const SIDEBAR_FIRST_CATEGORY_FEEDS = 32
+// Every fifth-ish feed of the first category gets a title long enough to wrap. The titles are
+// "Source NN" (+ suffix), so the sidebar's title sort (locale, numeric) keeps them spread through
+// the list instead of clustering: a wrapped row is mounted at the top, the middle and the end.
+const SIDEBAR_LONG_TITLE_IDS = new Set([3, 8, 13, 18, 23, 28])
+const sidebarLongSuffix =
+  " — a source title long enough to wrap onto several lines in the narrow desktop sidebar instead of truncating with an ellipsis"
+const sidebarFeedSpecs = [
+  ...Array.from({ length: SIDEBAR_FIRST_CATEGORY_FEEDS }, (_, index) => {
+    const id = index + 1
+    return {
+      id,
+      title:
+        id === SIDEBAR_FIRST_CATEGORY_FEEDS
+          ? "ZZZ DUO-NAV-7-LAST — the known last row of the virtualized category"
+          : `Source ${String(id).padStart(2, "0")}${SIDEBAR_LONG_TITLE_IDS.has(id) ? sidebarLongSuffix : ""}`,
+      categoryId: 1,
+    }
+  }),
+  // The other seven categories carry three feeds each.
+  ...Array.from({ length: 21 }, (_, index) => {
+    const id = SIDEBAR_FIRST_CATEGORY_FEEDS + index + 1
+    return {
+      id,
+      title: `Source ${String(id).padStart(2, "0")}`,
+      categoryId: 2 + (index % 7),
+    }
+  }),
+]
+const buildSidebarFeeds = (now) =>
+  sidebarFeedSpecs.map(({ id, title, categoryId }) => ({
+    id,
+    user_id: 1,
+    title,
+    site_url: `https://feed${id}.example.invalid`,
+    feed_url: `https://feed${id}.example.invalid/rss`,
+    checked_at: new Date(now).toISOString(),
+    parsing_error_count: 0,
+    parsing_error_message: "",
+    disabled: false,
+    hide_globally: false,
+    category: sidebarCategories.find((category) => category.id === categoryId),
+    icon: { feed_id: id, icon_id: id },
+  }))
+
 const sortEntries = (list, order, direction) =>
   list.toSorted((left, right) => {
     const leftValue = order === "id" ? left.id : Date.parse(left[order] ?? left.published_at)
@@ -801,6 +861,11 @@ const createMockMiniflux = ({ port }) => {
       categories = morningCategories
       feeds = buildMorningFeeds(datasetNow)
       entries = buildImmersiveEntries(datasetNow, feeds, imageBase)
+    } else if (name === "sidebar") {
+      const datasetNow = Date.now()
+      categories = sidebarCategories
+      feeds = buildSidebarFeeds(datasetNow)
+      entries = buildEntries(datasetNow, feeds, imageBase)
     }
   }
   const faults = {}
