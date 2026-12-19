@@ -48,7 +48,9 @@
   height: 48px;
   box-sizing: border-box;
   margin: 0;
-  padding: 3px 2px;
+  /* Top room for the badge: the icon sits 8px below the tab's top edge, so the badge can anchor
+     on the icon's top-right corner shifted up and stay inside the tab. */
+  padding: 8px 2px 0;
   border: 1px solid transparent;
   border-radius: var(--nf-radius-control, 8px);
   background: transparent;
@@ -111,9 +113,9 @@
 }
 
 .compact-nav-label {
-  margin-top: 1px;
+  margin-top: 0;
   font-size: 12px;
-  line-height: 15px;
+  line-height: 14px;
   letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
@@ -121,22 +123,24 @@
   max-width: 100%;
 }
 
-/* The badge sits on the icon's top-right corner with a small offset. It is anchored by its RIGHT
-   edge, so it grows leftward into its own tab: capped at "99+" it can never cross the tab's
-   bounds, cover the label, or spill into the neighbouring tab, at any tab width. The ring in the
-   bar colour separates it from the icon. */
+/* The badge anchors on the icon's top-right corner with a transform that shifts it up and right.
+   It overlaps the icon by at most 25% of the icon's height (6px of the 24px box) and at most 25%
+   of the icon's area, and — the tab gave the icon 8px of top room — it stays inside its own tab.
+   It is anchored by its RIGHT edge, so it grows leftward into its own tab: capped at "99+" it can
+   never cross the tab's bounds, cover the label, or spill into the neighbouring tab, at any tab
+   width. The ring in the bar colour separates it from the icon. */
 .compact-nav-badge {
   position: absolute;
-  top: -6px;
+  top: -8px;
   right: -8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 16px;
-  height: 16px;
+  min-width: 14px;
+  height: 14px;
   box-sizing: border-box;
-  padding: 0 4px;
-  border-radius: 8px;
+  padding: 0 3px;
+  border-radius: 7px;
   background-color: var(--nf-accent);
   box-shadow: 0 0 0 2px var(--nf-glass-fill-solid, var(--color-bg-2));
   color: var(--nf-on-accent);

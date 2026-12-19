@@ -264,16 +264,35 @@ button.sources-category-toggle:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-/* The header row reads [count][⋮][chevron]: the chevron is its last item, at the far right. */
-.sources-category-chevron {
+/* The header row reads [count][⋮][chevron]: the chevron is its own toggle control — the same
+   handler as the header button, a >= 44px hit area and its own aria-expanded — and stays the
+   row's last item, at the far right. */
+button.sources-category-chevron {
+  display: inline-grid;
   flex: none;
+  place-items: center;
   margin: 0 4px 0 0;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  width: var(--mobile-form-control-size);
+  height: var(--mobile-form-control-size);
   color: var(--nf-text-tertiary);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button.sources-category-chevron .arco-icon {
   font-size: 20px;
   transition: transform 180ms ease;
 }
 
-.sources-category[data-expanded="true"] .sources-category-chevron {
+button.sources-category-chevron:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: -2px;
+}
+
+.sources-category[data-expanded="true"] button.sources-category-chevron .arco-icon {
   transform: rotate(90deg);
 }
 
