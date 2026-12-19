@@ -20,17 +20,16 @@ truncates on a word boundary before sending. The single-flight owner writes the 
 releasing its in-flight entry, under the same lock, so concurrent misses on one key can never
 produce a second gateway call.
 
-Cost guarantee (enforced, not estimated): the triage alias is allowed ONLY when it is in the
-local-alias allowlist (STORY_RANKER_TRIAGE_LLM_LOCAL_ALIASES, default `homebrain-qwen-m4`) — the
-local model runs on the owner's own Ollama at $0. Any other (hosted) alias needs BOTH
-STORY_RANKER_TRIAGE_LLM_ALLOW_HOSTED=1 AND a monthly token cap
-STORY_RANKER_TRIAGE_LLM_MAX_TOKENS_PER_MONTH (default 0 = disabled); without them the endpoint
-answers 200 {available: false, reason_code: "HOSTED_NOT_ALLOWED"} (never a 500). On the hosted
-path, REAL tokens are counted from the gateway response's `usage` (prompt + completion); when
-`usage` is absent a conservative estimate is used instead (chars/3 over the real prompt, which
-includes its measured JSON overhead). Once the in-memory counter reaches the cap the endpoint
-answers 200 {available: false, reason_code: "MONTHLY_TOKEN_CAP"}. The counter resets at UTC month
-start and on process restart (documented: a restart resets it).
+Cost guarantee (enforced in code, local-only at zero API cost): the triage alias may run ONLY
+when it is in the code-level local allowlist TRIAGE_LOCAL_ALIASES (`homebrain-qwen-m4`) — the local
+model on the owner's own Ollama, at $0. The configured allowlist
+(STORY_RANKER_TRIAGE_LLM_LOCAL_ALIASES) is intersected with TRIAGE_LOCAL_ALIASES, so config can
+narrow it but never widen it. Any other alias — hosted or not — is refused with
+200 {available: false, reason_code: "HOSTED_NOT_ALLOWED"} (never a 500) and never reaches the
+gateway, whatever the environment says. There is deliberately NO hosted path: a monthly token
+cap cannot guarantee a ceiling (the cap was checked before a call and the usage charged after
+it, so one call could blow past it, and a response with invalid JSON was never counted), so the
+hosted opt-in was removed rather than fixed.
 
 Cost bound (queueing, still enforced): at most one LLM call in flight and at most one waiting —
 anything beyond answers 200 {available: false, reason_code: "BUSY"} immediately; concurrent cache
@@ -82,12 +81,9 @@ TRIAGE_REVIEW_CACHE_SIZE = 512
 # sending, so a well-behaved client never trips the 400. The cap is what makes the cost bound
 # below provable.
 TRIAGE_REVIEW_TITLE_MAX_CHARS = 300
-# Rough chars-per-token estimate used only for the worst-case cost proof (see
-# triage_review_worst_case_budget and the README cost table).
+# Rough chars-per-token estimate used only for the worst-case usage estimate (see
+# triage_review_worst_case_budget and the README table).
 TRIAGE_REVIEW_CHARS_PER_TOKEN = 4.0
-# Conservative fallback when the gateway sends no `usage`: chars per token here (3, not 4) over
-# the REAL prompt, whose JSON overhead is measured in, so the estimate never under-counts.
-TRIAGE_REVIEW_FALLBACK_CHARS_PER_TOKEN = 3.0
 # Cost bound: at most one LLM call in flight and at most one waiting; beyond that the request is
 # answered {available: false, reason_code: "BUSY"} immediately (200, never a 500).
 TRIAGE_REVIEW_MAX_IN_FLIGHT = 1
@@ -98,15 +94,13 @@ DEFAULT_TRIAGE_LLM_MAX_CALLS_PER_DAY = 300
 
 TRIAGE_LLM_MODEL_ENV = "STORY_RANKER_TRIAGE_LLM_MODEL"
 DEFAULT_TRIAGE_LLM_MODEL = "homebrain-qwen-m4"
-# The enforced cost guarantee: only aliases in this allowlist may run the triage LLM (local
-# models, $0). Default: the owner's local model only.
+# The enforced cost guarantee, in code: the ONLY aliases the triage LLM may ever call are the
+# local ones in this frozenset (the owner's own Ollama, zero API cost). There is no hosted path.
+TRIAGE_LOCAL_ALIASES = frozenset({"homebrain-qwen-m4"})
+# Config can NARROW that allowlist (comma-separated) but never widen it: the effective allowlist
+# is the configured set intersected with TRIAGE_LOCAL_ALIASES.
 TRIAGE_LLM_LOCAL_ALIASES_ENV = "STORY_RANKER_TRIAGE_LLM_LOCAL_ALIASES"
 DEFAULT_TRIAGE_LLM_LOCAL_ALIASES = ("homebrain-qwen-m4",)
-# A hosted (non-allowlisted) alias additionally needs BOTH of these: the explicit opt-in AND a
-# monthly token cap counted from real gateway `usage` (default 0 = hosted disabled).
-TRIAGE_LLM_ALLOW_HOSTED_ENV = "STORY_RANKER_TRIAGE_LLM_ALLOW_HOSTED"
-TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV = "STORY_RANKER_TRIAGE_LLM_MAX_TOKENS_PER_MONTH"
-DEFAULT_TRIAGE_LLM_MAX_TOKENS_PER_MONTH = 0
 
 TRIAGE_LLM_API_KEY_FILE_ENV = "STORY_RANKER_TRIAGE_LLM_API_KEY_FILE"
 # Fallback when the triage-specific key file env is unset: the ranker's LiteLLM key file.
@@ -127,11 +121,9 @@ REASON_NOT_CONFIGURED = "TRIAGE_LLM_NOT_CONFIGURED"
 REASON_KEY_FILE_UNREADABLE = "TRIAGE_LLM_KEY_FILE_UNREADABLE"
 REASON_MODEL_ALIAS_INVALID = "TRIAGE_LLM_MODEL_ALIAS_INVALID"
 # Cost-bound reason codes: the queue is full (BUSY), the daily LLM call cap is spent (DAILY_CAP),
-# the monthly token cap is reached (MONTHLY_TOKEN_CAP), or the alias is hosted and hosted is not
-# explicitly allowed (HOSTED_NOT_ALLOWED).
+# or the alias is not a local one and is therefore never allowed (HOSTED_NOT_ALLOWED).
 REASON_BUSY = "BUSY"
 REASON_DAILY_CAP = "DAILY_CAP"
-REASON_MONTHLY_TOKEN_CAP = "MONTHLY_TOKEN_CAP"
 REASON_HOSTED_NOT_ALLOWED = "HOSTED_NOT_ALLOWED"
 
 SYSTEM_PROMPT = (
@@ -314,47 +306,32 @@ def triage_llm_model(environ: Mapping[str, str]) -> str:
 
 
 def triage_llm_local_aliases(environ: Mapping[str, str]) -> frozenset[str]:
-    """The allowlist of local aliases allowed to run the triage LLM (default: homebrain-qwen-m4).
+    """The EFFECTIVE allowlist of aliases allowed to run the triage LLM (default: homebrain-qwen-m4).
 
     STORY_RANKER_TRIAGE_LLM_LOCAL_ALIASES is a comma-separated list; invalid or empty entries are
-    dropped, and an entirely empty/unset value falls back to the default.
+    dropped, and an entirely empty/unset value falls back to the default. The result is always
+    intersected with the code-level TRIAGE_LOCAL_ALIASES: config can narrow the allowlist but can
+    never widen it, so no configured alias outside TRIAGE_LOCAL_ALIASES can ever run.
     """
     raw = environ.get(TRIAGE_LLM_LOCAL_ALIASES_ENV)
     if raw is None or not raw.strip():
-        return frozenset(DEFAULT_TRIAGE_LLM_LOCAL_ALIASES)
-    aliases = frozenset(
-        alias.strip() for alias in raw.split(",") if alias.strip() and valid_alias(alias.strip())
-    )
-    return aliases or frozenset(DEFAULT_TRIAGE_LLM_LOCAL_ALIASES)
-
-
-def triage_llm_allow_hosted(environ: Mapping[str, str]) -> bool:
-    """Whether hosted (non-allowlisted) aliases may run at all: STORY_RANKER_TRIAGE_LLM_ALLOW_HOSTED=1."""
-    return (environ.get(TRIAGE_LLM_ALLOW_HOSTED_ENV) or "").strip().lower() in {"1", "true", "yes"}
-
-
-def triage_llm_max_tokens_per_month(environ: Mapping[str, str]) -> int:
-    """The monthly token cap for hosted aliases (default 0 = hosted disabled); invalid -> 0."""
-    raw = (environ.get(TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV) or "").strip()
-    if not raw:
-        return DEFAULT_TRIAGE_LLM_MAX_TOKENS_PER_MONTH
-    try:
-        value = int(raw)
-    except ValueError:
-        return DEFAULT_TRIAGE_LLM_MAX_TOKENS_PER_MONTH
-    return value if value >= 0 else DEFAULT_TRIAGE_LLM_MAX_TOKENS_PER_MONTH
+        configured = frozenset(DEFAULT_TRIAGE_LLM_LOCAL_ALIASES)
+    else:
+        configured = frozenset(
+            alias.strip() for alias in raw.split(",") if alias.strip() and valid_alias(alias.strip())
+        ) or frozenset(DEFAULT_TRIAGE_LLM_LOCAL_ALIASES)
+    return configured & TRIAGE_LOCAL_ALIASES
 
 
 def check_triage_alias(model: str, environ: Mapping[str, str]) -> str | None:
     """None when `model` may run the triage LLM, else the reason code to answer.
 
-    The enforced guarantee: an alias in the local allowlist always runs ($0, local model). Any
-    other alias needs BOTH the hosted opt-in AND a positive monthly token cap; otherwise the
-    answer is HOSTED_NOT_ALLOWED (200 {available: false}, never a 500).
+    The enforced guarantee: only a local alias (TRIAGE_LOCAL_ALIASES, `homebrain-qwen-m4`, $0 on
+    the owner's own Ollama) may run. Any other alias — hosted or not — is refused with
+    HOSTED_NOT_ALLOWED (200 {available: false}, never a 500) and never reaches the gateway,
+    whatever the environment says. There is no hosted path to opt into.
     """
     if model in triage_llm_local_aliases(environ):
-        return None
-    if triage_llm_allow_hosted(environ) and triage_llm_max_tokens_per_month(environ) > 0:
         return None
     return REASON_HOSTED_NOT_ALLOWED
 
@@ -409,37 +386,6 @@ def _user_prompt(batch: Sequence[dict]) -> str:
         ensure_ascii=False,
     )]
     return "Items (titles only):\n" + "\n".join(lines)
-
-
-def _chat_json_with_usage(
-    client: GatewayClient, model: str, messages: Sequence[dict], *, max_tokens: int
-) -> tuple[dict, object]:
-    """(reply, usage) from the gateway; usage is None when the client/gateway sends none."""
-    method = getattr(client, "chat_json_with_usage", None)
-    if callable(method):
-        return method(model, messages, max_tokens=max_tokens)
-    return client.chat_json(model, messages, max_tokens=max_tokens), None
-
-
-def usage_tokens(usage: object) -> int | None:
-    """prompt_tokens + completion_tokens from a gateway `usage` object, or None when absent/invalid."""
-    if not isinstance(usage, dict):
-        return None
-    prompt = usage.get("prompt_tokens")
-    completion = usage.get("completion_tokens")
-    for value in (prompt, completion):
-        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-            return None
-    return prompt + completion
-
-
-def estimate_call_tokens(batch: Sequence[dict]) -> int:
-    """Conservative fallback when the gateway response carries no `usage`: chars/3 over the REAL
-    prompt (system prompt + the actual user prompt, whose JSON overhead is measured in), so the
-    estimate never under-counts what a tokenizer would see.
-    """
-    prompt = _user_prompt(batch)
-    return math.ceil((len(SYSTEM_PROMPT) + len(prompt)) / TRIAGE_REVIEW_FALLBACK_CHARS_PER_TOKEN)
 
 
 def _parse_batch_reply(reply: object, batch: Sequence[dict]) -> list[dict] | None:
@@ -554,12 +500,11 @@ class _Flight:
 class TriageReviewer:
     """Batches items (20 per call) through the gateway with a bounded, single-flight call pipeline.
 
-    Cost guarantee: the alias must be in the local allowlist (default `homebrain-qwen-m4`, $0) or
-    hosted must be explicitly opted in with a positive monthly token cap; otherwise
-    TriageReviewUnavailable("HOSTED_NOT_ALLOWED"). On the hosted path, real tokens from the
-    gateway's `usage` (prompt + completion, fallback: a chars/3 estimate over the real prompt)
-    are counted against the monthly cap, in memory, reset at UTC month start and on restart;
-    once reached, TriageReviewUnavailable("MONTHLY_TOKEN_CAP").
+    Cost guarantee (local-only, zero API cost): the alias must be in the effective local
+    allowlist (TRIAGE_LOCAL_ALIASES intersected with the configured
+    STORY_RANKER_TRIAGE_LLM_LOCAL_ALIASES, default `homebrain-qwen-m4`); otherwise
+    TriageReviewUnavailable("HOSTED_NOT_ALLOWED") and the request never reaches the gateway.
+    There is no hosted path and no token accounting.
 
     Queue bound: at most TRIAGE_REVIEW_MAX_IN_FLIGHT calls in flight and TRIAGE_REVIEW_MAX_WAITING
     waiting; beyond that the request raises TriageReviewUnavailable("BUSY") immediately. Concurrent
@@ -592,11 +537,6 @@ class TriageReviewer:
         self._cap_calls = 0
         self._max_calls_per_day = triage_llm_max_calls_per_day(self._environ)
         self._wait_timeout_seconds = wait_timeout_seconds
-        # Hosted token accounting (in memory; resets at UTC month start and on process restart).
-        self._allowlist = triage_llm_local_aliases(self._environ)
-        self._max_tokens_per_month = triage_llm_max_tokens_per_month(self._environ)
-        self._token_month: object | None = None
-        self._token_count = 0
 
     @property
     def cache(self) -> TriageReviewLRU:
@@ -622,40 +562,6 @@ class TriageReviewer:
             self._cap_calls += 1
             return True
 
-    def _tokens_counted(self, model: str) -> bool:
-        """Whether this alias spends the monthly token cap: only hosted (non-allowlisted) aliases do."""
-        return model not in self._allowlist
-
-    def _month_token_cap_reached(self) -> bool:
-        """True when the in-memory monthly token counter has reached the cap (UTC month reset)."""
-        if self._max_tokens_per_month <= 0:
-            return True  # hosted without a cap is never allowed anyway (HOSTED_NOT_ALLOWED)
-        month = (datetime.now(timezone.utc).year, datetime.now(timezone.utc).month)
-        with self._cap_lock:
-            if self._token_month != month:
-                self._token_month = month
-                self._token_count = 0
-            return self._token_count >= self._max_tokens_per_month
-
-    def _add_month_tokens(self, tokens: int) -> None:
-        """Charges real (or fallback-estimated) tokens against the monthly cap; UTC month reset."""
-        if tokens <= 0:
-            return
-        month = (datetime.now(timezone.utc).year, datetime.now(timezone.utc).month)
-        with self._cap_lock:
-            if self._token_month != month:
-                self._token_month = month
-                self._token_count = 0
-            self._token_count += tokens
-
-    def month_tokens_used(self) -> int:
-        """The in-memory monthly token counter (tests/introspection; resets at UTC month start)."""
-        month = (datetime.now(timezone.utc).year, datetime.now(timezone.utc).month)
-        with self._cap_lock:
-            if self._token_month != month:
-                return 0
-            return self._token_count
-
     def _review_batch(
         self,
         model: str,
@@ -665,9 +571,8 @@ class TriageReviewer:
     ) -> tuple[list[dict] | None, str | None]:
         """One batch's verdict content (ids stripped) plus a gateway failure code, if any.
 
-        Single-flight per cache key; the owner is bounded to 1 in flight + 1 waiting, to the
-        daily call cap and (on the hosted path) to the monthly token cap. Raises
-        TriageReviewUnavailable for BUSY/DAILY_CAP/MONTHLY_TOKEN_CAP.
+        Single-flight per cache key; the owner is bounded to 1 in flight + 1 waiting and to the
+        daily call cap. Raises TriageReviewUnavailable for BUSY/DAILY_CAP.
 
         No-gap invariant: the cache is re-checked and the verdict is written under the same
         `_flights_lock` that guards the flight table, and the owner writes the cache BEFORE
@@ -695,7 +600,7 @@ class TriageReviewer:
             # that + margin can only mean something wedged — answer BUSY instead of hanging.
             if not flight.event.wait(timeout=self._wait_timeout_seconds):
                 raise TriageReviewUnavailable(REASON_BUSY)
-            if flight.reason_code in (REASON_BUSY, REASON_DAILY_CAP, REASON_MONTHLY_TOKEN_CAP):
+            if flight.reason_code in (REASON_BUSY, REASON_DAILY_CAP):
                 raise TriageReviewUnavailable(flight.reason_code)
             return flight.verdicts, flight.reason_code
         try:
@@ -707,12 +612,8 @@ class TriageReviewer:
                     if not self._charge_daily_call():
                         flight.reason_code = REASON_DAILY_CAP
                         raise TriageReviewUnavailable(REASON_DAILY_CAP)
-                    if self._tokens_counted(model) and self._month_token_cap_reached():
-                        flight.reason_code = REASON_MONTHLY_TOKEN_CAP
-                        raise TriageReviewUnavailable(REASON_MONTHLY_TOKEN_CAP)
                     try:
-                        reply, usage = _chat_json_with_usage(
-                            client,
+                        reply = client.chat_json(
                             model,
                             [
                                 {"role": "system", "content": SYSTEM_PROMPT},
@@ -726,13 +627,6 @@ class TriageReviewer:
                     except Exception:
                         flight.reason_code = "GATEWAY_UNREACHABLE"
                         return None, "GATEWAY_UNREACHABLE"
-                    if self._tokens_counted(model):
-                        # Real tokens from the gateway response's usage (prompt + completion);
-                        # conservative chars/3 fallback over the real prompt when absent.
-                        tokens = usage_tokens(usage)
-                        if tokens is None:
-                            tokens = estimate_call_tokens(batch)
-                        self._add_month_tokens(tokens)
                     batch_verdicts = _parse_batch_reply(reply, batch)
                     flight.verdicts = None if batch_verdicts is None else _strip_ids(batch_verdicts)
                     return flight.verdicts, None
@@ -776,8 +670,9 @@ class TriageReviewer:
 
         Every verdict carries the CURRENT request's item id, even on a cache hit. Raises
         TriageReviewUnavailable when the key file or gateway is missing entirely, when the alias
-        policy refuses it (HOSTED_NOT_ALLOWED), or when a cost bound is hit (BUSY / DAILY_CAP /
-        MONTHLY_TOKEN_CAP). Items whose batch returns invalid JSON simply get no verdict.
+        policy refuses it (HOSTED_NOT_ALLOWED — any non-local alias, never reaching the gateway),
+        or when a cost bound is hit (BUSY / DAILY_CAP). Items whose batch returns invalid JSON
+        simply get no verdict.
         """
         model = triage_llm_model(self._environ)
         alias_reason = check_triage_alias(model, self._environ)

@@ -153,16 +153,11 @@ const TRIAGE_ENTRY_CAP = 200
 // marks from appearing.
 const L2_UPGRADE_TIMEOUT_MS = 8000
 
-// Reason codes that mean "the sidecar is busy / out of budget": treated exactly like unavailable,
-// and never retried for the same view in this session (no retry storm).
-const REVIEW_NO_RETRY_REASON_CODES = new Set([
-  "BUSY",
-  "DAILY_CAP",
-  "MONTHLY_TOKEN_CAP",
-  "HOSTED_NOT_ALLOWED",
-])
-// Scopes (views) that already got a BUSY/DAILY_CAP/MONTHLY_TOKEN_CAP/HOSTED_NOT_ALLOWED answer
-// this session; in memory only.
+// Reason codes that mean "the sidecar is busy / out of budget / not allowed": treated exactly
+// like unavailable, and never retried for the same view in this session (no retry storm).
+const REVIEW_NO_RETRY_REASON_CODES = new Set(["BUSY", "DAILY_CAP", "HOSTED_NOT_ALLOWED"])
+// Scopes (views) that already got a BUSY/DAILY_CAP/HOSTED_NOT_ALLOWED answer this session;
+// in memory only.
 const reviewNoRetryScopes = new Set()
 
 const boundedAbortController = (timeoutMs) => {

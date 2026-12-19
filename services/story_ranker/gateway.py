@@ -274,19 +274,6 @@ class GatewayClient:
         """One deterministic chat completion whose reply must be a JSON object; returns that object."""
         return self._reply_from_document(self._chat_completion_document(model, messages, max_tokens=max_tokens))
 
-    def chat_json_with_usage(
-        self, model: str, messages: Sequence[dict], *, max_tokens: int
-    ) -> tuple[dict, dict | None]:
-        """chat_json plus the response's `usage` object (None when the gateway does not send one).
-
-        Callers that need to bill REAL tokens (the triage review's monthly hosted cap) read
-        `usage.prompt_tokens` / `usage.completion_tokens` from here and fall back to a
-        conservative estimate only when `usage` is absent.
-        """
-        document = self._chat_completion_document(model, messages, max_tokens=max_tokens)
-        usage = document.get("usage")
-        return self._reply_from_document(document), usage if isinstance(usage, dict) else None
-
 
 def probe_litellm(environ: Mapping[str, str], *, connection_factory: ConnectionFactory = _default_connection) -> list[str]:
     """Deploy preflight for the LiteLLM backend: reachable, key accepted, every alias listed, a one-text

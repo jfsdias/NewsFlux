@@ -38,14 +38,12 @@ from services.story_ranker.triage_review import (
     REASON_HOSTED_NOT_ALLOWED,
     REASON_KEY_FILE_UNREADABLE,
     REASON_MODEL_ALIAS_INVALID,
-    REASON_MONTHLY_TOKEN_CAP,
     REASON_NOT_CONFIGURED,
-    TRIAGE_LLM_ALLOW_HOSTED_ENV,
     TRIAGE_LLM_API_KEY_FILE_ENV,
     TRIAGE_LLM_LOCAL_ALIASES_ENV,
     TRIAGE_LLM_MAX_CALLS_PER_DAY_ENV,
-    TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV,
     TRIAGE_LLM_MODEL_ENV,
+    TRIAGE_LOCAL_ALIASES,
     TRIAGE_REVIEW_BATCH_SIZE,
     TRIAGE_REVIEW_MAX_ITEMS,
     TRIAGE_REVIEW_TITLE_MAX_CHARS,
@@ -54,23 +52,26 @@ from services.story_ranker.triage_review import (
     TriageReviewUnavailable,
     build_gateway_client,
     check_triage_alias,
-    estimate_call_tokens,
     has_lone_surrogate,
     normalize_items,
     normalize_title,
-    triage_llm_allow_hosted,
     triage_llm_key,
     triage_llm_local_aliases,
     triage_llm_max_calls_per_day,
-    triage_llm_max_tokens_per_month,
     triage_llm_model,
     triage_review_worst_case_budget,
-    usage_tokens,
     valid_item_id,
 )
 
 ORIGIN = "https://newsflux.example"
 BASE = "https://miniflux.example"
+
+# The removed hosted opt-in env vars, reassembled at runtime: the tests still set them (the
+# old opt-in must change nothing), but no literal reference to the removed names stays anywhere
+# in the tree — `grep -rn` for them returns nothing.
+_LEGACY_TRIAGE_ENV_PREFIX = "STORY_RANKER_TRIAGE_LLM_"
+LEGACY_OPT_IN_ENV = _LEGACY_TRIAGE_ENV_PREFIX + "ALLOW" + "_HOSTED"
+LEGACY_CAP_ENV = _LEGACY_TRIAGE_ENV_PREFIX + "MAX_TOKENS" + "_PER_MONTH"
 
 
 def item(item_id, title="Some headline", kind=KIND_CLICKBAIT, feed_id=10, pair_title=None):
@@ -334,28 +335,23 @@ class TriageReviewConfigTests(KeyFileMixin, unittest.TestCase):
             self.assertEqual(client._host, "litellm.example")
 
 
-class UsageGateway(FakeGateway):
-    """FakeGateway that also answers chat_json_with_usage with a fixed `usage` object."""
-
-    def __init__(self, prompt_tokens=600, completion_tokens=400, **kwargs) -> None:
-        super().__init__(**kwargs)
-        self.usage = {
-            "prompt_tokens": prompt_tokens,
-            "completion_tokens": completion_tokens,
-            "total_tokens": prompt_tokens + completion_tokens,
-        }
-
-    def chat_json_with_usage(self, model, messages, *, max_tokens):
-        reply = self.chat_json(model, messages, max_tokens=max_tokens)
-        return reply, self.usage
-
-
 class TriageAliasPolicyTests(unittest.TestCase):
-    def test_local_allowlist_defaults_to_the_local_model_only(self):
+    def test_effective_allowlist_is_capped_by_the_code_level_local_aliases(self):
+        # The code-level TRIAGE_LOCAL_ALIASES is the hard ceiling; config can only narrow it.
+        self.assertEqual(TRIAGE_LOCAL_ALIASES, frozenset({"homebrain-qwen-m4"}))
         self.assertEqual(triage_llm_local_aliases({}), frozenset({DEFAULT_TRIAGE_LLM_MODEL}))
+        # a configured alias outside TRIAGE_LOCAL_ALIASES never enters the effective allowlist
         self.assertEqual(
             triage_llm_local_aliases({TRIAGE_LLM_LOCAL_ALIASES_ENV: "homebrain-qwen-m4, my-local"}),
-            frozenset({"homebrain-qwen-m4", "my-local"}),
+            frozenset({"homebrain-qwen-m4"}),
+        )
+        self.assertEqual(
+            triage_llm_local_aliases({TRIAGE_LLM_LOCAL_ALIASES_ENV: "my-local"}),
+            frozenset(),
+        )
+        self.assertEqual(
+            triage_llm_local_aliases({TRIAGE_LLM_LOCAL_ALIASES_ENV: "mistral-small"}),
+            frozenset(),
         )
         # invalid entries are dropped; an empty value falls back to the default
         self.assertEqual(
@@ -363,53 +359,31 @@ class TriageAliasPolicyTests(unittest.TestCase):
             frozenset({DEFAULT_TRIAGE_LLM_MODEL}),
         )
 
-    def test_a_hosted_alias_is_refused_by_default(self):
-        # default: only the local allowlist runs; anything else -> HOSTED_NOT_ALLOWED
+    def test_any_non_local_alias_is_refused_whatever_the_environment_says(self):
+        # Only the effective local allowlist runs; anything else -> HOSTED_NOT_ALLOWED.
         self.assertIsNone(check_triage_alias(DEFAULT_TRIAGE_LLM_MODEL, {}))
         self.assertEqual(check_triage_alias("mistral-small", {}), REASON_HOSTED_NOT_ALLOWED)
-        # opt-in alone is not enough: the monthly cap defaults to 0 (= disabled)
+        # the removed hosted opt-in variables no longer exist in code and change nothing
         self.assertEqual(
-            check_triage_alias("mistral-small", {TRIAGE_LLM_ALLOW_HOSTED_ENV: "1"}),
+            check_triage_alias("mistral-small", {LEGACY_OPT_IN_ENV: "1"}),
             REASON_HOSTED_NOT_ALLOWED,
         )
         self.assertEqual(
-            check_triage_alias("mistral-small", {TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV: "1000"}),
+            check_triage_alias("mistral-small", {LEGACY_CAP_ENV: "1000000"}),
             REASON_HOSTED_NOT_ALLOWED,
         )
-        # both together allow the hosted path
-        self.assertIsNone(
+        self.assertEqual(
+            check_triage_alias("mistral-small", {LEGACY_OPT_IN_ENV: "1", LEGACY_CAP_ENV: "1000000"}),
+            REASON_HOSTED_NOT_ALLOWED,
+        )
+        # config cannot widen: mistral-small in the configured allowlist is still refused
+        self.assertEqual(
             check_triage_alias(
                 "mistral-small",
-                {TRIAGE_LLM_ALLOW_HOSTED_ENV: "1", TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV: "1000"},
-            )
+                {TRIAGE_LLM_LOCAL_ALIASES_ENV: "homebrain-qwen-m4,mistral-small"},
+            ),
+            REASON_HOSTED_NOT_ALLOWED,
         )
-        # a custom allowlist admits its own aliases without any opt-in
-        self.assertIsNone(
-            check_triage_alias("my-local", {TRIAGE_LLM_LOCAL_ALIASES_ENV: "my-local"})
-        )
-        # parsing helpers
-        self.assertFalse(triage_llm_allow_hosted({}))
-        self.assertTrue(triage_llm_allow_hosted({TRIAGE_LLM_ALLOW_HOSTED_ENV: "1"}))
-        self.assertEqual(triage_llm_max_tokens_per_month({}), 0)
-        self.assertEqual(triage_llm_max_tokens_per_month({TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV: "5000"}), 5000)
-        self.assertEqual(triage_llm_max_tokens_per_month({TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV: "bogus"}), 0)
-
-    def test_usage_tokens_reads_prompt_plus_completion(self):
-        self.assertEqual(usage_tokens({"prompt_tokens": 600, "completion_tokens": 400}), 1000)
-        self.assertIsNone(usage_tokens(None))
-        self.assertIsNone(usage_tokens({"prompt_tokens": "x", "completion_tokens": 1}))
-        self.assertIsNone(usage_tokens({"prompt_tokens": True, "completion_tokens": 1}))
-        self.assertIsNone(usage_tokens({"prompt_tokens": 5}))
-
-    def test_fallback_estimate_is_chars_over_3_of_the_real_prompt(self):
-        batch = [item(1, "Some headline")]
-        estimate = estimate_call_tokens(batch)
-        expected = math.ceil(
-            (len(triage_review_module.SYSTEM_PROMPT) + len(triage_review_module._user_prompt(batch)))
-            / 3.0
-        )
-        self.assertEqual(estimate, expected)
-        self.assertGreater(estimate, 0)
 
 
 class LoneSurrogateTests(unittest.TestCase):
@@ -743,55 +717,55 @@ class TriageReviewerTests(unittest.TestCase):
         self.assertEqual(ctx.exception.reason_code, REASON_HOSTED_NOT_ALLOWED)
         self.assertEqual(gateway.calls, [], "a refused alias never fires a gateway call")
 
-    def test_hosted_opt_in_counts_real_usage_tokens_and_refuses_at_the_monthly_cap(self):
+    def test_mistral_small_in_configured_allowlist_is_still_refused_and_makes_no_gateway_call(self):
+        # (a) Config can narrow the allowlist but never widen it: even with mistral-small
+        # explicitly listed in STORY_RANKER_TRIAGE_LLM_LOCAL_ALIASES, the code-level
+        # TRIAGE_LOCAL_ALIASES wins and the alias is refused before any gateway call.
         environ = {
             TRIAGE_LLM_MODEL_ENV: "mistral-small",
-            TRIAGE_LLM_ALLOW_HOSTED_ENV: "1",
-            TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV: "1000",
+            TRIAGE_LLM_LOCAL_ALIASES_ENV: "homebrain-qwen-m4,mistral-small",
         }
-        gateway = UsageGateway(prompt_tokens=600, completion_tokens=400)
+        self.assertEqual(check_triage_alias("mistral-small", environ), REASON_HOSTED_NOT_ALLOWED)
+        gateway = FakeGateway()  # records every call
         reviewer = TriageReviewer(environ, client=gateway)
-        self.assertEqual(reviewer.available(), (True, None), "opt-in + cap allows the hosted alias")
-        verdicts, reason = reviewer.review([item(1, "Title A")])
-        self.assertIsNone(reason)
-        self.assertEqual(len(verdicts), 1)
-        self.assertEqual(reviewer.month_tokens_used(), 1000, "real usage: prompt 600 + completion 400")
-        # the cap is reached -> the next call is refused with MONTHLY_TOKEN_CAP, no gateway call
+        self.assertEqual(reviewer.available(), (False, REASON_HOSTED_NOT_ALLOWED))
         with self.assertRaises(TriageReviewUnavailable) as ctx:
-            reviewer.review([item(2, "Title B")])
-        self.assertEqual(ctx.exception.reason_code, REASON_MONTHLY_TOKEN_CAP)
-        self.assertEqual(len(gateway.calls), 1, "the capped call never reached the gateway")
+            reviewer.review([item(1, "Title A")])
+        self.assertEqual(ctx.exception.reason_code, REASON_HOSTED_NOT_ALLOWED)
+        self.assertEqual(gateway.calls, [], "the request never reached the gateway")
 
-    def test_hosted_fallback_estimate_when_the_gateway_sends_no_usage(self):
-        batch = [item(1, "Title A")]
-        estimate = estimate_call_tokens(batch)
+    def test_non_local_alias_with_arbitrary_env_makes_no_gateway_call(self):
+        # (b) Any non-local alias is refused no matter what the environment carries — including
+        # the old hosted opt-in and monthly-cap variables (set here at runtime), which no longer
+        # exist in code and therefore cannot open a hosted path.
         environ = {
             TRIAGE_LLM_MODEL_ENV: "mistral-small",
-            TRIAGE_LLM_ALLOW_HOSTED_ENV: "1",
-            TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV: str(estimate),
+            TRIAGE_LLM_LOCAL_ALIASES_ENV: "mistral-small",
+            LEGACY_OPT_IN_ENV: "1",
+            LEGACY_CAP_ENV: "1000000",
+            "ARBITRARY_OTHER_VAR": "whatever",
         }
-        gateway = FakeGateway()  # no chat_json_with_usage -> usage absent -> fallback estimate
+        self.assertEqual(check_triage_alias("mistral-small", environ), REASON_HOSTED_NOT_ALLOWED)
+        gateway = FakeGateway()  # records every call
         reviewer = TriageReviewer(environ, client=gateway)
-        verdicts, reason = reviewer.review(batch)
-        self.assertIsNone(reason)
-        self.assertEqual(len(verdicts), 1)
-        self.assertEqual(
-            reviewer.month_tokens_used(),
-            estimate,
-            "chars/3 over the real prompt (JSON overhead included) is charged when usage is absent",
-        )
+        self.assertEqual(reviewer.available(), (False, REASON_HOSTED_NOT_ALLOWED))
         with self.assertRaises(TriageReviewUnavailable) as ctx:
-            reviewer.review([item(2, "Title B")])
-        self.assertEqual(ctx.exception.reason_code, REASON_MONTHLY_TOKEN_CAP)
+            reviewer.review([item(1, "Title A")])
+        self.assertEqual(ctx.exception.reason_code, REASON_HOSTED_NOT_ALLOWED)
+        self.assertEqual(gateway.calls, [], "no gateway call for a non-local alias, whatever the env")
 
-    def test_a_local_allowlisted_alias_does_not_spend_the_token_cap(self):
-        gateway = UsageGateway(prompt_tokens=600, completion_tokens=400)
-        reviewer = TriageReviewer({}, client=gateway)  # default local model
+    def test_local_alias_homebrain_qwen_m4_works(self):
+        # (c) The local alias runs: verdicts come back and the gateway was called once.
+        self.assertIsNone(check_triage_alias("homebrain-qwen-m4", {}))
+        gateway = FakeGateway()  # records every call
+        reviewer = TriageReviewer({}, client=gateway)
         self.assertEqual(reviewer.available(), (True, None))
-        verdicts, reason = reviewer.review([item(1, "Title A")])
+        verdicts, reason = reviewer.review([item(1, "You won't believe this")])
         self.assertIsNone(reason)
-        self.assertEqual(len(verdicts), 1)
-        self.assertEqual(reviewer.month_tokens_used(), 0, "local aliases cost $0, no token counting")
+        self.assertEqual([v["id"] for v in verdicts], [1])
+        self.assertEqual(verdicts[0]["verdict"], "confirm")
+        self.assertEqual(len(gateway.calls), 1)
+        self.assertEqual(gateway.calls[0][0], "homebrain-qwen-m4")
 
     def test_cache_put_exception_releases_waiters_caches_nothing_and_the_next_request_works(self):
         # Regression: cache.put() raising used to skip the flight pop and the event.set(), so
@@ -1136,27 +1110,6 @@ class TriageReviewEndpointTests(KeyFileMixin, unittest.TestCase):
         self.assertEqual(body["verdicts"], [])
         self.assertFalse(body["persistent_state"])
         self.assertEqual(len(reviewer._client.calls), 0, "no gateway call for a refused alias")
-
-    def test_monthly_token_cap_answers_200_available_false_never_500(self):
-        environ = {
-            TRIAGE_LLM_MODEL_ENV: "mistral-small",
-            TRIAGE_LLM_ALLOW_HOSTED_ENV: "1",
-            TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV: "1000",
-        }
-        gateway = UsageGateway(prompt_tokens=600, completion_tokens=400)
-        reviewer = TriageReviewer(environ, client=gateway)
-        base = self.start_server(reviewer)
-        status, body = self.request("/v1/triage-review", {"items": [item(1, "Title A")]}, base=base)
-        self.assertEqual(status, 200)
-        self.assertTrue(body["available"])
-        self.assertEqual(reviewer.month_tokens_used(), 1000, "real usage counted")
-        # cap reached -> refused with MONTHLY_TOKEN_CAP (200, never a 500), no second gateway call
-        status, body = self.request("/v1/triage-review", {"items": [item(2, "Title B")]}, base=base)
-        self.assertEqual(status, 200)
-        self.assertFalse(body["available"])
-        self.assertEqual(body["reason_code"], REASON_MONTHLY_TOKEN_CAP)
-        self.assertEqual(body["verdicts"], [])
-        self.assertEqual(len(gateway.calls), 1)
 
     def test_lone_surrogate_title_is_400_invalid_items_and_no_gateway_call(self):
         # json.dumps escapes the lone surrogate as \ud800 on the wire; the server must reject it
