@@ -282,17 +282,29 @@ test("the thresholds come from the rank response, with the calibrated constants 
   // A higher server floor rejects a score the local constant would accept.
   assert.equal(selectRankerPairs(articles, [candidate(1, 2, 2.5, 1)]).length, 1)
   assert.deepEqual(
-    selectRankerPairs(articles, [candidate(1, 2, 2.5, 1)], { minScore: 3, maxRank: 10, minLocalSimilarity: 0.2 }),
+    selectRankerPairs(articles, [candidate(1, 2, 2.5, 1)], {
+      minScore: 3,
+      maxRank: 10,
+      minLocalSimilarity: 0.2,
+    }),
     [],
   )
   // A lower max_rank shrinks the top band for pairs without local evidence.
   const paraphrase = [entry(1, 10, PARAPHRASE_EN), entry(2, 20, PARAPHRASE_PT, 2)]
   assert.equal(
-    selectRankerPairs(paraphrase, [candidate(1, 2, 3, 5)], { minScore: 2.125, maxRank: 5, minLocalSimilarity: 0.2 }).length,
+    selectRankerPairs(paraphrase, [candidate(1, 2, 3, 5)], {
+      minScore: 2.125,
+      maxRank: 5,
+      minLocalSimilarity: 0.2,
+    }).length,
     1,
   )
   assert.deepEqual(
-    selectRankerPairs(paraphrase, [candidate(1, 2, 3, 6)], { minScore: 2.125, maxRank: 5, minLocalSimilarity: 0.2 }),
+    selectRankerPairs(paraphrase, [candidate(1, 2, 3, 6)], {
+      minScore: 2.125,
+      maxRank: 5,
+      minLocalSimilarity: 0.2,
+    }),
     [],
   )
   // Null thresholds (older sidecar) behave exactly like the constants.
@@ -326,5 +338,9 @@ test("the provider reads the thresholds and profile from the candidate state", a
   })
   const fallbackResult = await fallback.scorePairs(articles, { articleRevision: "r1" })
   assert.equal(fallbackResult.version, "ranker-1:qwen-local")
-  assert.equal(fallbackResult.pairs.length, 1, "null thresholds fall back to the calibrated constants")
+  assert.equal(
+    fallbackResult.pairs.length,
+    1,
+    "null thresholds fall back to the calibrated constants",
+  )
 })
