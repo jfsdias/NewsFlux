@@ -117,6 +117,35 @@ for (const viewport of [
       // The server default is selected when nothing was chosen.
       await expect(profileOption(panel, "Qwen (local)").input).toBeChecked()
       await expect(panel).toContainText("Only titles are sent")
+      // A plain radio list, not Settings' pill segmented control: every row shows its circle,
+      // starts at the group's left edge and the group itself has no pill border.
+      const layout = await group.evaluate((node) => {
+        const groupBox = node.getBoundingClientRect()
+        const style = getComputedStyle(node)
+        return {
+          groupRadius: Number.parseFloat(style.borderTopLeftRadius) || 0,
+          rows: [...node.querySelectorAll(".similarity-profile-option")].map((row) => {
+            const mask = row.querySelector(".arco-radio-mask-wrapper")
+            const maskBox = mask?.getBoundingClientRect()
+            return {
+              maskVisible:
+                Boolean(mask) && getComputedStyle(mask).display !== "none" && maskBox.width > 0,
+              leftOffset: Math.round(row.getBoundingClientRect().left - groupBox.left),
+            }
+          }),
+        }
+      })
+      expect(layout.groupRadius).toBeLessThan(16)
+      expect(layout.rows).toHaveLength(2)
+      for (const row of layout.rows) {
+        expect(row.maskVisible).toBe(true)
+        expect(row.leftOffset).toBeLessThanOrEqual(1)
+      }
+      if (process.env.SIM_PROFILE_SHOT) {
+        await group.screenshot({
+          path: `${process.env.SIM_PROFILE_SHOT}/${viewport.name}-${scheme}.png`,
+        })
+      }
       expect(await mock.mutations()).toEqual([])
       expect(errors).toEqual([])
     })
