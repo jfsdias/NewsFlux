@@ -5,6 +5,7 @@ import os
 import stat
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -26,13 +27,17 @@ from services.story_ranker.server import (
     make_handler,
 )
 from services.story_ranker.triage_review import (
+    DEFAULT_TRIAGE_LLM_MAX_CALLS_PER_DAY,
     DEFAULT_TRIAGE_LLM_MODEL,
     KIND_CLICKBAIT,
     KIND_DUP_PAIR,
+    REASON_BUSY,
+    REASON_DAILY_CAP,
     REASON_KEY_FILE_UNREADABLE,
     REASON_MODEL_ALIAS_INVALID,
     REASON_NOT_CONFIGURED,
     TRIAGE_LLM_API_KEY_FILE_ENV,
+    TRIAGE_LLM_MAX_CALLS_PER_DAY_ENV,
     TRIAGE_LLM_MODEL_ENV,
     TRIAGE_REVIEW_BATCH_SIZE,
     TRIAGE_REVIEW_MAX_ITEMS,
@@ -41,8 +46,11 @@ from services.story_ranker.triage_review import (
     TriageReviewUnavailable,
     build_gateway_client,
     normalize_items,
+    normalize_title,
     triage_llm_key,
+    triage_llm_max_calls_per_day,
     triage_llm_model,
+    valid_item_id,
 )
 
 ORIGIN = "https://newsflux.example"
@@ -95,6 +103,30 @@ class KeyFileMixin:
         return str(path)
 
 
+class BlockingGateway:
+    """A chat endpoint that blocks inside chat_json until released: records every call."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, list[dict]]] = []
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self.lock = threading.Lock()
+
+    def chat_json(self, model, messages, *, max_tokens):
+        with self.lock:
+            self.calls.append((model, list(messages)))
+        self.entered.set()
+        self.release.wait(timeout=15)
+        batch = json.loads(messages[-1]["content"].split("\n", 1)[1])
+        results = []
+        for entry in batch:
+            if entry["kind"] == KIND_CLICKBAIT:
+                results.append({"id": entry["id"], "clickbait": 1, "signals": ["curiosity_gap"]})
+            else:
+                results.append({"id": entry["id"], "dup": 1, "signals": ["same_event"]})
+        return {"results": results}
+
+
 class NormalizeItemsTests(unittest.TestCase):
     def test_valid_items_are_whitelisted_to_titles_only(self):
         items = normalize_items(
@@ -133,6 +165,55 @@ class NormalizeItemsTests(unittest.TestCase):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
                     normalize_items(bad)
+
+    def test_pair_string_ids_are_valid_for_dup_pairs_and_unique_per_pair(self):
+        items = normalize_items(
+            {
+                "items": [
+                    {"id": "pair:1:2", "feed_id": 10, "kind": KIND_DUP_PAIR, "title": "A", "pair_title": "B"},
+                    {"id": "pair:1:3", "feed_id": 10, "kind": KIND_DUP_PAIR, "title": "A", "pair_title": "C"},
+                ]
+            }
+        )
+        self.assertEqual([entry["id"] for entry in items], ["pair:1:2", "pair:1:3"])
+        for bad_id in ["pair:1:1", "pair:0:2", "pair:1", "1:2", "pair:a:b", "pair:1:2:3"]:
+            with self.subTest(bad_id=bad_id):
+                with self.assertRaises(ValueError) as ctx:
+                    normalize_items(
+                        {
+                            "items": [
+                                {"id": bad_id, "feed_id": 10, "kind": KIND_DUP_PAIR, "title": "A", "pair_title": "B"}
+                            ]
+                        }
+                    )
+                self.assertEqual(str(ctx.exception), "invalid_item_id")
+        # a pair id on a clickbait item is rejected
+        with self.assertRaises(ValueError) as ctx:
+            normalize_items(
+                {"items": [{"id": "pair:1:2", "feed_id": 10, "kind": KIND_CLICKBAIT, "title": "A"}]}
+            )
+        self.assertEqual(str(ctx.exception), "invalid_item_id")
+        # the same pair twice is a duplicate item
+        with self.assertRaises(ValueError) as ctx:
+            normalize_items(
+                {
+                    "items": [
+                        {"id": "pair:1:2", "feed_id": 10, "kind": KIND_DUP_PAIR, "title": "A", "pair_title": "B"},
+                        {"id": "pair:1:2", "feed_id": 10, "kind": KIND_DUP_PAIR, "title": "A", "pair_title": "B"},
+                    ]
+                }
+            )
+        self.assertEqual(str(ctx.exception), "duplicate_item")
+
+    def test_valid_item_id_accepts_positive_ints_and_pair_ids(self):
+        self.assertTrue(valid_item_id(1, KIND_CLICKBAIT))
+        self.assertTrue(valid_item_id(5, KIND_DUP_PAIR))
+        self.assertTrue(valid_item_id("pair:2:9", KIND_DUP_PAIR))
+        self.assertFalse(valid_item_id(0, KIND_CLICKBAIT))
+        self.assertFalse(valid_item_id(True, KIND_CLICKBAIT))
+        self.assertFalse(valid_item_id("pair:2:9", KIND_CLICKBAIT))
+        self.assertFalse(valid_item_id("pair:9:2", KIND_CLICKBAIT))
+        self.assertFalse(valid_item_id("1", KIND_DUP_PAIR))
 
 
 class TriageReviewConfigTests(KeyFileMixin, unittest.TestCase):
@@ -173,18 +254,33 @@ class TriageReviewConfigTests(KeyFileMixin, unittest.TestCase):
 
 
 class TriageReviewLRUTests(unittest.TestCase):
-    def test_key_is_sha256_of_kind_and_titles(self):
+    def test_key_is_sha256_of_kind_and_normalized_titles(self):
         import hashlib
 
         items = [item(1, "Title A"), item(2, "Title B", kind=KIND_DUP_PAIR, pair_title="Title C")]
         expected = hashlib.sha256(
             json.dumps(
-                [[KIND_CLICKBAIT, "Title A", None], [KIND_DUP_PAIR, "Title B", "Title C"]],
+                [
+                    [KIND_CLICKBAIT, normalize_title("Title A"), normalize_title(None)],
+                    [KIND_DUP_PAIR, normalize_title("Title B"), normalize_title("Title C")],
+                ],
                 ensure_ascii=False,
                 separators=(",", ":"),
             ).encode("utf-8")
         ).hexdigest()
         self.assertEqual(TriageReviewLRU.key_for(items), expected)
+
+    def test_key_ignores_ids_case_and_whitespace(self):
+        # The cache is keyed by content, not by the request's ids: the same title under another id
+        # (or with different case/whitespace) is the same cache entry.
+        self.assertEqual(
+            TriageReviewLRU.key_for([item(1, "Some Headline")]),
+            TriageReviewLRU.key_for([item(999, "  some   headline ")]),
+        )
+        self.assertNotEqual(
+            TriageReviewLRU.key_for([item(1, "Headline A")]),
+            TriageReviewLRU.key_for([item(1, "Headline B")]),
+        )
 
     def test_lru_evicts_oldest_and_serves_copies(self):
         cache = TriageReviewLRU(max_size=2)
@@ -264,6 +360,97 @@ class TriageReviewerTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(len(gateway.calls), 1)
 
+    def test_cache_hit_maps_verdicts_onto_the_current_requests_ids(self):
+        # Regression: the cache is keyed by titles, so a request for id 2 used to receive the
+        # verdict cached for id 1. The cached content is id-less and re-mapped per request.
+        gateway = FakeGateway()
+        reviewer = TriageReviewer({}, client=gateway)
+        first, _ = reviewer.review([item(1, "Same headline")])
+        second, _ = reviewer.review([item(2, "Same headline")])
+        self.assertEqual([v["id"] for v in first], [1])
+        self.assertEqual([v["id"] for v in second], [2], "the response carries the NEW id")
+        self.assertEqual(second[0]["verdict"], first[0]["verdict"])
+        self.assertEqual(second[0]["signals"], first[0]["signals"])
+        self.assertEqual(len(gateway.calls), 1, "still one upstream call")
+        # Same for a whole batch: same titles in the same order, different ids.
+        batch_first, _ = reviewer.review([item(10, "Alpha"), item(11, "Beta")])
+        batch_second, _ = reviewer.review([item(20, "Alpha"), item(21, "Beta")])
+        self.assertEqual([v["id"] for v in batch_first], [10, 11])
+        self.assertEqual([v["id"] for v in batch_second], [20, 21])
+        self.assertEqual(len(gateway.calls), 2)
+
+    def test_concurrent_identical_misses_share_one_llm_call(self):
+        gateway = BlockingGateway()
+        reviewer = TriageReviewer({}, client=gateway)
+        results: dict[str, tuple] = {}
+
+        def call(name, items):
+            try:
+                results[name] = reviewer.review(items)
+            except TriageReviewUnavailable as exc:
+                results[name] = ("unavailable", exc.reason_code)
+
+        first = threading.Thread(target=call, args=("a", [item(1, "Same headline")]))
+        first.start()
+        self.assertTrue(gateway.entered.wait(timeout=5), "the first call reached the gateway")
+        second = threading.Thread(target=call, args=("b", [item(2, "Same headline")]))
+        second.start()
+        time.sleep(0.3)
+        gateway.release.set()
+        first.join(timeout=15)
+        second.join(timeout=15)
+        self.assertEqual(len(gateway.calls), 1, "two parallel identical misses -> one upstream call")
+        self.assertEqual([v["id"] for v in results["a"][0]], [1])
+        self.assertEqual([v["id"] for v in results["b"][0]], [2], "each request keeps its own ids")
+
+    def test_queue_overflow_answers_busy_immediately(self):
+        gateway = BlockingGateway()
+        reviewer = TriageReviewer({}, client=gateway)
+
+        def call(title):
+            try:
+                return reviewer.review([item(1, title)])
+            except TriageReviewUnavailable as exc:
+                return exc.reason_code
+
+        running = threading.Thread(target=lambda: results.append(call("Title A")))
+        results: list = []
+        running.start()
+        self.assertTrue(gateway.entered.wait(timeout=5), "one call in flight")
+        waiting = threading.Thread(target=lambda: results.append(call("Title B")))
+        waiting.start()
+        time.sleep(0.3)  # the second request holds the single waiting slot
+        # A third concurrent request is beyond 1 in flight + 1 waiting -> BUSY, not queued.
+        self.assertEqual(call("Title C"), REASON_BUSY)
+        gateway.release.set()
+        running.join(timeout=15)
+        waiting.join(timeout=15)
+        self.assertEqual(len(gateway.calls), 2, "only the in-flight and the waiting call ran")
+        self.assertNotIn(REASON_BUSY, results)
+
+    def test_daily_call_cap_answers_daily_cap(self):
+        self.assertEqual(triage_llm_max_calls_per_day({}), DEFAULT_TRIAGE_LLM_MAX_CALLS_PER_DAY)
+        self.assertEqual(triage_llm_max_calls_per_day({TRIAGE_LLM_MAX_CALLS_PER_DAY_ENV: "7"}), 7)
+        self.assertEqual(
+            triage_llm_max_calls_per_day({TRIAGE_LLM_MAX_CALLS_PER_DAY_ENV: "bogus"}),
+            DEFAULT_TRIAGE_LLM_MAX_CALLS_PER_DAY,
+        )
+        gateway = FakeGateway()
+        reviewer = TriageReviewer({TRIAGE_LLM_MAX_CALLS_PER_DAY_ENV: "1"}, client=gateway)
+        verdicts, reason = reviewer.review([item(1, "Title A")])
+        self.assertIsNone(reason)
+        self.assertEqual(len(verdicts), 1)
+        self.assertEqual(len(gateway.calls), 1)
+        with self.assertRaises(TriageReviewUnavailable) as ctx:
+            reviewer.review([item(2, "Title B")])
+        self.assertEqual(ctx.exception.reason_code, REASON_DAILY_CAP)
+        self.assertEqual(len(gateway.calls), 1, "the capped call never reached the gateway")
+        # A cache hit is free: it does not spend the cap.
+        cached, reason = reviewer.review([item(3, "Title A")])
+        self.assertIsNone(reason)
+        self.assertEqual([v["id"] for v in cached], [3])
+        self.assertEqual(len(gateway.calls), 1)
+
     def test_available_reports_missing_key_file_or_gateway(self):
         with tempfile.TemporaryDirectory() as tmp:
             key_file = KeyFileMixin().make_key_file(Path(tmp))
@@ -335,7 +522,22 @@ class TriageReviewEndpointTests(KeyFileMixin, unittest.TestCase):
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 
-    def request(self, path, body=None, key="key-user-1", headers=None, raw=None):
+    def start_server(self, reviewer):
+        handler = make_handler(
+            auth=self.auth,
+            settings=self.settings,
+            service=self.service,
+            gate=self.gate,
+            triage_reviewer=reviewer,
+        )
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_address[1]}"
+
+    def request(self, path, body=None, key="key-user-1", headers=None, raw=None, base=None):
         all_headers = {
             "Origin": ORIGIN,
             "X-Forwarded-Proto": "https",
@@ -345,9 +547,9 @@ class TriageReviewEndpointTests(KeyFileMixin, unittest.TestCase):
             **(headers or {}),
         }
         data = raw if raw is not None else (None if body is None else json.dumps(body).encode())
-        request = urllib.request.Request(self.base + path, data=data, method="POST", headers=all_headers)
+        request = urllib.request.Request((base or self.base) + path, data=data, method="POST", headers=all_headers)
         try:
-            with urllib.request.urlopen(request, timeout=10) as response:
+            with urllib.request.urlopen(request, timeout=20) as response:
                 return response.status, json.loads(response.read() or b"null")
         except urllib.error.HTTPError as error:
             with error:
@@ -363,6 +565,75 @@ class TriageReviewEndpointTests(KeyFileMixin, unittest.TestCase):
         self.assertEqual([v["id"] for v in body["verdicts"]], [1, 2])
         self.assertEqual(body["verdicts"][0]["verdict"], "confirm")
         self.assertEqual(body["verdicts"][1]["verdict"], "confirm")
+
+    def test_review_echoes_pair_string_ids(self):
+        items = [
+            {
+                "id": "pair:5:6",
+                "feed_id": 10,
+                "kind": KIND_DUP_PAIR,
+                "title": "Rate held",
+                "pair_title": "Rate held again",
+            },
+            {
+                "id": "pair:5:7",
+                "feed_id": 10,
+                "kind": KIND_DUP_PAIR,
+                "title": "Rate held",
+                "pair_title": "Rate cut",
+            },
+        ]
+        status, body = self.request("/v1/triage-review", {"items": items})
+        self.assertEqual(status, 200)
+        self.assertTrue(body["available"])
+        self.assertEqual([v["id"] for v in body["verdicts"]], ["pair:5:6", "pair:5:7"])
+        self.assertTrue(all(v["verdict"] == "confirm" for v in body["verdicts"]))
+
+    def test_same_title_different_id_gets_the_new_id_in_the_response(self):
+        status, body = self.request("/v1/triage-review", {"items": [item(1, "Same headline")]})
+        self.assertEqual(status, 200)
+        self.assertEqual([v["id"] for v in body["verdicts"]], [1])
+        status, body = self.request("/v1/triage-review", {"items": [item(2, "Same headline")]})
+        self.assertEqual(status, 200)
+        self.assertEqual([v["id"] for v in body["verdicts"]], [2], "the cached verdict is re-mapped to the new id")
+        self.assertEqual(len(self.gateway.calls), 1, "served from the cache, one upstream call")
+
+    def test_daily_cap_answers_200_available_false_never_500(self):
+        reviewer = TriageReviewer({TRIAGE_LLM_MAX_CALLS_PER_DAY_ENV: "0"}, client=FakeGateway())
+        base = self.start_server(reviewer)
+        status, body = self.request("/v1/triage-review", {"items": [item(1)]}, base=base)
+        self.assertEqual(status, 200)
+        self.assertFalse(body["available"])
+        self.assertEqual(body["reason_code"], REASON_DAILY_CAP)
+        self.assertEqual(body["verdicts"], [])
+        self.assertFalse(body["persistent_state"])
+
+    def test_queue_overflow_answers_200_busy_never_500(self):
+        gateway = BlockingGateway()
+        reviewer = TriageReviewer({}, client=gateway)
+        base = self.start_server(reviewer)
+        outcomes = []
+
+        def call(title):
+            outcomes.append(self.request("/v1/triage-review", {"items": [item(1, title)]}, base=base))
+
+        running = threading.Thread(target=call, args=("Title A",))
+        running.start()
+        self.assertTrue(gateway.entered.wait(timeout=5), "one call in flight")
+        waiting = threading.Thread(target=call, args=("Title B",))
+        waiting.start()
+        time.sleep(0.3)  # the second request holds the single waiting slot
+        # A third concurrent request is beyond 1 in flight + 1 waiting -> BUSY immediately.
+        status, body = self.request("/v1/triage-review", {"items": [item(1, "Title C")]}, base=base)
+        self.assertEqual(status, 200)
+        self.assertFalse(body["available"])
+        self.assertEqual(body["reason_code"], REASON_BUSY)
+        self.assertEqual(body["verdicts"], [])
+        gateway.release.set()
+        running.join(timeout=20)
+        waiting.join(timeout=20)
+        self.assertEqual(len(gateway.calls), 2, "only the in-flight and the waiting call ran")
+        self.assertTrue(all(status == 200 and body["available"] for status, body in outcomes))
 
     def test_over_40_items_is_400(self):
         items = [item(i) for i in range(1, TRIAGE_REVIEW_MAX_ITEMS + 2)]

@@ -11,8 +11,18 @@ Fail-soft contract (never a 500):
 - a gateway call fails mid-way -> the verdicts obtained so far plus a reason_code;
 - a batch whose reply is not strict JSON -> no verdict for those items (never a guessed one).
 
-Verdicts are cached in an in-memory LRU keyed by sha256(kind + titles); nothing is persisted.
-Calls run with concurrency 1, a 30 s timeout, temperature 0 and a JSON response format.
+Verdicts are cached in an in-memory LRU keyed by sha256(kind + normalized titles); the cache stores
+only the verdict content (never item ids), and every cache hit is mapped back onto the CURRENT
+request's ids, so the same title under a different id can never receive another item's verdict.
+Nothing is persisted.
+
+Cost bound (the hosted budget is capped, so the bound is explicit and provable): at most one LLM
+call in flight and at most one waiting — anything beyond answers 200 {available: false,
+reason_code: "BUSY"} immediately; concurrent cache misses on the same key share one call
+(single-flight); and STORY_RANKER_TRIAGE_LLM_MAX_CALLS_PER_DAY (default 300, in memory, reset at
+UTC midnight) caps the upstream calls per day, answering {available: false, reason_code:
+"DAILY_CAP"} when exceeded. Calls run with concurrency 1, a 30 s timeout, temperature 0 and a JSON
+response format.
 """
 
 from __future__ import annotations
@@ -20,8 +30,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import threading
 from collections import OrderedDict
+from datetime import datetime, timezone
 from typing import Mapping, Sequence
 
 from services.story_ranker.gateway import (
@@ -36,6 +48,13 @@ TRIAGE_REVIEW_MAX_ITEMS = 40
 TRIAGE_REVIEW_BATCH_SIZE = 20
 TRIAGE_REVIEW_TIMEOUT_SECONDS = 30.0
 TRIAGE_REVIEW_CACHE_SIZE = 512
+# Cost bound: at most one LLM call in flight and at most one waiting; beyond that the request is
+# answered {available: false, reason_code: "BUSY"} immediately (200, never a 500).
+TRIAGE_REVIEW_MAX_IN_FLIGHT = 1
+TRIAGE_REVIEW_MAX_WAITING = 1
+# Daily cap on upstream LLM calls, in memory, reset at UTC midnight.
+TRIAGE_LLM_MAX_CALLS_PER_DAY_ENV = "STORY_RANKER_TRIAGE_LLM_MAX_CALLS_PER_DAY"
+DEFAULT_TRIAGE_LLM_MAX_CALLS_PER_DAY = 300
 
 TRIAGE_LLM_MODEL_ENV = "STORY_RANKER_TRIAGE_LLM_MODEL"
 DEFAULT_TRIAGE_LLM_MODEL = "homebrain-qwen-m4"
@@ -49,10 +68,17 @@ KIND_CLICKBAIT = "clickbait"
 KIND_DUP_PAIR = "dup_pair"
 KINDS = (KIND_CLICKBAIT, KIND_DUP_PAIR)
 
+# dup_pair items carry a deterministic string id (`pair:<min entry id>:<max entry id>`) so that one
+# entry in two pairs yields two distinct items instead of colliding on the entry id.
+PAIR_ID_PATTERN = re.compile(r"^pair:(\d+):(\d+)$")
+
 # Machine-readable reason codes (the client maps them, server text never reaches the UI).
 REASON_NOT_CONFIGURED = "TRIAGE_LLM_NOT_CONFIGURED"
 REASON_KEY_FILE_UNREADABLE = "TRIAGE_LLM_KEY_FILE_UNREADABLE"
 REASON_MODEL_ALIAS_INVALID = "TRIAGE_LLM_MODEL_ALIAS_INVALID"
+# Cost-bound reason codes: the queue is full (BUSY) or the daily LLM call cap is spent (DAILY_CAP).
+REASON_BUSY = "BUSY"
+REASON_DAILY_CAP = "DAILY_CAP"
 
 SYSTEM_PROMPT = (
     "You are a news-triage reviewer. You receive a JSON batch of items and answer with ONE JSON "
@@ -74,8 +100,33 @@ class TriageReviewUnavailable(Exception):
         self.reason_code = reason_code
 
 
+def normalize_title(title: object) -> str:
+    """Whitespace-collapsed, casefolded title: the cache-key form of a title (never logged)."""
+    if not isinstance(title, str):
+        return ""
+    return " ".join(title.casefold().split())
+
+
+def valid_item_id(item_id: object, kind: object) -> bool:
+    """A positive int id, or — for dup_pair items only — a deterministic `pair:<min>:<max>` id."""
+    if isinstance(item_id, bool):
+        return False
+    if isinstance(item_id, int):
+        return item_id > 0
+    if isinstance(item_id, str) and kind == KIND_DUP_PAIR:
+        match = PAIR_ID_PATTERN.match(item_id)
+        if match:
+            left, right = int(match.group(1)), int(match.group(2))
+            return left > 0 and right > 0 and left != right
+    return False
+
+
 class TriageReviewLRU:
-    """In-memory LRU keyed by sha256(kind + titles). No persistence, no disk, no logs of titles."""
+    """In-memory LRU keyed by sha256(kind + normalized titles). No persistence, no disk, no logs of titles.
+
+    Entries hold verdict content only (no item ids): a hit is mapped back onto the current
+    request's ids by the caller, positionally, because the key fixes the (kind, titles) sequence.
+    """
 
     def __init__(self, max_size: int = TRIAGE_REVIEW_CACHE_SIZE) -> None:
         self._max_size = max_size
@@ -85,7 +136,14 @@ class TriageReviewLRU:
     @staticmethod
     def key_for(items: Sequence[dict]) -> str:
         material = json.dumps(
-            [[item.get("kind"), item.get("title"), item.get("pair_title")] for item in items],
+            [
+                [
+                    item.get("kind"),
+                    normalize_title(item.get("title")),
+                    normalize_title(item.get("pair_title")),
+                ]
+                for item in items
+            ],
             ensure_ascii=False,
             separators=(",", ":"),
         )
@@ -124,7 +182,7 @@ def normalize_items(payload: object) -> list[dict]:
     if len(items) > TRIAGE_REVIEW_MAX_ITEMS:
         raise ValueError("too_many_items")
     normalized: list[dict] = []
-    seen_ids: set[tuple[str, int]] = set()
+    seen_ids: set[tuple[object, object]] = set()
     for item in items:
         if not isinstance(item, dict):
             raise ValueError("invalid_item")
@@ -132,14 +190,14 @@ def normalize_items(payload: object) -> list[dict]:
         title = item.get("title")
         feed_id = item.get("feed_id")
         kind = item.get("kind")
-        if not isinstance(item_id, int) or isinstance(item_id, bool) or item_id <= 0:
+        if kind not in KINDS:
+            raise ValueError("invalid_item_kind")
+        if not valid_item_id(item_id, kind):
             raise ValueError("invalid_item_id")
         if not isinstance(title, str) or not title.strip() or len(title) > 2000:
             raise ValueError("invalid_item_title")
         if not isinstance(feed_id, int) or isinstance(feed_id, bool) or feed_id <= 0:
             raise ValueError("invalid_item_feed_id")
-        if kind not in KINDS:
-            raise ValueError("invalid_item_kind")
         pair_title = item.get("pair_title")
         if kind == KIND_DUP_PAIR and (not isinstance(pair_title, str) or not pair_title.strip()):
             raise ValueError("invalid_item_pair_title")
@@ -176,6 +234,18 @@ def triage_llm_key(environ: Mapping[str, str]) -> str:
     if key is None:
         raise TriageReviewUnavailable(REASON_KEY_FILE_UNREADABLE)
     return key
+
+
+def triage_llm_max_calls_per_day(environ: Mapping[str, str]) -> int:
+    """The daily cap on upstream LLM calls (default 300); an invalid value falls back to the default."""
+    raw = (environ.get(TRIAGE_LLM_MAX_CALLS_PER_DAY_ENV) or "").strip()
+    if not raw:
+        return DEFAULT_TRIAGE_LLM_MAX_CALLS_PER_DAY
+    try:
+        value = int(raw)
+    except ValueError:
+        return DEFAULT_TRIAGE_LLM_MAX_CALLS_PER_DAY
+    return value if value >= 0 else DEFAULT_TRIAGE_LLM_MAX_CALLS_PER_DAY
 
 
 def build_gateway_client(environ: Mapping[str, str], *, timeout_seconds: float = TRIAGE_REVIEW_TIMEOUT_SECONDS) -> GatewayClient:
@@ -250,8 +320,30 @@ def _parse_batch_reply(reply: object, batch: Sequence[dict]) -> list[dict] | Non
     return verdicts
 
 
+def _strip_ids(verdicts: Sequence[dict]) -> list[dict]:
+    """Verdict content without item ids: what the cache and the single-flight store hold."""
+    return [{key: value for key, value in verdict.items() if key != "id"} for verdict in verdicts]
+
+
+class _Flight:
+    """One in-flight LLM call for a cache key; concurrent misses on the same key share it."""
+
+    def __init__(self) -> None:
+        self.event = threading.Event()
+        self.verdicts: list[dict] | None = None  # verdict content without ids, or None (invalid JSON)
+        self.reason_code: str | None = None  # gateway failure, or BUSY/DAILY_CAP for the bound
+
+
 class TriageReviewer:
-    """Batches items (20 per call) through the gateway with concurrency 1 and an LRU verdict cache."""
+    """Batches items (20 per call) through the gateway with a bounded, single-flight call pipeline.
+
+    Cost bound: at most TRIAGE_REVIEW_MAX_IN_FLIGHT calls in flight and TRIAGE_REVIEW_MAX_WAITING
+    waiting; beyond that the request raises TriageReviewUnavailable("BUSY") immediately. Concurrent
+    misses on the same cache key share one upstream call (single-flight). At most
+    `max_calls_per_day` upstream calls per UTC day (in memory); beyond that the request raises
+    TriageReviewUnavailable("DAILY_CAP"). Verdicts are cached id-less and mapped back onto the
+    current request's ids.
+    """
 
     def __init__(
         self,
@@ -263,7 +355,16 @@ class TriageReviewer:
         self._environ = os.environ if environ is None else environ
         self._client = client
         self._cache = cache if cache is not None else TriageReviewLRU()
-        self._call_lock = threading.Lock()  # concurrency 1
+        self._call_lock = threading.Lock()  # at most TRIAGE_REVIEW_MAX_IN_FLIGHT calls at a time
+        # Total concurrent requests allowed: 1 in flight + 1 waiting. A non-blocking acquire that
+        # fails means the bound is hit -> BUSY immediately.
+        self._slots = threading.BoundedSemaphore(TRIAGE_REVIEW_MAX_IN_FLIGHT + TRIAGE_REVIEW_MAX_WAITING)
+        self._flights_lock = threading.Lock()
+        self._flights: dict[str, _Flight] = {}
+        self._cap_lock = threading.Lock()
+        self._cap_day: object | None = None
+        self._cap_calls = 0
+        self._max_calls_per_day = triage_llm_max_calls_per_day(self._environ)
 
     @property
     def cache(self) -> TriageReviewLRU:
@@ -273,6 +374,80 @@ class TriageReviewer:
         if self._client is None:
             self._client = build_gateway_client(self._environ)
         return self._client
+
+    def _charge_daily_call(self) -> bool:
+        """Counts one upstream call against the daily cap; False when the cap is spent.
+
+        In memory only, reset at UTC midnight.
+        """
+        today = datetime.now(timezone.utc).date()
+        with self._cap_lock:
+            if self._cap_day != today:
+                self._cap_day = today
+                self._cap_calls = 0
+            if self._cap_calls >= self._max_calls_per_day:
+                return False
+            self._cap_calls += 1
+            return True
+
+    def _review_batch(
+        self,
+        model: str,
+        client: GatewayClient,
+        cache_key: str,
+        batch: Sequence[dict],
+    ) -> tuple[list[dict] | None, str | None]:
+        """One batch's verdict content (ids stripped) plus a gateway failure code, if any.
+
+        Single-flight per cache key; the owner is bounded to 1 in flight + 1 waiting and to the
+        daily call cap. Raises TriageReviewUnavailable for BUSY/DAILY_CAP.
+        """
+        with self._flights_lock:
+            flight = self._flights.get(cache_key)
+            if flight is None:
+                flight = _Flight()
+                self._flights[cache_key] = flight
+                owner = True
+            else:
+                owner = False
+        if not owner:
+            flight.event.wait()
+            if flight.reason_code in (REASON_BUSY, REASON_DAILY_CAP):
+                raise TriageReviewUnavailable(flight.reason_code)
+            return flight.verdicts, flight.reason_code
+        try:
+            if not self._slots.acquire(blocking=False):
+                flight.reason_code = REASON_BUSY
+                raise TriageReviewUnavailable(REASON_BUSY)
+            try:
+                with self._call_lock:
+                    if not self._charge_daily_call():
+                        flight.reason_code = REASON_DAILY_CAP
+                        raise TriageReviewUnavailable(REASON_DAILY_CAP)
+                    try:
+                        reply = client.chat_json(
+                            model,
+                            [
+                                {"role": "system", "content": SYSTEM_PROMPT},
+                                {"role": "user", "content": _user_prompt(batch)},
+                            ],
+                            max_tokens=64 * len(batch) + 256,
+                        )
+                    except GatewayError as error:
+                        flight.reason_code = error.code
+                        return None, error.code
+                    except Exception:
+                        flight.reason_code = "GATEWAY_UNREACHABLE"
+                        return None, "GATEWAY_UNREACHABLE"
+                    batch_verdicts = _parse_batch_reply(reply, batch)
+                    flight.verdicts = None if batch_verdicts is None else _strip_ids(batch_verdicts)
+                    return flight.verdicts, None
+            finally:
+                self._slots.release()
+        finally:
+            with self._flights_lock:
+                self._flights.pop(cache_key, None)
+            flight.event.set()
 
     def available(self) -> tuple[bool, str | None]:
         """(True, None) when the key file and gateway are configured; else (False, reason_code)."""
@@ -288,8 +463,10 @@ class TriageReviewer:
     def review(self, items: Sequence[dict]) -> tuple[list[dict], str | None]:
         """Verdicts for `items` (normalized), plus a reason_code when a gateway call failed mid-way.
 
-        Raises TriageReviewUnavailable only when the key file or gateway is missing entirely.
-        Items whose batch returns invalid JSON simply get no verdict.
+        Every verdict carries the CURRENT request's item id, even on a cache hit. Raises
+        TriageReviewUnavailable when the key file or gateway is missing entirely, or when the
+        cost bound is hit (BUSY / DAILY_CAP). Items whose batch returns invalid JSON simply get
+        no verdict.
         """
         model = triage_llm_model(self._environ)
         client = self._gateway()
@@ -300,29 +477,19 @@ class TriageReviewer:
             cache_key = TriageReviewLRU.key_for(batch)
             cached = self._cache.get(cache_key)
             if cached is not None:
-                verdicts.extend(cached)
+                # The cache holds verdict content only: map it back onto THIS batch's ids.
+                verdicts.extend(
+                    {"id": item["id"], **entry} for entry, item in zip(cached, batch)
+                )
                 continue
-            try:
-                with self._call_lock:
-                    reply = client.chat_json(
-                        model,
-                        [
-                            {"role": "system", "content": SYSTEM_PROMPT},
-                            {"role": "user", "content": _user_prompt(batch)},
-                        ],
-                        max_tokens=64 * len(batch) + 256,
-                    )
-            except GatewayError as error:
+            batch_verdicts, failure_code = self._review_batch(model, client, cache_key, batch)
+            if failure_code is not None:
                 # Fail soft: keep the verdicts already obtained and report the code. Never a 500.
-                reason_code = error.code
+                reason_code = failure_code
                 break
-            except Exception:
-                reason_code = "GATEWAY_UNREACHABLE"
-                break
-            batch_verdicts = _parse_batch_reply(reply, batch)
             if batch_verdicts is None:
                 # Invalid JSON: no verdict for these items, continue with the next batch.
                 continue
             self._cache.put(cache_key, batch_verdicts)
-            verdicts.extend(batch_verdicts)
+            verdicts.extend({"id": item["id"], **verdict} for verdict, item in zip(batch_verdicts, batch))
         return verdicts, reason_code

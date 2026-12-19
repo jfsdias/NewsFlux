@@ -56,7 +56,10 @@ const {
   feedTriageProjectionState,
   feedTriageResultState,
   feedTriageViewState,
+  nearDupPairsState,
+  startFeedTriageRuntime,
   toggleRepeatedGroup,
+  triageReviewState,
 } = await load("store/feedTriageState.js")
 
 const entries = [
@@ -145,4 +148,151 @@ test("a small view or the kill switch passes every entry through untouched", () 
     clickbait: {},
   })
   assert.deepEqual(projectedIds(), [1, 2, 3])
+})
+
+// --- runtime: L1+L3 first, L2/review only upgrade (never gate) -------------------
+
+const waitFor = async (predicate, timeoutMs = 3000) => {
+  const startedAt = Date.now()
+  while (Date.now() - startedAt < timeoutMs) {
+    if (predicate()) {
+      return true
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  return predicate()
+}
+
+// A large view (>= 40 entries) with one L1 repeat pair and one uncertain-band clickbait entry.
+const bigEntries = () => [
+  ...Array.from({ length: 40 }, (_, index) => ({
+    id: 100 + index,
+    feed_id: 7,
+    title: `Filler ${index}`,
+    status: "unread",
+    url: `https://portal.example.invalid/news/${100 + index}`,
+    content: "<p>texto</p>",
+  })),
+  {
+    id: 1,
+    feed_id: 7,
+    title: "Same story",
+    status: "unread",
+    url: "https://portal.example.invalid/news/1",
+    content: "<p>texto</p>",
+  },
+  {
+    id: 2,
+    feed_id: 7,
+    title: "Same story",
+    status: "unread",
+    url: "https://portal.example.invalid/news/2",
+    content: "<p>texto</p>",
+  },
+  {
+    id: 3,
+    feed_id: 7,
+    title: "Entenda o que mudou na lei trabalhista",
+    status: "unread",
+    url: "https://portal.example.invalid/news/3",
+    content: "<p>texto</p>",
+  },
+]
+
+test("a hung near-duplicates request never keeps the L1+L3 marks from appearing", async () => {
+  start()
+  setEntries(bigEntries())
+  let pairCalls = 0
+  const dispose = startFeedTriageRuntime({
+    getPairs: () => {
+      pairCalls += 1
+      return new Promise(() => {}) // the L2 request never answers
+    },
+    nearDuplicatesEnabled: () => true,
+  })
+  try {
+    const published = await waitFor(
+      () =>
+        feedTriageResultState.get().largeView === true &&
+        feedTriageResultState.get().groups.length > 0,
+    )
+    assert.equal(published, true, "L1 groups are published without waiting for L2")
+    assert.ok(pairCalls >= 1, "the L2 request was attempted")
+    const result = feedTriageResultState.get()
+    assert.ok(
+      result.groups.some((group) => group.memberIds.includes(1) && group.memberIds.includes(2)),
+      "the L1 repeat pair is grouped",
+    )
+    assert.ok(
+      Number(result.clickbait[3]?.score) >= 0.35 && Number(result.clickbait[3]?.score) < 0.7,
+      "the L3 uncertain-band mark is published too",
+    )
+  } finally {
+    dispose()
+  }
+})
+
+test("switching the similarity profile recomputes the triage scope and the L2 request", async () => {
+  start()
+  setEntries(bigEntries())
+  const pairProfiles = []
+  const dispose = startFeedTriageRuntime({
+    getPairs: async (_entries, { profile }) => {
+      pairProfiles.push(profile)
+      return { pairs: [], nearDupMinCosine: 0.92 }
+    },
+    nearDuplicatesEnabled: () => true,
+  })
+  try {
+    await waitFor(() => feedTriageResultState.get().largeView === true)
+    const scopeBefore = feedTriageResultState.get().scope
+    assert.ok(!scopeBefore.includes("qwen-local"))
+    updateSettings({ similarityProfile: "qwen-local" })
+    const recomputed = await waitFor(
+      () =>
+        feedTriageResultState.get().scope !== scopeBefore &&
+        feedTriageResultState.get().scope.includes("qwen-local"),
+    )
+    assert.equal(recomputed, true, "the profile id is part of the scope: switching recomputes")
+    assert.deepEqual(pairProfiles, [null, "qwen-local"], "the L2 request carries the new profile")
+    assert.equal(
+      nearDupPairsState.get().requestKey,
+      feedTriageResultState.get().scope,
+      "the L2 state is scoped to the new profile too",
+    )
+  } finally {
+    dispose()
+    updateSettings({ similarityProfile: null })
+  }
+})
+
+test("a BUSY/DAILY_CAP review answer is treated like unavailable and not retried per view", async () => {
+  start()
+  setEntries(bigEntries())
+  let reviewCalls = 0
+  const dispose = startFeedTriageRuntime({
+    getPairs: async () => ({ pairs: [], nearDupMinCosine: 0.92 }),
+    nearDuplicatesEnabled: () => true,
+    getReview: async () => {
+      reviewCalls += 1
+      return { available: false, verdicts: [], reasonCode: "BUSY" }
+    },
+    triageReviewEnabled: () => true,
+  })
+  try {
+    await waitFor(() => reviewCalls >= 1 && triageReviewState.get().reasonCode === "BUSY")
+    await waitFor(() => feedTriageResultState.get().largeView === true)
+    assert.equal(triageReviewState.get().available, false)
+    assert.equal(triageReviewState.get().reasonCode, "BUSY")
+    assert.deepEqual(triageReviewState.get().verdicts, [])
+    // Another refresh for the same view (a local dismissal re-runs the runtime) must not re-ask.
+    dismissClickbaitEntry(1, 7)
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    assert.equal(reviewCalls, 1, "no retry storm: at most one review call per view per session")
+    // The marks stay exactly as L1+L3 left them.
+    assert.ok(feedTriageResultState.get().groups.length > 0)
+    assert.equal(feedTriageResultState.get().clickbait[3]?.isClickbait, false)
+  } finally {
+    dispose()
+  }
 })

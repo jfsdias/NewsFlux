@@ -2,7 +2,7 @@ import { cards, entryIds } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /**
- * FEED-TRIAGE-1..12 — feed triage (dedupe + repeats + SEO clickbait + LLM review) end to end.
+ * FEED-TRIAGE-1..13 — feed triage (dedupe + repeats + SEO clickbait + LLM review) end to end.
  *
  * The synthetic Miniflux serves `/__e2e/triage`: one big aggregator feed ("Grande Portal", id 90)
  * with 63 entries, including 3 republications of one story (utm/amp URL variants), 2
@@ -266,13 +266,14 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     expect(await mock.mutations()).toEqual([])
   })
 
-  test("FEED-TRIAGE-9: no title is ever truncated with an ellipsis (3 viewports, dark and light)", async ({
+  test("FEED-TRIAGE-9: no title is ever truncated with an ellipsis (4 viewports, dark and light)", async ({
     openApp,
     mock,
   }) => {
     await seedTriage(mock)
     const viewports = [
       [390, 844],
+      [416, 657], // Z Fold closed: a narrow touch viewport
       [951, 669],
       [1280, 800],
     ]
@@ -281,6 +282,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
         const { page } = await openTriage(openApp, {
           width,
           height,
+          touch: width <= 416,
           settings: { themeMode },
         })
         await expect(cards(page).first()).toBeVisible()
@@ -298,11 +300,34 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
             await new Promise((resolve) => setTimeout(resolve, 30))
           }
         })
-        const titles = await page.locator(".article-entry-title").allTextContents()
-        expect(titles.length).toBeGreaterThan(0)
-        for (const title of titles) {
-          expect(title).not.toContain("…")
-          expect(title.endsWith("...")).toBe(false)
+        const titles = page.locator(".article-entry-title")
+        const count = await titles.count()
+        expect(count).toBeGreaterThan(0)
+        // Assert with computed styles and geometry, not DOM text: a CSS ellipsis does not change
+        // textContent. A title is only acceptable when it is NOT ellipsized, or when it fits
+        // (scrollWidth <= clientWidth), and it must never be line-clamped.
+        for (let index = 0; index < count; index += 1) {
+          const info = await titles.nth(index).evaluate((node) => {
+            const style = getComputedStyle(node)
+            return {
+              text: node.textContent ?? "",
+              textOverflow: style.textOverflow,
+              lineClamp:
+                style.webkitLineClamp ?? style.getPropertyValue("-webkit-line-clamp") ?? "none",
+              scrollWidth: node.scrollWidth,
+              clientWidth: node.clientWidth,
+            }
+          })
+          expect(info.text).not.toContain("…")
+          expect(info.text.endsWith("...")).toBe(false)
+          expect(
+            ["none", "", "unset"].includes(info.lineClamp),
+            `no -webkit-line-clamp on titles (got ${info.lineClamp})`,
+          ).toBe(true)
+          expect(
+            info.textOverflow !== "ellipsis" || info.scrollWidth <= info.clientWidth,
+            `title is not clipped by an ellipsis (text-overflow: ${info.textOverflow}, scrollWidth ${info.scrollWidth} > clientWidth ${info.clientWidth})`,
+          ).toBe(true)
         }
       }
     }
@@ -331,9 +356,18 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await mock.triageReview("ok")
     const { page } = await openTriage(openApp)
     await waitForTriage(page)
-    // The review request carried only the uncertain band: titles only, <= 40 items.
+    // The review request carried only the uncertain band: titles only, <= 40 items. (The L1+L3
+    // marks publish before L2 answers, so poll until the review request has been sent.)
+    await expect
+      .poll(
+        async () => {
+          const requests = await mock.triageReviewRequests()
+          return requests.length
+        },
+        { timeout: 10_000 },
+      )
+      .toBeGreaterThan(0)
     const reviewRequests = await mock.triageReviewRequests()
-    expect(reviewRequests.length).toBeGreaterThan(0)
     for (const request of reviewRequests) {
       expect(request.items).toBeLessThanOrEqual(40)
       expect(request.titlesOnly).toBe(true)
@@ -364,14 +398,46 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await mock.fault("triage-review", "429")
     const { page } = await openTriage(openApp)
     await waitForTriage(page)
-    // The review was attempted (band items exist) but failed: marks stay exactly as L1+L3 left them.
-    const hits = await mock.requests()
-    expect(hits.some((hit) => hit.includes("triage-review"))).toBe(true)
+    // The review was attempted (band items exist) but failed: marks stay exactly as L1+L3 left
+    // them. (The L1+L3 marks publish before L2 answers, so poll until the request was sent.)
+    await expect
+      .poll(
+        async () => {
+          const hits = await mock.requests()
+          return hits.some((hit) => hit.includes("triage-review"))
+        },
+        {
+          timeout: 10_000,
+        },
+      )
+      .toBe(true)
     await expect(badges(page)).toHaveCount(BAIT.length)
     await expect(badgeFor(page, UNCERTAIN)).toHaveCount(0)
     await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
     // Fail-open is silent: no error toast or notification.
     await expect(page.locator(".arco-notification, .arco-message")).toHaveCount(0)
     expect(await mock.mutations()).toEqual([])
+  })
+
+  test("FEED-TRIAGE-13: a hung near-duplicates request still publishes the L1+L3 marks", async ({
+    openApp,
+    mock,
+  }) => {
+    await seedTriage(mock)
+    // The L2 mock never answers at all: the client must publish L1+L3 immediately and only then
+    // give up on L2 within its own timeout.
+    await mock.fault("near-duplicates", "hang")
+    const { page } = await openTriage(openApp)
+    await waitForTriage(page)
+    // L1 still groups the republications, the ATUALIZADO pair and the paraphrase pair.
+    await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
+    // L3 still badges the clickbait entries.
+    await expect(badges(page)).toHaveCount(BAIT.length)
+    const hits = await mock.requests()
+    expect(hits.some((hit) => hit.includes("near-duplicates"))).toBe(true)
+    // Fail-open is silent: no error toast or notification.
+    await expect(page.locator(".arco-notification, .arco-message")).toHaveCount(0)
+    expect(await mock.mutations()).toEqual([])
+    expect(await mock.readIds()).toEqual([])
   })
 })

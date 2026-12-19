@@ -1476,6 +1476,10 @@ const createMockMiniflux = ({ port }) => {
         }, SLOW_RESPONSE_MS)
         return true
       }
+      case "hang": {
+        // Never answers at all: the client must bound the wait on its own (AbortController).
+        return true
+      }
       default: {
         return false
       }

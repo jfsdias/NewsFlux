@@ -44,12 +44,16 @@ test("the request carries only id, feed_id, kind, title and pair_title", async (
 test("verdicts are normalized and strict about shapes", () => {
   const normalized = normalizeTriageReviewResponse({
     available: true,
-    verdicts: [{ id: 3, kind: "clickbait", verdict: "confirm", signals: ["curiosity_gap", 7] }],
+    verdicts: [
+      { id: 3, kind: "clickbait", verdict: "confirm", signals: ["curiosity_gap", 7] },
+      { id: "pair:5:9", kind: "dup_pair", verdict: "confirm", signals: ["same_event"] },
+    ],
     reason_code: "GATEWAY_UNREACHABLE",
     persistent_state: false,
   })
   assert.deepEqual(normalized.verdicts, [
     { id: 3, kind: "clickbait", verdict: "confirm", signals: ["curiosity_gap"] },
+    { id: "pair:5:9", kind: "dup_pair", verdict: "confirm", signals: ["same_event"] },
   ])
   assert.equal(normalized.reasonCode, "GATEWAY_UNREACHABLE")
 
@@ -67,6 +71,16 @@ test("verdicts are normalized and strict about shapes", () => {
     {
       available: true,
       verdicts: [{ id: -1, kind: "clickbait", verdict: "confirm" }],
+      persistent_state: false,
+    },
+    {
+      available: true,
+      verdicts: [{ id: "pair:5:9", kind: "clickbait", verdict: "confirm" }],
+      persistent_state: false,
+    },
+    {
+      available: true,
+      verdicts: [{ id: "pair:5:5", kind: "dup_pair", verdict: "confirm" }],
       persistent_state: false,
     },
     { available: true, verdicts: [], persistent_state: true },

@@ -117,6 +117,22 @@ export const prepareEntry = (entry) => {
 const pairKeyOf = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`)
 
 /**
+ * The review id of a near-dup pair: `pair:<minId>:<maxId>`, so one entry in two pairs yields two
+ * distinct items (the server rejects a batch with two items of the same kind+id as
+ * `duplicate_item`). Stable under swapping a/b, and deduped before sending (see
+ * `uncertainReviewItems`).
+ */
+export const dupPairReviewId = (a, b) => `pair:${Math.min(a, b)}:${Math.max(a, b)}`
+
+export const isDupPairReviewId = (value) => {
+  if (typeof value !== "string") {
+    return false
+  }
+  const match = /^pair:(\d+):(\d+)$/.exec(value)
+  return match !== null && Number(match[1]) !== Number(match[2])
+}
+
+/**
  * The "repetida" groups of a prepared view. `nearDupPairs` is the server L2 answer
  * ([{ entryAId, entryBId, cosine }], optional — fail-open means L1+L3 still work without it).
  * Deterministic: union-find over pairs in id order, representative = most words, then oldest,
@@ -361,6 +377,7 @@ export const uncertainReviewItems = (
 
   const dupItems = []
   const pairById = new Map()
+  const seenPairs = new Set()
   for (const pair of nearDupPairs ?? []) {
     const a = Number(pair?.entryAId ?? pair?.entry_a_id)
     const b = Number(pair?.entryBId ?? pair?.entry_b_id)
@@ -371,16 +388,31 @@ export const uncertainReviewItems = (
     if (!(cosine >= UNCERTAIN_DUP_COSINE_MIN && cosine < threshold)) {
       continue
     }
-    const entryA = byId.get(a)
-    const entryB = byId.get(b)
+    // Stable ordering + dedupe: the same pair (in either direction) is sent once, and each pair
+    // gets its own deterministic review id, so one entry in two pairs cannot collide.
+    const minId = Math.min(a, b)
+    const maxId = Math.max(a, b)
+    const pairId = dupPairReviewId(minId, maxId)
+    if (seenPairs.has(pairId)) {
+      continue
+    }
+    seenPairs.add(pairId)
+    const entryA = byId.get(minId)
+    const entryB = byId.get(maxId)
     const titleA = typeof entryA?.title === "string" ? entryA.title : ""
     const titleB = typeof entryB?.title === "string" ? entryB.title : ""
     const feedId = entryFeedId(entryA)
     if (!entryA || !entryB || !titleA || !titleB || !Number.isFinite(feedId)) {
       continue
     }
-    dupItems.push({ id: a, feed_id: feedId, kind: "dup_pair", title: titleA, pair_title: titleB })
-    pairById.set(a, [a, b])
+    dupItems.push({
+      id: pairId,
+      feed_id: feedId,
+      kind: "dup_pair",
+      title: titleA,
+      pair_title: titleB,
+    })
+    pairById.set(pairId, [minId, maxId])
   }
 
   const items = [...clickbaitItems, ...dupItems].slice(0, TRIAGE_REVIEW_MAX_ITEMS)
@@ -431,11 +463,11 @@ export const applyReviewVerdicts = (
   const confirmedPairs = new Set()
   const clickbait = { ...result.clickbait }
   for (const verdict of verdicts) {
-    const id = Number(verdict?.id)
-    if (!Number.isFinite(id)) {
-      continue
-    }
     if (verdict?.kind === "clickbait") {
+      const id = Number(verdict?.id)
+      if (!Number.isFinite(id)) {
+        continue
+      }
       if (!band.has(id) || dismissedIds.has(id)) {
         continue
       }
@@ -453,7 +485,10 @@ export const applyReviewVerdicts = (
         clickbait[id] = { ...current, isClickbait: false }
       }
     } else if (verdict?.kind === "dup_pair" && verdict?.verdict === "confirm") {
-      const pair = pairById.get(id)
+      // The pair item id is the deterministic `pair:<min>:<max>` string (older callers may still
+      // key the map by the numeric entry id).
+      const rawId = verdict?.id
+      const pair = pairById.get(rawId) ?? pairById.get(Number(rawId))
       if (!pair) {
         continue
       }

@@ -533,4 +533,5 @@ export const EXPECTED_SCENARIOS = [
   { id: "FEED-TRIAGE-10", state: "PASSED" },
   { id: "FEED-TRIAGE-11", state: "PASSED" },
   { id: "FEED-TRIAGE-12", state: "PASSED" },
+  { id: "FEED-TRIAGE-13", state: "PASSED" },
 ]

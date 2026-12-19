@@ -5,7 +5,7 @@
 // exactly as the heuristics left them and nothing is surfaced as an error.
 
 // Node's direct contract tests require explicit sibling extensions.
-import { TRIAGE_REVIEW_MAX_ITEMS } from "./triage.js" // eslint-disable-line import/extensions
+import { isDupPairReviewId, TRIAGE_REVIEW_MAX_ITEMS } from "./triage.js" // eslint-disable-line import/extensions
 
 export const TRIAGE_REVIEW_ENDPOINT = "/api/story-candidates/v1/triage-review"
 
@@ -20,12 +20,13 @@ export const REVIEW_KINDS = Object.freeze(["clickbait", "dup_pair"])
 export const REVIEW_VERDICTS = Object.freeze(["confirm", "clear"])
 
 const normalizeVerdict = (verdict) => {
-  const id = Number(verdict?.id)
+  const rawId = verdict?.id
   const kind = verdict?.kind
   const value = verdict?.verdict
+  // A dup_pair item id is the deterministic `pair:<min>:<max>` string; clickbait ids stay ints.
+  const id = kind === "dup_pair" && isDupPairReviewId(rawId) ? rawId : Number(rawId)
   if (
-    !Number.isSafeInteger(id) ||
-    id <= 0 ||
+    !(typeof id === "string" || (Number.isSafeInteger(id) && id > 0)) ||
     !REVIEW_KINDS.includes(kind) ||
     !REVIEW_VERDICTS.includes(value)
   ) {

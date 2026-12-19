@@ -289,9 +289,9 @@ test("uncertainReviewItems selects only the uncertain band, capped at 40, titles
     )
   }
   const dup = items.find((item) => item.kind === "dup_pair")
-  assert.equal(dup?.id, 100)
+  assert.equal(dup?.id, "pair:100:101")
   assert.equal(dup?.pair_title, "Alpha event")
-  assert.deepEqual(pairById.get(100), [100, 101])
+  assert.deepEqual(pairById.get("pair:100:101"), [100, 101])
   // no body/url ever leaves
   assert.ok(!JSON.stringify(items).includes("content"))
 
@@ -311,6 +311,56 @@ test("uncertainReviewItems selects only the uncertain band, capped at 40, titles
   assert.equal(capped.items.length, 40)
   assert.ok(capped.items.every((item) => item.kind === "clickbait"))
   assert.equal(capped.pairById.size, 0, "the dropped dup pair is not mapped")
+})
+
+test("uncertainReviewItems gives each dup pair a unique deterministic id and dedupes identical pairs", () => {
+  // Regression: pairs (1,2) and (1,3) used to share the review id 1, so the server rejected the
+  // batch with duplicate_item and one pair overwrote the other in the map.
+  const entries = [
+    ...Array.from({ length: TRIAGE_MIN_ENTRIES }, (_, i) =>
+      entry(100 + i, { title: `Filler ${i}` }),
+    ),
+    entry(1, { title: "Alpha event" }),
+    entry(2, { title: "Alpha event again" }),
+    entry(3, { title: "Alpha event too" }),
+  ]
+  const nearDupPairs = [
+    { entryAId: 1, entryBId: 2, cosine: 0.9 },
+    { entryAId: 1, entryBId: 3, cosine: 0.88 },
+    { entryAId: 2, entryBId: 1, cosine: 0.9 }, // same pair, reversed: deduped
+    { entryAId: 3, entryBId: 1, cosine: 0.88 }, // same pair, reversed: deduped
+  ]
+  const { items, pairById } = uncertainReviewItems(entries, {
+    clickbait: {},
+    nearDupPairs,
+    nearDupMinCosine: 0.92,
+  })
+  const dups = items.filter((item) => item.kind === "dup_pair")
+  assert.deepEqual(
+    dups.map((item) => item.id),
+    ["pair:1:2", "pair:1:3"],
+    "one entry in two pairs -> two distinct items",
+  )
+  assert.deepEqual(pairById.get("pair:1:2"), [1, 2])
+  assert.deepEqual(pairById.get("pair:1:3"), [1, 3])
+  assert.equal(new Set(items.map((item) => `${item.kind}:${item.id}`)).size, items.length)
+
+  // Both pairs merge back correctly when the review confirms them.
+  const result = triageView(entries, { nowMs: NOW, nearDupPairs, nearDupMinCosine: 0.92 })
+  const merged = applyReviewVerdicts(
+    result,
+    entries,
+    [
+      { id: "pair:1:2", kind: "dup_pair", verdict: "confirm", signals: [] },
+      { id: "pair:1:3", kind: "dup_pair", verdict: "confirm", signals: [] },
+    ],
+    { pairById, nearDupPairs, nearDupMinCosine: 0.92 },
+  )
+  assert.deepEqual(
+    merged.groups.map((group) => group.memberIds),
+    [[1, 2, 3]],
+    "both confirmed pairs group, merged back through their own ids",
+  )
 })
 
 test("uncertainReviewItems uses the server-echoed near_dup_min_cosine for the band", () => {
@@ -424,8 +474,8 @@ test("applyReviewVerdicts confirms an uncertain dup pair into a group but never 
     nearDupMinCosine: 0.92,
   })
   const verdicts = [
-    { id: 600, kind: "dup_pair", verdict: "confirm", signals: [] },
-    { id: 602, kind: "dup_pair", verdict: "confirm", signals: [] },
+    { id: "pair:600:601", kind: "dup_pair", verdict: "confirm", signals: [] },
+    { id: "pair:602:603", kind: "dup_pair", verdict: "confirm", signals: [] },
   ]
   const merged = applyReviewVerdicts(result, entries, verdicts, {
     pairById,
@@ -457,7 +507,10 @@ test("applyReviewVerdicts confirms an uncertain dup pair into a group but never 
     nearDupPairs: [...nearDupPairs, l2Pair],
     nearDupMinCosine: 0.92,
   })
-  assert.ok(![...band.pairById.keys()].includes(610), "the L2 pair is not in the review band")
+  assert.ok(
+    ![...band.pairById.keys()].includes("pair:610:611"),
+    "the L2 pair is not in the review band",
+  )
   const mergedL2 = applyReviewVerdicts(
     withL2,
     entries,

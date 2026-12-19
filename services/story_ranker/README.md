@@ -73,6 +73,20 @@ The Caddy frontend route accepts only `POST /api/story-candidates/v1/rank` with 
 
 The frontend runtime is disabled by default. A deployment must explicitly build NewsFlux with `VITE_STORY_CANDIDATE_RANKING=1` (Dockerfile build argument, set by the release script as `READER_STORY_RANKING`) after the sidecar has passed its deployment gates. The flag is read through `storyCandidateRankingEndpoint` in `src/utils/story-candidate-api.js`; the release script reads that helper back from the served bundle, so a bundle without it (every build before this flag existed) reads as off.
 
+## Feed triage LLM review (`POST /v1/triage-review`)
+
+`/v1/triage-review` asks the triage LLM alias (`STORY_RANKER_TRIAGE_LLM_MODEL`, default `homebrain-qwen-m4`) to confirm or clear the client's _uncertain_ triage marks, in batches of at most 20 titles (`TRIAGE_REVIEW_BATCH_SIZE`, at most 40 items per request), with concurrency 1, a 30 s timeout, temperature 0 and a JSON response format. Only titles ever go to the gateway — the request whitelist is `id`/`feed_id`/`kind`/`title`/`pair_title`, and `dup_pair` items carry a deterministic `pair:<min entry id>:<max entry id>` id so one entry in two pairs cannot collide. The key comes from `STORY_RANKER_TRIAGE_LLM_API_KEY_FILE` (fallback `STORY_RANKER_LITELLM_API_KEY_FILE`), a file only, never logged. Verdicts are cached in an in-memory LRU keyed by sha256 of the kind plus the normalized titles; the cache stores verdict content only (never ids) and every hit is mapped back onto the current request's ids.
+
+The hosted budget is capped (USD 20/month), so the cost bound is explicit and provable:
+
+- **Single-flight per cache key**: concurrent requests with the same cache miss share one upstream LLM call.
+- **Bounded queue**: at most 1 call in flight and at most 1 waiting. A request beyond that is answered immediately with HTTP 200 `{available: false, reason_code: "BUSY", verdicts: [], persistent_state: false}` (never a 500, never queued); the client keeps its L1–L3 marks.
+- **Daily cap**: `STORY_RANKER_TRIAGE_LLM_MAX_CALLS_PER_DAY` (default 300, in memory, reset at UTC midnight) bounds the upstream calls per day. When it is exceeded the endpoint answers HTTP 200 `{available: false, reason_code: "DAILY_CAP", ...}`. Cache hits are free and never spend the cap.
+
+**Worst case**: `calls/day × 20 titles/call × average tokens per title`. With the defaults that is at most `300 calls/day × TRIAGE_REVIEW_BATCH_SIZE (20) = 6 000 titles/day`; per call the completion is capped at `64 × 20 + 256 = 1 536` tokens (≤ 460 800 completion tokens/day) and the prompt is at most 20 titles × ≤ 2 000 characters each (≤ 40 000 chars ≈ ≤ 10 000 tokens, so ≤ 3 000 000 prompt tokens/day). Set `STORY_RANKER_TRIAGE_LLM_MAX_CALLS_PER_DAY` lower to shrink the bound linearly; the cap is what makes the monthly spend provably bounded, since every upstream call — cache miss or single-flight owner — is counted exactly once.
+
+Fail-soft, never a 500: no key file / no gateway → `{available: false, reason_code}`; a gateway failure mid-way → the verdicts obtained so far plus a `reason_code`; a batch whose reply is not strict JSON → no verdict for those items.
+
 ## Operating it (OMV host, root)
 
 `ops/deploy/story-ranker/deploy.sh` is the owner-run path; it builds the image from an approved commit and runs one container, `newsflux-story-ranker`, with the network alias `story-ranker` on the private network the Reader Caddy shares with the Summary API, plus the egress network used for Miniflux key checks (and, if different, the network from which Ollama is reachable). It has no volume and a read-only root filesystem, runs as `10001:10001` with all capabilities dropped, and is limited to `STORY_RANKER_CPUS` (default `2`), `STORY_RANKER_MEMORY` (default `4g`, no swap) and `STORY_RANKER_PIDS` (default `256`); override them per host. The only trusted proxy is the Reader's fixed IP on the private network. It never changes Miniflux, its database, NPM, WallHop or the NewsFlux containers.
