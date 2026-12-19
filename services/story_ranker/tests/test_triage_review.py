@@ -35,11 +35,16 @@ from services.story_ranker.triage_review import (
     KIND_DUP_PAIR,
     REASON_BUSY,
     REASON_DAILY_CAP,
+    REASON_HOSTED_NOT_ALLOWED,
     REASON_KEY_FILE_UNREADABLE,
     REASON_MODEL_ALIAS_INVALID,
+    REASON_MONTHLY_TOKEN_CAP,
     REASON_NOT_CONFIGURED,
+    TRIAGE_LLM_ALLOW_HOSTED_ENV,
     TRIAGE_LLM_API_KEY_FILE_ENV,
+    TRIAGE_LLM_LOCAL_ALIASES_ENV,
     TRIAGE_LLM_MAX_CALLS_PER_DAY_ENV,
+    TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV,
     TRIAGE_LLM_MODEL_ENV,
     TRIAGE_REVIEW_BATCH_SIZE,
     TRIAGE_REVIEW_MAX_ITEMS,
@@ -48,12 +53,19 @@ from services.story_ranker.triage_review import (
     TriageReviewer,
     TriageReviewUnavailable,
     build_gateway_client,
+    check_triage_alias,
+    estimate_call_tokens,
+    has_lone_surrogate,
     normalize_items,
     normalize_title,
+    triage_llm_allow_hosted,
     triage_llm_key,
+    triage_llm_local_aliases,
     triage_llm_max_calls_per_day,
+    triage_llm_max_tokens_per_month,
     triage_llm_model,
     triage_review_worst_case_budget,
+    usage_tokens,
     valid_item_id,
 )
 
@@ -262,10 +274,13 @@ class WorstCaseBudgetTests(unittest.TestCase):
         self.assertEqual(budget["items_per_call"], TRIAGE_REVIEW_BATCH_SIZE)
         self.assertEqual(budget["titles_per_item_worst_case"], 2)
         self.assertEqual(budget["chars_per_title_cap"], TRIAGE_REVIEW_TITLE_MAX_CHARS)
+        # The per-item JSON overhead is the MEASURED one (20.5 tokens), so the per-call input
+        # estimate includes the actual prompt overhead: 3,589 tokens, not the old 3,499.
         expected_input_per_call = math.ceil(
             len(triage_review_module.SYSTEM_PROMPT) / 4.0
-            + TRIAGE_REVIEW_BATCH_SIZE * (2 * (TRIAGE_REVIEW_TITLE_MAX_CHARS / 4.0) + 16.0)
+            + TRIAGE_REVIEW_BATCH_SIZE * (2 * (TRIAGE_REVIEW_TITLE_MAX_CHARS / 4.0) + 20.5)
         )
+        self.assertEqual(expected_input_per_call, 3589)
         expected_output_per_call = 64 * TRIAGE_REVIEW_BATCH_SIZE + 256
         self.assertEqual(budget["input_tokens_per_call"], expected_input_per_call)
         self.assertEqual(budget["output_tokens_per_call_cap"], expected_output_per_call)
@@ -317,6 +332,110 @@ class TriageReviewConfigTests(KeyFileMixin, unittest.TestCase):
                 }
             )
             self.assertEqual(client._host, "litellm.example")
+
+
+class UsageGateway(FakeGateway):
+    """FakeGateway that also answers chat_json_with_usage with a fixed `usage` object."""
+
+    def __init__(self, prompt_tokens=600, completion_tokens=400, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.usage = {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+        }
+
+    def chat_json_with_usage(self, model, messages, *, max_tokens):
+        reply = self.chat_json(model, messages, max_tokens=max_tokens)
+        return reply, self.usage
+
+
+class TriageAliasPolicyTests(unittest.TestCase):
+    def test_local_allowlist_defaults_to_the_local_model_only(self):
+        self.assertEqual(triage_llm_local_aliases({}), frozenset({DEFAULT_TRIAGE_LLM_MODEL}))
+        self.assertEqual(
+            triage_llm_local_aliases({TRIAGE_LLM_LOCAL_ALIASES_ENV: "homebrain-qwen-m4, my-local"}),
+            frozenset({"homebrain-qwen-m4", "my-local"}),
+        )
+        # invalid entries are dropped; an empty value falls back to the default
+        self.assertEqual(
+            triage_llm_local_aliases({TRIAGE_LLM_LOCAL_ALIASES_ENV: "bad alias!,,"}),
+            frozenset({DEFAULT_TRIAGE_LLM_MODEL}),
+        )
+
+    def test_a_hosted_alias_is_refused_by_default(self):
+        # default: only the local allowlist runs; anything else -> HOSTED_NOT_ALLOWED
+        self.assertIsNone(check_triage_alias(DEFAULT_TRIAGE_LLM_MODEL, {}))
+        self.assertEqual(check_triage_alias("mistral-small", {}), REASON_HOSTED_NOT_ALLOWED)
+        # opt-in alone is not enough: the monthly cap defaults to 0 (= disabled)
+        self.assertEqual(
+            check_triage_alias("mistral-small", {TRIAGE_LLM_ALLOW_HOSTED_ENV: "1"}),
+            REASON_HOSTED_NOT_ALLOWED,
+        )
+        self.assertEqual(
+            check_triage_alias("mistral-small", {TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV: "1000"}),
+            REASON_HOSTED_NOT_ALLOWED,
+        )
+        # both together allow the hosted path
+        self.assertIsNone(
+            check_triage_alias(
+                "mistral-small",
+                {TRIAGE_LLM_ALLOW_HOSTED_ENV: "1", TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV: "1000"},
+            )
+        )
+        # a custom allowlist admits its own aliases without any opt-in
+        self.assertIsNone(
+            check_triage_alias("my-local", {TRIAGE_LLM_LOCAL_ALIASES_ENV: "my-local"})
+        )
+        # parsing helpers
+        self.assertFalse(triage_llm_allow_hosted({}))
+        self.assertTrue(triage_llm_allow_hosted({TRIAGE_LLM_ALLOW_HOSTED_ENV: "1"}))
+        self.assertEqual(triage_llm_max_tokens_per_month({}), 0)
+        self.assertEqual(triage_llm_max_tokens_per_month({TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV: "5000"}), 5000)
+        self.assertEqual(triage_llm_max_tokens_per_month({TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV: "bogus"}), 0)
+
+    def test_usage_tokens_reads_prompt_plus_completion(self):
+        self.assertEqual(usage_tokens({"prompt_tokens": 600, "completion_tokens": 400}), 1000)
+        self.assertIsNone(usage_tokens(None))
+        self.assertIsNone(usage_tokens({"prompt_tokens": "x", "completion_tokens": 1}))
+        self.assertIsNone(usage_tokens({"prompt_tokens": True, "completion_tokens": 1}))
+        self.assertIsNone(usage_tokens({"prompt_tokens": 5}))
+
+    def test_fallback_estimate_is_chars_over_3_of_the_real_prompt(self):
+        batch = [item(1, "Some headline")]
+        estimate = estimate_call_tokens(batch)
+        expected = math.ceil(
+            (len(triage_review_module.SYSTEM_PROMPT) + len(triage_review_module._user_prompt(batch)))
+            / 3.0
+        )
+        self.assertEqual(estimate, expected)
+        self.assertGreater(estimate, 0)
+
+
+class LoneSurrogateTests(unittest.TestCase):
+    def test_lone_surrogates_are_rejected_with_machine_readable_codes(self):
+        self.assertTrue(has_lone_surrogate("abc\ud800def"))
+        self.assertFalse(has_lone_surrogate("abc😀def"))
+        self.assertFalse(has_lone_surrogate(42))
+        with self.assertRaises(ValueError) as ctx:
+            normalize_items({"items": [item(1, "ok \ud800 title")]})
+        self.assertEqual(str(ctx.exception), "lone_surrogate_title")
+        with self.assertRaises(ValueError) as ctx:
+            normalize_items({"items": [item(1, "ok", kind=KIND_DUP_PAIR, pair_title="bad \udfff")]})
+        self.assertEqual(str(ctx.exception), "lone_surrogate_pair_title")
+        # a proper surrogate pair (an emoji) is fine
+        normalized = normalize_items({"items": [item(1, "Title with 😀 emoji")]})
+        self.assertEqual(normalized[0]["title"], "Title with 😀 emoji")
+
+    def test_key_and_prompt_building_never_raise_on_lone_surrogates(self):
+        items = [item(1, "bad \ud800 title", kind=KIND_DUP_PAIR, pair_title="also \udfff bad")]
+        # the cache key hashes instead of raising
+        key = TriageReviewLRU.key_for(items)
+        self.assertEqual(len(key), 64)
+        # the prompt builds and is UTF-8 encodable (lone surrogates replaced)
+        prompt = triage_review_module._user_prompt(items)
+        prompt.encode("utf-8")  # must not raise
+        self.assertNotIn("\ud800", prompt)
 
 
 class TriageReviewLRUTests(unittest.TestCase):
@@ -615,6 +734,137 @@ class TriageReviewerTests(unittest.TestCase):
         self.assertEqual([v["id"] for v in cached], [3])
         self.assertEqual(len(gateway.calls), 1)
 
+    def test_hosted_alias_is_refused_by_default_and_never_reaches_the_gateway(self):
+        gateway = FakeGateway()
+        reviewer = TriageReviewer({TRIAGE_LLM_MODEL_ENV: "mistral-small"}, client=gateway)
+        self.assertEqual(reviewer.available(), (False, REASON_HOSTED_NOT_ALLOWED))
+        with self.assertRaises(TriageReviewUnavailable) as ctx:
+            reviewer.review([item(1, "Title A")])
+        self.assertEqual(ctx.exception.reason_code, REASON_HOSTED_NOT_ALLOWED)
+        self.assertEqual(gateway.calls, [], "a refused alias never fires a gateway call")
+
+    def test_hosted_opt_in_counts_real_usage_tokens_and_refuses_at_the_monthly_cap(self):
+        environ = {
+            TRIAGE_LLM_MODEL_ENV: "mistral-small",
+            TRIAGE_LLM_ALLOW_HOSTED_ENV: "1",
+            TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV: "1000",
+        }
+        gateway = UsageGateway(prompt_tokens=600, completion_tokens=400)
+        reviewer = TriageReviewer(environ, client=gateway)
+        self.assertEqual(reviewer.available(), (True, None), "opt-in + cap allows the hosted alias")
+        verdicts, reason = reviewer.review([item(1, "Title A")])
+        self.assertIsNone(reason)
+        self.assertEqual(len(verdicts), 1)
+        self.assertEqual(reviewer.month_tokens_used(), 1000, "real usage: prompt 600 + completion 400")
+        # the cap is reached -> the next call is refused with MONTHLY_TOKEN_CAP, no gateway call
+        with self.assertRaises(TriageReviewUnavailable) as ctx:
+            reviewer.review([item(2, "Title B")])
+        self.assertEqual(ctx.exception.reason_code, REASON_MONTHLY_TOKEN_CAP)
+        self.assertEqual(len(gateway.calls), 1, "the capped call never reached the gateway")
+
+    def test_hosted_fallback_estimate_when_the_gateway_sends_no_usage(self):
+        batch = [item(1, "Title A")]
+        estimate = estimate_call_tokens(batch)
+        environ = {
+            TRIAGE_LLM_MODEL_ENV: "mistral-small",
+            TRIAGE_LLM_ALLOW_HOSTED_ENV: "1",
+            TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV: str(estimate),
+        }
+        gateway = FakeGateway()  # no chat_json_with_usage -> usage absent -> fallback estimate
+        reviewer = TriageReviewer(environ, client=gateway)
+        verdicts, reason = reviewer.review(batch)
+        self.assertIsNone(reason)
+        self.assertEqual(len(verdicts), 1)
+        self.assertEqual(
+            reviewer.month_tokens_used(),
+            estimate,
+            "chars/3 over the real prompt (JSON overhead included) is charged when usage is absent",
+        )
+        with self.assertRaises(TriageReviewUnavailable) as ctx:
+            reviewer.review([item(2, "Title B")])
+        self.assertEqual(ctx.exception.reason_code, REASON_MONTHLY_TOKEN_CAP)
+
+    def test_a_local_allowlisted_alias_does_not_spend_the_token_cap(self):
+        gateway = UsageGateway(prompt_tokens=600, completion_tokens=400)
+        reviewer = TriageReviewer({}, client=gateway)  # default local model
+        self.assertEqual(reviewer.available(), (True, None))
+        verdicts, reason = reviewer.review([item(1, "Title A")])
+        self.assertIsNone(reason)
+        self.assertEqual(len(verdicts), 1)
+        self.assertEqual(reviewer.month_tokens_used(), 0, "local aliases cost $0, no token counting")
+
+    def test_cache_put_exception_releases_waiters_caches_nothing_and_the_next_request_works(self):
+        # Regression: cache.put() raising used to skip the flight pop and the event.set(), so
+        # every waiter on that key hung forever. Now the pop+set happen in a finally.
+        gateway = BlockingGateway()
+        reviewer = TriageReviewer({}, client=gateway)
+        cache = reviewer.cache
+        original_put = cache.put
+
+        def exploding_put(key, verdicts):
+            raise RuntimeError("cache backend down")
+
+        cache.put = exploding_put
+        results: dict[str, tuple] = {}
+
+        def call(name, items):
+            try:
+                results[name] = reviewer.review(items)
+            except TriageReviewUnavailable as exc:
+                results[name] = ("unavailable", exc.reason_code)
+
+        first = threading.Thread(target=call, args=("owner", [item(1, "Same headline")]))
+        first.start()
+        self.assertTrue(gateway.entered.wait(timeout=5), "the owner reached the gateway")
+        waiter = threading.Thread(target=call, args=("waiter", [item(2, "Same headline")]))
+        waiter.start()
+        time.sleep(0.3)  # the waiter is parked on the flight event
+        gateway.release.set()  # the gateway returns; the owner's cache.put raises
+        first.join(timeout=15)
+        waiter.join(timeout=15)
+        self.assertEqual(len(gateway.calls), 1)
+        # the waiter was RELEASED and got the shared verdicts (not stuck, not BUSY)
+        self.assertIsInstance(results["waiter"][0], list)
+        self.assertEqual([v["id"] for v in results["waiter"][0]], [2])
+        self.assertEqual([v["id"] for v in results["owner"][0]], [1])
+        key = TriageReviewLRU.key_for([item(1, "Same headline")])
+        self.assertIsNone(cache.get(key), "nothing was cached")
+        self.assertNotIn(key, reviewer._flights, "the flight entry was popped anyway")
+        # the next request works: the gateway is retried and the (restored) cache stores it
+        cache.put = original_put
+        verdicts, reason = reviewer.review([item(3, "Same headline")])
+        self.assertIsNone(reason)
+        self.assertEqual([v["id"] for v in verdicts], [3])
+        self.assertEqual(len(gateway.calls), 2, "the next request made its own call")
+        self.assertIsNotNone(cache.get(key), "and this time the verdict is cached")
+
+    def test_a_waiter_waits_at_most_the_bound_and_then_answers_busy(self):
+        # Bounded wait: the owner's gateway call has a 30 s timeout; a waiter must not hang past
+        # timeout + margin. With a short injected bound, a wedged owner yields BUSY for the waiter.
+        gateway = BlockingGateway()
+        reviewer = TriageReviewer({}, client=gateway, wait_timeout_seconds=0.2)
+        outcomes: list = []
+
+        def call(name, items):
+            try:
+                outcomes.append((name, reviewer.review(items)))
+            except TriageReviewUnavailable as exc:
+                outcomes.append((name, exc.reason_code))
+
+        owner = threading.Thread(target=call, args=("owner", [item(1, "Same headline")]))
+        owner.start()
+        self.assertTrue(gateway.entered.wait(timeout=5), "the owner is inside the gateway call")
+        started = time.monotonic()
+        call("waiter", [item(2, "Same headline")])
+        waited = time.monotonic() - started
+        self.assertLess(waited, 5, "the waiter did not hang")
+        self.assertIn(("waiter", REASON_BUSY), outcomes, "the waiter answers BUSY on timeout")
+        gateway.release.set()
+        owner.join(timeout=15)
+        self.assertEqual(len(gateway.calls), 1)
+        owner_outcome = next(outcome for outcome in outcomes if outcome[0] == "owner")
+        self.assertIsInstance(owner_outcome[1][0], list, "the owner still got its verdicts")
+
     def test_available_reports_missing_key_file_or_gateway(self):
         with tempfile.TemporaryDirectory() as tmp:
             key_file = KeyFileMixin().make_key_file(Path(tmp))
@@ -875,6 +1125,57 @@ class TriageReviewEndpointTests(KeyFileMixin, unittest.TestCase):
         self.assertTrue(body["available"])
         self.assertEqual(body["reason_code"], "GATEWAY_KEY_REJECTED")
         self.assertEqual(len(body["verdicts"]), 20)
+
+    def test_hosted_alias_refused_by_default_answers_200_hosted_not_allowed_never_500(self):
+        reviewer = TriageReviewer({TRIAGE_LLM_MODEL_ENV: "mistral-small"}, client=FakeGateway())
+        base = self.start_server(reviewer)
+        status, body = self.request("/v1/triage-review", {"items": [item(1, "Title A")]}, base=base)
+        self.assertEqual(status, 200)
+        self.assertFalse(body["available"])
+        self.assertEqual(body["reason_code"], REASON_HOSTED_NOT_ALLOWED)
+        self.assertEqual(body["verdicts"], [])
+        self.assertFalse(body["persistent_state"])
+        self.assertEqual(len(reviewer._client.calls), 0, "no gateway call for a refused alias")
+
+    def test_monthly_token_cap_answers_200_available_false_never_500(self):
+        environ = {
+            TRIAGE_LLM_MODEL_ENV: "mistral-small",
+            TRIAGE_LLM_ALLOW_HOSTED_ENV: "1",
+            TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV: "1000",
+        }
+        gateway = UsageGateway(prompt_tokens=600, completion_tokens=400)
+        reviewer = TriageReviewer(environ, client=gateway)
+        base = self.start_server(reviewer)
+        status, body = self.request("/v1/triage-review", {"items": [item(1, "Title A")]}, base=base)
+        self.assertEqual(status, 200)
+        self.assertTrue(body["available"])
+        self.assertEqual(reviewer.month_tokens_used(), 1000, "real usage counted")
+        # cap reached -> refused with MONTHLY_TOKEN_CAP (200, never a 500), no second gateway call
+        status, body = self.request("/v1/triage-review", {"items": [item(2, "Title B")]}, base=base)
+        self.assertEqual(status, 200)
+        self.assertFalse(body["available"])
+        self.assertEqual(body["reason_code"], REASON_MONTHLY_TOKEN_CAP)
+        self.assertEqual(body["verdicts"], [])
+        self.assertEqual(len(gateway.calls), 1)
+
+    def test_lone_surrogate_title_is_400_invalid_items_and_no_gateway_call(self):
+        # json.dumps escapes the lone surrogate as \ud800 on the wire; the server must reject it
+        # with 400 invalid_items (detail lone_surrogate_title), never raise (never a 500).
+        status, body = self.request("/v1/triage-review", {"items": [item(1, "bad \ud800 title")]})
+        self.assertEqual(status, 400)
+        self.assertEqual(body["error"], "invalid_items")
+        self.assertEqual(body["detail"], "lone_surrogate_title")
+        status, body = self.request(
+            "/v1/triage-review",
+            {"items": [item(1, "ok", kind=KIND_DUP_PAIR, pair_title="bad \udfff pair")]},
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["detail"], "lone_surrogate_pair_title")
+        self.assertEqual(self.gateway.calls, [], "rejected before any LLM call")
+        # an emoji (a valid surrogate pair) is accepted
+        status, body = self.request("/v1/triage-review", {"items": [item(1, "Title with 😀 emoji")]})
+        self.assertEqual(status, 200)
+        self.assertTrue(body["available"])
 
     def test_auth_and_origin_are_enforced_like_near_duplicates(self):
         items = [item(1)]

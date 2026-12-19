@@ -41,6 +41,29 @@ export const TRIAGE_MIN_ENTRIES = 40
 export const TRIAGE_FEED_DAILY_MIN = 30
 const TRIAGE_FEED_WINDOW_MS = 24 * 60 * 60 * 1000
 
+// One feed with >= TRIAGE_FEED_DAILY_MIN entries published inside the window ending at nowMs.
+// Works on prepared items ({ feedId, publishedAtMs }) as well as raw entries.
+const feedDailyLarge = (items, nowMs) => {
+  const perFeed = new Map()
+  for (const item of items) {
+    const feedId = Number(item?.feedId ?? item?.feed_id ?? item?.feed?.id)
+    const publishedAtMs = Number.isFinite(item?.publishedAtMs)
+      ? item.publishedAtMs
+      : Date.parse(item?.published_at)
+    if (!Number.isFinite(feedId) || !Number.isFinite(publishedAtMs)) {
+      continue
+    }
+    if (nowMs - publishedAtMs > TRIAGE_FEED_WINDOW_MS) {
+      continue
+    }
+    perFeed.set(feedId, (perFeed.get(feedId) ?? 0) + 1)
+    if (perFeed.get(feedId) >= TRIAGE_FEED_DAILY_MIN) {
+      return true
+    }
+  }
+  return false
+}
+
 // Decision thresholds (frozen by the spec).
 const NEAR_DUP_COSINE_MIN = 0.92
 const TITLE_DICE_MIN = 0.6
@@ -49,6 +72,21 @@ const TITLE_DICE_MIN = 0.6
 // a small vocabulary used to collapse into one group, because their SimHashes all sat within
 // Hamming 3). The content rule now requires enough distinct tokens, title agreement, and a
 // sane group size.
+//
+// Why these constants (dataset: research/feed-triage/clickbait-labeled.jsonl, 455 hand-written
+// titles, plus the low-vocabulary regression fixture):
+// - SIMHASH_MIN_DISTINCT_TOKENS = 40 (simhash.js): the old mock boilerplate body is 223 words but
+//   only 15 distinct tokens, while a real 146-word article body has 95 — 40 sits between
+//   boilerplate and any real >= 80-word article, whose type-token ratio keeps it above the floor.
+// - SIMHASH_TITLE_DICE_MIN = 0.5: across the 455-title dataset, pairwise title Dice of DISTINCT
+//   stories has p99 = 0.235 (max 0.545), so 0.5 is above chance overlap of unrelated headlines
+//   yet below the plain title clause (0.6), letting the SimHash rule catch republication variants
+//   the 0.6 clause would miss.
+// - SIMHASH_GROUP_MAX_ITEMS = 25 and SIMHASH_GROUP_MAX_VIEW_SHARE = 0.2: a republished story
+//   appears in a handful of outlets (the triage dataset's largest legitimate cluster is 3), so a
+//   SimHash-only "group" above 25 items — or above 20% of the view — is the view itself
+//   (boilerplate hashing alike), not a repeat. The share rule is what protects the smaller
+//   feed-daily views (30-39 entries) where the >= 40 entry count alone does not fire.
 // Titles must agree at least this much (token Dice) for the SimHash rule to group, unless the
 // canonical URLs already match.
 export const SIMHASH_TITLE_DICE_MIN = 0.5
@@ -94,22 +132,7 @@ export const isLargeView = (entries, nowMs = Date.now()) => {
   if (entries.length >= TRIAGE_MIN_ENTRIES) {
     return true
   }
-  const perFeed = new Map()
-  for (const entry of entries) {
-    const feedId = Number(entry?.feed_id ?? entry?.feed?.id)
-    const publishedAtMs = Date.parse(entry?.published_at)
-    if (!Number.isFinite(feedId) || !Number.isFinite(publishedAtMs)) {
-      continue
-    }
-    if (nowMs - publishedAtMs > TRIAGE_FEED_WINDOW_MS) {
-      continue
-    }
-    perFeed.set(feedId, (perFeed.get(feedId) ?? 0) + 1)
-    if (perFeed.get(feedId) >= TRIAGE_FEED_DAILY_MIN) {
-      return true
-    }
-  }
-  return false
+  return feedDailyLarge(entries, nowMs)
 }
 
 /**
@@ -198,7 +221,12 @@ export const isDupPairReviewId = (value) => {
  */
 export const findRepeatedGroups = (
   prepared,
-  { nearDupPairs = [], minCosine = NEAR_DUP_COSINE_MIN, confirmedPairs = new Set() } = {},
+  {
+    nearDupPairs = [],
+    minCosine = NEAR_DUP_COSINE_MIN,
+    confirmedPairs = new Set(),
+    nowMs = Date.now(),
+  } = {},
 ) => {
   const byId = new Map(prepared.map((item) => [item.id, item]))
   const cosineOf = new Map()
@@ -235,12 +263,16 @@ export const findRepeatedGroups = (
 
   // Group-size sanity guard, computed before the pair loop: union only the pairs the SimHash
   // clause would group, and if one such group is above the cap (more than
-  // SIMHASH_GROUP_MAX_ITEMS items, or more than SIMHASH_GROUP_MAX_VIEW_SHARE of a large view),
+  // SIMHASH_GROUP_MAX_ITEMS items, or more than SIMHASH_GROUP_MAX_VIEW_SHARE of the view),
   // every SimHash edge inside it is banned — a boilerplate mass-collapse is a false positive,
-  // not a repeat. Only large views are guarded: triage only ever runs on those.
+  // not a repeat. The guard runs on EVERY view where triage runs, i.e. every large view by
+  // either definition (>= TRIAGE_MIN_ENTRIES entries, or one feed with >= TRIAGE_FEED_DAILY_MIN
+  // entries in the last 24 h) — guarding only the >= 40 count let 30-39-entry feed-daily views
+  // collapse en masse.
   const simhashBannedPairs = new Set()
   const sortedForGuard = [...prepared].toSorted((left, right) => left.id - right.id)
-  if (prepared.length >= TRIAGE_MIN_ENTRIES) {
+  const guardedView = prepared.length >= TRIAGE_MIN_ENTRIES || feedDailyLarge(prepared, nowMs)
+  if (guardedView) {
     const guardParent = new Map(prepared.map((item) => [item.id, item.id]))
     const guardFind = (id) => {
       let root = id
@@ -437,7 +469,7 @@ export const triageView = (
       : NEAR_DUP_COSINE_MIN
   const groups = findRepeatedGroups(
     prepared.map(({ prepared: item }) => item),
-    { nearDupPairs, minCosine },
+    { nearDupPairs, minCosine, nowMs },
   )
   const clickbait = scoreViewClickbait(
     prepared.map(({ prepared: item }) => item),
@@ -549,6 +581,7 @@ export const applyReviewVerdicts = (
     nearDupPairs = [],
     nearDupMinCosine = null,
     dismissedIds = new Set(),
+    nowMs = Date.now(),
   } = {},
 ) => {
   if (!result?.largeView || !Array.isArray(verdicts) || verdicts.length === 0) {
@@ -612,6 +645,7 @@ export const applyReviewVerdicts = (
     nearDupPairs,
     minCosine: threshold,
     confirmedPairs,
+    nowMs,
   })
   return { ...result, groups, clickbait }
 }

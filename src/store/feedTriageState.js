@@ -155,8 +155,14 @@ const L2_UPGRADE_TIMEOUT_MS = 8000
 
 // Reason codes that mean "the sidecar is busy / out of budget": treated exactly like unavailable,
 // and never retried for the same view in this session (no retry storm).
-const REVIEW_NO_RETRY_REASON_CODES = new Set(["BUSY", "DAILY_CAP"])
-// Scopes (views) that already got a BUSY/DAILY_CAP answer this session; in memory only.
+const REVIEW_NO_RETRY_REASON_CODES = new Set([
+  "BUSY",
+  "DAILY_CAP",
+  "MONTHLY_TOKEN_CAP",
+  "HOSTED_NOT_ALLOWED",
+])
+// Scopes (views) that already got a BUSY/DAILY_CAP/MONTHLY_TOKEN_CAP/HOSTED_NOT_ALLOWED answer
+// this session; in memory only.
 const reviewNoRetryScopes = new Set()
 
 const boundedAbortController = (timeoutMs) => {
@@ -383,6 +389,7 @@ export const startFeedTriageRuntime = ({
           nearDupPairs: pairs,
           nearDupMinCosine,
           dismissedIds: dismissedClickbaitEntriesState.get(),
+          nowMs: Date.now(),
         })
         feedTriageResultState.set({ scope, ...merged })
         if (settings.triageReviewKeepCandidates) {

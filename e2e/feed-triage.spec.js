@@ -4,7 +4,7 @@ import { cards, entryIds } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /**
- * FEED-TRIAGE-1..14 — feed triage (dedupe + repeats + SEO clickbait + LLM review) end to end.
+ * FEED-TRIAGE-1..15 — feed triage (dedupe + repeats + SEO clickbait + LLM review) end to end.
  *
  * The synthetic Miniflux serves `/__e2e/triage`: one big aggregator feed ("Grande Portal", id 90)
  * with 63 entries, including 3 republications of one story (utm/amp URL variants), 2
@@ -549,5 +549,76 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     // Triage ran (large view) but grouped nothing; nothing was hidden or mutated.
     expect(await mock.mutations()).toEqual([])
     expect(await mock.readIds()).toEqual([])
+  })
+
+  test("FEED-TRIAGE-15: list resume/continuity works with feed triage on and collapsed groups present", async ({
+    openApp,
+    mock,
+  }) => {
+    // Coverage gap (NF-E03-2 with triage): the reading-continuity resume must work on a triaged
+    // view — collapsed groups present — and the resume itself must stay view-only.
+    await seedTriage(mock)
+    const { page } = await openApp({
+      path: "/feed/90",
+      width: 884,
+      height: 900,
+      settings: { ...SETTINGS, markReadOnScroll: true },
+    })
+    const list = page.locator(
+      ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper",
+    )
+    await expect(list.locator("[role=list] a.article-entry").first()).toBeVisible()
+    await waitForTriage(page)
+    // Triage ran on this large feed view and collapsed the three repeated groups.
+    await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
+
+    // Scroll deep into the list: a continuity record is saved for this scope.
+    await list.hover()
+    await page.mouse.wheel(0, 2500)
+    await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(300)
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () =>
+            JSON.parse(localStorage.getItem("reading-continuity-v1") || "{}").records?.length || 0,
+        ),
+      )
+      .toBeGreaterThan(0)
+
+    // Reload: the resume affordance appears and restores the position, without any mutation.
+    const mutationsBefore = await mock.mutations()
+    await page.reload()
+    const resume = page.getByRole("button", { name: "Resume list position" })
+    await expect(resume).toBeVisible()
+    await resume.click()
+    await expect(resume).toBeHidden()
+    await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(300)
+    expect(await mock.mutations()).toEqual(mutationsBefore)
+
+    // With the position restored, scroll back to the top: triage still collapses the same groups
+    // (the representatives sit at the top of the list, so the toggles render there).
+    await list.hover()
+    await page.mouse.wheel(0, -100_000)
+    await page.waitForTimeout(500)
+    await waitForTriage(page)
+    await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
+    const visible = await entryIds(page)
+    const reps = {}
+    for (const [name, group] of [
+      ["chuva", CHUVA],
+      ["incendio", INCENDIO],
+      ["paraphrase", PARAPHRASE],
+    ]) {
+      const visibleOfGroup = visible.filter((id) => group.includes(id))
+      expect(visibleOfGroup).toHaveLength(1)
+      reps[name] = visibleOfGroup[0]
+    }
+    for (const group of [CHUVA, INCENDIO, PARAPHRASE]) {
+      for (const id of group) {
+        if (id !== reps.chuva && id !== reps.incendio && id !== reps.paraphrase) {
+          expect(visible).not.toContain(id)
+        }
+      }
+    }
   })
 })

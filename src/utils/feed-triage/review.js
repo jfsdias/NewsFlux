@@ -14,30 +14,64 @@ export const TRIAGE_REVIEW_ENDPOINT = "/api/story-candidates/v1/triage-review"
 
 // Server-side cap (services/story_ranker/triage_review.py, TRIAGE_REVIEW_TITLE_MAX_CHARS): the
 // sidecar rejects a longer title with a 400 (detail title_too_long / pair_title_too_long). The
-// client truncates on a word boundary BEFORE sending, so a well-behaved client never trips the
-// 400 and the prompt stays inside the provable cost bound.
+// cap counts CODE POINTS on both sides (Python len() server-side), so the client measures and
+// cuts in code points too — never in UTF-16 units, where slice() can split a surrogate pair and
+// send the server a lone surrogate. The client truncates on a word boundary BEFORE sending, so a
+// well-behaved client never trips the 400 and the prompt stays inside the provable cost bound.
 export const TRIAGE_REVIEW_TITLE_MAX_CHARS = 300
 
+// Grapheme segmenter when the runtime has one, so a cut never splits a multi-code-point emoji
+// (ZWJ sequences, flags) either. The cap itself stays in code points, like the server's.
+const graphemeSegmenter =
+  typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    : null
+
+// How many code points of `text` fit in `cap` without splitting the last grapheme cluster.
+const graphemeSafeCut = (text, cap) => {
+  if (!graphemeSegmenter) {
+    return cap
+  }
+  let count = 0
+  for (const { segment } of graphemeSegmenter.segment(text)) {
+    const { length } = [...segment]
+    if (count + length > cap) {
+      break
+    }
+    count += length
+  }
+  return count
+}
+
 /**
- * A title clipped to at most TRIAGE_REVIEW_TITLE_MAX_CHARS characters, cut on a word boundary
+ * A title clipped to at most TRIAGE_REVIEW_TITLE_MAX_CHARS code points, cut on a word boundary
  * (the last whitespace inside the window) so no word is sliced in half; a title with no boundary
- * in the window is hard-cut at the cap. Idempotent: an already-short title is returned as is.
+ * in the window is hard-cut at the cap. The cut is made in code points (Array.from), and with
+ * Intl.Segmenter when available never inside a grapheme cluster, so no surrogate pair is ever
+ * split. Idempotent: an already-short title is returned as is.
  */
 export const truncateTitleForReview = (title) => {
   const text = String(title ?? "")
-  if (text.length <= TRIAGE_REVIEW_TITLE_MAX_CHARS) {
+  const points = [...text] // code points: a surrogate pair is one element, never split
+  if (points.length <= TRIAGE_REVIEW_TITLE_MAX_CHARS) {
     return text
   }
-  const cap = TRIAGE_REVIEW_TITLE_MAX_CHARS
-  const window = text.slice(0, cap)
-  // A clean cut ends on a boundary when the next char or the last kept char is whitespace;
+  const cap = graphemeSafeCut(text, TRIAGE_REVIEW_TITLE_MAX_CHARS)
+  const window = points.slice(0, cap)
+  // A clean cut ends on a boundary when the next point or the last kept point is whitespace;
   // otherwise the cap sliced a word in half and we cut back to the last whitespace instead.
-  const midWord = !/\s/u.test(text[cap] ?? "") && !/\s/u.test(text[cap - 1] ?? "")
+  const midWord = !/\s/u.test(points[cap] ?? "") && !/\s/u.test(points[cap - 1] ?? "")
   if (!midWord) {
-    return window
+    return window.join("")
   }
-  const boundary = window.search(/\s\S*$/u) // start of the partial word that crosses the cap
-  return (boundary > 0 ? window.slice(0, boundary) : window).trimEnd()
+  let boundary = 0 // start of the partial word that crosses the cap
+  for (let i = cap - 1; i >= 0; i -= 1) {
+    if (/\s/u.test(window[i])) {
+      boundary = i
+      break
+    }
+  }
+  return (boundary > 0 ? window.slice(0, boundary) : window).join("").trimEnd()
 }
 
 // The items exactly as they go on the wire: titles (and pair titles) truncated to the cap.

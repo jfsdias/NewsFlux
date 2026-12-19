@@ -234,6 +234,78 @@ test("an oversized SimHash-only group is a false positive and is not collapsed; 
   assert.ok(SIMHASH_GROUP_MAX_ITEMS >= 2 && SIMHASH_TITLE_DICE_MIN <= 0.6)
 })
 
+test("the oversize SimHash guard runs on EVERY triaged view: 30, 39, 40 and 150 entries never mass-collapse", () => {
+  // Regression: the guard used to apply only at >= TRIAGE_MIN_ENTRIES (40) loaded entries, so a
+  // feed-daily view of 30-39 entries (one feed with >= 30 entries in 24 h) collapsed into a
+  // single group when every body was SimHash-near with titles at Dice 0.5. All four sizes are
+  // large views (30/39 via the feed-daily rule, 40/150 via the entry count) and all four must
+  // refuse the mass collapse: the group exceeds SIMHASH_GROUP_MAX_ITEMS (25) and 20% of the view.
+  const richBody = `<p>${LONG_A}</p>`
+  for (const size of [TRIAGE_FEED_DAILY_MIN, TRIAGE_MIN_ENTRIES - 1, TRIAGE_MIN_ENTRIES, 150]) {
+    const entries = Array.from({ length: size }, (_, i) =>
+      entry(i + 1, {
+        title: diceHalfTitle(i + 1),
+        url: `https://portal.example.invalid/m/${i + 1}`,
+        content: richBody,
+        // one feed, all published inside the 24 h window: the feed-daily rule fires at 30/39
+        published_at: new Date(NOW - (i + 1) * 60_000).toISOString(),
+      }),
+    )
+    const preparedEntries = prepared(entries)
+    for (const item of preparedEntries) {
+      assert.ok(
+        simhashNear(preparedEntries[0].simhash, item.simhash),
+        `size ${size}: every pair is SimHash-near (the fixture really is the collapse case)`,
+      )
+      assert.ok(
+        item.simhashDistinct >= SIMHASH_MIN_DISTINCT_TOKENS,
+        `size ${size}: rich bodies pass the distinct-token floor`,
+      )
+    }
+    const result = triageView(entries, { nowMs: NOW })
+    assert.equal(result.largeView, true, `size ${size}: triage runs on this view`)
+    assert.deepEqual(
+      result.groups,
+      [],
+      `size ${size}: the oversized SimHash-only group is banned on every triaged view, not just >= 40 entries`,
+    )
+  }
+})
+
+test("control: a small SimHash group still groups in a feed-daily (30-entry) view", () => {
+  // The guard must not over-ban: in a 30-entry single-feed view a legitimate 2-item SimHash
+  // group (2 <= 25 items and 2 <= 20% of 30) still collapses.
+  const richBody = `<p>${LONG_A}</p>`
+  const entries = [
+    ...Array.from({ length: TRIAGE_FEED_DAILY_MIN - 2 }, (_, i) =>
+      entry(100 + i, {
+        title: `Filler ${i}`,
+        content: `<p>Texto ${i}.</p>`,
+        published_at: new Date(NOW - (i + 1) * 60_000).toISOString(),
+      }),
+    ),
+    entry(1, {
+      title: diceHalfTitle(1),
+      url: "https://portal.example.invalid/news/a",
+      content: richBody,
+      published_at: new Date(NOW - 60_000).toISOString(),
+    }),
+    entry(2, {
+      title: diceHalfTitle(2),
+      url: "https://portal.example.invalid/news/b",
+      content: `<p>${LONG_A_CHANGED}</p>`,
+      published_at: new Date(NOW - 120_000).toISOString(),
+    }),
+  ]
+  const result = triageView(entries, { nowMs: NOW })
+  assert.equal(result.largeView, true)
+  assert.deepEqual(
+    result.groups.map((group) => group.memberIds),
+    [[1, 2]],
+    "a small SimHash group in a feed-daily view still groups",
+  )
+})
+
 test("number-conflict veto beats cosine and Dice: '3 mortos' x '5 mortos' is not a repeat", () => {
   const entries = [
     entry(1, { title: "Acidente deixa 3 mortos em rodovia federal" }),

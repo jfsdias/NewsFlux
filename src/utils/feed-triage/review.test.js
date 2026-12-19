@@ -176,6 +176,50 @@ test("truncateTitleForReview caps at 300 chars on a word boundary", () => {
   assert.equal(truncateTitleForReview(cut), cut)
 })
 
+test("truncateTitleForReview counts code points, so an emoji is never split by the cap", () => {
+  // 299 ASCII chars + one emoji = 300 code points but 301 UTF-16 units. The old UTF-16 length
+  // check saw 301 > 300 and slice(0, 300) cut the emoji's surrogate pair in half, sending the
+  // server a lone surrogate. The cap is 300 code points (like the server's Python len), so the
+  // title fits and is returned whole.
+  const fits = `${"a".repeat(TRIAGE_REVIEW_TITLE_MAX_CHARS - 1)}😀`
+  assert.equal([...fits].length, TRIAGE_REVIEW_TITLE_MAX_CHARS)
+  assert.ok(fits.length > TRIAGE_REVIEW_TITLE_MAX_CHARS, "the UTF-16 length really is over the cap")
+  assert.equal(truncateTitleForReview(fits), fits, "returned whole: 300 code points fit the cap")
+
+  // Over the cap with an emoji straddling it: the cut must land on a code-point (and grapheme)
+  // boundary, never inside the pair.
+  const over = `${"a".repeat(TRIAGE_REVIEW_TITLE_MAX_CHARS - 1)}😀 tail words here`
+  const cut = truncateTitleForReview(over)
+  assert.ok([...cut].length <= TRIAGE_REVIEW_TITLE_MAX_CHARS, "at most 300 code points")
+  assert.ok(
+    [...cut].every((point) => {
+      const code = point.codePointAt(0)
+      return code < 0xd8_00 || code > 0xdf_ff
+    }),
+    "no lone surrogate in the result",
+  )
+  assert.ok(over.startsWith(cut), "the cut is a prefix")
+
+  // A multi-code-point grapheme (ZWJ family emoji) at the cap is not split either.
+  const family = "👨‍👩‍👧‍👦" // 7 code points, one grapheme
+  const withFamily = `${"b".repeat(TRIAGE_REVIEW_TITLE_MAX_CHARS - 3)}${family} more words`
+  const cutFamily = truncateTitleForReview(withFamily)
+  assert.ok([...cutFamily].length <= TRIAGE_REVIEW_TITLE_MAX_CHARS)
+  assert.ok(
+    !cutFamily.includes("‍") || cutFamily.endsWith(family) || !cutFamily.includes("👨‍"),
+    "the ZWJ sequence is kept whole or dropped whole",
+  )
+  assert.ok(
+    [...cutFamily].every((point) => {
+      const code = point.codePointAt(0)
+      return code < 0xd8_00 || code > 0xdf_ff
+    }),
+    "no lone surrogate around the family emoji",
+  )
+  // idempotent on emoji titles too
+  assert.equal(truncateTitleForReview(cutFamily), cutFamily)
+})
+
 test("getTriageReview truncates titles and pair titles before sending", async () => {
   let sent = null
   const fetchImpl = async (url, init) => {

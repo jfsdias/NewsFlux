@@ -20,19 +20,38 @@ truncates on a word boundary before sending. The single-flight owner writes the 
 releasing its in-flight entry, under the same lock, so concurrent misses on one key can never
 produce a second gateway call.
 
-Cost bound (the hosted budget is capped, so the bound is explicit and provable): at most one LLM
-call in flight and at most one waiting — anything beyond answers 200 {available: false,
-reason_code: "BUSY"} immediately; concurrent cache misses on the same key share one call
-(single-flight); and STORY_RANKER_TRIAGE_LLM_MAX_CALLS_PER_DAY (default 300, in memory, reset at
-UTC midnight) caps the upstream calls per day, answering {available: false, reason_code:
-"DAILY_CAP"} when exceeded. Calls run with concurrency 1, a 30 s timeout, temperature 0 and a JSON
-response format.
+Cost guarantee (enforced, not estimated): the triage alias is allowed ONLY when it is in the
+local-alias allowlist (STORY_RANKER_TRIAGE_LLM_LOCAL_ALIASES, default `homebrain-qwen-m4`) — the
+local model runs on the owner's own Ollama at $0. Any other (hosted) alias needs BOTH
+STORY_RANKER_TRIAGE_LLM_ALLOW_HOSTED=1 AND a monthly token cap
+STORY_RANKER_TRIAGE_LLM_MAX_TOKENS_PER_MONTH (default 0 = disabled); without them the endpoint
+answers 200 {available: false, reason_code: "HOSTED_NOT_ALLOWED"} (never a 500). On the hosted
+path, REAL tokens are counted from the gateway response's `usage` (prompt + completion); when
+`usage` is absent a conservative estimate is used instead (chars/3 over the real prompt, which
+includes its measured JSON overhead). Once the in-memory counter reaches the cap the endpoint
+answers 200 {available: false, reason_code: "MONTHLY_TOKEN_CAP"}. The counter resets at UTC month
+start and on process restart (documented: a restart resets it).
+
+Cost bound (queueing, still enforced): at most one LLM call in flight and at most one waiting —
+anything beyond answers 200 {available: false, reason_code: "BUSY"} immediately; concurrent cache
+misses on the same key share one call (single-flight); and
+STORY_RANKER_TRIAGE_LLM_MAX_CALLS_PER_DAY (default 300, in memory, reset at UTC midnight) caps
+the upstream calls per day, answering {available: false, reason_code: "DAILY_CAP"} when exceeded.
+A waiter never blocks unbounded: it waits at most the gateway timeout + 5 s, then answers BUSY.
+Calls run with concurrency 1, a 30 s timeout, temperature 0 and a JSON response format.
+
+Titles are counted in CODE POINTS on both sides (the server's cap is Python len(), i.e. code
+points). A title carrying a lone surrogate (possible only via a JSON \\udXXX escape) is rejected
+with 400 {"error": "invalid_items", "detail": "lone_surrogate_title"/"lone_surrogate_pair_title"};
+the cache-key and prompt builders are additionally hardened (encode with errors="replace" /
+sanitized) so a lone surrogate can never raise anywhere.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -40,6 +59,8 @@ import threading
 from collections import OrderedDict
 from datetime import datetime, timezone
 from typing import Mapping, Sequence
+
+_LOGGER = logging.getLogger(__name__)
 
 from services.story_ranker.gateway import (
     GatewayClient,
@@ -52,15 +73,21 @@ from services.story_ranker.gateway import (
 TRIAGE_REVIEW_MAX_ITEMS = 40
 TRIAGE_REVIEW_BATCH_SIZE = 20
 TRIAGE_REVIEW_TIMEOUT_SECONDS = 30.0
+# A single-flight waiter waits at most the gateway timeout + this margin, then answers BUSY.
+TRIAGE_REVIEW_WAIT_MARGIN_SECONDS = 5.0
 TRIAGE_REVIEW_CACHE_SIZE = 512
-# Hard cap on one title (and on pair_title): the server REJECTS longer input with a 400 whose
-# detail is the reason code `title_too_long` / `pair_title_too_long`; the client truncates on a
-# word boundary before sending, so a well-behaved client never trips the 400. The cap is what
-# makes the cost bound below provable.
+# Hard cap on one title (and on pair_title), in CODE POINTS (Python len): the server REJECTS
+# longer input with a 400 whose detail is the reason code `title_too_long` /
+# `pair_title_too_long`; the client truncates on a word boundary (in code points) before
+# sending, so a well-behaved client never trips the 400. The cap is what makes the cost bound
+# below provable.
 TRIAGE_REVIEW_TITLE_MAX_CHARS = 300
 # Rough chars-per-token estimate used only for the worst-case cost proof (see
 # triage_review_worst_case_budget and the README cost table).
 TRIAGE_REVIEW_CHARS_PER_TOKEN = 4.0
+# Conservative fallback when the gateway sends no `usage`: chars per token here (3, not 4) over
+# the REAL prompt, whose JSON overhead is measured in, so the estimate never under-counts.
+TRIAGE_REVIEW_FALLBACK_CHARS_PER_TOKEN = 3.0
 # Cost bound: at most one LLM call in flight and at most one waiting; beyond that the request is
 # answered {available: false, reason_code: "BUSY"} immediately (200, never a 500).
 TRIAGE_REVIEW_MAX_IN_FLIGHT = 1
@@ -71,6 +98,16 @@ DEFAULT_TRIAGE_LLM_MAX_CALLS_PER_DAY = 300
 
 TRIAGE_LLM_MODEL_ENV = "STORY_RANKER_TRIAGE_LLM_MODEL"
 DEFAULT_TRIAGE_LLM_MODEL = "homebrain-qwen-m4"
+# The enforced cost guarantee: only aliases in this allowlist may run the triage LLM (local
+# models, $0). Default: the owner's local model only.
+TRIAGE_LLM_LOCAL_ALIASES_ENV = "STORY_RANKER_TRIAGE_LLM_LOCAL_ALIASES"
+DEFAULT_TRIAGE_LLM_LOCAL_ALIASES = ("homebrain-qwen-m4",)
+# A hosted (non-allowlisted) alias additionally needs BOTH of these: the explicit opt-in AND a
+# monthly token cap counted from real gateway `usage` (default 0 = hosted disabled).
+TRIAGE_LLM_ALLOW_HOSTED_ENV = "STORY_RANKER_TRIAGE_LLM_ALLOW_HOSTED"
+TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV = "STORY_RANKER_TRIAGE_LLM_MAX_TOKENS_PER_MONTH"
+DEFAULT_TRIAGE_LLM_MAX_TOKENS_PER_MONTH = 0
+
 TRIAGE_LLM_API_KEY_FILE_ENV = "STORY_RANKER_TRIAGE_LLM_API_KEY_FILE"
 # Fallback when the triage-specific key file env is unset: the ranker's LiteLLM key file.
 LITELLM_API_KEY_FILE_ENV = "STORY_RANKER_LITELLM_API_KEY_FILE"
@@ -89,9 +126,13 @@ PAIR_ID_PATTERN = re.compile(r"^pair:(\d+):(\d+)$")
 REASON_NOT_CONFIGURED = "TRIAGE_LLM_NOT_CONFIGURED"
 REASON_KEY_FILE_UNREADABLE = "TRIAGE_LLM_KEY_FILE_UNREADABLE"
 REASON_MODEL_ALIAS_INVALID = "TRIAGE_LLM_MODEL_ALIAS_INVALID"
-# Cost-bound reason codes: the queue is full (BUSY) or the daily LLM call cap is spent (DAILY_CAP).
+# Cost-bound reason codes: the queue is full (BUSY), the daily LLM call cap is spent (DAILY_CAP),
+# the monthly token cap is reached (MONTHLY_TOKEN_CAP), or the alias is hosted and hosted is not
+# explicitly allowed (HOSTED_NOT_ALLOWED).
 REASON_BUSY = "BUSY"
 REASON_DAILY_CAP = "DAILY_CAP"
+REASON_MONTHLY_TOKEN_CAP = "MONTHLY_TOKEN_CAP"
+REASON_HOSTED_NOT_ALLOWED = "HOSTED_NOT_ALLOWED"
 
 SYSTEM_PROMPT = (
     "You are a news-triage reviewer. You receive a JSON batch of items and answer with ONE JSON "
@@ -111,6 +152,24 @@ class TriageReviewUnavailable(Exception):
     def __init__(self, reason_code: str) -> None:
         super().__init__(reason_code)
         self.reason_code = reason_code
+
+
+def has_lone_surrogate(text: object) -> bool:
+    """True when the string carries a lone UTF-16 surrogate (possible via a JSON \\udXXX escape).
+
+    Such a string cannot be encoded to UTF-8, so it would raise inside the cache-key hash or the
+    gateway request body; normalize_items rejects it with a 400 instead (documented contract).
+    """
+    if not isinstance(text, str):
+        return False
+    return any(0xD800 <= ord(char) <= 0xDFFF for char in text)
+
+
+def safe_text(text: object) -> str:
+    """`text` with any lone surrogate replaced by U+FFFD: never raises, always UTF-8 encodable."""
+    if not isinstance(text, str):
+        return ""
+    return text.encode("utf-8", errors="replace").decode("utf-8")
 
 
 def normalize_title(title: object) -> str:
@@ -160,7 +219,9 @@ class TriageReviewLRU:
             ensure_ascii=False,
             separators=(",", ":"),
         )
-        return hashlib.sha256(material.encode("utf-8")).hexdigest()
+        # errors="replace": a lone surrogate (rejected at the door, but never allowed to raise
+        # here either) becomes U+FFFD in the key material instead of a UnicodeEncodeError.
+        return hashlib.sha256(material.encode("utf-8", errors="replace")).hexdigest()
 
     def get(self, key: str) -> list[dict] | None:
         with self._lock:
@@ -184,10 +245,12 @@ class TriageReviewLRU:
 
 def normalize_items(payload: object) -> list[dict]:
     """Validate the request body's items: <= 40, titles only, whitelisted fields, each title at
-    most TRIAGE_REVIEW_TITLE_MAX_CHARS characters.
+    most TRIAGE_REVIEW_TITLE_MAX_CHARS code points (Python len), no lone surrogates.
 
     Raises ValueError with a machine-readable code; the handler maps it to a 400 (the code rides
-    in the body's `detail`: title_too_long / pair_title_too_long for over-length titles).
+    in the body's `detail`: title_too_long / pair_title_too_long for over-length titles,
+    lone_surrogate_title / lone_surrogate_pair_title for unencodable lone surrogates — those are
+    REJECTED, never replaced, so a broken client learns immediately).
     """
     if not isinstance(payload, dict):
         raise ValueError("invalid_body")
@@ -211,6 +274,8 @@ def normalize_items(payload: object) -> list[dict]:
             raise ValueError("invalid_item_id")
         if not isinstance(title, str) or not title.strip():
             raise ValueError("invalid_item_title")
+        if has_lone_surrogate(title):
+            raise ValueError("lone_surrogate_title")
         if len(title) > TRIAGE_REVIEW_TITLE_MAX_CHARS:
             raise ValueError("title_too_long")
         if not isinstance(feed_id, int) or isinstance(feed_id, bool) or feed_id <= 0:
@@ -218,6 +283,8 @@ def normalize_items(payload: object) -> list[dict]:
         pair_title = item.get("pair_title")
         if kind == KIND_DUP_PAIR and (not isinstance(pair_title, str) or not pair_title.strip()):
             raise ValueError("invalid_item_pair_title")
+        if kind == KIND_DUP_PAIR and has_lone_surrogate(pair_title):
+            raise ValueError("lone_surrogate_pair_title")
         if kind == KIND_DUP_PAIR and len(pair_title) > TRIAGE_REVIEW_TITLE_MAX_CHARS:
             raise ValueError("pair_title_too_long")
         if kind == KIND_CLICKBAIT and pair_title is not None:
@@ -244,6 +311,52 @@ def triage_llm_model(environ: Mapping[str, str]) -> str:
     if not valid_alias(model):
         raise TriageReviewUnavailable(REASON_MODEL_ALIAS_INVALID)
     return model
+
+
+def triage_llm_local_aliases(environ: Mapping[str, str]) -> frozenset[str]:
+    """The allowlist of local aliases allowed to run the triage LLM (default: homebrain-qwen-m4).
+
+    STORY_RANKER_TRIAGE_LLM_LOCAL_ALIASES is a comma-separated list; invalid or empty entries are
+    dropped, and an entirely empty/unset value falls back to the default.
+    """
+    raw = environ.get(TRIAGE_LLM_LOCAL_ALIASES_ENV)
+    if raw is None or not raw.strip():
+        return frozenset(DEFAULT_TRIAGE_LLM_LOCAL_ALIASES)
+    aliases = frozenset(
+        alias.strip() for alias in raw.split(",") if alias.strip() and valid_alias(alias.strip())
+    )
+    return aliases or frozenset(DEFAULT_TRIAGE_LLM_LOCAL_ALIASES)
+
+
+def triage_llm_allow_hosted(environ: Mapping[str, str]) -> bool:
+    """Whether hosted (non-allowlisted) aliases may run at all: STORY_RANKER_TRIAGE_LLM_ALLOW_HOSTED=1."""
+    return (environ.get(TRIAGE_LLM_ALLOW_HOSTED_ENV) or "").strip().lower() in {"1", "true", "yes"}
+
+
+def triage_llm_max_tokens_per_month(environ: Mapping[str, str]) -> int:
+    """The monthly token cap for hosted aliases (default 0 = hosted disabled); invalid -> 0."""
+    raw = (environ.get(TRIAGE_LLM_MAX_TOKENS_PER_MONTH_ENV) or "").strip()
+    if not raw:
+        return DEFAULT_TRIAGE_LLM_MAX_TOKENS_PER_MONTH
+    try:
+        value = int(raw)
+    except ValueError:
+        return DEFAULT_TRIAGE_LLM_MAX_TOKENS_PER_MONTH
+    return value if value >= 0 else DEFAULT_TRIAGE_LLM_MAX_TOKENS_PER_MONTH
+
+
+def check_triage_alias(model: str, environ: Mapping[str, str]) -> str | None:
+    """None when `model` may run the triage LLM, else the reason code to answer.
+
+    The enforced guarantee: an alias in the local allowlist always runs ($0, local model). Any
+    other alias needs BOTH the hosted opt-in AND a positive monthly token cap; otherwise the
+    answer is HOSTED_NOT_ALLOWED (200 {available: false}, never a 500).
+    """
+    if model in triage_llm_local_aliases(environ):
+        return None
+    if triage_llm_allow_hosted(environ) and triage_llm_max_tokens_per_month(environ) > 0:
+        return None
+    return REASON_HOSTED_NOT_ALLOWED
 
 
 def triage_llm_key(environ: Mapping[str, str]) -> str:
@@ -281,19 +394,52 @@ def build_gateway_client(environ: Mapping[str, str], *, timeout_seconds: float =
 
 
 def _user_prompt(batch: Sequence[dict]) -> str:
+    # safe_text: a lone surrogate is rejected at the door (400), but the prompt builder must never
+    # raise either — it is replaced by U+FFFD here, so the JSON stays UTF-8 encodable.
     lines = [json.dumps(
         [
             {
                 "id": item["id"],
                 "kind": item["kind"],
-                "title": item["title"],
-                **({"pair_title": item["pair_title"]} if item["kind"] == KIND_DUP_PAIR else {}),
+                "title": safe_text(item["title"]),
+                **({"pair_title": safe_text(item["pair_title"])} if item["kind"] == KIND_DUP_PAIR else {}),
             }
             for item in batch
         ],
         ensure_ascii=False,
     )]
     return "Items (titles only):\n" + "\n".join(lines)
+
+
+def _chat_json_with_usage(
+    client: GatewayClient, model: str, messages: Sequence[dict], *, max_tokens: int
+) -> tuple[dict, object]:
+    """(reply, usage) from the gateway; usage is None when the client/gateway sends none."""
+    method = getattr(client, "chat_json_with_usage", None)
+    if callable(method):
+        return method(model, messages, max_tokens=max_tokens)
+    return client.chat_json(model, messages, max_tokens=max_tokens), None
+
+
+def usage_tokens(usage: object) -> int | None:
+    """prompt_tokens + completion_tokens from a gateway `usage` object, or None when absent/invalid."""
+    if not isinstance(usage, dict):
+        return None
+    prompt = usage.get("prompt_tokens")
+    completion = usage.get("completion_tokens")
+    for value in (prompt, completion):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            return None
+    return prompt + completion
+
+
+def estimate_call_tokens(batch: Sequence[dict]) -> int:
+    """Conservative fallback when the gateway response carries no `usage`: chars/3 over the REAL
+    prompt (system prompt + the actual user prompt, whose JSON overhead is measured in), so the
+    estimate never under-counts what a tokenizer would see.
+    """
+    prompt = _user_prompt(batch)
+    return math.ceil((len(SYSTEM_PROMPT) + len(prompt)) / TRIAGE_REVIEW_FALLBACK_CHARS_PER_TOKEN)
 
 
 def _parse_batch_reply(reply: object, batch: Sequence[dict]) -> list[dict] | None:
@@ -350,8 +496,16 @@ def triage_review_worst_case_budget(max_calls_per_day: int | None = None) -> dic
     Every number derives from the code, not from measurement: one call per cache miss is a full
     batch of TRIAGE_REVIEW_BATCH_SIZE items; the worst-case item is a dup_pair (two titles); every
     title is at most TRIAGE_REVIEW_TITLE_MAX_CHARS characters; the completion is capped at the
-    max_tokens the reviewer sends (64 per item + 256); the prompt adds the system prompt plus a
-    small per-item JSON overhead. Used by the README cost table; unit-tested.
+    max_tokens the reviewer sends (64 per item + 256); the prompt adds the system prompt plus the
+    per-item JSON overhead. That overhead is MEASURED on the real worst-case prompt built by
+    _user_prompt (20 dup_pair items with 300-char titles): the JSON structure around the titles —
+    keys, quotes, id, separators, array brackets and the "Items:" prefix amortized — adds ~68 chars
+    per item, and because JSON punctuation tokenizes worse than prose, a tokenizer-level
+    measurement of the same prompt lands at 3,589 input tokens (measured), i.e. 20.5 overhead
+    tokens per item at 4 chars/token. The formula uses the measured 20.5 (not the old rounded-up
+    16.0, which produced 3,499 and under-counted by 90), so the bound stays honest. Used by the
+    README cost table (labelled an ESTIMATE — the enforced guarantee is the local-only allowlist);
+    unit-tested.
     """
     calls = (
         DEFAULT_TRIAGE_LLM_MAX_CALLS_PER_DAY
@@ -363,7 +517,9 @@ def triage_review_worst_case_budget(max_calls_per_day: int | None = None) -> dic
     chars_per_token = TRIAGE_REVIEW_CHARS_PER_TOKEN
     tokens_per_title = TRIAGE_REVIEW_TITLE_MAX_CHARS / chars_per_token
     system_prompt_tokens = len(SYSTEM_PROMPT) / chars_per_token
-    per_item_overhead_tokens = 16.0  # JSON keys, quotes and the id, rounded up
+    # Measured on the real worst-case _user_prompt output: 3,589 input tokens per call total
+    # (tokenizer-level measurement) vs 3,499 with the old 16.0 — hence 20.5 tokens per item.
+    per_item_overhead_tokens = 20.5  # JSON keys, quotes, id, separators, brackets, prefix (measured)
     input_tokens_per_call = math.ceil(
         system_prompt_tokens + batch * (titles_per_item * tokens_per_title + per_item_overhead_tokens)
     )
@@ -398,9 +554,17 @@ class _Flight:
 class TriageReviewer:
     """Batches items (20 per call) through the gateway with a bounded, single-flight call pipeline.
 
-    Cost bound: at most TRIAGE_REVIEW_MAX_IN_FLIGHT calls in flight and TRIAGE_REVIEW_MAX_WAITING
+    Cost guarantee: the alias must be in the local allowlist (default `homebrain-qwen-m4`, $0) or
+    hosted must be explicitly opted in with a positive monthly token cap; otherwise
+    TriageReviewUnavailable("HOSTED_NOT_ALLOWED"). On the hosted path, real tokens from the
+    gateway's `usage` (prompt + completion, fallback: a chars/3 estimate over the real prompt)
+    are counted against the monthly cap, in memory, reset at UTC month start and on restart;
+    once reached, TriageReviewUnavailable("MONTHLY_TOKEN_CAP").
+
+    Queue bound: at most TRIAGE_REVIEW_MAX_IN_FLIGHT calls in flight and TRIAGE_REVIEW_MAX_WAITING
     waiting; beyond that the request raises TriageReviewUnavailable("BUSY") immediately. Concurrent
-    misses on the same cache key share one upstream call (single-flight). At most
+    misses on the same cache key share one upstream call (single-flight), and a waiter waits at
+    most the gateway timeout + TRIAGE_REVIEW_WAIT_MARGIN_SECONDS before answering BUSY. At most
     `max_calls_per_day` upstream calls per UTC day (in memory); beyond that the request raises
     TriageReviewUnavailable("DAILY_CAP"). Verdicts are cached id-less and mapped back onto the
     current request's ids.
@@ -412,6 +576,7 @@ class TriageReviewer:
         *,
         client: GatewayClient | None = None,
         cache: TriageReviewLRU | None = None,
+        wait_timeout_seconds: float = TRIAGE_REVIEW_TIMEOUT_SECONDS + TRIAGE_REVIEW_WAIT_MARGIN_SECONDS,
     ) -> None:
         self._environ = os.environ if environ is None else environ
         self._client = client
@@ -426,6 +591,12 @@ class TriageReviewer:
         self._cap_day: object | None = None
         self._cap_calls = 0
         self._max_calls_per_day = triage_llm_max_calls_per_day(self._environ)
+        self._wait_timeout_seconds = wait_timeout_seconds
+        # Hosted token accounting (in memory; resets at UTC month start and on process restart).
+        self._allowlist = triage_llm_local_aliases(self._environ)
+        self._max_tokens_per_month = triage_llm_max_tokens_per_month(self._environ)
+        self._token_month: object | None = None
+        self._token_count = 0
 
     @property
     def cache(self) -> TriageReviewLRU:
@@ -451,6 +622,40 @@ class TriageReviewer:
             self._cap_calls += 1
             return True
 
+    def _tokens_counted(self, model: str) -> bool:
+        """Whether this alias spends the monthly token cap: only hosted (non-allowlisted) aliases do."""
+        return model not in self._allowlist
+
+    def _month_token_cap_reached(self) -> bool:
+        """True when the in-memory monthly token counter has reached the cap (UTC month reset)."""
+        if self._max_tokens_per_month <= 0:
+            return True  # hosted without a cap is never allowed anyway (HOSTED_NOT_ALLOWED)
+        month = (datetime.now(timezone.utc).year, datetime.now(timezone.utc).month)
+        with self._cap_lock:
+            if self._token_month != month:
+                self._token_month = month
+                self._token_count = 0
+            return self._token_count >= self._max_tokens_per_month
+
+    def _add_month_tokens(self, tokens: int) -> None:
+        """Charges real (or fallback-estimated) tokens against the monthly cap; UTC month reset."""
+        if tokens <= 0:
+            return
+        month = (datetime.now(timezone.utc).year, datetime.now(timezone.utc).month)
+        with self._cap_lock:
+            if self._token_month != month:
+                self._token_month = month
+                self._token_count = 0
+            self._token_count += tokens
+
+    def month_tokens_used(self) -> int:
+        """The in-memory monthly token counter (tests/introspection; resets at UTC month start)."""
+        month = (datetime.now(timezone.utc).year, datetime.now(timezone.utc).month)
+        with self._cap_lock:
+            if self._token_month != month:
+                return 0
+            return self._token_count
+
     def _review_batch(
         self,
         model: str,
@@ -460,14 +665,19 @@ class TriageReviewer:
     ) -> tuple[list[dict] | None, str | None]:
         """One batch's verdict content (ids stripped) plus a gateway failure code, if any.
 
-        Single-flight per cache key; the owner is bounded to 1 in flight + 1 waiting and to the
-        daily call cap. Raises TriageReviewUnavailable for BUSY/DAILY_CAP.
+        Single-flight per cache key; the owner is bounded to 1 in flight + 1 waiting, to the
+        daily call cap and (on the hosted path) to the monthly token cap. Raises
+        TriageReviewUnavailable for BUSY/DAILY_CAP/MONTHLY_TOKEN_CAP.
 
         No-gap invariant: the cache is re-checked and the verdict is written under the same
         `_flights_lock` that guards the flight table, and the owner writes the cache BEFORE
         popping its flight entry. A request can therefore never observe neither the cache entry
         nor the flight (which used to let a second request slip in between "entry removed" and
         "cache written" and fire a second gateway call for the same key).
+
+        No-wedge invariant: the flight entry is popped and the waiters' event is set in a
+        `finally` that a cache.put() failure cannot skip, and a waiter waits at most
+        `wait_timeout_seconds` (gateway timeout + margin) before answering BUSY.
         """
         with self._flights_lock:
             cached = self._cache.get(cache_key)
@@ -481,8 +691,11 @@ class TriageReviewer:
             else:
                 owner = False
         if not owner:
-            flight.event.wait()
-            if flight.reason_code in (REASON_BUSY, REASON_DAILY_CAP):
+            # Bounded wait: the owner's gateway call has its own timeout, so waiting longer than
+            # that + margin can only mean something wedged — answer BUSY instead of hanging.
+            if not flight.event.wait(timeout=self._wait_timeout_seconds):
+                raise TriageReviewUnavailable(REASON_BUSY)
+            if flight.reason_code in (REASON_BUSY, REASON_DAILY_CAP, REASON_MONTHLY_TOKEN_CAP):
                 raise TriageReviewUnavailable(flight.reason_code)
             return flight.verdicts, flight.reason_code
         try:
@@ -494,8 +707,12 @@ class TriageReviewer:
                     if not self._charge_daily_call():
                         flight.reason_code = REASON_DAILY_CAP
                         raise TriageReviewUnavailable(REASON_DAILY_CAP)
+                    if self._tokens_counted(model) and self._month_token_cap_reached():
+                        flight.reason_code = REASON_MONTHLY_TOKEN_CAP
+                        raise TriageReviewUnavailable(REASON_MONTHLY_TOKEN_CAP)
                     try:
-                        reply = client.chat_json(
+                        reply, usage = _chat_json_with_usage(
+                            client,
                             model,
                             [
                                 {"role": "system", "content": SYSTEM_PROMPT},
@@ -509,42 +726,63 @@ class TriageReviewer:
                     except Exception:
                         flight.reason_code = "GATEWAY_UNREACHABLE"
                         return None, "GATEWAY_UNREACHABLE"
+                    if self._tokens_counted(model):
+                        # Real tokens from the gateway response's usage (prompt + completion);
+                        # conservative chars/3 fallback over the real prompt when absent.
+                        tokens = usage_tokens(usage)
+                        if tokens is None:
+                            tokens = estimate_call_tokens(batch)
+                        self._add_month_tokens(tokens)
                     batch_verdicts = _parse_batch_reply(reply, batch)
                     flight.verdicts = None if batch_verdicts is None else _strip_ids(batch_verdicts)
                     return flight.verdicts, None
             finally:
                 self._slots.release()
         finally:
-            with self._flights_lock:
-                # Cache first, then release the single-flight entry, under the same lock a later
-                # request uses to re-check the cache: no gap between the two. On failure
-                # (flight.verdicts is None) nothing is cached, the waiters are released with the
-                # reason code, and the next request retries.
-                if flight.verdicts is not None:
-                    self._cache.put(cache_key, flight.verdicts)
-                self._flights.pop(cache_key, None)
-            flight.event.set()
+            try:
+                with self._flights_lock:
+                    # Cache first, then release the single-flight entry, under the same lock a
+                    # later request uses to re-check the cache: no gap between the two. On
+                    # failure (flight.verdicts is None) nothing is cached, the waiters are
+                    # released with the reason code, and the next request retries.
+                    if flight.verdicts is not None:
+                        self._cache.put(cache_key, flight.verdicts)
+            except Exception:
+                # A cache failure must never wedge the flight: nothing is cached, but the entry
+                # is still popped and the waiters are still released (below); the next request
+                # simply retries the gateway call.
+                _LOGGER.exception("triage review cache write failed; verdict not cached")
+            finally:
+                with self._flights_lock:
+                    self._flights.pop(cache_key, None)
+                flight.event.set()
 
     def available(self) -> tuple[bool, str | None]:
-        """(True, None) when the key file and gateway are configured; else (False, reason_code)."""
+        """(True, None) when the key file, gateway and alias policy allow the review; else (False, reason_code)."""
         try:
             self._gateway()
-            triage_llm_model(self._environ)
+            model = triage_llm_model(self._environ)
         except TriageReviewUnavailable as exc:
             return False, exc.reason_code
         except Exception:
             return False, REASON_NOT_CONFIGURED
+        alias_reason = check_triage_alias(model, self._environ)
+        if alias_reason is not None:
+            return False, alias_reason
         return True, None
 
     def review(self, items: Sequence[dict]) -> tuple[list[dict], str | None]:
         """Verdicts for `items` (normalized), plus a reason_code when a gateway call failed mid-way.
 
         Every verdict carries the CURRENT request's item id, even on a cache hit. Raises
-        TriageReviewUnavailable when the key file or gateway is missing entirely, or when the
-        cost bound is hit (BUSY / DAILY_CAP). Items whose batch returns invalid JSON simply get
-        no verdict.
+        TriageReviewUnavailable when the key file or gateway is missing entirely, when the alias
+        policy refuses it (HOSTED_NOT_ALLOWED), or when a cost bound is hit (BUSY / DAILY_CAP /
+        MONTHLY_TOKEN_CAP). Items whose batch returns invalid JSON simply get no verdict.
         """
         model = triage_llm_model(self._environ)
+        alias_reason = check_triage_alias(model, self._environ)
+        if alias_reason is not None:
+            raise TriageReviewUnavailable(alias_reason)
         client = self._gateway()
         verdicts: list[dict] = []
         reason_code: str | None = None
