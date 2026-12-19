@@ -27,7 +27,10 @@ the list and can be turned off to show them again.
 - **L1 (client, worker)** — canonical URL (strips `utm_*`, `fbclid`, `gclid`, `ref`, `amp`,
   `outputType=amp`, fragment, `www.`, trailing slash, `/amp/` segments; lowercase host),
   normalized title (casefold, accents out, editorial prefixes/suffixes out), 64-bit SimHash of the
-  plain-text body (≥ 80 words, Hamming ≤ 3).
+  plain-text body (≥ 80 words, Hamming ≤ 3) — under the SimHash content guards below: both bodies
+  need ≥ 40 distinct tokens, the titles must agree (Dice ≥ 0.5) or the canonical URLs must match,
+  and one SimHash-only group above 25 items or 20 % of a large view is a false positive and is not
+  collapsed (boilerplate-heavy content hashes alike; logged once, dev only).
 - **L2 (server, story_ranker)** — `POST /v1/near-duplicates`: cosine of title embeddings,
   **same-feed pairs included**, 72 h window, top-K 400 pairs, no rerank. Threshold
   `NEAR_DUP_MIN_COSINE` 0.92, env `STORY_RANKER_NEAR_DUP_MIN_COSINE` (closed range 0.80–0.99).
@@ -42,7 +45,9 @@ the list and can be turned off to show them again.
 
 - canonical URL equal;
 - normalized title equal;
-- Hamming(SimHash) ≤ 3;
+- Hamming(SimHash) ≤ 3 **and** the SimHash content guards hold (both bodies ≥ 40 distinct tokens,
+  title Dice ≥ 0.5 or canonical URLs equal, and the pair is not inside an oversized SimHash-only
+  group — > 25 items or > 20 % of a large view);
 - (cosine ≥ 0.92 **and same feed**) OR Dice(normalized title tokens) ≥ 0.6 — unless the
   headline-conflict vetoes fire (different numbers, negations, opposite outcomes, swapped
   roles…), which beat L2.
@@ -66,7 +71,8 @@ computed locally in the worker. "Not clickbait" feedback is stored locally per f
   `src/store/feedTriageState.js`.
 - UI: `+N repeats` line and badge in the article list, toggles in `Settings/Reading.jsx`,
   settings `feedTriage` / `hideClickbait`, copy in PT-BR/EN/ES (`strings.js`).
-- E2E: `e2e/feed-triage.spec.js` (FEED-TRIAGE-1..10).
+- E2E: `e2e/feed-triage.spec.js` (FEED-TRIAGE-1..14; 11–13 run in both the flagged and the
+  unflagged build, 14 is the low-vocabulary SimHash mass-collapse regression).
 
 ## Out of scope
 

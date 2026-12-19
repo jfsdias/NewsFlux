@@ -1,5 +1,16 @@
 import { expect, test } from "./support/fixtures.js"
 
+// This scenario asserts the exact on-screen geometry of the /all list (which card is the anchor
+// across viewport resizes), so feed triage stays off here: its repeated-groups projection would
+// legitimately collapse rows and change the geometry under test. Feed triage has its own spec
+// (e2e/feed-triage.spec.js). See the PR body.
+const SETTINGS = {
+  feedTriage: false,
+  markReadBy: "manually",
+  markReadOnScroll: false,
+  showStatus: "all",
+}
+
 const anchorVisible = (list, id) =>
   list.evaluate((node, entryId) => {
     const root = node.getBoundingClientRect()
@@ -20,7 +31,7 @@ test("NF-E03-2: list resume remains scoped and does not mark entries read", asyn
   await mock.inject(60)
   const { page } = await openApp({
     path: "/all",
-    settings: { markReadOnScroll: true, markReadBy: "manually", showStatus: "all" },
+    settings: { ...SETTINGS, markReadOnScroll: true },
   })
   const list = page.locator(
     ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper",
@@ -67,7 +78,7 @@ test("NF-E03-2: list resume remains scoped and does not mark entries read", asyn
     width: 390,
     height: 844,
     touch: true,
-    settings: { articleListLayout: "card", markReadBy: "manually", markReadOnScroll: false },
+    settings: { ...SETTINGS, articleListLayout: "card" },
   })
   const foldList = fold.page.locator(
     ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper",
@@ -109,7 +120,7 @@ test("NF-E03-2: list resume remains scoped and does not mark entries read", asyn
       width,
       height,
       touch: true,
-      settings: { articleListLayout: "card", markReadBy: "manually", markReadOnScroll: false },
+      settings: { ...SETTINGS, articleListLayout: "card" },
     })
     if (image) {
       await shaped.page.route("**/v1/entries?*", async (route) => {

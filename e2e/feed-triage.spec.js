@@ -493,34 +493,59 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     const { page } = await openApp({
       path: "/feed/91",
       width: 884,
-      height: 12_000,
+      height: 900,
       settings: SETTINGS,
     })
     await expect(cards(page).first()).toBeVisible()
     // No repeated-toggle may ever render: any collapsed group would show one.
     await page.waitForTimeout(2500)
     expect(await page.locator('[data-testid="repeated-toggle"]').count()).toBe(0)
-    // Scroll the whole list and collect every rendered card id: all 150 stay visible.
-    const collected = await page.evaluate(async () => {
-      const seen = new Set()
-      const scroller = document.querySelector(".entry-list") ?? document.scrollingElement
-      const target = scroller?.scrollHeight ?? document.body.scrollHeight
-      for (let y = 0; y < target; y += 400) {
-        if (scroller && "scrollTop" in scroller) {
-          scroller.scrollTop = y
-        } else {
-          window.scrollTo(0, y)
-        }
-        await new Promise((resolve) => setTimeout(resolve, 30))
-        for (const link of document.querySelectorAll("a.article-entry")) {
-          if (link.dataset.entryId) {
-            seen.add(Number(link.dataset.entryId))
-          }
-        }
+    // Scroll the whole virtualized list with the wheel (as the other list specs do) and collect
+    // every rendered card id: all 150 entries stay visible, none is collapsed away.
+    const scroller = page
+      .locator(".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper")
+      .first()
+    await expect(scroller.locator("[role=list] a.article-entry").first()).toBeVisible()
+    // Wait until the whole 150-entry list is loaded and tall enough to scroll.
+    await expect
+      .poll(
+        async () =>
+          page.evaluate((selector) => {
+            const element = document.querySelector(selector)
+            return element ? element.scrollHeight - element.clientHeight : 0
+          }, ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper"),
+        { timeout: 15_000 },
+      )
+      .toBeGreaterThan(3000)
+    const box = await scroller.boundingBox()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    const seen = new Set(await entryIds(page))
+    const atEnd = async () =>
+      page.evaluate((selector) => {
+        const element = document.querySelector(selector)
+        return element ? element.scrollTop + element.clientHeight >= element.scrollHeight - 1 : true
+      }, ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper")
+    for (let step = 0; step < 300; step += 1) {
+      await page.mouse.wheel(0, 500)
+      await page.waitForTimeout(40)
+      for (const id of await entryIds(page)) {
+        seen.add(id)
       }
-      return [...seen]
-    })
-    expect(collected.length).toBe(150)
+      if (await atEnd()) {
+        break
+      }
+    }
+    // Final passes: settle at the bottom, then scroll back to the top, collecting throughout.
+    await page.waitForTimeout(200)
+    for (const id of await entryIds(page)) {
+      seen.add(id)
+    }
+    await page.mouse.wheel(0, -100_000)
+    await page.waitForTimeout(300)
+    for (const id of await entryIds(page)) {
+      seen.add(id)
+    }
+    expect(seen.size).toBe(150)
     // Triage ran (large view) but grouped nothing; nothing was hidden or mutated.
     expect(await mock.mutations()).toEqual([])
     expect(await mock.readIds()).toEqual([])
