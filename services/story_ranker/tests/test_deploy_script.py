@@ -101,6 +101,11 @@ class StoryRankerDeployScriptTests(SidecarIPCases, unittest.TestCase):
         dockerfile = origin / "services/story_ranker/Dockerfile"
         dockerfile.parent.mkdir(parents=True)
         dockerfile.write_text("FROM scratch\n")
+        # The applied source ships the real profiles.json (the apply re-validates STORY_RANKER_PROFILES
+        # against the exact file the image builds from).
+        (origin / "services/story_ranker/profiles.json").write_text(
+            (REPO / "services/story_ranker/profiles.json").read_text(encoding="utf-8"), encoding="utf-8"
+        )
         git("init", "-q", "-b", "main", cwd=origin)
         git("-c", "user.email=t@t", "-c", "user.name=t", "add", "-A", cwd=origin)
         git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "source", cwd=origin)
@@ -416,6 +421,250 @@ class StoryRankerDeployScriptTests(SidecarIPCases, unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("CODE=LITELLM_NOT_VERIFIED_FROM_SIDECAR", out)
         self.assertIn("ROLLBACK=", out)
+
+    # --- similarity profiles (STORY_RANKER_PROFILES) ---------------------------------------------------
+
+    def profiles_dual_env(self, **overrides):
+        """Both backends wired: an Ollama network for qwen-local and the LiteLLM route for mistral-hosted."""
+        key_file = self.root / "story-ranker-litellm.key"
+        key_file.write_text(KEY + "\n")
+        key_file.chmod(0o600)
+        return {
+            "STORY_RANKER_EMBEDDING_BACKEND": "ollama",
+            "STORY_RANKER_RERANKER_BACKEND": "qwen",
+            "OLLAMA_BASE_URL": "http://ollama.example.test:11434",
+            "STORY_RANKER_OLLAMA_NETWORK": "llm_net",
+            "STORY_RANKER_LITELLM_BASE_URL": "http://litellm:4000",
+            "STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER": "",
+            "STORY_RANKER_EMBEDDING_MODEL_ALIAS": "story-embed",
+            "STORY_RANKER_LITELLM_KEY_FILE": str(key_file),
+            "STORY_RANKER_KEY_FILE_UID": str(os.getuid()),
+            "STORY_RANKER_RERANKER_MODEL_ALIAS": "story-rerank",
+            "STORY_RANKER_PROFILES": "qwen-local,mistral-hosted",
+            "STORY_RANKER_DEFAULT_PROFILE": "qwen-local",
+            "FAKE_PROBE_OUTPUT": PROBE_PASS + "\nLITELLM_RERANKER_LISTED=story-rerank\nLITELLM_RERANKER_CHAT=PASS",
+            **overrides,
+        }
+
+    def test_profiles_preflight_blockers(self):
+        cases = {
+            "PROFILE_ID_UNKNOWN_NOPE": {"STORY_RANKER_PROFILES": "nope"},
+            "PROFILE_ID_DUPLICATE_QWEN_LOCAL": {"STORY_RANKER_PROFILES": "qwen-local,qwen-local"},
+            "DEFAULT_PROFILE_NOT_ACTIVE_MISTRAL_HOSTED": {
+                "STORY_RANKER_PROFILES": "qwen-local",
+                "STORY_RANKER_DEFAULT_PROFILE": "mistral-hosted",
+            },
+            "PROFILES_EMPTY": {"STORY_RANKER_PROFILES": " , "},
+        }
+        for code_name, env in cases.items():
+            with self.subTest(code_name):
+                code, out = self.run_script("preflight", **env)
+                self.assertNotEqual(code, 0)
+                self.assertIn("PREFLIGHT=BLOCKED\n", out)
+                self.assertIn(f"CODE={code_name}\n", out)
+                self.assertEqual(self.writes(), [])
+                self.assertFalse(any(c.startswith("run ") for c in self.docker_calls()), "no probe runs")
+
+    def test_profiles_spanning_backends_preflight_validates_and_probes_each_backend(self):
+        code, out = self.run_script("preflight", **self.profiles_dual_env())
+        self.assertEqual(code, 0, out)
+        for line in ("ACTIVE_PROFILES=qwen-local,mistral-hosted", "NEEDED_BACKENDS=litellm,ollama",
+                     "NEEDED_LITELLM_RERANKER=1", "PROFILES=qwen-local,mistral-hosted",
+                     "OLLAMA_REACHABLE=PASS", "OLLAMA_EMBEDDING_MODEL=qwen3-embedding:0.6b@" + DIGEST[:12],
+                     "LITELLM_KEY_FILE=PRESENT", "LITELLM_REACHABLE=PASS", "LITELLM_MODEL_LISTED=story-embed",
+                     "LITELLM_EMBEDDING_DIMENSION=1024", "LITELLM_RERANKER_CHAT=PASS", "PREFLIGHT=PASS"):
+            self.assertIn(line + "\n", out)
+        probes = [c for c in self.docker_calls() if c.startswith("run ")]
+        ollama_probe = next(c for c in probes if "/api/tags" in c)
+        litellm_probe = next(c for c in probes if "probe-litellm" in c)
+        self.assertIn("--network llm_net", ollama_probe)
+        self.assertIn("--network ai_internal", litellm_probe)
+        self.assertIn(f"type=bind,src={self.root}/story-ranker-litellm.key,dst=/run/secrets/story-ranker-litellm-key,readonly", litellm_probe)
+        self.assertNotIn(KEY, out + self.log.read_text())
+        self.assertEqual(self.writes(), [])
+
+    def test_profiles_spanning_backends_apply_wires_the_ollama_network_and_litellm(self):
+        code, out = self.run_script("apply", **self.profiles_dual_env())
+        self.assertEqual(code, 0, out)
+        for line in ("SOURCE_PROFILES=PASS", "PROFILES_FROM_SIDECAR=PASS", "PREFLIGHT=PASS", "APPLY=PASS"):
+            self.assertIn(line + "\n", out)
+        env_lines = (self.release / "story-ranker.env").read_text().splitlines()
+        for line in ("STORY_RANKER_EMBEDDING_BACKEND=ollama", "STORY_RANKER_RERANKER_BACKEND=qwen",
+                     "OLLAMA_BASE_URL=http://ollama.example.test:11434",
+                     "STORY_RANKER_LITELLM_BASE_URL=http://litellm:4000", "STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=",
+                     "STORY_RANKER_EMBEDDING_MODEL_ALIAS=story-embed",
+                     "STORY_RANKER_LITELLM_API_KEY_FILE=/run/secrets/story-ranker-litellm-key",
+                     "STORY_RANKER_LITELLM_EMBED_WORKERS=1", "STORY_RANKER_RERANKER_MODEL_ALIAS=story-rerank",
+                     "STORY_RANKER_PROFILES=qwen-local,mistral-hosted", "STORY_RANKER_DEFAULT_PROFILE=qwen-local"):
+            self.assertIn(line, env_lines)
+        settings = (self.release / "story-ranker.settings").read_text().splitlines()
+        self.assertIn(f"KEY_FILE={self.root}/story-ranker-litellm.key", settings)
+        self.assertIn("OLLAMA_NETWORK=llm_net", settings)
+        self.assertIn("BACKEND=ollama", settings)
+        calls = self.docker_calls()
+        create = next(c for c in calls if c.startswith("create "))
+        self.assertIn(f"--mount type=bind,src={self.root}/story-ranker-litellm.key,dst=/run/secrets/story-ranker-litellm-key,readonly", create)
+        self.assertIn(f"network connect ai_internal {CONTAINER}", calls)
+        self.assertIn(f"network connect llm_net {CONTAINER}", calls)
+        verify = next(c for c in calls if c.startswith("exec newsflux-story-ranker"))
+        self.assertIn("python -c", verify)
+        self.assertIn("ProfileRegistry.from_env()", self.log.read_text(), "the profiles verify runs in the sidecar")
+        receipt = (self.release / "receipt.txt").read_text()
+        self.assertIn("PROFILES=qwen-local,mistral-hosted DEFAULT_PROFILE=qwen-local NEEDED_BACKENDS=litellm,ollama", receipt)
+        for path in (self.release / "story-ranker.env", self.release / "story-ranker.settings", self.release / "receipt.txt"):
+            self.assertNotIn(KEY, path.read_text())
+        self.assertNotIn(KEY, out)
+
+    def test_profiles_with_one_backend_stay_single_backend(self):
+        # Only qwen-local active: no LiteLLM probe, no key file, no extra network — just the profiles env.
+        code, out = self.run_script("apply", STORY_RANKER_PROFILES="qwen-local")
+        self.assertEqual(code, 0, out)
+        self.assertIn("NEEDED_BACKENDS=ollama\n", out)
+        self.assertIn("PROFILES_FROM_SIDECAR=PASS\n", out)
+        self.assertNotIn("LITELLM_REACHABLE", out)
+        self.assertNotIn("LITELLM_KEY_FILE", out)
+        probes = [c for c in self.docker_calls() if c.startswith("run ")]
+        self.assertEqual(len(probes), 1)
+        self.assertIn("/api/tags", probes[0])
+        env_lines = (self.release / "story-ranker.env").read_text().splitlines()
+        self.assertIn("OLLAMA_BASE_URL=http://ollama.example.test:11434", env_lines)
+        self.assertIn("STORY_RANKER_PROFILES=qwen-local", env_lines)
+        self.assertFalse(any("LITELLM" in line for line in env_lines), env_lines)
+        settings = (self.release / "story-ranker.settings").read_text().splitlines()
+        self.assertFalse(any(line.startswith("KEY_FILE=") for line in settings))
+        create = next(c for c in self.docker_calls() if c.startswith("create "))
+        self.assertNotIn("--mount", create)
+        self.assertEqual([c for c in self.docker_calls() if c.startswith("network connect")],
+                         [f"network connect ai_internal {CONTAINER}"])
+
+    # --- homebrain-local: its own key file env (STORY_RANKER_HOMEBRAIN_API_KEY_FILE) ----------------------
+
+    def homebrain_env(self, **overrides):
+        """qwen-local + homebrain-local: the Ollama network plus the LiteLLM route with the HomeBrain key."""
+        key_file = self.root / "story-ranker-homebrain.key"
+        key_file.write_text(KEY + "\n")
+        key_file.chmod(0o600)
+        return {
+            "STORY_RANKER_EMBEDDING_BACKEND": "ollama",
+            "STORY_RANKER_RERANKER_BACKEND": "qwen",
+            "OLLAMA_BASE_URL": "http://ollama.example.test:11434",
+            "STORY_RANKER_OLLAMA_NETWORK": "llm_net",
+            "STORY_RANKER_LITELLM_BASE_URL": "http://litellm:4000",
+            "STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER": "",
+            "STORY_RANKER_HOMEBRAIN_KEY_FILE": str(key_file),
+            "STORY_RANKER_KEY_FILE_UID": str(os.getuid()),
+            "STORY_RANKER_PROFILES": "qwen-local,homebrain-local",
+            "STORY_RANKER_DEFAULT_PROFILE": "qwen-local",
+            "FAKE_PROBE_OUTPUT": "LITELLM_REACHABLE=PASS\nLITELLM_RERANKER_LISTED=homebrain-qwen-m4\nLITELLM_RERANKER_CHAT=PASS",
+            **overrides,
+        }
+
+    def test_profiles_with_homebrain_check_probe_and_wire_its_own_key_file(self):
+        code, out = self.run_script("preflight", **self.homebrain_env())
+        self.assertEqual(code, 0, out)
+        for line in (
+            "NEEDED_LITELLM_KEY_FILE_ENVS=STORY_RANKER_HOMEBRAIN_API_KEY_FILE",
+            "LITELLM_GATEWAY=key_file_env=STORY_RANKER_HOMEBRAIN_API_KEY_FILE|embed_aliases=|rerank_aliases=homebrain-qwen-m4|alias_envs=",
+            "HOMEBRAIN_KEY_FILE=PRESENT",
+            "LITELLM_RERANKER_LISTED=homebrain-qwen-m4",
+            "LITELLM_RERANKER_CHAT=PASS",
+            "PREFLIGHT=PASS",
+        ):
+            self.assertIn(line + "\n", out)
+        probes = [c for c in self.docker_calls() if c.startswith("run ") and "probe-litellm" in c]
+        self.assertEqual(len(probes), 1, "the reranker-only gateway is probed once, without an embedding alias")
+        self.assertIn(
+            f"type=bind,src={self.root}/story-ranker-homebrain.key,dst=/run/secrets/story-ranker-homebrain-key,readonly",
+            probes[0],
+        )
+        self.assertIn("STORY_RANKER_RERANKER_MODEL_ALIAS=homebrain-qwen-m4", probes[0])
+        self.assertIn("STORY_RANKER_LITELLM_API_KEY_FILE=/run/secrets/story-ranker-homebrain-key", probes[0])
+        self.assertIn("STORY_RANKER_EMBEDDING_MODEL_ALIAS= ", probes[0] + " ")
+        self.assertNotIn(KEY, out + self.log.read_text(), "the key is never printed")
+        self.assertEqual(self.writes(), [])
+
+    def test_profiles_with_homebrain_block_when_its_key_file_is_missing(self):
+        env = self.homebrain_env()
+        env.pop("STORY_RANKER_HOMEBRAIN_KEY_FILE")
+        code, out = self.run_script("preflight", **env)
+        self.assertNotEqual(code, 0)
+        self.assertIn("PREFLIGHT=BLOCKED\n", out)
+        self.assertIn("CODE=HOMEBRAIN_KEY_FILE_MISSING\n", out)
+        self.assertEqual(self.writes(), [])
+        self.assertFalse(
+            any(c.startswith("run ") and "probe-litellm" in c for c in self.docker_calls()),
+            "no gateway probe runs",
+        )
+
+    def test_profiles_with_homebrain_apply_mounts_the_key_and_wires_the_env(self):
+        code, out = self.run_script("apply", **self.homebrain_env())
+        self.assertEqual(code, 0, out)
+        env_lines = (self.release / "story-ranker.env").read_text().splitlines()
+        self.assertIn("STORY_RANKER_HOMEBRAIN_API_KEY_FILE=/run/secrets/story-ranker-homebrain-key", env_lines)
+        self.assertFalse(any(line.startswith("STORY_RANKER_LITELLM_API_KEY_FILE=") for line in env_lines), env_lines)
+        self.assertIn("STORY_RANKER_PROFILES=qwen-local,homebrain-local", env_lines)
+        settings = (self.release / "story-ranker.settings").read_text().splitlines()
+        self.assertIn(f"KEY_FILE={self.root}/story-ranker-homebrain.key", settings)
+        self.assertIn(
+            f"KEY_MOUNTS=STORY_RANKER_HOMEBRAIN_API_KEY_FILE={self.root}/story-ranker-homebrain.key", settings
+        )
+        create = next(c for c in self.docker_calls() if c.startswith("create "))
+        self.assertIn(
+            f"--mount type=bind,src={self.root}/story-ranker-homebrain.key,dst=/run/secrets/story-ranker-homebrain-key,readonly",
+            create,
+        )
+        receipt = (self.release / "receipt.txt").read_text()
+        self.assertIn("LITELLM_KEY_FILE_ENVS=STORY_RANKER_HOMEBRAIN_API_KEY_FILE", receipt)
+        for path in (self.release / "story-ranker.env", self.release / "story-ranker.settings", self.release / "receipt.txt"):
+            self.assertNotIn(KEY, path.read_text())
+        self.assertNotIn(KEY, out)
+
+    def test_profiles_with_two_litellm_keys_probe_mount_and_wire_both(self):
+        homebrain_key = self.root / "story-ranker-homebrain.key"
+        homebrain_key.write_text(KEY + "\n")
+        homebrain_key.chmod(0o600)
+        env = self.profiles_dual_env(
+            STORY_RANKER_PROFILES="mistral-hosted,homebrain-local",
+            STORY_RANKER_DEFAULT_PROFILE="mistral-hosted",
+            STORY_RANKER_HOMEBRAIN_KEY_FILE=str(homebrain_key),
+            FAKE_PROBE_OUTPUT=PROBE_PASS
+            + "\nLITELLM_RERANKER_LISTED=story-rerank\nLITELLM_RERANKER_LISTED=homebrain-qwen-m4\nLITELLM_RERANKER_CHAT=PASS",
+        )
+        code, out = self.run_script("apply", **env)
+        self.assertEqual(code, 0, out)
+        self.assertIn(
+            "NEEDED_LITELLM_KEY_FILE_ENVS=STORY_RANKER_LITELLM_API_KEY_FILE,STORY_RANKER_HOMEBRAIN_API_KEY_FILE\n", out
+        )
+        probes = [c for c in self.docker_calls() if c.startswith("run ") and "probe-litellm" in c]
+        self.assertEqual(len(probes), 2, "one probe per key file")
+        self.assertIn(
+            f"type=bind,src={self.root}/story-ranker-litellm.key,dst=/run/secrets/story-ranker-litellm-key,readonly",
+            probes[0],
+        )
+        self.assertIn(
+            f"type=bind,src={homebrain_key},dst=/run/secrets/story-ranker-homebrain-key,readonly", probes[1]
+        )
+        env_lines = (self.release / "story-ranker.env").read_text().splitlines()
+        self.assertIn("STORY_RANKER_LITELLM_API_KEY_FILE=/run/secrets/story-ranker-litellm-key", env_lines)
+        self.assertIn("STORY_RANKER_HOMEBRAIN_API_KEY_FILE=/run/secrets/story-ranker-homebrain-key", env_lines)
+        self.assertIn("STORY_RANKER_EMBEDDING_MODEL_ALIAS=story-embed", env_lines)
+        self.assertIn("STORY_RANKER_RERANKER_MODEL_ALIAS=story-rerank", env_lines)
+        settings = (self.release / "story-ranker.settings").read_text().splitlines()
+        self.assertIn(f"KEY_FILE={self.root}/story-ranker-litellm.key", settings)
+        self.assertIn(
+            f"KEY_MOUNTS=STORY_RANKER_LITELLM_API_KEY_FILE={self.root}/story-ranker-litellm.key,"
+            f"STORY_RANKER_HOMEBRAIN_API_KEY_FILE={homebrain_key}",
+            settings,
+        )
+        create = next(c for c in self.docker_calls() if c.startswith("create "))
+        self.assertIn(
+            f"--mount type=bind,src={self.root}/story-ranker-litellm.key,dst=/run/secrets/story-ranker-litellm-key,readonly",
+            create,
+        )
+        self.assertIn(
+            f"--mount type=bind,src={homebrain_key},dst=/run/secrets/story-ranker-homebrain-key,readonly", create
+        )
+        self.assertNotIn(KEY, out + self.log.read_text())
 
     # --- apply ----------------------------------------------------------------------------------------------
 

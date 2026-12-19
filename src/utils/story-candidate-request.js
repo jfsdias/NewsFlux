@@ -54,7 +54,13 @@ const stableRequestHash = (entries) => {
 }
 
 // The newest `limit` titled entries (at most STORY_CANDIDATE_ENTRY_LIMIT), oldest-id tie break.
-export const createStoryCandidateRequest = (entries, limit = STORY_CANDIDATE_ENTRY_LIMIT) => {
+// `profile` is the similarity profile id chosen in Settings (null = the server default); it is part
+// of the request key, so switching profiles invalidates the local candidate cache and re-ranks.
+export const createStoryCandidateRequest = (
+  entries,
+  limit = STORY_CANDIDATE_ENTRY_LIMIT,
+  profile = null,
+) => {
   const entriesById = new Map()
   for (const entry of entries ?? []) {
     const normalized = normalizeEntry(entry)
@@ -73,9 +79,10 @@ export const createStoryCandidateRequest = (entries, limit = STORY_CANDIDATE_ENT
       title,
     }))
 
+  const profileKey = typeof profile === "string" && profile ? profile : "default"
   return Object.freeze({
     entries: Object.freeze(normalizedEntries.map((entry) => Object.freeze(entry))),
-    requestKey: `story-candidates:${stableRequestHash(normalizedEntries)}`,
+    requestKey: `story-candidates:${profileKey}:${stableRequestHash(normalizedEntries)}`,
   })
 }
 
@@ -146,6 +153,117 @@ const embeddingBackendOf = (model) => {
   return null
 }
 
+// The thresholds the server used (profile-specific). An older sidecar does not send them: null, and
+// the Reader falls back to its own calibrated constants (ranker-score-provider.js).
+const normalizeThresholds = (raw) => {
+  if (raw == null) {
+    return null
+  }
+  const minScore = Number(raw.min_score)
+  const maxRank = Number(raw.max_rank)
+  const minLocalSimilarity = Number(raw.min_local_similarity)
+  const nearDupMinCosine = Number(raw.near_dup_min_cosine)
+  if (
+    ![minScore, maxRank, minLocalSimilarity, nearDupMinCosine].every((value) =>
+      Number.isFinite(value),
+    ) ||
+    minScore <= 0 ||
+    maxRank < 1 ||
+    minLocalSimilarity < 0 ||
+    minLocalSimilarity > 1 ||
+    nearDupMinCosine < 0 ||
+    nearDupMinCosine > 1
+  ) {
+    return null
+  }
+  return Object.freeze({ minScore, maxRank, minLocalSimilarity, nearDupMinCosine })
+}
+
+// The profile list of GET /v1/profiles: only what the server declares, no model internals.
+const normalizePrecision = (value) => {
+  if (value == null) {
+    return null
+  }
+  const numeric = Number(value)
+  return Number.isFinite(numeric) && numeric >= 0 && numeric <= 1 ? numeric : null
+}
+
+// The reason codes the server may send for an unavailable profile; each maps to a localized string in
+// en-US.json (similarity_profile.reasons.*). Any other code — and any free-text `reason` the server might
+// add — is never shown: the UI renders only locale strings, so raw server text cannot reach it.
+const KNOWN_REASON_CODES = new Set([
+  "OLLAMA_UNREACHABLE",
+  "LITELLM_NOT_CONFIGURED",
+  "LITELLM_KEY_MISSING",
+  "GATEWAY_UNREACHABLE",
+  "GATEWAY_KEY_REJECTED",
+  "LOCAL_RERANKER_MISSING",
+  "INFERENCE_FAILED",
+])
+
+// Whether a reason code has a localized string in en-US.json; anything else falls back to the generic seal.
+export const isKnownProfileReasonCode = (code) => KNOWN_REASON_CODES.has(code)
+
+const normalizeProfileEntry = (profile) => {
+  if (
+    typeof profile?.id !== "string" ||
+    !profile.id ||
+    typeof profile?.label !== "string" ||
+    !profile.label ||
+    !["local", "hosted"].includes(profile?.locality) ||
+    typeof profile?.available !== "boolean"
+  ) {
+    throw new TypeError("Invalid story profile entry")
+  }
+  if (profile.available === false && typeof profile.reason_code !== "string") {
+    throw new TypeError("An unavailable story profile must carry a reason code")
+  }
+  if (
+    typeof profile?.calibration?.status !== "string" ||
+    !["calibrated", "provisional"].includes(profile.calibration.status)
+  ) {
+    throw new TypeError("Invalid story profile calibration")
+  }
+  return Object.freeze({
+    id: profile.id,
+    label: profile.label,
+    locality: profile.locality,
+    available: profile.available,
+    reasonCode: profile.available ? null : profile.reason_code,
+    calibration: Object.freeze({
+      status: profile.calibration.status,
+      dataset: typeof profile.calibration.dataset === "string" ? profile.calibration.dataset : null,
+      date: typeof profile.calibration.date === "string" ? profile.calibration.date : null,
+      precisionAt10: normalizePrecision(profile.calibration.precision_at_10),
+      precisionAt20: normalizePrecision(profile.calibration.precision_at_20),
+    }),
+    thresholds:
+      normalizeThresholds(profile.thresholds) ??
+      Object.freeze({
+        minScore: 2.125,
+        maxRank: 10,
+        minLocalSimilarity: 0.2,
+        nearDupMinCosine: 0.92,
+      }),
+  })
+}
+
+export const normalizeStoryProfilesResponse = (response) => {
+  if (
+    typeof response?.default !== "string" ||
+    !Array.isArray(response?.profiles) ||
+    response.profiles.length === 0
+  ) {
+    throw new TypeError("Invalid story profiles response")
+  }
+  const profiles = response.profiles.map((profile) => normalizeProfileEntry(profile))
+  const ids = new Set(profiles.map((profile) => profile.id))
+  if (ids.size !== profiles.length || !ids.has(response.default)) {
+    throw new TypeError("Story profiles response has duplicate ids or an unknown default")
+  }
+  return Object.freeze({ default: response.default, profiles: Object.freeze(profiles) })
+}
+
 export const normalizeStoryCandidateResponse = (response) => {
   if (!Array.isArray(response?.candidates)) {
     throw new TypeError("Invalid story candidate ranking response")
@@ -186,5 +304,11 @@ export const normalizeStoryCandidateResponse = (response) => {
     embeddingDigest: embeddingBackend === "ollama" ? STORY_EMBEDDING_DIGEST : null,
   })
 
-  return Object.freeze({ candidates: Object.freeze(candidates), model })
+  return Object.freeze({
+    candidates: Object.freeze(candidates),
+    model,
+    // The profile and thresholds the server actually used; null on an older sidecar (fallbacks apply).
+    profile: typeof response?.profile === "string" && response.profile ? response.profile : null,
+    thresholds: normalizeThresholds(response?.thresholds),
+  })
 }

@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 84
+export const E2E_SCENARIO_CONTRACT_VERSION = 85
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -491,4 +491,16 @@ export const EXPECTED_SCENARIOS = [
   { id: "LIST-META-320-320-dark", state: "PASSED" },
   { id: "LIST-META-320-360-light", state: "PASSED" },
   { id: "LIST-META-320-360-dark", state: "PASSED" },
+  { id: "SIM-PROFILE-1-390-light", state: "PASSED" },
+  { id: "SIM-PROFILE-1-390-dark", state: "PASSED" },
+  { id: "SIM-PROFILE-1-1280-light", state: "PASSED" },
+  { id: "SIM-PROFILE-1-1280-dark", state: "PASSED" },
+  { id: "SIM-PROFILE-2-light", state: "PASSED" },
+  { id: "SIM-PROFILE-2-dark", state: "PASSED" },
+  { id: "SIM-PROFILE-3-light", state: "PASSED" },
+  { id: "SIM-PROFILE-3-dark", state: "PASSED" },
+  { id: "SIM-PROFILE-4-light", state: "PASSED" },
+  { id: "SIM-PROFILE-4-dark", state: "PASSED" },
+  { id: "SIM-PROFILE-5-390-light", state: "PASSED" },
+  { id: "SIM-PROFILE-5-1280-dark", state: "PASSED" },
 ]

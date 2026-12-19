@@ -71,6 +71,8 @@ const resolveFile = (pathname) => {
 
 const apiPort = Number(process.env.E2E_API_PORT ?? 8081)
 const DISCOVER_HEADLINES_PATH = "/api/discover/v1/headlines"
+const STORY_RANK_PATH = "/api/story-candidates/v1/rank"
+const STORY_PROFILES_PATH = "/api/story-candidates/v1/profiles"
 
 // The repository Caddyfile's Discover route: only GET of the exact headlines path with a Miniflux
 // key reaches the sidecar (here the mock server's stand-in); anything else under /api/discover/ is
@@ -108,10 +110,53 @@ const proxyDiscover = (request, response, pathname) => {
   upstream.end()
 }
 
+// The repository Caddyfile's story-candidates routes: only POST of the rank path and GET of the
+// profiles path with a Miniflux key reach the sidecar (here the mock server's stand-in); anything
+// else under the prefix is refused.
+const proxyStoryCandidates = (request, response, pathname) => {
+  const allowed =
+    (pathname === STORY_RANK_PATH && request.method === "POST") ||
+    (pathname === STORY_PROFILES_PATH && request.method === "GET")
+  if (!allowed || !request.headers["x-miniflux-api-key"]) {
+    response.writeHead(403, provenanceHeaders)
+    response.end()
+    return
+  }
+  const upstream = httpRequest(
+    {
+      host: "127.0.0.1",
+      port: apiPort,
+      path: request.url,
+      method: request.method,
+      headers: {
+        "x-miniflux-api-key": request.headers["x-miniflux-api-key"],
+        "content-type": request.headers["content-type"] ?? "application/json",
+      },
+    },
+    (upstreamResponse) => {
+      response.writeHead(upstreamResponse.statusCode ?? 502, {
+        "Content-Type": upstreamResponse.headers["content-type"] ?? "application/json",
+        ...provenanceHeaders,
+      })
+      upstreamResponse.pipe(response)
+    },
+  )
+  upstream.on("error", () => {
+    response.writeHead(502, provenanceHeaders)
+    response.end()
+  })
+  request.on("error", () => upstream.destroy()) // aborted client: drop the upstream call
+  request.pipe(upstream)
+}
+
 createServer((request, response) => {
   const { pathname } = new URL(request.url, "http://app")
   if (pathname.startsWith("/api/discover/")) {
     proxyDiscover(request, response, pathname)
+    return
+  }
+  if (pathname.startsWith("/api/story-candidates/")) {
+    proxyStoryCandidates(request, response, pathname)
     return
   }
   const file = resolveFile(pathname)

@@ -164,6 +164,12 @@ const SETTINGS_SCHEMA = {
   },
   aiSummaryFallbackAllowPaid: booleanSetting(false),
   aiSummaryFallbackAllowCrossProvider: booleanSetting(false),
+  // Which similarity profile the story ranker uses. Only ids the server declares in /v1/profiles are
+  // valid; null means "the server default", which keeps the deployment's current behavior.
+  similarityProfile: {
+    defaultValue: null,
+    sanitize: (value, fallback) => (typeof value === "string" && value.trim() ? value : fallback),
+  },
   articleListLayout: enumSetting("column", ARTICLE_LIST_LAYOUTS),
   articleWidth: numberSetting(69, MIN_ARTICLE_WIDTH, MAX_ARTICLE_WIDTH, { precision: 2 }),
   checkForUpdates: booleanSetting(false),

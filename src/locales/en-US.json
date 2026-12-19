@@ -783,6 +783,27 @@
     "guide_sample_title": "Sample article",
     "guide_sample_text": "The town library opened a reading room that stays open late on weekdays. Volunteers run a quiet study area and a weekly book swap. The library says the room will stay open through the winter and asks readers to suggest new titles."
   },
+  "similarity_profile": {
+    "label": "Similarity model",
+    "description": "Home groups stories by comparing headline titles with this model. Only titles are sent, never article text or your reading history. Switching the model recalculates the story groupings on the next Home load.",
+    "seal_local": "On the home server (private)",
+    "seal_hosted": "Hosted (sends titles to the provider)",
+    "calibration_provisional": "Provisional calibration",
+    "server_default": "Server default",
+    "unavailable": "Unavailable on this server",
+    "loading": "Loading similarity models",
+    "error": "The similarity model list is unavailable; the server default is used.",
+    "fallback_warning": "The selected profile is not available on this server, so the server default was used for the latest ranking.",
+    "reasons": {
+      "OLLAMA_UNREACHABLE": "The home server's Ollama is not reachable from this server",
+      "LITELLM_NOT_CONFIGURED": "The hosted model gateway is not configured on this server",
+      "LITELLM_KEY_MISSING": "The hosted model key is missing on this server",
+      "GATEWAY_UNREACHABLE": "The hosted model gateway is not reachable from this server",
+      "GATEWAY_KEY_REJECTED": "The hosted model gateway rejected this server's key",
+      "LOCAL_RERANKER_MISSING": "The local reranker model is not installed on this server",
+      "INFERENCE_FAILED": "The similarity model failed to answer on this server"
+    }
+  },
   "content": {
     "mark_as_read_error": "Failed to mark as read, please try again later",
     "entry_unavailable": "This article is no longer available.",

@@ -98,3 +98,194 @@ test("does not need a credential when there is nothing to rank", async () => {
   const result = await getStoryCandidates([], { fetchImpl: unavailableFetch })
   assert.deepEqual(result.candidates, [])
 })
+
+test("sends the chosen similarity profile in the rank body only when set", async () => {
+  const calls = []
+  const fetchImpl = async (...args) => {
+    calls.push(args)
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [
+          { entry_a_id: 1, entry_b_id: 2, rank: 1, qwen_score: 0.8, reranker_score: 4.2 },
+        ],
+        model: {
+          candidate_k: 250,
+          embedding_digest: "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+          reranker_revision: "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+        },
+        profile: "qwen-local",
+        thresholds: {
+          min_score: 2.125,
+          max_rank: 10,
+          min_local_similarity: 0.2,
+          near_dup_min_cosine: 0.92,
+        },
+      }),
+    }
+  }
+
+  const withProfile = await getStoryCandidates(entries, { fetchImpl, auth, profile: "qwen-local" })
+  assert.deepEqual(JSON.parse(calls[0][1].body).profile, "qwen-local")
+  assert.equal(withProfile.profile, "qwen-local")
+  assert.equal(withProfile.thresholds.minScore, 2.125)
+
+  await getStoryCandidates(entries, { fetchImpl, auth })
+  assert.equal(JSON.parse(calls[1][1].body).profile, undefined)
+  await getStoryCandidates(entries, { fetchImpl, auth, profile: null })
+  assert.equal(JSON.parse(calls[2][1].body).profile, undefined)
+})
+
+test("lists the server-declared similarity profiles with the same key authentication", async () => {
+  const { getStoryProfiles, STORY_PROFILES_ENDPOINT } = apiModule
+  assert.equal(STORY_PROFILES_ENDPOINT, "/api/story-candidates/v1/profiles")
+  const calls = []
+  const fetchImpl = async (...args) => {
+    calls.push(args)
+    return {
+      ok: true,
+      json: async () => ({
+        default: "qwen-local",
+        profiles: [
+          {
+            id: "qwen-local",
+            label: "Qwen (local)",
+            locality: "local",
+            available: true,
+            calibration: {
+              status: "calibrated",
+              dataset: "R3C",
+              date: "2026-10-24",
+              precision_at_10: 0.9,
+              precision_at_20: 0.6,
+            },
+            thresholds: {
+              min_score: 2.125,
+              max_rank: 10,
+              min_local_similarity: 0.2,
+              near_dup_min_cosine: 0.92,
+            },
+          },
+        ],
+      }),
+    }
+  }
+  const result = await getStoryProfiles({ fetchImpl, auth })
+  assert.equal(calls[0][0], "/api/story-candidates/v1/profiles")
+  assert.equal(calls[0][1].method, "GET")
+  assert.equal(calls[0][1].headers["X-Miniflux-API-Key"], "synthetic-key")
+  assert.equal(result.default, "qwen-local")
+  assert.equal(result.profiles[0].available, true)
+
+  await assert.rejects(() => getStoryProfiles({ fetchImpl: unavailableFetch, auth }), /503/)
+  await assert.rejects(() => getStoryProfiles({ fetchImpl }), /Miniflux API key/)
+})
+
+test("a 400 PROFILE_UNAVAILABLE for the chosen profile falls back to the server default once", async () => {
+  const { getStoryCandidates } = apiModule
+  const bodies = []
+  const fetchImpl = async (url, options) => {
+    bodies.push(JSON.parse(options.body))
+    if (bodies.length === 1) {
+      return {
+        ok: false,
+        status: 400,
+        json: async () => ({
+          error: "profile_unavailable",
+          code: "PROFILE_UNAVAILABLE",
+          profile: "ghost",
+          reason_code: "UNKNOWN_PROFILE",
+        }),
+      }
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [
+          { entry_a_id: 1, entry_b_id: 2, rank: 1, qwen_score: 0.8, reranker_score: 4.2 },
+        ],
+        model: {
+          candidate_k: 250,
+          embedding_digest: "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+          reranker_revision: "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+        },
+        profile: "qwen-local",
+        thresholds: {
+          min_score: 2.125,
+          max_rank: 10,
+          min_local_similarity: 0.2,
+          near_dup_min_cosine: 0.92,
+        },
+      }),
+    }
+  }
+  const result = await getStoryCandidates(entries, { fetchImpl, auth, profile: "ghost" })
+  assert.equal(bodies.length, 2)
+  assert.equal(bodies[0].profile, "ghost")
+  assert.equal(bodies[1].profile, undefined, "the retry omits the profile (server default)")
+  assert.equal(result.profileFallback, true)
+  assert.equal(result.profile, "qwen-local")
+
+  // Without a chosen profile a 400 is a plain failure (no retry).
+  let calls = 0
+  await assert.rejects(
+    () =>
+      getStoryCandidates(entries, {
+        fetchImpl: async () => {
+          calls += 1
+          return { ok: false, status: 400, json: async () => ({ code: "PROFILE_UNAVAILABLE" }) }
+        },
+        auth,
+      }),
+    /400/,
+  )
+  assert.equal(calls, 1)
+})
+
+test("an INFERENCE_FAILED transport failure of the chosen profile also falls back exactly once", async () => {
+  // The sidecar answers 400 PROFILE_UNAVAILABLE with reason_code INFERENCE_FAILED when a profile's
+  // backend dies mid-ranking (URLError, timeout, ...): the client retries once without `profile`.
+  const { getStoryCandidates } = apiModule
+  const bodies = []
+  const fetchImpl = async (url, options) => {
+    bodies.push(JSON.parse(options.body))
+    if (bodies.length === 1) {
+      return {
+        ok: false,
+        status: 400,
+        json: async () => ({
+          error: "profile_unavailable",
+          code: "PROFILE_UNAVAILABLE",
+          profile: "homebrain-local",
+          reason_code: "INFERENCE_FAILED",
+        }),
+      }
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [
+          { entry_a_id: 1, entry_b_id: 2, rank: 1, qwen_score: 0.8, reranker_score: 4.2 },
+        ],
+        model: {
+          candidate_k: 250,
+          embedding_digest: "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+          reranker_revision: "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+        },
+        profile: "qwen-local",
+        thresholds: {
+          min_score: 2.125,
+          max_rank: 10,
+          min_local_similarity: 0.2,
+          near_dup_min_cosine: 0.92,
+        },
+      }),
+    }
+  }
+  const result = await getStoryCandidates(entries, { fetchImpl, auth, profile: "homebrain-local" })
+  assert.equal(bodies.length, 2, "exactly one fallback request")
+  assert.equal(bodies[0].profile, "homebrain-local")
+  assert.equal(bodies[1].profile, undefined, "the retry omits the profile (server default)")
+  assert.equal(result.profileFallback, true)
+  assert.equal(result.profile, "qwen-local")
+})

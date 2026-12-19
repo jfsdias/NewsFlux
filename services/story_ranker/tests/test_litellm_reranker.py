@@ -133,6 +133,19 @@ class LiteLLMRerankerTests(unittest.TestCase):
         ranker.score([(str(index), "z") for index in range(5)])
         self.assertEqual(len(ranker._cache), 3)
 
+    def test_the_cache_namespace_is_part_of_every_pair_key_so_profiles_never_share_scores(self):
+        alpha = reranker(FakeChat(), cache_namespace="alpha-local")
+        beta = reranker(FakeChat(), cache_namespace="beta-hosted")
+        alpha.score([("a", "b")])
+        beta.score([("a", "b")])
+        self.assertEqual(len(alpha._cache), 1)
+        self.assertEqual(len(beta._cache), 1)
+        self.assertNotEqual(next(iter(alpha._cache)), next(iter(beta._cache)))
+        self.assertEqual(next(iter(alpha._cache))[0], "alpha-local")
+        plain = reranker(FakeChat())
+        plain.score([("a", "b")])
+        self.assertEqual(next(iter(plain._cache)), ("a", "b"))
+
     def test_a_truncated_batch_fails_alone_and_its_pairs_read_as_different(self):
         def reply(lines):
             return TRUNCATED_MISTRAL_REPLY if lines[0].startswith("1. A: bad") else same_lines(lines)
@@ -191,6 +204,31 @@ class LiteLLMRerankerTests(unittest.TestCase):
     def test_accepts_fenced_json(self):
         fake = FakeChat(reply=lambda lines: '```json\n{"same": [1]}\n```')
         self.assertAlmostEqual(reranker(fake).score([("a", "b")])[0], SAME)
+
+    def test_transport_errors_escaping_the_client_become_runtime_errors_and_cool_down(self):
+        # A raw URLError/socket.timeout escaping the gateway client is still an inference failure:
+        # RuntimeError (the type the server maps to 400 PROFILE_UNAVAILABLE), recorded in the
+        # FailureCooldown so the next call is refused without any request.
+        import socket
+        import urllib.error
+
+        for error in (urllib.error.URLError("connection refused"), socket.timeout("timed out")):
+            with self.subTest(error=type(error).__name__):
+                now = [1000.0]
+                ranker = reranker(FakeChat(), clock=lambda: now[0])
+
+                class BrokenClient:
+                    def list_models(self):
+                        return ["story-rerank"]
+
+                    def chat_json(self, *args, **kwargs):
+                        raise error
+
+                ranker._client = BrokenClient()
+                with self.assertRaisesRegex(RuntimeError, "GATEWAY_UNREACHABLE"):
+                    ranker.score([("a", "b")])
+                with self.assertRaisesRegex(RuntimeError, "COOLDOWN"):
+                    ranker.score([("c", "d")])
 
     def test_after_a_failed_call_the_model_is_not_asked_during_the_cooldown(self):
         now = [1000.0]

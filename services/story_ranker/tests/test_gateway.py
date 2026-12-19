@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
+import socket
 import threading
 import time
 import os
@@ -11,8 +13,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from services.story_ranker import gateway
 from services.story_ranker.adapters import (
@@ -149,6 +153,45 @@ class KeyFileTests(unittest.TestCase):
             self.assertIsNone(gateway.read_private_key_file(None))
 
 
+class OllamaTransportTests(unittest.TestCase):
+    """The Ollama adapter's urlopen failures (URLError, timeouts, dropped connections, bad replies)
+    are normalized into RuntimeError, the type the server maps to 400 PROFILE_UNAVAILABLE."""
+
+    def test_transport_failures_are_normalized_to_runtime_errors(self):
+        embedder = OllamaEmbedder(base_url="http://127.0.0.1:11434", timeout_seconds=0.2)
+        for error in (
+            urllib.error.URLError("connection refused"),
+            socket.timeout("timed out"),
+            ConnectionResetError("reset by peer"),
+            http.client.RemoteDisconnected("Remote end closed connection without response"),
+            http.client.IncompleteRead(b""),
+        ):
+            with self.subTest(error=type(error).__name__), mock.patch("urllib.request.urlopen", side_effect=error):
+                with self.assertRaisesRegex(RuntimeError, "OLLAMA_UNREACHABLE"):
+                    embedder.embed(["a headline"])
+
+    def test_an_error_status_and_an_invalid_reply_are_runtime_errors_too(self):
+        embedder = OllamaEmbedder(base_url="http://127.0.0.1:11434", timeout_seconds=0.2)
+        http_error = urllib.error.HTTPError("http://127.0.0.1:11434/api/tags", 500, "Server Error", {}, None)
+        with mock.patch("urllib.request.urlopen", side_effect=http_error):
+            with self.assertRaisesRegex(RuntimeError, "OLLAMA_HTTP_500"):
+                embedder.embed(["a headline"])
+
+        class GarbageReply:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self, *_args):
+                return b"<html>not json</html>"
+
+        with mock.patch("urllib.request.urlopen", return_value=GarbageReply()):
+            with self.assertRaisesRegex(RuntimeError, "OLLAMA_RESPONSE_INVALID"):
+                embedder.embed(["a headline"])
+
+
 class LiteLLMEmbedderTests(unittest.TestCase):
     def embedder(self, fake, **kwargs):
         with tempfile.TemporaryDirectory() as tmp:
@@ -215,6 +258,53 @@ class LiteLLMEmbedderTests(unittest.TestCase):
         embedder = self.embedder(FakeGateway(), cache_titles=3)
         embedder.embed([str(index) for index in range(5)])
         self.assertEqual(len(embedder._cache), 3)
+
+    def test_the_cache_namespace_is_part_of_every_key_so_profiles_never_share_vectors(self):
+        fake_a, fake_b = FakeGateway(), FakeGateway()
+        alpha = self.embedder(fake_a, cache_namespace="alpha-local")
+        beta = self.embedder(fake_b, cache_namespace="beta-hosted")
+        alpha.embed(["same title"])
+        beta.embed(["same title"])
+        self.assertEqual(len(alpha._cache), 1)
+        self.assertEqual(len(beta._cache), 1)
+        self.assertNotEqual(next(iter(alpha._cache)), next(iter(beta._cache)))
+        self.assertIn("alpha-local", next(iter(alpha._cache)))
+        # The same title under two profiles is sent to the gateway twice (once per profile).
+        sent = lambda fake: sum(len(body["input"]) for _, path, _, body in fake.requests if path.endswith("/v1/embeddings"))
+        self.assertEqual(sent(fake_a) - 1, 1)  # minus the model check
+        self.assertEqual(sent(fake_b) - 1, 1)
+        # Without a namespace the key is the plain title (legacy behavior).
+        plain = self.embedder(FakeGateway())
+        plain.embed(["same title"])
+        self.assertEqual(next(iter(plain._cache)), "same title")
+
+    def test_transport_errors_escaping_the_client_become_runtime_errors_and_cool_down(self):
+        # URLError, socket.timeout and friends are OSError/http.client errors; when one escapes the
+        # gateway client (here a stand-in client raising them directly) the adapter must still raise
+        # RuntimeError — the type the server maps to 400 PROFILE_UNAVAILABLE — and record the failure
+        # in the FailureCooldown, so the next call is refused without any request.
+        for error in (
+            urllib.error.URLError("connection refused"),
+            socket.timeout("timed out"),
+            ConnectionResetError("reset by peer"),
+            http.client.RemoteDisconnected("gone"),
+        ):
+            with self.subTest(error=type(error).__name__):
+                now = [0.0]
+                embedder = self.embedder(FakeGateway(), clock=lambda: now[0])
+
+                class BrokenClient:
+                    def list_models(self):
+                        return ["story-embed"]
+
+                    def embed(self, model, texts):
+                        raise error
+
+                embedder._client = BrokenClient()
+                with self.assertRaisesRegex(RuntimeError, "GATEWAY_UNREACHABLE"):
+                    embedder.embed(["a headline"])
+                with self.assertRaisesRegex(RuntimeError, "COOLDOWN"):
+                    embedder.embed(["another headline"])
 
     def test_after_a_failed_call_the_gateway_is_not_asked_during_the_cooldown(self):
         now = [0.0]
@@ -352,6 +442,52 @@ class ProbeTests(unittest.TestCase):
                                  "LITELLM_EMBEDDING_DIMENSION=1024"])
         self.assertEqual(fake.connections[0][2], "npm")
         self.assertEqual(fake.requests[1][3]["input"], ["NewsFlux story ranker preflight"])
+
+    def test_probe_accepts_reranker_only_gateways_and_comma_separated_alias_lists(self):
+        models = ("story-embed", "other-embed", "homebrain-qwen-m4")
+
+        def factory(host, port, peer, timeout):
+            class Connection:
+                def request(self, method, path, body=None, headers=None):
+                    self._path = path
+                    self._body = None if body is None else json.loads(body)
+
+                def getresponse(self):
+                    if self._path.endswith("/v1/models"):
+                        return FakeResponse(200, {"data": [{"id": name} for name in models]})
+                    if self._path.endswith("/v1/chat/completions"):
+                        return FakeResponse(200, {"choices": [{"message": {"content": '{"p": [1]}'}}]})
+                    return FakeResponse(200, {"data": [{"index": 0, "embedding": [0.5] * 1024}]})
+
+                def close(self):
+                    pass
+
+            return Connection()
+
+        # A gateway that serves only a reranker alias (homebrain-local: the embedding is local
+        # Ollama): no embedding check, but the alias must be listed and answer a chat.
+        with tempfile.TemporaryDirectory() as tmp:
+            env = self.env(tmp, STORY_RANKER_EMBEDDING_MODEL_ALIAS="", STORY_RANKER_RERANKER_MODEL_ALIAS="homebrain-qwen-m4")
+            lines = probe_litellm(env, connection_factory=factory)
+        self.assertEqual(lines, ["LITELLM_REACHABLE=PASS", "LITELLM_RERANKER_LISTED=homebrain-qwen-m4", "LITELLM_RERANKER_CHAT=PASS"])
+        # Comma-separated lists: every alias must be listed; the dimension is checked once.
+        with tempfile.TemporaryDirectory() as tmp:
+            env = self.env(tmp, STORY_RANKER_EMBEDDING_MODEL_ALIAS="story-embed,other-embed",
+                           STORY_RANKER_RERANKER_MODEL_ALIAS="homebrain-qwen-m4")
+            lines = probe_litellm(env, connection_factory=factory)
+        self.assertEqual(lines, [
+            "LITELLM_REACHABLE=PASS",
+            "LITELLM_MODEL_LISTED=story-embed",
+            "LITELLM_MODEL_LISTED=other-embed",
+            "LITELLM_EMBEDDING_DIMENSION=1024",
+            "LITELLM_RERANKER_LISTED=homebrain-qwen-m4",
+            "LITELLM_RERANKER_CHAT=PASS",
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            env = self.env(tmp, STORY_RANKER_RERANKER_MODEL_ALIAS="homebrain-qwen-m4,unlisted")
+            with self.assertRaises(GatewayError) as caught:
+                probe_litellm(env, connection_factory=factory)
+        self.assertEqual(caught.exception.code, "LITELLM_RERANKER_ALIAS_NOT_LISTED")
 
     def test_probe_blockers(self):
         cases = {

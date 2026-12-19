@@ -2,12 +2,14 @@
 import {
   createStoryCandidateRequest,
   normalizeStoryCandidateResponse,
+  normalizeStoryProfilesResponse,
   STORY_CANDIDATE_K,
   STORY_EMBEDDING_DIGEST,
   STORY_RERANKER_REVISION,
 } from "./story-candidate-request.js" // eslint-disable-line import/extensions
 
 export const STORY_CANDIDATE_ENDPOINT = "/api/story-candidates/v1/rank"
+export const STORY_PROFILES_ENDPOINT = "/api/story-candidates/v1/profiles"
 
 // The rank endpoint when this build enables story candidate ranking, else null. On only when the
 // build sets VITE_STORY_CANDIDATE_RANKING to exactly "1". The Reader-only release reads this
@@ -40,9 +42,9 @@ const authHeaders = (auth) => {
 
 export const getStoryCandidates = async (
   entries,
-  { fetchImpl = globalThis.fetch, signal, auth } = {},
+  { fetchImpl = globalThis.fetch, signal, auth, profile = null } = {},
 ) => {
-  const request = createStoryCandidateRequest(entries)
+  const request = createStoryCandidateRequest(entries, undefined, profile)
   if (request.entries.length < 2) {
     return emptyResponse()
   }
@@ -51,6 +53,11 @@ export const getStoryCandidates = async (
   }
 
   const headers = { "content-type": "application/json", ...authHeaders(auth) }
+  // `profile` is optional: absent means the server default, so an old server keeps working.
+  const body = { entries: request.entries }
+  if (typeof profile === "string" && profile) {
+    body.profile = profile
+  }
   const response = await fetchImpl(STORY_CANDIDATE_ENDPOINT, {
     method: "POST",
     mode: "same-origin",
@@ -59,13 +66,71 @@ export const getStoryCandidates = async (
     redirect: "error",
     referrerPolicy: "strict-origin",
     headers,
-    body: JSON.stringify({ entries: request.entries }),
+    body: JSON.stringify(body),
     signal,
   })
 
   if (!response?.ok) {
+    // A chosen profile the server does not know or cannot run answers 400 PROFILE_UNAVAILABLE:
+    // fall back to the server default once and report it, so Home keeps grouping with the default.
+    if (response?.status === 400 && typeof profile === "string" && profile) {
+      let errorBody = null
+      try {
+        errorBody = await response.json()
+      } catch {
+        errorBody = null
+      }
+      if (errorBody?.code === "PROFILE_UNAVAILABLE") {
+        const fallbackResponse = await fetchImpl(STORY_CANDIDATE_ENDPOINT, {
+          method: "POST",
+          mode: "same-origin",
+          credentials: "omit",
+          cache: "no-store",
+          redirect: "error",
+          referrerPolicy: "strict-origin",
+          headers,
+          body: JSON.stringify({ entries: request.entries }),
+          signal,
+        })
+        if (!fallbackResponse?.ok) {
+          throw new Error(
+            `Story candidate ranking failed with HTTP ${fallbackResponse?.status ?? "unknown"}`,
+          )
+        }
+        return {
+          ...normalizeStoryCandidateResponse(await fallbackResponse.json()),
+          profileFallback: true,
+        }
+      }
+    }
     throw new Error(`Story candidate ranking failed with HTTP ${response?.status ?? "unknown"}`)
   }
 
   return normalizeStoryCandidateResponse(await response.json())
+}
+
+/**
+ * The similarity profiles the server declares (GET /v1/profiles). Same authentication and same
+ * fail-open rule as ranking: on any error the caller keeps the server default.
+ */
+export const getStoryProfiles = async ({ fetchImpl = globalThis.fetch, signal, auth } = {}) => {
+  if (typeof fetchImpl !== "function") {
+    throw new TypeError("Story profile listing requires fetch")
+  }
+  const response = await fetchImpl(STORY_PROFILES_ENDPOINT, {
+    method: "GET",
+    mode: "same-origin",
+    credentials: "omit",
+    cache: "no-store",
+    redirect: "error",
+    referrerPolicy: "strict-origin",
+    headers: authHeaders(auth),
+    signal,
+  })
+
+  if (!response?.ok) {
+    throw new Error(`Story profile listing failed with HTTP ${response?.status ?? "unknown"}`)
+  }
+
+  return normalizeStoryProfilesResponse(await response.json())
 }

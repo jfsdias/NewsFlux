@@ -20,6 +20,7 @@ const generationContext = (current) => ({
   requestKey: current.requestKey,
   identityKey: current.identityKey,
   sessionRevision: current.sessionRevision,
+  profile: current.profile,
 })
 
 // The window is whole Home pages (`pageSize` each), at least one, capped at
@@ -50,6 +51,7 @@ const startHomeStoryCandidateRuntime = ({
   identityKey,
   sessionRevision,
   pageSize,
+  profile = null,
   getCandidates = getStoryCandidates,
   onPending = noop,
   onReady = noop,
@@ -81,7 +83,9 @@ const startHomeStoryCandidateRuntime = ({
       return
     }
 
-    const request = createStoryCandidateRequest(content.entries, targetCount)
+    // The profile is part of the request key: switching profiles starts a new request instead of
+    // reusing the cached candidates (the local cache of candidates/grouping is thereby invalidated).
+    const request = createStoryCandidateRequest(content.entries, targetCount, profile)
     if (request.entries.length < targetCount) {
       return
     }
@@ -100,14 +104,16 @@ const startHomeStoryCandidateRuntime = ({
       requestKey: request.requestKey,
       identityKey,
       sessionRevision,
+      profile,
     })
     generation = nextGeneration
     abortController = new AbortController()
-    onPending({ requestKey: request.requestKey, identityKey, sessionRevision })
+    onPending({ requestKey: request.requestKey, identityKey, sessionRevision, profile })
 
     Promise.resolve(
       getCandidates(windowEntries, {
         signal: abortController.signal,
+        profile,
       }),
     )
       .then((response) => {
@@ -128,8 +134,12 @@ const startHomeStoryCandidateRuntime = ({
           requestKey: nextGeneration.requestKey,
           identityKey,
           sessionRevision,
+          profile,
           candidates: response.candidates,
           model: response.model,
+          responseProfile: response.profile,
+          thresholds: response.thresholds,
+          profileFallback: response.profileFallback === true,
         })
         return null
       })
@@ -148,7 +158,7 @@ const startHomeStoryCandidateRuntime = ({
         generation = failed
         completedRequestKey = nextGeneration.requestKey
         abortController = null
-        onFailed({ requestKey: nextGeneration.requestKey, identityKey, sessionRevision })
+        onFailed({ requestKey: nextGeneration.requestKey, identityKey, sessionRevision, profile })
         return null
       })
   }

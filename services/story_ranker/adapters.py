@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import importlib.metadata
 import json
 import math
@@ -9,6 +10,7 @@ import platform
 import threading
 import time
 from array import array
+import urllib.error
 import urllib.request
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -38,9 +40,20 @@ EMBEDDING_BACKEND_OLLAMA = "ollama"
 EMBEDDING_BACKEND_LITELLM = "litellm"
 EMBEDDING_BACKENDS = (EMBEDDING_BACKEND_OLLAMA, EMBEDDING_BACKEND_LITELLM)
 
+# The environment variable naming the LiteLLM key file; a profiles.json litellm spec may point at a
+# different one (api_key_file_env), e.g. STORY_RANKER_HOMEBRAIN_API_KEY_FILE for homebrain-local.
+DEFAULT_LITELLM_API_KEY_FILE_ENV = "STORY_RANKER_LITELLM_API_KEY_FILE"
+
 RERANKER_BACKEND_QWEN = "qwen"
 RERANKER_BACKEND_LITELLM = "litellm"
 RERANKER_BACKENDS = (RERANKER_BACKEND_QWEN, RERANKER_BACKEND_LITELLM)
+
+# Transport failures of urllib/http.client: URLError (including HTTPError), socket timeouts
+# (TimeoutError, an OSError since 3.10), refused/reset connections and broken HTTP replies. The server
+# maps only RuntimeError to a 400 PROFILE_UNAVAILABLE, so both adapters normalize these into RuntimeError
+# with a code-only message (never the exception text, which can carry the host); anything else would
+# escape as a 500 ranking_failed and the client could not fall back.
+TRANSPORT_EXCEPTIONS = (OSError, http.client.HTTPException)
 
 QWEN_RERANKER_MODEL = "Qwen/Qwen3-Reranker-0.6B"
 QWEN_RERANKER_REVISION = "e61197ed45024b0ed8a2d74b80b4d909f1255473"
@@ -368,8 +381,20 @@ class OllamaEmbedder:
             headers={"content-type": "application/json"} if data is not None else {},
             method="POST" if data is not None else "GET",
         )
-        with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
-            return json.load(response)
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            # URLError subclass: Ollama answered, but with an error status.
+            raise RuntimeError(f"Ollama request failed: OLLAMA_HTTP_{error.code}") from None
+        except ValueError:
+            # json.load on a truncated or non-JSON reply (JSONDecodeError is a ValueError).
+            raise RuntimeError("Ollama request failed: OLLAMA_RESPONSE_INVALID") from None
+        except TRANSPORT_EXCEPTIONS:
+            # URLError, socket.timeout, ConnectionError, http.client.RemoteDisconnected: a transport
+            # failure is an inference failure (the server answers 400 PROFILE_UNAVAILABLE), not a 500
+            # the client cannot fall back from.
+            raise RuntimeError("Ollama request failed: OLLAMA_UNREACHABLE") from None
 
     def verify_model(self) -> None:
         self._verified = False
@@ -481,6 +506,7 @@ class LiteLLMEmbedder:
         cache_titles: int = LITELLM_EMBEDDING_CACHE_TITLES,
         clock=time.monotonic,
         workers: int = 1,
+        cache_namespace: str = "",
     ):
         if not isinstance(batch_size, int) or not 1 <= batch_size <= LITELLM_EMBEDDING_BATCH_MAX:
             raise ValueError("STORY_RANKER_LITELLM_BATCH_SIZE must be 1 to 64")
@@ -502,12 +528,28 @@ class LiteLLMEmbedder:
         self.batch_size = batch_size
         self.cache_titles = cache_titles
         self.workers = workers
+        # Vector caches are per profile: the namespace (the profile id) is part of every cache key,
+        # so two profiles never share a vector even if they were served by the same gateway.
+        self.cache_namespace = cache_namespace
         self._cache: OrderedDict[str, array] = OrderedDict()
         self._cache_lock = threading.Lock()
         self._cooldown = FailureCooldown(clock)
 
+    def _cache_key(self, title: str) -> str:
+        return f"{self.cache_namespace}\x00{title}" if self.cache_namespace else title
+
     @classmethod
-    def from_env(cls, environ: Mapping[str, str] | None = None) -> "LiteLLMEmbedder":
+    def from_env(
+        cls,
+        environ: Mapping[str, str] | None = None,
+        *,
+        model_alias_env: str = "STORY_RANKER_EMBEDDING_MODEL_ALIAS",
+        model_alias: str | None = None,
+        api_key_file_env: str = DEFAULT_LITELLM_API_KEY_FILE_ENV,
+        timeout_seconds: float | None = None,
+        workers: int | None = None,
+        cache_namespace: str = "",
+    ) -> "LiteLLMEmbedder":
         values = os.environ if environ is None else environ
         raw_batch = values.get("STORY_RANKER_LITELLM_BATCH_SIZE", str(LITELLM_EMBEDDING_BATCH))
         try:
@@ -516,16 +558,23 @@ class LiteLLMEmbedder:
             raise ValueError("STORY_RANKER_LITELLM_BATCH_SIZE must be 1 to 64") from None
         raw_workers = values.get("STORY_RANKER_LITELLM_EMBED_WORKERS", "1")
         try:
-            workers = int(raw_workers)
+            env_workers = int(raw_workers)
         except ValueError:
             raise ValueError("STORY_RANKER_LITELLM_EMBED_WORKERS must be 1 to 8") from None
+        overrides: dict[str, object] = {}
+        if timeout_seconds is not None:
+            overrides["timeout_seconds"] = timeout_seconds
+        if workers is not None:
+            overrides["workers"] = workers
         return cls(
             batch_size=batch_size,
-            workers=workers,
+            workers=env_workers,
             base_url=values.get("STORY_RANKER_LITELLM_BASE_URL", ""),
-            model_alias=values.get("STORY_RANKER_EMBEDDING_MODEL_ALIAS", ""),
-            api_key_file=values.get("STORY_RANKER_LITELLM_API_KEY_FILE", ""),
+            model_alias=model_alias if model_alias is not None else values.get(model_alias_env, ""),
+            api_key_file=values.get(api_key_file_env, ""),
             private_peer=values.get("STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER") or None,
+            cache_namespace=cache_namespace,
+            **overrides,
         )
 
     def _gateway(self) -> GatewayClient:
@@ -557,6 +606,11 @@ class LiteLLMEmbedder:
                 vectors.extend(result)
         except GatewayError as error:
             raise RuntimeError(f"LiteLLM embedding failed: {error.code}") from None
+        except TRANSPORT_EXCEPTIONS:
+            # A transport error that escaped the gateway client (custom connection factory, a future
+            # code path): still an inference failure, so the server answers 400 and the client can
+            # fall back; `embed` records it in the FailureCooldown like any other RuntimeError.
+            raise RuntimeError("LiteLLM embedding failed: GATEWAY_UNREACHABLE") from None
         if len(vectors) != len(titles):
             raise RuntimeError("LiteLLM returned a different number of embeddings")
         if any(len(vector) != QWEN_EMBEDDING_DIMENSION for vector in vectors):
@@ -569,6 +623,8 @@ class LiteLLMEmbedder:
             models = self._gateway().list_models()
         except GatewayError as error:
             raise RuntimeError(f"LiteLLM model list failed: {error.code}") from None
+        except TRANSPORT_EXCEPTIONS:
+            raise RuntimeError("LiteLLM model list failed: GATEWAY_UNREACHABLE") from None
         if self.model_alias not in models:
             raise RuntimeError("LiteLLM does not list the embedding model alias for this key")
         self._embed(["NewsFlux story ranker model check"])
@@ -588,11 +644,14 @@ class LiteLLMEmbedder:
         """Vectors for `titles`, in order. Titles seen recently come from memory: Home re-ranks mostly the same
         titles, and each one sent to the gateway is paid for. Every vector is returned at float32 precision, cached
         or not, so the same title always yields the same scores."""
+        keys = [self._cache_key(title) for title in titles]
         with self._cache_lock:
-            known = {title: self._cache[title] for title in titles if title in self._cache}
-            for title in known:
-                self._cache.move_to_end(title)
-        missing = list(dict.fromkeys(title for title in titles if title not in known))
+            known = {key: self._cache[key] for key in keys if key in self._cache}
+            for key in known:
+                self._cache.move_to_end(key)
+        missing_keys = list(dict.fromkeys(key for key in keys if key not in known))
+        title_by_key = dict(zip(keys, titles, strict=True))
+        missing = [title_by_key[key] for key in missing_keys]
         if missing:
             self._cooldown.check("LiteLLM embedding")
             try:
@@ -603,24 +662,85 @@ class LiteLLMEmbedder:
                 self._cooldown.failure()
                 raise
             self._cooldown.success()
-            fresh = {title: array("f", vector) for title, vector in zip(missing, vectors)}
+            fresh = {key: array("f", vector) for key, vector in zip(missing_keys, vectors)}
             known.update(fresh)
             with self._cache_lock:
                 self._cache.update(fresh)
                 while len(self._cache) > self.cache_titles:
                     self._cache.popitem(last=False)
-        return [list(known[title]) for title in titles]
+        return [list(known[key]) for key in keys]
+
+
+def _spec_alias(spec: Mapping[str, object], default_env: str, values: Mapping[str, str]) -> tuple[str | None, str]:
+    """(literal model_alias, model_alias_env) of a litellm spec: the alias is either literal in the
+    profiles.json spec or read from the named environment variable."""
+    literal = spec.get("model_alias")
+    if isinstance(literal, str) and literal:
+        return literal, default_env
+    return None, str(spec.get("model_alias_env", default_env))
+
+
+def _spec_env_name(spec: Mapping[str, object], key: str, default: str) -> str:
+    value = spec.get(key, default)
+    return value if isinstance(value, str) and value else default
+
+
+def _spec_timeout(spec: Mapping[str, object]) -> float | None:
+    value = spec.get("timeout_seconds")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < float(value) <= 3600:
+        return None
+    return float(value)
+
+
+def _spec_workers(spec: Mapping[str, object]) -> int | None:
+    value = spec.get("workers")
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 8:
+        return None
+    return value
+
+
+def build_embedder_for_spec(
+    spec: Mapping[str, object],
+    environ: Mapping[str, str] | None = None,
+    *,
+    cache_namespace: str = "",
+):
+    """The embedder described by a profiles.json embedding spec.
+
+    `ollama` uses OLLAMA_BASE_URL and the frozen model/digest the spec names; `litellm` reads the
+    gateway settings from the environment, taking the model alias from the spec's literal
+    `model_alias` or its `model_alias_env` variable name, the key file from `api_key_file_env`
+    (default STORY_RANKER_LITELLM_API_KEY_FILE), and the optional `timeout_seconds`/`workers` overrides.
+    `cache_namespace` (the profile id) keeps the vector LRU separate per profile.
+    """
+    values = os.environ if environ is None else environ
+    backend = str(spec.get("backend", "")).strip()
+    if backend == EMBEDDING_BACKEND_OLLAMA:
+        return OllamaEmbedder(base_url=values.get("OLLAMA_BASE_URL"))
+    if backend == EMBEDDING_BACKEND_LITELLM:
+        alias, alias_env = _spec_alias(spec, "STORY_RANKER_EMBEDDING_MODEL_ALIAS", values)
+        return LiteLLMEmbedder.from_env(
+            values,
+            model_alias_env=alias_env,
+            model_alias=alias,
+            api_key_file_env=_spec_env_name(spec, "api_key_file_env", DEFAULT_LITELLM_API_KEY_FILE_ENV),
+            timeout_seconds=_spec_timeout(spec),
+            workers=_spec_workers(spec),
+            cache_namespace=cache_namespace,
+        )
+    raise ValueError(f"embedding backend must be one of {EMBEDDING_BACKENDS}")
 
 
 def build_embedder(environ: Mapping[str, str] | None = None):
     """The embedder chosen by STORY_RANKER_EMBEDDING_BACKEND: `ollama` (default, frozen digest) or `litellm`."""
     values = os.environ if environ is None else environ
     backend = (values.get("STORY_RANKER_EMBEDDING_BACKEND") or EMBEDDING_BACKEND_OLLAMA).strip()
-    if backend == EMBEDDING_BACKEND_OLLAMA:
-        return OllamaEmbedder(base_url=values.get("OLLAMA_BASE_URL"))
+    if backend not in EMBEDDING_BACKENDS:
+        raise ValueError(f"STORY_RANKER_EMBEDDING_BACKEND must be one of {EMBEDDING_BACKENDS}")
+    spec: dict[str, object] = {"backend": backend}
     if backend == EMBEDDING_BACKEND_LITELLM:
-        return LiteLLMEmbedder.from_env(values)
-    raise ValueError(f"STORY_RANKER_EMBEDDING_BACKEND must be one of {EMBEDDING_BACKENDS}")
+        spec["model_alias_env"] = "STORY_RANKER_EMBEDDING_MODEL_ALIAS"
+    return build_embedder_for_spec(spec, values)
 
 
 class QwenReranker:
@@ -738,6 +858,7 @@ class LiteLLMReranker:
         workers: int = LITELLM_RERANK_WORKERS,
         cache_pairs: int = LITELLM_RERANK_CACHE_PAIRS,
         clock=time.monotonic,
+        cache_namespace: str = "",
     ):
         if not valid_base_url(base_url):
             raise ValueError("STORY_RANKER_LITELLM_BASE_URL must be an HTTPS URL or http://<container>:<port>")
@@ -754,22 +875,41 @@ class LiteLLMReranker:
         self.cache_pairs = cache_pairs
         self.device = "cpu"
         self._client = client
-        self._cache: OrderedDict[tuple[str, str], float] = OrderedDict()
-        self._failed: dict[tuple[str, str], float] = {}  # pair -> time until which it reads as different
+        # Pair-score caches are per profile: the namespace (the profile id) is part of every key.
+        self.cache_namespace = cache_namespace
+        self._cache: OrderedDict[tuple, float] = OrderedDict()
+        self._failed: dict[tuple, float] = {}  # pair -> time until which it reads as different
         self._lock = threading.Lock()
         self._verified = False
         self._clock = clock
         self._cooldown = FailureCooldown(clock)
 
     @classmethod
-    def from_env(cls, environ: Mapping[str, str] | None = None) -> "LiteLLMReranker":
+    def from_env(
+        cls,
+        environ: Mapping[str, str] | None = None,
+        *,
+        model_alias_env: str = "STORY_RANKER_RERANKER_MODEL_ALIAS",
+        model_alias: str | None = None,
+        api_key_file_env: str = DEFAULT_LITELLM_API_KEY_FILE_ENV,
+        timeout_seconds: float | None = None,
+        workers: int | None = None,
+        cache_namespace: str = "",
+    ) -> "LiteLLMReranker":
         values = os.environ if environ is None else environ
         if values.get("STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER"):
             raise ValueError("The LiteLLM reranker supports only http://<container>:<port> or HTTPS without a peer")
+        overrides: dict[str, object] = {}
+        if timeout_seconds is not None:
+            overrides["timeout_seconds"] = timeout_seconds
+        if workers is not None:
+            overrides["workers"] = workers
         return cls(
             base_url=values.get("STORY_RANKER_LITELLM_BASE_URL", ""),
-            model_alias=values.get("STORY_RANKER_RERANKER_MODEL_ALIAS", ""),
-            api_key_file=values.get("STORY_RANKER_LITELLM_API_KEY_FILE", ""),
+            model_alias=model_alias if model_alias is not None else values.get(model_alias_env, ""),
+            api_key_file=values.get(api_key_file_env, ""),
+            cache_namespace=cache_namespace,
+            **overrides,
         )
 
     def _gateway(self) -> GatewayClient:
@@ -784,6 +924,10 @@ class LiteLLMReranker:
     @staticmethod
     def _key(left: str, right: str) -> tuple[str, str]:
         return (left, right) if left <= right else (right, left)
+
+    def _cache_key(self, left: str, right: str) -> tuple:
+        ordered = self._key(left, right)
+        return (self.cache_namespace, *ordered) if self.cache_namespace else ordered
 
     def _ask(self, pairs: Sequence[tuple[str, str]]) -> list[float]:
         lines = "\n".join(
@@ -801,6 +945,10 @@ class LiteLLMReranker:
             )
         except GatewayError as error:
             raise RuntimeError(f"LiteLLM reranking failed: {error.code}") from None
+        except TRANSPORT_EXCEPTIONS:
+            # Same normalization as the embedder: a transport error is an inference failure (400
+            # PROFILE_UNAVAILABLE, cooldown recorded), never a 500 the client cannot fall back from.
+            raise RuntimeError("LiteLLM reranking failed: GATEWAY_UNREACHABLE") from None
         numbers = reply.get("same")
         if not isinstance(numbers, list) or any(
             isinstance(number, bool) or not isinstance(number, int) or not 1 <= number <= len(pairs)
@@ -820,7 +968,7 @@ class LiteLLMReranker:
         if not pairs:
             return []
         now = self._clock()
-        keys = [self._key(left, right) for left, right in pairs]
+        keys = [self._cache_key(left, right) for left, right in pairs]
         with self._lock:
             known = {key: self._cache[key] for key in keys if key in self._cache}
             for key in known:
@@ -831,7 +979,14 @@ class LiteLLMReranker:
             for key in [key for key, until in self._failed.items() if until <= now]:
                 del self._failed[key]
         missing = list(dict.fromkeys(key for key in keys if key not in known))
-        batches = [missing[start : start + self.batch_size] for start in range(0, len(missing), self.batch_size)]
+        pair_by_key = dict(zip(keys, pairs, strict=True))
+        batches = [
+            [pair_by_key[key] for key in missing[start : start + self.batch_size]]
+            for start in range(0, len(missing), self.batch_size)
+        ]
+        missing_batches_keys = [
+            missing[start : start + self.batch_size] for start in range(0, len(missing), self.batch_size)
+        ]
         if batches:
             self._cooldown.check("LiteLLM reranking")
 
@@ -848,15 +1003,15 @@ class LiteLLMReranker:
                 self._cooldown.failure()
                 raise errors[0]
             self._cooldown.success()
-            fresh: dict[tuple[str, str], float] = {}
+            fresh: dict[tuple, float] = {}
             with self._lock:
-                for batch, (values, _) in zip(batches, answers):
+                for batch, batch_keys, (values, _) in zip(batches, missing_batches_keys, answers):
                     if values is None:
-                        for key in batch:
+                        for key in batch_keys:
                             self._failed[key] = now + LITELLM_FAILED_PAIR_TTL_SECONDS
                             known[key] = DIFFERENT_LOGIT
                         continue
-                    fresh.update(zip(batch, values))
+                    fresh.update(zip(batch_keys, values))
                 known.update(fresh)
                 self._cache.update(fresh)
                 while len(self._cache) > self.cache_pairs:
@@ -870,6 +1025,8 @@ class LiteLLMReranker:
             models = self._gateway().list_models()
         except GatewayError as error:
             raise RuntimeError(f"LiteLLM model list failed: {error.code}") from None
+        except TRANSPORT_EXCEPTIONS:
+            raise RuntimeError("LiteLLM model list failed: GATEWAY_UNREACHABLE") from None
         if self.model_alias not in models:
             raise RuntimeError("LiteLLM does not list the reranker model alias for this key")
         self._ask([("NewsFlux story ranker model check", "NewsFlux story ranker model check")])
@@ -888,15 +1045,44 @@ class LiteLLMReranker:
         }
 
 
+def build_reranker_for_spec(
+    spec: Mapping[str, object],
+    environ: Mapping[str, str] | None = None,
+    *,
+    cache_namespace: str = "",
+):
+    """The reranker described by a profiles.json reranker spec: `qwen` (local CPU, frozen snapshot)
+    or `litellm` (chat model behind the gateway — the alias from the spec's literal `model_alias` or
+    its `model_alias_env` variable, the key file from `api_key_file_env`, and the optional
+    `timeout_seconds`/`workers` overrides, e.g. homebrain-local's 30 s and 1 worker)."""
+    values = os.environ if environ is None else environ
+    backend = str(spec.get("backend", "")).strip()
+    if backend == RERANKER_BACKEND_QWEN:
+        return QwenReranker()
+    if backend == RERANKER_BACKEND_LITELLM:
+        alias, alias_env = _spec_alias(spec, "STORY_RANKER_RERANKER_MODEL_ALIAS", values)
+        return LiteLLMReranker.from_env(
+            values,
+            model_alias_env=alias_env,
+            model_alias=alias,
+            api_key_file_env=_spec_env_name(spec, "api_key_file_env", DEFAULT_LITELLM_API_KEY_FILE_ENV),
+            timeout_seconds=_spec_timeout(spec),
+            workers=_spec_workers(spec),
+            cache_namespace=cache_namespace,
+        )
+    raise ValueError(f"reranker backend must be one of {RERANKER_BACKENDS}")
+
+
 def build_reranker(environ: Mapping[str, str] | None = None):
     """The reranker chosen by STORY_RANKER_RERANKER_BACKEND: `qwen` (default, local CPU) or `litellm` (chat model)."""
     values = os.environ if environ is None else environ
     backend = (values.get("STORY_RANKER_RERANKER_BACKEND") or RERANKER_BACKEND_QWEN).strip()
-    if backend == RERANKER_BACKEND_QWEN:
-        return QwenReranker()
+    if backend not in RERANKER_BACKENDS:
+        raise ValueError(f"STORY_RANKER_RERANKER_BACKEND must be one of {RERANKER_BACKENDS}")
+    spec: dict[str, object] = {"backend": backend}
     if backend == RERANKER_BACKEND_LITELLM:
-        return LiteLLMReranker.from_env(values)
-    raise ValueError(f"STORY_RANKER_RERANKER_BACKEND must be one of {RERANKER_BACKENDS}")
+        spec["model_alias_env"] = "STORY_RANKER_RERANKER_MODEL_ALIAS"
+    return build_reranker_for_spec(spec, values)
 
 
 def build_runtime_provenance_receipt(

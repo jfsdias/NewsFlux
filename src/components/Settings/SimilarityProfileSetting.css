@@ -1,0 +1,53 @@
+.similarity-profile-list.arco-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.similarity-profile-option.arco-radio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-left: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+.similarity-profile-option.arco-radio:hover {
+  background: var(--color-fill-1, rgba(0, 0, 0, 0.04));
+}
+
+.similarity-profile-option.arco-radio-disabled:hover {
+  background: transparent;
+}
+
+.similarity-profile-option__label {
+  font-weight: 500;
+}
+
+.similarity-profile-option__seals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.similarity-profile-seal {
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--color-text-2);
+  background: var(--color-fill-2);
+  white-space: normal;
+}
+
+.similarity-profile-seal--warning {
+  color: var(--color-warning-6, #ff7d00);
+  background: var(--color-warning-1, rgba(255, 125, 0, 0.12));
+}
+
+.similarity-profile-seal--error {
+  color: var(--color-danger-6, #f53f3f);
+  background: var(--color-danger-1, rgba(245, 63, 63, 0.12));
+}

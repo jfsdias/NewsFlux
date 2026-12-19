@@ -27,6 +27,13 @@ const createMockClient = () => ({
   dataset: (name) => control(`/__e2e/dataset?name=${name}`),
   // The Discover headlines stand-in: "ok", "stale", "empty" or "error".
   discover: (mode) => control(`/__e2e/discover?mode=${mode}`),
+  // The story ranker stand-in's profile list: "ok" or "hosted-unavailable".
+  storyProfiles: (mode) => control(`/__e2e/storyprofiles?mode=${mode}`),
+  // Every POST /api/story-candidates/v1/rank body the stand-in received ({ profile, entries }).
+  storyRankRequests: async () => {
+    const body = await control("/__e2e/state")
+    return body.state.storyRankRequests
+  },
   discoverRequests: async () => {
     const body = await control("/__e2e/state")
     return body.state.discoverRequests
