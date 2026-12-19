@@ -126,3 +126,91 @@ test("HTTP errors and missing auth throw so the caller can fail open", async () 
     /API key/,
   )
 })
+
+test("the selected similarity profile is sent and echoed near_dup_min_cosine is normalized", async () => {
+  const bodies = []
+  const fetchImpl = async (url, init) => {
+    bodies.push(JSON.parse(init.body))
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        pairs: [{ entry_a_id: 1, entry_b_id: 2, cosine: 0.95 }],
+        model: { candidate_k: 250 },
+        near_dup_min_cosine: 0.9,
+        persistent_state: false,
+      }),
+    }
+  }
+  const result = await getNearDuplicates(ENTRIES, {
+    fetchImpl,
+    auth: { token: "k", server: "https://m.example" },
+    profile: "homebrain",
+  })
+  assert.deepEqual(bodies, [{ entries: bodies[0].entries, profile: "homebrain" }])
+  assert.equal(result.nearDupMinCosine, 0.9)
+  assert.equal(result.profileFallback, undefined)
+})
+
+test("an unknown profile answers 400 PROFILE_UNAVAILABLE and the client falls back once to the default", async () => {
+  const bodies = []
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body)
+    bodies.push(body)
+    if (body.profile) {
+      return {
+        ok: false,
+        status: 400,
+        json: async () => ({
+          error: "profile_unavailable",
+          code: "PROFILE_UNAVAILABLE",
+          profile: body.profile,
+          reason_code: "UNKNOWN_PROFILE",
+        }),
+      }
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        pairs: [{ entry_a_id: 1, entry_b_id: 2, cosine: 0.95 }],
+        model: { candidate_k: 250 },
+        near_dup_min_cosine: 0.92,
+        persistent_state: false,
+      }),
+    }
+  }
+  const result = await getNearDuplicates(ENTRIES, {
+    fetchImpl,
+    auth: { token: "k", server: "https://m.example" },
+    profile: "no-such-profile",
+  })
+  assert.equal(bodies.length, 2, "exactly one fallback request")
+  assert.equal(bodies[0].profile, "no-such-profile")
+  assert.equal("profile" in bodies[1], false, "the fallback request carries no profile")
+  assert.equal(result.profileFallback, true)
+  assert.equal(result.nearDupMinCosine, 0.92)
+  assert.equal(result.pairs.length, 1)
+})
+
+test("a 400 without PROFILE_UNAVAILABLE (or without a profile) does not fall back", async () => {
+  let calls = 0
+  const fetchImpl = async () => {
+    calls += 1
+    return {
+      ok: false,
+      status: 400,
+      json: async () => ({ error: "invalid_entries" }),
+    }
+  }
+  await assert.rejects(
+    () =>
+      getNearDuplicates(ENTRIES, {
+        fetchImpl,
+        auth: { token: "k", server: "https://m.example" },
+        profile: "homebrain",
+      }),
+    /HTTP 400/,
+  )
+  assert.equal(calls, 1)
+})

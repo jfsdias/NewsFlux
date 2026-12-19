@@ -17,6 +17,9 @@ NEAR_DUP_MIN_COSINE_RANGE = (0.80, 0.99)
 NEAR_DUP_MIN_COSINE_ENV = "STORY_RANKER_NEAR_DUP_MIN_COSINE"
 NEAR_DUP_WINDOW_HOURS = 72
 NEAR_DUP_TOP_K = 400
+# The endpoint reports raw pairs down to this floor; the client groups only at the active
+# profile's near_dup_min_cosine and sends the [floor, threshold) band to the triage LLM review.
+NEAR_DUP_REVIEW_FLOOR = 0.85
 
 
 def near_duplicate_min_cosine(environ: Mapping[str, str] | None = None) -> float:

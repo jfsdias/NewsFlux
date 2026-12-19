@@ -296,6 +296,8 @@ class NearDuplicatesEndpointTests(unittest.TestCase):
 
     def test_near_duplicates_uses_the_active_profiles_threshold(self):
         # cosine(Same story A, Same story C) ~ 0.9799: above the default 0.92, below strict 0.99.
+        # Raw pairs are reported down to the 0.85 review floor either way; the echoed
+        # near_dup_min_cosine is the grouping threshold the active profile dictates.
         entries = [entry(1, "Same story A"), entry(2, "Same story C")]
         status, body, _ = self.request("POST", "/v1/near-duplicates", {"entries": entries})
         self.assertEqual(status, 200)
@@ -306,9 +308,16 @@ class NearDuplicatesEndpointTests(unittest.TestCase):
             "POST", "/v1/near-duplicates", {"entries": entries, "profile": "strict-profile"}
         )
         self.assertEqual(status, 200)
-        self.assertEqual(body["pairs"], [])
+        self.assertEqual(len(body["pairs"]), 1, "raw pairs still reach the 0.85 review floor")
         self.assertEqual(body["near_dup_min_cosine"], 0.99)
         self.assertEqual(body["profile"], "strict-profile")
+
+    def test_pairs_below_the_review_floor_are_not_reported(self):
+        # cosine(Orthogonal pair, Same story A) = 0: below even the 0.85 review floor.
+        entries = [entry(1, "Same story A"), entry(2, "Orthogonal pair")]
+        status, body, _ = self.request("POST", "/v1/near-duplicates", {"entries": entries})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["pairs"], [])
 
     def test_near_duplicates_falls_back_to_the_env_threshold_without_a_profile_value(self):
         from services.story_ranker.profiles import Profile
@@ -351,7 +360,8 @@ class NearDuplicatesEndpointTests(unittest.TestCase):
         )
         with urllib.request.urlopen(request, timeout=10) as response:
             body = json.loads(response.read())
-        self.assertEqual(body["pairs"], [])
+        # The env fallback is the grouping threshold; the raw pair (0.9799) is still reported.
+        self.assertEqual(len(body["pairs"]), 1)
         self.assertEqual(body["near_dup_min_cosine"], 0.99)
 
     def test_near_duplicates_unknown_profile_is_400_profile_unavailable(self):

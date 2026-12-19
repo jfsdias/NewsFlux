@@ -65,7 +65,13 @@ export const normalizeNearDuplicatesResponse = (response) => {
     }
     seen.add(key)
   }
-  return Object.freeze({ pairs: Object.freeze(pairs) })
+  // The cosine floor the server actually used (the active profile's near_dup_min_cosine, or the
+  // STORY_RANKER_NEAR_DUP_MIN_COSINE fallback). An older sidecar does not send it: null, and the
+  // caller keeps its frozen constant.
+  const rawMinCosine = Number(response?.near_dup_min_cosine)
+  const nearDupMinCosine =
+    Number.isFinite(rawMinCosine) && rawMinCosine >= 0 && rawMinCosine <= 1 ? rawMinCosine : null
+  return Object.freeze({ pairs: Object.freeze(pairs), nearDupMinCosine })
 }
 
 // Same sidecar auth as the rank call: the caller's Miniflux API key. A real Origin header is
@@ -79,7 +85,7 @@ const authHeaders = (auth) => {
 
 export const getNearDuplicates = async (
   entries,
-  { fetchImpl = globalThis.fetch, signal, auth } = {},
+  { fetchImpl = globalThis.fetch, signal, auth, profile = null } = {},
 ) => {
   const request = createStoryCandidateRequest(entries)
   if (request.entries.length < 2) {
@@ -94,19 +100,50 @@ export const getNearDuplicates = async (
   }
 
   const headers = { "content-type": "application/json", ...authHeaders(auth) }
-  const response = await fetchImpl(NEAR_DUPLICATES_ENDPOINT, {
-    method: "POST",
-    mode: "same-origin",
-    credentials: "omit",
-    cache: "no-store",
-    redirect: "error",
-    referrerPolicy: "strict-origin",
-    headers,
-    body: JSON.stringify({ entries: request.entries }),
-    signal,
-  })
+  const post = async (body) =>
+    fetchImpl(NEAR_DUPLICATES_ENDPOINT, {
+      method: "POST",
+      mode: "same-origin",
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+      referrerPolicy: "strict-origin",
+      headers,
+      body: JSON.stringify(body),
+      signal,
+    })
+
+  // `profile` is the similarity profile chosen in Settings (null = the server default), sent along
+  // so the sidecar reads near_dup_min_cosine from that profile.
+  const body = { entries: request.entries }
+  if (typeof profile === "string" && profile) {
+    body.profile = profile
+  }
+  const response = await post(body)
 
   if (!response?.ok) {
+    // A chosen profile the server does not know or cannot run answers 400 PROFILE_UNAVAILABLE:
+    // fall back to the server default exactly once and report it (same rule as /v1/rank).
+    if (response?.status === 400 && typeof profile === "string" && profile) {
+      let errorBody = null
+      try {
+        errorBody = await response.json()
+      } catch {
+        errorBody = null
+      }
+      if (errorBody?.code === "PROFILE_UNAVAILABLE") {
+        const fallbackResponse = await post({ entries: request.entries })
+        if (!fallbackResponse?.ok) {
+          throw new Error(
+            `Near-duplicate detection failed with HTTP ${fallbackResponse?.status ?? "unknown"}`,
+          )
+        }
+        return {
+          ...normalizeNearDuplicatesResponse(await fallbackResponse.json()),
+          profileFallback: true,
+        }
+      }
+    }
     throw new Error(`Near-duplicate detection failed with HTTP ${response?.status ?? "unknown"}`)
   }
 

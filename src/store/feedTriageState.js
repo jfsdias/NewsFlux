@@ -6,7 +6,14 @@ import { dataState } from "./dataState"
 import { settingsState } from "./settingsState"
 
 import { getNearDuplicates, nearDuplicatesEndpoint } from "@/utils/feed-triage/api"
-import { isLargeView, projectRepeatedGroups, triageView } from "@/utils/feed-triage/triage"
+import { getTriageReview, triageReviewEndpoint } from "@/utils/feed-triage/review"
+import {
+  applyReviewVerdicts,
+  isLargeView,
+  projectRepeatedGroups,
+  triageView,
+  uncertainReviewItems,
+} from "@/utils/feed-triage/triage"
 
 // Local "not clickbait" feedback, per feed, never sent to the server. Each 3 dismissals raise that
 // feed's threshold by +0.1 (ceiling 0.95) — see clickbait.js.
@@ -82,8 +89,10 @@ export const dismissClickbaitEntry = (entryId, feedId) => {
   return next[id]
 }
 
-// The L2 answer of the last triage run (fail-open: empty when the flag is off or the server is down).
-export const nearDupPairsState = atom({ requestKey: null, pairs: [] })
+// The L2 answer of the last triage run (fail-open: empty when the flag is off or the server is
+// down). `nearDupMinCosine` is the cosine floor the active similarity profile used, echoed by the
+// sidecar; null when the sidecar does not send it (older deployment -> the frozen constant).
+export const nearDupPairsState = atom({ requestKey: null, pairs: [], nearDupMinCosine: null })
 
 // The last triage result, scoped to the view that produced it.
 export const feedTriageResultState = atom({
@@ -92,6 +101,47 @@ export const feedTriageResultState = atom({
   groups: [],
   clickbait: {},
 })
+
+// The last LLM review (POST /v1/triage-review), scoped to the view that produced it. Fail-open:
+// when the endpoint is unavailable or fails, verdicts are empty and the marks stay unchanged.
+export const triageReviewState = atom({
+  scope: null,
+  available: false,
+  reasonCode: null,
+  verdicts: [],
+  pairById: new Map(),
+})
+
+// Opt-in (OFF by default): keep the LLM verdicts locally as distillation candidates. Local
+// storage only — nothing is ever sent anywhere else.
+const CANDIDATES_KEY = "feed-triage:llm-candidates"
+const CANDIDATES_CAP = 500
+
+const keepReviewCandidatesLocally = (items, verdicts) => {
+  try {
+    const byKey = new Map(items.map((item) => [`${item.kind}:${item.id}`, item]))
+    const raw = globalThis.localStorage?.getItem(CANDIDATES_KEY)
+    const existing = raw ? JSON.parse(raw) : []
+    const rows = Array.isArray(existing) ? existing : []
+    for (const verdict of verdicts) {
+      const item = byKey.get(`${verdict?.kind}:${verdict?.id}`)
+      if (!item) {
+        continue
+      }
+      rows.push({
+        id: item.id,
+        kind: item.kind,
+        title: item.title,
+        ...(item.pair_title ? { pair_title: item.pair_title } : {}),
+        verdict: verdict.verdict,
+        signals: verdict.signals ?? [],
+      })
+    }
+    globalThis.localStorage?.setItem(CANDIDATES_KEY, JSON.stringify(rows.slice(-CANDIDATES_CAP)))
+  } catch {
+    // Best-effort local state.
+  }
+}
 
 // Expanded repeated groups, like the duplicate view state.
 export const feedTriageViewState = atom({ scope: null, ids: new Set() })
@@ -183,7 +233,14 @@ export const startFeedTriageRuntime = ({ getPairs = getNearDuplicates } = {}) =>
 
     if (!settings.feedTriage || !Array.isArray(entries) || entries.length < 2) {
       feedTriageResultState.set({ scope, largeView: false, groups: [], clickbait: {} })
-      nearDupPairsState.set({ requestKey: scope, pairs: [] })
+      nearDupPairsState.set({ requestKey: scope, pairs: [], nearDupMinCosine: null })
+      triageReviewState.set({
+        scope,
+        available: false,
+        reasonCode: null,
+        verdicts: [],
+        pairById: new Map(),
+      })
       return
     }
 
@@ -191,8 +248,10 @@ export const startFeedTriageRuntime = ({ getPairs = getNearDuplicates } = {}) =>
     const windowEntries = entries.slice(0, TRIAGE_ENTRY_CAP)
     const largeView = isLargeView(windowEntries)
 
-    // L2 (fail-open): flag off, no auth or any error -> empty pairs, L1+L3 still run.
+    // L2 (fail-open): flag off, no auth or any error -> empty pairs, L1+L3 still run. The selected
+    // similarity profile travels with the request, so the sidecar reads near_dup_min_cosine from it.
     let pairs = []
+    let nearDupMinCosine = null
     if (largeView && nearDuplicatesEndpoint()) {
       abortController?.abort()
       abortController = new AbortController()
@@ -200,15 +259,17 @@ export const startFeedTriageRuntime = ({ getPairs = getNearDuplicates } = {}) =>
         const response = await getPairs(windowEntries, {
           signal: abortController.signal,
           auth: authState.get(),
+          profile: settings.similarityProfile ?? null,
         })
         if (!disposed && feedTriageResultState.get().scope !== scope) {
           pairs = response.pairs
-          nearDupPairsState.set({ requestKey: scope, pairs })
+          nearDupMinCosine = response.nearDupMinCosine ?? null
+          nearDupPairsState.set({ requestKey: scope, pairs, nearDupMinCosine })
         }
       } catch {
         pairs = []
         if (!disposed) {
-          nearDupPairsState.set({ requestKey: scope, pairs: [] })
+          nearDupPairsState.set({ requestKey: scope, pairs: [], nearDupMinCosine: null })
         }
       }
     }
@@ -216,27 +277,100 @@ export const startFeedTriageRuntime = ({ getPairs = getNearDuplicates } = {}) =>
     if (disposed) {
       return
     }
+
+    // The LLM review of the uncertain band runs after the triage is published, only while the
+    // view is visible, never blocking render: on any failure the marks stay as they are.
+    const maybeReview = async (result) => {
+      if (!triageReviewEndpoint()) {
+        return
+      }
+      if (globalThis.document !== undefined && globalThis.document.visibilityState !== "visible") {
+        return
+      }
+      const { items, pairById } = uncertainReviewItems(windowEntries, {
+        clickbait: result.clickbait,
+        nearDupPairs: pairs,
+        nearDupMinCosine,
+      })
+      if (items.length === 0) {
+        if (!disposed && feedTriageResultState.get().scope === scope) {
+          triageReviewState.set({
+            scope,
+            available: false,
+            reasonCode: null,
+            verdicts: [],
+            pairById: new Map(),
+          })
+        }
+        return
+      }
+      try {
+        const review = await getTriageReview(items, {
+          signal: abortController?.signal,
+          auth: authState.get(),
+        })
+        if (disposed || feedTriageResultState.get().scope !== scope) {
+          return
+        }
+        triageReviewState.set({
+          scope,
+          available: review.available,
+          reasonCode: review.reasonCode,
+          verdicts: review.verdicts,
+          pairById,
+        })
+        if (!review.available || review.verdicts.length === 0) {
+          return
+        }
+        const merged = applyReviewVerdicts(result, windowEntries, review.verdicts, {
+          pairById,
+          nearDupPairs: pairs,
+          nearDupMinCosine,
+          dismissedIds: dismissedClickbaitEntriesState.get(),
+        })
+        feedTriageResultState.set({ scope, ...merged })
+        if (settings.triageReviewKeepCandidates) {
+          keepReviewCandidatesLocally(items, review.verdicts)
+        }
+      } catch {
+        // Endpoint unavailable or call failed: marks unchanged, no error surface.
+        if (!disposed && feedTriageResultState.get().scope === scope) {
+          triageReviewState.set({
+            scope,
+            available: false,
+            reasonCode: null,
+            verdicts: [],
+            pairById: new Map(),
+          })
+        }
+      }
+    }
+
     try {
       const result = await runTriageInWorker({
         requestId,
         entries: windowEntries,
         nearDupPairs: pairs,
+        nearDupMinCosine,
         dismissCounts: feedTriageDismissalsState.get(),
         nowMs: Date.now(),
       })
       if (!disposed && feedTriageResultState.get().scope !== scope) {
         feedTriageResultState.set({ scope, ...result })
+        void maybeReview(result)
       }
     } catch {
       // Worker failure is fail-open too: keep L1+L3 by running on this thread once.
       try {
         const result = triageView(windowEntries, {
           nearDupPairs: pairs,
+          nearDupMinCosine,
           dismissCounts: feedTriageDismissalsState.get(),
           nowMs: Date.now(),
         })
         if (!disposed && feedTriageResultState.get().scope !== scope) {
           feedTriageResultState.set({ scope, ...result })
+          void maybeReview(result)
         }
       } catch {
         // Never break the list.

@@ -39,6 +39,16 @@ export const TRIAGE_FEED_WINDOW_MS = 24 * 60 * 60 * 1000
 export const NEAR_DUP_COSINE_MIN = 0.92
 export const TITLE_DICE_MIN = 0.6
 
+// LLM review (POST /v1/triage-review): only the uncertain band is ever sent — clickbait scores in
+// [0.35, 0.70) and near-dup pairs with cosine in [0.85, near_dup_min_cosine). At most 40 items
+// per view. The LLM may only confirm or clear marks inside that band.
+export const TRIAGE_REVIEW_MAX_ITEMS = 40
+export const UNCERTAIN_CLICKBAIT_MIN = 0.35
+export const UNCERTAIN_CLICKBAIT_MAX = 0.7
+export const UNCERTAIN_DUP_COSINE_MIN = 0.85
+// Signal appended to a confirmed badge so the tooltip shows "LLM" as a source.
+export const LLM_SIGNAL = "llm"
+
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
@@ -114,7 +124,7 @@ const pairKeyOf = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`)
  */
 export const findRepeatedGroups = (
   prepared,
-  { nearDupPairs = [], minCosine = NEAR_DUP_COSINE_MIN } = {},
+  { nearDupPairs = [], minCosine = NEAR_DUP_COSINE_MIN, confirmedPairs = new Set() } = {},
 ) => {
   const byId = new Map(prepared.map((item) => [item.id, item]))
   const cosineOf = new Map()
@@ -160,10 +170,15 @@ export const findRepeatedGroups = (
     if (simhashNear(a.simhash, b.simhash)) {
       return true
     }
-    // L2 semantic clause; the headline-conflict vetoes beat it.
+    // L2 semantic clause; the headline-conflict vetoes beat it, and beat an LLM-confirmed pair too.
     const vetoed = headlineConflict(a.signature, b.signature)
     if (vetoed) {
       return false
+    }
+    // An LLM-confirmed pair from the uncertain band groups — but only after the vetoes, so a
+    // number/negation conflict is never overridden.
+    if (confirmedPairs.has(pairKeyOf(a.id, b.id))) {
+      return true
     }
     const sameFeed = a.feedId === b.feedId
     const cosine = cosineOf.get(pairKeyOf(a.id, b.id))
@@ -274,7 +289,13 @@ export const scoreViewClickbait = (
  */
 export const triageView = (
   entries,
-  { nearDupPairs = [], dismissCounts = {}, nowMs = Date.now(), model } = {},
+  {
+    nearDupPairs = [],
+    nearDupMinCosine = null,
+    dismissCounts = {},
+    nowMs = Date.now(),
+    model,
+  } = {},
 ) => {
   const list = Array.isArray(entries) ? entries : []
   if (!isLargeView(list, nowMs)) {
@@ -284,9 +305,15 @@ export const triageView = (
     .map((entry) => ({ entry, prepared: prepareEntry(entry) }))
     .filter(({ prepared }) => Number.isFinite(prepared.id))
     .map(({ entry, prepared }) => ({ entry, prepared }))
+  // The L2 cosine floor comes from the active similarity profile (the server echoes it in the
+  // near-duplicates response); the frozen constant is the fallback for an older sidecar.
+  const minCosine =
+    Number.isFinite(nearDupMinCosine) && nearDupMinCosine >= 0 && nearDupMinCosine <= 1
+      ? nearDupMinCosine
+      : NEAR_DUP_COSINE_MIN
   const groups = findRepeatedGroups(
     prepared.map(({ prepared: item }) => item),
-    { nearDupPairs },
+    { nearDupPairs, minCosine },
   )
   const clickbait = scoreViewClickbait(
     prepared.map(({ prepared: item }) => item),
@@ -294,6 +321,156 @@ export const triageView = (
     { dismissCounts, model },
   )
   return { largeView: true, groups, clickbait }
+}
+
+const reviewThreshold = (nearDupMinCosine) =>
+  Number.isFinite(nearDupMinCosine) && nearDupMinCosine >= 0 && nearDupMinCosine <= 1
+    ? nearDupMinCosine
+    : NEAR_DUP_COSINE_MIN
+
+const entryFeedId = (entry) => Number(entry?.feed_id ?? entry?.feed?.id)
+
+/**
+ * The uncertain band of one triage result, as review items (titles only) for
+ * POST /v1/triage-review: clickbait scores in [0.35, 0.70) and near-dup pairs with cosine in
+ * [0.85, near_dup_min_cosine). At most TRIAGE_REVIEW_MAX_ITEMS items. Returns the items plus
+ * `pairById`, which maps a dup_pair item id back to its [a, b] entry ids.
+ */
+export const uncertainReviewItems = (
+  entries,
+  { clickbait = {}, nearDupPairs = [], nearDupMinCosine = null } = {},
+) => {
+  const threshold = reviewThreshold(nearDupMinCosine)
+  const list = Array.isArray(entries) ? entries : []
+  const byId = new Map(list.map((entry) => [Number(entry?.id), entry]))
+
+  const clickbaitItems = []
+  for (const [idKey, value] of Object.entries(clickbait ?? {})) {
+    const score = Number(value?.score)
+    if (!(score >= UNCERTAIN_CLICKBAIT_MIN && score < UNCERTAIN_CLICKBAIT_MAX)) {
+      continue
+    }
+    const entry = byId.get(Number(idKey))
+    const feedId = entryFeedId(entry)
+    const title = typeof entry?.title === "string" ? entry.title : ""
+    if (!entry || !Number.isFinite(feedId) || !title) {
+      continue
+    }
+    clickbaitItems.push({ id: Number(idKey), feed_id: feedId, kind: "clickbait", title })
+  }
+
+  const dupItems = []
+  const pairById = new Map()
+  for (const pair of nearDupPairs ?? []) {
+    const a = Number(pair?.entryAId ?? pair?.entry_a_id)
+    const b = Number(pair?.entryBId ?? pair?.entry_b_id)
+    const cosine = Number(pair?.cosine)
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a === b || !Number.isFinite(cosine)) {
+      continue
+    }
+    if (!(cosine >= UNCERTAIN_DUP_COSINE_MIN && cosine < threshold)) {
+      continue
+    }
+    const entryA = byId.get(a)
+    const entryB = byId.get(b)
+    const titleA = typeof entryA?.title === "string" ? entryA.title : ""
+    const titleB = typeof entryB?.title === "string" ? entryB.title : ""
+    const feedId = entryFeedId(entryA)
+    if (!entryA || !entryB || !titleA || !titleB || !Number.isFinite(feedId)) {
+      continue
+    }
+    dupItems.push({ id: a, feed_id: feedId, kind: "dup_pair", title: titleA, pair_title: titleB })
+    pairById.set(a, [a, b])
+  }
+
+  const items = [...clickbaitItems, ...dupItems].slice(0, TRIAGE_REVIEW_MAX_ITEMS)
+  const keptIds = new Set(items.map((item) => `${item.kind}:${item.id}`))
+  const keptPairById = new Map()
+  for (const [id, pair] of pairById) {
+    if (keptIds.has(`dup_pair:${id}`)) {
+      keptPairById.set(id, pair)
+    }
+  }
+  return { items, pairById: keptPairById }
+}
+
+/**
+ * Merge LLM verdicts into a triage result. The LLM may only confirm or clear marks inside the
+ * uncertain band; it never overrides a heuristic hit (same canonical URL / identical normalized
+ * title — those already group) or the number/negation vetoes (applied in findRepeatedGroups
+ * before any confirmed pair), and the owner's "not clickbait" feedback always wins.
+ */
+export const applyReviewVerdicts = (
+  result,
+  entries,
+  verdicts,
+  {
+    pairById = new Map(),
+    nearDupPairs = [],
+    nearDupMinCosine = null,
+    dismissedIds = new Set(),
+  } = {},
+) => {
+  if (!result?.largeView || !Array.isArray(verdicts) || verdicts.length === 0) {
+    return result
+  }
+  const threshold = reviewThreshold(nearDupMinCosine)
+  const list = Array.isArray(entries) ? entries : []
+  const prepared = list
+    .map((entry) => prepareEntry(entry))
+    .filter((item) => Number.isFinite(item.id))
+
+  const band = new Set()
+  for (const [idKey, value] of Object.entries(result.clickbait ?? {})) {
+    const score = Number(value?.score)
+    if (score >= UNCERTAIN_CLICKBAIT_MIN && score < UNCERTAIN_CLICKBAIT_MAX) {
+      band.add(Number(idKey))
+    }
+  }
+
+  const confirmedPairs = new Set()
+  const clickbait = { ...result.clickbait }
+  for (const verdict of verdicts) {
+    const id = Number(verdict?.id)
+    if (!Number.isFinite(id)) {
+      continue
+    }
+    if (verdict?.kind === "clickbait") {
+      if (!band.has(id) || dismissedIds.has(id)) {
+        continue
+      }
+      const current = clickbait[id]
+      if (!current) {
+        continue
+      }
+      if (verdict?.verdict === "confirm") {
+        const signals = [...(current.signals ?? [])]
+        if (!signals.includes(LLM_SIGNAL)) {
+          signals.push(LLM_SIGNAL)
+        }
+        clickbait[id] = { ...current, isClickbait: true, signals: signals.slice(0, 4) }
+      } else if (verdict?.verdict === "clear") {
+        clickbait[id] = { ...current, isClickbait: false }
+      }
+    } else if (verdict?.kind === "dup_pair" && verdict?.verdict === "confirm") {
+      const pair = pairById.get(id)
+      if (!pair) {
+        continue
+      }
+      const [a, b] = pair
+      if (!prepared.some((item) => item.id === a) || !prepared.some((item) => item.id === b)) {
+        continue
+      }
+      confirmedPairs.add(pairKeyOf(a, b))
+    }
+  }
+
+  const groups = findRepeatedGroups(prepared, {
+    nearDupPairs,
+    minCosine: threshold,
+    confirmedPairs,
+  })
+  return { ...result, groups, clickbait }
 }
 
 export { DAY_MS }
