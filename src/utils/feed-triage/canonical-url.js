@@ -11,6 +11,7 @@ const AMP_OUTPUT_TYPE = /^amp$/i
  * `outputType=amp` removed, remaining parameters sorted, `/amp/` path segments and the trailing
  * slash removed. Returns null when the URL is missing or not an http(s) URL.
  */
+// eslint-disable-next-line import/prefer-default-export -- the named export is the module API (the release/knip gates track it)
 export const canonicalUrl = (value) => {
   if (typeof value !== "string" || !value.trim()) {
     return null
@@ -49,5 +50,3 @@ export const canonicalUrl = (value) => {
 
   return `${url.protocol}//${host}${pathname}${search}`
 }
-
-export default canonicalUrl

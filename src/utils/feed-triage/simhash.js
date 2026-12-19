@@ -15,7 +15,7 @@ const FNV_PRIME = 0x00_00_01_00_00_00_01_b3n
 const MASK_64 = 0xff_ff_ff_ff_ff_ff_ff_ffn
 
 /** FNV-1a 64-bit of a string, over its UTF-16 code units (stable across platforms and runs). */
-export const hash64 = (text) => {
+const hash64 = (text) => {
   let hash = FNV_OFFSET
   for (const unit of String(text ?? "")) {
     hash ^= BigInt(unit.codePointAt(0))

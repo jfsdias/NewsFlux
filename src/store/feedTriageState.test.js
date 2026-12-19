@@ -60,7 +60,7 @@ const {
   startFeedTriageRuntime,
   toggleRepeatedGroup,
   triageReviewState,
-} = await load("store/feedTriageState.js")
+} = await import("./feedTriageState.js") // eslint-disable-line import/extensions -- literal specifier: knip follows it, so the atoms the test reads stay counted as used
 
 const entries = [
   { id: 1, title: "same", status: "unread" },

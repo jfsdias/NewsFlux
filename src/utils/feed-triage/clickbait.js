@@ -167,9 +167,9 @@ const LEAD_WORDS = 60
 
 // A feed's own threshold rises with local "not clickbait" feedback: +0.1 per 3 dismissals,
 // capped at 0.95. Never sent to the server.
-export const CLICKBAIT_FEED_THRESHOLD_CEILING = 0.95
-export const CLICKBAIT_DISMISSALS_PER_STEP = 3
-export const CLICKBAIT_FEED_STEP = 0.1
+const CLICKBAIT_FEED_THRESHOLD_CEILING = 0.95
+const CLICKBAIT_DISMISSALS_PER_STEP = 3
+const CLICKBAIT_FEED_STEP = 0.1
 
 export const feedClickbaitThreshold = (baseThreshold, dismissCount) =>
   Math.min(

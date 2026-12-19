@@ -5,19 +5,21 @@
 // exactly as the heuristics left them and nothing is surfaced as an error.
 
 // Node's direct contract tests require explicit sibling extensions.
+// eslint-disable-next-line import/no-relative-parent-imports -- the build flag lives in one place only, so the minified bundle keeps a single flag ternary for the release governance bundle check
+import { storyCandidateRankingEndpoint } from "../story-candidate-api.js" // eslint-disable-line import/extensions
+
 import { isDupPairReviewId, TRIAGE_REVIEW_MAX_ITEMS } from "./triage.js" // eslint-disable-line import/extensions
 
 export const TRIAGE_REVIEW_ENDPOINT = "/api/story-candidates/v1/triage-review"
 
 // The triage-review endpoint when this build enables story candidate ranking, else null (same
-// flag as /v1/rank and /v1/near-duplicates).
-export const triageReviewEndpoint = (
-  configured = import.meta.env?.VITE_STORY_CANDIDATE_RANKING,
-  endpoint = TRIAGE_REVIEW_ENDPOINT,
-) => (configured === "1" ? endpoint : null)
+// flag as /v1/rank and /v1/near-duplicates, read through storyCandidateRankingEndpoint so the
+// release governance bundle check still finds exactly one flag ternary in the minified bundle).
+export const triageReviewEndpoint = (configured, endpoint = TRIAGE_REVIEW_ENDPOINT) =>
+  storyCandidateRankingEndpoint(configured, endpoint)
 
-export const REVIEW_KINDS = Object.freeze(["clickbait", "dup_pair"])
-export const REVIEW_VERDICTS = Object.freeze(["confirm", "clear"])
+const REVIEW_KINDS = Object.freeze(["clickbait", "dup_pair"])
+const REVIEW_VERDICTS = Object.freeze(["confirm", "clear"])
 
 const normalizeVerdict = (verdict) => {
   const rawId = verdict?.id

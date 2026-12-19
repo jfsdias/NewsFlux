@@ -65,7 +65,7 @@ const buildEntryContent = (index, imageBase) => {
   const image = hasImage
     ? `<figure><img src="${imageBase}/img/${index}.svg?w=${width}&h=${height}${broken ? "&broken=1" : ""}" width="${width}" height="${height}" alt="Imagem ${index}"><figcaption>Legenda ${index}</figcaption></figure>`
     : ""
-  return `${image}<p>${filler.repeat(3)}</p><h2>Subtítulo</h2><p>${filler.repeat(8)}</p><blockquote>${filler}</blockquote><pre><code>const x = ${index}\nconsole.log(x)</code></pre><p>${filler.repeat(6)}</p>${uniqueParagraph(index)}`
+  return `${image}<p>${filler.repeat(3)}</p><h2>Subtítulo</h2><p>${filler.repeat(8)}</p><blockquote>${filler}</blockquote><pre><code>const x = ${index}\nconsole.log(x)</code></pre><p>${filler.repeat(6)}</p>${uniqueParagraph(index).repeat(8)}`
 }
 
 // A per-index paragraph of distinct words, so two different synthetic entries are not
@@ -100,9 +100,12 @@ const UNIQUE_VOCAB = [
 const uniqueParagraph = (index) => {
   const words = []
   let n = (index * 2_654_435_761) % 2_147_483_647
-  for (let step = 0; step < 24; step += 1) {
+  for (let step = 0; step < 30; step += 1) {
     n = (n * 1_103_515_245 + 12_345) % 2_147_483_648
-    words.push(UNIQUE_VOCAB[n % UNIQUE_VOCAB.length])
+    // The index suffix gives every default entry its own token multiset; the shared filler alone
+    // keeps all SimHashes within Hamming 3, which would collapse the whole default list into one
+    // feed-triage group (and make the list unscrollable in the UX-REACH scenarios).
+    words.push(`${UNIQUE_VOCAB[n % UNIQUE_VOCAB.length]}${index}`)
   }
   return `<p>Registro ${index}: ${words.join(" ")}.</p>`
 }

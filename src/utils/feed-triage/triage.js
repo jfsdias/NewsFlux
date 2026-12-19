@@ -33,21 +33,21 @@ import { simhash64, simhashNear } from "./simhash.js" // eslint-disable-line imp
 // feed with >= 30 entries published in the last 24 h. Only such views run the triage.
 export const TRIAGE_MIN_ENTRIES = 40
 export const TRIAGE_FEED_DAILY_MIN = 30
-export const TRIAGE_FEED_WINDOW_MS = 24 * 60 * 60 * 1000
+const TRIAGE_FEED_WINDOW_MS = 24 * 60 * 60 * 1000
 
 // Decision thresholds (frozen by the spec).
-export const NEAR_DUP_COSINE_MIN = 0.92
-export const TITLE_DICE_MIN = 0.6
+const NEAR_DUP_COSINE_MIN = 0.92
+const TITLE_DICE_MIN = 0.6
 
 // LLM review (POST /v1/triage-review): only the uncertain band is ever sent — clickbait scores in
 // [0.35, 0.70) and near-dup pairs with cosine in [0.85, near_dup_min_cosine). At most 40 items
 // per view. The LLM may only confirm or clear marks inside that band.
 export const TRIAGE_REVIEW_MAX_ITEMS = 40
-export const UNCERTAIN_CLICKBAIT_MIN = 0.35
-export const UNCERTAIN_CLICKBAIT_MAX = 0.7
-export const UNCERTAIN_DUP_COSINE_MIN = 0.85
+const UNCERTAIN_CLICKBAIT_MIN = 0.35
+const UNCERTAIN_CLICKBAIT_MAX = 0.7
+const UNCERTAIN_DUP_COSINE_MIN = 0.85
 // Signal appended to a confirmed badge so the tooltip shows "LLM" as a source.
-export const LLM_SIGNAL = "llm"
+const LLM_SIGNAL = "llm"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -122,7 +122,7 @@ const pairKeyOf = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`)
  * `duplicate_item`). Stable under swapping a/b, and deduped before sending (see
  * `uncertainReviewItems`).
  */
-export const dupPairReviewId = (a, b) => `pair:${Math.min(a, b)}:${Math.max(a, b)}`
+const dupPairReviewId = (a, b) => `pair:${Math.min(a, b)}:${Math.max(a, b)}`
 
 export const isDupPairReviewId = (value) => {
   if (typeof value !== "string") {
@@ -277,7 +277,7 @@ export const projectRepeatedGroups = (entries, groups, expandedIds = new Set()) 
  * Clickbait (L3) for every entry of a large view. `dismissCounts` maps feedId -> local "not
  * clickbait" dismissals; each 3 raise that feed's threshold by +0.1 (ceiling 0.95).
  */
-export const scoreViewClickbait = (
+const scoreViewClickbait = (
   prepared,
   entries,
   { dismissCounts = {}, model = CLICKBAIT_MODEL } = {},
@@ -507,5 +507,3 @@ export const applyReviewVerdicts = (
   })
   return { ...result, groups, clickbait }
 }
-
-export { DAY_MS }

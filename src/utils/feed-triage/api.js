@@ -5,6 +5,8 @@
 // as fail-open: error/429/flag off means L1+L3 still run without L2.
 
 // Node's direct contract tests require explicit sibling extensions.
+// eslint-disable-next-line import/no-relative-parent-imports -- the build flag lives in one place only, so the minified bundle keeps a single flag ternary for the release governance bundle check
+import { storyCandidateRankingEndpoint } from "../story-candidate-api.js" // eslint-disable-line import/extensions
 import {
   createStoryCandidateRequest,
   STORY_CANDIDATE_K,
@@ -14,11 +16,10 @@ import {
 export const NEAR_DUPLICATES_ENDPOINT = "/api/story-candidates/v1/near-duplicates"
 
 // The near-duplicates endpoint when this build enables story candidate ranking, else null (same
-// flag as /v1/rank; the ternary shape is read back by the release governance bundle check).
-export const nearDuplicatesEndpoint = (
-  configured = import.meta.env?.VITE_STORY_CANDIDATE_RANKING,
-  endpoint = NEAR_DUPLICATES_ENDPOINT,
-) => (configured === "1" ? endpoint : null)
+// flag as /v1/rank, read through storyCandidateRankingEndpoint so the release governance bundle
+// check still finds exactly one flag ternary in the minified bundle).
+export const nearDuplicatesEndpoint = (configured, endpoint = NEAR_DUPLICATES_ENDPOINT) =>
+  storyCandidateRankingEndpoint(configured, endpoint)
 
 const normalizePositiveInteger = (value) => {
   const numeric = Number(value)
