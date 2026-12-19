@@ -24,6 +24,7 @@ READING_SIGNALS = "5df9e3948217e90af03b17244a6d713041c12d70703a0cf38ef13f7c36e9d
 SECURITY_HEADERS = "2b2a82fe899f155809de0ba7bb4f6c32fec99f9d795d21e447d9453a9f836bd6"
 STORY_RANKER = "9f1aba16eec7c07413601aaa9824e05d26312508a77d3a45a194b84058b9b970"
 DISCOVER = "555694f91846f33be0c04e9e0e2bee0add56e8400e517895da72977888efabb9"
+CONTENT_FALLBACK = "31804ede15e6eed50606259f3019f8fd7098d7891e338706d74f8950bafd55a6"
 REPO = HERE.parent.parent.parent
 
 FAKE_DOCKER = textwrap.dedent(r'''
@@ -95,6 +96,10 @@ class CaddyTransitionTests(unittest.TestCase):
             ["git", "show", "82d9e6c8891818abbb6073f318e7f4cfcdf083d7:ops/deploy/article-intel-pilot/Caddyfile"],
             cwd=REPO, check=True, capture_output=True).stdout
         assert hashlib.sha256(self.discover).hexdigest() == DISCOVER
+        self.content_fallback = subprocess.run(
+            ["git", "show", "6e3fcf2ba24ccf284b8e9b1969e64574a9ce03b9:ops/deploy/article-intel-pilot/Caddyfile"],
+            cwd=REPO, check=True, capture_output=True).stdout
+        assert hashlib.sha256(self.content_fallback).hexdigest() == CONTENT_FALLBACK
         self.target = self.stage1 + b"\n# synthetic release target: admin routes would be added here\n"
         # Exact source repo the release script requires (clean checkout at APPROVED_SHA).
         src_repo = root / "origin"
@@ -220,6 +225,27 @@ class CaddyTransitionTests(unittest.TestCase):
         code, out = self.op("rollback-caddy")
         self.assertEqual(code, 0, out)
         self.assertEqual(sha(self.caddy), DISCOVER)
+
+    def test_content_fallback_state_is_an_accepted_prior_state(self):
+        # The #445 state (live through #455, before the profiles route) must migrate and roll back exactly.
+        self.caddy.write_bytes(self.content_fallback)
+        code, out = self.op("update-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"CADDY_FROM_SHA256={CONTENT_FALLBACK}", out)
+        code, out = self.op("rollback-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sha(self.caddy), CONTENT_FALLBACK)
+
+    def test_main_caddyfile_routes_the_profile_list_only_as_a_trusted_get(self):
+        source = (REPO / "ops/deploy/article-intel-pilot/Caddyfile").read_text()
+        block = source.split("@storyProfiles {", 1)[1].split("\n}", 1)[0]
+        for line in ("path /api/story-candidates/v1/profiles", "method GET", "header X-Miniflux-API-Key *",
+                     "header X-Forwarded-Proto https", "remote_ip {$NEWSFLUX_PILOT_TRUSTED_PROXY_IP}"):
+            self.assertIn(line, block)
+        handler = source.split("handle @storyProfiles {", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("reverse_proxy {$STORY_RANKER_UPSTREAM:story-ranker:8787}", handler)
+        self.assertIn("header_up X-Forwarded-For {client_ip}", handler)
+        self.assertLess(source.index("@storyProfiles {"), source.index("handle /api/story-candidates/* {"))
 
     def test_update_caddy_runs_standalone_after_a_reader_only_release(self):
         # prepare -> reader -> update-caddy with the same APPROVED_SHA: the Caddy step needs only the exact

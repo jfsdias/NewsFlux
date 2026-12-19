@@ -72,6 +72,22 @@ handle @storyRank {
         header_up X-Forwarded-For {client_ip}
     }
 }
+# The similarity profile list (GET /v1/profiles) is read-only and tiny: same key and
+# trusted-edge gates as ranking, GET only, no request body.
+@storyProfiles {
+    path /api/story-candidates/v1/profiles
+    method GET
+    header X-Miniflux-API-Key *
+    header X-Forwarded-Proto https
+    remote_ip {$NEWSFLUX_PILOT_TRUSTED_PROXY_IP}
+}
+handle @storyProfiles {
+    uri strip_prefix /api/story-candidates
+    reverse_proxy {$STORY_RANKER_UPSTREAM:story-ranker:8787} {
+        header_up X-Forwarded-Proto https
+        header_up X-Forwarded-For {client_ip}
+    }
+}
 handle /api/story-candidates/* {
     respond 403
 }

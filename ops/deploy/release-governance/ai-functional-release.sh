@@ -66,6 +66,7 @@ LOCK="${NEWSFLUX_RELEASE_LOCK:-/run/lock/newsflux-release.lock}"
 #   2b2a82f… security-headers Caddyfile (b961d7f9, #366: CSP + HSTS; live since 54c5459b)
 #   9f1aba1… story-ranker Caddyfile (1058a721, #395: edge-owned HSTS + trusted story rank route)
 #   555694f… discover Caddyfile (82d9e6c8: discover headlines route; main before #445)
+#   31804ed… content-fallback Caddyfile (6e3fcf2b, #445; live through 223c53db, before the profiles route)
 ACCEPTED_PRIOR_CADDY_SHAS=(
   6970ee2b48b3c2e904a3a7fb5460afcb2fcad6e3647b55b812b68a1c1fdc9108
   56d434b9c81e66d9e03a827be3bd42f48dd68636c83a0ea9baa70322f30f95d6
@@ -74,6 +75,7 @@ ACCEPTED_PRIOR_CADDY_SHAS=(
   2b2a82fe899f155809de0ba7bb4f6c32fec99f9d795d21e447d9453a9f836bd6
   9f1aba16eec7c07413601aaa9824e05d26312508a77d3a45a194b84058b9b970
   555694f91846f33be0c04e9e0e2bee0add56e8400e517895da72977888efabb9
+  31804ede15e6eed50606259f3019f8fd7098d7891e338706d74f8950bafd55a6
 )
 CADDY_STATE_DIR="$RELEASE_DIR/caddy"
 # Test-only fault injection for the disposable rehearsals; ignored for the production release root.
