@@ -96,15 +96,16 @@
   font-style: italic;
 }
 
+/* Feed and category titles in the navigation never truncate with an ellipsis: they wrap (breaking
+   a too-long word only when it cannot fit), like on the Sources page. */
 .sidebar-expanded .category-title > :first-child,
 .sidebar-expanded .custom-menu-item > :first-child,
 .custom-menu-link .custom-menu-item > :first-child {
   flex: 1 1 auto;
   min-width: 0;
   width: auto !important;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .sidebar-expanded .custom-menu-item > :first-child > .arco-icon {
@@ -612,9 +613,8 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   font-style: normal;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .current-source-section {

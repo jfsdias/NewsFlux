@@ -168,6 +168,10 @@ const CategoryCard = ({
   const stale = feeds.filter((feed) => healthByFeed.get(feed.id)?.status === "stale").length
   const errors = feeds.filter((feed) => healthByFeed.get(feed.id)?.status === "error").length
   const meta = polyglot.t("sources.feed_count", { smart_count: totalFeeds })
+  const chevronLabel = polyglot.t(
+    expanded ? "home_page.collapse_category" : "home_page.expand_category",
+    { name },
+  )
   const summary = (
     <>
       <span className="sources-category-text">
@@ -190,7 +194,6 @@ const CategoryCard = ({
         count={unread}
         srLabel={polyglot.t("sources.unread_count", { smart_count: unread })}
       />
-      {expandable && <IconRight aria-hidden="true" className="sources-category-chevron" />}
     </>
   )
 
@@ -247,6 +250,19 @@ const CategoryCard = ({
             <IconMoreVertical aria-hidden="true" />
           </button>
         </Dropdown>
+        {expandable && (
+          <button
+            aria-controls={contentId}
+            aria-expanded={expanded}
+            aria-label={chevronLabel}
+            className="sources-category-chevron"
+            data-category-chevron={category.id}
+            type="button"
+            onClick={onToggle}
+          >
+            <IconRight aria-hidden="true" />
+          </button>
+        )}
       </div>
       <ul
         aria-labelledby={`${contentId}-heading`}

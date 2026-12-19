@@ -26,10 +26,20 @@
   min-height: 0;
 }
 
+/* The SimpleBar content wrapper (and, on the native scroller, the content inside it) fills the
+   scroll area so short pages still centre their states. */
 .home-editorial-scroll .simplebar-content,
-.home-editorial-scroll.adaptive-scroll-area-native {
+.home-editorial-content {
   min-width: 0;
   min-height: 100%;
+}
+
+/* The native scroller is a flex child of .home-editorial, beside the header bar: min-height: 0
+   (not 100%) keeps it inside the column, so its bottom edge stops at the column's end — above the
+   floating tab bar — instead of overflowing under it by the header's height. */
+.home-editorial-scroll.adaptive-scroll-area-native {
+  min-width: 0;
+  min-height: 0;
 }
 
 .home-editorial-content {

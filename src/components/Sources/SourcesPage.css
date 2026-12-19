@@ -9,7 +9,6 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
   background-color: var(--nf-canvas);
-  padding-bottom: calc(56px + 24px + env(safe-area-inset-bottom, 0px));
   color: var(--nf-text-primary);
 }
 
@@ -180,8 +179,13 @@
   outline-offset: 2px;
 }
 
+/* The bottom reserve lives on this in-flow child, never as padding on the .sources-page scroller
+   itself: WebKit drops a scroll container's bottom padding from its scrollable extent, which let
+   the last row rest under the floating bar. In flow, the last row always scrolls fully above the
+   bar: the reserve is the bar clearance (height + inset + safe area) plus a little breathing room. */
 .sources-body {
   padding-top: 4px;
+  padding-bottom: calc(var(--nf-floating-bar-clearance) + 12px);
 }
 
 /* ---------- category card ---------- */
@@ -194,11 +198,20 @@
   overflow: hidden;
 }
 
+/* The header is one flex row: the heading (name, pills, count) grows, the actions button sits in
+   flow right after it and the chevron last, so the row reads [count][⋮][chevron] — the count
+   before the ⋮ exactly like a feed row — and all of them stay vertically centred however many
+   lines the wrapped name takes. */
 .sources-category-header {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .sources-category-heading {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   font: inherit;
 }
@@ -234,13 +247,14 @@ button.sources-category-toggle:focus-visible {
   min-width: 0;
 }
 
+/* Feed and category titles never truncate with an ellipsis: they wrap (breaking a too-long word
+   only when it cannot fit) so the full name stays readable in navigation. */
 .sources-category-name {
   display: block;
-  overflow: hidden;
   font: var(--nf-type-card-title);
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .sources-category-meta {
@@ -250,17 +264,35 @@ button.sources-category-toggle:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-/* The chevron sits at the far right; the actions button is placed in the gap before it. */
-.sources-category-chevron {
+/* The header row reads [count][⋮][chevron]: the chevron is its own toggle control — the same
+   handler as the header button, a >= 44px hit area and its own aria-expanded — and stays the
+   row's last item, at the far right. */
+button.sources-category-chevron {
+  display: inline-grid;
   flex: none;
-  margin-left: 48px;
-  margin-right: 4px;
+  place-items: center;
+  margin: 0 4px 0 0;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  width: var(--mobile-form-control-size);
+  height: var(--mobile-form-control-size);
   color: var(--nf-text-tertiary);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button.sources-category-chevron .arco-icon {
   font-size: 20px;
   transition: transform 180ms ease;
 }
 
-.sources-category[data-expanded="true"] .sources-category-chevron {
+button.sources-category-chevron:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: -2px;
+}
+
+.sources-category[data-expanded="true"] button.sources-category-chevron .arco-icon {
   transform: rotate(90deg);
 }
 
@@ -286,10 +318,9 @@ button.sources-category-toggle:focus-visible {
 }
 
 .sources-category-more {
-  position: absolute;
-  top: 50%;
-  right: 40px;
-  transform: translateY(-50%);
+  position: static;
+  flex: none;
+  margin: 0;
 }
 
 .sources-category[data-expanded="false"] .sources-feed-list {
@@ -368,12 +399,11 @@ button.sources-category-toggle:focus-visible {
 
 .sources-feed-title {
   display: block;
-  overflow: hidden;
   color: var(--nf-text-primary);
   font: var(--nf-type-body);
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .sources-feed-meta {
@@ -652,13 +682,14 @@ button.sources-category-toggle:focus-visible {
 }
 
 .sources-attention-name {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
-  overflow: hidden;
   color: var(--nf-text-primary);
   font: var(--nf-type-body);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .sources-attention-message,

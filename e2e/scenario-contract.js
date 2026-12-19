@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 85
+export const E2E_SCENARIO_CONTRACT_VERSION = 87
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -503,4 +503,22 @@ export const EXPECTED_SCENARIOS = [
   { id: "SIM-PROFILE-4-dark", state: "PASSED" },
   { id: "SIM-PROFILE-5-390-light", state: "PASSED" },
   { id: "SIM-PROFILE-5-1280-dark", state: "PASSED" },
+  { id: "DUO-NAV-1-466-dark", state: "PASSED" },
+  { id: "DUO-NAV-1-466-light", state: "PASSED" },
+  { id: "DUO-NAV-1-420-dark", state: "PASSED" },
+  { id: "DUO-NAV-1-420-light", state: "PASSED" },
+  { id: "DUO-NAV-1-416-dark", state: "PASSED" },
+  { id: "DUO-NAV-1-416-light", state: "PASSED" },
+  { id: "DUO-NAV-1-390-dark", state: "PASSED" },
+  { id: "DUO-NAV-1-390-light", state: "PASSED" },
+  { id: "DUO-NAV-2-466", state: "PASSED" },
+  { id: "DUO-NAV-2-420", state: "PASSED" },
+  { id: "DUO-NAV-2-416", state: "PASSED" },
+  { id: "DUO-NAV-2-390", state: "PASSED" },
+  { id: "DUO-NAV-3-951", state: "PASSED" },
+  { id: "DUO-NAV-4-466", state: "PASSED" },
+  { id: "DUO-NAV-4-390", state: "PASSED" },
+  { id: "DUO-NAV-5", state: "PASSED" },
+  { id: "DUO-NAV-6-475", state: "PASSED" },
+  { id: "DUO-NAV-7-1280", state: "PASSED" },
 ]
