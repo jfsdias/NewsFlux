@@ -103,14 +103,25 @@ The owner reads NewsFlux mostly at night; the morning was only the first example
 - Queue: unchanged and already time-neutral: unread entries, oldest first, no time window.
 - Night use: in the dark theme the desk deck's Open key is a warm dark key with a cream label (the
   accent ring still marks it primary) instead of a large cream slab.
+- One summary surface: the summary sheet (`SummarySheet`). The reader's inline summary box is gone,
+  and nothing is summarized, sent or shown when an article opens (automatic summaries on open were
+  removed).
+- Consent: **the tap on Summarize is the consent; nothing is sent without a tap.** Summarize (the
+  reader's button, a held press, a Catch up card's Summarize or `S`) opens the sheet and sends at
+  once; the sheet shows the summary loading, then the result, with no second tap. The one exception
+  is the iOS Shortcut engine opened by a held press or from Catch up: iOS opens another app only from
+  inside a tap, so the sheet shows its Summarize button and waits for that tap
+  (`startsSummaryOnOpen`).
 - Reader Summarize button: the reader always offers a visible **Summarize** button that opens the
-  same summary sheet as the hold (same `useArticleSummary` consent path; nothing is sent until the
-  reader taps in the sheet, unless automatic summaries were consented to). It is shown only while
+  summary sheet, as the hold does. It is shown only while
   the article can be summarized (`canSummarize` and the body is not pending). Wide windows: an icon
   button (thunderbolt, as on the deck) before Star in the top bar. Compact windows: the thumb bar gets
   a sixth slot before More (every slot is 64×48 at 466px), and Summarize is the first row of the More
   sheet. Closing the sheet with Esc stays in the article and returns focus to the button.
   Hold-to-summarize is unchanged (it yields to text selection and fires only on blank space).
+- The reader's hold follows the same rule as the button: it listens only while the article can be
+  summarized (`isReaderHoldEnabled`). With AI off, or an account without a provisioned key, a held
+  finger does nothing: no ripple, no sheet (READER-HOLD-9).
 
 The sections below are the original spec, kept for history.
 
@@ -129,13 +140,13 @@ an explicit end.
 
 ## Mechanics (contract)
 
-| Action    | Button (always visible)        | Accelerator                  | Effect on Miniflux                                                                                                 |
-| --------- | ------------------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Skip      | `Skip` (×)                     | swipe left, `←`/`J`          | mark entry **read**, advance                                                                                       |
-| Later     | `Later` (bookmark)             | swipe right, `→`/`L`         | **star** entry (+ mark read), advance                                                                              |
-| Open      | `Open` (primary)               | tap card, `Enter`/`O`        | open in the existing reader (ArticleDetail); on return, entry counts as decided (read)                             |
-| Summarize | `Summarize`                    | long-press card ≥500 ms, `S` | open SummarySheet using the existing `useArticleSummary` / article-intelligence-summary path and its consent rules |
-| Undo      | toast `Skipped “…” · Undo` 5 s | `Z`/`⌘Z`                     | revert last decision (unread / unstar) and restore card                                                            |
+| Action    | Button (always visible)        | Accelerator                  | Effect on Miniflux                                                                                                                         |
+| --------- | ------------------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Skip      | `Skip` (×)                     | swipe left, `←`/`J`          | mark entry **read**, advance                                                                                                               |
+| Later     | `Later` (bookmark)             | swipe right, `→`/`L`         | **star** entry (+ mark read), advance                                                                                                      |
+| Open      | `Open` (primary)               | tap card, `Enter`/`O`        | open in the existing reader (ArticleDetail); on return, entry counts as decided (read)                                                     |
+| Summarize | `Summarize`                    | long-press card ≥500 ms, `S` | open SummarySheet using the existing `useArticleSummary` / article-intelligence-summary path; the gesture is the consent and sends at once |
+| Undo      | toast `Skipped “…” · Undo` 5 s | `Z`/`⌘Z`                     | revert last decision (unread / unstar) and restore card                                                                                    |
 
 Buttons are the contract; gestures and keys are accelerators. Every action announces via an
 `aria-live="polite"` region. Reduced-motion: no fling animation, cross-fade only.

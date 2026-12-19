@@ -11,44 +11,6 @@
   min-height: 40vh;
 }
 
-.article-intelligence-summary {
-  margin: 0 auto 16px;
-  width: 100%;
-}
-
-/* One compact row: the action, with what a tap sends beside it (wraps under it when narrow). */
-.article-intelligence-summary__bar {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-
-.article-intelligence-summary__action {
-  background: var(--color-bg-1);
-  border: 1px solid var(--color-border-2);
-  border-radius: var(--border-radius-small);
-  color: var(--color-text-2);
-  cursor: pointer;
-  font: inherit;
-  min-height: 44px;
-  padding: 6px 12px;
-}
-
-.article-intelligence-summary__action:hover:not(:disabled) {
-  border-color: var(--color-border-3);
-  color: var(--color-text-1);
-}
-
-.article-intelligence-summary__action:focus-visible {
-  outline: 2px solid var(--nf-focus-ring, rgb(var(--primary-6)));
-  outline-offset: 2px;
-}
-
-.article-intelligence-summary__action:disabled {
-  cursor: wait;
-}
-
 .article-body img {
   max-width: 100%;
 }
@@ -625,13 +587,6 @@
   .article-content {
     padding-inline: 0;
   }
-}
-
-.article-intelligence-summary__notice {
-  color: var(--color-text-3);
-  flex: 1 1 12rem;
-  font-size: 0.8125rem;
-  margin: 0;
 }
 
 /* An AI result made from the feed's short version while the full text is on screen. */

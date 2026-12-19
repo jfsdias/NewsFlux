@@ -11,6 +11,8 @@ import {
   acceptShortcutText,
   clearShortcutResult,
   shortcutResultsState,
+  shortcutShownState,
+  shortcutTapState,
 } from "@/store/shortcutSummaryState"
 import isArticleIntelligenceEnabled from "@/utils/article-intelligence-feature"
 import {
@@ -26,7 +28,7 @@ import {
   SUMMARY_SETTING_KEYS,
   summaryCacheKey,
 } from "@/utils/article-summary-cache"
-import { automaticSummaryEnabled, maySendAutomaticSummary } from "@/utils/article-summary-consent"
+import { opensSummaryOnShortcutReturn } from "@/utils/article-summary-consent"
 import { requestErrorCode } from "@/utils/article-summary-errors"
 import { getAuthSessionKey, hasProvisionedApiKey } from "@/utils/auth"
 import {
@@ -43,10 +45,6 @@ import {
 } from "@/utils/shortcut-launch"
 import { SUMMARY_ENGINE_SHORTCUT } from "@/utils/shortcut-summary"
 
-// Opening an article summarizes it after this dwell time, so skimming quickly through
-// several articles does not spend the model's rate limit.
-const AUTO_SUMMARY_DELAY_MS = 1500
-
 const idleState = (entryId, authSessionKey, sessionRevision) => ({
   entryId,
   authSessionKey,
@@ -58,17 +56,17 @@ const idleState = (entryId, authSessionKey, sessionRevision) => ({
 const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => {
   const auth = useStore(authState)
   const settings = useStore(settingsState, {
-    keys: [
-      ...SUMMARY_SETTING_KEYS,
-      "aiSummaryAutoOnOpen",
-      "aiSummaryAutoConsent",
-      "aiSummaryShortcutName",
-    ],
+    keys: [...SUMMARY_SETTING_KEYS, "aiSummaryShortcutName"],
   })
   // The Shortcut engine runs only on iPhone and iPad; elsewhere the server answers, and says so.
   const shortcutChosen = settings.aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT
   const shortcutEngine = shortcutChosen && canRunShortcuts()
   const shortcutResults = useStore(shortcutResultsState)
+  // When the reader last tapped Summarize to open the Shortcut in this session.
+  const shortcutTappedAt = useStore(shortcutTapState)
+  // Answers the summary sheet already opened by itself for (persisted, so a reload does not
+  // open the sheet again for the same answer).
+  const shortcutShown = useStore(shortcutShownState)
   // { entryId, code }: why this article's summary did not come from the chosen engine.
   const [engineNotice, setEngineNotice] = useState(null)
   const stopWatchingRef = useRef(null)
@@ -77,8 +75,6 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     idleState(activeContent?.id ?? null, authSessionKey, sessionRevision),
   )
   const requestRef = useRef(null)
-  // The cache key an automatic summary was last started for: at most one per article and settings.
-  const autoStartedRef = useRef(null)
   const currentRef = useRef({
     activeEntryId: activeContent?.id ?? null,
     routeEntryId,
@@ -108,8 +104,8 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     Number(routeEntryId) === entryId &&
     hasProvisionedApiKey(auth)
   // The body on screen (the entry hash and its content), not changed_at: changed_at also moves
-  // when the article is marked read, which would look like a new article, re-trigger the
-  // automatic summary and cancel the one in flight. Fetched full content is a new version.
+  // when the article is marked read, which would look like a new article and hide its summary.
+  // Fetched full content is a new version.
   const contentVersion = useMemo(
     () => displayedContentVersion({ hash: activeContent?.hash, content: activeContent?.content }),
     [activeContent?.hash, activeContent?.content],
@@ -129,50 +125,29 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     entryId,
   )
 
+  // Aborts the in-flight request only when this hook really goes away: on unmount, or when the
+  // article/session changes (React runs this cleanup before the next setup). The setup itself
+  // must not abort: a summary started in a layout effect while mounting (the Morning Edition
+  // sheet's own start-on-open) is already in requestRef by the time this effect first runs, and
+  // aborting here would cancel it before it ever left.
   useEffect(() => {
-    requestRef.current?.controller.abort()
-    requestRef.current = null
     return () => {
       requestRef.current?.controller.abort()
       requestRef.current = null
     }
   }, [activeContent?.id, authSessionKey, routeEntryId, sessionRevision])
 
-  // Revoke an automatic request synchronously when consent changes while it is still
-  // waiting for the catalog. Do not cancel manual requests or an already dispatched POST.
-  useEffect(
-    () =>
-      settingsState.listen((nextSettings) => {
-        if (automaticSummaryEnabled(nextSettings)) {
-          return
-        }
-        const pending = requestRef.current
-        if (pending?.automatic && pending.phase === "catalog") {
-          pending.controller.abort()
-          requestRef.current = null
-        }
-        setState((current) =>
-          current.status === "loading" && current.automatic && current.phase === "catalog"
-            ? idleState(current.entryId, current.authSessionKey, current.sessionRevision)
-            : current,
-        )
-      }),
-    [],
-  )
-
-  // `source` is "save" when the reader already chose to save the fetched content on screen.
+  // Every request starts from a tap on Summarize (the tap is the consent): nothing is sent, and no
+  // other app is opened, on its own. `source` is "save" when the reader already chose to save the
+  // fetched content on screen.
   const run = useCallback(
-    async ({ automatic, source: chosenSource = null, engine = null }) => {
+    async ({ source: chosenSource = null, engine = null } = {}) => {
       if (!canSummarize) {
         return
       }
       stopWatchingRef.current?.()
       stopWatchingRef.current = null
       const useShortcut = engine === null && settings.aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT
-      if (useShortcut && automatic) {
-        // Leaving for another app is never automatic.
-        return
-      }
       if (useShortcut && canRunShortcuts()) {
         // Synchronous up to the launch: iOS opens another app only from inside the tap.
         requestRef.current?.controller.abort()
@@ -211,7 +186,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
       // reader chose how (see confirmAiSource): saved first, or from the feed's short version.
       let source = "direct"
       if (mustSaveBeforeAi(contentState.get(), entryId)) {
-        source = automatic ? null : (chosenSource ?? (await confirmAiSource(entryId)))
+        source = chosenSource ?? (await confirmAiSource(entryId))
         if (!source) {
           return
         }
@@ -227,7 +202,6 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         authSessionKey,
         controller,
         entryId,
-        automatic,
         phase: "catalog",
         requestId: globalThis.crypto?.randomUUID?.() ?? `request-${Date.now()}`,
         sessionRevision: getDataSessionRevision(),
@@ -235,10 +209,6 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         contentVersion: shortReadVersion ?? displayedContentVersion(displayedEntry()),
       }
       requestRef.current = request
-      // A tap already summarizes this version: no automatic request may replace it.
-      if (!request.automatic) {
-        autoStartedRef.current = keyFor(request.contentVersion)
-      }
       const isCurrent = () => {
         const currentAuth = authState.get()
         const activeRequest = requestRef.current
@@ -261,7 +231,6 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         status: "loading",
         summary: null,
         requestId: request.requestId,
-        automatic: request.automatic,
         phase: request.phase,
       })
 
@@ -281,11 +250,6 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         // silently replaced by another model.
         const catalog = await fetchModelCatalog({ signal: controller.signal })
         if (!catalog || !isCurrent()) {
-          return
-        }
-        if (!maySendAutomaticSummary(automatic === true, settingsState.get())) {
-          requestRef.current = null
-          setState(idleState(entryId, authSessionKey, request.sessionRevision))
           return
         }
         const selection = resolveSummaryRouting(settings, catalog)
@@ -317,8 +281,6 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
           // Miniflux may store the body sanitized: this request now stands for that version (the
           // state below follows it, so the request stays on screen while it runs).
           request.contentVersion = displayedContentVersion(contentState.get().activeContent)
-          // This request already summarizes the saved body: no automatic one on top of it.
-          autoStartedRef.current = keyFor(request.contentVersion)
         }
         let profile = buildSummaryProfile(settings, catalog)
         request.phase = "summary"
@@ -417,9 +379,9 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     [authSessionKey, canSummarize, displayedEntry, entryId, keyFor, settings],
   )
   useEffect(() => () => stopWatchingRef.current?.(), [])
-  const summarize = useCallback((automatic) => run({ automatic: automatic === true }), [run])
+  const summarize = useCallback(() => run(), [run])
   // "Use NewsFlux instead": this one summary from the server, whatever the chosen engine.
-  const summarizeWithServer = useCallback(() => run({ automatic: false, engine: "server" }), [run])
+  const summarizeWithServer = useCallback(() => run({ engine: "server" }), [run])
   // The Shortcut's answer, pasted by the reader (from the clipboard, or typed into the field).
   // Returns the outcome; a refused text leaves the request waiting.
   const acceptShortcutResult = useCallback(
@@ -438,27 +400,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     [entryId],
   )
   // From a summary of the short version: save the full text on screen, then summarize it.
-  const redoWithFullText = useCallback(() => run({ automatic: false, source: "save" }), [run])
-
-  // Opening an article: show this tab's cached summary at once; otherwise, with automatic
-  // summaries on, request one after a short dwell. Errors are never retried automatically.
-  const autoOnOpen = automaticSummaryEnabled(settings) && !shortcutChosen
-  useEffect(() => {
-    if (!canSummarize) {
-      return
-    }
-    if (peekCachedSummary(cacheKey)) {
-      return
-    }
-    if (!autoOnOpen || autoStartedRef.current === cacheKey) {
-      return
-    }
-    const timer = setTimeout(() => {
-      autoStartedRef.current = cacheKey
-      void summarize(true)
-    }, AUTO_SUMMARY_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [authSessionKey, autoOnOpen, cacheKey, canSummarize, entryId, sessionRevision, summarize])
+  const redoWithFullText = useCallback(() => run({ source: "save" }), [run])
 
   const versions = { displayedVersion: contentVersion, shortVersion }
   const stateIsCurrent =
@@ -467,8 +409,9 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     state.sessionRevision === sessionRevision &&
     (state.contentVersion === undefined || aiResultSource(state.contentVersion, versions) !== null)
 
-  // A summary already created in this tab for the same entry and settings is shown at once,
-  // until the user asks for a new one: of the body on screen, else of the short version.
+  // A summary already created in this tab for the same entry and settings is reused when the
+  // reader asks again (it is shown only where they asked: the summary sheet), until they ask for a
+  // new one: of the body on screen, else of the short version.
   const peekCached = () => {
     const displayed = peekCachedSummary(cacheKey)
     if (displayed || !shortVersion) {
@@ -480,6 +423,20 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
   const shortcutWaiting = stateIsCurrent && state.status === "shortcut_waiting"
   const shortcutResult =
     canSummarize && shortcutChosen && !shortcutWaiting ? (shortcutResults[entryId] ?? null) : null
+  // The Shortcut answer waiting to be shown for this article when it came back by x-callback
+  // after a tap in this session: the reader's summary sheet opens by itself for it, at most once
+  // per answer (ArticleDetail). Only an answer that already arrived is shown; nothing is sent
+  // or launched.
+  const pendingShortcutReturn =
+    shortcutResult &&
+    opensSummaryOnShortcutReturn({
+      results: shortcutResults,
+      entryId,
+      tappedAt: shortcutTappedAt,
+      shown: shortcutShown,
+    })
+      ? shortcutResult
+      : null
   const cached =
     canSummarize && !shortcutResult && (!stateIsCurrent || state.status === "idle")
       ? peekCached()
@@ -497,7 +454,6 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     errorCode: view?.errorCode ?? null,
     // Why no model result was available (closed codes from the API's provenance), when known.
     unavailableReason: view?.summary?.provenance?.fallback_reason ?? null,
-    autoOnOpen: Boolean(autoOnOpen),
     modelLabels: view?.modelLabels ?? null,
     modelLabel: view?.modelLabel ?? null,
     // The summary was made from the feed's short version, not the full text on screen.
@@ -518,6 +474,8 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     shortcutDevice: shortcutEngine ? shortcutDeviceKind() : null,
     // The Shortcut's accepted answer for this article: { summary, truncated }.
     shortcutResult,
+    // The answer that opens the sheet by itself on the x-callback return (null otherwise).
+    pendingShortcutReturn,
     shortcutOpened: shortcutWaiting ? state.shortcutOpened : null,
     shortcutError: shortcutWaiting ? state.shortcutError : null,
     notice: engineNotice?.entryId === entryId ? engineNotice.code : null,

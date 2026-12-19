@@ -82,8 +82,8 @@ authState.set({
   username: "synthetic-user",
   password: "",
 })
-// Click-only by default so the explicit-action scenarios stay deterministic; ?auto_summary=1
-// exercises automatic summaries on open.
+// ?auto_summary=1 stores the removed "summarize automatically" choice, to prove opening an article
+// still sends nothing.
 settingsState.set({
   ...settingsState.get(),
   markReadBy: "manually",
@@ -104,8 +104,6 @@ contentState.set({
 })
 
 let pendingSummaryResolve = null
-let pendingCatalogResolve = null
-let delayedCatalogUsed = false
 const otherRequestLedger = []
 const articleSummaryLedger = []
 const syntheticModelCatalog = {
@@ -238,12 +236,6 @@ globalThis.fetch = async (url, options = {}) => {
     if (articleSummaryMode === "pilot-http") {
       return nativeFetch(url, options)
     }
-    if (articleSummaryMode === "catalog-paused" && !delayedCatalogUsed) {
-      delayedCatalogUsed = true
-      return new Promise((resolve) => {
-        pendingCatalogResolve = () => resolve(Response.json(modelCatalog()))
-      })
-    }
     return Response.json(modelCatalog())
   }
   if (requestUrl.includes("/api/ai/v1/entries/")) {
@@ -350,15 +342,20 @@ const waitFor = async (predicate, timeoutMs = 3000) => {
   return false
 }
 
+// The reader's own Summarize (rail, top bar or compact bar, whichever this width shows): it opens
+// the summary sheet, the reader's one summary surface, and sends at once.
+const summaryAction = () =>
+  [...document.querySelectorAll('button[data-action="summarize"]')].find(
+    (button) => button.getClientRects().length > 0,
+  ) ?? null
+
 const driveChecks = async () => {
   performance.mark("reader-checks-started")
   await waitFor(() => {
     const originalReady = document.body.textContent.includes(
       "Original Miniflux body stays visible on failure.",
     )
-    const actionReady = articleSummaryMode
-      ? document.querySelector(".article-intelligence-summary__action")
-      : true
+    const actionReady = articleSummaryMode ? summaryAction() : true
     return originalReady && actionReady
   })
   if (document.body.textContent.includes("Original Miniflux body stays visible on failure.")) {
@@ -372,13 +369,12 @@ const driveChecks = async () => {
     contentState.get().activeContent?.status === "unread" &&
     contentState.get().activeContent?.starred === true
   if (articleSummaryMode) {
-    const summaryAction = document.querySelector(".article-intelligence-summary__action")
+    const action = summaryAction()
     results.ORIGINAL_CONTENT_VISIBLE = originalVisible
-    results.SUMMARY_ACTION_PRESENT = Boolean(summaryAction)
+    results.SUMMARY_ACTION_PRESENT = Boolean(action)
     results.SUMMARY_ACTION_ACCESSIBLE =
-      summaryAction?.tagName === "BUTTON" &&
-      summaryAction.textContent.trim() === "Summarize with AI"
-    results.NO_SUMMARY_BEFORE_ACTIVATION = autoSummary || articleSummaryLedger.length === 0
+      action?.tagName === "BUTTON" && action.getAttribute("aria-label") === "Summarize"
+    results.NO_SUMMARY_BEFORE_ACTIVATION = articleSummaryLedger.length === 0
     results.NO_HORIZONTAL_OVERFLOW = document.documentElement.scrollWidth <= window.innerWidth
     results.READ_STAR_STATE_PRESERVED =
       contentState.get().activeContent?.status === "unread" &&
@@ -401,19 +397,6 @@ const NavigateControls = () => {
         navigate("/all/entry/502")
       },
       resolvePendingSummary: () => pendingSummaryResolve?.(),
-      catalogPending: () => pendingCatalogResolve !== null,
-      revokeAutoSummary: () => {
-        settingsState.set({
-          ...settingsState.get(),
-          aiSummaryAutoOnOpen: false,
-          aiSummaryAutoConsent: false,
-        })
-      },
-      resolvePendingCatalog: () => {
-        const resolve = pendingCatalogResolve
-        pendingCatalogResolve = null
-        resolve?.()
-      },
       changeSession: () => {
         dataState.set({ ...dataState.get(), sessionRevision: 5 })
         authState.set({ ...authState.get(), token: "synthetic-rotated-user-api-key" })

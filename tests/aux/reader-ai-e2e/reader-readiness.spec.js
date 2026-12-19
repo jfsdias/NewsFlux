@@ -40,7 +40,9 @@ test("a missing summary action remains a failure when original content is presen
 }) => {
   await page.addInitScript(() => {
     const observer = new MutationObserver(() => {
-      document.querySelector(".article-intelligence-summary__action")?.remove()
+      for (const action of document.querySelectorAll('button[data-action="summarize"]')) {
+        action.remove()
+      }
     })
     observer.observe(document, { childList: true, subtree: true })
   })

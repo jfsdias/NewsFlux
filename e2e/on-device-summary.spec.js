@@ -9,6 +9,9 @@ import { expect, test } from "./support/fixtures.js"
  * shortcuts:// URL without leaving the page, and the Shortcut's answer is simulated (pasted from
  * the clipboard, or arriving as an x-callback). iOS is simulated by the user agent.
  *
+ * The tap on Summarize is the consent: on iPhone it opens the Shortcut from inside that tap, and the
+ * server engine sends at once, with no second tap in the sheet.
+ *
  * Summaries are a build-time choice: run against a build made with
  * VITE_ARTICLE_INTELLIGENCE_ENABLED=1 (and the same variable set for Playwright). Set
  * ON_DEVICE_SCREENSHOTS=1 to keep pictures under test-results/on-device.
@@ -313,12 +316,12 @@ test("ON-DEVICE-2: Summarize opens the Shortcut with the article and language, a
     return
   }
   await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  expect(await launches(page)).toEqual([])
+  // The tap on Summarize opens the Shortcut itself: no second tap in the sheet.
   await openSheet(page)
   await expect(sheet(page)).toContainText("Summary · on this iPhone (Shortcut)")
-  await expect(sheet(page)).toContainText("opens your Shortcut “NewsFlux Summary”")
-  await sheet(page).getByRole("button", { name: "Summarize with AI" }).click()
-
   await expect.poll(() => launches(page)).toHaveLength(1)
+  await expect(sheet(page).getByRole("button", { name: "Summarize with AI" })).toHaveCount(0)
   const [url] = await launches(page)
   // A Safari tab (not the installed app): x-callback back to this origin, in the fragment.
   expect(url.startsWith("shortcuts://x-callback-url/run-shortcut?")).toBe(true)
@@ -383,8 +386,11 @@ test("ON-DEVICE-3: an x-callback answer lands on its own article; one with a wro
     await expectSummariesOff(page, errors, requests)
     return
   }
-  const section = page.getByTestId("article-intelligence-summary")
-  await section.getByRole("button", { name: "Summarize with AI" }).click()
+  await expect(page.getByTestId("article-intelligence-summary")).toHaveCount(0)
+  await page
+    .getByTestId("reader-action-bar")
+    .getByRole("button", { name: "Summarize", exact: true })
+    .click()
   await expect.poll(() => launches(page)).toHaveLength(1)
   const [url] = await launches(page)
   const { payload } = payloadOf(url)
@@ -405,17 +411,22 @@ test("ON-DEVICE-3: an x-callback answer lands on its own article; one with a wro
   await page.goto(`/?result=${result}#nf-shortcut=success`)
   await expect(page).toHaveURL(/\/catch-up\/entry\/501$/u)
   expect(page.url()).not.toContain("result")
-  const answer = page.getByTestId("shortcut-summary-result")
+  // The return opens the sheet by itself, with the answer already in it.
+  const answer = sheet(page).getByTestId("shortcut-summary-result")
+  await expect(sheet(page)).toBeVisible()
   await expect(answer).toContainText("Boats leave the harbour before dawn.")
   await expect(answer).toContainText("Made by your Shortcut “NewsFlux Summary” on this device.")
+  // The return only shows the answer: nothing is launched or sent again.
+  expect(await launches(page)).toEqual([])
   await answer.scrollIntoViewIfNeeded()
   await shoot(page, "shortcut-summary-466-dark")
 
-  // Used once: the same callback again is refused, and another article shows nothing.
+  // Used once: the same callback again is refused, and another article opens without a sheet.
   await page.goto(`/?result=${result}#nf-shortcut=success`)
   await expect(page).not.toHaveURL(/entry\/501/u)
   await page.goto("/catch-up/entry/502")
   await expect(page.getByTestId("shortcut-summary-result")).toHaveCount(0)
+  await expect(sheet(page)).toHaveCount(0)
   expect(requests).toEqual([])
 
   // "Use NewsFlux instead" while the Shortcut waits: the server is asked, and the sheet no longer
@@ -425,7 +436,6 @@ test("ON-DEVICE-3: an x-callback answer lands on its own article; one with a wro
     .getByRole("button", { name: "Summarize", exact: true })
     .click()
   await expect(sheet(page)).toContainText("Summary · on this iPhone (Shortcut)")
-  await sheet(page).getByRole("button", { name: "Summarize with AI" }).click()
   await expect.poll(() => launches(page)).toHaveLength(1)
   await sheet(page).getByRole("button", { name: "Use NewsFlux instead" }).click()
   await expect.poll(() => requests.filter(({ path }) => path.endsWith("/summary")).length).toBe(1)
@@ -446,7 +456,6 @@ test("ON-DEVICE-4: off iPhone the server answers, says why, and gets the summary
   await openSheet(page)
   await expect(sheet(page)).toContainText("Summary · NewsFlux")
   await expect(sheet(page)).not.toContainText(/on this iPhone/u)
-  await sheet(page).getByRole("button", { name: "Summarize with AI" }).click()
   await expect(sheet(page)).toContainText(
     "Summaries with a Shortcut work only on iPhone and iPad, so this one comes from NewsFlux.",
   )
@@ -472,11 +481,93 @@ test("ON-DEVICE-5: with the server engine, Summarize never opens Shortcuts and s
   }
   await openSheet(page)
   await expect(sheet(page)).toContainText("Summary · NewsFlux")
-  await sheet(page).getByRole("button", { name: "Summarize with AI" }).click()
   await expect.poll(() => requests.filter(({ path }) => path.endsWith("/summary")).length).toBe(1)
   const summary = requests.find(({ path }) => path.endsWith("/summary"))
   expect(JSON.parse(summary.body).profile.language).toBe("pt-BR")
   expect(await launches(page)).toEqual([])
   await expect(sheet(page)).not.toContainText(/Shortcut/u)
+  expect(errors).toEqual([])
+})
+
+test("ON-DEVICE-6: the x-callback answer opens the sheet by itself, but only after a tap this session", async ({
+  mock,
+  openApp,
+}) => {
+  const { page, errors, requests } = await openReader(openApp, mock, { viewport: COMPACT })
+  if (!AI_BUILD) {
+    await expectSummariesOff(page, errors, requests)
+    return
+  }
+  // The tap on Summarize opens the Shortcut (and is recorded as this session's tap).
+  await page
+    .getByTestId("reader-action-bar")
+    .getByRole("button", { name: "Summarize", exact: true })
+    .click()
+  await expect.poll(() => launches(page)).toHaveLength(1)
+  const [url] = await launches(page)
+  const { payload } = payloadOf(url)
+
+  // An answer that arrives with no tap in this session (the tap marker is gone) does not open the
+  // sheet by itself; Summarize still shows it, without launching or sending anything.
+  await page.evaluate(() => sessionStorage.removeItem("newsflux.shortcutSummary.tapAt"))
+  const untapped = encodeURIComponent(`NFS1 ${payload.nonce}\nAnswer without a tap this session.`)
+  await page.goto(`/?result=${untapped}#nf-shortcut=success`)
+  await expect(page).toHaveURL(/\/catch-up\/entry\/501$/u)
+  await expect(page.locator(".article-title")).toContainText(TITLE)
+  await expect(sheet(page)).toHaveCount(0)
+  await expect(page.getByTestId("shortcut-summary-result")).toHaveCount(0)
+  await page
+    .getByTestId("reader-action-bar")
+    .getByRole("button", { name: "Summarize", exact: true })
+    .click()
+  await expect(sheet(page).getByTestId("shortcut-summary-result")).toContainText(
+    "Answer without a tap this session.",
+  )
+  expect(await launches(page)).toEqual([])
+
+  // Another article, a fresh tap and a fresh answer: on the return the sheet opens by itself.
+  await page.goto("/catch-up/entry/502")
+  await expect(page.locator(".article-title")).toContainText("A bakery that opens at four")
+  // 501's answer does not open 502's sheet.
+  await expect(sheet(page)).toHaveCount(0)
+  await page
+    .getByTestId("reader-action-bar")
+    .getByRole("button", { name: "Summarize", exact: true })
+    .click()
+  await expect.poll(() => launches(page)).toHaveLength(1)
+  const [secondUrl] = await launches(page)
+  const { payload: secondPayload } = payloadOf(secondUrl)
+  const returned = encodeURIComponent(
+    `NFS1 ${secondPayload.nonce}\nThe bakery queue answer came back by itself.`,
+  )
+  await page.goto(`/?result=${returned}#nf-shortcut=success`)
+  await expect(page).toHaveURL(/\/catch-up\/entry\/502$/u)
+  await expect(page.locator(".article-title")).toContainText("A bakery that opens at four")
+  // The sheet opened by itself, with the answer, and nothing was launched or sent on the return.
+  const answer = sheet(page).getByTestId("shortcut-summary-result")
+  await expect(sheet(page)).toBeVisible()
+  await expect(answer).toContainText("The bakery queue answer came back by itself.")
+  await expect(sheet(page).locator(".summary-sheet__provenance")).toHaveText(
+    "Summary · on this iPhone (Shortcut)",
+  )
+  expect(await launches(page)).toEqual([])
+  expect(requests).toEqual([])
+
+  // At most once per answer, even after a reload: the shown marker persisted with the answer, so
+  // the reloaded page does not open the sheet by itself — Summarize still shows the answer.
+  await page.keyboard.press("Escape")
+  await expect(sheet(page)).toBeHidden()
+  await page.reload()
+  await expect(page.locator(".article-title")).toContainText("A bakery that opens at four")
+  await expect(sheet(page)).toHaveCount(0)
+  await page
+    .getByTestId("reader-action-bar")
+    .getByRole("button", { name: "Summarize", exact: true })
+    .click()
+  await expect(sheet(page).getByTestId("shortcut-summary-result")).toContainText(
+    "The bakery queue answer came back by itself.",
+  )
+  expect(await launches(page)).toEqual([])
+  expect(requests).toEqual([])
   expect(errors).toEqual([])
 })

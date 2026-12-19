@@ -30,9 +30,6 @@ test("every message key and the code line exist in every locale", async () => {
   const keys = new Set([
     ...codes.map((code) => summaryErrorMessageKey(code).split(".", 2)[1]),
     "error_code",
-    "transfer_notice_auto",
-    "auto_on_open_label",
-    "auto_on_open_description",
   ])
   for (const locale of ["en-US"]) {
     const text = JSON.parse(await readFile(new URL(`../locales/${locale}.json`, import.meta.url)))

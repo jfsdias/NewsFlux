@@ -274,15 +274,6 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
     keywords: ["ai", "llm", "summary", "model"],
   },
   {
-    id: "ai-auto-on-open",
-    tabKey: AI_SUMMARIES,
-    tabLabelKey: "settings.ai_summaries",
-    sectionKey: "article_intelligence.settings_section",
-    titleKey: "article_intelligence.auto_on_open_label",
-    descriptionKey: "article_intelligence.auto_on_open_description",
-    keywords: ["ai", "automatic", "summarize"],
-  },
-  {
     id: "ai-summary-length",
     tabKey: AI_SUMMARIES,
     tabLabelKey: "settings.ai_summaries",

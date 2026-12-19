@@ -7,6 +7,10 @@ test.skip(
   "requires explicit build-time AI UI enablement",
 )
 
+// The reader's Summarize (rail, top bar or compact bar): one tap opens the summary sheet and sends.
+const summaryButton = (page) => page.locator('button[data-action="summarize"]:visible').first()
+const sheet = (page) => page.getByRole("dialog", { name: "Summary" })
+
 const openReader = async (page, mode, viewport, { auto = false } = {}) => {
   await page.setViewportSize(viewport)
   await page.goto(
@@ -15,12 +19,12 @@ const openReader = async (page, mode, viewport, { auto = false } = {}) => {
     }`,
   )
   await expect(page.getByTestId("reader-harness-report")).toHaveAttribute("data-status", "pass")
-  await expect(page.getByTestId("article-intelligence-summary")).toBeVisible()
+  await expect(summaryButton(page)).toBeVisible()
+  // The summary sheet is the reader's one summary surface: no summary box in the article.
+  await expect(page.getByTestId("article-intelligence-summary")).toHaveCount(0)
 }
 
-const summaryButton = (page) => page.getByTestId("article-intelligence-summary").getByRole("button")
-
-test("explicit summary action renders grounded output without changing the article", async ({
+test("one tap on Summarize sends and the sheet shows grounded output, the article unchanged", async ({
   page,
 }) => {
   await openReader(page, "success", { width: 390, height: 844 })
@@ -38,7 +42,8 @@ test("explicit summary action renders grounded output without changing the artic
   expect(actionReceivesPointer).toBe(true)
 
   await summaryButton(page).click()
-  await expect(page.getByText("Synthetic AI summary for the current article.")).toBeVisible()
+  await expect(sheet(page).getByText("Synthetic AI summary for the current article.")).toBeVisible()
+  await expect(sheet(page).getByRole("button", { name: "Summarize with AI" })).toHaveCount(0)
   await expect(page.getByText("Synthetic grounded key point.")).toBeVisible()
   await expect(page.getByText("Synthetic open question.")).toBeVisible()
   await expect(
@@ -69,7 +74,7 @@ test("explicit summary action renders grounded output without changing the artic
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await expect
     .poll(async () => {
-      const box = await page.getByTestId("article-intelligence-summary").boundingBox()
+      const box = await sheet(page).boundingBox()
       return box !== null && box.x >= 0 && box.x + box.width <= 885
     })
     .toBe(true)
@@ -80,8 +85,9 @@ test("loading is announced; a safe error remains recoverable with the original b
 }) => {
   await openReader(page, "loading", { width: 884, height: 1104 })
   await summaryButton(page).click()
-  await expect(summaryButton(page)).toBeDisabled()
-  await expect(page.getByRole("status").filter({ hasText: "Generating summary" })).toBeVisible()
+  await expect(
+    sheet(page).getByRole("status").filter({ hasText: "Generating summary" }),
+  ).toBeVisible()
   await expect
     .poll(() =>
       page.evaluate(() => globalThis.__articleIntelligenceHarness.summaryRequests().length),
@@ -96,8 +102,7 @@ test("loading is announced; a safe error remains recoverable with the original b
     page.getByText("The summary took too long or the server is busy. Try again in a moment."),
   ).toBeVisible()
   await expect(page.getByText("(code: SUMMARY_BUSY)")).toBeVisible()
-  await expect(summaryButton(page)).toBeEnabled()
-  await summaryButton(page).click()
+  await sheet(page).getByRole("button", { name: "Try again" }).click()
   await expect(page.getByText("Synthetic AI summary for the current article.")).toBeVisible()
   await expect(page.getByText("Original Miniflux body stays visible on failure.")).toBeVisible()
 
@@ -145,36 +150,18 @@ test("a late summary is discarded after the Miniflux account session changes", a
   expect(report.minifluxWrites).toBe(0)
 })
 
-test("automatic summaries start shortly after opening, once, without a click", async ({ page }) => {
-  await openReader(page, "success", { width: 390, height: 844 }, { auto: true })
-  await expect(page.getByText("Synthetic AI summary for the current article.")).toBeVisible({
-    timeout: 10_000,
-  })
-  const report = await page.evaluate(() => globalThis.__readerHarnessReport)
-  expect(report.articleSummaryRequests).toHaveLength(1)
-  expect(report.minifluxWrites).toBe(0)
-})
-
-test("revoking automatic consent during catalog wait blocks POST and restores manual action", async ({
+test("opening an article sends nothing, even with the removed automatic choice stored", async ({
   page,
 }) => {
-  await openReader(page, "catalog-paused", { width: 390, height: 844 }, { auto: true })
-  await expect
-    .poll(() => page.evaluate(() => globalThis.__articleIntelligenceHarness.catalogPending()))
-    .toBe(true)
-  await expect(summaryButton(page)).toBeDisabled()
-  await page.evaluate(() => {
-    globalThis.__articleIntelligenceHarness.revokeAutoSummary()
-    globalThis.__articleIntelligenceHarness.resolvePendingCatalog()
-  })
-  await expect(summaryButton(page)).toBeEnabled()
-  const before = await page.evaluate(() =>
-    globalThis.__articleIntelligenceHarness.summaryRequests(),
+  await openReader(page, "success", { width: 390, height: 844 }, { auto: true })
+  await expect(page.getByTestId("reader-harness-report")).toContainText(
+    '"NO_SUMMARY_BEFORE_ACTIVATION":true',
   )
-  expect(before).toHaveLength(0)
-  await summaryButton(page).click()
-  await expect(page.getByText("Synthetic AI summary for the current article.")).toBeVisible()
+  // Well past the 1.5 s the removed automatic summary waited before sending.
+  await page.waitForTimeout(3000)
+  await expect(page.getByText("Synthetic AI summary for the current article.")).toHaveCount(0)
+  await expect(sheet(page)).toHaveCount(0)
   const report = await page.evaluate(() => globalThis.__readerHarnessReport)
-  expect(report.articleSummaryRequests).toHaveLength(1)
+  expect(report.articleSummaryRequests).toHaveLength(0)
   expect(report.minifluxWrites).toBe(0)
 })

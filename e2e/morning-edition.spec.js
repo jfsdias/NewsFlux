@@ -13,6 +13,7 @@ import { expect, test } from "./support/fixtures.js"
 const INNER_LANDSCAPE = { width: 951, height: 669 }
 const OUTER_LANDSCAPE = { width: 678, height: 466 }
 const OUTER_PORTRAIT = { width: 466, height: 678 }
+const AI_BUILD = process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED === "1"
 const SECTIONS = {
   11: [501, 504, 508, 511, 514, 517, 520, 523],
   12: [502, 505, 509, 512, 515, 518, 521],
@@ -25,16 +26,110 @@ const SECTION_NAMES = ["Cities", "Cities", "Kitchen", "Kitchen", "Science Desk",
 // Set MORNING_SCREENSHOTS=1 to keep a picture of each posture under test-results/magazine.
 const SCREENSHOTS = process.env.MORNING_SCREENSHOTS === "1"
 
-const openMagazine = async (openApp, mock, viewport, settings = {}) => {
+const openMagazine = async (
+  openApp,
+  mock,
+  viewport,
+  settings = {},
+  { provisionedApiKey = false } = {},
+) => {
   await mock.dataset("morning")
   const opened = await openApp({
     path: "/catch-up",
     ...viewport,
     touch: true,
+    provisionedApiKey,
     settings: { markReadBy: "manually", ...settings },
   })
   await expect(opened.page.getByTestId("magazine-lead").first()).toBeVisible()
   return opened
+}
+
+// A summary answer in the shape the Summary API answers (schema 2), as reader-summarize.spec.js
+// mocks it: the AI build's Catch up scenarios answer the catalog and the summary themselves.
+const SUMMARY_TEXT = "Two early boats carry the shift workers across the canal."
+const catalog = {
+  schema_version: "1",
+  default_model_id: "s5-free",
+  profile_version: "summary-profile-v1",
+  default_profile: {},
+  models: [
+    {
+      id: "s5-free",
+      label: "S5",
+      provider: "LiteLLM",
+      available: true,
+      unavailable_reason: null,
+      requires_paid_authorization: false,
+      pricing: {
+        status: "operator_declared_zero",
+        input_usd_per_million: "0",
+        output_usd_per_million: "0",
+      },
+      limits: {
+        max_input_tokens: 4096,
+        max_output_tokens: 2048,
+        requests_per_minute: 5,
+        timeout_seconds: 25,
+      },
+      notices: ["ARTICLE_SENT_TO_MODEL_PROVIDER"],
+    },
+  ],
+}
+const summaryAnswer = (path, request) => ({
+  request_id: request.request_id,
+  entry_id: Number(path.match(/entries\/(\d+)/u)?.[1]),
+  schema_version: "2",
+  status: "complete",
+  content_scope: "full",
+  summary: SUMMARY_TEXT,
+  summary_paragraph_ids: ["p1"],
+  key_points: [{ text: "The first boat leaves before dawn.", paragraph_ids: ["p1"] }],
+  limitations: [],
+  facts: [],
+  implications: [],
+  action_points: [],
+  open_questions: [],
+  profile: request.profile,
+  provenance: {
+    content_origin: "ORIGINAL_MINIFLUX",
+    content_fingerprint: "a".repeat(64),
+    provider_id: "litellm",
+    model_id: request.model_id,
+    effective_model_id: "synthetic-s5-free",
+    prompt_version: "editorial-summary-v2-profile-litellm",
+    profile_version: "summary-profile-v1",
+    fallback_used: false,
+  },
+})
+// Records every AI request; on an AI build the catalog and the summary answer, otherwise each
+// request is refused. Returns the paths of the summary requests only.
+const recordAi = async (page, { answer = false } = {}) => {
+  const summaryRequests = []
+  await page.route("**/api/ai/**", (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (answer && path.endsWith("/models")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(catalog),
+      })
+    }
+    if (answer && path.endsWith("/summary")) {
+      summaryRequests.push(path)
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(summaryAnswer(path, JSON.parse(route.request().postData()))),
+      })
+    }
+    return route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "unavailable" }),
+    })
+  })
+  return summaryRequests
 }
 
 const pages = (page) => page.getByTestId("magazine-page")
@@ -479,21 +574,48 @@ test("MAGAZINE-9: a story opens in the reader; back returns to the same page, th
   expect(after.slice(before).map(({ entryIds }) => entryIds)).toEqual([[505]])
 })
 
-test("MAGAZINE-10: hold a story for its summary (Summary · NewsFlux); S summarizes the lead", async ({
+test("MAGAZINE-10: hold a story for its summary (Summary · NewsFlux); S summarizes the lead; without AI the card's hold does nothing", async ({
   mock,
   openApp,
 }) => {
-  const { page } = await openMagazine(openApp, mock, INNER_LANDSCAPE)
+  const { page, errors } = await openMagazine(
+    openApp,
+    mock,
+    INNER_LANDSCAPE,
+    {},
+    { provisionedApiKey: true },
+  )
+  // No AI request leaves the test: each one is recorded and refused.
+  const aiRequests = []
+  await page.route("**/api/ai/**", (route) => {
+    aiRequests.push(new URL(route.request().url()).pathname)
+    return route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "unavailable" }),
+    })
+  })
+  const sheet = page.getByRole("dialog", { name: "Summary" })
   const box = await story(page, 508).locator(".mag-headline").boundingBox()
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
   await page.waitForTimeout(700)
   await page.mouse.up()
-  const sheet = page.getByRole("dialog", { name: "Summary" })
+  if (!AI_BUILD) {
+    // AI off in this build: a card's hold exists only while its story can be summarized (the
+    // reader's rule, isReaderHoldEnabled) — no sheet, no request; the tap just opens the story.
+    await expect(sheet).toHaveCount(0)
+    await page.waitForTimeout(400)
+    expect(aiRequests).toEqual([])
+    expect(errors).toEqual([])
+    return
+  }
   await expect(sheet).toBeVisible()
   await expect(sheet).toContainText("The ferry timetable that nobody has changed in forty years")
   await expect(sheet).toContainText("Summary · NewsFlux")
   await expect(sheet).not.toContainText(/Apple Intelligence|on-device/i)
+  // The hold was the tap: the request went out at once.
+  await expect.poll(() => aiRequests.length).toBeGreaterThan(0)
   // The hold did not open the story.
   await expect(page).toHaveURL(/\/catch-up$/)
   await page.keyboard.press("Escape")
@@ -513,6 +635,56 @@ test("MAGAZINE-10: hold a story for its summary (Summary · NewsFlux); S summari
   await lead(page).getByRole("button", { name: "Summarize" }).click()
   await expect(sheet).toBeVisible()
   await expect(sheet).toContainText("Summary · NewsFlux")
+  expect(errors).toEqual([])
+})
+
+test("MAGAZINE-14: the card's Summarize and S open the sheet and the summary arrives — exactly one summary request", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.dataset("morning")
+  const { page, errors } = await openApp({
+    path: "/catch-up",
+    ...INNER_LANDSCAPE,
+    touch: true,
+    provisionedApiKey: true,
+    settings: { markReadBy: "manually" },
+  })
+  // On an AI build the catalog and the summary answer; the summary requests are counted.
+  const summaryRequests = await recordAi(page, { answer: AI_BUILD })
+  await expect(lead(page)).toBeVisible()
+  const sheet = page.getByRole("dialog", { name: "Summary" })
+  if (!AI_BUILD) {
+    // AI off in this build: the sheet opens, but nothing is sent and no summary is offered.
+    await lead(page).getByRole("button", { name: "Summarize" }).click()
+    await expect(sheet).toBeVisible()
+    await expect(sheet).toContainText("Summaries aren't set up for this account.")
+    await page.keyboard.press("Escape")
+    await expect(sheet).toBeHidden()
+    await page.keyboard.press("s")
+    await expect(sheet).toBeVisible()
+    await expect(sheet).toContainText("Canal boats carry the early shift")
+    expect(summaryRequests).toEqual([])
+    expect(errors).toEqual([])
+    return
+  }
+
+  // By the lead's Summarize button: the tap is the consent, the request goes out at once and the
+  // summary text arrives in the sheet — exactly one summary request.
+  expect(summaryRequests).toEqual([])
+  await lead(page).getByRole("button", { name: "Summarize" }).click()
+  await expect(sheet).toBeVisible()
+  await expect(sheet).toContainText(SUMMARY_TEXT)
+  expect(summaryRequests).toEqual(["/api/ai/v1/entries/501/summary"])
+  await page.keyboard.press("Escape")
+  await expect(sheet).toBeHidden()
+
+  // By S: the same summary at once, without a second request.
+  await page.keyboard.press("s")
+  await expect(sheet).toBeVisible()
+  await expect(sheet).toContainText(SUMMARY_TEXT)
+  expect(summaryRequests).toEqual(["/api/ai/v1/entries/501/summary"])
+  expect(errors).toEqual([])
 })
 
 test("MAGAZINE-11: the open book shows a spread, one page per segment, and turns two at a time", async ({

@@ -62,6 +62,53 @@ export const shortcutResultsState = atom(
   sanitizeResults(readJson(globalThis.sessionStorage, RESULTS_KEY)),
 )
 
+// When the reader last tapped Summarize to open the Shortcut, in this tab (sessionStorage, so a
+// new tab or a later session starts without one): a returned answer opens the summary sheet by
+// itself only when it arrived after such a tap.
+const TAP_KEY = "newsflux.shortcutSummary.tapAt"
+
+const readTapAt = () => {
+  const raw = readJson(globalThis.sessionStorage, TAP_KEY)
+  return typeof raw === "number" && Number.isFinite(raw) ? raw : null
+}
+
+export const shortcutTapState = atom(readTapAt())
+
+export const markShortcutTapped = (at = Date.now()) => {
+  shortcutTapState.set(at)
+  writeJson(globalThis.sessionStorage, TAP_KEY, at)
+}
+
+// Answers the summary sheet has already opened by itself for: { [entryId]: receivedAt }. Kept in
+// sessionStorage next to the results, so a reload does not open the sheet again for the same
+// answer: the sheet opens by itself at most once per answer.
+const SHOWN_KEY = "newsflux.shortcutSummary.shown"
+
+const sanitizeShown = (value) => {
+  const shown = {}
+  if (!value || typeof value !== "object") {
+    return shown
+  }
+  for (const [key, at] of Object.entries(value)) {
+    if (/^[1-9][0-9]{0,15}$/u.test(key) && Number.isFinite(at)) {
+      shown[key] = at
+    }
+  }
+  return shown
+}
+
+export const shortcutShownState = atom(
+  sanitizeShown(readJson(globalThis.sessionStorage, SHOWN_KEY)),
+)
+
+// Consumes the answer for the auto-open: the sheet opened by itself for it once already (this
+// survives a reload, unlike a component ref).
+export const markShortcutResultShown = (entryId, receivedAt) => {
+  const next = { ...shortcutShownState.get(), [entryId]: receivedAt }
+  shortcutShownState.set(next)
+  writeJson(globalThis.sessionStorage, SHOWN_KEY, next)
+}
+
 const getPendingShortcutRequest = () =>
   sanitizePending(readJson(globalThis.localStorage, PENDING_KEY))
 

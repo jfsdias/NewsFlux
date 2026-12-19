@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 83
+export const E2E_SCENARIO_CONTRACT_VERSION = 84
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -266,6 +266,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "MAGAZINE-12", state: "PASSED" },
   { id: "MAGAZINE-13-951", state: "PASSED" },
   { id: "MAGAZINE-13-678", state: "PASSED" },
+  { id: "MAGAZINE-14", state: "PASSED" },
   { id: "MORNING-DESK-1-951-light", state: "PASSED" },
   { id: "MORNING-DESK-1-951-dark", state: "PASSED" },
   { id: "MORNING-DESK-1-678-light", state: "PASSED" },
@@ -289,10 +290,15 @@ export const EXPECTED_SCENARIOS = [
   { id: "READER-HOLD-6-669", state: "PASSED" },
   { id: "READER-HOLD-7", state: "PASSED" },
   { id: "READER-HOLD-8", state: "PASSED" },
+  { id: "READER-HOLD-9-no-key", state: "PASSED" },
+  { id: "READER-HOLD-9-ai-off", state: "PASSED" },
   { id: "READER-SUMMARIZE-1-951-light", state: "PASSED" },
   { id: "READER-SUMMARIZE-1-951-dark", state: "PASSED" },
   { id: "READER-SUMMARIZE-2-466", state: "PASSED" },
   { id: "READER-SUMMARIZE-3", state: "PASSED" },
+  { id: "READER-SUMMARIZE-4-classic", state: "PASSED" },
+  { id: "READER-SUMMARIZE-4-immersive", state: "PASSED" },
+  { id: "READER-SUMMARIZE-5", state: "PASSED" },
   { id: "CATCH-UP-REDIRECT-1", state: "PASSED" },
   { id: "MODERN-LIST-1-951-dark", state: "PASSED" },
   { id: "MODERN-LIST-1-951-light", state: "PASSED" },
@@ -346,6 +352,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "ON-DEVICE-3", state: "PASSED" },
   { id: "ON-DEVICE-4", state: "PASSED" },
   { id: "ON-DEVICE-5", state: "PASSED" },
+  { id: "ON-DEVICE-6", state: "PASSED" },
   { id: "READ-GESTURE-1", state: "PASSED" },
   { id: "READ-GESTURE-2", state: "PASSED" },
   { id: "READ-GESTURE-3", state: "PASSED" },

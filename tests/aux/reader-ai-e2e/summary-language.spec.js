@@ -10,16 +10,19 @@ test.skip(
   "requires explicit build-time AI UI enablement",
 )
 
+// The reader's Summarize: one tap opens the summary sheet and sends.
+const summaryButton = (page) => page.locator('button[data-action="summarize"]:visible').first()
+const sheet = (page) => page.getByRole("dialog", { name: "Summary" })
+
 const openReader = async (page, { language, server }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(
     `/scripts/tests/reader-summary-harness.html?article_summary=success&summary_language=${language}&server_languages=${server}`,
   )
   await expect(page.getByTestId("reader-harness-report")).toHaveAttribute("data-status", "pass")
-  await expect(page.getByTestId("article-intelligence-summary")).toBeVisible()
+  await expect(summaryButton(page)).toBeVisible()
 }
 
-const summaryButton = (page) => page.getByTestId("article-intelligence-summary").getByRole("button")
 const requestLanguages = (page) =>
   page.evaluate(() =>
     globalThis.__readerHarnessReport.articleSummaryRequests.map((request) => request.language),
@@ -33,7 +36,7 @@ for (const language of ["en", "es"]) {
     await expect(page.getByText(SUMMARY)).toBeVisible()
     expect(await requestLanguages(page)).toEqual([language])
     // The server path is never presented as the on-device one.
-    const card = page.getByTestId("article-intelligence-summary")
+    const card = sheet(page)
     await expect(card).not.toContainText(/Apple Intelligence|on-device/iu)
     await expect(card).toContainText("Model: S5")
   })

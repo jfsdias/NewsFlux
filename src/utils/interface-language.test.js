@@ -63,3 +63,22 @@ test("a saved or browser language from a removed locale resolves to en-US", () =
   assert.equal(sanitizeSettings({ language: 42 }).language, "en-US")
   assert.equal(sanitizeSettings({}).language, "en-US")
 })
+
+// The AI summary language defaults to Brazilian Portuguese, whatever the interface language.
+// Whatever is stored is kept.
+test("an unchosen summary language is pt-BR; a stored one is kept", () => {
+  assert.equal(createDefaultSettings().language, "en-US")
+  assert.equal(createDefaultSettings().aiSummaryLanguage, "pt-BR")
+  assert.equal(createDefaultSettings("pt-BR").aiSummaryLanguage, "pt-BR")
+  assert.equal(sanitizeSettings({}).aiSummaryLanguage, "pt-BR")
+  assert.equal(decodeSettings("{}", createDefaultSettings()).aiSummaryLanguage, "pt-BR")
+  assert.equal(decodeSettings("not json", createDefaultSettings()).aiSummaryLanguage, "pt-BR")
+  // Not a language at all: back to the default, never to the stored nonsense.
+  assert.equal(sanitizeSettings({ aiSummaryLanguage: "klingon" }).aiSummaryLanguage, "pt-BR")
+
+  for (const chosen of ["pt-BR", "original", "en", "es"]) {
+    const stored = JSON.stringify({ aiSummaryLanguage: chosen })
+    assert.equal(decodeSettings(stored, createDefaultSettings()).aiSummaryLanguage, chosen)
+    assert.equal(sanitizeSettings({ aiSummaryLanguage: chosen }).aiSummaryLanguage, chosen)
+  }
+})

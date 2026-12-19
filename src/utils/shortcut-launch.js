@@ -1,5 +1,5 @@
 // Browser side of the Shortcut engine: platform checks, article text, and opening Shortcuts.
-import { setPendingShortcutRequest } from "@/store/shortcutSummaryState"
+import { markShortcutTapped, setPendingShortcutRequest } from "@/store/shortcutSummaryState"
 import {
   buildCallbackUrls,
   buildShortcutPayload,
@@ -83,6 +83,9 @@ export const launchShortcutSummary = ({ entry, name, language, length }) => {
     createdAt: Date.now(),
     returnPath: `${location.pathname}${location.search}`,
   })
+  // This launch is a tap on Summarize: a Shortcut answer that comes back after it may open the
+  // summary sheet by itself (see opensSummaryOnShortcutReturn).
+  markShortcutTapped()
   openShortcutUrl(url)
   return url
 }

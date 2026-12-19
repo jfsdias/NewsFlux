@@ -33,7 +33,6 @@ import ImageOverlayButton from "./ImageOverlayButton"
 import ImmersiveHero from "./ImmersiveHero"
 import ReadingProgress from "./ReadingProgress"
 
-import ArticleSummaryStates from "@/components/Article/ArticleSummaryStates"
 import HoldRipple from "@/components/MorningEdition/HoldRipple"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import ContentErrorBoundary from "@/components/ui/ContentErrorBoundary"
@@ -62,14 +61,17 @@ import { activeContentState, contentState } from "@/store/contentState"
 import { catalogFeedsByIdState, dataState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
 import { articleDetailSettingsState } from "@/store/settingsState"
+import { markShortcutResultShown } from "@/store/shortcutSummaryState"
 import getExplicitArticleDoi from "@/utils/article-doi"
 import { parseSanitizedArticleHtml } from "@/utils/article-html-sanitizer"
 import returnToArticleImage from "@/utils/article-image-return"
+import { startsSummaryOnOpen } from "@/utils/article-summary-consent"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import extractCodeContent from "@/utils/code-content"
 import { getCodeLanguage } from "@/utils/code-languages"
 import { formatShortDate, generateReadingTime } from "@/utils/date"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
+import { isReaderHoldEnabled } from "@/utils/hold-to-summarize"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import buildArticleImageModel from "@/utils/images"
 import { resolveWideScreenMode } from "@/utils/immersive-reader"
@@ -565,17 +567,43 @@ const ArticleDetail = forwardRef((_, ref) => {
     setSelectedIndex,
   } = usePhotoSlider()
 
-  // Hold-to-summarize (touch and pen): a held press in the reading column opens the summary sheet.
-  // The reader bar's Summarize button opens the same sheet, so the hold is never the only way in.
+  // The summary sheet is the reader's one summary surface. Summarize (the reader bar, its compact
+  // bar or More sheet) and hold-to-summarize (touch and pen: a held press in the reading column)
+  // open it, and that tap is the consent: the summary is sent at once and shown there. Nothing is
+  // summarized, sent or shown when an article opens. Like the button, the hold exists only while
+  // this article can be summarized: without AI a held finger does nothing.
   const [holdSummaryEntryId, setHoldSummaryEntryId] = useState(null)
   // Loaded on first use, then kept mounted so closing animates out and hands focus back to the
   // control that opened it.
   const [isSummarySheetLoaded, setIsSummarySheetLoaded] = useState(false)
   const getHoldElement = useCallback(() => scrollContainerRef.current?.getScrollElement(), [])
-  const openSummarySheet = useCallback(() => {
-    setIsSummarySheetLoaded(true)
-    setHoldSummaryEntryId(activeContent.id)
-  }, [activeContent.id])
+  const {
+    canSummarize: summaryCanStart,
+    engine: summaryEngine,
+    status: summaryStatus,
+    summarize: startSummary,
+  } = articleSummary
+  // `insideTap`: called from the tap's own click, where a Shortcut may open (see
+  // startsSummaryOnOpen); a held press fires while the finger is still down.
+  const openSummarySheet = useCallback(
+    (insideTap) => {
+      setIsSummarySheetLoaded(true)
+      setHoldSummaryEntryId(activeContent.id)
+      if (
+        startsSummaryOnOpen({
+          canSummarize: summaryCanStart,
+          engine: summaryEngine,
+          insideTap,
+          status: summaryStatus,
+        })
+      ) {
+        void startSummary()
+      }
+    },
+    [activeContent.id, startSummary, summaryCanStart, summaryEngine, summaryStatus],
+  )
+  const tapSummarize = useCallback(() => openSummarySheet(true), [openSummarySheet])
+  const holdSummarize = useCallback(() => openSummarySheet(false), [openSummarySheet])
   const closeHoldSummary = useCallback(() => setHoldSummaryEntryId(null), [])
   const { handleToggleStarred } = useEntryActions()
   // "Later" saves the article (stars it); an article already saved has nothing to add.
@@ -586,12 +614,37 @@ const ArticleDetail = forwardRef((_, ref) => {
         closeHoldSummary()
       }
   const hold = useHoldToSummarize({
-    enabled: !isPhotoSliderVisible,
+    enabled: isReaderHoldEnabled({
+      bodyPending: isArticleBodyPending,
+      canSummarize: articleSummary.canSummarize,
+      photoSliderVisible: isPhotoSliderVisible,
+    }),
     getElement: getHoldElement,
-    onHold: openSummarySheet,
+    onHold: holdSummarize,
   })
   // The sheet belongs to the article it was opened on: moving to another one closes it.
   const holdSummaryEntry = holdSummaryEntryId === activeContent.id ? activeContent : null
+
+  // The Shortcut's x-callback answer to this article opens the sheet by itself when the reader
+  // comes back to it: only the answer that already arrived is shown — nothing is sent or launched
+  // (the tap on Summarize was the consent). Any other article opens without a sheet. The sheet
+  // opens by itself at most once per answer: the shown marker is persisted with the answer, so a
+  // reload does not open it again.
+  const { pendingShortcutReturn } = articleSummary
+  const autoShownReceivedAtRef = useRef(0)
+  useEffect(() => {
+    if (
+      !pendingShortcutReturn ||
+      pendingShortcutReturn.receivedAt <= autoShownReceivedAtRef.current
+    ) {
+      return
+    }
+    autoShownReceivedAtRef.current = pendingShortcutReturn.receivedAt
+    // Consume the answer for the auto-open (persisted, so it survives a reload).
+    markShortcutResultShown(activeContent.id, pendingShortcutReturn.receivedAt)
+    setIsSummarySheetLoaded(true)
+    setHoldSummaryEntryId(activeContent.id)
+  }, [pendingShortcutReturn, activeContent.id])
 
   const capturePhotoSliderSession = useCallback(
     (index, { targetElement = null } = {}) => {
@@ -912,7 +965,7 @@ const ArticleDetail = forwardRef((_, ref) => {
       }}
       summary={{
         available: articleSummary.canSummarize && !isArticleBodyPending,
-        onOpen: openSummarySheet,
+        onOpen: tapSummarize,
       }}
       translation={{
         available: articleTranslation.canTranslate && !isArticleBodyPending,
@@ -965,48 +1018,6 @@ const ArticleDetail = forwardRef((_, ref) => {
             </ImmersiveHero>
           ) : (
             articleHeader
-          )}
-          {articleSummary.canSummarize && !isArticleBodyPending && (
-            <section
-              aria-busy={articleSummary.status === "loading" || undefined}
-              aria-label={polyglot.t("article_intelligence.title")}
-              className="article-intelligence-summary"
-              data-testid="article-intelligence-summary"
-              style={{ maxWidth: responsiveMaxWidth }}
-            >
-              <div className="article-intelligence-summary__bar">
-                <button
-                  className="article-intelligence-summary__action"
-                  disabled={articleSummary.status === "loading"}
-                  type="button"
-                  onClick={() => void articleSummary.summarize()}
-                >
-                  {polyglot.t(
-                    articleSummary.status === "loading"
-                      ? "article_intelligence.loading"
-                      : articleSummary.status === "error" ||
-                          articleSummary.status === "model_unavailable"
-                        ? "article_intelligence.retry"
-                        : "article_intelligence.action",
-                  )}
-                </button>
-                {/* Before anything is sent, say what a tap sends (or that it is sent on open). */}
-                {articleSummary.status === "idle" && !articleSummary.shortcutResult && (
-                  <p className="article-intelligence-summary__notice">
-                    {articleSummary.engine === "shortcut"
-                      ? polyglot.t("article_intelligence.shortcut_transfer_notice", {
-                          name: articleSummary.shortcutName,
-                        })
-                      : polyglot.t(
-                          articleSummary.autoOnOpen
-                            ? "article_intelligence.transfer_notice_auto"
-                            : "article_intelligence.transfer_notice",
-                        )}
-                  </p>
-                )}
-              </div>
-              <ArticleSummaryStates articleSummary={articleSummary} polyglot={polyglot} />
-            </section>
           )}
           {articleTranslation.active && !isArticleBodyPending && (
             <ArticleTranslationBanner
@@ -1103,6 +1114,7 @@ const ArticleDetail = forwardRef((_, ref) => {
         <Suspense fallback={null}>
           <SummarySheet
             inReader
+            articleSummary={articleSummary}
             entry={holdSummaryEntry}
             onClose={closeHoldSummary}
             onLater={saveHoldSummaryForLater}

@@ -4,18 +4,24 @@ import { test } from "node:test"
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8")
 
-test("Reader summary is explicit, localized, and separate from the original article body", async () => {
+test("Reader summary has one surface, the sheet, and starts only from a tap", async () => {
   const component = await read("src/components/Article/ArticleDetail.jsx")
-  const actionIndex = component.indexOf('className="article-intelligence-summary__action"')
-  const articleBodyIndex = component.indexOf('className="article-body"', actionIndex)
-  assert.ok(actionIndex !== -1)
-  assert.ok(articleBodyIndex > actionIndex)
-  assert.ok(component.includes("onClick={() => void articleSummary.summarize()}"))
-  // The summary states (loading, errors, result) render between the action and the article body,
-  // from ArticleSummaryStates, which the Morning Edition summary sheet reuses.
-  const statesIndex = component.indexOf("<ArticleSummaryStates", actionIndex)
-  assert.ok(statesIndex > actionIndex)
-  assert.ok(articleBodyIndex > statesIndex)
+  // No inline summary box in the article: the summary sheet is the one surface.
+  assert.doesNotMatch(component, /article-intelligence-summary/u)
+  assert.doesNotMatch(component, /<ArticleSummaryStates/u)
+  assert.match(component, /<SummarySheet[\s\S]*articleSummary=\{articleSummary\}/u)
+  // The tap that opens the sheet sends: Summarize inside its click, the hold as it fires.
+  assert.match(component, /onOpen: tapSummarize/u)
+  assert.match(component, /onHold: holdSummarize/u)
+  assert.match(component, /startsSummaryOnOpen\(/u)
+  // Nothing is summarized when an article opens.
+  assert.doesNotMatch(component, /useEffect\([^)]*(articleSummary\.summarize|startSummary)/su)
+  const hook = await read("src/hooks/useArticleSummary.js")
+  assert.doesNotMatch(hook, /setTimeout\([^)]*summarize/su)
+  assert.doesNotMatch(hook, /automatic/u)
+  const sheet = await read("src/components/MorningEdition/SummarySheet.jsx")
+  assert.match(sheet, /<ArticleSummaryStates/u)
+  assert.match(sheet, /startsSummaryOnOpen\(/u)
   const states = await read("src/components/Article/ArticleSummaryStates.jsx")
   assert.match(states, /<ArticleSummaryResult/u)
   assert.doesNotMatch(states, /useEffect\([^)]*articleSummary\.summarize/su)
@@ -24,7 +30,6 @@ test("Reader summary is explicit, localized, and separate from the original arti
   assert.match(result, /summary\.limitations\.map/u)
   assert.match(result, /section_not_supported/u)
   assert.match(result, /origin_original_miniflux/u)
-  assert.doesNotMatch(component, /useEffect\([^)]*articleSummary\.summarize/su)
 })
 
 test("summary API keeps requests same-origin, bounded by server identity, and content-minimal", async () => {

@@ -7,9 +7,13 @@ import { expect, test } from "./support/fixtures.js"
 
 /*
  * READER-SUMMARIZE — the reader's visible Summarize button (docs/design/morning-edition.md). It
- * opens the same summary sheet as hold-to-summarize, so nobody has to discover the hold. Wide
- * windows carry it in the top bar; the compact thumb bar gives it the slot before More, and it is
- * the first row of the More sheet. It only exists while the article can be summarized.
+ * opens the summary sheet, the reader's one summary surface (as hold-to-summarize does), so nobody
+ * has to discover the hold. Wide windows carry it in the top bar (the immersive reader, in its
+ * rail); the compact thumb bar gives it the slot before More, and it is the first row of the More
+ * sheet. It only exists while the article can be summarized.
+ *
+ * The tap on Summarize is the consent: it sends at once and the sheet shows the summary, with no
+ * second tap. Opening an article sends nothing and shows no summary (READER-SUMMARIZE-4).
  *
  * Summaries are a build-time choice (VITE_ARTICLE_INTELLIGENCE_ENABLED). The default build has
  * them off, so there the button must stay away even for a provisioned account; run this spec
@@ -24,7 +28,93 @@ const SCREENSHOTS = process.env.READER_SUMMARIZE_SCREENSHOTS === "1"
 const WIDE = { width: 951, height: 669 }
 const COMPACT = { width: 466, height: 678 }
 
-const openReader = async (openApp, mock, viewport, { provisionedApiKey = true, theme } = {}) => {
+const SUMMARY_TEXT = "Two early boats carry the shift workers across the canal."
+
+const catalog = {
+  schema_version: "1",
+  default_model_id: "s5-free",
+  profile_version: "summary-profile-v1",
+  default_profile: {},
+  models: [
+    {
+      id: "s5-free",
+      label: "S5",
+      provider: "LiteLLM",
+      available: true,
+      unavailable_reason: null,
+      requires_paid_authorization: false,
+      pricing: {
+        status: "operator_declared_zero",
+        input_usd_per_million: "0",
+        output_usd_per_million: "0",
+      },
+      limits: {
+        max_input_tokens: 4096,
+        max_output_tokens: 2048,
+        requests_per_minute: 5,
+        timeout_seconds: 25,
+      },
+      notices: ["ARTICLE_SENT_TO_MODEL_PROVIDER"],
+    },
+  ],
+}
+
+const point = (text) => [{ text, paragraph_ids: ["p1"] }]
+
+// A grounded summary in the shape the Summary API answers (schema 1 or 2, as asked).
+const summaryAnswer = (path, request) => {
+  const common = {
+    request_id: request.request_id,
+    entry_id: Number(path.match(/entries\/(\d+)/u)?.[1]),
+    status: "complete",
+    content_scope: "full",
+    summary: SUMMARY_TEXT,
+    summary_paragraph_ids: ["p1"],
+    key_points: point("The first boat leaves before dawn."),
+    limitations: [],
+  }
+  if (request.schema_version === "2") {
+    return {
+      ...common,
+      schema_version: "2",
+      facts: [],
+      implications: [],
+      action_points: [],
+      open_questions: [],
+      profile: request.profile,
+      provenance: {
+        content_origin: "ORIGINAL_MINIFLUX",
+        content_fingerprint: "a".repeat(64),
+        provider_id: "litellm",
+        model_id: request.model_id,
+        effective_model_id: "synthetic-s5-free",
+        prompt_version: "editorial-summary-v2-profile-litellm",
+        profile_version: "summary-profile-v1",
+        fallback_used: false,
+      },
+    }
+  }
+  return {
+    ...common,
+    schema_version: "1",
+    action_points: [],
+    provenance: {
+      content_origin: "miniflux",
+      content_fingerprint: "a".repeat(64),
+      provider_id: "litellm",
+      deployment_id: "s5-free",
+      effective_model_id: "synthetic-s5-free",
+      prompt_version: "summary-v1",
+    },
+  }
+}
+
+const openReader = async (
+  openApp,
+  mock,
+  viewport,
+  { provisionedApiKey = true, theme, immersive = false, answer = false, settings = {} } = {},
+) => {
   await mock.dataset("morning")
   const opened = await openApp({
     ...viewport,
@@ -32,16 +122,33 @@ const openReader = async (openApp, mock, viewport, { provisionedApiKey = true, t
     provisionedApiKey,
     settings: {
       markReadBy: "manually",
-      immersiveReader: false,
+      immersiveReader: immersive,
       ...(theme ? { themeMode: theme } : {}),
+      ...settings,
     },
   })
   const { page } = opened
-  // Every AI request (model catalog or summary) is recorded and refused: the test proves when
-  // one is sent, never what a model says.
+  // Every AI request (model catalog or summary) is recorded. By default each is refused: the test
+  // proves when one is sent, never what a model says. With `answer`, the catalog and a summary
+  // answer, so the sheet can be seen showing it.
   const summaryRequests = []
   await page.route("**/api/ai/**", (route) => {
-    summaryRequests.push(new URL(route.request().url()).pathname)
+    const path = new URL(route.request().url()).pathname
+    summaryRequests.push(path)
+    if (answer && path.endsWith("/models")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(catalog),
+      })
+    }
+    if (answer && path.endsWith("/summary")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(summaryAnswer(path, JSON.parse(route.request().postData()))),
+      })
+    }
     return route.fulfill({
       status: 503,
       contentType: "application/json",
@@ -73,16 +180,18 @@ const shoot = async (page, name) => {
   }
 }
 
-// The sheet the button opens is the hold's sheet: NewsFlux provenance, nothing sent before the
-// reader asks (automatic summaries are off), and a tap on its own action is what sends.
-const expectSummarySheet = async (page, summaryRequests) => {
+// The sheet the button opens is the hold's sheet, with NewsFlux provenance. The tap that opened it
+// already sent the request: the sheet never asks for a second tap. (The refused request ends in a
+// recoverable error here.)
+const expectSentToSheet = async (page, summaryRequests, sentBefore) => {
   await expect(sheet(page)).toBeVisible()
   await expect(sheet(page)).toContainText("Summary · NewsFlux")
   await expect(sheet(page)).not.toContainText(/Apple Intelligence|on-device/i)
   await expect(sheet(page)).toContainText("Canal boats carry the early shift")
-  await expect(sheet(page)).toContainText("Tapping sends this article's text to your AI model.")
-  await page.waitForTimeout(1800)
-  expect(summaryRequests).toEqual([])
+  await expect.poll(() => summaryRequests.length).toBeGreaterThan(sentBefore)
+  await expect(sheet(page).getByRole("button", { name: "Summarize with AI" })).toHaveCount(0)
+  await expect(sheet(page)).not.toContainText("Tapping sends")
+  await expect(sheet(page).getByRole("button", { name: "Try again" })).toBeVisible()
 }
 
 const expectTarget = async (locator) => {
@@ -117,8 +226,10 @@ for (const theme of ["light", "dark"]) {
     expect(Math.abs(box.y - starBox.y)).toBeLessThanOrEqual(1)
     await shoot(page, `reader-top-bar-951-${theme}`)
 
+    // Nothing was sent by opening the article.
+    expect(summaryRequests).toEqual([])
     await button.click()
-    await expectSummarySheet(page, summaryRequests)
+    await expectSentToSheet(page, summaryRequests, 0)
     await shoot(page, `summary-sheet-951-${theme}`)
 
     // Esc closes the sheet only: the reader stays on the article and focus returns to the button.
@@ -127,11 +238,10 @@ for (const theme of ["light", "dark"]) {
     await expect(page).toHaveURL(/\/catch-up\/entry\/501$/)
     await expect(button).toBeFocused()
 
-    // The reader's own tap in the sheet is what sends the article.
+    // After an error, Summarize again is a new tap: it sends again.
+    const sent = summaryRequests.length
     await button.click()
-    await expect(sheet(page)).toBeVisible()
-    await sheet(page).getByRole("button", { name: "Summarize with AI" }).click()
-    await expect.poll(() => summaryRequests.length).toBeGreaterThan(0)
+    await expectSentToSheet(page, summaryRequests, sent)
     await sheet(page).getByRole("button", { name: "Close summary" }).click()
     await expect(sheet(page)).toBeHidden()
     await expect(page).toHaveURL(/\/catch-up\/entry\/501$/)
@@ -186,8 +296,9 @@ test("READER-SUMMARIZE-2-466: the compact bar and the More sheet both offer Summ
   expect(labelClipped).toBe(false)
   await shoot(page, "reader-bottom-bar-466-dark")
 
+  expect(summaryRequests).toEqual([])
   await barButton.click()
-  await expectSummarySheet(page, summaryRequests)
+  await expectSentToSheet(page, summaryRequests, 0)
   await shoot(page, "summary-sheet-466-dark")
   await page.keyboard.press("Escape")
   await expect(sheet(page)).toBeHidden()
@@ -199,9 +310,10 @@ test("READER-SUMMARIZE-2-466: the compact bar and the More sheet both offer Summ
   await expect(first).toHaveAccessibleName("Summarize")
   await expectTarget(first)
   await shoot(page, "reader-more-sheet-466-dark")
+  const sent = summaryRequests.length
   await first.click()
   await expect(more).toBeHidden()
-  await expectSummarySheet(page, summaryRequests)
+  await expectSentToSheet(page, summaryRequests, sent)
   expect(errors).toEqual([])
 })
 
@@ -231,4 +343,81 @@ test("READER-SUMMARIZE-3: no Summarize button where summarizing is not possible"
   )
   await expect(more.locator('[data-action="summarize"]')).toHaveCount(0)
   expect(compact.errors).toEqual([])
+})
+
+// Opening an article never summarizes it, sends anything or shows a summary, even for a reader whose
+// stored settings still carry the removed "summarize automatically" choice.
+for (const immersive of [false, true]) {
+  test(`READER-SUMMARIZE-4-${immersive ? "immersive" : "classic"}: opening an article sends nothing and shows no summary`, async ({
+    mock,
+    openApp,
+  }) => {
+    const { page, errors, summaryRequests } = await openReader(openApp, mock, WIDE, {
+      theme: "dark",
+      immersive,
+      answer: true,
+      settings: { aiSummaryAutoOnOpen: true, aiSummaryAutoConsent: true },
+    })
+    // Well past the 1.5 s the removed automatic summary waited before sending.
+    await page.waitForTimeout(3000)
+    expect(summaryRequests).toEqual([])
+    await expect(sheet(page)).toHaveCount(0)
+    await expect(page.getByText(SUMMARY_TEXT)).toHaveCount(0)
+    await expect(page.getByTestId("article-intelligence-summary")).toHaveCount(0)
+    await expect(page.getByRole("button", { name: "Summarize with AI" })).toHaveCount(0)
+    // Moving to the next article sends nothing either.
+    await page.goto("/catch-up/entry/502")
+    await expect(page.locator(".article-title")).toBeVisible()
+    await page.waitForTimeout(2000)
+    expect(summaryRequests).toEqual([])
+    expect(errors).toEqual([])
+  })
+}
+
+test("READER-SUMMARIZE-5: one tap on the rail's Summarize sends and the sheet shows the summary", async ({
+  mock,
+  openApp,
+}) => {
+  const { page, errors, summaryRequests } = await openReader(openApp, mock, WIDE, {
+    theme: "dark",
+    immersive: true,
+    answer: true,
+  })
+  await page.waitForTimeout(500)
+  expect(summaryRequests).toEqual([])
+  const button = page.getByTestId("reader-rail").getByRole("button", {
+    name: "Summarize",
+    exact: true,
+  })
+  if (!AI_BUILD) {
+    // Summaries are off in this build: the rail has no Summarize, whatever the account — nothing
+    // is sent and no sheet opens (the scenario still runs and passes, the contract rejects
+    // SKIPPED).
+    await expect(button).toHaveCount(0)
+    await expect(sheet(page)).toHaveCount(0)
+    expect(summaryRequests).toEqual([])
+    expect(errors).toEqual([])
+    return
+  }
+  await expect(button).toBeVisible()
+  await button.click()
+  // One tap: the request goes out and the summary appears in the sheet, nothing else to tap.
+  await expect(sheet(page)).toBeVisible()
+  await expect(sheet(page)).toContainText(SUMMARY_TEXT)
+  await expect(sheet(page)).toContainText("The first boat leaves before dawn.")
+  await expect(sheet(page).getByRole("button", { name: "Summarize with AI" })).toHaveCount(0)
+  expect(summaryRequests.filter((path) => path.endsWith("/summary"))).toEqual([
+    "/api/ai/v1/entries/501/summary",
+  ])
+  // The summary appears only in the sheet: nothing was added to the article itself.
+  await expect(page.locator(".article-body").getByText(SUMMARY_TEXT)).toHaveCount(0)
+  await shoot(page, "summary-sheet-rail-951-dark")
+
+  // Closing and tapping again shows the same summary at once, without a second request.
+  await page.keyboard.press("Escape")
+  await expect(sheet(page)).toBeHidden()
+  await button.click()
+  await expect(sheet(page)).toContainText(SUMMARY_TEXT)
+  expect(summaryRequests.filter((path) => path.endsWith("/summary"))).toHaveLength(1)
+  expect(errors).toEqual([])
 })

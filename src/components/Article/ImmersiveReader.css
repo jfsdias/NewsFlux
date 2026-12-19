@@ -285,11 +285,6 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   padding-inline: var(--imm-pad-start) var(--imm-pad-end);
 }
 
-.imm-stage > .article-intelligence-summary {
-  width: auto;
-  margin-top: 20px;
-}
-
 .article-content--immersive .imm-stage .article-body {
   /* One measure for prose, headings and media: the column itself. */
   --reader-prose-measure: 100000px;
