@@ -36,6 +36,11 @@ const setRefValue = (ref, value) => {
 
 const getLayoutElement = (scrollRoot) => scrollRoot?.closest?.(".entry-list") ?? scrollRoot
 
+// Direct scroll correction on the scroll root (the react-compiler rule lets module scope do it).
+const nudgeScrollTop = (scrollRoot, delta) => {
+  scrollRoot.scrollTop += delta
+}
+
 // A vertical hinge (two side-by-side segments, real or the synthetic open book) the list's content
 // crosses: { left, gap } puts a two-up grid's gap over it, or null. Only when the list itself crosses
 // the hinge: a list docked in the left page beside the reader is clear of it. Stacked segments
@@ -141,6 +146,9 @@ const useArticleListLayout = ({
     [cardColumnCount, editorialLayout, entries, isFoldPaired, isGrid],
   )
   const [scrollRootRevision, setScrollRootRevision] = useState(0)
+  // Bumped whenever the list's own width changes, so the anchor restore runs even when the column
+  // count happens to stay the same (the rows re-wrap and change height all the same).
+  const [anchorRevision, setAnchorRevision] = useState(0)
   const cardColumnCountRef = useRef(1)
   // The list width the current rows were laid out for. Between a resize and the ResizeObserver
   // callback that regroups the rows, the old rows are laid out at the new width.
@@ -151,6 +159,7 @@ const useArticleListLayout = ({
   const pendingAnchorRef = useRef(null)
   const captureFrameRef = useRef(null)
   const restoreFrameRef = useRef(null)
+  const settleFrameRef = useRef(null)
 
   const captureVisibleAnchor = useCallback(() => {
     const scrollRoot = scrollRootElementRef.current ?? scrollRootRef.current
@@ -213,6 +222,48 @@ const useArticleListLayout = ({
     })
   }, [captureVisibleAnchor])
 
+  // scrollToIndex positions the anchor row from estimated row sizes; once the rows are really
+  // laid out at the new width that estimate is off by however much the real heights differ, and
+  // the anchor can end up just off screen. So after the estimated jump, measure the anchor
+  // element itself and scroll the exact remaining distance, frame by frame until it settles.
+  const scheduleAnchorSettle = useCallback(
+    (anchor) => {
+      if (settleFrameRef.current) {
+        settleFrameRef.current.cancelled = true
+      }
+      const settle = { cancelled: false }
+      settleFrameRef.current = settle
+      const step = (frames) => {
+        if (settle.cancelled) {
+          return
+        }
+        const scrollRoot = scrollRootElementRef.current ?? scrollRootRef.current
+        const element = scrollRoot?.querySelector(
+          `[data-entry-id="${CSS.escape(String(anchor.entryId))}"]`,
+        )
+        if (scrollRoot && element) {
+          const rootRect = scrollRoot.getBoundingClientRect()
+          const elementRect = element.getBoundingClientRect()
+          const delta = elementRect.top - (rootRect.top + anchor.offset)
+          if (Math.abs(delta) > 0.5) {
+            nudgeScrollTop(scrollRoot, delta)
+          } else {
+            settleFrameRef.current = null
+            return
+          }
+        }
+        // The row may not be mounted yet (the virtualizer renders it after the jump); retry.
+        if (frames < 30) {
+          requestFrame(() => step(frames + 1))
+        } else {
+          settleFrameRef.current = null
+        }
+      }
+      step(0)
+    },
+    [scrollRootRef],
+  )
+
   useLayoutEffect(() => {
     const scrollRoot = scrollRootElementRef.current ?? scrollRootRef.current
     const layoutElement = getLayoutElement(scrollRoot)
@@ -225,10 +276,16 @@ const useArticleListLayout = ({
       setFoldGrid((current) =>
         current?.left === fold?.left && current?.gap === fold?.gap ? current : fold,
       )
-      if (nextColumnCount !== cardColumnCountRef.current) {
+      const widthChanged = layoutWidthRef.current !== null && width !== layoutWidthRef.current
+      if (nextColumnCount !== cardColumnCountRef.current || widthChanged) {
         pendingAnchorRef.current = visibleAnchorRef.current ?? captureVisibleAnchor()
+      }
+      if (nextColumnCount !== cardColumnCountRef.current) {
         cardColumnCountRef.current = nextColumnCount
         setCardColumnCount(nextColumnCount)
+      }
+      if (widthChanged) {
+        setAnchorRevision((revision) => revision + 1)
       }
       layoutWidthRef.current = width
     }
@@ -255,6 +312,7 @@ const useArticleListLayout = ({
   useLayoutEffect(() => {
     const previousStructure = previousStructureRef.current
     const currentStructure = {
+      anchorRevision,
       cardColumnCount,
       editorialWidth,
       isFoldPaired,
@@ -275,8 +333,15 @@ const useArticleListLayout = ({
       (previousStructure.editorialWidth !== editorialWidth && layout === "editorial")
     const scrollRootChanged = previousStructure.scrollRootRevision !== scrollRootRevision
     const foldPairingChanged = previousStructure.isFoldPaired !== isFoldPaired
+    const anchorRevisionChanged = previousStructure.anchorRevision !== anchorRevision
 
-    if (!layoutChanged && !cardColumnCountChanged && !scrollRootChanged && !foldPairingChanged) {
+    if (
+      !layoutChanged &&
+      !cardColumnCountChanged &&
+      !scrollRootChanged &&
+      !foldPairingChanged &&
+      !anchorRevisionChanged
+    ) {
       pendingAnchorRef.current = null
       scheduleAnchorCapture()
       return
@@ -313,9 +378,13 @@ const useArticleListLayout = ({
       }
       restoreFrameRef.current = null
       virtualizerRef.current?.scrollToIndex(virtualIndex, { align: "start", offset })
+      // The estimated jump only lands in the anchor's neighbourhood; the settle pass then puts
+      // the anchor element back at its captured offset from the scroller's top, measured for real.
+      scheduleAnchorSettle(anchor)
       scheduleAnchorCapture()
     })
   }, [
+    anchorRevision,
     cardColumnCount,
     editorialWidth,
     entries,
@@ -323,6 +392,7 @@ const useArticleListLayout = ({
     isGrid,
     layout,
     scheduleAnchorCapture,
+    scheduleAnchorSettle,
     scrollRootRevision,
     toVirtualIndex,
   ])
@@ -334,6 +404,9 @@ const useArticleListLayout = ({
       }
       if (restoreFrameRef.current !== null) {
         restoreFrameRef.current.cancelled = true
+      }
+      if (settleFrameRef.current !== null) {
+        settleFrameRef.current.cancelled = true
       }
     },
     [],
