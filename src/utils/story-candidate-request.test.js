@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
 
 // Node's direct test runner requires the extension; Vite resolves the same module.
@@ -324,8 +325,39 @@ test("normalizes the /v1/profiles document, keeping the unavailable reason code 
 test("reason codes are classified: known codes map to locale strings, anything else is generic", () => {
   assert.equal(requestModule.isKnownProfileReasonCode("LITELLM_KEY_MISSING"), true)
   assert.equal(requestModule.isKnownProfileReasonCode("GATEWAY_UNREACHABLE"), true)
+  assert.equal(requestModule.isKnownProfileReasonCode("OLLAMA_UNREACHABLE"), true)
+  assert.equal(requestModule.isKnownProfileReasonCode("LITELLM_NOT_CONFIGURED"), true)
+  assert.equal(requestModule.isKnownProfileReasonCode("GATEWAY_KEY_REJECTED"), true)
+  assert.equal(requestModule.isKnownProfileReasonCode("LOCAL_RERANKER_MISSING"), true)
+  // The server sends INFERENCE_FAILED when a profile's backend fails mid-ranking (transport
+  // errors included): it must be a known code so the UI can show a localized string.
+  assert.equal(requestModule.isKnownProfileReasonCode("INFERENCE_FAILED"), true)
   assert.equal(requestModule.isKnownProfileReasonCode("SOMETHING_NEW"), false)
   assert.equal(requestModule.isKnownProfileReasonCode(undefined), false)
+})
+
+test("every localized reason code in en-US.json is a known code, and every known code has a string", () => {
+  const phrases = JSON.parse(
+    readFileSync(new URL("../locales/en-US.json", import.meta.url), "utf8"),
+  )
+  const { reasons } = phrases.similarity_profile
+  // The server's reason codes each map to a plain-language string here (never raw server text),
+  // and the sets match exactly: no known code without a string, no string for an unknown code.
+  assert.deepEqual(Object.keys(reasons).toSorted(), [
+    "GATEWAY_KEY_REJECTED",
+    "GATEWAY_UNREACHABLE",
+    "INFERENCE_FAILED",
+    "LITELLM_KEY_MISSING",
+    "LITELLM_NOT_CONFIGURED",
+    "LOCAL_RERANKER_MISSING",
+    "OLLAMA_UNREACHABLE",
+  ])
+  for (const [code, text] of Object.entries(reasons)) {
+    assert.equal(requestModule.isKnownProfileReasonCode(code), true, code)
+    assert.equal(typeof text, "string")
+    assert.ok(text.trim().length > 0, code)
+  }
+  assert.ok(reasons.INFERENCE_FAILED, "INFERENCE_FAILED must have an en-US message")
 })
 
 test("rejects malformed /v1/profiles documents", () => {

@@ -2,8 +2,10 @@
 
 A profile is a calibrated, server-approved package: embedding backend + model/alias, reranker
 backend + model/alias, locality ("local" | "hosted"), thresholds and a calibration block. Profiles
-live in the versioned `profiles.json` next to this module and contain no secrets: a hosted profile
-references the alias through an environment variable name, never through the key file.
+live in the versioned `profiles.json` next to this module and contain no secrets: a LiteLLM model
+alias is either literal in the file (a home-local alias such as homebrain-qwen-m4) or referenced
+through an environment variable name (a hosted profile), and the key file is always referenced
+through an environment variable name, never through a path.
 
 Which profiles are active in a deployment is decided by the environment:
 - `STORY_RANKER_PROFILES` unset: exactly one synthesized `server-default` profile is built from the
@@ -21,6 +23,7 @@ client maps the code to its own localized string, so no server text ever reaches
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -74,6 +77,22 @@ LEGACY_THRESHOLDS = {
 PROBE_TIMEOUT_SECONDS = 2.0
 
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+# A LiteLLM model alias, literal in the file (same rule as gateway.valid_alias).
+_ALIAS_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")
+# A key file env name: STORY_RANKER_<SECTION>_API_KEY_FILE, so ops/deploy/story-ranker/deploy.sh can
+# derive the host-side variable (STORY_RANKER_<SECTION>_KEY_FILE) and the in-container secret path.
+_API_KEY_FILE_ENV_RE = re.compile(r"^STORY_RANKER_[A-Z0-9]+(?:_[A-Z0-9]+)*_API_KEY_FILE$")
+
+DEFAULT_LITELLM_API_KEY_FILE_ENV = "STORY_RANKER_LITELLM_API_KEY_FILE"
+EMBEDDING_ALIAS_ENV = "STORY_RANKER_EMBEDDING_MODEL_ALIAS"
+RERANKER_ALIAS_ENV = "STORY_RANKER_RERANKER_MODEL_ALIAS"
+
+MAX_SPEC_TIMEOUT_SECONDS = 3600.0
+MAX_SPEC_WORKERS = 8
+
+
+def _valid_env_name(value: object) -> bool:
+    return isinstance(value, str) and bool(value) and value.isupper() and value.replace("_", "").isalnum()
 
 
 @dataclass(frozen=True)
@@ -127,12 +146,47 @@ def _validate_backend_spec(raw: object, profile_id: str, kind: str, allowed: Seq
     _require(isinstance(raw, dict), f"profile {profile_id!r} needs a {kind} object")
     backend = raw.get("backend")
     _require(backend in allowed, f"profile {profile_id!r}: {kind}.backend must be one of {allowed}")
-    if backend == EMBEDDING_BACKEND_LITELLM or (kind == "reranker" and backend == RERANKER_BACKEND_LITELLM):
+    if backend in (EMBEDDING_BACKEND_LITELLM, RERANKER_BACKEND_LITELLM):
+        # The alias is either literal in the file (homebrain-qwen-m4) or referenced through an
+        # environment variable name (the hosted profiles); exactly one of the two.
+        literal = raw.get("model_alias")
         alias_env = raw.get("model_alias_env")
+        has_literal = isinstance(literal, str) and bool(literal)
+        has_env = isinstance(alias_env, str) and bool(alias_env)
         _require(
-            isinstance(alias_env, str) and alias_env.isupper() and alias_env.replace("_", "").isalnum(),
-            f"profile {profile_id!r}: {kind}.model_alias_env must name an environment variable",
+            has_literal != has_env,
+            f"profile {profile_id!r}: {kind} needs exactly one of model_alias or model_alias_env",
         )
+        if has_literal:
+            _require(
+                _ALIAS_RE.fullmatch(literal) is not None,
+                f"profile {profile_id!r}: {kind}.model_alias must match {_ALIAS_RE.pattern}",
+            )
+        else:
+            _require(
+                _valid_env_name(alias_env),
+                f"profile {profile_id!r}: {kind}.model_alias_env must name an environment variable",
+            )
+        # The key file is always referenced by an environment variable name, never by a path: the name
+        # must let deploy.sh derive the host variable and the in-container secret path.
+        key_file_env = raw.get("api_key_file_env", DEFAULT_LITELLM_API_KEY_FILE_ENV)
+        _require(
+            isinstance(key_file_env, str) and _API_KEY_FILE_ENV_RE.fullmatch(key_file_env) is not None,
+            f"profile {profile_id!r}: {kind}.api_key_file_env must match {_API_KEY_FILE_ENV_RE.pattern}",
+        )
+        timeout = raw.get("timeout_seconds")
+        if timeout is not None:
+            _require(
+                isinstance(timeout, (int, float)) and not isinstance(timeout, bool)
+                and 0 < float(timeout) <= MAX_SPEC_TIMEOUT_SECONDS,
+                f"profile {profile_id!r}: {kind}.timeout_seconds must be within 0..{MAX_SPEC_TIMEOUT_SECONDS:g}",
+            )
+        workers = raw.get("workers")
+        if workers is not None:
+            _require(
+                isinstance(workers, int) and not isinstance(workers, bool) and 1 <= workers <= MAX_SPEC_WORKERS,
+                f"profile {profile_id!r}: {kind}.workers must be an integer within 1..{MAX_SPEC_WORKERS}",
+            )
     return dict(raw)
 
 
@@ -372,7 +426,9 @@ class GatewayProbe:
         """None when the gateway answers and lists every alias for this key, else a reason code."""
         from services.story_ranker.gateway import GatewayClient, GatewayError
 
-        key = (base_url, private_peer)
+        # One cooldown per (gateway, key): two profiles may share a base URL with different keys
+        # (mistral-hosted and homebrain-local), and a failure of one key must not cool down the other.
+        key = (base_url, private_peer, hashlib.sha256(api_key.encode("ascii")).hexdigest())
         with self._lock:
             cooldown = self._cooldowns.get(key)
             if cooldown is None:
@@ -416,23 +472,33 @@ def _gateway_probe() -> GatewayProbe:
         return _GATEWAY_PROBE
 
 
+def _resolve_alias(spec: Mapping[str, object], values: Mapping[str, str], default_env: str) -> str:
+    """The spec's model alias: the literal `model_alias` when present, else the value of the
+    `model_alias_env` variable in the environment."""
+    literal = spec.get("model_alias")
+    if isinstance(literal, str) and literal:
+        return literal
+    env_name = str(spec.get("model_alias_env", default_env))
+    return (values.get(env_name) or "").strip()
+
+
 def _litellm_gateway_check(
     values: Mapping[str, str],
-    alias_envs: Sequence[str],
     *,
+    key_file_env: str,
+    aliases: Sequence[str],
     gateway_probe: GatewayProbe | None = None,
 ) -> str | None:
-    """The LiteLLM side of a hosted profile: configured (base URL + aliases), the key file present and
-    readable, and the gateway answering the probe. Returns None when usable, else a reason code."""
+    """The LiteLLM side of a profile: configured (base URL + aliases), the key file named by
+    `key_file_env` present and readable, and the gateway answering the probe. Returns None when
+    usable, else a reason code."""
     from services.story_ranker.gateway import read_private_key_file, valid_base_url
 
     base_url = values.get("STORY_RANKER_LITELLM_BASE_URL", "").strip()
-    key_file = values.get("STORY_RANKER_LITELLM_API_KEY_FILE", "").strip()
     peer = values.get("STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER", "").strip() or None
-    aliases = [values.get(env_name, "").strip() for env_name in alias_envs]
     if not base_url or not valid_base_url(base_url) or any(not alias for alias in aliases):
         return REASON_LITELLM_NOT_CONFIGURED
-    key = read_private_key_file(key_file)
+    key = read_private_key_file(values.get(key_file_env, ""))
     if key is None:
         return REASON_LITELLM_KEY_MISSING
     probe = gateway_probe if gateway_probe is not None else _gateway_probe()
@@ -447,10 +513,11 @@ def check_profile_availability(
 ) -> tuple[bool, str | None]:
     """Whether `profile`'s backends are really available on this server.
 
-    Returns (available, reason_code). A LiteLLM backend is available only when the key file exists and
+    Returns (available, reason_code). A LiteLLM backend is available only when its key file exists and
     is readable and the gateway answers a light probe (probed at startup and re-probed on the service's
-    periodic refresh, with the FailureCooldown in front). Never raises: an unavailable profile is a
-    normal state, not an error.
+    periodic refresh, with the FailureCooldown in front). Several LiteLLM specs may share one gateway
+    with different keys (mistral-hosted and homebrain-local): they are grouped by key file env, and each
+    group is checked on its own. Never raises: an unavailable profile is a normal state, not an error.
     """
     values = os.environ if environ is None else environ
 
@@ -459,23 +526,28 @@ def check_profile_availability(
         base_url = values.get("OLLAMA_BASE_URL") or "http://127.0.0.1:11434"
         if not _ollama_reachable(base_url):
             return False, REASON_OLLAMA_UNREACHABLE
-    elif embedding.get("backend") == EMBEDDING_BACKEND_LITELLM:
-        alias_env = str(embedding.get("model_alias_env", "STORY_RANKER_EMBEDDING_MODEL_ALIAS"))
-        reranker = profile.reranker
-        alias_envs = [alias_env]
-        if reranker.get("backend") == RERANKER_BACKEND_LITELLM:
-            alias_envs.append(str(reranker.get("model_alias_env", "STORY_RANKER_RERANKER_MODEL_ALIAS")))
-        reason_code = _litellm_gateway_check(values, alias_envs, gateway_probe=gateway_probe)
-        if reason_code is not None:
-            return False, reason_code
 
     reranker = profile.reranker
     if reranker.get("backend") == RERANKER_BACKEND_QWEN:
         if not _local_reranker_snapshot_present():
             return False, REASON_LOCAL_RERANKER_MISSING
-    elif reranker.get("backend") == RERANKER_BACKEND_LITELLM and embedding.get("backend") != EMBEDDING_BACKEND_LITELLM:
-        alias_env = str(reranker.get("model_alias_env", "STORY_RANKER_RERANKER_MODEL_ALIAS"))
-        reason_code = _litellm_gateway_check(values, [alias_env], gateway_probe=gateway_probe)
+
+    # Every LiteLLM spec of the profile (embedding and/or reranker), grouped by the key file env:
+    # each group needs the shared gateway configured, its key file readable, and the probe to pass.
+    groups: dict[str, list[str]] = {}
+    for spec, default_env in (
+        (embedding, EMBEDDING_ALIAS_ENV),
+        (reranker, RERANKER_ALIAS_ENV),
+    ):
+        if spec.get("backend") not in (EMBEDDING_BACKEND_LITELLM, RERANKER_BACKEND_LITELLM):
+            continue
+        alias = _resolve_alias(spec, values, default_env)
+        key_file_env = str(spec.get("api_key_file_env", DEFAULT_LITELLM_API_KEY_FILE_ENV))
+        groups.setdefault(key_file_env, []).append(alias)
+    for key_file_env, aliases in groups.items():
+        reason_code = _litellm_gateway_check(
+            values, key_file_env=key_file_env, aliases=aliases, gateway_probe=gateway_probe
+        )
         if reason_code is not None:
             return False, reason_code
 

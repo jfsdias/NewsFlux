@@ -1,18 +1,24 @@
 from __future__ import annotations
 
 import json
+import socket
 import threading
 import time
 import unittest
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
 from services.article_intel_auth.auth import AuthenticatedPrincipal
 from services.article_intel_auth.errors import AuthError
 from services.article_intel_auth.origin import OriginPolicy
 from services.story_ranker import server as ranker_server
+from services.story_ranker.adapters import (
+    QWEN_EMBEDDING_DIGEST,
+    QWEN_EMBEDDING_MODEL,
+    OllamaEmbedder,
+)
 from services.story_ranker.profiles import ProfileRegistry, parse_profiles
 from services.story_ranker.server import (
     InferenceGate,
@@ -49,6 +55,18 @@ PROFILES_DOC = {
             "embedding": {"backend": "litellm", "model_alias_env": "STORY_RANKER_EMBEDDING_MODEL_ALIAS"},
             "reranker": {"backend": "litellm", "model_alias_env": "STORY_RANKER_RERANKER_MODEL_ALIAS"},
             "thresholds": dict(THRESHOLDS, min_score=2.5),
+            "calibration": {"status": "provisional", "dataset": "test", "date": "2026-12-18",
+                            "precision_at_10": None, "precision_at_20": None},
+        },
+        {
+            "id": "gamma-homebrain",
+            "label": "Local (HomeBrain)",
+            "locality": "local",
+            "embedding": {"backend": "ollama", "model": "qwen3-embedding:0.6b", "digest": "abc"},
+            "reranker": {"backend": "litellm", "model_alias": "homebrain-qwen-m4",
+                         "api_key_file_env": "STORY_RANKER_HOMEBRAIN_API_KEY_FILE",
+                         "timeout_seconds": 30, "workers": 1},
+            "thresholds": dict(THRESHOLDS),
             "calibration": {"status": "provisional", "dataset": "test", "date": "2026-12-18",
                             "precision_at_10": None, "precision_at_20": None},
         },
@@ -283,6 +301,49 @@ class ServerTests(unittest.TestCase):
         self.assertNotIn("STORY_RANKER", json.dumps(body))
         self.assertNotIn("alias", json.dumps(body).lower().replace("model_alias_env", ""))
 
+    def test_profiles_endpoint_reports_a_homebrain_profile_with_availability_and_no_internals(self):
+        # A homebrain-style profile (local embedding + gateway chat model under its own key env)
+        # is declared like any other: id, label, locality, availability, calibration, thresholds —
+        # never the alias, the env names or key material.
+        registry = ProfileRegistry(
+            parse_profiles(PROFILES_DOC), ["alpha-local", "gamma-homebrain"], "alpha-local"
+        )
+        service = ProfileService(
+            registry,
+            {},
+            runtime_factory=lambda profile, environ, cache_namespace: ProfileRuntime(
+                profile, object(), object()
+            ),
+            availability_probe=lambda profile: (
+                (False, "LITELLM_KEY_MISSING") if profile.id == "gamma-homebrain" else (True, None)
+            ),
+        )
+        handler = make_handler(auth=self.auth, settings=self.settings, service=service, gate=self.gate)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        previous_base = self.base
+        self.base = f"http://127.0.0.1:{server.server_address[1]}"
+        try:
+            status, body, _ = self.request("GET", "/v1/profiles")
+        finally:
+            self.base = previous_base
+        self.assertEqual(status, 200)
+        self.assertEqual([profile["id"] for profile in body["profiles"]], ["alpha-local", "gamma-homebrain"])
+        gamma = body["profiles"][1]
+        self.assertEqual(gamma["label"], "Local (HomeBrain)")
+        self.assertEqual(gamma["locality"], "local")
+        self.assertEqual(gamma["available"], False)
+        self.assertEqual(gamma["reason_code"], "LITELLM_KEY_MISSING")
+        self.assertEqual(gamma["calibration"]["status"], "provisional")
+        self.assertEqual(gamma["thresholds"], THRESHOLDS)
+        # No backend internals leave the server: no alias, no env names, no key material.
+        self.assertNotIn("homebrain-qwen-m4", json.dumps(body))
+        self.assertNotIn("STORY_RANKER", json.dumps(body))
+        self.assertNotIn("model_alias", json.dumps(body))
+
     def test_post_on_profiles_is_not_found(self):
         self.assertEqual(self.request("POST", "/v1/profiles", {"entries": ENTRIES})[0], 404)
 
@@ -365,6 +426,196 @@ class ServerTests(unittest.TestCase):
         for _ in range(3):
             self.assertEqual(self.request("POST", "/v1/rank", {"entries": ENTRIES})[0], 200)
         self.assertEqual(self.contract_builds, 2)
+
+
+class FlakyOllamaHandler(BaseHTTPRequestHandler):
+    """A fake Ollama whose /api/embed can drop the connection or hang past the client's timeout."""
+
+    mode = "ok"
+
+    def _json(self, payload: dict) -> None:
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:  # noqa: N802
+        if self.path == "/api/tags":
+            self._json({"models": [{"name": QWEN_EMBEDDING_MODEL, "digest": QWEN_EMBEDDING_DIGEST}]})
+            return
+        self.send_response(404)
+        self.end_headers()
+
+    def do_POST(self) -> None:  # noqa: N802
+        if self.path != "/api/embed":
+            self.send_response(404)
+            self.end_headers()
+            return
+        if self.mode == "hang":
+            time.sleep(5)  # past the embedder's timeout: socket.timeout on the client
+            return
+        if self.mode == "drop":
+            # Answer nothing and close: the client's urlopen raises RemoteDisconnected (an
+            # OSError/http.client error, the URLError family).
+            self.close_connection = True
+            return
+        length = int(self.headers.get("content-length", "0"))
+        payload = json.loads(self.rfile.read(length) or b"{}")
+        count = len(payload.get("input", []))
+        self._json({"embeddings": [[0.5] * 1024 for _ in range(count)]})
+
+    def log_message(self, _format: str, *_args: object) -> None:
+        pass
+
+
+class CountingEmbedder:
+    """Wraps a real embedder and counts embed() calls, so a test can prove no second call runs."""
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+        self.calls = 0
+
+    def embed(self, titles):
+        self.calls += 1
+        return self.inner.embed(titles)
+
+
+class StubReranker:
+    def score(self, pairs):
+        return [4.0 for _ in pairs]
+
+
+FLAKY_PROFILES_DOC = {
+    "profiles": [
+        {
+            "id": "ollama-flaky",
+            "label": "Flaky ollama",
+            "locality": "local",
+            "embedding": {"backend": "ollama", "model": QWEN_EMBEDDING_MODEL, "digest": QWEN_EMBEDDING_DIGEST},
+            "reranker": {"backend": "qwen", "model": "Qwen/Qwen3-Reranker-0.6B", "revision": "def"},
+            "thresholds": dict(THRESHOLDS),
+            "calibration": {"status": "calibrated", "dataset": "test", "date": "2026-12-18",
+                            "precision_at_10": 0.9, "precision_at_20": 0.6},
+        },
+    ]
+}
+
+
+class TransportFailureTests(unittest.TestCase):
+    """P1 regression: a transport failure of a profile's backend (URLError, a dropped connection, a
+    timeout) must surface as RuntimeError in the adapters, so /v1/rank answers 400 PROFILE_UNAVAILABLE
+    with reason_code INFERENCE_FAILED — the answer the client falls back from exactly once — and the
+    profile is marked unavailable. Before the fix these escaped as a 500 ranking_failed."""
+
+    def setUp(self) -> None:
+        self.auth = FakeAuth()
+        patch = mock.patch.object(
+            ranker_server,
+            "_model_contract",
+            lambda **_: {"candidate_k": 250, "runtime_provenance": {}},
+        )
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.registry = ProfileRegistry(parse_profiles(FLAKY_PROFILES_DOC), ["ollama-flaky"], "ollama-flaky")
+        self.ollama = ThreadingHTTPServer(("127.0.0.1", 0), FlakyOllamaHandler)
+        self.ollama.daemon_threads = True
+        threading.Thread(target=self.ollama.serve_forever, daemon=True).start()
+        self.addCleanup(self.ollama.server_close)
+        self.addCleanup(self.ollama.shutdown)
+        self.ollama_url = f"http://127.0.0.1:{self.ollama.server_address[1]}"
+
+    def start(self, base_url: str):
+        embedder = CountingEmbedder(OllamaEmbedder(base_url=base_url, timeout_seconds=0.4))
+        service = ProfileService(
+            self.registry,
+            {},
+            runtime_factory=lambda profile, environ, cache_namespace: ProfileRuntime(
+                profile, embedder, StubReranker()
+            ),
+            availability_probe=lambda profile: (True, None),
+        )
+        settings = ServerSettings(trusted_proxy_ips=frozenset({"127.0.0.1"}))
+        handler = make_handler(
+            auth=self.auth, settings=settings, service=service, gate=InferenceGate(max_waiting=2, wait_seconds=1)
+        )
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_address[1]}", service, embedder
+
+    def request(self, base, body):
+        request = urllib.request.Request(
+            base + "/v1/rank",
+            data=json.dumps(body).encode(),
+            method="POST",
+            headers={
+                "Origin": ORIGIN,
+                "X-Forwarded-Proto": "https",
+                "X-NewsFlux-Miniflux-Server": BASE,
+                "Content-Type": "application/json",
+                "X-Miniflux-API-Key": "key-user-1",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                return response.status, json.loads(response.read() or b"null")
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, json.loads(error.read() or b"null")
+
+    def test_a_healthy_backend_ranks(self):
+        FlakyOllamaHandler.mode = "ok"
+        base, service, embedder = self.start(self.ollama_url)
+        status, body = self.request(base, {"entries": ENTRIES})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["profile"], "ollama-flaky")
+        self.assertEqual(body["candidates"][0]["rank"], 1)
+        self.assertEqual(embedder.calls, 1)
+
+    def test_transport_failures_answer_400_profile_unavailable_with_inference_failed(self):
+        # A closed port: urlopen raises URLError. "drop": RemoteDisconnected. "hang": socket.timeout.
+        probe = socket.socket()
+        probe.bind(("127.0.0.1", 0))
+        refused_url = f"http://127.0.0.1:{probe.getsockname()[1]}"
+        probe.close()
+        for mode, url in (("refused", refused_url), ("drop", self.ollama_url), ("hang", self.ollama_url)):
+            with self.subTest(mode=mode):
+                FlakyOllamaHandler.mode = mode if mode != "refused" else "ok"
+                base, service, embedder = self.start(url)
+                status, body = self.request(base, {"entries": ENTRIES})
+                self.assertEqual(status, 400, body)
+                self.assertEqual(body["error"], "profile_unavailable")
+                self.assertEqual(body["code"], "PROFILE_UNAVAILABLE")
+                self.assertEqual(body["profile"], "ollama-flaky")
+                self.assertEqual(body["reason_code"], "INFERENCE_FAILED")
+                self.assertEqual(embedder.calls, 1)
+                # The profile now reports unavailable (until the periodic refresh probes it again)...
+                self.assertEqual(service.availability()["ollama-flaky"], (False, "INFERENCE_FAILED"))
+                # ...so the next rank is refused before any backend call: the client sees the same
+                # 400 and falls back exactly once.
+                status, body = self.request(base, {"entries": ENTRIES, "profile": "ollama-flaky"})
+                self.assertEqual((status, body["code"], body["reason_code"]), (400, "PROFILE_UNAVAILABLE", "INFERENCE_FAILED"))
+                self.assertEqual(embedder.calls, 1, "no second ranking runs after the transport failure")
+                # GET /v1/profiles reports it too.
+                request = urllib.request.Request(
+                    base + "/v1/profiles",
+                    method="GET",
+                    headers={
+                        "Origin": ORIGIN,
+                        "X-Forwarded-Proto": "https",
+                        "X-NewsFlux-Miniflux-Server": BASE,
+                        "X-Miniflux-API-Key": "key-user-1",
+                    },
+                )
+                with urllib.request.urlopen(request, timeout=10) as response:
+                    document = json.loads(response.read())
+                entry = document["profiles"][0]
+                self.assertEqual((entry["id"], entry["available"], entry["reason_code"]), ("ollama-flaky", False, "INFERENCE_FAILED"))
+        FlakyOllamaHandler.mode = "ok"
 
 
 class LegacyDeploymentTests(unittest.TestCase):

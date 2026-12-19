@@ -266,17 +266,26 @@ class GatewayClient:
 
 
 def probe_litellm(environ: Mapping[str, str], *, connection_factory: ConnectionFactory = _default_connection) -> list[str]:
-    """Deploy preflight for the LiteLLM backend: reachable, key accepted, alias listed, a one-text embedding of
-    dimension 1024. Returns gate lines; raises GatewayError with the blocking code. Never prints the key."""
+    """Deploy preflight for the LiteLLM backend: reachable, key accepted, every alias listed, a one-text
+    embedding of dimension 1024 (when an embedding alias is given), and a chat reply from the first
+    reranker alias (when reranker aliases are given). A gateway that serves only reranker aliases
+    (a profile whose embedding is local Ollama, e.g. homebrain-local) is probed without the embedding
+    check. Alias variables accept comma-separated lists. Returns gate lines; raises GatewayError with
+    the blocking code. Never prints the key."""
     base_url = environ.get("STORY_RANKER_LITELLM_BASE_URL", "")
     peer = environ.get("STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER") or None
-    alias = environ.get("STORY_RANKER_EMBEDDING_MODEL_ALIAS", "")
+    embed_aliases = [item.strip() for item in environ.get("STORY_RANKER_EMBEDDING_MODEL_ALIAS", "").split(",") if item.strip()]
+    rerank_aliases = [item.strip() for item in environ.get("STORY_RANKER_RERANKER_MODEL_ALIAS", "").split(",") if item.strip()]
     if not valid_base_url(base_url):
         raise GatewayError("LITELLM_BASE_URL_INVALID")
     if peer is not None and (not valid_peer(peer) or urlsplit(base_url).scheme == "http"):
         raise GatewayError("LITELLM_PEER_INVALID")
-    if not valid_alias(alias):
+    if not embed_aliases and not rerank_aliases:
         raise GatewayError("LITELLM_MODEL_ALIAS_INVALID")
+    if any(not valid_alias(alias) for alias in embed_aliases):
+        raise GatewayError("LITELLM_MODEL_ALIAS_INVALID")
+    if any(not valid_alias(alias) for alias in rerank_aliases):
+        raise GatewayError("LITELLM_RERANKER_ALIAS_INVALID")
     key = read_private_key_file(environ.get("STORY_RANKER_LITELLM_API_KEY_FILE"))
     if key is None:
         raise GatewayError("LITELLM_KEY_FILE_UNREADABLE")
@@ -288,25 +297,26 @@ def probe_litellm(environ: Mapping[str, str], *, connection_factory: ConnectionF
             "LITELLM_KEY_REJECTED" if error.code == "GATEWAY_KEY_REJECTED" else "LITELLM_UNREACHABLE"
         ) from None
     lines = ["LITELLM_REACHABLE=PASS"]
-    if alias not in models:
-        raise GatewayError("LITELLM_MODEL_ALIAS_NOT_LISTED")
-    lines.append(f"LITELLM_MODEL_LISTED={alias}")
-    try:
-        vectors = client.embed(alias, ["NewsFlux story ranker preflight"])
-    except GatewayError:
-        raise GatewayError("LITELLM_EMBEDDING_FAILED") from None
-    if len(vectors[0]) != EMBEDDING_DIMENSION:
-        raise GatewayError(f"LITELLM_EMBEDDING_DIMENSION_{len(vectors[0])}_NOT_{EMBEDDING_DIMENSION}")
-    lines.append(f"LITELLM_EMBEDDING_DIMENSION={EMBEDDING_DIMENSION}")
-    reranker_alias = environ.get("STORY_RANKER_RERANKER_MODEL_ALIAS") or ""
-    if reranker_alias:
-        if not valid_alias(reranker_alias):
-            raise GatewayError("LITELLM_RERANKER_ALIAS_INVALID")
-        if reranker_alias not in models:
+    for alias in embed_aliases:
+        if alias not in models:
+            raise GatewayError("LITELLM_MODEL_ALIAS_NOT_LISTED")
+        lines.append(f"LITELLM_MODEL_LISTED={alias}")
+    if embed_aliases:
+        try:
+            vectors = client.embed(embed_aliases[0], ["NewsFlux story ranker preflight"])
+        except GatewayError:
+            raise GatewayError("LITELLM_EMBEDDING_FAILED") from None
+        if len(vectors[0]) != EMBEDDING_DIMENSION:
+            raise GatewayError(f"LITELLM_EMBEDDING_DIMENSION_{len(vectors[0])}_NOT_{EMBEDDING_DIMENSION}")
+        lines.append(f"LITELLM_EMBEDDING_DIMENSION={EMBEDDING_DIMENSION}")
+    for alias in rerank_aliases:
+        if alias not in models:
             raise GatewayError("LITELLM_RERANKER_ALIAS_NOT_LISTED")
+        lines.append(f"LITELLM_RERANKER_LISTED={alias}")
+    if rerank_aliases:
         try:
             reply = client.chat_json(
-                reranker_alias,
+                rerank_aliases[0],
                 [{"role": "user", "content": 'Reply with only the JSON object {"p": [1]}.'}],
                 max_tokens=24,
             )
@@ -314,7 +324,6 @@ def probe_litellm(environ: Mapping[str, str], *, connection_factory: ConnectionF
             raise GatewayError("LITELLM_RERANKER_CHAT_FAILED") from None
         if not isinstance(reply.get("p"), list):
             raise GatewayError("LITELLM_RERANKER_CHAT_FAILED")
-        lines.append(f"LITELLM_RERANKER_LISTED={reranker_alias}")
         lines.append("LITELLM_RERANKER_CHAT=PASS")
     return lines
 

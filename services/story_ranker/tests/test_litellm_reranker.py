@@ -205,6 +205,31 @@ class LiteLLMRerankerTests(unittest.TestCase):
         fake = FakeChat(reply=lambda lines: '```json\n{"same": [1]}\n```')
         self.assertAlmostEqual(reranker(fake).score([("a", "b")])[0], SAME)
 
+    def test_transport_errors_escaping_the_client_become_runtime_errors_and_cool_down(self):
+        # A raw URLError/socket.timeout escaping the gateway client is still an inference failure:
+        # RuntimeError (the type the server maps to 400 PROFILE_UNAVAILABLE), recorded in the
+        # FailureCooldown so the next call is refused without any request.
+        import socket
+        import urllib.error
+
+        for error in (urllib.error.URLError("connection refused"), socket.timeout("timed out")):
+            with self.subTest(error=type(error).__name__):
+                now = [1000.0]
+                ranker = reranker(FakeChat(), clock=lambda: now[0])
+
+                class BrokenClient:
+                    def list_models(self):
+                        return ["story-rerank"]
+
+                    def chat_json(self, *args, **kwargs):
+                        raise error
+
+                ranker._client = BrokenClient()
+                with self.assertRaisesRegex(RuntimeError, "GATEWAY_UNREACHABLE"):
+                    ranker.score([("a", "b")])
+                with self.assertRaisesRegex(RuntimeError, "COOLDOWN"):
+                    ranker.score([("c", "d")])
+
     def test_after_a_failed_call_the_model_is_not_asked_during_the_cooldown(self):
         now = [1000.0]
         fake = FakeChat(status=429)

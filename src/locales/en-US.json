@@ -800,7 +800,8 @@
       "LITELLM_KEY_MISSING": "The hosted model key is missing on this server",
       "GATEWAY_UNREACHABLE": "The hosted model gateway is not reachable from this server",
       "GATEWAY_KEY_REJECTED": "The hosted model gateway rejected this server's key",
-      "LOCAL_RERANKER_MISSING": "The local reranker model is not installed on this server"
+      "LOCAL_RERANKER_MISSING": "The local reranker model is not installed on this server",
+      "INFERENCE_FAILED": "The similarity model failed to answer on this server"
     }
   },
   "content": {

@@ -241,3 +241,51 @@ test("a 400 PROFILE_UNAVAILABLE for the chosen profile falls back to the server 
   )
   assert.equal(calls, 1)
 })
+
+test("an INFERENCE_FAILED transport failure of the chosen profile also falls back exactly once", async () => {
+  // The sidecar answers 400 PROFILE_UNAVAILABLE with reason_code INFERENCE_FAILED when a profile's
+  // backend dies mid-ranking (URLError, timeout, ...): the client retries once without `profile`.
+  const { getStoryCandidates } = apiModule
+  const bodies = []
+  const fetchImpl = async (url, options) => {
+    bodies.push(JSON.parse(options.body))
+    if (bodies.length === 1) {
+      return {
+        ok: false,
+        status: 400,
+        json: async () => ({
+          error: "profile_unavailable",
+          code: "PROFILE_UNAVAILABLE",
+          profile: "homebrain-local",
+          reason_code: "INFERENCE_FAILED",
+        }),
+      }
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [
+          { entry_a_id: 1, entry_b_id: 2, rank: 1, qwen_score: 0.8, reranker_score: 4.2 },
+        ],
+        model: {
+          candidate_k: 250,
+          embedding_digest: "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+          reranker_revision: "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+        },
+        profile: "qwen-local",
+        thresholds: {
+          min_score: 2.125,
+          max_rank: 10,
+          min_local_similarity: 0.2,
+          near_dup_min_cosine: 0.92,
+        },
+      }),
+    }
+  }
+  const result = await getStoryCandidates(entries, { fetchImpl, auth, profile: "homebrain-local" })
+  assert.equal(bodies.length, 2, "exactly one fallback request")
+  assert.equal(bodies[0].profile, "homebrain-local")
+  assert.equal(bodies[1].profile, undefined, "the retry omits the profile (server default)")
+  assert.equal(result.profileFallback, true)
+  assert.equal(result.profile, "qwen-local")
+})

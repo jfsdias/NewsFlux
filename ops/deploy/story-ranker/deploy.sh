@@ -17,6 +17,11 @@
 #              STORY_RANKER_LITELLM_KEY_FILE=<host path of the key file: owner 10001, mode 0400 or 0600> \
 #              [STORY_RANKER_LITELLM_EMBED_WORKERS=1..8; embedding batches in flight at once. Default 1, for a gateway
 #               that serves one request at a time (the Mac); a hosted model such as mistral-embed takes 4] \
+#              [A profiles.json litellm spec may name its own key file through an api_key_file_env variable of the
+#               form STORY_RANKER_<SECTION>_API_KEY_FILE (e.g. STORY_RANKER_HOMEBRAIN_API_KEY_FILE for homebrain-local).
+#               The preflight then also requires the host variable STORY_RANKER_<SECTION>_KEY_FILE, checks that file
+#               exactly like STORY_RANKER_LITELLM_KEY_FILE (never printed), mounts it read-only at
+#               /run/secrets/story-ranker-<section>-key and wires the api_key_file_env variable to that path] \
 #     [STORY_RANKER_RERANKER_BACKEND=qwen|litellm; default qwen (local CPU). litellm needs the litellm embedding
 #      backend, whose gateway and key it shares, and STORY_RANKER_RERANKER_MODEL_ALIAS=<chat model alias in LiteLLM>] \
 #     [STORY_RANKER_PROFILES=<comma-separated profile ids from services/story_ranker/profiles.json>.
@@ -79,6 +84,22 @@ GATEWAY_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../services/story_ranker"
 PROFILES_PREFLIGHT_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)/profiles_preflight.py"
 PROFILES_FILE="$(dirname "$GATEWAY_PY")/profiles.json"
 KEY_IN_CONTAINER=/run/secrets/story-ranker-litellm-key
+# A profiles.json litellm spec names its key file through an api_key_file_env variable of the form
+# STORY_RANKER_<SECTION>_API_KEY_FILE. From it we derive the host-side variable
+# (STORY_RANKER_<SECTION>_KEY_FILE) and the fixed in-container secret path
+# (/run/secrets/story-ranker-<section>-key), so several keys (mistral + HomeBrain) can be mounted at once.
+key_file_section() { local middle="${1#STORY_RANKER_}"; echo "${middle%_API_KEY_FILE}"; }
+key_file_host_var() { echo "STORY_RANKER_$(key_file_section "$1")_KEY_FILE"; }
+key_file_container_path() { echo "/run/secrets/story-ranker-$(tr '[:upper:]' '[:lower:]' <<<"$(key_file_section "$1")")-key"; }
+# One field of a LITELLM_GATEWAY= line (key_file_env=...|embed_aliases=...|rerank_aliases=...|alias_envs=...).
+gateway_field() {
+  local line="$1" field="$2" part
+  local IFS='|'
+  for part in $line; do
+    [[ "$part" == "$field="* ]] && { echo "${part#*=}"; return 0; }
+  done
+  echo ""
+}
 CONTAINER=newsflux-story-ranker
 ALIAS=story-ranker # the Caddy default upstream is story-ranker:8787
 MANAGED_LABEL=org.newsflux.managed-by=story-ranker-deploy
@@ -166,6 +187,8 @@ preflight() {
   # block here, before any container change. (Globals, not local: apply reuses them after preflight.)
   local profile_gates profile_code
   NEEDS_OLLAMA=0 NEEDS_LITELLM=0 NEEDED_LITELLM_RERANKER=0 NEEDED_BACKENDS=""
+  NEEDED_KEY_FILE_ENVS=""
+  LITELLM_GATEWAYS=() # global: apply reuses the parsed gateway lines
   if [[ -n "$PROFILES" ]]; then
     [[ -f "$PROFILES_PREFLIGHT_PY" && -f "$PROFILES_FILE" ]] || die PREFLIGHT PROFILES_HELPER_MISSING
     if ! profile_gates="$(python3 -I "$PROFILES_PREFLIGHT_PY" "$PROFILES_FILE" "$PROFILES" "$DEFAULT_PROFILE")"; then
@@ -175,6 +198,8 @@ preflight() {
     printf '%s\n' "$profile_gates"
     NEEDED_BACKENDS="$(sed -n 's/^NEEDED_BACKENDS=//p' <<<"$profile_gates")"
     NEEDED_LITELLM_RERANKER="$(sed -n 's/^NEEDED_LITELLM_RERANKER=//p' <<<"$profile_gates")"
+    NEEDED_KEY_FILE_ENVS="$(sed -n 's/^NEEDED_LITELLM_KEY_FILE_ENVS=//p' <<<"$profile_gates")"
+    mapfile -t LITELLM_GATEWAYS < <(sed -n 's/^LITELLM_GATEWAY=//p' <<<"$profile_gates")
     case ",$NEEDED_BACKENDS," in *",ollama,"*) NEEDS_OLLAMA=1 ;; esac
     case ",$NEEDED_BACKENDS," in *",litellm,"*) NEEDS_LITELLM=1 ;; esac
     gate PROFILES "$PROFILES"
@@ -182,11 +207,16 @@ preflight() {
     [[ "$BACKEND" == ollama ]] && NEEDS_OLLAMA=1
     [[ "$BACKEND" == litellm ]] && NEEDS_LITELLM=1
     [[ "$RERANKER_BACKEND" == litellm ]] && NEEDED_LITELLM_RERANKER=1
+    [[ "$NEEDS_LITELLM" == 1 ]] && NEEDED_KEY_FILE_ENVS="STORY_RANKER_LITELLM_API_KEY_FILE"
   fi
   if [[ "$RERANKER_BACKEND" == litellm || "$NEEDED_LITELLM_RERANKER" == 1 ]]; then
     [[ "$NEEDS_LITELLM" == 1 ]] || die PREFLIGHT RERANKER_LITELLM_NEEDS_LITELLM_EMBEDDING
     [[ -z "$LITELLM_PEER" ]] || die PREFLIGHT RERANKER_LITELLM_PEER_UNSUPPORTED
-    [[ "$RERANKER_ALIAS" =~ $ALIAS_RE ]] || die PREFLIGHT RERANKER_MODEL_ALIAS_INVALID
+    # In profiles mode the reranker aliases come from the profiles file (LITELLM_GATEWAY lines) and are
+    # validated per key file in preflight_litellm_gateway; the legacy variable only applies otherwise.
+    if [[ -z "$PROFILES" ]]; then
+      [[ "$RERANKER_ALIAS" =~ $ALIAS_RE ]] || die PREFLIGHT RERANKER_MODEL_ALIAS_INVALID
+    fi
   else
     RERANKER_ALIAS=""
   fi
@@ -205,7 +235,11 @@ preflight() {
     [[ "${LITELLM_URL%/}" =~ $HTTPS_HOST_RE || "${LITELLM_URL%/}" =~ $DOCKER_HTTP_RE ]] || die PREFLIGHT LITELLM_BASE_URL_INVALID
     [[ -z "$LITELLM_PEER" || "$LITELLM_PEER" =~ $PEER_RE ]] || die PREFLIGHT LITELLM_PEER_INVALID
     [[ -z "$LITELLM_PEER" || ! "${LITELLM_URL%/}" =~ $DOCKER_HTTP_RE ]] || die PREFLIGHT LITELLM_PEER_INVALID
-    [[ "$EMBEDDING_ALIAS" =~ $ALIAS_RE ]] || die PREFLIGHT LITELLM_MODEL_ALIAS_INVALID
+    # In profiles mode the embedding alias is whatever the active profiles' specs resolve to (checked
+    # per key file below); the legacy variable is required only in the legacy mode.
+    if [[ -z "$PROFILES" ]]; then
+      [[ "$EMBEDDING_ALIAS" =~ $ALIAS_RE ]] || die PREFLIGHT LITELLM_MODEL_ALIAS_INVALID
+    fi
   fi
   local origin origin_list
   IFS=',' read -r -a origin_list <<<"$ORIGINS"
@@ -264,6 +298,7 @@ preflight() {
   fi
   if [[ "$NEEDS_LITELLM" == 1 ]]; then
     preflight_litellm
+    build_key_mounts
   fi
   if container_exists; then gate CURRENT_SIDECAR_IMAGE "$(docker inspect -f '{{.Image}}' "$CONTAINER")"
   else gate CURRENT_SIDECAR_IMAGE none; fi
@@ -300,11 +335,54 @@ print("MODEL_MISSING")
   esac
 }
 
-# LiteLLM through the egress network (the Summary API's route to the gateway), with the sidecar's own key file.
-# The key is never printed or passed on a command line: the probe reads the mounted file.
+# Resolve every needed key file env (NEEDED_KEY_FILE_ENVS) to its host path; sets the globals
+# KEY_MOUNTS (env=path,... for the settings file) and FIRST_KEY_FILE (the legacy KEY_FILE line).
+build_key_mounts() {
+  local env_name host_var host_path
+  KEY_MOUNTS=""
+  FIRST_KEY_FILE=""
+  for env_name in ${NEEDED_KEY_FILE_ENVS//,/ }; do
+    host_var="$(key_file_host_var "$env_name")"
+    host_path="${!host_var:-}"
+    [[ -n "$host_path" ]] || die PREFLIGHT "$(key_file_section "$env_name")_KEY_FILE_MISSING"
+    [[ -n "$KEY_MOUNTS" ]] && KEY_MOUNTS+=","
+    KEY_MOUNTS+="$env_name=$host_path"
+    [[ -z "$FIRST_KEY_FILE" ]] && FIRST_KEY_FILE="$host_path"
+  done
+  return 0
+}
+
+# LiteLLM through the egress network (the Summary API's route to the gateway), once per needed key file.
+# In profiles mode the aliases and key file envs come from the LITELLM_GATEWAY lines; in the legacy
+# mode from the backend variables. Every key is never printed or passed on a command line: the probe
+# reads the mounted file.
 preflight_litellm() {
-  [[ -f "$KEY_FILE" && ! -L "$KEY_FILE" ]] || die PREFLIGHT LITELLM_KEY_FILE_MISSING
-  local key_check summary probe_image output probe_code
+  if [[ -n "$PROFILES" ]]; then
+    local line
+    for line in "${LITELLM_GATEWAYS[@]}"; do
+      preflight_litellm_gateway "$line"
+    done
+  else
+    preflight_litellm_gateway "key_file_env=STORY_RANKER_LITELLM_API_KEY_FILE|embed_aliases=$EMBEDDING_ALIAS|rerank_aliases=$RERANKER_ALIAS"
+  fi
+}
+
+preflight_litellm_gateway() {
+  local line="$1"
+  local key_file_env embed_aliases rerank_aliases section host_var key_file container_path
+  local key_check summary probe_image output probe_code alias
+  key_file_env="$(gateway_field "$line" key_file_env)"
+  embed_aliases="$(gateway_field "$line" embed_aliases)"
+  rerank_aliases="$(gateway_field "$line" rerank_aliases)"
+  [[ "$key_file_env" =~ ^STORY_RANKER_[A-Z0-9_]+_API_KEY_FILE$ ]] || die PREFLIGHT PROFILES_INVALID
+  for alias in ${embed_aliases//,/ } ${rerank_aliases//,/ }; do
+    [[ "$alias" =~ $ALIAS_RE ]] || die PREFLIGHT LITELLM_MODEL_ALIAS_INVALID
+  done
+  section="$(key_file_section "$key_file_env")"
+  host_var="$(key_file_host_var "$key_file_env")"
+  key_file="${!host_var:-}"
+  container_path="$(key_file_container_path "$key_file_env")"
+  [[ -f "$key_file" && ! -L "$key_file" ]] || die PREFLIGHT "${section}_KEY_FILE_MISSING"
   key_check="$(python3 -I -c '
 import os, stat, sys
 info = os.lstat(sys.argv[1])
@@ -316,12 +394,12 @@ elif not 0 < info.st_size <= 4097:
     print("SIZE")
 else:
     print("PASS")
-' "$KEY_FILE" "$SIDECAR_UID")" || die PREFLIGHT LITELLM_KEY_FILE_MISSING
+' "$key_file" "$SIDECAR_UID")" || die PREFLIGHT "${section}_KEY_FILE_MISSING"
   case "$key_check" in
-    PASS) gate LITELLM_KEY_FILE PRESENT ;;
-    NOT_OWNED) die PREFLIGHT "LITELLM_KEY_FILE_OWNER_MUST_BE_$SIDECAR_UID" ;;
-    TOO_OPEN) die PREFLIGHT LITELLM_KEY_FILE_PERMISSIONS_TOO_OPEN ;;
-    *) die PREFLIGHT LITELLM_KEY_FILE_SIZE_INVALID ;;
+    PASS) gate "${section}_KEY_FILE" PRESENT ;;
+    NOT_OWNED) die PREFLIGHT "${section}_KEY_FILE_OWNER_MUST_BE_$SIDECAR_UID" ;;
+    TOO_OPEN) die PREFLIGHT "${section}_KEY_FILE_PERMISSIONS_TOO_OPEN" ;;
+    *) die PREFLIGHT "${section}_KEY_FILE_SIZE_INVALID" ;;
   esac
   probe_image="${STORY_RANKER_PROBE_IMAGE:-}"
   if [[ -z "$probe_image" ]]; then
@@ -332,18 +410,28 @@ else:
   [[ "$probe_image" =~ ^(sha256:[0-9a-f]{64}|[A-Za-z0-9][A-Za-z0-9_./:@-]*)$ ]] || die PREFLIGHT PROBE_IMAGE_INVALID
   output="$(docker run --rm -i --network "$EGRESS_NETWORK" --user "$SIDECAR_UID:$SIDECAR_UID" --read-only \
     --cap-drop ALL --security-opt no-new-privileges:true \
-    --mount "type=bind,src=$KEY_FILE,dst=$KEY_IN_CONTAINER,readonly" \
+    --mount "type=bind,src=$key_file,dst=$container_path,readonly" \
     -e "STORY_RANKER_LITELLM_BASE_URL=${LITELLM_URL%/}" -e "STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=$LITELLM_PEER" \
-    -e "STORY_RANKER_EMBEDDING_MODEL_ALIAS=$EMBEDDING_ALIAS" -e "STORY_RANKER_LITELLM_API_KEY_FILE=$KEY_IN_CONTAINER" \
-    -e "STORY_RANKER_RERANKER_MODEL_ALIAS=$RERANKER_ALIAS" \
+    -e "STORY_RANKER_EMBEDDING_MODEL_ALIAS=$embed_aliases" -e "STORY_RANKER_LITELLM_API_KEY_FILE=$container_path" \
+    -e "STORY_RANKER_RERANKER_MODEL_ALIAS=$rerank_aliases" \
     --entrypoint python3 "$probe_image" -I - probe-litellm <"$GATEWAY_PY" 2>/dev/null)" || {
     probe_code="$(sed -n 's/^CODE=//p' <<<"$output" | head -n 1)"
     [[ "$probe_code" =~ ^[A-Z0-9_]+$ ]] || probe_code=LITELLM_PROBE_FAILED
     die PREFLIGHT "$probe_code"
   }
   grep -E '^LITELLM_[A-Z_]+=[A-Za-z0-9._:/-]+$' <<<"$output" || true
-  grep -qx "LITELLM_EMBEDDING_DIMENSION=1024" <<<"$output" || die PREFLIGHT LITELLM_PROBE_FAILED
-  [[ -z "$RERANKER_ALIAS" ]] || grep -qx "LITELLM_RERANKER_CHAT=PASS" <<<"$output" || die PREFLIGHT LITELLM_PROBE_FAILED
+  # A gateway that serves an embedding alias must return the baseline dimension; one that serves
+  # reranker aliases must list each of them and answer a chat (a reranker-only gateway, e.g.
+  # homebrain-local, has no embedding alias and skips the dimension check).
+  if [[ -n "$embed_aliases" ]]; then
+    grep -qx "LITELLM_EMBEDDING_DIMENSION=1024" <<<"$output" || die PREFLIGHT LITELLM_PROBE_FAILED
+  fi
+  if [[ -n "$rerank_aliases" ]]; then
+    for alias in ${rerank_aliases//,/ }; do
+      grep -qx "LITELLM_RERANKER_LISTED=$alias" <<<"$output" || die PREFLIGHT LITELLM_PROBE_FAILED
+    done
+    grep -qx "LITELLM_RERANKER_CHAT=PASS" <<<"$output" || die PREFLIGHT LITELLM_PROBE_FAILED
+  fi
 }
 
 if [[ "$COMMAND" == preflight ]]; then
@@ -376,11 +464,22 @@ remove_sidecar() { # only ever the managed sidecar
 }
 
 start_sidecar() { # gate image -> the sidecar runs that image with this release's settings
-  local network key_file
+  local network key_file mounts pair env_name host_path
   local -a secret=()
-  key_file="$(setting KEY_FILE)"
-  # LiteLLM backend: the key file, read-only, at a fixed path. It is never copied, printed or put in the environment.
-  [[ -n "$key_file" ]] && secret=(--mount "type=bind,src=$key_file,dst=$KEY_IN_CONTAINER,readonly")
+  # LiteLLM backend: every needed key file, read-only, at its fixed in-container path (KEY_MOUNTS from
+  # this release, or the single legacy KEY_FILE). Never copied, printed or put in the environment.
+  mounts="$(setting KEY_MOUNTS)"
+  if [[ -n "$mounts" ]]; then
+    for pair in ${mounts//,/ }; do
+      [[ "$pair" == *=* ]] || continue
+      env_name="${pair%%=*}"
+      host_path="${pair#*=}"
+      secret+=(--mount "type=bind,src=$host_path,dst=$(key_file_container_path "$env_name"),readonly")
+    done
+  else
+    key_file="$(setting KEY_FILE)"
+    [[ -n "$key_file" ]] && secret=(--mount "type=bind,src=$key_file,dst=$KEY_IN_CONTAINER,readonly")
+  fi
   local -a ip_args=()
   [[ "$SIDECAR_IP" == dynamic ]] || ip_args=(--ip "$SIDECAR_IP")
   remove_sidecar "$1"
@@ -480,13 +579,16 @@ fi
   printf 'PIDS=%s\n' "$PIDS"
   printf 'IMAGE=%s\n' "$IMAGE_ID"
   printf 'BACKEND=%s\n' "$BACKEND"
-  if [[ "$NEEDS_LITELLM" == 1 ]]; then printf 'KEY_FILE=%s\n' "$KEY_FILE"; fi
+  if [[ "$NEEDS_LITELLM" == 1 ]]; then
+    printf 'KEY_FILE=%s\n' "$FIRST_KEY_FILE"
+    printf 'KEY_MOUNTS=%s\n' "$KEY_MOUNTS"
+  fi
 } >"$SETTINGS"
 {
   if [[ -n "$PROFILES" ]]; then
     # Profiles mode: wire every backend the active profiles need (Ollama network and/or the LiteLLM
-    # egress route with its key file), and keep the legacy backend variables, which pick the default
-    # profile when STORY_RANKER_DEFAULT_PROFILE is unset.
+    # egress route with every key file the active profiles name), and keep the legacy backend
+    # variables, which pick the default profile when STORY_RANKER_DEFAULT_PROFILE is unset.
     printf 'STORY_RANKER_EMBEDDING_BACKEND=%s\n' "$BACKEND"
     printf 'STORY_RANKER_RERANKER_BACKEND=%s\n' "$RERANKER_BACKEND"
     if [[ "$NEEDS_OLLAMA" == 1 ]]; then
@@ -495,12 +597,19 @@ fi
     if [[ "$NEEDS_LITELLM" == 1 ]]; then
       printf 'STORY_RANKER_LITELLM_BASE_URL=%s\n' "${LITELLM_URL%/}"
       printf 'STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER=%s\n' "$LITELLM_PEER"
-      printf 'STORY_RANKER_EMBEDDING_MODEL_ALIAS=%s\n' "$EMBEDDING_ALIAS"
-      printf 'STORY_RANKER_LITELLM_API_KEY_FILE=%s\n' "$KEY_IN_CONTAINER"
       printf 'STORY_RANKER_LITELLM_EMBED_WORKERS=%s\n' "$EMBED_WORKERS"
-    fi
-    if [[ "$NEEDED_LITELLM_RERANKER" == 1 ]]; then
-      printf 'STORY_RANKER_RERANKER_MODEL_ALIAS=%s\n' "$RERANKER_ALIAS"
+      # Every key file env the active profiles name, pointing at its mounted in-container path.
+      for env_name in ${NEEDED_KEY_FILE_ENVS//,/ }; do
+        printf '%s=%s\n' "$env_name" "$(key_file_container_path "$env_name")"
+      done
+      # The env-referenced model aliases the sidecar must see (literal aliases need no variable).
+      for line in "${LITELLM_GATEWAYS[@]}"; do
+        alias_envs="$(gateway_field "$line" alias_envs)"
+        for pair in ${alias_envs//,/ }; do
+          [[ "$pair" == *=* ]] || continue
+          printf '%s=%s\n' "${pair%%=*}" "${pair#*=}"
+        done
+      done
     fi
     printf 'STORY_RANKER_PROFILES=%s\n' "$PROFILES"
     [[ -n "$DEFAULT_PROFILE" ]] && printf 'STORY_RANKER_DEFAULT_PROFILE=%s\n' "$DEFAULT_PROFILE"
@@ -574,6 +683,7 @@ printf '%s\n' "$APPROVED_SHA" >"$STATE_ROOT/CURRENT"
   if [[ "$RERANKER_BACKEND" == litellm ]]; then echo "RERANKER=litellm $RERANKER_ALIAS"
   else echo "RERANKER=qwen local CPU"; fi
   if [[ -n "$PROFILES" ]]; then echo "PROFILES=$PROFILES DEFAULT_PROFILE=${DEFAULT_PROFILE:-auto} NEEDED_BACKENDS=$NEEDED_BACKENDS"; fi
+  if [[ "$NEEDS_LITELLM" == 1 ]]; then echo "LITELLM_KEY_FILE_ENVS=$NEEDED_KEY_FILE_ENVS"; fi
   while IFS= read -r line; do echo "PROTECTED=$line"; done <<<"$protected_before"
 } >"$RELEASE_DIR/receipt.txt"
 cat "$RELEASE_DIR/receipt.txt"

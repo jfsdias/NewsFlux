@@ -198,6 +198,7 @@ const KNOWN_REASON_CODES = new Set([
   "GATEWAY_UNREACHABLE",
   "GATEWAY_KEY_REJECTED",
   "LOCAL_RERANKER_MISSING",
+  "INFERENCE_FAILED",
 ])
 
 // Whether a reason code has a localized string in en-US.json; anything else falls back to the generic seal.
