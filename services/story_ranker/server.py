@@ -271,6 +271,10 @@ class ProfileService:
         self._availability_at = 0.0
         self._lock = threading.Lock()
 
+    @property
+    def environ(self) -> dict[str, str]:
+        return self._environ
+
     def availability(self, *, refresh: bool = False) -> dict[str, tuple[bool, str | None]]:
         with self._lock:
             if (
@@ -453,7 +457,7 @@ def make_handler(
             min_cosine = (
                 float(profile_min_cosine)
                 if profile_min_cosine is not None
-                else near_duplicate_min_cosine()
+                else near_duplicate_min_cosine(service.environ)
             )
 
             try:

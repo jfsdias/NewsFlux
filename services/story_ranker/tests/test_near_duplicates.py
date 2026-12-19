@@ -19,7 +19,14 @@ from services.story_ranker.core import (
     find_near_duplicates,
     near_duplicate_min_cosine,
 )
-from services.story_ranker.server import InferenceGate, ModelContract, ServerSettings, make_handler
+from services.story_ranker.profiles import ProfileRegistry, parse_profiles
+from services.story_ranker.server import (
+    InferenceGate,
+    ProfileRuntime,
+    ProfileService,
+    ServerSettings,
+    make_handler,
+)
 
 ORIGIN = "https://newsflux.example"
 BASE = "https://miniflux.example"
@@ -186,6 +193,42 @@ def fake_contract(*, embedder, reranker):
     return {"candidate_k": 250, "runtime_provenance": {}}
 
 
+NEAR_DUP_PROFILES_DOC = {
+    "profiles": [
+        {
+            "id": "default-profile",
+            "label": "Default",
+            "locality": "local",
+            "embedding": {"backend": "ollama", "model": "qwen3-embedding:0.6b", "digest": "abc"},
+            "reranker": {"backend": "qwen", "model": "Qwen/Qwen3-Reranker-0.6B", "revision": "def"},
+            "thresholds": {
+                "min_score": 2.125,
+                "max_rank": 10,
+                "min_local_similarity": 0.2,
+                "near_dup_min_cosine": 0.92,
+            },
+            "calibration": {"status": "provisional", "dataset": "test", "date": "2026-12-18",
+                            "precision_at_10": None, "precision_at_20": None},
+        },
+        {
+            "id": "strict-profile",
+            "label": "Strict",
+            "locality": "local",
+            "embedding": {"backend": "ollama", "model": "qwen3-embedding:0.6b", "digest": "abc"},
+            "reranker": {"backend": "qwen", "model": "Qwen/Qwen3-Reranker-0.6B", "revision": "def"},
+            "thresholds": {
+                "min_score": 2.125,
+                "max_rank": 10,
+                "min_local_similarity": 0.2,
+                "near_dup_min_cosine": 0.99,
+            },
+            "calibration": {"status": "provisional", "dataset": "test", "date": "2026-12-18",
+                            "precision_at_10": None, "precision_at_20": None},
+        },
+    ]
+}
+
+
 class NearDuplicatesEndpointTests(unittest.TestCase):
     def setUp(self) -> None:
         self.auth = FakeAuth()
@@ -197,16 +240,24 @@ class NearDuplicatesEndpointTests(unittest.TestCase):
             retry_after_seconds=7,
         )
         self.gate = InferenceGate(max_waiting=1, wait_seconds=0.3)
-        self.contract = ModelContract(embedder=object(), reranker=object())
         contract_patch = mock.patch.object(ranker_server, "_model_contract", fake_contract)
         contract_patch.start()
         self.addCleanup(contract_patch.stop)
+        self.registry = ProfileRegistry(
+            parse_profiles(NEAR_DUP_PROFILES_DOC), ["default-profile", "strict-profile"], "default-profile"
+        )
+        self.service = ProfileService(
+            self.registry,
+            {},
+            runtime_factory=lambda profile, environ, cache_namespace: ProfileRuntime(
+                profile, self.embedder, object()
+            ),
+            availability_probe=lambda profile: (True, None),
+        )
         handler = make_handler(
             auth=self.auth,
             settings=self.settings,
-            embedder=self.embedder,
-            reranker=object(),
-            contract=self.contract,
+            service=self.service,
             gate=self.gate,
         )
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -243,16 +294,42 @@ class NearDuplicatesEndpointTests(unittest.TestCase):
         self.assertIn("model", body)
         self.assertEqual(headers["cache-control"], "no-store")
 
-    def test_near_duplicates_respects_configured_threshold(self):
-        handler = make_handler(
-            auth=self.auth,
-            settings=self.settings,
-            embedder=FakeEmbedder(),
-            reranker=object(),
-            contract=self.contract,
-            gate=InferenceGate(max_waiting=1, wait_seconds=0.3),
-            near_dup_min_cosine=0.99,
+    def test_near_duplicates_uses_the_active_profiles_threshold(self):
+        # cosine(Same story A, Same story C) ~ 0.9799: above the default 0.92, below strict 0.99.
+        entries = [entry(1, "Same story A"), entry(2, "Same story C")]
+        status, body, _ = self.request("POST", "/v1/near-duplicates", {"entries": entries})
+        self.assertEqual(status, 200)
+        self.assertEqual(len(body["pairs"]), 1)
+        self.assertEqual(body["near_dup_min_cosine"], 0.92)
+        self.assertEqual(body["profile"], "default-profile")
+        status, body, _ = self.request(
+            "POST", "/v1/near-duplicates", {"entries": entries, "profile": "strict-profile"}
         )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["pairs"], [])
+        self.assertEqual(body["near_dup_min_cosine"], 0.99)
+        self.assertEqual(body["profile"], "strict-profile")
+
+    def test_near_duplicates_falls_back_to_the_env_threshold_without_a_profile_value(self):
+        from services.story_ranker.profiles import Profile
+
+        profile = Profile(
+            id="legacy-profile",
+            label="Legacy",
+            locality="local",
+            embedding={"backend": "ollama", "model": "m", "digest": "d"},
+            reranker={"backend": "qwen", "model": "r", "revision": "v"},
+            thresholds={"min_score": 2.125, "max_rank": 10, "min_local_similarity": 0.2},
+            calibration={},
+        )
+        registry = ProfileRegistry([profile], ["legacy-profile"], "legacy-profile")
+        service = ProfileService(
+            registry,
+            {"STORY_RANKER_NEAR_DUP_MIN_COSINE": "0.99"},
+            runtime_factory=lambda p, environ, cache_namespace: ProfileRuntime(p, self.embedder, object()),
+            availability_probe=lambda p: (True, None),
+        )
+        handler = make_handler(auth=self.auth, settings=self.settings, service=service, gate=self.gate)
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         server.daemon_threads = True
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -275,6 +352,18 @@ class NearDuplicatesEndpointTests(unittest.TestCase):
         with urllib.request.urlopen(request, timeout=10) as response:
             body = json.loads(response.read())
         self.assertEqual(body["pairs"], [])
+        self.assertEqual(body["near_dup_min_cosine"], 0.99)
+
+    def test_near_duplicates_unknown_profile_is_400_profile_unavailable(self):
+        entries = [entry(1, "Same story A"), entry(2, "Same story B")]
+        status, body, _ = self.request(
+            "POST", "/v1/near-duplicates", {"entries": entries, "profile": "no-such-profile"}
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["error"], "profile_unavailable")
+        self.assertEqual(body["code"], "PROFILE_UNAVAILABLE")
+        self.assertEqual(body["profile"], "no-such-profile")
+        self.assertEqual(self.embedder.calls, [])
 
     def test_near_duplicates_requires_auth_and_allowed_origin(self):
         entries = [entry(1, "Same story A"), entry(2, "Same story B")]
