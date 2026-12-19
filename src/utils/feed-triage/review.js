@@ -12,6 +12,44 @@ import { isDupPairReviewId, TRIAGE_REVIEW_MAX_ITEMS } from "./triage.js" // esli
 
 export const TRIAGE_REVIEW_ENDPOINT = "/api/story-candidates/v1/triage-review"
 
+// Server-side cap (services/story_ranker/triage_review.py, TRIAGE_REVIEW_TITLE_MAX_CHARS): the
+// sidecar rejects a longer title with a 400 (detail title_too_long / pair_title_too_long). The
+// client truncates on a word boundary BEFORE sending, so a well-behaved client never trips the
+// 400 and the prompt stays inside the provable cost bound.
+export const TRIAGE_REVIEW_TITLE_MAX_CHARS = 300
+
+/**
+ * A title clipped to at most TRIAGE_REVIEW_TITLE_MAX_CHARS characters, cut on a word boundary
+ * (the last whitespace inside the window) so no word is sliced in half; a title with no boundary
+ * in the window is hard-cut at the cap. Idempotent: an already-short title is returned as is.
+ */
+export const truncateTitleForReview = (title) => {
+  const text = String(title ?? "")
+  if (text.length <= TRIAGE_REVIEW_TITLE_MAX_CHARS) {
+    return text
+  }
+  const cap = TRIAGE_REVIEW_TITLE_MAX_CHARS
+  const window = text.slice(0, cap)
+  // A clean cut ends on a boundary when the next char or the last kept char is whitespace;
+  // otherwise the cap sliced a word in half and we cut back to the last whitespace instead.
+  const midWord = !/\s/u.test(text[cap] ?? "") && !/\s/u.test(text[cap - 1] ?? "")
+  if (!midWord) {
+    return window
+  }
+  const boundary = window.search(/\s\S*$/u) // start of the partial word that crosses the cap
+  return (boundary > 0 ? window.slice(0, boundary) : window).trimEnd()
+}
+
+// The items exactly as they go on the wire: titles (and pair titles) truncated to the cap.
+const wireItems = (items) =>
+  items.map((item) => ({
+    ...item,
+    title: truncateTitleForReview(item?.title),
+    ...("pair_title" in (item ?? {})
+      ? { pair_title: truncateTitleForReview(item.pair_title) }
+      : {}),
+  }))
+
 // The triage-review endpoint when this build enables story candidate ranking, else null (same
 // flag as /v1/rank and /v1/near-duplicates, read through storyCandidateRankingEndpoint so the
 // release governance bundle check still finds exactly one flag ternary in the minified bundle).
@@ -101,7 +139,7 @@ export const getTriageReview = async (
     redirect: "error",
     referrerPolicy: "strict-origin",
     headers: { "content-type": "application/json", ...authHeaders(auth) },
-    body: JSON.stringify({ items }),
+    body: JSON.stringify({ items: wireItems(items) }),
     signal,
   })
 

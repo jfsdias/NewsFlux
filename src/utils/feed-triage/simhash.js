@@ -2,10 +2,14 @@
 // Two republished copies of the same article differ in a few tokens only, so their SimHashes sit
 // within a small Hamming distance; two different stories do not. Pure JS, no dependencies.
 
-import { foldText, wordCount } from "./normalize.js" // eslint-disable-line import/extensions
+import { distinctContentTokens, foldText, wordCount } from "./normalize.js" // eslint-disable-line import/extensions
 
 // Texts shorter than this get no SimHash: too little signal for a stable fingerprint.
 export const SIMHASH_MIN_WORDS = 80
+// ... and texts whose normalized content has fewer distinct tokens than this are boilerplate,
+// not an article: their SimHashes all land within the Hamming floor (a shared small vocabulary
+// hashes alike), so the content rule must not apply to them at all.
+export const SIMHASH_MIN_DISTINCT_TOKENS = 40
 // A pair is a republished copy when the Hamming distance of the two 64-bit hashes is <= this.
 export const SIMHASH_MAX_HAMMING = 3
 
@@ -68,4 +72,18 @@ export const hamming = (hashA, hashB) => {
 export const simhashNear = (hashA, hashB) => {
   const distance = hamming(hashA, hashB)
   return distance !== null && distance <= SIMHASH_MAX_HAMMING
+}
+
+/**
+ * Whether the SimHash CONTENT rule may group this text with another at all: the text must have a
+ * SimHash (>= SIMHASH_MIN_WORDS words) AND enough distinct tokens (>= SIMHASH_MIN_DISTINCT_TOKENS
+ * after HTML/boilerplate stripping) for the fingerprint to carry story identity. Boilerplate-heavy
+ * short content fails the second test, which is what stops 150 distinct low-vocabulary entries
+ * from collapsing into one group.
+ */
+export const simhashEligible = (text) => {
+  if (wordCount(foldText(text)) < SIMHASH_MIN_WORDS) {
+    return false
+  }
+  return distinctContentTokens(text) >= SIMHASH_MIN_DISTINCT_TOKENS
 }

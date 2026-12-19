@@ -14,7 +14,11 @@ Fail-soft contract (never a 500):
 Verdicts are cached in an in-memory LRU keyed by sha256(kind + normalized titles); the cache stores
 only the verdict content (never item ids), and every cache hit is mapped back onto the CURRENT
 request's ids, so the same title under a different id can never receive another item's verdict.
-Nothing is persisted.
+Nothing is persisted. Titles are capped at TRIAGE_REVIEW_TITLE_MAX_CHARS (300) characters: longer
+input is rejected with a 400 (detail `title_too_long` / `pair_title_too_long`), and the client
+truncates on a word boundary before sending. The single-flight owner writes the cache BEFORE
+releasing its in-flight entry, under the same lock, so concurrent misses on one key can never
+produce a second gateway call.
 
 Cost bound (the hosted budget is capped, so the bound is explicit and provable): at most one LLM
 call in flight and at most one waiting — anything beyond answers 200 {available: false,
@@ -29,6 +33,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import threading
@@ -48,6 +53,14 @@ TRIAGE_REVIEW_MAX_ITEMS = 40
 TRIAGE_REVIEW_BATCH_SIZE = 20
 TRIAGE_REVIEW_TIMEOUT_SECONDS = 30.0
 TRIAGE_REVIEW_CACHE_SIZE = 512
+# Hard cap on one title (and on pair_title): the server REJECTS longer input with a 400 whose
+# detail is the reason code `title_too_long` / `pair_title_too_long`; the client truncates on a
+# word boundary before sending, so a well-behaved client never trips the 400. The cap is what
+# makes the cost bound below provable.
+TRIAGE_REVIEW_TITLE_MAX_CHARS = 300
+# Rough chars-per-token estimate used only for the worst-case cost proof (see
+# triage_review_worst_case_budget and the README cost table).
+TRIAGE_REVIEW_CHARS_PER_TOKEN = 4.0
 # Cost bound: at most one LLM call in flight and at most one waiting; beyond that the request is
 # answered {available: false, reason_code: "BUSY"} immediately (200, never a 500).
 TRIAGE_REVIEW_MAX_IN_FLIGHT = 1
@@ -170,9 +183,11 @@ class TriageReviewLRU:
 
 
 def normalize_items(payload: object) -> list[dict]:
-    """Validate the request body's items: <= 40, titles only, whitelisted fields.
+    """Validate the request body's items: <= 40, titles only, whitelisted fields, each title at
+    most TRIAGE_REVIEW_TITLE_MAX_CHARS characters.
 
-    Raises ValueError with a machine-readable code; the handler maps it to a 400.
+    Raises ValueError with a machine-readable code; the handler maps it to a 400 (the code rides
+    in the body's `detail`: title_too_long / pair_title_too_long for over-length titles).
     """
     if not isinstance(payload, dict):
         raise ValueError("invalid_body")
@@ -194,13 +209,17 @@ def normalize_items(payload: object) -> list[dict]:
             raise ValueError("invalid_item_kind")
         if not valid_item_id(item_id, kind):
             raise ValueError("invalid_item_id")
-        if not isinstance(title, str) or not title.strip() or len(title) > 2000:
+        if not isinstance(title, str) or not title.strip():
             raise ValueError("invalid_item_title")
+        if len(title) > TRIAGE_REVIEW_TITLE_MAX_CHARS:
+            raise ValueError("title_too_long")
         if not isinstance(feed_id, int) or isinstance(feed_id, bool) or feed_id <= 0:
             raise ValueError("invalid_item_feed_id")
         pair_title = item.get("pair_title")
         if kind == KIND_DUP_PAIR and (not isinstance(pair_title, str) or not pair_title.strip()):
             raise ValueError("invalid_item_pair_title")
+        if kind == KIND_DUP_PAIR and len(pair_title) > TRIAGE_REVIEW_TITLE_MAX_CHARS:
+            raise ValueError("pair_title_too_long")
         if kind == KIND_CLICKBAIT and pair_title is not None:
             raise ValueError("invalid_item_pair_title")
         key = (kind, item_id)
@@ -325,6 +344,48 @@ def _strip_ids(verdicts: Sequence[dict]) -> list[dict]:
     return [{key: value for key, value in verdict.items() if key != "id"} for verdict in verdicts]
 
 
+def triage_review_worst_case_budget(max_calls_per_day: int | None = None) -> dict:
+    """The provable worst-case token budget of the triage LLM review, per day and per 30-day month.
+
+    Every number derives from the code, not from measurement: one call per cache miss is a full
+    batch of TRIAGE_REVIEW_BATCH_SIZE items; the worst-case item is a dup_pair (two titles); every
+    title is at most TRIAGE_REVIEW_TITLE_MAX_CHARS characters; the completion is capped at the
+    max_tokens the reviewer sends (64 per item + 256); the prompt adds the system prompt plus a
+    small per-item JSON overhead. Used by the README cost table; unit-tested.
+    """
+    calls = (
+        DEFAULT_TRIAGE_LLM_MAX_CALLS_PER_DAY
+        if max_calls_per_day is None
+        else max(0, int(max_calls_per_day))
+    )
+    batch = TRIAGE_REVIEW_BATCH_SIZE
+    titles_per_item = 2  # dup_pair worst case
+    chars_per_token = TRIAGE_REVIEW_CHARS_PER_TOKEN
+    tokens_per_title = TRIAGE_REVIEW_TITLE_MAX_CHARS / chars_per_token
+    system_prompt_tokens = len(SYSTEM_PROMPT) / chars_per_token
+    per_item_overhead_tokens = 16.0  # JSON keys, quotes and the id, rounded up
+    input_tokens_per_call = math.ceil(
+        system_prompt_tokens + batch * (titles_per_item * tokens_per_title + per_item_overhead_tokens)
+    )
+    output_tokens_per_call = 64 * batch + 256  # the max_tokens cap sent to the gateway
+    input_tokens_per_day = calls * input_tokens_per_call
+    output_tokens_per_day = calls * output_tokens_per_call
+    return {
+        "calls_per_day": calls,
+        "items_per_call": batch,
+        "titles_per_item_worst_case": titles_per_item,
+        "chars_per_title_cap": TRIAGE_REVIEW_TITLE_MAX_CHARS,
+        "input_tokens_per_call": input_tokens_per_call,
+        "output_tokens_per_call_cap": output_tokens_per_call,
+        "input_tokens_per_day": input_tokens_per_day,
+        "output_tokens_per_day": output_tokens_per_day,
+        "tokens_per_day": input_tokens_per_day + output_tokens_per_day,
+        "input_tokens_per_month_30d": input_tokens_per_day * 30,
+        "output_tokens_per_month_30d": output_tokens_per_day * 30,
+        "tokens_per_month_30d": (input_tokens_per_day + output_tokens_per_day) * 30,
+    }
+
+
 class _Flight:
     """One in-flight LLM call for a cache key; concurrent misses on the same key share it."""
 
@@ -401,8 +462,17 @@ class TriageReviewer:
 
         Single-flight per cache key; the owner is bounded to 1 in flight + 1 waiting and to the
         daily call cap. Raises TriageReviewUnavailable for BUSY/DAILY_CAP.
+
+        No-gap invariant: the cache is re-checked and the verdict is written under the same
+        `_flights_lock` that guards the flight table, and the owner writes the cache BEFORE
+        popping its flight entry. A request can therefore never observe neither the cache entry
+        nor the flight (which used to let a second request slip in between "entry removed" and
+        "cache written" and fire a second gateway call for the same key).
         """
         with self._flights_lock:
+            cached = self._cache.get(cache_key)
+            if cached is not None:
+                return cached, None
             flight = self._flights.get(cache_key)
             if flight is None:
                 flight = _Flight()
@@ -446,6 +516,12 @@ class TriageReviewer:
                 self._slots.release()
         finally:
             with self._flights_lock:
+                # Cache first, then release the single-flight entry, under the same lock a later
+                # request uses to re-check the cache: no gap between the two. On failure
+                # (flight.verdicts is None) nothing is cached, the waiters are released with the
+                # reason code, and the next request retries.
+                if flight.verdicts is not None:
+                    self._cache.put(cache_key, flight.verdicts)
                 self._flights.pop(cache_key, None)
             flight.event.set()
 
@@ -490,6 +566,6 @@ class TriageReviewer:
             if batch_verdicts is None:
                 # Invalid JSON: no verdict for these items, continue with the next batch.
                 continue
-            self._cache.put(cache_key, batch_verdicts)
+            # _review_batch already cached the id-less verdicts before releasing the flight.
             verdicts.extend({"id": item["id"], **verdict} for verdict, item in zip(batch_verdicts, batch))
         return verdicts, reason_code

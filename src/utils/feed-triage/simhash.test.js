@@ -6,7 +6,9 @@ import {
   hamming,
   simhash64,
   SIMHASH_MAX_HAMMING,
+  SIMHASH_MIN_DISTINCT_TOKENS,
   SIMHASH_MIN_WORDS,
+  simhashEligible,
   simhashNear,
 } from "./simhash.js"
 
@@ -83,4 +85,24 @@ test("hamming is null-safe", () => {
   assert.equal(hamming(null, "0000000000000000"), null)
   assert.equal(simhashNear(null, null), false)
   assert.equal(simhashNear(simhash64(BASE_TEXT), null), false)
+})
+
+test("simhashEligible requires enough distinct tokens, not just enough words", () => {
+  // A real article body: many words AND a large vocabulary.
+  assert.ok(simhashEligible(BASE_TEXT))
+  // Boilerplate-heavy content: >= SIMHASH_MIN_WORDS words from a tiny shared vocabulary (the old
+  // e2e mock body) gets a SimHash but is NOT eligible for the content rule.
+  const filler = "Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor "
+  const boilerplate = filler.repeat(10)
+  assert.ok(boilerplate.split(" ").length >= SIMHASH_MIN_WORDS, "long enough to hash")
+  assert.ok(simhash64(boilerplate) !== null, "it does get a SimHash")
+  assert.ok(!simhashEligible(boilerplate), "but its vocabulary is below the distinct-token floor")
+  assert.ok(
+    simhash64(boilerplate) !== null &&
+      simhashNear(simhash64(`${boilerplate} const x = 1`), simhash64(`${boilerplate} const x = 2`)),
+    "such texts (differing in one tiny token) all hash within the Hamming floor — the mass-collapse source",
+  )
+  // Too short: no SimHash at all.
+  assert.ok(!simhashEligible("A short text with only a few words in it."))
+  assert.ok(SIMHASH_MIN_DISTINCT_TOKENS >= 40)
 })

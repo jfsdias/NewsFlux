@@ -155,3 +155,19 @@ export const plainText = (html) =>
 
 /** Number of words in a plain-text fragment. */
 export const wordCount = (text) => (String(text ?? "").match(WORD_RE) ?? []).length
+
+/**
+ * The vocabulary size of a text: distinct content tokens (words of 2+ chars, stop words out) of
+ * the folded plain text. Boilerplate-heavy content (court bulletins, alerts, one-line summaries)
+ * repeats a small vocabulary, so this count is what tells a real article body apart from
+ * boilerplate before any content fingerprint is trusted.
+ */
+export const distinctContentTokens = (text) => {
+  const seen = new Set()
+  for (const word of foldText(text).match(WORD_RE) ?? []) {
+    if (word.length >= 2 && !STOP_WORDS.has(word)) {
+      seen.add(word)
+    }
+  }
+  return seen.size
+}

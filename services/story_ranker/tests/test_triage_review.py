@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import stat
 import tempfile
@@ -17,6 +18,7 @@ from services.article_intel_auth.auth import AuthenticatedPrincipal
 from services.article_intel_auth.errors import AuthError
 from services.article_intel_auth.origin import OriginPolicy
 from services.story_ranker import server as ranker_server
+from services.story_ranker import triage_review as triage_review_module
 from services.story_ranker.gateway import GatewayError
 from services.story_ranker.profiles import ProfileRegistry, parse_profiles
 from services.story_ranker.server import (
@@ -41,6 +43,7 @@ from services.story_ranker.triage_review import (
     TRIAGE_LLM_MODEL_ENV,
     TRIAGE_REVIEW_BATCH_SIZE,
     TRIAGE_REVIEW_MAX_ITEMS,
+    TRIAGE_REVIEW_TITLE_MAX_CHARS,
     TriageReviewLRU,
     TriageReviewer,
     TriageReviewUnavailable,
@@ -50,6 +53,7 @@ from services.story_ranker.triage_review import (
     triage_llm_key,
     triage_llm_max_calls_per_day,
     triage_llm_model,
+    triage_review_worst_case_budget,
     valid_item_id,
 )
 
@@ -147,6 +151,41 @@ class NormalizeItemsTests(unittest.TestCase):
         self.assertEqual(str(ctx.exception), "too_many_items")
         self.assertEqual(len(normalize_items({"items": [item(i) for i in range(1, TRIAGE_REVIEW_MAX_ITEMS + 1)]})), 40)
 
+    def test_titles_over_300_chars_are_rejected_with_a_reason_code(self):
+        # The server-side cap: longer input is a 400, the reason code rides in `detail`.
+        with self.assertRaises(ValueError) as ctx:
+            normalize_items({"items": [item(1, "x" * (TRIAGE_REVIEW_TITLE_MAX_CHARS + 1))]})
+        self.assertEqual(str(ctx.exception), "title_too_long")
+        with self.assertRaises(ValueError) as ctx:
+            normalize_items(
+                {
+                    "items": [
+                        item(
+                            1,
+                            "ok title",
+                            kind=KIND_DUP_PAIR,
+                            pair_title="y" * (TRIAGE_REVIEW_TITLE_MAX_CHARS + 1),
+                        )
+                    ]
+                }
+            )
+        self.assertEqual(str(ctx.exception), "pair_title_too_long")
+        # exactly at the cap is accepted, for both title and pair_title
+        at_cap = normalize_items(
+            {
+                "items": [
+                    item(
+                        1,
+                        "x" * TRIAGE_REVIEW_TITLE_MAX_CHARS,
+                        kind=KIND_DUP_PAIR,
+                        pair_title="y" * TRIAGE_REVIEW_TITLE_MAX_CHARS,
+                    )
+                ]
+            }
+        )
+        self.assertEqual(at_cap[0]["title"], "x" * TRIAGE_REVIEW_TITLE_MAX_CHARS)
+        self.assertEqual(at_cap[0]["pair_title"], "y" * TRIAGE_REVIEW_TITLE_MAX_CHARS)
+
     def test_invalid_shapes_are_rejected(self):
         for bad in [
             None,
@@ -214,6 +253,33 @@ class NormalizeItemsTests(unittest.TestCase):
         self.assertFalse(valid_item_id("pair:2:9", KIND_CLICKBAIT))
         self.assertFalse(valid_item_id("pair:9:2", KIND_CLICKBAIT))
         self.assertFalse(valid_item_id("1", KIND_DUP_PAIR))
+
+
+class WorstCaseBudgetTests(unittest.TestCase):
+    def test_budget_is_derived_from_the_constants_and_scales_with_the_cap(self):
+        budget = triage_review_worst_case_budget()
+        self.assertEqual(budget["calls_per_day"], DEFAULT_TRIAGE_LLM_MAX_CALLS_PER_DAY)
+        self.assertEqual(budget["items_per_call"], TRIAGE_REVIEW_BATCH_SIZE)
+        self.assertEqual(budget["titles_per_item_worst_case"], 2)
+        self.assertEqual(budget["chars_per_title_cap"], TRIAGE_REVIEW_TITLE_MAX_CHARS)
+        expected_input_per_call = math.ceil(
+            len(triage_review_module.SYSTEM_PROMPT) / 4.0
+            + TRIAGE_REVIEW_BATCH_SIZE * (2 * (TRIAGE_REVIEW_TITLE_MAX_CHARS / 4.0) + 16.0)
+        )
+        expected_output_per_call = 64 * TRIAGE_REVIEW_BATCH_SIZE + 256
+        self.assertEqual(budget["input_tokens_per_call"], expected_input_per_call)
+        self.assertEqual(budget["output_tokens_per_call_cap"], expected_output_per_call)
+        self.assertEqual(budget["input_tokens_per_day"], budget["calls_per_day"] * expected_input_per_call)
+        self.assertEqual(budget["output_tokens_per_day"], budget["calls_per_day"] * expected_output_per_call)
+        self.assertEqual(
+            budget["tokens_per_day"],
+            budget["input_tokens_per_day"] + budget["output_tokens_per_day"],
+        )
+        self.assertEqual(budget["tokens_per_month_30d"], budget["tokens_per_day"] * 30)
+        # the bound is linear in the daily cap
+        half = triage_review_worst_case_budget(DEFAULT_TRIAGE_LLM_MAX_CALLS_PER_DAY // 2)
+        self.assertEqual(half["tokens_per_day"], budget["tokens_per_day"] // 2)
+        self.assertEqual(triage_review_worst_case_budget(0)["tokens_per_day"], 0)
 
 
 class TriageReviewConfigTests(KeyFileMixin, unittest.TestCase):
@@ -402,6 +468,104 @@ class TriageReviewerTests(unittest.TestCase):
         self.assertEqual(len(gateway.calls), 1, "two parallel identical misses -> one upstream call")
         self.assertEqual([v["id"] for v in results["a"][0]], [1])
         self.assertEqual([v["id"] for v in results["b"][0]], [2], "each request keeps its own ids")
+
+    def test_single_flight_barrier_between_gateway_return_and_entry_release_makes_one_call(self):
+        # Deterministic interleaving: request B arrives after the gateway returned but before the
+        # owner released the single-flight entry. B must share A's call: exactly one gateway call.
+        gateway = FakeGateway()
+        reviewer = TriageReviewer({}, client=gateway)
+        gateway_returned = threading.Event()
+        release = threading.Event()
+        original_parse = triage_review_module._parse_batch_reply
+
+        def pausing_parse(reply, batch):
+            gateway_returned.set()  # the gateway has returned; the flight entry is still present
+            self.assertTrue(release.wait(timeout=15))
+            return original_parse(reply, batch)
+
+        results: dict[str, tuple] = {}
+
+        def call(name, items):
+            try:
+                results[name] = reviewer.review(items)
+            except TriageReviewUnavailable as exc:
+                results[name] = ("unavailable", exc.reason_code)
+
+        with mock.patch.object(triage_review_module, "_parse_batch_reply", pausing_parse):
+            first = threading.Thread(target=call, args=("a", [item(1, "Same headline")]))
+            first.start()
+            self.assertTrue(gateway_returned.wait(timeout=5), "the owner reached the barrier")
+            second = threading.Thread(target=call, args=("b", [item(2, "Same headline")]))
+            second.start()
+            time.sleep(0.3)  # B arrives inside the window: flight present, cache not yet written
+            self.assertEqual(len(gateway.calls), 1)
+            release.set()
+            first.join(timeout=15)
+            second.join(timeout=15)
+        self.assertEqual(len(gateway.calls), 1, "two requests in the window -> one upstream call")
+        self.assertEqual([v["id"] for v in results["a"][0]], [1])
+        self.assertEqual([v["id"] for v in results["b"][0]], [2], "each request keeps its own ids")
+        # The cache was written before the flight entry was released.
+        key = TriageReviewLRU.key_for([item(1, "Same headline")])
+        self.assertIsNotNone(reviewer.cache.get(key))
+        self.assertNotIn(key, reviewer._flights)
+
+    def test_cache_write_precedes_flight_release_so_no_second_call_can_slip_in(self):
+        # Regression for the reported race: the entry used to be removed BEFORE the cache write,
+        # so a request arriving in that gap became a second owner and fired a second gateway
+        # call for the same key. The barrier sits inside the cache write: while it is blocked, a
+        # concurrent identical miss must still not reach the gateway.
+        gateway = FakeGateway()
+        reviewer = TriageReviewer({}, client=gateway)
+        cache = reviewer.cache
+        original_put = cache.put
+        in_put = threading.Event()
+        release_put = threading.Event()
+
+        def blocking_put(key, verdicts):
+            in_put.set()
+            self.assertTrue(release_put.wait(timeout=15))
+            original_put(key, verdicts)
+
+        cache.put = blocking_put
+        results: dict[str, tuple] = {}
+
+        def call(name, items):
+            try:
+                results[name] = reviewer.review(items)
+            except TriageReviewUnavailable as exc:
+                results[name] = ("unavailable", exc.reason_code)
+
+        first = threading.Thread(target=call, args=("a", [item(1, "Same headline")]))
+        first.start()
+        self.assertTrue(in_put.wait(timeout=5), "the owner is inside the cache write")
+        second = threading.Thread(target=call, args=("b", [item(2, "Same headline")]))
+        second.start()
+        time.sleep(0.3)  # B arrives while the owner holds the lock inside the cache write
+        self.assertEqual(len(gateway.calls), 1, "no gap: B cannot become a second owner")
+        release_put.set()
+        first.join(timeout=15)
+        second.join(timeout=15)
+        self.assertEqual(len(gateway.calls), 1, "exactly one gateway call for the shared key")
+        self.assertEqual([v["id"] for v in results["a"][0]], [1])
+        self.assertEqual([v["id"] for v in results["b"][0]], [2])
+
+    def test_failed_flight_caches_nothing_and_the_next_request_retries(self):
+        gateway = FakeGateway(error=GatewayError("GATEWAY_UNREACHABLE"))
+        reviewer = TriageReviewer({}, client=gateway)
+        items = [item(1, "Same headline")]
+        verdicts, reason = reviewer.review(items)
+        self.assertEqual(reason, "GATEWAY_UNREACHABLE")
+        self.assertEqual(verdicts, [])
+        key = TriageReviewLRU.key_for(items)
+        self.assertIsNone(reviewer.cache.get(key), "a failed call is not cached")
+        self.assertNotIn(key, reviewer._flights, "the waiters were released with the entry")
+        # The next request retries (and here fails again): nothing was poisoned.
+        gateway.error = None
+        verdicts, reason = reviewer.review([item(2, "Same headline")])
+        self.assertIsNone(reason)
+        self.assertEqual([v["id"] for v in verdicts], [2])
+        self.assertEqual(len(gateway.calls), 2, "the retry made its own call")
 
     def test_queue_overflow_answers_busy_immediately(self):
         gateway = BlockingGateway()
@@ -646,6 +810,26 @@ class TriageReviewEndpointTests(KeyFileMixin, unittest.TestCase):
         status, body = self.request("/v1/triage-review", {"items": [{"id": 1}]})
         self.assertEqual(status, 400)
         self.assertEqual(body["error"], "invalid_items")
+
+    def test_over_length_titles_are_400_with_reason_code_and_no_gateway_call(self):
+        status, body = self.request("/v1/triage-review", {"items": [item(1, "x" * 301)]})
+        self.assertEqual(status, 400)
+        self.assertEqual(body["error"], "invalid_items")
+        self.assertEqual(body["detail"], "title_too_long")
+        status, body = self.request(
+            "/v1/triage-review",
+            {"items": [item(1, "ok", kind=KIND_DUP_PAIR, pair_title="y" * 301)]},
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(body["detail"], "pair_title_too_long")
+        self.assertEqual(self.gateway.calls, [], "rejected before any LLM call")
+        # at the cap the request is accepted
+        status, body = self.request(
+            "/v1/triage-review",
+            {"items": [item(1, "x" * TRIAGE_REVIEW_TITLE_MAX_CHARS)]},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(body["available"])
 
     def test_missing_key_file_or_gateway_answers_available_false_never_500(self):
         # base url present, key file missing -> the key file reason code

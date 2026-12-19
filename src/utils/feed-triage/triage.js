@@ -6,7 +6,12 @@
 //   - canonical URL equal (utm_*/fbclid/gclid/ref/amp/outputType=amp/fragment/www/trailing slash
 //     and /amp/ removed, host lowercased);
 //   - normalized title equal (casefold, NFKD accents out, editorial prefixes and site suffixes out);
-//   - Hamming(SimHash(plain text, >= 80 words)) <= 3;
+//   - Hamming(SimHash(plain text)) <= 3, but only under the SimHash content guards below: both
+//     bodies must have >= 80 words AND >= SIMHASH_MIN_DISTINCT_TOKENS distinct tokens, the titles
+//     must agree (Dice >= SIMHASH_TITLE_DICE_MIN) or the canonical URLs must match, and one
+//     SimHash-only group may not span more than SIMHASH_GROUP_MAX_ITEMS items or
+//     SIMHASH_GROUP_MAX_VIEW_SHARE of a large view (a bigger one is a false positive —
+//     boilerplate-heavy content hashes alike — and is not collapsed);
 //   - (cosine(L2) >= 0.92 AND same feed) OR Dice(normalized title tokens) >= 0.6 — unless the
 //     headline-conflict vetoes (different numbers, negations, opposites) fire, which beat L2.
 // Cross-feed pairs with cosine between the existing grouper's threshold and 0.92 are NOT
@@ -20,6 +25,7 @@ import { headlineConflict, headlineSignature } from "../story-headline-match.js"
 import { canonicalUrl } from "./canonical-url.js" // eslint-disable-line import/extensions
 import { CLICKBAIT_MODEL, feedClickbaitThreshold, scoreClickbait } from "./clickbait.js" // eslint-disable-line import/extensions
 import {
+  distinctContentTokens,
   normalizeTitleKey,
   plainText,
   stripEditorialAffixes,
@@ -27,7 +33,7 @@ import {
   tokenDice,
   wordCount,
 } from "./normalize.js" // eslint-disable-line import/extensions
-import { simhash64, simhashNear } from "./simhash.js" // eslint-disable-line import/extensions
+import { simhash64, SIMHASH_MIN_DISTINCT_TOKENS, simhashNear } from "./simhash.js" // eslint-disable-line import/extensions
 
 // "Feed grande" (derived, no manual config): the current view with >= 40 loaded entries, or one
 // feed with >= 30 entries published in the last 24 h. Only such views run the triage.
@@ -38,6 +44,32 @@ const TRIAGE_FEED_WINDOW_MS = 24 * 60 * 60 * 1000
 // Decision thresholds (frozen by the spec).
 const NEAR_DUP_COSINE_MIN = 0.92
 const TITLE_DICE_MIN = 0.6
+
+// SimHash content-rule guards (mass-collapse regression: 150 distinct entries whose bodies share
+// a small vocabulary used to collapse into one group, because their SimHashes all sat within
+// Hamming 3). The content rule now requires enough distinct tokens, title agreement, and a
+// sane group size.
+// Titles must agree at least this much (token Dice) for the SimHash rule to group, unless the
+// canonical URLs already match.
+export const SIMHASH_TITLE_DICE_MIN = 0.5
+// One SimHash-only group above this many items, or above this share of a large view, is treated
+// as a false positive and not collapsed.
+export const SIMHASH_GROUP_MAX_ITEMS = 25
+const SIMHASH_GROUP_MAX_VIEW_SHARE = 0.2
+
+let simhashGuardLogged = false
+const logSimhashGuardOnce = (groupSize, viewSize) => {
+  if (simhashGuardLogged) {
+    return
+  }
+  simhashGuardLogged = true
+  // Dev builds only: never in production bundles' behavior, and logged once per session.
+  if (import.meta.env?.DEV) {
+    console.warn(
+      `[feed-triage] SimHash group of ${groupSize} of ${viewSize} entries exceeds the sanity cap; treated as a false positive and not collapsed`,
+    )
+  }
+}
 
 // LLM review (POST /v1/triage-review): only the uncertain band is ever sent — clickbait scores in
 // [0.35, 0.70) and near-dup pairs with cosine in [0.85, near_dup_min_cosine). At most 40 items
@@ -109,12 +141,38 @@ export const prepareEntry = (entry) => {
     titleKey,
     tokens: titleTokens(titleKey),
     simhash: simhash64(bodyText),
+    // Vocabulary size of the body: below SIMHASH_MIN_DISTINCT_TOKENS the SimHash content rule
+    // does not apply (boilerplate-heavy content, not an article body).
+    simhashDistinct: distinctContentTokens(bodyText),
     words: wordCount(bodyText),
     signature: headlineSignature(bareTitle),
   }
 }
 
 const pairKeyOf = (a, b) => (a < b ? `${a}:${b}` : `${b}:${a}`)
+
+// The SimHash content clause, under its guards: both bodies must be eligible (enough distinct
+// tokens — boilerplate-heavy content is excluded), the pair must not be in an oversized
+// SimHash-only group (false positive), and the titles must agree (Dice >= floor) or the
+// canonical URLs must match.
+const simhashGroups = (a, b, bannedPairs) => {
+  if (!simhashNear(a.simhash, b.simhash)) {
+    return false
+  }
+  if ((a.simhashDistinct ?? 0) < SIMHASH_MIN_DISTINCT_TOKENS) {
+    return false
+  }
+  if ((b.simhashDistinct ?? 0) < SIMHASH_MIN_DISTINCT_TOKENS) {
+    return false
+  }
+  if (bannedPairs?.has(pairKeyOf(a.id, b.id))) {
+    return false
+  }
+  if (a.canonical && b.canonical && a.canonical === b.canonical) {
+    return true
+  }
+  return tokenDice(a.tokens, b.tokens) >= SIMHASH_TITLE_DICE_MIN
+}
 
 /**
  * The review id of a near-dup pair: `pair:<minId>:<maxId>`, so one entry in two pairs yields two
@@ -175,15 +233,65 @@ export const findRepeatedGroups = (
     }
   }
 
+  // Group-size sanity guard, computed before the pair loop: union only the pairs the SimHash
+  // clause would group, and if one such group is above the cap (more than
+  // SIMHASH_GROUP_MAX_ITEMS items, or more than SIMHASH_GROUP_MAX_VIEW_SHARE of a large view),
+  // every SimHash edge inside it is banned — a boilerplate mass-collapse is a false positive,
+  // not a repeat. Only large views are guarded: triage only ever runs on those.
+  const simhashBannedPairs = new Set()
+  const sortedForGuard = [...prepared].toSorted((left, right) => left.id - right.id)
+  if (prepared.length >= TRIAGE_MIN_ENTRIES) {
+    const guardParent = new Map(prepared.map((item) => [item.id, item.id]))
+    const guardFind = (id) => {
+      let root = id
+      while (guardParent.get(root) !== root) {
+        root = guardParent.get(root)
+      }
+      return root
+    }
+    for (let i = 0; i < sortedForGuard.length; i += 1) {
+      for (let j = i + 1; j < sortedForGuard.length; j += 1) {
+        if (simhashGroups(sortedForGuard[i], sortedForGuard[j], null)) {
+          const rootA = guardFind(sortedForGuard[i].id)
+          const rootB = guardFind(sortedForGuard[j].id)
+          if (rootA !== rootB) {
+            guardParent.set(rootB, rootA)
+          }
+        }
+      }
+    }
+    const guardMembers = new Map()
+    for (const item of sortedForGuard) {
+      const root = guardFind(item.id)
+      if (!guardMembers.has(root)) {
+        guardMembers.set(root, [])
+      }
+      guardMembers.get(root).push(item)
+    }
+    for (const members of guardMembers.values()) {
+      if (
+        members.length > SIMHASH_GROUP_MAX_ITEMS ||
+        members.length > SIMHASH_GROUP_MAX_VIEW_SHARE * prepared.length
+      ) {
+        logSimhashGuardOnce(members.length, prepared.length)
+        for (let i = 0; i < members.length; i += 1) {
+          for (let j = i + 1; j < members.length; j += 1) {
+            simhashBannedPairs.add(pairKeyOf(members[i].id, members[j].id))
+          }
+        }
+      }
+    }
+  }
+
   const isRepeated = (a, b) => {
-    // L1 identity: canonical URL, normalized title, SimHash.
+    // L1 identity: canonical URL, normalized title, SimHash (guarded, see simhashGroups).
     if (a.canonical && a.canonical === b.canonical) {
       return true
     }
     if (a.titleKey && a.titleKey === b.titleKey) {
       return true
     }
-    if (simhashNear(a.simhash, b.simhash)) {
+    if (simhashGroups(a, b, simhashBannedPairs)) {
       return true
     }
     // L2 semantic clause; the headline-conflict vetoes beat it, and beat an LLM-confirmed pair too.

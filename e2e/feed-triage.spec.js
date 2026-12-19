@@ -1,8 +1,10 @@
+import process from "node:process"
+
 import { cards, entryIds } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /**
- * FEED-TRIAGE-1..13 — feed triage (dedupe + repeats + SEO clickbait + LLM review) end to end.
+ * FEED-TRIAGE-1..14 — feed triage (dedupe + repeats + SEO clickbait + LLM review) end to end.
  *
  * The synthetic Miniflux serves `/__e2e/triage`: one big aggregator feed ("Grande Portal", id 90)
  * with 63 entries, including 3 republications of one story (utm/amp URL variants), 2
@@ -14,15 +16,30 @@ import { expect, test } from "./support/fixtures.js"
  * floor, top 400, near_dup_min_cosine 0.92 echoed) and whose triage-review stand-in answers
  * verdicts in "ok" mode (default: available:false).
  *
+ * `/__e2e/triage-lowvocab` serves the OLD low-vocabulary content: 150 distinct short entries
+ * ("Boletim do Tribunal", id 91) whose bodies are the shared filler repeated (>= 80 words, a
+ * SimHash within Hamming 3 of every other entry, but < 40 distinct tokens). FEED-TRIAGE-14
+ * asserts they do NOT collapse.
+ *
  * Entry ids: 5000-5002 chuva (republished), 5003-5004 incendio (ATUALIZADO), 5005 "3 mortos",
  * 5006 "5 mortos", 5007-5011 clickbait, 5012-5016 "Veja ..." legit, 5017-5018 paraphrase pair,
- * 5019-5061 fillers, 5062 uncertain-band "Entenda ..." entry.
+ * 5019-5061 fillers, 5062 uncertain-band "Entenda ..." entry; 6000-6149 the low-vocab entries.
  *
  * Invariant under test: triage only groups and marks. It never sends a read/unread mutation to
  * Miniflux and never hides anything without an explicit user action. The LLM review only
  * confirms or clears marks inside the uncertain band and never overrides heuristic hits,
  * the number/negation vetoes or the owner's "not clickbait" feedback.
+ *
+ * Build convention (same as e2e/sim-profile.spec.js): every scenario ID passes in BOTH builds —
+ * the CI e2e job builds with VITE_DISCOVER=1 only, so VITE_STORY_CANDIDATE_RANKING is off there.
+ * L1 (local) and L3 run in both builds; the L2 near-duplicates and the LLM triage-review calls
+ * exist only in the flagged build. FEED-TRIAGE-11..13 therefore branch on RANKING_BUILD: in the
+ * flagged build they exercise the review; in the unflagged build they assert the feature leaves
+ * no trace — no near-duplicates/review request and no LLM badge, marks exactly as L1+L3 left
+ * them. FEED-TRIAGE-14 passes in both builds (the low-vocab view must not collapse either way).
  */
+
+const RANKING_BUILD = process.env.VITE_STORY_CANDIDATE_RANKING === "1"
 
 const SETTINGS = {
   removeDuplicates: "none",
@@ -356,6 +373,19 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await mock.triageReview("ok")
     const { page } = await openTriage(openApp)
     await waitForTriage(page)
+    if (!RANKING_BUILD) {
+      // Unflagged build: the review feature leaves no trace — no request, no LLM badge, the
+      // marks stay exactly as L1+L3 left them.
+      await page.waitForTimeout(1500)
+      expect(await mock.triageReviewRequests()).toEqual([])
+      const hits = await mock.requests()
+      expect(hits.some((hit) => hit.includes("triage-review"))).toBe(false)
+      await expect(badges(page)).toHaveCount(BAIT.length)
+      await expect(badgeFor(page, UNCERTAIN)).toHaveCount(0)
+      await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
+      expect(await mock.mutations()).toEqual([])
+      return
+    }
     // The review request carried only the uncertain band: titles only, <= 40 items. (The L1+L3
     // marks publish before L2 answers, so poll until the review request has been sent.)
     await expect
@@ -398,19 +428,27 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await mock.fault("triage-review", "429")
     const { page } = await openTriage(openApp)
     await waitForTriage(page)
-    // The review was attempted (band items exist) but failed: marks stay exactly as L1+L3 left
-    // them. (The L1+L3 marks publish before L2 answers, so poll until the request was sent.)
-    await expect
-      .poll(
-        async () => {
-          const hits = await mock.requests()
-          return hits.some((hit) => hit.includes("triage-review"))
-        },
-        {
-          timeout: 10_000,
-        },
-      )
-      .toBe(true)
+    if (RANKING_BUILD) {
+      // The review was attempted (band items exist) but failed: marks stay exactly as L1+L3
+      // left them. (The L1+L3 marks publish before L2 answers, so poll until the request was sent.)
+      await expect
+        .poll(
+          async () => {
+            const hits = await mock.requests()
+            return hits.some((hit) => hit.includes("triage-review"))
+          },
+          {
+            timeout: 10_000,
+          },
+        )
+        .toBe(true)
+    } else {
+      // Unflagged build: the review endpoint is not wired at all — no request is ever sent.
+      await page.waitForTimeout(1500)
+      const hits = await mock.requests()
+      expect(hits.some((hit) => hit.includes("triage-review"))).toBe(false)
+      expect(await mock.triageReviewRequests()).toEqual([])
+    }
     await expect(badges(page)).toHaveCount(BAIT.length)
     await expect(badgeFor(page, UNCERTAIN)).toHaveCount(0)
     await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
@@ -434,9 +472,56 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     // L3 still badges the clickbait entries.
     await expect(badges(page)).toHaveCount(BAIT.length)
     const hits = await mock.requests()
-    expect(hits.some((hit) => hit.includes("near-duplicates"))).toBe(true)
+    // In the unflagged build the L2 endpoint is not wired: no near-duplicates request at all,
+    // and no review request either — L1+L3 alone produced the marks above.
+    expect(hits.some((hit) => hit.includes("near-duplicates"))).toBe(RANKING_BUILD)
+    expect(hits.some((hit) => hit.includes("triage-review"))).toBe(false)
     // Fail-open is silent: no error toast or notification.
     await expect(page.locator(".arco-notification, .arco-message")).toHaveCount(0)
+    expect(await mock.mutations()).toEqual([])
+    expect(await mock.readIds()).toEqual([])
+  })
+
+  test("FEED-TRIAGE-14: 150 distinct low-vocabulary short entries (the OLD mock content) do NOT collapse", async ({
+    openApp,
+    mock,
+  }) => {
+    // /__e2e/triage-lowvocab: 150 entries whose bodies are the shared filler repeated (>= 80
+    // words, so each gets a SimHash within Hamming 3 of the others, but < 40 distinct tokens).
+    // Under the old L1 SimHash rule the whole view collapsed into one group of 150.
+    await fetch(`${mock.url}/__e2e/triage-lowvocab`).then((r) => r.json())
+    const { page } = await openApp({
+      path: "/feed/91",
+      width: 884,
+      height: 12_000,
+      settings: SETTINGS,
+    })
+    await expect(cards(page).first()).toBeVisible()
+    // No repeated-toggle may ever render: any collapsed group would show one.
+    await page.waitForTimeout(2500)
+    expect(await page.locator('[data-testid="repeated-toggle"]').count()).toBe(0)
+    // Scroll the whole list and collect every rendered card id: all 150 stay visible.
+    const collected = await page.evaluate(async () => {
+      const seen = new Set()
+      const scroller = document.querySelector(".entry-list") ?? document.scrollingElement
+      const target = scroller?.scrollHeight ?? document.body.scrollHeight
+      for (let y = 0; y < target; y += 400) {
+        if (scroller && "scrollTop" in scroller) {
+          scroller.scrollTop = y
+        } else {
+          window.scrollTo(0, y)
+        }
+        await new Promise((resolve) => setTimeout(resolve, 30))
+        for (const link of document.querySelectorAll("a.article-entry")) {
+          if (link.dataset.entryId) {
+            seen.add(Number(link.dataset.entryId))
+          }
+        }
+      }
+      return [...seen]
+    })
+    expect(collected.length).toBe(150)
+    // Triage ran (large view) but grouped nothing; nothing was hidden or mutated.
     expect(await mock.mutations()).toEqual([])
     expect(await mock.readIds()).toEqual([])
   })

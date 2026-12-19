@@ -1129,6 +1129,59 @@ const buildTriageDataset = (now) => {
   return { feed, entries }
 }
 
+// Feed triage low-vocabulary regression dataset (`/__e2e/triage-lowvocab`): 150 DISTINCT short
+// entries whose bodies are the OLD mock content — the shared filler repeated (>= 80 words, so a
+// SimHash exists) plus a tiny code fragment, i.e. a small shared vocabulary (~15 distinct tokens).
+// Before the SimHash guards, all 150 SimHashes sat within Hamming 3 and the whole view collapsed
+// into one repeated group. Titles use the pairwise-Dice-0.5 pattern, so no title rule can group
+// them either: only the SimHash content rule could, and it must not.
+const TRIAGE_LOWVOCAB_FEED_ID = 91
+const buildTriageLowVocabDataset = (now) => {
+  const feed = {
+    id: TRIAGE_LOWVOCAB_FEED_ID,
+    user_id: 1,
+    title: "Boletim do Tribunal",
+    site_url: "https://tribunal.example.invalid",
+    feed_url: "https://tribunal.example.invalid/rss",
+    checked_at: new Date(now).toISOString(),
+    parsing_error_count: 0,
+    parsing_error_message: "",
+    disabled: false,
+    hide_globally: false,
+    category: defaultCategories[0],
+    icon: null,
+  }
+  const stamp = (minutesAgo) => new Date(now - minutesAgo * MINUTE).toISOString()
+  const entries = Array.from({ length: 150 }, (_, offset) => {
+    const index = offset + 1
+    const published = stamp(index * 3)
+    // The OLD low-vocabulary body: shared filler only (plus the per-index code line).
+    const content = `<p>${filler.repeat(3)}</p><h2>Subtítulo</h2><p>${filler.repeat(8)}</p><blockquote>${filler}</blockquote><pre><code>const x = ${index}\nconsole.log(x)</code></pre><p>${filler.repeat(6)}</p>`
+    return {
+      id: 6000 + offset,
+      user_id: 1,
+      feed_id: feed.id,
+      status: "unread",
+      hash: `lv${index}`,
+      title: `Comum alfa beta gama delta u${index}a u${index}b u${index}c u${index}d u${index}e boletim ${index}`,
+      url: `https://tribunal.example.invalid/boletim/${index}`,
+      comments_url: "",
+      published_at: published,
+      created_at: published,
+      changed_at: published,
+      content,
+      author: "Redação",
+      share_code: "",
+      starred: false,
+      reading_time: 2,
+      enclosures: [],
+      tags: [],
+      feed,
+    }
+  })
+  return { feed, entries }
+}
+
 const createMockMiniflux = ({ port }) => {
   const imageBase = `http://127.0.0.1:${port}`
   const now = Date.now()
@@ -1358,6 +1411,10 @@ const createMockMiniflux = ({ port }) => {
       useDataset(searchParams.get("name"))
     } else if (pathname === "/__e2e/triage") {
       const dataset = buildTriageDataset(Date.now())
+      feeds = [...defaultFeeds, dataset.feed]
+      entries = dataset.entries
+    } else if (pathname === "/__e2e/triage-lowvocab") {
+      const dataset = buildTriageLowVocabDataset(Date.now())
       feeds = [...defaultFeeds, dataset.feed]
       entries = dataset.entries
     } else if (pathname === "/__e2e/inject") {

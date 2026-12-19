@@ -2,12 +2,15 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { simhash64, SIMHASH_MIN_DISTINCT_TOKENS, simhashNear } from "./simhash.js"
 import {
   applyReviewVerdicts,
   findRepeatedGroups,
   isLargeView,
   prepareEntry,
   projectRepeatedGroups,
+  SIMHASH_GROUP_MAX_ITEMS,
+  SIMHASH_TITLE_DICE_MIN,
   TRIAGE_FEED_DAILY_MIN,
   TRIAGE_MIN_ENTRIES,
   triageView,
@@ -106,6 +109,129 @@ test("SimHash groups a copy with one paragraph changed, not a different story", 
     groups.map((group) => group.memberIds),
     [[1, 2]],
   )
+})
+
+// --- SimHash content-rule guards (mass-collapse regression) --------------------
+//
+// The OLD e2e mock content: a shared filler repeated enough to pass the 80-word minimum, so every
+// entry had a SimHash within Hamming 3 of every other — 150 distinct entries collapsed into one
+// group. That content is the regression fixture below.
+
+const OLD_LOW_VOCAB_BODY = [
+  "<p>Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor ".repeat(3),
+  "<h2>Subtítulo</h2>",
+  "<p>Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor ".repeat(8),
+  "<blockquote>Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor </blockquote>",
+  "<pre><code>const x = 1\nconsole.log(x)</code></pre>",
+  "<p>Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor ".repeat(6),
+  "</p>",
+].join("")
+
+// Titles whose pairwise token Dice is exactly 0.5: above the SimHash title floor
+// (SIMHASH_TITLE_DICE_MIN) but below the plain title clause (TITLE_DICE_MIN = 0.6), so the ONLY
+// rule that could group these entries is the SimHash content rule itself.
+const diceHalfTitle = (i) => `Comum alfa beta gama delta u${i}a u${i}b u${i}c u${i}d u${i}e`
+
+test("150 distinct low-vocabulary entries do NOT mass-collapse on SimHash", () => {
+  // The fixture really is the old failure mode: >= 80 words, SimHash present, and every pair
+  // within Hamming 3 — only the distinct-token guard stops the collapse.
+  const hashA = simhash64(OLD_LOW_VOCAB_BODY)
+  const hashB = simhash64(OLD_LOW_VOCAB_BODY.replace("const x = 1", "const x = 2"))
+  assert.ok(hashA !== null, "the old content did get a SimHash")
+  assert.ok(simhashNear(hashA, hashB), "and all such entries were SimHash-near (the old bug)")
+  const preparedEntries = prepared(
+    Array.from({ length: 150 }, (_, i) =>
+      entry(i + 1, {
+        title: diceHalfTitle(i + 1),
+        url: `https://portal.example.invalid/boletim/${i + 1}`,
+        content: OLD_LOW_VOCAB_BODY.replace("const x = 1", `const x = ${i + 1}`),
+      }),
+    ),
+  )
+  for (const item of preparedEntries) {
+    assert.ok(
+      item.simhashDistinct < SIMHASH_MIN_DISTINCT_TOKENS,
+      "the old boilerplate body has a small vocabulary",
+    )
+  }
+  const groups = findRepeatedGroups(preparedEntries)
+  assert.deepEqual(groups, [], "no SimHash grouping below the distinct-token floor")
+})
+
+test("the SimHash content rule requires title agreement (Dice >= 0.5) or matching canonical URLs", () => {
+  // Two SimHash-near rich bodies (a real republished copy) with DISSIMILAR titles and different
+  // URLs must not group: the old rule grouped them on the hash alone.
+  const dissimilar = [
+    entry(1, {
+      title: "City council approves a traffic package for the capital",
+      url: "https://portal.example.invalid/news/a",
+      content: `<p>${LONG_A}</p>`,
+    }),
+    entry(2, {
+      title: "National football team reaches the final on penalties",
+      url: "https://portal.example.invalid/news/b",
+      content: `<p>${LONG_A_CHANGED}</p>`,
+    }),
+  ]
+  assert.ok(
+    simhashNear(simhash64(LONG_A), simhash64(LONG_A_CHANGED)),
+    "the bodies are SimHash-near",
+  )
+  assert.deepEqual(findRepeatedGroups(prepared(dissimilar)), [], "no title agreement, no group")
+
+  // Same bodies, titles agreeing exactly at the SimHash floor (Dice 0.5 < 0.6, so only the SimHash
+  // clause can group them), different URLs -> group.
+  const agreeing = [
+    entry(1, {
+      title: diceHalfTitle(1),
+      url: "https://portal.example.invalid/news/a",
+      content: `<p>${LONG_A}</p>`,
+    }),
+    entry(2, {
+      title: diceHalfTitle(2),
+      url: "https://portal.example.invalid/news/b",
+      content: `<p>${LONG_A_CHANGED}</p>`,
+    }),
+  ]
+  const groups = findRepeatedGroups(prepared(agreeing))
+  assert.deepEqual(
+    groups.map((group) => group.memberIds),
+    [[1, 2]],
+    "title Dice at the floor lets the SimHash rule group",
+  )
+})
+
+test("an oversized SimHash-only group is a false positive and is not collapsed; small ones still group", () => {
+  const richBody = `<p>${LONG_A}</p>`
+  // 150 entries sharing one rich body (SimHash-equal, distinct URLs, titles at Dice 0.5 so only
+  // the SimHash clause applies): one SimHash-only group of 150 > SIMHASH_GROUP_MAX_ITEMS and
+  // > 20% of the view -> banned, not collapsed.
+  const mass = prepared(
+    Array.from({ length: 150 }, (_, i) =>
+      entry(i + 1, {
+        title: diceHalfTitle(i + 1),
+        url: `https://portal.example.invalid/m/${i + 1}`,
+        content: richBody,
+      }),
+    ),
+  )
+  assert.deepEqual(findRepeatedGroups(mass), [], "the oversized SimHash group is not collapsed")
+
+  // Control: in a large view a small SimHash group (2 of 40) is legitimate and still groups.
+  const view = [
+    ...Array.from({ length: TRIAGE_MIN_ENTRIES - 2 }, (_, i) =>
+      entry(100 + i, { title: `Filler ${i}`, content: `<p>Texto ${i}.</p>` }),
+    ),
+    entry(1, { title: diceHalfTitle(1), content: richBody }),
+    entry(2, { title: diceHalfTitle(2), content: `<p>${LONG_A_CHANGED}</p>` }),
+  ]
+  const groups = findRepeatedGroups(prepared(view))
+  assert.deepEqual(
+    groups.map((group) => group.memberIds),
+    [[1, 2]],
+    "a small SimHash group in a large view still groups",
+  )
+  assert.ok(SIMHASH_GROUP_MAX_ITEMS >= 2 && SIMHASH_TITLE_DICE_MIN <= 0.6)
 })
 
 test("number-conflict veto beats cosine and Dice: '3 mortos' x '5 mortos' is not a repeat", () => {
