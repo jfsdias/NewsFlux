@@ -52,7 +52,7 @@ const Notifications = () => {
   }, [])
 
   useEffect(() => {
-    if (!registration) {
+    if (!registration?.pushManager) {
       return () => {}
     }
     let active = true
@@ -72,7 +72,7 @@ const Notifications = () => {
 
   const refreshSubscription = async () => {
     const ready = registration ?? (await globalThis.navigator.serviceWorker.ready)
-    const current = await ready.pushManager.getSubscription()
+    const current = (await ready.pushManager?.getSubscription()) ?? null
     setSubscription(current)
     return current
   }
@@ -97,7 +97,13 @@ const Notifications = () => {
         userVisibleOnly: true,
         applicationServerKey,
       })
-      await putPushSubscription(next, { auth })
+      try {
+        await putPushSubscription(next, { auth })
+      } catch (error) {
+        // The server never stored it: drop the local subscription so the switch stays honest.
+        await next.unsubscribe().catch(() => {})
+        throw error
+      }
       setSubscription(next)
     } catch {
       Message.error(polyglot.t("settings.notifications_enable_error"))
