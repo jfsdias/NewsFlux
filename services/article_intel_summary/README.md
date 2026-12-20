@@ -3,7 +3,7 @@
 This package adds one HTTP operation,
 `POST /api/ai/v1/entries/{entry_id}/summary`, on a FastAPI ASGI application. It reuses the merged `services.article_intel_auth.MinifluxAuthService`; it does not add another login, identity store, session system, provider, or persistent summary cache.
 
-Operator routes under `/api/ai/v1/admin/litellm/*` (status, models, policy, test-key, save-key, save-policy, approve-model, remove-model, migrate-policy) are behind the operator allowlist and routed in `ops/deploy/article-intel-pilot/Caddyfile`.
+Operator routes under `/api/ai/v1/admin/litellm/*` (status, models, policy, test-key, save-key, save-policy, approve-model, remove-model, migrate-policy) are behind the operator allowlist. All except `migrate-policy` are routed in `ops/deploy/article-intel-pilot/Caddyfile`; `migrate-policy` exists in `admin_api.py` but has no Caddy route.
 
 ## Request and authorization
 

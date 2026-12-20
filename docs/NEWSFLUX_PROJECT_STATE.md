@@ -8,7 +8,7 @@
 
 ## Current canonical state (verified 2026-11-26; post-PR #321)
 
-**2026-12-20 addendum:** main is d716d80f (#474). Production (OPERATOR_REPORTED): reader at 0f44e78d (#462–#465); Caddy and web-push sidecar at 8467d43e (#468–#473, #456 triage routes via #472). Current status is in the "Wave close (2026-12-20)", "Items 1–2 close" and "Item 4 delivery" sections of the roadmap; the field values above are historical.
+**2026-12-20 addendum:** main is d716d80f (#474). Production (OPERATOR_REPORTED): reader, Caddy and web-push sidecar at 8467d43e (reader first promoted at 0f44e78d for #462–#465, then at 8467d43e with #468–#473; #456 triage routes via #472). Current status is in the "Wave close (2026-12-20)", "Items 1–2 close" and "Item 4 delivery" sections of the roadmap; the field values above are historical.
 
 This section is the current operational snapshot. It supersedes the 2026-11-08 post-PR #193 state and every dated section below it for current-state questions. The roadmap's Current canonical state section carries the same field values, plus the grouped list of work delivered since PR #193.
 
