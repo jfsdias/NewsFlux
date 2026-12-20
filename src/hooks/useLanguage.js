@@ -13,7 +13,7 @@ import createSetter from "@/utils/nanostores"
 import { defaultInterfaceLanguage } from "@/utils/settings-schema"
 
 // dayjs locale names differ from the interface language codes ("pt-BR" -> "pt-br").
-export const dayjsLocaleFor = (language) => (language === "pt-BR" ? "pt-br" : "en")
+const dayjsLocaleFor = (language) => (language === "pt-BR" ? "pt-br" : "en")
 
 export const polyglotState = map({
   polyglot: null,

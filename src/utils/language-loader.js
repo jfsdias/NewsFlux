@@ -2,7 +2,7 @@
 import { applyRuntimeProductIdentity } from "./product-identity.js"
 /* eslint-enable import/extensions */
 
-export const FALLBACK_LANGUAGE = "en-US"
+const FALLBACK_LANGUAGE = "en-US"
 
 // Vite resolves the JSON locale modules; Node tests inject their own `loadPhrases` instead.
 const importLocalePhrases = async (language) => {
