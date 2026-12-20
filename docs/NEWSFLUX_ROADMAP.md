@@ -163,7 +163,7 @@ Recorded from the owner's answers on 2026-12-20. Each approved item is authoriza
 - **B7, web push:** authorized now for the installed PWA (iOS 16.4+ home-screen web app, Android Chrome), per [ADR 0003](./adr/0003-web-push-priority-sources.md). Owner-only use: no App Store or Play Store publication. A personal native wrapper is a later, optional idea, not planned.
 - **B8:** Content Fallback retired ([ADR 0001](./adr/0001-content-fallback-service.md)); only the shared HTTP client and assessor remain.
 - **B9 (dropped 2026-12-20):** the open question was the reading-signals account digest (SHA-256 vs keyed HMAC, [ADR 0002](./adr/0002-reading-signals-service.md)). It stays SHA-256. Reader→sidecar calls are already authenticated per request (Miniflux key, exact Origin, trusted proxy), so no request signing is added. An earlier wording of this line described request signing in error.
-- **Still awaiting the owner:** item 2 defaults:
+- **Item 2 defaults (accepted by the owner 2026-12-20, shipped in #462/#465):**
   - "Show separately" is session-only.
   - Balance sources: at most 2 per source in the top 5, default off.
   - The briefing covers a rolling 24 h, including read items.
@@ -180,7 +180,7 @@ Recorded from the owner's answers on 2026-12-20. Each approved item is authoriza
 - Open:
   - NF-0402 `HOME_HARD_NEGATIVE_GATE=FAIL_FOR_PROMOTION` and real-corpus validation remain open.
   - Physical-device QA on iPhone Duo and Z Fold 8 pending.
-  - Relevance review and "Para você" remain gated on owner decisions.
+  - "Para você": approved to start with local signals (B6, 2026-12-20); the NF-0905 14-day validation gate still applies. Relevance review remains gated on an owner decision.
   - Flaky test: FEED-TRIAGE-15 (from #456) failed once in CI on #465 with 12 unexpected mark-read mutations during scroll; passed on rerun and 8/8 locally; follow-up candidate.
 
 ---
