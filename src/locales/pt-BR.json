@@ -1277,6 +1277,8 @@
     "show_list_summary_description": "Mostrar um resumo do artigo em uma linha no layout Lista",
     "show_card_summary_label": "Mostrar resumo no card",
     "show_card_summary_description": "Mostrar até duas linhas de resumo do artigo no layout Card",
+    "pure_black_label": "Preto absoluto (OLED)",
+    "pure_black_description": "Usa fundos pretos reais em telas OLED. Vale no modo escuro.",
     "theme_mode_label": "Modo do tema",
     "theme_mode_description": "Escolha um tema claro, escuro ou igual ao do sistema",
     "theme_mode_system": "Tema do sistema",
