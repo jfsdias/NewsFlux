@@ -108,6 +108,12 @@ jobs:
       - name: Run reading-signals sidecar tests
         run: PYTHONDONTWRITEBYTECODE=1 python3 -W error::ResourceWarning -m unittest discover -s services/reading_signals/tests -p 'test_*.py' -v
 
+      - name: Install Web Push sidecar test dependencies
+        run: python3 -m pip install --disable-pip-version-check --require-hashes --requirement services/web_push/requirements.txt
+
+      - name: Run Web Push sidecar tests
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -W error::ResourceWarning -m unittest discover -s services/web_push/tests -p 'test_*.py' -v
+
       - name: Run Discover headlines sidecar tests
         run: PYTHONDONTWRITEBYTECODE=1 python3 -W error::ResourceWarning -m unittest discover -s services/discover_headlines/tests -p 'test_*.py' -v
 
