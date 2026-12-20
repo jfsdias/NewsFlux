@@ -245,6 +245,51 @@ handle /api/reading-signals/* {
     respond 403
 }
 
+# ADR 0003. Only exact method/path pairs from the trusted TLS edge.
+@pushKey {
+    path /api/push/v1/key
+    method GET
+    remote_ip {$NEWSFLUX_PILOT_TRUSTED_PROXY_IP}
+    header X-Forwarded-Proto https
+}
+handle @pushKey {
+    uri strip_prefix /api/push
+    reverse_proxy {$WEB_PUSH_UPSTREAM:web-push:8790} {
+        header_up X-Forwarded-Proto https
+        header_up X-Forwarded-For {client_ip}
+    }
+}
+@pushSubscription {
+    path /api/push/v1/subscription
+    method PUT DELETE
+    remote_ip {$NEWSFLUX_PILOT_TRUSTED_PROXY_IP}
+    header X-Forwarded-Proto https
+}
+handle @pushSubscription {
+    uri strip_prefix /api/push
+    reverse_proxy {$WEB_PUSH_UPSTREAM:web-push:8790} {
+        header_up X-Forwarded-Proto https
+        header_up X-Forwarded-For {client_ip}
+    }
+}
+@pushTest {
+    path /api/push/v1/test
+    method POST
+    remote_ip {$NEWSFLUX_PILOT_TRUSTED_PROXY_IP}
+    header X-Forwarded-Proto https
+}
+handle @pushTest {
+    uri strip_prefix /api/push
+    reverse_proxy {$WEB_PUSH_UPSTREAM:web-push:8790} {
+        header_up X-Forwarded-Proto https
+        header_up X-Forwarded-For {client_ip}
+    }
+}
+@pushDenied path /api/push /api/push/*
+handle @pushDenied {
+    respond 403
+}
+
 @staticFiles file {path} {path}/
 handle @staticFiles {
 	file_server
