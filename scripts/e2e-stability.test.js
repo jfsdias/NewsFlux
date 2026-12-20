@@ -250,7 +250,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 93)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 94)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0503-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.find(({ id }) => id === "NF-0503-DUO-OPEN-FOLD")?.state, "PASSED")
   for (const id of ["NF-FETCH-1", "NF-FETCH-2"]) {
@@ -298,7 +298,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READ-GESTURE-")).length, 9)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-SCROLL-")).length, 6)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-FIX-")).length, 4)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-READER-")).length, 13)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-READER-")).length, 16)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AUDIT-SET-")).length, 13)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LISTS-FINAL-")).length, 6)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-ROOM-")).length, 40)

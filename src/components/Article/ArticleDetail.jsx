@@ -854,8 +854,13 @@ const ArticleDetail = forwardRef((_, ref) => {
     generateReadingTime(activeContent.reading_time),
   ].filter(Boolean)
 
-  // The separator trails the item before it, so a wrapped line never starts with one.
-  const sourceSeparator = readerSourceIdentity.displayName && metaParts.length > 0 && (
+  // Every meta item carries a LEADING separator, the first item included. The inner row hangs
+  // inline-start by one separator width into the clipped outer box (ReaderChrome.css), so the
+  // separator of whichever item opens a visual line is never visible: no line starts or ends with
+  // a "·". The separators are aria-hidden, so screen readers still get the items only, no dots.
+  // Each item's text sits in its own span, so an item wider than the whole line can break inside
+  // itself instead of being clipped (ReaderChrome.css).
+  const metaSeparator = (
     <span aria-hidden="true" className="article-meta-separator">
       ·
     </span>
@@ -883,48 +888,48 @@ const ArticleDetail = forwardRef((_, ref) => {
           )}
         </Typography.Title>
         <div className="article-meta-line">
-          {readerSourceIdentity.displayName && (
-            <div className="article-source">
-              {sourceFeedPath ? (
-                <Link className="article-source-link" to={sourceFeedPath}>
-                  {showFeedIcon && <FeedSourceMark feed={resolvedFeed} size={16} />}
-                  <span className="article-source-copy">
-                    <span className="article-source-name">{readerSourceIdentity.displayName}</span>
-                    {readerSourceIdentity.secondaryHostname && (
-                      <span className="article-source-host">
-                        {readerSourceIdentity.secondaryHostname}
+          <div className="article-meta-row">
+            {readerSourceIdentity.displayName && (
+              <div className="article-source">
+                {metaSeparator}
+                {sourceFeedPath ? (
+                  <Link className="article-source-link" to={sourceFeedPath}>
+                    {showFeedIcon && <FeedSourceMark feed={resolvedFeed} size={16} />}
+                    <span className="article-source-copy">
+                      <span className="article-source-name">
+                        {readerSourceIdentity.displayName}
                       </span>
-                    )}
-                  </span>
-                </Link>
-              ) : (
-                <div className="article-source-link article-source-link--static">
-                  {showFeedIcon && <FeedSourceMark feed={resolvedFeed} size={16} />}
-                  <span className="article-source-copy">
-                    <span className="article-source-name">{readerSourceIdentity.displayName}</span>
-                    {readerSourceIdentity.secondaryHostname && (
-                      <span className="article-source-host">
-                        {readerSourceIdentity.secondaryHostname}
+                      {readerSourceIdentity.secondaryHostname && (
+                        <span className="article-source-host">
+                          {readerSourceIdentity.secondaryHostname}
+                        </span>
+                      )}
+                    </span>
+                  </Link>
+                ) : (
+                  <div className="article-source-link article-source-link--static">
+                    {showFeedIcon && <FeedSourceMark feed={resolvedFeed} size={16} />}
+                    <span className="article-source-copy">
+                      <span className="article-source-name">
+                        {readerSourceIdentity.displayName}
                       </span>
-                    )}
-                  </span>
-                </div>
-              )}
-              {sourceSeparator}
-            </div>
-          )}
-          <span className="article-meta-tail">
-            {metaParts.map((part, index) => (
-              <span key={part} className="article-date">
-                {part}
-                {index < metaParts.length - 1 && (
-                  <span aria-hidden="true" className="article-meta-separator">
-                    ·
-                  </span>
+                      {readerSourceIdentity.secondaryHostname && (
+                        <span className="article-source-host">
+                          {readerSourceIdentity.secondaryHostname}
+                        </span>
+                      )}
+                    </span>
+                  </div>
                 )}
+              </div>
+            )}
+            {metaParts.map((part) => (
+              <span key={part} className="article-date">
+                {metaSeparator}
+                <span className="article-meta-text">{part}</span>
               </span>
             ))}
-          </span>
+          </div>
         </div>
         {categoryId && categoryTitle && (
           <div className="article-meta">
