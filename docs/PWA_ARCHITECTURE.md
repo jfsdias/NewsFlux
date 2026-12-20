@@ -296,7 +296,7 @@ Defect-driven: each sub-phase starts from PWA-VAL-01 findings. If validation fin
 
 - **GOAL:** correct safe-area, status-bar, viewport, keyboard/focus and navigation behavior in installed iOS/iPadOS web apps; clear first-run guidance that the installed app does not share Safari's session.
 - **NON_GOALS:** any sync of settings/credentials between Safari and the installed app (that would be a persistence architecture change).
-- **CANDIDATE_FILES:** `src/main.jsx` (installed-app viewport workaround), `src/index.css`, `src/pages/Login.*`, locale files (all six).
+- **CANDIDATE_FILES:** `src/main.jsx` (installed-app viewport workaround), `src/index.css`, `src/pages/Login.*`, locale files (src/locales/*.json).
 - **ARCHITECTURE_ASSUMPTIONS:** standalone storage is isolated from Safari (`PLATFORM_KNOWLEDGE`); `100vh`/`dvh` and the keyboard `visualViewport` need explicit validation.
 - **PREREQUISITES:** PWA-VAL-01 Apple findings; `i18n` rule: every new string ships in `en-US` (the only interface locale).
 - **GATES:** `PWA_SAFE_AREA`, `PWA_AUTH_PERSISTENCE`, `PWA_NAV_ESCAPE`, `PWA_BACK_NAV` (swipe-back), `A11Y_*`, `PWA_FOLD_TABLET`/iPad split-view widths, `MOBILE-SCROLL-FLICKER-01` real-device gate remains required before any glass work.
@@ -313,7 +313,7 @@ Principle: `CORRECT_FRESH_RUNTIME > AGGRESSIVE_OFFLINE_CACHING`.
 
 - **GOAL:** a deliberate, safe update flow: no surprise reload while reading or with Undo pending, no user trapped on an old build, and graceful recovery from stale lazy chunks.
 - **NON_GOALS:** adding any cache; changing what is cached.
-- **CANDIDATE_FILES:** `vite.config.js` (`registerType`, `skipWaiting`/`clientsClaim`), `src/main.jsx` registration, a new update-notice component, locale files (all six).
+- **CANDIDATE_FILES:** `vite.config.js` (`registerType`, `skipWaiting`/`clientsClaim`), `src/main.jsx` registration, a new update-notice component, locale files (src/locales/*.json).
 - **ARCHITECTURE_ASSUMPTIONS:** options are (a) keep auto-activation but defer the reload to an idle/safe moment, or (b) prompt the user. The choice is decision D6. The existing `preloadError` guard and runtime-asset warm-up are **kept** unless PWA-00 proves them wrong.
 - **PREREQUISITES:** PWA-00 update/stale-chunk measurements; D6; PWA-01C if the fix needs a real 404 for missing assets.
 - **GATES:** `PWA_SW_UPDATE_LATENCY`, `PWA_SW_NO_MIDSESSION_RELOAD`, `PWA_STALE_ASSET_RECOVERY`, `PWA_NO_AUTH_CACHE`, the Mark-All-Read regression gates (Undo must survive), `A11Y_*`.

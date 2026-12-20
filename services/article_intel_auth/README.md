@@ -1,6 +1,6 @@
 # Article Intelligence authentication foundation
 
-This package contains framework-neutral identity, administrative authorization, entry authorization and exact-origin CORS primitives for a future NewsFlux AI API. It does **not** start a server, add an API route, store provider or Miniflux credentials, call an inference provider, or integrate with the Reader. No new dependency is required.
+This package contains framework-neutral identity, administrative authorization, entry authorization and exact-origin CORS primitives. The Article Intelligence summary API (`services/article_intel_summary`) and the reading-signals sidecar use it. It does **not** start a server, store provider or Miniflux credentials, call an inference provider, or add a dependency.
 
 ## Decision and compatibility
 
@@ -30,7 +30,7 @@ An absent or invalid Miniflux base or browser-origin configuration must prevent 
 
 ## Request adapter contract
 
-The HTTP framework adapter is future work. For each request it must pass the following data to the module:
+The summary API's HTTP adapter is `services/article_intel_summary/app.py`; the request contract below applies to every caller. For each request it must pass the following data to the module:
 
 - `api_key`: value from `X-Miniflux-API-Key` (the user's existing key; never a provider key).
 - `claimed_miniflux_base_url`: value from `X-NewsFlux-Miniflux-Server`. This is an untrusted compatibility claim only. The module canonicalizes and compares it to the server configuration; it never uses the claim as an outbound destination.

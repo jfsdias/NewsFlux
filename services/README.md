@@ -4,13 +4,15 @@ Product backends that ship with the NewsFlux reader. They are owned by the produ
 `src/`, and gated by the product CI (`quality.yaml`, `ai-settings-tests.yaml`,
 `article-intel-fallback-tests.yaml`, `story-candidate-ranking.yml`, `discover-headlines.yml`).
 
-| Package                 | Role                                                                                 |
-| ----------------------- | ------------------------------------------------------------------------------------ |
-| `article_intel_auth`    | Shared authentication and origin checks for the AI services.                         |
-| `article_intel_summary` | Article summary API, admin settings, budget and cost ledgers.                        |
-| `content_fallback`      | Retired service; only the shared pinned-DNS HTTP client and content assessor remain. |
-| `discover_headlines`    | Discover headlines by topic (Google News RSS), stateless; never writes to Miniflux.  |
-| `story_ranker`          | Story candidate ranking.                                                             |
+| Package                 | Role                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------ |
+| `article_intel_auth`    | Shared authentication and origin checks for the AI services.                               |
+| `article_intel_summary` | Article summary API, admin settings, budget and cost ledgers.                              |
+| `content_fallback`      | Retired service; only the shared pinned-DNS HTTP client and content assessor remain.       |
+| `discover_headlines`    | Discover headlines by topic (Google News RSS), stateless; never writes to Miniflux.        |
+| `story_ranker`          | Story candidate ranking.                                                                   |
+| `reading_signals`       | Learned source affinity: opt-in daily aggregates per feed (ADR 0002), SQLite, stdlib only. |
+| `web_push`              | Owner-only Web Push for priority sources (ADR 0003), SQLite, VAPID.                        |
 
 Rules:
 

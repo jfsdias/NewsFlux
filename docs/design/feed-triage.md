@@ -71,7 +71,7 @@ computed locally in the worker. "Not clickbait" feedback is stored locally per f
   `src/store/feedTriageState.js`.
 - UI: `+N repeats` line and badge in the article list, toggles in `Settings/Reading.jsx`,
   settings `feedTriage` / `hideClickbait`, copy in PT-BR/EN/ES (`strings.js`).
-- E2E: `e2e/feed-triage.spec.js` (FEED-TRIAGE-1..14; 11–13 run in both the flagged and the
+- E2E: `e2e/feed-triage.spec.js` (FEED-TRIAGE-1..15; 11–13 run in both the flagged and the
   unflagged build, 14 is the low-vocabulary SimHash mass-collapse regression).
 
 ## Out of scope
