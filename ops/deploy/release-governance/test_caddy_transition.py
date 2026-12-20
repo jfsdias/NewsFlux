@@ -26,6 +26,7 @@ STORY_RANKER = "9f1aba16eec7c07413601aaa9824e05d26312508a77d3a45a194b84058b9b970
 DISCOVER = "555694f91846f33be0c04e9e0e2bee0add56e8400e517895da72977888efabb9"
 CONTENT_FALLBACK = "31804ede15e6eed50606259f3019f8fd7098d7891e338706d74f8950bafd55a6"
 PROFILES = "92f804e2296458eea98f6645043c22d7bd9f95f3684d479666aed2b24aad9261"
+FEED_TRIAGE = "48ac44b79c3fee0ee73cba1ed07e1810ca316ebcab33873c59c983d7122ba781"
 REPO = HERE.parent.parent.parent
 
 FAKE_DOCKER = textwrap.dedent(r'''
@@ -105,6 +106,10 @@ class CaddyTransitionTests(unittest.TestCase):
             ["git", "show", "7e5dd501b372130631bef6da2fd3b283d990e902:ops/deploy/article-intel-pilot/Caddyfile"],
             cwd=REPO, check=True, capture_output=True).stdout
         assert hashlib.sha256(self.profiles).hexdigest() == PROFILES
+        self.feed_triage = subprocess.run(
+            ["git", "show", "7d4a641345017763b091fd7185883621cace53e8:ops/deploy/article-intel-pilot/Caddyfile"],
+            cwd=REPO, check=True, capture_output=True).stdout
+        assert hashlib.sha256(self.feed_triage).hexdigest() == FEED_TRIAGE
         self.target = self.stage1 + b"\n# synthetic release target: admin routes would be added here\n"
         # Exact source repo the release script requires (clean checkout at APPROVED_SHA).
         src_repo = root / "origin"
@@ -250,6 +255,16 @@ class CaddyTransitionTests(unittest.TestCase):
         code, out = self.op("rollback-caddy")
         self.assertEqual(code, 0, out)
         self.assertEqual(sha(self.caddy), PROFILES)
+
+    def test_feed_triage_state_is_an_accepted_prior_state(self):
+        # The #456 state (live through 0f44e78d, before frame-src and the web push routes) must migrate and roll back exactly.
+        self.caddy.write_bytes(self.feed_triage)
+        code, out = self.op("update-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"CADDY_FROM_SHA256={FEED_TRIAGE}", out)
+        code, out = self.op("rollback-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sha(self.caddy), FEED_TRIAGE)
 
     def test_main_caddyfile_routes_the_profile_list_only_as_a_trusted_get(self):
         source = (REPO / "ops/deploy/article-intel-pilot/Caddyfile").read_text()
