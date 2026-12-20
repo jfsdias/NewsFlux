@@ -1,0 +1,188 @@
+/* Entry point in the Essentials header: a text button with a 44px touch target. */
+.home-briefing-trigger {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: var(--nf-accent);
+  font: var(--nf-type-label);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.home-briefing-trigger:hover {
+  background-color: var(--nf-state-hover, var(--color-fill-1));
+}
+
+.home-briefing-trigger:focus-visible {
+  outline: 2px solid var(--nf-focus-ring, var(--color-text-1));
+  outline-offset: 0;
+}
+
+/*
+ * The briefing sheet is a full-height sheet, single column, on every device (phones first): it
+ * overrides the bottom-sheet sizing of the shared .home-sheet rules for its own wrapper only.
+ */
+.home-sheet-wrapper.home-briefing-sheet-wrapper .home-sheet {
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.home-sheet.home-briefing-sheet .arco-modal-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+
+/*
+ * The open book (a vertical fold on a MEDIUM window, the iPhone Duo open flat): the sheet takes
+ * the right page only, its left edge past the crease band, like the Settings sheet
+ * (.settings-modal-wrapper--book-page in Main.css). The fold position arrives as
+ * --nf-fold-right on the wrapper itself, because the modal portals out of .app. The sheet stays
+ * in flow (position: relative), so the wrapper's padding — not the padding box — keeps it on
+ * the right page.
+ */
+.home-sheet-wrapper.home-briefing-sheet-wrapper--book-page {
+  box-sizing: border-box;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) calc(8px + env(safe-area-inset-right, 0px))
+    calc(8px + env(safe-area-inset-bottom, 0px)) calc(var(--nf-fold-right, 0px) + 20px);
+}
+
+.home-sheet-wrapper.home-briefing-sheet-wrapper--book-page .home-sheet {
+  position: relative;
+  inset: auto;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: var(--nf-radius-surface, 16px);
+}
+
+.home-briefing-body {
+  padding-top: 4px;
+}
+
+.home-briefing-subtitle {
+  margin: 0 0 8px;
+  color: var(--nf-text-tertiary, var(--color-text-3));
+  font: var(--nf-type-meta);
+}
+
+.home-briefing-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-briefing-story {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 10px;
+  padding: 12px 0;
+}
+
+.home-briefing-story + .home-briefing-story {
+  border-top: 1px solid var(--nf-separator-subtle, var(--color-border-2));
+}
+
+.home-briefing-number {
+  color: var(--nf-accent);
+  font: var(--nf-type-card-title);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-briefing-story-body {
+  min-width: 0;
+}
+
+/* Full titles: they wrap, and are never ellipsized or line-clamped. */
+.home-briefing-story-title,
+.home-briefing-coverage-title {
+  margin: 0;
+  color: var(--nf-text-primary, var(--color-text-1));
+  overflow-wrap: anywhere;
+}
+
+.home-briefing-story-title {
+  font: var(--nf-type-card-title);
+  font-weight: 600;
+}
+
+.home-briefing-coverage-title {
+  font: var(--nf-type-body);
+}
+
+.home-briefing-story-meta {
+  margin: 4px 0 0;
+  color: var(--nf-text-tertiary, var(--color-text-3));
+  font: var(--nf-type-meta);
+}
+
+.home-briefing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 4px;
+}
+
+.home-briefing-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nf-accent);
+  font: var(--nf-type-label);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.home-briefing-coverage-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin: 4px 0 0 -4px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--nf-accent);
+  font: var(--nf-type-label);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.home-briefing-coverage {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-briefing-coverage-item {
+  padding: 8px 0;
+  border-top: 1px solid var(--nf-separator-subtle, var(--color-border-2));
+}
+
+.home-briefing-read:focus-visible,
+.home-briefing-original:focus-visible,
+.home-briefing-coverage-toggle:focus-visible {
+  outline: 2px solid var(--nf-focus-ring, var(--color-text-1));
+  outline-offset: 2px;
+  border-radius: 8px;
+}

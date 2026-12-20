@@ -1498,7 +1498,17 @@
     "tools_bridge_title": "How Home adapts to you",
     "tools_bridge_note": "The more and less you choose here apply only to Essentials and are kept in this browser tab until you leave Home. Learning from reading is separate: with “Learn from my reading” on, the stories you open add to per-source totals that are sent to and kept on your server for your account; unsent totals wait on this device until they sync.",
     "tools_bridge_link": "See your reading in Settings → Offline & data → Your reading",
-    "essentials_story_label": "Story %{number}"
+    "essentials_story_label": "Story %{number}",
+    "essentials_view_briefing": "View briefing",
+    "essentials_briefing_title": "Essential stories",
+    "essentials_briefing_subtitle": "Published in the last 24 hours · %{sources} · %{categories}",
+    "essentials_briefing_sources": "%{smart_count} source |||| %{smart_count} sources",
+    "essentials_briefing_categories": "%{smart_count} category |||| %{smart_count} categories",
+    "essentials_briefing_read": "Read",
+    "essentials_briefing_read_label": "Read %{title}",
+    "essentials_briefing_open_original": "Open original",
+    "essentials_briefing_open_original_label": "Open original: %{title}",
+    "essentials_briefing_coverage": "Also covered by %{smart_count} source |||| Also covered by %{smart_count} sources"
   },
   "error_page": {
     "not_found_title": "Page not found",
