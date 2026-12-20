@@ -33,6 +33,12 @@ const EssentialItem = ({ articleActivation, item, polyglot, resolveSource, title
         <a {...articleActivation.getPrimaryLinkProps(item.entry)} className="home-essentials-title">
           {title}
         </a>
+        {item.balanceReason && (
+          <details className="home-balance-reason">
+            <summary>{polyglot.t("home_page.balance_why")}</summary>
+            <p>{polyglot.t(`home_page.${item.balanceReason}`)}</p>
+          </details>
+        )}
         {count > 0 ? (
           <button
             aria-controls={listId}

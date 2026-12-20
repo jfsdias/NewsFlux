@@ -41,8 +41,12 @@ const useHomeEssentialsModel = ({ enabled, entries, profile, sessionKey, snapsho
       ...(previous.sessionKey === sessionKey ? previous : initialControls(sessionKey)),
       ...patch,
     }))
-  const { groupHomeStories: grouping, removeDuplicates } = useStore(settingsState, {
-    keys: ["groupHomeStories", "removeDuplicates"],
+  const {
+    groupHomeStories: grouping,
+    homeQuietSourceDiversity,
+    removeDuplicates,
+  } = useStore(settingsState, {
+    keys: ["homeQuietSourceDiversity", "groupHomeStories", "removeDuplicates"],
   })
   const learnedAffinity = useHomeLearnedAffinity(enabled)
   const liveKey = useMemo(() => liveSnapshotKey(frozen, entries), [frozen, entries])
@@ -91,6 +95,8 @@ const useHomeEssentialsModel = ({ enabled, entries, profile, sessionKey, snapsho
   const briefing = useMemo(
     () =>
       selectBriefing(enabled, focused, {
+        homeQuietSourceDiversity,
+        activeFeedId,
         preferences: preferences.sources,
         categoryPreferences: preferences.categories,
         now: frozen.now,
@@ -99,7 +105,17 @@ const useHomeEssentialsModel = ({ enabled, entries, profile, sessionKey, snapsho
         learnedAffinity,
         readEntryIds: frozen.readEntryIds,
       }),
-    [enabled, focused, preferences, frozen, snapshotGroups, profile, learnedAffinity],
+    [
+      homeQuietSourceDiversity,
+      activeFeedId,
+      enabled,
+      focused,
+      preferences,
+      frozen,
+      snapshotGroups,
+      profile,
+      learnedAffinity,
+    ],
   )
   // Rank on the snapshot; show the live entry so read state and stars stay current.
   const items = useMemo(() => {
@@ -107,6 +123,7 @@ const useHomeEssentialsModel = ({ enabled, entries, profile, sessionKey, snapsho
     const live = (entry) => liveById.get(String(entry.id)) ?? entry
     return buildEssentialItems(briefing.entries, groups).map((item) => ({
       ...item,
+      balanceReason: briefing.reasons?.get(item.entry.id),
       entry: live(item.entry),
       others: item.others.map((other) => live(other)),
     }))

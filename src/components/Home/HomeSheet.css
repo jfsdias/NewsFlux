@@ -97,3 +97,31 @@
   outline: 2px solid var(--nf-focus-ring, var(--color-text-1));
   outline-offset: 2px;
 }
+.home-balance .morning-undo-toast-action,
+.home-balance-reason summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.home-balance .morning-undo-toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: inherit;
+  background: var(--color-bg-2);
+}
+.home-balance .morning-undo-toast-action {
+  background: none;
+  color: inherit;
+  border: 0;
+  text-decoration: underline;
+}
+.home-balance-reason summary {
+  text-decoration: underline;
+}
+body:has(.app[data-book-fold]) .home-sheet-wrapper .home-sheet:has(.home-balance) {
+  width: calc(50vw - 24px);
+  margin-right: 12px;
+}
