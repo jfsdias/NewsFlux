@@ -310,6 +310,39 @@ const synthetic = (feeds) =>
     story: index + 1,
     gain: Math.max(1, 3 - Math.floor(index / 2)),
   }))
+test("quiet-source-off uses v1 rarity including recent thin headlines", () => {
+  // Observe the scores before sorting, without exposing test-only fields in the briefing.
+  const scores = new Map()
+  class ScoredEntries extends Array {
+    toSorted(compare) {
+      for (const { entry, score } of this) {
+        scores.set(entry.id, score)
+      }
+      return super.toSorted(compare)
+    }
+  }
+  const items = synthetic([1, 1, 1, 2, 2, 2])
+  items[1].title = "The Morning"
+  items[2].title = "The Morning"
+  items[4].title = "The Morning"
+  items[5].ageHours = 30
+  const entries = ScoredEntries.from(items, toEntry)
+  // v1 counts every recent entry before dropping thin headlines, excluding the 30h item.
+  const sourceFrequency = new Map([
+    ["1", 3],
+    ["2", 2],
+  ])
+  for (const options of [{}, { homeQuietSourceDiversity: false }]) {
+    scores.clear()
+    buildBriefing(entries, { now, ...options })
+    assert.deepEqual([...scores.keys()], [1, 4])
+    for (const entry of [entries[0], entries[3]]) {
+      const expected = scoreHomeStory(entry, { now, sourceFrequency })
+      assert.equal(scores.get(entry.id), expected.score)
+    }
+  }
+})
+
 const balanced = (items, options = {}) =>
   buildBriefing(
     items.map((item) => toEntry(item)),

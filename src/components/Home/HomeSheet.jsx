@@ -2,6 +2,7 @@ import { useStore } from "@nanostores/react"
 
 import AccessibleModal from "@/components/ui/AccessibleModal"
 import { polyglotState } from "@/hooks/useLanguage"
+import bookFoldState from "@/store/bookFoldState"
 
 import "./HomeSheet.css"
 
@@ -19,6 +20,7 @@ const HomeSheet = ({
   visible,
 }) => {
   const { polyglot } = useStore(polyglotState)
+  const bookFold = useStore(bookFoldState)
   return (
     <AccessibleModal
       afterClose={afterClose}
@@ -33,6 +35,14 @@ const HomeSheet = ({
       title={<span className="home-sheet-title">{title}</span>}
       visible={visible}
       wrapClassName="home-sheet-wrapper"
+      wrapStyle={
+        bookFold
+          ? {
+              "--nf-fold-left": `${bookFold.hingeLeft}px`,
+              "--nf-fold-right": `${bookFold.rightLeft}px`,
+            }
+          : undefined
+      }
       onCancel={onClose}
     >
       {children}

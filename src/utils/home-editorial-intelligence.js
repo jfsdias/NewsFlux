@@ -349,7 +349,7 @@ export const buildBriefing = (
       })
       return { entry, index, score }
     })
-    .toSorted((a, b) => b.score - a.score || a.index - b.index || a.entry.id - b.entry.id)
+    .toSorted((a, b) => b.score - a.score || a.index - b.index)
   const summary = {
     recentCount: recent.length,
     sourceCount: new Set(entries.map((entry) => sourceId(entry)).filter((id) => id != null)).size,

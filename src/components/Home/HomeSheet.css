@@ -121,7 +121,7 @@
 .home-balance-reason summary {
   text-decoration: underline;
 }
-body:has(.app[data-book-fold]) .home-sheet-wrapper .home-sheet:has(.home-balance) {
-  width: calc(50vw - 24px);
-  margin-right: 12px;
+body:has(.app[data-book-fold]) .home-sheet-wrapper .home-sheet {
+  left: var(--nf-fold-right);
+  width: calc(100% - var(--nf-fold-right) - 24px);
 }
