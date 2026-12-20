@@ -361,7 +361,13 @@ test("on-accent policy: stylesheet fallbacks use the same ink and meet 4.5:1", a
 test("OLED text and UI accents meet WCAG contrast on black and raised surfaces", (context) => {
   const css = readFileSync(path.join(sourceRoot, "theme.css"), "utf8")
   const palette = css.slice(css.indexOf(":root[data-pure-black]")).split("}", 1)[0]
-  const token = (name) => new RegExp(`--nf-${name}: (#[a-f0-9]{6});`).exec(palette)[1]
+  const token = (name) => {
+    const match = new RegExp(`--nf-${name}: (#[a-f0-9]{6});`, "i").exec(palette)
+    assert.ok(match, `Missing OLED token ${name}`)
+    return match[1]
+  }
+  const elevated = Number.parseInt(token("surface-elevated").slice(1), 16)
+  assert.ok(elevated >= 0x0b_0b_0b && elevated <= 0x12_12_12)
   assert.equal(token("canvas"), "#000000")
   assert.equal(token("surface-content"), token("canvas"))
   for (const background of [token("canvas"), token("surface-elevated")]) {
@@ -375,6 +381,26 @@ test("OLED text and UI accents meet WCAG contrast on black and raised surfaces",
     }
     for (const [name, family] of Object.entries(accentFamilies)) {
       check(name, family.dark.accent, 3)
+    }
+  }
+})
+
+test("OLED Arco backgrounds override every accent ramp", () => {
+  const css = readFileSync(path.join(sourceRoot, "theme.css"), "utf8")
+  const oled = /:root\[data-pure-black\] body\[arco-theme="dark"\],[^{]+\{([^}]+)\}/.exec(css)
+  assert.ok(oled, "Missing OLED dark body rule")
+  for (const level of [1, 2, 3, 4, 5, "popup"]) {
+    const value = level <= 2 ? "#000000" : "var(--nf-surface-elevated)"
+    assert.ok(oled[1].includes(`--color-bg-${level}: ${value};`), `bg-${level}`)
+  }
+  for (const name of Object.keys(accentFamilies)) {
+    for (const rule of css.matchAll(/([^{}]+)\{([^{}]+)\}/g)) {
+      if (!rule[1].includes(`[color-name="${name}"]`) || !rule[2].includes("--color-bg-")) {
+        continue
+      }
+      // The OLED body selector has three pseudo-class/attribute components.
+      assert.ok(rule.index < oled.index, name)
+      assert.ok(!rule[1].includes("#") && (rule[1].match(/[.[:]/g) ?? []).length <= 3, name)
     }
   }
 })

@@ -55,6 +55,10 @@ body[arco-theme="dark"] {
   --me-panel: var(--me-espresso-700);
 }
 
+:root[data-pure-black] body[arco-theme="dark"] {
+  --me-toast-bg: var(--nf-surface-elevated);
+}
+
 .morning-edition {
   position: relative;
   display: flex;

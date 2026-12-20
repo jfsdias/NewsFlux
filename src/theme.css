@@ -430,6 +430,12 @@ body[arco-theme="dark"]
     [data-reader-theme="warm-night"]
   ) {
   --nf-canvas: #000000;
+  --color-bg-1: #000000;
+  --color-bg-2: #000000;
+  --color-bg-3: var(--nf-surface-elevated);
+  --color-bg-4: var(--nf-surface-elevated);
+  --color-bg-5: var(--nf-surface-elevated);
+  --color-bg-popup: var(--nf-surface-elevated);
   --nf-surface-content: #000000;
   --nf-surface-elevated: #101010;
   --nf-surface-raised: var(--nf-surface-elevated);
@@ -462,6 +468,8 @@ body[arco-theme="dark"]
     .arco-dropdown-menu,
     .arco-select-popup,
     .arco-drawer-content,
+    .arco-message,
+    .arco-notification,
     .reader-sheet
   ) {
   outline: 1px solid var(--nf-separator-subtle);

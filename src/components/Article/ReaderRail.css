@@ -249,4 +249,8 @@ body:not([arco-theme="dark"]) .imm-chrome {
   body[arco-theme="dark"] .nf-round-glass {
     background-color: #1c1b1d;
   }
+
+  :root[data-pure-black] body[arco-theme="dark"] .nf-round-glass {
+    background-color: var(--nf-surface-elevated);
+  }
 }
