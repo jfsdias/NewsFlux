@@ -3,17 +3,23 @@ import { expect, test } from "./support/fixtures.js"
 /*
  * AUDIT-READER — reader defects found by design audits, asserted on rendered output:
  *  1. The portaled bottom action bar and the sheets take the reader theme, not the app theme.
- *  2. A wrapped meta line never starts a line with the "·" separator.
+ *  2. A wrapped meta line never starts or ends a line with the "·" separator (a line-opening
+ *     separator sits in the meta line's clipped zone, so only visible characters count).
  *  3. Image captions follow the title alignment setting and sit close under their image.
  *  4. The Article width setting (default 69) means about 65-75 characters per line.
  *  5. Bundled fonts have a real bold face: headlines resolve to it instead of regular.
+ *  6. At a 475px reader pane (the iPhone Duo open in landscape) the meta line wraps instead of
+ *     clipping: every item stays fully visible and no separator is orphaned at a line edge.
  */
 
 const PHONE = { width: 390, height: 844 }
 const DUO_OPEN = { width: 951, height: 669 }
+const DUO_PANE = { width: 475, height: 669 }
 const ENTRY = "/all/entry/3"
 const LONG_AUTHOR =
   "Alexandria Montgomery-Featherstonehaugh and Bartholomew Wolfeschlegelstein-Hausen"
+const LONG_SOURCE =
+  "International Consortium for Very Long Newsletter Names and Extended Source Titles Bureau"
 
 const channels = (colour) => colour.match(/[\d.]+/g).map(Number)
 
@@ -57,6 +63,124 @@ const openReader = (openApp, { width, height, settings, path = ENTRY }) =>
     height,
     touch: true,
     settings: { markReadBy: "manually", ...settings },
+  })
+
+// The meta line's rendered geometry. Only characters inside the meta line's own box are visible:
+// the row hangs one separator width into the clipped zone, so the leading separator of a
+// line-opening item is there by design and must not count as a visible line edge.
+const renameFeedTitle = (feed) => {
+  if (feed && typeof feed === "object" && "title" in feed) {
+    feed.title = LONG_SOURCE
+  }
+}
+
+// Rewrites every feed title in a feeds/entries response so the reader shows LONG_SOURCE.
+const renameFeedTitles = (body) => {
+  const rename = renameFeedTitle
+  if (Array.isArray(body)) {
+    for (const item of body) {
+      rename(item)
+      rename(item?.feed)
+    }
+  } else {
+    rename(body)
+    rename(body?.feed)
+    for (const entry of body?.entries ?? []) {
+      rename(entry?.feed)
+    }
+    for (const feed of body?.feeds ?? []) {
+      rename(feed)
+    }
+  }
+}
+
+// The iPhone Duo open in landscape leaves the reader pane about 475px wide. A source name longer
+// than the whole line must break, never ellipsize (owner rule for feed and source names).
+const renameSources = async (page) => {
+  await page.route(/\/v1\/(feeds|entries)/u, async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    renameFeedTitles(body)
+    await route.fulfill({ response, json: body })
+  })
+}
+
+const metaLineReport = (metaLine) =>
+  metaLine.evaluate((root) => {
+    const box = root.getBoundingClientRect()
+    const within = (rect, tolerance = 0.5) =>
+      rect.left >= box.left - tolerance &&
+      rect.right <= box.right + tolerance &&
+      rect.top >= box.top - tolerance &&
+      rect.bottom <= box.bottom + tolerance
+
+    // eslint-disable-next-line unicorn/consistent-function-scoping -- runs inside page.evaluate
+    const charRects = (element, skipSeparators) => {
+      const rects = []
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (skipSeparators && node.parentElement?.closest(".article-meta-separator")) {
+          continue
+        }
+        for (let index = 0; index < node.length; index += 1) {
+          if (!node.data[index].trim()) {
+            continue
+          }
+          const range = document.createRange()
+          range.setStart(node, index)
+          range.setEnd(node, index + 1)
+          const [rect] = range.getClientRects()
+          if (rect) {
+            rects.push({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom })
+          }
+        }
+      }
+      return rects
+    }
+
+    const row = root.querySelector(".article-meta-row")
+    const items = [...(row?.children ?? [])].map((item) => {
+      const chars = charRects(item, true)
+      const name = item.querySelector(".article-source-name")
+      const rect = item.getBoundingClientRect()
+      return {
+        kind: item.classList.contains("article-source") ? "source" : "meta",
+        text: item.textContent.replaceAll("·", "").trim(),
+        top: rect.top,
+        textTop: chars.length > 0 ? Math.min(...chars.map((char) => char.top)) : null,
+        charCount: chars.length,
+        clippedChars: chars.filter((char) => !within(char)).length,
+        nameStyle: name
+          ? {
+              textOverflow: getComputedStyle(name).textOverflow,
+              overflowWrap: getComputedStyle(name).overflowWrap,
+            }
+          : null,
+      }
+    })
+
+    const textChars = charRects(root, true).filter((char) => within(char))
+    // Character tops vary by about a pixel inside one visual line (the source link is taller than
+    // the date items), so lines are grouped with a tolerance, not by exact rounded tops.
+    const lineTops = []
+    for (const char of textChars) {
+      if (!lineTops.some((top) => Math.abs(top - char.top) < 6)) {
+        lineTops.push(char.top)
+      }
+    }
+    const lines = lineTops.toSorted((a, b) => a - b).map((top) => Math.round(top))
+
+    const separators = [...root.querySelectorAll(".article-meta-separator")].map((separator) => {
+      const rect = separator.getBoundingClientRect()
+      const onLine = (char) => Math.abs(char.top - rect.top) <= 2
+      return {
+        inside: within(rect),
+        preceding: textChars.some((char) => onLine(char) && char.right <= rect.left + 0.5),
+        following: textChars.some((char) => onLine(char) && char.left >= rect.right - 0.5),
+      }
+    })
+
+    return { items, lines, separators }
   })
 
 for (const [appTheme, readerTheme] of [
@@ -171,7 +295,7 @@ test("AUDIT-READER-1-speech-player: the Listen mini player follows the reader th
   expect(errors).toEqual([])
 })
 
-test("AUDIT-READER-2: a wrapped meta line never starts a line with the separator", async ({
+test("AUDIT-READER-2: a wrapped meta line never starts or ends a line with the separator", async ({
   openApp,
 }) => {
   const { page, errors } = await openReader(openApp, {
@@ -194,52 +318,98 @@ test("AUDIT-READER-2: a wrapped meta line never starts a line with the separator
   const metaLine = page.locator(".article-meta-line").first()
   await expect(metaLine).toContainText("Alexandria")
 
-  const lines = await metaLine.evaluate((root) => {
-    const found = []
+  const layout = await metaLine.evaluate((root) => {
+    const box = root.getBoundingClientRect()
+    const visible = []
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       for (let index = 0; index < node.length; index += 1) {
         const range = document.createRange()
         range.setStart(node, index)
         range.setEnd(node, index + 1)
-        const [box] = range.getClientRects()
-        if (box && node.data[index].trim()) {
-          found.push({ char: node.data[index], left: box.left, top: Math.round(box.top) })
+        const [rect] = range.getClientRects()
+        if (
+          rect &&
+          node.data[index].trim() &&
+          rect.left >= box.left - 0.5 &&
+          rect.right <= box.right + 0.5
+        ) {
+          visible.push({ char: node.data[index], left: rect.left, top: Math.round(rect.top) })
         }
       }
     }
     const rows = new Map()
-    for (const item of found) {
+    for (const item of visible) {
       const key = [...rows.keys()].find((top) => Math.abs(top - item.top) < 6) ?? item.top
       rows.set(key, [...(rows.get(key) ?? []), item])
     }
     return [...rows.entries()]
       .toSorted(([first], [second]) => first - second)
-      .map(([, items]) => items.toSorted((a, b) => a.left - b.left)[0].char)
+      .map(([, items]) => {
+        const sorted = items.toSorted((a, b) => a.left - b.left)
+        return { first: sorted[0].char, last: sorted.at(-1).char, top: sorted[0].top }
+      })
   })
-  expect(lines.length, "the meta line wrapped").toBeGreaterThanOrEqual(2)
-  const tops = await metaLine.evaluate((root) => {
-    const found = new Set()
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      for (let index = 0; index < node.length; index += 1) {
-        const range = document.createRange()
-        range.setStart(node, index)
-        range.setEnd(node, index + 1)
-        const [box] = range.getClientRects()
-        if (box && node.data[index].trim()) {
-          found.add(Math.round(box.top))
-        }
-      }
-    }
-    return [...found].toSorted((a, b) => a - b)
-  })
-  const steps = tops.slice(1).map((top, index) => top - tops[index])
+  expect(layout.length, "the meta line wrapped").toBeGreaterThanOrEqual(2)
+  const steps = layout.slice(1).map((row, index) => row.top - layout[index].top)
   expect(Math.max(...steps) - Math.min(...steps), `row steps ${steps}`).toBeLessThanOrEqual(1)
-  for (const first of lines) {
-    expect(first).not.toBe("·")
+  for (const row of layout) {
+    expect(row.first, "a visible line never starts with the separator").not.toBe("·")
+    expect(row.last, "a visible line never ends with the separator").not.toBe("·")
   }
   expect(errors).toEqual([])
+})
+
+test("AUDIT-READER-9: at a 475px reader pane the meta line wraps with every item visible and no orphan separator", async ({
+  openApp,
+}) => {
+  const { page, errors } = await openReader(openApp, {
+    ...DUO_PANE,
+    path: null,
+    settings: { themeMode: "dark", immersiveReader: false },
+  })
+  await renameSources(page)
+  await page.goto(ENTRY)
+  const metaLine = page.locator(".article-meta-line").first()
+  await expect(metaLine).toContainText(LONG_SOURCE)
+  await expect(metaLine).toContainText("minutes read")
+
+  const report = await metaLineReport(metaLine)
+  expect(report.items.length, "source + author + date + read time").toBe(4)
+  // (a) Every item is fully visible inside the meta box: no character of any item is clipped.
+  for (const item of report.items) {
+    expect(item.charCount, `${item.kind} item has characters`).toBeGreaterThan(0)
+    expect(item.clippedChars, `${item.kind} item "${item.text}" is clipped`).toBe(0)
+  }
+  const source = report.items.find((item) => item.kind === "source")
+  expect(source.text.length, "the source name is long").toBeGreaterThanOrEqual(30)
+  expect(source.nameStyle.textOverflow, "a source name is never ellipsized").not.toBe("ellipsis")
+  expect(source.nameStyle.overflowWrap).toBe("anywhere")
+  // The line wrapped instead of clipping the tail away.
+  expect(report.lines.length, "the meta line wrapped at 475px").toBeGreaterThanOrEqual(2)
+  // Every item carries a leading separator, the first item included.
+  expect(report.separators.length).toBe(report.items.length)
+  // (b) Every separator inside the visible meta box has an item before AND after it on the same
+  // line: no visual line starts or ends with a visible "·".
+  const visibleSeparators = report.separators.filter((separator) => separator.inside)
+  expect(visibleSeparators.length).toBeGreaterThanOrEqual(1)
+  for (const separator of visibleSeparators) {
+    expect(separator.preceding, "a visible separator has no preceding item on its line").toBe(true)
+    expect(separator.following, "a visible separator has no following item on its line").toBe(true)
+  }
+  expect(errors).toEqual([])
+
+  // (c) On a wide screen (951x669, the Duo open flat) the same meta line is a single line again.
+  const wide = await openReader(openApp, {
+    ...DUO_OPEN,
+    settings: { themeMode: "dark", immersiveReader: false },
+  })
+  const wideReport = await metaLineReport(wide.page.locator(".article-meta-line").first())
+  expect(wideReport.items.length, "source + author + date + read time").toBe(4)
+  expect(wideReport.lines.length, "all items sit on one line at 951px").toBe(1)
+  const tops = wideReport.items.map((item) => item.textTop)
+  expect(Math.max(...tops) - Math.min(...tops), "one line, same text top").toBeLessThanOrEqual(2)
+  expect(wide.errors).toEqual([])
 })
 
 for (const alignment of ["left", "center"]) {
@@ -397,7 +567,13 @@ for (const immersiveReader of [false, true]) {
       for (const [index, item] of chars.entries()) {
         const previous = chars[index - 1]
         const next = chars[index + 1]
-        if (item.char === "·" && previous && next && Math.abs(next.top - item.top) < 6) {
+        if (
+          item.char === "·" &&
+          previous &&
+          next &&
+          Math.abs(previous.top - item.top) < 6 &&
+          Math.abs(next.top - item.top) < 6
+        ) {
           found.push({ before: item.left - previous.right, after: next.left - item.right })
         }
       }

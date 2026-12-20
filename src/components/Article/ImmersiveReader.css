@@ -221,26 +221,16 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   font-weight: 600;
 }
 
-/* The source and author line may wrap rather than lose its end. */
+/* The source and author line wraps rather than clipping: the base .article-meta-row wraps between
+   items and this clip box hides the leading separator of whichever item opens a line. Only the
+   inline axis clips (clip, not hidden, keeps the other axis visible), so the source link's
+   pseudo-element target below keeps its full height. */
 .article-content--immersive .imm-hero .article-meta-line {
-  flex-wrap: wrap;
-  /* Visible, not the base rule's hidden, so the source link's pseudo-element target is not clipped. */
-  overflow: visible;
+  overflow-x: clip;
+  overflow-y: visible;
   /* The source row used to be 44px tall and gave the title about 22px; now it is a text row, and
      this margin (which collapses with the title's own 10px) keeps that room. */
   margin-top: 22px;
-  row-gap: 0;
-  white-space: normal;
-}
-
-/* The tail wraps between items (never before a separator, which trails its item). */
-.article-content--immersive .imm-hero .article-meta-tail {
-  display: flex;
-  flex-wrap: wrap;
-  overflow: visible;
-  column-gap: 0;
-  row-gap: 0;
-  white-space: normal;
 }
 
 /* Wrapped rows share one gap: the source row is as tall as the others, and its 44px touch target
@@ -254,13 +244,6 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   position: absolute;
   inset: -14px -4px;
   content: "";
-}
-
-.article-content--immersive .imm-hero .article-meta-tail .article-date {
-  min-width: 0;
-  /* ArticleDetail.css centres .article-date with auto margins, which would eat the free space here. */
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 
 .article-content--immersive .imm-hero .article-meta {

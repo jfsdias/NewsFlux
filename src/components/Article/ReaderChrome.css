@@ -38,28 +38,45 @@
   text-decoration: none;
 }
 
-/* One left-aligned line (source · author · date · read time) on every width, whatever the Title
-   alignment setting says: the tail sizes to its content so it never stretches and re-centres. */
+/* One left-aligned meta line (source · author · date · read time) on every width, whatever the
+   Title alignment setting says. The line is the clip box: it wraps instead of clipping items
+   away, and hides the leading separator of whichever item opens a visual line. */
 .article-meta-line {
-  display: flex;
+  --article-meta-separator-width: 14px;
+  display: block;
   min-width: 0;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0;
   margin-top: -2px;
   overflow: hidden;
   color: var(--nf-text-tertiary);
   font: var(--nf-type-meta);
   text-align: start;
+}
+
+/* The row wraps between items. Every item starts with its own separator (ArticleDetail), so the
+   row hangs inline-start by exactly one separator width: that separator — the first item's and
+   every item that opens a wrapped line — falls into the clipped zone, and no visual line starts
+   or ends with a visible "·". Logical properties keep this correct in RTL. */
+.article-meta-row {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0;
+  margin-inline-start: calc(-1 * var(--article-meta-separator-width));
   white-space: nowrap;
 }
 
-.article-meta-line .article-source {
-  display: flex;
+.article-meta-row .article-source,
+.article-meta-row .article-date {
+  display: inline-flex;
   min-width: 0;
   flex: 0 1 auto;
   align-items: center;
+  /* ArticleDetail.css centres .article-date with auto margins, which would eat the row's free space. */
+  margin: 0;
   font: inherit;
+  white-space: nowrap;
 }
 
 .article-meta-line .article-source-link {
@@ -75,38 +92,27 @@
 }
 
 .article-meta-line .article-source-name {
-  overflow: hidden;
+  /* A source name is never ellipsized: one longer than the whole line breaks instead. */
+  overflow-wrap: anywhere;
+  white-space: normal;
   color: var(--nf-text-secondary);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .article-meta-line .article-source-host {
   display: none;
 }
 
-.article-meta-tail {
-  display: block;
-  min-width: 0;
-  flex: 0 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .article-meta-line .article-date {
   color: var(--nf-text-tertiary);
-  font: inherit;
 }
 
-/* The separator trails the item before it (ArticleDetail), so a wrapped line never starts with one.
-   A fixed-width box with the dot centred in it gives every separator the same space on both sides,
-   whatever item precedes or follows it. */
+/* The separator leads its item (ArticleDetail). A fixed-width box with the dot centred in it gives
+   every separator the same space on both sides, whatever item precedes or follows it. */
 .article-meta-separator {
   display: inline-block;
   flex: none;
-  width: 14px;
+  width: var(--article-meta-separator-width);
   margin: 0;
   text-align: center;
 }
