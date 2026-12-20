@@ -149,7 +149,10 @@ test.describe("with Essentials hidden", () => {
     const { page, errors } = await openApp({ path: "/", settings: SETTINGS })
     await expect(page.locator(".home-essentials-item")).toHaveCount(0)
     await expect(sectionTitles(page)).toHaveCount(1)
-    const more = page.getByRole("button", { name: "2 more articles on this story" })
+    // The accessible name carries the same counts as the visible label (Show/Hide coverage).
+    const more = page.getByRole("button", {
+      name: /^3 sources · 3 articles\. (Show|Hide) coverage$/,
+    })
     await expect(more).toHaveCount(1)
     await expect(more).toHaveAttribute("aria-expanded", "false")
     await more.click()
