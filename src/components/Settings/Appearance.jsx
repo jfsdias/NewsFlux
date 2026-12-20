@@ -22,6 +22,7 @@ import {
   THEME_MODE_OPTIONS,
   TITLE_ALIGNMENT_OPTIONS,
 } from "@/utils/settings-options"
+import { INTERFACE_LANGUAGES } from "@/utils/settings-schema"
 
 import "./Appearance.css"
 
@@ -42,6 +43,7 @@ const Appearance = () => {
     fontFamily,
     fontSize,
     immersiveReader,
+    language,
     lightboxSlideAnimation,
     pureBlack,
     readerLineHeight,
@@ -66,6 +68,7 @@ const Appearance = () => {
       "fontFamily",
       "fontSize",
       "immersiveReader",
+      "language",
       "lightboxSlideAnimation",
       "pureBlack",
       "readerLineHeight",
@@ -90,6 +93,23 @@ const Appearance = () => {
   return (
     <>
       <SettingSection title={polyglot.t("appearance.section_theme_interface")}>
+        <SettingItem
+          description={polyglot.t("appearance.language_description")}
+          title={polyglot.t("appearance.language_label")}
+        >
+          <Select
+            className="input-select"
+            value={language}
+            onChange={(value) => handleConfigChange({ language: value })}
+          >
+            {INTERFACE_LANGUAGES.map((value) => (
+              <Select.Option key={value} value={value}>
+                {polyglot.t(`appearance.language_option_${value.replace("-", "_")}`)}
+              </Select.Option>
+            ))}
+          </Select>
+        </SettingItem>
+
         <SettingItem
           description={polyglot.t("appearance.theme_mode_description")}
           title={polyglot.t("appearance.theme_mode_label")}

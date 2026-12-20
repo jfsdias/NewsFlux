@@ -143,6 +143,9 @@ export const test = base.extend({
       const context = await browser.newContext({
         baseURL,
         viewport: { width, height },
+        // Scenarios assert English copy: pin both the browser locale and the stored setting so
+        // the interface language never depends on the runner's own locale.
+        locale: "en-US",
         ...(screen ? { screen } : {}),
         ...(userAgent ? { userAgent } : {}),
         deviceScaleFactor,
@@ -174,11 +177,16 @@ export const test = base.extend({
           apiKeyId: provisionedApiKey ? 9 : null,
         })
       }
-      if (settings) {
-        await context.addInitScript((value) => {
-          localStorage.setItem("settings", JSON.stringify(value))
-        }, settings)
-      }
+      // Pin the interface language to en-US unless the scenario passes its own settings.
+      await context.addInitScript((value) => {
+        if (value !== null) {
+          localStorage.setItem("settings", JSON.stringify({ language: "en-US", ...value }))
+          return
+        }
+        if (localStorage.getItem("settings") === null) {
+          localStorage.setItem("settings", JSON.stringify({ language: "en-US" }))
+        }
+      }, settings ?? null)
       const page = await context.newPage()
       const errors = []
       page.on("pageerror", (error) => errors.push(error.message))

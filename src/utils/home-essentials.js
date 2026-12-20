@@ -44,9 +44,13 @@ export const countEssentialSources = (items) => {
   return sources.size
 }
 
-export const formatHomeDate = (date = new Date()) => {
+export const formatHomeDate = (date = new Date(), language) => {
+  const options = { weekday: "long", day: "numeric", month: "long" }
+  if (language === "pt-BR") {
+    return new Intl.DateTimeFormat("pt-BR", options).format(date)
+  }
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", { weekday: "long", day: "numeric", month: "long" })
+    new Intl.DateTimeFormat("en-US", options)
       .formatToParts(date)
       .map(({ type, value }) => [type, value]),
   )

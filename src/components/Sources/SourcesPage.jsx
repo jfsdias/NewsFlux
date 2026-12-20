@@ -468,7 +468,7 @@ const SourcesPage = () => {
         </div>
       </header>
 
-      <nav aria-label="Sources" className="sources-body">
+      <nav aria-label={polyglot.t("sources.title")} className="sources-body">
         <Skeleton animation loading={loading} text={{ rows: 6 }} />
         {failed && (
           <div className="sources-state" role="alert">

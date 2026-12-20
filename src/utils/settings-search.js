@@ -363,6 +363,15 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
 
   // Appearance: Theme and interface
   {
+    id: "interface-language",
+    tabKey: APPEARANCE,
+    tabLabelKey: "settings.appearance",
+    sectionKey: "appearance.section_theme_interface",
+    titleKey: "appearance.language_label",
+    descriptionKey: "appearance.language_description",
+    keywords: ["language", "idioma", "interface", "english", "portuguese", "português", "pt-br"],
+  },
+  {
     id: "theme-mode",
     tabKey: APPEARANCE,
     tabLabelKey: "settings.appearance",

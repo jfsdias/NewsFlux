@@ -1,5 +1,6 @@
 import { Button, ConfigProvider, Layout, Tooltip } from "@arco-design/web-react"
 import enUS from "@arco-design/web-react/es/locale/en-US"
+import ptBR from "@arco-design/web-react/es/locale/pt-BR"
 import { IconMenuFold } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useCallback, useEffect, useMemo, useRef } from "react"
@@ -63,6 +64,8 @@ const App = () => {
   const { activeContent } = useStore(contentState, { keys: ["activeContent"] })
 
   const { polyglot } = useStore(polyglotState)
+  const { language } = useStore(settingsState, { keys: ["language"] })
+  const arcoLocale = language === "pt-BR" ? ptBR : enUS
   const isDesktopSidebarCollapsed = useStore(desktopSidebarCollapsedState)
   const isReaderDocked = useStore(readerDockedState)
   // The open book (a vertical fold, real or synthetic): CSS lines layouts up with the crease.
@@ -137,7 +140,7 @@ const App = () => {
 
   return (
     polyglot && (
-      <ConfigProvider locale={enUS}>
+      <ConfigProvider locale={arcoLocale}>
         <AppNotifications />
         <AppTour />
         <HomePageManager />
