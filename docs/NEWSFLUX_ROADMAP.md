@@ -122,6 +122,36 @@ This addendum records what merged on `main` from 2026-12-07 to 2026-12-20, up to
 
 ---
 
+## Owner decisions on gated items (2026-12-20)
+
+Recorded from the owner's answers on 2026-12-20. Each approved item is authorization to implement in a PR with cross-family review and green CI; deploys still need the owner.
+
+- **Approved as proposed:**
+  - Make `ci-ok` a required status check.
+  - Keep current setting defaults.
+  - Keep the in-house tree sanitizer (no DOMPurify).
+  - Mutes never hide Starred or History.
+  - URL duplicate removal on by default.
+  - Keep Share and Listen in the reader.
+  - No one-line title clamp: the never-ellipsize rule stands.
+  - Persist the last translation language.
+  - The briefing uses `aiSummaryLanguage`.
+  - Record resolved items in this roadmap.
+- **B1:** AI on fetched full content is blocked, with a hint.
+- **B2:** On-tap AI caps at 2k output tokens per request and 10 requests per minute.
+- **B3:** CSP allows own origin only, plus YouTube (`youtube-nocookie.com`) and Vimeo embeds.
+- **B4:** Drop HSTS `preload` at the TLS edge. Do not join the browser preload list.
+- **B5:** Usage metrics stay local to the device. Nothing is sent out.
+- **B6:** Start "For you" with local signals (reads, stars). The NF-0905 14-day validation gate still applies before affinity weights Home.
+- **B7, web push:** authorized now for the installed PWA (iOS 16.4+ home-screen web app, Android Chrome), per [ADR 0003](./adr/0003-web-push-priority-sources.md). Owner-only use: no App Store or Play Store publication. A personal native wrapper is a later, optional idea, not planned.
+- **B8:** Content Fallback stays deferred ([ADR 0001](./adr/0001-content-fallback-service.md)).
+- **B9:** HMAC-sign reader→internal-service requests (story ranker, summary API) as a second lock behind network isolation. Authorized. Secrets stay server-side and are never logged.
+- **Still awaiting the owner:** item 2 defaults:
+  - "Show separately" is session-only.
+  - Balance sources: at most 2 per source in the top 5, default off.
+  - The briefing covers a rolling 24 h, including read items.
+  - Sources are counted by feed ID.
+
 ## Items 1–2 close (2026-12-20; PRs #462–#465)
 
 - **MERGED NF-0503 Quiet-source diversity:** #462 (squash 5ce0d098). Opt-in "Balance sources" toggle in Home tools, default off (off reproduces V1 exactly); when on, caps at 2 stories per source in the top 5 of Essentials and explains each lift ("Why?") with Undo; no read mutations. E2E NF-0503-* (4 scenarios, incl. Duo-open fold).
@@ -129,7 +159,7 @@ This addendum records what merged on `main` from 2026-12-07 to 2026-12-20, up to
 - **MERGED Reader meta separator:** #463 (squash c6ffabb1, audit leftover). Meta line wraps instead of clipping, no orphan "·" at line edges, long author names wrap inside the item, focus ring drawn inset. E2E AUDIT-READER-9/10.
 - **MERGED NF-0402 Home visual related coverage + NF-0403 Group UX quality:** #465 (squash ef70ac93). Story groups show honest counts "N sources · M articles" (or "N copies" for one source), counting distinct feeds; disclosure explains provenance and lists every member; "Show separately" is session-only, with Undo; matcher and ranker unchanged; no Miniflux writes. E2E NF-0402-COVERAGE-DUO-CLOSED and NF-0403-* (5).
 - Contract: v95 (scenario contract on `main`).
-- Deploy: merged; reader deploy pending (owner).
+- Deploy: reader-only deploy of `0f44e78de45f4493e5c372f20151a485ca5f416b` by the owner on 2026-12-20 (`PREFLIGHT_READER`, `BUILD_READER`, `PROMOTE_READER`, `SMOKE_READER` = PASS; `READER_FLAG_CHANGES=none`; Miniflux, database and summary service unchanged).
 - Open:
   - NF-0402 `HOME_HARD_NEGATIVE_GATE=FAIL_FOR_PROMOTION` and real-corpus validation remain open.
   - Physical-device QA on iPhone Duo and Z Fold 8 pending.
