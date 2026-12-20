@@ -3,10 +3,10 @@ import { useStore } from "@nanostores/react"
 import { Link } from "react-router"
 
 import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
+import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle from "@/hooks/useModalToggle"
 import useWindowClass from "@/hooks/useWindowClass"
 import { setActiveContent } from "@/store/contentState"
-import { settingsState } from "@/store/settingsState"
 import { formatHomeDate } from "@/utils/home-essentials"
 
 import "./HomeHeader.css"
@@ -22,7 +22,8 @@ const HomeHeader = ({ polyglot, search }) => {
   const { setSettingsModalVisible } = useModalToggle()
   const discoverAvailable = useDiscoverAvailable()
   const { isCompact } = useWindowClass()
-  const { language } = useStore(settingsState, { keys: ["language"] })
+  // The language actually loaded, so the date matches the interface after an en-US fallback.
+  const { language } = useStore(polyglotState, { keys: ["language"] })
   return (
     <header className="home-header">
       <div className="home-header-title">

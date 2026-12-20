@@ -27,14 +27,8 @@ const setLoadedLanguage = createSetter(polyglotState, "language")
 // Publish one loaded language everywhere it is visible: polyglot phrases and locale, dayjs,
 // and <html lang>. A stale load never reaches here (see createLanguageLoader).
 const applyLanguage = ({ language, phrases }) => {
-  const current = polyglotState.get().polyglot
-  if (current) {
-    current.replace(phrases)
-    current.locale(language)
-    setPolyglot(current)
-  } else {
-    setPolyglot(new Polyglot({ phrases: phrases, locale: language }))
-  }
+  // A new instance on every switch, so memoized consumers keyed on polyglot recompute.
+  setPolyglot(new Polyglot({ phrases: phrases, locale: language }))
   setLoadedLanguage(language)
   dayjs.locale(dayjsLocaleFor(language))
   document.documentElement.lang = language
