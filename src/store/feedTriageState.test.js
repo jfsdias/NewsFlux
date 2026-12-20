@@ -296,3 +296,79 @@ test("a BUSY/DAILY_CAP review answer is treated like unavailable and not retried
     dispose()
   }
 })
+
+test("read status, clicks and display settings reuse triage until titles change", async () => {
+  start()
+  const { setActiveContent } = await load("store/contentState.js")
+  const list = bigEntries()
+  setEntries(list)
+  let pairs = 0
+  let reviews = 0
+  const dispose = startFeedTriageRuntime({
+    nearDuplicatesEnabled: () => true,
+    triageReviewEnabled: () => true,
+    getPairs: async () => {
+      pairs += 1
+      return { pairs: [] }
+    },
+    getReview: async () => {
+      reviews += 1
+      return { available: true, verdicts: [] }
+    },
+  })
+  try {
+    await waitFor(() => reviews === 1)
+    setActiveContent(list[0])
+    setEntries(list.map((item) => ({ ...item, status: "read" })))
+    updateSettings({ hideClickbait: true })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    assert.deepEqual([pairs, reviews], [1, 1])
+    setEntries([{ ...list[0], title: "Updated headline" }, ...list.slice(1)])
+    await waitFor(() => reviews === 2)
+    assert.deepEqual([pairs, reviews], [2, 2])
+  } finally {
+    dispose()
+  }
+})
+
+test("reader and relative read targets skip repeats and hidden clickbait", async () => {
+  start()
+  const { setActiveContent } = await load("store/contentState.js")
+  const { visibleEntriesState, prevContentState, nextContentState } = await load(
+    "store/feedTriageState.js",
+  )
+  const { getRelativeUnreadTargetIds } = await load("utils/relative-read-targets.js")
+  const last = { id: 4, title: "Last", status: "unread" }
+  setEntries([...entries, last])
+  updateSettings({ hideClickbait: true })
+  feedTriageResultState.set({
+    scope: "visible",
+    largeView: true,
+    groups: [{ representativeId: 1, memberIds: [1, 2], repeatedCount: 1 }],
+    clickbait: { 3: { isClickbait: true } },
+  })
+  setActiveContent(entries[0])
+  assert.equal(nextContentState.get()?.id, 4)
+  setActiveContent(last)
+  assert.equal(prevContentState.get()?.id, 1)
+  assert.deepEqual(getRelativeUnreadTargetIds(visibleEntriesState.get(), 4, "above"), [1])
+  assert.deepEqual(getRelativeUnreadTargetIds(visibleEntriesState.get(), 1, "below"), [4])
+})
+
+test("local feedback raises the threshold for cached scores without clearing LLM confirmations", () => {
+  start()
+  setEntries([1010, 1011].map((id) => ({ id, feed_id: 808, title: String(id) })))
+  updateSettings({ hideClickbait: true })
+  const badge = { score: 0.6, threshold: 0.57, isClickbait: true, signals: [] }
+  feedTriageResultState.set({
+    scope: "cached",
+    largeView: true,
+    groups: [],
+    clickbait: { 1010: badge, 1011: { ...badge, signals: ["llm"] } },
+  })
+  assert.deepEqual(projectedIds(), [])
+  for (const id of [1012, 1013, 1014]) {
+    dismissClickbaitEntry(id, 808)
+  }
+  assert.deepEqual(projectedIds(), [1010])
+})

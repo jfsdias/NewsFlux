@@ -11,15 +11,14 @@ import useScreenWidth from "./useScreenWidth"
 
 import useContentContext from "@/hooks/useContentContext"
 import { authState } from "@/store/authState"
+import { contentState, setActiveContent } from "@/store/contentState"
+import { visibleCategoriesState } from "@/store/dataState"
 import {
   activeEntryIndexState,
-  contentState,
-  displayedEntriesState,
   nextContentState,
   prevContentState,
-  setActiveContent,
-} from "@/store/contentState"
-import { visibleCategoriesState } from "@/store/dataState"
+  visibleEntriesState,
+} from "@/store/feedTriageState"
 import { getDefaultSettings, settingsState } from "@/store/settingsState"
 import { isAiSummariesTabAvailable } from "@/utils/ai-summaries-tab"
 import { ANIMATION_DURATION_MS } from "@/utils/constants"
@@ -139,7 +138,7 @@ const useKeyHandlers = ({ readerNavigation } = {}) => {
     const activeEntryId = listRoot.contains(activeEl) ? getEntryIdFromFocusTarget(activeEl) : null
 
     if (typeof entryListRef.current.focusEntryById === "function") {
-      const entries = displayedEntriesState.get()
+      const entries = visibleEntriesState.get()
       const scrollEl = entryListRef.current.getScrollElement?.()
       const canReuseStoredFocus =
         !activeEl || activeEl === document.body || activeEl === scrollEl || activeEl === listRoot
@@ -244,7 +243,7 @@ const useKeyHandlers = ({ readerNavigation } = {}) => {
     const adjacentUnreadEntry = findAdjacentUnreadEntry(
       activeEntryIndexState.get(),
       direction,
-      displayedEntriesState.get(),
+      visibleEntriesState.get(),
     )
     if (adjacentUnreadEntry) {
       handleEntryClick(adjacentUnreadEntry)

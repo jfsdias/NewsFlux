@@ -48,7 +48,7 @@ const defaultValue = {
 export const contentState = map(defaultValue)
 
 export const activeContentState = selectStore(contentState, ({ activeContent }) => activeContent)
-const activeContentIdState = selectStore(
+export const activeContentIdState = selectStore(
   activeContentState,
   (activeContent) => activeContent?.id ?? null,
 )
@@ -182,30 +182,6 @@ export const dynamicCountState = computed(
         ? hidden.filter(({ entry }) => entry.status === "unread").length
         : hidden.length
     return Math.max(0, count - hiddenCount)
-  },
-)
-
-export const activeEntryIndexState = computed(
-  [activeContentIdState, displayedEntriesState],
-  (activeContentId, filteredEntries) => {
-    if (activeContentId === null) {
-      return -1
-    }
-    return filteredEntries.findIndex((entry) => entry.id === activeContentId)
-  },
-)
-
-export const prevContentState = computed(
-  [activeEntryIndexState, displayedEntriesState],
-  (activeEntryIndex, filteredEntries) => {
-    return filteredEntries[activeEntryIndex - 1]
-  },
-)
-
-export const nextContentState = computed(
-  [activeEntryIndexState, displayedEntriesState],
-  (activeEntryIndex, filteredEntries) => {
-    return filteredEntries[activeEntryIndex + 1]
   },
 )
 

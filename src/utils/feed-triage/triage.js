@@ -12,13 +12,15 @@
 //     SimHash-only group may not span more than SIMHASH_GROUP_MAX_ITEMS items or
 //     SIMHASH_GROUP_MAX_VIEW_SHARE of a large view (a bigger one is a false positive —
 //     boilerplate-heavy content hashes alike — and is not collapsed);
-//   - (cosine(L2) >= 0.92 AND same feed) OR Dice(normalized title tokens) >= 0.6 — unless the
+//   - Same feed AND (cosine(L2) >= 0.92 OR Dice >= 0.6 within the pair window) — unless the
 //     headline-conflict vetoes (different numbers, negations, opposites) fire, which beat L2.
 // Cross-feed pairs with cosine between the existing grouper's threshold and 0.92 are NOT
 // "repetidas": they stay with the existing "same story" grouping.
 //
 // Group representative: most body words, then oldest, then smallest id.
 
+// eslint-disable-next-line import/no-relative-parent-imports -- shared ranker pair window
+import { HOME_STORY_WINDOW_MS } from "../home-story-window.js" // eslint-disable-line import/extensions
 // eslint-disable-next-line import/no-relative-parent-imports -- the veto matcher lives one level up in utils
 import { headlineConflict, headlineSignature } from "../story-headline-match.js" // eslint-disable-line import/extensions
 
@@ -253,10 +255,19 @@ export const findRepeatedGroups = (
     }
     return root
   }
+  const components = new Map(prepared.map((item) => [item.id, [item]]))
   const union = (a, b) => {
     const rootA = find(a)
     const rootB = find(b)
     if (rootA !== rootB) {
+      // Check every cross-component pair before joining, including indirect links.
+      const left = components.get(rootA)
+      const right = components.get(rootB)
+      if (left.some((x) => right.some((y) => headlineConflict(x.signature, y.signature)))) {
+        return
+      }
+      left.push(...right)
+      components.delete(rootB)
       parent.set(rootB, rootA)
     }
   }
@@ -333,15 +344,20 @@ export const findRepeatedGroups = (
     }
     // An LLM-confirmed pair from the uncertain band groups — but only after the vetoes, so a
     // number/negation conflict is never overridden.
+    if (a.feedId !== b.feedId) {
+      return false
+    }
     if (confirmedPairs.has(pairKeyOf(a.id, b.id))) {
       return true
     }
-    const sameFeed = a.feedId === b.feedId
     const cosine = cosineOf.get(pairKeyOf(a.id, b.id))
-    if (sameFeed && cosine !== undefined && cosine >= minCosine) {
+    if (cosine !== undefined && cosine >= minCosine) {
       return true
     }
-    if (tokenDice(a.tokens, b.tokens) >= TITLE_DICE_MIN) {
+    if (
+      Math.abs(a.publishedAtMs - b.publishedAtMs) <= HOME_STORY_WINDOW_MS &&
+      tokenDice(a.tokens, b.tokens) >= TITLE_DICE_MIN
+    ) {
       return true
     }
     return false
@@ -542,7 +558,14 @@ export const uncertainReviewItems = (
     const titleA = typeof entryA?.title === "string" ? entryA.title : ""
     const titleB = typeof entryB?.title === "string" ? entryB.title : ""
     const feedId = entryFeedId(entryA)
-    if (!entryA || !entryB || !titleA || !titleB || !Number.isFinite(feedId)) {
+    if (
+      !entryA ||
+      !entryB ||
+      !titleA ||
+      !titleB ||
+      feedId !== entryFeedId(entryB) ||
+      !Number.isFinite(feedId)
+    ) {
       continue
     }
     dupItems.push({

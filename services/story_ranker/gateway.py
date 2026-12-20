@@ -22,6 +22,7 @@ import json
 import math
 import os
 import re
+import unicodedata
 import socket
 import ssl
 import stat
@@ -46,6 +47,12 @@ EMBEDDING_CPU_RESERVE = 1.0  # one CPU for Ollama while it embeds a request
 SWAP_ACTIVE_KB_S = 1024  # swap-in plus swap-out above this rate: the host is paging now and has no memory to spare
 SWAP_SAMPLE_SECONDS = 5.0  # how long the preflight watches the swap counters
 PAGE_KB = 4  # /proc/vmstat counts pages; Linux swap pages are 4 KiB
+
+
+def prompt_title(title: str, limit: int = 300) -> str:
+    """Keep each untrusted headline on one line inside its JSON field."""
+    clean = "".join(" " if unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") else ch for ch in title)
+    return " ".join(clean.split())[:limit]
 
 
 class GatewayError(RuntimeError):

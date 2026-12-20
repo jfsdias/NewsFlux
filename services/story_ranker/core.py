@@ -132,7 +132,7 @@ def _cosine(left: Sequence[float], right: Sequence[float], left_norm: float, rig
     # Norms are computed once per entry by the caller (same arithmetic, so the same float result);
     # recomputing them for every pair tripled the cost of the O(n^2) pair loop.
     dot = sum(a * b for a, b in zip(left, right, strict=True))
-    return dot / (left_norm * right_norm)
+    return max(-1.0, min(1.0, dot / (left_norm * right_norm)))
 
 
 def _finite_scores(scores: Sequence[float], expected_count: int) -> list[float]:
