@@ -25,6 +25,7 @@ SECURITY_HEADERS = "2b2a82fe899f155809de0ba7bb4f6c32fec99f9d795d21e447d9453a9f83
 STORY_RANKER = "9f1aba16eec7c07413601aaa9824e05d26312508a77d3a45a194b84058b9b970"
 DISCOVER = "555694f91846f33be0c04e9e0e2bee0add56e8400e517895da72977888efabb9"
 CONTENT_FALLBACK = "31804ede15e6eed50606259f3019f8fd7098d7891e338706d74f8950bafd55a6"
+PROFILES = "92f804e2296458eea98f6645043c22d7bd9f95f3684d479666aed2b24aad9261"
 REPO = HERE.parent.parent.parent
 
 FAKE_DOCKER = textwrap.dedent(r'''
@@ -100,6 +101,10 @@ class CaddyTransitionTests(unittest.TestCase):
             ["git", "show", "6e3fcf2ba24ccf284b8e9b1969e64574a9ce03b9:ops/deploy/article-intel-pilot/Caddyfile"],
             cwd=REPO, check=True, capture_output=True).stdout
         assert hashlib.sha256(self.content_fallback).hexdigest() == CONTENT_FALLBACK
+        self.profiles = subprocess.run(
+            ["git", "show", "7e5dd501b372130631bef6da2fd3b283d990e902:ops/deploy/article-intel-pilot/Caddyfile"],
+            cwd=REPO, check=True, capture_output=True).stdout
+        assert hashlib.sha256(self.profiles).hexdigest() == PROFILES
         self.target = self.stage1 + b"\n# synthetic release target: admin routes would be added here\n"
         # Exact source repo the release script requires (clean checkout at APPROVED_SHA).
         src_repo = root / "origin"
@@ -235,6 +240,16 @@ class CaddyTransitionTests(unittest.TestCase):
         code, out = self.op("rollback-caddy")
         self.assertEqual(code, 0, out)
         self.assertEqual(sha(self.caddy), CONTENT_FALLBACK)
+
+    def test_profiles_state_is_an_accepted_prior_state(self):
+        # The #457 state (live through #456, before the feed triage routes) must migrate and roll back exactly.
+        self.caddy.write_bytes(self.profiles)
+        code, out = self.op("update-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"CADDY_FROM_SHA256={PROFILES}", out)
+        code, out = self.op("rollback-caddy")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sha(self.caddy), PROFILES)
 
     def test_main_caddyfile_routes_the_profile_list_only_as_a_trusted_get(self):
         source = (REPO / "ops/deploy/article-intel-pilot/Caddyfile").read_text()
