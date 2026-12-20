@@ -1,0 +1,90 @@
+# Owner Web Push
+
+Code-only implementation of [ADR 0003](../../docs/adr/0003-web-push-priority-sources.md).
+No deployment or release wiring is included. One instance and one SQLite volume per owner.
+A dedicated read-only Miniflux token identifies the owner via GET /v1/me at startup.
+Use a fresh volume if changing accounts. The service reads feeds every five minutes and
+selects the first 200 by ID in the case-insensitive Priority category. Leaving that set
+drops cursor and cooldown state. Rejoining starts at the latest entry.
+
+## Configuration
+
+- `WEB_PUSH_MINIFLUX_URL` is the canonical HTTPS base URL claimed by the browser.
+- `WEB_PUSH_MINIFLUX_API_KEY_FILE` points to the dedicated read-only token.
+- `WEB_PUSH_VAPID_PRIVATE_KEY_FILE` points to the unencrypted P-256 PKCS#8 PEM.
+- `WEB_PUSH_VAPID_SUBJECT` is the operator's mailto: or HTTPS contact URI.
+- `NEWSFLUX_AI_ALLOWED_WEB_ORIGINS` lists exact HTTPS reader origins, comma separated.
+- `WEB_PUSH_TRUSTED_PROXY_IPS` lists literal Caddy peer IPs, comma separated.
+- `WEB_PUSH_DB_PATH` defaults to /data/web-push.sqlite3. Protect the volume like a secret.
+- Caddy uses `WEB_PUSH_UPSTREAM` (default web-push:8790) and the existing
+  `NEWSFLUX_PILOT_TRUSTED_PROXY_IP` for its upstream TLS edge.
+
+Serve through same-origin Caddy only. All calls require X-Miniflux-API-Key,
+X-NewsFlux-Miniflux-Server and trusted HTTPS. The shared origin policy validates every
+supplied Origin. Browsers can omit it on same-origin GET. Mutations require it.
+GET /api/push/v1/key returns the public point. PUT /api/push/v1/subscription takes
+endpoint and keys (p256dh, auth). DELETE on that path and POST /api/push/v1/test
+take endpoint alone. The 20-device limit returns 409. The test limit is in memory
+and resets on restart. No quiet hours. Device lock screens can display story titles.
+
+Delivery is best effort. Failed batches retain the cursor and wait 15 minutes.
+A successful device can see a repeat after a partial failure or crash. A 404 or
+410 removes that endpoint. No subscriptions means the cursor follows current news.
+
+## Operator preparation for a separately authorized rollout
+
+In a new private secrets directory outside the repository, with shell tracing disabled,
+run once. The intermediate key passes through a pipe only. Never print either secret.
+
+```sh
+set -eu
+umask 077
+test ! -e vapid.pem
+openssl ecparam -name prime256v1 -genkey -noout |
+  openssl pkcs8 -topk8 -nocrypt -out vapid.pem
+chmod 0600 vapid.pem
+openssl pkey -in vapid.pem -check -noout
+```
+
+Back up the PEM securely. Rotation requires every device to resubscribe.
+Provision the token file separately with mode 0600. Ensure UID 10001 can read both
+mounted files, including with file-backed Compose secrets. Keep the service on the
+private network shared with Caddy, with outbound HTTPS to Miniflux and push providers.
+Example fragment for the maintainer, using repository root as build context.
+
+```yaml
+services:
+  web-push:
+    profiles: [web-push]
+    build:
+      context: .
+      dockerfile: services/web_push/Dockerfile
+    restart: unless-stopped
+    environment:
+      WEB_PUSH_MINIFLUX_URL: ${WEB_PUSH_MINIFLUX_URL}
+      WEB_PUSH_MINIFLUX_API_KEY_FILE: /run/secrets/push_miniflux
+      WEB_PUSH_VAPID_PRIVATE_KEY_FILE: /run/secrets/push_vapid
+      WEB_PUSH_VAPID_SUBJECT: ${WEB_PUSH_VAPID_SUBJECT}
+      WEB_PUSH_TRUSTED_PROXY_IPS: ${WEB_PUSH_TRUSTED_PROXY_IPS}
+      NEWSFLUX_AI_ALLOWED_WEB_ORIGINS: ${NEWSFLUX_AI_ALLOWED_WEB_ORIGINS}
+    secrets: [push_miniflux, push_vapid]
+    volumes: [push-data:/data]
+volumes:
+  push-data: {}
+secrets:
+  push_miniflux:
+    file: ${WEB_PUSH_MINIFLUX_API_KEY_FILE}
+  push_vapid:
+    file: ${WEB_PUSH_VAPID_PRIVATE_KEY_FILE}
+```
+
+Stop the service to suspend delivery. Preserve the volume and both secrets for rollback.
+
+## Offline tests
+
+From repository root in a Python 3.12+ virtual environment:
+
+```sh
+python3 -m pip install --only-binary=:all: --require-hashes -r services/web_push/requirements.txt
+PYTHONDONTWRITEBYTECODE=1 python3 -W error::ResourceWarning -m unittest discover -s services/web_push/tests -p 'test_*.py' -v
+```
