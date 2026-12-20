@@ -67,8 +67,10 @@ export const snapshotEntriesFor = (snapshot, key) => {
 }
 
 // Every identity an entry shares with others: its story group, its duplicate key, its own id.
-// Computed once per entry and call (a duplicate key may parse a URL).
-const createKeysOf = (groups, duplicateOption) => {
+// Computed once per entry and call (a duplicate key may parse a URL). An entry the reader split
+// out of its story ("Show separately") keeps no duplicate key: it stands as its own story, so
+// composition never folds it back under the copy it left.
+const createKeysOf = (groups, duplicateOption, excludedEntryIds) => {
   const groupIndexById = new Map()
   for (const [index, { entries }] of groups.entries()) {
     for (const member of entries) {
@@ -85,7 +87,10 @@ const createKeysOf = (groups, duplicateOption) => {
       if (groupIndex !== undefined) {
         keys.push(`story:${groupIndex}`)
       }
-      const duplicate = duplicateKey(entry, duplicateOption)
+      const duplicate =
+        excludedEntryIds !== undefined && excludedEntryIds.has(id)
+          ? null
+          : duplicateKey(entry, duplicateOption)
       if (duplicate !== null) {
         keys.push(`copy:${duplicate}`)
       }
@@ -98,12 +103,13 @@ const createKeysOf = (groups, duplicateOption) => {
 /**
  * Home sections without repeats. `projection` is the session's `{ highlightIds, categoryLanes,
  * latestIds }`; `groups` are the story groups of the loaded entries (copies only when grouping is
- * off); `essentialsIds` the headlines Essentials shows (empty when it is off). The first place a
- * story appears keeps it: Essentials, then Highlights, lanes and Recent. Later copies are dropped
- * and listed in `othersById` under the id of the entry that kept the story, an Essential's
- * included, so every dropped entry stays one tap away. Highlights emptied by Essentials are
- * refilled from Recent with the session's diversity rule; a Highlight id with no loaded entry
- * stays a vacant slot, as in the session.
+ * off), already split by the session's `excludedEntryIds` ("Show separately"); `essentialsIds` the
+ * headlines Essentials shows (empty when it is off). The first place a story appears keeps it:
+ * Essentials, then Highlights, lanes and Recent. Later copies are dropped and listed in
+ * `othersById` under the id of the entry that kept the story, an Essential's included, so every
+ * dropped entry stays one tap away. Highlights emptied by Essentials are refilled from Recent with
+ * the session's diversity rule; a Highlight id with no loaded entry stays a vacant slot, as in the
+ * session.
  */
 export const composeHomeSections = ({
   projection,
@@ -111,6 +117,7 @@ export const composeHomeSections = ({
   groups,
   duplicateOption,
   essentialsIds,
+  excludedEntryIds,
 }) => {
   const entryById = new Map()
   for (const item of entries) {
@@ -118,7 +125,12 @@ export const composeHomeSections = ({
       entryById.set(String(item.id), item)
     }
   }
-  const keysOf = createKeysOf(groups, duplicateOption)
+  // Entry ids arrive as numbers or strings; the keys are strings.
+  const excluded = new Set()
+  for (const id of excludedEntryIds ?? []) {
+    excluded.add(String(id))
+  }
+  const keysOf = createKeysOf(groups, duplicateOption, excluded)
   const ownerByKey = new Map()
   const othersById = new Map()
   const claim = (item, owner) => {

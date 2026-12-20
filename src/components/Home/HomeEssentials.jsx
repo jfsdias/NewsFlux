@@ -1,9 +1,10 @@
-import { IconDown, IconInfoCircle, IconUp } from "@arco-design/web-react/icon"
+import { IconInfoCircle } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useId, useMemo, useRef, useState } from "react"
 
 import EssentialsBriefing from "./EssentialsBriefing"
 import HomeBriefingSheet from "./HomeBriefingSheet"
+import HomeCoverage from "./HomeCoverage"
 import HomeIntelligence from "./HomeIntelligence"
 import HomeSheet from "./HomeSheet"
 import SourceChip from "./HomeSourceChip"
@@ -22,8 +23,6 @@ import "./HomeEssentials.css"
 const INFO_KEYS = [1, 2, 3, 4, 5, 6].map((number) => `home_page.essentials_info_${number}`)
 
 const EssentialItem = ({ articleActivation, item, polyglot, resolveSource, title }) => {
-  const [open, setOpen] = useState(false)
-  const listId = useId()
   const { feed, name } = resolveSource(item.entry)
   const count = item.others.length
   return (
@@ -42,53 +41,18 @@ const EssentialItem = ({ articleActivation, item, polyglot, resolveSource, title
           </details>
         )}
         {count > 0 ? (
-          <button
-            aria-controls={listId}
-            aria-expanded={open}
-            className="home-essentials-sources"
-            type="button"
-            aria-label={polyglot.t("home_page.essentials_other_sources_label", {
-              smart_count: count,
-              source: name,
-            })}
-            onClick={() => setOpen((value) => !value)}
-          >
-            <SourceChip feed={feed} name={name} />
-            <span className="home-essentials-plus">
-              {polyglot.t("home_page.essentials_other_sources", { smart_count: count })}
-              {open ? <IconUp aria-hidden="true" /> : <IconDown aria-hidden="true" />}
-            </span>
-          </button>
+          <HomeCoverage
+            articleActivation={articleActivation}
+            entry={item.entry}
+            others={item.others}
+            polyglot={polyglot}
+            reason={item.reason}
+            variant="essentials"
+          />
         ) : (
           <span className="home-essentials-sources home-essentials-sources-static">
             <SourceChip feed={feed} name={name} />
           </span>
-        )}
-        {count > 0 && open && (
-          <div id={listId}>
-            <p className="home-essentials-grouped">
-              {polyglot.t(
-                item.reason === "duplicate"
-                  ? "home_page.essentials_grouped_duplicate"
-                  : "home_page.essentials_grouped_headline",
-              )}
-            </p>
-            <ul className="home-essentials-others">
-              {item.others.map((other) => {
-                const otherSource = resolveSource(other)
-                return (
-                  <li key={other.id}>
-                    <a {...articleActivation.getPrimaryLinkProps(other)}>
-                      <SourceChip feed={otherSource.feed} name={otherSource.name} />
-                      <span className="home-essentials-other-title">
-                        {getEditorialTitle(other, polyglot.t("article_card.untitled_article"))}
-                      </span>
-                    </a>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
         )}
       </div>
     </li>

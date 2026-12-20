@@ -5,11 +5,11 @@ test.use({ essentials: true })
 
 /*
  * NF-STORY — conservative Home story grouping and default duplicate grouping.
- * One story reported by three synthetic sources appears as one Essentials item with "+2 more";
- * expanding it explains why and reaches every source. The Settings kill switch restores one item per
- * article. URL duplicates are grouped by default in lists. Home shows a story once: not again below
- * Essentials, and as one row with "+ more" in Highlights and Recent. Nothing here may change
- * read state.
+ * One story reported by three synthetic sources appears as one Essentials item labelled with its
+ * source and article counts; expanding it explains why and reaches every source. The Settings kill
+ * switch restores one item per article. URL duplicates are grouped by default in lists. Home shows
+ * a story once: not again below Essentials, and as one row with its counts in Highlights and
+ * Recent. Nothing here may change read state.
  */
 
 const STORY = "Harbor authority closes main port after storm damage"
@@ -33,15 +33,16 @@ test("NF-STORY-1: one story from three sources is one Essentials item that reach
   await expect(item).toHaveCount(1)
   const sources = item.locator("button.home-essentials-sources")
   await expect(sources).toHaveAttribute("aria-expanded", "false")
-  await expect(sources).toContainText("+2 more")
+  await expect(sources).toContainText("3 sources · 3 articles")
   const box = await sources.boundingBox()
   expect(box.height).toBeGreaterThanOrEqual(44)
 
   await sources.click()
   await expect(sources).toHaveAttribute("aria-expanded", "true")
-  await expect(item.getByText("Grouped: the same story or the same article")).toBeVisible()
+  await expect(item.getByText("Similar headlines published within 24 hours")).toBeVisible()
+  // The disclosure lists every member of the group, the representative first.
   const others = item.locator(".home-essentials-others a")
-  await expect(others).toHaveCount(2)
+  await expect(others).toHaveCount(3)
   const hrefs = [
     await item.locator(".home-essentials-title").getAttribute("href"),
     ...(await others.evaluateAll((links) => links.map((link) => link.getAttribute("href")))),
@@ -90,7 +91,7 @@ test("NF-STORY-2: the Settings kill switch shows each article on its own again",
     )
     .toBe(false)
 
-  // Home with the switch off: every article stands alone and nothing offers "+ more".
+  // Home with the switch off: every article stands alone and nothing offers the coverage label.
   const { page, errors } = await openApp({
     path: "/",
     settings: { ...SETTINGS, groupHomeStories: false },
@@ -140,7 +141,7 @@ test("NF-STORY-4: a story shown in Essentials is not repeated below it", async (
 test.describe("with Essentials hidden", () => {
   test.use({ essentials: false })
 
-  test("NF-STORY-5: one story from three sources is one Home row with +2 more", async ({
+  test("NF-STORY-5: one story from three sources is one Home row with its source and article counts", async ({
     openApp,
     mock,
   }) => {
@@ -148,13 +149,16 @@ test.describe("with Essentials hidden", () => {
     const { page, errors } = await openApp({ path: "/", settings: SETTINGS })
     await expect(page.locator(".home-essentials-item")).toHaveCount(0)
     await expect(sectionTitles(page)).toHaveCount(1)
-    const more = page.getByRole("button", { name: "2 more articles on this story" })
+    // The accessible name carries the same counts as the visible label (Show/Hide coverage).
+    const more = page.getByRole("button", {
+      name: /^3 sources · 3 articles\. (Show|Hide) coverage$/,
+    })
     await expect(more).toHaveCount(1)
     await expect(more).toHaveAttribute("aria-expanded", "false")
     await more.click()
     await expect(more).toHaveAttribute("aria-expanded", "true")
     const others = page.locator(".home-other-sources .home-essentials-others a")
-    await expect(others).toHaveCount(2)
+    await expect(others).toHaveCount(3)
     for (const href of await others.evaluateAll((links) =>
       links.map((link) => link.getAttribute("href")),
     )) {

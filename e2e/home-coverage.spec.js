@@ -1,0 +1,413 @@
+import { expect, test } from "./support/fixtures.js"
+
+test.use({ essentials: true })
+
+/*
+ * NF-0402/NF-0403 — Home coverage metadata on grouped stories.
+ *
+ * A grouped story shows honest counts ("{s} sources · {a} articles", or "{a} copies" when every
+ * member is from one source) instead of "N more", and its disclosure explains why the articles are
+ * grouped (by evidence), lists every member with source, full title, relative time and read state,
+ * and offers "Show separately" on each non-representative member. Splitting adds the entry to a
+ * session-only set, reprojects every Home section at once (the article becomes its own story) and
+ * shows the app's Undo toast; Undo restores the group. Nothing here writes to Miniflux, and with
+ * "Group stories" off there is no coverage UI at all.
+ *
+ * Devices (existing profiles): iPhone Air 420x912, iPhone Duo closed 466x678 and Z Fold 8 closed
+ * 416x657 get the inline, full-width stacked disclosure; the iPhone Duo open (951x669, fold at
+ * x~475) and the Z Fold 8 open (924x1224) keep the disclosure inside its pane, and on the Duo open
+ * no control intersects x 455-495.
+ */
+
+const STORY = "Harbor authority closes main port after storm damage"
+const LONG_STORY = `${STORY}: a detailed waterfront report on the closure, the repair works and the reopening timetable ${"with figures and quotes ".repeat(6)}`
+const SETTINGS = { markReadBy: "manually" }
+
+const CLOSED_PHONES = [
+  { id: "iphone-air", width: 420, height: 912 },
+  { id: "duo-closed", width: 466, height: 678 },
+  { id: "zfold8-closed", width: 416, height: 657 },
+]
+
+// One story reported by three synthetic sources (feeds 2, 3, 4), published minutes apart.
+const seedStory = async (mock, title = STORY) => {
+  for (const [index, feed] of [2, 3, 4].entries()) {
+    await mock.inject(1, { title, feed, age: index + 1 })
+  }
+}
+
+const storyItem = (page, title = STORY) =>
+  page.locator(".home-essentials-item").filter({ hasText: title })
+
+const storyTrigger = (page, title = STORY) =>
+  storyItem(page, title).locator("button.home-essentials-sources")
+
+// Rows below Essentials where a story can reappear as its own row.
+const sectionStoryRows = (page, title = STORY) =>
+  page.locator(".home-highlights, .home-article-section").getByText(title, { exact: true })
+
+const CONTROL_SELECTOR = [
+  "a[href]",
+  "button",
+  "input",
+  "select",
+  "textarea",
+  "label",
+  "[role=button]",
+  "[role=link]",
+  "[role=switch]",
+  "[role=tab]",
+  "[role=checkbox]",
+  "[role=radio]",
+  "[role=option]",
+].join(", ")
+
+// Controls whose box intersects the vertical band [left, right].
+const controlsInBand = (page, left, right) =>
+  page.locator(CONTROL_SELECTOR).evaluateAll(
+    (nodes, band) =>
+      nodes
+        .map((node) => ({ node, box: node.getBoundingClientRect() }))
+        .filter(
+          ({ box }) =>
+            box.width > 0 &&
+            box.height > 0 &&
+            box.bottom > 0 &&
+            box.top < innerHeight &&
+            box.left < band.right - 0.5 &&
+            box.right > band.left + 0.5,
+        )
+        .map(
+          ({ node, box }) =>
+            `${node.tagName.toLowerCase()} "${(node.getAttribute("aria-label") ?? node.textContent ?? "").trim().slice(0, 40)}" ${Math.round(box.left)}-${Math.round(box.right)}`,
+        ),
+    { left, right },
+  )
+
+test("NF-0402-COVERAGE-DUO-CLOSED: on the closed phones the label counts distinct sources and member titles are fully visible", async ({
+  mock,
+  openApp,
+}) => {
+  await seedStory(mock, LONG_STORY)
+  for (const device of CLOSED_PHONES) {
+    const { page, errors } = await openApp({
+      path: "/",
+      width: device.width,
+      height: device.height,
+      touch: true,
+      deviceScaleFactor: 3,
+      settings: SETTINGS,
+    })
+    const item = storyItem(page, LONG_STORY)
+    await expect(item).toHaveCount(1)
+    const trigger = storyTrigger(page, LONG_STORY)
+    await expect(trigger).toHaveAttribute("aria-expanded", "false")
+    // Honest counts: three distinct sources, three articles — not "+2 more".
+    await expect(trigger).toContainText("3 sources · 3 articles")
+    // The accessible name carries the same facts as the visible label, plus the action.
+    await expect(trigger).toHaveAttribute("aria-label", /3 sources · 3 articles\. Show coverage/u)
+    const triggerBox = await trigger.boundingBox()
+    expect(triggerBox.height).toBeGreaterThanOrEqual(44)
+
+    await trigger.click()
+    await expect(trigger).toHaveAttribute("aria-expanded", "true")
+    await expect(trigger).toHaveAttribute("aria-label", /3 sources · 3 articles\. Hide coverage/u)
+    await expect(item.locator(".home-coverage-panel")).toBeVisible()
+    await expect(item.getByText("Similar headlines published within 24 hours")).toBeVisible()
+
+    // Every member row: source, full title, relative time, read state; the split action on the
+    // non-representative ones with a >= 44x44 target.
+    const members = item.locator(".home-coverage-member")
+    await expect(members).toHaveCount(3)
+    await expect(item.locator(".home-coverage-member-time").first()).toBeVisible()
+    const splitButtons = item.locator(".home-coverage-split")
+    await expect(splitButtons).toHaveCount(2)
+    for (const button of await splitButtons.all()) {
+      const box = await button.boundingBox()
+      expect(box.width, `${device.id}: split target width`).toBeGreaterThanOrEqual(44)
+      expect(box.height, `${device.id}: split target height`).toBeGreaterThanOrEqual(44)
+    }
+
+    // Full-width stacked rows, titles wrapped whole: never ellipsized, never clamped.
+    const layout = await item.locator(".home-coverage-panel").evaluate((panel) => {
+      const panelBox = panel.getBoundingClientRect()
+      return {
+        panel: { left: panelBox.left, right: panelBox.right },
+        rows: [...panel.querySelectorAll(".home-coverage-member")].map((node) => {
+          const box = node.getBoundingClientRect()
+          const title = node.querySelector(".home-essentials-other-title")
+          const style = title ? getComputedStyle(title) : null
+          return {
+            left: box.left,
+            right: box.right,
+            top: box.top,
+            titleFits: title ? title.scrollWidth <= title.clientWidth + 1 : false,
+            noEllipsis: style ? style.textOverflow !== "ellipsis" : false,
+            noClamp: style ? style.webkitLineClamp === "none" : false,
+          }
+        }),
+      }
+    })
+    const { rows } = layout
+    const tops = rows.map((row) => row.top)
+    for (const row of rows) {
+      expect(row.titleFits, `${device.id}: member title fits its box`).toBe(true)
+      expect(row.noEllipsis, `${device.id}: no ellipsis`).toBe(true)
+      expect(row.noClamp, `${device.id}: no line clamp`).toBe(true)
+      expect(row.left, `${device.id}: row starts at the pane`).toBeLessThanOrEqual(
+        layout.panel.left + 1,
+      )
+      expect(row.right, `${device.id}: row is full width`).toBeGreaterThanOrEqual(
+        layout.panel.right - 1,
+      )
+    }
+    expect([...tops].toSorted((a, b) => a - b)).toEqual(tops) // stacked, in order
+    expect(new Set(tops).size, `${device.id}: rows are stacked, not side by side`).toBe(rows.length)
+    expect(await mock.mutations()).toEqual([])
+    expect(errors).toEqual([])
+  }
+})
+
+test("NF-0403-PROVENANCE: the explanation line matches the evidence the matcher decided", async ({
+  mock,
+  openApp,
+}) => {
+  // Headline evidence: the same event under each source's own headline.
+  await seedStory(mock)
+  {
+    const { page, errors } = await openApp({ path: "/", settings: SETTINGS })
+    const item = storyItem(page)
+    await storyTrigger(page).click()
+    await expect(item.locator(".home-coverage-panel")).toContainText(
+      "Similar headlines published within 24 hours",
+    )
+    expect(errors).toEqual([])
+  }
+
+  // Duplicate evidence: one link syndicated to two sources; the duplicate setting note appears.
+  await mock.reset()
+  const wire = "https://wire.example.invalid/harbor-closure"
+  await mock.inject(1, { title: STORY, feed: 2, age: 1, url: wire })
+  await mock.inject(1, { title: STORY, feed: 5, age: 2, url: wire })
+  {
+    const { page, errors } = await openApp({ path: "/", settings: SETTINGS })
+    const item = storyItem(page)
+    await expect(item).toHaveCount(1)
+    const trigger = storyTrigger(page)
+    await expect(trigger).toContainText("2 sources · 2 articles")
+    await trigger.click()
+    const panel = item.locator(".home-coverage-panel")
+    await expect(panel).toContainText("Copies of the same article")
+    await expect(panel).toContainText("Your duplicate setting combines copies")
+    expect(errors).toEqual([])
+  }
+
+  // Mixed evidence: a syndicated copy plus another source's own report of the same event.
+  await mock.reset()
+  await mock.inject(1, { title: STORY, feed: 2, age: 1, url: wire })
+  await mock.inject(1, { title: STORY, feed: 5, age: 2, url: wire })
+  await mock.inject(1, { title: `${STORY} tonight`, feed: 3, age: 3 })
+  {
+    const { page, errors } = await openApp({ path: "/", settings: SETTINGS })
+    const item = storyItem(page)
+    await storyTrigger(page).click()
+    await expect(item.locator(".home-coverage-panel")).toContainText("Copies and similar headlines")
+    expect(errors).toEqual([])
+  }
+  expect(await mock.mutations()).toEqual([])
+})
+
+test("NF-0403-SPLIT-UNDO: split shows the article as its own story, Undo restores the group, every original stays reachable", async ({
+  mock,
+  openApp,
+}) => {
+  await seedStory(mock)
+  const { page, errors } = await openApp({ path: "/", settings: SETTINGS })
+  const item = storyItem(page)
+  await expect(item).toHaveCount(1)
+  const trigger = storyTrigger(page)
+  await expect(trigger).toContainText("3 sources · 3 articles")
+  await expect(sectionStoryRows(page)).toHaveCount(0)
+
+  await trigger.click()
+  // Every original is reachable in the disclosure: the representative plus the two others.
+  const hrefs = await item
+    .locator(".home-coverage-member-link")
+    .evaluateAll((links) => links.map((link) => link.getAttribute("href")))
+  expect(new Set(hrefs).size).toBe(3)
+  for (const href of hrefs) {
+    expect(href).toMatch(/\/entry\/\d+$/)
+  }
+
+  // Split one member out for the session.
+  const splitButtons = item.locator(".home-coverage-split")
+  await expect(splitButtons).toHaveCount(2)
+  await splitButtons.first().click()
+
+  // The app's Undo toast appears: "Shown separately" with an Undo action.
+  await expect(page.getByText("Shown separately")).toBeVisible()
+  const undo = page.getByRole("button", { name: "Undo", exact: true })
+  await expect(undo).toBeVisible()
+
+  // The split article is its own story now: one row below Essentials, the group keeps two.
+  await expect(sectionStoryRows(page)).toHaveCount(1)
+  await expect(item.locator(".home-coverage-member")).toHaveCount(2)
+  await expect(trigger).toContainText("2 sources · 2 articles")
+  await expect(trigger).toHaveAttribute("aria-label", /2 sources · 2 articles/u)
+
+  // Undo restores the group; every original is still reachable.
+  await undo.click()
+  await expect(page.getByText("Shown separately")).toHaveCount(0)
+  await expect(trigger).toContainText("3 sources · 3 articles")
+  await expect(trigger).toHaveAttribute("aria-label", /3 sources · 3 articles/u)
+  await expect(item.locator(".home-coverage-member")).toHaveCount(3)
+  await expect(sectionStoryRows(page)).toHaveCount(0)
+  const restoredHrefs = await item
+    .locator(".home-coverage-member-link")
+    .evaluateAll((links) => links.map((link) => link.getAttribute("href")))
+  expect(new Set(restoredHrefs).size).toBe(3)
+  expect(new Set([...restoredHrefs].toSorted())).toEqual(new Set([...hrefs].toSorted()))
+
+  expect(await mock.mutations()).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("NF-0403-NO-WRITES: expand, split and undo make zero calls to Miniflux mutation endpoints", async ({
+  mock,
+  openApp,
+}) => {
+  await seedStory(mock)
+  const { page, errors } = await openApp({ path: "/", settings: SETTINGS })
+  const minifluxWrites = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname.startsWith("/v1/") && !["GET", "HEAD", "OPTIONS"].includes(request.method())) {
+      minifluxWrites.push(`${request.method()} ${url.pathname}`)
+    }
+  })
+
+  const item = storyItem(page)
+  const trigger = storyTrigger(page)
+  await trigger.click()
+  await expect(item.locator(".home-coverage-panel")).toBeVisible()
+  await item.locator(".home-coverage-split").first().click()
+  await expect(page.getByText("Shown separately")).toBeVisible()
+  await expect(sectionStoryRows(page)).toHaveCount(1)
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await expect(trigger).toContainText("3 sources · 3 articles")
+  await trigger.click() // collapse again: focus returns to the trigger
+  await expect(trigger).toHaveAttribute("aria-expanded", "false")
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.activeElement?.classList.contains("home-essentials-sources")),
+    )
+    .toBe(true)
+
+  expect(minifluxWrites).toEqual([])
+  expect(await mock.mutations()).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("NF-0403-GROUPING-OFF: with Group stories off there is no coverage UI", async ({
+  mock,
+  openApp,
+}) => {
+  await seedStory(mock)
+  const { page, errors } = await openApp({
+    path: "/",
+    settings: { ...SETTINGS, groupHomeStories: false },
+  })
+  await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+  await expect.poll(() => storyItem(page).count()).toBeGreaterThanOrEqual(2)
+  await expect(page.locator("button.home-essentials-sources")).toHaveCount(0)
+  await expect(page.locator(".home-other-sources-toggle")).toHaveCount(0)
+  await expect(page.locator(".home-coverage-panel")).toHaveCount(0)
+  await expect(page.locator(".home-coverage-split")).toHaveCount(0)
+  expect(await mock.mutations()).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("NF-0403-DUO-OPEN-FOLD: on the Duo open and the Z Fold 8 open the disclosure stays inside its pane and no control intersects x 455-495", async ({
+  mock,
+  openApp,
+}) => {
+  await seedStory(mock)
+
+  // iPhone Duo open flat in landscape, 951x669, a real hinge band 460-491 (fold x~475).
+  {
+    const { page, context, errors } = await openApp({
+      path: null,
+      width: 951,
+      height: 669,
+      touch: true,
+      deviceScaleFactor: 3,
+      settings: { ...SETTINGS, themeMode: "dark" },
+    })
+    await context.addInitScript(() => {
+      Object.defineProperty(globalThis, "viewport", {
+        configurable: true,
+        value: {
+          segments: [new DOMRect(0, 0, 460, innerHeight), new DOMRect(491, 0, 460, innerHeight)],
+        },
+      })
+    })
+    await page.goto("/")
+    await expect(page.locator(".app")).toHaveAttribute("data-book-fold", "segments")
+    await expect(page.locator(".app")).toHaveAttribute("data-window-class", "MEDIUM")
+
+    const item = storyItem(page)
+    await expect(item).toHaveCount(1)
+    const trigger = storyTrigger(page)
+    await trigger.click()
+    const panel = item.locator(".home-coverage-panel")
+    await expect(panel).toBeVisible()
+    await expect(item.locator(".home-coverage-member")).toHaveCount(3)
+
+    // The disclosure stays inside its own pane (the Essentials tile it belongs to).
+    const boxes = await item.evaluate((pane) => {
+      const panel = pane.querySelector(".home-coverage-panel")
+      const paneBox = pane.getBoundingClientRect()
+      const panelBox = panel.getBoundingClientRect()
+      return { pane: paneBox.toJSON(), panel: panelBox.toJSON() }
+    })
+    expect(boxes.panel.left).toBeGreaterThanOrEqual(boxes.pane.left - 0.5)
+    expect(boxes.panel.right).toBeLessThanOrEqual(boxes.pane.right + 0.5)
+
+    // No control anywhere on the page intersects the fold band x 455-495.
+    expect(await controlsInBand(page, 455, 495)).toEqual([])
+    expect(errors).toEqual([])
+  }
+
+  // Galaxy Z Fold 8 open, 924x1224: the disclosure stays inside its pane.
+  {
+    const { page, errors } = await openApp({
+      path: "/",
+      width: 924,
+      height: 1224,
+      touch: true,
+      deviceScaleFactor: 2,
+      settings: { ...SETTINGS, themeMode: "dark" },
+    })
+    const item = storyItem(page)
+    await expect(item).toHaveCount(1)
+    const trigger = storyTrigger(page)
+    await trigger.click()
+    const panel = item.locator(".home-coverage-panel")
+    await expect(panel).toBeVisible()
+    const boxes = await item.evaluate((pane) => {
+      const panel = pane.querySelector(".home-coverage-panel")
+      const paneBox = pane.getBoundingClientRect()
+      const panelBox = panel.getBoundingClientRect()
+      return { pane: paneBox.toJSON(), panel: panelBox.toJSON() }
+    })
+    expect(boxes.panel.left).toBeGreaterThanOrEqual(boxes.pane.left - 0.5)
+    expect(boxes.panel.right).toBeLessThanOrEqual(boxes.pane.right + 0.5)
+    for (const button of await item.locator(".home-coverage-split").all()) {
+      const box = await button.boundingBox()
+      expect(box.width).toBeGreaterThanOrEqual(44)
+      expect(box.height).toBeGreaterThanOrEqual(44)
+    }
+    expect(await mock.mutations()).toEqual([])
+    expect(errors).toEqual([])
+  }
+})

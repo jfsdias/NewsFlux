@@ -203,7 +203,11 @@ for (const [width, height] of [
       const item = page.locator(".home-essentials-item").filter({ hasText: title })
       await expect(item.locator(".home-essentials-title:visible")).toHaveText(title)
       await item.locator("button.home-essentials-sources").click()
-      await expect(item.locator(".home-essentials-other-title:visible")).toHaveText([title, title])
+      await expect(item.locator(".home-essentials-other-title:visible")).toHaveText([
+        title,
+        title,
+        title,
+      ])
       await checkHeadlines(page)
     })
   })

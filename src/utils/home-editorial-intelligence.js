@@ -47,7 +47,8 @@ const signatureOf = (title) => {
 }
 
 // "duplicate", "headline" or null: the direct evidence that two entries report one story.
-const storyLink = (left, right, headlines) => {
+// Exported so home-coverage.js can reuse the exact decision instead of re-deriving it.
+export const storyLink = (left, right, headlines) => {
   if (left.duplicate !== null && left.duplicate === right.duplicate) {
     return "duplicate"
   }

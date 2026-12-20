@@ -53,6 +53,7 @@ const HomeHighlights = ({ articleActivation, entries, highlightIds, observeRead,
           />
           <HomeOtherSources
             articleActivation={articleActivation}
+            entry={primary}
             others={othersById?.get(primary.id)}
             polyglot={polyglot}
           />
@@ -72,6 +73,7 @@ const HomeHighlights = ({ articleActivation, entries, highlightIds, observeRead,
               />
               <HomeOtherSources
                 articleActivation={articleActivation}
+                entry={entry}
                 others={othersById?.get(entry.id)}
                 polyglot={polyglot}
               />
