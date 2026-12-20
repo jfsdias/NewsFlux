@@ -1,5 +1,6 @@
 import { Button, ConfigProvider, Layout, Tooltip } from "@arco-design/web-react"
 import enUS from "@arco-design/web-react/es/locale/en-US"
+import ptBR from "@arco-design/web-react/es/locale/pt-BR"
 import { IconMenuFold } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useCallback, useEffect, useMemo, useRef } from "react"
@@ -22,7 +23,6 @@ import useTheme from "./hooks/useTheme"
 import useWindowClass from "./hooks/useWindowClass"
 import bookFoldState from "./store/bookFoldState"
 import { contentState } from "./store/contentState"
-import { settingsState } from "./store/settingsState"
 import { desktopSidebarCollapsedState, toggleDesktopSidebar } from "./store/sidebarState"
 import { readerDockedState } from "./store/splitViewState"
 import hideSpinner from "./utils/loading"
@@ -62,7 +62,10 @@ const App = () => {
   const hasCoarsePointer = useStore(hasCoarsePointerState)
   const { activeContent } = useStore(contentState, { keys: ["activeContent"] })
 
-  const { polyglot } = useStore(polyglotState)
+  const { polyglot, language: loadedLanguage } = useStore(polyglotState)
+  // The Arco locale follows the language actually loaded, so a failed load that fell back to
+  // en-US renders Arco in English too.
+  const arcoLocale = loadedLanguage === "pt-BR" ? ptBR : enUS
   const isDesktopSidebarCollapsed = useStore(desktopSidebarCollapsedState)
   const isReaderDocked = useStore(readerDockedState)
   // The open book (a vertical fold, real or synthetic): CSS lines layouts up with the crease.
@@ -137,7 +140,7 @@ const App = () => {
 
   return (
     polyglot && (
-      <ConfigProvider locale={enUS}>
+      <ConfigProvider locale={arcoLocale}>
         <AppNotifications />
         <AppTour />
         <HomePageManager />

@@ -1,4 +1,5 @@
-// The settings schema maps any language to the single interface language (en-US).
+// The raw browser language. The settings schema resolves it to one of the shipped interface
+// languages (en-US, pt-BR): pt* browsers default to pt-BR, everything else to en-US.
 export const getBrowserLanguage = () => navigator.language
 
 // Determine priority type for sorting text

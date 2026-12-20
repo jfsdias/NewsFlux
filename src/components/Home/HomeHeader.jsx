@@ -1,7 +1,9 @@
 import { IconCheckCircle, IconCompass, IconUser } from "@arco-design/web-react/icon"
+import { useStore } from "@nanostores/react"
 import { Link } from "react-router"
 
 import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
+import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle from "@/hooks/useModalToggle"
 import useWindowClass from "@/hooks/useWindowClass"
 import { setActiveContent } from "@/store/contentState"
@@ -20,10 +22,12 @@ const HomeHeader = ({ polyglot, search }) => {
   const { setSettingsModalVisible } = useModalToggle()
   const discoverAvailable = useDiscoverAvailable()
   const { isCompact } = useWindowClass()
+  // The language actually loaded, so the date matches the interface after an en-US fallback.
+  const { language } = useStore(polyglotState, { keys: ["language"] })
   return (
     <header className="home-header">
       <div className="home-header-title">
-        <span className="home-header-date">{formatHomeDate()}</span>
+        <span className="home-header-date">{formatHomeDate(new Date(), language)}</span>
         <h1 tabIndex={-1}>{polyglot.t("settings.post_login_page_option_home")}</h1>
       </div>
       {search}

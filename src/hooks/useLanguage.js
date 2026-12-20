@@ -1,56 +1,49 @@
 import { useStore } from "@nanostores/react"
 import dayjs from "dayjs"
 import "dayjs/locale/en"
+import "dayjs/locale/pt-br"
 import { map } from "nanostores"
 import Polyglot from "node-polyglot"
 import { useEffect } from "react"
 
 import { settingsState, updateSettings } from "@/store/settingsState"
+import { createLanguageLoader } from "@/utils/language-loader"
 import { getBrowserLanguage } from "@/utils/locales"
 import createSetter from "@/utils/nanostores"
-import { applyRuntimeProductIdentity } from "@/utils/product-identity"
+import { defaultInterfaceLanguage } from "@/utils/settings-schema"
+
+// dayjs locale names differ from the interface language codes ("pt-BR" -> "pt-br").
+const dayjsLocaleFor = (language) => (language === "pt-BR" ? "pt-br" : "en")
 
 export const polyglotState = map({
   polyglot: null,
+  // The language actually loaded and published. It differs from the language setting when a
+  // load fell back to en-US, and drives the Arco locale and <html lang>.
+  language: null,
 })
 const setPolyglot = createSetter(polyglotState, "polyglot")
+const setLoadedLanguage = createSetter(polyglotState, "language")
 
-const loadLanguage = async (language, polyglot) => {
-  let phrases
-  let locale = language
-
-  try {
-    const phrasesModule = await import(`../locales/${language}.json`)
-    phrases = applyRuntimeProductIdentity(phrasesModule.default)
-  } catch (error) {
-    console.error("Failed to load language:", error)
-    const fallbackModule = await import("@/locales/en-US.json")
-    phrases = applyRuntimeProductIdentity(fallbackModule.default)
-    locale = "en-US"
-  }
-
-  if (polyglot) {
-    polyglot.replace(phrases)
-    polyglot.locale(locale)
-    setPolyglot(polyglot)
-  } else {
-    const newPolyglot = new Polyglot({
-      phrases: phrases,
-      locale: locale,
-    })
-    setPolyglot(newPolyglot)
-  }
+// Publish one loaded language everywhere it is visible: polyglot phrases and locale, dayjs,
+// and <html lang>. A stale load never reaches here (see createLanguageLoader).
+const applyLanguage = ({ language, phrases }) => {
+  // A new instance on every switch, so memoized consumers keyed on polyglot recompute.
+  setPolyglot(new Polyglot({ phrases: phrases, locale: language }))
+  setLoadedLanguage(language)
+  dayjs.locale(dayjsLocaleFor(language))
+  document.documentElement.lang = language
 }
+
+const languageLoader = createLanguageLoader({ publish: applyLanguage })
 
 const useLanguage = () => {
   const { language } = useStore(settingsState, { keys: ["language"] })
 
   useEffect(() => {
     if (language) {
-      loadLanguage(language)
-      dayjs.locale("en")
+      languageLoader(language)
     } else {
-      updateSettings({ language: getBrowserLanguage() })
+      updateSettings({ language: defaultInterfaceLanguage(getBrowserLanguage()) })
     }
   }, [language])
 }

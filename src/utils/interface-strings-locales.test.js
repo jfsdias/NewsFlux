@@ -75,3 +75,22 @@ test("the lightbox and image labels render with their interpolations", () => {
   )
   assert.equal(polyglot.t("settings.back_to", { name: "Settings" }), "Back to Settings")
 })
+
+test("polyglot with locale pt-BR pluralises 0 as plural (only 1 is singular)", () => {
+  // The interface sets polyglot's locale to the file name "pt-BR". Polyglot maps that to the
+  // german plural rule (n !== 1 -> plural), so 0 picks the plural segment — the capitalized
+  // one in label keys — while 1 picks the singular. (A lowercase "pt-br" would map to the
+  // french rule and treat 0 as singular; the locale we publish is "pt-BR".)
+  const ptPhrases = JSON.parse(
+    readFileSync(new URL("../locales/pt-BR.json", import.meta.url), "utf8"),
+  )
+  const ptPolyglot = new Polyglot({ locale: "pt-BR", phrases: ptPhrases })
+
+  assert.equal(ptPolyglot.t("sources.unread_count", { smart_count: 0 }), "0 artigos não lidos")
+  assert.equal(ptPolyglot.t("sources.unread_count", { smart_count: 1 }), "1 artigo não lido")
+  assert.equal(ptPolyglot.t("sources.unread_count", { smart_count: 5 }), "5 artigos não lidos")
+  // Label keys keep their capitalization: the plural segment is the capitalized one.
+  assert.equal(ptPolyglot.t("feed_table.health_disabled", { smart_count: 0 }), "Desativadas")
+  assert.equal(ptPolyglot.t("feed_table.health_disabled", { smart_count: 1 }), "Desativada")
+  assert.equal(ptPolyglot.t("feed_table.health_disabled", { smart_count: 2 }), "Desativadas")
+})

@@ -53,9 +53,16 @@ const FONT_FAMILY_MIGRATIONS = {
   "'Noto Serif SC', serif": "'Noto Serif', 'Noto Serif SC', serif",
 }
 
-// The interface ships in English only. Any saved or browser language (including the former
-// de-DE, es-ES, fr-FR, ja-JP and zh-CN choices) resolves to en-US.
-const INTERFACE_LANGUAGE = "en-US"
+// The interface ships in English (en-US) and Brazilian Portuguese (pt-BR). A browser language
+// starting with "pt" defaults to pt-BR; any other browser language defaults to en-US. A saved
+// value from a removed locale (de-DE, es-ES, fr-FR, ja-JP, zh-CN…) still resolves to en-US.
+export const INTERFACE_LANGUAGES = Object.freeze(["en-US", "pt-BR"])
+const FALLBACK_INTERFACE_LANGUAGE = "en-US"
+
+export const defaultInterfaceLanguage = (browserLanguage) =>
+  typeof browserLanguage === "string" && browserLanguage.toLowerCase().startsWith("pt")
+    ? "pt-BR"
+    : FALLBACK_INTERFACE_LANGUAGE
 
 const booleanSetting = (defaultValue) => ({
   defaultValue,
@@ -121,8 +128,16 @@ const nearestNumberSetting = (defaultValue, values) => ({
   },
 })
 
-const sanitizeLanguage = (value, fallback) =>
-  typeof value === "string" ? INTERFACE_LANGUAGE : fallback
+const sanitizeLanguage = (value, fallback) => {
+  if (INTERFACE_LANGUAGES.includes(value)) {
+    return value
+  }
+  // A saved value from a removed locale maps to en-US, never to a missing file.
+  if (typeof value === "string") {
+    return FALLBACK_INTERFACE_LANGUAGE
+  }
+  return fallback
+}
 
 const SETTINGS_SCHEMA = {
   // Discover (ADR 0004). Device-local like every setting here, so it travels in the settings backup.
@@ -207,8 +222,10 @@ const SETTINGS_SCHEMA = {
   // The immersive reader (full-bleed hero, image tint, side rail) is the default presentation;
   // off restores the classic reader with its top and bottom bars.
   immersiveReader: booleanSetting(true),
+  // Interface language: en-US or pt-BR. The static default is en-US; the browser-aware default
+  // (pt-BR for pt* browsers) is resolved in createDefaultSettings.
   language: {
-    defaultValue: "en-US",
+    defaultValue: FALLBACK_INTERFACE_LANGUAGE,
     sanitize: sanitizeLanguage,
   },
   learnFromReading: booleanSetting(false),
@@ -256,9 +273,9 @@ const DEFAULT_SETTINGS = Object.fromEntries(
 const isSettingsObject = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value)
 
-export const createDefaultSettings = (language = DEFAULT_SETTINGS.language) => ({
+export const createDefaultSettings = (browserLanguage) => ({
   ...DEFAULT_SETTINGS,
-  language: sanitizeLanguage(language, DEFAULT_SETTINGS.language),
+  language: defaultInterfaceLanguage(browserLanguage),
 })
 
 export const sanitizeSettings = (value, fallbackSettings = DEFAULT_SETTINGS) => {

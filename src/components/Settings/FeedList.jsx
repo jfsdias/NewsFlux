@@ -594,8 +594,9 @@ const FeedList = () => {
             </CustomTooltip>
             <span className="feed-health-row-labels">
               {[
-                errorStatus !== "none" && polyglot.t(`feed_table.health_${errorStatus}`),
-                disabled && polyglot.t("feed_table.health_disabled"),
+                errorStatus !== "none" &&
+                  polyglot.t(`feed_table.health_${errorStatus}`, { smart_count: 1 }),
+                disabled && polyglot.t("feed_table.health_disabled", { smart_count: 1 }),
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -637,7 +638,7 @@ const FeedList = () => {
       sorter: (a, b) => (feedCheckTime(a) ?? 0) - (feedCheckTime(b) ?? 0),
       render: (checkedAt, feed) => (
         <div>
-          <span>{polyglot.t(`feed_table.health_${feedCheckAge(feed)}`)}</span>
+          <span>{polyglot.t(`feed_table.health_${feedCheckAge(feed)}`, { smart_count: 1 })}</span>
           {feedCheckTime(feed) !== null && (
             <span className="feed-health-row-labels">
               {generateRelativeTime(checkedAt, showDetailedRelativeTime)}
@@ -688,7 +689,7 @@ const FeedList = () => {
             {["total", "errors", "errorUnknown", "disabled", "recent", "old", "unknown"].map(
               (key) => (
                 <div key={key}>
-                  <dt>{polyglot.t(`feed_table.health_${key}`)}</dt>
+                  <dt>{polyglot.t(`feed_table.health_${key}`, { smart_count: health[key] })}</dt>
                   <dd>{health[key]}</dd>
                 </div>
               ),
