@@ -109,7 +109,7 @@ export default defineConfig(({ mode }) => {
           clientsClaim: true,
           // Every JavaScript and CSS file of the build, so any route opens offline, not only the
           // ones visited before. Hashed names mean an update downloads only the files that changed.
-          globPatterns: ["**/*.html", "styles/*.css", "assets/*.{js,css}"],
+          globPatterns: ["boot-theme.js", "**/*.html", "styles/*.css", "assets/*.{js,css}"],
           runtimeCaching: [
             {
               urlPattern: /\/assets\/.*\.(?:css|js)$/,

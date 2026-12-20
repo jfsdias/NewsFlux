@@ -243,6 +243,7 @@ const SETTINGS_SCHEMA = {
   swipeLeftAction: enumSetting(DEFAULT_SWIPE_LEFT_ACTION, SWIPE_LEFT_ACTIONS),
   swipeSensitivity: nearestNumberSetting(1, SWIPE_SENSITIVITIES),
   themeColor: enumSetting("Blue", ["Red", "Orange", "Yellow", "Green", "Blue", "Violet"]),
+  pureBlack: booleanSetting(false),
   themeMode: enumSetting("system", THEME_MODES),
   titleAlignment: enumSetting("center", TITLE_ALIGNMENTS),
   updateContentOnFetch: booleanSetting(false),

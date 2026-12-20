@@ -528,3 +528,11 @@ body:not([arco-theme="dark"]) .imm-backdrop__image {
     display: none;
   }
 }
+
+/* Keep the hero image, but fade into the OLED canvas instead of its sampled tint. */
+:root[data-pure-black]
+  .article-container:not([data-reader-theme="light"], [data-reader-theme="sepia"])
+  .article-content.article-content--immersive {
+  --imm-bg: var(--nf-surface-content);
+  --imm-text: var(--nf-reader-text);
+}

@@ -12,15 +12,7 @@ import { isFullWidthArticleListLayout } from "@/utils/settings-options"
 
 const hasActiveArticleState = selectStore(activeContentState, Boolean)
 
-const useTheme = () => {
-  const { articleListLayout, readerTheme, themeColor, themeMode } = useStore(settingsState, {
-    keys: ["articleListLayout", "readerTheme", "themeColor", "themeMode"],
-  })
-  const hasActiveArticle = useStore(hasActiveArticleState)
-  const isPhotoSliderVisible = useStore(isPhotoSliderVisibleState)
-  const { isBelowMedium } = useScreenWidth()
-  const isDetailLayerActive =
-    hasActiveArticle && (isBelowMedium || isFullWidthArticleListLayout(articleListLayout))
+export const useDarkMode = (themeMode) => {
   const [isSystemDark, setIsSystemDark] = useState(
     globalThis.matchMedia("(prefers-color-scheme: dark)").matches,
   )
@@ -35,10 +27,28 @@ const useTheme = () => {
     return () => mediaQuery.removeEventListener("change", updateSystemDarkMode)
   }, [])
 
+  return themeMode === "system" ? isSystemDark : themeMode === "dark"
+}
+
+const useTheme = () => {
+  const { articleListLayout, pureBlack, readerTheme, themeColor, themeMode } = useStore(
+    settingsState,
+    {
+      keys: ["articleListLayout", "pureBlack", "readerTheme", "themeColor", "themeMode"],
+    },
+  )
+  const hasActiveArticle = useStore(hasActiveArticleState)
+  const isPhotoSliderVisible = useStore(isPhotoSliderVisibleState)
+  const { isBelowMedium } = useScreenWidth()
+  const isDetailLayerActive =
+    hasActiveArticle && (isBelowMedium || isFullWidthArticleListLayout(articleListLayout))
+  const isDarkMode = useDarkMode(themeMode)
+
   useLayoutEffect(() => {
     const applyColorScheme = (isDarkMode) => {
       const themeMode = isDarkMode ? "dark" : "light"
       document.body.setAttribute("arco-theme", themeMode)
+      document.documentElement.toggleAttribute("data-pure-black", pureBlack && isDarkMode)
       document.body.style.colorScheme = themeMode
 
       const bodyStyle = getComputedStyle(document.body)
@@ -50,7 +60,9 @@ const useTheme = () => {
       // An open article paints the reader theme (when one is chosen) under the status bar.
       const readerPalette = isDetailLayerActive ? getReaderTheme(readerTheme) : null
       const pageBackground = isDetailLayerActive
-        ? readerPalette?.background ||
+        ? (pureBlack && isDarkMode && readerPalette?.isDark
+            ? shellBackground
+            : readerPalette?.background) ||
           bodyStyle.getPropertyValue("--nf-surface-content").trim() ||
           shellBackground
         : shellBackground
@@ -63,7 +75,7 @@ const useTheme = () => {
           statusBarBackground,
         )
         for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
-          meta.setAttribute("content", statusBarBackground)
+          meta.setAttribute("content", pureBlack && isDarkMode ? "#000000" : statusBarBackground)
         }
       }
 
@@ -75,10 +87,9 @@ const useTheme = () => {
       document.documentElement.dataset.statusScrim = isDarkUnderStatusBar ? "off" : "on"
     }
 
-    const isDarkMode = themeMode === "system" ? isSystemDark : themeMode === "dark"
     applyColor(themeColor, isDarkMode)
     applyColorScheme(isDarkMode)
-  }, [isDetailLayerActive, isPhotoSliderVisible, isSystemDark, readerTheme, themeMode, themeColor])
+  }, [isDetailLayerActive, isPhotoSliderVisible, isDarkMode, pureBlack, readerTheme, themeColor])
 }
 
 export default useTheme
