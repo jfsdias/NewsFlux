@@ -84,6 +84,44 @@ Miniflux remains the source of truth for feeds, categories, read/unread and star
 
 ---
 
+## Wave close (2026-12-20; PRs #390–#460)
+
+This addendum records what merged on `main` from 2026-12-07 to 2026-12-20, up to `e79ef312` (#460). Production deployment of #456 and #460 was confirmed by the operator on 2026-12-20; earlier deployments are recorded in the operations ledger. Nothing in this addendum authorizes a merge, deployment or provider activation.
+
+### Delivered in this wave
+
+- **DONE Security and audit hardening:** #441 (audit follow-ups: reader, settings, sources and list fixes), #443 (second design re-audit findings), #445 (closes the bulk of the 2026-12-15 independent audit P0/P1: security, performance, a11y, mobile UX, sidecar hardening, zero-knip baseline).
+- **DONE Reader:** #391 (AI tools on fetched content read and save what is on screen), #393 (post-release shell UX: short-version AI, compact disclosure, More sheet, Starred, rail, `/settings`), #418 (Morning Edition, stage 1), #421 (Morning Edition desk mode, stage 2), #422 (hold to summarize, Morning Edition stage 3), #427 (immersive reader as the default), #430 (on-device summaries through an iOS Shortcut; wider Summary language setting), #433 (Summary language honoured on the server path for English and Spanish), #444 (fetch original content button in the immersive side rail), #447 (one summary surface; the tap on Summarize is the consent; no hold without AI; pt-BR summaries).
+- **DONE Navigation and foldables (iPhone Duo, Z Fold):** #399 (touch targets, mark-all pill, reader back and undo placement), #403 (touch reach on the open Duo, offline pill and toast placement), #404 (list header never paints over the phone reader; resume control at touch size), #409 (Settings in the MEDIUM rail; skip link only on keyboard focus), #410 (no split reader below a genuinely wide window), #415 (skip link off screen under a top safe area), #417 (status filter shows full labels on the Duo held portrait), #434 (two-way row swipes, first-run tour, Duo deck swap), #452 (iPhone Duo splits at the crease in landscape; list under the glass in Split View), #459 (closed-Duo Sources list: wrapping titles, capped compact badges, bottom reserve, consistent count and menu).
+- **DONE Home and Catch up:** #392 (precise story grouping, one story per Home, reachable copies), #394 (post-release Home decisions: Essentials substance and read items, single load, +N more, lanes, headings, header), #423 (Catch up time-neutral view and reader Summarize button), #424 (Catch up as a magazine you leaf through), #448 (Catch up fixes: app-wide page keys, markReadBy/RTL, sync status, opacity and retry), #453 (Catch up cards grow for full headlines in WebKit).
+- **DONE Lists and titles:** #411 (real hierarchy on feeds whose images carry no size), #412 (rows never change height after their image loads), #416 (duplicates toggle kept under its card in the grid), #428 (modern list views: rounded Column rows, tinted Card tiles, warmer dark theme), #435 (on-screen rows stay mounted while scrolling), #442 (list anchor kept across a width change; editorial test stories pinned to one day), #449 (full article headlines throughout navigation), #450 (phone Mark all pill off the stories; source name leads the header), #454 (list header keeps the meta line uncut at 320px; title never ellipsized).
+- **DONE Discover:** #425 (headlines sidecar, deploy script, Caddy route, `READER_DISCOVER` flag), #426 (`/discover` page, entry points and Settings tab), #429 (Follow, Block source and auto refresh).
+- **DONE Story ranking and similarity profiles:** #396 (recent groups stories with the ranker; LiteLLM embedding backend; stale API key cleanup), #397 (story_ranker preflight judges a swap by paging rate), #405 (direct `http://<container>:<port>` LiteLLM route), #406 (rank on the first Home page; batch LiteLLM embeddings), #407 (optional chat-model reranker behind LiteLLM), #413 (reranker survives a broken reply and stops paying for failures), #414 (embedding batches sent in parallel to a hosted model), #455 (similarity profile selector, with profiles declared by the server), #458 (similarity model choices as a plain radio list).
+- **DONE Feed triage:** #456 (three layers: heuristics in the client, near-duplicate detection via the existing embedding sidecar with the selected similarity profile, and an LLM review of the uncertain band only, using only the local `homebrain-qwen-m4` model; no hosted path, $0 cost, 300 calls/day by default, configurable). Operator-deployed on 2026-12-20: triage Caddy routes applied (`CADDY_UPDATE=PASS`) and the local model answered the gateway probe (`LITELLM_RERANKER_CHAT=PASS`).
+- **DONE Sources:** #398 (unread badges and feed health attention), #408 (a source is flagged as failing only after 3 failed refreshes).
+- **DONE Settings and copy:** #431 (Settings and Sources: raised grouped cards, pill controls, neutral reader dark themes), #432 (Categories and Hotkeys restyle, Not set key state, one on-accent ink), #446 (Reading tab split into Reading & Gestures, AI & Summaries, and Offline & Data), #400 (sentence case and no mid-word breaks), #401 (Liquid Glass recipe, one blue scale, stronger unread styling), #402 (Smart Views and remaining hard-coded strings localized).
+- **DONE Deploy and Caddy:** #395 (Caddy edge-owned HSTS; story ranker sidecar deploy; `READER_STORY_RANKING` flag), #451 (sidecar IPv4 addresses pinned on the reader network), #457 (similarity profile list routed on the production Caddyfile), #460 (release script accepts the previous profiles Caddyfile as a prior state, which unblocked the triage Caddy routes; operator-deployed 2026-12-20).
+- **DONE CI and tooling:** #390 (docs: close the 2026-12-07 wave in the roadmap and project state), #439 (e2e suite runs once on pull requests; three-run stability kept on manual dispatch).
+
+### Owner decisions settled since 2026-12-07
+
+- Summarize runs only on an explicit user action (tap, or hold and the S shortcut when AI is available); that action is the consent; pt-BR is the default summary language, existing preferences are kept (#447).
+- News titles and feed and category titles are never ellipsized in navigation (#449, #454, #459).
+- The feed triage LLM review uses only the local model; its hosted path was removed. The embedding layer uses the selected similarity profile (#456).
+- Priority devices are iPhone Air, iPhone Duo (open and closed) and Z Fold 8 (open and closed). Mobile behaviour comes first, with no spend on keyboard-only paths for now (owner instruction, not a PR).
+- The similarity profile is selectable in Settings (#455, #458).
+
+### Still open after this wave
+
+- Open owner decisions are listed in `### Owner decisions pending` in the 2026-12-07 wave close below.
+- Story Groups (NF-E05) on real feeds, now able to reuse the triage near-duplicate layer.
+- Deterministic Essential of Today (NF-0601).
+- Reader meta separator on narrow panes (in progress).
+- Reduce credential exposure in localStorage, and add per-account rate limits on the sidecars (audit P1).
+- Large-file split, React component tests and gradual `checkJs` (audit P2).
+
+---
+
 ## Wave close (2026-12-07; PRs #365–#383, #385–#389)
 
 This addendum records what merged on `main` on 2026-12-07, up to `5bd2655c800a08a393caf7c22deae7fb2efd4d9b` (#388). It does not replace the verified 2026-11-26 snapshot above: runtime parity, production SHA and physical-device evidence stay as recorded there. Nothing here authorizes a merge, deployment, provider activation or new persistent state beyond what each PR states.
