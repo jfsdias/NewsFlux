@@ -64,19 +64,29 @@
   justify-content: flex-start;
   gap: 0;
   margin-inline-start: calc(-1 * var(--article-meta-separator-width));
-  white-space: nowrap;
 }
 
 .article-meta-row .article-source,
 .article-meta-row .article-date {
   display: inline-flex;
   min-width: 0;
+  max-width: 100%;
   flex: 0 1 auto;
   align-items: center;
   /* ArticleDetail.css centres .article-date with auto margins, which would eat the row's free space. */
   margin: 0;
   font: inherit;
-  white-space: nowrap;
+}
+
+/* The item's text sits in its own span (ArticleDetail). A flex line is sized by its items'
+   max-content, so an item that fits moves to the next line whole; only an item wider than the
+   whole line shrinks and then breaks inside itself — anywhere, never clipped or ellipsized.
+   The date and the read time are far narrower than any line, so at normal widths they never
+   break internally. The leading separator is flex: none, so it never detaches from the start
+   of its item. */
+.article-meta-row .article-meta-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .article-meta-line .article-source-link {
@@ -115,6 +125,16 @@
   width: var(--article-meta-separator-width);
   margin: 0;
   text-align: center;
+}
+
+/* The meta line is the clip box, and the row hangs one separator width into its clipped zone, so
+   the first item starts at the box edge: an outward focus ring would be cut off there (the
+   immersive hero clips with overflow-x: clip). Links and buttons inside the meta line therefore
+   draw the same ring inset — same colour and width tokens, only the offset moves inside the box.
+   A negative offset insets on every side, so the ring is fully visible in LTR and in RTL. */
+.article-meta-line :is(a, button):focus-visible {
+  outline: 2px solid var(--nf-focus-ring, rgb(var(--primary-6)));
+  outline-offset: -2px;
 }
 
 .article-content .article-meta {

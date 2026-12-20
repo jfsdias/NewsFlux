@@ -858,6 +858,8 @@ const ArticleDetail = forwardRef((_, ref) => {
   // inline-start by one separator width into the clipped outer box (ReaderChrome.css), so the
   // separator of whichever item opens a visual line is never visible: no line starts or ends with
   // a "·". The separators are aria-hidden, so screen readers still get the items only, no dots.
+  // Each item's text sits in its own span, so an item wider than the whole line can break inside
+  // itself instead of being clipped (ReaderChrome.css).
   const metaSeparator = (
     <span aria-hidden="true" className="article-meta-separator">
       ·
@@ -924,7 +926,7 @@ const ArticleDetail = forwardRef((_, ref) => {
             {metaParts.map((part) => (
               <span key={part} className="article-date">
                 {metaSeparator}
-                {part}
+                <span className="article-meta-text">{part}</span>
               </span>
             ))}
           </div>

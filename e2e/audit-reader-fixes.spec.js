@@ -10,6 +10,10 @@ import { expect, test } from "./support/fixtures.js"
  *  5. Bundled fonts have a real bold face: headlines resolve to it instead of regular.
  *  6. At a 475px reader pane (the iPhone Duo open in landscape) the meta line wraps instead of
  *     clipping: every item stays fully visible and no separator is orphaned at a line edge.
+ *  7. An item wider than the whole meta line (a 120-character author) breaks inside itself at
+ *     narrow widths: every character stays inside the meta box and nothing is ellipsized.
+ *  8. The source link's :focus-visible ring is drawn inset inside the meta line's clip box, so
+ *     it is fully visible in LTR and in RTL.
  */
 
 const PHONE = { width: 390, height: 844 }
@@ -18,6 +22,13 @@ const DUO_PANE = { width: 475, height: 669 }
 const ENTRY = "/all/entry/3"
 const LONG_AUTHOR =
   "Alexandria Montgomery-Featherstonehaugh and Bartholomew Wolfeschlegelstein-Hausen"
+// A 120-character author whose first 100 characters are one unbroken run: wider than any phone
+// line, so the item has to break inside itself.
+const UNBROKEN_AUTHOR_RUN = "BartholomewWolfeschlegelsteinhausenMontgomeryFeatherstonehaugh".padEnd(
+  100,
+  "x",
+)
+const LONG_AUTHOR_120 = `${UNBROKEN_AUTHOR_RUN} von und zu Hohenlohe`.slice(0, 120)
 const LONG_SOURCE =
   "International Consortium for Very Long Newsletter Names and Extended Source Titles Bureau"
 
@@ -142,6 +153,8 @@ const metaLineReport = (metaLine) =>
     const items = [...(row?.children ?? [])].map((item) => {
       const chars = charRects(item, true)
       const name = item.querySelector(".article-source-name")
+      const text = item.querySelector(".article-meta-text")
+      const textStyle = getComputedStyle(text ?? name ?? item)
       const rect = item.getBoundingClientRect()
       return {
         kind: item.classList.contains("article-source") ? "source" : "meta",
@@ -156,6 +169,11 @@ const metaLineReport = (metaLine) =>
               overflowWrap: getComputedStyle(name).overflowWrap,
             }
           : null,
+        textStyle: {
+          textOverflow: textStyle.textOverflow,
+          overflowWrap: textStyle.overflowWrap,
+          whiteSpace: textStyle.whiteSpace,
+        },
       }
     })
 
@@ -410,7 +428,137 @@ test("AUDIT-READER-9: at a 475px reader pane the meta line wraps with every item
   const tops = wideReport.items.map((item) => item.textTop)
   expect(Math.max(...tops) - Math.min(...tops), "one line, same text top").toBeLessThanOrEqual(2)
   expect(wide.errors).toEqual([])
+
+  // (d) A 120-character author (a 100-character unbroken run at its start) at 320x568, 466x678
+  // and 475x669: the author item is wider than the whole line, so it must break inside itself.
+  // Every character of every item stays inside the meta box and no item is ellipsized.
+  for (const { width, height } of [
+    { width: 320, height: 568 },
+    { width: 466, height: 678 },
+    { width: 475, height: 669 },
+  ]) {
+    const { page, errors } = await openReader(openApp, {
+      width,
+      height,
+      path: null,
+      settings: { themeMode: "dark", immersiveReader: false },
+    })
+    await page.route(/\/v1\/entries/u, async (route) => {
+      const response = await route.fetch()
+      const body = await response.json()
+      for (const entry of [body, ...(body.entries ?? [])]) {
+        if ("author" in entry) {
+          entry.author = LONG_AUTHOR_120
+        }
+      }
+      await route.fulfill({ response, json: body })
+    })
+    await page.goto(ENTRY)
+    const metaLine = page.locator(".article-meta-line").first()
+    await expect(metaLine).toContainText(LONG_AUTHOR_120.slice(0, 30))
+    const report = await metaLineReport(metaLine)
+    expect(report.items.length, `source + author + date + read time at ${width}px`).toBe(4)
+    expect(
+      report.items.some((item) => item.text === LONG_AUTHOR_120),
+      "the 120-character author is a meta item",
+    ).toBe(true)
+    expect(report.lines.length, `the meta line wrapped at ${width}px`).toBeGreaterThanOrEqual(2)
+    for (const item of report.items) {
+      expect(item.charCount, `${item.kind} item has characters at ${width}px`).toBeGreaterThan(0)
+      expect(
+        item.clippedChars,
+        `${item.kind} item "${item.text.slice(0, 24)}..." is clipped at ${width}px`,
+      ).toBe(0)
+      expect(
+        item.textStyle.textOverflow,
+        `${item.kind} item "${item.text.slice(0, 24)}..." is ellipsized at ${width}px`,
+      ).not.toBe("ellipsis")
+    }
+    expect(errors).toEqual([])
+  }
 })
+
+for (const direction of ["ltr", "rtl"]) {
+  test(`AUDIT-READER-10-${direction}: the source link's focus ring is inset and fully inside the meta line's clip box`, async ({
+    openApp,
+  }) => {
+    const { page, errors } = await openReader(openApp, {
+      ...PHONE,
+      settings: { immersiveReader: true },
+    })
+    const link = page.locator(".imm-hero .article-meta-line .article-source-link").first()
+    await expect(link).toBeVisible()
+    if (direction === "rtl") {
+      // There is no RTL fixture: flip the article container itself.
+      await page.evaluate(() => {
+        document.querySelector(".article-container").setAttribute("dir", "rtl")
+      })
+    }
+    // One Tab switches the page to keyboard modality, so the programmatic focus below matches
+    // :focus-visible; no keyboard-navigation feature is involved.
+    await page.keyboard.press("Tab")
+    await link.evaluate((element) => element.focus())
+    await expect(link).toBeFocused()
+
+    const report = await link.evaluate((element) => {
+      const style = getComputedStyle(element)
+      const rect = element.getBoundingClientRect()
+      // The painted ring is the link's rect inflated by the outline width and offset.
+      const grow = Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset)
+      const outline = {
+        left: rect.left - grow,
+        right: rect.right + grow,
+        top: rect.top - grow,
+        bottom: rect.bottom + grow,
+      }
+      // Every clipping ancestor must contain the whole outline rect; the meta line is the
+      // innermost one (the immersive hero sets overflow-x: clip on it).
+      const clips = []
+      for (let node = element.parentElement; node; node = node.parentElement) {
+        const { overflowX, overflowY } = getComputedStyle(node)
+        if (overflowX !== "visible" || overflowY !== "visible") {
+          const box = node.getBoundingClientRect()
+          clips.push({
+            overflowX,
+            inside:
+              outline.left >= box.left - 0.5 &&
+              outline.right <= box.right + 0.5 &&
+              outline.top >= box.top - 0.5 &&
+              outline.bottom <= box.bottom + 0.5,
+          })
+        }
+      }
+      // The ring colour the meta line's own rule draws: the focus-ring token.
+      const probe = document.createElement("div")
+      probe.style.outline = "2px solid var(--nf-focus-ring, rgb(var(--primary-6)))"
+      document.querySelector(".article-container").append(probe)
+      const ringColour = getComputedStyle(probe).outlineColor
+      probe.remove()
+      return {
+        focusVisible: element.matches(":focus-visible"),
+        outlineStyle: style.outlineStyle,
+        outlineWidth: style.outlineWidth,
+        outlineOffset: style.outlineOffset,
+        outlineColor: style.outlineColor,
+        ringColour,
+        clips,
+      }
+    })
+    expect(report.focusVisible, ":focus-visible matches after one Tab plus focus()").toBe(true)
+    expect(report.outlineStyle).toBe("solid")
+    expect(report.outlineWidth).toBe("2px")
+    expect(report.outlineOffset).toBe("-2px")
+    expect(report.outlineColor).toBe(report.ringColour)
+    expect(report.clips.length, "the meta line is a clipping ancestor").toBeGreaterThan(0)
+    for (const clip of report.clips) {
+      expect(
+        clip.inside,
+        `the focus ring is clipped by an overflow-${clip.overflowX} ancestor`,
+      ).toBe(true)
+    }
+    expect(errors).toEqual([])
+  })
+}
 
 for (const alignment of ["left", "center"]) {
   test(`AUDIT-READER-3-${alignment}: the image caption follows the ${alignment} title alignment and hugs its image`, async ({
