@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { test } from "node:test"
 
 // Every shipped locale must carry exactly the keys of en-US.json, with the same polyglot
-// interpolation tokens (%{name}) and the same smart_count plural segments (||||) per key.
+// interpolation tokens (%{name}) in every smart_count plural segment (||||) of each key.
 
 const readLocale = (name) =>
   JSON.parse(readFileSync(new URL(`../locales/${name}.json`, import.meta.url), "utf8"))
@@ -23,7 +23,7 @@ const flatten = (object, prefix = "", out = {}) => {
 const interpolationTokens = (value) =>
   [...String(value).matchAll(/%\{[^}]+\}/g)].map((match) => match[0]).toSorted()
 
-const pluralSegmentCount = (value) => String(value).split("||||").length
+const pluralSegments = (value) => String(value).split("||||")
 
 const enUS = flatten(readLocale("en-US"))
 const ptBR = flatten(readLocale("pt-BR"))
@@ -39,23 +39,18 @@ test("every pt-BR value is a non-empty string", () => {
   }
 })
 
-test("every key keeps the same interpolation tokens in pt-BR as in en-US", () => {
+test("every key keeps the same interpolation tokens per plural segment in pt-BR as in en-US", () => {
   for (const [key, enValue] of Object.entries(enUS)) {
-    assert.deepEqual(
-      interpolationTokens(ptBR[key]),
-      interpolationTokens(enValue),
-      `${key} interpolation tokens differ`,
-    )
-  }
-})
-
-test("every key keeps the same smart_count plural segments in pt-BR as in en-US", () => {
-  for (const [key, enValue] of Object.entries(enUS)) {
-    assert.equal(
-      pluralSegmentCount(ptBR[key]),
-      pluralSegmentCount(enValue),
-      `${key} plural segment count differs`,
-    )
+    const enSegments = pluralSegments(enValue)
+    const ptSegments = pluralSegments(ptBR[key])
+    assert.equal(ptSegments.length, enSegments.length, `${key} plural segment count differs`)
+    for (const [index, enSegment] of enSegments.entries()) {
+      assert.deepEqual(
+        interpolationTokens(ptSegments[index]),
+        interpolationTokens(enSegment),
+        `${key} plural segment ${index} interpolation tokens differ`,
+      )
+    }
   }
 })
 
