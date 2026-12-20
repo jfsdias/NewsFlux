@@ -115,10 +115,26 @@ This addendum records what merged on `main` from 2026-12-07 to 2026-12-20, up to
 
 - Open owner decisions are listed in `### Owner decisions pending` in the 2026-12-07 wave close below.
 - Story Groups (NF-E05) on real feeds, now able to reuse the triage near-duplicate layer.
-- Deterministic Essential of Today (NF-0601).
-- Reader meta separator on narrow panes (in progress).
+- Deterministic Essential of Today (NF-0601) (merged #464).
+- Reader meta separator on narrow panes (merged #463).
 - Reduce credential exposure in localStorage, and add per-account rate limits on the sidecars (audit P1).
 - Large-file split, React component tests and gradual `checkJs` (audit P2).
+
+---
+
+## Items 1–2 close (2026-12-20; PRs #462–#465)
+
+- **MERGED NF-0503 Quiet-source diversity:** #462 (squash 5ce0d098). Opt-in "Balance sources" toggle in Home tools, default off (off reproduces V1 exactly); when on, caps at 2 stories per source in the top 5 of Essentials and explains each lift ("Why?") with Undo; no read mutations. E2E NF-0503-* (4 scenarios, incl. Duo-open fold).
+- **MERGED NF-0601 Deterministic Essential of Today:** #464 (squash 19052e49). Read-only "View briefing" sheet over the same Essentials selection; no setting, no model calls, no writes; works with AI off or model unavailable; original links only (unsafe URLs dropped); relative times frozen to the snapshot time. E2E NF-0601-* (6 scenarios).
+- **MERGED Reader meta separator:** #463 (squash c6ffabb1, audit leftover). Meta line wraps instead of clipping, no orphan "·" at line edges, long author names wrap inside the item, focus ring drawn inset. E2E AUDIT-READER-9/10.
+- **MERGED NF-0402 Home visual related coverage + NF-0403 Group UX quality:** #465 (squash ef70ac93). Story groups show honest counts "N sources · M articles" (or "N copies" for one source), counting distinct feeds; disclosure explains provenance and lists every member; "Show separately" is session-only, with Undo; matcher and ranker unchanged; no Miniflux writes. E2E NF-0402-COVERAGE-DUO-CLOSED and NF-0403-* (5).
+- Contract: v95 (scenario contract on `main`).
+- Deploy: merged; reader deploy pending (owner).
+- Open:
+  - NF-0402 `HOME_HARD_NEGATIVE_GATE=FAIL_FOR_PROMOTION` and real-corpus validation remain open.
+  - Physical-device QA on iPhone Duo and Z Fold 8 pending.
+  - Relevance review and "Para você" remain gated on owner decisions.
+  - Flaky test: FEED-TRIAGE-15 (from #456) failed once in CI on #465 with 12 unexpected mark-read mutations during scroll; passed on rerun and 8/8 locally; follow-up candidate.
 
 ---
 
