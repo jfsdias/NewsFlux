@@ -117,7 +117,7 @@ test("locks down known video embeds with sandbox, referrer policy and lazy loadi
     loading: "lazy",
     referrerpolicy: "strict-origin-when-cross-origin",
     sandbox: VIDEO_EMBED_SANDBOX,
-    src: "https://www.youtube.com/embed/abc123",
+    src: "https://www.youtube-nocookie.com/embed/abc123",
     width: "560",
   })
   assert.equal(VIDEO_EMBED_SANDBOX, "allow-scripts allow-same-origin allow-presentation")
@@ -343,4 +343,25 @@ test("keeps sibling links consistent for the reader's node handlers", () => {
 test("returns nothing for empty or non-string input", () => {
   assert.deepEqual(parseSanitizedArticleHtml(""), [])
   assert.deepEqual(parseSanitizedArticleHtml(null), [])
+})
+
+test("keeps privacy-enhanced YouTube and Vimeo and rewrites standard YouTube embeds", () => {
+  const youtube = "https://www.youtube-nocookie.com/embed/a-b_1?start=3&end=8"
+  for (const src of [
+    youtube,
+    youtube.replace("www.youtube-nocookie.com", "youtube.com"),
+    "https://player.vimeo.com/video/1",
+  ]) {
+    const iframe = find(parseSanitizedArticleHtml(`<iframe src="${src}"></iframe>`), "iframe")
+    assert.equal(iframe.attribs.src, src.replace("://youtube.com/", "://www.youtube-nocookie.com/"))
+  }
+})
+
+test("links rejected HTTPS players and drops insecure embeds", () => {
+  const src = "https://player.twitch.tv/?channel=example"
+  const markup = render(`<iframe src="${src}"></iframe>`)
+  assert.doesNotMatch(markup, /<iframe/)
+  assert.ok(markup.includes(`href="${src}"`))
+  assert.ok(markup.includes(">Open video</a>"))
+  assert.equal(render('<iframe src="http://player.twitch.tv/"></iframe>'), "")
 })

@@ -253,22 +253,7 @@ const URL_ATTRIBUTES = {
 const IMAGE_SOURCE_TAGS = new Set(["img", "source"])
 
 // Known video players that may be embedded. Everything else becomes a plain link.
-const VIDEO_EMBED_HOSTS = new Set([
-  "clips.twitch.tv",
-  "embed.ted.com",
-  "fast.wistia.com",
-  "fast.wistia.net",
-  "geo.dailymotion.com",
-  "player.bilibili.com",
-  "player.twitch.tv",
-  "player.vimeo.com",
-  "streamable.com",
-  "www.dailymotion.com",
-  "www.loom.com",
-  "www.youtube-nocookie.com",
-  "www.youtube.com",
-  "youtube.com",
-])
+const VIDEO_EMBED_HOSTS = new Set(["player.vimeo.com", "www.youtube-nocookie.com"])
 export const VIDEO_EMBED_SANDBOX = "allow-scripts allow-same-origin allow-presentation"
 const VIDEO_EMBED_REFERRER_POLICY = "strict-origin-when-cross-origin"
 const VIDEO_EMBED_PERMISSIONS = new Set(["encrypted-media", "fullscreen", "picture-in-picture"])
@@ -405,7 +390,13 @@ export const getAllowedVideoEmbedUrl = (src) => {
     if (url.protocol !== "https:" || url.username || url.password) {
       return null
     }
-    return VIDEO_EMBED_HOSTS.has(url.hostname.toLowerCase()) ? url.href : null
+    if (
+      (url.host === "www.youtube.com" || url.host === "youtube.com") &&
+      /^\/embed\/[\w-]+$/.test(url.pathname)
+    ) {
+      url.hostname = "www.youtube-nocookie.com"
+    }
+    return VIDEO_EMBED_HOSTS.has(url.host) ? url.href : null
   } catch {
     return null
   }
@@ -446,10 +437,10 @@ const sanitizeIframe = (node) => {
   }
 
   const href = attribs.src
-  if (!href || !isExternalLink(href) || !isSafeUrl(href, MEDIA_SCHEMES)) {
+  if (!href || !/^https:\/\//i.test(href) || !URL.canParse(href)) {
     return []
   }
-  const link = createElement("a", withExternalLinkTarget({ href }), [new Text(href)])
+  const link = createElement("a", withExternalLinkTarget({ href }), [new Text("Open video")])
   return [createElement("p", {}, [link])]
 }
 
