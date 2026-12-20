@@ -36,11 +36,12 @@ export const formatShortDate = (dateString) => {
 
 export const generateReadableDate = (dateString) => dayjs(dateString).format("dddd · LL · LT")
 
-export const generateRelativeTime = (dateString, showDetailed) => {
+// `asOf` (optional, ms or date) freezes the reference time, e.g. a Home snapshot that must not drift.
+export const generateRelativeTime = (dateString, showDetailed, asOf) => {
   const { polyglot } = polyglotState.get()
 
   if (!showDetailed) {
-    const now = dayjs()
+    const now = asOf == null ? dayjs() : dayjs(asOf)
     const target = dayjs(dateString)
     const relativeTime = target.from(now)
     const diffInSeconds = dayjs.duration(now.diff(target)).asSeconds()

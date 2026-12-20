@@ -11,11 +11,11 @@ import { generateRelativeTime } from "@/utils/date"
 import "./HomeBriefing.css"
 
 // Relative publication time with the app's date helper, only for a parseable date.
-const BriefingTime = ({ publishedAt }) => {
+const BriefingTime = ({ asOf, publishedAt }) => {
   if (!Number.isFinite(Date.parse(publishedAt))) {
     return null
   }
-  return <time dateTime={publishedAt}>{generateRelativeTime(publishedAt)}</time>
+  return <time dateTime={publishedAt}>{generateRelativeTime(publishedAt, false, asOf)}</time>
 }
 
 const storyTitle = (story, untitled) =>
@@ -86,7 +86,15 @@ const BriefingActions = ({
   )
 }
 
-const BriefingStory = ({ articleActivation, entriesById, index, onNavigate, polyglot, story }) => {
+const BriefingStory = ({
+  articleActivation,
+  asOf,
+  entriesById,
+  index,
+  onNavigate,
+  polyglot,
+  story,
+}) => {
   const [open, setOpen] = useState(false)
   const coverageId = useId()
   const untitled = polyglot.t("article_card.untitled_article")
@@ -105,7 +113,7 @@ const BriefingStory = ({ articleActivation, entriesById, index, onNavigate, poly
           ) : null}
           <span className="home-briefing-time">
             {" · "}
-            <BriefingTime publishedAt={story.publishedAt} />
+            <BriefingTime asOf={asOf} publishedAt={story.publishedAt} />
           </span>
         </p>
         <BriefingActions
@@ -142,7 +150,7 @@ const BriefingStory = ({ articleActivation, entriesById, index, onNavigate, poly
                         <span className="home-briefing-source">{member.sourceLabel}</span>
                         <span className="home-briefing-time">
                           {" · "}
-                          <BriefingTime publishedAt={member.publishedAt} />
+                          <BriefingTime asOf={asOf} publishedAt={member.publishedAt} />
                         </span>
                       </p>
                       <BriefingActions
@@ -228,6 +236,7 @@ const HomeBriefingSheet = ({
             <BriefingStory
               key={story.entryId ?? index}
               articleActivation={articleActivation}
+              asOf={briefing.asOf}
               entriesById={entriesById}
               index={index}
               polyglot={polyglot}
