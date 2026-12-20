@@ -74,16 +74,6 @@ test("pairs are normalized: a < b, duplicates and bad shapes rejected", () => {
 
   for (const bad of [
     {
-      pairs: [{ entry_a_id: 1, entry_b_id: 1, cosine: 0.9 }],
-      model: { candidate_k: 250 },
-      persistent_state: false,
-    },
-    {
-      pairs: [{ entry_a_id: 1, entry_b_id: 2, cosine: 2 }],
-      model: { candidate_k: 250 },
-      persistent_state: false,
-    },
-    {
       pairs: [
         { entry_a_id: 1, entry_b_id: 2, cosine: 0.9 },
         { entry_a_id: 2, entry_b_id: 1, cosine: 0.8 },
@@ -213,4 +203,21 @@ test("a 400 without PROFILE_UNAVAILABLE (or without a profile) does not fall bac
     /HTTP 400/,
   )
   assert.equal(calls, 1)
+})
+
+test("identical-vector overshoot clamps and bad pairs are isolated", async () => {
+  const result = normalizeNearDuplicatesResponse(
+    await okResponse([
+      ...[1.0000000000000002, -1.000001, 1.000002, Number.NaN].map((cosine, i) => ({
+        entry_a_id: 1,
+        entry_b_id: i + 2,
+        cosine,
+      })),
+      { entry_a_id: 1, entry_b_id: 1, cosine: 1 },
+    ]).json(),
+  )
+  assert.deepEqual(
+    result.pairs.map((p) => p.cosine),
+    [1, -1],
+  )
 })

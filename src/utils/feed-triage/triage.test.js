@@ -30,11 +30,13 @@ const LONG_B =
   "The national football team secured a place in the final after a dramatic penalty shootout against the defending champions, with the goalkeeper saving two penalties in the second half of the match. The coach praised the team discipline and said the preparation focused on set pieces and mental strength during the week in the training camp. Thousands of fans gathered in the capital main square to celebrate the victory late into the night, waving flags and singing the national anthem. The federation announced a bonus for each player and a parade through the city center on Friday. Rival clubs congratulated the team, while sports commentators debated whether the defensive strategy used in the second half could be repeated in the final against a stronger opponent."
 
 // Short body by default: below 80 words, so no SimHash interferes with the other rules.
+// Numeric fixture IDs in titles would trigger the headline number-conflict veto.
+const label = (id) => String.fromCodePoint(97 + Math.floor(id / 26), 97 + (id % 26))
 const entry = (id, overrides = {}) => ({
   id,
   feed_id: 10,
   feed: { id: 10, title: "Portal Exemplo" },
-  title: `Notícia ${id}`,
+  title: `Notícia ${label(id)}`,
   url: `https://portal.example.invalid/news/${id}`,
   published_at: new Date(NOW - id * 60_000).toISOString(),
   content: `<p>Texto ${id}.</p>`,
@@ -130,7 +132,8 @@ const OLD_LOW_VOCAB_BODY = [
 // Titles whose pairwise token Dice is exactly 0.5: above the SimHash title floor
 // (SIMHASH_TITLE_DICE_MIN) but below the plain title clause (TITLE_DICE_MIN = 0.6), so the ONLY
 // rule that could group these entries is the SimHash content rule itself.
-const diceHalfTitle = (i) => `Comum alfa beta gama delta u${i}a u${i}b u${i}c u${i}d u${i}e`
+const diceHalfTitle = (i) =>
+  `Comum u${label(i)}a u${label(i)}b u${label(i)}c u${label(i)}d u${label(i)}e de alfa beta gama delta`
 
 test("150 distinct low-vocabulary entries do NOT mass-collapse on SimHash", () => {
   // The fixture really is the old failure mode: >= 80 words, SimHash present, and every pair
@@ -364,11 +367,16 @@ test("Dice of normalized title tokens >= 0.6 groups paraphrases", () => {
     entry(1, { title: "Chuva forte causa alagamentos na zona sul da cidade" }),
     entry(2, {
       title: "Alagamentos na zona sul da cidade são causados por chuva forte",
-      feed_id: 99,
-      feed: { id: 99, title: "Outro" },
     }),
   ]
   const groups = findRepeatedGroups(prepared(entries))
+  assert.deepEqual(findRepeatedGroups(prepared([entries[0], { ...entries[1], feed_id: 99 }])), [])
+  assert.deepEqual(
+    findRepeatedGroups(
+      prepared([entries[0], { ...entries[1], published_at: "2026-12-16T00:00:00Z" }]),
+    ),
+    [],
+  )
   assert.equal(groups.length, 1)
 })
 
@@ -722,5 +730,33 @@ test("applyReviewVerdicts confirms an uncertain dup pair into a group but never 
   assert.ok(
     mergedL2.groups.some((group) => group.memberIds.includes(610) && group.memberIds.includes(611)),
     "the LLM never overrides an L2 hit",
+  )
+})
+
+test("cross-feed pairs are neither reviewed nor grouped by confirmation", () => {
+  const list = [
+    entry(1, { title: "Banco anuncia crédito" }),
+    entry(2, { title: "Financiamento rural", feed_id: 20 }),
+  ]
+  assert.deepEqual(
+    uncertainReviewItems(list, { nearDupPairs: [{ entryAId: 1, entryBId: 2, cosine: 0.89 }] })
+      .items,
+    [],
+  )
+  assert.deepEqual(findRepeatedGroups(prepared(list), { confirmedPairs: new Set(["1:2"]) }), [])
+})
+
+test("a neutral bridge cannot join conflicting headlines", () => {
+  const list = [
+    "Acidente deixa 3 mortos em rodovia federal",
+    "Acidente deixa mortos em rodovia federal",
+    "Acidente deixa 5 mortos em rodovia federal",
+  ].map((title, i) => entry(i + 1, { title }))
+  for (const pair of [list.slice(0, 2), list.slice(1)]) {
+    assert.equal(findRepeatedGroups(prepared(pair)).length, 1)
+  }
+  assert.deepEqual(
+    findRepeatedGroups(prepared(list)).map((g) => g.memberIds),
+    [[1, 2]],
   )
 })

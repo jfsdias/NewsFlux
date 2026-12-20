@@ -7,7 +7,6 @@ import { polyglotState } from "@/hooks/useLanguage"
 import useRefreshCounts from "@/hooks/useRefreshCounts"
 import {
   contentState,
-  displayedEntriesState,
   invalidateArticleList,
   setActiveContent,
   setEntries,
@@ -17,6 +16,7 @@ import {
   visibleCategoriesState,
   visibleFeedsState,
 } from "@/store/dataState"
+import { visibleEntriesState } from "@/store/feedTriageState"
 import { settingsState } from "@/store/settingsState"
 import { hasArticleListFilters } from "@/utils/article-list-filters"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
@@ -122,7 +122,7 @@ const useMarkRelativeRead = () => {
   return useCallback(
     async (anchorId, direction) => {
       const content = contentState.get()
-      const targetIds = getRelativeUnreadTargetIds(displayedEntriesState.get(), anchorId, direction)
+      const targetIds = getRelativeUnreadTargetIds(visibleEntriesState.get(), anchorId, direction)
       if (targetIds.length === 0) {
         return
       }

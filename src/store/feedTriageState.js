@@ -1,11 +1,17 @@
 import { atom, computed } from "nanostores"
 
 import { authState } from "./authState"
-import { contentState, duplicateProjectionState } from "./contentState"
+import {
+  activeContentIdState,
+  contentState,
+  displayedEntriesState,
+  duplicateProjectionState,
+} from "./contentState"
 import { dataState } from "./dataState"
 import { settingsState } from "./settingsState"
 
 import { getNearDuplicates, nearDuplicatesEndpoint } from "@/utils/feed-triage/api"
+import { CLICKBAIT_MODEL, feedClickbaitThreshold } from "@/utils/feed-triage/clickbait"
 import { getTriageReview, triageReviewEndpoint } from "@/utils/feed-triage/review"
 import {
   applyReviewVerdicts,
@@ -171,7 +177,7 @@ const boundedAbortController = (timeoutMs) => {
 
 const stableScopeHash = (entries) => {
   const input = JSON.stringify(
-    entries.map((entry) => [entry?.id, entry?.title, entry?.published_at, entry?.url]),
+    entries.map((entry) => [entry?.id, entry?.title]).toSorted(([a], [b]) => a - b),
   )
   let hash = 0xcb_f2_9c_e4_84_22_23_25n
   for (const character of input) {
@@ -265,9 +271,14 @@ export const startFeedTriageRuntime = ({
       typeof settings.similarityProfile === "string" && settings.similarityProfile
         ? settings.similarityProfile
         : "server-default"
-    const scope = `${data.sessionRevision}:${content.infoFrom}:${content.infoId}:${content.articleListRevision}:${profileId}:${stableScopeHash(entries)}`
+    const windowEntries = entries.slice(0, TRIAGE_ENTRY_CAP)
+    const scope = `${data.sessionRevision}:${content.infoFrom}:${content.infoId}:${content.articleListRevision}:${profileId}:${stableScopeHash(windowEntries)}:${Boolean(settings.feedTriage)}`
+    if (scope === latestScope) {
+      return
+    }
+    const generation = ++sequence
     latestScope = scope
-    const stillCurrent = () => !disposed && latestScope === scope
+    const stillCurrent = () => !disposed && generation === sequence
 
     const clearStates = () => {
       feedTriageResultState.set({ scope, largeView: false, groups: [], clickbait: {} })
@@ -286,8 +297,7 @@ export const startFeedTriageRuntime = ({
       return
     }
 
-    const requestId = `feed-triage-${++sequence}`
-    const windowEntries = entries.slice(0, TRIAGE_ENTRY_CAP)
+    const requestId = `feed-triage-${generation}`
     const largeView = isLargeView(windowEntries)
 
     const runAndPublish = async (pairs, nearDupMinCosine) => {
@@ -455,17 +465,14 @@ export const startFeedTriageRuntime = ({
     }
   }
 
-  const unsubscribeContent = contentState.listen(refresh)
-  const unsubscribeSettings = settingsState.listen(refresh)
-  const unsubscribeDismissals = feedTriageDismissalsState.listen(refresh)
+  // This projection already observes content, settings, session and duplicate expansion.
+  const unsubscribeProjection = duplicateProjectionState.listen(refresh)
   queueMicrotask(refresh)
 
   return () => {
     disposed = true
     runtimeStarted = false
-    unsubscribeContent()
-    unsubscribeSettings()
-    unsubscribeDismissals()
+    unsubscribeProjection()
     abortController?.abort()
     reviewAbortController?.abort()
   }
@@ -475,14 +482,14 @@ export const startFeedTriageRuntime = ({
 // hidden when the user asked for it (reversible), canonical order untouched.
 export const feedTriageProjectionState = computed(
   [
-    duplicateProjectionState,
+    displayedEntriesState,
     feedTriageResultState,
     feedTriageViewState,
     settingsState,
     dismissedClickbaitEntriesState,
+    feedTriageDismissalsState,
   ],
-  (projection, result, view, settings, dismissed) => {
-    const entries = projection?.entries ?? []
+  (entries, result, view, settings, dismissed, dismissCounts) => {
     if (!settings.feedTriage || result.scope === null || !result.largeView) {
       return {
         scope: result.scope,
@@ -498,8 +505,21 @@ export const feedTriageProjectionState = computed(
     const projected = projectRepeatedGroups(entries, result.groups, ids)
     // Local "not clickbait" feedback removes the badge for that entry right away.
     const clickbaitById = {}
-    for (const [id, value] of Object.entries(result.clickbait ?? {})) {
-      clickbaitById[id] = dismissed.has(Number(id)) ? { ...value, isClickbait: false } : value
+    // Reapply a raised local threshold to cached scores without rerunning the worker or LLM.
+    for (const entry of entries) {
+      const id = Number(entry.id)
+      const value = result.clickbait?.[id]
+      if (!value) {
+        continue
+      }
+      const count = dismissCounts[entry.feed_id ?? entry.feed?.id] ?? 0
+      const threshold = feedClickbaitThreshold(CLICKBAIT_MODEL.threshold, count)
+      const belowRaisedThreshold =
+        threshold > value.threshold && value.score < threshold && !value.signals?.includes("llm")
+      clickbaitById[id] =
+        dismissed.has(id) || belowRaisedThreshold
+          ? { ...value, threshold, isClickbait: false }
+          : value
     }
     const visible = settings.hideClickbait
       ? projected.entries.filter((entry) => !clickbaitById[Number(entry?.id)]?.isClickbait)
@@ -527,3 +547,32 @@ export const toggleRepeatedGroup = (id) => {
   }
   feedTriageViewState.set({ scope: scope ?? current.scope, ids: next })
 }
+
+export const visibleEntriesState = computed(
+  feedTriageProjectionState,
+  (projection) => projection.entries,
+)
+
+export const activeEntryIndexState = computed(
+  [activeContentIdState, visibleEntriesState],
+  (activeContentId, filteredEntries) => {
+    if (activeContentId === null) {
+      return -1
+    }
+    return filteredEntries.findIndex((entry) => entry.id === activeContentId)
+  },
+)
+
+export const prevContentState = computed(
+  [activeEntryIndexState, visibleEntriesState],
+  (activeEntryIndex, filteredEntries) => {
+    return filteredEntries[activeEntryIndex - 1]
+  },
+)
+
+export const nextContentState = computed(
+  [activeEntryIndexState, visibleEntriesState],
+  (activeEntryIndex, filteredEntries) => {
+    return filteredEntries[activeEntryIndex + 1]
+  },
+)

@@ -7,7 +7,6 @@ import useContentContext from "@/hooks/useContentContext"
 import { polyglotState } from "@/hooks/useLanguage"
 import {
   contentState,
-  displayedEntriesState,
   duplicateProjectionState,
   duplicateViewState,
   setArticleListSource,
@@ -23,6 +22,7 @@ import {
   visibleCategoriesState,
   visibleFeedsState,
 } from "@/store/dataState"
+import { visibleEntriesState } from "@/store/feedTriageState"
 import { settingsState } from "@/store/settingsState"
 import buildArticleListRequestKey from "@/utils/article-list-request-key"
 import { get24HoursAgoTimestamp } from "@/utils/date"
@@ -45,7 +45,7 @@ const useReaderNavigation = ({ source, sourceId, getEntries, homeProjection }) =
   const { entryListRef, handleEntryClick } = useContentContext()
   const content = useStore(contentState)
   const settings = useStore(settingsState)
-  const displayedEntries = useStore(displayedEntriesState)
+  const displayedEntries = useStore(visibleEntriesState)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const categories = useStore(visibleCategoriesState)
   const feeds = useStore(visibleFeedsState)
@@ -193,9 +193,7 @@ const useReaderNavigation = ({ source, sourceId, getEntries, homeProjection }) =
       return {
         entries: appended.entries,
         sequenceIds:
-          source === "home"
-            ? appended.sequenceIds
-            : displayedEntriesState.get().map(({ id }) => id),
+          source === "home" ? appended.sequenceIds : visibleEntriesState.get().map(({ id }) => id),
       }
     },
     [homeProjection?.highlightIds, settings.pageSize, source, sourceId],

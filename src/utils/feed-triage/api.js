@@ -29,21 +29,20 @@ const normalizePositiveInteger = (value) => {
 const normalizePair = (pair) => {
   const entryAId = normalizePositiveInteger(pair?.entry_a_id)
   const entryBId = normalizePositiveInteger(pair?.entry_b_id)
-  const cosine = Number(pair?.cosine)
+  const cosine = pair?.cosine
   if (
     entryAId === null ||
     entryBId === null ||
     entryAId === entryBId ||
     !Number.isFinite(cosine) ||
-    cosine < -1 ||
-    cosine > 1
+    Math.abs(cosine) > 1 + 1e-6
   ) {
-    throw new TypeError("Invalid near-duplicate pair")
+    return null
   }
   return Object.freeze({
     entryAId: Math.min(entryAId, entryBId),
     entryBId: Math.max(entryAId, entryBId),
-    cosine,
+    cosine: Math.max(-1, Math.min(1, cosine)),
   })
 }
 
@@ -58,7 +57,7 @@ export const normalizeNearDuplicatesResponse = (response) => {
     throw new TypeError("Near-duplicates model contract mismatch")
   }
   const seen = new Set()
-  const pairs = response.pairs.map((pair) => normalizePair(pair))
+  const pairs = response.pairs.map((pair) => normalizePair(pair)).filter(Boolean)
   for (const pair of pairs) {
     const key = `${pair.entryAId}:${pair.entryBId}`
     if (seen.has(key)) {
