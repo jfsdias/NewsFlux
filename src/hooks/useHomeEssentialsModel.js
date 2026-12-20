@@ -1,9 +1,15 @@
 import { useStore } from "@nanostores/react"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 
 import useHomeLearnedAffinity from "@/hooks/useHomeLearnedAffinity"
+import {
+  homeCoverageExcludedEntryIds,
+  homeCoverageSplitState,
+  resetHomeCoverageSplits,
+} from "@/store/homeCoverageSplitState"
 import { settingsState } from "@/store/settingsState"
 import { liveSnapshotKey, snapshotEntriesFor } from "@/utils/home-composition"
+import { splitHomeCoverage } from "@/utils/home-coverage"
 import {
   createStoryIndex,
   projectFocus,
@@ -48,6 +54,14 @@ const useHomeEssentialsModel = ({ enabled, entries, profile, sessionKey, snapsho
   } = useStore(settingsState, {
     keys: ["homeQuietSourceDiversity", "groupHomeStories", "removeDuplicates"],
   })
+  // Session-only "Show separately" splits. They apply here, before anything reads the groups, so
+  // Essentials and every other Home section compose the same projection. The splits belong to the
+  // snapshot they were made on and are dropped when the snapshot refreshes.
+  const splitState = useStore(homeCoverageSplitState)
+  const excludedEntryIds = homeCoverageExcludedEntryIds(sessionKey, splitState)
+  useEffect(() => {
+    resetHomeCoverageSplits(sessionKey)
+  }, [sessionKey])
   const learnedAffinity = useHomeLearnedAffinity(enabled)
   const liveKey = useMemo(() => liveSnapshotKey(frozen, entries), [frozen, entries])
   const loaded = useMemo(() => snapshotEntriesFor(frozen, liveKey), [frozen, liveKey])
@@ -91,6 +105,13 @@ const useHomeEssentialsModel = ({ enabled, entries, profile, sessionKey, snapsho
   // states change.
   const snapshotGroups = useMemo(() => projectStoryGroups(storyIndex, loaded), [storyIndex, loaded])
   const groups = useMemo(() => projectStoryGroups(storyIndex, entries), [storyIndex, entries])
+  // The session's splits reproject the groups before Essentials and the Home composition read
+  // them: a split entry leaves its story and stands as its own single-entry story right after the
+  // group it left, so no section can show it twice or hide it again.
+  const coverageGroups = useMemo(
+    () => splitHomeCoverage(groups, excludedEntryIds, { duplicateOption: removeDuplicates }),
+    [groups, excludedEntryIds, removeDuplicates],
+  )
   const { preferences } = current
   const briefing = useMemo(
     () =>
@@ -121,13 +142,13 @@ const useHomeEssentialsModel = ({ enabled, entries, profile, sessionKey, snapsho
   const items = useMemo(() => {
     const liveById = new Map(entries.map((entry) => [String(entry.id), entry]))
     const live = (entry) => liveById.get(String(entry.id)) ?? entry
-    return buildEssentialItems(briefing.entries, groups).map((item) => ({
+    return buildEssentialItems(briefing.entries, coverageGroups).map((item) => ({
       ...item,
       balanceReason: briefing.reasons?.get(item.entry.id),
       entry: live(item.entry),
       others: item.others.map((other) => live(other)),
     }))
-  }, [briefing, groups, entries])
+  }, [briefing, coverageGroups, entries])
   const updatePreferences = (next) =>
     updateControls({ previousPreferences: preferences, preferences: next })
   const controls = {
@@ -147,8 +168,9 @@ const useHomeEssentialsModel = ({ enabled, entries, profile, sessionKey, snapsho
   return {
     categories,
     controls,
+    excludedEntryIds,
     grouping,
-    groups,
+    groups: coverageGroups,
     items,
     loaded,
     now: frozen.now,

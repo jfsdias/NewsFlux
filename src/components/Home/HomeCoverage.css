@@ -1,0 +1,114 @@
+/*
+ * The coverage disclosure of a grouped Home story (HomeCoverage.jsx): the explanation line and the
+ * stacked member rows under the collapsed label. It lives inside the Essentials item or the Home
+ * row that shows the story, so on the open book (a vertical fold) it stays inside its own pane and
+ * no control of it crosses the crease. Member titles wrap fully: never ellipsized, never clamped.
+ */
+
+.home-coverage-panel {
+  min-width: 0;
+}
+
+.home-coverage-setting-note {
+  color: var(--nf-text-tertiary, var(--color-text-3));
+}
+
+.home-coverage-members {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.home-coverage-member {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  border-top: 1px solid var(--nf-separator-subtle, var(--color-border-2));
+}
+
+.home-coverage-member-link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 0;
+  color: var(--nf-text-primary, var(--color-text-1));
+  text-decoration: none;
+}
+
+.home-coverage-member-link:focus-visible,
+.home-coverage-split:focus-visible {
+  outline: 2px solid var(--nf-focus-ring, var(--color-text-1));
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+.home-coverage-member-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.home-coverage-member-time {
+  color: var(--nf-text-tertiary, var(--color-text-3));
+  font: var(--nf-type-meta);
+}
+
+/* The full title, wrapped: no ellipsis, no line clamp, so scrollWidth never exceeds clientWidth. */
+.home-coverage-member-title {
+  position: relative;
+  display: block;
+  min-width: 0;
+  font: var(--nf-type-body);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-overflow: clip;
+}
+
+/* Read and unread member rows look like read and unread rows in the lists (ArticleEntry.css). */
+.home-coverage-member.unread .home-coverage-member-title {
+  color: var(--nf-text-primary, var(--color-text-1));
+  font-weight: 600;
+}
+
+.home-coverage-member.unread .home-coverage-member-title::before {
+  position: absolute;
+  top: calc(0.7em - 3px);
+  inset-inline-start: -12px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--nf-status-unread, rgb(var(--primary-6)));
+  content: "";
+}
+
+.home-coverage-member.read .home-coverage-member-title {
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font-weight: 400;
+}
+
+/* "Show separately": its own 44px touch target, full width of the pane, under the member row. */
+.home-coverage-split {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0 0 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nf-accent);
+  font: var(--nf-type-label);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+}

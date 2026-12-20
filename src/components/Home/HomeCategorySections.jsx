@@ -62,6 +62,7 @@ const HomeCategorySection = ({ articleActivation, entries, lane, observeRead, ot
             />
             <HomeOtherSources
               articleActivation={articleActivation}
+              entry={entry}
               others={othersById?.get(entry.id)}
               polyglot={polyglot}
             />

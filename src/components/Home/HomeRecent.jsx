@@ -136,6 +136,7 @@ const HomeRecent = ({
             />
             <HomeOtherSources
               articleActivation={articleActivation}
+              entry={entry}
               others={others}
               polyglot={polyglot}
             />

@@ -558,7 +558,7 @@ const HomeEditorial = ({
   // Owner decision: a story appears once on Home. Essentials keeps its stories; Highlights, lanes
   // and Recent drop them and collapse copies and same-story articles into one row. Composed only
   // when its inputs change, not on every render.
-  const { groups, items: essentialItems, removeDuplicates } = essentialsModel
+  const { groups, items: essentialItems, removeDuplicates, excludedEntryIds } = essentialsModel
   const essentialsIds = useMemo(
     () => (essentialsEnabled ? essentialItems.map(({ entry }) => entry.id) : []),
     [essentialsEnabled, essentialItems],
@@ -572,9 +572,10 @@ const HomeEditorial = ({
             groups,
             duplicateOption: removeDuplicates,
             essentialsIds,
+            excludedEntryIds,
           })
         : null,
-    [projection, entries, groups, removeDuplicates, essentialsIds],
+    [projection, entries, groups, removeDuplicates, essentialsIds, excludedEntryIds],
   )
   // Copies hidden under an Essential join its "+N" list, so every hidden article stays reachable.
   const essentialsItemsView = useMemo(
