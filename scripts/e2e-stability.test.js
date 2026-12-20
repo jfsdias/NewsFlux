@@ -234,6 +234,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("LIST-META-") &&
         !id.startsWith("SIM-PROFILE-") &&
         !id.startsWith("DUO-NAV-") &&
+        !id.startsWith("NF-0503-") &&
         !id.startsWith("FEED-TRIAGE-"),
     ).length,
     69,
@@ -248,7 +249,9 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 91)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 92)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0503-")).length, 4)
+  assert.equal(EXPECTED_SCENARIOS.find(({ id }) => id === "NF-0503-DUO-OPEN-FOLD")?.state, "PASSED")
   for (const id of ["NF-FETCH-1", "NF-FETCH-2"]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }

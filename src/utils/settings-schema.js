@@ -203,6 +203,7 @@ const SETTINGS_SCHEMA = {
     sanitize: sanitizeHomePages,
   },
   groupHomeStories: booleanSetting(true),
+  homeQuietSourceDiversity: booleanSetting(false),
   // The immersive reader (full-bleed hero, image tint, side rail) is the default presentation;
   // off restores the classic reader with its top and bottom bars.
   immersiveReader: booleanSetting(true),

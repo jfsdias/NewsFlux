@@ -1,6 +1,7 @@
 import { IconTool } from "@arco-design/web-react/icon"
 import { useId } from "react"
 
+import HomeBalance from "./HomeBalance"
 import HomeSheet from "./HomeSheet"
 
 import useModalToggle from "@/hooks/useModalToggle"
@@ -8,7 +9,7 @@ import { SETTINGS_TAB_KEYS } from "@/utils/settings-navigation"
 
 /**
  * Single entry point for the Home tools (Essentials preferences and source recommendations). The
- * open state is transient component state owned by HomeEssentials; nothing here is persisted.
+ * open state is transient component state owned by HomeEssentials; HomeBalance owns its persistent setting.
  */
 export const HomeToolsTrigger = ({ open, polyglot, onToggle }) => (
   <button
@@ -36,6 +37,7 @@ export const HomeToolsSheet = ({ children, open, polyglot, onClose }) => {
   }
   return (
     <HomeSheet title={polyglot.t("home_page.tools")} visible={open} onClose={onClose}>
+      <HomeBalance polyglot={polyglot} />
       {children}
       <section aria-labelledby={bridgeHeadingId} className="home-tools-bridge">
         <h3 className="home-tools-bridge-heading" id={bridgeHeadingId}>

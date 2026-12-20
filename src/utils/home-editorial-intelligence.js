@@ -2,6 +2,11 @@
 /* eslint-disable import/extensions -- Native Node ESM tests import these utilities directly. */
 import { duplicateKey } from "./duplicate-projection.js"
 import { isThinHeadline } from "./home-headline-substance.js"
+import {
+  buildSourceDiversityPolicy,
+  countEligibleSourceStories,
+  selectDiverseStories,
+} from "./home-source-diversity.js"
 import { scoreHomeStory } from "./home-story-score.js"
 import { HOME_STORY_MAX_SIZE, HOME_STORY_WINDOW_MS } from "./home-story-window.js"
 import { headlineSignature, headlineSimilarity } from "./story-headline-match.js"
@@ -292,6 +297,8 @@ export const buildBriefing = (
     // Entries to rank as already read; by default each entry's own status. Home passes the status
     // each entry had when it first loaded, so reading an Essential does not reorder the list.
     readEntryIds = null,
+    homeQuietSourceDiversity = false,
+    activeFeedId = "",
   } = {},
 ) => {
   const recent = entries.filter((entry) => {
@@ -302,8 +309,9 @@ export const buildBriefing = (
       now - time <= HOME_STORY_WINDOW_MS
     )
   })
+  const balance = homeQuietSourceDiversity && !activeFeedId
   const sourceFrequency = new Map()
-  for (const entry of recent) {
+  for (const entry of balance ? [] : recent) {
     const source = sourceId(entry)
     if (source != null) {
       sourceFrequency.set(String(source), (sourceFrequency.get(String(source)) ?? 0) + 1)
@@ -322,13 +330,16 @@ export const buildBriefing = (
       ),
   )
   // A headline that names no event (a digest, a newsletter, a live page) is not a story to rank.
-  const ranked = recent
-    .filter((entry) => !isThinHeadline(entry.title))
+  const eligible = recent.filter((entry) => !isThinHeadline(entry.title))
+  const policy = balance
+    ? buildSourceDiversityPolicy(countEligibleSourceStories(eligible, storyById), storyById)
+    : null
+  const ranked = eligible
     .map((entry, index) => {
       const sources = storySources[storyById.get(entry.id)]
       const { score } = scoreHomeStory(entry, {
         now,
-        sourceFrequency,
+        sourceFrequency: policy?.frequency ?? sourceFrequency,
         otherSources: sources ? sources.size - Number(sources.has(String(sourceId(entry)))) : 0,
         preferences,
         categoryPreferences,
@@ -339,6 +350,15 @@ export const buildBriefing = (
       return { entry, index, score }
     })
     .toSorted((a, b) => b.score - a.score || a.index - b.index)
+  const summary = {
+    recentCount: recent.length,
+    sourceCount: new Set(entries.map((entry) => sourceId(entry)).filter((id) => id != null)).size,
+    unreadCount: entries.filter((entry) => entry.status === "unread").length,
+  }
+  if (policy) {
+    const { selected, reasons, relaxedConstraints } = selectDiverseStories(ranked, policy)
+    return { entries: selected, reasons, relaxedConstraints, ...summary }
+  }
   const chosen = []
   const usedSources = new Set()
   const usedCategories = new Set()
@@ -381,9 +401,7 @@ export const buildBriefing = (
   }
   return {
     entries: chosen,
-    recentCount: recent.length,
-    sourceCount: new Set(entries.map((entry) => sourceId(entry)).filter((id) => id != null)).size,
-    unreadCount: entries.filter((entry) => entry.status === "unread").length,
+    ...summary,
   }
 }
 

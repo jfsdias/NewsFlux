@@ -47,7 +47,7 @@ const starredProfile = (starred = []) => {
 
 // Home loads entries newest first, so that is the input order here too. `loaded` keeps only the
 // first N (the first pages); `focus` is the Focus on source feed id.
-const rankScenario = (scenario, loaded = Infinity) => {
+const rankScenario = (scenario, loaded = Infinity, overrides = {}) => {
   const entries = projectFocus(
     scenario.entries
       .toSorted((left, right) => left.ageHours - right.ageHours || left.id - right.id)
@@ -55,13 +55,15 @@ const rankScenario = (scenario, loaded = Infinity) => {
       .map((item) => toEntry(item)),
     scenario.focus ?? "",
   )
-  const briefing = buildBriefing(entries, {
+  const options = {
+    ...overrides,
     now,
     preferences: scenario.preferences ?? {},
     groups: groupHomeStories(entries, { duplicateOption: "url" }),
     profile: starredProfile(scenario.starred),
     learnedAffinity: scenario.learned ? learnedAffinityByFeed(scenario.learned) : null,
-  })
+  }
+  const briefing = buildBriefing(entries, options)
   const byId = new Map(scenario.entries.map((item) => [item.id, item]))
   return briefing.entries.map(({ id }) => byId.get(id))
 }
@@ -265,6 +267,186 @@ test("Essentials on the golden set v2: ranking, story grouping and stability", (
         `${scenario.id}${gap}: Essentials overlap after ${loaded} loaded ${overlap.toFixed(2)}`,
       )
       assert.ok(overlap >= (V2_FLOORS.stability[scenario.id] ?? 1), scenario.id)
+    }
+  }
+})
+
+test("quiet-source-off-reproduces-v1", () => {
+  // Captured from e79ef312 before enabling the policy, in v1 then v2 fixture order.
+  const expected = [
+    [3, 4, 5, 6, 7],
+    [17, 18, 19, 11, 12],
+    [21, 22, 23, 24, 25],
+    [32, 33, 34, 35, 31],
+    [41, 42, 43, 44, 45],
+    [52, 53, 54, 55, 51],
+    [61, 62, 63, 64],
+    [73, 74, 75, 76, 77],
+    [102, 104, 105, 106, 107],
+    [203, 204, 205, 206],
+    [300, 301, 302, 303, 304],
+    [402, 401, 403, 404, 405],
+    [504, 501, 502, 505, 506],
+    [703, 704, 705, 706, 701],
+  ]
+
+  for (const overrides of [{}, { homeQuietSourceDiversity: false }]) {
+    assert.deepEqual(
+      [...golden.scenarios, ...goldenV2.scenarios].map((scenario) =>
+        rankScenario(scenario, Infinity, overrides).map((item) => item.id),
+      ),
+      expected,
+    )
+  }
+})
+
+const synthetic = (feeds) =>
+  feeds.map((feed, index) => ({
+    id: index + 1,
+    feed,
+    category: feed,
+    ageHours: index / 3,
+    title: `Council adopts transport proposal ${index}`,
+    story: index + 1,
+    gain: Math.max(1, 3 - Math.floor(index / 2)),
+  }))
+test("quiet-source-off uses v1 rarity including recent thin headlines", () => {
+  // Observe the scores before sorting, without exposing test-only fields in the briefing.
+  const scores = new Map()
+  class ScoredEntries extends Array {
+    toSorted(compare) {
+      for (const { entry, score } of this) {
+        scores.set(entry.id, score)
+      }
+      return super.toSorted(compare)
+    }
+  }
+  const items = synthetic([1, 1, 1, 2, 2, 2])
+  items[1].title = "The Morning"
+  items[2].title = "The Morning"
+  items[4].title = "The Morning"
+  items[5].ageHours = 30
+  const entries = ScoredEntries.from(items, toEntry)
+  // v1 counts every recent entry before dropping thin headlines, excluding the 30h item.
+  const sourceFrequency = new Map([
+    ["1", 3],
+    ["2", 2],
+  ])
+  for (const options of [{}, { homeQuietSourceDiversity: false }]) {
+    scores.clear()
+    buildBriefing(entries, { now, ...options })
+    assert.deepEqual([...scores.keys()], [1, 4])
+    for (const entry of [entries[0], entries[3]]) {
+      const expected = scoreHomeStory(entry, { now, sourceFrequency })
+      assert.equal(scores.get(entry.id), expected.score)
+    }
+  }
+})
+
+const balanced = (items, options = {}) =>
+  buildBriefing(
+    items.map((item) => toEntry(item)),
+    { now, homeQuietSourceDiversity: true, ...options },
+  )
+test("quiet-source-counts-only-eligible-stories", () => {
+  const items = synthetic([1, 1, 1, 2, 2])
+  items[1].title = "The Morning"
+  items[2].ageHours = 30
+  assert.equal(balanced(items).reasons.get(1), "balance_one")
+})
+test("quiet-source-does-not-count-syndicated-copies", () => {
+  const items = synthetic([1, 1, 1, 2])
+  const result = balanced(items, {
+    groups: [{ entries: items.slice(0, 3).map((item) => toEntry(item)) }],
+  })
+  assert.equal(result.entries.length, 2)
+  assert.equal(result.reasons.get(1), "balance_one")
+})
+test("quiet-source-bounds-flood-repetition", () => {
+  const result = balanced(synthetic([1, 1, 1, 1, 1, 2, 2, 3]), { preferences: { 1: 1 } })
+  assert.deepEqual(
+    result.entries.map((e) => e.feed_id),
+    [1, 3, 2, 1, 2],
+  )
+  assert.deepEqual(result.relaxedConstraints, [])
+})
+test("quiet-source-relaxes-only-for-scarcity", () => {
+  const result = balanced(synthetic([1, 1, 1, 1, 1, 1]))
+  assert.equal(result.entries.length, 5)
+  assert.deepEqual(result.relaxedConstraints, ["source-cap"])
+  assert.deepEqual(balanced(synthetic([1, 1])).relaxedConstraints, [])
+})
+test("quiet-source-respects-explicit-single-feed-focus", () => {
+  const items = synthetic([1, 1, 1, 1, 1])
+  assert.deepEqual(
+    balanced(items, { activeFeedId: "1" }),
+    buildBriefing(
+      items.map((item) => toEntry(item)),
+      { now },
+    ),
+  )
+})
+test("quiet-source-stable-under-status-changes", () => {
+  const entries = synthetic([1, 2, 3, 4, 5, 6]).map((item) => toEntry(item))
+  const options = { now, homeQuietSourceDiversity: true, readEntryIds: new Set() }
+  const ids = () => buildBriefing(entries, options).entries.map((e) => e.id)
+  const before = ids()
+  entries[0].status = "read"
+  assert.deepEqual(ids(), before)
+})
+test("quiet-source-preferences-retain-priority", () => {
+  assert.equal(
+    balanced(synthetic([1, 2, 3, 3, 3]), { preferences: { 3: 1 } }).entries[0].feed_id,
+    3,
+  )
+})
+
+test("NF-0503 synthetic comparison", (t) => {
+  for (const [name, feeds, preferences] of [
+    ["flood", [1, 1, 1, 1, 1, 2, 2, 3], { 1: 1 }],
+    ["sparse", [1, 2, 3]],
+    ["same-source-only", [1, 1, 1, 1, 1, 1]],
+    ["heavily syndicated", [1, 1, 1, 2, 3, 4, 5, 6]],
+    ["preference-conflict", [1, 1, 1, 2, 2, 3, 4], { 1: 1, 2: -1 }],
+  ]) {
+    const entries = synthetic(feeds)
+    const groups = []
+    if (name === "heavily syndicated") {
+      const copies = entries.slice(0, 4)
+      for (const copy of copies) {
+        copy.story = 1
+        copy.gain = 3
+      }
+      groups.push({ entries: copies.map((item) => toEntry(item)) })
+    }
+    const stories = new Map()
+    for (const { feed, story } of entries) {
+      if (!stories.has(feed)) {
+        stories.set(feed, new Set())
+      }
+      stories.get(feed).add(story)
+    }
+    for (const homeQuietSourceDiversity of [false, true]) {
+      const ranked = balanced(entries, {
+        groups,
+        preferences,
+        homeQuietSourceDiversity,
+      }).entries.map((e) => entries[e.id - 1])
+      const counts = Object.groupBy(ranked, (item) => item.feed)
+      const distinct = new Set(ranked.map((item) => item.story)).size
+      assert.equal(distinct, ranked.length)
+      t.diagnostic(
+        [
+          name,
+          homeQuietSourceDiversity ? "ON" : "V1",
+          Object.keys(counts).length,
+          Math.max(...Object.values(counts).map((list) => list.length)),
+          Object.keys(counts).filter((id) => stories.get(Number(id)).size <= 2).length,
+          new Set(ranked.map((item) => item.category)).size,
+          ndcg({ entries }, ranked).toFixed(4),
+          distinct,
+        ].join(" | "),
+      )
     }
   }
 })
