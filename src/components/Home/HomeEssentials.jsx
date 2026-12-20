@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react"
 import { useId, useMemo, useRef, useState } from "react"
 
 import EssentialsBriefing from "./EssentialsBriefing"
+import HomeBriefingSheet from "./HomeBriefingSheet"
 import HomeIntelligence from "./HomeIntelligence"
 import HomeSheet from "./HomeSheet"
 import SourceChip from "./HomeSourceChip"
@@ -11,6 +12,7 @@ import { HomeToolsSheet, HomeToolsTrigger } from "./HomeTools"
 
 import useSourceNames from "@/hooks/useHomeSourceNames"
 import { homeEssentialsEnabledState, setHomeEssentialsEnabled } from "@/store/homeEssentialsState"
+import { buildHomeBriefingView, indexEntriesById } from "@/utils/home-briefing-view"
 import { getEditorialTitle } from "@/utils/home-editorial-intelligence"
 import { countEssentialSources } from "@/utils/home-essentials"
 import buildSourceReview from "@/utils/source-review"
@@ -122,15 +124,28 @@ const HomeEssentials = ({ articleActivation, entries, model, personalizationNote
   const [toolsOpen, setToolsOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
   const [articlesOpen, setArticlesOpen] = useState(false)
+  const [briefingOpen, setBriefingOpen] = useState(false)
   const [restoreArticlesFocus, setRestoreArticlesFocus] = useState(true)
   const articlesTriggerRef = useRef(null)
-  const { categories, controls, grouping, groups, items, loaded, sources } = model
+  const briefingTriggerRef = useRef(null)
+  const { categories, controls, grouping, groups, items, loaded, now, sources } = model
   // Performance (PR #332): the source review is only computed while Home tools are open.
   const sourceReview = useMemo(
     () => (enabled && toolsOpen ? buildSourceReview(loaded, grouping ? groups : null) : []),
     [enabled, toolsOpen, loaded, grouping, groups],
   )
   const resolveSource = useSourceNames()
+  // The read-only "View briefing" sheet projects the very same items, frozen to the snapshot's
+  // `now`: no model request, no write, and stable until the Home snapshot refreshes.
+  const briefing = useMemo(
+    () =>
+      buildHomeBriefingView(items, {
+        now,
+        resolveSourceName: (entry) => resolveSource(entry).name,
+      }),
+    [items, now, resolveSource],
+  )
+  const briefingEntriesById = useMemo(() => indexEntriesById(items), [items])
   const headingId = useId()
   const trigger = (
     <HomeToolsTrigger open={toolsOpen} polyglot={polyglot} onToggle={() => setToolsOpen(true)} />
@@ -206,6 +221,15 @@ const HomeEssentials = ({ articleActivation, entries, model, personalizationNote
           ))}
         </ul>
       </HomeSheet>
+      <HomeBriefingSheet
+        articleActivation={articleActivation}
+        briefing={briefing}
+        entriesById={briefingEntriesById}
+        open={briefingOpen}
+        polyglot={polyglot}
+        returnFocusRef={briefingTriggerRef}
+        onClose={() => setBriefingOpen(false)}
+      />
     </>
   )
 
@@ -246,6 +270,17 @@ const HomeEssentials = ({ articleActivation, entries, model, personalizationNote
             )}
           </div>
           <div className="home-section-actions">
+            {items.length > 0 && (
+              <button
+                ref={briefingTriggerRef}
+                aria-haspopup="dialog"
+                className="home-briefing-trigger"
+                type="button"
+                onClick={() => setBriefingOpen(true)}
+              >
+                {polyglot.t("home_page.essentials_view_briefing")}
+              </button>
+            )}
             <button
               aria-haspopup="dialog"
               aria-label={polyglot.t("home_page.essentials_info_label")}

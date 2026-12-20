@@ -142,7 +142,19 @@ const useHomeEssentialsModel = ({ enabled, entries, profile, sessionKey, snapsho
       updateControls({ preferences: current.previousPreferences, previousPreferences: null }),
     updatePreferences,
   }
-  return { categories, controls, grouping, groups, items, loaded, removeDuplicates, sources }
+  // `now` is the snapshot time the selection was ranked against; read-only views built on this
+  // model (the deterministic briefing) freeze their clock to it.
+  return {
+    categories,
+    controls,
+    grouping,
+    groups,
+    items,
+    loaded,
+    now: frozen.now,
+    removeDuplicates,
+    sources,
+  }
 }
 
 export default useHomeEssentialsModel

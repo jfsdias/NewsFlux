@@ -235,7 +235,8 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("SIM-PROFILE-") &&
         !id.startsWith("DUO-NAV-") &&
         !id.startsWith("NF-0503-") &&
-        !id.startsWith("FEED-TRIAGE-"),
+        !id.startsWith("FEED-TRIAGE-") &&
+        !id.startsWith("NF-0601-"),
     ).length,
     69,
   )
@@ -249,7 +250,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 92)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 93)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0503-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.find(({ id }) => id === "NF-0503-DUO-OPEN-FOLD")?.state, "PASSED")
   for (const id of ["NF-FETCH-1", "NF-FETCH-2"]) {
@@ -311,6 +312,17 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-META-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-NAV-")).length, 18)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FEED-TRIAGE-")).length, 15)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0601-")).length, 6)
+  for (const id of [
+    "NF-0601-BRIEFING-DUO-CLOSED",
+    "NF-0601-AI-OFF",
+    "NF-0601-MODEL-UNAVAILABLE",
+    "NF-0601-ORIGINAL-LINKS",
+    "NF-0601-NO-WRITES",
+    "NF-0601-DUO-OPEN-FOLD",
+  ]) {
+    assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
+  }
   assert.equal(
     EXPECTED_SCENARIOS.find((scenario) => scenario.id === "SETTINGS-TABS-TOUCH-1")?.state,
     "PASSED",
@@ -666,6 +678,7 @@ test("the frozen scenario inventory exactly matches discovered Playwright test i
         ),
         ...["844x390", "390x844", "1280x800"].map((size) => `LIST-ROOM-4-held-${size}-webkit`),
         "LIST-ROOM-5-tooltip-1280x800-webkit",
+        "NF-0601-DUO-OPEN-FOLD",
       ].toSorted(),
     )
     assert.equal(new Set(discoveredIds).size, expectedIds.length)

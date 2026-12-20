@@ -121,7 +121,9 @@
 .home-balance-reason summary {
   text-decoration: underline;
 }
-body:has(.app[data-book-fold]) .home-sheet-wrapper .home-sheet {
+/* The briefing sheet lays itself out on the right page from its own wrapper padding
+   (HomeBriefing.css), so it is excluded here or the two offsets stack to a zero width. */
+body:has(.app[data-book-fold]) .home-sheet-wrapper:not(.home-briefing-sheet-wrapper) .home-sheet {
   left: var(--nf-fold-right);
   width: calc(100% - var(--nf-fold-right) - 24px);
 }
