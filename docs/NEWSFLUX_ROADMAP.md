@@ -137,7 +137,7 @@ This addendum records what merged on `main` from 2026-12-07 to 2026-12-20, up to
   - reader: `PREFLIGHT_READER`, `PROMOTE_READER`, `SMOKE_READER` = PASS;
   - Caddy: `CADDY_UPDATE=PASS`;
   - web push sidecar: `DEPLOY_WEB_PUSH`, `SMOKE_WEB_PUSH` = PASS, healthy at `.27`.
-- **Open:** the on-device push test (iPhone Home Screen app: subscribe, then "Send test notification").
+- **Verified on device (2026-12-20):** the owner subscribed from the iPhone Home Screen app, and "Send test notification" arrived. Still open: the first real notification from a Priority source.
 
 ## Owner decisions on gated items (2026-12-20)
 
