@@ -43,7 +43,7 @@ DIFFERENT = math.log(LITELLM_RERANK_DIFFERENT_PROBABILITY / (1 - LITELLM_RERANK_
 
 def same_lines(lines):
     """The model's compact answer: the 1-based numbers of the pairs whose headlines both contain "same"."""
-    return json.dumps({"same": [index for index, line in enumerate(lines, start=1) if line.count("same") == 2]})
+    return json.dumps({"same": [pair["number"] for pair in lines if "same" in pair["a"] and "same" in pair["b"]]})
 
 
 class FakeChat:
@@ -53,7 +53,7 @@ class FakeChat:
         self.reply = reply
         self.status = status
         self.models = list(models)
-        self.batches: list[list[str]] = []
+        self.batches: list[list[dict]] = []
         self.lock = threading.Lock()
 
     def __call__(self, host, port, peer, timeout):
@@ -71,7 +71,7 @@ class FakeChat:
                     return FakeResponse(200, {"data": [{"id": name} for name in fake.models]})
                 assert self._body["temperature"] == 0
                 assert self._body["response_format"] == {"type": "json_object"}
-                lines = self._body["messages"][1]["content"].splitlines()
+                lines = json.loads(self._body["messages"][1]["content"])
                 with fake.lock:
                     fake.batches.append(lines)
                 if fake.reply is not None:
@@ -107,7 +107,7 @@ class LiteLLMRerankerTests(unittest.TestCase):
     def test_the_prompt_asks_for_the_numbers_of_the_matching_pairs_only(self):
         fake = FakeChat()
         reranker(fake).score([("a", "b")])
-        self.assertEqual(fake.batches, [["1. A: a || B: b"]])
+        self.assertEqual(fake.batches, [[{"number": 1, "a": "a", "b": "b"}]])
 
     def test_both_directions_share_one_answer_and_the_cache_spares_repeats(self):
         fake = FakeChat()
@@ -148,7 +148,7 @@ class LiteLLMRerankerTests(unittest.TestCase):
 
     def test_a_truncated_batch_fails_alone_and_its_pairs_read_as_different(self):
         def reply(lines):
-            return TRUNCATED_MISTRAL_REPLY if lines[0].startswith("1. A: bad") else same_lines(lines)
+            return TRUNCATED_MISTRAL_REPLY if lines[0]["a"].startswith("bad") else same_lines(lines)
 
         fake = FakeChat(reply=reply)
         pairs = [(f"bad same {index}", f"same {index}") for index in range(25)]
@@ -161,7 +161,7 @@ class LiteLLMRerankerTests(unittest.TestCase):
         now = [1000.0]
 
         def reply(lines):
-            return TRUNCATED_MISTRAL_REPLY if lines[0].startswith("1. A: bad") else same_lines(lines)
+            return TRUNCATED_MISTRAL_REPLY if lines[0]["a"].startswith("bad") else same_lines(lines)
 
         fake = FakeChat(reply=reply)
         ranker = reranker(fake, batch_size=1, clock=lambda: now[0])

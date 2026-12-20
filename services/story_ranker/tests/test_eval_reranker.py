@@ -45,11 +45,13 @@ class MainTests(unittest.TestCase):
         return code, out.getvalue()
 
     def test_a_reranker_that_matches_the_labels_passes(self):
-        truth = {f"A: {' '.join(a.split())} || B: {' '.join(b.split())}": same for a, b, same, _ in GOLDEN_PAIRS}
-        truth.update({f"A: {' '.join(b.split())} || B: {' '.join(a.split())}": same for a, b, same, _ in GOLDEN_PAIRS})
+        truth = {}
+        for a, b, same, _ in GOLDEN_PAIRS:
+            left, right = " ".join(a.split()), " ".join(b.split())
+            truth[left, right] = truth[right, left] = same
 
         def oracle(lines):
-            return json.dumps({"same": [n for n, line in enumerate(lines, 1) if truth[line.split(". ", 1)[1]]]})
+            return json.dumps({"same": [pair["number"] for pair in lines if truth[pair["a"], pair["b"]]]})
 
         code, out = self.run_main(FakeChat(reply=oracle))
         self.assertEqual(code, 0, out)
