@@ -127,6 +127,7 @@ test("ordinary benchmark membership and order match the original index", () => {
 test("dense numbered templates retain ordered singleton groups", () => {
   const entries = denseEntries(5000)
   const index = createStoryIndex(entries, { duplicateOption: "url" })
+  assert.equal(index.comparisons, 0)
   assert.deepEqual(
     membership(index),
     entries.map(({ id }) => [id]),
@@ -138,7 +139,7 @@ test("only exact URL or hash duplicates cross the story window", () => {
     ...entry,
     title: "Mercado financeiro boletim diário edição 42",
     hash: String(id),
-    published_at: new Date(NOW + id * 48 * 3600000).toISOString(),
+    published_at: new Date(NOW + id * 48 * 3_600_000).toISOString(),
   }))
   entries[2].url = entries[0].url
   entries[3].hash = entries[1].hash
@@ -154,4 +155,20 @@ test("only exact URL or hash duplicates cross the story window", () => {
     [1, 3],
     [2],
   ])
+})
+
+test("numbered and unnumbered rewrites can match in either order", () => {
+  const base = "Banco central anuncia aumento histórico juros mercado financeiro"
+  for (const suffixes of [
+    [" 42", ""],
+    ["", " 42"],
+    [" 42 75", " 75 99"],
+  ]) {
+    const entries = denseEntries(2).map((entry, id) => ({
+      ...entry,
+      feed_id: id + 1,
+      title: base + suffixes[id],
+    }))
+    assert.deepEqual(membership(createStoryIndex(entries)), [[0, 1]])
+  }
 })

@@ -38,11 +38,13 @@ const signatureOf = (title) => {
   let signature = signatureCache.get(key)
   if (signature === undefined) {
     if (signatureCache.size >= SIGNATURE_CACHE_LIMIT) {
-      signatureCache.clear()
+      signatureCache.delete(signatureCache.keys().next().value)
     }
     signature = headlineSignature(key)
-    signatureCache.set(key, signature)
+  } else {
+    signatureCache.delete(key)
   }
+  signatureCache.set(key, signature)
   return signature
 }
 
@@ -124,18 +126,36 @@ const placeCandidates = (index, entries) => {
     const options = new Set(
       candidate.duplicate === null ? [] : index.byDuplicate.get(candidate.duplicate),
     )
-    const sharedWords = new Map()
-    for (const key of keys) {
-      for (const groupIndex of index.byToken.get(key) ?? []) {
-        const shared = (sharedWords.get(groupIndex) ?? 0) + 1
-        sharedWords.set(groupIndex, shared)
-        if (shared >= MIN_SHARED_FOR_LINK) {
+    // Two numbered headlines must share a number (headlineConflict). Look up
+    // those anchors directly, bypassing even very frequent template words.
+    // Unnumbered first members remain eligible for either kind of headline.
+    const { numbers } = candidate.words
+    if (keys.length >= MIN_SHARED_FOR_LINK) {
+      const sharedWords = new Map()
+      const postings =
+        numbers.length > 0 || index.numbered.size === 0
+          ? [index.byToken]
+          : [index.byToken, index.numbered]
+      for (const posting of postings) {
+        for (const key of keys) {
+          for (const groupIndex of posting.get(key) ?? []) {
+            const shared = (sharedWords.get(groupIndex) ?? 0) + 1
+            sharedWords.set(groupIndex, shared)
+            if (shared === MIN_SHARED_FOR_LINK) {
+              options.add(groupIndex)
+            }
+          }
+        }
+      }
+      for (const number of numbers) {
+        for (const groupIndex of index.numbered.get(number) ?? []) {
           options.add(groupIndex)
         }
       }
     }
     let target = -1
     for (const groupIndex of [...options].toSorted((left, right) => left - right)) {
+      index.comparisons += 1
       const group = index.groups[groupIndex]
       if (
         group.members.length < HOME_STORY_MAX_SIZE &&
@@ -149,7 +169,7 @@ const placeCandidates = (index, entries) => {
       target = index.groups.length
       index.groups.push({ members: [candidate] })
       for (const key of keys) {
-        addToIndex(index.byToken, key, target)
+        addToIndex(numbers.length > 0 ? index.numbered : index.byToken, key, target)
       }
       if (candidate.duplicate !== null) {
         addToIndex(index.byDuplicate, candidate.duplicate, target)
@@ -173,6 +193,8 @@ export const createStoryIndex = (entries, { duplicateOption = "none", headlines 
       headlines,
       ids: new Set(),
       groups: [],
+      comparisons: 0,
+      numbered: new Map(),
       byToken: new Map(),
       byDuplicate: new Map(),
     },
@@ -190,6 +212,7 @@ const extendStoryIndex = (index, entries) =>
       ...index,
       ids: new Set(index.ids),
       groups: index.groups.map((group) => ({ members: [...group.members] })),
+      numbered: new Map([...index.numbered].map(([key, groups]) => [key, new Set(groups)])),
       byToken: new Map([...index.byToken].map(([key, groups]) => [key, new Set(groups)])),
       byDuplicate: new Map([...index.byDuplicate].map(([key, groups]) => [key, new Set(groups)])),
     },
