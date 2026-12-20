@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 87
+export const E2E_SCENARIO_CONTRACT_VERSION = 91
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -521,4 +521,19 @@ export const EXPECTED_SCENARIOS = [
   { id: "DUO-NAV-5", state: "PASSED" },
   { id: "DUO-NAV-6-475", state: "PASSED" },
   { id: "DUO-NAV-7-1280", state: "PASSED" },
+  { id: "FEED-TRIAGE-1", state: "PASSED" },
+  { id: "FEED-TRIAGE-2", state: "PASSED" },
+  { id: "FEED-TRIAGE-3", state: "PASSED" },
+  { id: "FEED-TRIAGE-4", state: "PASSED" },
+  { id: "FEED-TRIAGE-5", state: "PASSED" },
+  { id: "FEED-TRIAGE-6", state: "PASSED" },
+  { id: "FEED-TRIAGE-7", state: "PASSED" },
+  { id: "FEED-TRIAGE-8", state: "PASSED" },
+  { id: "FEED-TRIAGE-9", state: "PASSED" },
+  { id: "FEED-TRIAGE-10", state: "PASSED" },
+  { id: "FEED-TRIAGE-11", state: "PASSED" },
+  { id: "FEED-TRIAGE-12", state: "PASSED" },
+  { id: "FEED-TRIAGE-13", state: "PASSED" },
+  { id: "FEED-TRIAGE-14", state: "PASSED" },
+  { id: "FEED-TRIAGE-15", state: "PASSED" },
 ]

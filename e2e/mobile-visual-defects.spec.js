@@ -72,12 +72,16 @@ const openOfflineDataSettings = async (page, options) => {
 }
 
 // The toggles that moved out of the old Reading tab into Reading & gestures (all off by
-// default), so both panels get the same off-switch validation.
+// default), plus the feed-triage toggles that ship on the same panel (also off by default; the
+// "Feed triage" master switch is on by default, so it is not an off switch), so both panels get
+// the same off-switch validation.
 const READING_GESTURES_OFF_TOGGLES = [
   "Mark articles as read when scrolled off screen",
   "Jump to next unread after marking all as read",
   "Open source links when clicking articles",
   "Auto-save fetched content",
+  "Hide clickbait",
+  "Keep LLM verdicts as training candidates",
 ]
 
 test.describe("NF-VISUAL off-state switches", () => {
@@ -150,8 +154,9 @@ test.describe("NF-VISUAL off-state switches", () => {
           }
         }
 
-        // The Reading split moved four toggles into Reading & gestures: the same validation
-        // runs on that panel, so the off switches inspected total 5 at 390px and 6 at 884px.
+        // The Reading split moved four toggles into Reading & gestures (six there with the
+        // feed-triage pair): the same validation runs on that panel, so the off switches
+        // inspected total 7 at 390px and 8 at 884px.
         if (compact) {
           await page.getByRole("button", { name: "Back to Settings" }).click()
           await expect(page.locator('[data-settings-tab-key="reading"]')).toBeVisible()
@@ -186,12 +191,12 @@ test.describe("NF-VISUAL off-state switches", () => {
           expect(parseRgb(background).rgb).toEqual(track.rgb)
         }
 
-        // Totals restored: 5 off switches at 390px (Offline & data + Reading & gestures), 6 at
+        // Totals restored: 7 off switches at 390px (Offline & data + Reading & gestures), 8 at
         // 884px, where the General pane stays mounted next to both visited panels.
         const totalOff = compact
           ? offlineOffCount + (await readingOff.count())
           : await offSwitches.count()
-        expect(totalOff).toBe(compact ? 5 : 6)
+        expect(totalOff).toBe(compact ? 7 : 8)
       })
     }
   }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
+import { resolveAnchorRestoreOffset } from "@/utils/anchor-restore"
 import { readWindowSegments } from "@/utils/book-fold"
 import { detectVerticalFold } from "@/utils/desk-posture"
 import { createEditorialLayoutSession, getEditorialWidth } from "@/utils/editorial-layout"
@@ -296,7 +297,9 @@ const useArticleListLayout = ({
     }
 
     const virtualIndex = toVirtualIndex(entryIndex)
-    const offset = Math.max(0, -anchor.offset)
+    // Never target above the scroller's top: a partially visible anchor is restored to the top,
+    // where it stays mounted and on screen at the new width (see anchor-restore.js).
+    const offset = resolveAnchorRestoreOffset(anchor.offset)
 
     if (restoreFrameRef.current !== null) {
       restoreFrameRef.current.cancelled = true

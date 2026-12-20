@@ -29,6 +29,13 @@ const createMockClient = () => ({
   discover: (mode) => control(`/__e2e/discover?mode=${mode}`),
   // The story ranker stand-in's profile list: "ok" or "hosted-unavailable".
   storyProfiles: (mode) => control(`/__e2e/storyprofiles?mode=${mode}`),
+  // The triage-review stand-in: "ok" (answers verdicts) or "unavailable" (available:false).
+  triageReview: (mode) => control(`/__e2e/triage-review?mode=${mode}`),
+  // Every POST /api/story-candidates/v1/triage-review call the stand-in received.
+  triageReviewRequests: async () => {
+    const body = await control("/__e2e/state")
+    return body.state.triageReviewRequests
+  },
   // Every POST /api/story-candidates/v1/rank body the stand-in received ({ profile, entries }).
   storyRankRequests: async () => {
     const body = await control("/__e2e/state")

@@ -184,6 +184,16 @@ try {
   assert.equal(ranked.status, 200)
   assert.deepEqual(await ranked.json(), { path: "/v1/rank", protocol: "https" })
   assert.equal(ranked.headers.has("strict-transport-security"), false)
+  // Feed triage near-duplicates: same block as /v1/rank, only the path differs.
+  const nearDup = "http://127.0.0.1:18890/api/story-candidates/v1/near-duplicates"
+  const nearDupped = await fetch(nearDup, { method: "POST", headers: rankHeaders, body: "{}" })
+  assert.equal(nearDupped.status, 200)
+  assert.deepEqual(await nearDupped.json(), { path: "/v1/near-duplicates", protocol: "https" })
+  // Feed triage LLM review: same block as /v1/rank, only the path differs.
+  const triageReview = "http://127.0.0.1:18890/api/story-candidates/v1/triage-review"
+  const reviewed = await fetch(triageReview, { method: "POST", headers: rankHeaders, body: "{}" })
+  assert.equal(reviewed.status, 200)
+  assert.deepEqual(await reviewed.json(), { path: "/v1/triage-review", protocol: "https" })
   // Default mode (empty trusted_proxies list): Caddy trusts no proxy at all, so it replaces
   // the incoming XFF with the socket peer and client-supplied values never pass through.
   // Two purported clients reach Discover as the same peer — fail-closed against spoofing,
@@ -250,6 +260,20 @@ try {
     [rank, { method: "POST", headers: { "X-Miniflux-API-Key": "synthetic-key" } }],
     [rank, { method: "GET", headers: rankHeaders }],
     ["http://[::1]:18890/api/story-candidates/v1/rank", { method: "POST", headers: rankHeaders }],
+    [nearDup, { method: "POST", headers: { "X-Forwarded-Proto": "https" } }],
+    [nearDup, { method: "POST", headers: { "X-Miniflux-API-Key": "synthetic-key" } }],
+    [nearDup, { method: "GET", headers: rankHeaders }],
+    [
+      "http://[::1]:18890/api/story-candidates/v1/near-duplicates",
+      { method: "POST", headers: rankHeaders },
+    ],
+    [triageReview, { method: "POST", headers: { "X-Forwarded-Proto": "https" } }],
+    [triageReview, { method: "POST", headers: { "X-Miniflux-API-Key": "synthetic-key" } }],
+    [triageReview, { method: "GET", headers: rankHeaders }],
+    [
+      "http://[::1]:18890/api/story-candidates/v1/triage-review",
+      { method: "POST", headers: rankHeaders },
+    ],
     ["http://127.0.0.1:18890/api/story-candidates/healthz", { headers: rankHeaders }],
   ]) {
     assert.equal((await fetch(url, init)).status, 403, `${init.method ?? "GET"} ${url}`)

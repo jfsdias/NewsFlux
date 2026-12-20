@@ -22,6 +22,9 @@ const openList = (openApp, { viewport, layout, path = "/all", settings = {} }) =
     touch: true,
     settings: {
       articleListLayout: layout,
+      // Geometry assertions are about the base list; feed triage (badges, collapsed groups)
+      // has its own spec in e2e/feed-triage.spec.js.
+      feedTriage: false,
       markReadBy: "manually",
       markReadOnScroll: false,
       showStatus: "all",

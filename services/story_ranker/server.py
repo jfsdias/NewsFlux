@@ -1,15 +1,26 @@
 """HTTP API of the NewsFlux story-candidate ranker sidecar.
 
-Routes: GET /healthz, GET /v1/profiles, POST /v1/rank. Ranking authenticates the caller's existing Miniflux
-API key (the same gate as the reading-signals sidecar) and runs through a bounded, per-account fair queue,
-because one ranking request keeps the CPU busy for a long time.
+Routes: GET /healthz, GET /v1/profiles, POST /v1/rank, POST /v1/near-duplicates, POST
+/v1/triage-review. Ranking and near-duplicate detection authenticate the caller's existing Miniflux
+API key (the same gate as the reading-signals sidecar) and run through a bounded, per-account fair
+queue, because one inference request keeps the CPU busy for a long time. /v1/triage-review uses the
+same auth and Origin checks, but talks to the LiteLLM gateway (concurrency 1, 30 s timeout) instead of
+the queue.
 
-Ranking runs on a similarity profile: the client may pass a `profile` id in the rank body, but only one the
-server declares in GET /v1/profiles; without one it gets the deployment's default. When STORY_RANKER_PROFILES
-is unset the server synthesizes a single `server-default` profile from the legacy environment variables, so a
-pre-profile deployment behaves exactly as before. Each profile has its own embedder/reranker pair, model
-contract and LRU caches (the profile id is part of every cache key). Unavailability and inference failures
-answer with code PROFILE_UNAVAILABLE and a machine-readable `reason_code` (never server text in the UI).
+Ranking runs on a similarity profile: the client may pass a `profile` id in the request body, but only
+one the server declares in GET /v1/profiles; without one it gets the deployment's default. When
+STORY_RANKER_PROFILES is unset the server synthesizes a single `server-default` profile from the legacy
+environment variables, so a pre-profile deployment behaves exactly as before. Each profile has its own
+embedder/reranker pair, model contract and LRU caches (the profile id is part of every cache key).
+Unavailability and inference failures answer with code PROFILE_UNAVAILABLE and a machine-readable
+`reason_code` (never server text in the UI).
+
+/v1/near-duplicates answers raw title-embedding cosine pairs (same feed included, 72 h window, no
+rerank) for the client's feed triage; the cosine floor is the active profile's `near_dup_min_cosine`
+when present, else STORY_RANKER_NEAR_DUP_MIN_COSINE. /v1/triage-review asks the triage LLM alias
+(STORY_RANKER_TRIAGE_LLM_MODEL) to confirm or clear uncertain marks — titles only — and fails soft:
+{available: false, reason_code} when the key file or gateway is missing, partial verdicts plus a
+reason_code when a call fails. /v1/rank is unchanged.
 """
 
 from __future__ import annotations
@@ -43,7 +54,16 @@ from services.story_ranker.adapters import (
     build_runtime_provenance_receipt,
     configure_deterministic_cpu_runtime,
 )
-from services.story_ranker.core import CANDIDATE_K, PAIR_WINDOW_HOURS, rank_story_candidates
+from services.story_ranker.core import (
+    CANDIDATE_K,
+    NEAR_DUP_REVIEW_FLOOR,
+    NEAR_DUP_TOP_K,
+    NEAR_DUP_WINDOW_HOURS,
+    PAIR_WINDOW_HOURS,
+    find_near_duplicates,
+    near_duplicate_min_cosine,
+    rank_story_candidates,
+)
 from services.story_ranker.profiles import (
     REASON_INFERENCE_FAILED,
     REASON_UNAVAILABLE,
@@ -51,6 +71,11 @@ from services.story_ranker.profiles import (
     Profile,
     ProfileRegistry,
     check_profile_availability,
+)
+from services.story_ranker.triage_review import (
+    TriageReviewUnavailable,
+    TriageReviewer,
+    normalize_items as normalize_triage_review_items,
 )
 
 MAX_ENTRIES = 200
@@ -257,6 +282,10 @@ class ProfileService:
         self._availability_at = 0.0
         self._lock = threading.Lock()
 
+    @property
+    def environ(self) -> dict[str, str]:
+        return self._environ
+
     def availability(self, *, refresh: bool = False) -> dict[str, tuple[bool, str | None]]:
         with self._lock:
             if (
@@ -314,6 +343,7 @@ def make_handler(
     settings: ServerSettings,
     service: ProfileService,
     gate: InferenceGate,
+    triage_reviewer: TriageReviewer | None = None,
 ):
     class StoryRankerHandler(BaseHTTPRequestHandler):
         server_version = "NewsFluxStoryRanker/1"
@@ -370,7 +400,7 @@ def make_handler(
             self._write_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
 
         def do_POST(self) -> None:  # noqa: N802
-            if self.path != "/v1/rank":
+            if self.path not in ("/v1/rank", "/v1/near-duplicates", "/v1/triage-review"):
                 self._write_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
                 return
 
@@ -397,6 +427,10 @@ def make_handler(
                 payload = json.loads(raw_body, object_pairs_hook=_reject_duplicate_keys)
             except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
                 self._write_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_json"})
+                return
+
+            if self.path == "/v1/triage-review":
+                self._handle_triage_review(payload)
                 return
 
             entries = payload.get("entries") if isinstance(payload, dict) else None
@@ -433,14 +467,35 @@ def make_handler(
                 )
                 return
 
+            # The near-duplicate cosine floor comes from the active similarity profile when it
+            # declares one; STORY_RANKER_NEAR_DUP_MIN_COSINE is the fallback.
+            profile_min_cosine = profile.thresholds.get("near_dup_min_cosine")
+            min_cosine = (
+                float(profile_min_cosine)
+                if profile_min_cosine is not None
+                else near_duplicate_min_cosine(service.environ)
+            )
+
             try:
-                candidates = rank_story_candidates(
-                    entries,
-                    embedder=runtime.embedder,
-                    reranker=runtime.reranker,
-                    candidate_k=CANDIDATE_K,
-                    window_hours=PAIR_WINDOW_HOURS,
-                )
+                if self.path == "/v1/rank":
+                    candidates = rank_story_candidates(
+                        entries,
+                        embedder=runtime.embedder,
+                        reranker=runtime.reranker,
+                        candidate_k=CANDIDATE_K,
+                        window_hours=PAIR_WINDOW_HOURS,
+                    )
+                else:
+                    # Raw pairs are reported down to the review floor (0.85), so the client can
+                    # send the [0.85, near_dup_min_cosine) band to the triage LLM review; the
+                    # response still echoes the grouping threshold the client must apply.
+                    pairs = find_near_duplicates(
+                        entries,
+                        embedder=runtime.embedder,
+                        min_cosine=min(min_cosine, NEAR_DUP_REVIEW_FLOOR),
+                        window_hours=NEAR_DUP_WINDOW_HOURS,
+                        top_k=NEAR_DUP_TOP_K,
+                    )
             except ValueError as exc:
                 self._write_json(
                     HTTPStatus.BAD_REQUEST,
@@ -472,13 +527,78 @@ def make_handler(
                 gate.release(account)
 
             runtime.contract.settle()
-            self._write_json(
-                HTTPStatus.OK,
-                {
+            if self.path == "/v1/rank":
+                response = {
                     "candidates": candidates,
                     "model": runtime.contract.get(),
                     "profile": profile.id,
                     "thresholds": profile.thresholds,
+                    "persistent_state": False,
+                }
+            else:
+                response = {
+                    "pairs": pairs,
+                    "model": runtime.contract.get(),
+                    "profile": profile.id,
+                    "thresholds": profile.thresholds,
+                    "near_dup_min_cosine": min_cosine,
+                    "persistent_state": False,
+                }
+            self._write_json(HTTPStatus.OK, response)
+
+        def _handle_triage_review(self, payload: object) -> None:
+            """POST /v1/triage-review: LLM review of the uncertain triage band. Titles only.
+
+            Same auth and Origin checks as /v1/near-duplicates (done above). Fail-soft, never a
+            500: no key file / no gateway -> {available: false, reason_code}; a gateway failure
+            mid-way -> the verdicts obtained so far plus a reason_code; over 40 items -> 400.
+            """
+            reviewer = triage_reviewer if triage_reviewer is not None else TriageReviewer()
+            try:
+                items = normalize_triage_review_items(payload)
+            except ValueError as exc:
+                self._write_json(
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": "invalid_items", "detail": str(exc)},
+                )
+                return
+            try:
+                available, reason_code = reviewer.available()
+            except Exception:  # never leak internals
+                _LOGGER.exception("triage review availability check failed unexpectedly")
+                available, reason_code = False, "TRIAGE_LLM_NOT_CONFIGURED"
+            if not available:
+                self._write_json(
+                    HTTPStatus.OK,
+                    {"available": False, "reason_code": reason_code, "verdicts": [], "persistent_state": False},
+                )
+                return
+            try:
+                verdicts, failure_code = reviewer.review(items)
+            except TriageReviewUnavailable as exc:
+                self._write_json(
+                    HTTPStatus.OK,
+                    {"available": False, "reason_code": exc.reason_code, "verdicts": [], "persistent_state": False},
+                )
+                return
+            except Exception:
+                _LOGGER.exception("unexpected triage review failure")
+                self._write_json(
+                    HTTPStatus.OK,
+                    {
+                        "available": False,
+                        "reason_code": "TRIAGE_LLM_NOT_CONFIGURED",
+                        "verdicts": [],
+                        "persistent_state": False,
+                    },
+                )
+                return
+            self._write_json(
+                HTTPStatus.OK,
+                {
+                    "available": True,
+                    "verdicts": verdicts,
+                    "reason_code": failure_code,
                     "persistent_state": False,
                 },
             )
@@ -528,6 +648,7 @@ def main() -> None:
         settings=settings,
         service=service,
         gate=gate,
+        triage_reviewer=TriageReviewer(),
     )
     server = ThreadingHTTPServer((settings.host, settings.port), handler)
     server.daemon_threads = True

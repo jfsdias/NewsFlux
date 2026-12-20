@@ -234,8 +234,8 @@ class GatewayClient:
         return vectors
 
 
-    def chat_json(self, model: str, messages: Sequence[dict], *, max_tokens: int) -> dict:
-        """One deterministic chat completion whose reply must be a JSON object; returns that object."""
+    def _chat_completion_document(self, model: str, messages: Sequence[dict], *, max_tokens: int) -> dict:
+        """The raw /v1/chat/completions response document (reply plus, when the gateway sends it, `usage`)."""
         document = self._request(
             "POST",
             "/v1/chat/completions",
@@ -247,6 +247,12 @@ class GatewayClient:
                 "response_format": {"type": "json_object"},
             },
         )
+        if not isinstance(document, dict):
+            raise GatewayError("GATEWAY_RESPONSE_INVALID")
+        return document
+
+    @staticmethod
+    def _reply_from_document(document: dict) -> dict:
         try:
             content = document["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):
@@ -263,6 +269,10 @@ class GatewayClient:
         if not isinstance(reply, dict):
             raise GatewayError("GATEWAY_RESPONSE_INVALID")
         return reply
+
+    def chat_json(self, model: str, messages: Sequence[dict], *, max_tokens: int) -> dict:
+        """One deterministic chat completion whose reply must be a JSON object; returns that object."""
+        return self._reply_from_document(self._chat_completion_document(model, messages, max_tokens=max_tokens))
 
 
 def probe_litellm(environ: Mapping[str, str], *, connection_factory: ConnectionFactory = _default_connection) -> list[str]:
