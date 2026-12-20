@@ -144,7 +144,7 @@ This addendum records what merged on `main` from 2026-12-07 to 2026-12-20, up to
 Recorded from the owner's answers on 2026-12-20. Each approved item is authorization to implement in a PR with cross-family review and green CI; deploys still need the owner.
 
 - **Approved as proposed:**
-  - Make `ci-ok` a required status check.
+  - ~~Make `ci-ok` a required status check.~~ Later judged non-essential by the owner (2026-12-20); not applied.
   - Keep current setting defaults.
   - Keep the in-house tree sanitizer (no DOMPurify).
   - Mutes never hide Starred or History.
