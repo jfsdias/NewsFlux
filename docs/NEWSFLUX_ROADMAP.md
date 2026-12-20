@@ -78,7 +78,7 @@ Grouped by epic or theme. PR numbers are verified from commit subjects in local 
 - **Optional optimized reading:** #319 (NF-READABILITY-R3), an optional presentation.
 - **NF-E08 learned source affinity:** #326 (NF-0902 reading-signals service), #327 (NF-0903 client instrumentation, `193b3ae1`), #328 (NF-0903 production wiring, `2bcdd3bc`). Opt-in, off by default; no ranking change.
 - **Personalization V2 evaluation:** #190 merged as an offline evaluation only. It is not a V2 adoption or ranking change.
-- **Interface language:** #287 English-only interface. The owner reconfirmed this on 2026-11-26 (see the queue below). Reopened 2026-12-20 by owner decision: UI to be bilingual en-US/pt-BR (in progress).
+- **Interface language:** #287 English-only interface. The owner reconfirmed this on 2026-11-26 (see the queue below).
 
 ### Boundaries
 
@@ -207,7 +207,7 @@ This addendum records what merged on `main` on 2026-12-07, up to `5bd2655c800a08
 - **PROPOSED Web push:** #381 merged [ADR 0003](./adr/0003-web-push-priority-sources.md) as PROPOSED, docs only. No implementation is started; it needs owner authorization of new persistence and a device spike.
 - **Not done:** reader audit items for a tonal palette (new dependency), self-hosted fonts and letter/word spacing; Content Fallback as an AI source (needs the service and persistence in [ADR 0001](./adr/0001-content-fallback-service.md)); the PLANNED and HOLD_ARCHITECTURE items above are unchanged.
 
-### Owner decisions pending (as of 2026-12-07; most resolved on 2026-12-20, see "Owner decisions on gated items (2026-12-20)")
+### Owner decisions pending
 
 - Make `ci-ok` a required status check.
 - Node 22 matrix in CI.
@@ -288,7 +288,7 @@ At `664e404`: #286 (model selector), #287 (English-only interface), #288 (Summar
 ### Open decisions
 
 - NF-E02/E03/E05: exact account-scoped local preference semantics, storage lifecycle and portability; cross-device sync later.
-- NF-E04: Reopened 2026-12-20 by owner decision: UI to be bilingual en-US/pt-BR (in progress; feat/i18n-ptbr, not on main). UI locale is independent of summary language.
+- NF-E04: the owner reconfirmed English-only on 2026-11-26. pt-BR is closed unless the owner reopens it. UI locale is independent of summary language.
 - NF-E05: evaluate existing V1 and Story code before adopting experimental functionality; reject silent ranking and auto-read.
 - NF-E07: demand and architecture proof before offline cache, persistent notes or automatic mutations.
 - NF-E08: [ADR 0002](./adr/0002-reading-signals-service.md) accepted on 2026-11-27 (server-side per-source daily aggregates, opt-in, off by default). The 2026-11-27 measurement showed Miniflux read timestamps alone cannot measure preference; see [NF-E08](./NF-E08_LEARNED_SOURCE_AFFINITY.md).
