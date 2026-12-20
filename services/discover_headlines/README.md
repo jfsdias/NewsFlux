@@ -9,7 +9,7 @@ Miniflux: it only reads `/v1/me` to authenticate the caller's Miniflux API key.
 - `provider.py`: `HeadlineProvider` interface, `GoogleNewsProvider`, and the `news.google.com` allowlist resolver
   for the pinned-DNS client.
 - `service.py`: 30-minute in-memory cache, single-flight per (edition, topic), stale on failure, World merge.
-- `server.py`: HTTP API (`/healthz`, `/v1/headlines`).
+- `server.py`: HTTP API (`/healthz`, `/v1/headlines?region=BR|WORLD&topic=<TOPIC>[&editions=US,PT]`).
 
 Environment: `NEWSFLUX_AI_MINIFLUX_BASE_URL`, `NEWSFLUX_AI_ALLOWED_WEB_ORIGINS`, `DISCOVER_TRUSTED_PROXY_IPS`;
 optional `DISCOVER_PORT` (8796) and `DISCOVER_CACHE_TTL_SECONDS` (1800).

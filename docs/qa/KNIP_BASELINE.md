@@ -23,6 +23,8 @@ Before this change `pnpm knip` exited 1 with 56 unused files, 38 unused exports 
 | Unused exports                    | 38     | 34    | accepted baseline, can only shrink |
 | Duplicate exports (named+default) | 9      | 10    | accepted baseline, can only shrink |
 
+Status update (#445, 2026-12-18): knip-baseline.json now records "accepted": []. The counts above are the S01-3A snapshot and no longer apply; every knip finding blocks.
+
 (\*) The `/src/` unresolved import only appeared after the harness files became entries.
 
 The accepted findings are recorded in [`knip-baseline.json`](../../knip-baseline.json) (none at the latest update, see [Current status](#current-status-wave-2-burn-down)). `pnpm knip:check` (`scripts/check-knip-baseline.js`) fails when:
@@ -56,4 +58,4 @@ After `node scripts/check-knip-baseline.js --update`, run `prettier --write knip
 
 ## Known limitation: code used only by harnesses
 
-Because the browser harness files are now entries, knip counts them as users. `src/components/ui/FeedIcon.jsx` is imported only by `scripts/tests/nnw01-p-feed-icon-network.jsx` (a harness that asserts the component does not make network requests), so it no longer appears as unused even though no product file imports it. A production-only analysis (`knip --production` with the product entries) still reports it, together with `src/utils/feed-icon.js`. Treat both as cleanup candidates, but do not delete them without confirming the harness is still wanted.
+Because the browser harness files are now entries, knip counts them as users. `src/components/ui/FeedIcon.jsx` is imported by the harness `scripts/tests/nnw01-p-feed-icon-network.jsx` and by the product file `src/components/MorningEdition/LeadStory.jsx`, so knip no longer treats it as unused. Before `LeadStory.jsx` imported it, a production-only analysis (`knip --production` with the product entries) reported it together with `src/utils/feed-icon.js`; revalidate before any cleanup. Treat both as cleanup candidates, but do not delete them without confirming the harness is still wanted.

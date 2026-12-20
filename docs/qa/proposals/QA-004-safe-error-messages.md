@@ -1,6 +1,6 @@
 # QA-004: safe user-facing errors for unexpected server responses
 
-- **Status:** Product requirement approved; implementation is validated in QA-004 Draft PR #183 at `ddae32a92bd5a2fb12f9deea89d01209aa6f19f7`. Exact-head CI and independent review passed; the candidate remains outside `main` pending PM integration decision.
+- **Status:** Product requirement approved and implemented in PR #183 (merged to main as fbbd2357); the register records the emulated validation.
 - **Severity:** LOW.
 - **Scenario:** `F15-4` retains its identity and is expected to be `PASSED` by the candidate's version 6 scenario contract. The synthetic E2E and GitHub Actions evidence are the acceptance gate.
 

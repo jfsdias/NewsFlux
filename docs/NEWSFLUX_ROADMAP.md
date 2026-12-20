@@ -16,6 +16,8 @@ No roadmap item may bypass project governance: one identifiable purpose per PR; 
 
 ## Current canonical state (verified 2026-11-26; post-PR #321)
 
+**2026-12-20 addendum:** main is d716d80f (#474). Production (OPERATOR_REPORTED): reader, Caddy and web-push sidecar at 8467d43e (reader first promoted at 0f44e78d for #462–#465, then at 8467d43e with #468–#473; #456 triage routes via #472). Current status is in the "Wave close (2026-12-20)", "Items 1–2 close" and "Item 4 delivery" sections of the roadmap; the field values above are historical.
+
 This live snapshot supersedes the 2026-11-08 snapshot below and Section 24 for current-state questions. Section 24 remains intact as the 2026-11-06 historical record.
 
 **Verification method:** `main` was inspected in the local clone at `664e4041` (321 commits after `e949fdd5`, the 2026-11-08 base). Merge and squash PR numbers are taken from commit subjects in that history. Open and closed PR states listed below were verified on GitHub on 2026-11-26 by the coordinator, after the documentation session could not reach the API.
@@ -115,8 +117,6 @@ This addendum records what merged on `main` from 2026-12-07 to 2026-12-20, up to
 
 - Open owner decisions are listed in `### Owner decisions pending` in the 2026-12-07 wave close below.
 - Story Groups (NF-E05) on real feeds, now able to reuse the triage near-duplicate layer.
-- Deterministic Essential of Today (NF-0601) (merged #464).
-- Reader meta separator on narrow panes (merged #463).
 - Reduce credential exposure in localStorage, and add per-account rate limits on the sidecars (audit P1).
 - Large-file split, React component tests and gradual `checkJs` (audit P2).
 
@@ -161,9 +161,9 @@ Recorded from the owner's answers on 2026-12-20. Each approved item is authoriza
 - **B5:** Usage metrics stay local to the device. Nothing is sent out.
 - **B6:** Start "For you" with local signals (reads, stars). The NF-0905 14-day validation gate still applies before affinity weights Home.
 - **B7, web push:** authorized now for the installed PWA (iOS 16.4+ home-screen web app, Android Chrome), per [ADR 0003](./adr/0003-web-push-priority-sources.md). Owner-only use: no App Store or Play Store publication. A personal native wrapper is a later, optional idea, not planned.
-- **B8:** Content Fallback stays deferred ([ADR 0001](./adr/0001-content-fallback-service.md)).
+- **B8:** Content Fallback retired ([ADR 0001](./adr/0001-content-fallback-service.md)); only the shared HTTP client and assessor remain.
 - **B9 (dropped 2026-12-20):** the open question was the reading-signals account digest (SHA-256 vs keyed HMAC, [ADR 0002](./adr/0002-reading-signals-service.md)). It stays SHA-256. Reader→sidecar calls are already authenticated per request (Miniflux key, exact Origin, trusted proxy), so no request signing is added. An earlier wording of this line described request signing in error.
-- **Still awaiting the owner:** item 2 defaults:
+- **Item 2 defaults (accepted by the owner 2026-12-20, shipped in #462/#465):**
   - "Show separately" is session-only.
   - Balance sources: at most 2 per source in the top 5, default off.
   - The briefing covers a rolling 24 h, including read items.
@@ -180,10 +180,17 @@ Recorded from the owner's answers on 2026-12-20. Each approved item is authoriza
 - Open:
   - NF-0402 `HOME_HARD_NEGATIVE_GATE=FAIL_FOR_PROMOTION` and real-corpus validation remain open.
   - Physical-device QA on iPhone Duo and Z Fold 8 pending.
-  - Relevance review and "Para você" remain gated on owner decisions.
+  - "Para você": approved to start with local signals (B6, 2026-12-20); the NF-0905 14-day validation gate still applies. Relevance review remains gated on an owner decision.
   - Flaky test: FEED-TRIAGE-15 (from #456) failed once in CI on #465 with 12 unexpected mark-read mutations during scroll; passed on rerun and 8/8 locally; follow-up candidate.
 
 ---
+
+## 2026-12-20 — Owner request (8 items) and documentation reconciliation
+
+- The owner asked for eight items: documentation reconciliation; RSS-reader feature research; a plan for per-source feed presentation and source selection; a blind code optimization audit; a pt-BR translation of the UI; a blind design audit of selection bars and accent colors; a true-black OLED option; and a blind dedup/ML/AI audit.
+- Audit reports are kept outside the repository, in the owner's local audit folder.
+- Work in progress: the OLED option in PR #475; pt-BR UI on branch `feat/i18n-ptbr` (not on main; it reopens the English-only rule); feed-triage correctness fixes; a Home grouping performance fix; the plan for item 3 is being drafted.
+- Documentation reconciliation (branch `docs/reconcile-2026-12-20`): 30 of 40 discrepancies fixed across the roadmap, checklist, project state, README and service docs. One UNSURE item was resolved with no edit (PR numbers #286, #288, #289 and #298 confirmed merged). Nine items remain open for owner decisions or evidence.
 
 ## Wave close (2026-12-07; PRs #365–#383, #385–#389)
 
@@ -257,6 +264,8 @@ Owner endorsed the Red Team / RSS benchmark audit and requested its conversion i
 **Invariants:** Miniflux authority; chronological All/Unread; no implicit read mutations; explicit, explainable Home personalization; reuse-first; scoped PRs; independent upstream, design and function lanes; no new persistent state without architecture approval; WallHop A/B independent HOLD and protected NPM111/PR188. Suggested one-week relative timeboxes, with no calendar commitment. Advance on material criteria, avoiding non-blocking review loops.
 
 **Locale reconciliation:** #287 records the owner English-only policy. On 2026-11-26 the owner reconfirmed that the interface stays English-only, so NF-E04 pt-BR locale is SUPERSEDED/CLOSED by owner decision. Summary-language choice is independent of interface locale.
+
+**Status update 2026-12-20 (the table above is the 2026-11-26 snapshot):** Sprint 3: NF-0301 Smart View polish delivered via #324. NF-E04 interface locale REOPENED by owner decision; pt-BR in progress (PR #477), not on main. NF-E08: production wiring (#328) merged and sidecar deployed 2026-11-28/29 (OPERATOR_REPORTED); NF-0904 transparency page merged (#330); NF-0905 gated (14-day owner validation).
 
 ### Sprint exit gates and dependencies
 

@@ -3,6 +3,8 @@
 This package adds one HTTP operation,
 `POST /api/ai/v1/entries/{entry_id}/summary`, on a FastAPI ASGI application. It reuses the merged `services.article_intel_auth.MinifluxAuthService`; it does not add another login, identity store, session system, provider, or persistent summary cache.
 
+Operator routes under `/api/ai/v1/admin/litellm/*` (status, models, policy, test-key, save-key, save-policy, approve-model, remove-model, migrate-policy) are behind the operator allowlist. All except `migrate-policy` are routed in `ops/deploy/article-intel-pilot/Caddyfile`; `migrate-policy` exists in `admin_api.py` but has no Caddy route.
+
 ## Request and authorization
 
 The request body is capped at 8 KiB, must be JSON, rejects duplicate keys, and is validated against `contracts/summary-request.schema.json`. Its only accepted fields are `schema_version`, UUID `request_id`, and the registered `editorial-default` `profile_id`. The route rejects query parameters, arbitrary article URLs, HTML, free-form prompts, model selectors and provider keys. It accepts the existing Miniflux API key only in `X-Miniflux-API-Key`; `X-NewsFlux-Miniflux-Server` is checked by the reused auth module against its exact operator-configured server. No credential is persisted or logged.
@@ -115,7 +117,7 @@ an independent proof of zero cost), limits and privacy notices. The default mode
 `NEWSFLUX_AI_LITELLM_MODEL_CHOICE`. Mistral Small becomes available only with `NEWSFLUX_AI_ALLOW_PAID_INFERENCE=true`
 and verified positive prices; nothing new is enabled by this contract.
 
-`POST /api/ai/v1/entries/{id}/summary` accepts `schema_version: "2"` with `model_id` (catalog ID) and a versioned
+`POST /api/ai/v1/entries/{entry_id}/summary` accepts `schema_version: "2"` with `model_id` (catalog ID) and a versioned
 `profile` (`summary-profile-v1`: `length`, `focus[]`, `sections[]`, `language`). `language` is one of `pt-BR`,
 `original` (the article's own language), `en` or `es`; the catalog lists the accepted set in `summary_languages`
 (a server without that field accepts only `pt-BR` and `original`, and rejects `en`/`es` with `422 INVALID_REQUEST`,
@@ -130,7 +132,7 @@ only its own authorized Miniflux snapshot, never text recovered in the browser. 
 
 ## Contract v4 — on-tap tasks: Essentials briefing and article translation
 
-`POST /api/ai/v1/entries/{id}/summary` also accepts `schema_version: "4"` with a `task`
+`POST /api/ai/v1/entries/{entry_id}/summary` also accepts `schema_version: "4"` with a `task`
 (`contracts/summary-request-v4.schema.json`, response `contracts/summary-response-v4.schema.json`). It reuses
 the same route, Caddy matcher, Miniflux authorization, model catalog (`model_id`, one selected model, never a
 fallback), budget ledger, rate limits, error schema and stale-snapshot checks. The browser still sends closed
