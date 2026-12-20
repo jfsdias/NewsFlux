@@ -6,6 +6,7 @@ import SettingSection from "./SettingSection"
 
 import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
+import { useDarkMode } from "@/hooks/useTheme"
 import { replayReaderCoach } from "@/store/readerCoachState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { applyColor, colors, getDisplayColorValue } from "@/utils/colors"
@@ -42,6 +43,7 @@ const Appearance = () => {
     fontSize,
     immersiveReader,
     lightboxSlideAnimation,
+    pureBlack,
     readerLineHeight,
     readerTheme,
     readerWideMode,
@@ -65,6 +67,7 @@ const Appearance = () => {
       "fontSize",
       "immersiveReader",
       "lightboxSlideAnimation",
+      "pureBlack",
       "readerLineHeight",
       "readerTheme",
       "readerWideMode",
@@ -79,6 +82,7 @@ const Appearance = () => {
       "titleAlignment",
     ],
   })
+  const isDarkMode = useDarkMode(themeMode)
   const { polyglot } = useStore(polyglotState)
   const { isBelowMedium } = useScreenWidth()
   const fontFamilyOptions = createFontFamilyOptions(polyglot)
@@ -101,6 +105,18 @@ const Appearance = () => {
               </Select.Option>
             ))}
           </Select>
+        </SettingItem>
+
+        <SettingItem
+          description={polyglot.t("appearance.pure_black_description")}
+          title={polyglot.t("appearance.pure_black_label")}
+        >
+          <Switch
+            aria-label={polyglot.t("appearance.pure_black_label")}
+            checked={pureBlack}
+            disabled={!isDarkMode}
+            onChange={(value) => handleConfigChange({ pureBlack: value })}
+          />
         </SettingItem>
 
         <SettingItem

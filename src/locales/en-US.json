@@ -1273,6 +1273,8 @@
     "show_list_summary_description": "Show a single-line article summary in the List layout",
     "show_card_summary_label": "Show summary in card",
     "show_card_summary_description": "Show up to two lines of article summary in the Card layout",
+    "pure_black_label": "Pure black (OLED)",
+    "pure_black_description": "Uses true black backgrounds on OLED screens. Applies in dark mode.",
     "theme_mode_label": "Theme mode",
     "theme_mode_description": "Choose a light, dark, or system-matched theme",
     "theme_mode_system": "System theme",

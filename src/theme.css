@@ -420,3 +420,50 @@ body[arco-theme="dark"]
     outline-offset: -1px;
   }
 }
+
+/* The reader redeclares its palette locally, including on portaled controls. */
+:root[data-pure-black] body[arco-theme="dark"],
+:root[data-pure-black]
+  :is(.article-container, .reader-action-bar, .reader-sheet, .reader-speech):is(
+    [data-reader-theme="dark"],
+    [data-reader-theme="black"],
+    [data-reader-theme="warm-night"]
+  ) {
+  --nf-canvas: #000000;
+  --nf-surface-content: #000000;
+  --nf-surface-elevated: #101010;
+  --nf-surface-raised: var(--nf-surface-elevated);
+  --nf-text-primary: #e6e6e6;
+  --nf-reader-text: #e6e6e6;
+  --nf-separator-subtle: rgb(255 255 255 / 12%);
+  --nf-card-border: var(--nf-separator-subtle);
+  --nf-glass-border: var(--nf-separator-subtle);
+  --nf-glass-fill-solid: #000000;
+  --nf-glass-fill: rgb(0 0 0 / 80%);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root[data-pure-black] body[arco-theme="dark"],
+  :root[data-pure-black]
+    body
+    [data-reader-theme]:is(
+      [data-reader-theme="dark"],
+      [data-reader-theme="black"],
+      [data-reader-theme="warm-night"]
+    ) {
+    --nf-glass-fill: var(--nf-glass-fill-solid);
+  }
+}
+
+:root[data-pure-black]
+  :is(
+    .arco-modal,
+    .arco-popover-content,
+    .arco-dropdown-menu,
+    .arco-select-popup,
+    .arco-drawer-content,
+    .reader-sheet
+  ) {
+  outline: 1px solid var(--nf-separator-subtle);
+  outline-offset: -1px;
+}
