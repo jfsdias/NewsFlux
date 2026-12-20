@@ -58,7 +58,7 @@ for (const viewport of [
 
       // Essentials: every headline at every width, with no "+2 more" disclosure.
       await expect(items(page)).toHaveCount(viewport.expectedItems)
-      await expect(page.getByRole("button", { name: /^Show \d+ more articles$/ })).toHaveCount(0)
+      await expect(page.getByRole("button", { name: /(Show|Hide) coverage$/ })).toHaveCount(0)
       await expect(essentials(page).locator(".home-section-sub")).toHaveText(
         /^5 articles from \d+ sources?$/,
       )
