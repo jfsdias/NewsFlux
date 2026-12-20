@@ -37,10 +37,10 @@ To accept a reviewed change run `node scripts/check-knip-baseline.js --update`; 
 
 ## Classification of the 43 accepted entries (historical snapshot)
 
-| Category              | Entries | Notes                                                                                                                                                               |
-| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Story research / HOLD | 14      | `src/utils/story-identity/*` (default + named export pairs), `storyCandidateState`, and the Story harness. **Not removed:** the feature is held and off by default. |
-| Product API surface   | 29      | Utilities that expose helpers no other module imports today (for example `isDarkMode`, `extractCardDeck`). None were removed in this phase.                         |
+| Category              | Entries | Notes                                                                                                                                                                           |
+| --------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Story research / HOLD | 14      | `src/utils/story-identity/*` (default + named export pairs), `storyCandidateState`, and the Story harness. **Not removed:** the feature is held and off by default.             |
+| Product API surface   | 29      | Utilities that expose helpers no other module imports today (for example `markCategoryAsRead`, `getUTCDate`, `isDarkMode`, `extractCardDeck`). None were removed in this phase. |
 
 Each entry is a **candidate for a later, separately authorized cleanup**, not a defect. Removing an export can break tests that import it, so every removal needs its own change, the suite and the build.
 
