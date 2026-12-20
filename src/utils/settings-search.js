@@ -42,6 +42,24 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
     descriptionKey: "settings.settings_transfer_description",
     keywords: ["import", "export", "backup", "restore", "json"],
   },
+  {
+    id: "push-notifications",
+    tabKey: GENERAL,
+    tabLabelKey: "settings.general",
+    sectionKey: "settings.section_notifications",
+    titleKey: "settings.notifications_priority_label",
+    descriptionKey: "settings.notifications_priority_description",
+    keywords: ["push", "notify", "priority", "alerts", "notifications"],
+  },
+  {
+    id: "push-test-notification",
+    tabKey: GENERAL,
+    tabLabelKey: "settings.general",
+    sectionKey: "settings.section_notifications",
+    titleKey: "settings.notifications_test_label",
+    descriptionKey: "settings.notifications_test_description",
+    keywords: ["push", "test", "notification", "check"],
+  },
 
   // Reading & Gestures: Article list
   {

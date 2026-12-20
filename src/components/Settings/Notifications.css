@@ -1,0 +1,5 @@
+.notifications-hint {
+  margin: 8px 0 0;
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-meta);
+}

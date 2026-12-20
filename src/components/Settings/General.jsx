@@ -9,6 +9,7 @@ import { useStore } from "@nanostores/react"
 import { useRef, useState } from "react"
 
 import HomePagePicker from "./HomePagePicker"
+import Notifications from "./Notifications"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
@@ -148,6 +149,8 @@ const General = () => {
           />
         </SettingItem>
       </SettingSection>
+
+      <Notifications />
 
       <SettingSection title={polyglot.t("settings.section_data_maintenance")}>
         <SettingItem
