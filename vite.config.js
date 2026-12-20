@@ -101,6 +101,9 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           cleanupOutdatedCaches: true,
+          // Push handlers (push, notificationclick) live in a static classic script, loaded into
+          // the generated worker (ADR 0003). generateSW keeps registerType: "prompt" unchanged.
+          importScripts: ["push-sw.js"],
           // A new worker waits for the user (see src/utils/pwa-update.js), so there is no skipWaiting.
           // Claiming clients keeps a first install in control of the page without a reload.
           clientsClaim: true,

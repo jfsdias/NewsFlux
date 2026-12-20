@@ -12,14 +12,16 @@ const SettingSection = ({ title, footer = null, children }) => {
       <Typography.Title className="setting-section-title" heading={5} id={titleId}>
         {title}
       </Typography.Title>
-      <div className="setting-section-items">
-        {settingItems.map((settingItem, index) => (
-          <Fragment key={settingItem.key ?? index}>
-            {index > 0 && <Divider />}
-            {settingItem}
-          </Fragment>
-        ))}
-      </div>
+      {settingItems.length > 0 && (
+        <div className="setting-section-items">
+          {settingItems.map((settingItem, index) => (
+            <Fragment key={settingItem.key ?? index}>
+              {index > 0 && <Divider />}
+              {settingItem}
+            </Fragment>
+          ))}
+        </div>
+      )}
       {footer}
     </section>
   )
