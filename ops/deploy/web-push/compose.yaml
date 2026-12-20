@@ -1,0 +1,63 @@
+name: newsflux-web-push
+
+services:
+  web-push:
+    profiles: ["web-push"]
+    container_name: newsflux-web-push
+    image: "${WEB_PUSH_IMAGE:?exact approved image digest required}"
+    pull_policy: never
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - "/tmp:rw,noexec,nosuid,size=8m"
+    volumes:
+      - "web_push_data:/data"
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      WEB_PUSH_DB_PATH: "/data/web_push.sqlite3"
+      WEB_PUSH_VAPID_PRIVATE_KEY_FILE: /run/secrets/vapid_private_key.pem
+      WEB_PUSH_MINIFLUX_API_KEY_FILE: /run/secrets/miniflux_api_key
+      WEB_PUSH_VAPID_SUBJECT: "${WEB_PUSH_VAPID_SUBJECT:?operator contact required}"
+      WEB_PUSH_MINIFLUX_URL: "${READING_SIGNALS_MINIFLUX_BASE_URL:?HTTPS Miniflux URL required}"
+      NEWSFLUX_AI_ALLOWED_WEB_ORIGINS: "${READING_SIGNALS_ALLOWED_WEB_ORIGINS:?exact NewsFlux origin required}"
+      WEB_PUSH_TRUSTED_PROXY_IPS: "${WEB_PUSH_TRUSTED_PROXY_IPS:?reverse proxy IP required}"
+    secrets: [vapid_private_key.pem, miniflux_api_key]
+    healthcheck:
+      # The key endpoint requires the trusted proxy and owner authentication.
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import socket; socket.create_connection(('127.0.0.1', 8790), 3).close()",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      reader_private:
+        ipv4_address: "${WEB_PUSH_READER_IP:-10.254.254.27}"
+        aliases: ["web-push"]
+      egress: {}
+    restart: unless-stopped
+
+networks:
+  reader_private:
+    external: true
+    name: "${READING_SIGNALS_READER_NETWORK:?existing private network shared with the Reader Caddy required}"
+  egress:
+    external: true
+    name: "${READING_SIGNALS_EGRESS_NETWORK:?existing network with a route to Miniflux required}"
+
+volumes:
+  web_push_data: {}
+
+# Compose bind-mounts file secrets read-only without remapping ownership.
+secrets:
+  vapid_private_key.pem:
+    file: /root/.newsflux-secrets/web-push/runtime/vapid_private_key.pem
+  miniflux_api_key:
+    file: /root/.newsflux-secrets/web-push/runtime/miniflux_api_key
