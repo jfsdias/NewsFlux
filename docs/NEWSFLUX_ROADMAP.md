@@ -122,6 +122,23 @@ This addendum records what merged on `main` from 2026-12-07 to 2026-12-20, up to
 
 ---
 
+## Item 4 delivery (2026-12-20; PRs #468–#473)
+
+- **MERGED A8:** #469. The Reader translation language persists on the device (`translation-language-v1`), never exported.
+- **MERGED B3:** #468. Article iframes are limited to `www.youtube-nocookie.com` and `player.vimeo.com` (youtube.com `/embed/` is rewritten to nocookie; other https embeds become an "Open video" link). CSP `frame-src` is narrowed to the same two hosts.
+- **MERGED B7 web push:**
+  - #470: the `services/web_push` sidecar. Priority sources are the Miniflux category "Priority". It polls every 5 min, sends at most 1 notification per feed per 15 min, then groups. [ADR 0003](./adr/0003-web-push-priority-sources.md) is ACCEPTED.
+  - #471: the client. Settings › General › Notifications appears in the installed PWA.
+  - #473: the deploy script `ops/deploy/web-push`, with pinned IP `10.254.254.27`.
+- **MERGED release:** #472 accepts the #456 feed-triage Caddyfile as a prior state, so `update-caddy` works.
+- **Already true, no change:** A4, A5, B4, B5, plus the keep-as-is items A2, A3, A6 and A7. A9 is true within the server contract (pt-BR or original).
+- **Not needed:** A1 (`ci-ok` required). The owner judged it non-essential; the maintainer merges only on green CI.
+- **Deploy:** the owner deployed `8467d43e477c205209f29053924dcd6627050af3` on 2026-12-20:
+  - reader: `PREFLIGHT_READER`, `PROMOTE_READER`, `SMOKE_READER` = PASS;
+  - Caddy: `CADDY_UPDATE=PASS`;
+  - web push sidecar: `DEPLOY_WEB_PUSH`, `SMOKE_WEB_PUSH` = PASS, healthy at `.27`.
+- **Open:** the on-device push test (iPhone Home Screen app: subscribe, then "Send test notification").
+
 ## Owner decisions on gated items (2026-12-20)
 
 Recorded from the owner's answers on 2026-12-20. Each approved item is authorization to implement in a PR with cross-family review and green CI; deploys still need the owner.
@@ -137,15 +154,15 @@ Recorded from the owner's answers on 2026-12-20. Each approved item is authoriza
   - Persist the last translation language.
   - The briefing uses `aiSummaryLanguage`.
   - Record resolved items in this roadmap.
-- **B1:** AI on fetched full content is blocked, with a hint.
-- **B2:** On-tap AI caps at 2k output tokens per request and 10 requests per minute.
+- **B1 (revised 2026-12-20):** keep the current behavior. On fetched full content, on-tap AI asks first: save the full text to Miniflux and run, use the feed's short version, or cancel (#385). The earlier "block with a hint" proposal is withdrawn.
+- **B2 (revised 2026-12-20):** keep the production D1 caps (1024 output tokens per request, 10 requests per minute; LiteLLM stays the cost authority). Revisit only if long translations hit the rate limit (up to 24 chunks per tap).
 - **B3:** CSP allows own origin only, plus YouTube (`youtube-nocookie.com`) and Vimeo embeds.
 - **B4:** Drop HSTS `preload` at the TLS edge. Do not join the browser preload list.
 - **B5:** Usage metrics stay local to the device. Nothing is sent out.
 - **B6:** Start "For you" with local signals (reads, stars). The NF-0905 14-day validation gate still applies before affinity weights Home.
 - **B7, web push:** authorized now for the installed PWA (iOS 16.4+ home-screen web app, Android Chrome), per [ADR 0003](./adr/0003-web-push-priority-sources.md). Owner-only use: no App Store or Play Store publication. A personal native wrapper is a later, optional idea, not planned.
 - **B8:** Content Fallback stays deferred ([ADR 0001](./adr/0001-content-fallback-service.md)).
-- **B9:** HMAC-sign reader→internal-service requests (story ranker, summary API) as a second lock behind network isolation. Authorized. Secrets stay server-side and are never logged.
+- **B9 (dropped 2026-12-20):** the open question was the reading-signals account digest (SHA-256 vs keyed HMAC, [ADR 0002](./adr/0002-reading-signals-service.md)). It stays SHA-256. Reader→sidecar calls are already authenticated per request (Miniflux key, exact Origin, trusted proxy), so no request signing is added. An earlier wording of this line described request signing in error.
 - **Still awaiting the owner:** item 2 defaults:
   - "Show separately" is session-only.
   - Balance sources: at most 2 per source in the top 5, default off.
