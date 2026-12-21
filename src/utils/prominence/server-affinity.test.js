@@ -894,3 +894,28 @@ test("default getAffinity: marker header, auth headers, POST body with titles on
   )
   assert.deepEqual([...scores], [[1, 0.9]])
 })
+
+test("store: without a consent source it fails closed — read-to-end titles are never sent", async () => {
+  const clock = createFakeClock()
+  const sentHistories = []
+  const store = createServerAffinityStore({
+    getAffinity: async ({ history }) => {
+      sentHistories.push(history)
+      return new Map()
+    },
+    endpoint: () => "/api/story-candidates/v1/affinity",
+    now: clock.now,
+    timers: clock.timers,
+  })
+  await store.refresh(
+    [candidate(1, "a")],
+    [taggedRow(undefined, "read title"), taggedRow(2, "star")],
+  )
+  assert.equal(sentHistories.length, 1)
+  assert.deepEqual(
+    sentHistories[0].map((row) => row.title),
+    ["star"],
+  )
+  await store.refresh([candidate(3, "b")], [taggedRow(undefined, "only read")])
+  assert.equal(sentHistories.length, 1)
+})

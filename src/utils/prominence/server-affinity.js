@@ -241,12 +241,12 @@ export const serverAffinityById = (scores) => {
 // The consent source: a settings-store-like object ({ get, subscribe }) holding the same value the
 // phase-1 consent check uses ("learn from reading" === true). The store reads it ITSELF,
 // immediately before every network send — callers never pass consent flags. The default is
-// "always consent, no subscription" for standalone/test use; the app wires the real settings
-// store (learnFromReadingState) in src/hooks/useProminence.js.
-const alwaysConsent = () => true
+// fail-closed ("never consent"): a store created without a consent source never sends read-to-end
+// titles. The app wires the real settings store (learnFromReadingState) in useProminence.js.
+const neverConsent = () => false
 const noUnsubscribe = () => {}
 const noSubscription = () => noUnsubscribe
-const defaultConsentStore = { get: alwaysConsent, subscribe: noSubscription }
+const defaultConsentStore = { get: neverConsent, subscribe: noSubscription }
 
 // At most one request in flight; per-session cache keyed by the sorted sent candidate-id +
 // history-key set (computed from what is ACTUALLY sent, after the consent filter); the same window
