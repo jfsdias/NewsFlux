@@ -14,7 +14,9 @@ import {
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef } from "react"
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
+
+import ReaderActionSheet from "./ReaderActionSheet"
 
 import useEntryActions from "@/hooks/useEntryActions"
 import useEntrySwipe from "@/hooks/useEntrySwipe"
@@ -44,6 +46,7 @@ import {
   UNDO_BUTTON_CLASS_NAME,
   UNDO_SNACKBAR_CLASS_NAME,
 } from "@/utils/mark-all-read-undo"
+import { PROMINENCE_WEIGHTS } from "@/utils/prominence/score"
 import { getRelativeUnreadTargetIds } from "@/utils/relative-read-targets"
 import { getSourceDisplayName } from "@/utils/source-identity"
 
@@ -88,6 +91,18 @@ const getEntrySwipeUndoNotificationId = (token) => `entry-swipe-undo-${token}`
 const findCurrentEntry = (entry) =>
   contentState.get().entries.find((item) => item.id === entry.id) ?? entry
 
+function prominenceReasons({ components, otherSources }) {
+  const keys = Object.keys(components)
+    .filter((key) => components[key] * PROMINENCE_WEIGHTS[key] > 0)
+    .toSorted(
+      (a, b) => components[b] * PROMINENCE_WEIGHTS[b] - components[a] * PROMINENCE_WEIGHTS[a],
+    )
+    .slice(0, 3)
+  return keys.length > 0
+    ? keys.map((key) => (key === "coverage" && otherSources === 1 ? "one" : key))
+    : ["fallback"]
+}
+
 const ArticleEntry = ({
   articleActivation,
   entry,
@@ -97,6 +112,7 @@ const ArticleEntry = ({
   presenter: Presenter,
   // Extra presenter props (the editorial list decides media and deck per module).
   presenterProps,
+  prominence,
   selectionMode = false,
   bulkSelected = false,
   compactRow = false,
@@ -158,6 +174,7 @@ const ArticleEntry = ({
   ) : null
   const sourceName = getSourceDisplayName(sourceFeed) ?? ""
   const sourceDescriptionId = `${useId()}-source`
+  const [showReasons, setShowReasons] = useState(false)
   const contextMenuId = `article-entry-menu-${useId()}`
 
   const {
@@ -433,172 +450,196 @@ const ArticleEntry = ({
   }
 
   return (
-    <Dropdown
-      {...dropdownProps}
-      disabled={!enableContextMenu}
-      position="bl"
-      trigger="contextMenu"
-      triggerProps={cardActionTriggerProps}
-      droplist={
-        <Menu className="mobile-action-menu" id={contextMenuId}>
-          <Menu.Item key={menuOpenAction.key} onClick={menuOpenAction.onClick}>
-            <div className="settings-menu-item">
-              <span>{menuOpenAction.label}</span>
-              {menuOpenAction.icon}
-            </div>
-          </Menu.Item>
-
-          <Divider style={{ margin: "4px 0" }} />
-
-          <Menu.Item key="toggle-status" onClick={() => handleToggleStatus(entry)}>
-            <div className="settings-menu-item">
-              <span>
-                {isUnread
-                  ? polyglot.t("article_card.mark_as_read_tooltip")
-                  : polyglot.t("article_card.mark_as_unread_tooltip")}
-              </span>
-              {isUnread ? (
-                <IconMinusCircle aria-hidden="true" />
-              ) : (
-                <IconRecord aria-hidden="true" />
-              )}
-            </div>
-          </Menu.Item>
-
-          <Menu.Item key="toggle-starred" onClick={() => handleToggleStarred(entry)}>
-            <div className="settings-menu-item">
-              <span>
-                {isStarred
-                  ? polyglot.t("article_card.unstar_tooltip")
-                  : polyglot.t("article_card.star_tooltip")}
-              </span>
-              {isStarred ? (
-                <IconStarFill aria-hidden="true" style={{ color: "var(--nf-favorite)" }} />
-              ) : (
-                <IconStar aria-hidden="true" />
-              )}
-            </div>
-          </Menu.Item>
-
-          {hasIntegrations && (
-            <Menu.Item
-              key="save-to-third-party-services"
-              onClick={() => handleSaveToThirdPartyServices(entry)}
-            >
-              <div className="settings-menu-item">
-                <span>{polyglot.t("article_card.save_to_third_party_services_tooltip")}</span>
-                <IconSave aria-hidden="true" />
-              </div>
-            </Menu.Item>
-          )}
-
-          {entry.feed?.id && (
-            <Menu.Item
-              key="mute-source"
-              onClick={() => requestMuteSource({ id: entry.feed.id, title: entry.feed.title })}
-            >
-              <div className="settings-menu-item">
-                <span>{polyglot.t("article_card.mute_source")}</span>
-                <IconEyeInvisible aria-hidden="true" />
-              </div>
-            </Menu.Item>
-          )}
-
-          {clickbaitBadge && (
-            <Menu.Item
-              key="not-clickbait"
-              data-testid="not-clickbait-action"
-              onClick={() => dismissClickbaitEntry(entry.id, entry.feed?.id)}
-            >
-              <div className="settings-menu-item">
-                <span>{feedTriageT("not_clickbait", triageLocale)}</span>
-                <IconRecord aria-hidden="true" />
-              </div>
-            </Menu.Item>
-          )}
-
-          <Divider style={{ margin: "4px 0" }} />
-
-          <Menu.Item
-            key="mark-articles-above-read"
-            aria-disabled={!relativeTargetAvailability.above}
-            disabled={!relativeTargetAvailability.above}
-            onClick={() => void markRelativeRead(entry.id, "above")}
-          >
-            <div className="settings-menu-item">
-              <span>{polyglot.t("article_card.mark_articles_above_as_read_tooltip")}</span>
-              <IconArrowUp aria-hidden="true" />
-            </div>
-          </Menu.Item>
-
-          <Menu.Item
-            key="mark-articles-below-read"
-            aria-disabled={!relativeTargetAvailability.below}
-            disabled={!relativeTargetAvailability.below}
-            onClick={() => void markRelativeRead(entry.id, "below")}
-          >
-            <div className="settings-menu-item">
-              <span>{polyglot.t("article_card.mark_articles_below_as_read_tooltip")}</span>
-              <IconArrowDown aria-hidden="true" />
-            </div>
-          </Menu.Item>
-        </Menu>
-      }
-    >
-      {selectionMode ? (
-        <div className="article-entry-shell article-entry-shell-selection-mode">
-          <label className="article-selection-checkbox-target">
-            <input
-              data-bulk-entry-checkbox
-              aria-label={selectionCheckboxLabel}
-              checked={bulkSelected}
-              className="article-selection-checkbox"
-              data-bulk-entry-id={entry.id}
-              disabled={!isUnread || selectionDisabled}
-              type="checkbox"
-              onChange={() => onToggleSelection?.(entry.id)}
-              onClick={(event) => event.stopPropagation()}
-              onFocus={() => onSelectionCheckboxFocus?.(entry.id)}
-            />
-            <span className="a11y-visually-hidden">{selectionCheckboxLabel}</span>
-          </label>
-          {articleLink}
-        </div>
-      ) : isEditorialCard ? (
-        <div
-          {...swipeProps}
-          data-swipe-action={isSwiping ? (swipeAction ?? "none") : undefined}
-          style={swipeStyle}
-          className={classNames(
-            "article-entry-card-shell",
-            ENTRY_CLASS_NAMES[layout],
-            presentationClassName,
-            entryStateClassNames,
-            swipeClassNames,
-            { "article-entry-compact-row": isCompactRow },
-          )}
+    <>
+      {showReasons && prominence && (
+        <ReaderActionSheet
+          visible
+          closeLabel={polyglot.t("reader_chrome.close")}
+          label={polyglot.t("prominence.why")}
+          title={polyglot.t("prominence.why")}
+          onClose={() => setShowReasons(false)}
         >
-          {swipeIndicator}
-          {articleLink}
-          <div className="article-entry-card-content">
-            <Presenter
-              {...presenterProps}
-              compactRow={isCompactRow}
-              displayTitle={displayTitle}
-              entry={entry}
-              feed={sourceFeed}
-              metaBadge={clickbaitBadge}
-              previewContent={previewContent}
-              quickActions={cardQuickActions}
-              sourceDescriptionId={sourceDescriptionId}
-              sourceName={sourceName}
-            />
-          </div>
-        </div>
-      ) : (
-        articleLink
+          <ul className="prominence-reasons">
+            {prominenceReasons(prominence).map((key) => (
+              <li key={key}>{polyglot.t(`prominence.${key}`, { n: prominence.otherSources })}</li>
+            ))}
+          </ul>
+        </ReaderActionSheet>
       )}
-    </Dropdown>
+      <Dropdown
+        {...dropdownProps}
+        disabled={!enableContextMenu}
+        position="bl"
+        trigger="contextMenu"
+        triggerProps={cardActionTriggerProps}
+        droplist={
+          <Menu className="mobile-action-menu" id={contextMenuId}>
+            <Menu.Item key={menuOpenAction.key} onClick={menuOpenAction.onClick}>
+              <div className="settings-menu-item">
+                <span>{menuOpenAction.label}</span>
+                {menuOpenAction.icon}
+              </div>
+            </Menu.Item>
+
+            <Divider style={{ margin: "4px 0" }} />
+
+            {prominence && (
+              <Menu.Item key="prominence" onClick={() => setShowReasons(true)}>
+                <div className="settings-menu-item prominence-action">
+                  {polyglot.t("prominence.why")}
+                </div>
+              </Menu.Item>
+            )}
+            <Menu.Item key="toggle-status" onClick={() => handleToggleStatus(entry)}>
+              <div className="settings-menu-item">
+                <span>
+                  {isUnread
+                    ? polyglot.t("article_card.mark_as_read_tooltip")
+                    : polyglot.t("article_card.mark_as_unread_tooltip")}
+                </span>
+                {isUnread ? (
+                  <IconMinusCircle aria-hidden="true" />
+                ) : (
+                  <IconRecord aria-hidden="true" />
+                )}
+              </div>
+            </Menu.Item>
+
+            <Menu.Item key="toggle-starred" onClick={() => handleToggleStarred(entry)}>
+              <div className="settings-menu-item">
+                <span>
+                  {isStarred
+                    ? polyglot.t("article_card.unstar_tooltip")
+                    : polyglot.t("article_card.star_tooltip")}
+                </span>
+                {isStarred ? (
+                  <IconStarFill aria-hidden="true" style={{ color: "var(--nf-favorite)" }} />
+                ) : (
+                  <IconStar aria-hidden="true" />
+                )}
+              </div>
+            </Menu.Item>
+
+            {hasIntegrations && (
+              <Menu.Item
+                key="save-to-third-party-services"
+                onClick={() => handleSaveToThirdPartyServices(entry)}
+              >
+                <div className="settings-menu-item">
+                  <span>{polyglot.t("article_card.save_to_third_party_services_tooltip")}</span>
+                  <IconSave aria-hidden="true" />
+                </div>
+              </Menu.Item>
+            )}
+
+            {entry.feed?.id && (
+              <Menu.Item
+                key="mute-source"
+                onClick={() => requestMuteSource({ id: entry.feed.id, title: entry.feed.title })}
+              >
+                <div className="settings-menu-item">
+                  <span>{polyglot.t("article_card.mute_source")}</span>
+                  <IconEyeInvisible aria-hidden="true" />
+                </div>
+              </Menu.Item>
+            )}
+
+            {clickbaitBadge && (
+              <Menu.Item
+                key="not-clickbait"
+                data-testid="not-clickbait-action"
+                onClick={() => dismissClickbaitEntry(entry.id, entry.feed?.id)}
+              >
+                <div className="settings-menu-item">
+                  <span>{feedTriageT("not_clickbait", triageLocale)}</span>
+                  <IconRecord aria-hidden="true" />
+                </div>
+              </Menu.Item>
+            )}
+
+            <Divider style={{ margin: "4px 0" }} />
+
+            <Menu.Item
+              key="mark-articles-above-read"
+              aria-disabled={!relativeTargetAvailability.above}
+              disabled={!relativeTargetAvailability.above}
+              onClick={() => void markRelativeRead(entry.id, "above")}
+            >
+              <div className="settings-menu-item">
+                <span>{polyglot.t("article_card.mark_articles_above_as_read_tooltip")}</span>
+                <IconArrowUp aria-hidden="true" />
+              </div>
+            </Menu.Item>
+
+            <Menu.Item
+              key="mark-articles-below-read"
+              aria-disabled={!relativeTargetAvailability.below}
+              disabled={!relativeTargetAvailability.below}
+              onClick={() => void markRelativeRead(entry.id, "below")}
+            >
+              <div className="settings-menu-item">
+                <span>{polyglot.t("article_card.mark_articles_below_as_read_tooltip")}</span>
+                <IconArrowDown aria-hidden="true" />
+              </div>
+            </Menu.Item>
+          </Menu>
+        }
+      >
+        {selectionMode ? (
+          <div className="article-entry-shell article-entry-shell-selection-mode">
+            <label className="article-selection-checkbox-target">
+              <input
+                data-bulk-entry-checkbox
+                aria-label={selectionCheckboxLabel}
+                checked={bulkSelected}
+                className="article-selection-checkbox"
+                data-bulk-entry-id={entry.id}
+                disabled={!isUnread || selectionDisabled}
+                type="checkbox"
+                onChange={() => onToggleSelection?.(entry.id)}
+                onClick={(event) => event.stopPropagation()}
+                onFocus={() => onSelectionCheckboxFocus?.(entry.id)}
+              />
+              <span className="a11y-visually-hidden">{selectionCheckboxLabel}</span>
+            </label>
+            {articleLink}
+          </div>
+        ) : isEditorialCard ? (
+          <div
+            {...swipeProps}
+            data-swipe-action={isSwiping ? (swipeAction ?? "none") : undefined}
+            style={swipeStyle}
+            className={classNames(
+              "article-entry-card-shell",
+              ENTRY_CLASS_NAMES[layout],
+              presentationClassName,
+              entryStateClassNames,
+              swipeClassNames,
+              { "article-entry-compact-row": isCompactRow },
+            )}
+          >
+            {swipeIndicator}
+            {articleLink}
+            <div className="article-entry-card-content">
+              <Presenter
+                {...presenterProps}
+                compactRow={isCompactRow}
+                displayTitle={displayTitle}
+                entry={entry}
+                feed={sourceFeed}
+                metaBadge={clickbaitBadge}
+                previewContent={previewContent}
+                quickActions={cardQuickActions}
+                sourceDescriptionId={sourceDescriptionId}
+                sourceName={sourceName}
+              />
+            </div>
+          </div>
+        ) : (
+          articleLink
+        )}
+      </Dropdown>
+    </>
   )
 }
 

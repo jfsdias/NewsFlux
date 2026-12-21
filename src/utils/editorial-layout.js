@@ -242,7 +242,9 @@ function selectPageModules(entries, previous, dateField, prominence, rules, widt
   let block = []
   let lastDay
   for (const item of entries) {
-    if (item?.id == null || seen.has(item.id)) {continue}
+    if (item?.id == null || seen.has(item.id)) {
+      continue
+    }
     seen.add(item.id)
     const day = getEditorialDayKey(item[dateField] ?? item.published_at)
     const known = previous?.has(item.id)
@@ -250,7 +252,9 @@ function selectPageModules(entries, previous, dateField, prominence, rules, widt
       selectBlock(block, prominence, rules, width, selected)
       block = []
     }
-    if (!known) {block.push(item)}
+    if (!known) {
+      block.push(item)
+    }
     lastDay = day
   }
   selectBlock(block, prominence, rules, width, selected)
@@ -312,6 +316,7 @@ export const assignEditorialLayout = (
     rows.push({
       type,
       key: `entry-${entry.id}`,
+      width: activeWidth,
       entry,
       image,
       prominence: decisions.get(entry.id).prominence,

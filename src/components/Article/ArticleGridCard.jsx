@@ -147,11 +147,14 @@ const getCoverCandidates = (entry) =>
 // `deck`: "setting" follows the card summary setting; "always" / "never" decide it for the caller.
 const ArticleGridCard = ({
   deck = "setting",
+  excerptLines,
+  previewContent,
   displayTitle,
   entry,
   feed,
   media = "auto",
   onCoverFailed,
+  failedCover = false,
   quickActions,
   sourceDescriptionId,
   sourceName,
@@ -191,7 +194,7 @@ const ArticleGridCard = ({
   )
   const isReady = aspectRatio !== null || loadedCover !== null
   const shouldCrop = shouldCropCover(aspectRatio)
-  const hasCover = media !== "none" && currentCover !== null
+  const hasCover = !failedCover && media !== "none" && currentCover !== null
   // Once a card has a cover candidate its frame stays, even when every candidate fails: a
   // virtualized row that shrinks on screen is drawn over its neighbours for a frame.
   const showMedia = media === "reserve" || (media !== "none" && candidates.length > 0)
@@ -351,6 +354,14 @@ const ArticleGridCard = ({
             }}
           >
             {cardDeckCandidates[0]?.text ?? entry.cardDeckFallback?.text}
+          </p>
+        )}
+        {excerptLines > 0 && previewContent && (
+          <p
+            className="grid-card-summary"
+            style={{ lineClamp: excerptLines, WebkitLineClamp: excerptLines }}
+          >
+            {previewContent}
           </p>
         )}
         {showCardSummary && selectedDeck && (

@@ -8,6 +8,8 @@ import EditorialBrief from "./EditorialBrief"
 
 import { polyglotState } from "@/hooks/useLanguage"
 import { dataState, getDataSessionRevision } from "@/store/dataState"
+import { articleCardSettingsState } from "@/store/settingsState"
+import { fallbackTint } from "@/utils/card-tint"
 import { formatSectionDate } from "@/utils/date"
 import {
   EDITORIAL_IMAGE_CLASSES,
@@ -115,7 +117,31 @@ if (typeof globalThis.addEventListener === "function") {
   globalThis.addEventListener("online", clearFailedLeadCovers)
 }
 
+const tintStyle = (entry) => {
+  const { accent, tint } = fallbackTint(entry.feed_id ?? entry.feed?.id)
+  return { "--imm-glow": accent, "--imm-bg": tint }
+}
+
+function mediumModule(image, prominence, summaryLines, wide) {
+  const text = image === EDITORIAL_IMAGE_CLASSES.NONE
+  const base = text ? TILE_TEXT_ENTRY : TILE_MEDIA_ENTRY
+  return {
+    ...base,
+    prominence,
+    presentationClassName: classNames("editorial-module editorial-medium", {
+      "editorial-tile": wide && !text,
+      "editorial-medium-row": !wide || text,
+    }),
+    presenterProps: {
+      ...base.presenterProps,
+      deck: "never",
+      excerptLines: text ? summaryLines : 0,
+    },
+  }
+}
+
 const EditorialListRow = ({ renderEntry, row }) => {
+  const { summaryLines } = useStore(articleCardSettingsState)
   const [, rerender] = useReducer((count) => count + 1, 0)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const leadId = row.type === EDITORIAL_MODULES.LEAD ? row.entry.id : null
@@ -140,23 +166,26 @@ const EditorialListRow = ({ renderEntry, row }) => {
     return () => globalThis.removeEventListener("online", handleOnline)
   }, [isFailedLead])
 
-  // A lead is chosen for its image: when every candidate fails it is a normal row, not an empty
-  // frame above a headline.
+  // Keep the frame for a failed cover. A text lead never reserves one.
+  const textLead = row.image === EDITORIAL_IMAGE_CLASSES.NONE
   const leadModule = useMemo(
     () =>
       leadId === null
         ? null
         : Object.freeze({
             ...LEAD_ENTRY,
+            prominence: row.prominence,
             presenterProps: Object.freeze({
               ...LEAD_ENTRY.presenterProps,
+              ...(textLead ? { media: "none", deck: "never", excerptLines: 3 } : {}),
+              failedCover: isFailedLead,
               onCoverFailed: () => {
                 recordFailedLeadCover(leadId, getDataSessionRevision())
                 rerender()
               },
             }),
           }),
-    [leadId],
+    [leadId, textLead, isFailedLead, row.prominence],
   )
 
   if (row.type === EDITORIAL_MODULES.SECTION) {
@@ -177,12 +206,11 @@ const EditorialListRow = ({ renderEntry, row }) => {
             className="editorial-pair-cell"
             data-editorial-module="pair"
             role="listitem"
+            style={tintStyle(entry)}
           >
             {renderEntry(
               entry,
-              row.images[index] === EDITORIAL_IMAGE_CLASSES.STRONG
-                ? TILE_MEDIA_ENTRY
-                : TILE_TEXT_ENTRY,
+              mediumModule(row.images[index], row.prominence[index], summaryLines, true),
             )}
           </div>
         ))}
@@ -190,17 +218,21 @@ const EditorialListRow = ({ renderEntry, row }) => {
     )
   }
 
-  const type = isFailedLead ? EDITORIAL_MODULES.ROW : row.type
+  const { type } = row
+  const medium = type === EDITORIAL_MODULES.MEDIUM
 
   return (
     <div
       className={`editorial-item editorial-item-${type}`}
       data-editorial-module={type}
       role="listitem"
+      style={leadId !== null || medium ? tintStyle(row.entry) : undefined}
     >
       {renderEntry(
         row.entry,
-        leadId !== null && !isFailedLead ? leadModule : SINGLE_ENTRY_MODULES[type],
+        medium
+          ? mediumModule(row.image, row.prominence, summaryLines, row.width === "wide")
+          : (leadModule ?? SINGLE_ENTRY_MODULES[type]),
       )}
     </div>
   )

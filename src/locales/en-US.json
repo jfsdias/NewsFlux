@@ -360,6 +360,16 @@
     "read_error_scoped": "Could not mark selected articles as read in %{scope}",
     "counts_refresh_error_scoped": "%{smart_count} selected article marked as read in %{scope}, but unread counts may be out of date |||| %{smart_count} selected articles marked as read in %{scope}, but unread counts may be out of date"
   },
+  "prominence": {
+    "why": "Why is this large?",
+    "coverage": "Reported by %{n} other sources",
+    "one": "Reported by one other source",
+    "substance": "Longer than this source’s usual story",
+    "affinity": "Close to what you read to the end",
+    "freshness": "New for this source",
+    "image": "Has a strong photo",
+    "fallback": "Among the highest eligible scores in this group"
+  },
   "article_list": {
     "show_duplicates": "Show %{smart_count} duplicate |||| Show %{smart_count} duplicates",
     "hide_duplicates": "Hide %{smart_count} duplicate |||| Hide %{smart_count} duplicates",

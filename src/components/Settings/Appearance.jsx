@@ -197,7 +197,9 @@ const Appearance = () => {
           <Select
             className="input-select"
             value={articleListLayout}
-            onChange={(value) => handleConfigChange({ articleListLayout: value })}
+            onChange={(value) =>
+              handleConfigChange({ articleListLayout: value, articleListLayoutChosen: true })
+            }
           >
             {ARTICLE_LIST_LAYOUT_OPTIONS.map(({ labelKey, value }) => (
               <Select.Option key={value} value={value}>

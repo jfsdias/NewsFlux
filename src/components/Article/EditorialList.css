@@ -268,3 +268,44 @@
     transition: none;
   }
 }
+
+.editorial-module .grid-card-media:empty {
+  background:
+    radial-gradient(
+      120% 95% at 12% 0%,
+      color-mix(in oklab, var(--imm-glow) 58%, var(--imm-bg)) 0,
+      transparent 64%
+    ),
+    radial-gradient(
+      85% 80% at 100% 18%,
+      color-mix(in oklab, var(--imm-glow) 34%, var(--imm-bg)) 0,
+      transparent 70%
+    ),
+    linear-gradient(160deg, color-mix(in oklab, var(--imm-glow) 16%, var(--imm-bg)), var(--imm-bg));
+}
+.editorial-medium-row .grid-card-content {
+  flex-direction: row-reverse;
+  align-items: center;
+  padding: 12px 16px;
+}
+.editorial-medium-row .grid-card-media {
+  width: min(32%, 144px);
+  aspect-ratio: 1;
+}
+.editorial-medium-row .grid-card-copy {
+  flex: 1;
+  min-width: 0;
+}
+.editorial-module.editorial-medium .grid-card-title {
+  font: 600 19px/25px var(--nf-font-ui);
+}
+.prominence-reasons,
+.prominence-action {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+.prominence-reasons {
+  padding: 0 24px 16px 36px;
+  line-height: 1.5;
+}
