@@ -253,3 +253,6 @@
     animation: none;
   }
 }
+body:has(.app[data-book-fold]) .app-tour {
+  right: calc(100% - var(--nf-fold-left) + 16px);
+}

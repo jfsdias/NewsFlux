@@ -56,9 +56,9 @@ const listScroller = (page) =>
  * its scrolling or clipping ancestors show (a chip strip clipped at the page edge shows nothing
  * past it), inside the window, off inert and hidden layers.
  */
-const textAcrossFold = (page, selector) =>
+const textAcrossFold = (page, selector, band = null) =>
   page.evaluate(
-    ({ fold, rootSelector }) => {
+    ({ fold, rootSelector, band }) => {
       const crossing = []
       for (const root of document.querySelectorAll(rootSelector)) {
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
@@ -93,7 +93,7 @@ const textAcrossFold = (page, selector) =>
               rect.bottom > 0 &&
               rect.top < innerHeight &&
               left < innerWidth
-            if (visible && left < fold - 0.5 && right > fold + 0.5) {
+            if (visible && left < (band?.to ?? fold - 0.5) && right > (band?.from ?? fold + 0.5)) {
               crossing.push(
                 `${node.textContent.trim().slice(0, 40)} ${Math.round(left)}-${Math.round(right)}`,
               )
@@ -103,7 +103,7 @@ const textAcrossFold = (page, selector) =>
       }
       return crossing
     },
-    { fold: FOLD, rootSelector: selector },
+    { fold: FOLD, rootSelector: selector, band },
   )
 
 // Visible controls outside inert or hidden layers that are smaller than a 44px touch target (the
@@ -239,17 +239,35 @@ const sheetSmallTargets = (page) =>
       )
   }, MIN_TARGET)
 
+const capture = async (page, name) => {
+  await page.screenshot({
+    path: `test-results/duo-fold-after/${name}.png`,
+    animations: "disabled",
+    scale: "css",
+  })
+}
 const boxOf = (locator) => locator.evaluate((element) => element.getBoundingClientRect().toJSON())
 
 test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
+  test.use({ appTour: true, readerCoach: true })
   test("DUO-BOOK-1: [touch] the list puts its gap on the crease, an article opens on the right page beside it, and Back returns", async ({
     openApp,
+    mock,
   }) => {
+    const { page: tour } = await openApp({ path: "/", ...BOOK, settings: SETTINGS })
+    await expect(tour.locator(".app-tour")).toBeVisible()
+    await capture(tour, "35-first-run-home")
+    const tourBox = await boxOf(tour.locator(".app-tour"))
+    expect.soft(tourBox.right).toBeLessThan(467)
+    await tour.close()
     const { page, errors } = await openApp({ path: "/all", ...BOOK, settings: SETTINGS })
     await expect(page.locator(".app")).toHaveAttribute("data-book-fold", "synthetic")
     await expect(page.locator(".app")).toHaveAttribute("data-window-class", "MEDIUM")
     await expect(cards(page).first()).toBeVisible()
 
+    await page.evaluate(() => localStorage.setItem("app-tour-seen", "1"))
+    await page.reload()
+    await expect(cards(page).first()).toBeVisible()
     // Two columns with the gap over the crease: no card crosses it, cards sit on both pages.
     await expect
       .poll(() =>
@@ -293,6 +311,29 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
     await expect(entryColumn(page)).not.toHaveAttribute("inert", /.*/)
     await expect(page.getByTestId("medium-navigation-rail")).toBeVisible()
 
+    await expect(page.locator(".reader-coach")).toBeVisible()
+    await capture(page, "36-first-run-article")
+    const coachBox = await boxOf(page.locator(".reader-coach"))
+    expect.soft(coachBox.left).toBeGreaterThan(483)
+    await page.keyboard.press("Escape")
+    for (const [action, name] of [
+      ["text", "24-article-text-options"],
+      ["more", "25-article-more-actions"],
+    ]) {
+      const rail = page.getByTestId("reader-rail")
+      await (
+        action === "text"
+          ? rail.locator('[data-action="text"]')
+          : rail.getByRole("button", { name: "More actions" })
+      ).click()
+      const modal = page.locator(".reader-sheet-wrap .arco-modal:visible")
+      await expect(modal).toBeVisible()
+      await capture(page, name)
+      const sheetBox = await boxOf(modal)
+      expect.soft(sheetBox.left, name).toBeGreaterThan(483)
+      await page.keyboard.press("Escape")
+      await expect(modal).toBeHidden()
+    }
     // The divider is the crease: the list column ends on it and the reader starts on it.
     const column = await boxOf(entryColumn(page))
     const pane = await boxOf(reader(page))
@@ -311,9 +352,36 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
     await expect(page).toHaveURL(/\/all$/)
     await expect(reader(page)).toHaveCount(0)
     await expect(cards(page).first()).toBeVisible()
+    for (const [path, ready, name] of [
+      ["/sources", ".sources-category", "09-sources"],
+      ["/discover", ".discover-row:not(.discover-row--skeleton)", "10-discover"],
+    ]) {
+      await page.goto(path)
+      await expect(page.locator(ready).first()).toBeVisible()
+      await capture(page, name)
+      const sides = await page
+        .locator(ready)
+        .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().left > 483))
+      expect.soft(new Set(sides), path).toEqual(new Set([true, false]))
+      expect.soft(await targetsInBand(page, { from: 467, to: 483 }), path).toEqual([])
+      expect
+        .soft(
+          await textAcrossFold(page, ".sources-page,.discover-page", { from: 467, to: 483 }),
+          path,
+        )
+        .toEqual([])
+    }
+    await mock.fault("entries", "500")
+    await page.goto("/today")
+    const retry = page.locator(".article-list-state[role=alert] button")
+    await expect(retry).toBeVisible()
+    await capture(page, "32-list-server-error")
+    const retryBox = await boxOf(retry)
+    expect.soft(retryBox.right).toBeLessThan(467)
     expect(pageErrors(errors)).toEqual([])
   })
-
+})
+test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
   test("DUO-BOOK-2: [touch] Catch up is a two-page spread and no text crosses the crease", async ({
     openApp,
     mock,
@@ -333,6 +401,17 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
     expect(left.right).toBeLessThanOrEqual(FOLD)
     expect(right.left).toBeGreaterThanOrEqual(FOLD)
     expect(await textAcrossFold(page, ".morning-edition--spread")).toEqual([])
+    await capture(page, "08-catch-up")
+    const exit = page.locator(".mag-spread-header").getByRole("button", { name: "Back" })
+    await expect(exit).toBeVisible()
+    const size = await boxOf(exit)
+    expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44)
+    await exit.click()
+    await expect(page).toHaveURL("/")
+    await page.locator('.medium-navigation-item[href="/sources"]').click()
+    await page.getByTestId("sources-catch-up").click()
+    await exit.click()
+    await expect(page).toHaveURL("/sources")
     expect(pageErrors(errors)).toEqual([])
   })
 
@@ -399,6 +478,16 @@ test.describe("DUO-BOOK the list layouts and the crease (WebKit)", () => {
       await expect(page.locator(`.entry-list-layout-${layout}`)).toBeVisible()
       await expect(cards(page).first()).toBeVisible()
 
+      if (layout === "editorial") {
+        await capture(page, "03-all-list")
+      }
+      const [first, second] = await Promise.all([
+        boxOf(cards(page).first()),
+        boxOf(cards(page).nth(1)),
+      ])
+      expect
+        .soft([first.right <= 467, second.left >= 483, Math.abs(first.top - second.top) < 2])
+        .toEqual([true, true, true])
       // Rows on both pages, none across the crease.
       await expect
         .poll(() =>
@@ -424,6 +513,24 @@ test.describe("DUO-BOOK the list layouts and the crease (WebKit)", () => {
       await page.waitForTimeout(200)
       expect(await targetsInBand(page)).toEqual([])
       expect(await textAcrossFold(page, ".entry-list")).toEqual([])
+      if (layout === "editorial") {
+        for (const path of ["/today", "/starred", "/feed/1"]) {
+          const { page: list } = await openApp({
+            path,
+            ...BOOK,
+            settings: { ...SETTINGS, articleListLayout: layout },
+          })
+          await expect(cards(list).nth(1)).toBeVisible()
+          const heading = await boxOf(list.locator(".editorial-section").first())
+          const left = await boxOf(cards(list).first())
+          const right = await boxOf(cards(list).nth(1))
+          expect(heading.height, path).toBeLessThan(64)
+          expect(left.right, path).toBeLessThanOrEqual(467)
+          expect(right.left, path).toBeGreaterThanOrEqual(483)
+          expect(Math.abs(left.top - right.top), path).toBeLessThan(2)
+          await list.close()
+        }
+      }
       expect(pageErrors(errors)).toEqual([])
     })
   }

@@ -363,3 +363,9 @@
     transition: none;
   }
 }
+
+body:has(.app[data-book-fold]) .arco-modal-wrapper.reader-sheet-wrap .arco-modal {
+  left: calc(var(--nf-fold-right) + 16px);
+  margin-left: 0;
+  max-width: calc(100vw - var(--nf-fold-right) - 32px);
+}

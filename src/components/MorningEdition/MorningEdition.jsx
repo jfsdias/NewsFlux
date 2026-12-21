@@ -759,6 +759,16 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
         }}
       >
         <header className="morning-header mag-spread-header">
+          <button
+            aria-label={polyglot.t("reader_chrome.back")}
+            className="mag-turn-button"
+            type="button"
+            onClick={() =>
+              globalThis.history.state?.idx > 0 ? navigate(-1) : navigate("/", { replace: true })
+            }
+          >
+            <IconLeft aria-hidden="true" />
+          </button>
           <div className="morning-heading">
             {title}
             {dateline}

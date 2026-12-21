@@ -796,3 +796,28 @@ button.sources-category-chevron:focus-visible {
 .sources-attention-result[data-tone="info"] {
   color: var(--nf-text-secondary);
 }
+
+.app[data-book-fold] .sources-page {
+  --sources-left: calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px) - 10px);
+}
+.app[data-book-fold] .sources-header {
+  margin-inline: 0;
+  max-width: var(--sources-left);
+}
+.app[data-book-fold] .sources-body {
+  max-width: none;
+}
+.app[data-book-fold] .sources-body > .sources-state {
+  max-width: var(--sources-left);
+  margin-inline: 0;
+}
+.app[data-book-fold] .sources-body > [aria-busy] {
+  display: grid;
+  grid-template-columns: minmax(0, var(--sources-left)) minmax(0, 1fr);
+  column-gap: calc(var(--nf-fold-right) - var(--nf-fold-left) + 20px);
+  align-items: start;
+  max-width: none;
+}
+.app[data-book-fold] .sources-chip {
+  min-height: 44px;
+}
