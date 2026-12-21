@@ -69,6 +69,7 @@ LOCK="${NEWSFLUX_RELEASE_LOCK:-/run/lock/newsflux-release.lock}"
 #   31804ed… content-fallback Caddyfile (6e3fcf2b, #445; live through 223c53db, before the profiles route)
 #   92f804e… profiles Caddyfile (7e5dd501, #457; live through 7d4a6413, before the feed triage routes)
 #   48ac44b… feed-triage Caddyfile (7d4a6413, #456; live through 0f44e78d, before the frame-src and web push routes)
+#   3281808… web-push Caddyfile (f7dff1bf, #470; live through 8c385dc3, before the affinity route)
 ACCEPTED_PRIOR_CADDY_SHAS=(
   6970ee2b48b3c2e904a3a7fb5460afcb2fcad6e3647b55b812b68a1c1fdc9108
   56d434b9c81e66d9e03a827be3bd42f48dd68636c83a0ea9baa70322f30f95d6
@@ -80,6 +81,7 @@ ACCEPTED_PRIOR_CADDY_SHAS=(
   31804ede15e6eed50606259f3019f8fd7098d7891e338706d74f8950bafd55a6
   92f804e2296458eea98f6645043c22d7bd9f95f3684d479666aed2b24aad9261
   48ac44b79c3fee0ee73cba1ed07e1810ca316ebcab33873c59c983d7122ba781
+  3281808286a02447ede3c998bb9a33124e2a52f0ebd4ed377df8748e0c234cba
 )
 CADDY_STATE_DIR="$RELEASE_DIR/caddy"
 # Test-only fault injection for the disposable rehearsals; ignored for the production release root.
