@@ -21,7 +21,12 @@ const openPortrait = async (openApp, viewport) => {
     width: viewport.width,
     height: viewport.height,
     touch: true,
-    settings: { showStatus: "all", themeMode: "dark" },
+    settings: {
+      showStatus: "all",
+      themeMode: "dark",
+      // BAR-PICK: the scenario taps all/starred/sources/home, so the bar must show those four.
+      compactNavDestinations: ["home", "all", "starred", "sources"],
+    },
   })
   const cdp = await context.newCDPSession(page)
   await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: PORTRAIT_INSETS })

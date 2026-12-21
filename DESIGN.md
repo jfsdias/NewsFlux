@@ -207,7 +207,14 @@ confirm dialog [lead]. Detailed tiers: `docs/design/LIST_ACTION_HIERARCHY.md`.
 ### 6.1 Bars
 
 - **Bottom navigation:** at most 4 labelled destinations, icon plus a one-word label, never
-  icon-only. The bars keep the glass material [owner] with the contrast guard: high-opacity fill
+  icon-only; the owner picks which ones in Settings › Appearance › Bottom bar (default Home,
+  Today, Starred, Sources), and the bar always renders them in the canonical order Home, All,
+  Today, Starred, Sources. A hidden destination keeps no tab on the bar (the active route then
+  shows no active item and no scroll pill) but stays reachable elsewhere: on compact widths the
+  list title picker lists every hidden destination at its top ("All" through its "All folders"
+  row), and the medium rail, desktop sidebar and Sources page keep the rest. The bars keep the
+  glass material [owner] with the
+  contrast guard: high-opacity fill
   (88 to 92%), a solid fallback under `prefers-reduced-transparency`, and label contrast ≥ 7:1
   over any content.
 - **On scroll** the bottom bar shrinks to a compact pill after about 24 px of downward scroll and

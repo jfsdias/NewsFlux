@@ -243,6 +243,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("FEED-TRIAGE-") &&
         !id.startsWith("NF-0601-") &&
         !id.startsWith("BAR-PILL-") &&
+        !id.startsWith("BAR-PICK-") &&
         !id.startsWith("OWNER-MARK-"),
     ).length,
     69,
@@ -257,7 +258,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 102)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 103)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -347,6 +348,21 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     "BAR-PILL-7-programmatic-scroll",
     "BAR-PILL-8-history-no-pill",
     "BAR-PILL-9-touch-momentum",
+  ]) {
+    assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
+  }
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("BAR-PICK-")).length, 10)
+  for (const id of [
+    "BAR-PICK-1-390",
+    "BAR-PICK-2-344",
+    "BAR-PICK-3",
+    "BAR-PICK-4-limit",
+    "BAR-PICK-5-minimum-344",
+    "BAR-PICK-6-hidden-active",
+    "BAR-PICK-7-corrupt-344",
+    "BAR-PICK-8-reach-344",
+    "BAR-PICK-9-reach-420",
+    "BAR-PICK-10-all-default",
   ]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }

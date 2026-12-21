@@ -242,13 +242,13 @@ for (const viewport of [
   { width: 375, height: 812 },
   { width: 466, height: 678 },
 ]) {
-  test(`DISCOVER-7-${viewport.width}: phones reach Discover from the Home header; the tab bar keeps five tabs`, async ({
+  test(`DISCOVER-7-${viewport.width}: phones reach Discover from the Home header; the tab bar keeps its four default tabs`, async ({
     openApp,
   }) => {
     const { page } = await openApp({ path: "/", ...viewport, touch: true })
 
     const tabs = page.getByTestId("compact-nav-bar").getByRole("button")
-    await expect(tabs).toHaveCount(5)
+    await expect(tabs).toHaveCount(4)
     const entry = page.getByTestId("home-header-discover")
     await expect(entry).toBeVisible()
     await expect(entry).toHaveAccessibleName("Discover")
@@ -260,7 +260,7 @@ for (const viewport of [
     await entry.click()
     await expect(page).toHaveURL(/\/discover$/)
     await expect(rows(page).first()).toBeVisible()
-    await expect(tabs).toHaveCount(5)
+    await expect(tabs).toHaveCount(4)
     expect(await noHorizontalOverflow(page)).toBe(true)
     await page.screenshot({ path: `${SHOTS}/compact-discover-${viewport.width}.png` })
   })

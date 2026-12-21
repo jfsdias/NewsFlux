@@ -39,6 +39,11 @@ test("keys localized for Smart Views, lightbox and remaining hard-coded strings 
     "article_images.lightbox_zoom_out",
     "article_images.lightbox_enter_fullscreen",
     "article_images.lightbox_exit_fullscreen",
+    "appearance.section_bottom_bar",
+    "appearance.bottom_bar_title",
+    "appearance.bottom_bar_description",
+    "appearance.bottom_bar_max_hint",
+    "appearance.bottom_bar_min_hint",
   ]) {
     assert.equal(typeof lookup(key), "string", key)
     assert.ok(lookup(key).length > 0, key)

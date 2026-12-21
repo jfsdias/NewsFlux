@@ -1,6 +1,7 @@
 import { Button, InputNumber, Message, Select, Slider, Switch } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 
+import BottomBarPicker from "./BottomBarPicker"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
@@ -186,6 +187,15 @@ const Appearance = () => {
             checked={compactSidebarGroups}
             onChange={(value) => handleConfigChange({ compactSidebarGroups: value })}
           />
+        </SettingItem>
+      </SettingSection>
+
+      <SettingSection title={polyglot.t("appearance.section_bottom_bar")}>
+        <SettingItem
+          description={polyglot.t("appearance.bottom_bar_description")}
+          title={polyglot.t("appearance.bottom_bar_title")}
+        >
+          <BottomBarPicker />
         </SettingItem>
       </SettingSection>
 

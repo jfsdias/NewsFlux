@@ -399,6 +399,29 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
     keywords: ["sidebar", "scroll", "groups"],
   },
 
+  // Appearance: Navigation (bottom bar picker)
+  {
+    id: "bottom-bar-destinations",
+    tabKey: APPEARANCE,
+    tabLabelKey: "settings.appearance",
+    sectionKey: "appearance.section_bottom_bar",
+    titleKey: "appearance.bottom_bar_title",
+    descriptionKey: "appearance.bottom_bar_description",
+    keywords: [
+      "bottom",
+      "bar",
+      "tabs",
+      "destinations",
+      "barra",
+      "inferior",
+      "navegação",
+      "home",
+      "today",
+      "starred",
+      "sources",
+    ],
+  },
+
   // Appearance: Article cards
   {
     id: "article-list-layout",
