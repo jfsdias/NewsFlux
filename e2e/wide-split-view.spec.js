@@ -23,7 +23,14 @@ const WIDE_SHORT = { width: 1440, height: 669, touch: true }
 const DUO_OPEN = { width: 951, height: 669, touch: true }
 const DUO_CLOSED = { width: 466, height: 678 }
 const MIN_TARGET = 44
-const SETTINGS = { showStatus: "all", markReadBy: "manually", markReadOnScroll: false }
+// Cards, as these scenarios measure them (about 336 px tall); editorial is the default since #484.
+const SETTINGS = {
+  articleListLayout: "card",
+  articleListLayoutChosen: true,
+  showStatus: "all",
+  markReadBy: "manually",
+  markReadOnScroll: false,
+}
 
 const entryColumn = (page) => page.locator(".entry-col")
 const reader = (page) => page.locator(".article-container")
