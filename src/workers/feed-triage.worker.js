@@ -23,13 +23,20 @@ if (globalThis.self !== undefined) {
       entries = [],
       nearDupPairs = [],
       nearDupMinCosine = null,
-      dismissCounts = {},
+      markCounts = {},
+      ownerMarks = {},
       nowMs,
     } = data
 
     try {
       const t0 = performance.now()
-      const result = triageView(entries, { nearDupPairs, nearDupMinCosine, dismissCounts, nowMs })
+      const result = triageView(entries, {
+        nearDupPairs,
+        nearDupMinCosine,
+        markCounts,
+        ownerMarks,
+        nowMs,
+      })
       const t1 = performance.now()
 
       globalThis.postMessage({

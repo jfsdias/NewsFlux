@@ -25,6 +25,7 @@ import useDocumentTitle from "@/hooks/useDocumentTitle"
 import useKeyHandlers from "@/hooks/useKeyHandlers"
 import { polyglotState } from "@/hooks/useLanguage"
 import useListHeaderInset, { LIST_HEADER_INSET_PROPERTY } from "@/hooks/useListHeaderInset"
+import useMarkSelectedOwnerMarks from "@/hooks/useMarkSelectedOwnerMarks"
 import useMarkSelectedRead from "@/hooks/useMarkSelectedRead"
 import useReaderNavigation from "@/hooks/useReaderNavigation"
 import useReaderSurface from "@/hooks/useReaderSurface"
@@ -203,6 +204,16 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
     homeMode: Boolean(ListContent),
   })
   const { isBusy: isMarkingSelectedRead, markSelectedRead } = useMarkSelectedRead(selection)
+  const { isBusy: isApplyingOwnerMarks, applySelectedMarks } = useMarkSelectedOwnerMarks(selection)
+  const selectionBusy = isMarkingSelectedRead || isApplyingOwnerMarks
+  const handleMarkSelectedClickbait = useCallback(
+    () => applySelectedMarks("clickbait"),
+    [applySelectedMarks],
+  )
+  const handleMarkSelectedNotClickbait = useCallback(
+    () => applySelectedMarks("not-clickbait"),
+    [applySelectedMarks],
+  )
 
   useEffect(() => {
     const { activeContent: storedActiveContent, infoFrom, infoId } = contentState.get()
@@ -421,12 +432,14 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
         railTarget={railTop}
         selectedCount={selection.selectedCount}
         selectionAvailable={selection.isAvailable}
-        selectionBusy={isMarkingSelectedRead}
+        selectionBusy={selectionBusy}
         selectionMode={selection.isSelectionMode}
         selectionTriggerRef={selection.selectionTriggerRef}
         onCancelSelection={selection.exitSelectionMode}
         onEnterSelectionMode={selection.enterSelectionMode}
         onMarkOlderRead={setAgePresetDays}
+        onMarkSelectedClickbait={handleMarkSelectedClickbait}
+        onMarkSelectedNotClickbait={handleMarkSelectedNotClickbait}
         onMarkSelectedRead={markSelectedRead}
         onRefresh={fetchArticleListWithRelatedData}
       />
@@ -483,12 +496,14 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
                     fullWidth={isEntryColFullWidth || isReaderDocked}
                     selectedCount={selection.selectedCount}
                     selectionAvailable={selection.isAvailable}
-                    selectionBusy={isMarkingSelectedRead}
+                    selectionBusy={selectionBusy}
                     selectionMode={selection.isSelectionMode}
                     selectionTriggerRef={selection.selectionTriggerRef}
                     onCancelSelection={selection.exitSelectionMode}
                     onEnterSelectionMode={selection.enterSelectionMode}
                     onMarkOlderRead={setAgePresetDays}
+                    onMarkSelectedClickbait={handleMarkSelectedClickbait}
+                    onMarkSelectedNotClickbait={handleMarkSelectedNotClickbait}
                     onMarkSelectedRead={markSelectedRead}
                     onRefresh={fetchArticleListWithRelatedData}
                   />
@@ -504,7 +519,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
                 refreshArticleList={fetchArticleListWithRelatedData}
                 retryArticleList={fetchArticleList}
                 selectedEntryIds={selection.selectedIds}
-                selectionBusy={isMarkingSelectedRead}
+                selectionBusy={selectionBusy}
                 selectionMode={selection.isSelectionMode}
                 suppressEmptyState={isMarkAllReadJumpPending}
                 onSelectionCheckboxFocus={selection.noteCheckboxFocus}
@@ -521,7 +536,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
                     <FooterPanel
                       rail
                       agePresetDays={agePresetDays}
-                      bulkOperationsDisabled={isMarkingSelectedRead}
+                      bulkOperationsDisabled={selectionBusy}
                       getEntries={getEntries}
                       info={info}
                       refreshArticleList={fetchArticleListWithRelatedData}
@@ -533,7 +548,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
               ) : (
                 <FooterPanel
                   agePresetDays={agePresetDays}
-                  bulkOperationsDisabled={isMarkingSelectedRead}
+                  bulkOperationsDisabled={selectionBusy}
                   getEntries={getEntries}
                   info={info}
                   refreshArticleList={fetchArticleListWithRelatedData}

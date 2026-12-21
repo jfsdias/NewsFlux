@@ -471,7 +471,14 @@
     "hide_repeated": "Ocultar repetições",
     "clickbait_badge": "Provável clickbait",
     "not_clickbait_action": "Não é clickbait",
+    "mark_clickbait_action": "Marcar como clickbait/propaganda",
+    "clear_mark_action": "Remover marcação",
     "clickbait_signals_title": "Sinais de clickbait"
+  },
+  "owner_marks": {
+    "marked_clickbait": "Marcada como clickbait/propaganda |||| %{smart_count} marcadas como clickbait/propaganda",
+    "marked_not_clickbait": "Marcada como não clickbait |||| %{smart_count} marcadas como não clickbait",
+    "cleared": "Marcação removida |||| %{smart_count} marcações removidas"
   },
   "article_toc": {
     "tooltip": "Sumário",

@@ -65,8 +65,10 @@
 
 .article-selection-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  row-gap: 4px;
   white-space: nowrap;
 }
 
@@ -442,8 +444,10 @@
 .article-selection-controls {
   display: flex;
   flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  row-gap: 4px;
   min-width: 0;
 }
 

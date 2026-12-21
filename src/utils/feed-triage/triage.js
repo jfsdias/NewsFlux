@@ -25,7 +25,7 @@ import { HOME_STORY_WINDOW_MS } from "../home-story-window.js" // eslint-disable
 import { headlineConflict, headlineSignature } from "../story-headline-match.js" // eslint-disable-line import/extensions
 
 import { canonicalUrl } from "./canonical-url.js" // eslint-disable-line import/extensions
-import { CLICKBAIT_MODEL, feedClickbaitThreshold, scoreClickbait } from "./clickbait.js" // eslint-disable-line import/extensions
+import { CLICKBAIT_MODEL, deriveFeedThreshold, scoreClickbait } from "./clickbait.js" // eslint-disable-line import/extensions
 import {
   distinctContentTokens,
   normalizeTitleKey,
@@ -430,26 +430,33 @@ export const projectRepeatedGroups = (entries, groups, expandedIds = new Set()) 
 }
 
 /**
- * Clickbait (L3) for every entry of a large view. `dismissCounts` maps feedId -> local "not
- * clickbait" dismissals; each 3 raise that feed's threshold by +0.1 (ceiling 0.95).
+ * Clickbait (L3) for every entry of a large view. `markCounts` maps feedId -> the feed's current
+ * owner-mark counts { clickbait, notClickbait }; the per-feed threshold is derived from them
+ * (+0.1 per 3 "not clickbait", -0.05 per 3 "clickbait", see clickbait.js). `ownerMarks` maps
+ * entryId -> the owner's mark: it wins over the model here (baked into the result as
+ * `ownerMark`, so a later projection can tell a baked mark from an in-place one).
  */
 const scoreViewClickbait = (
   prepared,
   entries,
-  { dismissCounts = {}, model = CLICKBAIT_MODEL } = {},
+  { markCounts = {}, ownerMarks = {}, model = CLICKBAIT_MODEL } = {},
 ) => {
   const byId = new Map(entries.map((entry) => [Number(entry?.id), entry]))
   const clickbait = {}
   for (const item of prepared) {
     const entry = byId.get(item.id)
     const bodyText = plainText(entry?.content ?? "")
-    const threshold = feedClickbaitThreshold(model.threshold, dismissCounts[item.feedId] ?? 0)
+    const threshold = deriveFeedThreshold(model.threshold, markCounts[item.feedId] ?? {})
     const result = scoreClickbait(item.title, bodyText, { model, threshold })
+    const mark = ownerMarks[item.id] ?? ownerMarks[String(item.id)] ?? null
+    const isOwnerMark = mark === "clickbait" || mark === "not-clickbait"
+    const signals = isOwnerMark ? ["owner"] : result.signals
     clickbait[item.id] = {
       score: result.score,
-      isClickbait: result.isClickbait,
-      signals: result.signals,
+      isClickbait: isOwnerMark ? mark === "clickbait" : result.isClickbait,
+      signals,
       threshold: result.threshold,
+      ...(isOwnerMark ? { ownerMark: mark } : {}),
     }
   }
   return clickbait
@@ -464,7 +471,8 @@ export const triageView = (
   {
     nearDupPairs = [],
     nearDupMinCosine = null,
-    dismissCounts = {},
+    markCounts = {},
+    ownerMarks = {},
     nowMs = Date.now(),
     model,
   } = {},
@@ -490,7 +498,7 @@ export const triageView = (
   const clickbait = scoreViewClickbait(
     prepared.map(({ prepared: item }) => item),
     list,
-    { dismissCounts, model },
+    { markCounts, ownerMarks, model },
   )
   return { largeView: true, groups, clickbait }
 }
@@ -593,7 +601,12 @@ export const uncertainReviewItems = (
  * Merge LLM verdicts into a triage result. The LLM may only confirm or clear marks inside the
  * uncertain band; it never overrides a heuristic hit (same canonical URL / identical normalized
  * title — those already group) or the number/negation vetoes (applied in findRepeatedGroups
- * before any confirmed pair), and the owner's "not clickbait" feedback always wins.
+ * before any confirmed pair). Hide/dismiss decisions use the OPEN-TIME marks snapshot
+ * (`ownerMarks`, entryId -> mark taken when the list was opened), never the live marks
+ * (`liveOwnerMarks`): precedence is snapshot owner mark > LLM verdict > model threshold, so a
+ * `clear` never overrides a snapshot "clickbait" mark, and a `confirm` never applies to an
+ * entry whose snapshot mark is "not-clickbait" or that was marked after opening. Live marks only
+ * affect the badge overlay in the projection.
  */
 export const applyReviewVerdicts = (
   result,
@@ -603,7 +616,8 @@ export const applyReviewVerdicts = (
     pairById = new Map(),
     nearDupPairs = [],
     nearDupMinCosine = null,
-    dismissedIds = new Set(),
+    ownerMarks = {},
+    liveOwnerMarks = null,
     nowMs = Date.now(),
   } = {},
 ) => {
@@ -632,21 +646,40 @@ export const applyReviewVerdicts = (
       if (!Number.isFinite(id)) {
         continue
       }
-      if (!band.has(id) || dismissedIds.has(id)) {
+      if (!band.has(id)) {
         continue
       }
       const current = clickbait[id]
       if (!current) {
         continue
       }
+      const snapshotMark = ownerMarks[id] ?? ownerMarks[String(id)] ?? null
+      const liveMark = liveOwnerMarks?.get(id) ?? null
+      const changedAfterOpen = liveMark !== (snapshotMark ?? null)
       if (verdict?.verdict === "confirm") {
+        // The snapshot owner mark wins over a confirm; an entry marked after opening is left
+        // to its live mark (badge only) — the verdict must not hide it.
+        if (snapshotMark === "not-clickbait" || snapshotMark === "clickbait" || changedAfterOpen) {
+          continue
+        }
         const signals = [...(current.signals ?? [])]
         if (!signals.includes(LLM_SIGNAL)) {
           signals.push(LLM_SIGNAL)
         }
-        clickbait[id] = { ...current, isClickbait: true, signals: signals.slice(0, 4) }
+        clickbait[id] = {
+          ...current,
+          isClickbait: true,
+          signals: signals.slice(0, 4),
+          llmVerdict: "confirm",
+        }
       } else if (verdict?.verdict === "clear") {
-        clickbait[id] = { ...current, isClickbait: false }
+        // A clear never overrides a snapshot "clickbait" owner mark.
+        if (snapshotMark === "clickbait") {
+          continue
+        }
+        // The verdict is stored (not just the flag) so a later reprojection against a moved
+        // per-feed threshold does not bring the badge back.
+        clickbait[id] = { ...current, isClickbait: false, llmVerdict: "clear" }
       }
     } else if (verdict?.kind === "dup_pair" && verdict?.verdict === "confirm") {
       // The pair item id is the deterministic `pair:<min>:<max>` string (older callers may still

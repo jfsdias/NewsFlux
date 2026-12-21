@@ -1,9 +1,10 @@
+import { useStore } from "@nanostores/react"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import useProminence from "./useProminence"
 
 import { getProminenceWindow } from "@/apis/entries"
-import { dismissedClickbaitEntriesState, feedTriageDismissalsState } from "@/store/feedTriageState"
+import { feedMarkCountsState, ownerMarkByIdState } from "@/store/ownerMarksState"
 import { learnFromReadingState } from "@/store/readingSignalsState"
 import { resolveAnchorRestoreOffset } from "@/utils/anchor-restore"
 import { readWindowSegments } from "@/utils/book-fold"
@@ -125,27 +126,41 @@ const useArticleListLayout = ({
   const [assignEditorialLayout] = useState(createEditorialLayoutSession)
   const isEditorial = layout === "editorial"
   const editorialWidth = getEditorialWidth(cardColumnCount)
+  const ownerMarks = useStore(ownerMarkByIdState)
+  const markCounts = useStore(feedMarkCountsState)
+  const layoutScopeKey = `${scopeKey}|${editorialWidth}`
   const prominence = useProminence(entries, {
     enabled: isEditorial,
-    scopeKey: `${scopeKey}|${editorialWidth}`,
+    scopeKey: layoutScopeKey,
     routeKind,
     revision,
     fetchWindow: getProminenceWindow,
     learning: learnFromReadingState.get(),
-    dismissals: feedTriageDismissalsState.get(),
-    dismissed: dismissedClickbaitEntriesState.get(),
+    ownerMarks,
+    markCounts,
   })
+  // Owner marks never change the open page's layout: the sealed prominence map is used as-is,
+  // so a mark/clear only shows/hides the badge and takes effect at the next seal (list load,
+  // refresh, or a load-more page).
   const editorialLayout = useMemo(
     () =>
       isEditorial
         ? assignEditorialLayout(entries, {
             dateField,
             prominence,
-            scopeKey: `${scopeKey}|${editorialWidth}`,
+            scopeKey: layoutScopeKey,
             width: editorialWidth,
           })
         : null,
-    [assignEditorialLayout, dateField, editorialWidth, entries, isEditorial, scopeKey, prominence],
+    [
+      assignEditorialLayout,
+      dateField,
+      editorialWidth,
+      entries,
+      isEditorial,
+      layoutScopeKey,
+      prominence,
+    ],
   )
   const toVirtualIndex = useCallback(
     (entryIndex) => {
