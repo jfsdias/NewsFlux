@@ -23,6 +23,7 @@ const defaultValue = {
   activeContent: null, // Article currently open in the reader
   articleListError: false,
   articleListErrorCategory: null,
+  hasSkipped: false,
   articleListRevision: 0,
   articleListSnapshotIdentity: null,
   articleListSnapshotRevision: 0,

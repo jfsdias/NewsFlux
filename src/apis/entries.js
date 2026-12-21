@@ -11,12 +11,13 @@ import {
 } from "@/utils/constants"
 import { get24HoursAgoTimestamp, getDayEndTimestamp, getTimestamp } from "@/utils/date"
 import { updateEntryIdsInBatches as updateEntryIdsInBatchesWithAcknowledgement } from "@/utils/entry-id-batches"
+import { isolateEntryList, requireUsablePage } from "@/utils/entry-list-isolation"
 import { buildHomeEntryRequest, buildHomeRecentReadRequest } from "@/utils/home-entry-request"
 import {
   validateMinifluxEntry,
   validateMinifluxEntryList,
 } from "@/utils/miniflux-response-validation"
-import { withOfflineFallback, withOfflineQueue } from "@/utils/offline-reading"
+import { isBrowserOffline, withOfflineFallback, withOfflineQueue } from "@/utils/offline-reading"
 import {
   createInvalidResponseError,
   createOfflineUnavailableError,
@@ -28,16 +29,36 @@ const withPendingChanges = (response) =>
     ? { ...response, entries: response.entries.map((entry) => applyPendingEntryChanges(entry)) }
     : response
 
-const getValidatedEntryList = async (url) => {
-  const response = await withOfflineFallback(
-    () => apiClient.get(url),
-    (offline) => offline.readEntryList(url),
-  )
+const validatePage = (body) => {
   try {
-    return withPendingChanges(validateMinifluxEntryList(response))
+    return validateMinifluxEntryList(body)
   } catch {
     throw createInvalidResponseError("article-list")
   }
+}
+
+const getValidatedEntryList = async (url) => {
+  const [path, query] = url.split("?")
+  const params = new URLSearchParams(query)
+  const offset = Number(params.get("offset"))
+  const limit = Number(params.get("limit"))
+  // Give the full request first refusal on the offline copy. Only an unanswered
+  // online request without a saved answer reaches isolation. Never mix sources.
+  const fetchWindow = async (start, size) => {
+    if (Object.is(size, limit)) {
+      return validatePage(
+        await withOfflineFallback(
+          () => apiClient.get(url, { retry: false }),
+          (offline) => offline.readEntryList(url),
+        ),
+      )
+    }
+    params.set("offset", String(start))
+    params.set("limit", String(size))
+    return validatePage(await apiClient.get(`${path}?${params.toString()}`, { retry: false }))
+  }
+  const page = await isolateEntryList(fetchWindow, offset, limit, isBrowserOffline)
+  return withPendingChanges(requireUsablePage(page))
 }
 
 export const getEntry = async (entryId) => {

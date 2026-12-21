@@ -138,11 +138,10 @@ test("entry API accepts nullable and empty article fields while validating list 
         total: 2,
         entries: [validEntryResponse(), { ...validEntryResponse(), starred: undefined }],
       })
-    await assert.rejects(getAllEntries(), (error) => {
-      assert.equal(error.category, "invalid-response")
-      assert.equal(error.status, 200)
-      return true
-    })
+    const page = await getAllEntries()
+    assert.deepEqual(page.entries, [validEntryResponse()])
+    assert.equal(page.skippedCount, 1)
+    assert.equal(page.consumedCount, 2)
   } finally {
     fetchImplementation = null
   }

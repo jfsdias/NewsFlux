@@ -9,6 +9,7 @@ const {
   createHomeSessionKey,
   deduplicateHomeEntriesById,
   getHomePaginationBoundary,
+  inspectHomeTieDrainPage,
   hasHomeEditorialCompositionChanged,
   mergeHomeSessionEntries,
   projectHomeSession,
@@ -388,11 +389,11 @@ test("HOME_INITIAL_DUPLICATES_KEEP_RAW_CURSOR_AND_LOAD_MORE_SEMANTICS", () => {
   assert.match(handleResponsesSource, /setEntries\(preparedEntries\)/)
   assert.match(
     handleResponsesSource,
-    /createHomePaginationBoundary\(\{[\s\S]*entries: canonicalEntries,[\s\S]*total: response\.total/,
+    /createHomePaginationBoundary\(\{[\s\S]*entries:[\s\S]*\?\? canonicalEntries,[\s\S]*consumedCount: response\.consumedCount,[\s\S]*total: response\.total/,
   )
   assert.match(
     handleResponsesSource,
-    /setLoadMoreVisible\(canonicalEntries\.length < response\.total\)/,
+    /setLoadMoreVisible\(\(response\.consumedCount \?\? canonicalEntries\.length\) < response\.total\)/,
   )
   assert.equal(response.entries.length < response.total, false)
   assert.equal(visibleEntries.length < response.total, true)
@@ -411,7 +412,7 @@ test("HOME_INITIAL_TRIPLE_DUPLICATE_PAGE_USES_RAW_TOTAL_FOR_LOAD_MORE", () => {
   assert.equal(visibleEntries.length < providerTotal, true)
   assert.match(
     useArticleListSource,
-    /setLoadMoreVisible\(canonicalEntries\.length < response\.total\)/,
+    /setLoadMoreVisible\(\(response\.consumedCount \?\? canonicalEntries\.length\) < response\.total\)/,
   )
 })
 
@@ -628,4 +629,27 @@ test("load-more ignores already observed IDs and read entries", () => {
 
   assert.deepEqual(appended.recentIds, [4, 5, 7])
   assert.deepEqual(appendHomeSessionEntries(appended, [...loaded, entry(7, 6)]), appended)
+})
+
+test("a skipped slot keeps a full Home second open until all 39 valid entries are visible", () => {
+  const rows = Array.from({ length: 40 }, (_, i) => ({
+    id: 40 - i,
+    published_at: "2026-12-20T00:00:00Z",
+  }))
+  const first = { entries: rows.slice(1, 20), consumedCount: 20, total: 40, pageSize: 20 }
+  const { tieDrain } = createHomePaginationBoundary(first)
+  assert.ok(tieDrain)
+  const replay = inspectHomeTieDrainPage({ ...first, ...tieDrain })
+  assert.equal(replay.exhausted, false)
+  assert.equal(replay.nextBeforeEntryId, 21)
+  const next = inspectHomeTieDrainPage({
+    ...first,
+    ...tieDrain,
+    entries: rows.slice(20),
+    beforeEntryId: replay.nextBeforeEntryId,
+  })
+  assert.deepEqual(
+    deduplicateHomeEntriesById([...first.entries, ...replay.entries, ...next.entries]),
+    rows.slice(1),
+  )
 })

@@ -111,13 +111,18 @@ export const getHomePaginationBoundary = (entries) => {
   return timestamps[timestamps.length > 1 ? timestamps.length - 2 : 0]
 }
 
-export const getHomeTieDrainBucketSecond = ({ entries, total, pageSize }) => {
+export const getHomeTieDrainBucketSecond = ({
+  entries,
+  total,
+  pageSize,
+  consumedCount = entries?.length,
+}) => {
   if (
     !Array.isArray(entries) ||
     pageSize <= 1 ||
-    entries.length !== pageSize ||
+    consumedCount !== pageSize ||
     !Number.isFinite(total) ||
-    total <= entries.length
+    total <= consumedCount
   ) {
     return null
   }
@@ -130,9 +135,14 @@ export const getHomeTieDrainBucketSecond = ({ entries, total, pageSize }) => {
   return seconds[0]
 }
 
-export const createHomePaginationBoundary = ({ entries, total, pageSize }) => {
+export const createHomePaginationBoundary = ({
+  entries,
+  total,
+  pageSize,
+  consumedCount = entries?.length,
+}) => {
   const cursor = getHomePaginationBoundary(entries)
-  const bucketSecond = getHomeTieDrainBucketSecond({ entries, total, pageSize })
+  const bucketSecond = getHomeTieDrainBucketSecond({ entries, total, pageSize, consumedCount })
 
   return {
     cursor,
@@ -142,12 +152,19 @@ export const createHomePaginationBoundary = ({ entries, total, pageSize }) => {
   }
 }
 
-export const inspectHomeTieDrainPage = ({ entries, bucketSecond, beforeEntryId, pageSize }) => {
-  if (!Array.isArray(entries) || entries.length > pageSize) {
+export const inspectHomeTieDrainPage = ({
+  entries,
+  bucketSecond,
+  beforeEntryId,
+  pageSize,
+  consumedCount = entries?.length,
+  paginationEntries = entries,
+}) => {
+  if (!Array.isArray(entries) || consumedCount > pageSize) {
     return { advances: false, entries: [], exhausted: false, nextBeforeEntryId: beforeEntryId }
   }
 
-  const ids = entries.map(({ id }) => Number(id))
+  const ids = paginationEntries.map(({ id }) => Number(id))
   const previousId = beforeEntryId === null ? Infinity : Number(beforeEntryId)
   const idsAdvance = ids.every(
     (id, index) => Number.isSafeInteger(id) && id < (index === 0 ? previousId : ids[index - 1]),
@@ -162,7 +179,7 @@ export const inspectHomeTieDrainPage = ({ entries, bucketSecond, beforeEntryId, 
   return {
     advances: true,
     entries: bucketEntries,
-    exhausted: entries.length < pageSize,
+    exhausted: consumedCount < pageSize,
     nextBeforeEntryId: entries.length > 0 ? ids.at(-1) : beforeEntryId,
   }
 }

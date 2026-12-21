@@ -2,6 +2,8 @@ import { Button, Skeleton } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 
 import { polyglotState } from "@/hooks/useLanguage"
+import { contentState } from "@/store/contentState"
+import listErrorMessage from "@/utils/list-error-message"
 
 const LoadingCard = ({ hasMedia = false, rows = 2 }) => (
   <div className="home-loading-card">
@@ -36,10 +38,13 @@ const HomeLoadingState = () => {
 const HomeStates = ({ initialError, isZeroUnread, refreshError, retryArticleList }) => {
   const { polyglot } = useStore(polyglotState)
 
+  const { articleListErrorCategory } = useStore(contentState, {
+    keys: ["articleListErrorCategory"],
+  })
   if (initialError) {
     return (
       <div className="home-state-error home-state-initial-error" role="alert">
-        <p>{polyglot.t("article_list.load_error")}</p>
+        <p>{polyglot.t(listErrorMessage(articleListErrorCategory))}</p>
         <Button type="primary" onClick={() => void retryArticleList?.()}>
           {polyglot.t("actions.retry")}
         </Button>
@@ -50,7 +55,7 @@ const HomeStates = ({ initialError, isZeroUnread, refreshError, retryArticleList
   if (refreshError) {
     return (
       <div className="home-state-error home-state-refresh-error" role="alert">
-        <span>{polyglot.t("article_list.load_error")}</span>
+        <span>{polyglot.t(listErrorMessage(articleListErrorCategory))}</span>
         <Button size="small" onClick={() => void retryArticleList?.()}>
           {polyglot.t("actions.retry")}
         </Button>

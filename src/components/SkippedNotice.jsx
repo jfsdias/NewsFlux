@@ -1,0 +1,23 @@
+import { useStore } from "@nanostores/react"
+
+import { polyglotState } from "@/hooks/useLanguage"
+import { contentState } from "@/store/contentState"
+
+const SkippedNotice = () => {
+  const { hasSkipped } = useStore(contentState, { keys: ["hasSkipped"] })
+  const { polyglot } = useStore(polyglotState)
+  return hasSkipped ? (
+    <span
+      role="status"
+      style={{
+        display: "block",
+        color: "var(--nf-text-secondary, var(--color-text-2))",
+        fontSize: 13,
+        lineHeight: 1.4,
+      }}
+    >
+      {polyglot.t("article_list.skipped")}
+    </span>
+  ) : null
+}
+export default SkippedNotice

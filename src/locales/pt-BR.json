@@ -437,6 +437,7 @@
     "load_error_forbidden": "Você não tem permissão para ver estes artigos.",
     "load_error_rate_limited": "O servidor está limitando as requisições temporariamente. Tente novamente em instantes.",
     "load_error_server": "O servidor não conseguiu carregar estes artigos. Tente novamente.",
+    "skipped": "Algumas notícias não puderam ser carregadas.",
     "load_error_network": "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.",
     "bulk_read_scope_named": "%{name} (%{type})",
     "bulk_read_scope_feed": "Esta fonte",

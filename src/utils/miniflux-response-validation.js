@@ -61,11 +61,34 @@ export const validateMinifluxEntryList = (response) => {
     throw new TypeError("Invalid entries response")
   }
 
+  const entries = []
+  const paginationEntries = []
   for (const entry of response.entries) {
-    validateMinifluxEntry(entry)
+    try {
+      entries.push(validateMinifluxEntry(entry))
+      paginationEntries.push(entry)
+    } catch {
+      if (isRecord(entry) && isPositiveInteger(entry.id)) {
+        const boundary = { id: entry.id }
+        for (const key of ["published_at", "changed_at"]) {
+          if (typeof entry[key] === "string" && Number.isFinite(Date.parse(entry[key]))) {
+            boundary[key] = entry[key]
+          }
+        }
+        if (boundary.published_at || boundary.changed_at) {
+          paginationEntries.push(boundary)
+        }
+      }
+    }
   }
-
-  return response
+  const consumedCount = response.entries.length
+  return {
+    ...response,
+    entries,
+    consumedCount,
+    skippedCount: consumedCount - entries.length,
+    paginationEntries,
+  }
 }
 
 export default validateMinifluxEntryList

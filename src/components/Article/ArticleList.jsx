@@ -21,6 +21,7 @@ import EditorialListRow from "./EditorialListRow"
 import LoadingCards from "./LoadingCards"
 import LoadMoreSentinel from "./LoadMoreSentinel"
 
+import SkippedNotice from "@/components/SkippedNotice"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import FadeTransition from "@/components/ui/FadeTransition"
 import useArticleCardActivation from "@/hooks/useArticleCardActivation"
@@ -56,6 +57,7 @@ import createArticleListSnapshotIdentity from "@/utils/article-list-snapshot-ide
 import { formatLocalizedDate } from "@/utils/date"
 import getDuplicateToggleLabel from "@/utils/duplicate-toggle-label"
 import { getHomeIdentityKey } from "@/utils/home-page"
+import listErrorMessage from "@/utils/list-error-message"
 
 import "./ArticleList.css"
 
@@ -78,14 +80,6 @@ const EMPTY_MESSAGE_KEYS = {
   "no-search-results": "article_list.no_search_results",
   "no-starred-articles": "article_list.no_starred_articles",
   "no-unread-articles": "article_list.no_unread_articles",
-}
-
-const LOAD_ERROR_MESSAGE_KEYS = {
-  forbidden: "article_list.load_error_forbidden",
-  "invalid-response": "article_list.load_error_invalid_response",
-  "rate-limited": "article_list.load_error_rate_limited",
-  server: "article_list.load_error_server",
-  network: "article_list.load_error_network",
 }
 
 const getEmptyStateSummary = ({ date, query, status }, polyglot) => {
@@ -482,6 +476,7 @@ const ArticleList = forwardRef(
             {polyglot.t("article_list.resume_list_position")}
           </Button>
         )}
+        {hasCurrentSnapshot && <SkippedNotice />}
         <LoadingCards
           cardColumnCount={cardColumnCount}
           compact={isCompactRows}
@@ -492,9 +487,7 @@ const ArticleList = forwardRef(
           <div className="article-list-state" role="alert">
             <IconExclamationCircle aria-hidden="true" className="article-list-state-icon" />
             <Typography.Text>
-              {polyglot.t(
-                LOAD_ERROR_MESSAGE_KEYS[articleListErrorCategory] ?? "article_list.load_error",
-              )}
+              {polyglot.t(listErrorMessage(articleListErrorCategory))}
             </Typography.Text>
             <Button type="primary" onClick={() => void retryArticleList()}>
               {polyglot.t("actions.retry")}
