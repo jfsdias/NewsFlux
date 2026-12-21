@@ -22,8 +22,11 @@ import { expect, test } from "./support/fixtures.js"
  *  5. In the Black (OLED) theme the grey tokens on <body> are identical for all six accent families.
  *  6. Label contrast >= 7:1 over pure white and pure black content: the pill's label and the full
  *     bar's active and inactive labels, for all six families in light and Black.
- *  7. A programmatic scrollTop jump never shrinks the bar; a real wheel gesture does.
+ *  7. A programmatic scrollTop jump never shrinks the bar and is ignored while the pill is shown
+ *     (no restore); only the top zone (scrollTop <= 24) restores regardless of source; a wheel
+ *     gesture shrinks again.
  *  8. On /history (no active destination) the bar never pills; every button still navigates.
+ *  9. A touch flick keeps shrinking up to 2s after touchend (iOS momentum, no pop-back).
  */
 
 const PHONE = { width: 390, height: 844 }
@@ -448,7 +451,8 @@ test("BAR-PILL-7-programmatic-scroll: a programmatic scrollTop jump never shrink
 }) => {
   const page = await openScrollableList(openApp, mock, { settings: { themeMode: "dark" } })
 
-  // scrollTop assignment (scroll restoration, scrollToIndex, anchors): never a pill.
+  // scrollTop assignment (scroll restoration, scrollToIndex, anchors) is not a user gesture:
+  // it never shrinks the bar.
   await scrollList(page, 300)
   expect(await pillState(page)).not.toBe("true")
   await scrollList(page, 300)
@@ -460,9 +464,126 @@ test("BAR-PILL-7-programmatic-scroll: a programmatic scrollTop jump never shrink
   await wheelList(page, 60)
   expect(await pillState(page)).toBe("true")
 
-  // And a programmatic jump back up restores the full bar (never shrinks, restoring is fine).
-  await scrollList(page, -1000)
+  // Wait out the gesture window so the next scrolls are unambiguously programmatic.
+  await page.waitForTimeout(900)
+  // A programmatic jump while the pill is shown is IGNORED: the pill stays (no restore, no
+  // re-shrink — the bar state and accumulation are left unchanged).
+  await scrollList(page, 400)
+  expect(await pillState(page)).toBe("true")
+  await scrollList(page, -200)
+  expect(await pillState(page)).toBe("true")
+
+  // Only the top zone restores regardless of source: a programmatic jump to the top shows the
+  // full bar again.
+  await page.evaluate((selector) => {
+    document.querySelector(selector).scrollTop = 0
+  }, LIST_SCROLLER)
+  await settle(page)
   expect(await pillState(page)).not.toBe("true")
+
+  // And a fresh wheel gesture pills it again.
+  await wheelList(page, 60)
+  expect(await pillState(page)).toBe("true")
+})
+
+// Dispatches a touch flick (touchstart/touchmove/touchend) on the scroller, then momentum scroll
+// events (scrollTop steps) at the given delays in ms after touchend.
+const touchFlickThenMomentum = async (page, stepDelays, delta = 40) => {
+  await page.evaluate((selector) => {
+    const scroller = document.querySelector(selector)
+    const touch = new Touch({ identifier: 1, target: scroller, clientX: 200, clientY: 400 })
+    const init = {
+      bubbles: true,
+      cancelable: true,
+      touches: [touch],
+      targetTouches: [touch],
+      changedTouches: [touch],
+    }
+    scroller.dispatchEvent(new TouchEvent("touchstart", init))
+    scroller.dispatchEvent(new TouchEvent("touchmove", init))
+    scroller.dispatchEvent(
+      new TouchEvent("touchend", {
+        bubbles: true,
+        cancelable: true,
+        touches: [],
+        targetTouches: [],
+        changedTouches: [touch],
+      }),
+    )
+  }, LIST_SCROLLER)
+  let previousDelay = 0
+  for (const delay of stepDelays) {
+    await page.waitForTimeout(delay - previousDelay)
+    previousDelay = delay
+    await page.evaluate(
+      ([selector, value]) => {
+        document.querySelector(selector).scrollTop += value
+      },
+      [LIST_SCROLLER, delta],
+    )
+    await settle(page)
+  }
+}
+
+test("BAR-PILL-9-touch-momentum: a flick keeps shrinking up to 2s after touchend (no pop-back)", async ({
+  mock,
+  openApp,
+}) => {
+  const page = await openScrollableList(openApp, mock, { settings: { themeMode: "dark" } })
+  expect(await pillState(page)).not.toBe("true")
+
+  // Flick, then momentum scroll events at 300ms, 900ms, 1500ms and 2000ms after touchend — all
+  // inside the 2.5s momentum window, so they count as user-driven and the bar shrinks.
+  await touchFlickThenMomentum(page, [300, 900, 1500, 2000], 40)
+  expect(await pillState(page)).toBe("true")
+
+  // Again, checking after every step: once pilled, the bar never pops back to full during the
+  // momentum window.
+  const page2 = await openScrollableList(openApp, mock, { settings: { themeMode: "dark" } })
+  await page2.evaluate((selector) => {
+    const scroller = document.querySelector(selector)
+    const touch = new Touch({ identifier: 1, target: scroller, clientX: 200, clientY: 400 })
+    const init = {
+      bubbles: true,
+      cancelable: true,
+      touches: [touch],
+      targetTouches: [touch],
+      changedTouches: [touch],
+    }
+    scroller.dispatchEvent(new TouchEvent("touchstart", init))
+    scroller.dispatchEvent(new TouchEvent("touchmove", init))
+    scroller.dispatchEvent(
+      new TouchEvent("touchend", {
+        bubbles: true,
+        cancelable: true,
+        touches: [],
+        targetTouches: [],
+        changedTouches: [touch],
+      }),
+    )
+  }, LIST_SCROLLER)
+  let sawPill = false
+  let previousDelay = 0
+  for (const delay of [300, 900, 1500, 2000]) {
+    await page2.waitForTimeout(delay - previousDelay)
+    previousDelay = delay
+    await page2.evaluate(
+      ([selector, value]) => {
+        document.querySelector(selector).scrollTop += value
+      },
+      [LIST_SCROLLER, 40],
+    )
+    await settle(page2)
+    const pill = await pillState(page2)
+    if (pill === "true") {
+      sawPill = true
+    } else {
+      // Before the threshold is crossed the bar is still full — but once pilled it must stay
+      // pilled through the whole momentum window (no pop-back).
+      expect(sawPill).toBe(false)
+    }
+  }
+  expect(sawPill).toBe(true)
 })
 
 test("BAR-PILL-8-history-no-pill: on /history (no active destination) the bar never pills and every button navigates", async ({

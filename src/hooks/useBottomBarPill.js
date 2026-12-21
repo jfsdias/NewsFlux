@@ -16,10 +16,14 @@ const BOTTOM_BAR_PILL_SHOW_TOP_THRESHOLD = 24
 const BOTTOM_BAR_PILL_DOWN_THRESHOLD = 24
 const BOTTOM_BAR_PILL_UP_THRESHOLD = 14
 
-// Only a user gesture can shrink the bar. Scroll deltas that arrive more than this long after the
-// last gesture (wheel / touch / pointer on the scroller / scrolling key) are programmatic — scroll
-// restoration, scrollToIndex, a scrollTop assignment — and must never shrink the bar.
+// Only a user gesture can shrink the bar. A scroll delta counts as user-driven if it arrives
+// within USER_SCROLL_WINDOW_MS of the last wheel / scrolling-key / pointer-on-the-scroller
+// input, OR while a touch is active, OR within TOUCH_MOMENTUM_WINDOW_MS after the last touchend
+// (iOS keeps momentum-scrolling well past the finger lift). Anything else is programmatic — scroll
+// restoration, scrollToIndex, a scrollTop assignment — and is ignored: the bar state and the
+// accumulation are left unchanged (the top zone below still applies regardless of source).
 const USER_SCROLL_WINDOW_MS = 800
+const TOUCH_MOMENTUM_WINDOW_MS = 2500
 const SCROLLING_KEYS = new Set(["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "])
 
 // Arco keeps a closed modal's wrapper mounted with display:none; dropdown/select popups unmount
@@ -194,9 +198,10 @@ export default function useBottomBarPill({ enabled, isForcedVisible = false, nav
     }
     adoptScrollElement()
 
-    // User-gesture tracking: only wheel/touch/pointer-on-the-scroller/scrolling-key input counts;
-    // the timestamp gates whether a scroll delta may shrink the bar (see update).
+    // User-gesture tracking: only wheel / scrolling-key / pointer-on-the-scroller input and
+    // active touches count; the timestamps gate whether a scroll delta is user-driven (see update).
     const lastGestureRef = { current: -Infinity }
+    const touchStateRef = { active: false, lastEndAt: -Infinity }
     const noteGesture = () => {
       lastGestureRef.current = Date.now()
     }
@@ -215,7 +220,28 @@ export default function useBottomBarPill({ enabled, isForcedVisible = false, nav
         noteGesture()
       }
     }
-    const handleGesture = () => noteGesture()
+    const handleWheel = () => noteGesture()
+    const handleTouchStart = () => {
+      touchStateRef.active = true
+      noteGesture()
+    }
+    const handleTouchMove = () => noteGesture()
+    const handleTouchEnd = () => {
+      touchStateRef.active = false
+      touchStateRef.lastEndAt = Date.now()
+    }
+
+    // A scroll delta is user-driven if it arrives within USER_SCROLL_WINDOW_MS of the last
+    // wheel/key/pointer input, while a touch is active, or within TOUCH_MOMENTUM_WINDOW_MS after
+    // the last touchend (iOS momentum scrolling continues past the finger lift).
+    const isUserScrollDelta = () => {
+      const now = Date.now()
+      return (
+        touchStateRef.active ||
+        now - lastGestureRef.current <= USER_SCROLL_WINDOW_MS ||
+        now - touchStateRef.lastEndAt <= TOUCH_MOMENTUM_WINDOW_MS
+      )
+    }
 
     const resolveScrollElement = (event) => {
       const { target } = event
@@ -241,34 +267,39 @@ export default function useBottomBarPill({ enabled, isForcedVisible = false, nav
         ...getInitialChromeVisibility(),
         lastScrollTop: element.scrollTop,
       }
+      const currentScrollTop = element.scrollTop
+      const inTopZone = currentScrollTop <= BOTTOM_BAR_PILL_SHOW_TOP_THRESHOLD
+      if (!inTopZone && !isUserScrollDelta()) {
+        // Programmatic scroll (scroll restoration, scrollToIndex, scrollTop assignment): ignore
+        // the delta entirely — the bar state and accumulation are unchanged; only the position is
+        // tracked so the next real delta diffs correctly. The top zone below still applies
+        // regardless of source.
+        scrollStateRef.current.set(element, { ...previous, lastScrollTop: currentScrollTop })
+        return
+      }
       const forced =
         forcedRef.current.isForcedVisible || forcedRef.current.focusWithin || isOverlayOpen()
-      // A scroll delta only shrinks the bar when it belongs to a user gesture (within
-      // USER_SCROLL_WINDOW_MS of the last one); programmatic scrolls are treated as forced-visible,
-      // so scroll restoration / scrollToIndex / scrollTop assignment never shrink the bar.
-      const userScroll = Date.now() - lastGestureRef.current <= USER_SCROLL_WINDOW_MS
       // The shared engine zeroes the accumulation inside its top zone, which would make a slow
       // descent need ~48px (the in-zone descent is discarded). Pass a 0 top threshold so the
       // accumulation counts from the top of the page, then force visible while still inside the
-      // 24px top zone: the bar always shows at scrollTop < 24 and shrinks ~24px past the top.
+      // 24px top zone: the bar always shows at scrollTop <= 24 and shrinks ~24px past the top.
       const raw = calculateChromeVisibility({
         accumulatedDelta: previous.accumulatedDelta,
-        currentScrollTop: element.scrollTop,
+        currentScrollTop,
         isCurrentlyVisible: previous.isVisible,
-        isForcedVisible: forced || !userScroll,
+        isForcedVisible: forced,
         lastScrollTop: previous.lastScrollTop,
         showTopThreshold: 0,
         downThreshold: BOTTOM_BAR_PILL_DOWN_THRESHOLD,
         upThreshold: BOTTOM_BAR_PILL_UP_THRESHOLD,
       })
-      const result =
-        element.scrollTop <= BOTTOM_BAR_PILL_SHOW_TOP_THRESHOLD
-          ? {
-              ...raw,
-              state: READER_CHROME_VISIBILITY_STATES.VISIBLE,
-              isVisible: true,
-            }
-          : raw
+      const result = inTopZone
+        ? {
+            ...raw,
+            state: READER_CHROME_VISIBILITY_STATES.VISIBLE,
+            isVisible: true,
+          }
+        : raw
       scrollStateRef.current.set(element, result)
       setIsPill((prev) => (prev === !result.isVisible ? prev : !result.isVisible))
     }
@@ -293,16 +324,20 @@ export default function useBottomBarPill({ enabled, isForcedVisible = false, nav
     }
 
     document.addEventListener("scroll", handleScroll, { capture: true, passive: true })
-    document.addEventListener("wheel", handleGesture, { capture: true, passive: true })
-    document.addEventListener("touchstart", handleGesture, { capture: true, passive: true })
-    document.addEventListener("touchmove", handleGesture, { capture: true, passive: true })
+    document.addEventListener("wheel", handleWheel, { capture: true, passive: true })
+    document.addEventListener("touchstart", handleTouchStart, { capture: true, passive: true })
+    document.addEventListener("touchmove", handleTouchMove, { capture: true, passive: true })
+    document.addEventListener("touchend", handleTouchEnd, { capture: true, passive: true })
+    document.addEventListener("touchcancel", handleTouchEnd, { capture: true, passive: true })
     document.addEventListener("pointerdown", handlePointerDown, { capture: true, passive: true })
     document.addEventListener("keydown", handleKeyDown, { capture: true })
     return () => {
       document.removeEventListener("scroll", handleScroll, { capture: true })
-      document.removeEventListener("wheel", handleGesture, { capture: true })
-      document.removeEventListener("touchstart", handleGesture, { capture: true })
-      document.removeEventListener("touchmove", handleGesture, { capture: true })
+      document.removeEventListener("wheel", handleWheel, { capture: true })
+      document.removeEventListener("touchstart", handleTouchStart, { capture: true })
+      document.removeEventListener("touchmove", handleTouchMove, { capture: true })
+      document.removeEventListener("touchend", handleTouchEnd, { capture: true })
+      document.removeEventListener("touchcancel", handleTouchEnd, { capture: true })
       document.removeEventListener("pointerdown", handlePointerDown, { capture: true })
       document.removeEventListener("keydown", handleKeyDown, { capture: true })
       if (frameRef.current !== null) {
