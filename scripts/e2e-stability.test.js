@@ -211,6 +211,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("NF-MUTE-") &&
         !id.startsWith("EDITORIAL-") &&
         !id.startsWith("PROMINENCE-") &&
+        !id.startsWith("PROMINENCE-SRV-") &&
         !id.startsWith("AI-TAP-") &&
         !id.startsWith("SKIP-LINK-") &&
         !id.startsWith("DUP-GRID-") &&
@@ -256,9 +257,23 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 100)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 102)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("PROMINENCE-")).length, 8)
+  assert.equal(
+    EXPECTED_SCENARIOS.filter(
+      ({ id }) => id.startsWith("PROMINENCE-") && !id.startsWith("PROMINENCE-SRV-"),
+    ).length,
+    8,
+  )
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("PROMINENCE-SRV-")).length, 4)
+  for (const id of [
+    "PROMINENCE-SRV-1",
+    "PROMINENCE-SRV-2",
+    "PROMINENCE-SRV-3",
+    "PROMINENCE-SRV-4",
+  ]) {
+    assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
+  }
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0503-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.find(({ id }) => id === "NF-0503-DUO-OPEN-FOLD")?.state, "PASSED")
   for (const id of ["NF-FETCH-1", "NF-FETCH-2"]) {

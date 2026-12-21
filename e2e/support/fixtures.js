@@ -29,6 +29,13 @@ const createMockClient = () => ({
   discover: (mode) => control(`/__e2e/discover?mode=${mode}`),
   // The story ranker stand-in's profile list: "ok" or "hosted-unavailable".
   storyProfiles: (mode) => control(`/__e2e/storyprofiles?mode=${mode}`),
+  // Scripts the pairs the near-duplicates stand-in answers: "9101:9102:0.93,9101:9103:0.9" or "clear".
+  nearDupPairs: (pairs) => control(`/__e2e/nearduppairs?pairs=${encodeURIComponent(pairs)}`),
+  // Every POST /api/story-candidates/v1/near-duplicates call the stand-in received ({ entries, ids, apiKey }).
+  nearDupRequests: async () => {
+    const body = await control("/__e2e/state")
+    return body.state.nearDupRequests
+  },
   // The triage-review stand-in: "ok" (answers verdicts) or "unavailable" (available:false).
   triageReview: (mode) => control(`/__e2e/triage-review?mode=${mode}`),
   // Every POST /api/story-candidates/v1/triage-review call the stand-in received.

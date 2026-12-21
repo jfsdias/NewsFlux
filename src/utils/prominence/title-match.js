@@ -28,10 +28,12 @@ function similar(a, b) {
   }
   return n / (a.size + b.size - n) >= 0.6
 }
-export function crossFeedFacts(entry, index) {
-  const a = describe(entry),
-    feeds = new Set()
-  let readElsewhere = false
+// The phase-1 matches of one entry against the window: different feed, within 72 h, same
+// canonical URL or title-token Jaccard >= 0.6. `crossFeedFacts` and the phase-2a union merge both
+// read this list, so the two can never diverge.
+export const matchedCrossFeedEntries = (entry, index) => {
+  const a = describe(entry)
+  const matches = []
   for (const b of index) {
     if (
       a.feed == null ||
@@ -42,9 +44,17 @@ export function crossFeedFacts(entry, index) {
       continue
     }
     if ((a.url && a.url === b.url) || similar(a.tokens, b.tokens)) {
-      feeds.add(b.feed)
-      readElsewhere ||= b.read
+      matches.push(b)
     }
+  }
+  return matches
+}
+export function crossFeedFacts(entry, index) {
+  const feeds = new Set()
+  let readElsewhere = false
+  for (const b of matchedCrossFeedEntries(entry, index)) {
+    feeds.add(b.feed)
+    readElsewhere ||= b.read
   }
   return { otherSources: feeds.size, readElsewhere }
 }

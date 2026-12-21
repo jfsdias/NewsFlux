@@ -86,6 +86,18 @@ const waitForTriage = async (page) => {
   await expect(page.locator('[data-testid="repeated-toggle"]').first()).toBeVisible()
 }
 
+// In the unflagged build the near-duplicates endpoint is not wired at all, so no request may
+// exist; in the flagged build the prominence phase-2a pairs call also uses this endpoint (with the
+// cross-feed window ∪ the view), which is not triage's L2 — the triage-specific proof stays the
+// absence of repeated toggles and clickbait badges above.
+const noNearDupRequestUnlessFlagged = async (mock) => {
+  if (RANKING_BUILD) {
+    return true
+  }
+  const hits = await mock.requests()
+  return !hits.some((hit) => hit.includes("near-duplicates"))
+}
+
 test.describe("Feed Triage (FEED-TRIAGE)", () => {
   test("FEED-TRIAGE-1: repeated articles collapse under the representative with an expandable +N line", async ({
     openApp,
@@ -244,8 +256,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await page.waitForTimeout(1500)
     expect(await page.locator('[data-testid="repeated-toggle"]').count()).toBe(0)
     expect(await badges(page).count()).toBe(0)
-    const hits = await mock.requests()
-    expect(hits.some((hit) => hit.includes("near-duplicates"))).toBe(false)
+    expect(await noNearDupRequestUnlessFlagged(mock)).toBe(true)
     expect(await mock.mutations()).toEqual([])
   })
 
@@ -263,8 +274,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     for (const id of [...CHUVA, ...INCENDIO, ...PARAPHRASE]) {
       expect(ids).toContain(id)
     }
-    const hits = await mock.requests()
-    expect(hits.some((hit) => hit.includes("near-duplicates"))).toBe(false)
+    expect(await noNearDupRequestUnlessFlagged(mock)).toBe(true)
     expect(await mock.mutations()).toEqual([])
   })
 
