@@ -3,8 +3,11 @@
 // affinity = max(phase-1 affinity, server affinity), so the server can only raise it. Same
 // endpoint family and build flag as phase 2a (storyCandidateRankingEndpoint /
 // VITE_STORY_CANDIDATE_RANKING; endpoint null means phase 1 only and no request is ever made).
-// The request carries titles only: {candidates: [{id, title}], history: [{id, title}]}. Every
-// failure (timeout, network, 4xx/5xx, invalid response) is silent: the phase-1 values are used.
+// The request carries titles only: {candidates: [{id, title}], history: [{id?, title}]} — a history
+// row carries an `id` only when it is a real Miniflux entry id (starred entries); read-to-end titles
+// have no entry id and are sent without one. Every failure (timeout, network, 4xx/5xx, invalid
+// response) is silent: the phase-1 values are used.
+import { normalizeTitleKey } from "../feed-triage/normalize.js"
 import { storyCandidateRankingEndpoint } from "../story-candidate-api.js"
 
 import { PROMINENCE_AFFINITY_FULL_COSINE, PROMINENCE_AFFINITY_MIN_COSINE } from "./score.js"
@@ -19,11 +22,14 @@ export const affinityEndpoint = (configured, endpoint = AFFINITY_ENDPOINT) =>
 
 // The response deadline: 1500 ms via AbortController, no retries.
 const SERVER_AFFINITY_TIMEOUT_MS = 1500
-// Per-session cache: the same candidate-id + history-id set is not refreshed sooner than 10 minutes.
+// Per-session cache: the same sent candidate-id + history-key set is not refreshed sooner than 10 min.
 const SERVER_AFFINITY_CACHE_TTL_MS = 600_000
 // The request caps (the server rejects anything larger with 400 + reason_code).
 export const SERVER_AFFINITY_CANDIDATE_CAP = 200
 export const SERVER_AFFINITY_HISTORY_CAP = 100
+// The server's title limit, in code points. Titles are truncated to it before the payload AND the
+// cache key are built, so a long title can never make the server reject the whole batch.
+export const SERVER_AFFINITY_TITLE_MAX_CHARS = 300
 // The history window: starred and read-to-end titles of the last 30 days.
 const SERVER_AFFINITY_WINDOW_MS = 30 * 86_400_000
 
@@ -116,14 +122,19 @@ const positiveId = (value) => {
   return Number.isSafeInteger(numeric) && numeric > 0 ? numeric : null
 }
 const titleOf = (row) => (typeof row?.title === "string" ? row.title.trim() : "")
+// Truncate by code points ([...title] iterates code points, not UTF-16 units), matching the
+// server's Python len(title) check exactly.
+export const truncateTitle = (title) =>
+  [...title].slice(0, SERVER_AFFINITY_TITLE_MAX_CHARS).join("")
 
 // Candidates = the entries being scored, deduped by id, newest first, capped at 200. Only
-// {id, title} are sent — the titles-only privacy contract.
+// {id, title} are sent — the titles-only privacy contract. `id` is always present here (a real
+// entry id is required for candidates).
 export const buildAffinityCandidates = (entries, now = Date.now()) => {
   const byId = new Map()
   for (const entry of entries ?? []) {
     const id = positiveId(entry?.id)
-    const title = titleOf(entry)
+    const title = truncateTitle(titleOf(entry))
     if (id === null || !title || byId.has(id)) {
       continue
     }
@@ -136,34 +147,30 @@ export const buildAffinityCandidates = (entries, now = Date.now()) => {
     .map(({ id, title }) => ({ id, title }))
 }
 
-// Read-to-end records carry no entry id, so each gets a stable synthetic negative id (candidate
-// ids are positive integers): the server's same-id exclusion can then only ever match a starred
-// row, and the cache key stays stable across sessions for the same title.
-const syntheticReadId = (title) => {
-  let hash = 0x81_1c_9d_c5
-  for (const character of title) {
-    hash ^= character.codePointAt(0)
-    hash = Math.imul(hash, 0x01_00_01_93) >>> 0
-  }
-  return -(hash || 1)
-}
+// The dedupe key of a history row: the entry id when the row has one, else the normalized title
+// (read-to-end records carry no entry id).
+const historyDedupeKey = (id, title) =>
+  id === undefined ? `t:${normalizeTitleKey(title) || title.toLowerCase()}` : `id:${id}`
 
 // History = starred titles (always) ∪ read-to-end titles (the caller passes readRecords only while
 // "learn from reading" is on — the exact phase-1 consent check), last 30 days, newest first,
-// capped at 100. `starred` rows are {id, title, at}; `readRecords` are the stored {title, at}.
+// capped at 100. `starred` rows are {id, title, at} and keep their real entry id; `readRecords` are
+// the stored {title, at} and are sent WITHOUT an id (they have none). Dedupe: by entry id when
+// present, else by normalized title.
 export const buildAffinityHistory = ({ starred = [], readRecords = [] } = {}, now = Date.now()) => {
   const rows = []
   const seen = new Set()
   const push = (id, title, at) => {
-    if (seen.has(id)) {
+    const key = historyDedupeKey(id, title)
+    if (seen.has(key)) {
       return
     }
-    seen.add(id)
-    rows.push({ id, title, at })
+    seen.add(key)
+    rows.push(id === undefined ? { title, at } : { id, title, at })
   }
   for (const row of starred) {
     const id = positiveId(row?.id)
-    const title = titleOf(row)
+    const title = truncateTitle(titleOf(row))
     const at = Number(row?.at ?? row?.time)
     if (
       id === null ||
@@ -177,28 +184,32 @@ export const buildAffinityHistory = ({ starred = [], readRecords = [] } = {}, no
     push(id, title, at)
   }
   for (const record of readRecords) {
-    const title = titleOf(record)
+    const title = truncateTitle(titleOf(record))
     const at = Number(record?.at)
     if (!title || !Number.isFinite(at) || at < now - SERVER_AFFINITY_WINDOW_MS || at > now) {
       continue
     }
-    push(syntheticReadId(title), title, at)
+    push(undefined, title, at)
   }
   return rows
-    .toSorted((a, b) => b.at - a.at || a.id - b.id)
+    .toSorted((a, b) => b.at - a.at || String(a.id ?? "").localeCompare(String(b.id ?? "")))
     .slice(0, SERVER_AFFINITY_HISTORY_CAP)
-    .map(({ id, title }) => ({ id, title }))
+    .map(({ id, title }) => (id === undefined ? { title } : { id, title }))
 }
 
-// The cache key is built from exactly the ids that are sent: the sorted candidate ids plus the
-// sorted history ids.
+// The cache key is built from exactly what is sent: the sorted candidate ids plus the sorted
+// history keys (entry ids where present, `t:<normalized title>` for id-less rows).
 export const serverAffinityKey = (candidates, history) =>
   `${(candidates ?? [])
     .map((c) => c.id)
     .toSorted((a, b) => a - b)
     .join(",")}|${(history ?? [])
-    .map((h) => h.id)
-    .toSorted((a, b) => a - b)
+    .map((h) =>
+      h.id === undefined
+        ? `t:${normalizeTitleKey(h.title) || String(h.title).toLowerCase()}`
+        : String(h.id),
+    )
+    .toSorted()
     .join(",")}`
 
 const clamp01 = (x) => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0)
@@ -221,25 +232,62 @@ export const serverAffinityById = (scores) => {
 }
 
 // At most one request in flight; per-session cache keyed by the sorted sent candidate-id +
-// history-id set; the same window is not refreshed sooner than SERVER_AFFINITY_CACHE_TTL_MS (a
+// history-key set; the same window is not refreshed sooner than SERVER_AFFINITY_CACHE_TTL_MS (a
 // failed window counts too, so a failure is never retried within the TTL); the 1500 ms deadline
 // is an AbortController. Expired cache entries are pruned on each refresh. While a request is in
 // flight, the latest distinct pending window is remembered and gets at most one follow-up request
-// once the in-flight one settles (if it is still not cached). Empty history never sends a request.
+// once the in-flight one settles. Empty history never sends a request and clears the queue.
+//
+// Consent is re-read immediately before EVERY send (including the queued follow-up) and the
+// history is rebuilt at that moment: `history` may be an array (a snapshot) or a function returning
+// the current rows. On consent off, cached windows whose history contained read-to-end titles
+// (id-less rows) are dropped, and the queued work is rebuilt without them — or dropped entirely if
+// the rebuilt history is empty.
+// `history` may be a snapshot array or a provider function re-resolved at every send; `getConsent`
+// may be a function or a boolean and is re-read immediately before every send too.
+const resolveHistory = (history) => {
+  const rows = typeof history === "function" ? history() : history
+  return Array.isArray(rows) ? rows : []
+}
+const readConsent = (getConsent) =>
+  (typeof getConsent === "function" ? getConsent() : getConsent) !== false
+const hasReadTitles = (rows) => rows.some((row) => row.id === undefined || row.id === null)
+
+// At most one request in flight; per-session cache keyed by the sorted sent candidate-id +
+// history-key set; the same window is not refreshed sooner than SERVER_AFFINITY_CACHE_TTL_MS (a
+// failed window counts too, so a failure is never retried within the TTL); the 1500 ms deadline
+// is an AbortController. Expired cache entries are pruned on each refresh. While a request is in
+// flight, the latest distinct pending window is remembered and gets at most one follow-up request
+// once the in-flight one settles. Empty history never sends a request and clears the queue.
+//
+// Consent is re-read immediately before EVERY send (including the queued follow-up) and the
+// history is rebuilt at that moment: `refresh(candidates, history, getConsent)` accepts a provider
+// for the history and the consent. On consent off, cached windows whose history contained
+// read-to-end titles (id-less rows) are dropped, and the queued work is rebuilt without them — or
+// dropped entirely if the rebuilt history is empty.
 export const createServerAffinityStore = ({
   getAffinity = defaultGetAffinity,
   endpoint = affinityEndpoint,
   auth = null,
+  getConsent: defaultGetConsent = () => true,
   now = () => Date.now(),
   timers = globalThis,
   timeoutMs = SERVER_AFFINITY_TIMEOUT_MS,
   cacheTtlMs = SERVER_AFFINITY_CACHE_TTL_MS,
 } = {}) => {
-  const cache = new Map() // key -> { at, scores } (scores null = failed window)
-  let inFlight = null // { key, promise }
-  let queued = null // { key, candidates, history }: the latest distinct window seen while in flight
+  const cache = new Map() // key -> { at, scores, readTitles } (scores null = failed window)
+  let inFlight = null // { promise }
+  let queued = null // { candidates, history, getConsent }: the latest pending window while in flight
   const authValue = () => (typeof auth === "function" ? auth() : auth)
   const enabled = () => endpoint() !== null
+  // Consent off: cached windows whose history contained read-to-end titles are dropped.
+  const sweepReadWindows = () => {
+    for (const [key, hit] of cache) {
+      if (hit.readTitles) {
+        cache.delete(key)
+      }
+    }
+  }
   const fresh = (key) => {
     const hit = cache.get(key)
     return Boolean(hit) && now() - hit.at < cacheTtlMs
@@ -255,7 +303,21 @@ export const createServerAffinityStore = ({
       }
     }
   }
-  const start = (key, candidates, history) => {
+  const start = (candidates, history, getConsent) => {
+    // Re-read consent and rebuild the history immediately before the send.
+    if (!readConsent(getConsent)) {
+      sweepReadWindows()
+    }
+    const rows = resolveHistory(history)
+    if (!candidates?.length || rows.length === 0) {
+      // Empty history (or no candidates): no request, and any queued window is dropped too.
+      queued = null
+      return Promise.resolve(null)
+    }
+    const key = serverAffinityKey(candidates, rows)
+    if (fresh(key)) {
+      return Promise.resolve(cache.get(key).scores)
+    }
     const controller = new AbortController()
     const timer = timers.setTimeout(() => controller.abort(), timeoutMs)
     if (typeof timer === "object" && typeof timer.unref === "function") {
@@ -264,7 +326,7 @@ export const createServerAffinityStore = ({
     const promise = (async () => {
       try {
         const response = await getAffinity(
-          { candidates, history },
+          { candidates, history: rows },
           {
             signal: controller.signal,
             auth: authValue(),
@@ -279,10 +341,10 @@ export const createServerAffinityStore = ({
           // The get function normalizes; a non-Map answer is an invalid response.
           throw new TypeError("Invalid affinity response")
         }
-        cache.set(key, { at: now(), scores: response })
+        cache.set(key, { at: now(), scores: response, readTitles: hasReadTitles(rows) })
         return response
       } catch {
-        cache.set(key, { at: now(), scores: null })
+        cache.set(key, { at: now(), scores: null, readTitles: hasReadTitles(rows) })
         return null
       } finally {
         timers.clearTimeout(timer)
@@ -290,37 +352,51 @@ export const createServerAffinityStore = ({
           inFlight = null
           const next = queued
           queued = null
-          if (next && next.key !== key && !fresh(next.key)) {
-            // At most one follow-up request, for the latest distinct pending window.
-            void start(next.key, next.candidates, next.history)
+          if (next) {
+            // At most one follow-up request; it re-resolves consent + history at its own send moment.
+            void start(next.candidates, next.history, next.getConsent)
           }
         }
       }
     })()
-    inFlight = { key, promise }
+    inFlight = { promise }
     return promise
   }
-  const refresh = async (candidates, history) => {
+  const refresh = async (candidates, history, getConsent = defaultGetConsent) => {
     if (!enabled()) {
       return null
     }
-    if (!candidates?.length || !history?.length) {
-      // Empty history (or no candidates): no request, phase-1 values.
+    if (!readConsent(getConsent)) {
+      sweepReadWindows()
+    }
+    const rows = resolveHistory(history)
+    if (!candidates?.length || rows.length === 0) {
+      // Empty history (or no candidates): no request, phase-1 values, and the queue is cleared.
+      queued = null
       return null
     }
     prune()
-    const key = serverAffinityKey(candidates, history)
+    const key = serverAffinityKey(candidates, rows)
     if (fresh(key)) {
       // A cached window (or a cached failure) inside the TTL is never re-requested.
       return cache.get(key).scores
     }
     if (inFlight) {
-      if (key !== inFlight.key) {
-        queued = { key, candidates, history }
-      }
-      return inFlight.promise.then(() => read(key))
+      queued = { candidates, history, getConsent }
+      return inFlight.promise.then(() => {
+        // Re-resolve after the in-flight request settles: consent may have changed meanwhile.
+        if (!readConsent(getConsent)) {
+          sweepReadWindows()
+        }
+        const settled = resolveHistory(history)
+        if (settled.length === 0) {
+          return null
+        }
+        const settledKey = serverAffinityKey(candidates, settled)
+        return fresh(settledKey) ? cache.get(settledKey).scores : null
+      })
     }
-    return start(key, candidates, history)
+    return start(candidates, history, getConsent)
   }
   return { enabled, read, refresh, cacheSize: () => cache.size }
 }

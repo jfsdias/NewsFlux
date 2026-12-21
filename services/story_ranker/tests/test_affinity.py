@@ -6,6 +6,7 @@ import unittest
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 from unittest import mock
 
 from services.article_intel_auth.auth import AuthenticatedPrincipal
@@ -67,6 +68,17 @@ class NormalizeTitleItemsTests(unittest.TestCase):
         records = normalize_title_items([item(3, "  Title  "), item(1, "Other")], field="history", max_items=100)
         self.assertEqual(records, [{"id": 3, "title": "Title"}, {"id": 1, "title": "Other"}])
 
+    def test_history_id_is_optional(self):
+        # A read-to-end title has no entry id: the row carries no id and no exclusion applies.
+        records = normalize_title_items(
+            [{"title": "read to end"}, {"id": 5, "title": "starred"}], field="history", max_items=100, id_required=False
+        )
+        self.assertEqual(records, [{"id": None, "title": "read to end"}, {"id": 5, "title": "starred"}])
+        # Candidates keep a required id.
+        with self.assertRaises(AffinityValidationError) as caught:
+            normalize_title_items([{"title": "no id"}], field="candidates", max_items=200)
+        self.assertEqual(caught.exception.reason_code, "ID_INVALID")
+
     def test_non_list_is_rejected_with_a_reason_code(self):
         for raw in (None, "x", 5, {"id": 1}):
             with self.subTest(raw=raw):
@@ -91,11 +103,11 @@ class NormalizeTitleItemsTests(unittest.TestCase):
         with self.assertRaises(AffinityValidationError) as caught:
             normalize_title_items([item(1, "x" * (AFFINITY_TITLE_MAX_CHARS + 1))], field="history", max_items=100)
         self.assertEqual(caught.exception.reason_code, "TITLE_TOO_LONG")
-        # Exactly 300 characters is accepted.
-        self.assertEqual(
-            normalize_title_items([item(1, "x" * AFFINITY_TITLE_MAX_CHARS)], field="history", max_items=100)[0]["title"],
-            "x" * AFFINITY_TITLE_MAX_CHARS,
-        )
+        # Exactly 300 code points is accepted (len() counts code points, like the client's truncation).
+        long_title = "\U0001F680" * AFFINITY_TITLE_MAX_CHARS
+        self.assertEqual(len(long_title), AFFINITY_TITLE_MAX_CHARS)
+        records = normalize_title_items([{"title": long_title}], field="history", max_items=100, id_required=False)
+        self.assertEqual(records[0]["title"], long_title)
 
     def test_id_rules(self):
         for raw in (None, 0, -1, 1.5, "3", True):
@@ -103,9 +115,18 @@ class NormalizeTitleItemsTests(unittest.TestCase):
                 with self.assertRaises(AffinityValidationError) as caught:
                     normalize_title_items([{"id": raw, "title": "t"}], field="candidates", max_items=200)
                 self.assertEqual(caught.exception.reason_code, "ID_INVALID")
+        # A negative id is invalid even in history (the old client sent synthetic negative ids).
+        with self.assertRaises(AffinityValidationError) as caught:
+            normalize_title_items([{"id": -5, "title": "t"}], field="history", max_items=100, id_required=False)
+        self.assertEqual(caught.exception.reason_code, "ID_INVALID")
         with self.assertRaises(AffinityValidationError) as caught:
             normalize_title_items([item(1, "a"), item(1, "b")], field="candidates", max_items=200)
         self.assertEqual(caught.exception.reason_code, "ID_NOT_UNIQUE")
+        # Id-less history rows do not collide on uniqueness.
+        records = normalize_title_items(
+            [{"title": "a"}, {"title": "a"}], field="history", max_items=100, id_required=False
+        )
+        self.assertEqual(len(records), 2)
 
 
 class AffinityScoresTests(unittest.TestCase):
@@ -136,6 +157,13 @@ class AffinityScoresTests(unittest.TestCase):
         ]
         scores = affinity_scores(candidates, history, embedder=self.embedder)
         self.assertEqual(scores, [{"id": 1, "max_cosine": 0.0}])
+
+    def test_idless_history_rows_are_never_excluded(self):
+        # A read-to-end title carries no id: it still counts towards the max.
+        candidates = [item(1, "Harbour reopening timeline announced")]
+        history = [{"title": "Ferry schedule update published"}]
+        scores = affinity_scores(candidates, history, embedder=self.embedder)
+        self.assertAlmostEqual(scores[0]["max_cosine"], 1.0, places=6)
 
     def test_all_history_rows_sharing_the_candidate_id_answer_zero(self):
         scores = affinity_scores(
@@ -181,6 +209,59 @@ class AffinityScoresTests(unittest.TestCase):
             affinity_scores([item(i, "t") for i in range(AFFINITY_CANDIDATE_LIMIT + 1)], [], embedder=self.embedder)
         self.assertEqual(caught.exception.reason_code, "CANDIDATES_TOO_MANY")
         self.assertEqual(self.embedder.calls, [], "validation happens before any embedding")
+
+
+class HashEmbedder:
+    """Deterministic embedder for arbitrary titles (the shared fixture's titles are unknown)."""
+
+    def embed(self, titles):
+        return [
+            [1.0, float(len(title) % 7) + 0.25, float(len(title) % 5) + 0.5, 0.125]
+            for title in titles
+        ]
+
+
+class SharedPayloadFixtureTests(unittest.TestCase):
+    """The real client payload — tests/aux/prominence-affinity-payload-v1.json, which
+    src/utils/prominence/server-affinity.test.js asserts the JS builders reproduce exactly — must
+    pass the server-side validation, and its negative mutations must be rejected."""
+
+    FIXTURE = Path(__file__).resolve().parents[3] / "tests" / "aux" / "prominence-affinity-payload-v1.json"
+
+    def setUp(self) -> None:
+        self.fixture = json.loads(self.FIXTURE.read_text(encoding="utf-8"))
+
+    def test_client_payload_passes_validation_and_scores(self):
+        candidates = normalize_title_items(
+            self.fixture["candidates"], field="candidates", max_items=AFFINITY_CANDIDATE_LIMIT
+        )
+        history = normalize_title_items(
+            self.fixture["history"], field="history", max_items=AFFINITY_HISTORY_LIMIT, id_required=False
+        )
+        self.assertTrue(all(record["id"] is not None for record in candidates), "candidates keep their id")
+        self.assertTrue(
+            any(record["id"] is None for record in history), "the fixture has id-less read-to-end rows"
+        )
+        # The astral-plane title is exactly 300 code points on both sides of the contract.
+        emoji = next(row["title"] for row in self.fixture["candidates"] if row["id"] == 8001)
+        self.assertEqual(len(emoji), AFFINITY_TITLE_MAX_CHARS)
+        scores = affinity_scores(self.fixture["candidates"], self.fixture["history"], embedder=HashEmbedder())
+        self.assertEqual([row["id"] for row in scores], [row["id"] for row in self.fixture["candidates"]])
+        self.assertTrue(all(-1.0 <= row["max_cosine"] <= 1.0 for row in scores))
+
+    def test_negative_mutations_of_the_client_payload_are_rejected(self):
+        with self.assertRaises(AffinityValidationError) as caught:
+            normalize_title_items([{"id": -5, "title": "t"}], field="history", max_items=100, id_required=False)
+        self.assertEqual(caught.exception.reason_code, "ID_INVALID", "synthetic negative ids are rejected")
+        with self.assertRaises(AffinityValidationError) as caught:
+            normalize_title_items([{"title": "x" * (AFFINITY_TITLE_MAX_CHARS + 1)}], field="history", max_items=100, id_required=False)
+        self.assertEqual(caught.exception.reason_code, "TITLE_TOO_LONG")
+        with self.assertRaises(AffinityValidationError) as caught:
+            normalize_title_items([{"title": "t"}], field="candidates", max_items=AFFINITY_CANDIDATE_LIMIT)
+        self.assertEqual(caught.exception.reason_code, "ID_INVALID", "candidates require an id")
+        with self.assertRaises(AffinityValidationError) as caught:
+            normalize_title_items([{"id": 1, "title": "a"}, {"id": 1, "title": "b"}], field="history", max_items=100, id_required=False)
+        self.assertEqual(caught.exception.reason_code, "ID_NOT_UNIQUE")
 
 
 class FakeAuth:
@@ -307,6 +388,23 @@ class AffinityEndpointTests(unittest.TestCase):
         status, response, _ = self.request("POST", "/v1/affinity", body)
         self.assertEqual(status, 200)
         self.assertEqual(response["scores"], [{"id": 1, "max_cosine": 0.0}])
+
+    def test_affinity_history_rows_without_id_are_accepted_over_http(self):
+        # A read-to-end title carries no id: it is accepted and never excluded.
+        body = {
+            "candidates": [item(1, "Harbour reopening timeline announced")],
+            "history": [{"title": "Ferry schedule update published"}],
+        }
+        status, response, _ = self.request("POST", "/v1/affinity", body)
+        self.assertEqual(status, 200)
+        self.assertAlmostEqual(response["scores"][0]["max_cosine"], 1.0, places=6)
+
+    def test_affinity_negative_history_id_is_400_id_invalid(self):
+        body = {"candidates": [item(1, "t")], "history": [{"id": -5, "title": "t"}]}
+        status, response, _ = self.request("POST", "/v1/affinity", body)
+        self.assertEqual(status, 400)
+        self.assertEqual(response["reason_code"], "ID_INVALID")
+        self.assertEqual(self.embedder.calls, [])
 
     def test_affinity_empty_history_answers_zeros(self):
         status, response, _ = self.request(

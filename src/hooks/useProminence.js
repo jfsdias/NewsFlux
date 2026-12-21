@@ -1,5 +1,5 @@
 /* eslint-disable import/extensions, import/no-relative-parent-imports -- Native Node tests use ESM. */
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 
 import { authState } from "../store/authState.js"
 import { getEditorialImageClass } from "../utils/editorial-layout.js"
@@ -151,7 +151,8 @@ const getServerPairsStore = () =>
   (pairsStore ??= createServerPairsStore({ auth: () => authState.get() }))
 
 // The server-affinity store is module-level too, so its candidate+history cache is shared by every
-// list scope of the session.
+// list scope of the session. Consent ("learn from reading") is passed per refresh and re-read by the
+// store at every send, so a revocation between queueing and sending is honored.
 let affinityStore = null
 const getServerAffinityStore = () =>
   (affinityStore ??= createServerAffinityStore({ auth: () => authState.get() }))
@@ -167,27 +168,28 @@ const serverPairsFor = (pairs, rows, entries, now) => {
 
 // The affinity history rows (starred always; read-to-end only while learning is on — the exact
 // phase-1 consent check) and the candidate rows of one scored page.
-const affinityWindowFor = (stars, learning, entries, now) => {
-  const history = buildAffinityHistory(
-    {
-      starred: [...stars.entries()].map(([id, star]) => ({ id, title: star.title, at: star.time })),
-      readRecords: readRecordsForLearning(learning),
-    },
+const starredRowsOf = (stars) =>
+  [...stars.entries()].map(([id, star]) => ({ id, title: star.title, at: star.time }))
+
+const affinityHistoryFor = (stars, learning, now) =>
+  buildAffinityHistory(
+    { starred: starredRowsOf(stars), readRecords: readRecordsForLearning(learning) },
     now,
   )
-  const candidates = buildAffinityCandidates(entries, now)
-  return { candidates, history }
-}
 
 export function createPageSession(active, pairs = null, affinity = null) {
   const stats = active ? loadSourceStats() : new Map()
   let frozen = new Map()
   let windowRef = null
   let affinityRef = null
+  let learningRef = false
+  let disposed = false
   function score(entries, revision, learning, routeKind, ownerMarks, markCounts) {
     if (!active) {
       return new Map()
     }
+    // The consent value is re-read at every affinity send (see affinityRef.getHistory below).
+    learningRef = Boolean(learning)
     const now = Date.now()
     const { window, stars } = getSession(revision)
     windowRef = window
@@ -202,11 +204,21 @@ export function createPageSession(active, pairs = null, affinity = null) {
         .filter((e) => e.time >= now - 30 * 86_400_000)
         .map((e) => e.title),
     }
-    const affinityWindow = affinity ? affinityWindowFor(stars, learning, entries, now) : null
-    affinityRef = affinityWindow
+    const candidates = affinity ? buildAffinityCandidates(entries, now) : null
+    const historySnapshot = affinity ? affinityHistoryFor(stars, learningRef, now) : null
+    // The provider is re-resolved at every send: consent is re-read and the history rebuilt at
+    // that moment, and a disposed (unmounted or replaced) scope sends nothing.
+    affinityRef =
+      affinity && candidates?.length
+        ? {
+            candidates,
+            getHistory: () => (disposed ? [] : affinityHistoryFor(stars, learningRef, Date.now())),
+            getConsent: () => learningRef,
+          }
+        : null
     const cachedAffinityScores =
-      affinity && affinityWindow?.history.length
-        ? affinity.read(serverAffinityKey(affinityWindow.candidates, affinityWindow.history))
+      affinity && affinityRef && historySnapshot?.length
+        ? affinity.read(serverAffinityKey(candidates, historySnapshot))
         : null
     frozen = prominenceForPage(entries, {
       routeKind,
@@ -231,20 +243,22 @@ export function createPageSession(active, pairs = null, affinity = null) {
     const now = Date.now()
     void pairs.refresh(buildServerPairRecords(windowRef?.read(now), entries, now))
   }
-  // Kicks off the server-affinity request for these entries against the latest history window
-  // (starred ∪ read-to-end under consent). Empty history never sends a request. The response only
-  // reaches pages sealed after it arrived (cached per sent-id set for 10 minutes).
+  // Kicks off the server-affinity request for these entries against the current history window
+  // (starred ∪ read-to-end under consent — re-read when the request is actually sent). Empty
+  // history never sends a request. The response only reaches pages sealed after it arrived (cached
+  // per sent-id set for 10 minutes).
   function refreshAffinity() {
-    if (!active || !affinity || !affinity.enabled() || !affinityRef) {
+    if (!active || disposed || !affinity || !affinity.enabled() || !affinityRef) {
       return
     }
-    const { candidates, history } = affinityRef
-    if (history.length === 0 || candidates.length === 0) {
-      return
-    }
-    void affinity.refresh(candidates, history)
+    void affinity.refresh(affinityRef.candidates, affinityRef.getHistory, affinityRef.getConsent)
   }
-  return { score, stats, refreshPairs, refreshAffinity }
+  // Unmount or a new scope: nothing of this scope is sent afterwards (a queued follow-up resolves
+  // to an empty history and is dropped).
+  function dispose() {
+    disposed = true
+  }
+  return { score, stats, refreshPairs, refreshAffinity, dispose, isDisposed: () => disposed }
 }
 export default function useProminence(
   entries,
@@ -269,6 +283,14 @@ export default function useProminence(
     [scopeKey, active, pairs, affinity],
   )
   const result = scope.score(entries, revision, learning, routeKind, ownerMarks, markCounts)
+  // Unmount disposes the current scope: nothing of it is sent afterwards (a queued follow-up
+  // resolves to an empty history and is dropped). The ref is re-synced on every render, so the
+  // cleanup always disposes the latest scope; a scope change alone does not dispose.
+  const scopeRef = useRef(null)
+  useEffect(() => {
+    scopeRef.current = scope
+  })
+  useEffect(() => () => scopeRef.current?.dispose(), [])
   useEffect(() => {
     if (!active || result.size === 0) {
       return
@@ -291,6 +313,6 @@ export default function useProminence(
     return () => {
       disposed = true
     }
-  }, [active, scope, result, revision, fetchWindow, entries])
+  }, [active, scope, result, revision, fetchWindow, entries, learning])
   return result
 }

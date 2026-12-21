@@ -1,227 +1,217 @@
-/* eslint-disable import/extensions, import/no-relative-parent-imports -- Native Node tests. */
+/* eslint-disable import/extensions, import/no-relative-parent-imports -- Direct Node ESM tests require relative paths with extensions. */
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import {
-  buildServerPairRecords,
-  filterServerPairs,
-  serverPairKey,
-} from "../utils/prominence/server-pairs.js"
-import { buildCrossFeedIndex } from "../utils/prominence/title-match.js"
-
-import { createPageSession, createTitleWindow, prominenceForPage } from "./useProminence.js"
-const entries = [
-  {
-    id: 1,
-    feed_id: 2,
-    title: "Science news",
-    published_at: "2026-12-20",
-    status: "unread",
-    content: "private",
+// useProminence reads the read-to-end store through globalThis.localStorage at call time; Node has
+// no localStorage without a file, so the tests install a minimal in-memory one.
+const storageData = {}
+globalThis.localStorage = {
+  getItem: (key) => storageData[key] ?? null,
+  setItem: (key, value) => {
+    storageData[key] = String(value)
   },
-]
-test("excluded routes, missing window and sealed scores", () => {
-  for (const routeKind of ["search", "history"]) {
-    assert.equal(prominenceForPage(entries, { routeKind }).size, 0)
+  removeItem: (key) => {
+    delete storageData[key]
+  },
+}
+
+import {
+  createServerAffinityStore,
+  serverAffinityKey,
+} from "../utils/prominence/server-affinity.js"
+
+import { createPageSession } from "./useProminence.js"
+
+const createFakeClock = () => {
+  let now = 0
+  let nextId = 1
+  const pending = new Map()
+  return {
+    now: () => now,
+    advance: (ms) => {
+      now += ms
+      for (const [id, timer] of pending) {
+        if (timer.at <= now) {
+          pending.delete(id)
+          timer.fn()
+        }
+      }
+    },
+    timers: {
+      setTimeout: (fn, ms) => {
+        const id = nextId++
+        pending.set(id, { at: now + ms, fn })
+        return id
+      },
+      clearTimeout: (id) => pending.delete(id),
+    },
   }
-  const frozen = prominenceForPage(entries, { routeKind: "feed", crossFeed: null })
-  assert.ok(Number.isFinite(frozen.get(1).score))
-  assert.equal(
-    prominenceForPage([{ ...entries[0], status: "read" }], { frozen }).get(1),
-    frozen.get(1),
+}
+
+const deferred = () => {
+  let resolvePromise
+  let rejectPromise
+  const promise = new Promise((resolve, reject) => {
+    resolvePromise = resolve
+    rejectPromise = reject
+  })
+  return { promise, resolve: resolvePromise, reject: rejectPromise }
+}
+
+const tick = async () => {
+  for (let i = 0; i < 8; i += 1) {
+    await Promise.resolve()
+  }
+}
+
+const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString()
+const entry = (id, title, { starred = false, minutes = 5 } = {}) => ({
+  id,
+  feed_id: 1,
+  published_at: minutesAgo(minutes),
+  title,
+  status: "unread",
+  content: "<p>word word word</p>",
+  enclosures: [],
+  starred,
+})
+
+const READ_TITLE = "session read-to-end title about the harbour"
+const STAR_TITLE = "session starred title about the museum"
+
+const seedReadToEnd = () => {
+  storageData["nf-prominence-read-v1"] = JSON.stringify([{ title: READ_TITLE, at: Date.now() }])
+}
+
+// A store whose requests stay pending until the test settles them, recording every payload.
+const createRecordingStore = ({ clock, consent }) => {
+  const calls = []
+  const responses = []
+  const store = createServerAffinityStore({
+    getAffinity: async (payload, { signal }) => {
+      calls.push(payload)
+      const response = deferred()
+      responses.push(response)
+      signal.addEventListener("abort", () => response.reject(new Error("aborted")))
+      return response.promise
+    },
+    endpoint: () => "/api/story-candidates/v1/affinity",
+    getConsent: () => consent.value,
+    now: clock.now,
+    timers: clock.timers,
+  })
+  return { store, calls, responses }
+}
+
+test("session: a queued affinity window is rebuilt without read-to-end titles when consent is revoked", async () => {
+  const clock = createFakeClock()
+  const consent = { value: true }
+  const { store, calls, responses } = createRecordingStore({ clock, consent })
+  seedReadToEnd()
+  let revision = 0
+  const session = createPageSession(true, null, store)
+  const entriesA = [
+    entry(1, "story a", { minutes: 5 }),
+    entry(9, STAR_TITLE, { starred: true, minutes: 30 }),
+  ]
+  const entriesB = [...entriesA, entry(2, "story b", { minutes: 4 })]
+
+  session.score(entriesA, `rev-${++revision}`, true, "feed", new Map(), {})
+  session.refreshAffinity() // window A in flight
+  session.score(entriesB, `rev-${revision}`, true, "feed", new Map(), {})
+  session.refreshAffinity() // window B queued behind A
+  assert.equal(calls.length, 1)
+  assert.ok(
+    calls[0].history.some((row) => row.title === READ_TITLE && row.id === undefined),
+    "with consent on, the read-to-end title (no id) is sent",
   )
-})
-test("owner marks are the ownerMark input: clickbait disqualifies, not-clickbait overrides the model", () => {
-  const bait = [
-    {
-      id: 1,
-      feed_id: 2,
-      title: "Você não vai acreditar no que este cachorro fez",
-      published_at: "2026-12-20",
-      status: "unread",
-      content: "<p>Autoridades informaram que os detalhes serão divulgados em breve.</p>",
-    },
-  ]
-  // The model alone already flags this title at the base threshold.
-  assert.equal(prominenceForPage(bait, { routeKind: "feed" }).get(1).disqualified, true)
-  const marked = prominenceForPage(bait, {
-    routeKind: "feed",
-    ownerMarks: new Map([[1, "clickbait"]]),
-  })
-  assert.equal(marked.get(1).disqualified, true)
-  assert.equal(marked.get(1).components.clickbait, 1)
-  // "not clickbait" overrides the model: not disqualified, zero clickbait component.
-  const override = prominenceForPage(bait, {
-    routeKind: "feed",
-    ownerMarks: new Map([[1, "not-clickbait"]]),
-  })
-  assert.equal(override.get(1).disqualified, false)
-  assert.equal(override.get(1).components.clickbait, 0)
-  // An entry-level ownerMark (future server input) keeps precedence over the local map.
-  const both = prominenceForPage([{ ...bait[0], ownerMark: "not-clickbait" }], {
-    routeKind: "feed",
-    ownerMarks: new Map([[1, "clickbait"]]),
-  })
-  assert.equal(both.get(1).disqualified, false)
-  // Per-feed mark counts feed the threshold: 3 clickbait marks lower it by 0.05.
-  const lowered = prominenceForPage(bait, {
-    routeKind: "feed",
-    markCounts: { 2: { clickbait: 3 } },
-  })
-  assert.equal(lowered.get(1).disqualified, true)
+  assert.ok(calls[0].history.some((row) => row.id === 9 && row.title === STAR_TITLE))
+
+  // The user turns "learn from reading" off: score re-runs with learning=false (the hook's effect
+  // also depends on it), and consent is re-read at the send itself.
+  consent.value = false
+  session.score(entriesB, `rev-${revision}`, false, "feed", new Map(), {})
+  responses[0].resolve(new Map([[1, 0.9]]))
+  await tick()
+  await tick()
+  assert.equal(calls.length, 2, "the queued window still gets its one follow-up request")
+  assert.deepEqual(
+    calls[1].history.map((row) => row.title),
+    [STAR_TITLE],
+    "B is sent with the history rebuilt at send time: the read-to-end title is gone, the star stays",
+  )
+  assert.ok(calls[1].history.every((row) => row.id !== undefined))
+  // The window cached with read-to-end titles was swept on revocation.
+  assert.equal(
+    store.read(
+      serverAffinityKey(calls[0].candidates, [{ title: READ_TITLE }, { id: 9, title: STAR_TITLE }]),
+    ),
+    null,
+  )
+  session.dispose()
 })
 
-test("window strips bodies and throttles failures", async () => {
-  const cache = createTitleWindow()
-  let requests = 0
-  const fetchWindow = async () => {
-    requests++
-    return { entries }
-  }
-  await cache.refresh(fetchWindow, 0)
-  assert.equal(cache.read(1)[0].content, undefined)
-  await cache.refresh(fetchWindow, 1)
-  assert.equal(requests, 1)
-  await cache.refresh(async () => {
-    throw new Error("offline")
-  }, 600_001)
-  assert.equal(cache.read(600_002), null)
-  await cache.refresh(fetchWindow, 600_003)
-  assert.equal(requests, 1)
+test("session: after dispose (unmount / replaced scope) nothing is sent", async () => {
+  const clock = createFakeClock()
+  const consent = { value: true }
+  const { store, calls, responses } = createRecordingStore({ clock, consent })
+  seedReadToEnd()
+  const session = createPageSession(true, null, store)
+  const entriesA = [entry(1, "story a"), entry(9, STAR_TITLE, { starred: true, minutes: 30 })]
+  const entriesB = [...entriesA, entry(2, "story b", { minutes: 4 })]
+  session.score(entriesA, "rev-dispose-1", true, "feed", new Map(), {})
+  session.refreshAffinity() // A in flight
+  session.score(entriesB, "rev-dispose-1", true, "feed", new Map(), {})
+  session.refreshAffinity() // B queued
+  assert.equal(calls.length, 1)
+  session.dispose() // unmount: the provider now resolves to an empty history
+  assert.equal(session.isDisposed(), true)
+  responses[0].resolve(new Map())
+  await tick()
+  await tick()
+  assert.equal(calls.length, 1, "the queued follow-up is dropped: nothing is sent after unmount")
+  // And refreshAffinity itself is a no-op once disposed.
+  session.refreshAffinity()
+  await tick()
+  assert.equal(calls.length, 1)
 })
 
-test("a sealed page is frozen: mark changes and a late cross-feed window never rescore it", () => {
-  const session = createPageSession(true)
-  const page = [1, 2, 3].map((id) => ({
-    id,
-    feed_id: 2,
-    title: `Story ${id}`,
-    published_at: "2026-12-20",
-    status: "unread",
-    content: "<p>Body.</p>",
-  }))
-  const sealed = session.score(page, 1, false, "feed", new Map(), {})
-  assert.ok(sealed.size >= 3)
-
-  // A mark change on a sealed entry (same entries) returns the frozen map verbatim.
-  const marked = session.score(page, 1, false, "feed", new Map([[1, "clickbait"]]), {})
-  assert.equal(marked, sealed, "no reseal: the same map object comes back")
-  for (const [id, record] of sealed) {
-    assert.equal(marked.get(id), record, `entry ${id} record untouched by the mark`)
-  }
-
-  // A late cross-feed window arrives: only the new entries are scored on top of the frozen ones.
-  const late = [
-    {
-      id: 99,
-      feed_id: 3,
-      title: "Late cross-feed story",
-      published_at: "2026-12-20",
-      status: "unread",
-      content: "<p>Late.</p>",
-    },
-  ]
-  const withLate = session.score(
-    [...page, ...late],
-    1,
+test("session: consent off with stars still sends the starred-only history; sealed pages keep their scores", async () => {
+  const clock = createFakeClock()
+  const consent = { value: false }
+  const { store, calls, responses } = createRecordingStore({ clock, consent })
+  seedReadToEnd()
+  const session = createPageSession(true, null, store)
+  const entries = [entry(1, "story a"), entry(9, STAR_TITLE, { starred: true, minutes: 30 })]
+  session.score(entries, "rev-consent-off", false, "feed", new Map(), {})
+  session.refreshAffinity()
+  assert.equal(calls.length, 1)
+  assert.deepEqual(
+    calls[0].history.map((row) => row.title),
+    [STAR_TITLE],
+    "consent off from the start: only the starred title is sent, never the read-to-end one",
+  )
+  responses[0].resolve(new Map([[1, 0.95]]))
+  await tick()
+  // Within the same scope the sealed page never re-lays out: entry 1 keeps its phase-1 record.
+  const resealed = session.score(
+    [...entries, entry(2, "story b", { minutes: 4 })],
+    "rev-consent-off",
     false,
     "feed",
-    new Map([[1, "clickbait"]]),
+    new Map(),
     {},
   )
-  for (const [id, record] of sealed) {
-    assert.equal(withLate.get(id), record, "the sealed records survive the late window")
-  }
-  assert.ok(Number.isFinite(withLate.get(99).score), "the late entry is scored")
-
-  // Undoing the mark changes nothing either: still the same frozen records.
-  const undone = session.score([...page, ...late], 1, false, "feed", new Map(), {})
-  assert.equal(undone, withLate)
-  for (const [id, record] of withLate) {
-    assert.equal(undone.get(id), record)
-  }
-})
-
-test("server pairs reinforce coverage on later pages only; the sealed page never re-scores", () => {
-  const now = Date.parse("2026-12-20T12:00:00.000Z")
-  const page = [1, 2, 3].map((id) => ({
-    id,
-    feed_id: 2,
-    title: `Story ${id} about the harbour`,
-    published_at: "2026-12-20T10:00:00.000Z",
-    status: "unread",
-    content: "<p>Body.</p>",
-  }))
-  // A fake pairs store whose cache starts empty and is filled "later" (after the first seal).
-  const cache = new Map()
-  const pairs = {
-    enabled: () => true,
-    read: (key) => cache.get(key) ?? null,
-    refresh: async () => null,
-  }
-  const session = createPageSession(true, pairs)
-  const sealed = session.score(page, 1, false, "feed", new Map(), {})
-  assert.equal(sealed.get(1).otherSources, 0, "sealed before any server response: phase-1 values")
-
-  // The server answered: partner 91 in feed 7 pairs with entry 1.
-  const records = buildServerPairRecords(
-    [
-      {
-        id: 91,
-        feed_id: 7,
-        title: "Harbour story from another source",
-        published_at: "2026-12-20T09:00:00.000Z",
-        status: "unread",
-      },
-      ...page,
-    ],
-    page,
-    now,
-  )
-  const adjacency = filterServerPairs(
-    [{ entryAId: 1, entryBId: 91, cosine: 0.9 }],
-    new Map(records.map((r) => [r.id, r])),
-  )
-  cache.set(serverPairKey(records), adjacency)
-
-  // The sealed page is untouched: same records come back verbatim.
-  const again = session.score(page, 1, false, "feed", new Map(), {})
-  assert.equal(again, sealed)
-  assert.equal(again.get(1).otherSources, 0)
-
-  // A later page (new entries) is sealed with the merged facts: coverage raised, never lowered.
-  const late = [
-    {
-      id: 99,
-      feed_id: 2,
-      title: "Story 99 about the harbour",
-      published_at: "2026-12-20T10:00:00.000Z",
-      status: "unread",
-      content: "<p>Late.</p>",
-    },
-  ]
-  const withLate = session.score([...page, ...late], 1, false, "feed", new Map(), {})
-  for (const [id, record] of sealed) {
-    assert.equal(withLate.get(id), record, "sealed records survive the server response")
-  }
+  assert.equal(resealed.get(1).components.affinity, 0, "the sealed page keeps its phase-1 values")
+  // A new scope (the re-seal) reads the cached starred-only window: cosine 0.95 -> affinity 1.
+  const nextScope = createPageSession(true, null, store)
+  const sealed = nextScope.score(entries, "rev-consent-off-2", false, "feed", new Map(), {})
   assert.equal(
-    withLate.get(99).otherSources,
-    0,
-    "99 has no pair; the window has no phase-1 match either",
+    sealed.get(1).components.affinity,
+    1,
+    "cosine 0.95 -> serverAffinity 1 on the later page",
   )
-  // A later page in another scope (the /all list scores the partner entry too) is sealed with the
-  // merged facts: coverage raised, never lowered.
-  const partner = {
-    id: 91,
-    feed_id: 7,
-    title: "Harbour story from another source",
-    published_at: "2026-12-20T09:00:00.000Z",
-    status: "unread",
-    content: "<p>Partner.</p>",
-  }
-  const session2 = createPageSession(true, pairs)
-  const rescored = session2.score([...page, partner], 1, false, "feed", new Map(), {})
-  assert.equal(rescored.get(1).otherSources, 1, "the merged otherSources reaches the score")
-  assert.equal(rescored.get(1).components.coverage, 1 / 3)
-  assert.equal(rescored.get(91).otherSources, 1, "the pair is symmetric")
+  assert.equal(sealed.get(1).affinityFromServer, true)
+  session.dispose()
+  nextScope.dispose()
 })

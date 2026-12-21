@@ -1,5 +1,6 @@
 /* eslint-disable import/extensions -- Direct Node ESM tests require relative paths with extensions. */
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import { readRecordsForLearning } from "./affinity.js"
@@ -14,9 +15,11 @@ import {
   normalizeAffinityResponse,
   SERVER_AFFINITY_CANDIDATE_CAP,
   SERVER_AFFINITY_HISTORY_CAP,
+  SERVER_AFFINITY_TITLE_MAX_CHARS,
   serverAffinityById,
   serverAffinityFromCosine,
   serverAffinityKey,
+  truncateTitle,
 } from "./server-affinity.js"
 
 const NOW = Date.parse("2026-12-20T12:00:00.000Z")
@@ -31,7 +34,7 @@ const entry = (id, title, { published_at = hoursAgo(1) } = {}) => ({
 })
 
 const candidate = (id, title) => ({ id, title })
-const historyRow = (id, title) => ({ id, title })
+const historyRow = (id, title) => (id === undefined ? { title } : { id, title })
 
 // A controllable clock + timers and a deferred fetch: same pattern as server-pairs.test.js.
 const createFakeClock = () => {
@@ -84,12 +87,22 @@ test("endpoint: same build flag as near-duplicates, null when off", () => {
   assert.equal(affinityEndpoint("1", AFFINITY_ENDPOINT), AFFINITY_ENDPOINT)
 })
 
-test("candidates: the entries being scored, deduped, newest first, capped at 200, titles only", () => {
+test("titles are truncated to 300 code points (not UTF-16 units)", () => {
+  const emoji = `${"\u{1F680}".repeat(305)} tail`
+  const truncated = truncateTitle(emoji)
+  assert.equal([...truncated].length, SERVER_AFFINITY_TITLE_MAX_CHARS, "code points")
+  assert.equal(truncated.length, 2 * SERVER_AFFINITY_TITLE_MAX_CHARS, "UTF-16 units: 2 per emoji")
+  assert.equal(truncateTitle("short"), "short")
+  assert.equal(SERVER_AFFINITY_TITLE_MAX_CHARS, 300)
+})
+
+test("candidates: the entries being scored, deduped, newest first, capped at 200, titles only and truncated", () => {
+  const longTitle = `${"\u{1F680}".repeat(305)} harbour ferry timetable update announced`
   const entries = [
     entry(3, "Old story", { published_at: hoursAgo(50) }),
     entry(1, "Newest story", { published_at: hoursAgo(0.5) }),
+    entry(2, longTitle, { published_at: hoursAgo(10) }),
     entry(3, "Old story duplicate"),
-    entry(2, "Middle story", { published_at: hoursAgo(10) }),
     { id: 4, title: " ".repeat(3) }, // no usable title: dropped
     { id: 0, title: "bad id" }, // not a positive id: dropped
   ]
@@ -98,6 +111,11 @@ test("candidates: the entries being scored, deduped, newest first, capped at 200
     candidates.map((c) => c.id),
     [1, 2, 3],
     "deduped by id, newest first",
+  )
+  assert.equal(
+    [...candidates[1].title].length,
+    300,
+    "the long title is truncated to 300 code points",
   )
   assert.ok(
     candidates.every((c) => JSON.stringify(Object.keys(c).toSorted()) === '["id","title"]'),
@@ -111,7 +129,7 @@ test("candidates: the entries being scored, deduped, newest first, capped at 200
   assert.equal(capped[0].id, 1000, "newest first keeps the cap on the newest entries")
 })
 
-test("history: starred always, read-to-end only under consent, last 30 days, newest first, cap 100", () => {
+test("history: starred keeps its real id, read-to-end rows carry no id, consent, 30 days, newest first, cap 100, dedupe", () => {
   const data = {}
   const storage = {
     getItem: (key) => data[key] ?? null,
@@ -119,33 +137,37 @@ test("history: starred always, read-to-end only under consent, last 30 days, new
       data[key] = value
     },
   }
-  storage.setItem(
-    "nf-prominence-read-v1",
-    JSON.stringify([
-      { title: "Read to end recent", at: daysAgo(2) },
-      { title: "Read to end old", at: daysAgo(40) }, // outside the 30-day window
-    ]),
-  )
+  data["nf-prominence-read-v1"] = JSON.stringify([
+    { title: "Read to end recent", at: daysAgo(2) },
+    { title: "  READ TO END   RECENT ", at: daysAgo(1) }, // same normalized title: deduped
+    { title: "Read to end old", at: daysAgo(40) }, // outside the 30-day window
+    { title: `${"\u{1F4F0}".repeat(310)} long read`, at: daysAgo(3) }, // truncated to 300 code points
+  ])
   const starred = [
     { id: 11, title: "Starred recent", at: daysAgo(1) },
     { id: 12, title: "Starred old", at: daysAgo(31) }, // outside the window
+    { id: 11, title: "Starred recent duplicate id", at: daysAgo(0.5) }, // same id: deduped
   ]
 
-  // Consent ON (the exact phase-1 check): read-to-end titles join the starred ones.
+  // Consent ON (the exact phase-1 check): read-to-end rows join the starred ones, WITHOUT an id.
   const withLearning = buildAffinityHistory(
     { starred, readRecords: readRecordsForLearning(true, storage) },
     NOW,
   )
   assert.deepEqual(
     withLearning.map((row) => row.title),
-    ["Starred recent", "Read to end recent"],
-    "newest first; the 40-day-old read record and the 31-day-old star are dropped",
+    ["Starred recent", "Read to end recent", "\u{1F4F0}".repeat(300)],
+    "newest first by at; the 40-day-old records and the duplicate id/normalized title are dropped",
   )
-  assert.ok(
-    withLearning.every((row) => JSON.stringify(Object.keys(row).toSorted()) === '["id","title"]'),
+  assert.deepEqual(
+    withLearning.map((row) => Object.keys(row).toSorted()),
+    [["id", "title"], ["title"], ["title"]],
+    "read-to-end rows carry no id; starred rows keep theirs",
   )
+  assert.equal(withLearning[0].id, 11)
+  assert.equal([...withLearning[2].title].length, 300, "history titles are truncated too")
 
-  // Consent OFF: read-to-end titles are never sent, starred still are.
+  // Consent OFF: read-to-end rows are never sent, starred still are.
   const withoutLearning = buildAffinityHistory(
     { starred, readRecords: readRecordsForLearning(false, storage) },
     NOW,
@@ -153,21 +175,9 @@ test("history: starred always, read-to-end only under consent, last 30 days, new
   assert.deepEqual(
     withoutLearning.map((row) => row.title),
     ["Starred recent"],
-    "consent off: no read-to-end titles, the starred title is still sent",
+    "consent off: no read-to-end rows, the starred row is still sent",
   )
   assert.equal(readRecordsForLearning(false, storage).length, 0)
-
-  // Read-to-end rows get stable synthetic negative ids (candidate ids are positive).
-  const readId = withLearning.find((row) => row.title === "Read to end recent").id
-  assert.ok(readId < 0)
-  assert.equal(
-    buildAffinityHistory(
-      { starred: [], readRecords: readRecordsForLearning(true, storage) },
-      NOW,
-    )[0].id,
-    readId,
-    "the synthetic id is stable for the same title",
-  )
 
   // Cap: 100 newest history rows.
   const manyStarred = Array.from({ length: 120 }, (_, i) => ({
@@ -180,15 +190,40 @@ test("history: starred always, read-to-end only under consent, last 30 days, new
   assert.equal(capped[0].title, "Star 0", "newest first keeps the cap on the newest rows")
 })
 
-test("key: sorted sent candidate ids + sorted sent history ids", () => {
+test("key: sorted sent candidate ids + sorted sent history keys (id or t:<normalized title>)", () => {
   const candidates = [candidate(3, "c"), candidate(1, "a"), candidate(2, "b")]
-  const history = [historyRow(-5, "h"), historyRow(11, "s")]
-  assert.equal(serverAffinityKey(candidates, history), "1,2,3|-5,11")
+  const history = [historyRow(11, "Starred"), historyRow(undefined, "Read to end")]
+  assert.equal(
+    serverAffinityKey(candidates, history),
+    "1,2,3|11,t:read to end",
+    "id-less rows are keyed by their normalized title",
+  )
   assert.equal(
     serverAffinityKey([candidate(2, "b"), candidate(1, "a")], [historyRow(11, "s")]),
     "1,2|11",
     "order-independent",
   )
+})
+
+test("shared fixture: the builders reproduce tests/aux/prominence-affinity-payload-v1.json exactly", () => {
+  const fixture = JSON.parse(
+    readFileSync(
+      new URL("../../../tests/aux/prominence-affinity-payload-v1.json", import.meta.url),
+      "utf8",
+    ),
+  )
+  const candidates = buildAffinityCandidates(fixture.input.entries, fixture.now)
+  const history = buildAffinityHistory(
+    { starred: fixture.input.starred, readRecords: fixture.input.readRecords },
+    fixture.now,
+  )
+  assert.deepEqual(candidates, fixture.candidates)
+  assert.deepEqual(history, fixture.history)
+  assert.equal(serverAffinityKey(candidates, history), fixture.cacheKey)
+  // The astral-plane title proves code-point truncation on both sides of the contract.
+  const emojiCandidate = candidates.find((c) => c.id === 8001)
+  assert.equal([...emojiCandidate.title].length, 300)
+  assert.equal(emojiCandidate.title.length, 600)
 })
 
 test("cosine band: 0.55 -> 0, 0.675 -> 0.5, 0.80 -> 1, clamped outside", () => {
@@ -303,23 +338,37 @@ test("store: flag off makes zero requests", async () => {
   assert.equal(store.read("1|2"), null)
 })
 
-test("store: empty history or empty candidates never send a request", async () => {
+test("store: empty history or empty candidates never send a request and clear the queue", async () => {
   const clock = createFakeClock()
   let calls = 0
+  const responses = []
   const store = createServerAffinityStore({
-    getAffinity: async () => {
+    getAffinity: async (_payload, { signal }) => {
       calls += 1
-      return new Map([[1, 0.9]])
+      const response = deferred()
+      responses.push(response)
+      signal.addEventListener("abort", () => response.reject(new Error("aborted")))
+      return response.promise
     },
     endpoint: () => AFFINITY_ENDPOINT,
     now: clock.now,
     timers: clock.timers,
   })
-  assert.equal(await store.refresh([candidate(1, "a")], []), null, "empty history: no request")
+  const pendingA = store.refresh([candidate(1, "a")], [historyRow(2, "h")])
+  assert.equal(calls, 1)
+  // A window queued while A is in flight...
+  const pendingB = store.refresh([candidate(1, "a"), candidate(3, "c")], [historyRow(2, "h")])
+  assert.equal(calls, 1)
+  // ...and an empty-history refresh: no request, and the queue is cleared.
+  assert.equal(await store.refresh([candidate(9, "z")], []), null, "empty history: no request")
   assert.equal(await store.refresh([], [historyRow(2, "h")]), null, "no candidates: no request")
-  assert.equal(await store.refresh([], []), null)
-  assert.equal(calls, 0)
-  assert.equal(store.cacheSize(), 0, "nothing is cached for a request that was never sent")
+  assert.equal(calls, 1)
+  responses[0].resolve(new Map([[1, 0.9]]))
+  await pendingA
+  await pendingB
+  await tick()
+  assert.equal(calls, 1, "the queued window was dropped with the empty-history early return")
+  assert.equal(store.cacheSize(), 1)
 })
 
 test("store: 1500 ms deadline aborts the request and yields phase-1 values", async () => {
@@ -345,7 +394,7 @@ test("store: 1500 ms deadline aborts the request and yields phase-1 values", asy
   assert.equal(result, null, "timeout falls back to phase-1 values")
   assert.ok(seenSignal.aborted, "the deadline is an AbortController abort")
   assert.equal(abortedAt, 1500, "the abort fired exactly at the 1500 ms deadline")
-  assert.equal(store.read("1|2"), null)
+  assert.equal(store.read(serverAffinityKey([candidate(1, "a")], [historyRow(2, "h")])), null)
 })
 
 test("store: a response arriving after the deadline is still a timeout", async () => {
@@ -543,7 +592,152 @@ test("store: an invalid response is a silent failure cached for the TTL; auth is
   assert.equal(calls, 1, "a failed window is not retried within the TTL")
 })
 
-test("default getAffinity: marker header, auth headers, POST body with titles only", async () => {
+test("store: consent revoked while A is in flight and B is queued -> B is sent rebuilt without read-to-end titles", async () => {
+  const clock = createFakeClock()
+  let consent = true
+  const calls = []
+  const responses = []
+  const store = createServerAffinityStore({
+    getAffinity: async (payload, { signal }) => {
+      calls.push(payload)
+      const response = deferred()
+      responses.push(response)
+      signal.addEventListener("abort", () => response.reject(new Error("aborted")))
+      return response.promise
+    },
+    endpoint: () => AFFINITY_ENDPOINT,
+    getConsent: () => consent,
+    now: clock.now,
+    timers: clock.timers,
+  })
+  const starred = [historyRow(9, "star title")]
+  const read = [historyRow(undefined, "read title")]
+  const historyWithRead = () => [...read, ...starred]
+  const historyStarredOnly = () => [...starred]
+  let provider = historyWithRead
+  const windowA = [candidate(1, "a")]
+  const windowB = [candidate(1, "a"), candidate(3, "c")]
+  const pendingA = store.refresh(windowA, () => provider())
+  const pendingB = store.refresh(windowB, () => provider()) // queued behind A
+  assert.equal(calls.length, 1)
+  assert.deepEqual(
+    calls[0].history,
+    [...read, ...starred],
+    "A is sent with the read-to-end titles while consent is on",
+  )
+  // The user turns "learn from reading" off: consent is re-read at every send.
+  consent = false
+  provider = historyStarredOnly
+  responses[0].resolve(new Map([[1, 0.9]]))
+  await pendingA
+  await pendingB
+  await tick()
+  assert.equal(calls.length, 2, "the queued window still gets its one follow-up request")
+  assert.deepEqual(
+    calls[1].history,
+    starred,
+    "B is sent with the history rebuilt at send time: no read-to-end titles after revocation",
+  )
+  assert.deepEqual(calls[1].candidates, windowB)
+  // The window cached with read titles was swept on consent off.
+  assert.equal(store.read(serverAffinityKey(windowA, [...read, ...starred])), null)
+})
+
+test("store: consent revoked and the rebuilt history is empty -> the queued follow-up is not sent", async () => {
+  const clock = createFakeClock()
+  let consent = true
+  let historyRows = [historyRow(undefined, "read title")]
+  const provider = () => historyRows
+  const calls = []
+  const responses = []
+  const store = createServerAffinityStore({
+    getAffinity: async (payload, { signal }) => {
+      calls.push(payload)
+      const response = deferred()
+      responses.push(response)
+      signal.addEventListener("abort", () => response.reject(new Error("aborted")))
+      return response.promise
+    },
+    endpoint: () => AFFINITY_ENDPOINT,
+    getConsent: () => consent,
+    now: clock.now,
+    timers: clock.timers,
+  })
+  const pendingA = store.refresh([candidate(1, "a")], () => provider())
+  const pendingB = store.refresh([candidate(1, "a"), candidate(2, "b")], () => provider())
+  assert.equal(calls.length, 1)
+  consent = false
+  historyRows = [] // no stars either: the rebuilt history is empty
+  responses[0].resolve(new Map())
+  await pendingA
+  await pendingB
+  await tick()
+  assert.equal(calls.length, 1, "nothing is sent after the history rebuilt to empty")
+})
+
+test("store: consent off sweeps cached windows that contained read-to-end titles", async () => {
+  const clock = createFakeClock()
+  let consent = true
+  const store = createServerAffinityStore({
+    getAffinity: async () => new Map([[1, 0.9]]),
+    endpoint: () => AFFINITY_ENDPOINT,
+    getConsent: () => consent,
+    now: clock.now,
+    timers: clock.timers,
+  })
+  const readHistory = [historyRow(undefined, "read title"), historyRow(9, "star")]
+  const starredOnly = [historyRow(9, "star")]
+  const candidates = [candidate(1, "a")]
+  await store.refresh(candidates, readHistory)
+  assert.equal(store.cacheSize(), 1)
+  assert.ok(
+    store.read(serverAffinityKey(candidates, readHistory)),
+    "the read-title window is cached while consent is on",
+  )
+  consent = false
+  await store.refresh(candidates, starredOnly) // consent off: sweep + a new starred-only window
+  assert.equal(
+    store.read(serverAffinityKey(candidates, readHistory)),
+    null,
+    "the read-title window was swept",
+  )
+  assert.ok(
+    store.read(serverAffinityKey(candidates, starredOnly)),
+    "the starred-only window is cached",
+  )
+})
+
+test("store: a disposed scope's provider resolves to empty and sends nothing (unmount guard)", async () => {
+  const clock = createFakeClock()
+  let disposed = false
+  const calls = []
+  const responses = []
+  const store = createServerAffinityStore({
+    getAffinity: async (payload, { signal }) => {
+      calls.push(payload)
+      const response = deferred()
+      responses.push(response)
+      signal.addEventListener("abort", () => response.reject(new Error("aborted")))
+      return response.promise
+    },
+    endpoint: () => AFFINITY_ENDPOINT,
+    now: clock.now,
+    timers: clock.timers,
+  })
+  const history = [historyRow(9, "star")]
+  const provider = () => (disposed ? [] : history)
+  const pendingA = store.refresh([candidate(1, "a")], provider)
+  const pendingB = store.refresh([candidate(1, "a"), candidate(2, "b")], provider)
+  assert.equal(calls.length, 1)
+  disposed = true // unmount / replaced scope
+  responses[0].resolve(new Map())
+  await pendingA
+  await pendingB
+  await tick()
+  assert.equal(calls.length, 1, "after unmount nothing is sent")
+})
+
+test("default getAffinity: marker header, auth headers, POST body with titles only (id optional in history)", async () => {
   let seen = null
   const fetchImpl = async (url, init) => {
     seen = { url, init }
@@ -553,7 +747,10 @@ test("default getAffinity: marker header, auth headers, POST body with titles on
     }
   }
   const scores = await defaultGetAffinity(
-    { candidates: [candidate(1, "a")], history: [historyRow(2, "h")] },
+    {
+      candidates: [candidate(1, "a")],
+      history: [historyRow(2, "star"), historyRow(undefined, "read")],
+    },
     { fetchImpl, auth: { token: "t", server: "s" } },
   )
   assert.equal(seen.url, AFFINITY_ENDPOINT)
@@ -568,10 +765,12 @@ test("default getAffinity: marker header, auth headers, POST body with titles on
   const body = JSON.parse(seen.init.body)
   assert.deepEqual(Object.keys(body).toSorted(), ["candidates", "history"])
   assert.ok(
-    [...body.candidates, ...body.history].every(
+    body.candidates.every(
       (row) => JSON.stringify(Object.keys(row).toSorted()) === '["id","title"]',
     ),
-    "titles only leave the device",
+    "candidates always carry id + title",
   )
+  assert.deepEqual(body.history[0], { id: 2, title: "star" })
+  assert.deepEqual(body.history[1], { title: "read" }, "read-to-end rows carry no id")
   assert.deepEqual([...scores], [[1, 0.9]])
 })

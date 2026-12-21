@@ -18,10 +18,12 @@ Unavailability and inference failures answer with code PROFILE_UNAVAILABLE and a
 /v1/near-duplicates answers raw title-embedding cosine pairs (same feed included, 72 h window, no
 rerank) for the client's feed triage; the cosine floor is the active profile's `near_dup_min_cosine`
 when present, else STORY_RANKER_NEAR_DUP_MIN_COSINE. /v1/affinity answers, for each of the client's
-`candidates`, the max cosine of its title embedding to any `history` title (same-id history rows
-excluded, empty history -> 0; titles only, no rerank, no LLM) for the prominence score's affinity
-term; candidates <= 200, history <= 100, title <= 300 chars, violations answer 400 with a
-`reason_code`. /v1/triage-review asks the triage LLM alias
+`candidates`, the max cosine of its title embedding to any `history` title (history rows with the
+candidate's own id excluded, empty history -> 0; titles only, no rerank, no LLM) for the prominence
+score's affinity term; candidates <= 200, history <= 100, title <= 300 chars, violations answer 400
+with a `reason_code`. `id` is required for candidates and optional for history rows (a positive int
+when present, used for the same-id exclusion); a history row without an `id` (a read-to-end title,
+which has no entry id) is never excluded. /v1/triage-review asks the triage LLM alias
 (STORY_RANKER_TRIAGE_LLM_MODEL) to confirm or clear uncertain marks — titles only — and fails soft:
 {available: false, reason_code} when the key file or gateway is missing, partial verdicts plus a
 reason_code when a call fails. /v1/rank is unchanged.
@@ -613,9 +615,11 @@ def make_handler(
 
             Same auth and Origin checks as /v1/near-duplicates (done above), same profile
             resolution, same inference gate, same embedder + LRU cache, no rerank, no LLM.
-            Titles only: {candidates: [{id, title}], history: [{id, title}]}; shape violations
-            answer 400 with a machine-readable reason_code. An inference failure is a
-            PROFILE_UNAVAILABLE with reason_code INFERENCE_FAILED, exactly like the other routes.
+            Titles only: {candidates: [{id, title}], history: [{id?, title}]} — the history `id`
+            is present only for real entry ids (starred entries); read-to-end titles carry no id.
+            Shape violations answer 400 with a machine-readable reason_code. An inference failure
+            is a PROFILE_UNAVAILABLE with reason_code INFERENCE_FAILED, exactly like the other
+            routes.
             """
             profile_field = payload.get("profile") if isinstance(payload, dict) else None
             if profile_field is not None and (not isinstance(profile_field, str) or not profile_field.strip()):

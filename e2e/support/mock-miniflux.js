@@ -1681,15 +1681,78 @@ const createMockMiniflux = ({ port }) => {
       // Stand-in for the ranker sidecar's POST /v1/affinity (prominence phase 2b): per-candidate
       // max cosine to any history title, same-id history rows excluded. A scenario can script the
       // scores via /__e2e/affinityscores; otherwise the token-set cosine of the titles is used.
-      // Titles only, like the real endpoint; every request is recorded with its sent rows.
+      // Titles only, like the real endpoint. The payload is validated EXACTLY like
+      // services/story_ranker/core.py normalize_title_items (limits, types, id rules, title length
+      // in code points), so e2e can never pass what production rejects; violations answer
+      // 400 + reason_code like the sidecar.
       const payload = JSON.parse((await readBody(request)) || "{}")
-      const candidates = Array.isArray(payload.candidates) ? payload.candidates : []
-      const history = Array.isArray(payload.history) ? payload.history : []
-      const candidateIds = new Set(candidates.map((c) => Number(c?.id)))
+      const validateTitleItems = (items, field, maxItems, idRequired) => {
+        const label = field.toUpperCase()
+        if (!Array.isArray(items)) {
+          return { reason_code: `${label}_INVALID`, detail: `${field} must be a list` }
+        }
+        if (items.length > maxItems) {
+          return {
+            reason_code: `${label}_TOO_MANY`,
+            detail: `${field} must contain at most ${maxItems} items`,
+          }
+        }
+        const seen = new Set()
+        for (const item of items) {
+          if (typeof item !== "object" || item === null || Array.isArray(item)) {
+            return { reason_code: `${label}_INVALID`, detail: `${field} must contain objects` }
+          }
+          const rawId = item.id
+          if (idRequired && rawId === undefined) {
+            return { reason_code: "ID_INVALID", detail: `${field} id must be a positive integer` }
+          }
+          if (
+            rawId !== undefined &&
+            (typeof rawId !== "number" || !Number.isInteger(rawId) || rawId <= 0)
+          ) {
+            return { reason_code: "ID_INVALID", detail: `${field} id must be a positive integer` }
+          }
+          const { title } = item
+          if (typeof title !== "string" || !title.trim()) {
+            return {
+              reason_code: "TITLE_INVALID",
+              detail: `${field} title must be a non-empty string`,
+            }
+          }
+          if ([...title].length > 300) {
+            return {
+              reason_code: "TITLE_TOO_LONG",
+              detail: `${field} title must be at most 300 characters`,
+            }
+          }
+          if (rawId !== undefined) {
+            if (seen.has(rawId)) {
+              return { reason_code: "ID_NOT_UNIQUE", detail: `${field} ids must be unique` }
+            }
+            seen.add(rawId)
+          }
+        }
+        return null
+      }
+      const candidatesError = validateTitleItems(payload.candidates, "candidates", 200, true)
+      const historyError = candidatesError
+        ? null
+        : validateTitleItems(payload.history, "history", 100, false)
+      const validationError = candidatesError ?? historyError
+      if (validationError) {
+        send(response, 400, { error: "invalid_request", ...validationError })
+        return
+      }
+      const { candidates } = payload
+      const { history } = payload
+      const candidateIds = new Set(candidates.map((c) => Number(c.id)))
       affinityRequests.push({
         candidates: candidates.length,
         candidateIds: [...candidateIds].toSorted((a, b) => a - b),
-        history: history.map((h) => ({ id: Number(h?.id), title: String(h?.title ?? "") })),
+        history: history.map((h) => ({
+          id: h.id === undefined ? null : Number(h.id),
+          title: String(h?.title ?? ""),
+        })),
         apiKey: request.headers["x-miniflux-api-key"] ?? null,
         // Prominence's phase-2b affinity calls carry this marker header (src/utils/prominence/
         // server-affinity.js).

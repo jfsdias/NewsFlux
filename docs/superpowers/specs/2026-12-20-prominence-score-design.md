@@ -159,24 +159,36 @@ the end"). Same pattern as the learned-affinity reasons.
   exactly as today. New `POST /api/story-candidates/v1/affinity` in `story_ranker` (mirrors
   `/v1/near-duplicates`: same Miniflux-API-key auth, Origin and trusted-proxy checks, same body-size
   limit, same PROFILE_UNAVAILABLE/`reason_code` failure shape, same embedder + LRU cache, no rerank,
-  no LLM). Request `{candidates: [{id, title}], history: [{id, title}]}` — titles only; candidates
-  ≤ 200, history ≤ 100, title ≤ 300 chars, otherwise 400 + `reason_code`. Response
-  `{scores: [{id, max_cosine}]}`: for each candidate the max cosine to any history title (history
-  rows with the candidate's own id excluded); empty history → every max_cosine 0. Client
+  no LLM). Request `{candidates: [{id, title}], history: [{id?, title}]}` — titles only; candidates
+  ≤ 200, history ≤ 100, title ≤ 300 chars, otherwise 400 + `reason_code`. `id` is required for
+  candidates and optional for history: when present it must be a positive int and is used for the
+  same-id exclusion; a history row without an `id` (a read-to-end title, which has no entry id) is
+  never excluded. Response `{scores: [{id, max_cosine}]}`: for each candidate the max cosine to any
+  history title; empty history → every max_cosine 0. Client
   (`src/utils/prominence/server-affinity.js`, wired in `src/hooks/useProminence.js`), gated exactly
   like 2a (`affinityEndpoint` / `VITE_STORY_CANDIDATE_RANKING`; endpoint null → phase 1 only, zero
-  requests; marker header `x-newsflux-prominence-affinity: 1`). history = starred titles (always) ∪
-  read-to-end titles (only while "learn from reading" is on — the exact phase-1 consent check), last
-  30 days, newest first, cap 100; candidates = the entries being scored, newest first, cap 200; cache
-  key = sorted sent candidate ids + sorted sent history ids. serverAffinity =
+  requests; marker header `x-newsflux-prominence-affinity: 1`). history = starred titles (always,
+  keeping their real entry id) ∪ read-to-end titles (sent WITHOUT an id, only while "learn from
+  reading" is on — the exact phase-1 consent check), last 30 days, newest first, cap 100, deduped by
+  entry id when present else by normalized title; candidates = the entries being scored, newest
+  first, cap 200; every title is truncated to 300 code points (not UTF-16 units) before the payload
+  AND the cache key are built; cache key = sorted sent candidate ids + sorted sent history keys (id
+  or `t:<normalized title>`). serverAffinity =
   clamp((max_cosine − `PROMINENCE_AFFINITY_MIN_COSINE` 0.55) / (`PROMINENCE_AFFINITY_FULL_COSINE` 0.80
   − 0.55), 0, 1), both constants frozen next to `PROMINENCE_WEIGHTS`. Empty history → no request,
   phase-1 values. 1500 ms deadline via AbortController, silent fallback, late responses only affect
   later pages, sealed pages never re-layout, ≤ 1 in flight + one queued latest window, 10-min
-  per-session cache, expired-entry pruning, unmount guard — all as in 2a. Explanation: when the
+  per-session cache, expired-entry pruning, unmount guard — all as in 2a. Consent is re-read
+  immediately before EVERY send (including the queued follow-up) and the history is rebuilt at that
+  moment; on consent off the queued work is rebuilt without read-to-end titles (or dropped when the
+  rebuilt history is empty) and cached windows whose history contained read-to-end titles are
+  dropped; the hook's effect depends on the consent value, and an empty-history early return also
+  clears the queue. Explanation: when the
   server term is strictly the larger one and among the top-3 positive contributions, the reason
   reads "Close to what you read to the end or starred" (en-US) / "Parecido com o que você leu até o
-  fim ou favoritou" (pt-BR).
+  fim ou favoritou" (pt-BR). The shared payload fixture `tests/aux/prominence-affinity-payload-v1.json`
+  is asserted byte-for-byte by both the JS builder tests and the Python validation tests. E2E
+  PROMINENCE-AFF-1..4, scenario contract v104.
 - Weights learned from the owner's own opens and reads-to-end (logistic regression, stdlib, offline,
   versioned like `clickbait-model.json`), validated on a golden set before replacing the hand weights (2c, open).
 - Any hosted call needs a cost estimate and the owner's yes first; the Qwen-local profile must respect

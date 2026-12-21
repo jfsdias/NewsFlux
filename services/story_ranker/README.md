@@ -52,7 +52,8 @@ The service listens on port `8787` and exposes:
 - `GET /v1/profiles`: the server-approved similarity profiles.
 - `POST /v1/near-duplicates`: raw title-embedding cosine pairs for feed triage (72 h window).
 - `POST /v1/affinity`: per-candidate max title-embedding cosine to the caller's history titles
-  (prominence phase 2b; titles only, candidates ≤ 200, history ≤ 100, title ≤ 300 chars).
+  (prominence phase 2b; titles only, candidates ≤ 200 with required positive `id`, history ≤ 100
+  with optional positive `id`, title ≤ 300 chars).
 - `POST /v1/triage-review`: LLM confirmation of uncertain triage marks, titles only.
 
 `POST /v1/rank` is CPU-heavy, so it is gated like the reading-signals sidecar. The caller must send its own Miniflux API key (`X-Miniflux-API-Key`) and the Miniflux server (`X-NewsFlux-Miniflux-Server`); the service validates them with Miniflux through `services/article_intel_auth`, requires an allowed web `Origin`, and treats the request as HTTPS only when it comes from a trusted proxy IP that sent `X-Forwarded-Proto: https`. Required environment:

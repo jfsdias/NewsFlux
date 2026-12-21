@@ -145,9 +145,14 @@ test.describe("Prominence server affinity (PROMINENCE-AFF)", () => {
       expect(requests.every((request) => request.prominence)).toBe(true)
       const sent = requests.at(-1)
       expect(sent.candidateIds).toContain(X_ID)
-      const historyTitles = sent.history.map((row) => row.title)
-      expect(historyTitles).toContain(STAR_TITLE, "starred titles are always sent")
-      expect(historyTitles).toContain(READ_TITLE, "learning on: read-to-end titles are sent too")
+      expect(sent.candidateIds.every((id) => Number.isInteger(id) && id > 0)).toBe(true)
+      const starRow = sent.history.find((row) => row.title === STAR_TITLE)
+      const readRow = sent.history.find((row) => row.title === READ_TITLE)
+      expect(starRow).toBeDefined()
+      expect(starRow.id).toBe(STAR_ID, "starred history rows keep their real entry id")
+      expect(readRow).toBeDefined()
+      // read-to-end history rows carry no id (they have none)
+      expect(readRow.id).toBeNull()
     }
     await reseal(page)
 
@@ -211,13 +216,22 @@ test.describe("Prominence server affinity (PROMINENCE-AFF)", () => {
       await waitForAffinityRequest(mock)
       const requests = await mock.affinityRequests()
       expect(requests.length).toBeGreaterThanOrEqual(1)
-      const historyTitles = requests.flatMap((request) => request.history.map((row) => row.title))
+      const historyRows = requests.flatMap((request) => request.history)
+      const historyTitles = historyRows.map((row) => row.title)
       expect(historyTitles).toContain(STAR_TITLE, "starred titles are sent even with learning off")
       expect(historyTitles).not.toContain(
         READ_TITLE,
         "consent off: read-to-end titles are never sent",
       )
       expect(historyTitles.some((title) => title.includes("affread"))).toBe(false)
+      expect(historyRows.find((row) => row.title === STAR_TITLE)?.id).toBe(
+        STAR_ID,
+        "the starred row keeps its real entry id",
+      )
+      expect(historyRows.some((row) => row.id === null)).toBe(
+        false,
+        "no id-less rows are sent with consent off",
+      )
     } else {
       const hits = await mock.requests()
       expect(hits.some((hit) => hit.includes("v1/affinity"))).toBe(false)

@@ -170,9 +170,16 @@ def _affinity_id(value: object, field: str) -> int:
     return value
 
 
-def normalize_title_items(items: object, *, field: str, max_items: int) -> list[dict]:
-    """Validate one /v1/affinity list (`candidates` or `history`): objects with a positive unique
-    `id` and a non-empty `title` of at most AFFINITY_TITLE_MAX_CHARS characters."""
+def normalize_title_items(
+    items: object, *, field: str, max_items: int, id_required: bool = True
+) -> list[dict]:
+    """Validate one /v1/affinity list (`candidates` or `history`).
+
+    Each item is an object with a non-empty `title` of at most AFFINITY_TITLE_MAX_CHARS characters
+    (code points). `id` is required for candidates and optional for history: when present it must be
+    a positive, unique integer (used for the same-id exclusion); when absent the row simply has no
+    id and no exclusion applies to it.
+    """
     label = field.upper()
     if not isinstance(items, list):
         raise AffinityValidationError(f"{label}_INVALID", f"{field} must be a list")
@@ -185,7 +192,10 @@ def normalize_title_items(items: object, *, field: str, max_items: int) -> list[
     for item in items:
         if not isinstance(item, dict):
             raise AffinityValidationError(f"{label}_INVALID", f"{field} must contain objects")
-        item_id = _affinity_id(item.get("id"), f"{field} id")
+        raw_id = item.get("id")
+        if id_required and raw_id is None:
+            raise AffinityValidationError("ID_INVALID", f"{field} id must be a positive integer")
+        item_id = _affinity_id(raw_id, f"{field} id") if raw_id is not None else None
         title = item.get("title")
         if not isinstance(title, str) or not title.strip():
             raise AffinityValidationError("TITLE_INVALID", f"{field} title must be a non-empty string")
@@ -194,9 +204,10 @@ def normalize_title_items(items: object, *, field: str, max_items: int) -> list[
                 "TITLE_TOO_LONG",
                 f"{field} title must be at most {AFFINITY_TITLE_MAX_CHARS} characters",
             )
-        if item_id in seen_ids:
-            raise AffinityValidationError("ID_NOT_UNIQUE", f"{field} ids must be unique")
-        seen_ids.add(item_id)
+        if item_id is not None:
+            if item_id in seen_ids:
+                raise AffinityValidationError("ID_NOT_UNIQUE", f"{field} ids must be unique")
+            seen_ids.add(item_id)
         normalized.append({"id": item_id, "title": title.strip()})
     return normalized
 
@@ -209,15 +220,18 @@ def affinity_scores(
 ) -> list[dict]:
     """For each candidate, the max cosine of its title embedding to any history title.
 
-    Titles only — the same privacy contract as /v1/rank and /v1/near-duplicates. History rows with
-    the same id as the candidate are excluded from that candidate's max. Empty history answers
-    every max_cosine as 0 without calling the embedder. No rerank, no LLM. The response keeps the
+    Titles only — the same privacy contract as /v1/rank and /v1/near-duplicates. History rows carry
+    an `id` only when it is a real entry id; a row with the same id as the candidate is excluded
+    from that candidate's max, a row without an id never is. Empty history answers every
+    max_cosine as 0 without calling the embedder. No rerank, no LLM. The response keeps the
     candidates' request order; each row is {"id", "max_cosine"}.
     """
     candidate_records = normalize_title_items(
         candidates, field="candidates", max_items=AFFINITY_CANDIDATE_LIMIT
     )
-    history_records = normalize_title_items(history, field="history", max_items=AFFINITY_HISTORY_LIMIT)
+    history_records = normalize_title_items(
+        history, field="history", max_items=AFFINITY_HISTORY_LIMIT, id_required=False
+    )
     if not candidate_records:
         return []
     if not history_records:
@@ -240,7 +254,7 @@ def affinity_scores(
         candidate_index = title_index[record["title"]]
         best: float | None = None
         for history_record in history_records:
-            if history_record["id"] == record["id"]:
+            if history_record["id"] is not None and history_record["id"] == record["id"]:
                 continue
             history_index = title_index[history_record["title"]]
             cosine = _cosine(
