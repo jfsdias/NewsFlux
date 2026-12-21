@@ -6,7 +6,11 @@ import { CONTENT_BROWSING_DIRECTION_LTR } from "@/utils/content-browsing-directi
 import { createDefaultHomePages } from "@/utils/home-page"
 import { createDefaultHotkeys, sanitizeHotkeys } from "@/utils/hotkeys-schema"
 import { getActiveMutes, sanitizeMutes } from "@/utils/mutes"
-import { createDefaultSettings, sanitizeSettings } from "@/utils/settings-schema"
+import {
+  createDefaultSettings,
+  INTERFACE_LANGUAGES,
+  sanitizeSettings,
+} from "@/utils/settings-schema"
 import { sanitizeExpandedCategories } from "@/utils/sidebar-schema"
 
 const SETTINGS_BACKUP_FORMAT = "reactflux-settings"
@@ -49,8 +53,18 @@ const sanitizeSnapshot = (
   schemaVersion = SETTINGS_BACKUP_SCHEMA_VERSION,
 ) => {
   const fallbackSettings = createDefaultSettings(settings?.language)
+  // A backup from before the language selector existed carries a `language` with no
+  // `languageChosen`: restoring it keeps that language, so the import counts as chosen.
+  const importedSettings =
+    isObject(settings) &&
+    !Object.hasOwn(settings, "languageChosen") &&
+    INTERFACE_LANGUAGES.includes(settings.language)
+      ? { ...settings, languageChosen: true }
+      : settings
   const settingsWithHomePages =
-    schemaVersion === 1 ? { ...settings, homePages: createDefaultHomePages() } : settings
+    schemaVersion === 1
+      ? { ...importedSettings, homePages: createDefaultHomePages() }
+      : importedSettings
   const settingsWithBrowsingDirection =
     schemaVersion < HOTKEYS_REPRESENTATION_SCHEMA_VERSION
       ? {

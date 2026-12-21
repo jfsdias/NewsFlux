@@ -179,12 +179,17 @@ export const test = base.extend({
         })
       }
       // Pin the interface language to en-US underneath the scenario's own settings (a scenario
-      // can still override it). Only write "settings" when the scenario passes some: scenarios
-      // that seed their own via a later init script do so only while "settings" is still unset,
-      // and the pinned browser locale above already makes the app default to en-US.
+      // can still override it). The seed marks the language as chosen (languageChosen: true) so
+      // the stored en-US survives the device-language decode on any runner locale. Only write
+      // "settings" when the scenario passes some: scenarios that seed their own via a later init
+      // script do so only while "settings" is still unset, and the pinned browser locale above
+      // already makes the app default to en-US.
       if (settings) {
         await context.addInitScript((value) => {
-          localStorage.setItem("settings", JSON.stringify({ language: "en-US", ...value }))
+          localStorage.setItem(
+            "settings",
+            JSON.stringify({ language: "en-US", languageChosen: true, ...value }),
+          )
         }, settings)
       }
       const page = await context.newPage()

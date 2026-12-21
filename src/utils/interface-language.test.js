@@ -30,8 +30,13 @@ registerHooks({
   },
 })
 
-const { createDefaultSettings, decodeSettings, sanitizeSettings, INTERFACE_LANGUAGES } =
-  await import("@/utils/settings-schema")
+const {
+  createDefaultSettings,
+  decodeSettings,
+  followDeviceLanguageUnlessChosen,
+  sanitizeSettings,
+  INTERFACE_LANGUAGES,
+} = await import("@/utils/settings-schema")
 
 test("en-US and pt-BR are the shipped interface locales", () => {
   const files = readdirSync(path.join(sourceRoot, "locales"))
@@ -93,4 +98,62 @@ test("an unchosen summary language is pt-BR; a stored one is kept", () => {
     assert.equal(decodeSettings(stored, createDefaultSettings()).aiSummaryLanguage, chosen)
     assert.equal(sanitizeSettings({ aiSummaryLanguage: chosen }).aiSummaryLanguage, chosen)
   }
+})
+
+// The stored-settings decode as settingsState wires it: sanitize the stored value, then follow
+// the device language unless the stored language was chosen in the selector.
+const decodeStored = (stored, browserLanguage) =>
+  followDeviceLanguageUnlessChosen(
+    decodeSettings(stored, createDefaultSettings(browserLanguage)),
+    browserLanguage,
+  )
+
+test("an unchosen stored language follows the device language once", () => {
+  // Pre-i18n installs stored en-US without ever choosing it: a pt* device switches to pt-BR.
+  for (const browserLanguage of ["pt-BR", "pt-PT", "pt"]) {
+    const decoded = decodeStored(JSON.stringify({ language: "en-US" }), browserLanguage)
+    assert.equal(decoded.language, "pt-BR", browserLanguage)
+    // The flag stays unchosen, so the device language keeps applying on later decodes.
+    assert.equal(decoded.languageChosen, false, browserLanguage)
+  }
+  assert.equal(decodeStored(JSON.stringify({ language: "en-US" }), "en-US").language, "en-US")
+  assert.equal(decodeStored(JSON.stringify({ language: "en-US" }), "fr-FR").language, "en-US")
+  // No stored language at all (or unreadable storage): the browser-aware default applies.
+  assert.equal(decodeStored("{}", "pt-BR").language, "pt-BR")
+  assert.equal(decodeStored("not json", "pt-BR").language, "pt-BR")
+  assert.equal(decodeStored("{}", "en-GB").language, "en-US")
+  // Other stored settings are untouched by the switch.
+  assert.equal(
+    decodeStored(JSON.stringify({ language: "en-US", aiSummaryLength: "brief" }), "pt-BR")
+      .aiSummaryLength,
+    "brief",
+  )
+})
+
+test("a language chosen in the selector is always kept", () => {
+  assert.equal(
+    decodeStored(JSON.stringify({ language: "en-US", languageChosen: true }), "pt-BR").language,
+    "en-US",
+  )
+  assert.equal(
+    decodeStored(JSON.stringify({ language: "pt-BR", languageChosen: true }), "en-US").language,
+    "pt-BR",
+  )
+  const decoded = decodeStored(JSON.stringify({ language: "en-US", languageChosen: true }), "pt-BR")
+  assert.equal(decoded.languageChosen, true)
+})
+
+test("languageChosen defaults to false and only accepts booleans", () => {
+  assert.equal(createDefaultSettings("pt-BR").languageChosen, false)
+  assert.equal(sanitizeSettings({}).languageChosen, false)
+  assert.equal(sanitizeSettings({ languageChosen: true }).languageChosen, true)
+  assert.equal(sanitizeSettings({ languageChosen: "true" }).languageChosen, false)
+  assert.equal(decodeSettings(JSON.stringify({ languageChosen: 1 })).languageChosen, false)
+  assert.equal(
+    decodeSettings(
+      JSON.stringify({ language: "en-US", languageChosen: true }),
+      createDefaultSettings("pt-BR"),
+    ).languageChosen,
+    true,
+  )
 })
