@@ -502,6 +502,9 @@ test.describe("IMMERSIVE coach mark", () => {
     await expect(listed).toHaveCount(7)
     await expect(listed.first()).toContainText("Next")
     await expect(listed.filter({ hasText: "Full text" })).toHaveCount(1)
+    // The status button is named after what it does to this story, unread for now.
+    const status = coach(page).locator('[data-action="status"]')
+    await expect(status).toHaveText("Mark read")
     // Focus starts on Skip and stays inside the dialog.
     const skip = coach(page).getByRole("button", { name: "Skip" })
     await expect(skip).toBeFocused()
@@ -535,8 +538,14 @@ test.describe("IMMERSIVE coach mark", () => {
     await page.locator('[data-settings-tab-key="appearance"]').click()
     await page.getByTestId("setting-reader-tour").click()
     await page.keyboard.press("Escape")
+    await fetch(`${mock.url}/v1/entries`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entry_ids: [603], status: "read" }),
+    })
     await page.goto("/all/entry/603")
     await expect(coach(page)).toBeVisible()
+    await expect(status).toHaveText("Mark unread")
     await coach(page).getByRole("button", { name: "Skip" }).click()
     await expect(coach(page)).toBeHidden()
     await page.reload()

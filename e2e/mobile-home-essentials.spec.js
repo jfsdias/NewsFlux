@@ -328,6 +328,29 @@ test("HOME-ESS-6: loading, error and empty states for Essentials", async ({ open
   const loaded = quiet.page.getByRole("dialog", { name: "Loaded articles" })
   await expect(loaded.locator(".home-essentials-loaded-list a").first()).toBeVisible()
   await quiet.page.keyboard.press("Escape")
+
+  // Everything read: the message is legible in the dark theme (it was black on black).
+  const account = await mock.json("/v1/entries?limit=500")
+  await fetch(`${mock.url}/v1/entries`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ entry_ids: account.entries.map(({ id }) => id), status: "read" }),
+  })
+  const done = await openApp({ path: "/", ...PHONE, settings: { ...SETTINGS, themeMode: "dark" } })
+  const message = done.page.locator(".home-state-zero-unread")
+  await expect(message).toContainText("No unread stories")
+  const channels = await message.locator("p").evaluateAll((lines) =>
+    lines.map((line) =>
+      getComputedStyle(line)
+        .color.match(/[\d.]+/gu)
+        .slice(0, 3)
+        .map(Number),
+    ),
+  )
+  expect(channels).toHaveLength(2)
+  for (const rgb of channels) {
+    expect(Math.min(...rgb)).toBeGreaterThan(120)
+  }
 })
 
 test("HOME-ESS-7: long headlines are shown whole on the Home, on phones and on the open Fold", async ({
