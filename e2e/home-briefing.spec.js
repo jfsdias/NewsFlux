@@ -334,15 +334,21 @@ test("NF-0601-NO-WRITES: opening, expanding, closing and reopening the sheet mak
   const { page, errors } = await openHome(openApp, { viewport: DUO_CLOSED })
   await expect(page.locator(".home-essentials-item").first()).toBeVisible()
 
-  // Intercept every Miniflux mutation endpoint (PUT/POST entries status, bookmarks, feed writes).
+  // Intercept every Miniflux mutation endpoint (PUT/POST entries status, bookmarks, feed writes),
+  // matched by URL path (/v1/* on the mock server). A build with VITE_STORY_CANDIDATE_RANKING=1
+  // also POSTs /api/story-candidates/v1/rank, a ranking read whose path merely contains /v1/; it
+  // is not a Miniflux write, so it is left alone here.
   const writes = []
-  await page.route("**/v1/**", (route) => {
-    const method = route.request().method()
-    if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
-      writes.push(`${method} ${new URL(route.request().url()).pathname}`)
-    }
-    return route.continue()
-  })
+  await page.route(
+    (url) => new URL(url).pathname.startsWith("/v1/"),
+    (route) => {
+      const method = route.request().method()
+      if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+        writes.push(`${method} ${new URL(route.request().url()).pathname}`)
+      }
+      return route.continue()
+    },
+  )
 
   const dialog = await openSheet(page)
   await expect(sheetStories(page)).toHaveCount(await page.locator(".home-essentials-item").count())
