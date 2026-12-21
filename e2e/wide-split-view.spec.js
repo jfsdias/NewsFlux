@@ -23,9 +23,9 @@ const WIDE_SHORT = { width: 1440, height: 669, touch: true }
 const DUO_OPEN = { width: 951, height: 669, touch: true }
 const DUO_CLOSED = { width: 466, height: 678 }
 const MIN_TARGET = 44
-// Cards, as these scenarios measure them (about 336 px tall); editorial is the default since #484.
+// The pre-#484 default (column), which these scenarios measure; editorial is the default since #484.
 const SETTINGS = {
-  articleListLayout: "card",
+  articleListLayout: "column",
   articleListLayoutChosen: true,
   showStatus: "all",
   markReadBy: "manually",
