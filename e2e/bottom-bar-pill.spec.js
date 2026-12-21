@@ -6,28 +6,31 @@ import { expect, test } from "./support/fixtures.js"
  *
  * Pill content (lead decision, DESIGN.md §6.1 "never icon-only"): the pill shows ONLY the active
  * destination — icon + its one-word label (+ its unread badge) in a compact glass capsule >= 44px
- * tall, like a minimized tab bar. A tap anywhere on the pill restores the full bar and does not
- * navigate. The bar keeps the 88-92% high-opacity fill guard, so the pill's label keeps >= 7:1
- * contrast over any content in light and Black.
+ * tall, like a minimized tab bar. The pill's button is labelled "Show navigation (<active label>)"
+ * with aria-expanded="false" and no aria-current; a tap anywhere on the pill restores the full bar
+ * and does not navigate. Only a user gesture (wheel/touch/pointer on the scroller, scrolling keys)
+ * can shrink the bar: programmatic scrollTop assignment / scroll restoration never shrinks it. The bar
+ * keeps the 88-92% high-opacity fill guard, so labels keep >= 7:1 contrast over any content in light
+ * and Black. On routes with no active destination (e.g. /history) the pill is disabled: the full
+ * bar stays and every button navigates.
  *
- *  1. At 390x844 (iPhone-class phone, COMPACT class) the bar starts fully shown at the top of the
- *     page; after ~24px+ of downward scroll it is a pill (data-pill) holding exactly the active
- *     destination with a visible text label, >= 44px tall, on the glass bar with the 88-92% fill.
- *  2. The pill comes back after ~14px of upward scroll (hysteresis against flicker).
+ *  1. At 390x844 the bar starts fully shown at the top; after ~24px of wheel-driven downward scroll it
+ *     is a pill holding exactly the active destination with a visible label on the glass bar.
+ *  2. The pill comes back after ~14px of upward wheel scroll (hysteresis against flicker).
  *  3. A tap on the pill restores the full bar without changing the route.
- *  4. Under prefers-reduced-motion the pill still works but swaps plainly: transition-duration is
- *     ~0ms, no slide/scale.
- *  5. In the Black (OLED) theme the grey tokens (--gray-*, --color-bg-*, --color-fill-4,
- *     --color-border*, --color-text-*, --color-neutral-*, --nf-*) on <body> are identical for all
- *     six accent families, while the accent token itself changes per family.
- *  6. The pill's label contrast is >= 7:1 over pure white and pure black content (worst case) in
- *     both the light and the Black theme.
+ *  4. Under prefers-reduced-motion the pill still works but swaps plainly (~0ms, no slide/scale).
+ *  5. In the Black (OLED) theme the grey tokens on <body> are identical for all six accent families.
+ *  6. Label contrast >= 7:1 over pure white and pure black content: the pill's label and the full
+ *     bar's active and inactive labels, for all six families in light and Black.
+ *  7. A programmatic scrollTop jump never shrinks the bar; a real wheel gesture does.
+ *  8. On /history (no active destination) the bar never pills; every button still navigates.
  */
 
 const PHONE = { width: 390, height: 844 }
 const LIST_SCROLLER = ".entry-list.adaptive-scroll-area-native"
 const NAV = '[data-testid="compact-nav-bar"]'
 const NAV_ITEMS = '[data-testid="compact-nav-items"]'
+const NAV_ITEMS_SELECTOR = `${NAV} .compact-nav-item`
 const FAMILIES = ["Red", "Orange", "Yellow", "Green", "Blue", "Violet"]
 
 // The neutral grey ramp. --color-fill-1..3 are deliberately NOT here: in the dark themes the app
@@ -61,9 +64,9 @@ const settle = (page) =>
       ),
   )
 
-const openPhoneList = async (openApp, settings = {}) => {
+const openPhoneList = async (openApp, { path = "/all", settings = {} } = {}) => {
   const { page } = await openApp({
-    path: "/all",
+    path,
     ...PHONE,
     touch: true,
     deviceScaleFactor: 2,
@@ -73,9 +76,13 @@ const openPhoneList = async (openApp, settings = {}) => {
 }
 
 // Waits for the list, makes it long enough to scroll, and returns the page.
-const openScrollableList = async (openApp, mock, settings) => {
-  const page = await openPhoneList(openApp, settings)
-  await mock.inject(600, { feed: 1 })
+const openScrollableList = async (
+  openApp,
+  mock,
+  { path = "/all", settings = {}, read = false } = {},
+) => {
+  const page = await openPhoneList(openApp, { path, settings })
+  await mock.inject(600, { feed: 1, ...(read ? { status: "read" } : {}) })
   await page.reload()
   await expect(page.locator(LIST_SCROLLER).first()).toBeVisible()
   await expect(page.locator(`${LIST_SCROLLER} [role="list"] a.article-entry`).first()).toBeVisible()
@@ -84,6 +91,7 @@ const openScrollableList = async (openApp, mock, settings) => {
   return page
 }
 
+// Programmatic scroll (scrollTop assignment): must never shrink the bar.
 const scrollList = async (page, delta) => {
   await page.evaluate(
     ([selector, value]) => {
@@ -95,14 +103,28 @@ const scrollList = async (page, delta) => {
   await settle(page)
 }
 
+// Real wheel input over the list: the only thing that can shrink the bar.
+const wheelList = async (page, delta) => {
+  const box = await page.locator(LIST_SCROLLER).first().boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 300))
+  await page.mouse.wheel(0, delta)
+  await settle(page)
+}
+
 const pillState = (page) => page.locator(NAV).evaluate((element) => element.dataset.pill ?? null)
 
-// Serialized into the page: WCAG 2.1 contrast helpers for the pill's label over the bar fill.
+const navKeys = (page) =>
+  page
+    .locator(NAV_ITEMS_SELECTOR)
+    .evaluateAll((elements) => elements.map((element) => element.dataset.navKey))
+
+// Serialized into the page: WCAG 2.1 contrast helpers for labels over the bar fill.
 // The kit must stay self-contained: Playwright serializes this whole function into the page.
 /* eslint-disable unicorn/consistent-function-scoping */
 const contrastKitInPage = () => {
   const parseColor = (value) => {
-    // Handles rgb()/rgba() and color(srgb r g b / a) (0-1 channels) serializations.
+    // Handles rgb()/rgba() and color(srgb r g b / a) (0-1 channels) serializations; drops the
+    // non-numeric function-name token ("srgb") if present.
     const inner = value.slice(value.indexOf("(") + 1, value.lastIndexOf(")"))
     const parts = inner
       .split(/[\s,/]+/)
@@ -152,19 +174,49 @@ const fillAlphaOf = (locator) =>
     return parts.length > 3 ? parts[3] : 1
   })
 
-test("BAR-PILL-1-390: at 390x844 the bar is full at the top and a pill after downward scroll, holding only the active destination with a visible label on the glass bar", async ({
+// Label contrast of the bar (pill or full) over the worst-case content behind it.
+const labelContrast = (page, scope) =>
+  page.evaluate((scopeSelector) => {
+    const kit = globalThis.__contrastKit
+    const bar = document.querySelector('[data-testid="compact-nav-items"]')
+    const fill = kit.parseColor(getComputedStyle(bar).backgroundColor)
+    const read = (selector) => {
+      const label = document.querySelector(selector)
+      if (!label) {
+        return null
+      }
+      const color = kit.parseColor(getComputedStyle(label).color)
+      return {
+        overWhite: kit.ratio(color, kit.over(fill, 255)),
+        overBlack: kit.ratio(color, kit.over(fill, 0)),
+      }
+    }
+    return {
+      fillAlpha: fill.a,
+      active: read(`${scopeSelector} .compact-nav-item-active .compact-nav-label`),
+      inactive: read(
+        `${scopeSelector} .compact-nav-item:not(.compact-nav-item-active) .compact-nav-label`,
+      ),
+      pill: read(`${scopeSelector} .compact-nav-label`),
+    }
+  }, scope)
+
+test("BAR-PILL-1-390: at 390x844 the bar is full at the top and a pill after wheel-driven downward scroll, holding only the active destination with a visible label on the glass bar", async ({
   mock,
   openApp,
 }) => {
-  const page = await openScrollableList(openApp, mock, { themeMode: "dark" })
+  const page = await openScrollableList(openApp, mock, { settings: { themeMode: "dark" } })
 
-  // Never a pill at the top of the page.
+  // Never a pill at the top of the page; the full bar shows all destinations, active one aria-current.
   expect(await pillState(page)).not.toBe("true")
+  const keysBefore = await navKeys(page)
+  expect(keysBefore.length).toBeGreaterThan(1)
   await expect(page.locator(".compact-nav-label").first()).toBeVisible()
-  expect(await page.locator(`${NAV} .compact-nav-item`).count()).toBe(5)
+  const activeButton = page.locator(`${NAV} .compact-nav-item-active`)
+  expect(await activeButton.getAttribute("aria-current")).toBe("page")
 
-  // ~24px of downward scroll is enough: 60px in one step crosses the threshold.
-  await scrollList(page, 60)
+  // ~24px of downward wheel scroll is enough: 60px in one wheel step crosses the threshold.
+  await wheelList(page, 60)
   expect(await pillState(page)).toBe("true")
 
   // The pill keeps the glass bar material (class + backdrop blur) with the 88-92% fill guard.
@@ -177,8 +229,8 @@ test("BAR-PILL-1-390: at 390x844 the bar is full at the top and a pill after dow
   expect(fillAlpha).toBeLessThanOrEqual(0.92)
 
   // The pill holds exactly ONE destination: the active one ("all" on /all), icon + visible text
-  // label, a >= 44px tall capsule.
-  const buttons = page.locator(`${NAV} .compact-nav-item`)
+  // label, a >= 44px tall capsule. The pill button says what it does and is not aria-current.
+  const buttons = page.locator(NAV_ITEMS_SELECTOR)
   expect(await buttons.count()).toBe(1)
   const pillButton = buttons.first()
   const navKey = await pillButton.getAttribute("data-nav-key")
@@ -190,32 +242,37 @@ test("BAR-PILL-1-390: at 390x844 the bar is full at the top and a pill after dow
   const labelText = await label.textContent()
   expect(labelText.trim()).toBe("All")
   const ariaLabel = await pillButton.getAttribute("aria-label")
-  expect(ariaLabel).toBeTruthy()
+  expect(ariaLabel).toBe("Show navigation (All)")
+  expect(await pillButton.getAttribute("aria-expanded")).toBe("false")
+  expect(await pillButton.getAttribute("aria-current")).toBeNull()
   const itemsBox = await items.boundingBox()
   expect(itemsBox.height).toBeGreaterThanOrEqual(44)
 
-  // Scrolling back to the top always shows the full bar again.
+  // Scrolling back to the top always shows the full bar again, with the same destinations.
   await scrollList(page, -1000)
   expect(await pillState(page)).not.toBe("true")
   await expect(page.locator(".compact-nav-label").first()).toBeVisible()
-  expect(await page.locator(`${NAV} .compact-nav-item`).count()).toBe(5)
+  expect(await navKeys(page)).toEqual(keysBefore)
 })
 
-test("BAR-PILL-2: the pill comes back after ~14px of upward scroll", async ({ mock, openApp }) => {
-  const page = await openScrollableList(openApp, mock, { themeMode: "dark" })
+test("BAR-PILL-2: the pill comes back after ~14px of upward wheel scroll", async ({
+  mock,
+  openApp,
+}) => {
+  const page = await openScrollableList(openApp, mock, { settings: { themeMode: "dark" } })
 
-  await scrollList(page, 120)
+  await wheelList(page, 120)
   expect(await pillState(page)).toBe("true")
 
-  // Small upward scroll (>= 14px, below the 24px down threshold) restores the full bar.
-  await scrollList(page, -20)
+  // Small upward wheel scroll (>= 14px, below the 24px down threshold) restores the full bar.
+  await wheelList(page, -20)
   expect(await pillState(page)).not.toBe("true")
   await expect(page.locator(".compact-nav-label").first()).toBeVisible()
 
-  // And a fresh 24px+ of downward scroll pills it again (hysteresis, no flicker in between).
-  await scrollList(page, 10)
+  // And a fresh 24px+ of downward wheel scroll pills it again (hysteresis, no flicker in between).
+  await wheelList(page, 10)
   expect(await pillState(page)).not.toBe("true")
-  await scrollList(page, 30)
+  await wheelList(page, 30)
   expect(await pillState(page)).toBe("true")
 })
 
@@ -223,22 +280,23 @@ test("BAR-PILL-3: a tap on the pill restores the full bar without changing the r
   mock,
   openApp,
 }) => {
-  const page = await openScrollableList(openApp, mock, { themeMode: "dark" })
+  const page = await openScrollableList(openApp, mock, { settings: { themeMode: "dark" } })
+  const keysBefore = await navKeys(page)
 
-  await scrollList(page, 120)
+  await wheelList(page, 120)
   expect(await pillState(page)).toBe("true")
   const urlBefore = page.url()
 
   // Tap the pill's single destination: the bar expands and the route does NOT change.
-  await page.locator(`${NAV} .compact-nav-item`).first().click()
+  await page.locator(NAV_ITEMS_SELECTOR).first().click()
   await settle(page)
   expect(await pillState(page)).not.toBe("true")
   expect(page.url()).toBe(urlBefore)
-  expect(await page.locator(`${NAV} .compact-nav-item`).count()).toBe(5)
+  expect(await navKeys(page)).toEqual(keysBefore)
   await expect(page.locator(".compact-nav-label").first()).toBeVisible()
 
   // Tap the pill's padding as well: same restore, no navigation.
-  await scrollList(page, 120)
+  await wheelList(page, 120)
   expect(await pillState(page)).toBe("true")
   await page.locator(NAV_ITEMS).click({ position: { x: 3, y: 24 } })
   await settle(page)
@@ -256,14 +314,14 @@ test("BAR-PILL-4-reduced-motion: under prefers-reduced-motion the pill swaps pla
   mock,
   openApp,
 }) => {
-  const page = await openScrollableList(openApp, mock, { themeMode: "dark" })
+  const page = await openScrollableList(openApp, mock, { settings: { themeMode: "dark" } })
   await page.emulateMedia({ reducedMotion: "reduce" })
   await settle(page)
 
   expect(await pillState(page)).not.toBe("true")
-  await scrollList(page, 80)
+  await wheelList(page, 80)
   expect(await pillState(page)).toBe("true")
-  expect(await page.locator(`${NAV} .compact-nav-item`).count()).toBe(1)
+  expect(await page.locator(NAV_ITEMS_SELECTOR).count()).toBe(1)
 
   // No animated slide/scale: every transition on the bar runs at ~0ms and no transform is used.
   const motion = await page.locator(NAV_ITEMS).evaluate((element) => {
@@ -279,7 +337,7 @@ test("BAR-PILL-4-reduced-motion: under prefers-reduced-motion the pill swaps pla
   expect(motion.transform).toBe("none")
 
   const itemMotion = await page
-    .locator(`${NAV} .compact-nav-item`)
+    .locator(NAV_ITEMS_SELECTOR)
     .first()
     .evaluate((element) => {
       const style = getComputedStyle(element)
@@ -288,10 +346,10 @@ test("BAR-PILL-4-reduced-motion: under prefers-reduced-motion the pill swaps pla
   expect(Number.parseFloat(itemMotion.duration)).toBeLessThan(0.001)
   expect(itemMotion.transform).toBe("none")
 
-  // The pill still restores on upward scroll and on a tap.
-  await scrollList(page, -20)
+  // The pill still restores on upward wheel scroll and on a tap.
+  await wheelList(page, -20)
   expect(await pillState(page)).not.toBe("true")
-  await scrollList(page, 80)
+  await wheelList(page, 80)
   expect(await pillState(page)).toBe("true")
   await page.locator(NAV_ITEMS).click({ position: { x: 3, y: 24 } })
   await settle(page)
@@ -331,7 +389,7 @@ test("BAR-PILL-5-black-greys: in the Black theme the grey tokens on <body> are i
   expect(accents.size).toBe(FAMILIES.length)
 })
 
-test("BAR-PILL-6-label-contrast: the pill's label keeps >= 7:1 contrast over any content in light and Black", async ({
+test("BAR-PILL-6-label-contrast: pill and full-bar labels keep >= 7:1 over any content for all six families in light and Black", async ({
   mock,
   openApp,
 }) => {
@@ -339,33 +397,94 @@ test("BAR-PILL-6-label-contrast: the pill's label keeps >= 7:1 contrast over any
     { label: "light", themeMode: "light" },
     { label: "black", themeMode: "dark", pureBlack: true },
   ]) {
-    const page = await openScrollableList(openApp, mock, settings)
-    await page.evaluate(contrastKitInPage)
-    await scrollList(page, 80)
-    expect(await pillState(page)).toBe("true")
+    for (const family of FAMILIES) {
+      const page = await openScrollableList(openApp, mock, {
+        settings: { ...settings, themeColor: family },
+      })
+      await page.evaluate(contrastKitInPage)
 
-    const measured = await page.locator(NAV_ITEMS).evaluate((element) => {
-      const kit = globalThis.__contrastKit
-      const label = element.querySelector(".compact-nav-item .compact-nav-label")
-      const labelColor = kit.parseColor(getComputedStyle(label).color)
-      const fill = kit.parseColor(getComputedStyle(element).backgroundColor)
-      // Worst case: the most contrasting content scrolling under the glass — pure white and pure
-      // black — composited with the bar's high-opacity fill.
-      return {
-        overWhite: kit.ratio(labelColor, kit.over(fill, 255)),
-        overBlack: kit.ratio(labelColor, kit.over(fill, 0)),
-        fillAlpha: fill.a,
-      }
-    })
-    expect(measured.fillAlpha).toBeGreaterThanOrEqual(0.88)
-    expect(measured.fillAlpha).toBeLessThanOrEqual(0.92)
-    expect(
-      measured.overWhite,
-      `${settings.label}: label over white content`,
-    ).toBeGreaterThanOrEqual(7)
-    expect(
-      measured.overBlack,
-      `${settings.label}: label over black content`,
-    ).toBeGreaterThanOrEqual(7)
+      // Full bar at the top: active and inactive labels over the bar's 90% fill.
+      const full = await labelContrast(page, NAV)
+      expect(full.fillAlpha, `${settings.label}/${family}: fill alpha`).toBeGreaterThanOrEqual(0.88)
+      expect(full.fillAlpha, `${settings.label}/${family}: fill alpha`).toBeLessThanOrEqual(0.92)
+      expect(full.active, `${settings.label}/${family}: active label present`).toBeTruthy()
+      expect(full.inactive, `${settings.label}/${family}: inactive label present`).toBeTruthy()
+      expect(
+        full.active.overWhite,
+        `${settings.label}/${family}: active over white`,
+      ).toBeGreaterThanOrEqual(7)
+      expect(
+        full.active.overBlack,
+        `${settings.label}/${family}: active over black`,
+      ).toBeGreaterThanOrEqual(7)
+      expect(
+        full.inactive.overWhite,
+        `${settings.label}/${family}: inactive over white`,
+      ).toBeGreaterThanOrEqual(7)
+      expect(
+        full.inactive.overBlack,
+        `${settings.label}/${family}: inactive over black`,
+      ).toBeGreaterThanOrEqual(7)
+
+      // Pill after a wheel-driven shrink: the single label.
+      await wheelList(page, 80)
+      expect(await pillState(page)).toBe("true")
+      const pill = await labelContrast(page, NAV)
+      expect(
+        pill.pill.overWhite,
+        `${settings.label}/${family}: pill over white`,
+      ).toBeGreaterThanOrEqual(7)
+      expect(
+        pill.pill.overBlack,
+        `${settings.label}/${family}: pill over black`,
+      ).toBeGreaterThanOrEqual(7)
+    }
   }
+})
+
+test("BAR-PILL-7-programmatic-scroll: a programmatic scrollTop jump never shrinks the bar, a real wheel gesture does", async ({
+  mock,
+  openApp,
+}) => {
+  const page = await openScrollableList(openApp, mock, { settings: { themeMode: "dark" } })
+
+  // scrollTop assignment (scroll restoration, scrollToIndex, anchors): never a pill.
+  await scrollList(page, 300)
+  expect(await pillState(page)).not.toBe("true")
+  await scrollList(page, 300)
+  expect(await pillState(page)).not.toBe("true")
+  const keys = await navKeys(page)
+  expect(keys.length).toBeGreaterThan(1)
+
+  // A real wheel gesture within the gesture window does shrink it.
+  await wheelList(page, 60)
+  expect(await pillState(page)).toBe("true")
+
+  // And a programmatic jump back up restores the full bar (never shrinks, restoring is fine).
+  await scrollList(page, -1000)
+  expect(await pillState(page)).not.toBe("true")
+})
+
+test("BAR-PILL-8-history-no-pill: on /history (no active destination) the bar never pills and every button navigates", async ({
+  mock,
+  openApp,
+}) => {
+  const page = await openScrollableList(openApp, mock, {
+    path: "/history",
+    read: true,
+    settings: { themeMode: "dark" },
+  })
+  const keysBefore = await navKeys(page)
+  expect(keysBefore.length).toBeGreaterThan(1)
+
+  // Wheel down: no active destination, so the pill is disabled — the full bar stays.
+  await wheelList(page, 120)
+  expect(await pillState(page)).not.toBe("true")
+  expect(await navKeys(page)).toEqual(keysBefore)
+  await expect(page.locator(".compact-nav-label").first()).toBeVisible()
+
+  // Every button still navigates.
+  await page.getByTestId("compact-nav-all").click()
+  await settle(page)
+  await expect(page).toHaveURL(/\/all/)
 })

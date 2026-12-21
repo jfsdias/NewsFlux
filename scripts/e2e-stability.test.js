@@ -320,7 +320,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-NAV-")).length, 18)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FEED-TRIAGE-")).length, 15)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0601-")).length, 6)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("BAR-PILL-")).length, 6)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("BAR-PILL-")).length, 8)
   for (const id of [
     "BAR-PILL-1-390",
     "BAR-PILL-2",
@@ -328,6 +328,8 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     "BAR-PILL-4-reduced-motion",
     "BAR-PILL-5-black-greys",
     "BAR-PILL-6-label-contrast",
+    "BAR-PILL-7-programmatic-scroll",
+    "BAR-PILL-8-history-no-pill",
   ]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }

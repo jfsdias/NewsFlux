@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import {
   calculateChromeVisibility,
   getInitialChromeVisibility,
+  READER_CHROME_VISIBILITY_STATES,
 } from "@/utils/reader-chrome-visibility"
 
 // DESIGN.md §6.1: on scroll the bottom bar shrinks to a compact pill after about 24px of downward
@@ -11,9 +12,15 @@ import {
 // list header use), so every bar in the app hides and returns with the same feel; only the numbers
 // differ. The gap between the down (24px) and up (14px) thresholds is the hysteresis that stops the
 // pill flickering on tiny scroll jitters.
-export const BOTTOM_BAR_PILL_SHOW_TOP_THRESHOLD = 24
-export const BOTTOM_BAR_PILL_DOWN_THRESHOLD = 24
-export const BOTTOM_BAR_PILL_UP_THRESHOLD = 14
+const BOTTOM_BAR_PILL_SHOW_TOP_THRESHOLD = 24
+const BOTTOM_BAR_PILL_DOWN_THRESHOLD = 24
+const BOTTOM_BAR_PILL_UP_THRESHOLD = 14
+
+// Only a user gesture can shrink the bar. Scroll deltas that arrive more than this long after the
+// last gesture (wheel / touch / pointer on the scroller / scrolling key) are programmatic — scroll
+// restoration, scrollToIndex, a scrollTop assignment — and must never shrink the bar.
+const USER_SCROLL_WINDOW_MS = 800
+const SCROLLING_KEYS = new Set(["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "])
 
 // Arco keeps a closed modal's wrapper mounted with display:none; dropdown/select popups unmount
 // when closed. Anything visible from this list counts as an open sheet or menu.
@@ -187,6 +194,29 @@ export default function useBottomBarPill({ enabled, isForcedVisible = false, nav
     }
     adoptScrollElement()
 
+    // User-gesture tracking: only wheel/touch/pointer-on-the-scroller/scrolling-key input counts;
+    // the timestamp gates whether a scroll delta may shrink the bar (see update).
+    const lastGestureRef = { current: -Infinity }
+    const noteGesture = () => {
+      lastGestureRef.current = Date.now()
+    }
+    const handlePointerDown = (event) => {
+      const { current: element } = activeElementRef
+      if (element && event.target instanceof Node && element.contains(event.target)) {
+        noteGesture()
+      }
+    }
+    const handleKeyDown = (event) => {
+      const { target } = event
+      const editable =
+        target instanceof HTMLElement &&
+        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      if (!editable && SCROLLING_KEYS.has(event.key)) {
+        noteGesture()
+      }
+    }
+    const handleGesture = () => noteGesture()
+
     const resolveScrollElement = (event) => {
       const { target } = event
       const element =
@@ -213,16 +243,32 @@ export default function useBottomBarPill({ enabled, isForcedVisible = false, nav
       }
       const forced =
         forcedRef.current.isForcedVisible || forcedRef.current.focusWithin || isOverlayOpen()
-      const result = calculateChromeVisibility({
+      // A scroll delta only shrinks the bar when it belongs to a user gesture (within
+      // USER_SCROLL_WINDOW_MS of the last one); programmatic scrolls are treated as forced-visible,
+      // so scroll restoration / scrollToIndex / scrollTop assignment never shrink the bar.
+      const userScroll = Date.now() - lastGestureRef.current <= USER_SCROLL_WINDOW_MS
+      // The shared engine zeroes the accumulation inside its top zone, which would make a slow
+      // descent need ~48px (the in-zone descent is discarded). Pass a 0 top threshold so the
+      // accumulation counts from the top of the page, then force visible while still inside the
+      // 24px top zone: the bar always shows at scrollTop < 24 and shrinks ~24px past the top.
+      const raw = calculateChromeVisibility({
         accumulatedDelta: previous.accumulatedDelta,
         currentScrollTop: element.scrollTop,
         isCurrentlyVisible: previous.isVisible,
-        isForcedVisible: forced,
+        isForcedVisible: forced || !userScroll,
         lastScrollTop: previous.lastScrollTop,
-        showTopThreshold: BOTTOM_BAR_PILL_SHOW_TOP_THRESHOLD,
+        showTopThreshold: 0,
         downThreshold: BOTTOM_BAR_PILL_DOWN_THRESHOLD,
         upThreshold: BOTTOM_BAR_PILL_UP_THRESHOLD,
       })
+      const result =
+        element.scrollTop <= BOTTOM_BAR_PILL_SHOW_TOP_THRESHOLD
+          ? {
+              ...raw,
+              state: READER_CHROME_VISIBILITY_STATES.VISIBLE,
+              isVisible: true,
+            }
+          : raw
       scrollStateRef.current.set(element, result)
       setIsPill((prev) => (prev === !result.isVisible ? prev : !result.isVisible))
     }
@@ -247,8 +293,18 @@ export default function useBottomBarPill({ enabled, isForcedVisible = false, nav
     }
 
     document.addEventListener("scroll", handleScroll, { capture: true, passive: true })
+    document.addEventListener("wheel", handleGesture, { capture: true, passive: true })
+    document.addEventListener("touchstart", handleGesture, { capture: true, passive: true })
+    document.addEventListener("touchmove", handleGesture, { capture: true, passive: true })
+    document.addEventListener("pointerdown", handlePointerDown, { capture: true, passive: true })
+    document.addEventListener("keydown", handleKeyDown, { capture: true })
     return () => {
       document.removeEventListener("scroll", handleScroll, { capture: true })
+      document.removeEventListener("wheel", handleGesture, { capture: true })
+      document.removeEventListener("touchstart", handleGesture, { capture: true })
+      document.removeEventListener("touchmove", handleGesture, { capture: true })
+      document.removeEventListener("pointerdown", handlePointerDown, { capture: true })
+      document.removeEventListener("keydown", handleKeyDown, { capture: true })
       if (frameRef.current !== null) {
         globalThis.cancelAnimationFrame(frameRef.current)
         frameRef.current = null

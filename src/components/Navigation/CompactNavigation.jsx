@@ -72,11 +72,14 @@ const CompactNavigation = () => {
   // pill the bar shows only the active destination (icon + one-word label + badge, like a
   // minimized tab bar — DESIGN.md §6.1 forbids icon-only navigation), so the pill's button and its
   // padding both just expand the bar.
+  // The pill is disabled on routes with no active destination (e.g. /history): the full bar stays
+  // and every button navigates.
+  const showPill = isPill && activeKey != null
   const handlePillTap = useCallback(() => {
-    if (isPill) {
+    if (showPill) {
       restore()
     }
-  }, [isPill, restore])
+  }, [showPill, restore])
 
   if (!isVisible || !polyglot) {
     return null
@@ -140,16 +143,17 @@ const CompactNavigation = () => {
   // Pill content (lead decision; DESIGN.md §6.1 forbids icon-only navigation): in the pill the bar
   // shows ONLY the active destination — icon + its one-word label (+ its unread badge) in a
   // compact glass capsule, like a minimized tab bar. A tap anywhere on the pill restores the full
-  // bar and does NOT navigate. If no destination is active (unknown route), keep the full bar.
+  // bar and does NOT navigate. The pill is disabled when no destination is active (e.g.
+  // /history): the full bar stays and every button navigates.
   const pillItems = items.filter((item) => item.isActive)
-  const visibleItems = isPill && pillItems.length > 0 ? pillItems : items
+  const visibleItems = showPill && pillItems.length > 0 ? pillItems : items
 
   return (
     <nav
       ref={navRef}
       aria-label={navAriaLabel}
-      className={classNames("compact-nav-bar", { "compact-nav-bar-pill": isPill })}
-      data-pill={isPill ? "true" : undefined}
+      className={classNames("compact-nav-bar", { "compact-nav-bar-pill": showPill })}
+      data-pill={showPill ? "true" : undefined}
       data-testid="compact-nav-bar"
       data-window-class={windowClass}
     >
@@ -164,19 +168,26 @@ const CompactNavigation = () => {
             countType,
             polyglot,
           })
+          // The pill's button says what it does ("Show navigation (All)", pt-BR "Mostrar
+          // navegação (Todos)") and is not aria-current: it restores the bar, it does not mark a
+          // page. The full bar keeps aria-current="page" on the active destination.
+          const pillButton = showPill && isActive
 
           return (
             <button
               key={key}
-              aria-current={isActive ? "page" : undefined}
-              aria-label={accessibleName}
+              aria-current={!pillButton && isActive ? "page" : undefined}
+              aria-expanded={pillButton ? "false" : undefined}
               data-nav-key={key}
               data-testid={`compact-nav-${key}`}
               type="button"
+              aria-label={
+                pillButton ? polyglot.t("sidebar.show_navigation", { label }) : accessibleName
+              }
               className={classNames("compact-nav-item", {
                 "compact-nav-item-active": isActive,
               })}
-              onClick={isPill ? restore : onClick}
+              onClick={showPill ? restore : onClick}
             >
               <div className="compact-nav-icon-wrapper">
                 <Icon aria-hidden="true" />

@@ -80,17 +80,23 @@
   outline-offset: -2px;
 }
 
-/* Active tab: accent icon and label with a soft pill behind the icon (no outlined box). */
+/* Active tab: the accent stays on the icon and the soft indicator pill behind it (DESIGN.md §2.2
+   accent scope); the label uses the primary ink so it keeps >= 7:1 on the bar's 90% fill in every
+   theme and family (asserted by BAR-PILL-6). */
 .compact-nav-item-active {
-  color: var(--nf-accent);
+  color: var(--nf-text-primary, var(--color-text-1));
   background-color: transparent;
   border-color: transparent;
   font-weight: 600;
 }
 
 .compact-nav-item-active:hover {
-  color: var(--nf-accent);
+  color: var(--nf-text-primary, var(--color-text-1));
   background-color: transparent;
+}
+
+.compact-nav-item-active .compact-nav-icon-wrapper {
+  color: var(--nf-accent);
 }
 
 .compact-nav-item-active .compact-nav-icon-wrapper::before {
