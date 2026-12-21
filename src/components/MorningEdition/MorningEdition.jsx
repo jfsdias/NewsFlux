@@ -650,6 +650,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
       returnFocusRef={summarizeRef}
       onClose={() => setSheetEntryId(null)}
       onRead={() => sheetEntry && open(sheetEntry)}
+      onRightPage={isSpread && pages[index + 1]?.leadId === sheetEntryId}
       onLater={
         sheetEntry && !sheetEntry.starred
           ? () => {

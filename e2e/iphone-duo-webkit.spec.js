@@ -414,6 +414,23 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
     expect(left.right).toBeLessThanOrEqual(FOLD)
     expect(right.left).toBeGreaterThanOrEqual(FOLD)
     expect(await textAcrossFold(page, ".morning-edition--spread")).toEqual([])
+    // A summary opens on the page of its story.
+    for (const [position, side] of [
+      [0, "left"],
+      [1, "right"],
+    ]) {
+      await page
+        .getByTestId("magazine-page")
+        .nth(position)
+        .getByRole("button", { name: /summarize/i })
+        .click()
+      const sheet = page.locator(".summary-sheet-wrap .arco-modal:visible")
+      await expect(sheet).toBeVisible()
+      const sheetBox = await boxOf(sheet)
+      expect(side === "left" ? sheetBox.right <= 467 : sheetBox.left >= 483, side).toBe(true)
+      await page.keyboard.press("Escape")
+      await expect(sheet).toBeHidden()
+    }
     const exit = page.locator(".mag-spread-header").getByRole("button", { name: "Back" })
     await expect(exit).toBeVisible()
     const size = await boxOf(exit)
