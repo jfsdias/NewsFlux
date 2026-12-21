@@ -58,14 +58,20 @@ test("NF-0503-EXPLAIN-UNDO: disclose a reason and undo a change", async ({ openA
 test("NF-0503-CHRONOLOGY-NO-WRITES: All retains order without mutations", async ({ openApp }) => {
   const { page, tools, toggle, close } = await home(openApp)
   const writes = []
-  await page.route("**/v1/**", (route) => {
-    const method = route.request().method()
-    if (["GET", "HEAD", "OPTIONS"].includes(method)) {
-      return route.continue()
-    }
-    writes.push(method)
-    return route.abort()
-  })
+  // Guard the Miniflux API by URL path (/v1/* on the mock server). A build with
+  // VITE_STORY_CANDIDATE_RANKING=1 also POSTs /api/story-candidates/v1/rank, a ranking read whose
+  // path merely contains /v1/; it is not a Miniflux write, so it is left alone here.
+  await page.route(
+    (url) => new URL(url).pathname.startsWith("/v1/"),
+    (route) => {
+      const method = route.request().method()
+      if (["GET", "HEAD", "OPTIONS"].includes(method)) {
+        return route.continue()
+      }
+      writes.push(method)
+      return route.abort()
+    },
+  )
   const all = async () => {
     await page.getByTestId("compact-nav-all").tap()
     const rows = page.locator("a.article-entry[data-entry-id]")

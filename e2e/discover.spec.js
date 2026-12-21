@@ -462,6 +462,9 @@ test("DISCOVER-13: Block source hides a source and Settings unblocks it", async 
   await expect(blocked).toContainText("Daily Lantern")
   await blocked.getByRole("button", { name: "Unblock Daily Lantern" }).click()
   await expect(dialog.getByText("No blocked sources.")).toBeVisible()
+  // The Unblock button unmounts on click, which can drop focus to <body> before the keypress
+  // lands; the modal then never sees the Escape. Park focus on a stable control in the dialog.
+  await dialog.getByRole("switch", { name: "Show Discover" }).focus()
   await page.keyboard.press("Escape")
   await expect(dialog).toHaveCount(0)
   await expect.poll(() => hostsShown(page)).toContain("daily-lantern.test")
