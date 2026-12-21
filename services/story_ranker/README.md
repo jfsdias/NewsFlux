@@ -180,6 +180,6 @@ and expiry metadata. Completed batches survive cancellation. Restarting clears t
 
 `STORY_RANKER_MAX_COMPUTE_SECONDS` defaults to 120 for POST /v1/rank after gate
 admission. Expiry returns HTTP 503 with `{"error":"ranking_timeout"}` and
-`Retry-After`. Checks occur at direction boundaries, before each Qwen batch
-and after ranking. Ongoing inference can overrun the deadline. A detected
+`Retry-After`. Checks occur at direction boundaries and before each Qwen batch; a ranking that
+finishes is always answered. A missing or malformed value means 120. Ongoing inference can overrun the deadline. A detected
 plain-socket disconnect stops work without a response. TLS sockets skip this probe.

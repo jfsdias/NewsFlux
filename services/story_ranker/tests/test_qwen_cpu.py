@@ -69,8 +69,17 @@ class CacheTests(unittest.TestCase):
         left, right = socket.socketpair()
         with left, right:
             self.assertFalse(server._client_gone(left))
+            right.sendall(b"GET /healthz HTTP/1.1\r\n")  # pipelined bytes are not a disconnect
+            self.assertFalse(server._client_gone(left))
+            left.recv(64)
             right.close()
             self.assertTrue(server._client_gone(left))
+
+    def test_max_compute_seconds_falls_back_to_120(self):
+        for raw in ("abc", "0", "-5", "nan", "inf"):
+            self.assertEqual(server._max_compute_seconds({"STORY_RANKER_MAX_COMPUTE_SECONDS": raw}), 120.0)
+        self.assertEqual(server._max_compute_seconds({}), 120.0)
+        self.assertEqual(server._max_compute_seconds({"STORY_RANKER_MAX_COMPUTE_SECONDS": "30"}), 30.0)
 
 
 class RequestTests(unittest.TestCase):

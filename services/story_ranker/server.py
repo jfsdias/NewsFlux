@@ -28,6 +28,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import logging
+import math
 import os
 import select
 import socket
@@ -353,6 +354,15 @@ def _client_gone(connection: socket.socket) -> bool:
         return False
 
 
+def _max_compute_seconds(environ) -> float:
+    """STORY_RANKER_MAX_COMPUTE_SECONDS; a missing, malformed or non-positive value means 120."""
+    try:
+        value = float(environ.get("STORY_RANKER_MAX_COMPUTE_SECONDS", "120"))
+    except (TypeError, ValueError):
+        return 120.0
+    return value if math.isfinite(value) and value > 0 else 120.0
+
+
 def make_handler(
     *,
     auth,
@@ -483,18 +493,18 @@ def make_handler(
                 )
                 return
 
-            # The near-duplicate cosine floor comes from the active similarity profile when it
-            # declares one; STORY_RANKER_NEAR_DUP_MIN_COSINE is the fallback.
-            profile_min_cosine = profile.thresholds.get("near_dup_min_cosine")
-            min_cosine = (
-                float(profile_min_cosine)
-                if profile_min_cosine is not None
-                else near_duplicate_min_cosine(service.environ)
-            )
-
             try:
+                # Inside the try so a malformed threshold can never leak the inference slot.
+                # The near-duplicate cosine floor comes from the active similarity profile when it
+                # declares one; STORY_RANKER_NEAR_DUP_MIN_COSINE is the fallback.
+                profile_min_cosine = profile.thresholds.get("near_dup_min_cosine")
+                min_cosine = (
+                    float(profile_min_cosine)
+                    if profile_min_cosine is not None
+                    else near_duplicate_min_cosine(service.environ)
+                )
                 if self.path == "/v1/rank":
-                    deadline = time.monotonic() + float(service.environ.get("STORY_RANKER_MAX_COMPUTE_SECONDS", "120"))
+                    deadline = time.monotonic() + _max_compute_seconds(service.environ)
                     disconnected = False
 
                     def should_stop() -> bool:
