@@ -510,8 +510,6 @@ def make_handler(
                         candidate_k=CANDIDATE_K,
                         window_hours=PAIR_WINDOW_HOURS,
                     )
-                    if should_stop():
-                        raise RankingStopped
                 else:
                     # Raw pairs are reported down to the review floor (0.85), so the client can
                     # send the [0.85, near_dup_min_cosine) band to the triage LLM review; the
