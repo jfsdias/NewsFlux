@@ -158,7 +158,9 @@ export const parseSettingsBackup = (value) => {
 
   return sanitizeSnapshot(
     {
-      settings: data.settings,
+      settings: Object.hasOwn(data.settings, "articleListLayout")
+        ? { ...data.settings, articleListLayoutChosen: true }
+        : data.settings,
       hotkeys: data.hotkeys,
       expandedCategories: data.sidebar.expandedCategories,
       mutes: data.mutes,

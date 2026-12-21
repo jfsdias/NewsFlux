@@ -44,7 +44,7 @@ item never changes module because an image loaded.
 ## Assignment rules
 
 Inputs per item, read once when the item is first laid out (then frozen for the scope):
-position in the displayed list, image class, unread state, day key. Plus the width class of the
+prominence score and components, image class, unread state, day key. Plus the width class of the
 list pane.
 
 Image class (from `coverCardCandidates`, first candidate, falling back to `coverCandidates` /
@@ -66,40 +66,28 @@ Image class (from `coverCardCandidates`, first candidate, falling back to `cover
   size.
 - `none`: no candidate.
 
-Fold over the items in display order (a left fold, so each decision only depends on items before
-it):
-
-1. Day key differs from the current section: emit a `section` header, open a new section.
-2. A pending pair takes this item as its second tile if it is in the same section (whatever its
-   read state or image; a read tile keeps read styling). A section break closes the pair with one
-   tile, which then spans the row.
-3. Lead: no lead yet in this section, the item is unread, its image class is `strong` and it is
-   one of the section's first 4 items (`leadMaxPosition`, read items count), so a section's lead is
-   its first unread item with a strong image among those 4 (items before it are rows or briefs). A
-   text-only item is never promoted to the enlarged lead, and if none of the first 4 qualifies the
-   section has no lead and starts with normal rows. A lead whose image fails to load renders as a
-   row. A lead resets the feature interval.
-4. Feature: at least N standard items since the last lead/pair (narrow N = 6, wide N = 4), unread,
-   `strong`. Narrow: `lead`. Wide: opens a `pair`. Features always need a strong image.
-5. Read: `brief`.
-6. Otherwise: `row` (thumb iff image class is not `none`).
+Each unsealed page is split in display order into blocks of eight. Day changes close
+the current block. Only unread, scored entries without a clickbait verdict qualify.
+Stable descending score selects one lead if the top candidate meets its source gate
+(or the gate is off). The next two eligible stories become mediums. If the gate
+fails, the best two become mediums. Text alone can lead. Other unread stories
+remain rows and read stories become briefs. Search and history supply no scores.
+Wide panes pair adjacent mediums within a block.
 
 Constants live in `EDITORIAL_RULES` in `src/utils/editorial-layout.js`; changing them is an owner
 decision, not a refactor.
 
 ### Stability
 
-- Prefix-stable: the fold never looks ahead, so appending a page never changes earlier modules.
-  The only allowed change is the last pair row receiving its second tile when the next page arrives.
+- Appending a page never changes earlier modules, including a short final block.
 - Frozen per scope: once an item has a module it keeps it while the scope lasts, even if it is
   marked read on scroll, starred or swiped (styling changes, geometry does not). Removing an item
   (mute, filter) removes its row and leaves the others alone.
 - A scope ends (full reassignment) when the list snapshot changes (source, filter, sort, search,
   refresh), when the width class changes (fold/unfold, split view), or when the layout changes.
   The existing anchor restore keeps the first visible item in place.
-- Leads follow the same fold: "first unread item of the section" only reads the items before it,
-  so a lead is prefix-stable and frozen like any other module. Marking the lead read or muting it
-  never promotes another item.
+- Marking the lead read or muting it never promotes another item. Later coverage updates
+  leave stored scores and explanations intact.
 - Reserved geometry: lead and tile media use `aspect-ratio` boxes, thumbs are fixed 76 px, so image
   load never changes height. If every candidate of a lead or tile fails to load, the media frame
   stays as a neutral surface (no collapse). A row whose thumbnail fails drops the thumbnail (same

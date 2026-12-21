@@ -188,7 +188,8 @@ const SETTINGS_SCHEMA = {
     sanitize: (value, fallback) =>
       value === null || (typeof value === "string" && value.trim()) ? value : fallback,
   },
-  articleListLayout: enumSetting("column", ARTICLE_LIST_LAYOUTS),
+  articleListLayout: enumSetting("editorial", ARTICLE_LIST_LAYOUTS),
+  articleListLayoutChosen: booleanSetting(false),
   articleWidth: numberSetting(69, MIN_ARTICLE_WIDTH, MAX_ARTICLE_WIDTH, { precision: 2 }),
   checkForUpdates: booleanSetting(false),
   compactSidebarGroups: booleanSetting(true),
@@ -300,7 +301,10 @@ export const sanitizeSettings = (value, fallbackSettings = DEFAULT_SETTINGS) => 
 
 export const decodeSettings = (storedSettings, fallbackSettings = DEFAULT_SETTINGS) => {
   try {
-    return sanitizeSettings(JSON.parse(storedSettings), fallbackSettings)
+    const decoded = sanitizeSettings(JSON.parse(storedSettings), fallbackSettings)
+    return decoded.articleListLayout === "column" && !decoded.articleListLayoutChosen
+      ? { ...decoded, articleListLayout: "editorial" }
+      : decoded
   } catch {
     return sanitizeSettings(fallbackSettings)
   }

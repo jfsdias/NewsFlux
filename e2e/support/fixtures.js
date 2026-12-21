@@ -188,7 +188,12 @@ export const test = base.extend({
         await context.addInitScript((value) => {
           localStorage.setItem(
             "settings",
-            JSON.stringify({ language: "en-US", languageChosen: true, ...value }),
+            JSON.stringify({
+              language: "en-US",
+              languageChosen: true,
+              articleListLayoutChosen: true,
+              ...value,
+            }),
           )
         }, settings)
       }

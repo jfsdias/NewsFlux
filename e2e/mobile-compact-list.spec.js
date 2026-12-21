@@ -119,7 +119,9 @@ for (const scheme of ["light", "dark"]) {
   test(`MOBILE-LIST-1-${scheme}: the compact row geometry fits at least five rows with right thumbnails`, async ({
     openApp,
   }) => {
-    const { page } = await openPhone(openApp, { settings: { themeMode: scheme } })
+    const { page } = await openPhone(openApp, {
+      settings: { themeMode: scheme, articleListLayout: "column" },
+    })
     await expect(cards(page).first()).toBeVisible()
 
     /* eslint-disable unicorn/consistent-function-scoping -- helpers must live inside page.evaluate */

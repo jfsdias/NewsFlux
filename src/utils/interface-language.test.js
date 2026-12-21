@@ -157,3 +157,15 @@ test("languageChosen defaults to false and only accepts booleans", () => {
     true,
   )
 })
+
+test("editorial default migrates only unchosen columns", () => {
+  assert.equal(createDefaultSettings().articleListLayout, "editorial")
+  assert.equal(decodeSettings('{"articleListLayout":"column"}').articleListLayout, "editorial")
+  for (const articleListLayout of ["column", "card"]) {
+    assert.equal(
+      decodeSettings(JSON.stringify({ articleListLayout, articleListLayoutChosen: true }))
+        .articleListLayout,
+      articleListLayout,
+    )
+  }
+})

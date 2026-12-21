@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
+import useProminence from "./useProminence"
+
+import { getProminenceWindow } from "@/apis/entries"
+import { dismissedClickbaitEntriesState, feedTriageDismissalsState } from "@/store/feedTriageState"
+import { learnFromReadingState } from "@/store/readingSignalsState"
 import { resolveAnchorRestoreOffset } from "@/utils/anchor-restore"
 import { readWindowSegments } from "@/utils/book-fold"
 import { detectVerticalFold } from "@/utils/desk-posture"
@@ -109,6 +114,8 @@ const useArticleListLayout = ({
   entries,
   layout,
   scopeKey = null,
+  routeKind,
+  revision,
   scrollRootRef,
 }) => {
   const [cardColumnCount, setCardColumnCount] = useState(1)
@@ -118,16 +125,27 @@ const useArticleListLayout = ({
   const [assignEditorialLayout] = useState(createEditorialLayoutSession)
   const isEditorial = layout === "editorial"
   const editorialWidth = getEditorialWidth(cardColumnCount)
+  const prominence = useProminence(entries, {
+    enabled: isEditorial,
+    scopeKey: `${scopeKey}|${editorialWidth}`,
+    routeKind,
+    revision,
+    fetchWindow: getProminenceWindow,
+    learning: learnFromReadingState.get(),
+    dismissals: feedTriageDismissalsState.get(),
+    dismissed: dismissedClickbaitEntriesState.get(),
+  })
   const editorialLayout = useMemo(
     () =>
       isEditorial
         ? assignEditorialLayout(entries, {
             dateField,
+            prominence,
             scopeKey: `${scopeKey}|${editorialWidth}`,
             width: editorialWidth,
           })
         : null,
-    [assignEditorialLayout, dateField, editorialWidth, entries, isEditorial, scopeKey],
+    [assignEditorialLayout, dateField, editorialWidth, entries, isEditorial, scopeKey, prominence],
   )
   const toVirtualIndex = useCallback(
     (entryIndex) => {
