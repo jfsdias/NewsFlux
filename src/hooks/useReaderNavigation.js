@@ -93,7 +93,8 @@ const useReaderNavigation = ({ source, sourceId, getEntries, homeProjection }) =
       const total = context.total ?? latest.total
       const paginationEntries = context.paginationEntries ?? context.entries ?? latest.entries
       return Number.isFinite(total)
-        ? total > (context.consumedCount ?? paginationEntries.length)
+        ? // Skipped slots were consumed from the server's total but never reach the list.
+          total > paginationEntries.length + (context.skippedCount ?? 0)
         : Boolean(latest.loadMoreVisible)
     },
     [source],

@@ -222,14 +222,14 @@ export const resolveReaderNavigation = async (input) => {
 
   let sequenceIds = initialSequence
   let latestTotal = null
-  let consumedCount
+  let skippedCount = 0
   while (
     canContinue(direction, {
       entries: currentEntries,
       paginationEntries,
       sequenceIds,
       total: latestTotal,
-      consumedCount,
+      skippedCount,
     })
   ) {
     if (!isCurrent()) {
@@ -252,7 +252,7 @@ export const resolveReaderNavigation = async (input) => {
       return result("stale")
     }
     const pageEntries = Array.isArray(response) ? response : response?.entries
-    consumedCount = response?.consumedCount ?? pageEntries?.length
+    skippedCount += Array.isArray(response) ? 0 : (response?.skippedCount ?? 0)
     latestTotal = Array.isArray(response) ? null : (response?.total ?? null)
     if (!Array.isArray(pageEntries) || pageEntries.length === 0) {
       break
