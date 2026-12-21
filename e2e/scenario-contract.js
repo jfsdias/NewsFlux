@@ -1,8 +1,4 @@
-<<<<<<< HEAD
-export const E2E_SCENARIO_CONTRACT_VERSION = 102
-=======
-export const E2E_SCENARIO_CONTRACT_VERSION = 101
->>>>>>> 9eee66e6 (feat(nav): pick up to 4 bottom-bar destinations)
+export const E2E_SCENARIO_CONTRACT_VERSION = 103
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.

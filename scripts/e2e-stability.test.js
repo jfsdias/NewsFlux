@@ -258,11 +258,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-<<<<<<< HEAD
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 102)
-=======
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 101)
->>>>>>> 9eee66e6 (feat(nav): pick up to 4 bottom-bar destinations)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 103)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
