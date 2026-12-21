@@ -444,3 +444,23 @@
 .home-state-error {
   color: var(--nf-text-primary, var(--color-text-1));
 }
+
+.home-state-zero-unread {
+  padding: 48px 24px;
+  text-align: center;
+}
+
+.home-state-zero-unread p {
+  margin: 0;
+}
+
+.home-state-zero-unread .home-state-zero-unread-title {
+  color: var(--nf-text-primary);
+  font: var(--nf-type-card-title);
+}
+
+.home-state-zero-unread .home-state-zero-unread-hint {
+  margin-top: 4px;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-body);
+}

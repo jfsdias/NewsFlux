@@ -66,7 +66,12 @@ const HomeStates = ({ initialError, isZeroUnread, refreshError, retryArticleList
   if (isZeroUnread) {
     return (
       <div className="home-state-zero-unread" role="status">
-        <p>{polyglot.t("article_list.no_unread_articles")}</p>
+        <p className="home-state-zero-unread-title">
+          {polyglot.t("article_list.no_unread_stories")}
+        </p>
+        <p className="home-state-zero-unread-hint">
+          {polyglot.t("article_list.no_unread_hint_short")}
+        </p>
       </div>
     )
   }

@@ -903,11 +903,21 @@ const ActionButtons = ({
 
   if (immersive) {
     const railItems = visible.map((key) => railItemsByKey[key])
+    const coachLabel = (key) => {
+      if (key === "text") {
+        return textAction.label
+      }
+      // Opening a story usually marks it read, so the button then offers the opposite.
+      if (key === "status" && !isUnread) {
+        return polyglot.t("reader_chrome.coach_status_read")
+      }
+      return polyglot.t(`reader_chrome.coach_${key}`)
+    }
     const coachItems = railItems.map(({ icon, key, tone }) => ({
       icon,
       key,
       // Short names under the enlarged buttons; the rail itself keeps the full ones.
-      label: key === "text" ? textAction.label : polyglot.t(`reader_chrome.coach_${key}`),
+      label: coachLabel(key),
       tone,
     }))
 
