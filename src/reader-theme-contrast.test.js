@@ -185,6 +185,16 @@ test("Black is true #000 with surfaces and borders for separation", () => {
 test("links in every accent family reach 4.5:1 on content in each reader theme", () => {
   for (const [name, theme] of Object.entries(palettes)) {
     const content = rgbOf(theme["--nf-surface-content"])
+    const swatch = getReaderTheme(name)
+    const bodyLink = rgbOf(swatch.link ?? swatch.text)
+    const families = accentsOf(swatch.isDark ? "dark" : "light")
+    assert.equal(families.length, 6)
+    for (const accent of families) {
+      assert.ok(ratio(bodyLink, content) >= 4.5)
+      if (!swatch.link) {
+        assert.notDeepEqual(bodyLink, rgbOf(accent))
+      }
+    }
     if (!theme["--nf-accent-text"].startsWith("color-mix")) {
       const fixed = theme["--nf-accent-text"]
       if (fixed.startsWith("#")) {

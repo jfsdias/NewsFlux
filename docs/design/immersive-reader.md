@@ -1,7 +1,9 @@
 # Immersive reader — implementation spec
 
 The immersive reader is the default way a story opens. The lead image runs edge to edge at the top,
-fades into a background tinted from it, and the title sits low over the faded part. A side rail of
+fades into a tinted opening band, and the title sits low over the faded part. The story tint
+appears only in that opening and in the footer band; the body sits on the reader theme's neutral
+surface (see DESIGN.md, Read mode). A side rail of
 round glass buttons replaces the top and bottom bars. **Settings › Appearance › Immersive reader**
 turns it off and brings back the classic reader unchanged (top bar, compact thumb bar, the hero image
 inside the body).
@@ -44,8 +46,10 @@ The e2e scenarios recompute the ratio from the colours the browser actually pain
 line and link against the stage background), at every covered size and theme.
 
 Both palettes are written as CSS variables (`--imm-*-dark`, `--imm-*-light`); CSS picks one from the
-app theme or the reader theme (dark / black / warm night vs light / sepia). The tint is behind the
-body: `.imm-stage` paints it, the body and paragraphs are transparent.
+app theme or the reader theme (dark / black / warm night vs light / sepia). The tint is painted
+only by `.imm-hero` and `.imm-footer`; `.imm-stage` and the body use `--nf-surface-content` (`#000`
+on Black). Body links follow `resolveBodyLinkColor`: the story hue only when it passes 4.5:1 against
+the body surface, else the theme's link colour (ink on Light/Dark/Black), never the accent.
 
 **No image:** the hero is a tinted gradient (two radial glows from the feed's colour over the tint,
 `fallbackTint` by feed id), never a flat grey block, at a shorter height (`clamp(200px, 36vh, 320px)`).

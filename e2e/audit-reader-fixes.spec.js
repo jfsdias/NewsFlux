@@ -234,7 +234,9 @@ for (const [appTheme, readerTheme] of [
       const button = buttons.nth(index)
       const colours = await button.evaluate((element) => ({
         text: getComputedStyle(element.querySelector(".reader-action-bar__label")).color,
-        icon: getComputedStyle(element.querySelector("svg")).color,
+        icon: getComputedStyle(
+          element.querySelector(element.dataset.action === "text" ? "span[aria-hidden]" : "svg"),
+        ).color,
       }))
       expect(colours.icon).toBe(expectedText)
       expect(contrast(channels(colours.icon).slice(0, 3), effectiveBar)).toBeGreaterThanOrEqual(3)

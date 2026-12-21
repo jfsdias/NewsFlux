@@ -1,5 +1,5 @@
 /*
- * Reader bottom action bar (compact windows): back, previous, next, star, more.
+ * Reader bottom action bar (compact windows): back, previous, next, star, optional summary, text, more.
  * Same slot and floating glass pill as the compact bottom navigation it replaces while an article
  * is open (Liquid Glass recipe, see liquid-glass.css). The <nav> is a transparent, click-through
  * frame (safe area and inset); .reader-action-bar__items is the glass. Hides on scroll down and
@@ -114,4 +114,19 @@ body:has(.reader-action-bar) .article-end {
   .reader-action-bar .reader-action-bar__items {
     transition: none;
   }
+}
+
+/* Share the remaining room after measuring the labels when all seven actions are present. */
+.reader-action-bar .reader-action-bar__items:has(> :nth-child(7)) {
+  gap: 0;
+  padding-inline: 4px;
+}
+
+.reader-action-bar__items:has(> :nth-child(7)) .reader-action-bar__item {
+  flex-basis: auto;
+  min-width: 44px;
+}
+
+.reader-action-bar__item[data-action="summarize"] {
+  flex-shrink: 0;
 }

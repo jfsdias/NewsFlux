@@ -3,6 +3,8 @@ import test from "node:test"
 
 const {
   deriveReaderTint,
+  resolveBodyLinkColor,
+  fitReaderRail,
   deriveReaderTints,
   PULL_TO_NEXT_THRESHOLD,
   READER_MIN_CONTRAST,
@@ -121,6 +123,7 @@ test("rail action order", () => {
     "status",
     "fetch",
     "summarize",
+    "text",
     "share",
     "more",
   ])
@@ -129,10 +132,19 @@ test("rail action order", () => {
     "star",
     "status",
     "fetch",
+    "text",
     "open",
     "more",
   ])
-  assert.deepEqual(resolveReaderRailOrder(), ["next", "star", "status", "fetch", "open", "more"])
+  assert.deepEqual(resolveReaderRailOrder(), [
+    "next",
+    "star",
+    "status",
+    "fetch",
+    "text",
+    "open",
+    "more",
+  ])
   // More is always last, Fetch stays on the rail, and Summarize never shows without AI.
   for (const canSummarize of [true, false]) {
     for (const canShare of [true, false]) {
@@ -141,11 +153,10 @@ test("rail action order", () => {
       assert.equal(order.at(0), "next")
       assert.equal(order.includes("fetch"), true)
       assert.equal(order.includes("summarize"), canSummarize)
-      // Up to seven 44px buttons fit under a fold's hinge on the 669px inner display
-      // (8px gap for 6 buttons; 2px gap with 3px top/bottom inset for 7 buttons).
-      const gap = order.length >= 7 ? 2 : 8
-      const inset = order.length >= 7 ? 6 : 16
-      assert.ok(order.length * 44 + (order.length - 1) * gap <= 669 - 342 - inset)
+      const { visible, overflow } = fitReaderRail(order, 327)
+      assert.equal(visible.length, 7)
+      assert.deepEqual(overflow, canSummarize ? [canShare ? "share" : "open"] : [])
+      assert.ok(visible.length * 44 + (visible.length - 1) * 2 <= 669 - 342 - 6)
     }
   }
 })
@@ -171,4 +182,42 @@ test("the coach mark shows once, on the immersive reader only", () => {
   assert.equal(shouldShowReaderCoach({ immersive: true, seen: false }), true)
   assert.equal(shouldShowReaderCoach({ immersive: true, seen: true }), false)
   assert.equal(shouldShowReaderCoach({ immersive: false, seen: false }), false)
+})
+
+test("body links retain story hue only at AA contrast on each reader surface", () => {
+  for (const [bodyBg, themeLink] of [
+    ["#181818", "#cfcdc9"],
+    ["#000000", "#d2d0cd"],
+    ["#ffffff", "#3e4856"],
+    ["#f4ecd8", "#8a3a0f"],
+    ["#15110c", "#e0a35f"],
+  ]) {
+    const { l } = srgbToOklch(hexToRgb(themeLink))
+    const theme = { bodyBg, themeLink, themeLinkLightness: l }
+    assert.equal(resolveBodyLinkColor({ ...theme, storyHue: null }), themeLink)
+    for (const storyHue of [0, 60, 120, 240, 300]) {
+      const link = resolveBodyLinkColor({ ...theme, storyHue })
+      assert.ok(contrastRatio(hexToRgb(link), hexToRgb(bodyBg)) >= 4.5)
+      assert.notEqual(link, themeLink)
+    }
+    assert.equal(
+      resolveBodyLinkColor({ ...theme, storyHue: 60, themeLinkLightness: 1 - l }),
+      themeLink,
+    )
+  }
+})
+
+test("short segments retain Next, Text and More and promote overflow in priority order", () => {
+  const order = resolveReaderRailOrder({ canSummarize: true, canShare: true })
+  for (let slots = 1; slots <= 9; slots += 1) {
+    const { visible, overflow } = fitReaderRail(order, slots * 46 + 4)
+    assert.deepEqual(
+      overflow,
+      ["star", "status", "summarize", "fetch", "share"].slice(Math.max(0, slots - 3)),
+    )
+    assert.deepEqual(
+      visible,
+      order.filter((key) => !overflow.includes(key)),
+    )
+  }
 })

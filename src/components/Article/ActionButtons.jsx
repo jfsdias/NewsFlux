@@ -8,7 +8,6 @@ import {
   IconCopy,
   IconExport,
   IconEyeInvisible,
-  IconFontColors,
   IconLaunch,
   IconLeft,
   IconLoading,
@@ -40,6 +39,7 @@ import ReaderTextSheet from "./ReaderTextSheet"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import useArticleSpeech, { SPEECH_STATUS } from "@/hooks/useArticleSpeech"
+import useDeskPosture from "@/hooks/useDeskPosture"
 import useDesktopSidebar from "@/hooks/useDesktopSidebar"
 import useEntryActions from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -57,7 +57,11 @@ import { requestMuteSource } from "@/store/muteState"
 import { markReaderCoachSeen, readerCoachSeenState } from "@/store/readerCoachState"
 import { settingsState } from "@/store/settingsState"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
-import { resolveReaderRailOrder, shouldShowReaderCoach } from "@/utils/immersive-reader"
+import {
+  fitReaderRail,
+  resolveReaderRailOrder,
+  shouldShowReaderCoach,
+} from "@/utils/immersive-reader"
 import {
   resolveReaderBarOrder,
   resolveReaderNavigationItems,
@@ -123,6 +127,7 @@ const ActionButtons = ({
   const { isVisible, visibilityState } = useReaderChromeVisibility({
     actionButtonsRef,
     articleId: activeContent?.id,
+    immersive,
     isForcedVisible,
     scrollContainerRef,
   })
@@ -313,8 +318,18 @@ const ActionButtons = ({
     onClick,
   }))
 
-  // Tier 1: Back, Previous, Next, Star, Summarize (when available), More. Text settings sit in More.
+  // Tier 1: Back, Previous, Next, Star, Summarize (when available), Text, More.
+  const textAction = {
+    expanded: isTextSheetVisible,
+    icon: <span aria-hidden="true">Aa</span>,
+    key: "text",
+    label: polyglot.t("reader.rail.text"),
+    onClick: () => setIsTextSheetVisible(true),
+    popup: "dialog",
+    triggerAttr: { "data-reader-text-trigger": true },
+  }
   const barItemsByKey = {
+    text: textAction,
     back: {
       ariaLabel: actionLabels.back,
       icon: <IconLeft aria-hidden="true" />,
@@ -350,8 +365,6 @@ const ActionButtons = ({
       label: polyglot.t("reader_chrome.more"),
       onClick: () => setIsMoreSheetVisible(true),
       popup: "dialog",
-      // The text sheet opens from More here, so closing it returns focus to this button.
-      triggerAttr: { "data-reader-text-trigger": true },
     },
   }
   const barItems = resolveReaderBarOrder({
@@ -401,12 +414,6 @@ const ActionButtons = ({
               },
             ]
           : []),
-        {
-          Icon: IconFontColors,
-          key: "text",
-          label: actionLabels.text,
-          onClick: () => setIsTextSheetVisible(true),
-        },
         ...(speech.supported
           ? [
               {
@@ -540,6 +547,91 @@ const ActionButtons = ({
     },
   ]
 
+  const canShare = typeof navigator.share === "function"
+  const railItemsByKey = {
+    text: textAction,
+    next: {
+      disabled: !canNavigateNext || isResolving,
+      icon: <IconArrowDown />,
+      key: "next",
+      label: actionLabels.next,
+      onClick: navigateToNextArticle,
+    },
+    star: {
+      icon: isStarred ? <IconStarFill /> : <IconStar />,
+      key: "star",
+      label: isStarred
+        ? polyglot.t("reader_chrome.later_remove")
+        : polyglot.t("reader_chrome.later"),
+      onClick: () => handleToggleStarred(activeContent),
+      pressed: Boolean(isStarred),
+      tone: "later",
+    },
+    status: {
+      icon: isUnread ? <IconClose /> : <IconUndo />,
+      key: "status",
+      label: actionLabels.status,
+      onClick: () => handleToggleStatus(activeContent),
+      tone: isUnread ? "dismiss" : undefined,
+    },
+    fetch: {
+      busy: isOriginalContentLoading,
+      disabled: isOriginalContentFetchDisabled,
+      icon: isOriginalContentLoading ? <IconLoading /> : <IconCloudDownload />,
+      key: "fetch",
+      label: actionLabels.fetch,
+      onClick: handleFetchOriginalContent,
+    },
+    summarize: {
+      icon: <IconThunderbolt />,
+      key: "summarize",
+      label: actionLabels.summarize,
+      onClick: summary.onOpen,
+      popup: "dialog",
+      tone: "summarize",
+    },
+    share: {
+      icon: <IconShareExternal />,
+      key: "share",
+      label: polyglot.t("article_card.share_tooltip"),
+      onClick: handleShare,
+    },
+    open: {
+      icon: <IconLaunch />,
+      key: "open",
+      label: polyglot.t("reader_chrome.open_original"),
+      onClick: () => handleOpenLinkExternally(activeContent),
+    },
+    more: {
+      expanded: isMoreSheetVisible,
+      icon: <IconMore />,
+      key: "more",
+      label: actionLabels.more,
+      onClick: () => setIsMoreSheetVisible(true),
+      popup: "dialog",
+    },
+  }
+
+  const { fold, height } = useDeskPosture()
+  const { visible, overflow } = fitReaderRail(
+    resolveReaderRailOrder({ canShare, canSummarize: summary.available }),
+    fold?.bottomHeight ?? height,
+  )
+  if (immersive && overflow.length > 0) {
+    const aliases = { open: "open-in-browser", status: "toggle-status", fetch: "fetch_original" }
+    const moved = new Set(overflow.map((key) => aliases[key] ?? key))
+    for (const group of sheetGroups) {
+      group.items = group.items.filter((item) => !moved.has(item.key))
+    }
+    sheetGroups.unshift({
+      key: "overflow",
+      label: actionLabels.more,
+      items: overflow.map((key) => {
+        const item = railItemsByKey[key]
+        return { ...item, Icon: item.icon.type }
+      }),
+    })
+  }
   const startButtons = (
     <>
       <CustomTooltip mini content={actionLabels.back}>
@@ -810,79 +902,12 @@ const ActionButtons = ({
   )
 
   if (immersive) {
-    const canShare = typeof navigator.share === "function"
-    const railItemsByKey = {
-      next: {
-        disabled: !canNavigateNext || isResolving,
-        icon: <IconArrowDown />,
-        key: "next",
-        label: actionLabels.next,
-        onClick: navigateToNextArticle,
-      },
-      star: {
-        icon: isStarred ? <IconStarFill /> : <IconStar />,
-        key: "star",
-        label: isStarred
-          ? polyglot.t("reader_chrome.later_remove")
-          : polyglot.t("reader_chrome.later"),
-        onClick: () => handleToggleStarred(activeContent),
-        pressed: Boolean(isStarred),
-        tone: "later",
-      },
-      status: {
-        icon: isUnread ? <IconClose /> : <IconUndo />,
-        key: "status",
-        label: actionLabels.status,
-        onClick: () => handleToggleStatus(activeContent),
-        tone: isUnread ? "dismiss" : undefined,
-      },
-      fetch: {
-        busy: isOriginalContentLoading,
-        disabled: isOriginalContentFetchDisabled,
-        icon: isOriginalContentLoading ? <IconLoading /> : <IconCloudDownload />,
-        key: "fetch",
-        label: actionLabels.fetch,
-        onClick: handleFetchOriginalContent,
-      },
-      summarize: {
-        icon: <IconThunderbolt />,
-        key: "summarize",
-        label: actionLabels.summarize,
-        onClick: summary.onOpen,
-        popup: "dialog",
-        tone: "summarize",
-      },
-      share: {
-        icon: <IconShareExternal />,
-        key: "share",
-        label: polyglot.t("article_card.share_tooltip"),
-        onClick: handleShare,
-      },
-      open: {
-        icon: <IconLaunch />,
-        key: "open",
-        label: polyglot.t("reader_chrome.open_original"),
-        onClick: () => handleOpenLinkExternally(activeContent),
-      },
-      more: {
-        expanded: isMoreSheetVisible,
-        icon: <IconMore />,
-        key: "more",
-        label: actionLabels.more,
-        onClick: () => setIsMoreSheetVisible(true),
-        popup: "dialog",
-        triggerAttr: { "data-reader-text-trigger": true },
-      },
-    }
-    const railItems = resolveReaderRailOrder({
-      canShare,
-      canSummarize: summary.available,
-    }).map((key) => railItemsByKey[key])
+    const railItems = visible.map((key) => railItemsByKey[key])
     const coachItems = railItems.map(({ icon, key, tone }) => ({
       icon,
       key,
       // Short names under the enlarged buttons; the rail itself keeps the full ones.
-      label: polyglot.t(`reader_chrome.coach_${key}`),
+      label: key === "text" ? textAction.label : polyglot.t(`reader_chrome.coach_${key}`),
       tone,
     }))
 

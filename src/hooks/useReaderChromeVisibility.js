@@ -58,6 +58,7 @@ export function resolveScrollElement(scrollContainerRef, fallbackRef) {
 export default function useReaderChromeVisibility({
   actionButtonsRef,
   articleId,
+  immersive = false,
   isForcedVisible = false,
   scrollContainerRef,
 }) {
@@ -156,13 +157,25 @@ export default function useReaderChromeVisibility({
       const currentScrollTop = scrollElement.scrollTop
       const effectiveForcedVisible = isForcedVisibleRef.current || isFocusedWithinRef.current
 
-      const result = calculateChromeVisibility({
-        accumulatedDelta: scrollStateRef.current.accumulatedDelta,
-        currentScrollTop,
-        isCurrentlyVisible: scrollStateRef.current.isCurrentlyVisible,
-        isForcedVisible: effectiveForcedVisible,
-        lastScrollTop: scrollStateRef.current.lastScrollTop,
-      })
+      const atEnd =
+        immersive &&
+        currentScrollTop > 0 &&
+        currentScrollTop + scrollElement.clientHeight >= scrollElement.scrollHeight - 1
+      const result = atEnd
+        ? {
+            accumulatedDelta: 0,
+            lastScrollTop: currentScrollTop,
+            isVisible: false,
+            state: READER_CHROME_VISIBILITY_STATES.HIDDEN_BY_SCROLL,
+          }
+        : calculateChromeVisibility({
+            ...(immersive ? { showTopThreshold: 0, downThreshold: 32, upThreshold: 16 } : {}),
+            accumulatedDelta: scrollStateRef.current.accumulatedDelta,
+            currentScrollTop,
+            isCurrentlyVisible: scrollStateRef.current.isCurrentlyVisible,
+            isForcedVisible: effectiveForcedVisible,
+            lastScrollTop: scrollStateRef.current.lastScrollTop,
+          })
 
       scrollStateRef.current = {
         accumulatedDelta: result.accumulatedDelta,
@@ -182,16 +195,35 @@ export default function useReaderChromeVisibility({
       rAFRef.current = globalThis.requestAnimationFrame(handleScroll)
     }
 
+    const reveal = (event) => {
+      if (
+        !immersive ||
+        !event.target.closest(".article-body") ||
+        event.target.closest("a, button, img") ||
+        scrollElement.scrollTop + scrollElement.clientHeight >= scrollElement.scrollHeight - 1
+      ) {
+        return
+      }
+      scrollStateRef.current = {
+        ...getInitialChromeVisibility(),
+        isCurrentlyVisible: true,
+        lastScrollTop: scrollElement.scrollTop,
+      }
+      setIsVisible(true)
+      setVisibilityState(READER_CHROME_VISIBILITY_STATES.VISIBLE)
+    }
+    scrollElement.addEventListener("click", reveal)
     scrollElement.addEventListener("scroll", onScroll, { passive: true })
 
     return () => {
+      scrollElement.removeEventListener("click", reveal)
       scrollElement.removeEventListener("scroll", onScroll)
       if (rAFRef.current !== null) {
         globalThis.cancelAnimationFrame(rAFRef.current)
         rAFRef.current = null
       }
     }
-  }, [actionButtonsRef, articleId, isBelowMedium, scrollContainerRef])
+  }, [actionButtonsRef, articleId, immersive, isBelowMedium, scrollContainerRef])
 
   const effectiveIsVisible = isForcedVisible || isFocusedWithin || isVisible
   const effectiveState =

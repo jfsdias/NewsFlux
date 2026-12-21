@@ -22,14 +22,8 @@ const contrast = (first, second) => {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
-// Compact windows keep "Aa" as the first row of the More sheet.
-const openTextSheet = async (page) => {
-  await page.getByRole("button", { name: "More actions", exact: true }).click()
-  await page
-    .getByRole("dialog", { name: "More", exact: true })
-    .getByRole("button", { name: "Text and reading options" })
-    .click()
-}
+const openTextSheet = async (page) =>
+  page.getByRole("button", { name: "Text", exact: true }).click()
 
 const readerColours = (page) =>
   page.evaluate(() => ({

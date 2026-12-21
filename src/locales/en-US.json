@@ -243,6 +243,7 @@
     "no_next_category": "No next category",
     "close": "Close"
   },
+  "reader": { "rail": { "text": "Text" }, "footer": { "done": "Done", "next": "Next" } },
   "reader_chrome": {
     "text_options": "Text and reading options",
     "article_actions": "Article actions",
