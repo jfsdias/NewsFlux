@@ -388,13 +388,9 @@ for (const { id, width, height } of PHONES) {
       })
       await settle(page)
       const nav = await navReport(page)
-      expect(nav.items.map(({ key }) => key)).toEqual([
-        "home",
-        "all",
-        "today",
-        "starred",
-        "sources",
-      ])
+      // BAR-PICK: openPhone seeds a 4-pick (home, all, today, starred), so the bar shows
+      // exactly those four keys in canonical order.
+      expect(nav.items.map(({ key }) => key)).toEqual(["home", "all", "today", "starred"])
       const badged = expectBadgeGeometry(nav, `${id}-${scheme}`)
       expect(badged.length, `${id}-${scheme}: badges rendered`).toBeGreaterThanOrEqual(2)
 
@@ -738,7 +734,12 @@ test("DUO-NAV-6-475: the Duo-open Split View pane (~475x669, app in half of the 
     touch: true,
     deviceScaleFactor: 3,
     screen: { width: 951, height: 669 },
-    settings: { themeMode: "dark", showStatus: "all" },
+    settings: {
+      themeMode: "dark",
+      showStatus: "all",
+      // BAR-PICK: keep "all" on the bar so its badge is among the rendered ones.
+      compactNavDestinations: ["home", "all", "today", "starred"],
+    },
   })
   await expect(page.getByTestId("compact-nav-bar")).toBeVisible()
   await expect(page.getByRole("heading", { name: "Sources", level: 1 })).toBeVisible()
