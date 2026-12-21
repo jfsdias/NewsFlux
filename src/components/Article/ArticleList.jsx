@@ -272,6 +272,8 @@ const ArticleList = forwardRef(
     } = useArticleListLayout({
       dateField: requestSettings.orderBy,
       entries: triage.entries,
+      routeKind: listState.filterString?.trim() ? "search" : listState.infoFrom,
+      revision: sessionRevision,
       layout: articleListLayout,
       // A refresh or any change of source, filter or sort starts a new editorial scope.
       scopeKey: `${continuitySnapshot}|${sessionRevision}|${listState.articleListRevision}`,

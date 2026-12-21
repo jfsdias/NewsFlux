@@ -355,6 +355,19 @@ export const getHomeRecentReadEntries = async ({ now = Date.now() } = {}) => {
   )
 }
 
+export const getProminenceWindow = () =>
+  getValidatedEntryList(
+    buildEntriesUrl(
+      { baseUrl: "/v1/entries", orderField: "published_at", direction: "desc", limit: 100 },
+      {
+        ...getEntryVisibilityParams(),
+        published_after: Math.floor(Date.now() / 1000) - 72 * 3600,
+        filterDate: null,
+      },
+      false,
+    ),
+  )
+
 export const getAllEntries = async (status = null, filterParams = {}) => {
   const orderBy = getSettings("orderBy")
   const pageSize = getSettings("pageSize")

@@ -34,11 +34,11 @@ const readDismissCount = (feedId) => {
   }
 }
 
-const feedTriageDismissalsState = atom({})
+export const feedTriageDismissalsState = atom({})
 
 // Entry ids the user marked "not clickbait" (local only); they lose the badge immediately and
 // their feed's counter rises (3 dismissals -> +0.1 threshold, ceiling 0.95).
-const dismissedClickbaitEntriesState = atom(new Set())
+export const dismissedClickbaitEntriesState = atom(new Set())
 
 const ENTRIES_KEY = "feed-triage:not-clickbait-entries"
 
