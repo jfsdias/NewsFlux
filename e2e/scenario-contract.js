@@ -581,4 +581,5 @@ export const EXPECTED_SCENARIOS = [
   { id: "BAR-PILL-3", state: "PASSED" },
   { id: "BAR-PILL-4-reduced-motion", state: "PASSED" },
   { id: "BAR-PILL-5-black-greys", state: "PASSED" },
+  { id: "BAR-PILL-6-label-contrast", state: "PASSED" },
 ]

@@ -68,11 +68,10 @@ const CompactNavigation = () => {
     [navigate, restore],
   )
 
-  // A tap on the pill brings the full bar back (DESIGN.md §6.1). In the pill every destination is
-  // still one tap away — the pill renders all destinations as icon-only buttons at >= 44px
-  // targets (see the comment on .compact-nav-bar-pill in CompactNavigation.css for why not the
-  // active destination's icon + label) — so a tap on a destination navigates and expands, and a
-  // tap on the active destination or the pill's padding just expands.
+  // A tap on the pill brings the full bar back (DESIGN.md §6.1) and does not navigate: in the
+  // pill the bar shows only the active destination (icon + one-word label + badge, like a
+  // minimized tab bar — DESIGN.md §6.1 forbids icon-only navigation), so the pill's button and its
+  // padding both just expand the bar.
   const handlePillTap = useCallback(() => {
     if (isPill) {
       restore()
@@ -138,6 +137,13 @@ const CompactNavigation = () => {
 
   const navAriaLabel = polyglot.t("sidebar.navigation_menu")
 
+  // Pill content (lead decision; DESIGN.md §6.1 forbids icon-only navigation): in the pill the bar
+  // shows ONLY the active destination — icon + its one-word label (+ its unread badge) in a
+  // compact glass capsule, like a minimized tab bar. A tap anywhere on the pill restores the full
+  // bar and does NOT navigate. If no destination is active (unknown route), keep the full bar.
+  const pillItems = items.filter((item) => item.isActive)
+  const visibleItems = isPill && pillItems.length > 0 ? pillItems : items
+
   return (
     <nav
       ref={navRef}
@@ -152,7 +158,7 @@ const CompactNavigation = () => {
         data-testid="compact-nav-items"
         onClick={handlePillTap}
       >
-        {items.map((item) => {
+        {visibleItems.map((item) => {
           const { Icon, badge, count, countType, isActive, key, label, onClick } = item
           const accessibleName = formatNavigationCountLabel(label, count, {
             countType,
@@ -170,7 +176,7 @@ const CompactNavigation = () => {
               className={classNames("compact-nav-item", {
                 "compact-nav-item-active": isActive,
               })}
-              onClick={onClick}
+              onClick={isPill ? restore : onClick}
             >
               <div className="compact-nav-icon-wrapper">
                 <Icon aria-hidden="true" />

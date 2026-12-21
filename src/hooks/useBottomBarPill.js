@@ -112,7 +112,8 @@ export default function useBottomBarPill({ enabled, isForcedVisible = false, nav
     }
   }, [isForcedVisible])
 
-  // Keyboard focus inside the bar keeps it fully shown.
+  // Keyboard focus inside the bar keeps it fully shown (mouse focus does not: a tap on the pill
+  // expands the bar and must not pin it open while the user scrolls on).
   useEffect(() => {
     if (!enabled) {
       return
@@ -121,11 +122,18 @@ export default function useBottomBarPill({ enabled, isForcedVisible = false, nav
     if (!nav) {
       return
     }
+    const keyboardModalityRef = { current: false }
+    const onKeyDown = () => {
+      keyboardModalityRef.current = true
+    }
+    const onPointerDown = () => {
+      keyboardModalityRef.current = false
+    }
     const handleFocusIn = (event) => {
-      if (nav.contains(event.target)) {
+      if (keyboardModalityRef.current && nav.contains(event.target)) {
         forcedRef.current.focusWithin = true
         setFocusWithin(true)
-        const element = activeElementRef.current
+        const { current: element } = activeElementRef
         if (element) {
           scrollStateRef.current.set(element, {
             ...getInitialChromeVisibility(),
@@ -144,9 +152,13 @@ export default function useBottomBarPill({ enabled, isForcedVisible = false, nav
         setFocusWithin(false)
       }
     }
+    document.addEventListener("keydown", onKeyDown, { capture: true })
+    document.addEventListener("pointerdown", onPointerDown, { capture: true })
     document.addEventListener("focusin", handleFocusIn)
     document.addEventListener("focusout", handleFocusOut)
     return () => {
+      document.removeEventListener("keydown", onKeyDown, { capture: true })
+      document.removeEventListener("pointerdown", onPointerDown, { capture: true })
       document.removeEventListener("focusin", handleFocusIn)
       document.removeEventListener("focusout", handleFocusOut)
     }
