@@ -9,7 +9,7 @@
   --imm-bg: var(--imm-tint-light, var(--nf-surface-content));
   --imm-text: var(--imm-text-light, var(--nf-text-primary));
   --imm-muted: var(--imm-muted-light, var(--nf-text-secondary));
-  --imm-link: var(--imm-link-light, var(--nf-accent));
+  --imm-link: var(--imm-link-light, var(--nf-reader-text));
   --imm-scrim: transparent;
   --imm-title-shadow: none;
   --imm-hero-h: clamp(240px, 58vh, 560px);
@@ -31,7 +31,7 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   --imm-bg: var(--imm-tint-dark, var(--nf-surface-content));
   --imm-text: var(--imm-text-dark, var(--nf-text-primary));
   --imm-muted: var(--imm-muted-dark, var(--nf-text-secondary));
-  --imm-link: var(--imm-link-dark, var(--nf-accent));
+  --imm-link: var(--imm-link-dark, var(--nf-reader-text));
   /* A soft shade under the status area and Back, and under the title on bright images. */
   --imm-scrim: rgb(0 0 0 / 32%);
   --imm-title-shadow: 0 1px 18px rgb(0 0 0 / 35%);
@@ -42,7 +42,7 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   --imm-bg: var(--imm-tint-light, var(--nf-surface-content));
   --imm-text: var(--imm-text-light, var(--nf-text-primary));
   --imm-muted: var(--imm-muted-light, var(--nf-text-secondary));
-  --imm-link: var(--imm-link-light, var(--nf-accent));
+  --imm-link: var(--imm-link-light, var(--nf-reader-text));
   --imm-scrim: transparent;
   --imm-title-shadow: none;
 }
