@@ -818,6 +818,10 @@ button.sources-category-chevron:focus-visible {
   align-items: start;
   max-width: none;
 }
+/* Views is two rows tall: the page beside it holds two categories, not one and a hole. */
+.app[data-book-fold] .sources-body > [aria-busy] > .sources-views {
+  grid-row: span 2;
+}
 .app[data-book-fold] .sources-chip {
   min-height: 44px;
 }

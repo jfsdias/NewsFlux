@@ -239,13 +239,6 @@ const sheetSmallTargets = (page) =>
       )
   }, MIN_TARGET)
 
-const capture = async (page, name) => {
-  await page.screenshot({
-    path: `test-results/duo-fold-after/${name}.png`,
-    animations: "disabled",
-    scale: "css",
-  })
-}
 const boxOf = (locator) => locator.evaluate((element) => element.getBoundingClientRect().toJSON())
 
 test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
@@ -256,7 +249,6 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
   }) => {
     const { page: tour } = await openApp({ path: "/", ...BOOK, settings: SETTINGS })
     await expect(tour.locator(".app-tour")).toBeVisible()
-    await capture(tour, "35-first-run-home")
     const tourBox = await boxOf(tour.locator(".app-tour"))
     expect.soft(tourBox.right).toBeLessThan(467)
     await tour.close()
@@ -312,13 +304,12 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
     await expect(page.getByTestId("medium-navigation-rail")).toBeVisible()
 
     await expect(page.locator(".reader-coach")).toBeVisible()
-    await capture(page, "36-first-run-article")
     const coachBox = await boxOf(page.locator(".reader-coach"))
     expect.soft(coachBox.left).toBeGreaterThan(483)
     await page.keyboard.press("Escape")
     for (const [action, name] of [
-      ["text", "24-article-text-options"],
-      ["more", "25-article-more-actions"],
+      ["text", "Text"],
+      ["more", "More"],
     ]) {
       const rail = page.getByTestId("reader-rail")
       await (
@@ -328,9 +319,18 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
       ).click()
       const modal = page.locator(".reader-sheet-wrap .arco-modal:visible")
       await expect(modal).toBeVisible()
-      await capture(page, name)
       const sheetBox = await boxOf(modal)
       expect.soft(sheetBox.left, name).toBeGreaterThan(483)
+      if (action === "text") {
+        const cutLabels = await modal
+          .locator(".reader-sheet__theme > span:last-child")
+          .evaluateAll((labels) =>
+            labels
+              .filter((label) => label.scrollWidth > label.clientWidth + 1)
+              .map((label) => label.textContent),
+          )
+        expect.soft(cutLabels, "theme names in full").toEqual([])
+      }
       await page.keyboard.press("Escape")
       await expect(modal).toBeHidden()
     }
@@ -340,6 +340,21 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
     expect(Math.abs(column.right - FOLD)).toBeLessThanOrEqual(1)
     expect(Math.abs(pane.left - FOLD)).toBeLessThanOrEqual(1)
     expect(Math.abs(pane.right - BOOK.width)).toBeLessThanOrEqual(1)
+    // A source name wraps between words, never inside one.
+    const splitNames = await entryColumn(page)
+      .locator(".grid-card-source-title")
+      .evaluateAll((names) =>
+        names
+          .filter((name) => {
+            const lines = Math.round(
+              name.getBoundingClientRect().height /
+                Number.parseFloat(getComputedStyle(name).lineHeight),
+            )
+            return lines > name.textContent.trim().split(/\s+/).length
+          })
+          .map((name) => name.textContent),
+      )
+    expect(splitNames).toEqual([])
     // Nothing of the list or the reader crosses it.
     expect(await textAcrossFold(page, ".app")).toEqual([])
     const listCards = await cards(page).evaluateAll((links) =>
@@ -352,13 +367,12 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
     await expect(page).toHaveURL(/\/all$/)
     await expect(reader(page)).toHaveCount(0)
     await expect(cards(page).first()).toBeVisible()
-    for (const [path, ready, name] of [
-      ["/sources", ".sources-category", "09-sources"],
-      ["/discover", ".discover-row:not(.discover-row--skeleton)", "10-discover"],
+    for (const [path, ready] of [
+      ["/sources", ".sources-category"],
+      ["/discover", ".discover-row:not(.discover-row--skeleton)"],
     ]) {
       await page.goto(path)
       await expect(page.locator(ready).first()).toBeVisible()
-      await capture(page, name)
       const sides = await page
         .locator(ready)
         .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().left > 483))
@@ -375,7 +389,6 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
     await page.goto("/today")
     const retry = page.locator(".article-list-state[role=alert] button")
     await expect(retry).toBeVisible()
-    await capture(page, "32-list-server-error")
     const retryBox = await boxOf(retry)
     expect.soft(retryBox.right).toBeLessThan(467)
     expect(pageErrors(errors)).toEqual([])
@@ -401,7 +414,6 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
     expect(left.right).toBeLessThanOrEqual(FOLD)
     expect(right.left).toBeGreaterThanOrEqual(FOLD)
     expect(await textAcrossFold(page, ".morning-edition--spread")).toEqual([])
-    await capture(page, "08-catch-up")
     const exit = page.locator(".mag-spread-header").getByRole("button", { name: "Back" })
     await expect(exit).toBeVisible()
     const size = await boxOf(exit)
@@ -478,9 +490,6 @@ test.describe("DUO-BOOK the list layouts and the crease (WebKit)", () => {
       await expect(page.locator(`.entry-list-layout-${layout}`)).toBeVisible()
       await expect(cards(page).first()).toBeVisible()
 
-      if (layout === "editorial") {
-        await capture(page, "03-all-list")
-      }
       const [first, second] = await Promise.all([
         boxOf(cards(page).first()),
         boxOf(cards(page).nth(1)),

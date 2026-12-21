@@ -168,11 +168,9 @@
 
 .reader-sheet__theme > span:last-child {
   min-width: 0;
-  overflow: hidden;
   color: var(--nf-text-secondary);
   font: var(--nf-type-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 
 .reader-sheet__theme[aria-pressed="true"] {
