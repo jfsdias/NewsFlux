@@ -139,17 +139,26 @@ section changes it in one place: where the story colour goes.
   footer keep the existing contrast clamps (≥ 4.5:1 for text, muted text and links) against the tint.
 - **Body palette:** the reader theme's own neutral palette (dark, Black, light, sepia, warm night),
   unchanged; body links take the story hue at the theme's link lightness and must pass 4.5:1 against
-  that neutral body surface, else they fall back to the theme's link colour.
+  that neutral body surface, else they fall back to the theme's link colour. In Light, Dark and
+  Black that fallback is the body text colour (ink), never the accent; Sepia and Warm Night keep
+  their fixed link colours. Every body link is underlined (1 px, offset about 0.15em, about 60%
+  opacity), so a link never depends on colour alone [lead, 2026-12-21].
 - **Black theme:** the tint shows as a glow in the hero and footer; the body background stays `#000`.
 - **The app accent inside a story** shrinks to the progress line and the active control [lead].
-  Links in the body use the reader's link colour (derived from the story, as today), not the accent.
+  Links in the body follow the body-palette rule above, never the accent.
 - **Controls recede.** The glass rail fades out after about 32 px of downward scroll and returns
   after about 16 px upward or on a tap on the text [lead; the gap between the two stops it
   flickering]. At the end of the story the rail stays hidden: the footer carries the end actions.
   Reduced motion: no slide, a plain fade. The reading sheet ("Aa") is a top-level rail button, not
-  inside More, in both the immersive and the classic reader.
+  inside More, in both the immersive and the classic reader. Rail order: Next, Star, Status, Fetch,
+  Summarize, Text (Aa), Share or Open, More. When a rail segment cannot fit every action at 44 px
+  (the Duo below the hinge, 327 px for eight actions), actions fold into More from the lowest
+  priority up: Share or Open first, then Fetch, then Summarize. Next, Text and More never fold
+  [lead, 2026-12-21: one column, not two, to keep the text measure].
 - **End of story:** "Done" (goes back) and "Next" (the next item as displayed in the list it came
-  from, with its headline; hidden when there is none) sit in the footer band, within thumb reach.
+  from, with its headline when that entry is already loaded; without it, a plain "Next" with no
+  headline, since nothing is prefetched; hidden only when there is no next item) sit in the footer
+  band, within thumb reach [lead, 2026-12-21].
   Read state follows the existing setting (opening a story is an explicit tap and marks it read by
   default; mark-on-scroll stays a user opt-in); nothing new marks read.
 - **Images in dark themes** are dimmed slightly (brightness about 0.92) and shown at full brightness
