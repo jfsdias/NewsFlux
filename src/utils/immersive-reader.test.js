@@ -3,6 +3,7 @@ import test from "node:test"
 
 const {
   deriveReaderTint,
+  resolveBodyLinkColor,
   deriveReaderTints,
   PULL_TO_NEXT_THRESHOLD,
   READER_MIN_CONTRAST,
@@ -171,4 +172,27 @@ test("the coach mark shows once, on the immersive reader only", () => {
   assert.equal(shouldShowReaderCoach({ immersive: true, seen: false }), true)
   assert.equal(shouldShowReaderCoach({ immersive: true, seen: true }), false)
   assert.equal(shouldShowReaderCoach({ immersive: false, seen: false }), false)
+})
+
+test("body links retain story hue only at AA contrast on each reader surface", () => {
+  for (const [bodyBg, themeLink] of [
+    ["#181818", "#cfcdc9"],
+    ["#000000", "#d2d0cd"],
+    ["#ffffff", "#3e4856"],
+    ["#f4ecd8", "#8a3a0f"],
+    ["#15110c", "#e0a35f"],
+  ]) {
+    const { l } = srgbToOklch(hexToRgb(themeLink))
+    const theme = { bodyBg, themeLink, themeLinkLightness: l }
+    assert.equal(resolveBodyLinkColor({ ...theme, storyHue: null }), themeLink)
+    for (const storyHue of [0, 60, 120, 240, 300]) {
+      const link = resolveBodyLinkColor({ ...theme, storyHue })
+      assert.ok(contrastRatio(hexToRgb(link), hexToRgb(bodyBg)) >= 4.5)
+      assert.notEqual(link, themeLink)
+    }
+    assert.equal(
+      resolveBodyLinkColor({ ...theme, storyHue: 60, themeLinkLightness: 1 - l }),
+      themeLink,
+    )
+  }
 })

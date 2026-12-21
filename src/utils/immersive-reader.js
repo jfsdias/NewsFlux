@@ -194,3 +194,9 @@ export const resolvePullToNext = ({
  * @param {{ immersive: boolean, seen: boolean }} params
  */
 export const shouldShowReaderCoach = ({ immersive, seen }) => Boolean(immersive) && !seen
+
+export const resolveBodyLinkColor = ({ storyHue, themeLink, bodyBg, themeLinkLightness }) => {
+  if (!Number.isFinite(storyHue)) return themeLink
+  const link = rgbToHex(oklchToSrgb({ l: themeLinkLightness, c: LINK_C_MAX, h: storyHue }))
+  return contrastRatio(hexToRgb(link), hexToRgb(bodyBg)) >= READER_MIN_CONTRAST ? link : themeLink
+}
