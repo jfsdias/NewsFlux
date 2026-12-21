@@ -1,6 +1,7 @@
+import { useStore } from "@nanostores/react"
 import { useEffect, useRef, useState } from "react"
 
-import useScreenWidth from "@/hooks/useScreenWidth"
+import useScreenWidth, { hasCoarsePointerState } from "@/hooks/useScreenWidth"
 import {
   calculateChromeVisibility,
   getInitialChromeVisibility,
@@ -63,6 +64,9 @@ export default function useReaderChromeVisibility({
   scrollContainerRef,
 }) {
   const { isBelowMedium } = useScreenWidth()
+  const hasCoarsePointer = useStore(hasCoarsePointerState)
+  // AdaptiveScrollArea replaces the scroll node when this mode changes.
+  const nativeScroll = isBelowMedium || hasCoarsePointer
   const [isVisible, setIsVisible] = useState(true)
   const [visibilityState, setVisibilityState] = useState(READER_CHROME_VISIBILITY_STATES.VISIBLE)
   const [isFocusedWithin, setIsFocusedWithin] = useState(false)
@@ -144,7 +148,13 @@ export default function useReaderChromeVisibility({
 
   // Manage passive scroll listener with rAF batching
   useEffect(() => {
-    const scrollElement = resolveScrollElement(scrollContainerRef, actionButtonsRef)
+    // Immersive controls mount before their sibling SimpleBar publishes its ref.
+    const scrollElement =
+      resolveScrollElement(scrollContainerRef, actionButtonsRef) ??
+      (immersive &&
+        actionButtonsRef.current
+          ?.closest("article")
+          ?.querySelector(":scope > .scroll-container .simplebar-content-wrapper"))
     if (!scrollElement) {
       return
     }
@@ -212,6 +222,10 @@ export default function useReaderChromeVisibility({
       setIsVisible(true)
       setVisibilityState(READER_CHROME_VISIBILITY_STATES.VISIBLE)
     }
+    // A replacement scroller can start at the top without emitting a scroll event.
+    if (immersive && scrollElement.scrollTop === 0) {
+      onScroll()
+    }
     scrollElement.addEventListener("click", reveal)
     scrollElement.addEventListener("scroll", onScroll, { passive: true })
 
@@ -223,7 +237,7 @@ export default function useReaderChromeVisibility({
         rAFRef.current = null
       }
     }
-  }, [actionButtonsRef, articleId, immersive, isBelowMedium, scrollContainerRef])
+  }, [actionButtonsRef, articleId, immersive, nativeScroll, scrollContainerRef])
 
   const effectiveIsVisible = isForcedVisible || isFocusedWithin || isVisible
   const effectiveState =
