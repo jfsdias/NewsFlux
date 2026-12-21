@@ -183,7 +183,10 @@ const SETTINGS_SCHEMA = {
   // valid; null means "the server default", which keeps the deployment's current behavior.
   similarityProfile: {
     defaultValue: null,
-    sanitize: (value, fallback) => (typeof value === "string" && value.trim() ? value : fallback),
+    // null is a real choice (the server default), not a missing value: keeping the fallback here
+    // made the server-default option impossible to select once another profile was stored.
+    sanitize: (value, fallback) =>
+      value === null || (typeof value === "string" && value.trim()) ? value : fallback,
   },
   articleListLayout: enumSetting("column", ARTICLE_LIST_LAYOUTS),
   articleWidth: numberSetting(69, MIN_ARTICLE_WIDTH, MAX_ARTICLE_WIDTH, { precision: 2 }),
