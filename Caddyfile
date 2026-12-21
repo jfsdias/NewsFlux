@@ -68,6 +68,20 @@ handle @storyNearDup {
 	reverse_proxy {$STORY_RANKER_UPSTREAM:story-ranker:8787}
 }
 
+# Prominence affinity (phase 2b): same sidecar, same limits, same key requirement as /v1/rank.
+@storyAffinity {
+	path /api/story-candidates/v1/affinity
+	method POST
+	header X-Miniflux-API-Key *
+}
+handle @storyAffinity {
+	request_body {
+		max_size 256KB
+	}
+	uri strip_prefix /api/story-candidates
+	reverse_proxy {$STORY_RANKER_UPSTREAM:story-ranker:8787}
+}
+
 # Feed triage LLM review (uncertain band only, titles only): same sidecar, same limits, same key
 # requirement as /v1/rank.
 @storyTriageReview {

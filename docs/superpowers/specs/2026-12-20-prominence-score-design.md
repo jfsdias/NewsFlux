@@ -154,7 +154,29 @@ the end"). Same pattern as the learned-affinity reasons.
   set, no refresh of the same window within 10 minutes, no retries. A response arriving after a
   page was sealed only affects later pages. The "Reported by N other sources" reason uses the merged
   count. Implemented in `src/utils/prominence/server-pairs.js`, wired in `src/hooks/useProminence.js`.
-- `affinity` from embedding similarity to read-to-end and starred stories (2b, open).
+- `affinity` from embedding similarity to read-to-end and starred stories — **2b, delivered**: when the
+  story ranker answers in time, `affinity` = max(phase-1 affinity, server affinity); otherwise phase-1
+  exactly as today. New `POST /api/story-candidates/v1/affinity` in `story_ranker` (mirrors
+  `/v1/near-duplicates`: same Miniflux-API-key auth, Origin and trusted-proxy checks, same body-size
+  limit, same PROFILE_UNAVAILABLE/`reason_code` failure shape, same embedder + LRU cache, no rerank,
+  no LLM). Request `{candidates: [{id, title}], history: [{id, title}]}` — titles only; candidates
+  ≤ 200, history ≤ 100, title ≤ 300 chars, otherwise 400 + `reason_code`. Response
+  `{scores: [{id, max_cosine}]}`: for each candidate the max cosine to any history title (history
+  rows with the candidate's own id excluded); empty history → every max_cosine 0. Client
+  (`src/utils/prominence/server-affinity.js`, wired in `src/hooks/useProminence.js`), gated exactly
+  like 2a (`affinityEndpoint` / `VITE_STORY_CANDIDATE_RANKING`; endpoint null → phase 1 only, zero
+  requests; marker header `x-newsflux-prominence-affinity: 1`). history = starred titles (always) ∪
+  read-to-end titles (only while "learn from reading" is on — the exact phase-1 consent check), last
+  30 days, newest first, cap 100; candidates = the entries being scored, newest first, cap 200; cache
+  key = sorted sent candidate ids + sorted sent history ids. serverAffinity =
+  clamp((max_cosine − `PROMINENCE_AFFINITY_MIN_COSINE` 0.55) / (`PROMINENCE_AFFINITY_FULL_COSINE` 0.80
+  − 0.55), 0, 1), both constants frozen next to `PROMINENCE_WEIGHTS`. Empty history → no request,
+  phase-1 values. 1500 ms deadline via AbortController, silent fallback, late responses only affect
+  later pages, sealed pages never re-layout, ≤ 1 in flight + one queued latest window, 10-min
+  per-session cache, expired-entry pruning, unmount guard — all as in 2a. Explanation: when the
+  server term is strictly the larger one and among the top-3 positive contributions, the reason
+  reads "Close to what you read to the end or starred" (en-US) / "Parecido com o que você leu até o
+  fim ou favoritou" (pt-BR).
 - Weights learned from the owner's own opens and reads-to-end (logistic regression, stdlib, offline,
   versioned like `clickbait-model.json`), validated on a golden set before replacing the hand weights (2c, open).
 - Any hosted call needs a cost estimate and the owner's yes first; the Qwen-local profile must respect

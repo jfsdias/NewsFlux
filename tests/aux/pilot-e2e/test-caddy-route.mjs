@@ -189,6 +189,15 @@ try {
   const nearDupped = await fetch(nearDup, { method: "POST", headers: rankHeaders, body: "{}" })
   assert.equal(nearDupped.status, 200)
   assert.deepEqual(await nearDupped.json(), { path: "/v1/near-duplicates", protocol: "https" })
+  // Prominence affinity (phase 2b): same block as /v1/rank, only the path differs.
+  const affinity = "http://127.0.0.1:18890/api/story-candidates/v1/affinity"
+  const affinityAnswered = await fetch(affinity, {
+    method: "POST",
+    headers: rankHeaders,
+    body: "{}",
+  })
+  assert.equal(affinityAnswered.status, 200)
+  assert.deepEqual(await affinityAnswered.json(), { path: "/v1/affinity", protocol: "https" })
   // Feed triage LLM review: same block as /v1/rank, only the path differs.
   const triageReview = "http://127.0.0.1:18890/api/story-candidates/v1/triage-review"
   const reviewed = await fetch(triageReview, { method: "POST", headers: rankHeaders, body: "{}" })
@@ -265,6 +274,13 @@ try {
     [nearDup, { method: "GET", headers: rankHeaders }],
     [
       "http://[::1]:18890/api/story-candidates/v1/near-duplicates",
+      { method: "POST", headers: rankHeaders },
+    ],
+    [affinity, { method: "POST", headers: { "X-Forwarded-Proto": "https" } }],
+    [affinity, { method: "POST", headers: { "X-Miniflux-API-Key": "synthetic-key" } }],
+    [affinity, { method: "GET", headers: rankHeaders }],
+    [
+      "http://[::1]:18890/api/story-candidates/v1/affinity",
       { method: "POST", headers: rankHeaders },
     ],
     [triageReview, { method: "POST", headers: { "X-Forwarded-Proto": "https" } }],

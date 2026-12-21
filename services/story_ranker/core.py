@@ -21,6 +21,12 @@ NEAR_DUP_TOP_K = 400
 # profile's near_dup_min_cosine and sends the [floor, threshold) band to the triage LLM review.
 NEAR_DUP_REVIEW_FLOOR = 0.85
 
+# Affinity (prominence phase 2b): for each candidate, the max cosine of its title embedding to
+# any history title (the caller's starred / read-to-end titles). Titles only, no rerank, no LLM.
+AFFINITY_CANDIDATE_LIMIT = 200
+AFFINITY_HISTORY_LIMIT = 100
+AFFINITY_TITLE_MAX_CHARS = 300
+
 
 def near_duplicate_min_cosine(environ: Mapping[str, str] | None = None) -> float:
     """The cosine floor for near-duplicate pairs, from STORY_RANKER_NEAR_DUP_MIN_COSINE (default 0.92).
@@ -146,6 +152,107 @@ def _finite_scores(scores: Sequence[float], expected_count: int) -> list[float]:
 
 class RankingStopped(Exception):
     """Cooperative stop requested by the caller."""
+
+
+class AffinityValidationError(ValueError):
+    """A /v1/affinity request-shape violation carrying a machine-readable reason_code."""
+
+    def __init__(self, reason_code: str, detail: str) -> None:
+        super().__init__(detail)
+        self.reason_code = reason_code
+
+
+def _affinity_id(value: object, field: str) -> int:
+    # Stricter than _positive_int (which passes any int through): affinity ids key the same-id
+    # exclusion, so only a real positive JSON integer is accepted.
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise AffinityValidationError("ID_INVALID", f"{field} id must be a positive integer")
+    return value
+
+
+def normalize_title_items(items: object, *, field: str, max_items: int) -> list[dict]:
+    """Validate one /v1/affinity list (`candidates` or `history`): objects with a positive unique
+    `id` and a non-empty `title` of at most AFFINITY_TITLE_MAX_CHARS characters."""
+    label = field.upper()
+    if not isinstance(items, list):
+        raise AffinityValidationError(f"{label}_INVALID", f"{field} must be a list")
+    if len(items) > max_items:
+        raise AffinityValidationError(
+            f"{label}_TOO_MANY", f"{field} must contain at most {max_items} items"
+        )
+    normalized: list[dict] = []
+    seen_ids: set[int] = set()
+    for item in items:
+        if not isinstance(item, dict):
+            raise AffinityValidationError(f"{label}_INVALID", f"{field} must contain objects")
+        item_id = _affinity_id(item.get("id"), f"{field} id")
+        title = item.get("title")
+        if not isinstance(title, str) or not title.strip():
+            raise AffinityValidationError("TITLE_INVALID", f"{field} title must be a non-empty string")
+        if len(title) > AFFINITY_TITLE_MAX_CHARS:
+            raise AffinityValidationError(
+                "TITLE_TOO_LONG",
+                f"{field} title must be at most {AFFINITY_TITLE_MAX_CHARS} characters",
+            )
+        if item_id in seen_ids:
+            raise AffinityValidationError("ID_NOT_UNIQUE", f"{field} ids must be unique")
+        seen_ids.add(item_id)
+        normalized.append({"id": item_id, "title": title.strip()})
+    return normalized
+
+
+def affinity_scores(
+    candidates: object,
+    history: object,
+    *,
+    embedder: Embedder,
+) -> list[dict]:
+    """For each candidate, the max cosine of its title embedding to any history title.
+
+    Titles only — the same privacy contract as /v1/rank and /v1/near-duplicates. History rows with
+    the same id as the candidate are excluded from that candidate's max. Empty history answers
+    every max_cosine as 0 without calling the embedder. No rerank, no LLM. The response keeps the
+    candidates' request order; each row is {"id", "max_cosine"}.
+    """
+    candidate_records = normalize_title_items(
+        candidates, field="candidates", max_items=AFFINITY_CANDIDATE_LIMIT
+    )
+    history_records = normalize_title_items(history, field="history", max_items=AFFINITY_HISTORY_LIMIT)
+    if not candidate_records:
+        return []
+    if not history_records:
+        return [{"id": record["id"], "max_cosine": 0.0} for record in candidate_records]
+
+    # One embed call over the distinct titles (the embedder's LRU cache is keyed per title, so
+    # shared titles between candidates and history are embedded once either way).
+    titles = list(
+        dict.fromkeys(
+            [record["title"] for record in candidate_records]
+            + [record["title"] for record in history_records]
+        )
+    )
+    vectors = _validate_vectors(embedder.embed(titles), len(titles))
+    norms = [_norm(vector) for vector in vectors]
+    title_index = {title: index for index, title in enumerate(titles)}
+
+    scores: list[dict] = []
+    for record in candidate_records:
+        candidate_index = title_index[record["title"]]
+        best: float | None = None
+        for history_record in history_records:
+            if history_record["id"] == record["id"]:
+                continue
+            history_index = title_index[history_record["title"]]
+            cosine = _cosine(
+                vectors[candidate_index],
+                vectors[history_index],
+                norms[candidate_index],
+                norms[history_index],
+            )
+            best = cosine if best is None else max(best, cosine)
+        # No eligible history row (empty history, or every row shares the candidate's id): 0.
+        scores.append({"id": record["id"], "max_cosine": 0.0 if best is None else best})
+    return scores
 
 
 def rank_story_candidates(

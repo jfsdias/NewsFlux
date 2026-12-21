@@ -61,6 +61,12 @@ Nothing new leaves the device: the server receives only `id, feed_id, published_
 same contract as `/v1/rank`. Content/excerpts never leave; SimHash and the title×body feature are
 computed locally in the worker. "Not clickbait" feedback is stored locally per feed.
 
+The prominence score's affinity (phase 2b) calls `POST /api/story-candidates/v1/affinity` on the
+same own story-ranker sidecar: the request carries `id` + `title` only — the candidates (the
+entries being scored) and the history (the owner's starred titles, plus read-to-end titles only
+while "learn from reading" is on) — and the answer is the per-candidate max cosine, nothing else.
+Titles only, own server; no content, no URLs, no persistence server-side.
+
 ## Files
 
 - Server: `services/story_ranker/{server.py,core.py}`, tests

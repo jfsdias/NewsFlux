@@ -13,10 +13,23 @@ export const PROMINENCE_WEIGHTS = Object.freeze({
 // Phase 2a: the floor a server title-embedding pair must reach to reinforce coverage/readElsewhere
 // (the near-duplicates endpoint reports raw pairs down to NEAR_DUP_REVIEW_FLOOR = 0.85).
 export const PROMINENCE_SERVER_MIN_COSINE = 0.85
+// Phase 2b: the server affinity maps the max title-embedding cosine to history onto [0, 1] with
+// this linear band — cosine <= 0.55 is no affinity, cosine >= 0.80 is full affinity.
+export const PROMINENCE_AFFINITY_MIN_COSINE = 0.55
+export const PROMINENCE_AFFINITY_FULL_COSINE = 0.8
 const clamp = (x) => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0)
 export function scoreProminence(
   entry,
-  { now = Date.now(), stats, crossFeed, affinity, clickbait, ownerMark = null, imageClass } = {},
+  {
+    now = Date.now(),
+    stats,
+    crossFeed,
+    affinity,
+    serverAffinity = 0,
+    clickbait,
+    ownerMark = null,
+    imageClass,
+  } = {},
 ) {
   const { median, mad, samples } = wordStats(stats)
   const delta = plainWordCount(entry.content) - median
@@ -24,11 +37,14 @@ export function scoreProminence(
   const halfLife = gap === null ? 6 : Math.max(2, 3 * gap)
   const age = Math.max(0, (now - Date.parse(entry.published_at)) / 3_600_000)
   const otherSources = crossFeed?.otherSources ?? 0
+  // Phase 2b: affinity = max(phase-1 affinity, server affinity) — the server can only raise it.
+  const phaseAffinity = clamp(affinity)
+  const mergedAffinity = Math.max(phaseAffinity, clamp(serverAffinity))
   const components = {
     coverage: clamp(otherSources / 3),
     substance: samples < 10 ? 0 : mad === 0 ? Number(delta > 0) : clamp(delta / (2 * mad * 1.4826)),
     freshness: clamp(0.5 ** (age / halfLife)),
-    affinity: clamp(affinity),
+    affinity: mergedAffinity,
     image: Number(imageClass === "strong"),
     clickbait: ownerMark ? Number(ownerMark === "clickbait") : clamp(clickbait?.score),
     read: Number(entry.status === "read"),
@@ -43,5 +59,7 @@ export function scoreProminence(
     components,
     otherSources,
     disqualified: ownerMark ? ownerMark === "clickbait" : Boolean(clickbait?.isClickbait),
+    // The explanation says the server term won when it is strictly the larger one.
+    affinityFromServer: clamp(serverAffinity) > phaseAffinity,
   }
 }

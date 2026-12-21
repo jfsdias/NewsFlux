@@ -1235,6 +1235,11 @@ const createMockMiniflux = ({ port }) => {
   // /__e2e/nearduppairs, plus every request the stand-in received (entry count and ids).
   let nearDupScriptedPairs = null
   const nearDupRequests = []
+  // Affinity stand-in (prominence phase 2b): an optional scripted score list ("id:cosine,...") a
+  // scenario sets via /__e2e/affinityscores, plus every request the stand-in received (the sent
+  // candidate ids and the sent history rows with their titles).
+  let affinityScriptedScores = null
+  const affinityRequests = []
   // Triage-review stand-in: "ok" (answers verdicts) or "unavailable" (available:false, the default,
   // so scenarios that do not exercise the review see unchanged marks). Requests are recorded.
   let triageReviewMode = "unavailable"
@@ -1257,6 +1262,8 @@ const createMockMiniflux = ({ port }) => {
     storyRankRequests.length = 0
     nearDupScriptedPairs = null
     nearDupRequests.length = 0
+    affinityScriptedScores = null
+    affinityRequests.length = 0
     triageReviewMode = "unavailable"
     triageReviewRequests.length = 0
     followMode = "one"
@@ -1380,6 +1387,7 @@ const createMockMiniflux = ({ port }) => {
     discoverRequests: [...discoverRequests],
     storyRankRequests: [...storyRankRequests],
     nearDupRequests: [...nearDupRequests],
+    affinityRequests: [...affinityRequests],
     triageReviewRequests: [...triageReviewRequests],
     followDiscoveries: [...followDiscoveries],
     feedPosts: [...feedPosts],
@@ -1425,6 +1433,17 @@ const createMockMiniflux = ({ port }) => {
               }
             })
           : null
+    } else if (pathname === "/__e2e/affinityscores") {
+      // Scripts the scores the affinity stand-in answers: ?scores=8001:0.93,8002:0.6 or
+      // ?scores=clear to go back to the computed title-token cosine.
+      const raw = searchParams.get("scores")
+      affinityScriptedScores =
+        raw && raw !== "clear"
+          ? raw.split(",").map((item) => {
+              const [id, cosine] = item.split(":")
+              return { id: Number(id), max_cosine: Number(cosine) }
+            })
+          : null
     } else if (pathname === "/__e2e/triage-review") {
       triageReviewMode = searchParams.get("mode") ?? "ok"
     } else if (pathname === "/__e2e/follow") {
@@ -1467,6 +1486,8 @@ const createMockMiniflux = ({ port }) => {
       target = "entry"
     } else if (pathname === "/api/story-candidates/v1/near-duplicates") {
       target = "near-duplicates"
+    } else if (pathname === "/api/story-candidates/v1/affinity") {
+      target = "affinity"
     } else if (pathname === "/api/story-candidates/v1/triage-review") {
       target = "triage-review"
     }
@@ -1656,6 +1677,69 @@ const createMockMiniflux = ({ port }) => {
         near_dup_min_cosine: 0.92,
         persistent_state: false,
       })
+    } else if (pathname === "/api/story-candidates/v1/affinity" && request.method === "POST") {
+      // Stand-in for the ranker sidecar's POST /v1/affinity (prominence phase 2b): per-candidate
+      // max cosine to any history title, same-id history rows excluded. A scenario can script the
+      // scores via /__e2e/affinityscores; otherwise the token-set cosine of the titles is used.
+      // Titles only, like the real endpoint; every request is recorded with its sent rows.
+      const payload = JSON.parse((await readBody(request)) || "{}")
+      const candidates = Array.isArray(payload.candidates) ? payload.candidates : []
+      const history = Array.isArray(payload.history) ? payload.history : []
+      const candidateIds = new Set(candidates.map((c) => Number(c?.id)))
+      affinityRequests.push({
+        candidates: candidates.length,
+        candidateIds: [...candidateIds].toSorted((a, b) => a - b),
+        history: history.map((h) => ({ id: Number(h?.id), title: String(h?.title ?? "") })),
+        apiKey: request.headers["x-miniflux-api-key"] ?? null,
+        // Prominence's phase-2b affinity calls carry this marker header (src/utils/prominence/
+        // server-affinity.js).
+        prominence: request.headers["x-newsflux-prominence-affinity"] === "1",
+      })
+      let scores = []
+      if (affinityScriptedScores) {
+        // A scripted scenario answers exactly the scripted scores whose candidates are in the payload.
+        scores = affinityScriptedScores
+          .filter((row) => candidateIds.has(row.id))
+          .map((row) => ({ id: row.id, max_cosine: row.max_cosine }))
+      } else {
+        const tokenSet = (title) =>
+          new Set(
+            String(title ?? "")
+              .normalize("NFKD")
+              .replaceAll(/[\u0300-\u036F]/g, "")
+              .toLowerCase()
+              .match(/[a-z0-9]+/g),
+          )
+        scores = candidates.map((candidate) => {
+          const id = Number(candidate?.id)
+          const setC = tokenSet(candidate?.title)
+          let best = 0
+          if (setC.size > 0) {
+            for (const row of history) {
+              if (Number(row?.id) === id) {
+                continue // same-id exclusion
+              }
+              const setH = tokenSet(row?.title)
+              if (setH.size === 0) {
+                continue
+              }
+              let shared = 0
+              for (const token of setC) {
+                if (setH.has(token)) {
+                  shared += 1
+                }
+              }
+              best = Math.max(best, shared / Math.sqrt(setC.size * setH.size))
+            }
+          }
+          return { id, max_cosine: best }
+        })
+      }
+      send(response, 200, {
+        scores,
+        model: { candidate_k: 250 },
+        persistent_state: false,
+      })
     } else if (pathname === "/api/story-candidates/v1/triage-review" && request.method === "POST") {
       // Stand-in for POST /v1/triage-review: titles only, <= 40 items, verdicts per item. In
       // "ok" mode a clickbait item is confirmed when its title carries a bait marker the L3
@@ -1705,8 +1789,8 @@ const createMockMiniflux = ({ port }) => {
         persistent_state: false,
       })
     } else if (pathname.startsWith("/api/story-candidates/")) {
-      // Only the near-duplicates route is mocked; /v1/rank stays unavailable (fail-open), like the
-      // E2E deployment without the sidecar.
+      // Only the near-duplicates and affinity routes are mocked; /v1/rank stays unavailable
+      // (fail-open), like the E2E deployment without the sidecar.
       send(response, 503, { error: "model_unavailable" })
     } else if (pathname === "/api/discover/v1/headlines") {
       const region = searchParams.get("region")

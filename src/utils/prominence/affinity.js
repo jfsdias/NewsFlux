@@ -8,15 +8,18 @@ function recent(storage) {
     ? records.filter((r) => typeof r?.title === "string" && r.at >= cutoff).slice(-300)
     : []
 }
-export function readTitlesForLearning(enabled, storage) {
+export function readRecordsForLearning(enabled, storage) {
   if (!enabled) {
     return []
   }
   try {
-    return recent(storage).map((r) => r.title)
+    return recent(storage)
   } catch {
     return []
   }
+}
+export function readTitlesForLearning(enabled, storage) {
+  return readRecordsForLearning(enabled, storage).map((record) => record.title)
 }
 export function recordReadToEnd(title, enabled = true, storage) {
   if (!enabled || !title) {

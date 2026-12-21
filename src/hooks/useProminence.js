@@ -9,8 +9,19 @@ import {
   scoreClickbait,
 } from "../utils/feed-triage/clickbait.js"
 import { plainText } from "../utils/feed-triage/normalize.js"
-import { affinityScore, readTitlesForLearning } from "../utils/prominence/affinity.js"
+import {
+  affinityScore,
+  readRecordsForLearning,
+  readTitlesForLearning,
+} from "../utils/prominence/affinity.js"
 import { scoreProminence } from "../utils/prominence/score.js"
+import {
+  buildAffinityCandidates,
+  buildAffinityHistory,
+  createServerAffinityStore,
+  serverAffinityById,
+  serverAffinityKey,
+} from "../utils/prominence/server-affinity.js"
 import {
   buildServerPairRecords,
   createServerPairsStore,
@@ -67,6 +78,7 @@ export function prominenceForPage(
     now = Date.now(),
     crossFeed = null,
     serverPairs = null,
+    serverAffinity = null,
     history = {},
     ownerMarks = new Map(),
     markCounts = {},
@@ -89,6 +101,7 @@ export function prominenceForPage(
       stats: previous,
       crossFeed: mergedCrossFeedFacts(entry, crossFeed, serverPairs),
       affinity: affinityScore(entry.title, history),
+      serverAffinity: serverAffinity?.get(entry.id) ?? 0,
       clickbait: scoreClickbait(entry.title, plainText(entry.content), { threshold }),
       ownerMark: entry.ownerMark ?? ownerMarks.get(entry.id) ?? null,
       imageClass: getEditorialImageClass(entry),
@@ -137,6 +150,12 @@ let pairsStore = null
 const getServerPairsStore = () =>
   (pairsStore ??= createServerPairsStore({ auth: () => authState.get() }))
 
+// The server-affinity store is module-level too, so its candidate+history cache is shared by every
+// list scope of the session.
+let affinityStore = null
+const getServerAffinityStore = () =>
+  (affinityStore ??= createServerAffinityStore({ auth: () => authState.get() }))
+
 const serverPairsFor = (pairs, rows, entries, now) => {
   const records = buildServerPairRecords(rows, entries, now)
   const adjacency = pairs.read(serverPairKey(records))
@@ -146,10 +165,25 @@ const serverPairsFor = (pairs, rows, entries, now) => {
   return { adjacency, recordsById: new Map(records.map((record) => [record.id, record])) }
 }
 
-export function createPageSession(active, pairs = null) {
+// The affinity history rows (starred always; read-to-end only while learning is on — the exact
+// phase-1 consent check) and the candidate rows of one scored page.
+const affinityWindowFor = (stars, learning, entries, now) => {
+  const history = buildAffinityHistory(
+    {
+      starred: [...stars.entries()].map(([id, star]) => ({ id, title: star.title, at: star.time })),
+      readRecords: readRecordsForLearning(learning),
+    },
+    now,
+  )
+  const candidates = buildAffinityCandidates(entries, now)
+  return { candidates, history }
+}
+
+export function createPageSession(active, pairs = null, affinity = null) {
   const stats = active ? loadSourceStats() : new Map()
   let frozen = new Map()
   let windowRef = null
+  let affinityRef = null
   function score(entries, revision, learning, routeKind, ownerMarks, markCounts) {
     if (!active) {
       return new Map()
@@ -168,6 +202,12 @@ export function createPageSession(active, pairs = null) {
         .filter((e) => e.time >= now - 30 * 86_400_000)
         .map((e) => e.title),
     }
+    const affinityWindow = affinity ? affinityWindowFor(stars, learning, entries, now) : null
+    affinityRef = affinityWindow
+    const cachedAffinityScores =
+      affinity && affinityWindow?.history.length
+        ? affinity.read(serverAffinityKey(affinityWindow.candidates, affinityWindow.history))
+        : null
     frozen = prominenceForPage(entries, {
       routeKind,
       now,
@@ -176,6 +216,7 @@ export function createPageSession(active, pairs = null) {
       frozen,
       crossFeed: rows ? buildCrossFeedIndex(rows, now) : null,
       serverPairs: pairs ? serverPairsFor(pairs, rows, entries, now) : null,
+      serverAffinity: cachedAffinityScores ? serverAffinityById(cachedAffinityScores) : null,
       ownerMarks,
       markCounts,
     })
@@ -190,7 +231,20 @@ export function createPageSession(active, pairs = null) {
     const now = Date.now()
     void pairs.refresh(buildServerPairRecords(windowRef?.read(now), entries, now))
   }
-  return { score, stats, refreshPairs }
+  // Kicks off the server-affinity request for these entries against the latest history window
+  // (starred ∪ read-to-end under consent). Empty history never sends a request. The response only
+  // reaches pages sealed after it arrived (cached per sent-id set for 10 minutes).
+  function refreshAffinity() {
+    if (!active || !affinity || !affinity.enabled() || !affinityRef) {
+      return
+    }
+    const { candidates, history } = affinityRef
+    if (history.length === 0 || candidates.length === 0) {
+      return
+    }
+    void affinity.refresh(candidates, history)
+  }
+  return { score, stats, refreshPairs, refreshAffinity }
 }
 export default function useProminence(
   entries,
@@ -204,13 +258,15 @@ export default function useProminence(
     ownerMarks,
     markCounts,
     pairsStore: pairsOption,
+    affinityStore: affinityOption,
   } = {},
 ) {
   const active = enabled && !excluded(routeKind)
   const pairs = pairsOption === undefined ? getServerPairsStore() : pairsOption
+  const affinity = affinityOption === undefined ? getServerAffinityStore() : affinityOption
   const scope = useMemo(
-    () => ({ key: scopeKey, ...createPageSession(active, pairs) }),
-    [scopeKey, active, pairs],
+    () => ({ key: scopeKey, ...createPageSession(active, pairs, affinity) }),
+    [scopeKey, active, pairs, affinity],
   )
   const result = scope.score(entries, revision, learning, routeKind, ownerMarks, markCounts)
   useEffect(() => {
@@ -218,7 +274,7 @@ export default function useProminence(
       return
     }
     // After this view is disposed (unmount or a new scope), the window-refresh continuation must not
-    // start a new server-pairs POST or take the in-flight slot.
+    // start a new server-pairs POST or a new affinity POST or take the in-flight slot.
     let disposed = false
     saveSourceStats(scope.stats)
     if (globalThis.navigator?.onLine !== false) {
@@ -227,6 +283,7 @@ export default function useProminence(
         .then(() => {
           if (!disposed) {
             scope.refreshPairs(entries)
+            scope.refreshAffinity()
           }
           return null
         })

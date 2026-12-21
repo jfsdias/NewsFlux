@@ -74,6 +74,7 @@ const DISCOVER_HEADLINES_PATH = "/api/discover/v1/headlines"
 const STORY_RANK_PATH = "/api/story-candidates/v1/rank"
 const STORY_PROFILES_PATH = "/api/story-candidates/v1/profiles"
 const STORY_NEAR_DUP_PATH = "/api/story-candidates/v1/near-duplicates"
+const STORY_AFFINITY_PATH = "/api/story-candidates/v1/affinity"
 const STORY_TRIAGE_REVIEW_PATH = "/api/story-candidates/v1/triage-review"
 
 // The repository Caddyfile's Discover route: only GET of the exact headlines path with a Miniflux
@@ -112,13 +113,14 @@ const proxyDiscover = (request, response, pathname) => {
   upstream.end()
 }
 
-// The repository Caddyfile's story-candidates routes: only POST of the rank, near-duplicates and
-// triage-review paths and GET of the profiles path with a Miniflux key reach the sidecar (here the
-// mock server's stand-in); anything else under the prefix is refused.
+// The repository Caddyfile's story-candidates routes: only POST of the rank, near-duplicates,
+// affinity and triage-review paths and GET of the profiles path with a Miniflux key reach the
+// sidecar (here the mock server's stand-in); anything else under the prefix is refused.
 const proxyStoryCandidates = (request, response, pathname) => {
   const allowed =
     (pathname === STORY_RANK_PATH && request.method === "POST") ||
     (pathname === STORY_NEAR_DUP_PATH && request.method === "POST") ||
+    (pathname === STORY_AFFINITY_PATH && request.method === "POST") ||
     (pathname === STORY_TRIAGE_REVIEW_PATH && request.method === "POST") ||
     (pathname === STORY_PROFILES_PATH && request.method === "GET")
   if (!allowed || !request.headers["x-miniflux-api-key"]) {
@@ -136,10 +138,14 @@ const proxyStoryCandidates = (request, response, pathname) => {
         "x-miniflux-api-key": request.headers["x-miniflux-api-key"],
         "content-type": request.headers["content-type"] ?? "application/json",
         // Prominence's phase-2a near-duplicates calls are marked with this header (see
-        // src/utils/prominence/server-pairs.js); Caddy's reverse_proxy forwards it, so the
-        // stand-in must too for the mock to tell the two callers apart.
+        // src/utils/prominence/server-pairs.js); its phase-2b affinity calls with this one (see
+        // src/utils/prominence/server-affinity.js); Caddy's reverse_proxy forwards them, so the
+        // stand-in must too for the mock to tell the callers apart.
         ...(request.headers["x-newsflux-prominence-pairs"]
           ? { "x-newsflux-prominence-pairs": request.headers["x-newsflux-prominence-pairs"] }
+          : {}),
+        ...(request.headers["x-newsflux-prominence-affinity"]
+          ? { "x-newsflux-prominence-affinity": request.headers["x-newsflux-prominence-affinity"] }
           : {}),
       },
     },
