@@ -72,6 +72,7 @@ const ArticleCard = ({
   displayTitle,
   entry,
   feed,
+  metaBadge,
   previewContent,
   quickActions,
   sourceDescriptionId,
@@ -114,6 +115,7 @@ const ArticleCard = ({
           <span className="card-source-title" id={sourceDescriptionId}>
             {sourceName}
           </span>
+          {metaBadge}
           <span aria-hidden="true">·</span>
           {entry.starred && <IconStarFill aria-hidden="true" className="icon-starred" />}
           <time className="card-time" dateTime={entry.published_at}>

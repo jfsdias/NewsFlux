@@ -153,6 +153,7 @@ const ArticleGridCard = ({
   entry,
   feed,
   media = "auto",
+  metaBadge,
   onCoverFailed,
   failedCover = false,
   quickActions,
@@ -320,6 +321,7 @@ const ArticleGridCard = ({
             {showFeedIcon && (
               <FeedSourceMark className="grid-card-feed-icon" feed={feed} size={20} />
             )}
+            {metaBadge}
             <span className="grid-card-source-title" id={sourceDescriptionId}>
               {sourceName}
             </span>

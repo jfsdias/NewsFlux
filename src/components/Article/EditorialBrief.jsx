@@ -11,6 +11,7 @@ const EditorialBrief = ({
   displayTitle,
   entry,
   feed,
+  metaBadge,
   quickActions,
   sourceDescriptionId,
   sourceName,
@@ -24,6 +25,7 @@ const EditorialBrief = ({
         <span className="editorial-brief-source" id={sourceDescriptionId}>
           {sourceName}
         </span>
+        {metaBadge}
         <span aria-hidden="true">·</span>
         {entry.starred && <IconStarFill aria-hidden="true" className="icon-starred" />}
         <time className="editorial-brief-time" dateTime={entry.published_at}>
