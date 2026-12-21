@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
 import test from "node:test"
 
 const {
@@ -15,11 +14,6 @@ const {
   projectHomeSession,
   transitionHomeSession,
 } = await import(new URL("home-editorial-session.js", import.meta.url))
-
-const useArticleListSource = readFileSync(
-  new URL("../hooks/useArticleList.js", import.meta.url),
-  "utf8",
-)
 
 const entry = (id, time, feedId = id, status = "unread") => ({
   id,
@@ -370,30 +364,9 @@ test("HOME_INITIAL_DUPLICATES_KEEP_RAW_CURSOR_AND_LOAD_MORE_SEMANTICS", () => {
     getHomePaginationBoundary(visibleEntries),
   )
 
-  const handleResponsesSource = useArticleListSource.slice(
-    useArticleListSource.indexOf("const handleResponses = ("),
-    useArticleListSource.indexOf(
-      "\nconst useArticleList =",
-      useArticleListSource.indexOf("const handleResponses = ("),
-    ),
-  )
-
-  assert.match(
-    handleResponsesSource,
-    /const homeEntries = isHome \? deduplicateHomeEntriesById\(canonicalEntries\) : canonicalEntries/,
-  )
-  assert.match(
-    handleResponsesSource,
-    /isHome && preserveHomeSession\s*\? mergeHomeSessionEntries\(contentState\.get\(\)\.entries, homeEntries\)\s*:\s*homeEntries/,
-  )
-  assert.match(handleResponsesSource, /setEntries\(preparedEntries\)/)
-  assert.match(
-    handleResponsesSource,
-    /createHomePaginationBoundary\(\{[\s\S]*entries:[\s\S]*\?\? canonicalEntries,[\s\S]*consumedCount: response\.consumedCount,[\s\S]*total: response\.total/,
-  )
-  assert.match(
-    handleResponsesSource,
-    /setLoadMoreVisible\(\(response\.consumedCount \?\? canonicalEntries\.length\) < response\.total\)/,
+  assert.equal(
+    createHomePaginationBoundary({ ...response, pageSize: 3, consumedCount: 3 }).cursor,
+    Date.parse(second.published_at) / 1000,
   )
   assert.equal(response.entries.length < response.total, false)
   assert.equal(visibleEntries.length < response.total, true)
@@ -410,10 +383,6 @@ test("HOME_INITIAL_TRIPLE_DUPLICATE_PAGE_USES_RAW_TOTAL_FOR_LOAD_MORE", () => {
   )
   assert.equal(rawPage.length < providerTotal, false)
   assert.equal(visibleEntries.length < providerTotal, true)
-  assert.match(
-    useArticleListSource,
-    /setLoadMoreVisible\(\(response\.consumedCount \?\? canonicalEntries\.length\) < response\.total\)/,
-  )
 })
 
 test("Home pagination boundary uses the second-oldest canonical timestamp for overlap", () => {

@@ -585,3 +585,48 @@ test("the offline sync can reuse a snapshot answer only from the last minute and
     fetchImplementation = null
   }
 })
+
+test("list retries a transient 503 before isolation", async () => {
+  const limits = []
+  try {
+    fetchImplementation = async (url) => {
+      limits.push(new URL(url).searchParams.get("limit"))
+      return limits.length === 1
+        ? new Response(null, { status: 503 })
+        : Response.json({ total: 1, entries: [validEntryResponse()] })
+    }
+    const page = await getAllEntries("unread", { limit: 4 })
+    assert.equal(page.entries.length, 1)
+    assert.deepEqual(limits, ["4", "4"])
+  } finally {
+    fetchImplementation = null
+  }
+})
+
+test("a transient probe failure retains the healthy half", async () => {
+  let attempts = 0
+  try {
+    fetchImplementation = async (url) => {
+      const query = new URL(url).searchParams
+      if (query.get("limit") === "2") {
+        return Response.json(null)
+      }
+      const id = Number(query.get("offset")) + 1
+      if (id === 1) {
+        attempts += 1
+        if (attempts === 1) {
+          throw new TypeError("temporary")
+        }
+      }
+      return Response.json({ total: 2, entries: [validEntryResponse({ id })] })
+    }
+    const page = await getAllEntries("unread", { limit: 2 })
+    assert.deepEqual(
+      page.entries.map(({ id }) => id),
+      [1, 2],
+    )
+    assert.equal(attempts, 2)
+  } finally {
+    fetchImplementation = null
+  }
+})

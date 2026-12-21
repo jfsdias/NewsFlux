@@ -55,7 +55,7 @@ const getScopeStatus = (source, settings) => {
 
 export const hasReaderPaginationContinuation = (response, pageSize) => {
   const entries = Array.isArray(response) ? response : response?.entries
-  if (!Array.isArray(entries) || entries.length < pageSize) {
+  if (!Array.isArray(entries) || (response?.consumedCount ?? entries.length) < pageSize) {
     return false
   }
 
@@ -222,12 +222,14 @@ export const resolveReaderNavigation = async (input) => {
 
   let sequenceIds = initialSequence
   let latestTotal = null
+  let consumedCount
   while (
     canContinue(direction, {
       entries: currentEntries,
       paginationEntries,
       sequenceIds,
       total: latestTotal,
+      consumedCount,
     })
   ) {
     if (!isCurrent()) {
@@ -250,6 +252,7 @@ export const resolveReaderNavigation = async (input) => {
       return result("stale")
     }
     const pageEntries = Array.isArray(response) ? response : response?.entries
+    consumedCount = response?.consumedCount ?? pageEntries?.length
     latestTotal = Array.isArray(response) ? null : (response?.total ?? null)
     if (!Array.isArray(pageEntries) || pageEntries.length === 0) {
       break

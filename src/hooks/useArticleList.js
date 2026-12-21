@@ -424,6 +424,7 @@ const useArticleList = (source, sourceId, getEntries) => {
         articleListSnapshotIdentity !== null &&
         contentState.get().articleListSnapshotIdentity === articleListSnapshotIdentity
       if (!preservesHomeSnapshot && !preservesNonHomeSnapshot) {
+        contentState.setKey("hasSkipped", false)
         if (source === "home") {
           setEntries([])
           setTotal(0)

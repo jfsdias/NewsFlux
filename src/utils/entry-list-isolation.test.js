@@ -22,7 +22,7 @@ const simulate = (limit, bad, offset = 0) => {
 }
 
 test("isolates single and multiple failures in order, including nonzero offsets", async () => {
-  for (const limit of [2, 7, 20, 100, 250]) {
+  for (const limit of [2, 7, 20, 100, 250, 257, 512, 1000]) {
     for (const index of [0, Math.floor(limit / 2), limit - 1]) {
       const page = await simulate(limit, [index + 4], 4)
       assert.deepEqual(
@@ -34,21 +34,24 @@ test("isolates single and multiple failures in order, including nonzero offsets"
       assert.equal(page.consumedCount, limit)
     }
   }
+  const large = await simulate(1000, [0, 499])
+  assert.equal(large.entries.length, 998)
+  assert.equal(large.skippedCount, 2)
   const pair = await simulate(8, [1, 3])
   assert.equal(pair.skippedCount, 2)
   assert.deepEqual(pair.entries, [0, 2, 4, 5, 6, 7])
 })
 test("outages and exhausted budgets preserve the initial error and stop", async () => {
   for (const [limit, expected] of [
-    [8, 3],
-    [1024, 17],
+    [1000, 3],
+    [1024, 41],
   ]) {
     let calls = 0
     await assert.rejects(
       isolateEntryList(
         (start) => {
           calls += 1
-          if (limit === 8 || start === 0) {
+          if (limit === 1000 || start < 512) {
             throw calls === 1 ? network : Object.assign(new Error("probe"), { name: "FetchError" })
           }
           return { entries: [start], total: limit }

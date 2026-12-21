@@ -16,7 +16,8 @@ export const isolateEntryList = async (fetchWindow, offset, limit, offline = () 
     original = error
   }
 
-  let remaining = 16
+  // Count windows, independently of transport retries. Allow two paths down the tree.
+  let remaining = Math.max(16, 4 * Math.ceil(Math.log2(limit)))
   let total
   const probe = async (start, size) => {
     if (offline() || remaining === 0) {

@@ -87,13 +87,13 @@ const useReaderNavigation = ({ source, sourceId, getEntries, homeProjection }) =
         return false
       }
       const latest = contentState.get()
-      if (source === "home") {
+      if (source === "home" || (latest.hasSkipped && !Number.isFinite(context.total))) {
         return Boolean(latest.loadMoreVisible)
       }
       const total = context.total ?? latest.total
       const paginationEntries = context.paginationEntries ?? context.entries ?? latest.entries
       return Number.isFinite(total)
-        ? total > paginationEntries.length
+        ? total > (context.consumedCount ?? paginationEntries.length)
         : Boolean(latest.loadMoreVisible)
     },
     [source],
@@ -173,6 +173,9 @@ const useReaderNavigation = ({ source, sourceId, getEntries, homeProjection }) =
       }
 
       setEntries(appended.entries)
+      if (response?.skippedCount) {
+        contentState.setKey("hasSkipped", true)
+      }
       if (Number.isFinite(response?.total)) {
         setTotal(response.total)
         setLoadMoreVisible(hasReaderPaginationContinuation(response, settings.pageSize))

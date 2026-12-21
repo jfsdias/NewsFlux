@@ -38,8 +38,9 @@ const validatePage = (body) => {
 }
 
 const getValidatedEntryList = async (url) => {
-  const [path, query] = url.split("?")
-  const params = new URLSearchParams(query)
+  const separator = url.indexOf("?")
+  const path = separator === -1 ? url : url.slice(0, separator)
+  const params = new URLSearchParams(separator === -1 ? "" : url.slice(separator + 1))
   const offset = Number(params.get("offset"))
   const limit = Number(params.get("limit"))
   // Give the full request first refusal on the offline copy. Only an unanswered
@@ -48,14 +49,14 @@ const getValidatedEntryList = async (url) => {
     if (Object.is(size, limit)) {
       return validatePage(
         await withOfflineFallback(
-          () => apiClient.get(url, { retry: false }),
+          () => apiClient.get(url),
           (offline) => offline.readEntryList(url),
         ),
       )
     }
     params.set("offset", String(start))
     params.set("limit", String(size))
-    return validatePage(await apiClient.get(`${path}?${params.toString()}`, { retry: false }))
+    return validatePage(await apiClient.get(`${path}?${params.toString()}`, { retry: 1 }))
   }
   const page = await isolateEntryList(fetchWindow, offset, limit, isBrowserOffline)
   return withPendingChanges(requireUsablePage(page))
