@@ -7,10 +7,13 @@ import {
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { memo, useCallback, useMemo } from "react"
+import { memo, useCallback, useMemo, useRef } from "react"
 import { useLocation, useNavigate } from "react-router"
 
+import useBottomBarPill from "@/hooks/useBottomBarPill"
 import { polyglotState } from "@/hooks/useLanguage"
+import useModalToggle from "@/hooks/useModalToggle"
+import { isPhotoSliderVisibleState } from "@/hooks/usePhotoSlider"
 import useWindowClass from "@/hooks/useWindowClass"
 import { contentState, setActiveContent } from "@/store/contentState"
 import { dataState, unreadTotalState } from "@/store/dataState"
@@ -38,6 +41,18 @@ const CompactNavigation = () => {
   const { starredCount, unreadTodayCount } = useStore(dataState, {
     keys: ["starredCount", "unreadTodayCount"],
   })
+  // Sheets and menus keep the bar fully shown (DESIGN.md §6.1 pill rule): the settings sheet, the
+  // add-feed sheet, the photo slider and any Arco overlay the pill hook detects in the DOM.
+  const { addFeedModalVisible, settingsModalVisible } = useModalToggle()
+  const isPhotoSliderVisible = useStore(isPhotoSliderVisibleState)
+
+  const navRef = useRef(null)
+  const { isPill, restore } = useBottomBarPill({
+    enabled: isVisible,
+    isForcedVisible: settingsModalVisible || addFeedModalVisible || isPhotoSliderVisible,
+    navRef,
+    resetKey: location.pathname,
+  })
 
   const activeKey = useMemo(
     () => resolveCompactNavActiveKey(location.pathname),
@@ -48,9 +63,21 @@ const CompactNavigation = () => {
     (path) => {
       navigate(path)
       setActiveContent(null)
+      restore()
     },
-    [navigate],
+    [navigate, restore],
   )
+
+  // A tap on the pill brings the full bar back (DESIGN.md §6.1). In the pill every destination is
+  // still one tap away — the pill renders all destinations as icon-only buttons at >= 44px
+  // targets (see the comment on .compact-nav-bar-pill in CompactNavigation.css for why not the
+  // active destination's icon + label) — so a tap on a destination navigates and expands, and a
+  // tap on the active destination or the pill's padding just expands.
+  const handlePillTap = useCallback(() => {
+    if (isPill) {
+      restore()
+    }
+  }, [isPill, restore])
 
   if (!isVisible || !polyglot) {
     return null
@@ -113,12 +140,18 @@ const CompactNavigation = () => {
 
   return (
     <nav
+      ref={navRef}
       aria-label={navAriaLabel}
-      className="compact-nav-bar"
+      className={classNames("compact-nav-bar", { "compact-nav-bar-pill": isPill })}
+      data-pill={isPill ? "true" : undefined}
       data-testid="compact-nav-bar"
       data-window-class={windowClass}
     >
-      <div className="compact-nav-items nf-glass-bar">
+      <div
+        className="compact-nav-items nf-glass-bar"
+        data-testid="compact-nav-items"
+        onClick={handlePillTap}
+      >
         {items.map((item) => {
           const { Icon, badge, count, countType, isActive, key, label, onClick } = item
           const accessibleName = formatNavigationCountLabel(label, count, {

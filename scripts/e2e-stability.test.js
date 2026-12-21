@@ -240,7 +240,8 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("RESILIENT-") &&
         !id.startsWith("NF-0503-") &&
         !id.startsWith("FEED-TRIAGE-") &&
-        !id.startsWith("NF-0601-"),
+        !id.startsWith("NF-0601-") &&
+        !id.startsWith("BAR-PILL-"),
     ).length,
     69,
   )
@@ -319,6 +320,16 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-NAV-")).length, 18)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FEED-TRIAGE-")).length, 15)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0601-")).length, 6)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("BAR-PILL-")).length, 5)
+  for (const id of [
+    "BAR-PILL-1-390",
+    "BAR-PILL-2",
+    "BAR-PILL-3",
+    "BAR-PILL-4-reduced-motion",
+    "BAR-PILL-5-black-greys",
+  ]) {
+    assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
+  }
   for (const id of [
     "NF-0601-BRIEFING-DUO-CLOSED",
     "NF-0601-AI-OFF",

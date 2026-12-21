@@ -207,42 +207,11 @@ body[arco-theme="dark"] {
     inset 0 0 1px 0 hsla(0, 0%, 100%, 0.15), 0 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 
-body[color-name="Orange"] {
-  --gray-1: 245 245 244;
-  --gray-2: 231 229 228;
-  --gray-3: 214 211 209;
-  --gray-4: 168 162 158;
-  --gray-5: 120 113 108;
-  --gray-6: 87 83 78;
-  --gray-7: 68 64 60;
-  --gray-8: 41 37 36;
-  --gray-9: 28 25 23;
-  --gray-10: 12 10 9;
-  --color-bg-1: rgb(250 250 249);
-  --color-bg-2: rgb(250 250 249);
-  --color-bg-3: rgb(250 250 249);
-  --color-bg-4: rgb(250 250 249);
-  --color-bg-5: rgb(250 250 249);
-}
-
-body[arco-theme="dark"][color-name="Orange"] {
-  --gray-1: 28 25 23;
-  --gray-2: 41 37 36;
-  --gray-3: 68 64 60;
-  --gray-4: 87 83 78;
-  --gray-5: 120 113 108;
-  --gray-6: 168 162 158;
-  --gray-7: 214 211 209;
-  --gray-8: 231 229 228;
-  --gray-9: 245 245 244;
-  --gray-10: 250 250 249;
-
-  --color-bg-1: rgb(12 10 9);
-  --color-bg-2: rgb(28 25 23);
-  --color-bg-3: rgb(41 37 36);
-  --color-bg-4: rgb(68 64 60);
-  --color-bg-5: rgb(87 83 78);
-}
+/* Grey ramps are neutral for every accent family (DESIGN.md §2.2, owner 2026-12-20, D8): no
+   body[color-name=...] rule may redefine --gray-*, --color-bg-*, --color-fill-*, --color-border-*,
+   --color-text-* or --color-neutral-*. Only the accent tokens (--primary-*, --nf-accent-*) change
+   per family, and only via applyColor (src/utils/colors.js). src/utils/theme-accent-families.test.js
+   asserts the grey tokens are identical across all six families in every theme. */
 
 /* Off-state Arco switch track. Scoped so other --color-fill-4 consumers keep the panel colour. */
 body .arco-switch:not(.arco-switch-checked) {

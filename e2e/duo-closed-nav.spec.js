@@ -374,6 +374,15 @@ for (const { id, width, height } of PHONES) {
       }
 
       // 2. Badges: capped, at most 25% of the icon covered, inside their tab, label clear.
+      // The bottom bar shrinks to a pill while the page is scrolled (BAR-PILL); this geometry is
+      // about the full bar, so measure back at the top of the page.
+      await page.evaluate(() => {
+        const scroller = document.querySelector(".sources-page")
+        if (scroller) {
+          scroller.scrollTop = 0
+        }
+      })
+      await settle(page)
       const nav = await navReport(page)
       expect(nav.items.map(({ key }) => key)).toEqual([
         "home",

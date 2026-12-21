@@ -34,6 +34,12 @@
   gap: 4px;
   border-radius: 28px;
   pointer-events: auto;
+  transition:
+    width var(--nf-motion-medium, 0.22s) ease,
+    height var(--nf-motion-medium, 0.22s) ease,
+    padding var(--nf-motion-medium, 0.22s) ease,
+    border-radius var(--nf-motion-medium, 0.22s) ease,
+    gap var(--nf-motion-medium, 0.22s) ease;
 }
 
 .compact-nav-item {
@@ -59,7 +65,9 @@
   touch-action: manipulation;
   transition:
     color var(--nf-motion-fast, 0.15s) ease,
-    background-color var(--nf-motion-fast, 0.15s) ease;
+    background-color var(--nf-motion-fast, 0.15s) ease,
+    width var(--nf-motion-medium, 0.22s) ease,
+    height var(--nf-motion-medium, 0.22s) ease;
 }
 
 .compact-nav-item:hover {
@@ -149,4 +157,49 @@
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
+}
+
+/*
+ * Pill state (DESIGN.md §6.1: the bottom bar shrinks to a compact pill after ~24px of downward
+ * scroll and comes back on upward scroll or a tap; useBottomBarPill drives the state).
+ *
+ * Choice of pill content: the pill shows ALL destinations as icon-only buttons at >= 44px targets
+ * (5 x 44px + padding = 232px, fits every priority phone from 320px up), not just the active
+ * destination's icon + label. Reason: the pill must keep every destination reachable in one tap —
+ * with only the active destination shown, the other four would need two taps (expand, then choose).
+ * Icon-only is acceptable here only because the full bar carries the icon + one-word label for every
+ * destination (DESIGN.md §6.1's "never icon-only" applies to the bar itself); each pill button
+ * keeps its full aria-label. A tap on the pill (padding or the active destination) expands the bar
+ * again. The pill keeps the same .nf-glass-bar material as the full bar — glass fill, blur, and the
+ * solid --nf-glass-fill-solid fallback under prefers-reduced-transparency — and the frame keeps its
+ * safe-area padding, so insets are respected in both states. The frame's height does not change, so
+ * collapsing never reflows the list (no scroll-clamp loop).
+ *
+ * Motion: geometry transitions use --nf-motion-medium, which the reduced-motion media query in
+ * theme.css sets to 0ms, and the labels swap with display:none — so under prefers-reduced-motion
+ * there is no slide or scale, just a plain swap.
+ */
+.compact-nav-bar-pill .compact-nav-items {
+  width: auto;
+  max-width: calc(100% - 8px);
+  height: 48px;
+  padding: 0 6px;
+  gap: 0;
+  border-radius: 24px;
+}
+
+.compact-nav-bar-pill .compact-nav-item {
+  flex: 0 0 auto;
+  width: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  height: 44px;
+}
+
+.compact-nav-bar-pill .compact-nav-label {
+  display: none;
+}
+
+.compact-nav-bar-pill .compact-nav-icon-wrapper::before {
+  inset: -3px -4px;
 }

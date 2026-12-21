@@ -576,4 +576,9 @@ export const EXPECTED_SCENARIOS = [
   { id: "NF-0601-ORIGINAL-LINKS", state: "PASSED" },
   { id: "NF-0601-NO-WRITES", state: "PASSED" },
   { id: "NF-0601-DUO-OPEN-FOLD", state: "PASSED" },
+  { id: "BAR-PILL-1-390", state: "PASSED" },
+  { id: "BAR-PILL-2", state: "PASSED" },
+  { id: "BAR-PILL-3", state: "PASSED" },
+  { id: "BAR-PILL-4-reduced-motion", state: "PASSED" },
+  { id: "BAR-PILL-5-black-greys", state: "PASSED" },
 ]
