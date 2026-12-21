@@ -89,6 +89,7 @@
     "logout_success": "Sessão encerrada com sucesso",
     "add_feed": "Adicionar uma fonte",
     "navigation_menu": "Menu de navegação",
+    "show_navigation": "Mostrar navegação (%{label})",
     "collapse": "Recolher barra lateral",
     "expand": "Expandir barra lateral",
     "user_menu": "Menu do usuário",

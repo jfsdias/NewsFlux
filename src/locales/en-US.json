@@ -89,6 +89,7 @@
     "logout_success": "Successfully logged out",
     "add_feed": "Add a source",
     "navigation_menu": "Navigation menu",
+    "show_navigation": "Show navigation (%{label})",
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
     "user_menu": "User menu",

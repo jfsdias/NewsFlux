@@ -404,3 +404,194 @@ test("OLED Arco backgrounds override every accent ramp", () => {
     }
   }
 })
+
+// --- Grey ramps are neutral for every accent family (DESIGN.md §2.2, owner 2026-12-20, D8) ---
+
+// Arco's grey ramps and every neutral NewsFlux token: surfaces, ink, separators, borders, fills
+// and the glass recipe. Accent-derived tokens (--primary-*, --nf-accent-*, --nf-state-*,
+// --nf-focus-ring) are deliberately not grey and may change per family.
+const GREY_TOKEN_PATTERN =
+  /^--(?:gray-\d+|color-(?:bg|fill|border|text|neutral)(?:-\d+)?|nf-(?:canvas|surface[\w-]*|text[\w-]*|separator[\w-]*|card-border|control-track-off|scrollbar-thumb|source-mark[\w-]*|code-[\w-]+|glass[\w-]*))$/
+
+const stripCssComments = (css) => css.replaceAll(/\/\*[\s\S]*?\*\//g, "")
+
+// Parses a stylesheet into source-ordered rules, descending into @media blocks (their conditions
+// apply equally to every family, so they cannot skew the comparison).
+const parseCssRules = (css) => {
+  const rules = []
+  const walk = (text) => {
+    let index = 0
+    while (index < text.length) {
+      const open = text.indexOf("{", index)
+      if (open === -1) {
+        return
+      }
+      const selector = text.slice(index, open).trim()
+      let depth = 1
+      let close = open + 1
+      while (close < text.length && depth > 0) {
+        if (text[close] === "{") {
+          depth += 1
+        } else if (text[close] === "}") {
+          depth -= 1
+        }
+        close += 1
+      }
+      const body = text.slice(open + 1, close - 1)
+      if (selector.startsWith("@")) {
+        walk(body)
+      } else if (selector) {
+        rules.push({ selector, body })
+      }
+      index = close
+    }
+  }
+  walk(stripCssComments(css))
+  return rules
+}
+
+const parseAttrs = (attrText) => {
+  const attrs = []
+  for (const match of attrText.matchAll(/\[([^\]=~|^$*\s]+)(?:="([^"]*)")?\]/g)) {
+    attrs.push({ name: match[1], value: match[2] })
+  }
+  return attrs
+}
+
+const BODY_SELECTOR = /^body((?:\[[^\]]*\])*)$/
+
+// Whether one comma-part of a rule's selector styles the <body> element itself in the given
+// context (theme attributes + accent family). Descendant/class selectors never land on body.
+const selectorMatchesBodyContext = (selectorPart, context) => {
+  let rest = selectorPart.trim()
+  if (rest.startsWith(":root")) {
+    const root = /^:root((?:\[[^\]]*\])*)\s*/.exec(rest)
+    if (!root) {
+      return false
+    }
+    for (const attr of parseAttrs(root[1])) {
+      if (attr.name === "data-pure-black" && !context.pureBlack) {
+        return false
+      }
+    }
+    rest = rest.slice(root[0].length)
+  }
+  const body = BODY_SELECTOR.exec(rest)
+  if (!body) {
+    return false
+  }
+  for (const attr of parseAttrs(body[1])) {
+    if (attr.name === "arco-theme" && attr.value === "dark" && !context.dark) {
+      return false
+    }
+    if (attr.name === "color-name" && attr.value !== context.family) {
+      return false
+    }
+  }
+  return true
+}
+
+const specificityOf = (selectorPart) => [
+  (selectorPart.match(/\[[^\]]*\]/g) ?? []).length +
+    (selectorPart.match(/(?<!:):(?!:)[\w-]+/g) ?? []).length,
+  (selectorPart.match(/\b(?:body|:root)\b/g) ?? []).length,
+]
+
+// Resolves the grey tokens a <body> carries in one theme context for one accent family, applying
+// the matching body rules in specificity then source order (a mini cascade for body rules only).
+const resolveBodyGreyTokens = (rules, context) => {
+  const matched = []
+  for (const [order, rule] of rules.entries()) {
+    for (const part of rule.selector.split(",")) {
+      if (selectorMatchesBodyContext(part, context)) {
+        matched.push({ rule, order, specificity: specificityOf(part) })
+        break
+      }
+    }
+  }
+  matched.sort(
+    (a, b) =>
+      a.specificity[0] - b.specificity[0] ||
+      a.specificity[1] - b.specificity[1] ||
+      a.order - b.order,
+  )
+  const tokens = {}
+  for (const { rule } of matched) {
+    for (const declaration of rule.body.split(";")) {
+      const colon = declaration.indexOf(":")
+      if (colon === -1) {
+        continue
+      }
+      const property = declaration.slice(0, colon).trim()
+      if (GREY_TOKEN_PATTERN.test(property)) {
+        tokens[property] = declaration.slice(colon + 1).trim()
+      }
+    }
+  }
+  return tokens
+}
+
+test("grey tokens are identical for every accent family in light, dark and Black", () => {
+  const css = readFileSync(path.join(sourceRoot, "theme.css"), "utf8")
+  const rules = parseCssRules(css)
+  const themes = {
+    light: { dark: false, pureBlack: false },
+    dark: { dark: true, pureBlack: false },
+    black: { dark: true, pureBlack: true },
+  }
+  for (const [themeName, themeContext] of Object.entries(themes)) {
+    const perFamily = {}
+    for (const name of REQUIRED_COLOR_NAMES) {
+      perFamily[name] = resolveBodyGreyTokens(rules, { ...themeContext, family: name })
+    }
+    const reference = perFamily.Blue
+    assert.ok(
+      Object.keys(reference).length > 10,
+      `${themeName}: expected the body to resolve a grey ramp, got ${Object.keys(reference).length} tokens`,
+    )
+    for (const name of REQUIRED_COLOR_NAMES) {
+      assert.deepEqual(
+        perFamily[name],
+        reference,
+        `${themeName}: grey tokens differ for the ${name} family`,
+      )
+    }
+  }
+  // Spot checks: the ramps really resolve per theme (and Black really is pure black); they just
+  // never depend on the family.
+  const light = resolveBodyGreyTokens(rules, { dark: false, pureBlack: false, family: "Blue" })
+  const dark = resolveBodyGreyTokens(rules, { dark: true, pureBlack: false, family: "Blue" })
+  const black = resolveBodyGreyTokens(rules, { dark: true, pureBlack: true, family: "Blue" })
+  assert.equal(light["--nf-canvas"], "#f1f1ee")
+  assert.equal(dark["--nf-canvas"], "#0f0f10")
+  assert.equal(black["--nf-canvas"], "#000000")
+  assert.equal(black["--color-bg-1"], "#000000")
+  assert.notEqual(dark["--nf-text-primary"], light["--nf-text-primary"])
+})
+
+test("applyColor writes only accent tokens, never a grey ramp token", () => {
+  const accentProperty = /^--(?:primary-\d+|nf-accent[\w-]*|nf-on-accent)$/
+  for (const name of REQUIRED_COLOR_NAMES) {
+    for (const isDark of [true, false]) {
+      const setProperties = new Map()
+      const mockDocument = {
+        body: {
+          style: { setProperty: (key, value) => setProperties.set(key, value) },
+          setAttribute: () => {},
+        },
+      }
+      const prevDoc = globalThis.document
+      try {
+        globalThis.document = mockDocument
+        applyColor(name, isDark)
+      } finally {
+        globalThis.document = prevDoc
+      }
+      assert.ok(setProperties.size > 0, `${name} ${isDark}: applyColor set nothing`)
+      for (const key of setProperties.keys()) {
+        assert.match(key, accentProperty, `${name} ${isDark}: non-accent property ${key}`)
+        assert.ok(!GREY_TOKEN_PATTERN.test(key), `${name} ${isDark}: grey token ${key}`)
+      }
+    }
+  }
+})

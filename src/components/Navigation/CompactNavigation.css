@@ -34,6 +34,12 @@
   gap: 4px;
   border-radius: 28px;
   pointer-events: auto;
+  transition:
+    width var(--nf-motion-medium, 0.22s) ease,
+    height var(--nf-motion-medium, 0.22s) ease,
+    padding var(--nf-motion-medium, 0.22s) ease,
+    border-radius var(--nf-motion-medium, 0.22s) ease,
+    gap var(--nf-motion-medium, 0.22s) ease;
 }
 
 .compact-nav-item {
@@ -59,7 +65,9 @@
   touch-action: manipulation;
   transition:
     color var(--nf-motion-fast, 0.15s) ease,
-    background-color var(--nf-motion-fast, 0.15s) ease;
+    background-color var(--nf-motion-fast, 0.15s) ease,
+    width var(--nf-motion-medium, 0.22s) ease,
+    height var(--nf-motion-medium, 0.22s) ease;
 }
 
 .compact-nav-item:hover {
@@ -72,17 +80,23 @@
   outline-offset: -2px;
 }
 
-/* Active tab: accent icon and label with a soft pill behind the icon (no outlined box). */
+/* Active tab: the accent stays on the icon and the soft indicator pill behind it (DESIGN.md §2.2
+   accent scope); the label uses the primary ink so it keeps >= 7:1 on the bar's 90% fill in every
+   theme and family (asserted by BAR-PILL-6). */
 .compact-nav-item-active {
-  color: var(--nf-accent);
+  color: var(--nf-text-primary, var(--color-text-1));
   background-color: transparent;
   border-color: transparent;
   font-weight: 600;
 }
 
 .compact-nav-item-active:hover {
-  color: var(--nf-accent);
+  color: var(--nf-text-primary, var(--color-text-1));
   background-color: transparent;
+}
+
+.compact-nav-item-active .compact-nav-icon-wrapper {
+  color: var(--nf-accent);
 }
 
 .compact-nav-item-active .compact-nav-icon-wrapper::before {
@@ -149,4 +163,80 @@
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
+}
+
+/*
+ * Bar fill guard (DESIGN.md §6.1): bars keep the glass material with a high-opacity fill (88-92%),
+ * so a label keeps >= 7:1 contrast over ANY content scrolling underneath (worst case: pure white
+ * or pure black composited through the fill). The shared glass recipe's 60% fill is for cards and
+ * popovers; the bottom bar uses 90% of its solid surface colour instead, and the full solid under
+ * prefers-reduced-transparency / prefers-contrast (same conditions as liquid-glass.css).
+ */
+.compact-nav-bar .compact-nav-items {
+  background-color: color-mix(in srgb, var(--nf-glass-fill-solid) 90%, transparent);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .compact-nav-bar .compact-nav-items {
+    background-color: var(--nf-glass-fill-solid);
+  }
+}
+
+/*
+ * Pill state (DESIGN.md §6.1: the bottom bar shrinks to a compact pill after ~24px of downward
+ * scroll and comes back on upward scroll or a tap; useBottomBarPill drives the state).
+ *
+ * Choice of pill content (lead decision): the pill shows ONLY the active destination — icon + its
+ * one-word label (+ its unread badge) in a compact glass capsule >= 44px tall, the same pattern as a
+ * minimized tab bar. DESIGN.md §6.1 says the bottom navigation is "never icon-only", so icon-only
+ * pill buttons are out; with a single labelled destination the other four are two taps away (tap to
+ * expand, then tap the destination), which the lead accepted. A tap anywhere on the pill restores
+ * the full bar and does not navigate (CompactNavigation renders the pill's button with restore as
+ * its only handler). The label uses the primary ink rather than the accent so it holds >= 7:1 on
+ * the 90% fill in every theme (asserted by BAR-PILL-6); the icon keeps the accent. The pill keeps
+ * the .nf-glass-bar material (blur, border, specular rim) with the 88-92% fill above, and the
+ * frame keeps its safe-area padding, so insets are respected in both states. The frame's height
+ * does not change, so collapsing never reflows the list (no scroll-clamp loop).
+ *
+ * Motion: geometry transitions use --nf-motion-medium, which the reduced-motion media query in
+ * theme.css sets to 0ms — so under prefers-reduced-motion there is no slide or scale, just a plain
+ * swap.
+ */
+.compact-nav-bar-pill .compact-nav-items {
+  width: auto;
+  max-width: calc(100% - 8px);
+  height: 48px;
+  padding: 0 8px;
+  gap: 0;
+  border-radius: 24px;
+}
+
+.compact-nav-bar-pill .compact-nav-item {
+  flex: 0 0 auto;
+  flex-direction: row;
+  gap: 6px;
+  width: auto;
+  min-width: 44px;
+  max-width: none;
+  height: 44px;
+  padding: 0 14px 0 10px;
+}
+
+/* The pill's label is primary ink (not the accent) so it keeps >= 7:1 on the 90% fill. */
+.compact-nav-bar-pill .compact-nav-item,
+.compact-nav-bar-pill .compact-nav-item-active {
+  color: var(--nf-text-primary, var(--color-text-1));
+}
+
+.compact-nav-bar-pill .compact-nav-icon-wrapper {
+  color: var(--nf-accent);
+}
+
+.compact-nav-bar-pill .compact-nav-icon-wrapper::before {
+  inset: -3px -6px;
+}
+
+.compact-nav-bar-pill .compact-nav-badge {
+  top: -7px;
+  right: -7px;
 }
