@@ -1,11 +1,15 @@
-import test from "node:test"
+/* eslint-disable import/extensions -- Direct Node ESM tests require relative paths with extensions. */
 import assert from "node:assert/strict"
+import test from "node:test"
+
 import {
-  updateSourceStats,
-  wordStats,
+  loadSourceStats,
   medianGapHours,
   percentile70,
-  loadSourceStats,
+  plainWordCount,
+  saveSourceStats,
+  updateSourceStats,
+  wordStats,
 } from "./source-stats.js"
 test("rolling window and robust statistics", () => {
   const s = updateSourceStats(
@@ -14,7 +18,7 @@ test("rolling window and robust statistics", () => {
       id,
       score: id,
       content: "a b",
-      published_at: new Date(id * 3600000).toISOString(),
+      published_at: new Date(id * 3_600_000).toISOString(),
     })),
   )
   assert.equal(s.seen.length, 100)
@@ -25,4 +29,17 @@ test("rolling window and robust statistics", () => {
   assert.equal(percentile70({ scores: [1, 2, 3, 4, 5, 6, 7, 8, 9] }), null)
   assert.equal(percentile70({ scores: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }, 10), 7)
   assert.deepEqual(loadSourceStats({ getItem: () => "{" }), new Map())
+})
+
+test("strips markup and keeps only 300 sources", () => {
+  assert.equal(plainWordCount("<p>one two</p><script>three</script>"), 2)
+  const data = new Map()
+  const storage = { getItem: (k) => data.get(k), setItem: (k, v) => data.set(k, v) }
+  saveSourceStats(
+    new Map(Array.from({ length: 301 }, (_, i) => [String(i), updateSourceStats(undefined, [])])),
+    storage,
+  )
+  const restored = loadSourceStats(storage)
+  assert.equal(restored.size, 300)
+  assert.equal(restored.has("0"), false)
 })
