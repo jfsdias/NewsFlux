@@ -9,7 +9,11 @@ const home = async (openApp) => {
     width: 466,
     height: 678,
     touch: true,
-    settings: { themeMode: "dark", markReadBy: "manually" },
+    settings: {
+      themeMode: "dark",
+      markReadBy: "manually",
+      compactNavDestinations: ["home", "all", "today", "starred"],
+    },
   })
   const tools = page.getByRole("button", { name: "Home tools" })
   const toggle = page.getByRole("switch", { name: "Balance sources" })

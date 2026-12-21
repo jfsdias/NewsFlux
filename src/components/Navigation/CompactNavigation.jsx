@@ -17,9 +17,11 @@ import { isPhotoSliderVisibleState } from "@/hooks/usePhotoSlider"
 import useWindowClass from "@/hooks/useWindowClass"
 import { contentState, setActiveContent } from "@/store/contentState"
 import { dataState, unreadTotalState } from "@/store/dataState"
+import { compactNavDestinationsState } from "@/store/settingsState"
 import {
   COMPACT_NAV_DESTINATIONS,
   resolveCompactNavActiveKey,
+  resolveCompactNavVisibleDestinations,
   shouldRenderCompactNavigation,
 } from "@/utils/compact-navigation"
 import { formatNavigationBadge, formatNavigationCountLabel } from "@/utils/source-navigation"
@@ -41,6 +43,14 @@ const CompactNavigation = () => {
   const { starredCount, unreadTodayCount } = useStore(dataState, {
     keys: ["starredCount", "unreadTodayCount"],
   })
+  // The owner's bottom-bar pick (DESIGN.md §6.1: at most 4 destinations). The bar renders them
+  // in canonical order; a hidden destination keeps its route reachable elsewhere and simply gets
+  // no tab here.
+  const compactNavDestinations = useStore(compactNavDestinationsState)
+  const visibleDestinationKeys = useMemo(
+    () => resolveCompactNavVisibleDestinations(compactNavDestinations),
+    [compactNavDestinations],
+  )
   // Sheets and menus keep the bar fully shown (DESIGN.md §6.1 pill rule): the settings sheet, the
   // add-feed sheet, the photo slider and any Arco overlay the pill hook detects in the DOM.
   const { addFeedModalVisible, settingsModalVisible } = useModalToggle()
@@ -72,9 +82,11 @@ const CompactNavigation = () => {
   // pill the bar shows only the active destination (icon + one-word label + badge, like a
   // minimized tab bar — DESIGN.md §6.1 forbids icon-only navigation), so the pill's button and its
   // padding both just expand the bar.
-  // The pill is disabled on routes with no active destination (e.g. /history): the full bar stays
-  // and every button navigates.
-  const showPill = isPill && activeKey != null
+  // The pill is disabled on routes with no active destination (e.g. /history) and when the
+  // active destination is hidden by the owner's pick: the full bar stays (with no active item)
+  // and every shown button navigates.
+  const isActiveDestinationVisible = activeKey != null && visibleDestinationKeys.includes(activeKey)
+  const showPill = isPill && isActiveDestinationVisible
   const handlePillTap = useCallback(() => {
     if (showPill) {
       restore()
@@ -143,10 +155,11 @@ const CompactNavigation = () => {
   // Pill content (lead decision; DESIGN.md §6.1 forbids icon-only navigation): in the pill the bar
   // shows ONLY the active destination — icon + its one-word label (+ its unread badge) in a
   // compact glass capsule, like a minimized tab bar. A tap anywhere on the pill restores the full
-  // bar and does NOT navigate. The pill is disabled when no destination is active (e.g.
-  // /history): the full bar stays and every button navigates.
-  const pillItems = items.filter((item) => item.isActive)
-  const visibleItems = showPill && pillItems.length > 0 ? pillItems : items
+  // bar and does NOT navigate. The pill is disabled when no shown destination is active (e.g.
+  // /history, or a hidden active destination): the full bar stays and every button navigates.
+  const barItems = items.filter((item) => visibleDestinationKeys.includes(item.key))
+  const pillItems = barItems.filter((item) => item.isActive)
+  const visibleItems = showPill && pillItems.length > 0 ? pillItems : barItems
 
   return (
     <nav

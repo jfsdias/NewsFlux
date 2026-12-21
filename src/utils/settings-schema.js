@@ -9,6 +9,10 @@ import {
   SUMMARY_LENGTHS,
   SUMMARY_MODEL_AUTO,
 } from "@/utils/article-intelligence-profile"
+import {
+  DEFAULT_COMPACT_NAV_DESTINATIONS,
+  sanitizeCompactNavDestinations,
+} from "@/utils/compact-navigation"
 import { MAX_ENTRIES_PER_PAGE, MIN_ENTRIES_PER_PAGE } from "@/utils/constants"
 import {
   CONTENT_BROWSING_DIRECTION_LTR,
@@ -192,6 +196,13 @@ const SETTINGS_SCHEMA = {
   articleListLayoutChosen: booleanSetting(false),
   articleWidth: numberSetting(69, MIN_ARTICLE_WIDTH, MAX_ARTICLE_WIDTH, { precision: 2 }),
   checkForUpdates: booleanSetting(false),
+  // Which destinations the compact bottom bar shows (DESIGN.md §6.1: at most 4, picked by the
+  // owner in Settings). Decoding drops unknown keys and duplicates and falls back to the
+  // default outside the 2..4 window, so a corrupted stored value can never break the bar.
+  compactNavDestinations: {
+    defaultValue: [...DEFAULT_COMPACT_NAV_DESTINATIONS],
+    sanitize: (value) => sanitizeCompactNavDestinations(value),
+  },
   compactSidebarGroups: booleanSetting(true),
   contentBrowsingDirection: enumSetting(
     CONTENT_BROWSING_DIRECTION_LTR,

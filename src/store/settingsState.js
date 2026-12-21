@@ -91,6 +91,13 @@ export const articleListLayoutState = selectStore(
   ({ articleListLayout }) => articleListLayout,
 )
 
+// The bottom bar's picked destinations (DESIGN.md §6.1). The array identity only changes when
+// the pick changes, so Object.is equality is enough for the computed store.
+export const compactNavDestinationsState = selectStore(
+  settingsState,
+  ({ compactNavDestinations }) => compactNavDestinations,
+)
+
 // Card, list and editorial lists fill the content area; the reader opens over them.
 export const isFullWidthArticleListLayoutState = selectStore(
   articleListLayoutState,

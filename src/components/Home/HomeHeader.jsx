@@ -16,7 +16,8 @@ import "./HomeHeader.css"
  * ("Home", the same name as the navigation tab; "Today" is a different list), then the search control
  * (passed in, it owns the search dialog) and an account button that opens Settings. The existing
  * Settings entry points (drawer profile menu, desktop sidebar) are unchanged. On phones, where the
- * tab bar keeps its five tabs, Discover (when available) is the compass beside search.
+ * tab bar shows the destinations picked in Settings (up to 4), Discover (when available) is the
+ * compass beside search.
  */
 const HomeHeader = ({ polyglot, search }) => {
   const { setSettingsModalVisible } = useModalToggle()

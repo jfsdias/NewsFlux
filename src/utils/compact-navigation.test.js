@@ -4,8 +4,18 @@ import path from "node:path"
 import test from "node:test"
 
 const compactNavModule = await import(new URL("compact-navigation.js", import.meta.url))
-const { COMPACT_NAV_DESTINATIONS, resolveCompactNavActiveKey, shouldRenderCompactNavigation } =
-  compactNavModule
+const {
+  COMPACT_NAV_DESTINATIONS,
+  COMPACT_NAV_DESTINATION_ORDER,
+  COMPACT_NAV_MAX_DESTINATIONS,
+  COMPACT_NAV_MIN_DESTINATIONS,
+  DEFAULT_COMPACT_NAV_DESTINATIONS,
+  resolveCompactNavActiveKey,
+  resolveCompactNavVisibleDestinations,
+  sanitizeCompactNavDestinations,
+  shouldRenderCompactNavigation,
+  toggleCompactNavDestination,
+} = compactNavModule
 
 test("COMPACT-NAV: destination keys integrity", () => {
   assert.equal(COMPACT_NAV_DESTINATIONS.HOME, "home")
@@ -90,6 +100,99 @@ test("COMPACT-NAV: destination keys contract and immutability", () => {
   })
   const expectedKeys = ["HOME", "ALL", "TODAY", "STARRED", "SOURCES"]
   assert.deepEqual(Object.keys(COMPACT_NAV_DESTINATIONS).toSorted(), expectedKeys.toSorted())
+})
+
+test("BAR-PICK: canonical order, limits and default are the frozen §6.1 contract", () => {
+  assert.deepEqual(
+    [...COMPACT_NAV_DESTINATION_ORDER],
+    ["home", "all", "today", "starred", "sources"],
+  )
+  assert.equal(COMPACT_NAV_MAX_DESTINATIONS, 4)
+  assert.equal(COMPACT_NAV_MIN_DESTINATIONS, 2)
+  assert.deepEqual([...DEFAULT_COMPACT_NAV_DESTINATIONS], ["home", "today", "starred", "sources"])
+})
+
+test("BAR-PICK: sanitize drops unknown keys and duplicates and keeps a valid pick order", () => {
+  assert.deepEqual(sanitizeCompactNavDestinations(["sources", "bogus", "all", "all"]), [
+    "sources",
+    "all",
+  ])
+  assert.deepEqual(sanitizeCompactNavDestinations(["today", 42, null, "home", "starred"]), [
+    "today",
+    "home",
+    "starred",
+  ])
+  assert.deepEqual(sanitizeCompactNavDestinations(["all", "today"]), ["all", "today"])
+  assert.deepEqual(sanitizeCompactNavDestinations(["starred", "sources", "home", "all"]), [
+    "starred",
+    "sources",
+    "home",
+    "all",
+  ])
+})
+
+test("BAR-PICK: sanitize falls back to the default outside the 2..4 window or off-array", () => {
+  const fallback = [...DEFAULT_COMPACT_NAV_DESTINATIONS]
+  assert.deepEqual(sanitizeCompactNavDestinations(["home"]), fallback)
+  assert.deepEqual(sanitizeCompactNavDestinations([]), fallback)
+  assert.deepEqual(
+    sanitizeCompactNavDestinations(["home", "all", "today", "starred", "sources"]),
+    fallback,
+  )
+  assert.deepEqual(sanitizeCompactNavDestinations("home,today"), fallback)
+  assert.deepEqual(sanitizeCompactNavDestinations(null), fallback)
+  assert.deepEqual(sanitizeCompactNavDestinations({ 0: "home" }), fallback)
+  // The default itself is never returned by reference.
+  assert.notEqual(sanitizeCompactNavDestinations(["home"]), DEFAULT_COMPACT_NAV_DESTINATIONS)
+})
+
+test("BAR-PICK: visible destinations render in canonical order regardless of pick order", () => {
+  assert.deepEqual(resolveCompactNavVisibleDestinations(["sources", "all", "home"]), [
+    "home",
+    "all",
+    "sources",
+  ])
+  assert.deepEqual(
+    resolveCompactNavVisibleDestinations(["sources", "starred", "today", "all", "home"]),
+    ["home", "all", "today", "starred"],
+  )
+  assert.deepEqual(resolveCompactNavVisibleDestinations(["bogus"]), [])
+  assert.deepEqual(resolveCompactNavVisibleDestinations(), [])
+  assert.deepEqual(
+    [...resolveCompactNavVisibleDestinations(DEFAULT_COMPACT_NAV_DESTINATIONS)],
+    ["home", "today", "starred", "sources"],
+  )
+})
+
+test("BAR-PICK: toggle respects the 4-maximum and the 2-minimum", () => {
+  assert.deepEqual(toggleCompactNavDestination(["home", "today"], "starred"), [
+    "home",
+    "today",
+    "starred",
+  ])
+  assert.deepEqual(
+    toggleCompactNavDestination(["home", "today", "starred", "sources"], "all"),
+    null,
+  )
+  assert.deepEqual(toggleCompactNavDestination(["home", "today", "starred"], "today"), [
+    "home",
+    "starred",
+  ])
+  assert.deepEqual(toggleCompactNavDestination(["home", "today"], "today"), null)
+  assert.equal(toggleCompactNavDestination(["home", "today"], "bogus"), null)
+})
+
+test("BAR-PICK: CompactNavigation renders only the picked destinations and gates the pill on them", () => {
+  const componentPath = path.resolve("src/components/Navigation/CompactNavigation.jsx")
+  const componentSource = fs.readFileSync(componentPath, "utf8")
+
+  // The bar filters its items through the owner's pick, in canonical order.
+  assert.ok(componentSource.includes("compactNavDestinationsState"))
+  assert.ok(componentSource.includes("resolveCompactNavVisibleDestinations"))
+  assert.ok(componentSource.includes("visibleDestinationKeys.includes(item.key)"))
+  // A hidden active destination shows no pill (same as /history) and no active item.
+  assert.ok(componentSource.includes("visibleDestinationKeys.includes(activeKey)"))
+  assert.ok(!componentSource.includes("localStorage"))
 })
 
 test("COMPACT-NAV: no persistent state contract", () => {

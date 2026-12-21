@@ -48,7 +48,14 @@ const open = (openApp, { viewport, path = "/all", settings = {}, touch = true })
     touch,
     // Row-menu geometry is asserted on the base list; feed triage adds a badge/menu item and
     // is covered by e2e/feed-triage.spec.js.
-    settings: { feedTriage: false, markReadBy: "manually", markReadOnScroll: false, ...settings },
+    settings: {
+      feedTriage: false,
+      markReadBy: "manually",
+      markReadOnScroll: false,
+      // BAR-PICK: AUDIT-R2-2 taps the All tab, so the pick keeps "all" on the bar.
+      compactNavDestinations: ["home", "all", "today", "starred"],
+      ...settings,
+    },
   })
 
 const intersects = (a, b) =>

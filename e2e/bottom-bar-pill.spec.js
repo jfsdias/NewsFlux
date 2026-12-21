@@ -73,7 +73,14 @@ const openPhoneList = async (openApp, { path = "/all", settings = {} } = {}) => 
     ...PHONE,
     touch: true,
     deviceScaleFactor: 2,
-    settings: { markReadBy: "manually", markReadOnScroll: false, showStatus: "all", ...settings },
+    settings: {
+      markReadBy: "manually",
+      markReadOnScroll: false,
+      showStatus: "all",
+      // BAR-PICK: the pill scenarios run on /all, so the pick keeps "all" (and "today") on the bar.
+      compactNavDestinations: ["home", "all", "today", "starred"],
+      ...settings,
+    },
   })
   return page
 }

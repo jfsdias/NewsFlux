@@ -1,0 +1,94 @@
+/* Settings > Appearance > Bottom bar picker: one checkbox row per bar destination, icon plus
+   label exactly like the bar. Every row is a full >= 44px tap target (the whole label toggles
+   the checkbox); labels wrap instead of ellipsizing. Dark theme first, existing tokens only. */
+.bottom-bar-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  max-width: 360px;
+}
+
+.bottom-bar-picker-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.bottom-bar-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: var(--nf-radius-control, 8px);
+  color: var(--nf-text-primary);
+  font: var(--nf-type-body);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.bottom-bar-picker-row:hover {
+  background-color: var(--color-fill-2);
+}
+
+.bottom-bar-picker-checkbox {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--nf-accent);
+  cursor: pointer;
+}
+
+.bottom-bar-picker-icon {
+  flex: 0 0 auto;
+  color: var(--nf-text-secondary);
+  font-size: 20px;
+}
+
+.bottom-bar-picker-row-on .bottom-bar-picker-icon {
+  color: var(--nf-accent);
+}
+
+.bottom-bar-picker-row-on .bottom-bar-picker-label {
+  font-weight: 600;
+}
+
+/* Wraps, never ellipsized (DESIGN.md: titles wrap, they are not cut). */
+.bottom-bar-picker-label {
+  min-width: 0;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+.bottom-bar-picker-row:focus-within {
+  outline: 2px solid var(--nf-accent-focus, var(--nf-focus-ring, rgb(var(--primary-6))));
+  outline-offset: -2px;
+}
+
+/* Locked rows (4 picks reached, or the 2-pick minimum): visibly off, not clickable. */
+.bottom-bar-picker-row-disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.bottom-bar-picker-row-disabled:hover {
+  background-color: transparent;
+}
+
+.bottom-bar-picker-row-disabled .bottom-bar-picker-checkbox {
+  cursor: default;
+}
+
+.bottom-bar-picker-hint {
+  margin: 6px 0 0;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-meta);
+}
+
+@media screen and (max-width: 768px) {
+  .bottom-bar-picker {
+    max-width: none;
+  }
+}

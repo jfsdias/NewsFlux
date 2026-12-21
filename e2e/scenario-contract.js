@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 export const E2E_SCENARIO_CONTRACT_VERSION = 102
+=======
+export const E2E_SCENARIO_CONTRACT_VERSION = 101
+>>>>>>> 9eee66e6 (feat(nav): pick up to 4 bottom-bar destinations)
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -593,4 +597,11 @@ export const EXPECTED_SCENARIOS = [
   { id: "OWNER-MARK-2", state: "PASSED" },
   { id: "OWNER-MARK-3", state: "PASSED" },
   { id: "OWNER-MARK-4", state: "PASSED" },
+  { id: "BAR-PICK-1-390", state: "PASSED" },
+  { id: "BAR-PICK-2-344", state: "PASSED" },
+  { id: "BAR-PICK-3", state: "PASSED" },
+  { id: "BAR-PICK-4-limit", state: "PASSED" },
+  { id: "BAR-PICK-5-minimum-344", state: "PASSED" },
+  { id: "BAR-PICK-6-hidden-active", state: "PASSED" },
+  { id: "BAR-PICK-7-corrupt-344", state: "PASSED" },
 ]

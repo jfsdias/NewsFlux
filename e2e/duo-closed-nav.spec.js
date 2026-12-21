@@ -60,7 +60,11 @@ const openPhone = (openApp, { path, width, height, scheme }) =>
     height,
     touch: true,
     deviceScaleFactor: 3,
-    settings: { themeMode: scheme, showStatus: "all" },
+    settings: {
+      themeMode: scheme,
+      showStatus: "all",
+      compactNavDestinations: ["home", "all", "today", "starred"],
+    },
   })
 
 const expandAllCategories = async (page) => {

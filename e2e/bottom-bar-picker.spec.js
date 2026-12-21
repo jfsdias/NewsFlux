@@ -1,0 +1,275 @@
+import { expect, test } from "./support/fixtures.js"
+
+/*
+ * BAR-PICK — the compact bottom bar shows at most 4 destinations picked by the owner in
+ * Settings › Appearance › Bottom bar (DESIGN.md §6.1; default Home, Today, Starred, Sources).
+ *
+ *  1. At 390x844 with no stored pick the bar shows exactly the default 4 (home, today, starred,
+ *     sources — "all" hidden), in canonical order, every tab >= 44px tall, no label ellipsized.
+ *  2. At 344x882 a stored pick ["sources","all","home"] renders in canonical order
+ *     (home, all, sources): the bar order never follows the pick order.
+ *  3. Toggling a row in the picker changes the bar immediately and survives a reload; the stored
+ *     settings keep the pick.
+ *  4. With 4 picks on, the unchecked rows are disabled with the "Turn one off to pick another."
+ *     hint; every row is a >= 44px target.
+ *  5. With 2 picks on, the checked rows are disabled with the "Keep at least 2." hint (344x882).
+ *  6. On a route whose destination is hidden (/all with the default pick) the bar shows no active
+ *     item and never shrinks to a pill on scroll; the shown tabs still navigate.
+ *  7. A corrupted stored value (unknown keys, duplicates, 5 valid keys, or a single key) falls
+ *     back to the default 4 (checked at 344x882).
+ *
+ * Reachability of a hidden destination (verified, no new navigation invented): the medium rail
+ * (MediumNavigation, every width >= 600 incl. phone landscape) and the desktop sidebar list all
+ * five; on compact itself /all and every category come from the list title picker, feeds and
+ * categories from the picker, Home lanes and the Sources page, /history from the list menu.
+ */
+
+const PHONE_390 = { width: 390, height: 844 }
+const PHONE_344 = { width: 344, height: 882 }
+const LIST_SCROLLER = ".entry-list.adaptive-scroll-area-native"
+const NAV = '[data-testid="compact-nav-bar"]'
+const NAV_ITEMS_SELECTOR = `${NAV} .compact-nav-item`
+const DEFAULT_PICK = ["home", "today", "starred", "sources"]
+
+const settle = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 80))),
+      ),
+  )
+
+const openPhone = async (openApp, { path = "/", viewport = PHONE_390, settings } = {}) => {
+  const { page } = await openApp({
+    path,
+    ...viewport,
+    touch: true,
+    deviceScaleFactor: 2,
+    // No `settings` argument means no seed init script, so a reload keeps what the page stored
+    // (BAR-PICK-3 asserts exactly that).
+    ...(settings
+      ? {
+          settings: {
+            markReadBy: "manually",
+            markReadOnScroll: false,
+            showStatus: "all",
+            ...settings,
+          },
+        }
+      : {}),
+  })
+  await expect(page.locator(NAV)).toBeVisible()
+  await settle(page)
+  return page
+}
+
+const navKeys = (page) =>
+  page
+    .locator(NAV_ITEMS_SELECTOR)
+    .evaluateAll((elements) => elements.map((element) => element.dataset.navKey))
+
+const activeNavKeys = (page) =>
+  page
+    .locator(`${NAV_ITEMS_SELECTOR}.compact-nav-item-active`)
+    .evaluateAll((elements) => elements.map((element) => element.dataset.navKey))
+
+const pillState = (page) => page.locator(NAV).evaluate((element) => element.dataset.pill ?? null)
+
+// Opens Settings › Appearance on the phone and returns the picker rows.
+const openBottomBarPicker = async (page) => {
+  await page.getByRole("button", { name: "Account and settings" }).click()
+  const dialog = page.getByRole("dialog", { name: "Settings" })
+  await expect(dialog).toBeVisible()
+  await dialog.locator('[data-settings-tab-key="appearance"]').click()
+  await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible()
+  const picker = page.getByTestId("bottom-bar-picker")
+  await expect(picker).toBeVisible()
+  return { dialog, picker }
+}
+
+const closeSettings = async (page, dialog) => {
+  // Escape steps back from the subpage to the list, then closes Settings.
+  await page.keyboard.press("Escape")
+  await expect(dialog.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+}
+
+test("BAR-PICK-1-390: at 390x844 the default bar shows exactly Home, Today, Starred, Sources — 4 tabs, canonical order, >= 44px, no ellipsized label", async ({
+  openApp,
+}) => {
+  const page = await openPhone(openApp, { path: "/", viewport: PHONE_390 })
+
+  expect(await navKeys(page)).toEqual(DEFAULT_PICK)
+  expect(await activeNavKeys(page)).toEqual(["home"])
+
+  const items = page.locator(NAV_ITEMS_SELECTOR)
+  const count = await items.count()
+  expect(count).toBe(4)
+  for (let index = 0; index < count; index += 1) {
+    const box = await items.nth(index).boundingBox()
+    expect(box.height).toBeGreaterThanOrEqual(44)
+    // The label fits its tab at this width (the picker's own rows additionally never ellipsize).
+    const metrics = await items
+      .nth(index)
+      .locator(".compact-nav-label")
+      .evaluate((element) => ({
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
+      }))
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1)
+  }
+})
+
+test("BAR-PICK-2-344: at 344x882 a stored pick renders in canonical order, not pick order", async ({
+  openApp,
+}) => {
+  const page = await openPhone(openApp, {
+    path: "/sources",
+    viewport: PHONE_344,
+    settings: { compactNavDestinations: ["sources", "all", "home"] },
+  })
+
+  expect(await navKeys(page)).toEqual(["home", "all", "sources"])
+  expect(await activeNavKeys(page)).toEqual(["sources"])
+  const box = await page.locator(NAV_ITEMS_SELECTOR).first().boundingBox()
+  expect(box.height).toBeGreaterThanOrEqual(44)
+})
+
+test("BAR-PICK-3: toggling a row in the Bottom bar picker changes the bar and survives a reload", async ({
+  openApp,
+}) => {
+  // No seeded settings: the pick the scenario makes in the UI is the only stored one.
+  const page = await openPhone(openApp, { path: "/", viewport: PHONE_390 })
+  expect(await navKeys(page)).toEqual(DEFAULT_PICK)
+
+  const { dialog, picker } = await openBottomBarPicker(page)
+  await expect(picker.getByTestId("bottom-bar-pick-today")).toBeChecked()
+  // 4 picks are on, so the unchecked "all" row is locked meanwhile.
+  await expect(picker.getByTestId("bottom-bar-pick-all")).toBeDisabled()
+  await picker.getByTestId("bottom-bar-pick-today").click()
+  await expect(picker.getByTestId("bottom-bar-pick-today")).not.toBeChecked()
+
+  await closeSettings(page, dialog)
+  expect(await navKeys(page)).toEqual(["home", "starred", "sources"])
+  expect(await activeNavKeys(page)).toEqual(["home"])
+
+  // The pick is persisted through the settings encode path and survives a reload.
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("settings"))?.compactNavDestinations),
+    )
+    .toEqual(["home", "starred", "sources"])
+  await page.reload()
+  await expect(page.locator(NAV)).toBeVisible()
+  await settle(page)
+  expect(await navKeys(page)).toEqual(["home", "starred", "sources"])
+})
+
+test("BAR-PICK-4-limit: with 4 picks on, the unchecked rows are disabled with the max hint, rows >= 44px", async ({
+  openApp,
+}) => {
+  const page = await openPhone(openApp, { path: "/", viewport: PHONE_390 })
+
+  const { dialog, picker } = await openBottomBarPicker(page)
+  for (const key of DEFAULT_PICK) {
+    await expect(picker.getByTestId(`bottom-bar-pick-${key}`)).toBeChecked()
+  }
+  const allBox = picker.getByTestId("bottom-bar-pick-all")
+  await expect(allBox).toBeDisabled()
+  await expect(page.getByTestId("bottom-bar-picker-hint")).toHaveText(
+    "Turn one off to pick another.",
+  )
+
+  const rows = picker.locator(".bottom-bar-picker-row")
+  expect(await rows.count()).toBe(5)
+  for (let index = 0; index < 5; index += 1) {
+    const box = await rows.nth(index).boundingBox()
+    expect(box.height).toBeGreaterThanOrEqual(44)
+    const label = rows.nth(index).locator(".bottom-bar-picker-label")
+    const metrics = await label.evaluate((element) => ({
+      overflow: getComputedStyle(element).textOverflow,
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+    }))
+    expect(metrics.overflow).not.toBe("ellipsis")
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1)
+  }
+  // The bar itself still shows the default 4.
+  expect(await navKeys(page)).toEqual(DEFAULT_PICK)
+
+  await closeSettings(page, dialog)
+})
+
+test("BAR-PICK-5-minimum-344: with 2 picks on, the checked rows are disabled with the min hint at 344x882", async ({
+  openApp,
+}) => {
+  const page = await openPhone(openApp, {
+    path: "/",
+    viewport: PHONE_344,
+    settings: { compactNavDestinations: ["home", "sources"] },
+  })
+  expect(await navKeys(page)).toEqual(["home", "sources"])
+
+  const { dialog, picker } = await openBottomBarPicker(page)
+  await expect(picker.getByTestId("bottom-bar-pick-home")).toBeChecked()
+  await expect(picker.getByTestId("bottom-bar-pick-home")).toBeDisabled()
+  await expect(picker.getByTestId("bottom-bar-pick-sources")).toBeChecked()
+  await expect(picker.getByTestId("bottom-bar-pick-sources")).toBeDisabled()
+  await expect(picker.getByTestId("bottom-bar-pick-all")).toBeEnabled()
+  await expect(page.getByTestId("bottom-bar-picker-hint")).toHaveText("Keep at least 2.")
+
+  await closeSettings(page, dialog)
+})
+
+test("BAR-PICK-6-hidden-active: on /all with the default pick the bar shows no active item and no pill on scroll, and shown tabs still navigate", async ({
+  openApp,
+  mock,
+}) => {
+  const page = await openPhone(openApp, { path: "/all", viewport: PHONE_390 })
+  // "all" is hidden by the default pick: the route is active but no tab is.
+  expect(await navKeys(page)).toEqual(DEFAULT_PICK)
+  expect(await activeNavKeys(page)).toEqual([])
+
+  // Make the list scrollable, then wheel down: the pill must NOT appear (same as /history).
+  await mock.inject(600, { feed: 1 })
+  await page.reload()
+  await expect(page.locator(LIST_SCROLLER).first()).toBeVisible()
+  await expect(page.locator(`${LIST_SCROLLER} [role="list"] a.article-entry`).first()).toBeVisible()
+  await expect(page.locator(NAV)).toBeVisible()
+  await settle(page)
+  expect(await activeNavKeys(page)).toEqual([])
+
+  const box = await page.locator(LIST_SCROLLER).first().boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 300))
+  await page.mouse.wheel(0, 160)
+  await settle(page)
+  expect(await pillState(page)).toBeNull()
+  expect(await page.locator(`${NAV}.compact-nav-bar-pill`).count()).toBe(0)
+  // The full bar stays and its tabs navigate.
+  expect(await navKeys(page)).toEqual(DEFAULT_PICK)
+  await page.getByTestId("compact-nav-today").click()
+  await expect(page).toHaveURL(/\/today$/u)
+  await expect(page.getByTestId("compact-nav-today")).toHaveAttribute("aria-current", "page")
+})
+
+test("BAR-PICK-7-corrupt-344: a corrupted stored pick falls back to the default 4 at 344x882", async ({
+  openApp,
+}) => {
+  // Five valid keys (more than 4) and a single valid key (fewer than 2) both fall back.
+  const fiveKeys = await openPhone(openApp, {
+    path: "/",
+    viewport: PHONE_344,
+    settings: {
+      compactNavDestinations: ["bogus", "home", "all", "today", "starred", "sources", "all"],
+    },
+  })
+  expect(await navKeys(fiveKeys)).toEqual(DEFAULT_PICK)
+
+  const oneKey = await openPhone(openApp, {
+    path: "/",
+    viewport: PHONE_344,
+    settings: { compactNavDestinations: ["only-one", 7, null] },
+  })
+  expect(await navKeys(oneKey)).toEqual(DEFAULT_PICK)
+})
