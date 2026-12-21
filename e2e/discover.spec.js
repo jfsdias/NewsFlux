@@ -455,16 +455,21 @@ test("DISCOVER-13: Block source hides a source and Settings unblocks it", async 
   await expect(rows(page).first()).toBeVisible()
   expect(await hostsShown(page)).not.toContain("daily-lantern.test")
 
+  await page.getByRole("button", { name: "More actions for Harbour Courier" }).first().click()
+  await page.getByRole("menuitem", { name: "Block source" }).click()
+
   await page.getByTestId("medium-navigation-rail").getByRole("button", { name: "Settings" }).click()
   const dialog = page.getByRole("dialog")
   await dialog.getByRole("tab", { name: "Discover", exact: true }).click()
   const blocked = dialog.getByRole("list", { name: "Blocked sources" })
   await expect(blocked).toContainText("Daily Lantern")
   await blocked.getByRole("button", { name: "Unblock Daily Lantern" }).click()
+  // The pressed button leaves with its row; focus goes to the one that takes its place.
+  await expect(blocked.getByRole("button", { name: "Unblock Harbour Courier" })).toBeFocused()
+  await page.keyboard.press("Enter")
   await expect(dialog.getByText("No blocked sources.")).toBeVisible()
-  // The Unblock button unmounts on click, which can drop focus to <body> before the keypress
-  // lands; the modal then never sees the Escape. Park focus on a stable control in the dialog.
-  await dialog.getByRole("switch", { name: "Show Discover" }).focus()
+  // The last row is gone: focus is on the message, not on <body>, so Escape still closes Settings.
+  await expect(dialog.getByText("No blocked sources.")).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(dialog).toHaveCount(0)
   await expect.poll(() => hostsShown(page)).toContain("daily-lantern.test")

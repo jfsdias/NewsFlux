@@ -1,6 +1,7 @@
 import { Button, Switch } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
+import { useEffect, useRef } from "react"
 
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
@@ -65,6 +66,27 @@ const DiscoverSettings = () => {
       "discoverWorldEditions",
     ],
   })
+
+  const blockedRef = useRef(null)
+  const unblockedIndexRef = useRef(null)
+
+  // The pressed Unblock button leaves with its row. Focus moves to the button that takes its place,
+  // or to the empty message, so it never falls to <body>, where Escape no longer closes Settings.
+  useEffect(() => {
+    const index = unblockedIndexRef.current
+    if (index === null) {
+      return
+    }
+    unblockedIndexRef.current = null
+    const buttons = blockedRef.current?.querySelectorAll(".discover-unblock-button") ?? []
+    const target = buttons[Math.min(index, buttons.length - 1)] ?? blockedRef.current
+    target?.focus({ preventScroll: true })
+  }, [discoverBlockedSources])
+
+  const unblock = (host, index) => {
+    unblockedIndexRef.current = index
+    updateSettings({ discoverBlockedSources: unblockSource(discoverBlockedSources, host) })
+  }
 
   return (
     <SettingSection title={polyglot.t("discover.settings_section")}>
@@ -165,10 +187,16 @@ const DiscoverSettings = () => {
           title={polyglot.t("discover.blocked_label")}
         >
           {discoverBlockedSources.length === 0 ? (
-            <span className="discover-settings-empty">{polyglot.t("discover.blocked_empty")}</span>
+            <span ref={blockedRef} className="discover-settings-empty" tabIndex={-1}>
+              {polyglot.t("discover.blocked_empty")}
+            </span>
           ) : (
-            <ul aria-label={polyglot.t("discover.blocked_label")} className="discover-blocked-list">
-              {discoverBlockedSources.map(({ host, name }) => (
+            <ul
+              ref={blockedRef}
+              aria-label={polyglot.t("discover.blocked_label")}
+              className="discover-blocked-list"
+            >
+              {discoverBlockedSources.map(({ host, name }, index) => (
                 <li key={host} className="discover-blocked-item" data-blocked-host={host}>
                   <span className="discover-blocked-name">
                     <span>{name}</span>
@@ -177,11 +205,7 @@ const DiscoverSettings = () => {
                   <Button
                     aria-label={polyglot.t("discover.unblock_aria", { name })}
                     className="discover-unblock-button"
-                    onClick={() =>
-                      updateSettings({
-                        discoverBlockedSources: unblockSource(discoverBlockedSources, host),
-                      })
-                    }
+                    onClick={() => unblock(host, index)}
                   >
                     {polyglot.t("discover.unblock")}
                   </Button>
