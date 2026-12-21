@@ -39,16 +39,25 @@ const getBasePath = (value) => {
 }
 
 export default defineConfig(({ mode }) => {
-  const basePath = getBasePath(loadEnv(mode, __dirname).VITE_BASE_PATH)
+  const native = mode === "native"
+  const basePath = native ? "/" : getBasePath(loadEnv(mode, __dirname).VITE_BASE_PATH)
 
   return {
     base: basePath,
     plugins: [
+      native && {
+        name: "bundled-reader",
+        transformIndexHtml: {
+          order: "pre",
+          handler: (html) => html.replace("/src/main.jsx", "/src/platform/Reader.jsx"),
+        },
+      },
       react(),
       babel({
         presets: [reactCompilerPreset()],
       }),
       VitePWA({
+        disable: native,
         registerType: "prompt",
         devOptions: {
           enabled: false,
@@ -153,6 +162,7 @@ export default defineConfig(({ mode }) => {
     ],
     resolve: {
       alias: {
+        ...(native ? { "@capacitor": resolve(__dirname, "native/node_modules/@capacitor") } : {}),
         "@": resolve(__dirname, "./src"),
       },
     },
@@ -165,7 +175,7 @@ export default defineConfig(({ mode }) => {
       port: 3000,
     },
     build: {
-      outDir: "build",
+      outDir: native ? "native/www" : "build",
       chunkSizeWarningLimit: 600,
       rolldownOptions: {
         output: {

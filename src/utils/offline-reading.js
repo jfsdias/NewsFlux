@@ -1,3 +1,4 @@
+import { isNative } from "@/platform/runtime"
 // Offline reading entry points used by the API layer and the app shell. Everything that touches
 // IndexedDB or Cache Storage lives in ./offline/browser-runtime.js, loaded only when it is first needed.
 import {
@@ -25,11 +26,11 @@ export const loadOfflineRuntime = () => {
 
 export const isBrowserOffline = () => globalThis.navigator?.onLine === false
 
-// Offline reading needs the service worker (to open the app without a network) and storage.
+// The bundled shell can start offline without a controlling service worker.
 export const canKeepOfflineCopy = () =>
   getSettings("offlineArticleLimit") > 0 &&
   Boolean(
-    globalThis.navigator?.serviceWorker?.controller &&
+    (isNative || globalThis.navigator?.serviceWorker?.controller) &&
     globalThis.indexedDB &&
     globalThis.caches &&
     globalThis.crypto?.subtle,
