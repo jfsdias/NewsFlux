@@ -61,6 +61,7 @@ const {
   toggleRepeatedGroup,
   triageReviewState,
 } = await import("./feedTriageState.js") // eslint-disable-line import/extensions -- literal specifier: knip follows it, so the atoms the test reads stay counted as used
+const { clearOwnerMark, setOwnerMark } = await import("./ownerMarksState.js") // eslint-disable-line import/extensions
 
 const entries = [
   { id: 1, title: "same", status: "unread" },
@@ -125,7 +126,11 @@ test("hideClickbait hides only badged entries, and a local dismissal clears the 
 
   dismissClickbaitEntry(2, 7)
   const afterDismiss = feedTriageProjectionState.get()
-  assert.equal(afterDismiss.clickbaitById[2].isClickbait, false)
+  assert.equal(afterDismiss.clickbaitById[2].isClickbait, false, "the badge clears at once")
+  // Hiding follows the open-time snapshot only: the in-place dismissal does not un-hide the
+  // entry on the page already on screen (it follows on the next list load).
+  assert.deepEqual(projectedIds(), [1, 3])
+  updateSettings({ hideClickbait: false })
   assert.deepEqual(projectedIds(), [1, 2, 3])
 })
 
@@ -229,6 +234,92 @@ test("a hung near-duplicates request never keeps the L1+L3 marks from appearing"
     )
   } finally {
     dispose()
+  }
+})
+
+test("the worker uses the marks snapshot taken when the list was opened, never live marks", async () => {
+  start()
+  setEntries(bigEntries())
+  let resolvePairs = null
+  const dispose = startFeedTriageRuntime({
+    getPairs: () =>
+      new Promise((resolve) => {
+        resolvePairs = resolve
+      }),
+    nearDuplicatesEnabled: () => true,
+  })
+  try {
+    const first = await waitFor(() => feedTriageResultState.get().largeView === true)
+    assert.equal(first, true)
+    const initial = feedTriageResultState.get()
+    assert.equal(initial.clickbait[3]?.ownerMark, undefined)
+
+    // A mark made after the list was opened...
+    setOwnerMark(3, "clickbait", 7)
+    // ...does not change the scope, so no re-run yet; then the late L2 response upgrades the
+    // result within the same scope.
+    resolvePairs({ pairs: [], nearDupMinCosine: 0.92 })
+    const republished = await waitFor(() => feedTriageResultState.get() !== initial)
+    assert.equal(republished, true, "the L2 upgrade re-published the result")
+    // The re-run used the snapshot (no marks yet), not the live mark: nothing is baked.
+    assert.equal(feedTriageResultState.get().clickbait[3]?.ownerMark, undefined)
+    assert.equal(feedTriageResultState.get().clickbait[3]?.isClickbait, false)
+    // The live mark still badges the entry immediately...
+    updateSettings({ hideClickbait: true })
+    const projection = feedTriageProjectionState.get()
+    assert.equal(projection.clickbaitById[3].isClickbait, true, "badge via the live mark overlay")
+    // Nothing is hidden in place (entry 2 is absent only because the L1 pair collapses under 1).
+    assert.deepEqual(
+      projectedIds(),
+      bigEntries()
+        .map(({ id }) => id)
+        .filter((id) => id !== 2),
+    )
+  } finally {
+    dispose()
+    clearOwnerMark(3)
+    updateSettings({ hideClickbait: false })
+  }
+})
+
+test("a late LLM verdict is merged against the open-time marks snapshot, not live marks", async () => {
+  start()
+  setEntries(bigEntries())
+  let resolveReview = null
+  const dispose = startFeedTriageRuntime({
+    getPairs: async () => ({ pairs: [], nearDupMinCosine: 0.92 }),
+    nearDuplicatesEnabled: () => true,
+    getReview: () =>
+      new Promise((resolve) => {
+        resolveReview = resolve
+      }),
+    triageReviewEnabled: () => true,
+  })
+  try {
+    await waitFor(() => feedTriageResultState.get().largeView === true)
+    // Mark entry 3 AFTER the list was opened, then the late review answers "confirm" for it.
+    setOwnerMark(3, "clickbait", 7)
+    resolveReview({
+      available: true,
+      verdicts: [{ id: 3, kind: "clickbait", verdict: "confirm", signals: [] }],
+    })
+    await waitFor(() => triageReviewState.get().available === true)
+    const merged = feedTriageResultState.get()
+    assert.equal(
+      merged.clickbait[3].ownerMark,
+      undefined,
+      "the snapshot had no mark: nothing baked",
+    )
+    assert.equal(
+      merged.clickbait[3].llmVerdict,
+      undefined,
+      "a confirm never applies to an entry marked after opening",
+    )
+    // The live mark still badges the entry immediately.
+    assert.equal(feedTriageProjectionState.get().clickbaitById[3].isClickbait, true)
+  } finally {
+    dispose()
+    clearOwnerMark(3)
   }
 })
 
@@ -370,5 +461,200 @@ test("local feedback raises the threshold for cached scores without clearing LLM
   for (const id of [1012, 1013, 1014]) {
     dismissClickbaitEntry(id, 808)
   }
-  assert.deepEqual(projectedIds(), [1010])
+  // Hiding is not recomputed for the open page (open-time snapshot), but the badges re-derive
+  // against the moved per-feed threshold.
+  assert.deepEqual(projectedIds(), [])
+  const after = feedTriageProjectionState.get()
+  assert.equal(after.clickbaitById[1010].isClickbait, false, "threshold moved: badge cleared")
+  assert.equal(after.clickbaitById[1011].isClickbait, true, "LLM confirmation keeps its badge")
+})
+
+// --- owner marks (clickbait / not clickbait) ----------------------------------
+
+test("an in-place owner 'clickbait' mark badges but never hides the story currently shown", () => {
+  start()
+  setEntries([{ id: 2001, feed_id: 55, title: "Plain story, not badged by the model" }])
+  feedTriageResultState.set({ scope: "own1", largeView: true, groups: [], clickbait: {} })
+  feedTriageViewState.set({ scope: "own1", ids: new Set() })
+  assert.equal(feedTriageProjectionState.get().clickbaitById[2001], undefined)
+
+  setOwnerMark(2001, "clickbait", 55)
+  let projection = feedTriageProjectionState.get()
+  assert.equal(projection.clickbaitById[2001].isClickbait, true)
+  assert.deepEqual(projection.clickbaitById[2001].signals, ["owner"])
+  assert.deepEqual(projectedIds(), [2001], "marking clickbait never hides the story by itself")
+
+  updateSettings({ hideClickbait: true })
+  assert.deepEqual(
+    projectedIds(),
+    [2001],
+    "an in-place mark never hides in place, even with hideClickbait on",
+  )
+  updateSettings({ hideClickbait: false })
+  projection = feedTriageProjectionState.get()
+  assert.deepEqual(projectedIds(), [2001])
+  clearOwnerMark(2001)
+  assert.equal(feedTriageProjectionState.get().clickbaitById[2001], undefined)
+})
+
+test("a mark baked into the worker result follows hideClickbait on that list load", () => {
+  start()
+  setEntries([{ id: 2004, feed_id: 58, title: "Already marked when the list loaded" }])
+  feedTriageResultState.set({
+    scope: "own4",
+    largeView: true,
+    groups: [],
+    clickbait: {
+      2004: {
+        score: 0.9,
+        isClickbait: true,
+        signals: ["owner"],
+        threshold: 0.57,
+        ownerMark: "clickbait",
+      },
+    },
+  })
+  feedTriageViewState.set({ scope: "own4", ids: new Set() })
+  setOwnerMark(2004, "clickbait", 58) // the same mark the worker already baked in
+  updateSettings({ hideClickbait: true })
+  assert.deepEqual(projectedIds(), [], "a baked owner mark is hidden with hideClickbait")
+  assert.equal(feedTriageProjectionState.get().clickbaitById[2004].isClickbait, true)
+  updateSettings({ hideClickbait: false })
+  assert.deepEqual(projectedIds(), [2004])
+  clearOwnerMark(2004)
+})
+
+test("switching a baked 'not clickbait' to a live 'clickbait' mark badges but never hides in place", () => {
+  start()
+  setEntries([{ id: 2006, feed_id: 60, title: "Was cleared when the list was opened" }])
+  // The snapshot at list-open time had "not-clickbait" for this entry: the worker baked it.
+  feedTriageResultState.set({
+    scope: "own6",
+    largeView: true,
+    groups: [],
+    clickbait: {
+      2006: {
+        score: 0.9,
+        isClickbait: false,
+        signals: ["owner"],
+        threshold: 0.57,
+        ownerMark: "not-clickbait",
+      },
+    },
+  })
+  feedTriageViewState.set({ scope: "own6", ids: new Set() })
+  setOwnerMark(2006, "not-clickbait", 60) // the snapshot mark
+  updateSettings({ hideClickbait: true })
+  assert.deepEqual(projectedIds(), [2006], "the snapshot mark never hid it")
+
+  // The owner now switches the mark to clickbait while the list is open.
+  setOwnerMark(2006, "clickbait", 60)
+  const projection = feedTriageProjectionState.get()
+  assert.equal(projection.clickbaitById[2006].isClickbait, true, "the live mark badges it")
+  assert.deepEqual(projectedIds(), [2006], "but hiding still follows the open-time snapshot only")
+  clearOwnerMark(2006)
+  updateSettings({ hideClickbait: false })
+})
+
+test("owner marks never hide when triage is off or the view is small", () => {
+  start()
+  updateSettings({ feedTriage: false, hideClickbait: true })
+  setEntries([{ id: 2005, feed_id: 59, title: "Triage off" }])
+  feedTriageResultState.set({ scope: null, largeView: false, groups: [], clickbait: {} })
+  setOwnerMark(2005, "clickbait", 59)
+  let projection = feedTriageProjectionState.get()
+  assert.equal(projection.clickbaitById[2005].isClickbait, true)
+  assert.deepEqual(projectedIds(), [2005], "never hidden when triage is off")
+
+  updateSettings({ feedTriage: true })
+  feedTriageResultState.set({ scope: "own5", largeView: false, groups: [], clickbait: {} })
+  feedTriageViewState.set({ scope: "own5", ids: new Set() })
+  assert.deepEqual(projectedIds(), [2005], "never hidden on a small view either")
+  clearOwnerMark(2005)
+})
+
+test("LLM verdicts outrank the model threshold under reprojection; the owner mark outranks both", () => {
+  start()
+  setEntries([1020, 1021, 1022].map((id) => ({ id, feed_id: 909, title: String(id) })))
+  const base = { score: 0.6, threshold: 0.57, isClickbait: true, signals: [] }
+  feedTriageResultState.set({
+    scope: "llm1",
+    largeView: true,
+    groups: [],
+    clickbait: {
+      1020: { ...base, llmVerdict: "clear" },
+      1021: { ...base, llmVerdict: "confirm", signals: ["llm"] },
+      1022: base,
+    },
+  })
+  feedTriageViewState.set({ scope: "llm1", ids: new Set() })
+  // score 0.60 >= threshold 0.57 would badge 1022; the stored verdicts decide 1020/1021.
+  let projection = feedTriageProjectionState.get()
+  assert.equal(projection.clickbaitById[1020].isClickbait, false, "LLM clear wins over the score")
+  assert.equal(projection.clickbaitById[1021].isClickbait, true, "LLM confirm wins over the score")
+  assert.equal(projection.clickbaitById[1022].isClickbait, true)
+
+  // Reprojection against a moved per-feed threshold (0.60 -> raised): the cleared entry must
+  // not get the badge back, a confirmed one keeps it, and an unreviewed one follows the score.
+  for (const id of [1030, 1031, 1032]) {
+    setOwnerMark(id, "not-clickbait", 909)
+  }
+  projection = feedTriageProjectionState.get()
+  assert.ok(projection.clickbaitById[1022].threshold > 0.6, "threshold moved up")
+  assert.equal(projection.clickbaitById[1020].isClickbait, false, "clear survives reprojection")
+  assert.equal(projection.clickbaitById[1021].isClickbait, true, "confirm survives reprojection")
+  assert.equal(projection.clickbaitById[1022].isClickbait, false, "no verdict follows the score")
+
+  // The owner mark wins over the LLM verdict in both directions.
+  setOwnerMark(1020, "clickbait", 909)
+  assert.equal(feedTriageProjectionState.get().clickbaitById[1020].isClickbait, true)
+  setOwnerMark(1021, "not-clickbait", 909)
+  assert.equal(feedTriageProjectionState.get().clickbaitById[1021].isClickbait, false)
+  for (const id of [1020, 1021, 1022, 1030, 1031, 1032]) {
+    clearOwnerMark(id)
+  }
+})
+
+test("an owner 'not clickbait' mark clears a model badge and wins over an owner 'clickbait' mark", () => {
+  start()
+  setEntries([{ id: 2002, feed_id: 56, title: "Badged by the model" }])
+  feedTriageResultState.set({
+    scope: "own2",
+    largeView: true,
+    groups: [],
+    clickbait: {
+      2002: { score: 0.9, isClickbait: true, signals: ["curiosity_lexicon"], threshold: 0.57 },
+    },
+  })
+  feedTriageViewState.set({ scope: "own2", ids: new Set() })
+  assert.equal(feedTriageProjectionState.get().clickbaitById[2002].isClickbait, true)
+
+  setOwnerMark(2002, "not-clickbait", 56)
+  let projection = feedTriageProjectionState.get()
+  assert.equal(projection.clickbaitById[2002].isClickbait, false)
+  assert.equal(projection.clickbaitById[2002].ownerMark, "not-clickbait")
+
+  // Changing the mark to clickbait badges it again (the owner mark always wins).
+  setOwnerMark(2002, "clickbait", 56)
+  projection = feedTriageProjectionState.get()
+  assert.equal(projection.clickbaitById[2002].isClickbait, true)
+  clearOwnerMark(2002)
+  assert.equal(
+    feedTriageProjectionState.get().clickbaitById[2002].isClickbait,
+    true,
+    "back to the model verdict",
+  )
+})
+
+test("owner marks overlay even a small view where triage did not run", () => {
+  start()
+  setEntries([{ id: 2003, feed_id: 57, title: "Small view story" }])
+  feedTriageResultState.set({ scope: "own3", largeView: false, groups: [], clickbait: {} })
+  feedTriageViewState.set({ scope: "own3", ids: new Set() })
+  setOwnerMark(2003, "clickbait", 57)
+  const projection = feedTriageProjectionState.get()
+  assert.equal(projection.clickbaitById[2003].isClickbait, true)
+  assert.deepEqual(projectedIds(), [2003])
+  clearOwnerMark(2003)
+  assert.equal(feedTriageProjectionState.get().clickbaitById[2003], undefined)
 })

@@ -1,5 +1,5 @@
 import { Button } from "@arco-design/web-react"
-import { IconCheck } from "@arco-design/web-react/icon"
+import { IconCheck, IconExclamationCircle, IconRecord } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { memo } from "react"
 
@@ -16,6 +16,8 @@ const ArticleSelectionControls = memo(
     onEnter,
     onCancel,
     onMarkAsRead,
+    onMarkClickbait,
+    onMarkNotClickbait,
   }) => {
     const { polyglot } = useStore(polyglotState)
 
@@ -50,6 +52,24 @@ const ArticleSelectionControls = memo(
         >
           <IconCheck aria-hidden="true" />
           {polyglot.t("article_selection.mark_as_read")}
+        </Button>
+        <Button
+          className="nf-glass-control article-selection-mark-clickbait"
+          data-testid="selection-mark-clickbait"
+          disabled={disabled || busy || selectedCount === 0}
+          onClick={onMarkClickbait}
+        >
+          <IconExclamationCircle aria-hidden="true" />
+          {polyglot.t("article_list.mark_clickbait_action")}
+        </Button>
+        <Button
+          className="nf-glass-control article-selection-not-clickbait"
+          data-testid="selection-not-clickbait"
+          disabled={disabled || busy || selectedCount === 0}
+          onClick={onMarkNotClickbait}
+        >
+          <IconRecord aria-hidden="true" />
+          {polyglot.t("article_list.not_clickbait_action")}
         </Button>
         <Button data-selection-fallback disabled={busy} onClick={onCancel}>
           {polyglot.t("article_selection.cancel")}

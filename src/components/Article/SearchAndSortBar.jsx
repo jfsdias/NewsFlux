@@ -645,6 +645,8 @@ const SearchAndSortBar = ({
   onCancelSelection,
   onMarkOlderRead,
   onMarkSelectedRead,
+  onMarkSelectedClickbait,
+  onMarkSelectedNotClickbait,
   onRefresh,
 }) => {
   const {
@@ -861,6 +863,8 @@ const SearchAndSortBar = ({
               onCancel={onCancelSelection}
               onEnter={onEnterSelectionMode}
               onMarkAsRead={onMarkSelectedRead}
+              onMarkClickbait={onMarkSelectedClickbait}
+              onMarkNotClickbait={onMarkSelectedNotClickbait}
             />
           </div>
         ) : (
@@ -1077,6 +1081,8 @@ const SearchAndSortBar = ({
               onCancel={onCancelSelection}
               onEnter={onEnterSelectionMode}
               onMarkAsRead={onMarkSelectedRead}
+              onMarkClickbait={onMarkSelectedClickbait}
+              onMarkNotClickbait={onMarkSelectedNotClickbait}
             />
           ) : (
             infoFrom !== "history" && <ArticleStatusFilter source={infoFrom} variant="pills" />
@@ -1142,6 +1148,8 @@ const SearchAndSortBar = ({
           onCancel={onCancelSelection}
           onEnter={onEnterSelectionMode}
           onMarkAsRead={onMarkSelectedRead}
+          onMarkClickbait={onMarkSelectedClickbait}
+          onMarkNotClickbait={onMarkSelectedNotClickbait}
         />
         {!selectionMode && (
           <>

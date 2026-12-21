@@ -165,18 +165,29 @@ const TITLE_MAX_WORDS = 22
 const SHORT_BODY_WORDS = 120
 const LEAD_WORDS = 60
 
-// A feed's own threshold rises with local "not clickbait" feedback: +0.1 per 3 dismissals,
-// capped at 0.95. Never sent to the server.
-const CLICKBAIT_FEED_THRESHOLD_CEILING = 0.95
-const CLICKBAIT_DISMISSALS_PER_STEP = 3
-const CLICKBAIT_FEED_STEP = 0.1
+// A feed's own threshold moves with the owner's marks on that feed: +0.1 per 3 "not clickbait"
+// marks (ceiling 0.95), -0.05 per 3 "clickbait" marks (floor 0.5). The threshold is DERIVED from
+// the current mark counts, never from incremental counters, so changing or clearing a mark reverses
+// its contribution. Never sent to the server.
+const FEED_THRESHOLD_CEILING = 0.95
+const FEED_THRESHOLD_FLOOR = 0.5
+const MARKS_PER_STEP = 3
+const NOT_CLICKBAIT_STEP = 0.1
+const CLICKBAIT_STEP = 0.05
 
-export const feedClickbaitThreshold = (baseThreshold, dismissCount) =>
-  Math.min(
-    CLICKBAIT_FEED_THRESHOLD_CEILING,
+/**
+ * The per-feed clickbait threshold for a feed's current owner-mark counts
+ * ({ clickbait, notClickbait }; `notClickbait` may include the migrated legacy dismissal base).
+ */
+export const deriveFeedThreshold = (baseThreshold, { clickbait = 0, notClickbait = 0 } = {}) => {
+  const adjusted =
     baseThreshold +
-      CLICKBAIT_FEED_STEP * Math.floor((dismissCount ?? 0) / CLICKBAIT_DISMISSALS_PER_STEP),
-  )
+    NOT_CLICKBAIT_STEP * Math.floor((notClickbait ?? 0) / MARKS_PER_STEP) -
+    CLICKBAIT_STEP * Math.floor((clickbait ?? 0) / MARKS_PER_STEP)
+  // The 0.5 floor only ever lowers a threshold, never raises a base already below it.
+  const floor = Math.min(FEED_THRESHOLD_FLOOR, baseThreshold)
+  return Math.min(FEED_THRESHOLD_CEILING, Math.max(floor, adjusted))
+}
 
 const fold = (text) =>
   String(text ?? "")

@@ -8,10 +8,16 @@ import {
   duplicateProjectionState,
 } from "./contentState"
 import { dataState } from "./dataState"
+import {
+  feedMarkCountsState,
+  OWNER_MARK_NOT_CLICKBAIT,
+  ownerMarkByIdState,
+  setOwnerMark,
+} from "./ownerMarksState"
 import { settingsState } from "./settingsState"
 
 import { getNearDuplicates, nearDuplicatesEndpoint } from "@/utils/feed-triage/api"
-import { CLICKBAIT_MODEL, feedClickbaitThreshold } from "@/utils/feed-triage/clickbait"
+import { CLICKBAIT_MODEL, deriveFeedThreshold } from "@/utils/feed-triage/clickbait"
 import { getTriageReview, triageReviewEndpoint } from "@/utils/feed-triage/review"
 import {
   applyReviewVerdicts,
@@ -21,78 +27,14 @@ import {
   uncertainReviewItems,
 } from "@/utils/feed-triage/triage"
 
-// Local "not clickbait" feedback, per feed, never sent to the server. Each 3 dismissals raise that
-// feed's threshold by +0.1 (ceiling 0.95) — see clickbait.js.
-const dismissKey = (feedId) => `feed-triage:dismissed:${feedId}`
+// The owner's local marks (entryId -> "clickbait" | "not-clickbait") live in ownerMarksState: one
+// versioned localStorage map, never sent to the server. An entry marked "not clickbait" loses the
+// badge immediately and its feed's derived threshold moves (see ownerMarksState / clickbait.js).
 
-const readDismissCount = (feedId) => {
-  try {
-    const value = Number(globalThis.localStorage?.getItem(dismissKey(feedId)))
-    return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0
-  } catch {
-    return 0
-  }
-}
-
-export const feedTriageDismissalsState = atom({})
-
-// Entry ids the user marked "not clickbait" (local only); they lose the badge immediately and
-// their feed's counter rises (3 dismissals -> +0.1 threshold, ceiling 0.95).
-export const dismissedClickbaitEntriesState = atom(new Set())
-
-const ENTRIES_KEY = "feed-triage:not-clickbait-entries"
-
-const loadDismissedEntries = () => {
-  try {
-    const raw = globalThis.localStorage?.getItem(ENTRIES_KEY)
-    const parsed = raw ? JSON.parse(raw) : []
-    if (Array.isArray(parsed)) {
-      dismissedClickbaitEntriesState.set(
-        new Set(parsed.map(Number).filter((value) => Number.isFinite(value))),
-      )
-    }
-  } catch {
-    // No storage (SSR/tests): nothing dismissed yet.
-  }
-}
-loadDismissedEntries()
-
-const loadDismissals = () => {
-  const counts = {}
-  try {
-    for (let index = 0; index < globalThis.localStorage.length; index += 1) {
-      const key = globalThis.localStorage.key(index)
-      if (key?.startsWith("feed-triage:dismissed:")) {
-        counts[key.slice("feed-triage:dismissed:".length)] = readDismissCount(
-          key.slice("feed-triage:dismissed:".length),
-        )
-      }
-    }
-  } catch {
-    // No storage (SSR/tests): no feedback yet.
-  }
-  feedTriageDismissalsState.set(counts)
-}
-loadDismissals()
-
+// Backwards-compatible wrapper: marking one entry "not clickbait".
 export const dismissClickbaitEntry = (entryId, feedId) => {
-  const id = String(feedId)
-  const next = { ...feedTriageDismissalsState.get(), [id]: readDismissCount(id) + 1 }
-  try {
-    globalThis.localStorage?.setItem(dismissKey(id), String(next[id]))
-  } catch {
-    // Feedback is best-effort local state.
-  }
-  feedTriageDismissalsState.set(next)
-  const entries = new Set(dismissedClickbaitEntriesState.get())
-  entries.add(Number(entryId))
-  try {
-    globalThis.localStorage?.setItem(ENTRIES_KEY, JSON.stringify([...entries]))
-  } catch {
-    // Best-effort local state.
-  }
-  dismissedClickbaitEntriesState.set(entries)
-  return next[id]
+  setOwnerMark(entryId, OWNER_MARK_NOT_CLICKBAIT, feedId)
+  return feedMarkCountsState.get()[String(feedId)]?.notClickbait ?? 0
 }
 
 // The L2 answer of the last triage run (fail-open: empty when the flag is off or the server is
@@ -256,6 +198,12 @@ export const startFeedTriageRuntime = ({
   let reviewAbortController = null
   // The scope of the newest refresh: async continuations of an older refresh must not publish.
   let latestScope = null
+  // Snapshot of the owner marks (and the mark counts derived from them) taken when this list was
+  // opened: every worker run for this scope — including late L2 upgrades — uses it, never the
+  // live marks. A mark made after the list was opened therefore never hides anything (and never
+  // changes the baked verdicts) until the next list load, refresh or load-more page.
+  let marksSnapshot = Object.fromEntries(ownerMarkByIdState.get())
+  let markCountsSnapshot = feedMarkCountsState.get()
 
   const refresh = async () => {
     if (disposed) {
@@ -278,6 +226,8 @@ export const startFeedTriageRuntime = ({
     }
     const generation = ++sequence
     latestScope = scope
+    marksSnapshot = Object.fromEntries(ownerMarkByIdState.get())
+    markCountsSnapshot = feedMarkCountsState.get()
     const stillCurrent = () => !disposed && generation === sequence
 
     const clearStates = () => {
@@ -308,7 +258,8 @@ export const startFeedTriageRuntime = ({
           entries: windowEntries,
           nearDupPairs: pairs,
           nearDupMinCosine,
-          dismissCounts: feedTriageDismissalsState.get(),
+          markCounts: markCountsSnapshot,
+          ownerMarks: marksSnapshot,
           nowMs: Date.now(),
         })
       } catch {
@@ -317,7 +268,8 @@ export const startFeedTriageRuntime = ({
           result = triageView(windowEntries, {
             nearDupPairs: pairs,
             nearDupMinCosine,
-            dismissCounts: feedTriageDismissalsState.get(),
+            markCounts: markCountsSnapshot,
+            ownerMarks: marksSnapshot,
             nowMs: Date.now(),
           })
         } catch {
@@ -389,11 +341,14 @@ export const startFeedTriageRuntime = ({
         if (review.verdicts.length === 0) {
           return
         }
+        // A late verdict is merged against the open-time marks snapshot (never the live marks):
+        // snapshot owner mark > LLM verdict > model threshold for every hide/dismiss decision.
         const merged = applyReviewVerdicts(result, windowEntries, review.verdicts, {
           pairById,
           nearDupPairs: pairs,
           nearDupMinCosine,
-          dismissedIds: dismissedClickbaitEntriesState.get(),
+          ownerMarks: marksSnapshot,
+          liveOwnerMarks: ownerMarkByIdState.get(),
           nowMs: Date.now(),
         })
         feedTriageResultState.set({ scope, ...merged })
@@ -478,57 +433,87 @@ export const startFeedTriageRuntime = ({
   }
 }
 
+// Clickbait precedence for one entry: owner mark > LLM review verdict > model threshold. A stored
+// LLM "clear" keeps the badge off even when the per-feed threshold later moves below the score.
+const resolveIsClickbait = (value, threshold, mark) => {
+  if (mark === "clickbait") {
+    return true
+  }
+  if (mark === "not-clickbait") {
+    return false
+  }
+  if (value.llmVerdict === "clear") {
+    return false
+  }
+  if (value.llmVerdict === "confirm") {
+    return true
+  }
+  if (value.signals?.includes("llm") || !Number.isFinite(value.score)) {
+    return value.isClickbait
+  }
+  return value.score >= threshold
+}
+
 // View-only projection: repeated groups collapsed under their representative, clickbait entries
-// hidden when the user asked for it (reversible), canonical order untouched.
+// hidden when the user asked for it (reversible), canonical order untouched. The owner's marks
+// overlay every view: a "clickbait" mark always badges the entry, a "not clickbait" mark always
+// clears it, and the per-feed threshold is re-derived from the current marks (raised OR lowered)
+// without rerunning the worker or LLM.
 export const feedTriageProjectionState = computed(
   [
     displayedEntriesState,
     feedTriageResultState,
     feedTriageViewState,
     settingsState,
-    dismissedClickbaitEntriesState,
-    feedTriageDismissalsState,
+    ownerMarkByIdState,
+    feedMarkCountsState,
   ],
-  (entries, result, view, settings, dismissed, dismissCounts) => {
-    if (!settings.feedTriage || result.scope === null || !result.largeView) {
-      return {
-        scope: result.scope,
-        entries,
-        counts: new Map(),
-        membersByRep: new Map(),
-        clickbaitById: {},
-        hiddenClickbait: false,
-        ids: new Set(),
-      }
-    }
-    const ids = view.scope === result.scope ? view.ids : new Set()
-    const projected = projectRepeatedGroups(entries, result.groups, ids)
-    // Local "not clickbait" feedback removes the badge for that entry right away.
+  (entries, result, view, settings, ownerMarkById, markCounts) => {
+    const thresholdFor = (entry) =>
+      deriveFeedThreshold(
+        CLICKBAIT_MODEL.threshold,
+        markCounts[String(entry.feed_id ?? entry.feed?.id)] ?? {},
+      )
+    const triageOn = Boolean(settings.feedTriage) && result.scope !== null && result.largeView
+    const ids = triageOn && view.scope === result.scope ? view.ids : new Set()
+    const projected = triageOn ? projectRepeatedGroups(entries, result.groups, ids) : null
+    const source = projected ? projected.entries : entries
+    // Precedence: owner mark > LLM review verdict > model threshold. The owner's LIVE mark
+    // overlays the badge of every view (it badges/clears even when triage did not run on this
+    // view), but hiding uses only the worker's snapshot-based verdict (`result.clickbait`),
+    // which was baked from the marks taken when this list was opened: a mark set while the list
+    // is shown never hides the story from it — not even with hideClickbait on, and not when
+    // triage is off — it follows hideClickbait only on the next list load.
     const clickbaitById = {}
-    // Reapply a raised local threshold to cached scores without rerunning the worker or LLM.
     for (const entry of entries) {
       const id = Number(entry.id)
       const value = result.clickbait?.[id]
-      if (!value) {
+      const mark = ownerMarkById.get(id) ?? null
+      if (!mark && !value) {
         continue
       }
-      const count = dismissCounts[entry.feed_id ?? entry.feed?.id] ?? 0
-      const threshold = feedClickbaitThreshold(CLICKBAIT_MODEL.threshold, count)
-      const belowRaisedThreshold =
-        threshold > value.threshold && value.score < threshold && !value.signals?.includes("llm")
-      clickbaitById[id] =
-        dismissed.has(id) || belowRaisedThreshold
-          ? { ...value, threshold, isClickbait: false }
-          : value
+      const threshold = thresholdFor(entry)
+      if (!value) {
+        clickbaitById[id] = {
+          score: mark === "clickbait" ? 1 : 0,
+          threshold,
+          isClickbait: mark === "clickbait",
+          signals: ["owner"],
+          ownerMark: mark,
+        }
+        continue
+      }
+      const isClickbait = resolveIsClickbait(value, threshold, mark)
+      clickbaitById[id] = { ...value, threshold, isClickbait, ...(mark ? { ownerMark: mark } : {}) }
     }
     const visible = settings.hideClickbait
-      ? projected.entries.filter((entry) => !clickbaitById[Number(entry?.id)]?.isClickbait)
-      : projected.entries
+      ? source.filter((entry) => !result.clickbait?.[Number(entry?.id)]?.isClickbait)
+      : source
     return {
       scope: result.scope,
       entries: visible,
-      counts: projected.counts,
-      membersByRep: projected.membersByRep,
+      counts: projected ? projected.counts : new Map(),
+      membersByRep: projected ? projected.membersByRep : new Map(),
       clickbaitById,
       hiddenClickbait: Boolean(settings.hideClickbait),
       ids,

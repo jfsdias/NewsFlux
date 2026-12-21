@@ -241,7 +241,8 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("NF-0503-") &&
         !id.startsWith("FEED-TRIAGE-") &&
         !id.startsWith("NF-0601-") &&
-        !id.startsWith("BAR-PILL-"),
+        !id.startsWith("BAR-PILL-") &&
+        !id.startsWith("OWNER-MARK-"),
     ).length,
     69,
   )
@@ -255,7 +256,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 99)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 100)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("PROMINENCE-")).length, 8)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0503-")).length, 4)
@@ -334,6 +335,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   ]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("OWNER-MARK-")).length, 4)
   for (const id of [
     "NF-0601-BRIEFING-DUO-CLOSED",
     "NF-0601-AI-OFF",

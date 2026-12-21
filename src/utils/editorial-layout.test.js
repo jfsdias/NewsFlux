@@ -829,3 +829,67 @@ test("golden pages use the real classifier and preserve text leads", () => {
     )
   }
 })
+
+// --- owner marks never change the open page's layout --------------------------------------
+// A mark/clear only shows/hides the badge; lead/medium selection is NOT recomputed for the page
+// on screen (the mark takes effect at the next seal). Prominence records here carry the
+// `disqualified` flag the owner mark flips.
+const sealed = (disqualifiedIds, ...ids) =>
+  new Map(
+    ids.map((id, index) => [
+      id,
+      { score: ids.length - index, gate: null, disqualified: disqualifiedIds.includes(id) },
+    ]),
+  )
+
+const withDisqualified = (prominence, id, disqualified) => {
+  const next = new Map(prominence)
+  next.set(id, { ...next.get(id), disqualified })
+  return next
+}
+
+test("a mark change on the open page does not reassign anything", () => {
+  const block1 = [entry(1), entry(2), entry(3), entry(4)]
+  const block2 = [
+    entry(5, { offset: 1 }),
+    entry(6, { offset: 1 }),
+    entry(7, { offset: 1 }),
+    entry(8, { offset: 1 }),
+  ]
+  const entries = [...block1, ...block2]
+  const prominence = sealed([], 1, 2, 3, 4, 5, 6, 7, 8)
+  const session = createEditorialLayoutSession()
+  const first = session(entries, { scopeKey: "mark-scope", width: "narrow", prominence })
+  assert.ok(shape(first).includes("lead:1"))
+  assert.ok(shape(first).includes("lead:5"))
+
+  // The owner marks entry 5 clickbait (its `disqualified` flag flips): the layout of the open
+  // page is untouched — same decision records, same rows.
+  const marked = session(entries, {
+    scopeKey: "mark-scope",
+    width: "narrow",
+    prominence: withDisqualified(prominence, 5, true),
+  })
+  assert.deepEqual([...marked.decisions], [...first.decisions], "decisions byte-identical")
+  assert.deepEqual(shape(marked), shape(first), "rows unchanged: lead:5 stays the lead")
+
+  // A late cross-feed window arriving afterwards is appended, and a mark/undo cycle still does
+  // not touch the sealed entries.
+  const late = [entry(9, { offset: 2 }), entry(10, { offset: 2 })]
+  const all = [...entries, ...late]
+  const withLate = session(all, { scopeKey: "mark-scope", width: "narrow", prominence })
+  for (const id of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    assert.equal(withLate.decisions.get(id), first.decisions.get(id))
+  }
+  const markedLate = session(all, {
+    scopeKey: "mark-scope",
+    width: "narrow",
+    prominence: withDisqualified(prominence, 2, true),
+  })
+  for (const id of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    assert.equal(markedLate.decisions.get(id), first.decisions.get(id), `entry ${id} untouched`)
+  }
+  const undone = session(all, { scopeKey: "mark-scope", width: "narrow", prominence })
+  assert.deepEqual([...undone.decisions].slice(0, 8), [...first.decisions])
+  assert.deepEqual(shape(undone).slice(0, 5), shape(first).slice(0, 5))
+})

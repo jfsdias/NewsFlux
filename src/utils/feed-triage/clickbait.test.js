@@ -6,7 +6,7 @@ import {
   CLICKBAIT_FEATURES,
   CLICKBAIT_MODEL,
   clickbaitFeatures,
-  feedClickbaitThreshold,
+  deriveFeedThreshold,
   scoreClickbait,
 } from "./clickbait.js"
 
@@ -115,12 +115,23 @@ test("legitimate 'veja' titles are not flagged", () => {
   }
 })
 
-test("per-feed threshold rises with dismissals and is capped", () => {
-  assert.equal(feedClickbaitThreshold(0.35, 0), 0.35)
-  assert.equal(feedClickbaitThreshold(0.35, 2), 0.35)
-  assert.ok(Math.abs(feedClickbaitThreshold(0.35, 3) - 0.45) < 1e-12)
-  assert.ok(Math.abs(feedClickbaitThreshold(0.35, 6) - 0.55) < 1e-12)
-  assert.equal(feedClickbaitThreshold(0.9, 30), 0.95)
+test("per-feed threshold derives from the current owner marks: +0.1 per 3 not-clickbait, -0.05 per 3 clickbait, clamped", () => {
+  assert.equal(deriveFeedThreshold(0.35), 0.35)
+  assert.equal(deriveFeedThreshold(0.35, { notClickbait: 2 }), 0.35)
+  assert.ok(Math.abs(deriveFeedThreshold(0.35, { notClickbait: 3 }) - 0.45) < 1e-12)
+  assert.ok(Math.abs(deriveFeedThreshold(0.35, { notClickbait: 6 }) - 0.55) < 1e-12)
+  assert.equal(deriveFeedThreshold(0.9, { notClickbait: 30 }), 0.95)
+  // "clickbait" marks lower the threshold by 0.05 per 3, floor 0.5.
+  assert.ok(Math.abs(deriveFeedThreshold(0.57, { clickbait: 3 }) - 0.52) < 1e-12)
+  assert.ok(Math.abs(deriveFeedThreshold(0.57, { clickbait: 6 }) - 0.5) < 1e-12)
+  assert.equal(deriveFeedThreshold(0.57, { clickbait: 100 }), 0.5)
+  // Both kinds combine; the result is a pure function of the counts, so changing or clearing a
+  // mark reverses its contribution (no incremental counters).
+  assert.ok(Math.abs(deriveFeedThreshold(0.57, { clickbait: 3, notClickbait: 3 }) - 0.62) < 1e-12)
+  assert.equal(
+    deriveFeedThreshold(0.57, { clickbait: 2, notClickbait: 3 }),
+    deriveFeedThreshold(0.57, { notClickbait: 3 }),
+  )
   // A custom threshold is respected end to end.
   const title = "Você não vai acreditar no que este cachorro fez"
   const strict = scoreClickbait(title, "", { threshold: 0.99 })

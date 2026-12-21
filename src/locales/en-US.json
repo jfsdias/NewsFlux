@@ -471,7 +471,14 @@
     "hide_repeated": "Hide repeats",
     "clickbait_badge": "Likely clickbait",
     "not_clickbait_action": "Not clickbait",
+    "mark_clickbait_action": "Mark as clickbait/propaganda",
+    "clear_mark_action": "Clear mark",
     "clickbait_signals_title": "Clickbait signals"
+  },
+  "owner_marks": {
+    "marked_clickbait": "Marked as clickbait/propaganda |||| %{smart_count} marked as clickbait/propaganda",
+    "marked_not_clickbait": "Marked as not clickbait |||| %{smart_count} marked as not clickbait",
+    "cleared": "Mark cleared |||| %{smart_count} marks cleared"
   },
   "article_toc": {
     "tooltip": "Table of contents",

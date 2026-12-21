@@ -25,6 +25,7 @@ export const FEED_TRIAGE_STRINGS = Object.freeze({
       low_title_lead_overlap: "Título não bate com o conteúdo",
       short_body: "Conteúdo muito curto",
       llm: "Revisão por LLM",
+      owner: "Sua marcação",
     }),
   }),
   "en-US": Object.freeze({
@@ -46,6 +47,7 @@ export const FEED_TRIAGE_STRINGS = Object.freeze({
       low_title_lead_overlap: "Title does not match the body",
       short_body: "Very short body",
       llm: "LLM review",
+      owner: "Your mark",
     }),
   }),
   "es-ES": Object.freeze({
@@ -67,6 +69,7 @@ export const FEED_TRIAGE_STRINGS = Object.freeze({
       low_title_lead_overlap: "El título no coincide con el cuerpo",
       short_body: "Cuerpo muy corto",
       llm: "Revisión por LLM",
+      owner: "Tu marca",
     }),
   }),
 })

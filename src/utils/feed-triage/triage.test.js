@@ -453,10 +453,13 @@ test("triageView only runs on large views and returns clickbait with per-feed th
   assert.equal(result.clickbait[901].isClickbait, false)
   assert.ok(result.clickbait[900].signals.length > 0)
 
-  // 3 dismissals for a feed raise its threshold by +0.1 (ceiling 0.95).
+  // 3 "not clickbait" owner marks for a feed raise its threshold by +0.1 (ceiling 0.95).
   const borderline = entry(902, { title: "Veja o que aconteceu com este morador" })
   const base = triageView([...big, borderline], { nowMs: NOW })
-  const raised = triageView([...big, borderline], { nowMs: NOW, dismissCounts: { 10: 3 } })
+  const raised = triageView([...big, borderline], {
+    nowMs: NOW,
+    markCounts: { 10: { notClickbait: 3 } },
+  })
   assert.ok(raised.clickbait[902].threshold > base.clickbait[902].threshold)
   assert.ok(
     Math.abs(raised.clickbait[902].threshold - (base.clickbait[902].threshold + 0.1)) < 1e-12,
@@ -612,6 +615,120 @@ test("applyReviewVerdicts confirms an uncertain clickbait mark and adds the LLM 
   assert.ok(merged.clickbait[500].signals.includes("llm"), "LLM shows as a badge signal source")
 })
 
+test("triageView bakes the owner marks into the clickbait result", () => {
+  const big = Array.from({ length: TRIAGE_MIN_ENTRIES }, (_, index) =>
+    entry(index + 1, { feed_id: (index % 8) + 1 }),
+  )
+  big.push(
+    entry(910, { title: "Banco Central mantém taxa de juros em 10,5% ao ano" }), // model: clear
+    entry(911, { title: "Você não vai acreditar no que este cachorro fez" }), // model: clickbait
+  )
+  const plain = triageView(big, { nowMs: NOW })
+  assert.equal(plain.clickbait[910].isClickbait, false)
+  assert.equal(plain.clickbait[911].isClickbait, true)
+
+  const marked = triageView(big, {
+    nowMs: NOW,
+    ownerMarks: { 910: "clickbait", 911: "not-clickbait" },
+  })
+  // The owner mark wins over the model and is baked in, so a later projection can tell a
+  // baked mark from an in-place one.
+  assert.equal(marked.clickbait[910].isClickbait, true)
+  assert.equal(marked.clickbait[910].ownerMark, "clickbait")
+  assert.deepEqual(marked.clickbait[910].signals, ["owner"])
+  assert.equal(marked.clickbait[911].isClickbait, false)
+  assert.equal(marked.clickbait[911].ownerMark, "not-clickbait")
+  assert.deepEqual(marked.clickbait[911].signals, ["owner"])
+  // Unmarked entries are untouched.
+  assert.equal(marked.clickbait[1].ownerMark, undefined)
+})
+
+test("applyReviewVerdicts stores the LLM verdict so a reprojection cannot bring a cleared badge back", () => {
+  const entries = Array.from({ length: TRIAGE_MIN_ENTRIES }, (_, i) => entry(i + 1))
+  entries.push(entry(510, { title: "Uncertain one" }), entry(511, { title: "Another one" }))
+  const result = {
+    largeView: true,
+    groups: [],
+    clickbait: {
+      510: { score: 0.5, isClickbait: true, signals: ["curiosity_lexicon"], threshold: 0.57 },
+      511: { score: 0.5, isClickbait: false, signals: ["curiosity_lexicon"], threshold: 0.57 },
+    },
+  }
+  const merged = applyReviewVerdicts(
+    result,
+    entries,
+    [
+      { id: 510, kind: "clickbait", verdict: "clear", signals: [] },
+      { id: 511, kind: "clickbait", verdict: "confirm", signals: [] },
+    ],
+    {},
+  )
+  assert.equal(merged.clickbait[510].isClickbait, false)
+  assert.equal(merged.clickbait[510].llmVerdict, "clear", "the clear verdict is stored")
+  assert.equal(merged.clickbait[511].isClickbait, true)
+  assert.equal(merged.clickbait[511].llmVerdict, "confirm", "the confirm verdict is stored")
+  assert.ok(merged.clickbait[511].signals.includes("llm"))
+})
+
+test("a late verdict uses the open-time marks snapshot: clear never overrides a snapshot clickbait mark; confirm never applies over snapshot or after-opening marks", () => {
+  const entries = Array.from({ length: TRIAGE_MIN_ENTRIES }, (_, i) => entry(i + 1))
+  entries.push(
+    entry(520, { title: "Snapshot clickbait" }),
+    entry(521, { title: "Snapshot not clickbait" }),
+    entry(522, { title: "Marked after opening" }),
+    entry(523, { title: "Clean band entry" }),
+  )
+  const result = {
+    largeView: true,
+    groups: [],
+    clickbait: {
+      520: { score: 0.5, isClickbait: true, signals: [], threshold: 0.57, ownerMark: "clickbait" },
+      521: {
+        score: 0.5,
+        isClickbait: false,
+        signals: [],
+        threshold: 0.57,
+        ownerMark: "not-clickbait",
+      },
+      522: { score: 0.5, isClickbait: true, signals: ["curiosity_lexicon"], threshold: 0.57 },
+      523: { score: 0.5, isClickbait: false, signals: [], threshold: 0.57 },
+    },
+  }
+  const merged = applyReviewVerdicts(
+    result,
+    entries,
+    [
+      { id: 520, kind: "clickbait", verdict: "clear", signals: [] },
+      { id: 521, kind: "clickbait", verdict: "confirm", signals: [] },
+      { id: 522, kind: "clickbait", verdict: "confirm", signals: [] },
+      { id: 523, kind: "clickbait", verdict: "confirm", signals: [] },
+    ],
+    {
+      ownerMarks: { 520: "clickbait", 521: "not-clickbait" }, // marks snapshot at list-open time
+      liveOwnerMarks: new Map([[522, "not-clickbait"]]), // marked after opening
+    },
+  )
+  assert.equal(
+    merged.clickbait[520].isClickbait,
+    true,
+    "clear never overrides a snapshot clickbait mark",
+  )
+  assert.equal(merged.clickbait[520].llmVerdict, undefined)
+  assert.equal(
+    merged.clickbait[521].isClickbait,
+    false,
+    "confirm never overrides a snapshot not-clickbait mark",
+  )
+  assert.equal(merged.clickbait[521].llmVerdict, undefined)
+  assert.equal(
+    merged.clickbait[522].llmVerdict,
+    undefined,
+    "no verdict recorded for a mark made after opening",
+  )
+  assert.equal(merged.clickbait[523].isClickbait, true, "a clean entry is confirmed normally")
+  assert.equal(merged.clickbait[523].llmVerdict, "confirm")
+})
+
 test("applyReviewVerdicts clears an uncertain mark but never outside the band or over dismissals", () => {
   const entries = Array.from({ length: TRIAGE_MIN_ENTRIES }, (_, i) => entry(i + 1))
   entries.push(entry(501, { title: "Uncertain one" }), entry(502, { title: "Certain one" }))
@@ -645,7 +762,7 @@ test("applyReviewVerdicts clears an uncertain mark but never outside the band or
     result,
     entries,
     [{ id: 501, kind: "clickbait", verdict: "confirm", signals: [] }],
-    { dismissedIds: new Set([501]) },
+    { ownerMarks: { 501: "not-clickbait" } },
   )
   assert.equal(dismissed.clickbait[501].isClickbait, true, "untouched by the LLM")
   assert.ok(!dismissed.clickbait[501].signals.includes("llm"), "no LLM source on a dismissed entry")

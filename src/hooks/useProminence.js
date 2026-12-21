@@ -4,7 +4,7 @@ import { useEffect, useMemo } from "react"
 import { getEditorialImageClass } from "../utils/editorial-layout.js"
 import {
   CLICKBAIT_MODEL,
-  feedClickbaitThreshold,
+  deriveFeedThreshold,
   scoreClickbait,
 } from "../utils/feed-triage/clickbait.js"
 import { plainText } from "../utils/feed-triage/normalize.js"
@@ -60,8 +60,8 @@ export function prominenceForPage(
     now = Date.now(),
     crossFeed = null,
     history = {},
-    dismissals = {},
-    dismissed = new Set(),
+    ownerMarks = new Map(),
+    markCounts = {},
   } = {},
 ) {
   if (excluded(routeKind)) {
@@ -75,14 +75,14 @@ export function prominenceForPage(
     }
     const key = source(entry)
     const previous = stats.get(key)
-    const threshold = feedClickbaitThreshold(CLICKBAIT_MODEL.threshold, dismissals[key] ?? 0)
+    const threshold = deriveFeedThreshold(CLICKBAIT_MODEL.threshold, markCounts[key] ?? {})
     const record = scoreProminence(entry, {
       now,
       stats: previous,
       crossFeed: crossFeed ? crossFeedFacts(entry, crossFeed) : null,
       affinity: affinityScore(entry.title, history),
       clickbait: scoreClickbait(entry.title, plainText(entry.content), { threshold }),
-      ownerMark: entry.ownerMark ?? (dismissed.has(entry.id) ? "not-clickbait" : null),
+      ownerMark: entry.ownerMark ?? ownerMarks.get(entry.id) ?? null,
       imageClass: getEditorialImageClass(entry),
     })
     const index = previous?.seen.indexOf(String(entry.id)) ?? -1
@@ -118,11 +118,13 @@ function rememberStars(entries, revision) {
   }
 }
 
-// Match the editorial assignment session: replay known IDs until the scope changes.
-function createPageSession(active) {
+// Match the editorial assignment session: replay known IDs until the scope changes. The sealed
+// page is frozen: a later owner-mark change never re-scores it (the layout overlays only the
+// `disqualified` flag on the sealed records), so a late cross-feed window cannot leak in either.
+export function createPageSession(active) {
   const stats = active ? loadSourceStats() : new Map()
   let frozen = new Map()
-  function score(entries, revision, learning, routeKind, dismissals, dismissed) {
+  function score(entries, revision, learning, routeKind, ownerMarks, markCounts) {
     if (!active) {
       return new Map()
     }
@@ -146,8 +148,8 @@ function createPageSession(active) {
       stats,
       frozen,
       crossFeed: rows ? buildCrossFeedIndex(rows, now) : null,
-      dismissals,
-      dismissed,
+      ownerMarks,
+      markCounts,
     })
     return frozen
   }
@@ -155,11 +157,11 @@ function createPageSession(active) {
 }
 export default function useProminence(
   entries,
-  { scopeKey, routeKind, enabled, revision, fetchWindow, learning, dismissals, dismissed },
+  { scopeKey, routeKind, enabled, revision, fetchWindow, learning, ownerMarks, markCounts },
 ) {
   const active = enabled && !excluded(routeKind)
   const scope = useMemo(() => ({ key: scopeKey, ...createPageSession(active) }), [scopeKey, active])
-  const result = scope.score(entries, revision, learning, routeKind, dismissals, dismissed)
+  const result = scope.score(entries, revision, learning, routeKind, ownerMarks, markCounts)
   useEffect(() => {
     if (!active || result.size === 0) {
       return
