@@ -4,7 +4,7 @@ import math
 import os
 from datetime import datetime
 from itertools import combinations
-from typing import Mapping, Protocol, Sequence
+from typing import Callable, Mapping, Protocol, Sequence
 
 CANDIDATE_K = 250
 # Aligned with the Home story window (src/utils/home-story-window.js): pairs further apart can never
@@ -144,11 +144,16 @@ def _finite_scores(scores: Sequence[float], expected_count: int) -> list[float]:
     return values
 
 
+class RankingStopped(Exception):
+    """Cooperative stop requested by the caller."""
+
+
 def rank_story_candidates(
     entries: Sequence[dict],
     *,
     embedder: Embedder,
     reranker: Reranker,
+    should_stop: Callable[[], bool] | None = None,
     candidate_k: int = CANDIDATE_K,
     window_hours: int = PAIR_WINDOW_HOURS,
 ) -> list[dict]:
@@ -208,9 +213,16 @@ def rank_story_candidates(
 
     ab_pairs = [(candidate["title_a"], candidate["title_b"]) for candidate in candidates]
     ba_pairs = [(right, left) for left, right in ab_pairs]
-    scores_ab = _finite_scores(reranker.score(ab_pairs), len(candidates))
-    scores_ba = _finite_scores(reranker.score(ba_pairs), len(candidates))
 
+    def score_direction(pairs):
+        if should_stop and should_stop():
+            raise RankingStopped
+        interruptible = getattr(reranker, "score_interruptible", None)
+        scores = interruptible(pairs, should_stop) if should_stop and interruptible else reranker.score(pairs)
+        return _finite_scores(scores, len(candidates))
+
+    scores_ab = score_direction(ab_pairs)
+    scores_ba = score_direction(ba_pairs)
     for candidate, score_ab, score_ba in zip(candidates, scores_ab, scores_ba, strict=True):
         candidate["reranker_score"] = (score_ab + score_ba) / 2.0
 

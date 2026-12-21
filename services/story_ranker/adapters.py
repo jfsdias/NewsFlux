@@ -15,8 +15,9 @@ import urllib.request
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Mapping, Sequence
+from typing import Callable, Mapping, Sequence
 
+from services.story_ranker.core import RankingStopped
 from services.story_ranker.gateway import (
     GatewayClient,
     prompt_title,
@@ -748,12 +749,18 @@ class QwenReranker:
     def __init__(
         self,
         *,
+        environ: Mapping[str, str] | None = None,
         device: str | None = None,
         batch_size: int | None = None,
         hf_home: str | Path | None = None,
     ):
         self.device = device or os.environ.get("STORY_RANKER_DEVICE") or "cpu"
         self.batch_size = batch_size or int(os.environ.get("STORY_RANKER_BATCH_SIZE", "8"))
+        values = os.environ if environ is None else environ
+        self._capacity = max(0, int(values.get("STORY_RANKER_RERANK_CACHE_SIZE", "20000")))
+        self._ttl = float(values.get("STORY_RANKER_RERANK_CACHE_TTL_SECONDS", "21600"))
+        self._cache: OrderedDict[bytes, tuple[float, float]] = OrderedDict()
+        self._cache_lock = threading.Lock()
         self.hf_home = hf_home
         self._model = None
         self._snapshot_receipt: dict | None = None
@@ -802,8 +809,45 @@ class QwenReranker:
         return self._model
 
     def score(self, pairs: Sequence[tuple[str, str]]) -> list[float]:
-        if not pairs:
-            return []
+        return self.score_interruptible(pairs, None)
+
+    def score_interruptible(
+        self, pairs: Sequence[tuple[str, str]], should_stop: Callable[[], bool] | None
+    ) -> list[float]:
+        result = [0.0] * len(pairs)
+        misses = []
+        for index, pair in enumerate(pairs):
+            key = b""
+            if self._capacity:
+                identity = (QWEN_RERANKER_MODEL, QWEN_RERANKER_REVISION, *pair)
+                key = hashlib.sha256(json.dumps(identity).encode()).digest()
+                with self._cache_lock:
+                    hit = self._cache.get(key)
+                    if hit and hit[0] > time.monotonic():
+                        self._cache.move_to_end(key)
+                        result[index] = hit[1]
+                        continue
+            misses.append((index, key))
+
+        for start in range(0, len(misses), self.batch_size):
+            if should_stop and should_stop():
+                raise RankingStopped
+            batch = misses[start:start + self.batch_size]
+            scores = self._predict([pairs[index] for index, _ in batch])
+            if len(scores) != len(batch) or not all(map(math.isfinite, scores)):
+                raise ValueError("Invalid reranker batch scores")
+            with self._cache_lock:
+                expires = time.monotonic() + self._ttl
+                for (index, key), score in zip(batch, scores, strict=True):
+                    result[index] = score
+                    if self._capacity:
+                        self._cache[key] = (expires, score)
+                        self._cache.move_to_end(key)
+                        if len(self._cache) > self._capacity:
+                            self._cache.popitem(last=False)
+        return result
+
+    def _predict(self, pairs: list[tuple[str, str]]) -> list[float]:
         scores = self._load().predict(
             list(pairs),
             batch_size=self.batch_size,
@@ -1060,7 +1104,7 @@ def build_reranker_for_spec(
     values = os.environ if environ is None else environ
     backend = str(spec.get("backend", "")).strip()
     if backend == RERANKER_BACKEND_QWEN:
-        return QwenReranker()
+        return QwenReranker(environ=values)
     if backend == RERANKER_BACKEND_LITELLM:
         alias, alias_env = _spec_alias(spec, "STORY_RANKER_RERANKER_MODEL_ALIAS", values)
         return LiteLLMReranker.from_env(
