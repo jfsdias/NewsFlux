@@ -7,6 +7,7 @@ import {
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
+import { useId } from "react"
 
 import { polyglotState } from "@/hooks/useLanguage"
 import { compactNavDestinationsState, updateSettings } from "@/store/settingsState"
@@ -55,6 +56,7 @@ const DESTINATION_ROWS = [
 const BottomBarPicker = () => {
   const { polyglot } = useStore(polyglotState)
   const destinations = useStore(compactNavDestinationsState)
+  const hintId = useId()
 
   const atMax = destinations.length >= COMPACT_NAV_MAX_DESTINATIONS
   const atMin = destinations.length <= COMPACT_NAV_MIN_DESTINATIONS
@@ -94,6 +96,7 @@ const BottomBarPicker = () => {
               })}
             >
               <input
+                aria-describedby={disabled ? hintId : undefined}
                 checked={checked}
                 className="bottom-bar-picker-checkbox"
                 data-testid={`bottom-bar-pick-${key}`}
@@ -108,7 +111,12 @@ const BottomBarPicker = () => {
         })}
       </div>
       {hintKey && (
-        <p className="bottom-bar-picker-hint" data-testid="bottom-bar-picker-hint">
+        <p
+          className="bottom-bar-picker-hint"
+          data-testid="bottom-bar-picker-hint"
+          id={hintId}
+          role="status"
+        >
           {polyglot.t(hintKey)}
         </p>
       )}

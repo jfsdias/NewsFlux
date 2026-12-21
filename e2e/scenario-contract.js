@@ -604,4 +604,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "BAR-PICK-5-minimum-344", state: "PASSED" },
   { id: "BAR-PICK-6-hidden-active", state: "PASSED" },
   { id: "BAR-PICK-7-corrupt-344", state: "PASSED" },
+  { id: "BAR-PICK-8-reach-344", state: "PASSED" },
+  { id: "BAR-PICK-9-reach-420", state: "PASSED" },
+  { id: "BAR-PICK-10-all-default", state: "PASSED" },
 ]

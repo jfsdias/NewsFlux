@@ -11,6 +11,7 @@ const {
   COMPACT_NAV_MIN_DESTINATIONS,
   DEFAULT_COMPACT_NAV_DESTINATIONS,
   resolveCompactNavActiveKey,
+  resolveCompactNavHiddenDestinations,
   resolveCompactNavVisibleDestinations,
   sanitizeCompactNavDestinations,
   shouldRenderCompactNavigation,
@@ -182,6 +183,23 @@ test("BAR-PICK: toggle respects the 4-maximum and the 2-minimum", () => {
   assert.equal(toggleCompactNavDestination(["home", "today"], "bogus"), null)
 })
 
+test("BAR-PICK: hidden destinations are the canonical complement of the pick", () => {
+  assert.deepEqual(resolveCompactNavHiddenDestinations(DEFAULT_COMPACT_NAV_DESTINATIONS), ["all"])
+  assert.deepEqual(resolveCompactNavHiddenDestinations(["home", "all", "sources"]), [
+    "today",
+    "starred",
+  ])
+  assert.deepEqual(resolveCompactNavHiddenDestinations(["all", "today", "starred", "sources"]), [
+    "home",
+  ])
+  assert.deepEqual(resolveCompactNavHiddenDestinations(["home", "all", "today", "starred"]), [
+    "sources",
+  ])
+  // A corrupted stored pick still resolves through the visible set.
+  assert.deepEqual(resolveCompactNavHiddenDestinations(["bogus"]), ["all"])
+  assert.deepEqual(resolveCompactNavHiddenDestinations(), ["all"])
+})
+
 test("BAR-PICK: CompactNavigation renders only the picked destinations and gates the pill on them", () => {
   const componentPath = path.resolve("src/components/Navigation/CompactNavigation.jsx")
   const componentSource = fs.readFileSync(componentPath, "utf8")
@@ -193,6 +211,32 @@ test("BAR-PICK: CompactNavigation renders only the picked destinations and gates
   // A hidden active destination shows no pill (same as /history) and no active item.
   assert.ok(componentSource.includes("visibleDestinationKeys.includes(activeKey)"))
   assert.ok(!componentSource.includes("localStorage"))
+})
+
+test("BAR-PICK: the list title picker lists hidden destinations on compact only, never duplicating All", () => {
+  const pickerPath = path.resolve("src/components/Article/ListTitlePicker.jsx")
+  const pickerSource = fs.readFileSync(pickerPath, "utf8")
+
+  // Hidden rows come from the pick, in canonical order, and only on the compact window class.
+  assert.ok(pickerSource.includes("resolveCompactNavHiddenDestinations"))
+  assert.ok(pickerSource.includes("compactNavDestinationsState"))
+  assert.ok(pickerSource.includes("isCompact"))
+  // "All folders" already covers /all, so the hidden rows never repeat it.
+  assert.ok(pickerSource.includes("key !== COMPACT_NAV_DESTINATIONS.ALL"))
+  assert.ok(pickerSource.includes("list-title-pick-"))
+  // The bar's own icons and labels are reused for the hidden rows.
+  for (const icon of ["IconHome", "IconCalendar", "IconStar", "IconFolder"]) {
+    assert.ok(pickerSource.includes(icon), icon)
+  }
+})
+
+test("BAR-PICK: BottomBarPicker announces the lock reason (role=status + aria-describedby)", () => {
+  const pickerPath = path.resolve("src/components/Settings/BottomBarPicker.jsx")
+  const pickerSource = fs.readFileSync(pickerPath, "utf8")
+
+  assert.ok(pickerSource.includes('role="status"'))
+  assert.ok(pickerSource.includes("aria-describedby={disabled ? hintId : undefined}"))
+  assert.ok(pickerSource.includes("id={hintId}"))
 })
 
 test("COMPACT-NAV: no persistent state contract", () => {

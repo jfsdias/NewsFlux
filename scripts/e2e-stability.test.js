@@ -355,7 +355,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   ]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("BAR-PICK-")).length, 7)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("BAR-PICK-")).length, 10)
   for (const id of [
     "BAR-PICK-1-390",
     "BAR-PICK-2-344",
@@ -364,6 +364,9 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     "BAR-PICK-5-minimum-344",
     "BAR-PICK-6-hidden-active",
     "BAR-PICK-7-corrupt-344",
+    "BAR-PICK-8-reach-344",
+    "BAR-PICK-9-reach-420",
+    "BAR-PICK-10-all-default",
   ]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }

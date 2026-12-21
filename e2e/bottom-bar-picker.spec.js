@@ -17,6 +17,12 @@ import { expect, test } from "./support/fixtures.js"
  *     item and never shrinks to a pill on scroll; the shown tabs still navigate.
  *  7. A corrupted stored value (unknown keys, duplicates, 5 valid keys, or a single key) falls
  *     back to the default 4 (checked at 344x882).
+ *  8. At 344x882 with Today and Starred hidden (pick home/all/sources), both are reachable by
+ *     tapping only: bar tab to a list page, then the title picker's top rows (hidden
+ *     destinations, canonical order) navigate to /today and /starred.
+ *  9. Same reachability at 420x912.
+ * 10. With the default pick, /all is reachable by tapping only via the picker's existing
+ *     "All folders" row (no duplicate row for a hidden "All").
  *
  * Reachability of a hidden destination (verified, no new navigation invented): the medium rail
  * (MediumNavigation, every width >= 600 incl. phone landscape) and the desktop sidebar list all
@@ -272,4 +278,91 @@ test("BAR-PICK-7-corrupt-344: a corrupted stored pick falls back to the default 
     settings: { compactNavDestinations: ["only-one", 7, null] },
   })
   expect(await navKeys(oneKey)).toEqual(DEFAULT_PICK)
+})
+
+// --- BAR-PICK reachability: on compact portrait, hidden destinations are reachable by tapping
+// only, through the list title picker (lead decision). No URL is opened after the start page.
+
+const TITLE_PICKER_BUTTON = ".search-and-sort-bar-compact .list-title-button"
+const PICKER_MENU_ITEMS = ".list-title-picker-popup [role='menuitem']"
+
+const pickerNavTestIds = (page) =>
+  page
+    .locator(`${PICKER_MENU_ITEMS}[data-testid]`)
+    .evaluateAll((elements) => elements.map((element) => element.dataset.testid))
+
+const openTitlePicker = async (page) => {
+  await page.locator(TITLE_PICKER_BUTTON).click()
+  await expect(page.locator(".list-title-picker-popup").first()).toBeVisible()
+}
+
+test("BAR-PICK-8-reach-344: at 344x882 with Today and Starred hidden, both are reachable by tapping only (bar tab, then the title picker's top rows)", async ({
+  openApp,
+}) => {
+  const page = await openPhone(openApp, {
+    path: "/",
+    viewport: PHONE_344,
+    settings: { compactNavDestinations: ["home", "all", "sources"] },
+  })
+  expect(await navKeys(page)).toEqual(["home", "all", "sources"])
+
+  // Home -> All via the bar (tapping only).
+  await page.getByTestId("compact-nav-all").tap()
+  await expect(page).toHaveURL(/\/all$/u)
+  expect(await navKeys(page)).toEqual(["home", "all", "sources"])
+
+  // The title picker's TOP rows are the hidden destinations, in canonical order.
+  await openTitlePicker(page)
+  expect(await pickerNavTestIds(page)).toEqual(["list-title-pick-today", "list-title-pick-starred"])
+
+  await page.getByTestId("list-title-pick-today").tap()
+  await expect(page).toHaveURL(/\/today$/u)
+
+  await openTitlePicker(page)
+  await page.getByTestId("list-title-pick-starred").tap()
+  await expect(page).toHaveURL(/\/starred$/u)
+  // The bar still shows the picked three; Starred is active nowhere on it.
+  expect(await navKeys(page)).toEqual(["home", "all", "sources"])
+  expect(await activeNavKeys(page)).toEqual([])
+})
+
+test("BAR-PICK-9-reach-420: at 420x912 with Today and Starred hidden, both are reachable by tapping only", async ({
+  openApp,
+}) => {
+  const page = await openPhone(openApp, {
+    path: "/",
+    viewport: { width: 420, height: 912 },
+    settings: { compactNavDestinations: ["home", "all", "sources"] },
+  })
+
+  await page.getByTestId("compact-nav-all").tap()
+  await expect(page).toHaveURL(/\/all$/u)
+
+  await openTitlePicker(page)
+  expect(await pickerNavTestIds(page)).toEqual(["list-title-pick-today", "list-title-pick-starred"])
+  await page.getByTestId("list-title-pick-starred").tap()
+  await expect(page).toHaveURL(/\/starred$/u)
+
+  await openTitlePicker(page)
+  await page.getByTestId("list-title-pick-today").tap()
+  await expect(page).toHaveURL(/\/today$/u)
+})
+
+test("BAR-PICK-10-all-default: with the default pick, /all is reachable by tapping only via the picker's All folders row", async ({
+  openApp,
+}) => {
+  const page = await openPhone(openApp, { path: "/", viewport: PHONE_390 })
+  expect(await navKeys(page)).toEqual(DEFAULT_PICK)
+
+  // Home -> Today via the bar, then the title picker's "All folders" row -> /all.
+  await page.getByTestId("compact-nav-today").tap()
+  await expect(page).toHaveURL(/\/today$/u)
+
+  await openTitlePicker(page)
+  // "all" is hidden from the bar, so it appears only as the existing All folders row — no
+  // duplicate nav row for it.
+  expect(await pickerNavTestIds(page)).toEqual([])
+  await page.getByRole("menuitem", { name: /^All folders/u }).tap()
+  await expect(page).toHaveURL(/\/all$/u)
+  expect(await navKeys(page)).toEqual(DEFAULT_PICK)
 })

@@ -80,6 +80,23 @@ export const resolveCompactNavVisibleDestinations = (destinations) => {
 }
 
 /**
+ * The destinations the bottom bar does NOT show, in canonical order. On compact widths these
+ * are the rows the list title picker lists at its top (BAR-PICK reachability); "all" is
+ * included here when hidden, and the picker skips it because its own "All folders" row covers
+ * that route.
+ *
+ * @param {unknown} destinations
+ * @returns {string[]}
+ */
+export const resolveCompactNavHiddenDestinations = (destinations) => {
+  // Sanitize first so a corrupted raw value hides exactly what the (default) bar would not show.
+  const visible = new Set(
+    resolveCompactNavVisibleDestinations(sanitizeCompactNavDestinations(destinations)),
+  )
+  return COMPACT_NAV_DESTINATION_ORDER.filter((key) => !visible.has(key))
+}
+
+/**
  * Toggles one destination in the picked set. Returns the next array, or null when the toggle
  * is locked (unchecking would drop below the 2-destination minimum, checking would exceed the
  * 4-destination maximum) — the picker disables those rows instead.
