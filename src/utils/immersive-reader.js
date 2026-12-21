@@ -148,12 +148,12 @@ export const resolveWideScreenMode = ({
 
 /**
  * The side rail, top to bottom: Next, Later (star), Read/unread, Fetch original content, Summarize
- * when this article can be summarized, Share (or Open original where the system share sheet is
- * missing) and More last. Back stays its own button in the top corner; Previous, Text and the rest
+ * when this article can be summarized, Text, Share (or Open original where the system share sheet is
+ * missing) and More last. Back stays its own button in the top corner; Previous and the rest
  * live in More.
  *
  * @param {{ canSummarize?: boolean, canShare?: boolean }} params
- * @returns {Array<"next" | "star" | "status" | "fetch" | "summarize" | "share" | "open" | "more">}
+ * @returns {Array<"next" | "star" | "status" | "fetch" | "summarize" | "text" | "share" | "open" | "more">}
  */
 export const resolveReaderRailOrder = ({ canShare = false, canSummarize = false } = {}) => [
   "next",
@@ -161,6 +161,7 @@ export const resolveReaderRailOrder = ({ canShare = false, canSummarize = false 
   "status",
   "fetch",
   ...(canSummarize ? ["summarize"] : []),
+  "text",
   canShare ? "share" : "open",
   "more",
 ]
@@ -196,7 +197,17 @@ export const resolvePullToNext = ({
 export const shouldShowReaderCoach = ({ immersive, seen }) => Boolean(immersive) && !seen
 
 export const resolveBodyLinkColor = ({ storyHue, themeLink, bodyBg, themeLinkLightness }) => {
-  if (!Number.isFinite(storyHue)) return themeLink
+  if (!Number.isFinite(storyHue)) {
+    return themeLink
+  }
   const link = rgbToHex(oklchToSrgb({ l: themeLinkLightness, c: LINK_C_MAX, h: storyHue }))
   return contrastRatio(hexToRgb(link), hexToRgb(bodyBg)) >= READER_MIN_CONTRAST ? link : themeLink
+}
+
+// At minimum density a slot uses 44px and a 2px gap, with 3px at either edge.
+export const fitReaderRail = (order, height) => {
+  const capacity = Math.max(3, Math.floor((height - 4) / 46))
+  const priority = ["star", "status", "summarize", "fetch", "share", "open"]
+  const overflow = priority.filter((key) => order.includes(key)).slice(capacity - 3)
+  return { visible: order.filter((key) => !overflow.includes(key)), overflow }
 }

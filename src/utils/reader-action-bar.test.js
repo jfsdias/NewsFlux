@@ -134,14 +134,15 @@ test("the thumb bar reads Back, Previous, Next, Star, More", () => {
     "previous",
     "next",
     "star",
+    "text",
     "more",
   ])
 })
 
 test("right-to-left browsing swaps Previous and Next but keeps Back first and More last", () => {
   const order = resolveReaderBarOrder({ isRightToLeft: true })
-  assert.deepEqual(order, ["back", "next", "previous", "star", "more"])
-  assert.equal(order.includes("text"), false)
+  assert.deepEqual(order, ["back", "next", "previous", "star", "text", "more"])
+  assert.equal(order.indexOf("text"), order.length - 2)
 })
 
 test("Summarize takes the slot before More only when the article can be summarized", () => {
@@ -151,6 +152,7 @@ test("Summarize takes the slot before More only when the article can be summariz
     "next",
     "star",
     "summarize",
+    "text",
     "more",
   ])
   assert.deepEqual(resolveReaderBarOrder({ canSummarize: true, isRightToLeft: true }), [
@@ -159,6 +161,7 @@ test("Summarize takes the slot before More only when the article can be summariz
     "previous",
     "star",
     "summarize",
+    "text",
     "more",
   ])
   assert.equal(

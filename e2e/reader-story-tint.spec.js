@@ -77,7 +77,8 @@ for (const [theme, width, locale] of [
     }
     await expect(page.locator(".article-content")).toHaveAttribute("data-tint-source", "image")
     const colors = await page.evaluate(() => {
-      const css = (selector) => getComputedStyle(document.querySelector(selector))
+      const root = document
+      const css = (selector) => getComputedStyle(root.querySelector(selector))
       const region = (selector, ...roles) => [
         css(selector).backgroundColor,
         ...roles.map((role) => css(role).color),
@@ -138,3 +139,47 @@ for (const [theme, width, locale] of [
     await expect(page).not.toHaveURL(/entry\/605$/)
   })
 }
+
+test("IMMERSIVE-12: Aa in both readers, chrome travel and image brightness", async ({
+  openApp,
+  mock,
+}) => {
+  await mock.dataset("immersive")
+  for (const immersive of [true, false]) {
+    const page = await openStory(openApp, "dark", 430, "en-US", immersive)
+    const bar = page.getByTestId(immersive ? "reader-rail" : "reader-action-bar")
+    const text = bar.getByRole("button", { name: "Text", exact: true })
+    await expect(text).toBeVisible({ timeout: 3000 })
+    await text.click()
+    await expect(page.getByRole("dialog", { name: /^Text/ })).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await bar.getByRole("button", { name: "More actions" }).click()
+    await expect(page.getByRole("dialog", { name: "More", exact: true })).toBeVisible()
+    await expect(page.getByRole("dialog").locator('[data-action="text"]')).toHaveCount(0)
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    const photo = page.locator(immersive ? ".imm-hero__image" : ".article-body img").first()
+    await expect(photo).toHaveCSS("filter", "brightness(0.92)")
+    if (immersive) {
+      await page.locator(".article-title").click()
+      const scroller = page
+        .locator(
+          ".article-container .adaptive-scroll-area-native, .article-container .simplebar-content-wrapper",
+        )
+        .first()
+      await scroller.evaluate((el) => (el.scrollTop = 40))
+      await expect(bar).toHaveClass(/reader-rail--hidden/)
+      await scroller.evaluate((el) => (el.scrollTop = 20))
+      await expect(bar).not.toHaveClass(/reader-rail--hidden/)
+      await scroller.evaluate((el) => (el.scrollTop = el.scrollHeight))
+      await expect(bar).toHaveClass(/reader-rail--hidden/)
+    } else {
+      await page.locator(".article-body .image-overlay-button").first().click()
+      await expect(page.locator(".article-lightbox .yarl__slide_image").first()).toHaveCSS(
+        "filter",
+        "none",
+      )
+    }
+  }
+})

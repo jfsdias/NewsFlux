@@ -514,7 +514,6 @@ body:not([arco-theme="dark"]) .imm-backdrop__image {
   }
 }
 
-
 .imm-stage :is(.imm-hero, .imm-footer) {
   --nf-reader-text: var(--imm-text);
   --nf-text-primary: var(--imm-text);
@@ -540,8 +539,13 @@ body:not([arco-theme="dark"]) .imm-backdrop__image {
   box-shadow: 0 0 0 100vmax var(--imm-bg);
   clip-path: inset(0 -100vmax);
 }
-.imm-footer .article-end__original { color: var(--imm-link); }
-.imm-footer .article-end__from { white-space: normal; overflow-wrap: anywhere; }
+.imm-footer .article-end__original {
+  color: var(--imm-link);
+}
+.imm-footer .article-end__from {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .imm-footer .article-end__done {
   min-height: 44px;
   min-width: 44px;

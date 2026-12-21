@@ -254,3 +254,28 @@ body:not([arco-theme="dark"]) .imm-chrome {
     background-color: var(--nf-surface-elevated);
   }
 }
+
+@media (max-height: 480px) {
+  .imm-chrome .reader-rail {
+    --imm-rail-size: 44px;
+    gap: 2px;
+    bottom: 3px;
+  }
+}
+@media (vertical-viewport-segments: 2) {
+  .imm-chrome .reader-rail {
+    top: calc(env(viewport-segment-top 0 1, 342px) + 3px);
+    gap: 2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reader-rail {
+    transition: opacity 160ms ease;
+  }
+  .reader-rail.reader-rail--hidden:not(:focus-within) {
+    transform: none;
+  }
+}
+.reader-rail--hidden:not(:focus-within) .reader-rail__button {
+  pointer-events: none;
+}

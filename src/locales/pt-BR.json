@@ -243,7 +243,7 @@
     "no_next_category": "Nenhuma próxima categoria",
     "close": "Fechar"
   },
-  "reader": { "footer": { "done": "Concluir", "next": "Próxima" } },
+  "reader": { "rail": { "text": "Texto" }, "footer": { "done": "Concluir", "next": "Próxima" } },
   "reader_chrome": {
     "text_options": "Texto e opções de leitura",
     "article_actions": "Ações do artigo",

@@ -191,7 +191,9 @@ test("links in every accent family reach 4.5:1 on content in each reader theme",
     assert.equal(families.length, 6)
     for (const accent of families) {
       assert.ok(ratio(bodyLink, content) >= 4.5)
-      if (!swatch.link) assert.notDeepEqual(bodyLink, rgbOf(accent))
+      if (!swatch.link) {
+        assert.notDeepEqual(bodyLink, rgbOf(accent))
+      }
     }
     if (!theme["--nf-accent-text"].startsWith("color-mix")) {
       const fixed = theme["--nf-accent-text"]

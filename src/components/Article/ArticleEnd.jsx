@@ -89,13 +89,18 @@ const ArticleEnd = ({ pull = null, sourceName, sourceUrl, style, variant = "clas
   const untitled = polyglot.t("article_card.untitled_article")
 
   const describe = (kind, entry) => {
-    const label = polyglot.t(variant === "immersive" && kind === "next" ? "reader.footer.next" : `reader_chrome.${kind}`)
+    const label = polyglot.t(
+      variant === "immersive" && kind === "next" ? "reader.footer.next" : `reader_chrome.${kind}`,
+    )
     const title = entry ? getEntryDisplayTitle(entry.title, untitled) : ""
     return { label, ariaLabel: title ? `${label}: ${title}` : undefined }
   }
 
   return (
-    <footer className={variant === "immersive" ? "article-end imm-footer" : "article-end"} style={style}>
+    <footer
+      className={variant === "immersive" ? "article-end imm-footer" : "article-end"}
+      style={style}
+    >
       {(sourceUrl || sourceName) && (
         <div className="article-end__foot">
           {sourceName ? (
