@@ -86,6 +86,20 @@ const waitForTriage = async (page) => {
   await expect(page.locator('[data-testid="repeated-toggle"]').first()).toBeVisible()
 }
 
+// Triage's L2 near-duplicates call must never happen in these scenarios (small view / kill
+// switch). Prominence's phase-2a pairs call uses the same endpoint in the flagged build but is
+// marked with the x-newsflux-prominence-pairs header, so the mock's request records separate the
+// two callers. In the unflagged build the endpoint is not wired at all: zero requests.
+const noTriageL2Request = async (mock) => {
+  const requests = await mock.nearDupRequests()
+  expect(requests.filter((request) => !request.prominence)).toEqual([])
+  if (!RANKING_BUILD) {
+    const hits = await mock.requests()
+    expect(hits.some((hit) => hit.includes("near-duplicates"))).toBe(false)
+    expect(requests).toEqual([])
+  }
+}
+
 test.describe("Feed Triage (FEED-TRIAGE)", () => {
   test("FEED-TRIAGE-1: repeated articles collapse under the representative with an expandable +N line", async ({
     openApp,
@@ -244,8 +258,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await page.waitForTimeout(1500)
     expect(await page.locator('[data-testid="repeated-toggle"]').count()).toBe(0)
     expect(await badges(page).count()).toBe(0)
-    const hits = await mock.requests()
-    expect(hits.some((hit) => hit.includes("near-duplicates"))).toBe(false)
+    await noTriageL2Request(mock)
     expect(await mock.mutations()).toEqual([])
   })
 
@@ -263,8 +276,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     for (const id of [...CHUVA, ...INCENDIO, ...PARAPHRASE]) {
       expect(ids).toContain(id)
     }
-    const hits = await mock.requests()
-    expect(hits.some((hit) => hit.includes("near-duplicates"))).toBe(false)
+    await noTriageL2Request(mock)
     expect(await mock.mutations()).toEqual([])
   })
 

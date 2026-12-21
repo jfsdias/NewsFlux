@@ -136,12 +136,27 @@ the end"). Same pattern as the learned-affinity reasons.
 
 ## Phase 2 (server as reinforcement)
 
-- Contract to be specified before phase 2: grouping of the raw cosine pairs, distinct-feed counting,
-  joining read status, a response deadline. Then `coverage` and `readElsewhere` from `story_ranker` `/v1/near-duplicates` (cross-feed, 72 h, title
-  embeddings) when the server answers within budget; phase 1 values otherwise.
-- `affinity` from embedding similarity to read-to-end and starred stories.
+- **2a — delivered (client-only).** `coverage` and `readElsewhere` use the union of the phase-1
+  matches and the server's cross-feed title-embedding pairs from `story_ranker`
+  `POST /api/story-candidates/v1/near-duplicates` (reused via `getNearDuplicates`, gated by the same
+  `nearDuplicatesEndpoint` / `VITE_STORY_CANDIDATE_RANKING` flag; endpoint null → phase 1 only, no
+  request). Payload: only `id, feed_id, published_at, title` (the existing privacy contract).
+  Records: the phase-1 cross-feed window ∪ the entries being scored, deduped by id, 72 h, newest
+  first, capped at the story-candidate request builder's own limit (`STORY_CANDIDATE_ENTRY_LIMIT`),
+  so the cache key is built from exactly the ids that are sent. A pair counts only when the feed ids differ, cosine ≥
+  `PROMINENCE_SERVER_MIN_COSINE` (0.85, next to `PROMINENCE_WEIGHTS`) and the existing
+  headline-conflict vetoes (`headlineConflict`) do not fire for the two titles. Grouping is direct
+  neighbours only (no transitive closure): `otherSources` counts the distinct feed ids among the
+  phase-1 matches ∪ the server-pair partners, excluding the entry's own feed, so the server can only
+  raise coverage, never lower it; `readElsewhere` is 1 when any neighbour is read. Deadline 1500 ms
+  via AbortController; timeout, network error, 4xx/5xx or an invalid response silently keep the
+  phase-1 values. At most one request in flight, per-session cache keyed by the sorted record-id
+  set, no refresh of the same window within 10 minutes, no retries. A response arriving after a
+  page was sealed only affects later pages. The "Reported by N other sources" reason uses the merged
+  count. Implemented in `src/utils/prominence/server-pairs.js`, wired in `src/hooks/useProminence.js`.
+- `affinity` from embedding similarity to read-to-end and starred stories (2b, open).
 - Weights learned from the owner's own opens and reads-to-end (logistic regression, stdlib, offline,
-  versioned like `clickbait-model.json`), validated on a golden set before replacing the hand weights.
+  versioned like `clickbait-model.json`), validated on a golden set before replacing the hand weights (2c, open).
 - Any hosted call needs a cost estimate and the owner's yes first; the Qwen-local profile must respect
   the server-load preflight.
 

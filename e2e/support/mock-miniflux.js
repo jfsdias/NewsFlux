@@ -1231,6 +1231,10 @@ const createMockMiniflux = ({ port }) => {
   // ("ok" or "hosted-unavailable") and every rank request body, recorded for the specs.
   let storyProfilesMode = "ok"
   const storyRankRequests = []
+  // Near-duplicates stand-in: an optional scripted pair list ("a:b:cosine,...") a scenario sets via
+  // /__e2e/nearduppairs, plus every request the stand-in received (entry count and ids).
+  let nearDupScriptedPairs = null
+  const nearDupRequests = []
   // Triage-review stand-in: "ok" (answers verdicts) or "unavailable" (available:false, the default,
   // so scenarios that do not exercise the review see unchanged marks). Requests are recorded.
   let triageReviewMode = "unavailable"
@@ -1251,6 +1255,8 @@ const createMockMiniflux = ({ port }) => {
     discoverRequests.length = 0
     storyProfilesMode = "ok"
     storyRankRequests.length = 0
+    nearDupScriptedPairs = null
+    nearDupRequests.length = 0
     triageReviewMode = "unavailable"
     triageReviewRequests.length = 0
     followMode = "one"
@@ -1373,6 +1379,7 @@ const createMockMiniflux = ({ port }) => {
     feedUpdates: [...feedUpdates],
     discoverRequests: [...discoverRequests],
     storyRankRequests: [...storyRankRequests],
+    nearDupRequests: [...nearDupRequests],
     triageReviewRequests: [...triageReviewRequests],
     followDiscoveries: [...followDiscoveries],
     feedPosts: [...feedPosts],
@@ -1403,6 +1410,21 @@ const createMockMiniflux = ({ port }) => {
       discoverMode = searchParams.get("mode") ?? "ok"
     } else if (pathname === "/__e2e/storyprofiles") {
       storyProfilesMode = searchParams.get("mode") ?? "ok"
+    } else if (pathname === "/__e2e/nearduppairs") {
+      // Scripts the pairs the near-duplicates stand-in answers: ?pairs=9101:9102:0.93,9101:9103:0.9
+      // or ?pairs=clear to go back to the computed title-token cosine.
+      const raw = searchParams.get("pairs")
+      nearDupScriptedPairs =
+        raw && raw !== "clear"
+          ? raw.split(",").map((item) => {
+              const [a, b, cosine] = item.split(":")
+              return {
+                entry_a_id: Number(a),
+                entry_b_id: Number(b),
+                cosine: Number(cosine),
+              }
+            })
+          : null
     } else if (pathname === "/__e2e/triage-review") {
       triageReviewMode = searchParams.get("mode") ?? "ok"
     } else if (pathname === "/__e2e/follow") {
@@ -1574,40 +1596,56 @@ const createMockMiniflux = ({ port }) => {
       // floor; the echoed near_dup_min_cosine (0.92) is the grouping threshold the client applies.
       const payload = JSON.parse((await readBody(request)) || "{}")
       const list = Array.isArray(payload.entries) ? payload.entries : []
-      const tokenSet = (title) =>
-        new Set(
-          String(title ?? "")
-            .normalize("NFKD")
-            .replaceAll(/[\u0300-\u036F]/g, "")
-            .toLowerCase()
-            .match(/[a-z0-9]+/g),
+      const idsInPayload = new Set(list.map((entry) => Number(entry?.id)))
+      nearDupRequests.push({
+        entries: list.length,
+        ids: [...idsInPayload].toSorted((a, b) => a - b),
+        apiKey: request.headers["x-miniflux-api-key"] ?? null,
+        // Prominence's phase-2a pairs calls carry this marker header (src/utils/prominence/
+        // server-pairs.js); feed triage's L2 calls do not.
+        prominence: request.headers["x-newsflux-prominence-pairs"] === "1",
+      })
+      let pairs = []
+      if (nearDupScriptedPairs) {
+        // A scripted scenario answers exactly the scripted pairs whose entries are in the payload.
+        pairs = nearDupScriptedPairs.filter(
+          (pair) => idsInPayload.has(pair.entry_a_id) && idsInPayload.has(pair.entry_b_id),
         )
-      const windowMs = 72 * 60 * 60 * 1000
-      const pairs = []
-      for (let i = 0; i < list.length; i += 1) {
-        for (let j = i + 1; j < list.length; j += 1) {
-          const a = list[i]
-          const b = list[j]
-          const ta = Date.parse(a?.published_at ?? "")
-          const tb = Date.parse(b?.published_at ?? "")
-          if (Math.abs(ta - tb) > windowMs) {
-            continue
-          }
-          const setA = tokenSet(a?.title)
-          const setB = tokenSet(b?.title)
-          if (setA.size === 0 || setB.size === 0) {
-            continue
-          }
-          let shared = 0
-          for (const token of setA) {
-            if (setB.has(token)) {
-              shared += 1
+      } else {
+        const tokenSet = (title) =>
+          new Set(
+            String(title ?? "")
+              .normalize("NFKD")
+              .replaceAll(/[\u0300-\u036F]/g, "")
+              .toLowerCase()
+              .match(/[a-z0-9]+/g),
+          )
+        const windowMs = 72 * 60 * 60 * 1000
+        for (let i = 0; i < list.length; i += 1) {
+          for (let j = i + 1; j < list.length; j += 1) {
+            const a = list[i]
+            const b = list[j]
+            const ta = Date.parse(a?.published_at ?? "")
+            const tb = Date.parse(b?.published_at ?? "")
+            if (Math.abs(ta - tb) > windowMs) {
+              continue
             }
-          }
-          const cosine = shared / Math.sqrt(setA.size * setB.size)
-          if (cosine >= 0.85) {
-            const [entryAId, entryBId] = [Number(a.id), Number(b.id)].toSorted((x, y) => x - y)
-            pairs.push({ entry_a_id: entryAId, entry_b_id: entryBId, cosine })
+            const setA = tokenSet(a?.title)
+            const setB = tokenSet(b?.title)
+            if (setA.size === 0 || setB.size === 0) {
+              continue
+            }
+            let shared = 0
+            for (const token of setA) {
+              if (setB.has(token)) {
+                shared += 1
+              }
+            }
+            const cosine = shared / Math.sqrt(setA.size * setB.size)
+            if (cosine >= 0.85) {
+              const [entryAId, entryBId] = [Number(a.id), Number(b.id)].toSorted((x, y) => x - y)
+              pairs.push({ entry_a_id: entryAId, entry_b_id: entryBId, cosine })
+            }
           }
         }
       }

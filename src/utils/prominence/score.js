@@ -10,6 +10,9 @@ export const PROMINENCE_WEIGHTS = Object.freeze({
   read: -0.5,
   readElsewhere: -0.7,
 })
+// Phase 2a: the floor a server title-embedding pair must reach to reinforce coverage/readElsewhere
+// (the near-duplicates endpoint reports raw pairs down to NEAR_DUP_REVIEW_FLOOR = 0.85).
+export const PROMINENCE_SERVER_MIN_COSINE = 0.85
 const clamp = (x) => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0)
 export function scoreProminence(
   entry,

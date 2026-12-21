@@ -1,6 +1,13 @@
-/* eslint-disable import/extensions -- Native Node tests. */
+/* eslint-disable import/extensions, import/no-relative-parent-imports -- Native Node tests. */
 import assert from "node:assert/strict"
 import test from "node:test"
+
+import {
+  buildServerPairRecords,
+  filterServerPairs,
+  serverPairKey,
+} from "../utils/prominence/server-pairs.js"
+import { buildCrossFeedIndex } from "../utils/prominence/title-match.js"
 
 import { createPageSession, createTitleWindow, prominenceForPage } from "./useProminence.js"
 const entries = [
@@ -133,4 +140,88 @@ test("a sealed page is frozen: mark changes and a late cross-feed window never r
   for (const [id, record] of withLate) {
     assert.equal(undone.get(id), record)
   }
+})
+
+test("server pairs reinforce coverage on later pages only; the sealed page never re-scores", () => {
+  const now = Date.parse("2026-12-20T12:00:00.000Z")
+  const page = [1, 2, 3].map((id) => ({
+    id,
+    feed_id: 2,
+    title: `Story ${id} about the harbour`,
+    published_at: "2026-12-20T10:00:00.000Z",
+    status: "unread",
+    content: "<p>Body.</p>",
+  }))
+  // A fake pairs store whose cache starts empty and is filled "later" (after the first seal).
+  const cache = new Map()
+  const pairs = {
+    enabled: () => true,
+    read: (key) => cache.get(key) ?? null,
+    refresh: async () => null,
+  }
+  const session = createPageSession(true, pairs)
+  const sealed = session.score(page, 1, false, "feed", new Map(), {})
+  assert.equal(sealed.get(1).otherSources, 0, "sealed before any server response: phase-1 values")
+
+  // The server answered: partner 91 in feed 7 pairs with entry 1.
+  const records = buildServerPairRecords(
+    [
+      {
+        id: 91,
+        feed_id: 7,
+        title: "Harbour story from another source",
+        published_at: "2026-12-20T09:00:00.000Z",
+        status: "unread",
+      },
+      ...page,
+    ],
+    page,
+    now,
+  )
+  const adjacency = filterServerPairs(
+    [{ entryAId: 1, entryBId: 91, cosine: 0.9 }],
+    new Map(records.map((r) => [r.id, r])),
+  )
+  cache.set(serverPairKey(records), adjacency)
+
+  // The sealed page is untouched: same records come back verbatim.
+  const again = session.score(page, 1, false, "feed", new Map(), {})
+  assert.equal(again, sealed)
+  assert.equal(again.get(1).otherSources, 0)
+
+  // A later page (new entries) is sealed with the merged facts: coverage raised, never lowered.
+  const late = [
+    {
+      id: 99,
+      feed_id: 2,
+      title: "Story 99 about the harbour",
+      published_at: "2026-12-20T10:00:00.000Z",
+      status: "unread",
+      content: "<p>Late.</p>",
+    },
+  ]
+  const withLate = session.score([...page, ...late], 1, false, "feed", new Map(), {})
+  for (const [id, record] of sealed) {
+    assert.equal(withLate.get(id), record, "sealed records survive the server response")
+  }
+  assert.equal(
+    withLate.get(99).otherSources,
+    0,
+    "99 has no pair; the window has no phase-1 match either",
+  )
+  // A later page in another scope (the /all list scores the partner entry too) is sealed with the
+  // merged facts: coverage raised, never lowered.
+  const partner = {
+    id: 91,
+    feed_id: 7,
+    title: "Harbour story from another source",
+    published_at: "2026-12-20T09:00:00.000Z",
+    status: "unread",
+    content: "<p>Partner.</p>",
+  }
+  const session2 = createPageSession(true, pairs)
+  const rescored = session2.score([...page, partner], 1, false, "feed", new Map(), {})
+  assert.equal(rescored.get(1).otherSources, 1, "the merged otherSources reaches the score")
+  assert.equal(rescored.get(1).components.coverage, 1 / 3)
+  assert.equal(rescored.get(91).otherSources, 1, "the pair is symmetric")
 })
