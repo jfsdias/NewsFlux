@@ -123,7 +123,7 @@ that arrives after a page was sealed only affects later pages.
 
 Read-to-end history feeds `affinity` only while **learn from reading** is on (default off). Starred
 entries always count, as in Home's favourites profile, because starring is an explicit act.
-Read-to-end means the reader reached the footer. Overlap: share of the title's significant terms
+Read-to-end means the existing `read_to_end` reading signal (`src/utils/reading-signals.js`: about 85% progress and a minimum reading time), recorded where that signal is emitted. Overlap: share of the title's significant terms
 seen in at least 2 history titles, capped at 1.
 
 ## Explanation
