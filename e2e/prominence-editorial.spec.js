@@ -19,7 +19,15 @@ for (const language of ["en-US", "pt-BR"]) {
           width === 951
             ? "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"
             : undefined,
-        settings: { language, markReadOnScroll: false, showStatus: "all", enableContextMenu: true },
+        // Exercise migration from the old default, overriding the fixture's explicit choice.
+        settings: {
+          language,
+          articleListLayout: "column",
+          articleListLayoutChosen: false,
+          markReadOnScroll: false,
+          showStatus: "all",
+          enableContextMenu: true,
+        },
       })
       await page.route("**/v1/feeds/1/entries?*", async (route) => {
         const response = await route.fetch()
