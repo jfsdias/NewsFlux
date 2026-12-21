@@ -220,6 +220,8 @@ test.describe("Prominence server pairs (PROMINENCE-SRV)", () => {
       await reseal(page)
       // Flagged build: the pairs request carries X and the partners, and X leads once cached.
       const requests = await mock.nearDupRequests()
+      expect(requests.length).toBeGreaterThanOrEqual(1)
+      expect(requests.every((request) => request.prominence)).toBe(true)
       expect(requests.some((request) => request.ids.includes(X_ID))).toBe(true)
       await expect(lead(page)).toBeVisible()
       await expect.poll(() => leadEntryId(page)).toBe(String(X_ID))

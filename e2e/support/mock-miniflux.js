@@ -1601,6 +1601,9 @@ const createMockMiniflux = ({ port }) => {
         entries: list.length,
         ids: [...idsInPayload].toSorted((a, b) => a - b),
         apiKey: request.headers["x-miniflux-api-key"] ?? null,
+        // Prominence's phase-2a pairs calls carry this marker header (src/utils/prominence/
+        // server-pairs.js); feed triage's L2 calls do not.
+        prominence: request.headers["x-newsflux-prominence-pairs"] === "1",
       })
       let pairs = []
       if (nearDupScriptedPairs) {

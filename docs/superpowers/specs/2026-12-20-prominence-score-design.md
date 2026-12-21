@@ -141,8 +141,9 @@ the end"). Same pattern as the learned-affinity reasons.
   `POST /api/story-candidates/v1/near-duplicates` (reused via `getNearDuplicates`, gated by the same
   `nearDuplicatesEndpoint` / `VITE_STORY_CANDIDATE_RANKING` flag; endpoint null → phase 1 only, no
   request). Payload: only `id, feed_id, published_at, title` (the existing privacy contract).
-  Records: the phase-1 cross-feed window ∪ the entries being scored, deduped by id, 72 h, capped at
-  400, newest first. A pair counts only when the feed ids differ, cosine ≥
+  Records: the phase-1 cross-feed window ∪ the entries being scored, deduped by id, 72 h, newest
+  first, capped at the story-candidate request builder's own limit (`STORY_CANDIDATE_ENTRY_LIMIT`),
+  so the cache key is built from exactly the ids that are sent. A pair counts only when the feed ids differ, cosine ≥
   `PROMINENCE_SERVER_MIN_COSINE` (0.85, next to `PROMINENCE_WEIGHTS`) and the existing
   headline-conflict vetoes (`headlineConflict`) do not fire for the two titles. Grouping is direct
   neighbours only (no transitive closure): `otherSources` counts the distinct feed ids among the

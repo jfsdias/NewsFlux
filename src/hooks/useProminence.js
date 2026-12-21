@@ -217,11 +217,22 @@ export default function useProminence(
     if (!active || result.size === 0) {
       return
     }
+    // After this view is disposed (unmount or a new scope), the window-refresh continuation must not
+    // start a new server-pairs POST or take the in-flight slot.
+    let disposed = false
     saveSourceStats(scope.stats)
     if (globalThis.navigator?.onLine !== false) {
       void getSession(revision)
         .window.refresh(fetchWindow, Date.now())
-        .then(() => scope.refreshPairs(entries))
+        .then(() => {
+          if (!disposed) {
+            scope.refreshPairs(entries)
+          }
+          return null
+        })
+    }
+    return () => {
+      disposed = true
     }
   }, [active, scope, result, revision, fetchWindow, entries])
   return result

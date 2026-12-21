@@ -135,6 +135,12 @@ const proxyStoryCandidates = (request, response, pathname) => {
       headers: {
         "x-miniflux-api-key": request.headers["x-miniflux-api-key"],
         "content-type": request.headers["content-type"] ?? "application/json",
+        // Prominence's phase-2a near-duplicates calls are marked with this header (see
+        // src/utils/prominence/server-pairs.js); Caddy's reverse_proxy forwards it, so the
+        // stand-in must too for the mock to tell the two callers apart.
+        ...(request.headers["x-newsflux-prominence-pairs"]
+          ? { "x-newsflux-prominence-pairs": request.headers["x-newsflux-prominence-pairs"] }
+          : {}),
       },
     },
     (upstreamResponse) => {

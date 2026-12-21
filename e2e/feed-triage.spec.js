@@ -86,16 +86,18 @@ const waitForTriage = async (page) => {
   await expect(page.locator('[data-testid="repeated-toggle"]').first()).toBeVisible()
 }
 
-// In the unflagged build the near-duplicates endpoint is not wired at all, so no request may
-// exist; in the flagged build the prominence phase-2a pairs call also uses this endpoint (with the
-// cross-feed window ∪ the view), which is not triage's L2 — the triage-specific proof stays the
-// absence of repeated toggles and clickbait badges above.
-const noNearDupRequestUnlessFlagged = async (mock) => {
-  if (RANKING_BUILD) {
-    return true
+// Triage's L2 near-duplicates call must never happen in these scenarios (small view / kill
+// switch). Prominence's phase-2a pairs call uses the same endpoint in the flagged build but is
+// marked with the x-newsflux-prominence-pairs header, so the mock's request records separate the
+// two callers. In the unflagged build the endpoint is not wired at all: zero requests.
+const noTriageL2Request = async (mock) => {
+  const requests = await mock.nearDupRequests()
+  expect(requests.filter((request) => !request.prominence)).toEqual([])
+  if (!RANKING_BUILD) {
+    const hits = await mock.requests()
+    expect(hits.some((hit) => hit.includes("near-duplicates"))).toBe(false)
+    expect(requests).toEqual([])
   }
-  const hits = await mock.requests()
-  return !hits.some((hit) => hit.includes("near-duplicates"))
 }
 
 test.describe("Feed Triage (FEED-TRIAGE)", () => {
@@ -256,7 +258,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await page.waitForTimeout(1500)
     expect(await page.locator('[data-testid="repeated-toggle"]').count()).toBe(0)
     expect(await badges(page).count()).toBe(0)
-    expect(await noNearDupRequestUnlessFlagged(mock)).toBe(true)
+    await noTriageL2Request(mock)
     expect(await mock.mutations()).toEqual([])
   })
 
@@ -274,7 +276,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     for (const id of [...CHUVA, ...INCENDIO, ...PARAPHRASE]) {
       expect(ids).toContain(id)
     }
-    expect(await noNearDupRequestUnlessFlagged(mock)).toBe(true)
+    await noTriageL2Request(mock)
     expect(await mock.mutations()).toEqual([])
   })
 

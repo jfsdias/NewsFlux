@@ -31,7 +31,7 @@ const pair = (a, b, cosine) => ({ entryAId: Math.min(a, b), entryBId: Math.max(a
 
 const recordsById = (records) => new Map(records.map((record) => [record.id, record]))
 
-test("records: window ∪ entries, deduped by id, 72 h, newest first, capped at 400", () => {
+test("records: window ∪ entries, deduped by id, 72 h, newest first, capped at the request limit", () => {
   const windowRows = [
     rec(5, 2, "Window story"),
     rec(1, 1, "Old story", { published_at: hoursAgo(80) }),
@@ -63,18 +63,38 @@ test("records: window ∪ entries, deduped by id, 72 h, newest first, capped at 
     ),
     "the privacy contract: only id, feed_id, published_at and title leave the device",
   )
-  const many = Array.from({ length: SERVER_PAIRS_RECORD_CAP + 50 }, (_, i) =>
-    rec(1000 + i, 1, `Story ${i}`, { published_at: hoursAgo(i / 60) }),
-  )
-  const capped = buildServerPairRecords([], many, NOW)
-  assert.equal(capped.length, SERVER_PAIRS_RECORD_CAP)
-  assert.equal(capped[0].id, 1000, "newest first keeps the cap on the newest records")
   // Rows without a usable feed id or title never become records.
   assert.equal(
     buildServerPairRecords([], [{ id: 7, feed_id: 1, published_at: hoursAgo(1) }], NOW).length,
     0,
   )
   assert.equal(serverPairKey([rec(3, 1, "a"), rec(1, 1, "b")]), "1,3")
+})
+
+test("records are capped at the request builder's limit and the key matches the sent ids exactly", () => {
+  // 250 candidate records: only the 200 newest may be sent, and the cache key must be built from
+  // exactly those ids (the request builder would drop the rest anyway).
+  const many = Array.from({ length: 250 }, (_, i) =>
+    rec(1000 + i, 1, `Story ${i}`, { published_at: hoursAgo(i / 60) }),
+  )
+  const records = buildServerPairRecords([], many, NOW)
+  assert.equal(records.length, SERVER_PAIRS_RECORD_CAP)
+  assert.equal(records[0].id, 1000, "newest first keeps the cap on the newest records")
+  const sent = createStoryCandidateRequest(records)
+  assert.equal(sent.entries.length, SERVER_PAIRS_RECORD_CAP)
+  assert.deepEqual(
+    sent.entries.map((entry) => entry.id),
+    records.map((record) => record.id),
+    "the payload ids are exactly the record ids",
+  )
+  assert.equal(
+    serverPairKey(records),
+    records
+      .map((record) => record.id)
+      .toSorted((a, b) => a - b)
+      .join(","),
+    "the cache key is built from the sorted ids that are sent",
+  )
 })
 
 test("pair filter: different feeds, cosine floor, headline-conflict veto, direct neighbours only", () => {
@@ -173,7 +193,55 @@ test("the union merge never lowers coverage and joins read status", () => {
   assert.equal(mergedCrossFeedFacts(entry, null, null), null, "no window, no pairs: neutral")
 })
 
+// A controllable clock + timers and a deferred fetch: no test relies on a real pending timer
+// keeping the event loop alive (the CI Node 22 runner flags that), so the store gets them injected.
+const createFakeClock = () => {
+  let now = 0
+  let nextId = 1
+  const pending = new Map()
+  return {
+    now: () => now,
+    advance: (ms) => {
+      now += ms
+      for (const [id, timer] of pending) {
+        if (timer.at <= now) {
+          pending.delete(id)
+          timer.fn()
+        }
+      }
+    },
+    timers: {
+      setTimeout: (fn, ms) => {
+        const id = nextId++
+        pending.set(id, { at: now + ms, fn })
+        return id
+      },
+      clearTimeout: (id) => pending.delete(id),
+    },
+  }
+}
+
+const deferred = () => {
+  let resolvePromise
+  let rejectPromise
+  const promise = new Promise((resolve, reject) => {
+    resolvePromise = resolve
+    rejectPromise = reject
+  })
+  return { promise, resolve: resolvePromise, reject: rejectPromise }
+}
+
+// A few microtask ticks: lets a settled request's continuation (cache write, follow-up start) run.
+const tick = async () => {
+  for (let i = 0; i < 5; i += 1) {
+    await Promise.resolve()
+  }
+}
+
+const ENDPOINT = "/api/story-candidates/v1/near-duplicates"
+
 test("store: flag off makes zero requests", async () => {
+  const clock = createFakeClock()
   let calls = 0
   const store = createServerPairsStore({
     getPairs: async () => {
@@ -181,7 +249,8 @@ test("store: flag off makes zero requests", async () => {
       return { pairs: [] }
     },
     endpoint: () => null,
-    now: () => NOW,
+    now: clock.now,
+    timers: clock.timers,
   })
   assert.equal(store.enabled(), false)
   assert.equal(await store.refresh([rec(1, 1, "a"), rec(2, 2, "b")]), null)
@@ -190,50 +259,60 @@ test("store: flag off makes zero requests", async () => {
 })
 
 test("store: 1500 ms deadline aborts the request and yields phase-1 values", async () => {
+  const clock = createFakeClock()
   let seenSignal = null
+  let abortedAt = null
   const store = createServerPairsStore({
     getPairs: (records, { signal }) =>
       new Promise((resolve, reject) => {
         seenSignal = signal
-        signal.addEventListener("abort", () => reject(new Error("aborted")))
+        signal.addEventListener("abort", () => {
+          abortedAt = clock.now()
+          reject(new Error("aborted"))
+        })
       }),
-    endpoint: () => "/api/story-candidates/v1/near-duplicates",
-    now: () => NOW,
+    endpoint: () => ENDPOINT,
+    now: clock.now,
+    timers: clock.timers,
   })
-  const started = Date.now()
-  const result = await store.refresh([rec(1, 1, "a"), rec(2, 2, "b")])
-  const waited = Date.now() - started
+  const pending = store.refresh([rec(1, 1, "a"), rec(2, 2, "b")])
+  clock.advance(1500)
+  const result = await pending
   assert.equal(result, null, "timeout falls back to phase-1 values")
   assert.ok(seenSignal.aborted, "the deadline is an AbortController abort")
-  assert.ok(waited >= 1400 && waited < 5000, `waited ~1500 ms (got ${waited} ms)`)
+  assert.equal(abortedAt, 1500, "the abort fired exactly at the 1500 ms deadline")
   assert.equal(store.read("1,2"), null)
 })
 
 test("store: a response arriving after the deadline is still a timeout", async () => {
+  const clock = createFakeClock()
+  const response = deferred()
   const store = createServerPairsStore({
-    getPairs: async () => {
-      await new Promise((resolve) => setTimeout(resolve, 60))
-      return { pairs: [pair(1, 2, 0.99)] }
-    },
-    endpoint: () => "/api/story-candidates/v1/near-duplicates",
-    now: () => NOW,
+    getPairs: () => response.promise,
+    endpoint: () => ENDPOINT,
+    now: clock.now,
+    timers: clock.timers,
     timeoutMs: 10,
   })
   const records = [rec(1, 1, "a"), rec(2, 2, "b")]
-  assert.equal(await store.refresh(records), null)
+  const pending = store.refresh(records)
+  clock.advance(10) // deadline fires first
+  response.resolve({ pairs: [pair(1, 2, 0.99)] }) // the fetch ignores the abort and answers late
+  assert.equal(await pending, null)
   assert.equal(store.read(serverPairKey(records)), null)
 })
 
 test("store: cache prevents a second request for the same window within 10 minutes", async () => {
-  let now = NOW
+  const clock = createFakeClock()
   let calls = 0
   const store = createServerPairsStore({
     getPairs: async () => {
       calls += 1
       return { pairs: [pair(1, 2, 0.9)] }
     },
-    endpoint: () => "/api/story-candidates/v1/near-duplicates",
-    now: () => now,
+    endpoint: () => ENDPOINT,
+    now: clock.now,
+    timers: clock.timers,
   })
   const records = [rec(1, 1, "a"), rec(2, 2, "b")]
   const first = await store.refresh(records)
@@ -242,45 +321,122 @@ test("store: cache prevents a second request for the same window within 10 minut
   assert.equal(await store.refresh(records), first, "same window inside the TTL: cached")
   assert.equal(calls, 1)
   assert.deepEqual([...(store.read(serverPairKey(records)).get(2) ?? [])], [1])
-  now += 600_001 // past the 10-minute TTL
+  clock.advance(600_001) // past the 10-minute TTL
   await store.refresh(records)
   assert.equal(calls, 2, "the same window may be refreshed again after the TTL")
 })
 
-test("store: a failed window is not retried within the TTL, one request in flight", async () => {
-  let now = NOW
+test("store: scrolling adds older entries without changing the key or sending a new request", async () => {
+  const clock = createFakeClock()
   let calls = 0
   const store = createServerPairsStore({
     getPairs: async () => {
       calls += 1
-      throw new Error("HTTP 429")
+      return { pairs: [pair(1, 2, 0.9)] }
     },
-    endpoint: () => "/api/story-candidates/v1/near-duplicates",
-    now: () => now,
+    endpoint: () => ENDPOINT,
+    now: clock.now,
+    timers: clock.timers,
+  })
+  // 200 newest records first, then 30 older ones "load more" while scrolling.
+  const base = Array.from({ length: 200 }, (_, i) =>
+    rec(1000 + i, 1, `Story ${i}`, { published_at: hoursAgo(i / 60) }),
+  )
+  const older = Array.from({ length: 30 }, (_, i) =>
+    rec(2000 + i, 1, `Old story ${i}`, { published_at: hoursAgo(10 + i) }),
+  )
+  const recordsA = buildServerPairRecords([], base, NOW)
+  await store.refresh(recordsA)
+  assert.equal(calls, 1)
+  const recordsB = buildServerPairRecords([], [...base, ...older], NOW)
+  assert.deepEqual(
+    recordsB.map((r) => r.id),
+    recordsA.map((r) => r.id),
+    "the cap keeps the 200 newest: older entries never enter the record set",
+  )
+  assert.equal(serverPairKey(recordsB), serverPairKey(recordsA))
+  await store.refresh(recordsB)
+  assert.equal(calls, 1, "same key inside the TTL: no new request")
+})
+
+test("store: a failed window is not retried within the TTL; the latest pending window follows the in-flight one", async () => {
+  const clock = createFakeClock()
+  let calls = 0
+  let concurrent = 0
+  let maxConcurrent = 0
+  const responses = []
+  const store = createServerPairsStore({
+    getPairs: (records, { signal }) => {
+      calls += 1
+      concurrent += 1
+      maxConcurrent = Math.max(maxConcurrent, concurrent)
+      const response = deferred()
+      responses.push(response)
+      signal.addEventListener("abort", () => response.reject(new Error("aborted")))
+      return response.promise.finally(() => {
+        concurrent -= 1
+      })
+    },
+    endpoint: () => ENDPOINT,
+    now: clock.now,
+    timers: clock.timers,
   })
   const recordsA = [rec(1, 1, "a"), rec(2, 2, "b")]
   const recordsB = [rec(1, 1, "a"), rec(2, 2, "b"), rec(3, 3, "c")]
-  const [first, second] = await Promise.all([store.refresh(recordsA), store.refresh(recordsB)])
-  assert.equal(first, null)
-  assert.equal(second, null, "a second window joins the in-flight request instead of starting one")
+  const pendingA = store.refresh(recordsA)
+  const pendingB = store.refresh(recordsB) // joins the in-flight request, queues window B
   assert.equal(calls, 1, "at most one request in flight")
+  responses[0].reject(new Error("HTTP 429")) // window A fails
+  assert.equal(await pendingA, null)
+  assert.equal(await pendingB, null, "the joiner resolves against its own (still uncached) window")
+  // The in-flight settle started exactly one follow-up request for the latest pending window B.
+  await tick()
+  assert.equal(calls, 2, "the latest distinct pending window gets one follow-up request")
+  assert.equal(maxConcurrent, 1, "never more than one request in flight")
+  responses[1].resolve({ pairs: [pair(1, 3, 0.9)] })
+  await tick()
+  assert.deepEqual([...(store.read(serverPairKey(recordsB)).get(1) ?? [])], [3])
   assert.equal(
     await store.refresh(recordsA),
     null,
     "the failed window is not retried inside the TTL",
   )
-  assert.equal(calls, 1)
-  now += 600_001
-  await store.refresh(recordsA)
-  assert.equal(calls, 2, "after the TTL the window may be requested again")
+  assert.equal(calls, 2)
+  clock.advance(600_001)
+  const retry = store.refresh(recordsA)
+  assert.equal(calls, 3, "after the TTL the window may be requested again")
+  clock.advance(1500) // the retry's own deadline aborts it
+  assert.equal(await retry, null)
+})
+
+test("store: expired cache entries are pruned on each refresh", async () => {
+  const clock = createFakeClock()
+  let calls = 0
+  const store = createServerPairsStore({
+    getPairs: async () => {
+      calls += 1
+      return { pairs: [] }
+    },
+    endpoint: () => ENDPOINT,
+    now: clock.now,
+    timers: clock.timers,
+  })
+  await store.refresh([rec(1, 1, "a"), rec(2, 2, "b")])
+  await store.refresh([rec(3, 3, "c"), rec(4, 4, "d")])
+  assert.equal(store.cacheSize(), 2)
+  clock.advance(600_001) // both windows expire
+  await store.refresh([rec(5, 5, "e"), rec(6, 6, "f")])
+  assert.equal(store.cacheSize(), 1, "expired entries are pruned, the fresh one stays")
 })
 
 test("store: a valid response is filtered and served from the cache", async () => {
+  const clock = createFakeClock()
   const store = createServerPairsStore({
     getPairs: async () => ({ pairs: [pair(1, 2, 0.9), pair(1, 3, 0.5)] }),
-    endpoint: () => "/api/story-candidates/v1/near-duplicates",
+    endpoint: () => ENDPOINT,
     auth: { token: "t", server: "s" },
-    now: () => NOW,
+    now: clock.now,
+    timers: clock.timers,
   })
   const records = [
     rec(1, 1, "Temporal atinge Petrópolis"),
