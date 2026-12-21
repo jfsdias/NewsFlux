@@ -29,7 +29,7 @@ over this plan). Parent: `DESIGN.md` section 5.
   "clickbait" disqualifies from lead and medium; an owner mark "not clickbait" overrides the model.
 - Order never changes. Search results and history get no leads or mediums. `column` and `card`
   layouts are not scored.
-- No network call is added except one titles-only Miniflux page for the cross-feed window, at most
+- No network call is added except one Miniflux page of recent entries (limit 100, reduced at once to the fields used) for the cross-feed window, at most
   once per 10 minutes per session, and only when Home's loaded entries are older than that.
 - Affinity reads read-to-end history only while `learnFromReading` is true; starred titles always.
 - Every new string in `src/locales/en-US.json` and `src/locales/pt-BR.json`, time-neutral, never

@@ -57,7 +57,7 @@ Weights live in one frozen object (`PROMINENCE_WEIGHTS`); changing them is an ow
 
 Coverage needs stories from other sources. Phase 1 keeps, per session, a window of recent entries
 across all feeds (titles, canonical URLs, feed ids, status; last 72 h; capped), reusing what Home
-already loaded and otherwise fetching one titles-only page from Miniflux. Matching uses the existing
+already loaded and otherwise fetching one page of recent entries across feeds from Miniflux (newest first, last 72 h, limit 100; Miniflux has no field projection, so the response is reduced at once to id, feed id, title, URL, status and date). Matching uses the existing
 `canonical-url.js` and `simhash.js`. If the window is missing or stale, `coverage` and
 `readElsewhere` are 0 and the layout still works: the score degrades, it never blocks.
 
