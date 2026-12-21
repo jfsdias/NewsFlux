@@ -5,8 +5,7 @@ import { expect, test } from "./support/fixtures.js"
 
 /**
  * Reader bottom action bar on the compact window class (Duo closed 466x678): back, previous, next,
- * star and more within thumb reach, hidden on scroll down and back on scroll up. Text settings are
- * the first row of the More sheet. Wide layouts keep the top arrows and show no bottom bar.
+ * star, text and more within thumb reach, hidden on scroll down and back on scroll up. Wide layouts keep the top arrows and show no bottom bar.
  * "Copy link" lives in the more menu.
  */
 const scrollReader = (page, top) =>
@@ -33,7 +32,7 @@ test("NF-READER-BAR-1: compact reader bottom action bar, scroll hide and copy li
   await expect(bar).toBeVisible()
 
   await test.step("the bar sits at the bottom with 44px targets and an opaque-enough surface", async () => {
-    await expect(bar.getByRole("button", { name: "Text and reading options" })).toHaveCount(0)
+    await expect(bar.getByRole("button", { name: "Text", exact: true })).toBeVisible()
     const barBox = await bar.boundingBox()
     expect(Math.round(barBox.y + barBox.height)).toBeGreaterThanOrEqual(678 - 1)
     for (const name of [
@@ -76,10 +75,7 @@ test("NF-READER-BAR-1: compact reader bottom action bar, scroll hide and copy li
       "Organize",
       "Share",
     ])
-    await expect(sheet.locator(".reader-action-sheet__item").first()).toHaveAttribute(
-      "data-action",
-      "text",
-    )
+    await expect(sheet.locator('[data-action="text"]')).toHaveCount(0)
     await sheet.getByRole("button", { name: "Copy link" }).click()
     await expect(sheet).toBeHidden()
     await expect(page.locator(".arco-message")).toContainText("Link copied")

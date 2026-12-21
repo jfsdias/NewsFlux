@@ -60,83 +60,88 @@ for (const [theme, width, locale] of [
     mock,
   }) => {
     await mock.dataset("immersive")
-    const page = await openStory(openApp, theme, width, locale)
-    if (width === 951) {
-      const crossing = await page
-        .locator(".article-title, .article-body p, .reader-rail button")
-        .evaluateAll((nodes) =>
-          nodes.flatMap((node) => {
-            const range = document.createRange()
-            range.selectNodeContents(node)
-            return [...range.getClientRects()]
-              .filter((r) => r.left < 483 && r.right > 467 && r.top < 669 && r.bottom > 0)
-              .map((r) => [node.className, r.left, r.right])
-          }),
-        )
-      expect(crossing).toEqual([])
-    }
-    await expect(page.locator(".article-content")).toHaveAttribute("data-tint-source", "image")
-    const colors = await page.evaluate(() => {
-      const root = document
-      const css = (selector) => getComputedStyle(root.querySelector(selector))
-      const region = (selector, ...roles) => [
-        css(selector).backgroundColor,
-        ...roles.map((role) => css(role).color),
-      ]
-      return {
-        surface: css(".article-container").getPropertyValue("--nf-surface-content").trim(),
-        body: region(".imm-stage", ".article-body p", ".article-body a"),
-        hero: region(".imm-hero", ".article-title", ".imm-hero .article-date"),
-        footer: region(
-          ".imm-footer",
-          ".article-end__done",
-          ".article-end__from",
-          ".article-end__original",
-        ),
-        tint: css(".article-content").getPropertyValue("--imm-bg").trim(),
+    for (const language of ["dark", "black"].includes(theme)
+      ? [locale, locale === "en-US" ? "pt-BR" : "en-US"]
+      : [locale]) {
+      const page = await openStory(openApp, theme, width, language)
+      if (width === 951) {
+        const crossing = await page
+          .locator(".article-title, .article-body p, .reader-rail button")
+          .evaluateAll((nodes) =>
+            nodes.flatMap((node) => {
+              const range = document.createRange()
+              range.selectNodeContents(node)
+              return [...range.getClientRects()]
+                .filter((r) => r.left < 483 && r.right > 467 && r.top < 669 && r.bottom > 0)
+                .map((r) => [node.className, r.left, r.right])
+            }),
+          )
+        expect(crossing).toEqual([])
       }
-    })
-    await expect(page.locator(".imm-stage")).toHaveCSS(
-      "background-color",
-      theme === "black"
-        ? "rgb(0, 0, 0)"
-        : await page.evaluate((value) => {
-            const el = document.createElement("div")
-            el.style.color = value
-            return el.style.color
-          }, colors.surface),
-    )
-    expect(colors.hero[0]).toBe(colors.footer[0])
-    expect(colors.hero[0]).not.toBe(colors.body[0])
-    expect(colors.hero[0]).toBe(
-      await page.evaluate((value) => {
-        const el = document.createElement("div")
-        el.style.color = value
-        return el.style.color
-      }, colors.tint),
-    )
-    for (const name of ["body", "hero", "footer"]) {
-      const [bg, ...inks] = colors[name]
-      const ratios = inks.map((ink) => contrastRatio(ink, bg))
-      console.log(theme, name, ratios.map((x) => x.toFixed(2)).join("/"))
-      expect(Math.min(...ratios)).toBeGreaterThanOrEqual(4.5)
+      await expect(page.locator(".article-content")).toHaveAttribute("data-tint-source", "image")
+      await expect(page.locator(".imm-hero__fade")).toHaveCSS("background-image", /linear-gradient/)
+      const colors = await page.evaluate(() => {
+        const root = document
+        const css = (selector) => getComputedStyle(root.querySelector(selector))
+        const region = (selector, ...roles) => [
+          css(selector).backgroundColor,
+          ...roles.map((role) => css(role).color),
+        ]
+        return {
+          surface: css(".article-container").getPropertyValue("--nf-surface-content").trim(),
+          body: region(".imm-stage", ".article-body p", ".article-body a"),
+          hero: region(".imm-hero", ".article-title", ".imm-hero .article-date"),
+          footer: region(
+            ".imm-footer",
+            ".article-end__done",
+            ".article-end__from",
+            ".article-end__original",
+          ),
+          tint: css(".article-content").getPropertyValue("--imm-bg").trim(),
+        }
+      })
+      await expect(page.locator(".imm-stage")).toHaveCSS(
+        "background-color",
+        theme === "black"
+          ? "rgb(0, 0, 0)"
+          : await page.evaluate((value) => {
+              const el = document.createElement("div")
+              el.style.color = value
+              return el.style.color
+            }, colors.surface),
+      )
+      expect(colors.hero[0]).toBe(colors.footer[0])
+      expect(colors.hero[0]).not.toBe(colors.body[0])
+      expect(colors.hero[0]).toBe(
+        await page.evaluate((value) => {
+          const el = document.createElement("div")
+          el.style.color = value
+          return el.style.color
+        }, colors.tint),
+      )
+      for (const name of ["body", "hero", "footer"]) {
+        const [bg, ...inks] = colors[name]
+        const ratios = inks.map((ink) => contrastRatio(ink, bg))
+        console.log(theme, name, ratios.map((x) => x.toFixed(2)).join("/"))
+        expect(Math.min(...ratios)).toBeGreaterThanOrEqual(4.5)
+      }
+      await expect(page.locator(".article-body a").first()).toHaveCSS(
+        "text-decoration-line",
+        "underline",
+      )
+      const done = language === "pt-BR" ? "Concluir" : "Done"
+      await expect(page.locator(".imm-footer")).toContainText(done)
+      const next = page.getByTestId("article-end-next")
+      await expect(next).toContainText(language === "pt-BR" ? "Próxima" : "Next")
+      await expect(next).toContainText("A fern survey")
+      await next.click()
+      await expect(page).toHaveURL(/entry\/602$/)
+      await page.goto("/all/entry/605")
+      await expect(page.locator(".imm-footer")).toContainText(done)
+      await expect(next).toHaveCount(0)
+      await page.locator(".article-end__done").click()
+      await expect(page).not.toHaveURL(/entry\/605$/)
     }
-    await expect(page.locator(".article-body a").first()).toHaveCSS(
-      "text-decoration-line",
-      "underline",
-    )
-    const done = locale === "pt-BR" ? "Concluir" : "Done"
-    await expect(page.locator(".imm-footer")).toContainText(done)
-    const next = page.getByTestId("article-end-next")
-    await expect(next).toContainText(locale === "pt-BR" ? "Próxima" : "Next")
-    await expect(next).toContainText("A fern survey")
-    await next.click()
-    await expect(page).toHaveURL(/entry\/602$/)
-    await page.goto("/all/entry/605")
-    await expect(page.locator(".imm-footer")).toContainText(done)
-    await expect(next).toHaveCount(0)
-    await page.locator(".article-end__done").click()
-    await expect(page).not.toHaveURL(/entry\/605$/)
   })
 }
 

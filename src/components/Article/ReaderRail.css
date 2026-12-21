@@ -194,25 +194,6 @@ body:not([arco-theme="dark"]) .imm-chrome {
   background-color: var(--imm-tone-later-bg-on);
 }
 
-/* A fold (Duo half-open): the rail starts below the hinge, in the lower segment. */
-@media (vertical-viewport-segments: 2) {
-  .imm-chrome {
-    --imm-rail-size: 44px;
-    --imm-rail-gap: 8px;
-  }
-
-  .reader-rail {
-    top: calc(env(viewport-segment-top 0 1, 342px) + 8px);
-    bottom: auto;
-  }
-
-  /* Seven 44px buttons fit under the 342px hinge on a 669px display with a tighter 2px gap. */
-  .reader-rail:has(> :nth-child(7)) {
-    top: calc(env(viewport-segment-top 0 1, 342px) + 3px);
-    gap: 2px;
-  }
-}
-
 /* Small screens: 44px buttons, closer together, still above the 44px minimum. */
 @container reader (max-width: 520px) {
   .imm-chrome {
@@ -228,7 +209,6 @@ body:not([arco-theme="dark"]) .imm-chrome {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reader-rail,
   .imm-chrome__back,
   .nf-round-glass {
     transition: none;
@@ -255,7 +235,8 @@ body:not([arco-theme="dark"]) .imm-chrome {
   }
 }
 
-@media (max-height: 480px) {
+/* Keep the 44px slots, 2px gaps and 3px insets in sync with fitReaderRail. */
+@media (max-height: 480px), (vertical-viewport-segments: 2) {
   .imm-chrome .reader-rail {
     --imm-rail-size: 44px;
     gap: 2px;
@@ -265,7 +246,7 @@ body:not([arco-theme="dark"]) .imm-chrome {
 @media (vertical-viewport-segments: 2) {
   .imm-chrome .reader-rail {
     top: calc(env(viewport-segment-top 0 1, 342px) + 3px);
-    gap: 2px;
+    bottom: auto;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -275,7 +256,4 @@ body:not([arco-theme="dark"]) .imm-chrome {
   .reader-rail.reader-rail--hidden:not(:focus-within) {
     transform: none;
   }
-}
-.reader-rail--hidden:not(:focus-within) .reader-rail__button {
-  pointer-events: none;
 }

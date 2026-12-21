@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 96
+export const E2E_SCENARIO_CONTRACT_VERSION = 97
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -348,6 +348,14 @@ export const EXPECTED_SCENARIOS = [
   { id: "IMMERSIVE-8", state: "PASSED" },
   { id: "IMMERSIVE-9", state: "PASSED" },
   { id: "IMMERSIVE-10", state: "PASSED" },
+  { id: "IMMERSIVE-11-dark-430", state: "PASSED" },
+  { id: "IMMERSIVE-11-black-430", state: "PASSED" },
+  { id: "IMMERSIVE-11-dark-951", state: "PASSED" },
+  { id: "IMMERSIVE-11-black-951", state: "PASSED" },
+  { id: "IMMERSIVE-11-sepia-430", state: "PASSED" },
+  { id: "IMMERSIVE-11-warm-night-430", state: "PASSED" },
+  { id: "IMMERSIVE-11-light-430", state: "PASSED" },
+  { id: "IMMERSIVE-12", state: "PASSED" },
   { id: "DISCOVER-1", state: "PASSED" },
   { id: "DISCOVER-2", state: "PASSED" },
   { id: "DISCOVER-3", state: "PASSED" },

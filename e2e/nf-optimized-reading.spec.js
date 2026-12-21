@@ -27,18 +27,13 @@ for (const width of [466, 884]) {
       route.fulfill({ json: { ...entry, content: body } }),
     )
     await page.goto("/all/entry/1")
-    // Compact windows keep "Aa" as the first row of the More sheet.
-    const openSheet = async () => {
-      if (width === 466) {
-        await page.getByRole("button", { name: "More actions", exact: true }).click()
-        await page
-          .getByRole("dialog", { name: "More", exact: true })
-          .getByRole("button", { name: "Text and reading options" })
-          .click()
-      } else {
-        await page.getByRole("button", { name: "Text and reading options" }).click()
-      }
-    }
+    const openSheet = () =>
+      page
+        .getByRole("button", {
+          name: width === 466 ? "Text" : "Text and reading options",
+          exact: true,
+        })
+        .click()
     const toggle = page.getByRole("switch", { name: "Optimized reading" })
     const article = page.locator(".article-body")
     // Feed markup prefixes ids (`feed-anchor-`) to prevent DOM clobbering, and drops data-* attributes.

@@ -6,7 +6,7 @@ import { expect, test } from "./support/fixtures.js"
 /**
  * NF-R4: Reader chrome (top bar, "Aa" sheet, "more" menu, end-of-article navigation) at the phone
  * (390x844) and Fold-open (884x1104) viewports, in the light and dark themes. On the phone the
- * thumb bar reads Back, Previous, Next, Star, More and "Aa" is the first row of the More sheet.
+ * thumb bar reads Back, Previous, Next, Star, Aa and More.
  */
 const VIEWPORTS = [
   { width: 390, height: 844, phone: true },
@@ -49,35 +49,37 @@ for (const { width, height, phone } of VIEWPORTS) {
       const bar = page.locator(".action-buttons")
       const close = page.getByRole("button", { name: "Back to list" }).first()
       const star = page.getByRole("button", { name: /^(Star|Unstar)$/ })
-      const aa = page.getByRole("button", { name: "Text and reading options" })
+      const aa = page.getByRole("button", {
+        name: phone ? "Text" : "Text and reading options",
+        exact: true,
+      })
       const more = page.getByRole("button", { name: "More actions", exact: true })
-      const moreSheet = page.getByRole("dialog", { name: "More", exact: true })
       await expect(close).toBeVisible()
 
       await test.step("top bar: back, star, Aa and more are present with 44px targets", async () => {
-        const controls = phone ? [close, star, more] : [close, star, aa, more]
+        const controls = [close, star, aa, more]
         for (const control of controls) {
           const bounds = await box(control)
           expect(bounds.width).toBeGreaterThanOrEqual(43.5)
           expect(bounds.height).toBeGreaterThanOrEqual(43.5)
         }
         const [closeBox, starBox, aaBox, moreBox] = await Promise.all(
-          [close, star, phone ? more : aa, more].map((control) => box(control)),
+          [close, star, aa, more].map((control) => box(control)),
         )
         if (phone) {
           // Compact: only Back stays in the top row (12px from the edge); Star and More live in the
-          // bottom bar, and Aa is not a bar button any more.
+          // bottom bar alongside Aa.
           expect(closeBox.y).toBeLessThan(height / 4)
           expect(closeBox.x).toBeGreaterThanOrEqual(11.5)
           for (const control of [starBox, aaBox, moreBox]) {
             expect(control.y).toBeGreaterThan(height / 2)
           }
-          await expect(aa).toHaveCount(0)
+          await expect(aa).toBeVisible()
           const order = await page
             .getByTestId("reader-action-bar")
             .locator("button")
             .evaluateAll((buttons) => buttons.map((button) => button.dataset.action))
-          expect(order).toEqual(["back", "previous", "next", "star", "more"])
+          expect(order).toEqual(["back", "previous", "next", "star", "text", "more"])
         } else {
           expect(closeBox.x).toBeLessThan(starBox.x)
           expect(starBox.x).toBeLessThan(aaBox.x)
@@ -99,16 +101,8 @@ for (const { width, height, phone } of VIEWPORTS) {
       })
 
       await test.step("Aa sheet opens, toggles Optimized reading, closes with ESC and returns focus", async () => {
-        // On the phone "Aa" is the first row of the More sheet; focus returns to More.
-        const openText = async () => {
-          if (phone) {
-            await more.click()
-            await moreSheet.getByRole("button", { name: "Text and reading options" }).click()
-          } else {
-            await aa.click()
-          }
-        }
-        const textTrigger = phone ? more : aa
+        const openText = () => aa.click()
+        const textTrigger = aa
         await openText()
         const sheet = page.getByRole("dialog", { name: "Text" })
         await expect(sheet).toBeVisible()

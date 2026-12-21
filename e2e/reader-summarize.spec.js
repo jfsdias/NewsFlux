@@ -9,7 +9,7 @@ import { expect, test } from "./support/fixtures.js"
  * READER-SUMMARIZE — the reader's visible Summarize button (docs/design/morning-edition.md). It
  * opens the summary sheet, the reader's one summary surface (as hold-to-summarize does), so nobody
  * has to discover the hold. Wide windows carry it in the top bar (the immersive reader, in its
- * rail); the compact thumb bar gives it the slot before More, and it is the first row of the More
+ * rail); the compact thumb bar gives it the slot before Text, and it is the first row of the More
  * sheet. It only exists while the article can be summarized.
  *
  * The tap on Summarize is the consent: it sends at once and the sheet shows the summary, with no
@@ -263,27 +263,25 @@ test("READER-SUMMARIZE-2-466: the compact bar and the More sheet both offer Summ
   await expect(bar).toBeVisible()
   const slots = bar.locator(".reader-action-bar__item")
   if (!AI_BUILD) {
-    await expect(slots).toHaveCount(5)
+    await expect(slots).toHaveCount(6)
     await expect(bar.locator('[data-action="summarize"]')).toHaveCount(0)
     await bar.getByRole("button", { name: "More actions", exact: true }).click()
     const more = page.getByRole("dialog", { name: "More", exact: true })
-    await expect(more.locator(".reader-action-sheet__item").first()).toHaveAttribute(
-      "data-action",
-      "text",
-    )
+    await expect(more.locator('[data-action="text"]')).toHaveCount(0)
     await expect(more.getByRole("button", { name: "Summarize", exact: true })).toHaveCount(0)
     expect(errors).toEqual([])
     return
   }
 
-  // Six slots, Summarize before More, every one a full 44px target at 466px.
-  await expect(slots).toHaveCount(6)
+  // Seven slots, Summarize before Text, every one a full 44px target at 466px.
+  await expect(slots).toHaveCount(7)
   expect(await slots.evaluateAll((nodes) => nodes.map((node) => node.dataset.action))).toEqual([
     "back",
     "previous",
     "next",
     "star",
     "summarize",
+    "text",
     "more",
   ])
   for (const slot of await slots.all()) {
@@ -333,14 +331,11 @@ test("READER-SUMMARIZE-3: no Summarize button where summarizing is not possible"
 
   const compact = await openReader(openApp, mock, COMPACT, { provisionedApiKey: false })
   const bar = compact.page.getByTestId("reader-action-bar")
-  await expect(bar.locator(".reader-action-bar__item")).toHaveCount(5)
+  await expect(bar.locator(".reader-action-bar__item")).toHaveCount(6)
   await expect(bar.locator('[data-action="summarize"]')).toHaveCount(0)
   await bar.getByRole("button", { name: "More actions", exact: true }).click()
   const more = compact.page.getByRole("dialog", { name: "More", exact: true })
-  await expect(more.locator(".reader-action-sheet__item").first()).toHaveAttribute(
-    "data-action",
-    "text",
-  )
+  await expect(more.locator('[data-action="text"]')).toHaveCount(0)
   await expect(more.locator('[data-action="summarize"]')).toHaveCount(0)
   expect(compact.errors).toEqual([])
 })

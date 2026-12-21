@@ -6,8 +6,8 @@ import { expect, test } from "./support/fixtures.js"
 
 /*
  * IMMERSIVE — the immersive reader (docs/design/immersive-reader.md), the default presentation:
- * the lead image full bleed at the top, fading into a tint taken from it that becomes the reading
- * background (clamped so body text stays at WCAG AA), the title low over the faded part, a side
+ * the lead image full bleed at the top, fading into the story tint above a neutral
+ * reading surface, the title low over the faded part, a side
  * rail of round glass buttons that hides while reading down, three wide-screen modes, a gradient
  * when there is no image, a first-run coach mark, pull to the next story and a setting that brings
  * back the classic reader. Invented outlets and stories (`immersive` dataset), photo-like heroes
@@ -68,7 +68,16 @@ const openReader = async (
   { entry = 601, fold = false, settings = {}, theme = "dark", viewport = VIEWPORTS["951"] } = {},
 ) => {
   await mock.dataset("immersive")
-  const opened = await openApp({ path: "", ...viewport, touch: true })
+  const opened = await openApp({ path: "", ...viewport, touch: true, provisionedApiKey: fold })
+  if (fold) {
+    await opened.page.addInitScript(() =>
+      Object.defineProperty(navigator, "share", {
+        value: async () => {
+          document.body.dataset.shared = "yes"
+        },
+      }),
+    )
+  }
   // Seeded once, so a change made in Settings survives the reloads below.
   await opened.page.context().addInitScript(
     (value) => {
@@ -130,6 +139,7 @@ const bodyContrast = async (page) => {
       paragraphBackground: paragraph.backgroundColor,
       bodyBackground: body.backgroundColor,
       meta: meta.color,
+      heroBackground: getComputedStyle(document.querySelector(".imm-hero")).backgroundColor,
       link: link.color,
       articleBackground: article.backgroundColor,
       tint: article.getPropertyValue("--imm-bg").trim(),
@@ -138,7 +148,7 @@ const bodyContrast = async (page) => {
   return {
     ...colours,
     body: contrastRatio(colours.paragraph, colours.stageBackground),
-    meta: contrastRatio(colours.meta, colours.stageBackground),
+    meta: contrastRatio(colours.meta, colours.heroBackground),
     link: contrastRatio(colours.link, colours.stageBackground),
   }
 }
@@ -231,13 +241,16 @@ const expectImmersiveFrame = async (page, { fold = false } = {}) => {
 
   // The rail: named round buttons of 44px or more, clear of every line of text.
   const buttons = rail(page).getByRole("button")
-  await expect(buttons).toHaveCount(6)
+  await expect(buttons).toHaveCount(7)
   for (const name of [
     "Next article",
     "Save for later",
     "Mark as read",
     "Fetch original content",
-    /^(Share|Open original)$/,
+    "Text",
+    ...(fold && process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED === "1"
+      ? ["Summarize"]
+      : [/^(Share|Open original)$/]),
     "More actions",
   ]) {
     await expect(rail(page).getByRole("button", { name })).toBeVisible()
@@ -255,6 +268,19 @@ const expectImmersiveFrame = async (page, { fold = false } = {}) => {
   }
   await expect(page.getByRole("button", { name: "Back to list" })).toBeVisible()
   expect(await railOverlapsText(page)).toEqual([])
+  if (fold) {
+    await rail(page).getByRole("button", { name: "More actions" }).click()
+    const share = page.getByRole("dialog", { name: "More" }).locator('[data-action="share"]')
+    await expect(share).toBeVisible()
+    if (process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED === "1") {
+      await expect(page.locator(".reader-action-sheet__item").first()).toHaveAttribute(
+        "data-action",
+        "share",
+      )
+    }
+    await share.click()
+    await expect(page.locator("body")).toHaveAttribute("data-shared", "yes")
+  }
   return contrast
 }
 
@@ -265,13 +291,13 @@ for (const [name, options] of [
   ["466-dark", { viewport: VIEWPORTS["466"], theme: "dark" }],
   ["fold-dark", { viewport: VIEWPORTS["951"], theme: "dark", fold: true }],
 ]) {
-  test(`IMMERSIVE-1-${name}: full-bleed hero, tint behind an AA body, title on the fade, a clear rail`, async ({
+  test(`IMMERSIVE-1-${name}: full-bleed hero, neutral AA body, title on the fade, a clear rail`, async ({
     mock,
     openApp,
   }) => {
     const { page, errors, cdp } = await openReader(openApp, mock, options)
     const contrast = await expectImmersiveFrame(page, { fold: options.fold })
-    // Dark reads on a deep tint and light on a pale one.
+    // Neutral surfaces follow the selected polarity.
     const [r, g, b] = contrast.stageBackground.match(/\d+/g).map(Number)
     if (options.theme === "dark") {
       expect(Math.max(r, g, b)).toBeLessThan(70)
@@ -347,7 +373,6 @@ test("IMMERSIVE-3: every former reader action is still reachable from the rail o
   for (const action of [
     "previous",
     "back",
-    "text",
     "table-of-contents",
     "fetch_original",
     "open-in-browser",
@@ -357,8 +382,11 @@ test("IMMERSIVE-3: every former reader action is still reachable from the rail o
   ]) {
     await expect(sheet.locator(`[data-action="${action}"]`), action).toHaveCount(1)
   }
-  // Text options open from More, and Escape closes the sheet without leaving the story.
-  await sheet.locator('[data-action="text"]').click()
+  // Text options open from the rail, and Escape closes the sheet without leaving the story.
+  await expect(sheet.locator('[data-action="text"]')).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(sheet).toBeHidden()
+  await rail(page).locator('[data-action="text"]').click()
   await expect(page.getByRole("dialog", { name: /^Text( and reading options)?$/ })).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog", { name: /^Text( and reading options)?$/ })).toBeHidden()
@@ -471,7 +499,7 @@ test.describe("IMMERSIVE coach mark", () => {
     await expect(coach(page)).toContainText("Swipe up for the next story.")
     // The rail's main buttons, enlarged with their names.
     const listed = coach(page).getByRole("list", { name: "Reader buttons" }).getByRole("listitem")
-    await expect(listed).toHaveCount(6)
+    await expect(listed).toHaveCount(7)
     await expect(listed.first()).toContainText("Next")
     await expect(listed.filter({ hasText: "Full text" })).toHaveCount(1)
     // Focus starts on Skip and stays inside the dialog.
