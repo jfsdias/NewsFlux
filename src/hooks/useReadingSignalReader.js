@@ -2,6 +2,7 @@ import { useStore } from "@nanostores/react"
 import { useEffect } from "react"
 
 import { learnFromReadingState, recordReadingSignal } from "@/store/readingSignalsState"
+import { recordReadToEnd } from "@/utils/prominence/affinity"
 import { getReadToEndDwellMs, isReadToEnd } from "@/utils/reading-signals"
 
 // Counts an open when the Reader shows an entry, and "read to end" once most of the body was
@@ -10,6 +11,7 @@ const useReadingSignalReader = ({ entry, scrollRef, pending }) => {
   const enabled = useStore(learnFromReadingState)
   const entryId = entry?.id
   const feedId = entry?.feed?.id ?? entry?.feed_id
+  const title = entry?.title
   const readingTime = entry?.reading_time
 
   useEffect(() => {
@@ -33,6 +35,7 @@ const useReadingSignalReader = ({ entry, scrollRef, pending }) => {
         isReadToEnd({ progress, dwellMs: Date.now() - openedAt, readingTimeMinutes: readingTime })
       ) {
         counted = true
+        recordReadToEnd(title, learnFromReadingState.get())
         void recordReadingSignal("read_to_end", signalEntry)
       }
     }
@@ -42,7 +45,7 @@ const useReadingSignalReader = ({ entry, scrollRef, pending }) => {
       node?.removeEventListener("scroll", check)
       globalThis.clearTimeout(timer)
     }
-  }, [enabled, entryId, feedId, pending, readingTime, scrollRef])
+  }, [enabled, entryId, feedId, pending, readingTime, scrollRef, title])
 }
 
 export default useReadingSignalReader
