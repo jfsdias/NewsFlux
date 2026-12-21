@@ -15,13 +15,14 @@ export function updateSourceStats(stats, entries) {
     const time = Date.parse(entry.published_at)
     next.publishedAt.push(Number.isFinite(time) ? time : null)
     next.scores.push(Number.isFinite(entry.score) ? entry.score : null)
-    for (const k of fields) {
-      if (next[k].length > 100) {
-        next[k].shift()
-      }
-    }
   }
-  return next
+  // Keep the newest 100 by publication time, whatever order the pages arrived in (newest-first
+  // lists load older pages later). Undated entries count as the oldest.
+  const order = next.seen
+    .map((_, index) => index)
+    .toSorted((a, b) => (next.publishedAt[a] ?? -Infinity) - (next.publishedAt[b] ?? -Infinity))
+    .slice(-100)
+  return Object.fromEntries(fields.map((k) => [k, order.map((index) => next[k][index])]))
 }
 const sorted = (a) => a.filter((x) => Number.isFinite(x)).toSorted((a, b) => a - b)
 function median(values) {

@@ -43,3 +43,21 @@ test("strips markup and keeps only 300 sources", () => {
   assert.equal(restored.size, 300)
   assert.equal(restored.has("0"), false)
 })
+
+test("keeps the newest 100 when newest-first pages arrive oldest last", () => {
+  const base = Date.parse("2026-12-20T00:00:00Z")
+  // ids 119..0, newest first, in 6 pages of 20, as a newest-first list loads them.
+  const entries = Array.from({ length: 120 }, (_, index) => ({
+    id: 119 - index,
+    content: "word",
+    published_at: new Date(base + (119 - index) * 3_600_000).toISOString(),
+  }))
+  let stats
+  for (let page = 0; page < 6; page++) {
+    stats = updateSourceStats(stats, entries.slice(page * 20, page * 20 + 20).toReversed())
+  }
+  assert.equal(stats.seen.length, 100)
+  assert.ok(stats.seen.includes("119"))
+  assert.ok(!stats.seen.includes("19"))
+  assert.equal(stats.seen.at(-1), "119")
+})
