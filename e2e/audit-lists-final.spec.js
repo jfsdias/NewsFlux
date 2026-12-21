@@ -7,7 +7,7 @@ import { expect, test } from "./support/fixtures.js"
  *  2. Mark all as read is hidden (phone) or disabled (wide) while the list failed or has not loaded.
  *  3. A disabled round button in the footer rail keeps its box, shape and glass fill.
  *  4. The feed hero takes at most 30% of a short wide window and is unchanged in a tall one.
- *  5. An Editorial section's lead always has an image and is one of the section's first 4 stories.
+ *  5. Editorial blocks promote text and keep the tinted frame after image failure.
  *  6. The unread count in the header agrees with an empty Unread list once it has loaded.
  */
 
@@ -254,7 +254,8 @@ const craftStories = async (page, mock, kinds) => {
       const date = new Date(2026, 0, 5, 12, 0, 0, 0 - index).toISOString()
       return {
         ...entry,
-        content: `${image}<p>Plain paragraph of the story.</p>`,
+        status: "unread",
+        content: `${image}<p>${"Plain paragraph of the story. ".repeat(12)}</p>`,
         created_at: date,
         published_at: date,
         title: `Story ${index + 1} (${kind})`,
@@ -264,74 +265,66 @@ const craftStories = async (page, mock, kinds) => {
   })
 }
 
-const editorialModules = (page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll("[data-editorial-module]")]
-      .filter((node) => node.dataset.editorialModule !== "section")
-      .map((node) => ({
-        module: node.dataset.editorialModule,
-        title: node.querySelector(".article-entry-title")?.textContent ?? "",
-        titleSize: Number.parseFloat(
-          getComputedStyle(node.querySelector(".article-entry-title")).fontSize,
-        ),
-        emptyFrames: [...node.querySelectorAll(".grid-card-media")].filter(
-          (frame) => !frame.querySelector("img"),
-        ).length,
-      })),
-  )
+test("LISTS-FINAL-5: editorial blocks allow text leads and preserve failed media geometry", async ({
+  mock,
+  openApp,
+}) => {
+  // Render both blocks at once so virtualization cannot hide a second lead.
+  const { page } = await openList(openApp, {
+    viewport: { ...PHONE, height: 5000 },
+    layout: "editorial",
+    path: "",
+  })
+  await craftStories(page, mock, [
+    "text",
+    "text",
+    "text",
+    "text",
+    "photo",
+    "text",
+    "text",
+    "text",
+    "text",
+    "text",
+    "text",
+  ])
+  await page.goto("/all")
+  const items = page.locator(".editorial-item")
+  await expect(items).toHaveCount(11)
+  const modules = await items.evaluateAll((nodes) => nodes.map((n) => n.dataset.editorialModule))
+  for (const block of [modules.slice(0, 8), modules.slice(8)]) {
+    expect(block.filter((m) => m === "lead")).toHaveLength(1)
+    expect(block.filter((m) => m === "medium")).toHaveLength(2)
+  }
+  expect(modules[4]).toBe("lead")
+  await expect(items.nth(4).locator(".grid-card-media img")).toBeVisible()
+  const text = page.locator(".editorial-item-lead").nth(1)
+  await expect(text.locator(".grid-card-media")).toHaveCount(0)
+  await expect(text.locator(".grid-card-title")).toHaveCSS("font-size", "22px")
+  await expect(text.locator(".grid-card-summary")).toHaveCSS("-webkit-line-clamp", "3")
+  await page.screenshot({ path: "test-results/audit-lists-final/f5-text-first.png" })
 
-test("LISTS-FINAL-5: an Editorial lead always has an image", async ({ mock, openApp }) => {
-  // A text-only story first, then a story with an image: the imaged one leads.
-  const first = await openList(openApp, { viewport: PHONE, layout: "editorial", path: "" })
-  await craftStories(first.page, mock, ["text", "photo", "text"])
-  await first.page.goto("/all")
-  await expect(first.page.getByText("Story 2 (photo)")).toBeVisible()
-  let modules = await editorialModules(first.page)
-  expect(modules.map(({ module }) => module)).toEqual(["row", "lead", "row"])
-  expect(modules[1].title).toBe("Story 2 (photo)")
-  expect(modules[1].titleSize).toBeGreaterThanOrEqual(22)
-  await expect(first.page.locator(".editorial-item-lead-text, .editorial-lead-text")).toHaveCount(0)
-  await first.page.screenshot({ path: "test-results/audit-lists-final/f5-text-first.png" })
-
-  // The lead is one of the section's first 4 stories: the 4th may lead, a photo deeper does not.
-  const fourth = await openList(openApp, { viewport: PHONE, layout: "editorial", path: "" })
-  await craftStories(fourth.page, mock, ["text", "text", "text", "photo", "text"])
-  await fourth.page.goto("/all")
-  await expect(fourth.page.getByText("Story 4 (photo)")).toBeVisible()
-  modules = await editorialModules(fourth.page)
-  expect(modules.map(({ module }) => module)).toEqual(["row", "row", "row", "lead", "row"])
-
-  const deep = await openList(openApp, { viewport: PHONE, layout: "editorial", path: "" })
-  await craftStories(deep.page, mock, ["text", "text", "text", "text", "photo", "text"])
-  await deep.page.goto("/all")
-  await expect(deep.page.getByText("Story 5 (photo)")).toBeVisible()
-  modules = await editorialModules(deep.page)
-  expect(modules.map(({ module }) => module)).toEqual(["row", "row", "row", "row", "row", "row"])
-  await deep.page.screenshot({ path: "test-results/audit-integration/editorial-capped-lead.png" })
-
-  // No story has an image: the section starts with normal rows.
-  const none = await openList(openApp, { viewport: PHONE, layout: "editorial", path: "" })
-  await craftStories(none.page, mock, ["text", "text", "text"])
-  await none.page.goto("/all")
-  await expect(none.page.getByText("Story 1 (text)")).toBeVisible()
-  modules = await editorialModules(none.page)
-  expect(modules.map(({ module }) => module)).toEqual(["row", "row", "row"])
-  expect(modules.every(({ titleSize }) => titleSize < 22)).toBe(true)
-  await expect(none.page.locator(".editorial-item-lead-text, .editorial-lead-text")).toHaveCount(0)
-  await none.page.screenshot({ path: "test-results/audit-lists-final/f5-no-images.png" })
-
-  // An image that fails to load leaves no empty lead: the story becomes a normal row.
   const broken = await openList(openApp, { viewport: PHONE, layout: "editorial", path: "" })
   await craftStories(broken.page, mock, ["broken", "text"])
-  await broken.page.goto("/all")
-  await expect(broken.page.getByText("Story 1 (broken)")).toBeVisible()
-  await expect
-    .poll(async () => {
-      modules = await editorialModules(broken.page)
-      return modules.map(({ module }) => module)
-    })
-    .toEqual(["row", "row"])
-  expect(modules.every(({ emptyFrames }) => emptyFrames === 0)).toBe(true)
+  const gate = Promise.withResolvers()
+  await broken.page.route("**/img/**broken=1", async (route) => {
+    await gate.promise
+    await route.abort()
+  })
+  await broken.page.goto("/all", { waitUntil: "domcontentloaded" })
+  const frame = broken.page.locator(".editorial-item-lead .grid-card-media")
+  await expect(frame.locator("img")).toHaveCount(1)
+  await broken.page.evaluate(() => document.fonts.ready)
+  const before = await frame.boundingBox()
+  expect(before.height).toBeGreaterThan(0)
+  gate.resolve()
+  await expect(frame.locator("img")).toHaveCount(0)
+  await expect(frame).toBeVisible()
+  expect(await frame.boundingBox()).toEqual(before)
+  await expect(frame).toHaveCSS("background-image", /radial-gradient/)
+  expect(
+    await frame.evaluate((node) => getComputedStyle(node).getPropertyValue("--imm-glow").trim()),
+  ).toMatch(/^#[a-f0-9]{6}$/iu)
   await broken.page.screenshot({ path: "test-results/audit-lists-final/f5-broken-lead.png" })
 })
 
