@@ -84,6 +84,9 @@ export const buildMagazinePages = (stories, { sectionOrder = [], slotsPerPage })
   return pages
 }
 
+/** Whether the page shows the story, as its lead or as a secondary one. */
+export const isStoryOnPage = (page, storyId) => Boolean(page?.ids.includes(storyId))
+
 /** The page holding a story, or -1. Used to keep the reader's place when pages are re-cut. */
 export const findPageOf = (pages, storyId) => pages.findIndex((page) => page.ids.includes(storyId))
 

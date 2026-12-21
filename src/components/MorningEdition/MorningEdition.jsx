@@ -37,6 +37,7 @@ import {
   buildMagazinePages,
   findPageOf,
   findSectionStart,
+  isStoryOnPage,
   mergeSessionIds,
   selectTurnMarkIds,
 } from "@/utils/magazine-pages"
@@ -650,7 +651,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
       returnFocusRef={summarizeRef}
       onClose={() => setSheetEntryId(null)}
       onRead={() => sheetEntry && open(sheetEntry)}
-      onRightPage={isSpread && pages[index + 1]?.leadId === sheetEntryId}
+      onRightPage={isSpread && isStoryOnPage(pages[index + 1], sheetEntryId)}
       onLater={
         sheetEntry && !sheetEntry.starred
           ? () => {

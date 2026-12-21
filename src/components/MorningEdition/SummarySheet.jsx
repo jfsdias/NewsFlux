@@ -163,7 +163,7 @@ const SummarySheet = ({
       returnFocusRef={returnFocusRef}
       title={polyglot.t("morning_edition.summary_title")}
       visible={Boolean(entry)}
-      wrapClassName={`summary-sheet-wrap${shownOnRight ? " summary-sheet-wrap--right" : ""}`}
+      wrapClassName={`summary-sheet-wrap${inReader || shownOnRight ? " summary-sheet-wrap--right" : ""}`}
       onCancel={onClose}
     >
       {shownEntry &&

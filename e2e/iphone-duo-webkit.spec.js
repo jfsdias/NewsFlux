@@ -29,6 +29,7 @@ test.beforeEach(({ browserName }) => {
   expect(browserName).toBe("webkit")
 })
 
+const AI_BUILD = process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED === "1"
 const FOLD = 951 / 2
 // The synthetic fold is the iPhone Duo's alone: an iPhone user agent on the Duo's screen.
 const IPHONE_UA =
@@ -403,6 +404,7 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
     const { page, errors } = await openApp({
       path: "/catch-up",
       ...BOOK,
+      provisionedApiKey: true,
       settings: { markReadBy: "manually" },
     })
     await expect(page.getByTestId("magazine-lead").first()).toBeVisible()
@@ -430,6 +432,30 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
       expect(side === "left" ? sheetBox.right <= 467 : sheetBox.left >= 483, side).toBe(true)
       await page.keyboard.press("Escape")
       await expect(sheet).toBeHidden()
+    }
+    if (AI_BUILD) {
+      // Holding a smaller story of the right page, and Summarize in the docked reader.
+      const sheet = page.locator(".summary-sheet-wrap .arco-modal:visible")
+      const story = await boxOf(
+        page.getByTestId("magazine-page").nth(1).getByTestId("magazine-secondary").first(),
+      )
+      await page.mouse.move(story.left + story.width / 2, story.top + story.height / 2)
+      await page.mouse.down()
+      await expect(sheet).toBeVisible()
+      await page.mouse.up()
+      const heldBox = await boxOf(sheet)
+      expect(heldBox.left).toBeGreaterThanOrEqual(483)
+      await page.keyboard.press("Escape")
+      await expect(sheet).toBeHidden()
+      await page.goto("/all/entry/501")
+      await page
+        .getByTestId("reader-rail")
+        .getByRole("button", { name: "Summarize", exact: true })
+        .click()
+      await expect(sheet).toBeVisible()
+      const readerBox = await boxOf(sheet)
+      expect(readerBox.left).toBeGreaterThanOrEqual(483)
+      await page.goto("/catch-up")
     }
     const exit = page.locator(".mag-spread-header").getByRole("button", { name: "Back" })
     await expect(exit).toBeVisible()
