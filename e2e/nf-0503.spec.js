@@ -70,27 +70,15 @@ test("NF-0503-CHRONOLOGY-NO-WRITES: All retains order without mutations", async 
     await page.getByTestId("compact-nav-all").tap()
     const rows = page.locator("a.article-entry[data-entry-id]")
     await expect(page).toHaveURL(/\/all$/)
+    // Deterministic /all-mounted signal: the nav marks All as the current page (aria-current,
+    // set once the full bar is restored on navigation) AND the first row belongs to the /all
+    // fixture list (id 1 is the newest entry, which /all leads with). Right after the URL
+    // changes, the fading-out previous view's rows can still be in the DOM, so neither the
+    // URL nor the first visible row alone is enough.
+    await expect(page.getByTestId("compact-nav-all")).toHaveAttribute("aria-current", "page")
+    await expect(rows.first()).toHaveAttribute("data-entry-id", "1")
     await expect(rows.nth(4)).toBeVisible()
-    // The URL changes before the new view mounts, so the first visible rows can still be
-    // the previous view's list (or a mid-swap empty list). Capture only once the first
-    // five ids are stable across consecutive reads.
-    const firstFive = () =>
-      rows.evaluateAll((nodes) => nodes.slice(0, 5).map((node) => node.dataset.entryId))
-    let previous = await firstFive()
-    let stableReads = 0
-    await expect
-      .poll(
-        async () => {
-          const current = await firstFive()
-          stableReads =
-            current.length === 5 && current.join(",") === previous.join(",") ? stableReads + 1 : 0
-          previous = current
-          return stableReads
-        },
-        { polling: 250, timeout: 10_000 },
-      )
-      .toBeGreaterThanOrEqual(2)
-    return previous
+    return rows.evaluateAll((nodes) => nodes.slice(0, 5).map((node) => node.dataset.entryId))
   }
   const before = await all()
   await page.getByTestId("compact-nav-home").tap()

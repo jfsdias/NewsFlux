@@ -21,9 +21,9 @@ when present, else STORY_RANKER_NEAR_DUP_MIN_COSINE. /v1/affinity answers, for e
 `candidates`, the max cosine of its title embedding to any `history` title (history rows with the
 candidate's own id excluded, empty history -> 0; titles only, no rerank, no LLM) for the prominence
 score's affinity term; candidates <= 200, history <= 100, title <= 300 chars, violations answer 400
-with a `reason_code`. `id` is required for candidates and optional for history rows (a positive int
-when present, used for the same-id exclusion); a history row without an `id` (a read-to-end title,
-which has no entry id) is never excluded. /v1/triage-review asks the triage LLM alias
+with a `reason_code`. `id` is required for candidates; for history rows the key is either absent
+(id-less row, never excluded) or a positive int used for the same-id exclusion — an explicit
+`"id": null` is rejected like any other non-integer. /v1/triage-review asks the triage LLM alias
 (STORY_RANKER_TRIAGE_LLM_MODEL) to confirm or clear uncertain marks — titles only — and fails soft:
 {available: false, reason_code} when the key file or gateway is missing, partial verdicts plus a
 reason_code when a call fails. /v1/rank is unchanged.

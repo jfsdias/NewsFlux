@@ -1,5 +1,5 @@
 /* eslint-disable import/extensions, import/no-relative-parent-imports -- Native Node tests use ESM. */
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo } from "react"
 
 import { authState } from "../store/authState.js"
 import { getEditorialImageClass } from "../utils/editorial-layout.js"
@@ -20,7 +20,6 @@ import {
   buildAffinityHistory,
   createServerAffinityStore,
   serverAffinityById,
-  serverAffinityKey,
 } from "../utils/prominence/server-affinity.js"
 import {
   buildServerPairRecords,
@@ -150,12 +149,14 @@ let pairsStore = null
 const getServerPairsStore = () =>
   (pairsStore ??= createServerPairsStore({ auth: () => authState.get() }))
 
-// The server-affinity store is module-level too, so its candidate+history cache is shared by every
-// list scope of the session. Consent ("learn from reading") is passed per refresh and re-read by the
-// store at every send, so a revocation between queueing and sending is honored.
+// The server-affinity store is module-level too (one per browser session), so its cache, in-flight
+// slot, queue and consent generation are shared by every list scope — a scope change can neither
+// orphan nor block it. The store reads the consent setting ITSELF at every send (the same
+// learnFromReadingState value the phase-1 consent check uses, wired in from useArticleListLayout);
+// there is no per-scope consent flag and no dispose.
 let affinityStore = null
-const getServerAffinityStore = () =>
-  (affinityStore ??= createServerAffinityStore({ auth: () => authState.get() }))
+const getServerAffinityStore = (consentStore) =>
+  (affinityStore ??= createServerAffinityStore({ auth: () => authState.get(), consentStore }))
 
 const serverPairsFor = (pairs, rows, entries, now) => {
   const records = buildServerPairRecords(rows, entries, now)
@@ -166,14 +167,15 @@ const serverPairsFor = (pairs, rows, entries, now) => {
   return { adjacency, recordsById: new Map(records.map((record) => [record.id, record])) }
 }
 
-// The affinity history rows (starred always; read-to-end only while learning is on — the exact
-// phase-1 consent check) and the candidate rows of one scored page.
+// The affinity history rows (starred always; read-to-end rows too, tagged source: "read") and the
+// candidate rows of one scored page. Consent is NOT applied here: the store filters read rows at
+// send time, reading the same settings value the phase-1 consent check below uses.
 const starredRowsOf = (stars) =>
   [...stars.entries()].map(([id, star]) => ({ id, title: star.title, at: star.time }))
 
-const affinityHistoryFor = (stars, learning, now) =>
+const affinityHistoryFor = (stars, now) =>
   buildAffinityHistory(
-    { starred: starredRowsOf(stars), readRecords: readRecordsForLearning(learning) },
+    { starred: starredRowsOf(stars), readRecords: readRecordsForLearning(true) },
     now,
   )
 
@@ -182,14 +184,10 @@ export function createPageSession(active, pairs = null, affinity = null) {
   let frozen = new Map()
   let windowRef = null
   let affinityRef = null
-  let learningRef = false
-  let disposed = false
   function score(entries, revision, learning, routeKind, ownerMarks, markCounts) {
     if (!active) {
       return new Map()
     }
-    // The consent value is re-read at every affinity send (see affinityRef.getHistory below).
-    learningRef = Boolean(learning)
     const now = Date.now()
     const { window, stars } = getSession(revision)
     windowRef = window
@@ -205,21 +203,12 @@ export function createPageSession(active, pairs = null, affinity = null) {
         .map((e) => e.title),
     }
     const candidates = affinity ? buildAffinityCandidates(entries, now) : null
-    const historySnapshot = affinity ? affinityHistoryFor(stars, learningRef, now) : null
-    // The provider is re-resolved at every send: consent is re-read and the history rebuilt at
-    // that moment, and a disposed (unmounted or replaced) scope sends nothing.
-    affinityRef =
-      affinity && candidates?.length
-        ? {
-            candidates,
-            getHistory: () => (disposed ? [] : affinityHistoryFor(stars, learningRef, Date.now())),
-            getConsent: () => learningRef,
-          }
-        : null
+    const historyRows = affinity ? affinityHistoryFor(stars, now) : null
+    affinityRef = affinity && candidates?.length ? { candidates, history: historyRows ?? [] } : null
+    // The cached scores for the window that would be sent right now (the store applies the
+    // consent filter itself), applied to this newly sealed page.
     const cachedAffinityScores =
-      affinity && affinityRef && historySnapshot?.length
-        ? affinity.read(serverAffinityKey(candidates, historySnapshot))
-        : null
+      affinity && affinityRef ? affinity.read(candidates, historyRows) : null
     frozen = prominenceForPage(entries, {
       routeKind,
       now,
@@ -244,21 +233,16 @@ export function createPageSession(active, pairs = null, affinity = null) {
     void pairs.refresh(buildServerPairRecords(windowRef?.read(now), entries, now))
   }
   // Kicks off the server-affinity request for these entries against the current history window
-  // (starred ∪ read-to-end under consent — re-read when the request is actually sent). Empty
-  // history never sends a request. The response only reaches pages sealed after it arrived (cached
-  // per sent-id set for 10 minutes).
+  // (starred ∪ read-to-end, source-tagged; the store filters read rows by consent at the send
+  // itself). Empty history never sends a request. The response only reaches pages sealed after it
+  // arrived (cached per sent-id set for 10 minutes); the store keeps it for every scope.
   function refreshAffinity() {
-    if (!active || disposed || !affinity || !affinity.enabled() || !affinityRef) {
+    if (!active || !affinity || !affinity.enabled() || !affinityRef) {
       return
     }
-    void affinity.refresh(affinityRef.candidates, affinityRef.getHistory, affinityRef.getConsent)
+    void affinity.refresh(affinityRef.candidates, affinityRef.history)
   }
-  // Unmount or a new scope: nothing of this scope is sent afterwards (a queued follow-up resolves
-  // to an empty history and is dropped).
-  function dispose() {
-    disposed = true
-  }
-  return { score, stats, refreshPairs, refreshAffinity, dispose, isDisposed: () => disposed }
+  return { score, stats, refreshPairs, refreshAffinity }
 }
 export default function useProminence(
   entries,
@@ -273,30 +257,26 @@ export default function useProminence(
     markCounts,
     pairsStore: pairsOption,
     affinityStore: affinityOption,
+    consentStore: consentOption,
   } = {},
 ) {
   const active = enabled && !excluded(routeKind)
   const pairs = pairsOption === undefined ? getServerPairsStore() : pairsOption
-  const affinity = affinityOption === undefined ? getServerAffinityStore() : affinityOption
+  const affinity =
+    affinityOption === undefined ? getServerAffinityStore(consentOption) : affinityOption
   const scope = useMemo(
     () => ({ key: scopeKey, ...createPageSession(active, pairs, affinity) }),
     [scopeKey, active, pairs, affinity],
   )
   const result = scope.score(entries, revision, learning, routeKind, ownerMarks, markCounts)
-  // Unmount disposes the current scope: nothing of it is sent afterwards (a queued follow-up
-  // resolves to an empty history and is dropped). The ref is re-synced on every render, so the
-  // cleanup always disposes the latest scope; a scope change alone does not dispose.
-  const scopeRef = useRef(null)
-  useEffect(() => {
-    scopeRef.current = scope
-  })
-  useEffect(() => () => scopeRef.current?.dispose(), [])
   useEffect(() => {
     if (!active || result.size === 0) {
       return
     }
-    // After this view is disposed (unmount or a new scope), the window-refresh continuation must not
-    // start a new server-pairs POST or a new affinity POST or take the in-flight slot.
+    // This effect's own mounted state: after its cleanup (unmount, StrictMode remount, scope
+    // change) the window-refresh continuation must not start a new server-pairs POST or a new
+    // affinity POST or take the in-flight slot. The store itself is never disposed — a remount
+    // keeps working and still caches for everyone.
     let disposed = false
     saveSourceStats(scope.stats)
     if (globalThis.navigator?.onLine !== false) {

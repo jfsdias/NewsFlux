@@ -8,6 +8,7 @@ import { scoreProminence } from "./score.js"
 import {
   AFFINITY_ENDPOINT,
   affinityEndpoint,
+  affinityPayloadHistory,
   buildAffinityCandidates,
   buildAffinityHistory,
   createServerAffinityStore,
@@ -34,7 +35,32 @@ const entry = (id, title, { published_at = hoursAgo(1) } = {}) => ({
 })
 
 const candidate = (id, title) => ({ id, title })
+// A wire row (what the server receives): titles only, id present only for real entry ids.
 const historyRow = (id, title) => (id === undefined ? { title } : { id, title })
+// An internal row (what the builders return / the store filters on): tagged with its source.
+const taggedRow = (id, title) =>
+  id === undefined ? { title, at: 0, source: "read" } : { id, title, at: 0, source: "starred" }
+
+// A settings-store-like consent source: the store reads get() at every send and subscribe()
+// bumps its generation on change (same shape as learnFromReadingState).
+const createConsentStore = (initial) => {
+  const listeners = []
+  const store = {
+    value: initial,
+    get: () => store.value,
+    subscribe: (listener) => {
+      listeners.push(listener)
+      return () => listeners.splice(listeners.indexOf(listener), 1)
+    },
+    set: (value) => {
+      store.value = value
+      for (const listener of listeners) {
+        listener(value)
+      }
+    },
+  }
+  return store
+}
 
 // A controllable clock + timers and a deferred fetch: same pattern as server-pairs.test.js.
 const createFakeClock = () => {
@@ -129,7 +155,7 @@ test("candidates: the entries being scored, deduped, newest first, capped at 200
   assert.equal(capped[0].id, 1000, "newest first keeps the cap on the newest entries")
 })
 
-test("history: starred keeps its real id, read-to-end rows carry no id, consent, 30 days, newest first, cap 100, dedupe", () => {
+test("history: starred keeps its real id, read-to-end rows are source-tagged and id-less, 30 days, newest first, cap 100, dedupe", () => {
   const data = {}
   const storage = {
     getItem: (key) => data[key] ?? null,
@@ -149,35 +175,35 @@ test("history: starred keeps its real id, read-to-end rows carry no id, consent,
     { id: 11, title: "Starred recent duplicate id", at: daysAgo(0.5) }, // same id: deduped
   ]
 
-  // Consent ON (the exact phase-1 check): read-to-end rows join the starred ones, WITHOUT an id.
-  const withLearning = buildAffinityHistory(
+  // The builders tag every row internally; consent is NOT applied here (the store filters at
+  // send time) — read records are passed in unconditionally.
+  const rows = buildAffinityHistory(
     { starred, readRecords: readRecordsForLearning(true, storage) },
     NOW,
   )
   assert.deepEqual(
-    withLearning.map((row) => row.title),
+    rows.map((row) => row.title),
     ["Starred recent", "Read to end recent", "\u{1F4F0}".repeat(300)],
     "newest first by at; the 40-day-old records and the duplicate id/normalized title are dropped",
   )
   assert.deepEqual(
-    withLearning.map((row) => Object.keys(row).toSorted()),
-    [["id", "title"], ["title"], ["title"]],
-    "read-to-end rows carry no id; starred rows keep theirs",
+    rows.map((row) => row.source),
+    ["starred", "read", "read"],
+    "every row is tagged with its source",
   )
-  assert.equal(withLearning[0].id, 11)
-  assert.equal([...withLearning[2].title].length, 300, "history titles are truncated too")
-
-  // Consent OFF: read-to-end rows are never sent, starred still are.
-  const withoutLearning = buildAffinityHistory(
-    { starred, readRecords: readRecordsForLearning(false, storage) },
-    NOW,
+  assert.equal(rows[0].id, 11, "starred rows keep their real entry id")
+  assert.ok(!("id" in rows[1]) && !("id" in rows[2]), "read-to-end rows carry no id key at all")
+  assert.equal([...rows[2].title].length, 300, "history titles are truncated too")
+  // The wire form strips the internal tags: titles only, id only for real entry ids.
+  assert.deepEqual(affinityPayloadHistory(rows), [
+    { id: 11, title: "Starred recent" },
+    { title: "Read to end recent" },
+    { title: "\u{1F4F0}".repeat(300) },
+  ])
+  assert.ok(
+    affinityPayloadHistory(rows).every((row) => !("source" in row) && !("at" in row)),
+    "source/at never leave the client",
   )
-  assert.deepEqual(
-    withoutLearning.map((row) => row.title),
-    ["Starred recent"],
-    "consent off: no read-to-end rows, the starred row is still sent",
-  )
-  assert.equal(readRecordsForLearning(false, storage).length, 0)
 
   // Cap: 100 newest history rows.
   const manyStarred = Array.from({ length: 120 }, (_, i) => ({
@@ -218,8 +244,17 @@ test("shared fixture: the builders reproduce tests/aux/prominence-affinity-paylo
     fixture.now,
   )
   assert.deepEqual(candidates, fixture.candidates)
-  assert.deepEqual(history, fixture.history)
-  assert.equal(serverAffinityKey(candidates, history), fixture.cacheKey)
+  // The fixture is the WIRE payload: the internal rows project onto it exactly (source/at stripped).
+  assert.deepEqual(affinityPayloadHistory(history), fixture.history)
+  assert.ok(
+    history.every((row) => row.source === "starred" || row.source === "read"),
+    "internal rows are source-tagged",
+  )
+  assert.equal(
+    serverAffinityKey(candidates, history),
+    fixture.cacheKey,
+    "the key ignores source/at",
+  )
   // The astral-plane title proves code-point truncation on both sides of the contract.
   const emojiCandidate = candidates.find((c) => c.id === 8001)
   assert.equal([...emojiCandidate.title].length, 300)
@@ -333,9 +368,9 @@ test("store: flag off makes zero requests", async () => {
     timers: clock.timers,
   })
   assert.equal(store.enabled(), false)
-  assert.equal(await store.refresh([candidate(1, "a")], [historyRow(2, "h")]), null)
+  assert.equal(await store.refresh([candidate(1, "a")], [taggedRow(2, "h")]), null)
   assert.equal(calls, 0)
-  assert.equal(store.read("1|2"), null)
+  assert.equal(store.read([candidate(1, "a")], [taggedRow(2, "h")]), null)
 })
 
 test("store: empty history or empty candidates never send a request and clear the queue", async () => {
@@ -354,14 +389,14 @@ test("store: empty history or empty candidates never send a request and clear th
     now: clock.now,
     timers: clock.timers,
   })
-  const pendingA = store.refresh([candidate(1, "a")], [historyRow(2, "h")])
+  const pendingA = store.refresh([candidate(1, "a")], [taggedRow(2, "h")])
   assert.equal(calls, 1)
   // A window queued while A is in flight...
-  const pendingB = store.refresh([candidate(1, "a"), candidate(3, "c")], [historyRow(2, "h")])
+  const pendingB = store.refresh([candidate(1, "a"), candidate(3, "c")], [taggedRow(2, "h")])
   assert.equal(calls, 1)
   // ...and an empty-history refresh: no request, and the queue is cleared.
   assert.equal(await store.refresh([candidate(9, "z")], []), null, "empty history: no request")
-  assert.equal(await store.refresh([], [historyRow(2, "h")]), null, "no candidates: no request")
+  assert.equal(await store.refresh([], [taggedRow(2, "h")]), null, "no candidates: no request")
   assert.equal(calls, 1)
   responses[0].resolve(new Map([[1, 0.9]]))
   await pendingA
@@ -388,13 +423,15 @@ test("store: 1500 ms deadline aborts the request and yields phase-1 values", asy
     now: clock.now,
     timers: clock.timers,
   })
-  const pending = store.refresh([candidate(1, "a")], [historyRow(2, "h")])
+  const candidates = [candidate(1, "a")]
+  const history = [taggedRow(2, "h")]
+  const pending = store.refresh(candidates, history)
   clock.advance(1500)
   const result = await pending
   assert.equal(result, null, "timeout falls back to phase-1 values")
   assert.ok(seenSignal.aborted, "the deadline is an AbortController abort")
   assert.equal(abortedAt, 1500, "the abort fired exactly at the 1500 ms deadline")
-  assert.equal(store.read(serverAffinityKey([candidate(1, "a")], [historyRow(2, "h")])), null)
+  assert.equal(store.read(candidates, history), null)
 })
 
 test("store: a response arriving after the deadline is still a timeout", async () => {
@@ -408,12 +445,12 @@ test("store: a response arriving after the deadline is still a timeout", async (
     timeoutMs: 10,
   })
   const candidates = [candidate(1, "a")]
-  const history = [historyRow(2, "h")]
+  const history = [taggedRow(2, "h")]
   const pending = store.refresh(candidates, history)
   clock.advance(10) // deadline fires first
   response.resolve(new Map([[1, 0.99]])) // the fetch ignores the abort and answers late
   assert.equal(await pending, null)
-  assert.equal(store.read(serverAffinityKey(candidates, history)), null)
+  assert.equal(store.read(candidates, history), null)
 })
 
 test("store: a 429 answer is a silent failure cached for the TTL", async () => {
@@ -429,7 +466,7 @@ test("store: a 429 answer is a silent failure cached for the TTL", async () => {
     timers: clock.timers,
   })
   const candidates = [candidate(1, "a")]
-  const history = [historyRow(2, "h")]
+  const history = [taggedRow(2, "h")]
   assert.equal(await store.refresh(candidates, history), null)
   assert.equal(
     await store.refresh(candidates, history),
@@ -455,7 +492,7 @@ test("store: cache prevents a second request for the same window within 10 minut
     timers: clock.timers,
   })
   const candidates = [candidate(1, "a")]
-  const history = [historyRow(2, "h")]
+  const history = [taggedRow(2, "h")]
   const first = await store.refresh(candidates, history)
   assert.equal(calls, 1)
   assert.deepEqual([...first], [[1, 0.9]])
@@ -465,7 +502,7 @@ test("store: cache prevents a second request for the same window within 10 minut
     "same window inside the TTL: cached",
   )
   assert.equal(calls, 1)
-  assert.deepEqual([...store.read(serverAffinityKey(candidates, history))], [[1, 0.9]])
+  assert.deepEqual([...store.read(candidates, history)], [[1, 0.9]])
   clock.advance(600_001)
   await store.refresh(candidates, history)
   assert.equal(calls, 2, "the same window may be refreshed after the TTL")
@@ -483,7 +520,7 @@ test("store: scrolling changes the candidates and therefore the key and the requ
     now: clock.now,
     timers: clock.timers,
   })
-  const history = [historyRow(2, "h")]
+  const history = [taggedRow(2, "h")]
   await store.refresh([candidate(1, "a")], history)
   assert.equal(calls, 1)
   await store.refresh([candidate(1, "a"), candidate(2, "b")], history)
@@ -514,7 +551,7 @@ test("store: the latest pending window follows the in-flight one, never more tha
     now: clock.now,
     timers: clock.timers,
   })
-  const history = [historyRow(2, "h")]
+  const history = [taggedRow(2, "h")]
   const windowA = [candidate(1, "a")]
   const windowB = [candidate(1, "a"), candidate(3, "c")]
   const pendingA = store.refresh(windowA, history)
@@ -534,7 +571,7 @@ test("store: the latest pending window follows the in-flight one, never more tha
   )
   await tick()
   assert.deepEqual(
-    [...store.read(serverAffinityKey(windowB, history))],
+    [...store.read(windowB, history)],
     [
       [1, 0.9],
       [3, 0.7],
@@ -556,11 +593,11 @@ test("store: expired cache entries are pruned on each refresh", async () => {
     now: clock.now,
     timers: clock.timers,
   })
-  await store.refresh([candidate(1, "a")], [historyRow(2, "h")])
-  await store.refresh([candidate(3, "c")], [historyRow(4, "h2")])
+  await store.refresh([candidate(1, "a")], [taggedRow(2, "h")])
+  await store.refresh([candidate(3, "c")], [taggedRow(4, "h2")])
   assert.equal(store.cacheSize(), 2)
   clock.advance(600_001) // both windows expire
-  await store.refresh([candidate(5, "e")], [historyRow(6, "h3")])
+  await store.refresh([candidate(5, "e")], [taggedRow(6, "h3")])
   assert.equal(store.cacheSize(), 1, "expired entries are pruned, the fresh one stays")
 })
 
@@ -582,19 +619,58 @@ test("store: an invalid response is a silent failure cached for the TTL; auth is
     timers: clock.timers,
   })
   const candidates = [candidate(1, "a")]
-  const history = [historyRow(2, "h")]
+  const history = [taggedRow(2, "h")]
   assert.equal(await store.refresh(candidates, history), null, "invalid response: silent fallback")
   assert.deepEqual(seenAuth, { token: "t", server: "s" }, "the auth value reaches the request")
   assert.ok(seenSignal instanceof AbortSignal)
-  assert.equal(store.read(serverAffinityKey(candidates, history)), null)
+  assert.equal(store.read(candidates, history), null)
   assert.equal(store.cacheSize(), 1, "the invalid response is cached as a failure")
   assert.equal(await store.refresh(candidates, history), null)
   assert.equal(calls, 1, "a failed window is not retried within the TTL")
 })
 
-test("store: consent revoked while A is in flight and B is queued -> B is sent rebuilt without read-to-end titles", async () => {
+test("store: consent is read from the consent store at send time — static history with reads is never sent while consent is off", async () => {
   const clock = createFakeClock()
-  let consent = true
+  const consent = createConsentStore(false)
+  const calls = []
+  const store = createServerAffinityStore({
+    getAffinity: async (payload, { signal }) => {
+      calls.push(payload)
+      return new Map([[1, 0.9]])
+    },
+    endpoint: () => AFFINITY_ENDPOINT,
+    consentStore: consent,
+    now: clock.now,
+    timers: clock.timers,
+  })
+  const candidates = [candidate(1, "a")]
+  // A static history containing read rows, passed with consent off: the read rows are filtered
+  // out at the send itself and the cache key is computed from what is actually sent.
+  const history = [taggedRow(undefined, "read title"), taggedRow(9, "star title")]
+  const scores = await store.refresh(candidates, history)
+  assert.equal(calls.length, 1)
+  assert.deepEqual(
+    calls[0].history,
+    [{ id: 9, title: "star title" }],
+    "consent off: the read row is never sent, the starred row is",
+  )
+  assert.ok(!("source" in calls[0].history[0]), "the wire row carries no source tag")
+  assert.deepEqual([...scores], [[1, 0.9]])
+  assert.deepEqual(
+    [...store.read(candidates, history)],
+    [[1, 0.9]],
+    "read() applies the same consent filter and finds the sent window",
+  )
+  assert.equal(
+    store.read(candidates, [taggedRow(9, "star title")]),
+    scores,
+    "the same window keyed by the sent rows",
+  )
+})
+
+test("store: A in flight with reads, consent revoked, A resolves -> A is discarded (not cached/applied); the next refresh sends no read titles", async () => {
+  const clock = createFakeClock()
+  const consent = createConsentStore(true)
   const calls = []
   const responses = []
   const store = createServerAffinityStore({
@@ -606,110 +682,141 @@ test("store: consent revoked while A is in flight and B is queued -> B is sent r
       return response.promise
     },
     endpoint: () => AFFINITY_ENDPOINT,
-    getConsent: () => consent,
+    consentStore: consent,
     now: clock.now,
     timers: clock.timers,
   })
-  const starred = [historyRow(9, "star title")]
-  const read = [historyRow(undefined, "read title")]
-  const historyWithRead = () => [...read, ...starred]
-  const historyStarredOnly = () => [...starred]
-  let provider = historyWithRead
-  const windowA = [candidate(1, "a")]
-  const windowB = [candidate(1, "a"), candidate(3, "c")]
-  const pendingA = store.refresh(windowA, () => provider())
-  const pendingB = store.refresh(windowB, () => provider()) // queued behind A
+  const candidates = [candidate(1, "a")]
+  const history = [taggedRow(undefined, "read title"), taggedRow(9, "star title")]
+  const pendingA = store.refresh(candidates, history)
   assert.equal(calls.length, 1)
   assert.deepEqual(
     calls[0].history,
-    [...read, ...starred],
-    "A is sent with the read-to-end titles while consent is on",
+    [{ title: "read title" }, { id: 9, title: "star title" }],
+    "consent on: A is sent with the read row",
   )
-  // The user turns "learn from reading" off: consent is re-read at every send.
-  consent = false
-  provider = historyStarredOnly
+  // The user turns "learn from reading" off while A is in flight: generation bumps, the queue is
+  // cleared and cached read windows are swept.
+  consent.set(false)
+  responses[0].resolve(new Map([[1, 0.9]]))
+  assert.equal(await pendingA, null, "A's response is discarded: stale generation")
+  await tick()
+  assert.equal(store.cacheSize(), 0, "nothing from A is cached")
+  assert.equal(
+    store.read(candidates, history),
+    null,
+    "the read-containing window is gone (swept + never re-cached)",
+  )
+  // The next refresh re-filters at its own send: no read titles.
+  const pendingNext = store.refresh(candidates, history)
+  assert.equal(calls.length, 2)
+  assert.deepEqual(
+    calls[1].history,
+    [{ id: 9, title: "star title" }],
+    "the next refresh sends no read titles and recomputes the key from what is sent",
+  )
+  responses[1].resolve(new Map([[1, 0.9]]))
+  assert.deepEqual([...(await pendingNext)], [[1, 0.9]])
+  assert.deepEqual(
+    [...store.read(candidates, history)],
+    [[1, 0.9]],
+    "the starred-only window is cached under the sent key",
+  )
+})
+
+test("store: a queued window with reads is skipped when consent is revoked (generation clears the queue)", async () => {
+  const clock = createFakeClock()
+  const consent = createConsentStore(true)
+  const calls = []
+  const responses = []
+  const store = createServerAffinityStore({
+    getAffinity: async (payload, { signal }) => {
+      calls.push(payload)
+      const response = deferred()
+      responses.push(response)
+      signal.addEventListener("abort", () => response.reject(new Error("aborted")))
+      return response.promise
+    },
+    endpoint: () => AFFINITY_ENDPOINT,
+    consentStore: consent,
+    now: clock.now,
+    timers: clock.timers,
+  })
+  const history = [taggedRow(undefined, "read title"), taggedRow(9, "star title")]
+  const windowA = [candidate(1, "a")]
+  const windowB = [candidate(1, "a"), candidate(3, "c")]
+  const pendingA = store.refresh(windowA, history)
+  const pendingB = store.refresh(windowB, history) // queued behind A
+  assert.equal(calls.length, 1)
+  consent.set(false) // revocation: queue cleared, read windows swept
   responses[0].resolve(new Map([[1, 0.9]]))
   await pendingA
   await pendingB
   await tick()
-  assert.equal(calls.length, 2, "the queued window still gets its one follow-up request")
-  assert.deepEqual(
-    calls[1].history,
-    starred,
-    "B is sent with the history rebuilt at send time: no read-to-end titles after revocation",
-  )
-  assert.deepEqual(calls[1].candidates, windowB)
-  // The window cached with read titles was swept on consent off.
-  assert.equal(store.read(serverAffinityKey(windowA, [...read, ...starred])), null)
+  assert.equal(calls.length, 1, "the queued window is skipped, not sent with read titles")
+  assert.equal(store.cacheSize(), 0, "A's response is discarded too (stale generation)")
 })
 
-test("store: consent revoked and the rebuilt history is empty -> the queued follow-up is not sent", async () => {
+test("store: consent revoked and the post-filter history is empty -> no request at all", async () => {
   const clock = createFakeClock()
-  let consent = true
-  let historyRows = [historyRow(undefined, "read title")]
-  const provider = () => historyRows
-  const calls = []
-  const responses = []
+  const consent = createConsentStore(true)
+  let calls = 0
   const store = createServerAffinityStore({
-    getAffinity: async (payload, { signal }) => {
-      calls.push(payload)
-      const response = deferred()
-      responses.push(response)
-      signal.addEventListener("abort", () => response.reject(new Error("aborted")))
-      return response.promise
+    getAffinity: async () => {
+      calls += 1
+      return new Map()
     },
     endpoint: () => AFFINITY_ENDPOINT,
-    getConsent: () => consent,
+    consentStore: consent,
     now: clock.now,
     timers: clock.timers,
   })
-  const pendingA = store.refresh([candidate(1, "a")], () => provider())
-  const pendingB = store.refresh([candidate(1, "a"), candidate(2, "b")], () => provider())
-  assert.equal(calls.length, 1)
-  consent = false
-  historyRows = [] // no stars either: the rebuilt history is empty
-  responses[0].resolve(new Map())
-  await pendingA
-  await pendingB
-  await tick()
-  assert.equal(calls.length, 1, "nothing is sent after the history rebuilt to empty")
-})
-
-test("store: consent off sweeps cached windows that contained read-to-end titles", async () => {
-  const clock = createFakeClock()
-  let consent = true
-  const store = createServerAffinityStore({
-    getAffinity: async () => new Map([[1, 0.9]]),
-    endpoint: () => AFFINITY_ENDPOINT,
-    getConsent: () => consent,
-    now: clock.now,
-    timers: clock.timers,
-  })
-  const readHistory = [historyRow(undefined, "read title"), historyRow(9, "star")]
-  const starredOnly = [historyRow(9, "star")]
-  const candidates = [candidate(1, "a")]
-  await store.refresh(candidates, readHistory)
-  assert.equal(store.cacheSize(), 1)
-  assert.ok(
-    store.read(serverAffinityKey(candidates, readHistory)),
-    "the read-title window is cached while consent is on",
-  )
-  consent = false
-  await store.refresh(candidates, starredOnly) // consent off: sweep + a new starred-only window
+  consent.set(false)
+  const readOnly = [taggedRow(undefined, "read title")]
   assert.equal(
-    store.read(serverAffinityKey(candidates, readHistory)),
+    await store.refresh([candidate(1, "a")], readOnly),
     null,
-    "the read-title window was swept",
+    "consent off and only read rows: the history drops to empty, no request",
   )
-  assert.ok(
-    store.read(serverAffinityKey(candidates, starredOnly)),
-    "the starred-only window is cached",
+  assert.equal(calls, 0)
+  assert.equal(store.read([candidate(1, "a")], readOnly), null)
+})
+
+test("store: consent toggling back on re-enables read rows at the next send (generation sweep only drops read windows)", async () => {
+  const clock = createFakeClock()
+  const consent = createConsentStore(true)
+  const calls = []
+  const store = createServerAffinityStore({
+    getAffinity: async (payload) => {
+      calls.push(payload)
+      return new Map([[1, 0.9]])
+    },
+    endpoint: () => AFFINITY_ENDPOINT,
+    consentStore: consent,
+    now: clock.now,
+    timers: clock.timers,
+  })
+  const candidates = [candidate(1, "a")]
+  const history = [taggedRow(undefined, "read title"), taggedRow(9, "star title")]
+  await store.refresh(candidates, history)
+  assert.equal(calls.length, 1)
+  assert.deepEqual(calls[0].history, [{ title: "read title" }, { id: 9, title: "star title" }])
+  consent.set(false)
+  await store.refresh([candidate(2, "b")], history) // starred-only window sent
+  assert.deepEqual(calls[1].history, [{ id: 9, title: "star title" }])
+  assert.equal(store.cacheSize(), 1, "the read window was swept, the starred-only one remains")
+  consent.set(true) // toggled back on
+  await store.refresh([candidate(3, "c")], history)
+  assert.deepEqual(
+    calls[2].history,
+    [{ title: "read title" }, { id: 9, title: "star title" }],
+    "consent on again: read rows are sent at the next send",
   )
 })
 
-test("store: a disposed scope's provider resolves to empty and sends nothing (unmount guard)", async () => {
+test("store: lifecycle — no dispose; a response that settles after its consumer is gone is still cached for everyone (remount keeps working)", async () => {
   const clock = createFakeClock()
-  let disposed = false
+  const consent = createConsentStore(true)
   const calls = []
   const responses = []
   const store = createServerAffinityStore({
@@ -721,23 +828,32 @@ test("store: a disposed scope's provider resolves to empty and sends nothing (un
       return response.promise
     },
     endpoint: () => AFFINITY_ENDPOINT,
+    consentStore: consent,
     now: clock.now,
     timers: clock.timers,
   })
-  const history = [historyRow(9, "star")]
-  const provider = () => (disposed ? [] : history)
-  const pendingA = store.refresh([candidate(1, "a")], provider)
-  const pendingB = store.refresh([candidate(1, "a"), candidate(2, "b")], provider)
+  const candidates = [candidate(1, "a")]
+  const history = [taggedRow(9, "star title")]
+  // "Mount": refresh starts A. "Unmount during in-flight": the consumer just goes away — there is
+  // no dispose to call; the store is module-level and keeps working.
+  const pendingA = store.refresh(candidates, history)
   assert.equal(calls.length, 1)
-  disposed = true // unmount / replaced scope
-  responses[0].resolve(new Map())
-  await pendingA
-  await pendingB
+  responses[0].resolve(new Map([[1, 0.9]]))
+  assert.deepEqual([...(await pendingA)], [[1, 0.9]])
   await tick()
-  assert.equal(calls.length, 1, "after unmount nothing is sent")
+  // The store still cached it for others (a remounted scope reads it synchronously)...
+  assert.deepEqual([...store.read(candidates, history)], [[1, 0.9]])
+  // ...and a "StrictMode-style" second refresh (cleanup+setup) hits the cache: no new request.
+  assert.equal((await store.refresh(candidates, history)) instanceof Map, true)
+  assert.equal(calls.length, 1, "the remount does not re-request a cached window")
+  // A genuinely new window still sends after all that: nothing blocks future requests.
+  const pendingNew = store.refresh([candidate(1, "a"), candidate(2, "b")], history)
+  assert.equal(calls.length, 2)
+  responses[1].resolve(new Map([[2, 0.5]]))
+  assert.deepEqual([...(await pendingNew)], [[2, 0.5]])
 })
 
-test("default getAffinity: marker header, auth headers, POST body with titles only (id optional in history)", async () => {
+test("default getAffinity: marker header, auth headers, POST body with titles only (id optional in history, never null)", async () => {
   let seen = null
   const fetchImpl = async (url, init) => {
     seen = { url, init }
@@ -771,6 +887,10 @@ test("default getAffinity: marker header, auth headers, POST body with titles on
     "candidates always carry id + title",
   )
   assert.deepEqual(body.history[0], { id: 2, title: "star" })
-  assert.deepEqual(body.history[1], { title: "read" }, "read-to-end rows carry no id")
+  assert.deepEqual(body.history[1], { title: "read" }, "read-to-end rows carry no id key at all")
+  assert.ok(
+    body.history.every((row) => !("id" in row) || row.id !== null),
+    "an explicit id: null is never sent (the server rejects it)",
+  )
   assert.deepEqual([...scores], [[1, 0.9]])
 })

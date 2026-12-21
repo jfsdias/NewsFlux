@@ -151,8 +151,8 @@ test.describe("Prominence server affinity (PROMINENCE-AFF)", () => {
       expect(starRow).toBeDefined()
       expect(starRow.id).toBe(STAR_ID, "starred history rows keep their real entry id")
       expect(readRow).toBeDefined()
-      // read-to-end history rows carry no id (they have none)
-      expect(readRow.id).toBeNull()
+      // read-to-end history rows carry no id key at all (an explicit null is rejected by the server)
+      expect("id" in readRow).toBe(false)
     }
     await reseal(page)
 
@@ -228,9 +228,13 @@ test.describe("Prominence server affinity (PROMINENCE-AFF)", () => {
         STAR_ID,
         "the starred row keeps its real entry id",
       )
-      expect(historyRows.some((row) => row.id === null)).toBe(
+      expect(historyRows.some((row) => "id" in row && row.id === null)).toBe(
         false,
-        "no id-less rows are sent with consent off",
+        "no null-id rows are ever sent",
+      )
+      expect(historyRows.some((row) => !("id" in row))).toBe(
+        false,
+        "with consent off no id-less (read-to-end) rows are sent",
       )
     } else {
       const hits = await mock.requests()

@@ -110,7 +110,7 @@ class NormalizeTitleItemsTests(unittest.TestCase):
         self.assertEqual(records[0]["title"], long_title)
 
     def test_id_rules(self):
-        for raw in (None, 0, -1, 1.5, "3", True):
+        for raw in (None, 0, -1, 1.5, "3", True, 1.0):
             with self.subTest(raw=raw):
                 with self.assertRaises(AffinityValidationError) as caught:
                     normalize_title_items([{"id": raw, "title": "t"}], field="candidates", max_items=200)
@@ -119,6 +119,16 @@ class NormalizeTitleItemsTests(unittest.TestCase):
         with self.assertRaises(AffinityValidationError) as caught:
             normalize_title_items([{"id": -5, "title": "t"}], field="history", max_items=100, id_required=False)
         self.assertEqual(caught.exception.reason_code, "ID_INVALID")
+        # An explicit "id": null is rejected like any other non-integer — the key's presence is
+        # what matters, not the value ("id" in item, not item.get): only an ABSENT key means no id.
+        for raw in (None, True, 1.0, "3"):
+            with self.subTest(raw=raw):
+                with self.assertRaises(AffinityValidationError) as caught:
+                    normalize_title_items([{"id": raw, "title": "t"}], field="history", max_items=100, id_required=False)
+                self.assertEqual(caught.exception.reason_code, "ID_INVALID")
+        # An absent key is still fine in history (and required in candidates).
+        records = normalize_title_items([{"title": "t"}], field="history", max_items=100, id_required=False)
+        self.assertEqual(records, [{"id": None, "title": "t"}])
         with self.assertRaises(AffinityValidationError) as caught:
             normalize_title_items([item(1, "a"), item(1, "b")], field="candidates", max_items=200)
         self.assertEqual(caught.exception.reason_code, "ID_NOT_UNIQUE")
@@ -253,6 +263,9 @@ class SharedPayloadFixtureTests(unittest.TestCase):
         with self.assertRaises(AffinityValidationError) as caught:
             normalize_title_items([{"id": -5, "title": "t"}], field="history", max_items=100, id_required=False)
         self.assertEqual(caught.exception.reason_code, "ID_INVALID", "synthetic negative ids are rejected")
+        with self.assertRaises(AffinityValidationError) as caught:
+            normalize_title_items([{"id": None, "title": "t"}], field="history", max_items=100, id_required=False)
+        self.assertEqual(caught.exception.reason_code, "ID_INVALID", "an explicit id:null is rejected, only an absent key is id-less")
         with self.assertRaises(AffinityValidationError) as caught:
             normalize_title_items([{"title": "x" * (AFFINITY_TITLE_MAX_CHARS + 1)}], field="history", max_items=100, id_required=False)
         self.assertEqual(caught.exception.reason_code, "TITLE_TOO_LONG")
@@ -404,6 +417,17 @@ class AffinityEndpointTests(unittest.TestCase):
         status, response, _ = self.request("POST", "/v1/affinity", body)
         self.assertEqual(status, 400)
         self.assertEqual(response["reason_code"], "ID_INVALID")
+        self.assertEqual(self.embedder.calls, [])
+
+    def test_affinity_explicit_null_history_id_is_400_id_invalid(self):
+        # "id": null must be rejected (the key is present), while an absent key is accepted —
+        # the e2e stand-in validates exactly the same way.
+        for raw_id in (None, True, 1.0):
+            with self.subTest(raw_id=raw_id):
+                body = {"candidates": [item(1, "t")], "history": [{"id": raw_id, "title": "t"}]}
+                status, response, _ = self.request("POST", "/v1/affinity", body)
+                self.assertEqual(status, 400)
+                self.assertEqual(response["reason_code"], "ID_INVALID")
         self.assertEqual(self.embedder.calls, [])
 
     def test_affinity_empty_history_answers_zeros(self):

@@ -1685,7 +1685,11 @@ const createMockMiniflux = ({ port }) => {
       // services/story_ranker/core.py normalize_title_items (limits, types, id rules, title length
       // in code points), so e2e can never pass what production rejects; violations answer
       // 400 + reason_code like the sidecar.
-      const payload = JSON.parse((await readBody(request)) || "{}")
+      const rawBody = await readBody(request)
+      const payload = JSON.parse(rawBody || "{}")
+      // Python rejects an integral float id (1.0) too; JSON.parse cannot tell 1 from 1.0, so the
+      // raw text is scanned for a float/exponent id literal — matching core.py exactly.
+      const floatIdLiteral = /"id"\s*:\s*-?(?:\d+\.\d+|\d+[eE][+-]?\d+)/.test(rawBody ?? "")
       const validateTitleItems = (items, field, maxItems, idRequired) => {
         const label = field.toUpperCase()
         if (!Array.isArray(items)) {
@@ -1702,13 +1706,17 @@ const createMockMiniflux = ({ port }) => {
           if (typeof item !== "object" || item === null || Array.isArray(item)) {
             return { reason_code: `${label}_INVALID`, detail: `${field} must contain objects` }
           }
-          const rawId = item.id
-          if (idRequired && rawId === undefined) {
+          // "id" in item, not item.get: an explicit "id": null is rejected, only an ABSENT key
+          // means the row has no id (exactly like core.py normalize_title_items).
+          if (!Object.hasOwn(item, "id") && idRequired) {
             return { reason_code: "ID_INVALID", detail: `${field} id must be a positive integer` }
           }
           if (
-            rawId !== undefined &&
-            (typeof rawId !== "number" || !Number.isInteger(rawId) || rawId <= 0)
+            Object.hasOwn(item, "id") &&
+            (floatIdLiteral ||
+              typeof item.id !== "number" ||
+              !Number.isInteger(item.id) ||
+              item.id <= 0)
           ) {
             return { reason_code: "ID_INVALID", detail: `${field} id must be a positive integer` }
           }
@@ -1725,11 +1733,11 @@ const createMockMiniflux = ({ port }) => {
               detail: `${field} title must be at most 300 characters`,
             }
           }
-          if (rawId !== undefined) {
-            if (seen.has(rawId)) {
+          if (Object.hasOwn(item, "id")) {
+            if (seen.has(item.id)) {
               return { reason_code: "ID_NOT_UNIQUE", detail: `${field} ids must be unique` }
             }
-            seen.add(rawId)
+            seen.add(item.id)
           }
         }
         return null
@@ -1749,10 +1757,13 @@ const createMockMiniflux = ({ port }) => {
       affinityRequests.push({
         candidates: candidates.length,
         candidateIds: [...candidateIds].toSorted((a, b) => a - b),
-        history: history.map((h) => ({
-          id: h.id === undefined ? null : Number(h.id),
-          title: String(h?.title ?? ""),
-        })),
+        // Recorded as received: an id-less row has NO id key (an explicit null would have been
+        // rejected above), so e2e can assert the wire contract exactly.
+        history: history.map((h) =>
+          Object.hasOwn(h, "id")
+            ? { id: Number(h.id), title: String(h?.title ?? "") }
+            : { title: String(h?.title ?? "") },
+        ),
         apiKey: request.headers["x-miniflux-api-key"] ?? null,
         // Prominence's phase-2b affinity calls carry this marker header (src/utils/prominence/
         // server-affinity.js).

@@ -176,9 +176,10 @@ def normalize_title_items(
     """Validate one /v1/affinity list (`candidates` or `history`).
 
     Each item is an object with a non-empty `title` of at most AFFINITY_TITLE_MAX_CHARS characters
-    (code points). `id` is required for candidates and optional for history: when present it must be
-    a positive, unique integer (used for the same-id exclusion); when absent the row simply has no
-    id and no exclusion applies to it.
+    (code points). `id` is required for candidates and optional for history: when the key is
+    present it must be a positive, unique integer (used for the same-id exclusion) — an explicit
+    `"id": null` is rejected like any other non-integer; when the key is absent the row simply has
+    no id and no exclusion applies to it.
     """
     label = field.upper()
     if not isinstance(items, list):
@@ -192,10 +193,12 @@ def normalize_title_items(
     for item in items:
         if not isinstance(item, dict):
             raise AffinityValidationError(f"{label}_INVALID", f"{field} must contain objects")
-        raw_id = item.get("id")
-        if id_required and raw_id is None:
+        if "id" in item:
+            item_id = _affinity_id(item["id"], f"{field} id")
+        elif id_required:
             raise AffinityValidationError("ID_INVALID", f"{field} id must be a positive integer")
-        item_id = _affinity_id(raw_id, f"{field} id") if raw_id is not None else None
+        else:
+            item_id = None
         title = item.get("title")
         if not isinstance(title, str) or not title.strip():
             raise AffinityValidationError("TITLE_INVALID", f"{field} title must be a non-empty string")

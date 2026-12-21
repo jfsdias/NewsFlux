@@ -15,10 +15,7 @@ globalThis.localStorage = {
   },
 }
 
-import {
-  createServerAffinityStore,
-  serverAffinityKey,
-} from "../utils/prominence/server-affinity.js"
+import { createServerAffinityStore } from "../utils/prominence/server-affinity.js"
 
 import { createPageSession } from "./useProminence.js"
 
@@ -83,6 +80,26 @@ const seedReadToEnd = () => {
   storageData["nf-prominence-read-v1"] = JSON.stringify([{ title: READ_TITLE, at: Date.now() }])
 }
 
+// A settings-store-like consent source (same shape as learnFromReadingState).
+const createConsentStore = (initial) => {
+  const listeners = []
+  const store = {
+    value: initial,
+    get: () => store.value,
+    subscribe: (listener) => {
+      listeners.push(listener)
+      return () => listeners.splice(listeners.indexOf(listener), 1)
+    },
+    set: (value) => {
+      store.value = value
+      for (const listener of listeners) {
+        listener(value)
+      }
+    },
+  }
+  return store
+}
+
 // A store whose requests stay pending until the test settles them, recording every payload.
 const createRecordingStore = ({ clock, consent }) => {
   const calls = []
@@ -96,19 +113,18 @@ const createRecordingStore = ({ clock, consent }) => {
       return response.promise
     },
     endpoint: () => "/api/story-candidates/v1/affinity",
-    getConsent: () => consent.value,
+    consentStore: consent,
     now: clock.now,
     timers: clock.timers,
   })
   return { store, calls, responses }
 }
 
-test("session: a queued affinity window is rebuilt without read-to-end titles when consent is revoked", async () => {
+test("session: consent is enforced by the store at send time — revoking while A is in flight discards A and the next send has no read-to-end titles", async () => {
   const clock = createFakeClock()
-  const consent = { value: true }
+  const consent = createConsentStore(true)
   const { store, calls, responses } = createRecordingStore({ clock, consent })
   seedReadToEnd()
-  let revision = 0
   const session = createPageSession(true, null, store)
   const entriesA = [
     entry(1, "story a", { minutes: 5 }),
@@ -116,69 +132,45 @@ test("session: a queued affinity window is rebuilt without read-to-end titles wh
   ]
   const entriesB = [...entriesA, entry(2, "story b", { minutes: 4 })]
 
-  session.score(entriesA, `rev-${++revision}`, true, "feed", new Map(), {})
+  session.score(entriesA, "rev-1", true, "feed", new Map(), {})
   session.refreshAffinity() // window A in flight
-  session.score(entriesB, `rev-${revision}`, true, "feed", new Map(), {})
+  session.score(entriesB, "rev-1", true, "feed", new Map(), {})
   session.refreshAffinity() // window B queued behind A
   assert.equal(calls.length, 1)
-  assert.ok(
-    calls[0].history.some((row) => row.title === READ_TITLE && row.id === undefined),
-    "with consent on, the read-to-end title (no id) is sent",
+  assert.deepEqual(
+    calls[0].history.map((row) => row.title),
+    [READ_TITLE, STAR_TITLE],
+    "with consent on, the read-to-end row (newest, no id) and the starred row (with id) are sent",
   )
-  assert.ok(calls[0].history.some((row) => row.id === 9 && row.title === STAR_TITLE))
+  assert.ok(!("id" in calls[0].history[0]), "the read-to-end wire row has no id key")
+  assert.deepEqual(calls[0].history[1], { id: 9, title: STAR_TITLE })
 
-  // The user turns "learn from reading" off: score re-runs with learning=false (the hook's effect
-  // also depends on it), and consent is re-read at the send itself.
-  consent.value = false
-  session.score(entriesB, `rev-${revision}`, false, "feed", new Map(), {})
+  // The user turns "learn from reading" off: the store's generation bumps (queue cleared, read
+  // windows swept) and A's late response is discarded.
+  consent.set(false)
   responses[0].resolve(new Map([[1, 0.9]]))
   await tick()
   await tick()
-  assert.equal(calls.length, 2, "the queued window still gets its one follow-up request")
+  assert.equal(calls.length, 1, "the queued window is skipped on revocation")
+  assert.equal(store.cacheSize(), 0, "A's response was discarded: stale generation, not cached")
+
+  // The next scope's refresh re-filters at its own send: no read-to-end titles.
+  session.score(entriesB, "rev-2", false, "feed", new Map(), {})
+  session.refreshAffinity()
+  assert.equal(calls.length, 2)
   assert.deepEqual(
     calls[1].history.map((row) => row.title),
     [STAR_TITLE],
-    "B is sent with the history rebuilt at send time: the read-to-end title is gone, the star stays",
+    "B is sent with only the starred row: the read-to-end title never leaves with consent off",
   )
-  assert.ok(calls[1].history.every((row) => row.id !== undefined))
-  // The window cached with read-to-end titles was swept on revocation.
-  assert.equal(
-    store.read(
-      serverAffinityKey(calls[0].candidates, [{ title: READ_TITLE }, { id: 9, title: STAR_TITLE }]),
-    ),
-    null,
-  )
-  session.dispose()
+  responses[1].resolve(new Map([[1, 0.9]]))
+  await tick()
+  assert.equal(store.cacheSize(), 1, "the starred-only window is cached under the sent key")
 })
 
-test("session: after dispose (unmount / replaced scope) nothing is sent", async () => {
+test("session: consent off from the start — only starred titles are sent; sealed pages keep their scores, later pages read the cached starred-only window", async () => {
   const clock = createFakeClock()
-  const consent = { value: true }
-  const { store, calls, responses } = createRecordingStore({ clock, consent })
-  seedReadToEnd()
-  const session = createPageSession(true, null, store)
-  const entriesA = [entry(1, "story a"), entry(9, STAR_TITLE, { starred: true, minutes: 30 })]
-  const entriesB = [...entriesA, entry(2, "story b", { minutes: 4 })]
-  session.score(entriesA, "rev-dispose-1", true, "feed", new Map(), {})
-  session.refreshAffinity() // A in flight
-  session.score(entriesB, "rev-dispose-1", true, "feed", new Map(), {})
-  session.refreshAffinity() // B queued
-  assert.equal(calls.length, 1)
-  session.dispose() // unmount: the provider now resolves to an empty history
-  assert.equal(session.isDisposed(), true)
-  responses[0].resolve(new Map())
-  await tick()
-  await tick()
-  assert.equal(calls.length, 1, "the queued follow-up is dropped: nothing is sent after unmount")
-  // And refreshAffinity itself is a no-op once disposed.
-  session.refreshAffinity()
-  await tick()
-  assert.equal(calls.length, 1)
-})
-
-test("session: consent off with stars still sends the starred-only history; sealed pages keep their scores", async () => {
-  const clock = createFakeClock()
-  const consent = { value: false }
+  const consent = createConsentStore(false)
   const { store, calls, responses } = createRecordingStore({ clock, consent })
   seedReadToEnd()
   const session = createPageSession(true, null, store)
@@ -212,6 +204,38 @@ test("session: consent off with stars still sends the starred-only history; seal
     "cosine 0.95 -> serverAffinity 1 on the later page",
   )
   assert.equal(sealed.get(1).affinityFromServer, true)
-  session.dispose()
-  nextScope.dispose()
+})
+
+test("session: lifecycle — replacing a scope mid-flight neither blocks nor orphans the store; the response is cached for the next scope", async () => {
+  const clock = createFakeClock()
+  const consent = createConsentStore(true)
+  const { store, calls, responses } = createRecordingStore({ clock, consent })
+  seedReadToEnd()
+  const entriesA = [entry(1, "story a"), entry(9, STAR_TITLE, { starred: true, minutes: 30 })]
+  const sessionA = createPageSession(true, null, store)
+  sessionA.score(entriesA, "rev-life", true, "feed", new Map(), {})
+  sessionA.refreshAffinity() // A in flight
+  assert.equal(calls.length, 1)
+  // "Unmount / replaced scope": session A is simply abandoned — there is no dispose; a remount
+  // (StrictMode cleanup+setup included) creates a new session over the same module-level store.
+  const sessionB = createPageSession(true, null, store)
+  const entriesB = [...entriesA, entry(2, "story b", { minutes: 4 })]
+  sessionB.score(entriesB, "rev-life-2", true, "feed", new Map(), {})
+  sessionB.refreshAffinity() // queued behind A
+  assert.equal(calls.length, 1)
+  responses[0].resolve(new Map([[1, 0.95]]))
+  await tick()
+  await tick()
+  // A settled and was cached (generation unchanged) — the queued B got its one follow-up.
+  assert.equal(calls.length, 2)
+  assert.equal(store.cacheSize(), 1, "A's window is cached for every scope")
+  // The next scope seals with the cached scores applied.
+  const sessionC = createPageSession(true, null, store)
+  const sealed = sessionC.score(entriesA, "rev-life-3", true, "feed", new Map(), {})
+  assert.equal(
+    sealed.get(1).components.affinity,
+    1,
+    "cosine 0.95 -> serverAffinity 1 from the cache, without any new request",
+  )
+  assert.equal(calls.length, 2, "the remount reuses the cache: no extra request")
 })
