@@ -1,14 +1,17 @@
 // Editorial list layout: maps the displayed entries to a small vocabulary of modules (lead, row,
 // pair of tiles, brief) separated by day sections. See docs/design/EDITORIAL_LIST_LAYOUT.md.
 //
-// The assignment is a left fold over the entries: each decision depends only on the entries before
-// it, so appending a page never changes earlier modules. Decisions are also frozen per scope through
+// Each page is scored in blocks before rendering. Decisions are frozen per scope through
 // `previous`, so an entry keeps its module when it is marked read, starred or when a neighbour is
 // removed (mute, filter).
+
+// eslint-disable-next-line import/extensions -- Native ESM tests need the extension.
+import selectBlock from "./prominence/select-block.js"
 
 export const EDITORIAL_MODULES = Object.freeze({
   BRIEF: "brief",
   LEAD: "lead",
+  MEDIUM: "medium",
   PAIR: "pair",
   ROW: "row",
   SECTION: "section",
@@ -24,10 +27,8 @@ export const EDITORIAL_IMAGE_CLASSES = Object.freeze({
 
 // Owner-tunable thresholds. Changing them changes the look of the feed, not its correctness.
 export const EDITORIAL_RULES = Object.freeze({
-  // Standard modules (rows and briefs) between two features.
-  featureInterval: Object.freeze({ narrow: 6, wide: 4 }),
-  // Only one of a section's first N entries (read or not) can become its lead.
-  leadMaxPosition: 4,
+  blockSize: 8,
+  mediumPerBlock: 2,
   // A "strong" image can carry a lead or a tile.
   strongImageMinWidth: 560,
   strongImageMinAspect: 1.15,
@@ -235,22 +236,25 @@ export const getEditorialWidth = (columnCount, rules = EDITORIAL_RULES) =>
 const normalizeWidth = (width) =>
   width === EDITORIAL_WIDTHS.WIDE ? EDITORIAL_WIDTHS.WIDE : EDITORIAL_WIDTHS.NARROW
 
-const decideNewEntry = ({ entry, image, rules, section, sinceFeature, width }) => {
-  const isUnread = entry.status === "unread"
-  const isStrong = image === EDITORIAL_IMAGE_CLASSES.STRONG
-
-  // A section's lead is the first unread entry with a strong image among the section's first
-  // `leadMaxPosition` entries: a text-only story is never promoted to the enlarged lead, and a
-  // lead never appears deep in a section, so a section without such an image in its first entries
-  // has no lead and opens with normal rows. It only depends on the entries before it, so the fold
-  // stays prefix-stable.
-  if (isUnread && isStrong && !section.leadTaken && section.count < rules.leadMaxPosition) {
-    return DECISIONS.LEAD
+function selectPageModules(entries, previous, dateField, prominence, rules, width) {
+  const selected = new Map()
+  const seen = new Set()
+  let block = []
+  let lastDay
+  for (const item of entries) {
+    if (item?.id == null || seen.has(item.id)) {continue}
+    seen.add(item.id)
+    const day = getEditorialDayKey(item[dateField] ?? item.published_at)
+    const known = previous?.has(item.id)
+    if (known || day !== lastDay || block.length >= rules.blockSize) {
+      selectBlock(block, prominence, rules, width, selected)
+      block = []
+    }
+    if (!known) {block.push(item)}
+    lastDay = day
   }
-  if (isUnread && isStrong && sinceFeature >= rules.featureInterval[width]) {
-    return width === EDITORIAL_WIDTHS.WIDE ? DECISIONS.PAIR_START : DECISIONS.LEAD
-  }
-  return isUnread ? DECISIONS.ROW : DECISIONS.BRIEF
+  selectBlock(block, prominence, rules, width, selected)
+  return selected
 }
 
 /**
@@ -268,7 +272,13 @@ const decideNewEntry = ({ entry, image, rules, section, sinceFeature, width }) =
  */
 export const assignEditorialLayout = (
   entries,
-  { width = EDITORIAL_WIDTHS.NARROW, dateField = "published_at", previous = null, rules } = {},
+  {
+    width = EDITORIAL_WIDTHS.NARROW,
+    dateField = "published_at",
+    previous = null,
+    prominence,
+    rules,
+  } = {},
 ) => {
   const activeRules = rules ?? EDITORIAL_RULES
   const activeWidth = normalizeWidth(width)
@@ -280,7 +290,14 @@ export const assignEditorialLayout = (
   const seenIds = new Set()
 
   let section = null
-  let sinceFeature = 0
+  const selected = selectPageModules(
+    Array.isArray(entries) ? entries : [],
+    previousDecisions,
+    dateField,
+    prominence,
+    activeRules,
+    activeWidth,
+  )
   let pendingPair = null
 
   const closePendingPair = () => {
@@ -292,7 +309,13 @@ export const assignEditorialLayout = (
 
   const pushEntryRow = (type, entry, image) => {
     rowIndexByEntryId.set(entry.id, rows.length)
-    rows.push({ type, key: `entry-${entry.id}`, entry, image })
+    rows.push({
+      type,
+      key: `entry-${entry.id}`,
+      entry,
+      image,
+      prominence: decisions.get(entry.id).prominence,
+    })
   }
 
   const openPair = (entry, image) => {
@@ -301,6 +324,7 @@ export const assignEditorialLayout = (
       key: `pair-${entry.id}`,
       entries: [entry],
       images: [image],
+      prominence: [decisions.get(entry.id).prominence],
       closed: false,
       index: rows.length,
     }
@@ -317,33 +341,25 @@ export const assignEditorialLayout = (
     const dayKey = getEditorialDayKey(entry[dateField] ?? entry.published_at)
     if (section?.dayKey !== dayKey) {
       closePendingPair()
-      section = { count: 0, dayKey, leadTaken: false }
-      sinceFeature = 0
+      section = { dayKey }
       rows.push({ type: EDITORIAL_MODULES.SECTION, key: `section-${dayKey}`, dayKey })
     }
 
     const known = previousDecisions?.get(entry.id) ?? null
     const image = known?.image ?? getEditorialImageClass(entry, activeRules)
-    let decision = known?.decision ?? null
-
-    if (decision === null) {
-      decision = pendingPair
-        ? DECISIONS.PAIR_END
-        : decideNewEntry({
-            entry,
-            image,
-            rules: activeRules,
-            section,
-            sinceFeature,
-            width: activeWidth,
-          })
-    }
+    const decision =
+      known?.decision ??
+      selected.get(entry.id) ??
+      (entry.status === "unread" ? DECISIONS.ROW : DECISIONS.BRIEF)
+    const record = known ?? { decision, image, prominence: prominence?.get(entry.id) ?? null }
+    decisions.set(entry.id, record)
 
     switch (decision) {
       case DECISIONS.PAIR_END: {
         if (pendingPair) {
           pendingPair.entries.push(entry)
           pendingPair.images.push(image)
+          pendingPair.prominence.push(record.prominence)
           rowIndexByEntryId.set(entry.id, pendingPair.index)
           pendingPair = null
         } else {
@@ -356,29 +372,20 @@ export const assignEditorialLayout = (
       case DECISIONS.PAIR_START: {
         closePendingPair()
         openPair(entry, image)
-        sinceFeature = 0
+
         break
       }
       case DECISIONS.LEAD: {
         closePendingPair()
         pushEntryRow(EDITORIAL_MODULES.LEAD, entry, image)
-        section.leadTaken = true
-        sinceFeature = 0
+
         break
       }
       default: {
         closePendingPair()
-        pushEntryRow(
-          decision === DECISIONS.BRIEF ? EDITORIAL_MODULES.BRIEF : EDITORIAL_MODULES.ROW,
-          entry,
-          image,
-        )
-        sinceFeature += 1
+        pushEntryRow(decision, entry, image)
       }
     }
-
-    decisions.set(entry.id, { decision, image })
-    section.count += 1
   }
 
   return { width: activeWidth, dateField, decisions, rows, rowIndexByEntryId }

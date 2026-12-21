@@ -14,7 +14,12 @@ import {
   getEditorialWidth,
   getUrlSizeHint,
 } from "./editorial-layout.js"
+import { scoreClickbait } from "./feed-triage/clickbait.js"
+import golden from "./fixtures/prominence-golden-v1.json" with { type: "json" }
+import { PROMINENCE_WEIGHTS, scoreProminence } from "./prominence/score.js"
+import { buildCrossFeedIndex, crossFeedFacts } from "./prominence/title-match.js"
 
+const ranked = (...ids) => new Map(ids.map((id, i) => [id, { score: ids.length - i, gate: null }]))
 const STRONG = [{ src: "https://example.com/a.jpg", width: 1200, height: 675 }]
 const THUMB = [{ src: "https://example.com/t.jpg", width: 150, height: 150 }]
 
@@ -101,14 +106,14 @@ test("width class follows the card-grid column count of the list pane", () => {
   assert.equal(getEditorialWidth(Number.NaN), "narrow")
 })
 
-test("narrow: a section opens with a lead, then rows, with a periodic lead feature", () => {
+test("narrow: only scored entries can be promoted", () => {
   const entries = [
     entry(1, { image: "strong" }),
     ...Array.from({ length: 6 }, (_, index) => entry(index + 2, { image: "thumb" })),
     entry(8, { image: "strong" }),
     entry(9),
   ]
-  const result = assignEditorialLayout(entries, { width: "narrow" })
+  const result = assignEditorialLayout(entries, { prominence: ranked(1, 8), width: "narrow" })
   assert.deepEqual(shape(result), [
     "section:2026-12-07",
     "lead:1",
@@ -118,14 +123,14 @@ test("narrow: a section opens with a lead, then rows, with a periodic lead featu
     "row:5",
     "row:6",
     "row:7",
-    "lead:8",
+    "medium:8",
     "row:9",
   ])
   assert.equal(result.rows[2].image, "thumb")
   assert.equal(result.rows.at(-1).image, "none")
 })
 
-test("a section's lead is its first unread entry, whatever its position", () => {
+test("a section's lead is its first unread entry, when it has the only score", () => {
   // Read entries before it stay briefs; the first unread one leads.
   const entries = [
     entry(1, { status: "read" }),
@@ -135,7 +140,7 @@ test("a section's lead is its first unread entry, whatever its position", () => 
     entry(5, { image: "strong" }),
   ]
   for (const width of ["narrow", "wide"]) {
-    assert.deepEqual(shape(assignEditorialLayout(entries, { width })), [
+    assert.deepEqual(shape(assignEditorialLayout(entries, { width, prominence: ranked(4) })), [
       "section:2026-12-07",
       "brief:1",
       "brief:2",
@@ -160,12 +165,12 @@ test("read entries are demoted to briefs and never lead", () => {
         status: "read",
       }),
     ],
-    { width: "narrow" },
+    { prominence: ranked(1, 2, 3), width: "narrow" },
   )
   assert.deepEqual(shape(result), ["section:2026-12-07", "brief:1", "lead:2", "brief:3"])
 })
 
-test("day sections reset the lead and close an open pair", () => {
+test("day sections reset the lead and prevent pairing across days", () => {
   const entries = [
     entry(1, { image: "strong" }),
     ...Array.from({ length: 4 }, (_, index) => entry(index + 2)),
@@ -173,7 +178,7 @@ test("day sections reset the lead and close an open pair", () => {
     entry(7, { image: "strong", offset: 1 }),
     entry(8, { offset: 1 }),
   ]
-  const result = assignEditorialLayout(entries, { width: "wide" })
+  const result = assignEditorialLayout(entries, { prominence: ranked(1, 6, 7), width: "wide" })
   assert.deepEqual(shape(result), [
     "section:2026-12-07",
     "lead:1",
@@ -181,14 +186,14 @@ test("day sections reset the lead and close an open pair", () => {
     "row:3",
     "row:4",
     "row:5",
-    "pair:6!",
+    "medium:6",
     "section:2026-12-06",
     "lead:7",
     "row:8",
   ])
 })
 
-test("wide: features open a pair that takes the next entry whatever its image or read state", () => {
+test("wide: read entries cannot complete a pair", () => {
   const entries = [
     entry(1, { image: "strong" }),
     entry(2),
@@ -199,7 +204,7 @@ test("wide: features open a pair that takes the next entry whatever its image or
     entry(7, { status: "read" }),
     entry(8),
   ]
-  const result = assignEditorialLayout(entries, { width: "wide" })
+  const result = assignEditorialLayout(entries, { prominence: ranked(1, 6, 7), width: "wide" })
   assert.deepEqual(shape(result), [
     "section:2026-12-07",
     "lead:1",
@@ -207,13 +212,14 @@ test("wide: features open a pair that takes the next entry whatever its image or
     "row:3",
     "row:4",
     "row:5",
-    "pair:6+7",
+    "medium:6",
+    "brief:7",
     "row:8",
   ])
-  assert.equal(getEditorialModule(result, 7), "pair")
+  assert.equal(getEditorialModule(result, 7), "brief")
   assert.equal(result.rowIndexByEntryId.get(6), 6)
-  assert.equal(result.rowIndexByEntryId.get(7), 6)
-  assert.equal(result.rowIndexByEntryId.get(8), 7)
+  assert.equal(result.rowIndexByEntryId.get(7), 7)
+  assert.equal(result.rowIndexByEntryId.get(8), 8)
 })
 
 test("pagination never changes earlier modules (prefix stability)", () => {
@@ -236,7 +242,7 @@ test("pagination never changes earlier modules (prefix stability)", () => {
   }
 })
 
-test("only the trailing pair may receive its second tile when the next page arrives", () => {
+test("a trailing medium stays sealed on append", () => {
   const entries = [
     entry(1, { image: "strong" }),
     entry(2),
@@ -245,14 +251,14 @@ test("only the trailing pair may receive its second tile when the next page arri
     entry(5),
     entry(6, { image: "strong" }),
   ]
-  const firstPage = assignEditorialLayout(entries, { width: "wide" })
-  assert.deepEqual(shape(firstPage).at(-1), "pair:6")
+  const firstPage = assignEditorialLayout(entries, { prominence: ranked(1, 6), width: "wide" })
+  assert.deepEqual(shape(firstPage).at(-1), "medium:6")
   const nextPage = assignEditorialLayout([...entries, entry(7)], {
     width: "wide",
     previous: firstPage,
   })
-  assert.deepEqual(shape(nextPage).at(-1), "pair:6+7")
-  assert.deepEqual(shape(nextPage).slice(0, -1), shape(firstPage).slice(0, -1))
+  assert.deepEqual(shape(nextPage).at(-1), "row:7")
+  assert.deepEqual(shape(nextPage).slice(0, -1), shape(firstPage))
 })
 
 test("frozen scope: marking read or removing an entry does not reshuffle the others", () => {
@@ -263,27 +269,27 @@ test("frozen scope: marking read or removing an entry does not reshuffle the oth
     entry(4, { image: "strong" }),
     entry(5),
   ]
-  const first = assignEditorialLayout(entries, { width: "narrow" })
+  const first = assignEditorialLayout(entries, { prominence: ranked(1), width: "narrow" })
   const markedRead = entries.map((item) => ({ ...item, status: "read" }))
-  const afterRead = assignEditorialLayout(markedRead, { width: "narrow", previous: first })
+  const afterRead = assignEditorialLayout(markedRead, {
+    prominence: ranked(1),
+    width: "narrow",
+    previous: first,
+  })
   assert.deepEqual(shape(afterRead), shape(first))
   assert.equal(afterRead.rows[1].entry.status, "read")
 
   const afterMute = assignEditorialLayout(
     entries.filter(({ id }) => id !== 1),
-    { width: "narrow", previous: first },
+    { prominence: ranked(1), width: "narrow", previous: first },
   )
   assert.deepEqual(shape(afterMute), ["section:2026-12-07", "row:2", "row:3", "row:4", "row:5"])
 
   // A fresh scope (no previous) reassigns from the current state.
-  assert.deepEqual(shape(assignEditorialLayout(markedRead, { width: "narrow" })), [
-    "section:2026-12-07",
-    "brief:1",
-    "brief:2",
-    "brief:3",
-    "brief:4",
-    "brief:5",
-  ])
+  assert.deepEqual(
+    shape(assignEditorialLayout(markedRead, { prominence: ranked(1), width: "narrow" })),
+    ["section:2026-12-07", "brief:1", "brief:2", "brief:3", "brief:4", "brief:5"],
+  )
 })
 
 test("a pair keeps its tiles alone when its partner or opener is removed", () => {
@@ -297,18 +303,18 @@ test("a pair keeps its tiles alone when its partner or opener is removed", () =>
     entry(7),
     entry(8),
   ]
-  const first = assignEditorialLayout(entries, { width: "wide" })
+  const first = assignEditorialLayout(entries, { prominence: ranked(1, 6, 7), width: "wide" })
   assert.ok(shape(first).includes("pair:6+7"))
 
   const withoutPartner = assignEditorialLayout(
     entries.filter(({ id }) => id !== 7),
-    { width: "wide", previous: first },
+    { prominence: ranked(1, 6, 7), width: "wide", previous: first },
   )
   assert.deepEqual(shape(withoutPartner).slice(-2), ["pair:6!", "row:8"])
 
   const withoutOpener = assignEditorialLayout(
     entries.filter(({ id }) => id !== 6),
-    { width: "wide", previous: first },
+    { prominence: ranked(1, 6, 7), width: "wide", previous: first },
   )
   assert.deepEqual(shape(withoutOpener).slice(-2), ["pair:7!", "row:8"])
 })
@@ -318,10 +324,17 @@ test("a previous result for another width or date field is ignored", () => {
     entry(1, { image: "strong" }),
     ...Array.from({ length: 8 }, (_, i) => entry(i + 2)),
   ]
-  const narrow = assignEditorialLayout(entries, { width: "narrow" })
-  const wide = assignEditorialLayout(entries, { width: "wide", previous: narrow })
+  const narrow = assignEditorialLayout(entries, { prominence: ranked(1), width: "narrow" })
+  const wide = assignEditorialLayout(entries, {
+    prominence: ranked(1),
+    width: "wide",
+    previous: narrow,
+  })
   assert.equal(wide.width, "wide")
-  assert.deepEqual(shape(wide), shape(assignEditorialLayout(entries, { width: "wide" })))
+  assert.deepEqual(
+    shape(wide),
+    shape(assignEditorialLayout(entries, { prominence: ranked(1), width: "wide" })),
+  )
 
   const byCreated = assignEditorialLayout(entries, { dateField: "created_at", previous: narrow })
   assert.equal(byCreated.dateField, "created_at")
@@ -349,16 +362,16 @@ test("invalid input and repeated IDs are safe", () => {
     { status: "unread" },
     entry(1, { image: "strong" }),
   ])
-  assert.deepEqual(shape(result), ["section:2026-12-07", "lead:1"])
+  assert.deepEqual(shape(result), ["section:2026-12-07", "row:1"])
   assert.equal(getEditorialModule(result, 99), null)
 })
 
 test("rules are frozen and tunable through the options", () => {
   assert.ok(Object.isFrozen(EDITORIAL_RULES))
-  const rules = { ...EDITORIAL_RULES, featureInterval: { narrow: 1, wide: 1 } }
+  const rules = { ...EDITORIAL_RULES, blockSize: 2 }
   const result = assignEditorialLayout(
     [entry(1, { image: "strong" }), entry(2), entry(3, { image: "strong" })],
-    { width: "narrow", rules },
+    { width: "narrow", rules, prominence: ranked(1, 3) },
   )
   assert.deepEqual(shape(result), ["section:2026-12-07", "lead:1", "row:2", "lead:3"])
 })
@@ -366,13 +379,13 @@ test("rules are frozen and tunable through the options", () => {
 test("a layout session freezes decisions within a scope and starts over on a new one", () => {
   const assign = createEditorialLayoutSession()
   const entries = [entry(1, { image: "strong" }), entry(2)]
-  assert.deepEqual(shape(assign(entries, { scopeKey: "a" })), [
+  assert.deepEqual(shape(assign(entries, { scopeKey: "a", prominence: ranked(1) })), [
     "section:2026-12-07",
     "lead:1",
     "row:2",
   ])
   const read = entries.map((item) => ({ ...item, status: "read" }))
-  assert.deepEqual(shape(assign(read, { scopeKey: "a" })), [
+  assert.deepEqual(shape(assign(read, { scopeKey: "a", prominence: ranked(1) })), [
     "section:2026-12-07",
     "lead:1",
     "row:2",
@@ -524,7 +537,7 @@ test("unsized primary images with small signs stay thumbnails", () => {
   )
 })
 
-test("a text-only story is never the lead: the first unread strong-image entry is", () => {
+test("unscored text stays a row and a later block can lead", () => {
   const entries = [
     entry(1, { image: "thumb" }),
     entry(2),
@@ -533,7 +546,7 @@ test("a text-only story is never the lead: the first unread strong-image entry i
     entry(10, { image: "strong" }),
     entry(11),
   ]
-  const narrow = assignEditorialLayout(entries, { width: "narrow" })
+  const narrow = assignEditorialLayout(entries, { prominence: ranked(3, 10), width: "narrow" })
   assert.deepEqual(shape(narrow), [
     "section:2026-12-07",
     "row:1",
@@ -552,7 +565,7 @@ test("a text-only story is never the lead: the first unread strong-image entry i
   assert.equal(getEditorialModule(narrow, 1), "row")
   assert.equal(getEditorialModule(narrow, 3), "lead")
 
-  const wide = assignEditorialLayout(entries, { width: "wide" })
+  const wide = assignEditorialLayout(entries, { prominence: ranked(3, 10), width: "wide" })
   assert.deepEqual(shape(wide).slice(0, 5), [
     "section:2026-12-07",
     "row:1",
@@ -560,22 +573,25 @@ test("a text-only story is never the lead: the first unread strong-image entry i
     "lead:3",
     "row:4",
   ])
-  assert.equal(shape(wide).at(-1), "pair:10+11")
+  assert.equal(shape(wide).at(-1), "row:11")
 })
 
-test("a section without any strong image has no lead, and each section picks its own", () => {
+test("unscored entries stay rows and scored sections pick their own leads", () => {
   assert.deepEqual(
     shape(assignEditorialLayout([entry(1), entry(2, { image: "thumb" }), entry(3)])),
     ["section:2026-12-07", "row:1", "row:2", "row:3"],
   )
   assert.deepEqual(
     shape(
-      assignEditorialLayout([
-        entry(1),
-        entry(2, { image: "strong" }),
-        entry(3, { offset: 1 }),
-        entry(4, { offset: 1, image: "strong" }),
-      ]),
+      assignEditorialLayout(
+        [
+          entry(1),
+          entry(2, { image: "strong" }),
+          entry(3, { offset: 1 }),
+          entry(4, { offset: 1, image: "strong" }),
+        ],
+        { prominence: ranked(2, 4) },
+      ),
     ),
     ["section:2026-12-07", "row:1", "lead:2", "section:2026-12-06", "row:3", "lead:4"],
   )
@@ -583,32 +599,36 @@ test("a section without any strong image has no lead, and each section picks its
 
 test("leads stay prefix-stable and frozen", () => {
   const session = createEditorialLayoutSession()
-  const before = session([entry(1), entry(2)], { scopeKey: "all" })
+  const before = session([entry(1), entry(2)], { scopeKey: "all", prominence: ranked(4) })
   assert.deepEqual(shape(before), ["section:2026-12-07", "row:1", "row:2"])
 
   // The next page never changes earlier modules; a later strong image becomes the lead.
   const paged = session([entry(1), entry(2), entry(3), entry(4, { image: "strong" })], {
     scopeKey: "all",
+    prominence: ranked(4),
   })
   assert.deepEqual(shape(paged), ["section:2026-12-07", "row:1", "row:2", "row:3", "lead:4"])
 
   // Marking the lead read or removing earlier rows (mute) does not make a new lead.
   const read = session(
     [entry(1), entry(2), entry(3), entry(4, { image: "strong", status: "read" })],
-    { scopeKey: "all" },
+    { scopeKey: "all", prominence: ranked(4) },
   )
   assert.deepEqual(shape(read), ["section:2026-12-07", "row:1", "row:2", "row:3", "lead:4"])
-  const muted = session([entry(2), entry(3), entry(4, { image: "strong" })], { scopeKey: "all" })
+  const muted = session([entry(2), entry(3), entry(4, { image: "strong" })], {
+    scopeKey: "all",
+    prominence: ranked(4),
+  })
   assert.deepEqual(shape(muted), ["section:2026-12-07", "row:2", "row:3", "lead:4"])
 })
 
-test("only one of a section's first 4 entries can become its lead", () => {
-  assert.equal(EDITORIAL_RULES.leadMaxPosition, 4)
+test("a lead can appear anywhere in the block", () => {
+  assert.equal(EDITORIAL_RULES.blockSize, 8)
   const plain = (count) => Array.from({ length: count }, (_, index) => entry(index + 1))
 
   // The 4th entry still qualifies.
   const fourth = [...plain(3), entry(4, { image: "strong" })]
-  assert.deepEqual(shape(assignEditorialLayout(fourth)), [
+  assert.deepEqual(shape(assignEditorialLayout(fourth, { prominence: ranked(4) })), [
     "section:2026-12-07",
     "row:1",
     "row:2",
@@ -616,28 +636,18 @@ test("only one of a section's first 4 entries can become its lead", () => {
     "lead:4",
   ])
 
-  // From the 5th on a strong image is no lead: narrow keeps a row (fewer than 6 rows precede it);
-  // wide reaches its periodic feature after 4 rows and opens a pair, never a lead.
+  // Both widths promote the same fifth entry.
   const fifth = [...plain(4), entry(5, { image: "strong" }), entry(6, { image: "strong" })]
-  assert.deepEqual(shape(assignEditorialLayout(fifth, { width: "narrow" })), [
-    "section:2026-12-07",
-    "row:1",
-    "row:2",
-    "row:3",
-    "row:4",
-    "row:5",
-    "row:6",
-  ])
-  assert.deepEqual(shape(assignEditorialLayout(fifth, { width: "wide" })), [
-    "section:2026-12-07",
-    "row:1",
-    "row:2",
-    "row:3",
-    "row:4",
-    "pair:5+6",
-  ])
+  assert.deepEqual(
+    shape(assignEditorialLayout(fifth, { prominence: ranked(5, 6), width: "narrow" })),
+    ["section:2026-12-07", "row:1", "row:2", "row:3", "row:4", "lead:5", "medium:6"],
+  )
+  assert.deepEqual(
+    shape(assignEditorialLayout(fifth, { prominence: ranked(5, 6), width: "wide" })),
+    ["section:2026-12-07", "row:1", "row:2", "row:3", "row:4", "lead:5", "medium:6"],
+  )
 
-  // Read entries count toward the 4, and the first qualifying one of them wins.
+  // Read entries are ineligible.
   const readFirst = [
     entry(1, { status: "read" }),
     entry(2, { status: "read" }),
@@ -645,18 +655,18 @@ test("only one of a section's first 4 entries can become its lead", () => {
     entry(4, { status: "read" }),
     entry(5, { image: "strong" }),
   ]
-  assert.deepEqual(shape(assignEditorialLayout(readFirst)), [
+  assert.deepEqual(shape(assignEditorialLayout(readFirst, { prominence: ranked(5) })), [
     "section:2026-12-07",
     "brief:1",
     "brief:2",
     "brief:3",
     "brief:4",
-    "row:5",
+    "lead:5",
   ])
 
   // Each section counts from its own start.
   const twoDays = [...plain(6), entry(7, { offset: 1 }), entry(8, { offset: 1, image: "strong" })]
-  assert.deepEqual(shape(assignEditorialLayout(twoDays)).slice(-3), [
+  assert.deepEqual(shape(assignEditorialLayout(twoDays, { prominence: ranked(8) })).slice(-3), [
     "section:2026-12-06",
     "row:7",
     "lead:8",
@@ -670,24 +680,30 @@ const fifthImageStories = (createdOffsets) =>
     created_at: day(offset),
   }))
 
-test("the lead cap counts positions in the section of the active sort field", () => {
+test("the active sort field determines block boundaries", () => {
   // Six stories of one publication day whose only strong image is the 5th: listed by created_at,
   // they stay one section as long as they were also created on one day, and the 5th is no lead.
   assert.deepEqual(
     shape(
-      assignEditorialLayout(fifthImageStories([0, 0, 0, 0, 0, 0]), { dateField: "created_at" }),
+      assignEditorialLayout(fifthImageStories([0, 0, 0, 0, 0, 0]), {
+        prominence: ranked(1, 5),
+        dateField: "created_at",
+      }),
     ),
-    ["section:2026-12-07", "row:1", "row:2", "row:3", "row:4", "row:5", "row:6"],
+    ["section:2026-12-07", "lead:1", "row:2", "row:3", "row:4", "medium:5", "row:6"],
   )
   // Created across a day boundary, the 5th opens its own created_at section and is its first
   // story: it leads that section, although its published_at day is the first four's.
   assert.deepEqual(
     shape(
-      assignEditorialLayout(fifthImageStories([0, 0, 0, 0, 1, 1]), { dateField: "created_at" }),
+      assignEditorialLayout(fifthImageStories([0, 0, 0, 0, 1, 1]), {
+        prominence: ranked(1, 5),
+        dateField: "created_at",
+      }),
     ),
     [
       "section:2026-12-07",
-      "row:1",
+      "lead:1",
       "row:2",
       "row:3",
       "row:4",
@@ -696,22 +712,120 @@ test("the lead cap counts positions in the section of the active sort field", ()
       "row:6",
     ],
   )
-  // Sorted by published_at, the same stories are one section and the cap holds.
+  // Sorted by published_at, the same stories are one section and only the higher score leads.
   assert.equal(
     shape(
-      assignEditorialLayout(fifthImageStories([0, 0, 0, 0, 1, 1]), { dateField: "published_at" }),
+      assignEditorialLayout(fifthImageStories([0, 0, 0, 0, 1, 1]), {
+        prominence: ranked(1, 5),
+        dateField: "published_at",
+      }),
     ).includes("lead:5"),
     false,
   )
 })
 
-test("the lead cap keeps the fold prefix-stable when pages are appended", () => {
+test("sealing keeps the fold prefix-stable when pages are appended", () => {
   const session = createEditorialLayoutSession()
   const first = [entry(1), entry(2), entry(3), entry(4)]
-  const before = shape(session(first, { scopeKey: "all" }))
+  const before = shape(session(first, { scopeKey: "all", prominence: ranked(5) }))
   const after = shape(
-    session([...first, entry(5, { image: "strong" }), entry(6)], { scopeKey: "all" }),
+    session([...first, entry(5, { image: "strong" }), entry(6)], {
+      scopeKey: "all",
+      prominence: ranked(5),
+    }),
   )
   assert.deepEqual(after.slice(0, before.length), before)
-  assert.equal(after.includes("lead:5"), false)
+  assert.equal(after.includes("lead:5"), true)
+})
+
+test("score order, gate, disqualification, ties and append", () => {
+  const items = Array.from({ length: 16 }, (_, id) => entry(id))
+  const prominence = new Map(
+    [1, 5, 2, 9, 3, 4, 0, 6].map((score, id) => [id, { score, gate: null }]),
+  )
+  const first = assignEditorialLayout(items.slice(0, 8), { prominence, width: "wide" })
+  assert.deepEqual(shape(first).slice(1), [
+    "row:0",
+    "medium:1",
+    "row:2",
+    "lead:3",
+    "row:4",
+    "row:5",
+    "row:6",
+    "medium:7",
+  ])
+  const next = assignEditorialLayout(
+    items.map((e) => (e.id === 3 ? { ...e, status: "read" } : e)),
+    { width: "wide", previous: first, prominence: ranked(10, 11, 12) },
+  )
+  assert.deepEqual([...next.decisions].slice(0, 8), [...first.decisions])
+  assert.equal(getEditorialModule(next, 10), "lead")
+  assert.equal(getEditorialModule(next, 11), "pair")
+  for (const record of prominence.values()) {
+    record.gate = 10
+  }
+  const gated = shape(assignEditorialLayout(items, { prominence }))
+  assert.deepEqual(
+    gated.filter((x) => x.startsWith("medium")),
+    ["medium:3", "medium:7"],
+  )
+  assert.ok(!gated.some((x) => x.startsWith("lead")))
+  prominence.get(3).disqualified = true
+  assert.equal(getEditorialModule(assignEditorialLayout(items, { prominence }), 3), "row")
+  for (const record of prominence.values()) {
+    record.gate = null
+    record.score = 1
+  }
+  assert.equal(getEditorialModule(assignEditorialLayout(items, { prominence }), 0), "lead")
+})
+test("golden pages use the real classifier and preserve text leads", () => {
+  assert.ok(Object.isFrozen(PROMINENCE_WEIGHTS))
+  assert.deepEqual(PROMINENCE_WEIGHTS, {
+    coverage: 1,
+    substance: 0.8,
+    freshness: 0.6,
+    affinity: 0.6,
+    image: 0.3,
+    clickbait: -1.5,
+    read: -0.5,
+    readElsewhere: -0.7,
+  })
+  const now = Date.parse(golden.now)
+  const index = buildCrossFeedIndex(golden.window, now)
+  const entries = []
+  let previous
+  for (const page of golden.pages) {
+    const prominence = new Map()
+    for (const id of page.ids) {
+      const title = page.clickbait.includes(id) ? golden.bait : golden.title
+      const item = {
+        ...entry(id, { image: page.strong.includes(id) ? "strong" : "none" }),
+        published_at: golden.now,
+        title,
+        feed_id: 1,
+      }
+      entries.push(item)
+      const clickbait = scoreClickbait(title, "", { threshold: golden.threshold })
+      assert.equal(clickbait.isClickbait, page.clickbait.includes(id))
+      prominence.set(id, {
+        ...scoreProminence(item, {
+          now,
+          stats: golden.stats,
+          clickbait,
+          crossFeed: crossFeedFacts(item, index),
+          imageClass: getEditorialImageClass(item),
+        }),
+        gate: null,
+      })
+    }
+    previous = assignEditorialLayout(entries, { previous, prominence })
+    assert.deepEqual(
+      page.ids.filter((id) => getEditorialModule(previous, id) === "lead"),
+      [page.lead],
+    )
+    assert.deepEqual(
+      page.ids.filter((id) => getEditorialModule(previous, id) === "medium"),
+      page.medium,
+    )
+  }
 })
