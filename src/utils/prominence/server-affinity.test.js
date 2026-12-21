@@ -205,15 +205,54 @@ test("history: starred keeps its real id, read-to-end rows are source-tagged and
     "source/at never leave the client",
   )
 
-  // Cap: 100 newest history rows.
+  // The builder sorts newest first but does NOT apply the 100-row send cap: the store applies it
+  // after the consent filter (see the store test below).
   const manyStarred = Array.from({ length: 120 }, (_, i) => ({
     id: 100 + i,
     title: `Star ${i}`,
     at: daysAgo(i / 10),
   }))
-  const capped = buildAffinityHistory({ starred: manyStarred, readRecords: [] }, NOW)
-  assert.equal(capped.length, SERVER_AFFINITY_HISTORY_CAP)
-  assert.equal(capped[0].title, "Star 0", "newest first keeps the cap on the newest rows")
+  const built = buildAffinityHistory({ starred: manyStarred, readRecords: [] }, NOW)
+  assert.equal(built.length, 120)
+  assert.equal(built[0].title, "Star 0", "newest first")
+})
+
+test("store: the 100-row cap applies after the consent filter, so reads never crowd out stars", async () => {
+  const clock = createFakeClock()
+  const sent = []
+  const consent = createConsentStore(false)
+  const store = createServerAffinityStore({
+    getAffinity: async ({ history }) => {
+      sent.push(history)
+      return new Map()
+    },
+    endpoint: () => "/api/story-candidates/v1/affinity",
+    consentStore: consent,
+    now: clock.now,
+    timers: clock.timers,
+  })
+  const reads = Array.from({ length: 100 }, (_, i) => ({
+    title: `Read ${i}`,
+    at: 200 - i,
+    source: "read",
+  }))
+  const oldStar = { id: 7, title: "Old star", at: 1, source: "starred" }
+  await store.refresh([candidate(1, "a")], [...reads, oldStar])
+  assert.equal(sent.length, 1)
+  assert.deepEqual(
+    sent[0].map((row) => row.title),
+    ["Old star"],
+  )
+
+  const stars = Array.from({ length: 120 }, (_, i) => ({
+    id: 1000 + i,
+    title: `S${i}`,
+    at: 500 - i,
+    source: "starred",
+  }))
+  await store.refresh([candidate(2, "b")], stars)
+  assert.equal(sent.length, 2)
+  assert.equal(sent[1].length, SERVER_AFFINITY_HISTORY_CAP)
 })
 
 test("key: sorted sent candidate ids + sorted sent history keys (id or t:<normalized title>)", () => {

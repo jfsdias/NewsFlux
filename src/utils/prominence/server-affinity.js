@@ -29,6 +29,9 @@ const SERVER_AFFINITY_CACHE_TTL_MS = 600_000
 // The request caps (the server rejects anything larger with 400 + reason_code).
 export const SERVER_AFFINITY_CANDIDATE_CAP = 200
 export const SERVER_AFFINITY_HISTORY_CAP = 100
+// The builder keeps more rows than are sent: the 100-row cap is applied only AFTER the consent
+// filter, so read-to-end rows (filtered out when consent is off) can never crowd out stars.
+const SERVER_AFFINITY_HISTORY_BUILD_CAP = 1000
 // The server's title limit, in code points. Titles are truncated to it before the payload AND the
 // cache key are built, so a long title can never make the server reject the whole batch.
 export const SERVER_AFFINITY_TITLE_MAX_CHARS = 300
@@ -196,7 +199,7 @@ export const buildAffinityHistory = ({ starred = [], readRecords = [] } = {}, no
   }
   return rows
     .toSorted((a, b) => b.at - a.at || String(a.id ?? "").localeCompare(String(b.id ?? "")))
-    .slice(0, SERVER_AFFINITY_HISTORY_CAP)
+    .slice(0, SERVER_AFFINITY_HISTORY_BUILD_CAP)
 }
 
 // The wire form of a history row: titles only, `id` present only for real entry ids (the server
@@ -284,7 +287,10 @@ export const createServerAffinityStore = ({
   const resolveSent = (candidates, history) => {
     const rows = typeof history === "function" ? history() : history
     const all = Array.isArray(rows) ? rows : []
-    const sent = consentOn() ? all : all.filter((row) => row?.source !== "read")
+    const sent = (consentOn() ? all : all.filter((row) => row?.source !== "read")).slice(
+      0,
+      SERVER_AFFINITY_HISTORY_CAP,
+    )
     return { candidates: Array.isArray(candidates) ? candidates : [], sent }
   }
   // Consent changed: bump the generation, drop the queue and every cached window that was sent
