@@ -169,8 +169,8 @@
   color: var(--reader-link);
   text-decoration: underline;
   text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
-  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 0.15em;
+  text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
 }
 .article-content .article-body a:not(.link-tag):hover {
   border-bottom: 0;
@@ -213,4 +213,23 @@ body[arco-theme="dark"] .article-content .article-body :not(pre) > code {
   .article-body[data-optimized-reading="true"]
   li:not(:is(figure, table, .footnotes) *) {
   margin-block: 0.65em;
+}
+
+.article-content .article-body {
+  --reader-link: var(--story-link-light, var(--nf-reader-text));
+}
+body[arco-theme="dark"] .article-container:not([data-reader-theme]) .article-content .article-body {
+  --reader-link: var(--story-link-dark, var(--nf-reader-text));
+}
+.article-container[data-reader-theme="dark"] .article-content .article-body {
+  --reader-link: var(--story-link-dark, var(--nf-reader-text));
+}
+.article-container[data-reader-theme="black"] .article-content .article-body {
+  --reader-link: var(--story-link-black, var(--nf-reader-text));
+}
+.article-container[data-reader-theme="sepia"] .article-content .article-body {
+  --reader-link: var(--story-link-sepia, var(--nf-accent-text));
+}
+.article-container[data-reader-theme="warm-night"] .article-content .article-body {
+  --reader-link: var(--story-link-warm-night, var(--nf-accent-text));
 }

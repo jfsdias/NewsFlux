@@ -17,6 +17,7 @@ export const READER_THEME_OPTIONS = Object.freeze([
     labelKey: "reader_chrome.theme_sepia",
     background: "#f4ecd8",
     text: "#45392a",
+    link: "#8a3a0f",
     isDark: false,
   },
   {
@@ -38,6 +39,7 @@ export const READER_THEME_OPTIONS = Object.freeze([
     labelKey: "reader_chrome.theme_warm_night",
     background: "#15110c",
     text: "#cdbfa6",
+    link: "#e0a35f",
     isDark: true,
   },
 ])

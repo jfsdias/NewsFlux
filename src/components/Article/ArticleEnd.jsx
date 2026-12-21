@@ -77,6 +77,7 @@ const NextCard = ({ ariaLabel, disabled, entry, hint, label, onNavigate, pull, u
 const ArticleEnd = ({ pull = null, sourceName, sourceUrl, style, variant = "classic" }) => {
   const { polyglot } = useStore(polyglotState)
   const {
+    exitDetailView,
     canNavigateNext,
     canNavigatePrevious,
     isResolving,
@@ -88,13 +89,13 @@ const ArticleEnd = ({ pull = null, sourceName, sourceUrl, style, variant = "clas
   const untitled = polyglot.t("article_card.untitled_article")
 
   const describe = (kind, entry) => {
-    const label = polyglot.t(`reader_chrome.${kind}`)
+    const label = polyglot.t(variant === "immersive" && kind === "next" ? "reader.footer.next" : `reader_chrome.${kind}`)
     const title = entry ? getEntryDisplayTitle(entry.title, untitled) : ""
     return { label, ariaLabel: title ? `${label}: ${title}` : undefined }
   }
 
   return (
-    <footer className="article-end" style={style}>
+    <footer className={variant === "immersive" ? "article-end imm-footer" : "article-end"} style={style}>
       {(sourceUrl || sourceName) && (
         <div className="article-end__foot">
           {sourceName ? (
@@ -117,11 +118,14 @@ const ArticleEnd = ({ pull = null, sourceName, sourceUrl, style, variant = "clas
           )}
         </div>
       )}
-      {variant === "immersive" && (canNavigateNext || canNavigatePrevious) && (
+      {variant === "immersive" && (
         <nav
           aria-label={polyglot.t("reader_chrome.more_stories")}
           className="article-end__nav article-end__nav--immersive"
         >
+          <button className="article-end__done" type="button" onClick={() => exitDetailView()}>
+            {polyglot.t("reader.footer.done")}
+          </button>
           {canNavigateNext && (
             <NextCard
               {...describe("next", nextEntry)}

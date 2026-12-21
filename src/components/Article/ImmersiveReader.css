@@ -17,8 +17,8 @@
   overflow: hidden;
   padding: 0;
   border-radius: inherit;
-  background-color: var(--imm-bg);
-  color: var(--imm-text);
+  background-color: var(--nf-surface-content);
+  color: var(--nf-reader-text);
 }
 
 body[arco-theme="dark"] .article-content.article-content--immersive,
@@ -60,26 +60,11 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   --imm-rail-gutter: 76px;
   --imm-pad-start: 20px;
   --imm-pad-end: var(--imm-rail-gutter);
-  --nf-reader-text: var(--imm-text);
-  --nf-text-primary: var(--imm-text);
-  --nf-text-secondary: var(--imm-muted);
-  --nf-text-tertiary: var(--imm-muted);
-  --color-text-1: var(--imm-text);
-  --color-text-2: var(--imm-text);
-  --color-text-3: var(--imm-muted);
-  --color-bg-1: color-mix(in srgb, var(--imm-text) 7%, var(--imm-bg));
-  --color-fill-1: color-mix(in srgb, var(--imm-text) 7%, var(--imm-bg));
-  --color-fill-2: color-mix(in srgb, var(--imm-text) 10%, var(--imm-bg));
-  --color-border-2: color-mix(in srgb, var(--imm-text) 16%, var(--imm-bg));
-  --nf-code-bg: color-mix(in srgb, var(--imm-text) 7%, var(--imm-bg));
-  --nf-code-border: color-mix(in srgb, var(--imm-text) 14%, var(--imm-bg));
-  --nf-code-text: var(--imm-text);
-  --reader-link: var(--imm-link);
   position: relative;
   min-height: 100%;
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 32px);
-  background-color: var(--imm-bg);
-  color: var(--imm-text);
+  background-color: var(--nf-surface-content);
+  color: var(--nf-reader-text);
 }
 
 .article-content--immersive .scroll-container {
@@ -96,7 +81,7 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   position: relative;
   height: var(--imm-hero-h);
   overflow: hidden;
-  background-color: var(--imm-bg);
+  background-color: var(--nf-surface-content);
 }
 
 .imm-hero__image {
@@ -281,12 +266,12 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
 }
 
 .article-content--immersive .imm-stage .article-body figcaption {
-  color: var(--imm-muted);
+  color: var(--nf-text-muted);
 }
 
 .article-content--immersive .imm-stage .article-body blockquote {
-  border-inline-start-color: color-mix(in srgb, var(--imm-link) 55%, transparent);
-  color: var(--imm-text);
+  border-inline-start-color: color-mix(in srgb, var(--reader-link) 55%, transparent);
+  color: var(--nf-reader-text);
 }
 
 /* Wide readers: a centred column with room for the rail on both sides. */
@@ -343,7 +328,7 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
 }
 
 .article-content.article-content--immersive[data-wide-mode="blurred"] {
-  background-color: var(--imm-bg);
+  background-color: var(--nf-surface-content);
 }
 
 .article-content--immersive[data-wide-mode="blurred"] .imm-stage {
@@ -529,10 +514,42 @@ body:not([arco-theme="dark"]) .imm-backdrop__image {
   }
 }
 
-/* Keep the hero image, but fade into the OLED canvas instead of its sampled tint. */
-:root[data-pure-black]
-  .article-container:not([data-reader-theme="light"], [data-reader-theme="sepia"])
-  .article-content.article-content--immersive {
-  --imm-bg: var(--nf-surface-content);
-  --imm-text: var(--nf-reader-text);
+
+.imm-stage :is(.imm-hero, .imm-footer) {
+  --nf-reader-text: var(--imm-text);
+  --nf-text-primary: var(--imm-text);
+  --nf-text-secondary: var(--imm-muted);
+  --nf-text-tertiary: var(--imm-muted);
+  --color-text-1: var(--imm-text);
+  --color-text-2: var(--imm-text);
+  --color-text-3: var(--imm-muted);
+  --color-bg-1: color-mix(in srgb, var(--imm-text) 7%, var(--imm-bg));
+  --color-fill-1: color-mix(in srgb, var(--imm-text) 7%, var(--imm-bg));
+  --color-fill-2: color-mix(in srgb, var(--imm-text) 10%, var(--imm-bg));
+  --color-border-2: color-mix(in srgb, var(--imm-text) 16%, var(--imm-bg));
+  --nf-code-bg: color-mix(in srgb, var(--imm-text) 7%, var(--imm-bg));
+  --nf-code-border: color-mix(in srgb, var(--imm-text) 14%, var(--imm-bg));
+  --nf-code-text: var(--imm-text);
+  --reader-link: var(--imm-link);
+  background-color: var(--imm-bg);
+  color: var(--imm-text);
+}
+
+.imm-stage .imm-footer {
+  padding-block: 16px;
+  box-shadow: 0 0 0 100vmax var(--imm-bg);
+  clip-path: inset(0 -100vmax);
+}
+.imm-footer .article-end__original { color: var(--imm-link); }
+.imm-footer .article-end__from { white-space: normal; overflow-wrap: anywhere; }
+.imm-footer .article-end__done {
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: 16px;
+  border: 1px solid currentColor;
+  border-radius: 24px;
+  background: transparent;
+  color: var(--imm-text);
+  font: inherit;
+  cursor: pointer;
 }

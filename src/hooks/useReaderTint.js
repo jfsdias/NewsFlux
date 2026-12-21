@@ -1,7 +1,9 @@
 import { useMemo } from "react"
 
 import useCardTint from "@/hooks/useCardTint"
-import { deriveReaderTints } from "@/utils/immersive-reader"
+import { hexToRgb, srgbToOklch } from "@/utils/card-tint"
+import { READER_THEME_OPTIONS } from "@/utils/reader-themes"
+import { resolveBodyLinkColor, deriveReaderTints } from "@/utils/immersive-reader"
 
 /**
  * The immersive reader's colours for a story: Catch up's card tint (sampled lazily from the hero
@@ -23,9 +25,21 @@ const useReaderTint = (entry, { enabled = true } = {}) => {
       return { source: null, style: {} }
     }
     const { dark, light } = deriveReaderTints(tint)
+    const { h, c } = srgbToOklch(hexToRgb(tint))
+    const links = {}
+    for (const { value, background, text, link = text } of READER_THEME_OPTIONS) {
+      if (!background) continue
+      links[`--story-link-${value}`] = resolveBodyLinkColor({
+        storyHue: c > 0.001 ? h : null,
+        themeLink: link,
+        bodyBg: background,
+        themeLinkLightness: srgbToOklch(hexToRgb(link)).l,
+      })
+    }
     return {
       source,
       style: {
+        ...links,
         "--imm-tint-dark": dark.background,
         "--imm-text-dark": dark.text,
         "--imm-muted-dark": dark.muted,
