@@ -7,17 +7,21 @@ const base = new URL("https://reader.invalid/")
 test("web defaults to ordinary browser behavior", () => {
   assert.equal(isNative, false)
 })
-test("only external HTTPS destinations leave the reader", () => {
+test("external web destinations leave the reader, nothing else does", () => {
   const urls = []
   for (const value of [
     "/all",
     "ftp://example.invalid",
     "javascript:void(0)",
+    "https://reader.invalid/all",
     "https://example.invalid/",
+    // eslint-disable-next-line unicorn/prefer-https -- old feeds still publish plain links
+    "http://old.example.invalid/story",
   ]) {
     externalLink(value, base, ({ url }) => urls.push(url))
   }
-  assert.deepEqual(urls, ["https://example.invalid/"])
+  // eslint-disable-next-line unicorn/prefer-https -- old feeds still publish plain links
+  assert.deepEqual(urls, ["https://example.invalid/", "http://old.example.invalid/story"])
 })
 test("sheet and route history precede leaving Android", () => {
   const actions = []

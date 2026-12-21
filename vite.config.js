@@ -38,6 +38,24 @@ const getBasePath = (value) => {
   return basePath
 }
 
+// The web reader gets its policy from the edge (ops/deploy/article-intel-pilot/Caddyfile). The app has
+// no edge, so its page carries the same policy. The iPhone serves the bundle from capacitor://, which
+// is named beside 'self'. No remote script is allowed.
+const NATIVE_CONTENT_SECURITY_POLICY = [
+  "default-src 'self' capacitor:",
+  "script-src 'self' capacitor:",
+  "style-src 'self' capacitor: 'unsafe-inline' https://cdn.jsdelivr.net",
+  "font-src 'self' capacitor: data: https://cdn.jsdelivr.net",
+  "img-src 'self' capacitor: https: data: blob:",
+  "media-src 'self' capacitor: https: data: blob:",
+  "frame-src https://www.youtube-nocookie.com https://player.vimeo.com",
+  "connect-src 'self' capacitor: https:",
+  "worker-src 'self' capacitor: blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+].join("; ")
+
 export default defineConfig(({ mode }) => {
   const native = mode === "native"
   const basePath = native ? "/" : getBasePath(loadEnv(mode, __dirname).VITE_BASE_PATH)
@@ -49,7 +67,19 @@ export default defineConfig(({ mode }) => {
         name: "bundled-reader",
         transformIndexHtml: {
           order: "pre",
-          handler: (html) => html.replace("/src/main.jsx", "/src/platform/Reader.jsx"),
+          handler: (html) => ({
+            html: html.replace("/src/main.jsx", "/src/platform/Reader.jsx"),
+            tags: [
+              {
+                tag: "meta",
+                attrs: {
+                  "http-equiv": "Content-Security-Policy",
+                  content: NATIVE_CONTENT_SECURITY_POLICY,
+                },
+                injectTo: "head-prepend",
+              },
+            ],
+          }),
         },
       },
       react(),

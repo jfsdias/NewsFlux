@@ -16,7 +16,8 @@ export const goBack = (history, leave) => (history.state?.idx > 0 ? history.back
 
 export const externalLink = (value, base, launch) => {
   const url = new URL(value, base)
-  if (url.protocol !== "https:" || url.origin === base.origin) {
+  // The system browser takes plain http links too; the reader itself only talks HTTPS.
+  if (!["http:", "https:"].includes(url.protocol) || url.origin === base.origin) {
     return false
   }
   void launch({ url: url.href })

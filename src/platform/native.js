@@ -17,7 +17,7 @@ if (isNative && Capacitor.isNativePlatform()) {
     "click",
     (event) => {
       const link = event.target.closest?.("a[href]")
-      if (link && (open(link.href) || link.protocol === "http:")) {
+      if (link && open(link.href)) {
         event.preventDefault()
         event.stopPropagation()
       }
