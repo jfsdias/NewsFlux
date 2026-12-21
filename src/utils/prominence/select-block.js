@@ -6,15 +6,21 @@ export default function selectBlock(block, prominence, rules, width, selected) {
       return status === "unread" && Number.isFinite(record?.score) && !record.disqualified
     })
     .toSorted((a, b) => prominence.get(b.id).score - prominence.get(a.id).score)
-  if (eligible.length === 0) {return}
+  if (eligible.length === 0) {
+    return
+  }
   const best = eligible[0].id
   const { gate, score } = prominence.get(best)
   if (gate == null || score >= gate) {
     selected.set(best, "lead")
     eligible.shift()
   }
-  for (const { id } of eligible.slice(0, rules.mediumPerBlock)) {selected.set(id, "medium")}
-  if (width !== "wide") {return}
+  for (const { id } of eligible.slice(0, rules.mediumPerBlock)) {
+    selected.set(id, "medium")
+  }
+  if (width !== "wide") {
+    return
+  }
   for (let i = 1; i < block.length; i++) {
     const a = block[i - 1].id,
       b = block[i].id
