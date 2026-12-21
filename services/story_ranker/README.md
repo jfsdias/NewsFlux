@@ -169,3 +169,17 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s services/story_ranker/
 ## Research boundary
 
 R3C validated this component as a candidate ranker, not an auto-merge rule. Corpus-wide recall was not measured. The Reader's use above was authorized by the owner as a separate stage; it keeps the sidecar's answer a ranking and puts the decision, with the local vetoes, in the Reader. The thresholds come from the R3C holdout only; a labelled set of ranker scores from this deployment would be needed to tune them further.
+
+### Local reranking and request lifetime
+
+Each Qwen reranker keeps an in-memory LRU of directional pair scores.
+`STORY_RANKER_RERANK_CACHE_SIZE` defaults to 20000 pairs (0 disables caching).
+`STORY_RANKER_RERANK_CACHE_TTL_SECONDS` defaults to 21600 (6 hours from scoring).
+Entries contain a SHA-256 digest of the model, revision and ordered titles, a score
+and expiry metadata. Completed batches survive cancellation. Restarting clears them.
+
+`STORY_RANKER_MAX_COMPUTE_SECONDS` defaults to 120 for POST /v1/rank after gate
+admission. Expiry returns HTTP 503 with `{"error":"ranking_timeout"}` and
+`Retry-After`. Checks occur at direction boundaries, before each Qwen batch
+and after ranking. Ongoing inference can overrun the deadline. A detected
+plain-socket disconnect stops work without a response. TLS sockets skip this probe.

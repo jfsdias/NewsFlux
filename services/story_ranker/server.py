@@ -11,7 +11,7 @@ Ranking runs on a similarity profile: the client may pass a `profile` id in the 
 one the server declares in GET /v1/profiles; without one it gets the deployment's default. When
 STORY_RANKER_PROFILES is unset the server synthesizes a single `server-default` profile from the legacy
 environment variables, so a pre-profile deployment behaves exactly as before. Each profile has its own
-embedder/reranker pair, model contract and LRU caches (the profile id is part of every cache key).
+embedder/reranker pair, model contract and LRU caches.
 Unavailability and inference failures answer with code PROFILE_UNAVAILABLE and a machine-readable
 `reason_code` (never server text in the UI).
 
@@ -29,6 +29,8 @@ import ipaddress
 import json
 import logging
 import os
+import select
+import socket
 import ssl
 import threading
 import time
@@ -55,6 +57,7 @@ from services.story_ranker.adapters import (
     configure_deterministic_cpu_runtime,
 )
 from services.story_ranker.core import (
+    RankingStopped,
     CANDIDATE_K,
     NEAR_DUP_REVIEW_FLOOR,
     NEAR_DUP_TOP_K,
@@ -337,6 +340,19 @@ class ProfileService:
         return profile, self.runtime_for(profile.id)
 
 
+def _client_gone(connection: socket.socket) -> bool:
+    if isinstance(connection, ssl.SSLSocket):
+        return False
+    try:
+        # Timeout-mode sockets can wait even with MSG_DONTWAIT. There is only one reader.
+        readable, _, _ = select.select([connection], [], [], 0)
+        return bool(readable) and connection.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT) == b""
+    except ConnectionError:
+        return True
+    except OSError:
+        return False
+
+
 def make_handler(
     *,
     auth,
@@ -478,13 +494,24 @@ def make_handler(
 
             try:
                 if self.path == "/v1/rank":
+                    deadline = time.monotonic() + float(service.environ.get("STORY_RANKER_MAX_COMPUTE_SECONDS", "120"))
+                    disconnected = False
+
+                    def should_stop() -> bool:
+                        nonlocal disconnected
+                        disconnected = _client_gone(self.connection)
+                        return disconnected or time.monotonic() >= deadline
+
                     candidates = rank_story_candidates(
                         entries,
+                        should_stop=should_stop,
                         embedder=runtime.embedder,
                         reranker=runtime.reranker,
                         candidate_k=CANDIDATE_K,
                         window_hours=PAIR_WINDOW_HOURS,
                     )
+                    if should_stop():
+                        raise RankingStopped
                 else:
                     # Raw pairs are reported down to the review floor (0.85), so the client can
                     # send the [0.85, near_dup_min_cosine) band to the triage LLM review; the
@@ -496,6 +523,20 @@ def make_handler(
                         window_hours=NEAR_DUP_WINDOW_HOURS,
                         top_k=NEAR_DUP_TOP_K,
                     )
+            except RankingStopped:
+                if disconnected:
+                    self.close_connection = True
+                    _LOGGER.info("/v1/rank CLIENT_GONE")
+                else:
+                    try:
+                        self._write_json(
+                            HTTPStatus.SERVICE_UNAVAILABLE,
+                            {"error": "ranking_timeout"},
+                            {"retry-after": str(settings.retry_after_seconds)},
+                        )
+                    except OSError:
+                        self.close_connection = True
+                return
             except ValueError as exc:
                 self._write_json(
                     HTTPStatus.BAD_REQUEST,
@@ -544,7 +585,10 @@ def make_handler(
                     "near_dup_min_cosine": min_cosine,
                     "persistent_state": False,
                 }
-            self._write_json(HTTPStatus.OK, response)
+            try:
+                self._write_json(HTTPStatus.OK, response)
+            except ConnectionError:
+                self.close_connection = True
 
         def _handle_triage_review(self, payload: object) -> None:
             """POST /v1/triage-review: LLM review of the uncertain triage band. Titles only.

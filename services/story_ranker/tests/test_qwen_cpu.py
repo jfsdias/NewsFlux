@@ -1,0 +1,105 @@
+import json
+import socket
+import unittest
+from unittest.mock import Mock, patch
+
+from services.story_ranker import core, server
+from services.story_ranker.adapters import QwenReranker
+from services.story_ranker.tests import test_server as fixtures
+
+
+class Encoder:
+    def __init__(self):
+        self.pairs = []
+
+    def predict(self, pairs, **kwargs):
+        self.pairs.extend(pairs)
+        return [float(2 * sum(map(ord, a)) - sum(map(ord, b))) for a, b in pairs]
+
+
+class Embeddings:
+    def embed(self, titles):
+        return [[1., 0.] for _ in titles]
+
+
+def entries(count):
+    return [dict(fixtures.ENTRIES[0], id=i, feed_id=i, title=f"Story {i}") for i in range(1, count + 1)]
+
+
+def adapter(size=20000):
+    model = QwenReranker(batch_size=8, environ={"STORY_RANKER_RERANK_CACHE_SIZE": str(size)})
+    model._model = Encoder()
+    return model
+
+
+def rank(model, count):
+    return json.dumps(core.rank_story_candidates(entries(count), embedder=Embeddings(), reranker=model)).encode()
+
+
+class CacheTests(unittest.TestCase):
+    def test_incremental_parity(self):
+        cached, disabled = adapter(), adapter(0)
+        self.assertEqual(rank(cached, 10), rank(disabled, 10))
+        old = set(cached._model.pairs)
+        self.assertEqual(len(old), 90)
+        cached._model.pairs.clear()
+        self.assertEqual(rank(cached, 10), rank(disabled, 10))
+        self.assertEqual(cached._model.pairs, [])
+        disabled._model.pairs.clear()
+        self.assertEqual(rank(cached, 20), rank(disabled, 20))
+        self.assertEqual(cached._model.pairs, [p for p in disabled._model.pairs if p not in old])
+        self.assertEqual(len(cached._model.pairs), 290)
+
+    def test_failure_lru_and_expiry(self):
+        model = adapter(2)
+        a, b, c = ("a", "b"), ("b", "a"), ("c", "a")
+        with patch.object(model._model, "predict", side_effect=RuntimeError), self.assertRaises(RuntimeError):
+            model.score([a, b])
+        with patch("services.story_ranker.adapters.time.monotonic", return_value=0) as clock:
+            self.assertEqual(model.score([a, b]), [96., 99.])
+            model.score([a])
+            model.score([c])
+            model.score([a, b])
+            self.assertEqual(model._model.pairs, [a, b, c, b])
+            clock.return_value = 21600
+            model.score([a])
+            self.assertEqual(model._model.pairs, [a, b, c, b, a])
+
+    def test_plain_socket_probe(self):
+        left, right = socket.socketpair()
+        with left, right:
+            self.assertFalse(server._client_gone(left))
+            right.close()
+            self.assertTrue(server._client_gone(left))
+
+
+class RequestTests(unittest.TestCase):
+    def setUp(self):
+        self.http = fixtures.ServerTests()
+        self.addCleanup(self.http.doCleanups)
+        self.http.setUp()
+        runtime = self.http.service.default_runtime()
+        runtime.embedder = Embeddings()
+        self.model = runtime.reranker = adapter()
+        self.enterContext(patch.object(server, "rank_story_candidates", core.rank_story_candidates))
+
+    def request(self):
+        return self.http.request("POST", "/v1/rank", {"entries": entries(6)})
+
+    def test_disconnect_releases_gate_and_preserves_batch(self):
+        with patch.object(server, "_client_gone", lambda sock: bool(self.model._model.pairs)):
+            with self.assertLogs(server._LOGGER, "INFO") as logs, self.assertRaises(ConnectionError):
+                self.request()
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("/v1/rank CLIENT_GONE", logs.output[0])
+        self.assertEqual(len(self.model._model.pairs), 8)
+        self.assertEqual(self.request()[0], 200)
+        self.assertEqual(len(self.model._model.pairs), 30)
+
+    def test_timeout(self):
+        clock = Mock(monotonic=lambda: 121 if self.model._model.pairs else 0)
+        with patch.object(server, "time", clock):
+            status, body, headers = self.request()
+        self.assertEqual((status, body), (503, {"error": "ranking_timeout"}))
+        self.assertEqual(headers["retry-after"], "7")
+        self.assertEqual(len(self.model._model.pairs), 8)
