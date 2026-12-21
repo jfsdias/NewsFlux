@@ -10,11 +10,13 @@ import {
   createDefaultSettings,
   decodeSettings,
   encodeSettings,
+  followDeviceLanguageUnlessChosen,
   sanitizeSettings,
 } from "@/utils/settings-schema"
 import nextStarredStatusSession from "@/utils/starred-status"
 
-const defaultSettings = createDefaultSettings(getBrowserLanguage())
+const browserLanguage = getBrowserLanguage()
+const defaultSettings = createDefaultSettings(browserLanguage)
 
 // The user's own status while Starred shows All in memory (see syncStarredStatus).
 const starredStatusBaselineState = atom(null)
@@ -29,7 +31,12 @@ export const withoutViewOverrides = (settings) => ({
 
 export const settingsState = persistentAtom("settings", defaultSettings, {
   encode: (settings) => encodeSettings(withoutViewOverrides(settings), defaultSettings),
-  decode: (storedSettings) => decodeSettings(storedSettings, defaultSettings),
+  // A stored language that was never picked in the selector follows the device language.
+  decode: (storedSettings) =>
+    followDeviceLanguageUnlessChosen(
+      decodeSettings(storedSettings, defaultSettings),
+      browserLanguage,
+    ),
 })
 
 export const getSettings = (key) => settingsState.get()[key]

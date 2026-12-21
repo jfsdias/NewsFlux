@@ -231,6 +231,10 @@ const SETTINGS_SCHEMA = {
     defaultValue: FALLBACK_INTERFACE_LANGUAGE,
     sanitize: sanitizeLanguage,
   },
+  // Whether `language` was explicitly picked in Settings → Appearance → Language. Installs from
+  // before the selector existed stored a `language` (en-US) without ever choosing it; on decode
+  // such an unchosen language follows the device language (followDeviceLanguageUnlessChosen).
+  languageChosen: booleanSetting(false),
   learnFromReading: booleanSetting(false),
   lightboxSlideAnimation: booleanSetting(true),
   markAllReadJumpToNext: booleanSetting(false),
@@ -301,6 +305,15 @@ export const decodeSettings = (storedSettings, fallbackSettings = DEFAULT_SETTIN
     return sanitizeSettings(fallbackSettings)
   }
 }
+
+// Decode path for stored settings: a stored `language` counts only when the user picked it in
+// the language selector (`languageChosen: true`). Every build before the selector existed wrote
+// en-US without a choice behind it, so an unchosen stored language follows the device language
+// instead, once, without touching `languageChosen`. Pure: the browser language is passed in.
+export const followDeviceLanguageUnlessChosen = (settings, browserLanguage) =>
+  settings.languageChosen === true
+    ? settings
+    : { ...settings, language: defaultInterfaceLanguage(browserLanguage) }
 
 export const encodeSettings = (settings, fallbackSettings = DEFAULT_SETTINGS) =>
   JSON.stringify(sanitizeSettings(settings, fallbackSettings))

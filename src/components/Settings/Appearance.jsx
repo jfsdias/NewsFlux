@@ -100,7 +100,7 @@ const Appearance = () => {
           <Select
             className="input-select"
             value={language}
-            onChange={(value) => handleConfigChange({ language: value })}
+            onChange={(value) => handleConfigChange({ language: value, languageChosen: true })}
           >
             {INTERFACE_LANGUAGES.map((value) => (
               <Select.Option key={value} value={value}>
