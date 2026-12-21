@@ -47,7 +47,7 @@ test("similarityProfile: a non-empty id is kept; invalid values fall back", () =
     sanitizeSettings({ ...current, similarityProfile: "qwen-local" }, current).similarityProfile,
     "qwen-local",
   )
-  for (const invalid of ["", "   ", 7, undefined, {}]) {
+  for (const invalid of ["", " ".repeat(3), 7, undefined, {}]) {
     const stored = { ...current, similarityProfile: "qwen-local" }
     assert.equal(
       sanitizeSettings({ ...stored, similarityProfile: invalid }, stored).similarityProfile,
