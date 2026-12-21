@@ -1,0 +1,277 @@
+# NewsFlux design system
+
+The single entry point for how NewsFlux looks, reads and behaves. Where this file and an older design
+doc disagree, this file wins; the detailed specs it links stay authoritative for everything it does
+not restate.
+
+Status: approved by the owner (2026-12-20). Every rule is tagged with who decided it:
+
+- **[owner]**: decided by the owner; changing it needs the owner.
+- **[lead]**: the design lead's call, made from the research below; the owner can overrule it.
+- **[open]**: waiting for the owner. Builders must not implement an [open] rule.
+
+Evidence: the reading-app study (`~/Developer/nf-audits/09-design-state-of-art.md`, 22 apps plus
+the platform guidelines), the bars and colour audit (`06-design-bars-colors.md`, findings D1 to D11),
+the feed and source plan (`03-plano-apresentacao-feed-e-fontes.md`) and the colour-scope page
+"NewsFlux: o que a cor escolhida implica".
+
+## 1. What NewsFlux is for
+
+NewsFlux is a personal reading app. It is not a dashboard and it is not an inbox. Its owner reads
+mostly **by opening one source's feed at a time** [owner], at night, on a phone [owner]. Priority
+screens: iPhone Air, iPhone Duo open and closed, Galaxy Z Fold 8 open and closed [owner].
+
+Two modes, and every screen belongs to exactly one of them:
+
+| Mode                                                          | Job                            | Feel                                                          |
+| ------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------- |
+| **Browse** (Home, a source's feed, a folder, sources, search) | Choose what to read next, fast | Varied rhythm; it must never feel like scrolling through mail |
+| **Read** (an opened story)                                    | Disappear into one story       | The story owns the screen; the app recedes                    |
+
+Principles, in priority order when they conflict:
+
+1. **Content first.** Chrome is neutral; colour, imagery and size belong to the stories.
+2. **Size carries meaning.** A story is large because it matters (section 5), never as decoration.
+3. **Calm, never guilty.** No nagging counts, no confirm dialogs for reversible actions; undo instead.
+4. **Thumb first.** Frequent actions sit in the bottom half; nothing important needs two hands.
+5. **Fold-safe.** Nothing crosses a hinge; nothing stretches into lines longer than a book's.
+6. **Accessible by construction.** 4.5:1 text contrast, 44 px targets, state never by colour alone.
+
+## 2. Colour
+
+### 2.1 Surfaces and ink
+
+Dark is the primary theme [owner]. The app uses stepped charcoal surfaces; **Black** (pure
+`#000000`, for OLED) is a separate, opt-in theme [owner, shipped in #475] that replaces elevation by
+thin hairlines so cards do not dissolve.
+
+The token names are the ones already in the code (`--nf-canvas`, `--nf-surface-*`, `--nf-text-*`,
+`--nf-separator-*`). New work uses these tokens and never a raw hex.
+
+| Role             | Rule                                                                           |
+| ---------------- | ------------------------------------------------------------------------------ |
+| Canvas, surfaces | Neutral. Never tinted by the accent, the source or the story (exception: 2.4). |
+| Primary ink      | Off-white in dark (not `#FFFFFF`) to avoid halation; ≥ 12:1 on its surface.    |
+| Secondary ink    | ≥ 5.5:1; metadata (source, time, reading time).                                |
+| Hairlines        | ≥ 3:1 only where they carry structure (Black theme cards, pane borders).       |
+
+### 2.2 What the chosen colour means [lead, from the colour-scope page]
+
+The six accent families (Red, Orange, Gold, Green, Blue, Violet; values in `src/utils/colors.js`;
+"Gold" is the display name of the stored key `Yellow`, which does not change) are
+the **app's** colour. They mark _what you can act on and where you are_, nothing else. Budget: about
+2% of the screen.
+
+**The accent is allowed only on:** the active tab or segment, the primary button, the unread dot,
+toggles and slider thumbs when on, links in app chrome, the reading-progress line, and focus rings.
+
+**The accent is never used for:** backgrounds of cards or bars, headlines, body text, source names,
+section headers, grey ramps, source tints, story tints, or semantic states.
+
+Consequences builders must handle:
+
+- **No leaks.** Switching family updates every interactive state; no stray Arco blue anywhere
+  (the Arco `--primary-*` mapping already exists in `applyColor`). Known leaks to fix: reader rail tones (D1), reader
+  theme focus rings hardcoded `#1c7ed6`/`#9bbaff` (D5, D6).
+- **Contrast per family and theme.** Every accent-on-surface and on-accent pair is ≥ 4.5:1 for text
+  and ≥ 3:1 for non-text, in light, dark and Black. Dark themes use the dark values from
+  `colors.js`, never the light ones. Selected sidebar row in dark uses `--nf-accent-text` (D2).
+  Accent borders under 3:1 are dropped where fill and text already carry the state (D7).
+- **Semantic states never borrow the accent.** Error/destructive, warning, success and favourite have
+  fixed tokens, always paired with an icon and a label. With Red as accent, a destructive action is
+  still told apart by icon, label and placement; with Gold, favourite stays its own fixed hue.
+- **Grey ramps are neutral for every family** [owner, 2026-12-20: D8; today only Orange retints
+  the greys, which must stop].
+- **Keep all six families** [owner, 2026-12-20: Red stays, relying on the rule
+  above].
+
+### 2.3 Source colour
+
+Each source has a tint taken from its icon (overridable, or off) [owner, item 3]. It appears only as
+the identity mark in the source's own header and, in the Black theme, as a soft halo behind that mark.
+It never fills cards or bars. This is a deliberate, owner-approved exception to the research's
+"never tint with publisher colour" rule, capped at the header.
+
+### 2.4 Story colour (the reader)
+
+An opened story takes its colour from its own lead image [owner]. Details in section 4.
+
+## 3. Typography
+
+- UI: the system sans stack (`--nf-font-ui`). Reading: the reader's font setting.
+- Sizes come from the `--nf-type-*` scale; no new sizes without adding a token.
+- Reading defaults [lead, from Butterick, iA and Readwise]: body 18 px (range 15 to 26), line height
+  1.55 (range 1.3 to 1.8), paragraphs left-aligned and never justified, measure 60 to 70 characters
+  and never over 75, curly quotes kept.
+- Titles in navigation are **never** cut with an ellipsis: feed names, folder names, headlines
+  [owner]. They wrap. Known violations: wide header (D4), folder picker (D9).
+- Personalisation lives in one sheet reachable in one tap from an open story: font, size, line
+  spacing, width, theme [lead].
+
+## 4. Reading mode (an opened story)
+
+The immersive reader (`docs/design/immersive-reader.md`) is the default way a story opens. This
+section changes it in one place: where the story colour goes.
+
+```
+┌─────────────────────────┐
+│ [lead image, edge to    │  hero: image edge to edge, no bars
+│  edge, under status bar]│
+│░░░░░ story tint ░░░░░░░░│  image fades into the story tint
+│ SOURCE · 4 min          │
+│ Headline, large         │
+│ Dek                     │
+├─────────────────────────┤
+│ Body on the theme's     │  body: the theme's neutral surface
+│ neutral surface,        │  (dark or Black), book measure
+│ 60–70 characters        │
+│ …                       │
+│░░░░░ story tint ░░░░░░░░│  footer: the tint returns
+│ [Done]        [Next ›]  │  thumb-reach end actions
+└─────────────────────────┘
+```
+
+- **Story tint at the opening and the footer only** [owner]. The body sits on the theme's neutral
+  reading surface; `deriveReaderTint` keeps computing the tint, but it paints the hero fade and the
+  footer band, not the whole stage.
+- **Tint source:** the lead image; without one, the source tint (2.3, honouring its override and
+  "off"); with the source tint off, the existing feed-id fallback (`fallbackTint`) [lead]. The hero and
+  footer keep the existing contrast clamps (≥ 4.5:1 for text, muted text and links) against the tint.
+- **Body palette:** the reader theme's own neutral palette (dark, Black, light, sepia, warm night),
+  unchanged; body links take the story hue at the theme's link lightness and must pass 4.5:1 against
+  that neutral body surface, else they fall back to the theme's link colour.
+- **Black theme:** the tint shows as a glow in the hero and footer; the body background stays `#000`.
+- **The app accent inside a story** shrinks to the progress line and the active control [lead].
+  Links in the body use the reader's link colour (derived from the story, as today), not the accent.
+- **Controls recede.** The glass rail fades out after about 32 px of downward scroll and returns
+  after about 16 px upward or on a tap on the text [lead; the gap between the two stops it
+  flickering]. At the end of the story the rail stays hidden: the footer carries the end actions.
+  Reduced motion: no slide, a plain fade. The reading sheet ("Aa") is a top-level rail button, not
+  inside More, in both the immersive and the classic reader.
+- **End of story:** "Done" (goes back) and "Next" (the next item as displayed in the list it came
+  from, with its headline; hidden when there is none) sit in the footer band, within thumb reach.
+  Read state follows the existing setting (opening a story is an explicit tap and marks it read by
+  default; mark-on-scroll stays a user opt-in); nothing new marks read.
+- **Images in dark themes** are dimmed slightly (brightness about 0.92) and shown at full brightness
+  when opened full screen.
+- **Fold:** on the Duo open, list and story sit on opposite sides of the hinge; on a horizontal fold,
+  the headline stays above the hinge (as today).
+
+## 5. Browse mode: feeds
+
+### 5.1 Rhythm
+
+Uniform lists are the main cause of a tiring feed. Every list uses a small vocabulary of modules
+(`docs/design/EDITORIAL_LIST_LAYOUT.md`): `section` (day header), `lead`, `pair` (wide screens),
+`row`, `brief` (already read).
+
+- **Which story becomes large is decided by the prominence score** [owner asked for an algorithm;
+  design in `docs/superpowers/specs/2026-12-20-prominence-score-design.md`]. The score changes a
+  card's size, never its position in a source's feed.
+- The same rules apply to Home and to a single source's feed [owner]. In a source's feed the cards
+  do not repeat the source (item 3, F3.1).
+- **Editorial becomes the default layout** [owner, 2026-12-20: the default changes from
+  `column` to `editorial`; `column` and `card` stay as choices].
+- Text-only sources show two excerpt lines by default, per-source configurable [owner, item 3].
+- Day sections use calm labels ("Today", "Yesterday", a date) and are never sticky.
+- No empty image frames, ever. Sizes are decided before images load (no layout shift).
+
+### 5.2 Unread
+
+- Unread is a small accent dot, not a number [lead]. Numeric counts can be hidden globally (item 3,
+  F4.2, off by default).
+- Nothing is ever marked read silently; filters that hide old items are view-only [owner].
+
+### 5.3 Item actions
+
+| Tier         | Where              | Actions                                                                               |
+| ------------ | ------------------ | ------------------------------------------------------------------------------------- |
+| Frequent     | Swipe on the card  | Mark read / unread, save                                                              |
+| Secondary    | Long press, or `⋯` | Share, open original, mute source, "Why is this large?", mark as clickbait/propaganda |
+| Many at once | Multi-select bar   | Mark read, save, **mark as clickbait/propaganda**, **not clickbait** [owner]          |
+
+Every reversible action commits at once and offers **Undo** in a toast for about 4 seconds; no
+confirm dialog [lead]. Detailed tiers: `docs/design/LIST_ACTION_HIERARCHY.md`.
+
+## 6. Bars, selectors and settings
+
+### 6.1 Bars
+
+- **Bottom navigation:** at most 4 labelled destinations, icon plus a one-word label, never
+  icon-only. The bars keep the glass material [owner] with the contrast guard: high-opacity fill
+  (88 to 92%), a solid fallback under `prefers-reduced-transparency`, and label contrast ≥ 7:1
+  over any content.
+- **On scroll** the bottom bar shrinks to a compact pill after about 24 px of downward scroll and
+  comes back on upward scroll or a tap [owner, 2026-12-20].
+- **Top header:** the current place's title (wrapping, never cut) plus at most two actions (filter,
+  search). Home's in-flow header and the floating list headers are an accepted hierarchy (D10).
+- Targets: 44 × 44 px minimum, 48 preferred (D3).
+
+### 6.2 Selectors
+
+| Choice                                                   | Control                                                                                                        |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 2 to 4 mutually exclusive views (Unread / All / Starred) | Segmented control                                                                                              |
+| Filters that combine                                     | Chips; a chip with nothing to show is hidden, never "0" (item 3)                                               |
+| Pick one of many (a source, a folder)                    | Bottom sheet on phones, popover on wide screens; searchable over 12 items; pinned sources first (item 3, F2.4) |
+| Colour family                                            | A row of 6 swatches with the name under each, plus a live preview of a card and a button                       |
+| On / off                                                 | Toggle, with the effect stated in the label                                                                    |
+
+Selected state is always shown by two cues (fill and check, or fill and weight), never colour alone.
+
+### 6.3 Settings
+
+Three groups, in this order [lead]:
+
+1. **Appearance:** theme (Dark, Black, Light, system), colour family, layout and density, language.
+2. **Reading:** the reading-sheet defaults, immersive reader, progress line, image dimming,
+   mark-read behaviour.
+3. **Sources and sync:** server, folders and sources, refresh, full-text rules, AI and models.
+
+Every reading-comfort control is reachable within two taps from an open story.
+
+## 7. Fold and screen geometry
+
+| Screen                                                    | Layout                                                                                                                                                        |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Phone (iPhone Air, Fold closed, Duo closed), under 600 px | One column; the story opens full screen                                                                                                                       |
+| 600 to 819 px                                             | One column at reading measure; the story opens full screen                                                                                                    |
+| Fold open (about 884 × 1104), 820 px and up               | Two panes: list on the left, story or detail on the right, full height; with no story selected the right pane shows the source header and an empty-state line |
+| Desktop (1280 px and up)                                  | The existing sidebar plus two panes                                                                                                                           |
+| Duo open (951 × 669, hinge at x ≈ 475.5)                  | One pane per side; nothing interactive or textual in [467, 483]                                                                                               |
+
+Sheets open in the pane that called them. The reader's wide modes (`readerWideMode`) apply inside its pane. Verification: Playwright at 430×932, 951×669, 884×1104
+and 1280×800, in en-US and pt-BR (pt-BR has the longest labels).
+
+## 8. Writing (en-US and pt-BR)
+
+Voice: **calm, direct, human**. The app talks like a considerate friend who reads a lot, not like a
+system.
+
+- Copy is time-neutral: no "Good morning", no "tonight" [owner].
+- Buttons: verb first, 2 to 4 words, sentence case ("Mark as read", "Marcar como lida").
+- Titles: short noun phrases. pt-BR uses sentence case everywhere (Portuguese does not title-case);
+  en-US uses title case only for page and sheet titles.
+- Success: past tense, two or three words ("Saved", "Salvo"). No exclamation marks.
+- Errors: what failed, why, what to do, in 12 to 18 words, never blaming the reader
+  ("Couldn't refresh. The server didn't answer. Try again in a minute.").
+- Empty states: state the fact calmly and offer one next step ("All caught up. Pull to refresh or
+  open Saved."). Never shame, never fake cheer.
+- No guilt counters in headings ("You have 412 unread!").
+- Never name the machinery: say "similar stories", not "embeddings"; "your reading", not "signals".
+- Every new string ships in both locales and is checked at 430 px in pt-BR.
+
+## 9. Quality gate
+
+A change to anything in this file is done when:
+
+1. contrast tests pass for 6 families × light, dark and Black;
+2. Playwright passes at the four sizes above, in both locales, with no element crossing the Duo
+   hinge and no ellipsis on navigation titles;
+3. no raw hex outside `colors.js` and the theme files;
+4. the visual regression matrix (item 3, F4.4) is updated.
+
+## 10. Decisions log
+
+2026-12-20, owner: documents approved; `editorial` becomes the default layout; the bottom bar
+shrinks to a pill on scroll; no family retints the grey ramps; Red stays. No rule is open.
