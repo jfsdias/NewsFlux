@@ -4,7 +4,7 @@ The single entry point for how NewsFlux looks, reads and behaves. Where this fil
 doc disagree, this file wins; the detailed specs it links stay authoritative for everything it does
 not restate.
 
-Status: draft for owner review (2026-12-20). Every rule is tagged with who decided it:
+Status: approved by the owner (2026-12-20). Every rule is tagged with who decided it:
 
 - **[owner]**: decided by the owner; changing it needs the owner.
 - **[lead]**: the design lead's call, made from the research below; the owner can overrule it.
@@ -80,10 +80,10 @@ Consequences builders must handle:
 - **Semantic states never borrow the accent.** Error/destructive, warning, success and favourite have
   fixed tokens, always paired with an icon and a label. With Red as accent, a destructive action is
   still told apart by icon, label and placement; with Gold, favourite stays its own fixed hue.
-- **Grey ramps are neutral for every family** [open: D8; today only Orange retints the greys. Lead
-  recommendation: retint none].
-- **Keep all six families** [open: Red overlaps error semantics; lead recommendation: keep Red,
-  relying on the rule above].
+- **Grey ramps are neutral for every family** [owner, 2026-12-20: D8; today only Orange retints
+  the greys, which must stop].
+- **Keep all six families** [owner, 2026-12-20: Red stays, relying on the rule
+  above].
 
 ### 2.3 Source colour
 
@@ -170,8 +170,8 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
   card's size, never its position in a source's feed.
 - The same rules apply to Home and to a single source's feed [owner]. In a source's feed the cards
   do not repeat the source (item 3, F3.1).
-- **Editorial becomes the default layout** [open: today the default is `column`; lead
-  recommendation: make `editorial` the default, keeping `column` and `card` as choices].
+- **Editorial becomes the default layout** [owner, 2026-12-20: the default changes from
+  `column` to `editorial`; `column` and `card` stay as choices].
 - Text-only sources show two excerpt lines by default, per-source configurable [owner, item 3].
 - Day sections use calm labels ("Today", "Yesterday", a date) and are never sticky.
 - No empty image frames, ever. Sizes are decided before images load (no layout shift).
@@ -202,8 +202,7 @@ confirm dialog [lead]. Detailed tiers: `docs/design/LIST_ACTION_HIERARCHY.md`.
   (88 to 92%), a solid fallback under `prefers-reduced-transparency`, and label contrast ≥ 7:1
   over any content.
 - **On scroll** the bottom bar shrinks to a compact pill after about 24 px of downward scroll and
-  comes back on upward scroll or a tap [open: lead recommendation yes, it gives the feed more
-  room on the iPhone Air].
+  comes back on upward scroll or a tap [owner, 2026-12-20].
 - **Top header:** the current place's title (wrapping, never cut) plus at most two actions (filter,
   search). Home's in-flow header and the floating list headers are an accepted hierarchy (D10).
 - Targets: 44 × 44 px minimum, 48 preferred (D3).
@@ -272,9 +271,7 @@ A change to anything in this file is done when:
 3. no raw hex outside `colors.js` and the theme files;
 4. the visual regression matrix (item 3, F4.4) is updated.
 
-## 10. Open decisions for the owner
+## 10. Decisions log
 
-1. Make `editorial` the default layout (5.1). Lead: yes.
-2. Bottom bar shrinks to a pill on scroll (6.1). Lead: yes.
-3. Grey ramps: retint for no family (2.2, D8). Lead: none.
-4. Keep Red as an accent family (2.2). Lead: keep.
+2026-12-20, owner: documents approved; `editorial` becomes the default layout; the bottom bar
+shrinks to a pill on scroll; no family retints the grey ramps; Red stays. No rule is open.
