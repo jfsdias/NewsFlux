@@ -92,8 +92,10 @@ feature every N items); `section`, `row` and `brief` stay as they are.
   rules as today). Marking read, starring, swiping or a late cross-feed window never resizes a sealed
   page; the explanation always shows the stored components.
 - **Order** never changes in a source's feed; on Home it is Home's existing order.
-- **Where it applies.** Every list shown in the editorial layout: Home, a source, a folder, saved
-  views. Search results and history keep relevance or time order with `row`/`brief` only, no leads.
+- **Where it applies.** Every list shown in the editorial layout (`ArticleList`): a source, a
+  folder, saved views. **Phase 1 leaves Home alone** [lead]: Home is a separate composition
+  (`HomeEditorial`: Essentials, Highlights, categories, Recent) with its own lead logic; bringing its
+  Recent section under these rules is a follow-up. Search results and history keep relevance or time order with `row`/`brief` only, no leads.
   Other layouts (`column`, `card`) are not scored.
 
 ### Reference population (percentile and source statistics)
