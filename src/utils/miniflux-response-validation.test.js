@@ -78,7 +78,7 @@ test("rejects non-text title/content types without rejecting nullable values", (
 test("validates a list envelope and each entry without filtering the list", () => {
   const response = { total: 1, entries: [validEntry()] }
 
-  assert.equal(validateMinifluxEntryList(response), response)
+  assert.deepEqual(validateMinifluxEntryList(response).entries, response.entries)
 })
 
 test("rejects invalid list envelopes", () => {
@@ -94,9 +94,15 @@ test("rejects invalid list envelopes", () => {
   }
 })
 
-test("rejects a malformed list member instead of silently dropping it", () => {
+test("counts malformed members and keeps usable cursor metadata", () => {
   const response = { total: 2, entries: [validEntry(), { id: 0 }] }
 
-  assert.throws(() => validateMinifluxEntryList(response), TypeError)
-  assert.equal(response.entries.length, 2)
+  const page = validateMinifluxEntryList(response)
+  assert.deepEqual(page.entries, [response.entries[0]])
+  assert.equal(page.skippedCount, 1)
+  assert.equal(page.consumedCount, 2)
+  const boundary = { id: 7, published_at: "2026-12-01T00:00:00Z" }
+  assert.deepEqual(validateMinifluxEntryList({ total: 1, entries: [boundary] }).paginationEntries, [
+    boundary,
+  ])
 })

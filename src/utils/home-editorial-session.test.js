@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
 import test from "node:test"
 
 const {
@@ -9,16 +8,12 @@ const {
   createHomeSessionKey,
   deduplicateHomeEntriesById,
   getHomePaginationBoundary,
+  inspectHomeTieDrainPage,
   hasHomeEditorialCompositionChanged,
   mergeHomeSessionEntries,
   projectHomeSession,
   transitionHomeSession,
 } = await import(new URL("home-editorial-session.js", import.meta.url))
-
-const useArticleListSource = readFileSync(
-  new URL("../hooks/useArticleList.js", import.meta.url),
-  "utf8",
-)
 
 const entry = (id, time, feedId = id, status = "unread") => ({
   id,
@@ -369,30 +364,9 @@ test("HOME_INITIAL_DUPLICATES_KEEP_RAW_CURSOR_AND_LOAD_MORE_SEMANTICS", () => {
     getHomePaginationBoundary(visibleEntries),
   )
 
-  const handleResponsesSource = useArticleListSource.slice(
-    useArticleListSource.indexOf("const handleResponses = ("),
-    useArticleListSource.indexOf(
-      "\nconst useArticleList =",
-      useArticleListSource.indexOf("const handleResponses = ("),
-    ),
-  )
-
-  assert.match(
-    handleResponsesSource,
-    /const homeEntries = isHome \? deduplicateHomeEntriesById\(canonicalEntries\) : canonicalEntries/,
-  )
-  assert.match(
-    handleResponsesSource,
-    /isHome && preserveHomeSession\s*\? mergeHomeSessionEntries\(contentState\.get\(\)\.entries, homeEntries\)\s*:\s*homeEntries/,
-  )
-  assert.match(handleResponsesSource, /setEntries\(preparedEntries\)/)
-  assert.match(
-    handleResponsesSource,
-    /createHomePaginationBoundary\(\{[\s\S]*entries: canonicalEntries,[\s\S]*total: response\.total/,
-  )
-  assert.match(
-    handleResponsesSource,
-    /setLoadMoreVisible\(canonicalEntries\.length < response\.total\)/,
+  assert.equal(
+    createHomePaginationBoundary({ ...response, pageSize: 3, consumedCount: 3 }).cursor,
+    Date.parse(second.published_at) / 1000,
   )
   assert.equal(response.entries.length < response.total, false)
   assert.equal(visibleEntries.length < response.total, true)
@@ -409,10 +383,6 @@ test("HOME_INITIAL_TRIPLE_DUPLICATE_PAGE_USES_RAW_TOTAL_FOR_LOAD_MORE", () => {
   )
   assert.equal(rawPage.length < providerTotal, false)
   assert.equal(visibleEntries.length < providerTotal, true)
-  assert.match(
-    useArticleListSource,
-    /setLoadMoreVisible\(canonicalEntries\.length < response\.total\)/,
-  )
 })
 
 test("Home pagination boundary uses the second-oldest canonical timestamp for overlap", () => {
@@ -628,4 +598,27 @@ test("load-more ignores already observed IDs and read entries", () => {
 
   assert.deepEqual(appended.recentIds, [4, 5, 7])
   assert.deepEqual(appendHomeSessionEntries(appended, [...loaded, entry(7, 6)]), appended)
+})
+
+test("a skipped slot keeps a full Home second open until all 39 valid entries are visible", () => {
+  const rows = Array.from({ length: 40 }, (_, i) => ({
+    id: 40 - i,
+    published_at: "2026-12-20T00:00:00Z",
+  }))
+  const first = { entries: rows.slice(1, 20), consumedCount: 20, total: 40, pageSize: 20 }
+  const { tieDrain } = createHomePaginationBoundary(first)
+  assert.ok(tieDrain)
+  const replay = inspectHomeTieDrainPage({ ...first, ...tieDrain })
+  assert.equal(replay.exhausted, false)
+  assert.equal(replay.nextBeforeEntryId, 21)
+  const next = inspectHomeTieDrainPage({
+    ...first,
+    ...tieDrain,
+    entries: rows.slice(20),
+    beforeEntryId: replay.nextBeforeEntryId,
+  })
+  assert.deepEqual(
+    deduplicateHomeEntriesById([...first.entries, ...replay.entries, ...next.entries]),
+    rows.slice(1),
+  )
 })

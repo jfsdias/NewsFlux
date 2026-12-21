@@ -126,11 +126,12 @@ export const markAgeBasedUnreadEntriesAsRead = async ({
         targetIds.add(entryId)
       }
 
-      if (response.entries.length === 0) {
+      const consumedCount = response.consumedCount ?? response.entries.length
+      if (consumedCount === 0) {
         break
       }
 
-      offset += response.entries.length
+      offset += consumedCount
       total = response.total
     }
     assertCurrentRequest()

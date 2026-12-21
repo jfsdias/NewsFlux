@@ -275,6 +275,11 @@ const useLoadMore = () => {
         throw new TypeError("Invalid entries response")
       }
 
+      if (response.skippedCount) {
+        contentState.setKey("hasSkipped", true)
+      }
+      const paginationEntries =
+        response.paginationEntries?.filter((entry) => entry[sortProperty]) ?? response.entries
       const progress = paginationProgressRef.current
       const responseEntryIds = new Set(response.entries.map(({ id }) => id))
       const previousTemporalState = contentState.get().temporalPaginationState
@@ -290,7 +295,8 @@ const useLoadMore = () => {
           : null
       const temporalTieDrainBucketSecond = currentPreviousTemporalState
         ? getTemporalTieDrainBucketSecond({
-            entries: response.entries,
+            entries: paginationEntries,
+            consumedCount: response.consumedCount,
             knownEntries: currentPreviousTemporalState.canonicalEntries,
             total: currentPreviousTemporalState.total,
             pageSize,
@@ -314,6 +320,8 @@ const useLoadMore = () => {
 
         const tiePage = inspectTemporalTieDrainPage({
           entries: response.entries,
+          consumedCount: response.consumedCount,
+          paginationEntries,
           bucketSecond: requestedTemporalTieDrain.bucketSecond,
           idCursor: requestedTemporalTieDrain.idCursor,
           pageSize,
@@ -376,6 +384,8 @@ const useLoadMore = () => {
 
         const tiePage = inspectHomeTieDrainPage({
           entries: response.entries,
+          consumedCount: response.consumedCount,
+          paginationEntries,
           bucketSecond: requestedHomeBoundary.tieDrain.bucketSecond,
           beforeEntryId: requestedHomeBoundary.tieDrain.beforeEntryId,
           pageSize,
@@ -417,7 +427,8 @@ const useLoadMore = () => {
       const homeResponseBoundary =
         infoFrom === "home"
           ? createHomePaginationBoundary({
-              entries: response.entries,
+              entries: paginationEntries,
+              consumedCount: response.consumedCount,
               total: response.total,
               pageSize,
             })
@@ -456,7 +467,7 @@ const useLoadMore = () => {
           ) {
             const nextTemporalState = appendTemporalCanonicalEntries(
               activeTemporalState,
-              response.entries,
+              paginationEntries,
             )
             nextTemporalState.tieDrain =
               temporalTieDrainBucketSecond === null
@@ -492,7 +503,10 @@ const useLoadMore = () => {
         })
       ) {
         setLoadMoreVisible(true)
-      } else if (response.total <= pageSize || response.entries.length < pageSize) {
+      } else if (
+        response.total <= pageSize ||
+        (response.consumedCount ?? response.entries.length) < pageSize
+      ) {
         setLoadMoreVisible(false)
       }
     } catch (error) {

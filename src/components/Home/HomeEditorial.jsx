@@ -11,6 +11,7 @@ import { getHomeRecentReadEntries, getStarredEntries } from "@/apis"
 import LoadMoreSentinel from "@/components/Article/LoadMoreSentinel"
 import SearchAndSortBar from "@/components/Article/SearchAndSortBar"
 import MutedNotice from "@/components/Mutes/MutedNotice"
+import SkippedNotice from "@/components/SkippedNotice"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import useArticleCardActivation from "@/hooks/useArticleCardActivation"
 import useHomeEssentialsModel from "@/hooks/useHomeEssentialsModel"
@@ -625,6 +626,7 @@ const HomeEditorial = ({
           {isInitialError && <HomeStates initialError retryArticleList={retryArticleList} />}
           {projection && !isZeroUnread && (
             <>
+              <SkippedNotice />
               <HomeEssentials
                 key={requestKey}
                 articleActivation={articleActivation}

@@ -82,6 +82,7 @@ const handleResponses = (
     throw new TypeError("Invalid entries response")
   }
 
+  contentState.setKey("hasSkipped", Boolean(response.skippedCount))
   const canonicalEntries = response.entries.map((entry) => prepareEntry(entry))
   const homeEntries = isHome ? deduplicateHomeEntriesById(canonicalEntries) : canonicalEntries
   const preparedEntries =
@@ -93,7 +94,9 @@ const handleResponses = (
     setHomePaginationBoundary({
       ...homePaginationSession,
       ...createHomePaginationBoundary({
-        entries: canonicalEntries,
+        entries:
+          response.paginationEntries?.filter((entry) => entry.published_at) ?? canonicalEntries,
+        consumedCount: response.consumedCount,
         total: response.total,
         pageSize: homePaginationSession?.pageSize,
       }),
@@ -101,10 +104,14 @@ const handleResponses = (
   } else {
     commitArticleListSnapshot({
       entries: preparedEntries,
-      loadMoreVisible: canonicalEntries.length < response.total,
+      loadMoreVisible: (response.consumedCount ?? canonicalEntries.length) < response.total,
       snapshotIdentity: articleListSnapshotIdentity,
       temporalPaginationState: createTemporalPaginationState({
-        entries: response.entries,
+        entries:
+          response.paginationEntries?.filter(
+            (entry) => entry[temporalPaginationSession.sortProperty],
+          ) ?? response.entries,
+        consumedCount: response.consumedCount,
         total: response.total,
         ...temporalPaginationSession,
         snapshotRevision: contentState.get().articleListSnapshotRevision + 1,
@@ -114,7 +121,7 @@ const handleResponses = (
   }
   if (isHome) {
     setTotal(response.total)
-    setLoadMoreVisible(canonicalEntries.length < response.total)
+    setLoadMoreVisible((response.consumedCount ?? canonicalEntries.length) < response.total)
     incrementArticleListSnapshotRevision()
   }
 }
@@ -417,6 +424,7 @@ const useArticleList = (source, sourceId, getEntries) => {
         articleListSnapshotIdentity !== null &&
         contentState.get().articleListSnapshotIdentity === articleListSnapshotIdentity
       if (!preservesHomeSnapshot && !preservesNonHomeSnapshot) {
+        contentState.setKey("hasSkipped", false)
         if (source === "home") {
           setEntries([])
           setTotal(0)

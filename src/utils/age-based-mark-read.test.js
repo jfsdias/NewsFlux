@@ -72,7 +72,7 @@ test("TARGET_IDS_DEDUPED", () => {
   )
 })
 
-test("UNLOADED_TARGETS_INCLUDED_AND_ALL_PAGES_PRECEDE_MUTATION", async () => {
+test("UNLOADED_TARGETS_INCLUDED_AND_ALL_PAGES_PRECEDE_MUTATION with a skipped slot", async () => {
   assert.equal(typeof markAgeBasedUnreadEntriesAsRead, "function", "age mutation helper missing")
   const cutoff = 1_797_000_000
   const old = new Date((cutoff - 20) * 1000).toISOString()
@@ -85,7 +85,7 @@ test("UNLOADED_TARGETS_INCLUDED_AND_ALL_PAGES_PRECEDE_MUTATION", async () => {
     fetchEntries: async (status, options) => {
       calls.push(["get", status, options.offset])
       const pages = {
-        0: { entries: [entry(1, old), entry(2, old)], total: 5 },
+        0: { entries: [entry(1, old)], consumedCount: 2, total: 5 },
         2: { entries: [entry(2, old), entry(3, old)], total: 5 },
         4: { entries: [entry(4, old)], total: 5 },
       }

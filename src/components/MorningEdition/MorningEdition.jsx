@@ -13,6 +13,7 @@ import MorningDeck from "./MorningDeck"
 import SummarySheet from "./SummarySheet"
 import UndoToast from "./UndoToast"
 
+import SkippedNotice from "@/components/SkippedNotice"
 import useDeskPosture from "@/hooks/useDeskPosture"
 import useEntryActions, { updateEntriesStatusOptimistically } from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -25,6 +26,7 @@ import { settingsState } from "@/store/settingsState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
 import { canOfferDeskToggle, isDeskSwapped, resolveDeskMode } from "@/utils/desk-posture"
+import listErrorMessage from "@/utils/list-error-message"
 import {
   normalizeEventKey,
   resolveSwipeTurnAction,
@@ -106,8 +108,20 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   })
   const rightToLeft = isRightToLeftBrowsing(contentBrowsingDirection)
   const posture = useDeskPosture()
-  const { activeContent, articleListError, infoFrom, isArticleListReady } = useStore(contentState, {
-    keys: ["activeContent", "articleListError", "infoFrom", "isArticleListReady"],
+  const {
+    activeContent,
+    articleListErrorCategory,
+    articleListError,
+    infoFrom,
+    isArticleListReady,
+  } = useStore(contentState, {
+    keys: [
+      "activeContent",
+      "articleListErrorCategory",
+      "articleListError",
+      "infoFrom",
+      "isArticleListReady",
+    ],
   })
   const entries = useStore(filteredEntriesState)
   const categories = useStore(visibleCategoriesState)
@@ -537,11 +551,12 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
     />
   )
 
+  const notice = isLoaded ? <SkippedNotice /> : null
   let stageContent
   if (articleListError && status === "loading") {
     stageContent = (
       <div className="morning-state" role="alert">
-        <p>{polyglot.t("morning_edition.load_error")}</p>
+        <p>{polyglot.t(listErrorMessage(articleListErrorCategory))}</p>
         <button className="morning-state-button" type="button" onClick={() => retryArticleList()}>
           {polyglot.t("actions.retry")}
         </button>
@@ -682,6 +697,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
       >
         <div className="morning-desk-top">
           <header className="morning-desk-header">
+            {notice}
             <Heading className="morning-desk-title" id="morning-edition-title">
               {polyglot.t("morning_edition.title")}
             </Heading>
@@ -746,6 +762,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
           <div className="morning-heading">
             {title}
             {dateline}
+            {notice}
           </div>
           <FolderPill {...sectionProps} />
         </header>
@@ -786,6 +803,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
         <div className="morning-heading">
           {title}
           {dateline}
+          {notice}
         </div>
         <FolderPill {...sectionProps} />
         {deskToggle}

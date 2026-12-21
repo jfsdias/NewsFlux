@@ -440,3 +440,7 @@
   margin-inline: 16px;
   padding-block: 12px 16px;
 }
+
+.home-state-error {
+  color: var(--nf-text-primary, var(--color-text-1));
+}

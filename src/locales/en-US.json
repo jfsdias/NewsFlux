@@ -437,6 +437,7 @@
     "load_error_forbidden": "You do not have permission to view these articles.",
     "load_error_rate_limited": "The server is temporarily limiting requests. Please try again shortly.",
     "load_error_server": "The server could not load these articles. Please try again.",
+    "skipped": "Some stories couldn't be loaded.",
     "load_error_network": "Could not connect to the server. Check your connection and try again.",
     "bulk_read_scope_named": "%{name} (%{type})",
     "bulk_read_scope_feed": "This source",

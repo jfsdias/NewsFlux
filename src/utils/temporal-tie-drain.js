@@ -16,6 +16,7 @@ export const getTemporalTimestampSecond = (entry, sortProperty) => {
 
 export const getTemporalTieDrainBucketSecond = ({
   entries,
+  consumedCount = entries?.length,
   knownEntries = [],
   total,
   pageSize,
@@ -26,7 +27,7 @@ export const getTemporalTieDrainBucketSecond = ({
     !Array.isArray(entries) ||
     !Number.isInteger(pageSize) ||
     pageSize < 1 ||
-    entries.length !== pageSize ||
+    consumedCount !== pageSize ||
     !Number.isFinite(total) ||
     total <= new Set([...knownEntries, ...entries].map(({ id }) => id)).size
   ) {
@@ -73,6 +74,7 @@ const uniqueEntriesById = (entries, sortProperty) => {
 
 export const createTemporalPaginationState = ({
   entries,
+  consumedCount = entries?.length,
   total,
   pageSize,
   sortProperty,
@@ -88,6 +90,7 @@ export const createTemporalPaginationState = ({
   const canonicalEntries = uniqueEntriesById(entries, sortProperty)
   const bucketSecond = getTemporalTieDrainBucketSecond({
     entries,
+    consumedCount,
     total,
     pageSize,
     sortProperty,
@@ -131,6 +134,8 @@ export const appendTemporalCanonicalEntries = (state, entries) => {
 
 export const inspectTemporalTieDrainPage = ({
   entries,
+  consumedCount = entries?.length,
+  paginationEntries = entries,
   bucketSecond,
   idCursor,
   pageSize,
@@ -140,7 +145,7 @@ export const inspectTemporalTieDrainPage = ({
     !Array.isArray(entries) ||
     !Number.isInteger(pageSize) ||
     pageSize < 1 ||
-    entries.length > pageSize
+    consumedCount > pageSize
   ) {
     return {
       advances: false,
@@ -150,7 +155,7 @@ export const inspectTemporalTieDrainPage = ({
     }
   }
 
-  const ids = entries.map(({ id }) => Number(id))
+  const ids = paginationEntries.map(({ id }) => Number(id))
   const previousId = idCursor === null ? Infinity : Number(idCursor)
   const advances = ids.every(
     (id, index) => Number.isSafeInteger(id) && id < (index === 0 ? previousId : ids[index - 1]),
@@ -170,7 +175,7 @@ export const inspectTemporalTieDrainPage = ({
     entries: entries.filter(
       (entry) => getTemporalTimestampSecond(entry, sortProperty) === bucketSecond,
     ),
-    exhausted: entries.length < pageSize,
+    exhausted: consumedCount < pageSize,
     nextIdCursor: entries.length > 0 ? ids.at(-1) : idCursor,
   }
 }

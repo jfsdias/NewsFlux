@@ -227,6 +227,13 @@ test("NAV01_RETAINED_HOME_SESSION_ENTRIES_DO_NOT_CLOSE_CANONICAL_PAGINATION", ()
   }
 
   assert.equal(hasReaderPaginationContinuation(response, 20), true)
+  assert.equal(
+    hasReaderPaginationContinuation(
+      { ...response, entries: response.entries.slice(1), consumedCount: 20 },
+      20,
+    ),
+    true,
+  )
   assert.equal(hasReaderPaginationContinuation({ entries: [entry(200)], total: 60 }, 20), false)
 })
 
