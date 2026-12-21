@@ -9,8 +9,18 @@ import {
   scoreClickbait,
 } from "../utils/feed-triage/clickbait.js"
 import { plainText } from "../utils/feed-triage/normalize.js"
-import { affinityScore, readTitlesForLearning } from "../utils/prominence/affinity.js"
+import {
+  affinityScore,
+  readRecordsForLearning,
+  readTitlesForLearning,
+} from "../utils/prominence/affinity.js"
 import { scoreProminence } from "../utils/prominence/score.js"
+import {
+  buildAffinityCandidates,
+  buildAffinityHistory,
+  createServerAffinityStore,
+  serverAffinityById,
+} from "../utils/prominence/server-affinity.js"
 import {
   buildServerPairRecords,
   createServerPairsStore,
@@ -67,6 +77,7 @@ export function prominenceForPage(
     now = Date.now(),
     crossFeed = null,
     serverPairs = null,
+    serverAffinity = null,
     history = {},
     ownerMarks = new Map(),
     markCounts = {},
@@ -89,6 +100,7 @@ export function prominenceForPage(
       stats: previous,
       crossFeed: mergedCrossFeedFacts(entry, crossFeed, serverPairs),
       affinity: affinityScore(entry.title, history),
+      serverAffinity: serverAffinity?.get(entry.id) ?? 0,
       clickbait: scoreClickbait(entry.title, plainText(entry.content), { threshold }),
       ownerMark: entry.ownerMark ?? ownerMarks.get(entry.id) ?? null,
       imageClass: getEditorialImageClass(entry),
@@ -137,6 +149,15 @@ let pairsStore = null
 const getServerPairsStore = () =>
   (pairsStore ??= createServerPairsStore({ auth: () => authState.get() }))
 
+// The server-affinity store is module-level too (one per browser session), so its cache, in-flight
+// slot, queue and consent generation are shared by every list scope — a scope change can neither
+// orphan nor block it. The store reads the consent setting ITSELF at every send (the same
+// learnFromReadingState value the phase-1 consent check uses, wired in from useArticleListLayout);
+// there is no per-scope consent flag and no dispose.
+let affinityStore = null
+const getServerAffinityStore = (consentStore) =>
+  (affinityStore ??= createServerAffinityStore({ auth: () => authState.get(), consentStore }))
+
 const serverPairsFor = (pairs, rows, entries, now) => {
   const records = buildServerPairRecords(rows, entries, now)
   const adjacency = pairs.read(serverPairKey(records))
@@ -146,10 +167,23 @@ const serverPairsFor = (pairs, rows, entries, now) => {
   return { adjacency, recordsById: new Map(records.map((record) => [record.id, record])) }
 }
 
-export function createPageSession(active, pairs = null) {
+// The affinity history rows (starred always; read-to-end rows too, tagged source: "read") and the
+// candidate rows of one scored page. Consent is NOT applied here: the store filters read rows at
+// send time, reading the same settings value the phase-1 consent check below uses.
+const starredRowsOf = (stars) =>
+  [...stars.entries()].map(([id, star]) => ({ id, title: star.title, at: star.time }))
+
+const affinityHistoryFor = (stars, now) =>
+  buildAffinityHistory(
+    { starred: starredRowsOf(stars), readRecords: readRecordsForLearning(true) },
+    now,
+  )
+
+export function createPageSession(active, pairs = null, affinity = null) {
   const stats = active ? loadSourceStats() : new Map()
   let frozen = new Map()
   let windowRef = null
+  let affinityRef = null
   function score(entries, revision, learning, routeKind, ownerMarks, markCounts) {
     if (!active) {
       return new Map()
@@ -168,6 +202,13 @@ export function createPageSession(active, pairs = null) {
         .filter((e) => e.time >= now - 30 * 86_400_000)
         .map((e) => e.title),
     }
+    const candidates = affinity ? buildAffinityCandidates(entries, now) : null
+    const historyRows = affinity ? affinityHistoryFor(stars, now) : null
+    affinityRef = affinity && candidates?.length ? { candidates, history: historyRows ?? [] } : null
+    // The cached scores for the window that would be sent right now (the store applies the
+    // consent filter itself), applied to this newly sealed page.
+    const cachedAffinityScores =
+      affinity && affinityRef ? affinity.read(candidates, historyRows) : null
     frozen = prominenceForPage(entries, {
       routeKind,
       now,
@@ -176,6 +217,7 @@ export function createPageSession(active, pairs = null) {
       frozen,
       crossFeed: rows ? buildCrossFeedIndex(rows, now) : null,
       serverPairs: pairs ? serverPairsFor(pairs, rows, entries, now) : null,
+      serverAffinity: cachedAffinityScores ? serverAffinityById(cachedAffinityScores) : null,
       ownerMarks,
       markCounts,
     })
@@ -190,7 +232,17 @@ export function createPageSession(active, pairs = null) {
     const now = Date.now()
     void pairs.refresh(buildServerPairRecords(windowRef?.read(now), entries, now))
   }
-  return { score, stats, refreshPairs }
+  // Kicks off the server-affinity request for these entries against the current history window
+  // (starred ∪ read-to-end, source-tagged; the store filters read rows by consent at the send
+  // itself). Empty history never sends a request. The response only reaches pages sealed after it
+  // arrived (cached per sent-id set for 10 minutes); the store keeps it for every scope.
+  function refreshAffinity() {
+    if (!active || !affinity || !affinity.enabled() || !affinityRef) {
+      return
+    }
+    void affinity.refresh(affinityRef.candidates, affinityRef.history)
+  }
+  return { score, stats, refreshPairs, refreshAffinity }
 }
 export default function useProminence(
   entries,
@@ -204,21 +256,27 @@ export default function useProminence(
     ownerMarks,
     markCounts,
     pairsStore: pairsOption,
+    affinityStore: affinityOption,
+    consentStore: consentOption,
   } = {},
 ) {
   const active = enabled && !excluded(routeKind)
   const pairs = pairsOption === undefined ? getServerPairsStore() : pairsOption
+  const affinity =
+    affinityOption === undefined ? getServerAffinityStore(consentOption) : affinityOption
   const scope = useMemo(
-    () => ({ key: scopeKey, ...createPageSession(active, pairs) }),
-    [scopeKey, active, pairs],
+    () => ({ key: scopeKey, ...createPageSession(active, pairs, affinity) }),
+    [scopeKey, active, pairs, affinity],
   )
   const result = scope.score(entries, revision, learning, routeKind, ownerMarks, markCounts)
   useEffect(() => {
     if (!active || result.size === 0) {
       return
     }
-    // After this view is disposed (unmount or a new scope), the window-refresh continuation must not
-    // start a new server-pairs POST or take the in-flight slot.
+    // This effect's own mounted state: after its cleanup (unmount, StrictMode remount, scope
+    // change) the window-refresh continuation must not start a new server-pairs POST or a new
+    // affinity POST or take the in-flight slot. The store itself is never disposed — a remount
+    // keeps working and still caches for everyone.
     let disposed = false
     saveSourceStats(scope.stats)
     if (globalThis.navigator?.onLine !== false) {
@@ -227,6 +285,7 @@ export default function useProminence(
         .then(() => {
           if (!disposed) {
             scope.refreshPairs(entries)
+            scope.refreshAffinity()
           }
           return null
         })
@@ -234,6 +293,6 @@ export default function useProminence(
     return () => {
       disposed = true
     }
-  }, [active, scope, result, revision, fetchWindow, entries])
+  }, [active, scope, result, revision, fetchWindow, entries, learning])
   return result
 }

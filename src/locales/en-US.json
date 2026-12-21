@@ -368,6 +368,7 @@
     "one": "Reported by one other source",
     "substance": "Longer than this source’s usual story",
     "affinity": "Close to what you read to the end",
+    "affinity_server": "Close to what you read to the end or starred",
     "freshness": "New for this source",
     "image": "Has a strong photo",
     "fallback": "Among the highest eligible scores in this group"

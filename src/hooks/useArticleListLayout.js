@@ -136,6 +136,8 @@ const useArticleListLayout = ({
     revision,
     fetchWindow: getProminenceWindow,
     learning: learnFromReadingState.get(),
+    // The affinity store reads consent itself from this same settings store at every send.
+    consentStore: learnFromReadingState,
     ownerMarks,
     markCounts,
   })

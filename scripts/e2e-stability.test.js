@@ -212,6 +212,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("EDITORIAL-") &&
         !id.startsWith("PROMINENCE-") &&
         !id.startsWith("PROMINENCE-SRV-") &&
+        !id.startsWith("PROMINENCE-AFF-") &&
         !id.startsWith("AI-TAP-") &&
         !id.startsWith("SKIP-LINK-") &&
         !id.startsWith("DUP-GRID-") &&
@@ -258,11 +259,14 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 103)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 104)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
-      ({ id }) => id.startsWith("PROMINENCE-") && !id.startsWith("PROMINENCE-SRV-"),
+      ({ id }) =>
+        id.startsWith("PROMINENCE-") &&
+        !id.startsWith("PROMINENCE-SRV-") &&
+        !id.startsWith("PROMINENCE-AFF-"),
     ).length,
     8,
   )
@@ -272,6 +276,15 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     "PROMINENCE-SRV-2",
     "PROMINENCE-SRV-3",
     "PROMINENCE-SRV-4",
+  ]) {
+    assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
+  }
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("PROMINENCE-AFF-")).length, 4)
+  for (const id of [
+    "PROMINENCE-AFF-1",
+    "PROMINENCE-AFF-2",
+    "PROMINENCE-AFF-3",
+    "PROMINENCE-AFF-4",
   ]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }

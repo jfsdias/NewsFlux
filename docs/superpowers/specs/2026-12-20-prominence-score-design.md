@@ -154,7 +154,47 @@ the end"). Same pattern as the learned-affinity reasons.
   set, no refresh of the same window within 10 minutes, no retries. A response arriving after a
   page was sealed only affects later pages. The "Reported by N other sources" reason uses the merged
   count. Implemented in `src/utils/prominence/server-pairs.js`, wired in `src/hooks/useProminence.js`.
-- `affinity` from embedding similarity to read-to-end and starred stories (2b, open).
+- `affinity` from embedding similarity to read-to-end and starred stories — **2b, delivered**: when the
+  story ranker answers in time, `affinity` = max(phase-1 affinity, server affinity); otherwise phase-1
+  exactly as today. New `POST /api/story-candidates/v1/affinity` in `story_ranker` (mirrors
+  `/v1/near-duplicates`: same Miniflux-API-key auth, Origin and trusted-proxy checks, same body-size
+  limit, same PROFILE_UNAVAILABLE/`reason_code` failure shape, same embedder + LRU cache, no rerank,
+  no LLM). Request `{candidates: [{id, title}], history: [{id?, title}]}` — titles only; candidates
+  ≤ 200, history ≤ 100, title ≤ 300 chars, otherwise 400 + `reason_code`. `id` is required for
+  candidates and optional for history: when the `id` KEY is present it must be a positive int and
+  is used for the same-id exclusion — an explicit `"id": null` is rejected like any other
+  non-integer (`"id" in item`, not `item.get`); only an ABSENT key means the row has no id (a
+  read-to-end title, which has no entry id) and is never excluded. Response `{scores: [{id, max_cosine}]}`: for each candidate the max cosine to any
+  history title; empty history → every max_cosine 0. Client
+  (`src/utils/prominence/server-affinity.js`, wired in `src/hooks/useProminence.js`), gated exactly
+  like 2a (`affinityEndpoint` / `VITE_STORY_CANDIDATE_RANKING`; endpoint null → phase 1 only, zero
+  requests; marker header `x-newsflux-prominence-affinity: 1`). Every history row is internally
+  tagged `source: "starred" | "read"` (never sent). history = starred titles (always, keeping their
+  real entry id) ∪ read-to-end titles (no id key), last 30 days, newest first, cap 100, deduped by
+  entry id when present else by normalized title; candidates = the entries being scored, newest
+  first, cap 200; every title is truncated to 300 code points (not UTF-16 units) before the payload
+  AND the cache key are built; cache key = sorted sent candidate ids + sorted sent history keys (id
+  or `t:<normalized title>`). serverAffinity =
+  clamp((max_cosine − `PROMINENCE_AFFINITY_MIN_COSINE` 0.55) / (`PROMINENCE_AFFINITY_FULL_COSINE` 0.80
+  − 0.55), 0, 1), both constants frozen next to `PROMINENCE_WEIGHTS`. Empty history → no request,
+  phase-1 values. 1500 ms deadline via AbortController, silent fallback, late responses only affect
+  later pages, sealed pages never re-layout, ≤ 1 in flight + one queued latest window, 10-min
+  per-session cache, expired-entry pruning — all as in 2a. One module-level store (not per scope)
+  holds cache, in-flight, queue and a consent `generation` counter; there is NO dispose — scope
+  changes and remounts (StrictMode included) cannot orphan or block it, components only ignore
+  results themselves. Consent lives INSIDE the store: it reads the settings store (the same
+  `learnFromReadingState` value the phase-1 consent check uses) immediately before EVERY network
+  send (first or queued), filters out `source: "read"` rows when consent is off, drops the request
+  when the filtered history is empty (also clearing the queue), and recomputes the cache key from
+  what is actually sent. Subscribing to the settings store bumps the generation on every consent
+  change: the queue is cleared and every cache entry whose sent history contained a `read` row is
+  deleted; a response arriving with a stale generation is DISCARDED (not cached, not applied).
+  Explanation: when the
+  server term is strictly the larger one and among the top-3 positive contributions, the reason
+  reads "Close to what you read to the end or starred" (en-US) / "Parecido com o que você leu até o
+  fim ou favoritou" (pt-BR). The shared payload fixture `tests/aux/prominence-affinity-payload-v1.json`
+  is asserted byte-for-byte by both the JS builder tests and the Python validation tests. E2E
+  PROMINENCE-AFF-1..4, scenario contract v104.
 - Weights learned from the owner's own opens and reads-to-end (logistic regression, stdlib, offline,
   versioned like `clickbait-model.json`), validated on a golden set before replacing the hand weights (2c, open).
 - Any hosted call needs a cost estimate and the owner's yes first; the Qwen-local profile must respect

@@ -1,11 +1,11 @@
 """HTTP API of the NewsFlux story-candidate ranker sidecar.
 
 Routes: GET /healthz, GET /v1/profiles, POST /v1/rank, POST /v1/near-duplicates, POST
-/v1/triage-review. Ranking and near-duplicate detection authenticate the caller's existing Miniflux
-API key (the same gate as the reading-signals sidecar) and run through a bounded, per-account fair
-queue, because one inference request keeps the CPU busy for a long time. /v1/triage-review uses the
-same auth and Origin checks, but talks to the LiteLLM gateway (concurrency 1, 30 s timeout) instead of
-the queue.
+/v1/affinity, POST /v1/triage-review. Ranking, near-duplicate detection and affinity authenticate
+the caller's existing Miniflux API key (the same gate as the reading-signals sidecar) and run
+through a bounded, per-account fair queue, because one inference request keeps the CPU busy for a
+long time. /v1/triage-review uses the same auth and Origin checks, but talks to the LiteLLM gateway
+(concurrency 1, 30 s timeout) instead of the queue.
 
 Ranking runs on a similarity profile: the client may pass a `profile` id in the request body, but only
 one the server declares in GET /v1/profiles; without one it gets the deployment's default. When
@@ -17,7 +17,13 @@ Unavailability and inference failures answer with code PROFILE_UNAVAILABLE and a
 
 /v1/near-duplicates answers raw title-embedding cosine pairs (same feed included, 72 h window, no
 rerank) for the client's feed triage; the cosine floor is the active profile's `near_dup_min_cosine`
-when present, else STORY_RANKER_NEAR_DUP_MIN_COSINE. /v1/triage-review asks the triage LLM alias
+when present, else STORY_RANKER_NEAR_DUP_MIN_COSINE. /v1/affinity answers, for each of the client's
+`candidates`, the max cosine of its title embedding to any `history` title (history rows with the
+candidate's own id excluded, empty history -> 0; titles only, no rerank, no LLM) for the prominence
+score's affinity term; candidates <= 200, history <= 100, title <= 300 chars, violations answer 400
+with a `reason_code`. `id` is required for candidates; for history rows the key is either absent
+(id-less row, never excluded) or a positive int used for the same-id exclusion — an explicit
+`"id": null` is rejected like any other non-integer. /v1/triage-review asks the triage LLM alias
 (STORY_RANKER_TRIAGE_LLM_MODEL) to confirm or clear uncertain marks — titles only — and fails soft:
 {available: false, reason_code} when the key file or gateway is missing, partial verdicts plus a
 reason_code when a call fails. /v1/rank is unchanged.
@@ -58,12 +64,14 @@ from services.story_ranker.adapters import (
     configure_deterministic_cpu_runtime,
 )
 from services.story_ranker.core import (
+    AffinityValidationError,
     RankingStopped,
     CANDIDATE_K,
     NEAR_DUP_REVIEW_FLOOR,
     NEAR_DUP_TOP_K,
     NEAR_DUP_WINDOW_HOURS,
     PAIR_WINDOW_HOURS,
+    affinity_scores,
     find_near_duplicates,
     near_duplicate_min_cosine,
     rank_story_candidates,
@@ -426,7 +434,7 @@ def make_handler(
             self._write_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
 
         def do_POST(self) -> None:  # noqa: N802
-            if self.path not in ("/v1/rank", "/v1/near-duplicates", "/v1/triage-review"):
+            if self.path not in ("/v1/rank", "/v1/near-duplicates", "/v1/affinity", "/v1/triage-review"):
                 self._write_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
                 return
 
@@ -457,6 +465,10 @@ def make_handler(
 
             if self.path == "/v1/triage-review":
                 self._handle_triage_review(payload)
+                return
+
+            if self.path == "/v1/affinity":
+                self._handle_affinity(payload, principal)
                 return
 
             entries = payload.get("entries") if isinstance(payload, dict) else None
@@ -593,6 +605,86 @@ def make_handler(
                     "near_dup_min_cosine": min_cosine,
                     "persistent_state": False,
                 }
+            try:
+                self._write_json(HTTPStatus.OK, response)
+            except ConnectionError:
+                self.close_connection = True
+
+        def _handle_affinity(self, payload: object, principal: AuthenticatedPrincipal) -> None:
+            """POST /v1/affinity: per-candidate max title-embedding cosine to the reading history.
+
+            Same auth and Origin checks as /v1/near-duplicates (done above), same profile
+            resolution, same inference gate, same embedder + LRU cache, no rerank, no LLM.
+            Titles only: {candidates: [{id, title}], history: [{id?, title}]} — the history `id`
+            is present only for real entry ids (starred entries); read-to-end titles carry no id.
+            Shape violations answer 400 with a machine-readable reason_code. An inference failure
+            is a PROFILE_UNAVAILABLE with reason_code INFERENCE_FAILED, exactly like the other
+            routes.
+            """
+            profile_field = payload.get("profile") if isinstance(payload, dict) else None
+            if profile_field is not None and (not isinstance(profile_field, str) or not profile_field.strip()):
+                self._write_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_profile"})
+                return
+            try:
+                profile, runtime = service.resolve(profile_field)
+            except ProfileUnavailable as exc:
+                self._write_json(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "error": "profile_unavailable",
+                        "code": "PROFILE_UNAVAILABLE",
+                        "profile": exc.profile_id,
+                        "reason_code": exc.reason_code or REASON_UNAVAILABLE,
+                    },
+                )
+                return
+
+            account = f"{principal.miniflux_base_url}\n{principal.user_id}"
+            if not gate.acquire(account):
+                self._write_json(
+                    HTTPStatus.TOO_MANY_REQUESTS,
+                    {"error": "ranker_busy"},
+                    {"retry-after": str(settings.retry_after_seconds)},
+                )
+                return
+            try:
+                candidates = payload.get("candidates") if isinstance(payload, dict) else None
+                history = payload.get("history") if isinstance(payload, dict) else None
+                scores = affinity_scores(candidates, history, embedder=runtime.embedder)
+            except AffinityValidationError as exc:
+                self._write_json(
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": "invalid_request", "reason_code": exc.reason_code, "detail": str(exc)},
+                )
+                return
+            except RuntimeError as exc:
+                # The adapters' messages carry error codes only, never titles or keys.
+                _LOGGER.warning("story ranker profile %s affinity inference failed: %s", profile.id, exc)
+                service.mark_unavailable(profile.id, REASON_INFERENCE_FAILED)
+                self._write_json(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "error": "profile_unavailable",
+                        "code": "PROFILE_UNAVAILABLE",
+                        "profile": profile.id,
+                        "reason_code": REASON_INFERENCE_FAILED,
+                    },
+                )
+                return
+            except Exception:
+                _LOGGER.exception("unexpected story affinity failure")
+                self._write_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "affinity_failed"})
+                return
+            finally:
+                gate.release(account)
+
+            runtime.contract.settle()
+            response = {
+                "scores": scores,
+                "model": runtime.contract.get(),
+                "profile": profile.id,
+                "persistent_state": False,
+            }
             try:
                 self._write_json(HTTPStatus.OK, response)
             except ConnectionError:

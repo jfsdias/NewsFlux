@@ -101,7 +101,7 @@ const getEntrySwipeUndoNotificationId = (token) => `entry-swipe-undo-${token}`
 const findCurrentEntry = (entry) =>
   contentState.get().entries.find((item) => item.id === entry.id) ?? entry
 
-function prominenceReasons({ components, otherSources }) {
+function prominenceReasons({ components, otherSources, affinityFromServer }) {
   const keys = Object.keys(components)
     .filter((key) => components[key] * PROMINENCE_WEIGHTS[key] > 0)
     .toSorted(
@@ -109,7 +109,13 @@ function prominenceReasons({ components, otherSources }) {
     )
     .slice(0, 3)
   return keys.length > 0
-    ? keys.map((key) => (key === "coverage" && otherSources === 1 ? "one" : key))
+    ? keys.map((key) =>
+        key === "coverage" && otherSources === 1
+          ? "one"
+          : key === "affinity" && affinityFromServer
+            ? "affinity_server"
+            : key,
+      )
     : ["fallback"]
 }
 

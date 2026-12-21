@@ -66,8 +66,8 @@ test("sidecar routes replace X-Forwarded-For with the single Caddy-validated cli
   const routes = config.match(/header_up X-Forwarded-For \{client_ip\}/gu) ?? []
   assert.equal(
     routes.length,
-    9,
-    "storyRank, storyProfiles, storyNearDup, storyTriageReview, discoverHeadlines, readingSignals and the three web push routes (key, subscription, test) must each replace XFF",
+    10,
+    "storyRank, storyProfiles, storyNearDup, storyAffinity, storyTriageReview, discoverHeadlines, readingSignals and the three web push routes (key, subscription, test) must each replace XFF",
   )
   assert.ok(
     !/header_up X-Forwarded-For \{.*append/iu.test(config),

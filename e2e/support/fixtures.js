@@ -36,6 +36,14 @@ const createMockClient = () => ({
     const body = await control("/__e2e/state")
     return body.state.nearDupRequests
   },
+  // Scripts the scores the affinity stand-in answers: "8001:0.93,8002:0.6" or "clear".
+  affinityScores: (scores) => control(`/__e2e/affinityscores?scores=${encodeURIComponent(scores)}`),
+  // Every POST /api/story-candidates/v1/affinity call the stand-in received ({ candidates,
+  // candidateIds, history, apiKey, prominence }).
+  affinityRequests: async () => {
+    const body = await control("/__e2e/state")
+    return body.state.affinityRequests
+  },
   // The triage-review stand-in: "ok" (answers verdicts) or "unavailable" (available:false).
   triageReview: (mode) => control(`/__e2e/triage-review?mode=${mode}`),
   // Every POST /api/story-candidates/v1/triage-review call the stand-in received.

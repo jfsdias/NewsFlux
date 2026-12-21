@@ -368,6 +368,7 @@
     "one": "Noticiada por mais uma fonte",
     "substance": "Mais longa que o normal desta fonte",
     "affinity": "Parecida com o que você lê até o fim",
+    "affinity_server": "Parecido com o que você leu até o fim ou favoritou",
     "freshness": "Recente para o ritmo desta fonte",
     "image": "Tem uma boa foto",
     "fallback": "Entre as maiores pontuações deste grupo"

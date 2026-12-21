@@ -109,6 +109,26 @@ handle @storyNearDup {
     }
 }
 
+# Prominence affinity (phase 2b): same sidecar, same limits and same trusted-edge
+# requirements as /v1/rank, only the path differs.
+@storyAffinity {
+    path /api/story-candidates/v1/affinity
+    method POST
+    header X-Miniflux-API-Key *
+    header X-Forwarded-Proto https
+    remote_ip {$NEWSFLUX_PILOT_TRUSTED_PROXY_IP}
+}
+handle @storyAffinity {
+    request_body {
+        max_size 256KB
+    }
+    uri strip_prefix /api/story-candidates
+    reverse_proxy {$STORY_RANKER_UPSTREAM:story-ranker:8787} {
+        header_up X-Forwarded-Proto https
+        header_up X-Forwarded-For {client_ip}
+    }
+}
+
 # Feed triage LLM review (uncertain band only, titles only): same sidecar, same limits and same
 # trusted-edge requirements as /v1/rank, only the path differs.
 @storyTriageReview {
