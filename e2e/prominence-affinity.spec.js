@@ -164,7 +164,7 @@ test.describe("Prominence server affinity (PROMINENCE-AFF)", () => {
       await lead(page).locator(".card-quick-actions").click()
       await page.getByText("Why is this large?", { exact: true }).click()
       await expect(
-        page.getByRole("dialog").getByText("Close to what you read to the end or starred"),
+        page.getByRole("dialog").getByText("Close to what you read to the end or saved"),
       ).toBeVisible()
     } else {
       // Unflagged build: no request was ever sent, so the phase-1 layout stays (Y leads).

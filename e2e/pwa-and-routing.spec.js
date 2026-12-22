@@ -141,6 +141,7 @@ test.describe("F15 Deep links and reopening", () => {
 
   test("F15-3: reopening the app with saved storage keeps the session and the route", async ({
     openApp,
+    mock,
   }) => {
     const { context, page } = await openApp({ path: "/all/entry/20" })
     await expect(page.getByText("Notícia 20").first()).toBeVisible()
@@ -154,6 +155,46 @@ test.describe("F15 Deep links and reopening", () => {
 
     await expect(reopened.page).not.toHaveURL(/\/login$/)
     await expect(reopened.page.getByText("Notícia 20").first()).toBeVisible()
+
+    // The installed app on opening: a story saved from a notification while it was closed becomes
+    // a saved story, and the icon carries the unread total once the setting is on.
+    await reopened.context.addInitScript(() => {
+      const badges = []
+      globalThis.__badges = badges
+      Object.defineProperty(navigator, "standalone", { configurable: true, value: true })
+      navigator.setAppBadge = async (count) => void badges.push(count)
+      navigator.clearAppBadge = async () => void badges.push(0)
+      globalThis.Notification.requestPermission = async () => "granted"
+    })
+    await reopened.page.evaluate(async () => {
+      const cache = await caches.open("newsflux-notification-saves")
+      await cache.put("/__notification-saves/entry/5", new Response(""))
+    })
+    await reopened.page.goto("/settings")
+    await expect(reopened.page.getByText("1 story saved")).toBeVisible()
+    const saved = async () => {
+      const entry = await mock.json("/v1/entries/5")
+      return entry.starred
+    }
+    await expect.poll(saved).toBe(true)
+    expect(
+      await reopened.page.evaluate(async () => {
+        const cache = await caches.open("newsflux-notification-saves")
+        const keys = await cache.keys()
+        return keys.map(({ url }) => new URL(url).pathname)
+      }),
+    ).toEqual(["/__notification-saves/language"])
+
+    const badge = reopened.page.getByRole("switch", { name: "Unread count on the app icon" })
+    await expect(badge).not.toBeChecked()
+    expect(await reopened.page.evaluate(() => globalThis.__badges)).toEqual([])
+    await badge.click()
+    await expect(badge).toBeChecked()
+    await expect
+      .poll(() => reopened.page.evaluate(() => globalThis.__badges.at(-1) ?? 0))
+      .toBeGreaterThan(0)
+    await badge.click()
+    await expect.poll(() => reopened.page.evaluate(() => globalThis.__badges.at(-1))).toBe(0)
   })
 
   test("F15-4: an invalid successful response shows a safe retry path without becoming a 404", async ({

@@ -211,7 +211,7 @@ for (const theme of ["light", "dark"]) {
     const button = topBar.getByRole("button", { name: "Summarize", exact: true })
     if (!AI_BUILD) {
       // Summaries are off in this build: no button, whatever the account.
-      await expect(topBar.getByRole("button", { name: /^(Star|Unstar)$/ })).toBeVisible()
+      await expect(topBar.getByRole("button", { name: /^(Save|Remove from Saved)$/ })).toBeVisible()
       await expect(button).toHaveCount(0)
       expect(errors).toEqual([])
       return
@@ -221,7 +221,9 @@ for (const theme of ["light", "dark"]) {
     await expect(button).toHaveAttribute("aria-haspopup", "dialog")
     const box = await expectTarget(button)
     // Beside the other top-bar actions, before Star.
-    const starBox = await topBar.getByRole("button", { name: /^(Star|Unstar)$/ }).boundingBox()
+    const starBox = await topBar
+      .getByRole("button", { name: /^(Save|Remove from Saved)$/ })
+      .boundingBox()
     expect(box.x).toBeLessThan(starBox.x)
     expect(Math.abs(box.y - starBox.y)).toBeLessThanOrEqual(1)
     await shoot(page, `reader-top-bar-951-${theme}`)
@@ -322,7 +324,9 @@ test("READER-SUMMARIZE-3: no Summarize button where summarizing is not possible"
   // An account without a provisioned API key cannot summarize, in any build.
   const wide = await openReader(openApp, mock, WIDE, { provisionedApiKey: false })
   await expect(
-    wide.page.locator(".action-buttons").getByRole("button", { name: /^(Star|Unstar)$/ }),
+    wide.page
+      .locator(".action-buttons")
+      .getByRole("button", { name: /^(Save|Remove from Saved)$/ }),
   ).toBeVisible()
   await expect(
     wide.page.locator(".action-buttons").getByRole("button", { name: "Summarize", exact: true }),

@@ -260,7 +260,7 @@ test("MOBILE-LIST-2: the header shows title, unread count, Unread | All, search 
   await expect(page.getByRole("dialog")).toHaveCount(0)
   const searchField = page.getByLabel("Search article titles and content")
   await expect(searchField).toBeFocused()
-  await expect(page.getByRole("button", { name: "Saved views" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "My views" })).toHaveAttribute(
     "aria-expanded",
     "false",
   )

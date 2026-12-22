@@ -9,7 +9,7 @@ import { expect, test } from "./support/fixtures.js"
  * header. (Before the list views redesign every label was painted; only the selected one is now.)
  */
 
-const LABELS = ["Starred", "Unread", "All"]
+const LABELS = ["Saved", "Unread", "All"]
 const VIEWPORTS = [
   { id: "669", width: 669, height: 951 },
   { id: "466", width: 466, height: 678 },
@@ -49,7 +49,7 @@ for (const viewport of VIEWPORTS) {
     const group = page.getByRole("radiogroup", { name: "Filter articles by status" })
     await expect(group).toBeVisible()
 
-    for (const selected of ["Unread", "All", "Starred"]) {
+    for (const selected of ["Unread", "All", "Saved"]) {
       const radio = group.getByRole("radio", { name: selected })
       await radio.locator("xpath=ancestor::label[1]").tap()
       await expect(radio).toBeChecked()

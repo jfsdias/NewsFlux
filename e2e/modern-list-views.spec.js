@@ -443,7 +443,7 @@ test.describe("MODERN-LIST chrome", () => {
     await expect(group).toBeVisible()
     const unread = group.getByRole("radio", { name: "Unread" })
     const all = group.getByRole("radio", { name: "All" })
-    const starred = group.getByRole("radio", { name: "Starred" })
+    const starred = group.getByRole("radio", { name: "Saved" })
     await expect(unread).toBeChecked()
 
     const pill = (radio) => radio.locator("xpath=ancestor::label[1]")

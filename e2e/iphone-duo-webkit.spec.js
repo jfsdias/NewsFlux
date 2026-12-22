@@ -363,6 +363,18 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
     )
     expect(listCards.every((right) => right <= FOLD + 0.5)).toBe(true)
     expect(await smallTargets(page)).toEqual([])
+    // A title of one line keeps the target too (whether this one wraps depends on the fonts).
+    const oneLineTitle = await reader(page)
+      .locator(".article-title a")
+      .evaluate((link) => {
+        const text = document.createTreeWalker(link, NodeFilter.SHOW_TEXT).nextNode()
+        const original = text.nodeValue
+        text.nodeValue = "Short"
+        const { height } = link.getBoundingClientRect()
+        text.nodeValue = original
+        return height
+      })
+    expect(oneLineTitle).toBeGreaterThanOrEqual(MIN_TARGET)
 
     await page.getByRole("button", { name: "Back to list" }).first().tap()
     await expect(page).toHaveURL(/\/all$/)

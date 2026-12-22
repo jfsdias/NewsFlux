@@ -5,6 +5,8 @@ const {
   deriveReaderTint,
   resolveBodyLinkColor,
   fitReaderRail,
+  getReaderBarRoom,
+  isReaderBarLayout,
   deriveReaderTints,
   PULL_TO_NEXT_THRESHOLD,
   READER_MIN_CONTRAST,
@@ -220,4 +222,32 @@ test("short segments retain Next, Text and More and promote overflow in priority
       order.filter((key) => !overflow.includes(key)),
     )
   }
+})
+
+test("the bottom bar is for readers up to 520px in windows taller than 480px", () => {
+  for (const [readerWidth, windowHeight, expected] of [
+    [420, 912, true],
+    [416, 657, true],
+    [466, 678, true],
+    // One page of the open Duo, whatever the window's width.
+    [475, 669, true],
+    [520, 700, true],
+    [521, 700, false],
+    [616, 816, false],
+    [420, 480, false],
+  ]) {
+    assert.equal(isReaderBarLayout({ readerWidth, windowHeight }), expected, `${readerWidth}`)
+  }
+})
+
+test("the bottom bar folds actions into More by its width, never below 44px each", () => {
+  const order = resolveReaderRailOrder({ canShare: true, canSummarize: true })
+  for (const width of [320, 360, 390, 416, 420, 466, 475]) {
+    const { visible } = fitReaderRail(order, getReaderBarRoom(width))
+    // 10px inset, 4px padding and a 1px border on both sides, 2px between buttons.
+    const room = width - 30 - (visible.length - 1) * 2
+    assert.ok(room / visible.length >= 44, `${width}: ${visible.length} buttons`)
+    assert.ok(visible.includes("next") && visible.includes("more"), `${width}`)
+  }
+  assert.equal(fitReaderRail(order, getReaderBarRoom(416)).visible.length, 8)
 })

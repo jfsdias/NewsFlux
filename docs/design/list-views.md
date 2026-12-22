@@ -30,7 +30,7 @@ List and Editorial appearances only take the shared chrome; their rows are descr
 - **Status pills.** The existing status radiogroup (`ArticleStatusFilter`, `variant="pills"`) as
   44px pills: the selected one filled with the accent, icon and label; the others icon-only, round,
   44×44, with the label kept for assistive tech and shown as a tooltip. Order and behaviour are
-  unchanged (Starred first in folder and feed views, then Unread, All).
+  unchanged (Saved first in folder and feed views, then Unread, All).
 - **Hero (folder and feed views).** The newest story's image fills the top of the column and fades
   into the page with a mask gradient; over it sit a glass folder icon (or the feed's favicon), the
   name with the picker, and "%{smart_count} article |||| %{smart_count} articles". No image: a
@@ -55,7 +55,7 @@ List and Editorial appearances only take the shared chrome; their rows are descr
 - Text column: optional media label, title 18/24 (17/22 on phones) at 700 when unread and 500 in
   the secondary colour when read, clamped to three lines; an excerpt of up to two lines only when
   the text column is at least 560px wide (CSS container query); meta 13/18: favicon, source, a thin
-  "|" divider, relative time, reading time, star.
+  "|" divider, relative time, reading time, star icon.
 - Thumbnail: trailing, 104px square (88px on phones), radius 16, lazy. No image, no placeholder.
 - Unread: an 8px accent dot in the leading gutter, level with the first title line.
 - Columns: two once the list is at least 840px wide, otherwise one (max-width 760, centred). On a

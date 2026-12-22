@@ -22,7 +22,7 @@ const openSearch = async (page) => {
   const input = page.getByLabel("Search article titles and content")
   // Both surfaces move focus to the search field once open; wait for that first.
   await expect(input).toBeFocused()
-  const savedViewsToggle = page.getByRole("button", { name: "Saved views", exact: true })
+  const savedViewsToggle = page.getByRole("button", { name: "My views", exact: true })
   if ((await savedViewsToggle.count()) > 0) {
     await savedViewsToggle.click()
   }
@@ -58,7 +58,7 @@ const chooseStatus = (page, name) =>
     .click()
 
 const savedViewsNav = (page) =>
-  page.getByRole("navigation").getByRole("region", { name: "Saved views" })
+  page.getByRole("navigation").getByRole("region", { name: "My views" })
 
 test.describe("NF-0301 Smart View polish", () => {
   test("NF-0301-1: an active view states its name and predicates and can be left", async ({
@@ -151,7 +151,7 @@ test.describe("NF-0301 Smart View polish", () => {
     // An explicit change made inside the view is the user's own and is kept.
     await savedViewsNav(page).getByRole("button", { name: "Oldest unread" }).click()
     await expect(banner).toBeVisible()
-    await chooseStatus(page, "Starred")
+    await chooseStatus(page, "Saved")
     await expect(banner).toHaveCount(0)
     await expect.poll(() => storedSettings(page)).toMatchObject({ showStatus: "starred" })
     expect(await mock.mutations()).toEqual([])

@@ -378,6 +378,8 @@ for (const viewport of ROOM_VIEWPORTS) {
       `LIST-ROOM-3-keys-${size}${suffix}: walked onto each filter and header control with Shift+arrows, the pill never covers one`,
       details,
       async ({ openApp }) => {
+        // Hundreds of checked steps: on a slow runner WebKit needs more than the default minute.
+        test.slow()
         const { page } = await openRoomList(openApp, viewport)
         const targets = await headerTargets(page)
         expect(targets.length, `${size}: header controls found`).toBeGreaterThanOrEqual(3)
@@ -492,6 +494,8 @@ for (const viewport of ROOM_VIEWPORTS) {
       `LIST-ROOM-4-keys-${size}${suffix}: scrolled 500px, walked onto the pinned Unread filter with Shift+arrows, the pill stays clear back at the top`,
       details,
       async ({ openApp }) => {
+        // Hundreds of checked steps: on a slow runner WebKit needs more than the default minute.
+        test.slow()
         const { page } = await openRoomList(openApp, viewport)
         await scrollListTo(page, 500)
         const target = await unreadTarget(page, `${size} scrolled`)

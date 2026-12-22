@@ -378,7 +378,7 @@ test("MAGAZINE-3: turning forward sends ONE PUT with the page's unread, unstarre
 }) => {
   const { page } = await openMagazine(openApp, mock, INNER_LANDSCAPE, { themeMode: "dark" })
   // Later on 504: it stays unread and out of the turn.
-  const later = story(page, 504).getByRole("button", { name: "Later" })
+  const later = story(page, 504).getByRole("button", { name: "Save" })
   await later.click()
   await expect(later).toHaveAttribute("aria-pressed", "true")
   await expect.poll(() => starredIds(mock)).toContain(504)
@@ -510,7 +510,7 @@ test("MAGAZINE-7: the last page is followed by the caught-up page with the sessi
   openApp,
 }) => {
   const { page } = await openMagazine(openApp, mock, INNER_LANDSCAPE, { themeMode: "dark" })
-  await story(page, 501).getByRole("button", { name: "Later" }).click()
+  await story(page, 501).getByRole("button", { name: "Save" }).click()
   await expect.poll(() => starredIds(mock)).toContain(501)
   for (let index = 1; index <= 6; index += 1) {
     await expectPage(page, `Page ${index} of 6, ${SECTION_NAMES[index - 1]}`)
@@ -518,7 +518,7 @@ test("MAGAZINE-7: the last page is followed by the caught-up page with the sessi
   }
   const caughtUp = page.getByTestId("morning-caught-up")
   await expect(caughtUp.getByRole("heading", { name: "You're caught up" })).toBeVisible()
-  await expect(caughtUp).toContainText("21 stories marked read · 1 saved for later")
+  await expect(caughtUp).toContainText("21 stories marked read · 1 saved")
   await expect(nextButton(page)).toBeDisabled()
   await expect(announcer(page)).toHaveText("You're caught up. 2 marked read.")
   // One PUT per turn, and the saved story was never in one.
@@ -530,7 +530,7 @@ test("MAGAZINE-7: the last page is followed by the caught-up page with the sessi
     await page.screenshot({ path: "test-results/magazine/magazine-caught-up-dark.png" })
   }
 
-  await caughtUp.getByRole("button", { name: "Open Later list" }).click()
+  await caughtUp.getByRole("button", { name: "Open Saved list" }).click()
   await expect(page).toHaveURL(/\/starred$/)
 })
 
@@ -624,10 +624,10 @@ test("MAGAZINE-10: hold a story for its summary (Summary · NewsFlux); S summari
   await page.keyboard.press("s")
   await expect(sheet).toBeVisible()
   await expect(sheet).toContainText("Canal boats carry the early shift")
-  await sheet.getByRole("button", { name: "Later" }).click()
+  await sheet.getByRole("button", { name: "Save" }).click()
   await expect(sheet).toBeHidden()
   await expect.poll(() => starredIds(mock)).toContain(501)
-  await expect(story(page, 501).getByRole("button", { name: "Later" })).toHaveAttribute(
+  await expect(story(page, 501).getByRole("button", { name: "Save" })).toHaveAttribute(
     "aria-pressed",
     "true",
   )

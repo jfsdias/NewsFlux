@@ -1,6 +1,7 @@
 import { useStore } from "@nanostores/react"
 import { useCallback, useEffect, useRef, useState } from "react"
 
+import useScreenWakeLock from "@/hooks/useScreenWakeLock"
 import { callNative } from "@/platform/bridge"
 import { isNative } from "@/platform/runtime"
 import { contentState } from "@/store/contentState"
@@ -140,6 +141,9 @@ function useWebArticleSpeech({ articleId, content, scrollRef, title }) {
     },
     [speak],
   )
+
+  // Listening stops when the page is hidden, so the screen may not switch itself off meanwhile.
+  useScreenWakeLock(status === SPEECH_STATUS.PLAYING)
 
   // Another article (or closing the reader) ends the session, and so does new content in this
   // one (the full article fetched on demand): the queue holds the text that was on screen.

@@ -58,10 +58,11 @@ import { dataState } from "@/store/dataState"
 import { requestMuteSource } from "@/store/muteState"
 import { markReaderCoachSeen, readerCoachSeenState } from "@/store/readerCoachState"
 import { settingsState } from "@/store/settingsState"
-import { narrowBookState } from "@/store/splitViewState"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
 import {
   fitReaderRail,
+  getReaderBarRoom,
+  isReaderBarLayout,
   resolveReaderRailOrder,
   shouldShowReaderCoach,
 } from "@/utils/immersive-reader"
@@ -87,6 +88,7 @@ const ActionButtons = ({
   // The immersive reader swaps both bars for a floating Back button and the side rail.
   immersive = false,
   isPhotoSliderVisible = false,
+  readerWidth = 0,
   optimizedReading = { available: false, enabled: false, onChange: () => {} },
   scrollContainerRef = null,
   // The summary sheet (the one hold-to-summarize opens); offered only while this article can be
@@ -117,7 +119,6 @@ const ActionButtons = ({
   const moreButtonRef = useRef(null)
   const actionButtonsRef = useRef(null)
   const coachSeen = useStore(readerCoachSeenState)
-  const isNarrowBook = useStore(narrowBookState)
   const isCoachVisible = shouldShowReaderCoach({ immersive, seen: coachSeen })
 
   const isForcedVisible =
@@ -599,10 +600,14 @@ const ActionButtons = ({
     },
   }
 
-  const { fold, height } = useDeskPosture()
+  const { fold, height, width } = useDeskPosture()
+  // Until the reader is measured, the window stands in for it (they are the same on a phone).
+  const barWidth = readerWidth || width
+  const isBarLayout =
+    immersive && !fold && isReaderBarLayout({ readerWidth: barWidth, windowHeight: height })
   const { visible, overflow } = fitReaderRail(
     resolveReaderRailOrder({ canShare, canSummarize: summary.available }),
-    fold?.bottomHeight ?? height,
+    isBarLayout ? getReaderBarRoom(barWidth) : (fold?.bottomHeight ?? height),
   )
   if (immersive && overflow.length > 0) {
     const aliases = { open: "open-in-browser", status: "toggle-status", fetch: "fetch_original" }
@@ -867,7 +872,7 @@ const ActionButtons = ({
 
   const speechPlayer = isSpeechActive && (
     <ReaderSpeechPlayer
-      aboveBar={showActionBar && isVisible && !immersive}
+      aboveBar={isVisible && (immersive ? isBarLayout : showActionBar)}
       paused={speech.status === SPEECH_STATUS.PAUSED}
       labels={{
         next: polyglot.t("reader_chrome.listen_next"),
@@ -908,12 +913,12 @@ const ActionButtons = ({
       tone,
     }))
 
-    // As in the classic reader, Back only hides with the rail on compact windows and on the narrow
-    // pages of a half-open foldable; elsewhere it stays pinned in its corner (the text column leaves
-    // room for it).
+    // As in the classic reader, Back only hides with the controls on compact windows and above the
+    // bottom bar; elsewhere it stays pinned in its corner (the text column leaves room for it).
     const chromeClassName = [
       "imm-chrome",
-      showActionBar || isNarrowBook ? "" : "imm-chrome--pinned-back",
+      isBarLayout ? "imm-chrome--bar" : "",
+      showActionBar || isBarLayout ? "" : "imm-chrome--pinned-back",
       isVisible ? "" : "imm-chrome--hidden",
     ]
       .filter(Boolean)
@@ -943,7 +948,7 @@ const ActionButtons = ({
             isVisible={isVisible}
             items={railItems}
             label={actionLabels.articleActions}
-            tooltipPosition={isBrowsingRightToLeft ? "right" : "left"}
+            tooltipPosition={isBarLayout ? "top" : isBrowsingRightToLeft ? "right" : "left"}
             visibilityState={visibilityState}
           />
         </div>

@@ -298,10 +298,10 @@
 /* Wide enough for the longest option in Settings (a font name, measured at 142px of text plus 38px of
    padding and arrow), so no selected value is truncated. Arco sizes a select by neither its content nor
    its options, so the width is fixed. The title column keeps its 120px minimum through
-   .setting-control's max-width. */
+   .setting-control's max-width. In rem (184px), so it grows with the reader's text size. */
 .input-select {
   margin-left: 16px;
-  width: 184px;
+  width: 11.5rem;
 }
 
 .input-number {

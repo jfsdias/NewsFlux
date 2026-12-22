@@ -231,8 +231,10 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   content: "";
 }
 
+/* The same room as above the source row: closer, the tags' 44px targets would take part of the
+   source link's. */
 .article-content--immersive .imm-hero .article-meta {
-  margin-top: 6px;
+  margin-top: 22px;
 }
 
 .article-content--immersive .imm-hero .article-meta .arco-tag {
@@ -312,6 +314,33 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
 /* Back pinned in its corner (windows without the compact bar): the text column starts clear of it. */
 .article-content.article-content--immersive:has(.imm-chrome--pinned-back) .imm-stage {
   --imm-pad-start: var(--imm-rail-gutter);
+}
+
+/* The bottom bar (ReaderRail.css) leaves both sides to the text; Back hides with it. The same rule as
+   isReaderBarLayout, but in CSS: the text must reflow once, in the frame the width changes, for the
+   reading position to survive folding (useReaderResizeAnchor). */
+@media (min-height: 480.02px) {
+  @container reader (max-width: 520px) {
+    .article-content.article-content--immersive:is(*, :has(.imm-chrome--pinned-back)) .imm-stage {
+      --imm-pad-start: 18px;
+      --imm-pad-end: 18px;
+    }
+  }
+}
+
+/* Half-folded, a narrow phone keeps the rail and its gutter. */
+@media (vertical-viewport-segments: 2) {
+  @container reader (max-width: 520px) {
+    .article-content.article-content--immersive:is(*, :has(.imm-chrome--pinned-back)) .imm-stage {
+      --imm-pad-end: var(--imm-rail-gutter);
+    }
+  }
+}
+
+/* A story too short to scroll keeps the bar: its end actions stay above it (with the stage's own
+   32px, 72px over the bar's 64px). */
+.article-content--immersive:has(.imm-chrome--bar) .imm-stage .article-end {
+  padding-bottom: 40px;
 }
 
 /* ---------- wide screens: Fill (default), Bars, Blurred ---------- */
