@@ -5,11 +5,11 @@
     <string name="package_name">io.github.jfsdias.newsflux</string>
     <string name="custom_url_scheme">io.github.jfsdias.newsflux</string>
     <string name="tile_listen">Listen</string>
-    <string name="widget_essentials">NewsFlux Essentials</string>
+    <string name="widget_essentials">Essentials</string>
     <string name="widget_essentials_desc">The stories to read first, with Listen, Save and Mark as read</string>
-    <string name="widget_latest">NewsFlux Latest</string>
+    <string name="widget_latest">Latest</string>
     <string name="widget_latest_desc">The newest unread stories from your sources</string>
-    <string name="widget_unread">NewsFlux Unread</string>
+    <string name="widget_unread">Unread count</string>
     <string name="widget_unread_desc">Your unread count, and a button that reads the Essentials aloud</string>
     <string name="widget_unread_label">unread</string>
     <string name="widget_refresh">Refresh</string>

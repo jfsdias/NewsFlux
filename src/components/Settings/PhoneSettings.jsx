@@ -220,12 +220,45 @@ const ReaderAddress = ({ polyglot }) => {
   )
 }
 
+// Android only: the system adds these when asked. On the iPhone they come from its own gallery.
+const HomeScreenItems = ({ polyglot }) => {
+  const [kinds, setKinds] = useState([])
+  useEffect(() => {
+    void callNative("addableItems").then((result) => setKinds(result?.kinds ?? []))
+  }, [])
+  if (kinds.length === 0) {
+    return null
+  }
+  return (
+    <SettingSection title={polyglot.t("phone.widgets_section")}>
+      {kinds.map((kind) => {
+        const title = polyglot.t(`phone.widget_${kind}_label`)
+        return (
+          <SettingItem
+            key={kind}
+            description={polyglot.t(`phone.widget_${kind}_description`)}
+            title={title}
+          >
+            <Button
+              aria-label={polyglot.t("phone.widget_add_label", { name: title })}
+              onClick={() => void callNative("addItem", { kind })}
+            >
+              {polyglot.t("phone.widget_add")}
+            </Button>
+          </SettingItem>
+        )
+      })}
+    </SettingSection>
+  )
+}
+
 /** Settings › General in the phone app: its own notifications and the optional services' address. */
 const PhoneSettings = () => {
   const { polyglot } = useStore(polyglotState)
   return (
     <>
       <PhoneNotifications polyglot={polyglot} />
+      <HomeScreenItems polyglot={polyglot} />
       <SettingSection title={polyglot.t("phone.services_section")}>
         <ReaderAddress polyglot={polyglot} />
       </SettingSection>

@@ -1749,6 +1749,17 @@
     "digest_add": "Add a time",
     "digest_remove": "Remove the last time",
     "notifications_blocked": "Notifications are off for NewsFlux in the phone settings.",
-    "open_system_settings": "Open phone settings"
+    "open_system_settings": "Open phone settings",
+    "widgets_section": "Widgets",
+    "widget_add": "Add",
+    "widget_add_label": "Add %{name}",
+    "widget_essentials_label": "Essentials widget",
+    "widget_essentials_description": "The stories to read first, with Listen, Save and Mark as read.",
+    "widget_latest_label": "Latest widget",
+    "widget_latest_description": "The newest unread stories from your sources.",
+    "widget_unread_label": "Unread count widget",
+    "widget_unread_description": "Your unread count, and a button that reads the Essentials aloud.",
+    "widget_tile_label": "Listen in quick settings",
+    "widget_tile_description": "A tile that reads the Essentials aloud, even with the phone locked."
   }
 }

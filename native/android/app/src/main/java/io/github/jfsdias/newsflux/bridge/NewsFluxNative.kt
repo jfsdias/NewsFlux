@@ -592,6 +592,21 @@ class NewsFluxNative : Plugin() {
         call.resolve(result)
     }
 
+    // --------------------------------------------------------- widgets and tile
+
+    @PluginMethod
+    fun addableItems(call: PluginCall) {
+        call.resolve(JSObject().put("kinds", JSArray(Widgets.addable(requireContext()))))
+    }
+
+    @PluginMethod
+    fun addItem(call: PluginCall) {
+        activity.runOnUiThread {
+            if (Widgets.add(activity, call.getString("kind", "") ?: "")) call.resolve()
+            else call.reject("UNAVAILABLE", "UNAVAILABLE")
+        }
+    }
+
     // ------------------------------------------------------------------ fold
 
     @PluginMethod
