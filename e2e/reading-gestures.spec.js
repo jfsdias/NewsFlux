@@ -152,6 +152,18 @@ test.describe("row swipes", () => {
     await expect(indicator).toContainText("Mark as read")
     await expect(indicator).toHaveAttribute("data-side", "right")
     await expect(indicator).toHaveClass(/entry-swipe-indicator-armed/)
+    // Whatever its shape, the moving story is opaque: the action's colour never shows behind text.
+    const backgrounds = await swipeRows(page).evaluateAll((shells) =>
+      shells.map((shell) => {
+        shell.classList.add("entry-swiping")
+        const story = shell.querySelector(
+          ":scope > .article-entry, :scope > .article-entry-card-content",
+        )
+        return `${story.className}: ${getComputedStyle(story).backgroundColor}`
+      }),
+    )
+    expect(backgrounds.length).toBeGreaterThan(0)
+    expect(backgrounds.filter((value) => /: rgba\(/.test(value))).toEqual([])
     await shot(page, "row-swipe-left-466-dark")
     await release()
 

@@ -30,8 +30,14 @@ const useNotificationSaves = () => {
 
   useEffect(() => {
     let running = false
+    let again = false
     const apply = async () => {
-      if (running || document.visibilityState === "hidden") {
+      // A save tapped while another is on its way gets its own turn afterwards.
+      if (running) {
+        again = true
+        return
+      }
+      if (document.visibilityState === "hidden") {
         return
       }
       running = true
@@ -48,6 +54,10 @@ const useNotificationSaves = () => {
         // Kept in the cache: the next opening or return tries again.
       } finally {
         running = false
+        if (again) {
+          again = false
+          void apply()
+        }
       }
     }
     const handleMessage = (event) => {

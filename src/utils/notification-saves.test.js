@@ -50,8 +50,9 @@ const withWorker = async (run) => {
   define("caches", createCaches())
   define("location", { href: `${ORIGIN}/sw.js`, origin: ORIGIN })
   define("clients", {
+    // A window opened before the worker took over is only listed with includeUncontrolled.
     matchAll: async ({ includeUncontrolled }) =>
-      includeUncontrolled ? [] : [{ postMessage: (message) => log.messages.push(message) }],
+      includeUncontrolled ? [{ postMessage: (message) => log.messages.push(message) }] : [],
     openWindow: async (url) => void log.opened.push(url),
   })
   define("registration", {

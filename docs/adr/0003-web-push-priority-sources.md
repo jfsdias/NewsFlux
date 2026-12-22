@@ -97,5 +97,5 @@ The owner chose **Option A** for personal use in the installed PWA. No store app
 
 - A notification about one story carries a "Save" button where the browser shows notification buttons (Android). iOS ignores it.
 - The service worker still has no Miniflux key. A tap leaves the story's id in a Cache Storage entry (`newsflux-notification-saves`); the signed-in app saves it at once when a window is open, otherwise the next time it opens. If the id cannot be kept, the tap opens the story.
-- An explicit sign-out deletes the pending saves, so they never reach another account.
+- The end of a session, by sign-out or by expiry, deletes the pending saves, so they never reach another account.
 - "Unread count on the app icon" (Settings, General, Notifications; off by default) uses the Badging API. The count only changes while the app runs: the push payload carries no count.

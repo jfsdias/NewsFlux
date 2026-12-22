@@ -101,7 +101,10 @@
     } catch {
       return false
     }
-    var clientList = await globalThis.clients.matchAll({ type: "window" })
+    var clientList = await globalThis.clients.matchAll({
+      type: "window",
+      includeUncontrolled: true,
+    })
     for (const client of clientList) {
       client.postMessage({ type: SAVES_NAME })
     }
