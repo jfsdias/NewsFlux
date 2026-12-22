@@ -7,7 +7,7 @@ Applies the criteria of `READER_ACTION_HIERARCHY.md` (touch frequency x thumb re
 | Surface | Action                                           | Tier             | Rationale                                                                                                                                                              |
 | ------- | ------------------------------------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Bottom  | Home, All, Today, Saved, Sources                 | 1 (5 tabs, full) | Navigation between lists, per session, reversible, bottom third. The bar is at its 5-slot limit, so nothing is added to it.                                            |
-| List    | Mark all as read                                 | 1 (floating)     | Frequent bulk triage, bottom thumb zone. Feedback and Undo now also sit in the thumb zone (see below).                                                                 |
+| List    | Mark all as read                                 | More / rail      | Compact lists place it after Refresh in More. Larger windows keep the docked check. Undo stays within thumb reach.                                                     |
 | List    | Search, More list options                        | Top row          | Context controls; search opens inline.                                                                                                                                 |
 | List    | Refresh, Select, Date, Sort, Mark older, History | 2 (More menu)    | Occasional.                                                                                                                                                            |
 | List    | Settings                                         | 2 (More menu)    | Rare. Previously reachable only from Home or the Sources page; now one tap from every list without opening the Sources page. No sixth tab (5-slot rule).               |
@@ -21,7 +21,7 @@ Applies the criteria of `READER_ACTION_HIERARCHY.md` (touch frequency x thumb re
 
 Transient feedback (notifications with an action) is placed by window class, not by call site:
 
-- Compact: bottom, above the bottom bar (navigation or reader action bar) and the docked list footer (Mark all, status filter), respecting the safe-area inset. Before, the top-right placement covered the first article title of the list the user landed on after Mark all as read.
+- Compact: bottom, above the bottom bar (navigation or reader action bar), respecting the safe-area inset. Before, the top-right placement covered the first article title of the list the user landed on after Mark all as read.
 - Medium and Desktop: unchanged (top right, below the header on narrow widths).
 - Reduced motion: the slide animation is disabled.
 

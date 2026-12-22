@@ -84,9 +84,19 @@ const expectAcknowledgedOnlyUndo = async ({ page, mock, batchRequests, expectedS
   await expect(page).toHaveURL(/\/(?:feed\/1|category\/1)$/)
 }
 
+// The rail's check button on wider windows; the list's More menu on phones.
+const chooseMarkAll = async (page) => {
+  if (await page.locator(".list-control-rail").count()) {
+    await footerMarkAllButton(page).first().click()
+    return
+  }
+  await page.getByRole("button", { name: "More list options" }).click()
+  await page.getByRole("menuitem", { name: "Mark all as read" }).click()
+}
+
 // Undo is the safety net, so Mark all runs on the first tap: no confirmation popover by default.
 const confirmFooterMarkAll = async (page) => {
-  await footerMarkAllButton(page).first().click()
+  await chooseMarkAll(page)
   await expect(page.getByText("Mark all as read?")).toHaveCount(0)
   await expect(page.getByRole("alert")).toBeVisible()
 }
@@ -166,11 +176,11 @@ test("BULK-01C-9: the Undo banner sits above the bottom bar and never covers the
     await expect(undoButton(page)).toBeVisible()
 
     const notice = page.locator(".arco-notification").filter({ has: undoButton(page) })
-    // The slide-in animation settles above the list footer before the boxes are compared.
+    // The slide-in animation settles above the bottom bar before the boxes are compared.
     await expect
       .poll(async () => {
         const box = await notice.boundingBox()
-        const footer = await page.locator(".entry-panel").boundingBox()
+        const footer = await page.locator(".compact-nav-items").boundingBox()
         return (
           box !== null &&
           footer !== null &&
@@ -190,8 +200,8 @@ test("BULK-01C-9: the Undo banner sits above the bottom bar and never covers the
       noticeBox.y < titleBox.y + titleBox.height &&
       titleBox.y < noticeBox.y + noticeBox.height
     expect(intersects, JSON.stringify({ viewport, noticeBox, titleBox })).toBe(false)
-    // Thumb zone: the banner ends above the bottom navigation and the docked list footer.
-    const footerBox = await page.locator(".entry-panel").boundingBox()
+    // Thumb zone: the banner ends above the bottom navigation.
+    const footerBox = await page.locator(".compact-nav-items").boundingBox()
     expect(footerBox).not.toBeNull()
     expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(footerBox.y + 1)
     expect(noticeBox.x + noticeBox.width).toBeLessThanOrEqual(viewport.width + 1)
@@ -405,7 +415,7 @@ test("BULK-01C-10: the confirmation stays available as a setting and Undo still 
     settings: { articleListLayout: "card", showStatus: "all", skipMarkAllReadConfirmation: false },
   })
   await expect(cards(page).first()).toBeVisible()
-  await footerMarkAllButton(page).first().click()
+  await chooseMarkAll(page)
   await expect(page.getByText("Mark all as read?")).toBeVisible()
   await page.locator(".arco-popconfirm-btn .arco-btn-primary").click()
   await expect(page.getByRole("alert")).toBeVisible()

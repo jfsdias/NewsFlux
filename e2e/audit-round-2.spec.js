@@ -250,7 +250,7 @@ for (const layout of ["list", "column", "card", "editorial"]) {
       path: "/feed/1",
       settings: { showStatus: "unread", articleListLayout: layout },
     })
-    await expect(page.locator(".mark-all-read-compact-button")).toBeVisible()
+    await expect(page.locator(".mark-all-read-compact-button")).toHaveCount(0)
     await page.waitForSelector(ROW_SELECTOR)
     await page.evaluate(async () => {
       const scroller = [
@@ -271,7 +271,7 @@ for (const layout of ["list", "column", "card", "editorial"]) {
       const shells = [...document.querySelectorAll(selector)]
       const last = shells.at(-1)
       return {
-        button: rect(document.querySelector(".mark-all-read-compact-button")),
+        button: rect(document.querySelector(".compact-nav-items")),
         last: rect(last),
         lastLabel: last.textContent.slice(0, 40),
         count: shells.length,

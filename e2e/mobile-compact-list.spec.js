@@ -2,9 +2,10 @@ import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /*
- * MOBILE-LIST — compact article list, list header and the single floating Mark all control.
+ * MOBILE-LIST — compact article list and list header.
  * Phones (COMPACT window class: width < 600 and height >= 480) get one compact row, a header with
- * Unread | All, search and a menu, pull-to-refresh, and one round icon "Mark all as read" button.
+ * Unread | All, search and a menu that also holds "Mark all as read", and pull-to-refresh. Nothing
+ * floats over the stories but the bottom bar.
  */
 
 const PHONE = { width: 390, height: 844 }
@@ -15,7 +16,7 @@ const openPhone = (openApp, { viewport = PHONE, path = "/all", settings = {} } =
   openApp({ path, ...viewport, touch: true, settings: { showStatus: "all", ...settings } })
 
 const optionsMenuButton = (page) => page.getByRole("button", { name: "More list options" })
-const markAllPill = (page) => page.getByRole("button", { name: "Mark all as read", exact: true })
+const markAllItem = (page) => page.getByRole("menuitem", { name: "Mark all as read", exact: true })
 
 const openOptionsMenu = async (page) => {
   await optionsMenuButton(page).click()
@@ -269,7 +270,7 @@ test("MOBILE-LIST-2: the header shows title, unread count, Unread | All, search 
   await expect(searchButton).toBeFocused()
 })
 
-test("MOBILE-LIST-3: the options menu holds list commands and never Mark all", async ({
+test("MOBILE-LIST-3: the options menu holds list commands including Mark all", async ({
   openApp,
 }) => {
   const { page } = await openPhone(openApp)
@@ -279,7 +280,7 @@ test("MOBILE-LIST-3: the options menu holds list commands and never Mark all", a
   for (const name of [/^Refresh/, /^Select/, /^Date/, /^Sort/, /^Mark older/, /^History/]) {
     await expect(page.getByRole("menuitem", { name })).toBeVisible()
   }
-  await expect(page.getByRole("menuitem", { name: /Mark all/i })).toHaveCount(0)
+  await expect(page.getByRole("menuitem").nth(1)).toHaveText("Mark all as read")
 
   const firstTitle = await cards(page).first().getAttribute("data-entry-id")
   await page.getByRole("menuitem", { name: /^Sort/ }).click()
@@ -299,22 +300,14 @@ test("MOBILE-LIST-3: the options menu holds list commands and never Mark all", a
   await expect(page).toHaveURL(/\/history$/)
 })
 
-test("MOBILE-LIST-4: the floating Mark all pill marks on the first tap and offers Undo, and hides when empty", async ({
+test("MOBILE-LIST-4: the Mark all menu item marks on the first tap and offers Undo, and hides when empty", async ({
   openApp,
   mock,
 }) => {
   const { page } = await openPhone(openApp, { settings: { showStatus: "unread" } })
   await expect(cards(page).first()).toBeVisible()
-  const pill = markAllPill(page)
-  await expect(pill).toBeVisible()
-  await expect(pill).toHaveText("")
-  const box = await pill.boundingBox()
-  expect(box.width).toBeGreaterThanOrEqual(48)
-  expect(box.height).toBeGreaterThanOrEqual(48)
-  expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width - 16 + 1)
-  const nav = await page.locator(".compact-nav-bar").boundingBox()
-  expect(box.y + box.height).toBeLessThan(nav.y)
-
+  await openOptionsMenu(page)
+  const pill = markAllItem(page)
   await pill.click()
   await expect(page.getByText("Mark all as read?", { exact: true })).toHaveCount(0)
   await expect.poll(() => readCount(mock)).toBeGreaterThan(100)
@@ -328,6 +321,7 @@ test("MOBILE-LIST-4: the floating Mark all pill marks on the first tap and offer
   await page.getByRole("button", { name: "Undo", exact: true }).click()
   await expect.poll(() => readCount(mock)).toBe(0)
   await expect(cards(page).first()).toBeVisible()
+  await openOptionsMenu(page)
   await expect(pill).toBeVisible()
 })
 
@@ -357,17 +351,16 @@ test("MOBILE-LIST-5: pull-to-refresh and the menu command both refresh the list"
   await expect.poll(entryRequests).toBeGreaterThan(afterPull)
 })
 
-test("MOBILE-LIST-6: on a short Fold closed screen Mark all is a round icon button", async ({
+test("MOBILE-LIST-6: on a short Fold closed screen Mark all is a labelled menu item", async ({
   openApp,
 }) => {
   const { page } = await openPhone(openApp, { viewport: FOLD_CLOSED })
   await expect(cards(page).first()).toBeVisible()
-  const pill = markAllPill(page)
+  await openOptionsMenu(page)
+  const pill = markAllItem(page)
   await expect(pill).toBeVisible()
   const box = await pill.boundingBox()
-  expect(box.width).toBe(48)
-  expect(box.height).toBe(48)
-  await expect(pill.locator(".mark-all-read-label")).toHaveCount(0)
+  expect(box.height).toBeGreaterThanOrEqual(44)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     FOLD_CLOSED.width,
   )
@@ -520,89 +513,110 @@ test("MOBILE-LIST-12: the compact header folds its second row while scrolling do
   await expect.poll(headerHeight).toBeCloseTo(expanded, 0)
 })
 
-test("MOBILE-LIST-13: the list ends clear of Mark all and the whole pill, corners included, is the tap target", async ({
-  openApp,
-  mock,
-}) => {
-  const { page } = await openPhone(openApp, { settings: { showStatus: "unread" } })
-  await expect(cards(page).first()).toBeVisible()
-  const pill = markAllPill(page)
-  await expect(pill).toBeVisible()
-  // The grip is gone: nothing but the pill itself sits at its top-right corner (the pill is fully
-  // rounded, so the corner is probed 14px inside the bounding box, where the shape still reaches).
-  await expect(page.locator(".mark-all-read-drag-handle")).toHaveCount(0)
-  const box = await pill.boundingBox()
-  expect(
-    await page.evaluate(
-      ({ x, y }) => document.elementFromPoint(x, y)?.closest(".mark-all-read-action") !== null,
-      { x: box.x + box.width - 14, y: box.y + 14 },
-    ),
-  ).toBe(true)
-
-  const scrollArea = listScrollArea(page)
-  await expect
-    .poll(async () => {
-      await scrollArea.evaluate((element) => {
-        element.scrollTop = element.scrollHeight
+test("MOBILE-LIST-13: no overlay covers a story at the top or mid-list", async ({ openApp }) => {
+  for (const [width, height] of [
+    [420, 912],
+    [466, 678],
+    [416, 657],
+    [616, 816],
+  ]) {
+    const { page } = await openPhone(openApp, { viewport: { width, height } })
+    await expect(cards(page).first()).toBeVisible()
+    if (width >= 600) {
+      await expect(page.locator(".list-control-rail .mark-all-read-action")).toBeVisible()
+      continue
+    }
+    await expect(page.locator(".article-list-end-spacer,.mark-all-read-action")).toHaveCount(0)
+    for (const top of [0, 500]) {
+      await listScrollArea(page)
+        .first()
+        .evaluate((el, y) => {
+          el.scrollTop = y
+        }, top)
+      await expect
+        .poll(() =>
+          listScrollArea(page)
+            .first()
+            .evaluate((el) => el.scrollTop),
+        )
+        .toBe(top)
+      const hits = await page.evaluate(() => {
+        const boxes = [...document.querySelectorAll(".article-entry-card-shell")]
+          .map((el) => el.getBoundingClientRect())
+          .filter((r) => r.bottom > 0 && r.top < innerHeight)
+        const overlaps = []
+        for (const el of document.querySelectorAll("button,[role=button],a[href]")) {
+          if (
+            el.closest(
+              ".list-header-overlay,.compact-nav-bar,.article-entry-card-shell,.skip-link",
+            ) ||
+            !el.checkVisibility()
+          ) {
+            continue
+          }
+          const b = el.getBoundingClientRect()
+          if (!b.width || !b.height) {
+            continue
+          }
+          for (let node = el; node; node = node.parentElement) {
+            if (["fixed", "absolute"].includes(getComputedStyle(node).position)) {
+              if (
+                boxes.some(
+                  (r) =>
+                    r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top,
+                )
+              ) {
+                overlaps.push(el.outerHTML.slice(0, 100))
+              }
+              break
+            }
+          }
+        }
+        return { count: boxes.length, overlaps }
       })
-      const pillBox = await pill.boundingBox()
-      // The list is virtualised: measure the bottom-most rendered row, not the last in the DOM.
-      const lastRowBottom = await page.evaluate(() =>
-        Math.max(
-          ...[...document.querySelectorAll(".article-entry-card-shell")].map(
-            (row) => row.getBoundingClientRect().bottom,
-          ),
-        ),
-      )
-      return pillBox !== null && lastRowBottom > 0 && lastRowBottom <= pillBox.y
-    })
-    .toBe(true)
-
-  // A tap in the top-right corner marks all; it never opens a position popover.
-  const corner = await pill.boundingBox()
-  await page.mouse.click(corner.x + corner.width - 14, corner.y + 14)
-  await expect.poll(() => readCount(mock)).toBeGreaterThan(100)
-  await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Restore position" })).toHaveCount(0)
+      expect(hits.count).toBeGreaterThan(0)
+      expect(hits.overlaps).toEqual([])
+    }
+    await listScrollArea(page)
+      .first()
+      .evaluate((el) => {
+        el.scrollTop = 0
+      })
+    await openOptionsMenu(page)
+    await expect(markAllItem(page)).toBeVisible()
+  }
 })
 
-test("MOBILE-LIST-14: press and hold moves the pill, and Restore position in the list menu docks it", async ({
+test("MOBILE-LIST-14: menu confirmation marks the list and Undo restores it", async ({
   openApp,
   mock,
 }) => {
-  const { page } = await openPhone(openApp, { settings: { showStatus: "unread" } })
+  const { page } = await openPhone(openApp, {
+    path: "/feed/1",
+    settings: {
+      skipMarkAllReadConfirmation: false,
+      markAllReadJumpToNext: true,
+      showStatus: "unread",
+    },
+  })
   await expect(cards(page).first()).toBeVisible()
-  const pill = markAllPill(page)
-  await expect(pill).toBeVisible()
-  const docked = await pill.boundingBox()
-
-  // Restore position is offered only once the pill has been moved.
   await openOptionsMenu(page)
-  await expect(page.getByRole("menuitem", { name: "Restore position" })).toHaveCount(0)
-  await page.keyboard.press("Escape")
-
-  const centre = { x: docked.x + docked.width / 2, y: docked.y + docked.height / 2 }
-  await page.mouse.move(centre.x, centre.y)
-  await page.mouse.down()
-  await page.waitForTimeout(600)
-  await page.mouse.move(centre.x - 80, centre.y - 120, { steps: 8 })
-  await page.mouse.up()
-  const moved = await pill.boundingBox()
-  expect(moved.x).toBeLessThan(docked.x - 40)
-  expect(moved.y).toBeLessThan(docked.y - 60)
-  // Releasing a drag is not a tap: nothing was marked.
-  expect(await readCount(mock)).toBe(0)
-
-  await openOptionsMenu(page)
-  await page.getByRole("menuitem", { name: "Restore position" }).click()
-  await expect
-    .poll(async () => {
-      const box = await pill.boundingBox()
-      return Math.abs(box.x - docked.x) < 1 && Math.abs(box.y - docked.y) < 1
-    })
-    .toBe(true)
-  await openOptionsMenu(page)
-  await expect(page.getByRole("menuitem", { name: "Restore position" })).toHaveCount(0)
+  await expect(page.getByText("Restore position")).toHaveCount(0)
+  await markAllItem(page).click()
+  const dialog = page.getByRole("dialog", { name: "Mark all as read?" })
+  await expect(dialog).toBeVisible()
+  for (const name of ["Cancel", "Mark all as read"]) {
+    // The dialog grows as it opens: measure it at rest.
+    const button = dialog.getByRole("button", { name, exact: true })
+    await expect
+      .poll(() => button.evaluate((element) => element.getBoundingClientRect().height))
+      .toBeGreaterThanOrEqual(44)
+  }
+  await dialog.getByRole("button", { name: "Mark all as read", exact: true }).click()
+  await expect.poll(() => readCount(mock)).toBeGreaterThan(0)
+  await expect(page).toHaveURL(/\/feed\/(?!1$)\d+$/)
+  await page.getByRole("button", { name: "Undo", exact: true }).click()
+  await expect.poll(() => readCount(mock)).toBe(0)
 })
 
 test("MOBILE-LIST-15: the open Duo gets 44pt targets 8pt apart in the footer and the list header, with a fine pointer too", async ({

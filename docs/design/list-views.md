@@ -43,8 +43,8 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   Group name: "List actions". All keyboard shortcuts are unchanged.
 - **Phones held upright (COMPACT).** The glass header overlay stays: title with picker and count,
   then round 44px glass Search and More buttons 8px apart; pills and "Updated" on the second row,
-  which folds away on scroll as before. Everything else stays in More and the floating mark all as
-  read button. The floating search pill was skipped: it would cover the bottom navigation.
+  which folds away on scroll as before. Everything else stays in More, with "Mark all as read"
+  right after Refresh (not in History). Nothing floats over the stories but the bottom bar.
 
 ## Column
 
