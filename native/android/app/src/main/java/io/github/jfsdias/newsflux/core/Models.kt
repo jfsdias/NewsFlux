@@ -105,7 +105,7 @@ data class NotificationSettings(
         get() = digestTimes.toSet().sorted().mapNotNull { time(it) }.take(3)
 
     companion object {
-        val DEFAULT = NotificationSettings(false, true, emptyList(), false, emptyList())
+        val DEFAULT = NotificationSettings(false, false, emptyList(), false, emptyList())
 
         fun time(text: String): Pair<Int, Int>? {
             if (text.length != 5) return null
@@ -123,7 +123,7 @@ data class NotificationSettings(
             val times = o.optJSONArray("digestTimes")
             return NotificationSettings(
                 enabled = o.optBoolean("enabled"),
-                newStories = o.optBoolean("newStories", true),
+                newStories = o.optBoolean("newStories"),
                 feedIds = if (ids == null) emptyList() else List(ids.length()) { ids.getLong(it) },
                 digest = o.optBoolean("digest"),
                 digestTimes = if (times == null) emptyList() else List(times.length()) { times.getString(it) }.take(3),

@@ -60,7 +60,11 @@ class DigestReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 // Newer stories when the network answers in time; the ones already here otherwise.
-                val refresh = CoroutineScope(Dispatchers.IO).launch { runCatching { Refresher(app).refresh() } }
+                val refresh = CoroutineScope(Dispatchers.IO).launch {
+                    runCatching {
+                        (Refresher(app).refresh() as? Refresher.Outcome.Ok)?.let { Notifier(app).announce(it) }
+                    }
+                }
                 withTimeoutOrNull(8_000) { refresh.join() }
                 Store.of(app).getSnapshot()?.takeIf { it.unread > 0 }?.let { Notifier(app).notifyDigest(it) }
                 Widgets.update(app)

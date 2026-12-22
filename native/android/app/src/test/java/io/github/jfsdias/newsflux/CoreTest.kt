@@ -20,6 +20,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import io.github.jfsdias.newsflux.notify.Notifier
+import io.github.jfsdias.newsflux.notify.Pictures
 import org.junit.Test
 
 /** In-memory KeyValueStore so the Store logic runs on the JVM. */
@@ -334,4 +336,19 @@ class TimesTest {
     }
 }
 
+class NotificationsTest {
+    @Test
+    fun aStoryReadElsewhereLosesItsNotification() {
+        assertEquals(listOf(7L), Notifier.noLongerUnread(listOf(7, 8), setOf(8, 9), complete = true))
+        // 100 newest of many: story 3 may still be unread, story 12 is not.
+        assertEquals(listOf(12L), Notifier.noLongerUnread(listOf(3, 12), setOf(10, 11, 13), complete = false))
+        assertEquals(emptyList<Long>(), Notifier.noLongerUnread(listOf(3), emptySet(), complete = false))
+    }
 
+    @Test
+    fun picturesShrinkButStaySharp() {
+        assertEquals(1, Pictures.sample(300, 200, 192))
+        assertEquals(4, Pictures.sample(1600, 900, 192))
+        assertEquals(1, Pictures.sample(-1, -1, 192))
+    }
+}

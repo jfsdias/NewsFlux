@@ -1,7 +1,8 @@
-import { Button, Input, Message, Select, Switch } from "@arco-design/web-react"
+import { Button, Input, Message, Switch } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
+import NotificationSourcePicker from "./NotificationSourcePicker"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
@@ -22,9 +23,11 @@ const priorityFeedIds = (feeds) =>
     .map((feed) => feed.id)
 
 const PhoneNotifications = ({ polyglot }) => {
-  const t = (key) => polyglot.t(`phone.${key}`)
+  const t = (key, options) => polyglot.t(`phone.${key}`, options)
   const feeds = useStore(feedsState)
   const [status, setStatus] = useState(null)
+  const [picking, setPicking] = useState(false)
+  const saveCount = useRef(0)
   const settings = { ...EMPTY, ...status?.settings }
   const blocked = status?.permission === "denied"
 
@@ -60,10 +63,12 @@ const PhoneNotifications = ({ polyglot }) => {
       }
     }
     setStatus({ permission, settings: next })
+    const turn = ++saveCount.current
     if ((await callNative("setNotifications", next)) === null) {
-      // The native side answers with nothing on success too; the stored settings decide.
+      // The native side answers with nothing on success too; the stored settings decide, unless
+      // another choice was made meanwhile.
       const stored = await callNative("notificationStatus")
-      if (stored) {
+      if (stored && turn === saveCount.current) {
         setStatus(stored)
       }
     }
@@ -99,26 +104,21 @@ const PhoneNotifications = ({ polyglot }) => {
         />
       </SettingItem>
       {settings.newStories && (
-        <SettingItem description={t("sources_description")} title={t("sources_label")}>
-          <Select
-            allowClear
-            showSearch
-            aria-label={t("sources_label")}
-            className="phone-settings-sources"
-            mode="multiple"
-            placeholder={t("sources_placeholder")}
-            value={settings.feedIds}
-            filterOption={(input, option) =>
-              option.props.children.toLowerCase().includes(input.toLowerCase())
-            }
+        <SettingItem
+          description={t(settings.feedIds.length > 0 ? "sources_description" : "sources_none")}
+          title={t("sources_label")}
+        >
+          <Button onClick={() => setPicking(true)}>
+            {settings.feedIds.length > 0
+              ? t("sources_change", { count: settings.feedIds.length })
+              : t("sources_choose")}
+          </Button>
+          <NotificationSourcePicker
+            selected={settings.feedIds}
+            visible={picking}
             onChange={(feedIds) => void save({ feedIds })}
-          >
-            {feeds.map((feed) => (
-              <Select.Option key={feed.id} value={feed.id}>
-                {feed.title}
-              </Select.Option>
-            ))}
-          </Select>
+            onClose={() => setPicking(false)}
+          />
         </SettingItem>
       )}
       <SettingItem description={t("digest_description")} title={t("digest_label")}>

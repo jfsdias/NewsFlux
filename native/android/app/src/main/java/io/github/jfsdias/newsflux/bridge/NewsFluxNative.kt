@@ -443,6 +443,7 @@ class NewsFluxNative : Plugin() {
     fun setReading(call: PluginCall) {
         val id = call.data.opt("entryId")
         reading = if (id is Number) call.getString("url")?.takeIf { Addresses.web(it) != null } else null
+        if (id is Number) Notifier(requireContext()).cancelFor(id.toLong())
         call.resolve()
     }
 

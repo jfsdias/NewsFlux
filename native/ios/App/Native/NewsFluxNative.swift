@@ -222,6 +222,7 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
         let url = SafeAddress.web(call.getString("url") ?? "")
         Task { @MainActor in
             self.reader?.setReading(id, title: title, url: url)
+            if let id { Notifier.remove([id]) }
             call.resolve()
         }
     }

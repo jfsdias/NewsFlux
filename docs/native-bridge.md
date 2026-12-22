@@ -144,11 +144,11 @@ is sent on the next refresh, next app start or when the network returns.
 ## Notifications
 
 - New stories: only entries with an id never seen before, from `feedIds`, at most 3 single
-  notifications per refresh; more become one grouped notification. The first run after enabling only
+  notifications per refresh; the others share one with their titles. The first run after enabling only
   records what exists.
 - Digest: at each time, "Stories to catch up on", the unread count and up to 3 Essentials titles;
   opens `/catch-up`. Uses the newest saved snapshot, refreshed first when the system allows.
-- Actions: Save, Mark as read, Listen. Tap opens `/entry/<id>`.
+- Actions: Star, Mark as read, Listen. Tap opens `/entry/<id>`.
 - Tapping or acting removes the notification; a story read elsewhere loses its notification on the
   next refresh.
 - Android channels: `new-stories`, `digest`, `listen` (low importance).

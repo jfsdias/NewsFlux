@@ -24,18 +24,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
             val outcome = refresher.refresh()
             when (outcome) {
                 is Refresher.Outcome.Ok -> {
-                    val store = Store.of(context)
-                    val settings = store.getSettings()
-                    val snapshot = store.getSnapshot()
-                    if (settings.enabled && settings.newStories) {
-                        Notifier(context).notifyNewStories(outcome.newStories, settings.feedIds.toSet())
-                    }
-                    // A story read elsewhere loses its notification on the next refresh.
-                    if (snapshot != null) {
-                        val readIds = (snapshot.essentials + snapshot.latest).filter { it.read }.map { it.id }
-                        val notifier = Notifier(context)
-                        readIds.forEach { notifier.cancelFor(it) }
-                    }
+                    Notifier(context).announce(outcome)
                     Widgets.refreshAll(context)
                     Shortcuts.refresh(context)
                     DigestScheduler.scheduleAll(context)

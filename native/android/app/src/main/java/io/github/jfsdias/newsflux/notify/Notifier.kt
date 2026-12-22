@@ -11,14 +11,14 @@ import android.annotation.SuppressLint
 import androidx.core.app.NotificationManagerCompat
 import io.github.jfsdias.newsflux.intents.LinkActivity
 import io.github.jfsdias.newsflux.R
-import io.github.jfsdias.newsflux.core.NotificationSettings
+import io.github.jfsdias.newsflux.core.Refresher
 import io.github.jfsdias.newsflux.core.Snapshot
 import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.core.Story
 
 /**
  * Local notifications per the bridge contract: channels new-stories, digest and
- * listen (low importance), actions Save / Mark as read / Listen, grouping with
+ * listen (low importance), actions Star / Mark as read / Listen, grouping with
  * a summary, tap opens /entry/<id>.
  */
 @SuppressLint("MissingPermission") // canPost() checks areNotificationsEnabled()
@@ -39,6 +39,19 @@ class Notifier(private val context: Context) {
         const val ACT_LISTEN = "listen"
         const val ACT_DISMISS = "dismiss"
         private const val MAX_SINGLE = 3
+        private const val MAX_TITLES = 6
+        private const val PICTURE_SIDE = 192
+        private const val FIRST_STORY_ID = 100_000
+        private const val GROUP_ID = 99_999
+        private const val MORE_ID = 99_996
+
+        private fun notificationId(entryId: Long) = FIRST_STORY_ID + entryId.toInt()
+
+        /** A short answer says nothing about stories older than its oldest one. */
+        fun noLongerUnread(shown: List<Long>, unread: Set<Long>, complete: Boolean): List<Long> {
+            val oldest = unread.minOrNull()
+            return shown.filter { it !in unread && (complete || (oldest != null && it > oldest)) }
+        }
     }
 
     fun ensureChannels() {
@@ -104,38 +117,64 @@ class Notifier(private val context: Context) {
             .setDeleteIntent(deleteIntent(notifId))
             .setAutoCancel(true)
             .setGroup(GROUP_NEW)
-            .addAction(0, "Save", actionIntent(story.id, ACT_SAVE, notifId))
+            .setLargeIcon(Pictures.load(story.image, PICTURE_SIDE))
+            .addAction(0, "Star", actionIntent(story.id, ACT_SAVE, notifId))
             .addAction(0, "Mark as read", actionIntent(story.id, ACT_READ, notifId))
             .addAction(0, "Listen", actionIntent(story.id, ACT_LISTEN, notifId))
         return b.build()
     }
 
-    /** At most 3 single notifications; more become one grouped notification. */
+    /** What a refresh brought: new stories to tell, and stories read elsewhere to take back. */
+    fun announce(refresh: Refresher.Outcome.Ok) {
+        val settings = Store.of(context).getSettings()
+        cancelRead(refresh.entries.map { it.id }.toSet(), refresh.complete)
+        if (settings.enabled && settings.newStories) {
+            notifyNewStories(refresh.newStories, settings.feedIds.toSet())
+        }
+    }
+
+    /** At most 3 single notifications; the others share one with their titles. */
     @SuppressLint("MissingPermission")
     fun notifyNewStories(stories: List<Story>, feedIds: Set<Long>) {
         if (!canPost()) return
-        val filtered = if (feedIds.isEmpty()) stories else stories.filter { it.feedId in feedIds }
+        val filtered = stories.filter { it.feedId in feedIds }
         if (filtered.isEmpty()) return
-        val singles = filtered.take(MAX_SINGLE)
         val nm = NotificationManagerCompat.from(context)
-        singles.forEachIndexed { i, story ->
-            val id = 100_000 + story.id.toInt()
+        val rest = filtered.drop(MAX_SINGLE)
+        if (rest.isNotEmpty()) {
+            val titles = NotificationCompat.InboxStyle()
+            rest.take(MAX_TITLES).forEach { titles.addLine(it.title) }
+            nm.notify(
+                MORE_ID,
+                base(if (rest.size == 1) "1 more new story" else "${rest.size} more new stories")
+                    .setContentText(rest.first().title)
+                    .setStyle(titles)
+                    .build(),
+            )
+        }
+        // The last one sent shows first: the newest story.
+        for (story in filtered.take(MAX_SINGLE).reversed()) {
+            val id = notificationId(story.id)
             nm.notify(id, storyNotification(story, id))
         }
-        if (filtered.size > MAX_SINGLE) {
-            val rest = filtered.drop(MAX_SINGLE)
-            val summary = NotificationCompat.Builder(context, CH_NEW)
-                .setSmallIcon(R.drawable.ic_stat_newsflux)
-                .setContentTitle("${rest.size} more new stories")
-                .setContentText(rest.take(3).joinToString("\n") { it.title })
-                .setContentIntent(contentIntent("/catch-up", ""))
-                .setGroup(GROUP_NEW)
-                .setGroupSummary(true)
-                .setAutoCancel(true)
-                .build()
-            nm.notify(99_999, summary)
+        if (filtered.size > 1) {
+            nm.notify(
+                GROUP_ID,
+                base("${filtered.size} new stories")
+                    .setSubText("${filtered.size} new stories")
+                    .setGroupSummary(true)
+                    .build(),
+            )
         }
     }
+
+    private fun base(title: String) = NotificationCompat.Builder(context, CH_NEW)
+        .setSmallIcon(R.drawable.ic_stat_newsflux)
+        .setContentTitle(title)
+        .setContentIntent(contentIntent("/catch-up", ""))
+        .setGroup(GROUP_NEW)
+        .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+        .setAutoCancel(true)
 
     /** One summary notification: "Stories to catch up on", unread count, up to 3 Essentials titles. */
     @SuppressLint("MissingPermission")
@@ -156,11 +195,11 @@ class Notifier(private val context: Context) {
     /** One local notification now with the newest story of the snapshot. */
     @SuppressLint("MissingPermission")
     fun testNotification(snapshot: Snapshot) {
+        if (!canPost()) return
         val newest = snapshot.latest.firstOrNull() ?: snapshot.essentials.firstOrNull()
         if (newest != null) {
             NotificationManagerCompat.from(context).notify(99_997, storyNotification(newest, 99_997))
         } else {
-            if (!canPost()) return
             val b = NotificationCompat.Builder(context, CH_NEW)
                 .setSmallIcon(R.drawable.ic_stat_newsflux)
                 .setContentTitle("NewsFlux")
@@ -171,27 +210,24 @@ class Notifier(private val context: Context) {
         }
     }
 
-    fun cancelFor(entryId: Long) {
-        NotificationManagerCompat.from(context).cancel(100_000 + entryId.toInt())
+    fun cancelFor(entryId: Long) = cancel(notificationId(entryId))
+
+    fun cancel(id: Int) {
+        val manager = NotificationManagerCompat.from(context)
+        manager.cancel(id)
+        // The group's own line must not outlive its stories.
+        val group = manager.activeNotifications.filter { it.notification.group == GROUP_NEW }
+        if (group.none { it.id != GROUP_ID && it.id != id }) manager.cancel(GROUP_ID)
+    }
+
+    /** Removes the notifications of stories that are no longer among the [unread] ones. */
+    fun cancelRead(unread: Set<Long>, complete: Boolean) {
+        val shown = NotificationManagerCompat.from(context).activeNotifications
+            .map { it.id }.filter { it >= FIRST_STORY_ID }.map { (it - FIRST_STORY_ID).toLong() }
+        noLongerUnread(shown, unread, complete).forEach { cancelFor(it) }
     }
 
     fun cancelAll() {
         NotificationManagerCompat.from(context).cancelAll()
     }
-
-    fun permissionState(): String {
-        val nm = NotificationManagerCompat.from(context)
-        return when {
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> "granted"
-            nm.areNotificationsEnabled() -> "granted"
-            else -> {
-                val activity = context as? android.app.Activity
-                if (activity != null &&
-                    androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, android.Manifest.permission.POST_NOTIFICATIONS)
-                ) "prompt" else "denied"
-            }
-        }
-    }
-
-    fun settings(): NotificationSettings = Store.of(context).getSettings()
 }

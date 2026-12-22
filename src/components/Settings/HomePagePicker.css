@@ -205,6 +205,8 @@
     height: 100dvh;
     padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
       env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    /* The sheet's own colour under the system bars, not a strip of the page behind it. */
+    background: var(--color-bg-3);
   }
 
   .home-page-picker-modal {

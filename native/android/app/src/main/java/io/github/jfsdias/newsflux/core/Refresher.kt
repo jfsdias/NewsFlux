@@ -20,7 +20,8 @@ class Refresher(private val context: Context) {
         object NoSession : Outcome()
         object AuthStopped : Outcome()
         object Failed : Outcome()
-        data class Ok(val newStories: List<Story>) : Outcome()
+        /** [entries] are the newest unread stories; [complete] when there are no others. */
+        data class Ok(val newStories: List<Story>, val entries: List<Story>, val complete: Boolean) : Outcome()
     }
 
     /** Sends the queued changes. Returns false when stopped (auth) or no session. */
@@ -94,6 +95,6 @@ class Refresher(private val context: Context) {
         val merged = Merge.mergeSnapshot(store.getSnapshot(), total, entries, Instant.now().toString())
         store.publish(merged)
         store.markSeen(entries.map { it.id })
-        return Outcome.Ok(newStories)
+        return Outcome.Ok(newStories, entries, entries.size >= total)
     }
 }
