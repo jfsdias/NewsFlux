@@ -58,7 +58,7 @@
   margin: 0;
   border-radius: 50%;
   color: var(--nf-text-primary, var(--color-text-1));
-  font-size: 20px;
+  font-size: min(1.25rem, 28px);
   touch-action: manipulation;
 }
 
@@ -89,7 +89,7 @@
   border-radius: 50%;
   background: var(--nf-accent-soft);
   color: var(--nf-accent);
-  font-size: 20px;
+  font-size: min(1.25rem, 22px);
 }
 
 .home-header-avatar:focus-visible {

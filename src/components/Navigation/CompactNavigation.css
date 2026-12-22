@@ -128,8 +128,8 @@
 
 .compact-nav-label {
   margin-top: 0;
-  font-size: min(0.75rem, 14px);
-  line-height: min(0.875rem, 14px);
+  font-size: min(0.75rem, 13px);
+  line-height: min(0.875rem, 16px);
   letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
