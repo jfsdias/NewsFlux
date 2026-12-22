@@ -172,18 +172,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The whole headline: it wraps to as many lines as it needs, like every other list. */
 .discover-row-link {
-  display: -webkit-box;
+  display: block;
   margin: 0;
   padding: 0;
-  overflow: hidden;
   color: var(--nf-text-primary);
   font: var(--nf-type-card-title);
   text-decoration: none;
   overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
 }
 
 /* The whole card opens the headline; the actions sit above this layer. */
@@ -356,11 +353,6 @@
   column-gap: calc(var(--nf-fold-right) - var(--nf-fold-left) + 24px);
 }
 
-.app[data-book-fold] .discover-row-link {
-  display: block;
-  -webkit-line-clamp: none;
-  line-clamp: none;
-}
 .app[data-book-fold] .discover-row-source {
   white-space: normal;
   overflow-wrap: anywhere;
