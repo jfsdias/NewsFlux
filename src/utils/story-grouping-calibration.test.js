@@ -322,6 +322,11 @@ test("one topic is not one event: names, years, places, questions and two-story 
     ["Deslizamento deixa 34 mortos em Itaréu", "Deslizamento deixa mais de 100 mortos em Itaréu"],
     ["Mais de 100 pessoas morrem em deslizamento em Itaréu", "Deslizamento mata 34 em Itaréu"],
     ["Acme recalls 120 mil cars", "Acme recalls more than 500 mil cars"],
+    // Two exact figures that differ, though one is near the other's approximate one.
+    [
+      "Deslizamento em Itaréu deixa 34 mortos após fortes chuvas",
+      "Deslizamento em Itaréu deixa 5 mortos e mais de 30 feridos após fortes chuvas",
+    ],
     // Two stories in one headline, and a question about more than the report says.
     [
       "Valdória prepara multa para patinetes acima de 25 km/h; Miravale multa a partir de 20 km/h",
@@ -355,6 +360,7 @@ test("rewrites the old vetoes kept apart now link", () => {
     ],
     ["Deslizamento deixa 34 mortos em Itaréu", "Deslizamento deixa mais de 30 mortos em Itaréu"],
     ["Acme recalls 120 mil cars", "Acme recalls more than 100 mil cars"],
+    ["Acme recalls 1,5 mil cars", "Acme recalls 1.500 cars"],
     [
       "Deslizamento em Itaréu deixa 34 mortos",
       "Mais de 30 pessoas morrem em deslizamento em Itaréu",

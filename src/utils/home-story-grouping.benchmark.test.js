@@ -144,11 +144,13 @@ const allPairsMembership = (entries) => {
   return groups.map((members) => members.map(({ entry }) => entry.id))
 }
 
-// The figure of a copy: the story's own, the same one rounded, approximate or absent.
+// The figure of a copy: the story's own, the same one rounded, approximate, approximate beside
+// another exact one, or absent.
 const FIGURE_FORMS = [
   (figure) => ` ${figure}.4`,
   (figure) => ` ${figure}`,
   (figure) => ` mais de ${figure}`,
+  (figure) => ` 5 e mais de ${figure}`,
   () => "",
 ]
 
@@ -156,7 +158,7 @@ test("the index groups exactly like comparing every pair, with and without figur
   const plain = makeEntries(600)
   const withFigures = plain.map((entry) => ({
     ...entry,
-    title: `${entry.title}${FIGURE_FORMS[entry.id % 4](20 + (Number(entry.url.split("/", 4)[3]) % 30))}`,
+    title: `${entry.title}${FIGURE_FORMS[entry.id % FIGURE_FORMS.length](20 + (Number(entry.url.split("/", 4)[3]) % 30))}`,
   }))
   for (const entries of [plain, withFigures]) {
     const groups = membership(createStoryIndex(entries, { duplicateOption: "url" }))

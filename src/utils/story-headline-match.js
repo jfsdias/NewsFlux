@@ -253,7 +253,9 @@ const YEAR = /^(?:19|20)\d\d$/u
 const DATE = /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\(\d{1,2}\)/gu
 // "2ª etapa", "16th flight" (letters after normalizing): an order, not a figure.
 const ORDINAL = /\b\d+(?:a|o|st|nd|rd|th)\b/gu
-const THOUSANDS = /\b(\d+) mil\b/gu
+// "120 mil", "1,5 mil": written out, so they read like "120.000" and "1.500".
+const THOUSANDS = /(?<![\d.,])(\d+)(?:[.,](\d{1,2}))? mil\b/gu
+const inThousands = (_, whole, decimals = "") => `${whole}.${decimals.padEnd(3, "0")}`
 // "mais de 30", "over 20": not the exact figure, so it only contradicts one far from it.
 const APPROXIMATE =
   /\b(?:mais de|menos de|pelo menos|ao menos|cerca de|quase|over|more than|at least|nearly|almost|about) (?:r\$ ?|us\$ ?|\$ ?)?(\d+(?:[.,]\d+)*)/gu
@@ -355,7 +357,7 @@ export const headlineSignature = (rawTitle) => {
     .replace(SERVICE_TAIL, "")
     .replaceAll(DATE, " ")
     .replaceAll(ORDINAL, " ")
-    .replaceAll(THOUSANDS, "$1.000")
+    .replaceAll(THOUSANDS, inThousands)
   const romance = ROMANCE.test(text)
   const approximate = new Set(
     [...text.matchAll(APPROXIMATE)].map(([, figure]) => figure.replaceAll(",", ".")),
@@ -640,12 +642,14 @@ const isNear = (mine, theirs) => {
   const [low, high] = [amountOf(mine), amountOf(theirs)].toSorted((a, b) => a - b)
   return mine === theirs || high <= low * MAX_APPROXIMATE_RATIO
 }
+// Two headlines with exact figures must share one, whatever else is approximate: the story index
+// looks groups up by them (home-editorial-intelligence.js).
 const shareFigure = (left, right) =>
-  left.figures.some((mine) => right.figures.some((theirs) => sameFigure(mine, theirs))) ||
-  [...left.figures, ...left.approximate].some((mine) =>
-    right.approximate.some((theirs) => isNear(mine, theirs)),
-  ) ||
-  left.approximate.some((mine) => right.figures.some((theirs) => isNear(mine, theirs)))
+  left.figures.length > 0 && right.figures.length > 0
+    ? left.figures.some((mine) => right.figures.some((theirs) => sameFigure(mine, theirs)))
+    : [...left.figures, ...left.approximate].some((mine) =>
+        [...right.figures, ...right.approximate].some((theirs) => isNear(mine, theirs)),
+      )
 const hasFigures = ({ figures, approximate }) => figures.length + approximate.length > 0
 const differentFigures = (left, right) =>
   (hasFigures(left) && hasFigures(right) && !shareFigure(left, right)) ||
