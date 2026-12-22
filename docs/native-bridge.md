@@ -148,7 +148,7 @@ is sent on the next refresh, next app start or when the network returns.
   records what exists.
 - Digest: at each time, "Stories to catch up on", the unread count and up to 3 Essentials titles;
   opens `/catch-up`. Uses the newest saved snapshot, refreshed first when the system allows.
-- Actions: Star, Mark as read, Listen. Tap opens `/entry/<id>`.
+- Actions: Save, Mark as read, Listen. Tap opens `/entry/<id>`.
 - Tapping or acting removes the notification; a story read elsewhere loses its notification on the
   next refresh.
 - Android channels: `new-stories`, `digest`, `listen` (low importance).

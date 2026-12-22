@@ -17,9 +17,9 @@
     <string name="widget_signed_out">Open NewsFlux to sign in</string>
     <string name="list_essentials">Essentials</string>
     <string name="list_latest">Latest</string>
-    <string name="list_starred">Starred</string>
-    <string name="action_save">Star</string>
-    <string name="action_unsave">Remove from Starred</string>
+    <string name="list_starred">Saved</string>
+    <string name="action_save">Save</string>
+    <string name="action_unsave">Remove from Saved</string>
     <string name="action_read">Mark as read</string>
     <string name="shortcut_catch_up">Catch up</string>
     <string name="shortcut_search">Search</string>

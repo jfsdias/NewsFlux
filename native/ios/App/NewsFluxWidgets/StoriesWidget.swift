@@ -68,7 +68,7 @@ private struct Buttons: View {
             Button(intent: WidgetSaveIntent(story.id, saved: !story.starred)) {
                 Image(systemName: story.starred ? "star.fill" : "star").frame(width: 30, height: 30)
             }
-            .accessibilityLabel(story.starred ? "Remove from Starred" : "Save")
+            .accessibilityLabel(story.starred ? "Remove from Saved" : "Save")
             Button(intent: WidgetReadIntent(story.id)) {
                 Image(systemName: "checkmark").frame(width: 30, height: 30)
             }

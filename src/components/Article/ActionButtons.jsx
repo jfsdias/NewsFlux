@@ -48,6 +48,7 @@ import useReaderCommands from "@/hooks/useReaderCommands"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import { canShareLinks, shareLink } from "@/platform/bridge"
+import { openLinkLabel } from "@/platform/runtime"
 import {
   articleHeadingsState,
   contentState,
@@ -449,7 +450,7 @@ const ActionButtons = ({
         {
           Icon: IconLaunch,
           key: "open-in-browser",
-          label: polyglot.t("article_card.open_link_externally_tooltip"),
+          label: polyglot.t(openLinkLabel),
           onClick: () => handleOpenLinkExternally(activeContent),
         },
         ...(wallhopExternalUrl
@@ -766,7 +767,7 @@ const ActionButtons = ({
                 key="open-in-browser"
                 onClick={() => handleOpenLinkExternally(activeContent)}
               >
-                {menuItem(polyglot.t("article_card.open_link_externally_tooltip"), IconLaunch)}
+                {menuItem(polyglot.t(openLinkLabel), IconLaunch)}
               </Menu.Item>
 
               {wallhopExternalUrl && (

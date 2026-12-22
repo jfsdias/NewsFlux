@@ -18,7 +18,7 @@ import io.github.jfsdias.newsflux.core.Story
 
 /**
  * Local notifications per the bridge contract: channels new-stories, digest and
- * listen (low importance), actions Star / Mark as read / Listen, grouping with
+ * listen (low importance), actions Save / Mark as read / Listen, grouping with
  * a summary, tap opens /entry/<id>.
  */
 @SuppressLint("MissingPermission") // canPost() checks areNotificationsEnabled()
@@ -118,7 +118,7 @@ class Notifier(private val context: Context) {
             .setAutoCancel(true)
             .setGroup(GROUP_NEW)
             .setLargeIcon(Pictures.load(story.image, PICTURE_SIDE))
-            .addAction(0, "Star", actionIntent(story.id, ACT_SAVE, notifId))
+            .addAction(0, "Save", actionIntent(story.id, ACT_SAVE, notifId))
             .addAction(0, "Mark as read", actionIntent(story.id, ACT_READ, notifId))
             .addAction(0, "Listen", actionIntent(story.id, ACT_LISTEN, notifId))
         return b.build()

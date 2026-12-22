@@ -29,8 +29,8 @@ struct NewsFluxShortcuts: AppShortcutsProvider {
             shortTitle: "Search", systemImageName: "magnifyingglass")
         AppShortcut(
             intent: OpenStarredIntent(),
-            phrases: ["Open Starred in \(.applicationName)", "Show my saved stories in \(.applicationName)"],
-            shortTitle: "Starred", systemImageName: "star")
+            phrases: ["Open Saved in \(.applicationName)", "Show my saved stories in \(.applicationName)"],
+            shortTitle: "Saved", systemImageName: "star")
         AppShortcut(
             intent: SaveStoryIntent(),
             phrases: ["Save \(\.$story) in \(.applicationName)", "Save a story in \(.applicationName)"],

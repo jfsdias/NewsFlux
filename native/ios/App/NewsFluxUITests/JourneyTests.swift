@@ -43,9 +43,13 @@ final class JourneyTests: XCTestCase {
         if server.exists {
             server.tap()
             server.typeText(environment["NF_SERVER"] ?? "")
+            // On a short screen the bar above the keyboard covers the token field.
+            let done = app.buttons["Done"].firstMatch
+            if done.waitForExistence(timeout: 5) { done.tap() }
             let token = app.webViews.secureTextFields.firstMatch
             token.tap()
             token.typeText("e2e-token")
+            if done.waitForExistence(timeout: 2) { done.tap() }
             app.webViews.buttons["Login"].firstMatch.tap()
         }
         // The first visit opens with a short tour.
@@ -54,13 +58,18 @@ final class JourneyTests: XCTestCase {
         XCTAssertTrue(appears(listen), "Home did not load")
     }
 
+    /// Whatever the page calls [name]; a button that opens a menu is not a plain button to the system.
+    private func page(_ name: String) -> XCUIElement {
+        app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+
     private var listen: XCUIElement {
         app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Listen'")).firstMatch
     }
 
     private func open(_ link: String) {
         XCUIDevice.shared.system.open(URL(string: link)!)
-        let confirm = springboard.buttons["Open"]
+        let confirm = system("Open", "Abrir")
         if confirm.waitForExistence(timeout: 2) { confirm.tap() }
     }
 
@@ -82,18 +91,29 @@ final class JourneyTests: XCTestCase {
         shoot("5-subscribe")
     }
 
+    /// A system button by its name in English or Portuguese.
+    private func system(_ names: String...) -> XCUIElement {
+        let labels = names.map { NSPredicate(format: "label CONTAINS[c] %@", $0) }
+        return springboard.buttons.matching(NSCompoundPredicate(orPredicateWithSubpredicates: labels)).firstMatch
+    }
+
+    private func editHomeScreen() {
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).press(forDuration: 2)
+        sleep(2)
+        // The button at the top shows only a drawing.
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.043)).tap()
+        let add = system("Add Widget", "Adicionar Widget")
+        XCTAssertTrue(add.waitForExistence(timeout: 20), "The Home Screen did not enter editing")
+        add.tap()
+    }
+
     /// Adds the first widget from the system gallery, after the app has published its stories.
     func testWidget() {
         signIn()
         sleep(3)
         XCUIDevice.shared.press(.home)
         sleep(1)
-        let page = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
-        page.press(forDuration: 2)
-        let edit = springboard.buttons["Edit"].firstMatch
-        XCTAssertTrue(edit.waitForExistence(timeout: 20), "The Home Screen did not enter editing")
-        edit.tap()
-        springboard.buttons["Add Widget"].firstMatch.tap()
+        editHomeScreen()
         let search = springboard.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 20), "The widget gallery did not open")
         search.tap()
@@ -108,11 +128,81 @@ final class JourneyTests: XCTestCase {
             sleep(2)
             shoot(name)
         }
-        let add = springboard.buttons.containing(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch
-        add.tap()
+        system("Add Widget", "Adicionar Widget").tap()
         sleep(3)
         XCUIDevice.shared.press(.home)
         sleep(3)
         shoot("10-home-screen")
+        springboard.buttons["Mark as read"].firstMatch.tap()
+        sleep(8)
+        shoot("11-read-from-widget")
+    }
+
+    /// iPhone Duo: Home and a story folded, half open and open, without losing the place.
+    func testFold() throws {
+        guard let hinge = XCUIDevice.shared.hinge else { throw XCTSkip("This phone does not fold") }
+        hinge.angle = 0
+        signIn()
+        sleep(2)
+        shoot("20-closed-home")
+        open("newsflux://open/entry/14")
+        sleep(5)
+        let skip = app.webViews.buttons["Skip"].firstMatch
+        if appears(skip, within: 6) { skip.tap() }
+        shoot("21-closed-story")
+        for (name, angle) in [("22-half", Double.pi / 2), ("23-open", Double.pi)] {
+            hinge.angle = angle
+            sleep(4)
+            shoot(name + "-story")
+        }
+        open("newsflux://open/catch-up")
+        sleep(4)
+        shoot("24-open-catch-up")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(appears(listen), "Home did not load on the open phone")
+        sleep(2)
+        shoot("25-open-home")
+        hinge.angle = 0
+        sleep(4)
+        shoot("26-closed-again")
+    }
+
+    /// Turns notifications on in Settings, asks for a test one and opens the story from it.
+    func testNotification() throws {
+        signIn()
+        let account = page("Account and settings")
+        XCTAssertTrue(appears(account, within: 60), "The account button is missing")
+        account.tap()
+        let general = page("General")
+        XCTAssertTrue(appears(general, within: 60), "Settings did not open")
+        general.tap()
+        let news = app.webViews.switches.firstMatch
+        XCTAssertTrue(appears(news, within: 60), "The phone's settings are missing")
+        shoot("12-settings")
+        news.tap()
+        let allow = springboard.alerts.buttons.element(boundBy: 1)
+        if allow.waitForExistence(timeout: 10) { allow.tap() }
+        sleep(2)
+        shoot("13-notifications-on")
+        guard news.value as? String == "1" else {
+            throw XCTSkip("This simulator's notification service does not answer; try on a phone")
+        }
+        let test = app.webViews.buttons["Send test notification"].firstMatch
+        for _ in 0..<4 where !test.isHittable { app.swipeUp(velocity: .slow) }
+        test.tap()
+        XCUIDevice.shared.press(.home)
+        sleep(4)
+        shoot("14-notification")
+        let shade = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.0))
+        shade.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)))
+        sleep(2)
+        shoot("15-notification-center")
+        let notice = springboard.otherElements.matching(identifier: "NotificationCell").firstMatch
+        let short = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'NewsFlux'")).firstMatch
+        (notice.exists ? notice : short).tap()
+        sleep(6)
+        shoot("16-opened-from-notification")
+        XCTAssertEqual(app.state, .runningForeground)
     }
 }

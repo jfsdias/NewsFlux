@@ -32,7 +32,7 @@ struct OpenCatchUpIntent: AppIntent {
 }
 
 struct OpenStarredIntent: AppIntent {
-    static let title: LocalizedStringResource = "Open Starred"
+    static let title: LocalizedStringResource = "Open Saved"
     static let description = IntentDescription("Opens the stories you saved.")
     static var supportedModes: IntentModes { .foreground }
 
@@ -118,7 +118,7 @@ struct MarkStoryReadIntent: AppIntent {
 
 struct SaveStoryIntent: AppIntent {
     static let title: LocalizedStringResource = "Save story"
-    static let description = IntentDescription("Saves one story to Starred.")
+    static let description = IntentDescription("Adds one story to Saved.")
     static var parameterSummary: some ParameterSummary { Summary("Save \(\.$story)") }
 
     @Parameter(title: "Story") var story: StoryEntity
