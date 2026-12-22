@@ -15,6 +15,22 @@ const headlines =
 // Measure one snapshot so virtualized rows cannot change between counting and checking them.
 const checkHeadlines = async (page) => {
   await page.evaluate(() => document.fonts.ready)
+  const clippedSources = await page
+    .locator(
+      ".mag-eyebrow, .grid-card-source > span, .card-source-title, .list-entry-source-title, .row-card-source, .tile-card-source, .editorial-brief-source",
+    )
+    .filter({ visible: true })
+    .evaluateAll((sources) =>
+      sources
+        .filter(
+          (source) =>
+            getComputedStyle(source).textOverflow === "ellipsis" ||
+            source.scrollWidth > source.clientWidth + 1 ||
+            source.scrollHeight > source.clientHeight + 1,
+        )
+        .map((source) => source.textContent),
+    )
+  expect(clippedSources).toEqual([])
   const failures = await page
     .locator(headlines)
     .filter({ visible: true })
