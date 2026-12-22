@@ -205,7 +205,7 @@ for (const posture of holdThemes) {
 
     if (posture.viewport === INNER_PORTRAIT) {
       // "Later" saves the article (stars it) and closes the sheet.
-      await sheet(page).getByRole("button", { name: "Later" }).click()
+      await sheet(page).getByRole("button", { name: "Save" }).click()
       await expect(sheet(page)).toBeHidden()
       await expect.poll(() => starredIds(mock)).toContain(501)
     } else {

@@ -962,6 +962,7 @@ const ArticleDetail = forwardRef((_, ref) => {
     <ActionButtons
       immersive={immersive}
       isPhotoSliderVisible={isPhotoSliderVisible}
+      readerWidth={readerWidth}
       scrollContainerRef={scrollContainerRef}
       optimizedReading={{
         available: canOptimizeReading,

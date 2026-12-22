@@ -70,6 +70,12 @@
   background-color: transparent;
 }
 
+/* Opaque while it moves, over the transparent rule above: the swipe's colour shows beside the story,
+   never behind its text. */
+.article-entry-card-shell.entry-swiping > .article-entry.editorial-module.grid-card-wrapper {
+  background-color: var(--nf-surface-content, var(--color-bg-1));
+}
+
 .editorial-module .grid-card-media {
   border-radius: var(--nf-radius-card, 8px);
 }

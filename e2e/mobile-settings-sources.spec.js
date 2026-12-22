@@ -463,7 +463,7 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
 
       // Items that are already tabs are not repeated.
       const body = page.getByTestId("sources-page")
-      for (const name of ["All", "Today", "Starred", "History"]) {
+      for (const name of ["All", "Today", "Saved", "History"]) {
         await expect(body.getByRole("link", { name, exact: true })).toHaveCount(0)
       }
 

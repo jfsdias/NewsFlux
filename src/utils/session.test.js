@@ -94,3 +94,20 @@ test("startSession and clearSession maintain auth and verified server state", ()
   assert.equal(dataState.get().version, "")
   assert.equal(dataState.get().currentUser, null)
 })
+
+test("the saves waiting from notifications never outlive a session, nor enter a new one", () => {
+  const deleted = []
+  Object.defineProperty(globalThis, "caches", {
+    configurable: true,
+    value: { delete: async (name) => deleted.push(name) },
+  })
+  try {
+    clearSession()
+    assert.ok(deleted.includes("newsflux-notification-saves"))
+    deleted.length = 0
+    startSession({ server: "https://miniflux.example.test", token: "t" }, "2.3.4", { id: 8 })
+    assert.ok(deleted.includes("newsflux-notification-saves"))
+  } finally {
+    delete globalThis.caches
+  }
+})

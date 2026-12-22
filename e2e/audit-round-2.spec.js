@@ -368,6 +368,7 @@ for (const appTheme of ["light", "dark"]) {
           )
           const icon = button.querySelector(".reader-rail__icon")
           result[tone] = {
+            bar: getComputedStyle(button.closest(".reader-rail")).backgroundColor,
             glass: getComputedStyle(button).backgroundColor,
             tint: getComputedStyle(icon).backgroundColor,
             glyph: getComputedStyle(icon).color,
@@ -375,11 +376,11 @@ for (const appTheme of ["light", "dark"]) {
         }
         return { ...result, page: page_.backgroundColor }
       })
-      // Backdrop: the page tint, then the glass fill, then the tinted circle behind the glyph.
+      // Backdrop: the page tint, the bar (phones), the button's glass (the rail), then the tinted circle behind the glyph.
       const pageColour = channels(tones.page)
       for (const tone of ["later", "dismiss"]) {
-        const { glass, glyph, tint } = tones[tone]
-        const backdrop = over(tint, over(glass, pageColour.slice(0, 3)))
+        const { bar, glass, glyph, tint } = tones[tone]
+        const backdrop = over(tint, over(glass, over(bar, pageColour.slice(0, 3))))
         const ratio = contrast(channels(glyph).slice(0, 3), backdrop)
         expect(
           ratio,

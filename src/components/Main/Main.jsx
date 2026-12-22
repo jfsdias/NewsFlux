@@ -9,10 +9,12 @@ import { ContextProvider } from "@/components/Content/ContentContext"
 import FeedDiscoveryPrompt, { UrlText } from "@/components/FeedDiscovery/FeedDiscoveryPrompt"
 import SettingsModalContent from "@/components/Settings/SettingsModalContent"
 import AccessibleModal from "@/components/ui/AccessibleModal"
+import useAppBadge from "@/hooks/useAppBadge"
 import useAppData from "@/hooks/useAppData"
 import useFeedDiscoveryPrompt from "@/hooks/useFeedDiscoveryPrompt"
 import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle, { setSettingsOpenRequested, setSharedFeedUrl } from "@/hooks/useModalToggle"
+import useNotificationSaves from "@/hooks/useNotificationSaves"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import { appTourRequestedState, startRequestedAppTour } from "@/store/appTourState"
@@ -626,11 +628,19 @@ const AddFeedModal = () => {
   )
 }
 
+// The installed app's ties to the system: its icon and its notifications.
+const SystemTies = () => {
+  useAppBadge()
+  useNotificationSaves()
+  return null
+}
+
 const Main = () => (
   <main className="main" id="main-content" tabIndex={-1}>
     <ContextProvider>
       <Outlet />
     </ContextProvider>
+    <SystemTies />
     <SettingsModal />
     <AddFeedModal />
   </main>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
+import useScreenWakeLock from "@/hooks/useScreenWakeLock"
 import {
   buildSpeechQueue,
   findQueueIndexForBlock,
@@ -145,6 +146,9 @@ export default function useArticleSpeech({ articleId, content, scrollRef, title 
     },
     [speak],
   )
+
+  // Listening stops when the page is hidden, so the screen may not switch itself off meanwhile.
+  useScreenWakeLock(status === SPEECH_STATUS.PLAYING)
 
   // Another article (or closing the reader) ends the session, and so does new content in this
   // one (the full article fetched on demand): the queue holds the text that was on screen.

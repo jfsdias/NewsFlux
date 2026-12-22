@@ -110,14 +110,14 @@ test.describe("NF-E02 Smart Views", () => {
 
     // Move the second item above the first; DOM order is the persistence contract.
     await page.getByRole("button", { name: "Move Second view up" }).click()
-    await expect(page.locator('[aria-label="Saved views"] li').first()).toContainText("Second view")
+    await expect(page.locator('[aria-label="My views"] li').first()).toContainText("Second view")
 
     // Delete is explicit (in-app confirmation) and must remove only the selected saved view.
     await page.getByRole("button", { name: "Delete Second view", exact: true }).first().click()
     await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click()
     await expect(page.getByRole("dialog")).toHaveCount(1)
     await expect(
-      page.locator('[aria-label="Saved views"]').getByText("Second view", { exact: true }),
+      page.locator('[aria-label="My views"]').getByText("Second view", { exact: true }),
     ).toHaveCount(0)
 
     // Reopen the modal to prove rename/reorder/delete survived component remount.
@@ -126,7 +126,7 @@ test.describe("NF-E02 Smart Views", () => {
     await expect(page.getByRole("dialog").getByText("Renamed view")).toBeVisible()
     await expect(page.getByRole("dialog").getByText(QUERY_A)).toBeVisible()
     await expect(
-      page.locator('[aria-label="Saved views"]').getByText(QUERY_B, { exact: true }),
+      page.locator('[aria-label="My views"]').getByText(QUERY_B, { exact: true }),
     ).toHaveCount(0)
     expect(await mock.mutations()).toEqual([])
   })

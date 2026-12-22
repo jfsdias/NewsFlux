@@ -1,6 +1,7 @@
 /*
- * Immersive reader side rail and floating Back button (docs/design/immersive-reader.md). Round
- * glass buttons, 48px (44px minimum on the smallest screens), stacked on the trailing edge and
+ * Immersive reader controls and floating Back button (docs/design/immersive-reader.md). On a reader
+ * up to 520px wide they are one horizontal bar at the bottom (the last section of this file); wider,
+ * a side rail. Rail: round glass buttons, 48px (44px minimum on the smallest screens), stacked on the trailing edge and
  * anchored low, where a thumb rests. They float over the hero and the tint, so the glass keeps
  * its own polarity instead of following the page; reduced transparency makes it solid.
  */
@@ -9,6 +10,8 @@
   --imm-rail-gap: 10px;
   --imm-rail-edge: 12px;
   --imm-glass-fill: rgb(18 18 20 / 44%);
+  --imm-bar-fill: rgb(24 24 27 / 88%);
+  --imm-bar-solid: #18181b;
   --imm-glass-border: rgb(255 255 255 / 16%);
   --imm-glass-ink: #f5f1ea;
   --imm-glass-shadow: 0 6px 18px rgb(0 0 0 / 28%);
@@ -27,6 +30,8 @@
 
 body:not([arco-theme="dark"]) .imm-chrome {
   --imm-glass-fill: rgb(255 255 255 / 66%);
+  --imm-bar-fill: rgb(255 255 255 / 90%);
+  --imm-bar-solid: #fff;
   --imm-glass-border: rgb(20 16 12 / 12%);
   --imm-glass-ink: #1f1b16;
   --imm-glass-shadow: 0 6px 18px rgb(40 30 20 / 16%);
@@ -43,6 +48,8 @@ body:not([arco-theme="dark"]) .imm-chrome {
 .article-container[data-reader-theme="black"] .imm-chrome,
 .article-container[data-reader-theme="warm-night"] .imm-chrome {
   --imm-glass-fill: rgb(18 18 20 / 44%);
+  --imm-bar-fill: rgb(24 24 27 / 88%);
+  --imm-bar-solid: #18181b;
   --imm-glass-border: rgb(255 255 255 / 16%);
   --imm-glass-ink: #f5f1ea;
   --imm-glass-shadow: 0 6px 18px rgb(0 0 0 / 28%);
@@ -58,6 +65,8 @@ body:not([arco-theme="dark"]) .imm-chrome {
 .article-container[data-reader-theme="light"] .imm-chrome,
 .article-container[data-reader-theme="sepia"] .imm-chrome {
   --imm-glass-fill: rgb(255 255 255 / 66%);
+  --imm-bar-fill: rgb(255 255 255 / 90%);
+  --imm-bar-solid: #fff;
   --imm-glass-border: rgb(20 16 12 / 12%);
   --imm-glass-ink: #1f1b16;
   --imm-glass-shadow: 0 6px 18px rgb(40 30 20 / 16%);
@@ -255,5 +264,56 @@ body:not([arco-theme="dark"]) .imm-chrome {
   }
   .reader-rail.reader-rail--hidden:not(:focus-within) {
     transform: none;
+  }
+}
+
+/*
+ * The bottom bar: readers up to 520px wide (phones, a page of the open Duo) in windows taller than
+ * 480px, when the phone is not half-folded. isReaderBarLayout decides; this only follows the class.
+ * One glass capsule within thumb reach, so the text keeps the full width of the screen. Its insets,
+ * padding and border are READER_BAR_CHROME.
+ */
+.imm-chrome.imm-chrome--bar .reader-rail {
+  right: 10px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+  left: 10px;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--imm-glass-border);
+  border-radius: 999px;
+  background-color: var(--imm-bar-fill);
+  box-shadow: var(--imm-glass-shadow);
+  pointer-events: auto;
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+
+.imm-chrome.imm-chrome--bar .reader-rail .reader-rail__button.nf-round-glass {
+  border: 0;
+  background-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* It leaves through the bottom edge, whatever the text direction. */
+.imm-chrome.imm-chrome--bar .reader-rail.reader-rail--hidden:not(:focus-within) {
+  transform: translateY(calc(100% + env(safe-area-inset-bottom, 0px) + 18px));
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .imm-chrome.imm-chrome--bar .reader-rail.reader-rail--hidden:not(:focus-within) {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .imm-chrome.imm-chrome--bar .reader-rail {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--imm-bar-solid);
   }
 }

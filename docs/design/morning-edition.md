@@ -4,13 +4,13 @@
 
 Owner feedback on v1: it looked good but one story at a time, for someone with many sources, made
 the reader anxious. Catch up is now a magazine: a page of several stories at once, turned like a
-page. The one-card triage (Skip / Later / Open, swipe-to-skip, single-card keys, MorningActionBar)
+page. The one-card triage (Skip / Save / Open, swipe-to-skip, single-card keys, MorningActionBar)
 is gone, with its copy and tests.
 
 ### Decisions (owner, fixed)
 
 1. The magazine **replaces** the one-card mode. There is no toggle back.
-2. **Turning a page forward marks that page's stories read**, except starred ones, with Undo for a
+2. **Turning a page forward marks that page's stories read**, except saved ones, with Undo for a
    few seconds. Turning back marks nothing.
 
 Dark theme is the primary target. All copy is time-neutral.
@@ -46,19 +46,19 @@ Dark theme is the primary target. All copy is time-neutral.
   "Section · n / N". The keys follow the app's rules (hotkeys-schema.js): `J` advances and `K`
   goes back in every browsing direction, and the arrows and swipes swap when
   `contentBrowsingDirection` is RTL. A spread turns two pages at a time.
-- A forward turn sends **one** batch `updateEntriesStatus` PUT with the page's unread, unstarred
+- A forward turn sends **one** batch `updateEntriesStatus` PUT with the page's unread, unsaved
   stories (Catch up is a read-through mode, so this holds whatever `markReadBy` says for the
   lists) and shows the undo toast "5 marked read · Undo" in the footer. Undo (button, `Z`, ⌘Z)
   restores them with one batch PUT and returns to that page. If Miniflux refuses, the stories stay
   unread (optimistic rollback), an error toast says so, and the reader stays on the page turned to.
 - `aria-live` announces each arrival: "Page 4 of 12, Technology. 5 marked read."
 - After the last page: the caught-up page (stories marked read this session, saved count, "Open
-  Later list", "Done"). Nothing unread at entry: the same page with "Nothing new right now".
+  Saved list", "Done"). Nothing unread at entry: the same page with "Nothing new right now".
 
 ### Per story
 
 - Tap / Enter opens the reader (and marks that story read); back returns to the same page.
-- Star toggle labelled "Later" (starred stories are never marked by a turn).
+- Save toggle labelled "Save" (saved stories are never marked by a turn).
 - Long-press (500 ms) or the lead's Summarize button (`S`) opens the SummarySheet, labelled
   "Summary · NewsFlux".
 
@@ -71,7 +71,7 @@ there is nothing to undo), Summarize (the lead). Keys are ≥150px tall on the i
 ### Copy (`morning_edition.*`)
 
 "Page %{page} of %{total}, %{section}" · "%{section} · %{page} / %{total}" · "%{smart_count} marked
-read" · "Undo" · "Previous page" · "Next page" · "Read" · "Later" · "Summarize" · "Sections" ·
+read" · "Undo" · "Previous page" · "Next page" · "Read" · "Save" · "Summarize" · "Sections" ·
 "That's the last page" · "Nothing new right now" · "Couldn't mark this page as read. Its stories
 are still unread."
 
@@ -97,7 +97,7 @@ The owner reads NewsFlux mostly at night; the morning was only the first example
   sidebar icon: a check circle instead of the sun.
 - Route: `/catch-up` is canonical. `/morning` and `/morning/*` redirect to the same path under
   `/catch-up` in place (history replace), keeping the query and hash (`src/pages/CatchUpRedirect.jsx`).
-- Copy: "{n} new"; Caught-up "{n} stories triaged · {m} saved for later"; empty "Nothing new right
+- Copy: "{n} new"; Caught-up "{n} stories triaged · {m} saved"; empty "Nothing new right
   now"; loading "Gathering new stories…"; error "New stories could not be loaded." No "overnight",
   "this morning" or "last night" anywhere.
 - Queue: unchanged and already time-neutral: unread entries, oldest first, no time window.
@@ -115,7 +115,7 @@ The owner reads NewsFlux mostly at night; the morning was only the first example
 - Reader Summarize button: the reader always offers a visible **Summarize** button that opens the
   summary sheet, as the hold does. It is shown only while
   the article can be summarized (`canSummarize` and the body is not pending). Wide windows: an icon
-  button (thunderbolt, as on the deck) before Star in the top bar. Compact windows: the thumb bar gets
+  button (thunderbolt, as on the deck) before Save in the top bar. Compact windows: the thumb bar gets
   a sixth slot before More (every slot is 64×48 at 466px), and Summarize is the first row of the More
   sheet. Closing the sheet with Esc stays in the article and returns focus to the button.
   Hold-to-summarize is unchanged (it yields to text selection and fires only on blank space).
@@ -143,10 +143,10 @@ an explicit end.
 | Action    | Button (always visible)        | Accelerator                  | Effect on Miniflux                                                                                                                         |
 | --------- | ------------------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Skip      | `Skip` (×)                     | swipe left, `←`/`J`          | mark entry **read**, advance                                                                                                               |
-| Later     | `Later` (bookmark)             | swipe right, `→`/`L`         | **star** entry (+ mark read), advance                                                                                                      |
+| Save      | `Save` (bookmark)              | swipe right, `→`/`L`         | **save** entry (+ mark read), advance                                                                                                      |
 | Open      | `Open` (primary)               | tap card, `Enter`/`O`        | open in the existing reader (ArticleDetail); on return, entry counts as decided (read)                                                     |
 | Summarize | `Summarize`                    | long-press card ≥500 ms, `S` | open SummarySheet using the existing `useArticleSummary` / article-intelligence-summary path; the gesture is the consent and sends at once |
-| Undo      | toast `Skipped “…” · Undo` 5 s | `Z`/`⌘Z`                     | revert last decision (unread / unstar) and restore card                                                                                    |
+| Undo      | toast `Skipped “…” · Undo` 5 s | `Z`/`⌘Z`                     | revert last decision (unread / unsaved) and restore card                                                                                   |
 
 Buttons are the contract; gestures and keys are accelerators. Every action announces via an
 `aria-live="polite"` region. Reduced-motion: no fling animation, cross-fade only.
@@ -158,7 +158,7 @@ Buttons are the contract; gestures and keys are accelerators. Every action annou
 - Folder filter = Miniflux **categories**, as a horizontal chip row: `All · N` + one chip per category
   with its unread count (hide categories with 0). Persist the last chip in local settings.
 - Progress: `7 of 42` (tabular-nums) + thin progress bar. End: **Caught-up card** ("You're caught up ·
-  42 stories this morning · 9 saved for later") with buttons `Open Later list` (→ /starred) and `Done`.
+  42 stories this morning · 9 saved") with buttons `Open Saved list` (→ /starred) and `Done`.
 - Empty at entry → the same Caught-up card ("Nothing new since last night").
 
 ## Entry point / route
@@ -187,8 +187,8 @@ Buttons are the contract; gestures and keys are accelerators. Every action annou
   ActionBar 48px.
 - Portrait (669×951, 466×678): image-on-top card, same ActionBar.
 - ActionBar: 4 buttons, height 56 (48 on outer), Skip `--me-skip-bg #E6DACA / text #3B2F25`,
-  Later `#D2AD62 / #17120E`, Open `--nf-accent` filled, Summarize soft AI gradient. ≥4.5:1 each.
-  Dark theme: Skip `#2A231D/#EDE6DD`, Later same brass, Open accent, Summarize gradient 28%.
+  Save `#D2AD62 / #17120E`, Open `--nf-accent` filled, Summarize soft AI gradient. ≥4.5:1 each.
+  Dark theme: Skip `#2A231D/#EDE6DD`, Save same brass, Open accent, Summarize gradient 28%.
 
 ## Stage 2 — Desk (laptop) mode
 
@@ -203,20 +203,20 @@ Buttons are the contract; gestures and keys are accelerators. Every action annou
 
 - In ArticleDetail's reading column: press-and-hold ≥ 550 ms without moving >10px and without a text
   selection starting → ripple rings at the touch point + progress arc; at 1.2 s total, open the
-  SummarySheet (bottom sheet, `role="dialog"`, close button, "Read the article"/"Later"). Release early →
+  SummarySheet (bottom sheet, `role="dialog"`, close button, "Read the article"/"Save"). Release early →
   cancel silently. Must not break text selection, link taps, scroll, or the existing reader gestures.
   Keyboard/a11y path: the existing Summarize command remains.
 - Provenance label: "Summary · NewsFlux" (server summary). Never say "Apple Intelligence"/"on-device".
 
 ## Copy (en-US locale keys under `morning_edition.*`)
 
-Title "Morning Edition"; "{n} new overnight"; "{i} of {n}"; Skip / Later / Open / Summarize;
-"Skipped “{title}”" / "Saved “{title}” for later" · "Undo"; Caught-up strings above. Use polyglot
+Title "Morning Edition"; "{n} new overnight"; "{i} of {n}"; Skip / Save / Open / Summarize;
+"Skipped “{title}”" / "Saved “{title}” · "Undo"; Caught-up strings above. Use polyglot
 `smart_count` plurals.
 
 ## Tests (TDD, Playwright with the existing Miniflux mocks; viewports 951×669, 678×466, 669×951, 466×678, touch)
 
-1. Queue shows one card; counter; Skip marks read + advances; Later stars + advances; Undo restores.
+1. Queue shows one card; counter; Skip marks read + advances; Save marks saved + advances; Undo restores.
 2. Folder chip filters the queue and counts.
 3. Caught-up card after the last decision; empty state.
 4. Landscape: image box is left of the text box; portrait: image above text.

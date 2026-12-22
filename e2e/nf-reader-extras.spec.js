@@ -42,7 +42,19 @@ const stubSpeech = () => {
     getVoices: () => [{ default: true, lang: "en-US", localService: true, name: "Stub" }],
     speak: (utterance) => spoken.push(utterance),
   }
-  globalThis.__speech = { spoken, state }
+  // Screen locks held now: Listen keeps the screen on only while it speaks.
+  const locks = new Set()
+  Object.defineProperty(navigator, "wakeLock", {
+    configurable: true,
+    value: {
+      request: async () => {
+        const lock = { release: async () => void locks.delete(lock) }
+        locks.add(lock)
+        return lock
+      },
+    },
+  })
+  globalThis.__speech = { locks, spoken, state }
   Object.defineProperty(globalThis, "speechSynthesis", { configurable: true, value: synth })
   globalThis.SpeechSynthesisUtterance = FakeUtterance
 }
@@ -172,10 +184,15 @@ test("NF-READER-EXTRAS-2: Listen is hidden without speech support and drives a m
     expect(texts.every((text) => text.length > 0 && text.length <= 200)).toBe(true)
   })
 
+  const heldLocks = () => page.evaluate(() => globalThis.__speech.locks.size)
+
   await test.step("pause cancels and resume speaks the same chunk again", async () => {
     const before = await page.evaluate(() => globalThis.__speech.spoken.length)
+    await expect.poll(heldLocks).toBe(1)
     await player.getByRole("button", { name: "Pause" }).click()
+    await expect.poll(heldLocks).toBe(0)
     await player.getByRole("button", { name: "Resume" }).click()
+    await expect.poll(heldLocks).toBe(1)
     await expect.poll(() => page.evaluate(() => globalThis.__speech.spoken.length)).toBe(before + 1)
     const texts = await page.evaluate(() => globalThis.__speech.spoken.map(({ text }) => text))
     expect(texts.at(-1)).toBe(texts.at(-2))
@@ -209,6 +226,7 @@ test("NF-READER-EXTRAS-2: Listen is hidden without speech support and drives a m
     await expect(player).toBeVisible()
     await player.getByRole("button", { name: "Stop listening" }).click()
     await expect(player).toHaveCount(0)
+    await expect.poll(heldLocks).toBe(0)
   })
 
   expect(errors).toEqual([])

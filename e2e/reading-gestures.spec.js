@@ -152,6 +152,18 @@ test.describe("row swipes", () => {
     await expect(indicator).toContainText("Mark as read")
     await expect(indicator).toHaveAttribute("data-side", "right")
     await expect(indicator).toHaveClass(/entry-swipe-indicator-armed/)
+    // Whatever its shape, the moving story is opaque: the action's colour never shows behind text.
+    const backgrounds = await swipeRows(page).evaluateAll((shells) =>
+      shells.map((shell) => {
+        shell.classList.add("entry-swiping")
+        const story = shell.querySelector(
+          ":scope > .article-entry, :scope > .article-entry-card-content",
+        )
+        return `${story.className}: ${getComputedStyle(story).backgroundColor}`
+      }),
+    )
+    expect(backgrounds.length).toBeGreaterThan(0)
+    expect(backgrounds.filter((value) => /: rgba\(/.test(value))).toEqual([])
     await shot(page, "row-swipe-left-466-dark")
     await release()
 
@@ -180,7 +192,7 @@ test.describe("row swipes", () => {
     const release = await swipeRow(page, row, 180, { release: false })
     await expect(row).toHaveAttribute("data-swipe-action", "star")
     const indicator = row.locator(".entry-swipe-indicator")
-    await expect(indicator).toContainText("Save for later")
+    await expect(indicator).toContainText("Save")
     await expect(indicator).toHaveAttribute("data-side", "left")
     await expect(row.locator(".entry-swipe-indicator-star")).toBeVisible()
     await shot(page, "row-swipe-right-466-dark")
@@ -188,7 +200,7 @@ test.describe("row swipes", () => {
 
     await expect.poll(() => isStarred(mock, entryId)).toBe(true)
     expect(await isRead(mock, entryId)).toBe(readBefore)
-    await expect(page.getByText("Saved for later", { exact: true })).toBeVisible()
+    await expect(page.getByRole("alert").getByText("Saved", { exact: true })).toBeVisible()
     await expect(page).toHaveURL(/\/all$/)
     await page.getByRole("button", { name: "Undo", exact: true }).click()
     await expect.poll(() => isStarred(mock, entryId)).toBe(false)
@@ -197,7 +209,7 @@ test.describe("row swipes", () => {
     await row.locator("a.article-entry").focus()
     await page.keyboard.press("Shift+F10")
     await expect(page.getByRole("menuitem", { name: /^Mark as (read|unread)$/ })).toBeVisible()
-    await expect(page.getByRole("menuitem", { name: "Star" })).toBeVisible()
+    await expect(page.getByRole("menuitem", { name: "Save" })).toBeVisible()
     await page.keyboard.press("Escape")
     expect(errors).toEqual([])
   })
@@ -211,8 +223,8 @@ test.describe("row swipes", () => {
     const section = await openReadingSettings(page)
     const group = section.getByRole("radiogroup", { name: "Swipe a story left to" })
     await expect(group.getByRole("radio", { name: "Mark read or unread" })).toBeChecked()
-    await group.getByText("Later", { exact: true }).click()
-    await expect(group.getByRole("radio", { name: "Later" })).toBeChecked()
+    await group.getByText("Save", { exact: true }).click()
+    await expect(group.getByRole("radio", { name: "Save" })).toBeChecked()
     expect(
       await page.evaluate(() => JSON.parse(localStorage.getItem("settings")).swipeLeftAction),
     ).toBe("later")
@@ -224,7 +236,7 @@ test.describe("row swipes", () => {
     const starId = await entryIdOf(starRow)
     const releaseLeft = await swipeRow(page, starRow, -180, { release: false })
     await expect(starRow).toHaveAttribute("data-swipe-action", "star")
-    await expect(starRow.locator(".entry-swipe-indicator")).toContainText("Save for later")
+    await expect(starRow.locator(".entry-swipe-indicator")).toContainText("Save")
     await releaseLeft()
     await expect.poll(() => isStarred(mock, starId)).toBe(true)
 
@@ -370,9 +382,7 @@ test.describe("quick tour", () => {
     await expect(dialog).toBeVisible()
     await expect(dialog).toHaveAttribute("aria-modal", "false")
     await expect(dialog).toContainText("Step 1 of 3")
-    await expect(dialog).toContainText(
-      "left to mark it read or unread, or right to save it for later",
-    )
+    await expect(dialog).toContainText("left to mark it read or unread, or right to save it")
     await expect(dialog.getByRole("button", { name: "Next" })).toBeFocused()
     await settle(page)
     await shot(page, "tour-step-1-466-dark")
@@ -435,9 +445,7 @@ test.describe("quick tour", () => {
     const { page, errors } = await openPhone(openApp, { settings: { swipeLeftAction: "later" } })
     await expect(tour(page)).toBeVisible()
     // The swipe step follows the swapped sides.
-    await expect(tour(page)).toContainText(
-      "left to save it for later, or right to mark it read or unread",
-    )
+    await expect(tour(page)).toContainText("left to save it, or right to mark it read or unread")
     // Tapping a story opens it at once; the tour gives way and counts as seen.
     await cards(page).first().tap()
     await expect(page).toHaveURL(/\/entry\/\d+$/)

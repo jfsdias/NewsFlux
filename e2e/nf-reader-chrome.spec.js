@@ -48,7 +48,7 @@ for (const { width, height, phone } of VIEWPORTS) {
       await page.emulateMedia({ colorScheme: theme })
       const bar = page.locator(".action-buttons")
       const close = page.getByRole("button", { name: "Back to list" }).first()
-      const star = page.getByRole("button", { name: /^(Star|Unstar)$/ })
+      const star = page.getByRole("button", { name: /^(Save|Remove from Saved)$/ })
       const aa = page.getByRole("button", {
         name: phone ? "Text" : "Text and reading options",
         exact: true,

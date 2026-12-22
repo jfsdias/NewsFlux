@@ -39,7 +39,7 @@ test("NF-READER-BAR-1: compact reader bottom action bar, scroll hide and copy li
       "Back to list",
       "Previous article",
       "Next article",
-      /^(Star|Unstar)$/,
+      /^(Save|Remove from Saved)$/,
       "More actions",
     ]) {
       const control = bar.getByRole("button", { name })
@@ -57,7 +57,7 @@ test("NF-READER-BAR-1: compact reader bottom action bar, scroll hide and copy li
   })
 
   await test.step("star toggles from the bar", async () => {
-    const star = bar.getByRole("button", { name: /^(Star|Unstar)$/ })
+    const star = bar.getByRole("button", { name: /^(Save|Remove from Saved)$/ })
     const before = await star.getAttribute("aria-pressed")
     await star.click()
     await expect(star).not.toHaveAttribute("aria-pressed", before)
@@ -124,7 +124,7 @@ test("NF-READER-BAR-2: wide reader keeps the top arrows and shows no bottom bar"
     page.locator(".action-buttons").getByRole("button", { name: "Next article" }),
   ).toBeVisible()
   await expect(
-    page.locator(".action-buttons").getByRole("button", { name: /^(Star|Unstar)$/ }),
+    page.locator(".action-buttons").getByRole("button", { name: /^(Save|Remove from Saved)$/ }),
   ).toBeVisible()
   expect(errors).toEqual([])
 })

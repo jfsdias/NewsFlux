@@ -63,7 +63,7 @@ computed locally in the worker. "Not clickbait" feedback is stored locally per f
 
 The prominence score's affinity (phase 2b) calls `POST /api/story-candidates/v1/affinity` on the
 same own story-ranker sidecar: the request carries `id` + `title` only — the candidates (the
-entries being scored; `id` always present) and the history (the owner's starred titles with their
+entries being scored; `id` always present) and the history (the owner's saved titles with their
 entry `id`, plus read-to-end titles with NO `id` key — an explicit `"id": null` is rejected by the
 server — sent only while "learn from reading" is on, enforced inside the client store at send
 time; titles truncated to 300 code points) — and the answer is the per-candidate max cosine,
