@@ -305,7 +305,7 @@ This addendum records what merged on `main` on 2026-12-07, up to `5bd2655c800a08
 - LiteLLM translation output-token and RPM limits (#383).
 - AI tap on fetched content saves the full text to Miniflux (#385); alternatives: block with a hint, or auto-save default on.
 - Validate story grouping on real feeds with `scripts/story-calibration-local.js` on a file outside the repository (#387).
-- Judge at most 60 Home groups and near misses from a `scripts/story-calibration-export.sql` dump with `scripts/story-calibration-review.js`, which prints a GATE block of numbers without titles.
+- Judge at most 60 Home groups and near misses from a `scripts/story-calibration-export.sql` dump with `scripts/story-calibration-review.js`, which prints a GATE block of numbers without titles. First run by the owner on 2026-12-22: `GATE=FAIL` (14 of 44 judged groups mixed stories); the matcher is corrected before NF-0906 starts.
 
 ---
 

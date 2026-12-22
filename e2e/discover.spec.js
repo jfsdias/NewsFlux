@@ -306,6 +306,46 @@ for (const viewport of [
     await page.screenshot({
       path: `${SHOTS}/dark-${viewport.width}x${viewport.height}.png`,
     })
+
+    // A headline is never cut: the longest one wraps inside its card, clear of the card's actions.
+    const longTitle = `Harbor authority announces a new timetable for the reopening of the main port after extensive repairs to the breakwater, the completion of safety inspections and a public hearing ${"waterfront".repeat(6)}`
+    await page.route("**/api/discover/v1/headlines**", async (route) => {
+      const response = await route.fetch()
+      const data = await response.json()
+      for (const item of data.items) {
+        item.title = longTitle
+      }
+      await route.fulfill({ response, json: data })
+    })
+    await topicChip(page, "Sports").click()
+    await expect(rows(page).first().getByRole("link")).toContainText(longTitle)
+    await page.evaluate(() => document.fonts.ready)
+    const cut = await rows(page).evaluateAll((items) =>
+      items.flatMap((row) => {
+        const link = row.querySelector(".discover-row-link")
+        const text = document.createRange()
+        text.selectNodeContents(link.firstChild)
+        const title = text.getBoundingClientRect()
+        const card = row.getBoundingClientRect()
+        const actions = row.querySelector(".discover-row-actions")?.getBoundingClientRect()
+        const problems = []
+        if (link.scrollHeight > link.clientHeight + 1 || link.scrollWidth > link.clientWidth + 1) {
+          problems.push(`cut: ${link.clientHeight}px of ${link.scrollHeight}px`)
+        }
+        if (title.bottom > card.bottom + 1 || title.right > card.right + 1) {
+          problems.push("leaves the card")
+        }
+        // The actions sit beside the headline, or below it on a narrow screen.
+        if (actions && title.right > actions.left + 1 && title.bottom > actions.top + 1) {
+          problems.push("runs under the actions")
+        }
+        return problems
+      }),
+    )
+    expect(cut).toEqual([])
+    expect(await noHorizontalOverflow(page)).toBe(true)
+    await page.screenshot({ path: `${SHOTS}/long-title-${viewport.width}.png` })
+    await page.unrouteAll({ behavior: "wait" })
   })
 }
 
