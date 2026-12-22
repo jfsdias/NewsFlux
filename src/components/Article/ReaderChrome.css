@@ -176,11 +176,9 @@
 
 .article-end__from {
   min-width: 0;
-  overflow: hidden;
   color: var(--nf-text-tertiary);
   font: var(--nf-type-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .article-end__original {
@@ -254,11 +252,9 @@
 
 .article-end__meta {
   margin-top: 2px;
-  overflow: hidden;
   color: var(--nf-text-tertiary);
   font: var(--nf-type-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .article-end__thumb {

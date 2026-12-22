@@ -98,9 +98,7 @@
 
 .home-page-target-label,
 .home-page-target-detail {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .home-page-target-label {

@@ -321,17 +321,17 @@
   margin-left: 16px;
   width: fit-content;
   max-width: min(300px, 38vw);
-  height: 32px;
+  height: auto;
   min-height: 32px;
-  padding: 0 12px;
+  padding: 4px 12px;
   text-align: left;
 }
 
+/* It can name a folder or a source: it wraps. */
 .home-page-summary > span {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .settings-transfer-actions {
@@ -361,7 +361,6 @@
   .setting-control .home-page-summary {
     justify-content: space-between;
     max-width: none;
-    height: var(--mobile-form-control-size);
     min-height: var(--mobile-form-control-size);
   }
 

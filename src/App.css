@@ -261,6 +261,7 @@
     display: flex;
     align-items: center;
     box-sizing: border-box;
+    height: auto;
     min-height: var(--mobile-action-menu-item-size);
     padding-top: 8px;
     padding-bottom: 8px;
@@ -275,9 +276,8 @@
 
   .mobile-action-menu .settings-menu-item > span:first-child {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .mobile-action-menu .arco-dropdown-menu-item .arco-icon {

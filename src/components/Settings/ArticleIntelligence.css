@@ -192,7 +192,7 @@
 
 /* The language names are longer than the generic 130 px settings select. */
 .setting-control .ai-language-select {
-  width: 220px;
+  width: 13.75rem;
 }
 
 /* The list lives in <body>: never wider than the screen; long names wrap instead of being cut.
