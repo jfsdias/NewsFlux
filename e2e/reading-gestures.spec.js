@@ -210,7 +210,7 @@ test.describe("row swipes", () => {
     await expect(swipeRows(page).first()).toBeVisible()
     const section = await openReadingSettings(page)
     const group = section.getByRole("radiogroup", { name: "Swipe a story left to" })
-    await expect(group.getByRole("radio", { name: "Mark read" })).toBeChecked()
+    await expect(group.getByRole("radio", { name: "Mark read or unread" })).toBeChecked()
     await group.getByText("Later", { exact: true }).click()
     await expect(group.getByRole("radio", { name: "Later" })).toBeChecked()
     expect(
@@ -235,6 +235,14 @@ test.describe("row swipes", () => {
     await expect(readRow.locator(".entry-swipe-indicator")).toContainText("Mark as read")
     await releaseRight()
     await expect.poll(() => isRead(mock, readId)).toBe(true)
+
+    // The same row is read now: the armed swipe names what it would do to THIS story — unread.
+    const releaseAgain = await swipeRow(page, readRow, 180, { release: false })
+    await expect(readRow).toHaveAttribute("data-swipe-action", "status")
+    await expect(readRow.locator(".entry-swipe-indicator")).toContainText("Mark as unread")
+    await releaseAgain()
+    await expect(page.getByText("Marked as unread", { exact: true })).toBeVisible()
+    await expect.poll(() => isRead(mock, readId)).toBe(false)
     expect(errors).toEqual([])
   })
 
@@ -362,7 +370,9 @@ test.describe("quick tour", () => {
     await expect(dialog).toBeVisible()
     await expect(dialog).toHaveAttribute("aria-modal", "false")
     await expect(dialog).toContainText("Step 1 of 3")
-    await expect(dialog).toContainText("left to mark it read, or right to save it for later")
+    await expect(dialog).toContainText(
+      "left to mark it read or unread, or right to save it for later",
+    )
     await expect(dialog.getByRole("button", { name: "Next" })).toBeFocused()
     await settle(page)
     await shot(page, "tour-step-1-466-dark")
@@ -425,7 +435,9 @@ test.describe("quick tour", () => {
     const { page, errors } = await openPhone(openApp, { settings: { swipeLeftAction: "later" } })
     await expect(tour(page)).toBeVisible()
     // The swipe step follows the swapped sides.
-    await expect(tour(page)).toContainText("left to save it for later, or right to mark it read")
+    await expect(tour(page)).toContainText(
+      "left to save it for later, or right to mark it read or unread",
+    )
     // Tapping a story opens it at once; the tour gives way and counts as seen.
     await cards(page).first().tap()
     await expect(page).toHaveURL(/\/entry\/\d+$/)
