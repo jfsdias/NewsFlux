@@ -190,7 +190,7 @@ for (const scheme of ["light", "dark"]) {
     expect(metrics.title.lineHeight).toBe("22px")
     expect(metrics.title.fontWeight).toBe("700")
     expect(metrics.unreadDot).toBe("block")
-    expect(metrics.tertiary).toBe(scheme === "light" ? "#5a6572" : "#9e9b96")
+    expect(metrics.tertiary).toBe(scheme === "light" ? "#5a6572" : "#aeaba6")
     expect(metrics.meta).not.toBe(metrics.muted)
     expect(metrics.more.width).toBeGreaterThanOrEqual(44)
     expect(metrics.more.height).toBeGreaterThanOrEqual(44)
