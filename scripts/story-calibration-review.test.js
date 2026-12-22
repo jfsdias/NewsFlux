@@ -426,8 +426,20 @@ test("--replay and --skip on the command line", () => {
   assert.ok(round.stdout.includes("SKIPPED=7\n"))
   assert.deepEqual(JSON.parse(readFileSync(answersPathOf(next), "utf8")), { "wide:5,6,7,8": "yes" })
 
+  // A third round leaves out both earlier ones.
+  const third = path.join(dir, "third.json")
+  writeFileSync(third, JSON.stringify([...runEntries(), ...wideEntries()]))
+  const skips = ["--skip", answersFile, "--skip", answersPathOf(next)]
+  const last = run([third, ...skips], "y\ny\n")
+  assert.equal(last.status, 0, last.stderr)
+  assert.ok(last.stdout.includes("SKIPPED=11\n"))
+  for (const key of ["wide:10,11,12", "wide:5,6,7,8"]) {
+    assert.ok(!Object.hasOwn(JSON.parse(readFileSync(answersPathOf(third), "utf8")), key))
+  }
+
   for (const args of [
     [file, "--skip", answersFile],
+    [file, "--skip", answersFile, "--skip", path.join(dir, "missing.json")],
     [file, "--skip", path.join(dir, "missing.json")],
     [file, "--replay", "--skip", answersFile],
     [file, "--unknown"],

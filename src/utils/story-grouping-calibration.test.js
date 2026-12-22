@@ -327,6 +327,22 @@ test("one topic is not one event: names, years, places, questions and two-story 
       "Deslizamento em Itaréu deixa 34 mortos após fortes chuvas",
       "Deslizamento em Itaréu deixa 5 mortos e mais de 30 feridos após fortes chuvas",
     ],
+    // The next step of any bill, the same words under two of them.
+    [
+      "Câmara aprova código dos jardins; projeto vai à sanção do presidente",
+      "Senado aprova bônus a guardas da Câmara; projeto vai à sanção",
+    ],
+    // A decision about the earlier decision.
+    [
+      "Prado suspende posse de Arandu até julgamento de recurso",
+      "Moura suspende decisão de Prado e libera posse de Arandu",
+    ],
+    ["Judge blocks harbor sale in Easton", "Court lifts order that blocks harbor sale in Easton"],
+    // A reaction that names the event only as what came before.
+    [
+      "Valdória publica calendário de leilões de energia para 2031",
+      "Juros recuam após Valdória publicar metas e calendário de leilões",
+    ],
     // Two stories in one headline, and a question about more than the report says.
     [
       "Valdória prepara multa para patinetes acima de 25 km/h; Miravale multa a partir de 20 km/h",
@@ -364,6 +380,19 @@ test("rewrites the old vetoes kept apart now link", () => {
     [
       "Deslizamento em Itaréu deixa 34 mortos",
       "Mais de 30 pessoas morrem em deslizamento em Itaréu",
+    ],
+    // One bill, with its next step; one later decision; one event with the same background.
+    [
+      "Assembleia aprova multa a feiras que recusarem troco a turistas estrangeiros; projeto vai à sanção",
+      "Assembleia aprova punição a feiras que recusarem cédulas a turistas; projeto vai à sanção",
+    ],
+    [
+      "Moura suspende decisão de Prado e libera posse de Arandu",
+      "Moura derruba decisão de Prado e mantém posse de Arandu no Senado",
+    ],
+    [
+      "Pescador internado em Itaréu morre após naufrágio",
+      "Morre pescador que estava internado em Itaréu após barco virar",
     ],
     // Two words changed after one name: a rewrite about it.
     [

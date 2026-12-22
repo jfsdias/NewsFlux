@@ -11,7 +11,8 @@
  *   --replay            asks nothing: what the current matcher does with the items already
  *                       answered (good groups kept, wrong ones split), in numbers only;
  *   --skip <answers>    a new round that leaves out every entry judged in an earlier answers
- *                       file, so the matcher is never graded on the examples it was fixed with.
+ *                       file (repeat it for more files), so the matcher is never graded on the
+ *                       examples it was fixed with.
  *
  * Do not commit the input or paste real titles into issues: they are your reading data.
  */
@@ -445,16 +446,19 @@ const lineReader = (rl) => {
 
 const USAGE =
   "Usage: node scripts/story-calibration-review.js <entries.json outside the repo> " +
-  "[--replay | --skip <earlier answers.json>]"
+  "[--replay | --skip <earlier answers.json> ...]"
 
 const readArguments = (argv) => {
   try {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { replay: { type: "boolean", default: false }, skip: { type: "string" } },
+      options: {
+        replay: { type: "boolean", default: false },
+        skip: { type: "string", multiple: true, default: [] },
+      },
     })
-    return positionals.length === 1 && !(values.replay && values.skip !== undefined)
+    return positionals.length === 1 && !(values.replay && values.skip.length > 0)
       ? { input: positionals[0], ...values }
       : null
   } catch {
@@ -501,16 +505,16 @@ const main = async (argv) => {
     process.stdout.write(`${replay(list, answers).join("\n")}\n`)
     return 0
   }
-  const earlier = options.skip === undefined ? {} : loadAnswers(options.skip)
-  if (options.skip !== undefined && Object.keys(earlier).length === 0) {
-    console.error("No earlier answers in the --skip file.")
+  const earlier = options.skip.map((answersFile) => loadAnswers(answersFile))
+  if (earlier.some((round) => Object.keys(round).length === 0)) {
+    console.error("No earlier answers in a --skip file.")
     return 2
   }
-  if (options.skip !== undefined && realpathSync(options.skip) === answersPathOf(file)) {
+  if (options.skip.some((answersFile) => realpathSync(answersFile) === answersPathOf(file))) {
     console.error("--skip needs the answers of another round: copy the export to a new file first.")
     return 2
   }
-  const review = buildReview(list, { skip: judgedIds(earlier) })
+  const review = buildReview(list, { skip: judgedIds(Object.assign({}, ...earlier)) })
   const { items } = review
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
   const nextLine = lineReader(rl)
