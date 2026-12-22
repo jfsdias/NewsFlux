@@ -3,8 +3,9 @@
 The immersive reader is the default way a story opens. The lead image runs edge to edge at the top,
 fades into a tinted opening band, and the title sits low over the faded part. The story tint
 appears only in that opening and in the footer band; the body sits on the reader theme's neutral
-surface (see DESIGN.md, Read mode). A side rail of
-round glass buttons replaces the top and bottom bars. **Settings › Appearance › Immersive reader**
+surface (see DESIGN.md, Read mode). On a reader up to 520px wide (phones, one page of an open
+Duo) the actions sit in one glass bar at the bottom; on a wider one, in a side rail of round glass
+buttons. Either replaces the top and bottom bars. **Settings › Appearance › Immersive reader**
 turns it off and brings back the classic reader unchanged (top bar, compact thumb bar, the hero image
 inside the body).
 
@@ -60,8 +61,9 @@ the body surface, else the theme's link colour (ink on Light/Dark/Black), never 
   horizontal fold it is the top segment's height; the title stays above the hinge, the rail below.
 - Title 2.375rem / 750 (2.5rem when the reader is ≥ 720px wide, 1.75rem under 600px); source and
   author in a small muted line that wraps on narrow screens.
-- Text column about 60–70 characters (`--article-width` × font size); the trailing gutter
-  (`76px`, `66px` under 520px) keeps the rail clear of every line of text.
+- Text column about 60–70 characters (`--article-width` × font size). Beside the rail, the trailing
+  gutter (`76px`, `66px` under 520px in a short window) keeps the buttons clear of every line of
+  text. With the bottom bar both sides are 18px: about 14% more text width on a 420px phone.
 - The lead image is not repeated in the body (a figure holding only the hero and no caption is
   dropped).
 
@@ -74,7 +76,18 @@ the body surface, else the theme's link colour (ink on Light/Dark/Black), never 
 - **Blurred**: the same column over a blurred, darkened enlargement of the hero. Falls back to Fill
   without an image or with reduced transparency.
 
-## Rail
+## Rail and bottom bar
+
+The same buttons, in the same order, in one of two shapes (`isReaderBarLayout`, kept in sync with
+the container query in `ReaderRail.css`):
+
+- **Bottom bar:** reader up to 520px wide, window taller than 480px. One capsule, 10px from the
+  sides and 10px above the safe area, 44px buttons without their own disc. Body text scrolls under
+  it; the hero's title and meta line do not, and the footer keeps 72px clear for a story too short
+  to scroll. It leaves downwards. Back hides with it. The Listen player sits above it.
+- **Side rail:** every other reader, and below the hinge of a half-folded phone.
+
+`fitReaderRail` folds what does not fit at 44px into More, by the rail's height or the bar's width.
 
 `resolveReaderRailOrder`: Next, Save (star icon), Mark read / unread, Fetch original content, Summarize
 (only with AI on), Share (or Open original without Web Share), More. Round glass buttons, 48px (44px
@@ -99,7 +112,7 @@ the next story. Tapping the card does the same. Previous is a plain link under i
 ## Coach mark
 
 Shown once, on the first story opened in the immersive reader: the page dims, a drawn hand (own
-SVG + CSS) swipes up, **That's it.** / **Swipe up for the next story.**, and the rail's main buttons
+SVG + CSS) swipes up, **That's it.** / **Swipe up for the next story.**, and the reader's main buttons
 shown large with their names. A **Skip** pill sits top-right. It is a modal dialog: focus starts on
 Skip and stays in, Escape closes it (and only it), a tap on the dim closes it. Reduced motion shows
 the hand still. Replay from **Settings › Appearance › Reader tour**.
@@ -109,7 +122,7 @@ the hand still. Replay from **Settings › Appearance › Reader tour**.
 The hero eases in (200ms fade and a 1.04 → 1 scale). View Transitions from the list thumbnail were
 not used: the list and the router belong to other work and a cross-tree transition needs changes in
 both; the fade is the fallback the brief allowed. Reduced motion removes the zoom, the hand animation
-and the rail slide; reduced transparency turns glass into solid fills and Blurred into Fill.
+and the slide of the rail or bar; reduced transparency turns glass into solid fills and Blurred into Fill.
 
 ## Kept as they were
 
@@ -128,4 +141,4 @@ selection wins).
 
 Mutation checks (each fails `immersive-reader.spec.js`): dropping the tint style fails IMMERSIVE-1
 (light); showing the coach mark on every open fails IMMERSIVE-2, 7, 9, 10 and the replay scenario;
-letting the text column run under the rail (end padding 20px) fails IMMERSIVE-1 at 678 and 466.
+letting the text column run under the rail (end padding 20px) fails IMMERSIVE-1 at 678.

@@ -151,9 +151,11 @@ section changes it in one place: where the story colour goes.
 - **Black theme:** the tint shows as a glow in the hero and footer; the body background stays `#000`.
 - **The app accent inside a story** shrinks to the progress line and the active control [lead].
   Links in the body follow the body-palette rule above, never the accent.
-- **Controls recede.** The glass rail fades out after about 32 px of downward scroll and returns
+- **Controls recede.** On a reader up to 520 px wide the actions are one glass bar at the bottom, in
+  thumb reach, and the text keeps equal margins; on a wider one they are a side rail [owner,
+  2026-12-21]. The rail or bar fades out after about 32 px of downward scroll and returns
   after about 16 px upward or on a tap on the text [lead; the gap between the two stops it
-  flickering]. At the end of the story the rail stays hidden: the footer carries the end actions.
+  flickering]. At the end of the story it stays hidden: the footer carries the end actions.
   Reduced motion: no slide, a plain fade. The reading sheet ("Aa") is a top-level rail button, not
   inside More, in both the immersive and the classic reader. Rail order: Next, Save, Status, Fetch,
   Summarize, Text (Aa), Share or Open, More. When a rail segment cannot fit every action at 44 px

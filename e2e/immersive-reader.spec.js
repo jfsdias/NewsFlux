@@ -8,7 +8,8 @@ import { expect, test } from "./support/fixtures.js"
  * IMMERSIVE — the immersive reader (docs/design/immersive-reader.md), the default presentation:
  * the lead image full bleed at the top, fading into the story tint above a neutral
  * reading surface, the title low over the faded part, a side
- * rail of round glass buttons that hides while reading down, three wide-screen modes, a gradient
+ * rail of round glass buttons (a bottom bar on a reader up to 520px wide) that hides while reading
+ * down, three wide-screen modes, a gradient
  * when there is no image, a first-run coach mark, pull to the next story and a setting that brings
  * back the classic reader. Invented outlets and stories (`immersive` dataset), photo-like heroes
  * drawn by the mock server. Covers 951 dark/light, 678 dark, 466 dark and a fold.
@@ -156,15 +157,18 @@ const bodyContrast = async (page) => {
 const samplePixels = (page, x, y) =>
   page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 4, height: 4 } })
 
-// Rail buttons against every visible line of the title, meta and body text.
-const railOverlapsText = (page) =>
-  page.evaluate(() => {
+// Rail buttons against every visible line of the title, meta and body text. Body text scrolls under
+// the bottom bar, so there only the hero's lines count.
+const railOverlapsText = (page, { bar = false } = {}) =>
+  page.evaluate((isBar) => {
     const buttons = [...document.querySelectorAll(".reader-rail__button")].map((button) =>
       button.getBoundingClientRect(),
     )
     const texts = [
       ...document.querySelectorAll(
-        ".imm-hero .article-title, .imm-hero .article-meta-line, .article-body p, .article-body h2, .article-body blockquote",
+        isBar
+          ? ".imm-hero .article-title, .imm-hero .article-meta-line"
+          : ".imm-hero .article-title, .imm-hero .article-meta-line, .article-body p, .article-body h2, .article-body blockquote",
       ),
     ]
     const hits = []
@@ -188,7 +192,29 @@ const railOverlapsText = (page) =>
       }
     }
     return hits
-  })
+  }, bar)
+
+// The bottom bar: one row inside the reader, 10px above its end, the text's sides equal.
+const expectBottomBar = async (page) => {
+  const reader = await articleContent(page).boundingBox()
+  const bar = await rail(page).boundingBox()
+  expect(bar.x - reader.x).toBeCloseTo(10, 0)
+  expect(reader.x + reader.width - bar.x - bar.width).toBeCloseTo(10, 0)
+  expect(reader.y + reader.height - bar.y - bar.height).toBeCloseTo(10, 0)
+  const boxes = await rail(page)
+    .getByRole("button")
+    .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()))
+  for (const [index, box] of boxes.entries()) {
+    expect(box.y).toBeCloseTo(boxes[0].y, 0)
+    expect(box.left).toBeGreaterThanOrEqual(index === 0 ? bar.x + 4 : boxes[index - 1].right)
+    expect(box.right).toBeLessThanOrEqual(bar.x + bar.width - 4)
+  }
+  const text = await page.locator(".article-body p").first().boundingBox()
+  const start = text.x - reader.x
+  const end = reader.x + reader.width - text.x - text.width
+  expect(Math.abs(start - end)).toBeLessThanOrEqual(2)
+  expect(end).toBeLessThanOrEqual(20)
+}
 
 const scrollReaderTo = async (page, top) => {
   await readerScroller(page).evaluate((element, value) => {
@@ -206,7 +232,7 @@ const scrollReaderBy = async (page, delta, steps = 8) => {
   }
 }
 
-const expectImmersiveFrame = async (page, { fold = false } = {}) => {
+const expectImmersiveFrame = async (page, { bar = false, fold = false } = {}) => {
   await expect(articleContent(page)).toHaveAttribute("data-reader-presentation", "immersive")
   await expect(hero(page)).toHaveAttribute("data-image", "loaded")
   const reader = await articleContent(page).boundingBox()
@@ -267,7 +293,10 @@ const expectImmersiveFrame = async (page, { fold = false } = {}) => {
     }
   }
   await expect(page.getByRole("button", { name: "Back to list" })).toBeVisible()
-  expect(await railOverlapsText(page)).toEqual([])
+  expect(await railOverlapsText(page, { bar })).toEqual([])
+  if (bar) {
+    await expectBottomBar(page)
+  }
   if (fold) {
     await rail(page).getByRole("button", { name: "More actions" }).click()
     const share = page.getByRole("dialog", { name: "More" }).locator('[data-action="share"]')
@@ -288,7 +317,7 @@ for (const [name, options] of [
   ["951-dark", { viewport: VIEWPORTS["951"], theme: "dark" }],
   ["951-light", { viewport: VIEWPORTS["951"], theme: "light" }],
   ["678-dark", { viewport: VIEWPORTS["678"], theme: "dark" }],
-  ["466-dark", { viewport: VIEWPORTS["466"], theme: "dark" }],
+  ["466-dark", { viewport: VIEWPORTS["466"], theme: "dark", bar: true }],
   ["fold-dark", { viewport: VIEWPORTS["951"], theme: "dark", fold: true }],
 ]) {
   test(`IMMERSIVE-1-${name}: full-bleed hero, neutral AA body, title on the fade, a clear rail`, async ({
@@ -305,7 +334,10 @@ for (const [name, options] of [
     expect(publisherArea.box.height).toBeLessThan(MIN_TARGET)
     expect(publisherArea.hit.height).toBeGreaterThanOrEqual(MIN_TARGET)
     expect(publisherArea.hit.width).toBeGreaterThanOrEqual(MIN_TARGET)
-    const contrast = await expectImmersiveFrame(page, { fold: options.fold })
+    const contrast = await expectImmersiveFrame(page, {
+      bar: options.bar,
+      fold: options.fold,
+    })
     // Neutral surfaces follow the selected polarity.
     const [r, g, b] = contrast.stageBackground.match(/\d+/g).map(Number)
     if (options.theme === "dark") {
@@ -317,7 +349,13 @@ for (const [name, options] of [
     // Scrolled in a little: the column and the rail while reading.
     await scrollReaderTo(page, 260)
     await page.waitForTimeout(250)
-    expect(await railOverlapsText(page)).toEqual([])
+    expect(await railOverlapsText(page, { bar: options.bar })).toEqual([])
+    if (options.bar) {
+      // At the end the bar leaves the space to the story's own buttons.
+      await scrollReaderBy(page, 4000)
+      await expect(rail(page)).toHaveCSS("opacity", "0")
+      await expect(page.locator(".article-end__done")).toBeInViewport({ ratio: 1 })
+    }
     expect(errors).toEqual([])
   })
 }

@@ -314,6 +314,21 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   --imm-pad-start: var(--imm-rail-gutter);
 }
 
+/* The bottom bar (ReaderRail.css) leaves both sides to the text; Back hides with it. */
+@media (min-height: 480.02px) {
+  @container reader (max-width: 520px) {
+    .article-content.article-content--immersive:is(*, :has(.imm-chrome--pinned-back)) .imm-stage {
+      --imm-pad-start: 18px;
+      --imm-pad-end: 18px;
+    }
+
+    /* A story too short to scroll keeps the bar: its end actions stay above it. */
+    .article-content--immersive .imm-stage .imm-footer {
+      padding-bottom: 72px;
+    }
+  }
+}
+
 /* ---------- wide screens: Fill (default), Bars, Blurred ---------- */
 .article-content.article-content--immersive:is([data-wide-mode="bars"], [data-wide-mode="blurred"])
   .imm-stage {

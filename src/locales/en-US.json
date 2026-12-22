@@ -1358,7 +1358,7 @@
     "title_alignment_left": "Left",
     "title_alignment_center": "Center",
     "immersive_reader_label": "Immersive reader",
-    "immersive_reader_description": "Open stories with the lead image edge to edge, a background tinted from it and round buttons on the side. Turn off for the classic reader with top and bottom bars.",
+    "immersive_reader_description": "Open stories with the lead image edge to edge, a background tinted from it and floating glass buttons. Turn off for the classic reader with top and bottom bars.",
     "wide_mode_label": "Wide screens",
     "wide_mode_description": "What the immersive reader shows beside the text column on a wide screen",
     "wide_mode_fill": "Fill",

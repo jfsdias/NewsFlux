@@ -204,9 +204,21 @@ export const resolveBodyLinkColor = ({ storyHue, themeLink, bodyBg, themeLinkLig
   return contrastRatio(hexToRgb(link), hexToRgb(bodyBg)) >= READER_MIN_CONTRAST ? link : themeLink
 }
 
+/** Readers up to this width, in windows taller than 480px, get the bottom bar (ReaderRail.css). */
+const READER_BAR_MAX_WIDTH = 520
+const READER_BAR_MIN_WINDOW_HEIGHT = 480
+// The bar's own insets (10px), padding (4px) and border (1px) on both sides, less the 6px that
+// fitReaderRail counts as the rail's insets.
+const READER_BAR_CHROME = 24
+
+export const isReaderBarLayout = ({ readerWidth, windowHeight }) =>
+  readerWidth <= READER_BAR_MAX_WIDTH && windowHeight > READER_BAR_MIN_WINDOW_HEIGHT
+
+export const getReaderBarRoom = (readerWidth) => readerWidth - READER_BAR_CHROME
+
 // At minimum density a slot uses 44px and a 2px gap, with 3px at either edge.
-export const fitReaderRail = (order, height) => {
-  const capacity = Math.max(3, Math.floor((height - 4) / 46))
+export const fitReaderRail = (order, length) => {
+  const capacity = Math.max(3, Math.floor((length - 4) / 46))
   const priority = ["star", "status", "summarize", "fetch", "share", "open"]
   const overflow = priority.filter((key) => order.includes(key)).slice(capacity - 3)
   return { visible: order.filter((key) => !overflow.includes(key)), overflow }
