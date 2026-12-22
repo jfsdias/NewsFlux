@@ -215,7 +215,7 @@ All 24 PRs in this range are merged into `main`. The bullets below say what the 
 ### Prominence score
 
 - Home picks the lead and medium cards with a per-source prominence score (#484). The design is in `DESIGN.md` and a spec (#483).
-- Matching titles across feeds now add to the score (#490). Embedding affinity from the story ranker adds to it too (#491). Both apply only when the ranker answers in time; otherwise the score uses the local values. The affinity route in #491 works only after the story-ranker service is redeployed.
+- Matching titles across feeds now add to the score (#490). Embedding affinity from the story ranker adds to it too (#491). Both apply only when the ranker answers in time; otherwise the score uses the local values. OPERATOR_REPORTED: the owner deployed the story ranker, Caddy and the reader at `a411acb5` on 2026-12-21, which put both in production.
 - A clickbait mark takes a story out of the lead and medium cards at once (#487).
 
 ### Settings, language and theme
