@@ -1,0 +1,162 @@
+package io.github.jfsdias.newsflux.core
+
+import java.net.URI
+import java.net.URLDecoder
+
+/**
+ * Fixed route templates and link parsing of the bridge contract, ported from
+ * the iPhone Launch. Pure logic, unit-tested on the JVM. Nothing in a link
+ * can change data without a tap in the app.
+ */
+object Routes {
+
+    data class Launch(val route: String, val action: String)
+
+    val home = Launch("/", "")
+    val catchUp = Launch("/catch-up", "")
+    val starred = Launch("/starred", "")
+
+    /** The listen and search launches keep the current page: route is empty. */
+    val listen = Launch("", "listen")
+    val search = Launch("", "search")
+
+    fun entry(id: Long) = Launch("/entry/$id", "")
+
+    fun subscribe(address: String): Launch? {
+        val url = Addresses.web(address.trim()) ?: return null
+        return Launch("/subscribe?" + query("url", url), "")
+    }
+
+    fun searching(text: String): Launch {
+        val words = text.trim().take(200)
+        return if (words.isEmpty()) search else Launch("/all?" + query("search", words), "")
+    }
+
+    /** newsflux:, feed: and feeds: links; Home for any other scheme. */
+    fun fromLink(raw: String?): Launch {
+        if (raw.isNullOrBlank()) return home
+        val url = try {
+            URI(raw.trim())
+        } catch (_: Exception) {
+            return home
+        }
+        return when (url.scheme?.lowercase()) {
+            "newsflux" -> link(url)
+            "feed", "feeds" -> feedLink(raw.trim())
+            else -> home
+        }
+    }
+
+    /** The link form of a launch, for round-trip checks. */
+    fun linkOf(launch: Launch): String {
+        val path = when {
+            launch.action == "listen" -> "listen"
+            launch.action == "search" -> "search"
+            launch.route == "/" || launch.route == "" -> "home"
+            else -> launch.route.removePrefix("/")
+        }
+        return "newsflux://open/$path"
+    }
+
+    private fun link(url: URI): Launch {
+        if (url.host?.lowercase() == "subscribe") {
+            val query = url.rawQuery ?: return home
+            val value = query.split('&').firstOrNull { it.startsWith("url=") }
+                ?.removePrefix("url=")
+                ?.let { try { URLDecoder.decode(it, "UTF-8") } catch (_: Exception) { it } }
+            return value?.let { subscribe(it) } ?: home
+        }
+        val parts = (url.path ?: "").split('/').filter { it.isNotEmpty() }
+        if (url.host?.lowercase() == "open" && parts.isNotEmpty()) {
+            val first = parts[0]
+            if (parts.size == 2 && first == "entry") {
+                val id = parts[1].toLongOrNull()
+                if (id != null && id > 0) return entry(id)
+                return home
+            }
+            if (parts.size == 1) {
+                return when (first) {
+                    "catch-up" -> catchUp
+                    "starred" -> starred
+                    "listen" -> listen
+                    "search" -> search
+                    "all" -> Launch("/all", "")
+                    "sources" -> Launch("/sources", "")
+                    else -> home
+                }
+            }
+        }
+        return home
+    }
+
+    /// feed://host/path, feed:https://host/path and feeds://host/path.
+    private fun feedLink(text: String): Launch {
+        val colon = text.indexOf(':')
+        if (colon < 0) return home
+        val rest = text.substring(colon + 1)
+        val address = if (rest.startsWith("//")) "https:$rest" else rest
+        return subscribe(address) ?: home
+    }
+
+    /** Percent-encoding with only the unreserved characters left alone. */
+    fun encode(value: String): String {
+        val hex = "0123456789ABCDEF"
+        val sb = StringBuilder()
+        for (b in value.toByteArray(Charsets.UTF_8)) {
+            val c = b.toInt() and 0xFF
+            if (c in 48..57 || c in 65..90 || c in 97..122 || c == 45 || c == 46 || c == 95 || c == 126) {
+                sb.append(c.toChar())
+            } else {
+                sb.append('%').append(hex[c shr 4]).append(hex[c and 15])
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun query(name: String, value: String) = "$name=${encode(value)}"
+
+    /** First http(s) address inside an arbitrary shared text, or null. */
+    fun firstHttpUrl(text: String?): String? {
+        if (text.isNullOrBlank()) return null
+        val m = Regex("https?://[^\\s\"'<>\\]\\)\u3001\u3002\uff0c\uff1b\uff1a]+", RegexOption.IGNORE_CASE)
+            .find(text) ?: return null
+        var url = m.value.trimEnd('.', ',', ';', ':', '!', '?', ')', ']', '"', '\'')
+        if (!url.contains(Regex("[./?]"))) return null
+        return url
+    }
+
+    /** Validates a route against the fixed templates; anything else becomes Home. */
+    fun sanitize(route: String, action: String): Launch {
+        val okRoute = when {
+            route == "/" || route == "/catch-up" || route == "/starred" ||
+                route == "/all" || route == "/sources" -> true
+            route == "" -> action == "listen" || action == "search"
+            route.startsWith("/entry/") -> route.removePrefix("/entry/").toLongOrNull()?.let { it > 0 } == true
+            route.startsWith("/subscribe?url=") -> {
+                val raw = route.removePrefix("/subscribe?url=")
+                val decoded = try {
+                    URLDecoder.decode(raw, "UTF-8")
+                } catch (_: Exception) {
+                    null
+                }
+                decoded != null && Addresses.web(decoded) != null && encode(decoded) == raw
+            }
+            route.startsWith("/all?search=") -> route.length > "/all?search=".length
+            else -> false
+        }
+        val okAction = action == "" || action == "listen" || action == "search"
+        return if (okRoute && okAction) Launch(route, action) else home
+    }
+
+    /** Kept for callers that only need the path check. */
+    fun validateApiPath(path: String?): String? {
+        if (path == null) return null
+        if (!path.startsWith("/api/")) return null
+        if (path.contains("..")) return null
+        if (path.contains(Regex("[\\s\"'<>\\\\]"))) return null
+        if (path.contains("://")) return null
+        if (path.any { it < ' ' }) return null
+        if (path.contains("%2e", ignoreCase = true)) return null
+        return path
+    }
+}

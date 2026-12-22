@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react"
 
+import { haptic } from "@/platform/bridge"
 import {
   canStartSwipe,
   clampSwipeOffset,
@@ -91,7 +92,15 @@ const useEntrySwipe = ({ enabled, onCommit, swapped = false }) => {
         }
       }
       const offset = clampSwipeOffset(dx, gesture.rowWidth)
-      setSwipe({ action: resolveArmedSwipeAction({ offset, swapped }), offset })
+      const action = resolveArmedSwipeAction({ offset, swapped })
+      // A tick as the release starts to count, like the system's own rows.
+      if (action !== gesture.armedAction) {
+        gesture.armedAction = action
+        if (action) {
+          haptic("selection")
+        }
+      }
+      setSwipe({ action, offset })
     },
     [swapped],
   )

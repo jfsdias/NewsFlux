@@ -3,9 +3,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import requestArticleSummary, { fetchModelCatalog } from "@/apis/article-intelligence"
 import { confirmAiSource, saveDisplayedContent } from "@/hooks/useEntryActions"
+import { summarizeOnDevice } from "@/platform/device-intelligence"
+import { isNative } from "@/platform/runtime"
 import { authState } from "@/store/authState"
 import { contentState } from "@/store/contentState"
 import { getDataSessionRevision } from "@/store/dataState"
+import { deviceIntelligenceState } from "@/store/nativeAppState"
 import { settingsState } from "@/store/settingsState"
 import {
   acceptShortcutText,
@@ -43,7 +46,7 @@ import {
   shortcutDeviceKind,
   watchShortcutOpened,
 } from "@/utils/shortcut-launch"
-import { SUMMARY_ENGINE_SHORTCUT } from "@/utils/shortcut-summary"
+import { SUMMARY_ENGINE_DEVICE, SUMMARY_ENGINE_SHORTCUT } from "@/utils/shortcut-summary"
 
 const idleState = (entryId, authSessionKey, sessionRevision) => ({
   entryId,
@@ -60,7 +63,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
   })
   // The Shortcut engine runs only on iPhone and iPad; elsewhere the server answers, and says so.
   const shortcutChosen = settings.aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT
-  const shortcutEngine = shortcutChosen && canRunShortcuts()
+  const shortcutEngine = !isNative && shortcutChosen && canRunShortcuts()
   const shortcutResults = useStore(shortcutResultsState)
   // When the reader last tapped Summarize to open the Shortcut in this session.
   const shortcutTappedAt = useStore(shortcutTapState)
@@ -97,12 +100,16 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     const stored = contentState.get().activeContent
     return stored?.id === entryRef.current?.id ? stored : entryRef.current
   }, [])
+  const serverReady = isArticleIntelligenceEnabled() && hasProvisionedApiKey(auth)
+  // The phone app can summarize by itself: when the reader chose it, or without a server for it.
+  const { summarize: deviceReady } = useStore(deviceIntelligenceState)
+  const deviceEngine =
+    deviceReady && (settings.aiSummaryEngine === SUMMARY_ENGINE_DEVICE || !serverReady)
   const canSummarize =
-    isArticleIntelligenceEnabled() &&
+    (serverReady || deviceEngine) &&
     Number.isSafeInteger(entryId) &&
     entryId > 0 &&
-    Number(routeEntryId) === entryId &&
-    hasProvisionedApiKey(auth)
+    Number(routeEntryId) === entryId
   // The body on screen (the entry hash and its content), not changed_at: changed_at also moves
   // when the article is marked read, which would look like a new article and hide its summary.
   // Fetched full content is a new version.
@@ -147,7 +154,42 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
       }
       stopWatchingRef.current?.()
       stopWatchingRef.current = null
-      const useShortcut = engine === null && settings.aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT
+      if (deviceEngine && (engine === null || !serverReady)) {
+        requestRef.current?.controller.abort()
+        const controller = new AbortController()
+        const requestId = globalThis.crypto?.randomUUID?.() ?? `request-${Date.now()}`
+        requestRef.current = { controller, requestId }
+        const entry = displayedEntry()
+        const base = {
+          entryId,
+          authSessionKey,
+          sessionRevision: getDataSessionRevision(),
+          contentVersion: displayedContentVersion(entry),
+          requestId,
+          summary: null,
+        }
+        setEngineNotice(null)
+        setState({ ...base, status: "loading", phase: "summary" })
+        let next
+        try {
+          const text = await summarizeOnDevice(entry, settings.aiSummaryLanguage)
+          next = text
+            ? { status: "complete", deviceResult: { summary: text, truncated: false } }
+            : { status: "insufficient" }
+        } catch (error) {
+          next = {
+            status: "error",
+            retryable: true,
+            errorCode: `DEVICE_${error?.code ?? "FAILED"}`,
+          }
+        }
+        if (requestRef.current?.requestId === requestId && !controller.signal.aborted) {
+          setState({ ...base, ...next })
+        }
+        return
+      }
+      const useShortcut =
+        !isNative && engine === null && settings.aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT
       if (useShortcut && canRunShortcuts()) {
         // Synchronous up to the launch: iOS opens another app only from inside the tap.
         requestRef.current?.controller.abort()
@@ -376,7 +418,16 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         }
       }
     },
-    [authSessionKey, canSummarize, displayedEntry, entryId, keyFor, settings],
+    [
+      authSessionKey,
+      canSummarize,
+      deviceEngine,
+      displayedEntry,
+      entryId,
+      keyFor,
+      serverReady,
+      settings,
+    ],
   )
   useEffect(() => () => stopWatchingRef.current?.(), [])
   const summarize = useCallback(() => run(), [run])
@@ -421,8 +472,11 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     return short && { ...short, contentVersion: shortVersion }
   }
   const shortcutWaiting = stateIsCurrent && state.status === "shortcut_waiting"
+  const deviceResult = canSummarize && stateIsCurrent ? (state.deviceResult ?? null) : null
   const shortcutResult =
-    canSummarize && shortcutChosen && !shortcutWaiting ? (shortcutResults[entryId] ?? null) : null
+    canSummarize && !isNative && shortcutChosen && !shortcutWaiting
+      ? (shortcutResults[entryId] ?? null)
+      : null
   // The Shortcut answer waiting to be shown for this article when it came back by x-callback
   // after a tap in this session: the reader's summary sheet opens by itself for it, at most once
   // per answer (ArticleDetail). Only an answer that already arrived is shown; nothing is sent
@@ -438,7 +492,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
       ? shortcutResult
       : null
   const cached =
-    canSummarize && !shortcutResult && (!stateIsCurrent || state.status === "idle")
+    canSummarize && !shortcutResult && !deviceEngine && (!stateIsCurrent || state.status === "idle")
       ? peekCached()
       : null
   const view = shortcutResult
@@ -462,18 +516,21 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
       aiResultSource(view.contentVersion, versions) === "short",
     redoWithFullText,
     // Engine: "shortcut" while the chosen Shortcut engine can run here, else "server".
-    engine: shortcutEngine ? "shortcut" : "server",
+    engine: shortcutEngine ? "shortcut" : deviceEngine ? "device" : "server",
     // Who made (or is about to make) what is on screen: a server answer, even one asked for with
     // "Use NewsFlux instead", is never labelled as the Shortcut's.
-    provenance:
-      shortcutResult ||
-      (shortcutEngine && (view === null || view.status === "idle" || shortcutWaiting))
+    provenance: deviceEngine
+      ? "device"
+      : shortcutResult ||
+          (shortcutEngine && (view === null || view.status === "idle" || shortcutWaiting))
         ? "shortcut"
         : "server",
     shortcutName: settings.aiSummaryShortcutName,
     shortcutDevice: shortcutEngine ? shortcutDeviceKind() : null,
     // The Shortcut's accepted answer for this article: { summary, truncated }.
     shortcutResult,
+    // The phone's own summary for this article: { summary, truncated }.
+    deviceResult,
     // The answer that opens the sheet by itself on the x-callback return (null otherwise).
     pendingShortcutReturn,
     shortcutOpened: shortcutWaiting ? state.shortcutOpened : null,

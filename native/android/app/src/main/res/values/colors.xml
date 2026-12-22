@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#D94A3D</color>
+    <color name="colorPrimaryDark">#0B0D10</color>
+    <color name="colorAccent">#D94A3D</color>
+    <color name="shortcut_background">#1B1E23</color>
+</resources>

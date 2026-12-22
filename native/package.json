@@ -1,0 +1,12 @@
+{
+  "name": "newsflux-native",
+  "private": true,
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/app-launcher": "9.0.3",
+    "@capacitor/cli": "9.2.0",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/ios": "9.2.0"
+  }
+}

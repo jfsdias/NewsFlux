@@ -10,6 +10,8 @@ import isArticleIntelligenceEnabled from "./article-intelligence-feature.js" // 
 import { hasProvisionedApiKey } from "./auth.js" // eslint-disable-line import/extensions
 import { startLongPress } from "./long-press.js" // eslint-disable-line import/extensions
 
+import { deviceIntelligenceState } from "@/store/nativeAppState"
+
 export const HOLD_TO_SUMMARIZE_MS = 500
 export const HOLD_TOLERANCE_PX = 10
 
@@ -17,7 +19,8 @@ export const HOLD_TOLERANCE_PX = 10
 // article): AI on in the build and a provisioned API key — the same rule behind the AI &
 // Summaries tab (isAiSummariesTabAvailable).
 export const canSummarizeStories = (auth) =>
-  isArticleIntelligenceEnabled() && hasProvisionedApiKey(auth)
+  (isArticleIntelligenceEnabled() && hasProvisionedApiKey(auth)) ||
+  deviceIntelligenceState.get().summarize
 
 // Whether a card listens for a hold at all.
 export const isStoryHoldEnabled = ({ canSummarize }) => canSummarize === true

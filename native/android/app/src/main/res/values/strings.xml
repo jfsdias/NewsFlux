@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">NewsFlux</string>
+    <string name="title_activity_main">NewsFlux</string>
+    <string name="package_name">io.github.jfsdias.newsflux</string>
+    <string name="custom_url_scheme">io.github.jfsdias.newsflux</string>
+    <string name="tile_listen">Listen</string>
+    <string name="widget_essentials">Essentials</string>
+    <string name="widget_essentials_desc">The stories to read first, with Listen, Save and Mark as read</string>
+    <string name="widget_latest">Latest</string>
+    <string name="widget_latest_desc">The newest unread stories from your sources</string>
+    <string name="widget_unread">Unread count</string>
+    <string name="widget_unread_desc">Your unread count, and a button that reads the Essentials aloud</string>
+    <string name="widget_unread_label">unread</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_empty">Nothing unread</string>
+    <string name="widget_signed_out">Open NewsFlux to sign in</string>
+    <string name="list_essentials">Essentials</string>
+    <string name="list_latest">Latest</string>
+    <string name="list_starred">Saved</string>
+    <string name="action_save">Save</string>
+    <string name="action_unsave">Remove from Saved</string>
+    <string name="action_read">Mark as read</string>
+    <string name="shortcut_catch_up">Catch up</string>
+    <string name="shortcut_search">Search</string>
+    <string name="listen_paragraph_back">Previous paragraph</string>
+    <string name="listen_paragraph_forward">Next paragraph</string>
+    <string name="listen_refused">Android did not let NewsFlux play from here. Open the app and tap Listen.</string>
+    <string name="listen_speed">Speed %1$s×</string>
+    <string name="tile_already_added">Listen is already in quick settings</string>
+</resources>

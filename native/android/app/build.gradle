@@ -1,0 +1,120 @@
+apply plugin: 'com.android.application'
+// AGP 9 applies the Kotlin Android plugin itself when kotlin-gradle-plugin is
+// on the buildscript classpath; only the Compose compiler plugin is applied here.
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+def androidxActivityVersion = rootProject.ext.androidxActivityVersion
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def androidxCoreKtxVersion = rootProject.ext.androidxCoreKtxVersion
+def androidxLifecycleVersion = rootProject.ext.androidxLifecycleVersion
+def androidxWindowVersion = rootProject.ext.androidxWindowVersion
+def androidxWorkVersion = rootProject.ext.androidxWorkVersion
+def androidxGlanceVersion = rootProject.ext.androidxGlanceVersion
+def androidxMedia3Version = rootProject.ext.androidxMedia3Version
+def mlkitLanguageIdVersion = rootProject.ext.mlkitLanguageIdVersion
+def mlkitTranslateVersion = rootProject.ext.mlkitTranslateVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def composeBomVersion = rootProject.ext.composeBomVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+// Release signing is read from an untracked keystore.properties next to this
+// project's root. Without it the release APK is signed with the debug key so
+// that it stays installable.
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+def hasKeystoreProperties = keystorePropertiesFile.exists()
+if (hasKeystoreProperties) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
+android {
+    namespace = "io.github.jfsdias.newsflux"
+    compileSdk = rootProject.ext.compileSdkVersion
+    compileSdkMinor = 2 // platform android-37.2 is installed
+    buildToolsVersion = "37.0.0"
+    defaultConfig {
+        applicationId "io.github.jfsdias.newsflux"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "1.0"
+        ndk {
+            // Every phone this app is for; the translation library is large in each ABI.
+            abiFilters 'arm64-v8a'
+        }
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            if (hasKeystoreProperties) {
+                storeFile rootProject.file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+            } else {
+                // Debug key fallback: still installable, never committed.
+                storeFile file("${System.getProperty('user.home')}/.android/debug.keystore")
+                storePassword 'android'
+                keyAlias 'androiddebugkey'
+                keyPassword 'android'
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        debug {
+            signingConfig signingConfigs.debug
+        }
+    }
+    kotlin {
+        compilerOptions {
+            jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+        }
+    }
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.activity:activity:$androidxActivityVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-ktx:$androidxCoreKtxVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.lifecycle:lifecycle-runtime-ktx:$androidxLifecycleVersion"
+    implementation "androidx.lifecycle:lifecycle-service:$androidxLifecycleVersion"
+    implementation "androidx.window:window:$androidxWindowVersion"
+    implementation "androidx.work:work-runtime:$androidxWorkVersion"
+    implementation "androidx.glance:glance-appwidget:$androidxGlanceVersion"
+    implementation "androidx.glance:glance-material3:$androidxGlanceVersion"
+    implementation "androidx.media3:media3-session:$androidxMedia3Version"
+    implementation "androidx.concurrent:concurrent-futures:1.3.0"
+    implementation "androidx.media:media:1.7.0"
+    implementation "com.google.mlkit:language-id:$mlkitLanguageIdVersion"
+    implementation "com.google.mlkit:translate:$mlkitTranslateVersion"
+
+    implementation platform("androidx.compose:compose-bom:$composeBomVersion")
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.ui:ui-graphics'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.runtime:runtime'
+
+    testImplementation "junit:junit:$junitVersion"
+    testImplementation "org.json:json:20250107"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'

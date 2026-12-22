@@ -11,6 +11,7 @@ import {
 } from "@/apis"
 import confirmFetchedContentForAi from "@/components/Article/FetchedContentAiConfirm"
 import { polyglotState } from "@/hooks/useLanguage"
+import { haptic } from "@/platform/bridge"
 import {
   acquireOriginalContentRequest,
   applyFetchedContent,
@@ -370,6 +371,27 @@ export const updateEntriesStatusOptimistically = (entries, newStatus, onError) =
   startStatusMutationBatch(statesToStart, newStatus)
 }
 
+/**
+ * A widget, notification or voice request of the phone app already changed these stories on the
+ * server: counts, Home and the lists follow without another request.
+ */
+export const acceptEntriesStatus = (entries, newStatus) => {
+  const changed = entries.filter(({ status }) => status !== newStatus)
+  const sessionRevision = getEntryMutationSessionRevision()
+  const event = {
+    entryIds: changed.map(({ id }) => id),
+    previousStatuses: Object.fromEntries(changed.map(({ id, status }) => [id, status])),
+    targetStatus: newStatus,
+    sessionRevision,
+  }
+  publishEntryStatusMutationEvent({ ...event, outcome: "intent" }, sessionRevision)
+  handleEntriesStatusUpdate(changed, newStatus)
+  publishEntryStatusMutationEvent(
+    { ...event, outcome: "confirmed", pendingEntryIds: [] },
+    sessionRevision,
+  )
+}
+
 export const markEntriesAsRead = (entries) => {
   const requestedEntriesById = new Map(entries.map((entry) => [entry.id, entry]))
   const content = contentState.get()
@@ -531,6 +553,7 @@ const useEntryActions = () => {
 
   const handleToggleStarred = (entry) => {
     const newStarred = !entry.starred
+    haptic(newStarred ? "success" : "light")
     if (newStarred) {
       void recordReadingSignal("stars", entry)
     }

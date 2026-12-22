@@ -19,7 +19,18 @@ import {
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { Fragment, lazy, memo, Suspense, useEffect, useId, useMemo, useRef, useState } from "react"
+import {
+  Fragment,
+  lazy,
+  memo,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { createPortal } from "react-dom"
 import { useHotkeys } from "react-hotkeys-hook"
 import { useNavigate, useParams } from "react-router"
@@ -52,6 +63,7 @@ import {
 } from "@/store/contentState"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import { duplicateHotkeysState, hotkeysState } from "@/store/hotkeysState"
+import { searchRequestState } from "@/store/searchRequestState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { AGE_BASED_READ_PRESETS } from "@/utils/age-based-mark-read"
 import {
@@ -769,6 +781,15 @@ const SearchAndSortBar = ({
     preventDefault: true,
     useKey: true,
   })
+
+  // A shortcut or control of the phone asked for search: this bar opens it once.
+  const openRequestedSearch = useEffectEvent((isRequested) => {
+    if (isRequested) {
+      searchRequestState.set(false)
+      openSearchModal()
+    }
+  })
+  useEffect(() => searchRequestState.subscribe((requested) => openRequestedSearch(requested)), [])
 
   const closeSearchModal = () => {
     setSearchModalVisible(false)

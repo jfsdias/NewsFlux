@@ -1,0 +1,639 @@
+package io.github.jfsdias.newsflux.bridge
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.view.HapticFeedbackConstants
+import android.view.WindowManager
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.view.WindowInsetsControllerCompat
+import com.getcapacitor.JSArray
+import com.getcapacitor.JSObject
+import com.getcapacitor.PermissionState
+import com.getcapacitor.Plugin
+import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.CapacitorPlugin
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.annotation.PermissionCallback
+import io.github.jfsdias.newsflux.core.ChangeQueue
+import io.github.jfsdias.newsflux.core.Addresses
+import io.github.jfsdias.newsflux.core.Credentials
+import io.github.jfsdias.newsflux.core.MinifluxClient
+import io.github.jfsdias.newsflux.core.NotificationSettings
+import io.github.jfsdias.newsflux.core.Routes
+import io.github.jfsdias.newsflux.core.Snapshot
+import io.github.jfsdias.newsflux.core.SpeechItem
+import io.github.jfsdias.newsflux.core.Store
+import io.github.jfsdias.newsflux.fold.FoldTracker
+import io.github.jfsdias.newsflux.listen.Listen
+import io.github.jfsdias.newsflux.ml.MlKit
+import io.github.jfsdias.newsflux.notify.DigestScheduler
+import io.github.jfsdias.newsflux.notify.Notifier
+import io.github.jfsdias.newsflux.notify.RefreshWorker
+import io.github.jfsdias.newsflux.shortcuts.Shortcuts
+import io.github.jfsdias.newsflux.widget.Widgets
+import org.json.JSONObject
+import java.io.File
+import java.net.InetAddress
+import java.util.concurrent.Executors
+
+/**
+ * The `NewsFluxNative` Capacitor plugin implementing every method and event
+ * of docs/native-bridge.md. Blocking work runs off the main thread.
+ */
+@CapacitorPlugin(
+    name = "NewsFluxNative",
+    permissions = [
+        Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications"),
+        Permission(strings = [Manifest.permission.ACCESS_LOCAL_NETWORK], alias = "localNetwork"),
+    ],
+)
+@OptIn(androidx.media3.common.util.UnstableApi::class)
+class NewsFluxNative : Plugin() {
+
+    companion object {
+        @Volatile
+        var reading: String? = null
+
+        private const val SHARE_KEPT_MS = 24 * 60 * 60 * 1000L
+    }
+
+    private val executor = Executors.newCachedThreadPool()
+    private val client = MinifluxClient()
+
+    override fun load() {
+        BridgeEvents.plugin = this
+        // A launch that arrived while the app was not running is delivered once,
+        // retained until the web consumes it; takeLaunch never repeats it.
+        val pending = store().takePendingLaunch()
+        if (pending != null) {
+            val launch = Routes.sanitize(pending.first, pending.second)
+            emitLaunch(launch.route, launch.action)
+        }
+        BridgeEvents.deliverChanges(requireContext())
+        // The file of an earlier save goes after a day: the app that received it may read it late.
+        executor.execute {
+            val old = System.currentTimeMillis() - SHARE_KEPT_MS
+            shareFolder().listFiles()?.forEach { if (it.lastModified() < old) it.delete() }
+        }
+    }
+
+    private fun shareFolder() = File(requireContext().cacheDir, "newsflux-share")
+
+    /** Emits the `launch` event retained until consumed by the web layer. */
+    fun emitLaunch(route: String, action: String) {
+        val o = JSObject().put("route", route).put("action", action)
+        notifyListeners("launch", o, true)
+    }
+
+    fun emitSpeechState(state: io.github.jfsdias.newsflux.core.SpeechState) {
+        notifyListeners("speechState", state.toJson())
+    }
+
+    fun emitStoriesChanged(ids: Set<Long>, read: Boolean?, starred: Boolean?) {
+        val o = JSObject()
+        val a = com.getcapacitor.JSArray()
+        ids.forEach { a.put(it) }
+        o.put("ids", a)
+        if (read != null) o.put("read", read)
+        if (starred != null) o.put("starred", starred)
+        notifyListeners("storiesChanged", o, true)
+    }
+
+    fun emitFoldPosture(posture: String, axis: String, bounds: JSObject) {
+        val o = JSObject()
+            .put("posture", posture)
+            .put("axis", axis)
+            .put("bounds", bounds)
+        notifyListeners("foldPosture", o)
+    }
+
+    override fun handleOnDestroy() {
+        if (BridgeEvents.plugin === this) BridgeEvents.plugin = null
+    }
+
+    private fun store() = Store.of(requireContext())
+    private fun creds() = Credentials(requireContext())
+    private fun requireContext() = bridge?.context ?: throw IllegalStateException("no context")
+
+    // ---------------------------------------------------------- server access
+
+    /**
+     * From Android 17 a server at home, or on a private network such as Tailscale, is out of
+     * reach until the owner allows it. Asks only when one of the addresses is really there.
+     */
+    @PluginMethod
+    fun prepareServer(call: PluginCall) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
+            getPermissionState("localNetwork") == PermissionState.GRANTED
+        ) {
+            serverAccess(call, "granted", asked = false)
+            return
+        }
+        val hosts = listOf("server", "readerUrl").mapNotNull { key ->
+            call.getString(key)?.let(Addresses::web)?.let { Uri.parse(it).host }
+        }
+        executor.execute {
+            val local = hosts.any { host ->
+                runCatching { InetAddress.getAllByName(host) }.getOrNull()
+                    ?.any { Addresses.isPrivate(it.address) } == true
+            }
+            if (local) {
+                activity.runOnUiThread {
+                    requestPermissionForAlias("localNetwork", call, "localNetworkCallback")
+                }
+            } else {
+                serverAccess(call, "granted", asked = false)
+            }
+        }
+    }
+
+    @PermissionCallback
+    fun localNetworkCallback(call: PluginCall) {
+        val granted = getPermissionState("localNetwork") == PermissionState.GRANTED
+        serverAccess(call, if (granted) "granted" else "denied", asked = true)
+    }
+
+    private fun serverAccess(call: PluginCall, status: String, asked: Boolean) {
+        call.resolve(JSObject().put("status", status).put("asked", asked))
+    }
+
+    // ---------------------------------------------------------------- session
+
+    @PluginMethod
+    fun setSession(call: PluginCall) {
+        val server = call.getString("server", "") ?: ""
+        val token = call.getString("token", "") ?: ""
+        val readerUrl = call.getString("readerUrl", "") ?: ""
+        executor.execute {
+            if (!client.isValidHttpsAddress(server) || token.isEmpty()) {
+                call.reject("INVALID_ARGUMENT: server must be an HTTPS address without credentials and token must not be empty", "INVALID_ARGUMENT")
+                return@execute
+            }
+            if (readerUrl.isNotEmpty() && !client.isValidHttpsAddress(readerUrl)) {
+                call.reject("INVALID_ARGUMENT: readerUrl must be HTTPS or empty", "INVALID_ARGUMENT")
+                return@execute
+            }
+            val store = store()
+            val creds = creds()
+            val normalized = Addresses.server(server)!!
+            val existing = creds.load()
+            when {
+                // Same server and token: keep the snapshot, queue and settings.
+                existing != null && existing.server == normalized && existing.token == token -> {
+                    store.setAuthInvalid(false)
+                }
+                // A new token on the same server keeps the notification settings.
+                existing != null && existing.server == normalized -> store.clearAccount(includingSettings = false)
+                // Another server clears everything of the previous account.
+                existing != null -> store.clearAll()
+            }
+            creds.save(Credentials.Session(normalized, token, readerUrl))
+            store.setAuthInvalid(false)
+            RefreshWorker.enqueuePeriodic(requireContext())
+            DigestScheduler.scheduleAll(requireContext())
+            Widgets.refreshAll(requireContext())
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
+    fun clearSession(call: PluginCall) {
+        executor.execute {
+            creds().clear()
+            store().clearAll()
+            Listen.stop()
+            Notifier(requireContext()).cancelAll()
+            androidx.work.WorkManager.getInstance(requireContext()).cancelAllWorkByTag("newsflux")
+            DigestScheduler.cancel(requireContext())
+            Shortcuts.clearDynamic(requireContext())
+            Widgets.refreshAll(requireContext())
+            call.resolve()
+        }
+    }
+
+    // -------------------------------------------------------------- snapshot
+
+    @PluginMethod
+    fun publishSnapshot(call: PluginCall) {
+        executor.execute {
+            val snapshot = Snapshot.fromJson(call.data)
+            if (snapshot == null) {
+                call.reject("INVALID_ARGUMENT: snapshot must have v: 1", "INVALID_ARGUMENT")
+                return@execute
+            }
+            val store = store()
+            store.publish(snapshot)
+            store.markSeen((snapshot.essentials + snapshot.latest).map { it.id })
+            Widgets.refreshAll(requireContext())
+            Shortcuts.refresh(requireContext())
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
+    fun getSnapshot(call: PluginCall) {
+        executor.execute {
+            val snapshot = store().getSnapshot()
+            val result = JSObject()
+            result.put("snapshot", snapshot?.toJson() ?: JSONObject.NULL)
+            call.resolve(result)
+        }
+    }
+
+    // --------------------------------------------------------------- request
+
+    @PluginMethod
+    fun request(call: PluginCall) {
+        val path = call.getString("path") ?: ""
+        val readerUrl = store().getReaderUrl()
+        if (readerUrl.isEmpty()) {
+            call.reject("UNAVAILABLE: no readerUrl", "UNAVAILABLE")
+            return
+        }
+        if (Addresses.serviceUrl(path, readerUrl) == null) {
+            call.reject("INVALID_ARGUMENT: path must start with /api/ and stay on the reader origin", "INVALID_ARGUMENT")
+            return
+        }
+        val method = call.getString("method", "GET") ?: "GET"
+        if (method.uppercase() == "PATCH") {
+            call.reject("INVALID_ARGUMENT: PATCH is not supported; use POST, PUT or DELETE", "INVALID_ARGUMENT")
+            return
+        }
+        val body = call.getString("body", null)
+        val timeoutMs = call.getInt("timeoutMs", 15_000) ?: 15_000
+        val headers = HashMap<String, String>()
+        val headersObj = call.getObject("headers")
+        if (headersObj != null) {
+            for (key in headersObj.keys()) {
+                headers[key] = headersObj.getString(key) ?: continue
+            }
+        }
+        executor.execute {
+            try {
+                val res = client.request(readerUrl, path, method, headers, body, timeoutMs)
+                val result = JSObject()
+                result.put("status", res.status)
+                val hs = JSObject()
+                res.headers.forEach { (k, v) -> hs.put(k, v) }
+                result.put("headers", hs)
+                result.put("body", res.body)
+                call.resolve(result)
+            } catch (e: Exception) {
+                call.reject("UNAVAILABLE: ${e.javaClass.simpleName}", "UNAVAILABLE")
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- speech
+
+    @PluginMethod
+    fun speechStart(call: PluginCall) {
+        val arr = call.getArray("items") ?: JSArray()
+        val items = List(arr.length()) { i -> SpeechItem.fromJson(arr.getJSONObject(i)) }
+        val index = call.getInt("itemIndex", 0) ?: 0
+        val chunk = call.getInt("chunk", 0) ?: 0
+        val rate = (call.getDouble("rate", 1.0) ?: 1.0).toFloat()
+        if (items.isEmpty() || rate !in 0.5..2.0) {
+            call.reject("INVALID_ARGUMENT: items empty or rate outside 0.5..2", "INVALID_ARGUMENT")
+            return
+        }
+        if (Listen.start(requireContext(), items, index, chunk, rate)) call.resolve()
+        else call.reject("UNAVAILABLE: nothing to read", "UNAVAILABLE")
+    }
+
+    @PluginMethod
+    fun speechPause(call: PluginCall) {
+        Listen.pause()
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun speechResume(call: PluginCall) {
+        Listen.resume()
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun speechStop(call: PluginCall) {
+        Listen.stop()
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun speechSkip(call: PluginCall) {
+        Listen.skip(blocks = call.getInt("blocks", 0) ?: 0, items = call.getInt("items", 0) ?: 0)
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun speechSetRate(call: PluginCall) {
+        val rate = call.getDouble("rate", 1.0) ?: 1.0
+        if (rate !in 0.5..2.0) {
+            call.reject("INVALID_ARGUMENT: rate must be 0.5..2", "INVALID_ARGUMENT")
+            return
+        }
+        Listen.rate(rate.toFloat())
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun speechState(call: PluginCall) {
+        call.resolve(Listen.state.toJson())
+    }
+
+    // ------------------------------------------------------------ share/save
+
+    @PluginMethod
+    fun share(call: PluginCall) {
+        val title = call.getString("title", "") ?: ""
+        val url = call.getString("url", "") ?: ""
+        val text = call.getString("text", "") ?: ""
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, listOf(text, url).filter { it.isNotEmpty() }.joinToString("\n"))
+        }
+        val chooser = Intent.createChooser(intent, title.ifEmpty { "Share" })
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ContextCompat.startActivity(requireContext(), chooser, null)
+        call.resolve(JSObject().put("completed", true))
+    }
+
+    @PluginMethod
+    fun saveFile(call: PluginCall) {
+        val name = call.getString("name", "") ?: ""
+        val type = call.getString("type", "text/plain") ?: "text/plain"
+        val text = call.getString("text", "") ?: ""
+        if (name.isEmpty() || name.contains("/") || name.contains("\\") || name == "." || name == ".." || name.contains("..")) {
+            call.reject("INVALID_ARGUMENT: name must be a plain file name", "INVALID_ARGUMENT")
+            return
+        }
+        executor.execute {
+            try {
+                val dir = shareFolder().apply { mkdirs() }
+                // Leftovers from earlier saves go now, this file when the app starts a day later.
+                dir.listFiles()?.forEach { if (it.name != name) it.delete() }
+                val file = File(dir, name)
+                file.writeText(text)
+                val uri = FileProvider.getUriForFile(requireContext(), "${requireContext().packageName}.fileprovider", file)
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    this.type = type
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val chooser = Intent.createChooser(intent, name)
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ContextCompat.startActivity(requireContext(), chooser, null)
+                call.resolve(JSObject().put("completed", true))
+            } catch (e: Exception) {
+                call.reject("UNAVAILABLE: ${e.javaClass.simpleName}", "UNAVAILABLE")
+            }
+        }
+    }
+
+    // ------------------------------------------------------------- haptics etc
+
+    @PluginMethod
+    fun haptic(call: PluginCall) {
+        val kind = call.getString("kind", "") ?: ""
+        val constant = when (kind) {
+            "selection" -> if (Build.VERSION.SDK_INT >= 33) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.KEYBOARD_TAP
+            "light" -> HapticFeedbackConstants.KEYBOARD_TAP
+            "success" -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS
+            "warning" -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+            else -> {
+                call.reject("INVALID_ARGUMENT: kind must be selection|light|success|warning", "INVALID_ARGUMENT")
+                return
+            }
+        }
+        val view = bridge?.webView
+        if (view != null) {
+            // No flag overrides: the system haptic setting is respected.
+            view.post { view.performHapticFeedback(constant) }
+        }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun keepAwake(call: PluginCall) {
+        val on = call.getBoolean("on", false) ?: false
+        bridge?.activity?.runOnUiThread {
+            val window = bridge?.activity?.window ?: return@runOnUiThread
+            if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun setAppearance(call: PluginCall) {
+        val dark = call.getBoolean("dark", true) ?: true
+        bridge?.activity?.runOnUiThread {
+            val view = bridge?.webView ?: return@runOnUiThread
+            WindowInsetsControllerCompat(bridge?.activity?.window!!, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+        call.resolve()
+    }
+
+    /** The open story: "Circle to Search" and the assistant get its address (MainActivity). */
+    @PluginMethod
+    fun setReading(call: PluginCall) {
+        val id = call.data.opt("entryId")
+        reading = if (id is Number) call.getString("url")?.takeIf { Addresses.web(it) != null } else null
+        if (id is Number) Notifier(requireContext()).cancelFor(id.toLong())
+        call.resolve()
+    }
+
+    // ---------------------------------------------------------- notifications
+
+    @PluginMethod
+    fun notificationStatus(call: PluginCall) {
+        val result = JSObject()
+        result.put("permission", permissionState())
+        result.put("settings", store().getSettings().toJson())
+        call.resolve(result)
+    }
+
+    private fun permissionState(): String {
+        val ctx = requireContext()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return "granted"
+        if (androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return "granted"
+        return if (store().isNotifAsked()) "denied" else "prompt"
+    }
+
+    @PluginMethod
+    fun requestNotifications(call: PluginCall) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            val result = JSObject()
+            result.put("permission", "granted")
+            result.put("settings", store().getSettings().toJson())
+            call.resolve(result)
+            return
+        }
+        store().setNotifAsked(true)
+        if (getPermissionState("notifications") == PermissionState.GRANTED) {
+            val result = JSObject()
+            result.put("permission", "granted")
+            result.put("settings", store().getSettings().toJson())
+            call.resolve(result)
+            return
+        }
+        requestPermissionForAlias("notifications", call, "notificationsCallback")
+    }
+
+    @PermissionCallback
+    fun notificationsCallback(call: PluginCall) {
+        val result = JSObject()
+        result.put("permission", permissionState())
+        result.put("settings", store().getSettings().toJson())
+        call.resolve(result)
+    }
+
+    @PluginMethod
+    fun setNotifications(call: PluginCall) {
+        val settings = NotificationSettings.fromJson(call.data)
+        if (settings.digest && settings.digestTimes.isNotEmpty()) {
+            val bad = settings.digestTimes.any { !Regex("^([01]\\d|2[0-3]):[0-5]\\d$").matches(it) }
+            if (bad) {
+                call.reject("INVALID_ARGUMENT: digestTimes must be HH:MM", "INVALID_ARGUMENT")
+                return
+            }
+        }
+        executor.execute {
+            store().saveSettings(settings)
+            val ctx = requireContext()
+            if (settings.enabled) {
+                RefreshWorker.enqueuePeriodic(ctx)
+                DigestScheduler.scheduleAll(ctx)
+                Notifier(ctx).ensureChannels()
+            } else {
+                DigestScheduler.cancel(ctx)
+            }
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
+    fun testNotification(call: PluginCall) {
+        executor.execute {
+            Notifier(requireContext()).ensureChannels()
+            val snapshot = store().getSnapshot()
+            if (snapshot != null) Notifier(requireContext()).testNotification(snapshot)
+            else Notifier(requireContext()).testNotification(Snapshot("", 0, emptyList(), emptyList()))
+            call.resolve()
+        }
+    }
+
+    @PluginMethod
+    fun openNotificationSettings(call: PluginCall) {
+        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, requireContext().packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        ContextCompat.startActivity(requireContext(), intent, null)
+        call.resolve()
+    }
+
+    // ------------------------------------------------------------ intelligence
+
+    @PluginMethod
+    fun intelligence(call: PluginCall) {
+        val result = JSObject()
+        result.put("summarize", false)
+        result.put("reason", "On-device summarization is not available on Android for the requested language")
+        result.put("translate", true)
+        call.resolve(result)
+    }
+
+    @PluginMethod
+    fun summarize(call: PluginCall) {
+        call.reject(
+            "UNAVAILABLE: no on-device summarization model for the requested language is available on Android",
+            "UNAVAILABLE",
+        )
+    }
+
+    @PluginMethod
+    fun translate(call: PluginCall) {
+        val arr = call.getArray("texts") ?: JSArray()
+        val texts = List(arr.length()) { i -> arr.getString(i) ?: "" }
+        val source = call.getString("source", "") ?: ""
+        val target = call.getString("target", "") ?: ""
+        if (target.isEmpty() || !Regex("^[a-z]{2,3}(-[A-Za-z0-9]+)?$").matches(target)) {
+            call.reject("INVALID_ARGUMENT: target must be a BCP 47 language tag", "INVALID_ARGUMENT")
+            return
+        }
+        executor.execute {
+            try {
+                val (out, detected) = kotlinx.coroutines.runBlocking { MlKit.translate(texts, source, target) }
+                val arr = JSArray()
+                out.forEach { arr.put(it) }
+                val result = JSObject()
+                result.put("texts", arr)
+                result.put("source", if (source.isNotEmpty()) source else detected)
+                call.resolve(result)
+            } catch (e: MlKit.NoTranslation) {
+                call.reject(e.code, e.code)
+            } catch (e: Exception) {
+                call.reject("UNAVAILABLE: ${e.javaClass.simpleName}", "UNAVAILABLE")
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- launch
+
+    @PluginMethod
+    fun takeLaunch(call: PluginCall) {
+        val pending = store().takePendingLaunch()
+        val launch = if (pending != null) Routes.sanitize(pending.first, pending.second) else Routes.Launch("", "")
+        val result = JSObject()
+        result.put("route", launch.route)
+        result.put("action", launch.action)
+        call.resolve(result)
+    }
+
+    // --------------------------------------------------------- widgets and tile
+
+    @PluginMethod
+    fun addableItems(call: PluginCall) {
+        call.resolve(JSObject().put("kinds", JSArray(Widgets.addable(requireContext()))))
+    }
+
+    @PluginMethod
+    fun addItem(call: PluginCall) {
+        activity.runOnUiThread {
+            if (Widgets.add(activity, call.getString("kind", "") ?: "")) call.resolve()
+            else call.reject("UNAVAILABLE", "UNAVAILABLE")
+        }
+    }
+
+    // ------------------------------------------------------------------ fold
+
+    @PluginMethod
+    fun foldPosture(call: PluginCall) {
+        val posture = FoldTracker.latest
+        val result = JSObject()
+        result.put("posture", posture?.posture ?: "none")
+        result.put("axis", posture?.axis ?: "")
+        val b = JSObject()
+        val bounds = posture?.bounds
+        b.put("left", bounds?.left ?: 0)
+        b.put("top", bounds?.top ?: 0)
+        b.put("right", bounds?.right ?: 0)
+        b.put("bottom", bounds?.bottom ?: 0)
+        result.put("bounds", b)
+        call.resolve(result)
+    }
+}

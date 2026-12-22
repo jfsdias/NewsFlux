@@ -27,6 +27,7 @@
     "need_help": "Precisa de mais informações?",
     "miniflux_official_website": "Ir ao site oficial do Miniflux",
     "error": "Falha no login",
+    "local_network_denied": "O servidor está em uma rede privada. Nos ajustes do Android, permita “Dispositivos por perto” para o NewsFlux e tente de novo.",
     "invalid_identity": "O servidor retornou uma identidade de usuário inválida.",
     "api_key_consent_label": "Criar uma chave de API do Miniflux dedicada para este dispositivo em vez de salvar minha senha localmente",
     "api_key_consent_required": "Confirme que o NewsFlux pode criar uma chave de API do Miniflux dedicada antes de entrar com a senha.",
@@ -38,7 +39,11 @@
     "deep_link_confirm_description": "Um link de entrada preencheu este servidor. Toque em Entrar somente se confiar nele.",
     "deep_link_refused_title": "Link de entrada recusado",
     "deep_link_insecure_description": "O link aponta para %{host} sem criptografia (http). Links de entrada devem usar https.",
-    "deep_link_invalid_description": "O link não contém um endereço de servidor válido."
+    "deep_link_invalid_description": "O link não contém um endereço de servidor válido.",
+    "reader_address_label": "Endereço do NewsFlux (opcional)",
+    "reader_address_placeholder": "O endereço do seu NewsFlux na web",
+    "reader_address_hint": "Onde você abre o NewsFlux no navegador. Necessário para IA, Descobrir e agrupamento de notícias.",
+    "reader_address_error": "Digite um endereço que comece com https://"
   },
   "compatibility": {
     "checking": "Conectando ao seu servidor de notícias…",
@@ -246,7 +251,15 @@
     "no_next_category": "Nenhuma próxima categoria",
     "close": "Fechar"
   },
-  "reader": { "rail": { "text": "Texto" }, "footer": { "done": "Concluir", "next": "Próxima" } },
+  "reader": {
+    "rail": {
+      "text": "Texto"
+    },
+    "footer": {
+      "done": "Concluir",
+      "next": "Próxima"
+    }
+  },
   "reader_chrome": {
     "text_options": "Texto e opções de leitura",
     "article_actions": "Ações do artigo",
@@ -553,7 +566,10 @@
     "error_miniflux": "Não foi possível acessar o Miniflux. Tente novamente em instantes.",
     "error_request": "A requisição foi rejeitada como inválida. Recarregue a página e tente novamente.",
     "error_network": "Não foi possível acessar o servidor de IA. Verifique sua conexão e tente novamente.",
-    "error_catalog": "A lista de modelos disponíveis não pôde ser carregada. Tente novamente em instantes."
+    "error_catalog": "A lista de modelos disponíveis não pôde ser carregada. Tente novamente em instantes.",
+    "error_same_language": "A matéria já está nesse idioma. Escolha outro.",
+    "error_unsupported_language": "Este telefone não traduz o idioma desta matéria.",
+    "on_device": "este telefone"
   },
   "article_intelligence": {
     "litellm_section": "Integração LiteLLM",
@@ -806,7 +822,10 @@
     "guide_test_no_clipboard": "O NewsFlux não conseguiu ler a área de transferência. Permita colar quando o iOS pedir e tente novamente.",
     "guide_test_not_apple": "O teste precisa de um iPhone ou iPad.",
     "guide_sample_title": "Artigo de exemplo",
-    "guide_sample_text": "A biblioteca da cidade abriu uma sala de leitura que fica aberta até tarde nos dias de semana. Voluntários mantêm uma área de estudo silenciosa e uma troca semanal de livros. A biblioteca diz que a sala ficará aberta durante o inverno e pede que os leitores sugiram novos títulos."
+    "guide_sample_text": "A biblioteca da cidade abriu uma sala de leitura que fica aberta até tarde nos dias de semana. Voluntários mantêm uma área de estudo silenciosa e uma troca semanal de livros. A biblioteca diz que a sala ficará aberta durante o inverno e pede que os leitores sugiram novos títulos.",
+    "device_provenance": "Escrito por IA neste telefone. A matéria não foi enviada a lugar nenhum.",
+    "device_notice": "O resumo é feito neste telefone. Nada é enviado.",
+    "engine_device": "Este telefone"
   },
   "similarity_profile": {
     "label": "Modelo de similaridade",
@@ -1634,7 +1653,8 @@
     "summary_close": "Fechar o resumo",
     "summary_unavailable": "Os resumos não estão configurados para esta conta. Abra a história para lê-la na íntegra.",
     "summary_unavailable_reader": "Os resumos não estão configurados para esta conta.",
-    "hold_hint": "Continue segurando para resumir"
+    "hold_hint": "Continue segurando para resumir",
+    "summary_provenance_device": "Feito por IA neste telefone"
   },
   "discover": {
     "title": "Descobrir",
@@ -1704,5 +1724,48 @@
     "refresh_30": "30 minutos",
     "refresh_60": "1 hora",
     "refresh_120": "2 horas"
+  },
+  "listen": {
+    "essentials": "Ouvir as Essenciais",
+    "player": "Ouvindo",
+    "previous": "Notícia anterior",
+    "next": "Próxima notícia",
+    "pause": "Pausar",
+    "resume": "Continuar",
+    "stop": "Parar de ouvir",
+    "position": "%{current} de %{total}",
+    "speed": "Velocidade %{rate}. Mudar velocidade"
+  },
+  "phone": {
+    "services_section": "Serviços do NewsFlux",
+    "new_stories_label": "Novas notícias",
+    "new_stories_description": "Avisa quando as fontes escolhidas publicam. O telefone verifica de tempos em tempos, então o aviso pode atrasar.",
+    "sources_label": "Fontes",
+    "sources_description": "Só estas fontes enviam notificações.",
+    "sources_choose": "Escolher fontes",
+    "sources_change": "%{count} escolhidas",
+    "sources_search": "Buscar fontes",
+    "sources_count": "%{count} de %{total} escolhidas",
+    "sources_none": "Escolha ao menos uma fonte: sem nenhuma, nenhum aviso é enviado.",
+    "digest_label": "Resumo do dia",
+    "digest_description": "Uma notificação com o que não foi lido, nos horários que você escolher.",
+    "digest_times_label": "Horários do resumo",
+    "digest_times_description": "Até três vezes por dia.",
+    "digest_time": "Resumo %{number}",
+    "digest_add": "Adicionar horário",
+    "digest_remove": "Remover o último horário",
+    "notifications_blocked": "As notificações do NewsFlux estão desligadas nos ajustes do telefone.",
+    "open_system_settings": "Abrir ajustes do telefone",
+    "widgets_section": "Widgets",
+    "widget_add": "Adicionar",
+    "widget_add_label": "Adicionar %{name}",
+    "widget_essentials_label": "Widget Essenciais",
+    "widget_essentials_description": "O que ler primeiro, com Ouvir, Salvar e Marcar como lida.",
+    "widget_latest_label": "Widget Mais recentes",
+    "widget_latest_description": "As notícias não lidas mais novas das suas fontes.",
+    "widget_unread_label": "Widget de não lidas",
+    "widget_unread_description": "O total de não lidas e um botão que lê os Essenciais em voz alta.",
+    "widget_tile_label": "Ouvir nas configurações rápidas",
+    "widget_tile_description": "Um bloco que lê os Essenciais em voz alta, mesmo com o celular bloqueado."
   }
 }

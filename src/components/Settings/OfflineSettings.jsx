@@ -6,6 +6,7 @@ import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
 import { polyglotState } from "@/hooks/useLanguage"
+import { isNative } from "@/platform/runtime"
 import { offlineState } from "@/store/offlineState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { generateRelativeTime } from "@/utils/date"
@@ -15,7 +16,8 @@ import { OFFLINE_ARTICLE_LIMITS } from "@/utils/settings-options"
 import "./OfflineSettings.css"
 
 const isSupported = () =>
-  "serviceWorker" in globalThis.navigator && Boolean(globalThis.indexedDB && globalThis.caches)
+  (isNative || "serviceWorker" in globalThis.navigator) &&
+  Boolean(globalThis.indexedDB && globalThis.caches)
 
 const formatMegabytes = (bytes) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 

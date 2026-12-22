@@ -1,8 +1,22 @@
 /* eslint import/extensions: off -- Native Node ESM tests require explicit file extensions. */
 import assert from "node:assert/strict"
+import { registerHooks } from "node:module"
 import test from "node:test"
 
-import isArticleIntelligenceEnabled from "./article-intelligence-feature.js"
+const sourceRoot = new URL("../", import.meta.url)
+
+// Same resolver as ai-summaries-tab.test.js: "@/" maps to src/.
+registerHooks({
+  resolve: (specifier, context, nextResolve) =>
+    nextResolve(
+      specifier.startsWith("@/") ? new URL(`${specifier.slice(2)}.js`, sourceRoot).href : specifier,
+      context,
+    ),
+})
+
+const { default: isArticleIntelligenceEnabled } = await import(
+  new URL("article-intelligence-feature.js", import.meta.url)
+)
 
 test("Article Intelligence UI requires an explicit enablement flag", () => {
   for (const value of [undefined, null, "", false, 0, "0", "false", "true", "yes"]) {

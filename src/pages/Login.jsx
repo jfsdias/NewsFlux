@@ -18,7 +18,10 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from "react-route
 
 import useLanguage, { polyglotState } from "@/hooks/useLanguage"
 import useTheme from "@/hooks/useTheme"
+import { callNative } from "@/platform/bridge"
+import { isNative } from "@/platform/runtime"
 import { authState } from "@/store/authState"
+import { normalizeReaderAddress, readerAddressState } from "@/store/nativeAppState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import isValidAuth, { getSafeAuthErrorDetails, isLegacyPasswordAuth } from "@/utils/auth"
 import { provisionDedicatedApiKeySession } from "@/utils/auth-apikey"
@@ -94,6 +97,17 @@ const Login = () => {
     const { server, token, username, password } = formAuth
 
     try {
+      const access = await callNative("prepareServer", {
+        server,
+        readerUrl: readerAddressState.get(),
+      })
+      if (access?.status === "denied") {
+        Notification.error({
+          title: polyglot.t("login.error"),
+          content: polyglot.t("login.local_network_denied"),
+        })
+        return
+      }
       const result = await provisionDedicatedApiKeySession(
         { server, token, username, password },
         { consent: apiKeyConsent },
@@ -262,9 +276,16 @@ const Login = () => {
               form={loginForm}
               layout="vertical"
               onSubmit={async () => {
-                if (validateAndFormatFormFields(loginForm)) {
+                const { readerAddress, ...formAuth } = loginForm.getFieldsValue()
+                const address = normalizeReaderAddress(readerAddress)
+                if (isNative && address === null) {
+                  Message.error(polyglot.t("login.reader_address_error"))
+                  return
+                }
+                if (validateAndFormatFormFields(loginForm, ["readerAddress"])) {
+                  readerAddressState.set(address ?? "")
                   history.replaceState(history.state, "", "/login")
-                  await handleLogin(loginForm.getFieldsValue())
+                  await handleLogin({ ...formAuth, server: loginForm.getFieldValue("server") })
                 } else {
                   Message.error(polyglot.t("login.submit_error"))
                 }
@@ -283,7 +304,7 @@ const Login = () => {
               <Form.Item
                 field="server"
                 label={polyglot.t("login.server_label")}
-                rules={[{ required: true }]}
+                rules={[{ required: true, message: polyglot.t("login.server_placeholder") }]}
                 onKeyDown={(event) => {
                   handleEnterKeyToSubmit(event, loginForm)
                 }}
@@ -298,11 +319,28 @@ const Login = () => {
                   spellCheck={false}
                 />
               </Form.Item>
+              {isNative && (
+                <Form.Item
+                  extra={polyglot.t("login.reader_address_hint")}
+                  field="readerAddress"
+                  initialValue={readerAddressState.get()}
+                  label={polyglot.t("login.reader_address_label")}
+                >
+                  <Input
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    disabled={loading}
+                    inputMode="url"
+                    placeholder={polyglot.t("login.reader_address_placeholder")}
+                    spellCheck={false}
+                  />
+                </Form.Item>
+              )}
               {authMethod === "token" && (
                 <Form.Item
                   field="token"
                   label={polyglot.t("login.token_label")}
-                  rules={[{ required: true }]}
+                  rules={[{ required: true, message: polyglot.t("login.token_placeholder") }]}
                   onKeyDown={(event) => {
                     handleEnterKeyToSubmit(event, loginForm)
                   }}
@@ -322,7 +360,7 @@ const Login = () => {
                   <Form.Item
                     field="username"
                     label={polyglot.t("login.username_label")}
-                    rules={[{ required: true }]}
+                    rules={[{ required: true, message: polyglot.t("login.username_placeholder") }]}
                     onKeyDown={(event) => {
                       handleEnterKeyToSubmit(event, loginForm)
                     }}
@@ -339,7 +377,7 @@ const Login = () => {
                   <Form.Item
                     field="password"
                     label={polyglot.t("login.password_label")}
-                    rules={[{ required: true }]}
+                    rules={[{ required: true, message: polyglot.t("login.password_placeholder") }]}
                     onKeyDown={(event) => {
                       handleEnterKeyToSubmit(event, loginForm)
                     }}

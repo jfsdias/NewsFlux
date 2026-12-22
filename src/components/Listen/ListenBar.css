@@ -1,0 +1,43 @@
+/* The player outside the article adds the story's title over the same controls. */
+.listen-bar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  border-radius: 24px;
+}
+
+.listen-bar__title {
+  display: block;
+  box-sizing: border-box;
+  max-width: 420px;
+  min-height: 44px;
+  padding: 10px 12px 4px;
+  color: var(--nf-text-primary, var(--color-text-1));
+  font: var(--nf-type-meta);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.listen-bar__controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.listen-bar__rate {
+  width: auto;
+  min-width: 52px;
+  flex-basis: auto;
+  border-radius: 999px;
+  font: var(--nf-type-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+/* On an open book the bar stays on the page with the list, clear of the fold. */
+.app[data-book-fold] ~ .listen-bar,
+.app[data-book-fold] .listen-bar {
+  right: auto;
+  left: max(8px, env(safe-area-inset-left, 0px));
+  max-width: calc(var(--nf-fold-left) - 24px);
+}

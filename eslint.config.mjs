@@ -11,7 +11,7 @@ import unicorn from "eslint-plugin-unicorn"
 
 export default [
   {
-    ignores: ["build", "dev-dist", "archive"],
+    ignores: ["build", "dev-dist", "native/www", "native/android", "native/ios", "archive"],
   },
   js.configs.recommended,
   unicorn.configs.recommended,

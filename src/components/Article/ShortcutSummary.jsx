@@ -96,9 +96,9 @@ export const ShortcutSummaryWaiting = ({ articleSummary, polyglot }) => {
   )
 }
 
-// The Shortcut's answer, as plain text (never HTML). The label says only what NewsFlux knows:
-// the text came back from the reader's Shortcut on this device.
-export const ShortcutSummaryResult = ({ result, shortcutName, polyglot }) => (
+// An answer made on this device, by the reader's Shortcut or by the phone app, as plain text (never
+// HTML). The label says only what NewsFlux knows about where it came from.
+export const ShortcutSummaryResult = ({ result, provenance, polyglot }) => (
   <div
     className="article-intelligence-summary__result shortcut-summary"
     data-testid="shortcut-summary-result"
@@ -110,8 +110,6 @@ export const ShortcutSummaryResult = ({ result, shortcutName, polyglot }) => (
         {polyglot.t("article_intelligence.shortcut_truncated")}
       </p>
     )}
-    <p className="article-intelligence-summary__meta">
-      {polyglot.t("article_intelligence.shortcut_provenance", { name: shortcutName })}
-    </p>
+    <p className="article-intelligence-summary__meta">{provenance}</p>
   </div>
 )

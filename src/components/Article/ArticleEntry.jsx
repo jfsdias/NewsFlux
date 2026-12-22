@@ -28,6 +28,7 @@ import useMarkRelativeRead from "@/hooks/useMarkRelativeRead"
 import useReadingSignalImpression from "@/hooks/useReadingSignalImpression"
 import { hasCoarsePointerState } from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
+import { openLinkLabel } from "@/platform/runtime"
 import { contentState, createEntrySelectedState } from "@/store/contentState"
 import { catalogFeedsByIdState, hasIntegrationsState } from "@/store/dataState"
 import { feedTriageProjectionState } from "@/store/feedTriageState"
@@ -267,7 +268,7 @@ const ArticleEntry = ({
     : {
         icon: <IconLaunch aria-hidden="true" />,
         key: "open-in-browser",
-        label: polyglot.t("article_card.open_link_externally_tooltip"),
+        label: polyglot.t(openLinkLabel),
         onClick: () => handleOpenLinkExternally(entry),
       }
   const isEditorialCard = !selectionMode && (layout === "card" || layout === "column")

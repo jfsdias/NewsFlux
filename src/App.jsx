@@ -9,6 +9,7 @@ import "./App.css"
 import AppNotifications from "./AppNotifications"
 import AppTour from "./components/AppTour/AppTour"
 import HomePageManager from "./components/HomePageManager"
+import ListenBar from "./components/Listen/ListenBar"
 import Main from "./components/Main/Main"
 import CompactNavigation from "./components/Navigation/CompactNavigation"
 import MediumNavigation from "./components/Navigation/MediumNavigation"
@@ -21,10 +22,11 @@ import useLanguage, { polyglotState } from "./hooks/useLanguage"
 import useScreenWidth, { hasCoarsePointerState } from "./hooks/useScreenWidth"
 import useTheme from "./hooks/useTheme"
 import useWindowClass from "./hooks/useWindowClass"
+import { isNative } from "./platform/runtime"
 import bookFoldState from "./store/bookFoldState"
 import { contentState } from "./store/contentState"
 import { desktopSidebarCollapsedState, toggleDesktopSidebar } from "./store/sidebarState"
-import { readerDockedState } from "./store/splitViewState"
+import { narrowBookState, readerDockedState } from "./store/splitViewState"
 import hideSpinner from "./utils/loading"
 import {
   DESKTOP_SIDEBAR_WIDTH,
@@ -67,7 +69,8 @@ const App = () => {
   // en-US renders Arco in English too.
   const arcoLocale = loadedLanguage === "pt-BR" ? ptBR : enUS
   const isDesktopSidebarCollapsed = useStore(desktopSidebarCollapsedState)
-  const isReaderDocked = useStore(readerDockedState)
+  const isNarrowBook = useStore(narrowBookState)
+  const isReaderDocked = useStore(readerDockedState) && !isNarrowBook
   // The open book (a vertical fold, real or synthetic): CSS lines layouts up with the crease.
   const bookFold = useStore(bookFoldState)
   // Modal and coach portals live outside .app.
@@ -164,6 +167,7 @@ const App = () => {
           <div
             className="app"
             data-book-fold={bookFold ? (bookFold.synthetic ? "synthetic" : "segments") : undefined}
+            data-narrow-book={isNarrowBook || undefined}
             data-reader-active={Boolean(activeContent)}
             data-touch-ui={isTouchUi({ hasCoarsePointer, windowClass }) || undefined}
             data-window-class={windowClass}
@@ -217,6 +221,7 @@ const App = () => {
             <MediumNavigation />
             <CompactNavigation />
             <OfflineStatus />
+            {isNative && <ListenBar />}
           </div>
         </DesktopSidebarContext.Provider>
       </ConfigProvider>

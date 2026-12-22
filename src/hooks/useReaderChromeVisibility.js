@@ -161,10 +161,19 @@ export default function useReaderChromeVisibility({
 
     // Sync initial scroll position
     scrollStateRef.current.lastScrollTop = scrollElement.scrollTop
+    let width = scrollElement.clientWidth
 
     const handleScroll = () => {
       rAFRef.current = null
       const currentScrollTop = scrollElement.scrollTop
+      // Folding the phone reflows the text and puts the same line back at the top
+      // (useReaderResizeAnchor): nobody scrolled, so the controls stay as they were.
+      if (scrollElement.clientWidth !== width) {
+        width = scrollElement.clientWidth
+        scrollStateRef.current.lastScrollTop = currentScrollTop
+        scrollStateRef.current.accumulatedDelta = 0
+        return
+      }
       const effectiveForcedVisible = isForcedVisibleRef.current || isFocusedWithinRef.current
 
       const atEnd =

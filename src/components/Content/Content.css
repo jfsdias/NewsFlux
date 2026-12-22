@@ -120,6 +120,12 @@
   box-shadow: none;
 }
 
+/* Narrow pages: the rail leaves while a story is open, so the list itself stays below the clock. */
+.app[data-narrow-book] .entry-col-split {
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
 .article-container-full-size {
   position: absolute;
   z-index: 3;
@@ -155,7 +161,8 @@
 }
 
 @media screen and (max-width: 768px) {
-  .article-container {
+  /* A half-open foldable is this narrow too, and keeps the story on its own page. */
+  .article-container:not(.article-container-docked) {
     position: absolute !important;
     z-index: 3 !important;
     inset: 0;

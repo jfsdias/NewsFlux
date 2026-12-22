@@ -29,5 +29,12 @@ export const splitViewState = computed(
     isSplitViewWidth({ width, windowClass, sidebarCollapsed, bookFold }),
 )
 
+// On a book with pages as narrow as a phone's, the list needs the rail's room while a story is open.
+const RAIL_MIN_PAGE_WIDTH = 400
+export const narrowBookState = computed(
+  bookFoldState,
+  (bookFold) => bookFold !== null && bookFold.leftWidth < RAIL_MIN_PAGE_WIDTH,
+)
+
 // Set by the content page while its reader sits beside the list instead of covering it.
 export const readerDockedState = atom(false)

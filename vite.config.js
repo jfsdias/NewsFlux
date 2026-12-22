@@ -40,18 +40,57 @@ const getBasePath = (value) => {
   return basePath
 }
 
+// The web reader gets its policy from the edge (ops/deploy/article-intel-pilot/Caddyfile). The app has
+// no edge, so its page carries the same policy. The iPhone serves the bundle from capacitor://, which
+// is named beside 'self'. No remote script is allowed.
+const NATIVE_CONTENT_SECURITY_POLICY = [
+  "default-src 'self' capacitor:",
+  "script-src 'self' capacitor:",
+  "style-src 'self' capacitor: 'unsafe-inline' https://cdn.jsdelivr.net",
+  "font-src 'self' capacitor: data: https://cdn.jsdelivr.net",
+  "img-src 'self' capacitor: https: data: blob:",
+  "media-src 'self' capacitor: https: data: blob:",
+  "frame-src https://www.youtube-nocookie.com https://player.vimeo.com",
+  "connect-src 'self' capacitor: https:",
+  "worker-src 'self' capacitor: blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+].join("; ")
+
 export default defineConfig(({ mode }) => {
-  const basePath = getBasePath(loadEnv(mode, __dirname).VITE_BASE_PATH)
+  const native = mode === "native"
+  const basePath = native ? "/" : getBasePath(loadEnv(mode, __dirname).VITE_BASE_PATH)
 
   return {
     base: basePath,
     css: { postcss: { plugins: [textUnits] } },
     plugins: [
+      native && {
+        name: "bundled-reader",
+        transformIndexHtml: {
+          order: "pre",
+          handler: (html) => ({
+            html: html.replace("/src/main.jsx", "/src/platform/Reader.jsx"),
+            tags: [
+              {
+                tag: "meta",
+                attrs: {
+                  "http-equiv": "Content-Security-Policy",
+                  content: NATIVE_CONTENT_SECURITY_POLICY,
+                },
+                injectTo: "head-prepend",
+              },
+            ],
+          }),
+        },
+      },
       react(),
       babel({
         presets: [reactCompilerPreset()],
       }),
       VitePWA({
+        disable: native,
         registerType: "prompt",
         devOptions: {
           enabled: false,
@@ -170,6 +209,7 @@ export default defineConfig(({ mode }) => {
     ],
     resolve: {
       alias: {
+        ...(native ? { "@capacitor": resolve(__dirname, "native/node_modules/@capacitor") } : {}),
         "@": resolve(__dirname, "./src"),
       },
     },
@@ -182,7 +222,7 @@ export default defineConfig(({ mode }) => {
       port: 3000,
     },
     build: {
-      outDir: "build",
+      outDir: native ? "native/www" : "build",
       chunkSizeWarningLimit: 600,
       rolldownOptions: {
         output: {

@@ -28,11 +28,13 @@ export default function useReaderResizeAnchor({ entryId, scrollMode, scrollRef }
     }
 
     let width = scroller.clientWidth
+    let atTop = false
     let anchor = null
     let frame = 0
     let restTimer = 0
     let restoredTop = null
     const captureAnchor = () => {
+      atTop = scroller.scrollTop <= 0
       const block = findScrollAnchor(scroller, READER_BLOCKS)
       anchor = block
       globalThis.clearTimeout(restTimer)
@@ -61,7 +63,11 @@ export default function useReaderResizeAnchor({ entryId, scrollMode, scrollRef }
       }
       width = scroller.clientWidth
       globalThis.clearTimeout(restTimer)
-      if (anchor?.element.isConnected) {
+      if (atTop) {
+        // An article just opened stays at its headline, whatever height the image takes now.
+        scroller.scrollTop = 0
+        restoredTop = scroller.scrollTop
+      } else if (anchor?.element.isConnected) {
         scroller.scrollTop =
           getTextAnchoredScrollTop(scroller, anchor.text ?? null) ??
           getAnchoredScrollTop(scroller, anchor)

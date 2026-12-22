@@ -18,6 +18,11 @@ const setAddFeedModalVisible = createSetter(state, "addFeedModalVisible")
 const setSettingsModalVisible = createSetter(state, "settingsModalVisible")
 const setSettingsTabsActiveTab = createSetter(state, "settingsTabsActiveTab")
 export const setSettingsOpenRequested = createSetter(state, "settingsOpenRequested")
+/** A link, widget or notification leads elsewhere: nothing may stay open over its page. */
+export const closeModals = () => {
+  setAddFeedModalVisible(false)
+  setSettingsModalVisible(false)
+}
 
 const useModalToggle = () => {
   const {
