@@ -101,7 +101,7 @@ test.describe("NF-0907 rarely opened sources", () => {
     openApp,
     mock,
   }) => {
-    const { page } = await openApp({ ...IPHONE_AIR })
+    const { page } = await openApp({ ...IPHONE_AIR, path: null })
     const requests = watchSignalRequests(page)
     await page.goto("/sources")
     await expect(page.getByRole("heading", { name: "Sources", level: 1 })).toBeVisible()
@@ -117,7 +117,7 @@ test.describe("NF-0907 rarely opened sources", () => {
     openApp,
     mock,
   }) => {
-    const { page } = await openApp({ ...IPHONE_AIR, ...ON })
+    const { page } = await openApp({ ...IPHONE_AIR, ...ON, path: null })
     const paths = await mockService(page)
     const requests = watchSignalRequests(page)
     await page.goto("/sources")
@@ -191,7 +191,7 @@ test.describe("NF-0907 rarely opened sources", () => {
     openApp,
     mock,
   }) => {
-    const { page } = await openApp({ ...IPHONE_AIR, ...ON })
+    const { page } = await openApp({ ...IPHONE_AIR, ...ON, path: null })
     await mockService(page, { affinity: { error: "boom" }, affinityStatus: 500 })
     await page.goto("/sources")
     await expect(page.getByRole("heading", { name: "Sources", level: 1 })).toBeVisible()
@@ -268,7 +268,7 @@ test.describe("NF-0907 rarely opened sources", () => {
     openApp,
     mock,
   }) => {
-    const { page } = await openApp({ ...IPHONE_AIR, ...ON })
+    const { page } = await openApp({ ...IPHONE_AIR, ...ON, path: null })
     await mockService(page, { affinity: AFFINITY_ONE })
     // The synthetic Miniflux has no DELETE route; answer it here like the other delete scenarios.
     await page.route("**/v1/feeds/*", (route) =>

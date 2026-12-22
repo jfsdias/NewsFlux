@@ -8,7 +8,7 @@ import { getAuthSessionKey } from "@/utils/auth"
 
 const readLast = (select) => {
   const last = lastReadingAffinityState.get()
-  return last?.sessionKey === getAuthSessionKey(authState.get()) ? select(last.payload) : null
+  return last.sessionKey === getAuthSessionKey(authState.get()) ? select(last.payload) : null
 }
 
 // One GET of the affinity payload per page, only while learning from reading is on. `select` is the
@@ -30,9 +30,12 @@ const useReadingAffinity = (active, select, { startFromLast = false } = {}) => {
     const load = async () => {
       try {
         const sessionKey = getAuthSessionKey(authState.get())
+        const previous = lastReadingAffinityState.get()
         const payload = await fetchReadingAffinity({ signal: controller.signal })
         if (!controller.signal.aborted) {
-          lastReadingAffinityState.set({ sessionKey, payload })
+          if (lastReadingAffinityState.get() === previous) {
+            lastReadingAffinityState.set({ sessionKey, payload })
+          }
           setValue(select(payload))
         }
       } catch {

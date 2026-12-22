@@ -53,8 +53,9 @@ export const learnFromReadingState = selectStore(
 )
 
 // The last affinity answer, { sessionKey, payload }, in memory only. Cleared with the buffer (learning
-// turned on or off, reset, sign-out), so it never outlives the data it describes.
-export const lastReadingAffinityState = atom(null)
+// turned on or off, reset, sign-out). Each clear sets a new empty object: a request that started
+// before it sees a different value and does not write its old answer back (useReadingAffinity).
+export const lastReadingAffinityState = atom({})
 
 // The buffer lives in memory and reaches localStorage ~2 s after the last change (immediately when
 // the page is hidden or a batch is frozen/acknowledged), instead of on every impression.
@@ -272,7 +273,7 @@ export const recordReadingSignal = async (kind, entry) => {
 export const clearLocalReadingSignals = () => {
   clearFlushTimer()
   readingSignalsRejectedState.set(EMPTY_REJECTED)
-  lastReadingAffinityState.set(null)
+  lastReadingAffinityState.set({})
   failures = 0
   nextAttemptAt = 0
   setStoredSignals(EMPTY, { immediate: true })
