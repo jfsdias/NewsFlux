@@ -307,6 +307,13 @@ test("one topic is not one event: names, years, places, questions and two-story 
       "Defesa Civil avisa sobre risco alto de calor em Miravale",
       "Defesa Civil avisa sobre risco alto de chuva em Portonovo",
     ],
+    // One template with two words changed, in three languages.
+    ["Teachers strike closes schools in Easton", "Doctors strike closes hospitals in Easton"],
+    ["Greve de professor fecha escola em Itaréu", "Greve de médico fecha hospital em Itaréu"],
+    [
+      "Huelga de maestros cierra escuelas en Itaréu",
+      "Huelga de médicos cierra hospitales en Itaréu",
+    ],
     // Two stories in one headline, and a question about more than the report says.
     [
       "Valdória prepara multa para patinetes acima de 25 km/h; Miravale multa a partir de 20 km/h",
@@ -337,6 +344,12 @@ test("rewrites the old vetoes kept apart now link", () => {
     [
       "Assembleia aprova Plano Portuário 2031 e reserva R$ 62 bilhões para concessões",
       "Assembleia aprova Plano Portuário de 2031 e reserva R$ 61,8 bilhões para concessões",
+    ],
+    ["Deslizamento deixa 34 mortos em Itaréu", "Deslizamento deixa mais de 30 mortos em Itaréu"],
+    ["Acme recalls 120 mil cars", "Acme recalls more than 100 mil cars"],
+    [
+      "Deslizamento em Itaréu deixa 34 mortos",
+      "Mais de 30 pessoas morrem em deslizamento em Itaréu",
     ],
     // One word changed in a long headline is a rewrite, not a template.
     [

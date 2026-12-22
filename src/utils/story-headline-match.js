@@ -1,6 +1,6 @@
-// Deterministic headline similarity for Home story grouping (NF-0402, roadmap STORY-01), calibrated
-// on the synthetic labelled set in fixtures/story-grouping-calibration-v2.json
-// (story-grouping-calibration.test.js). Precision over recall: a pair links only with direct
+// Deterministic headline similarity for Home story grouping (NF-0402, roadmap STORY-01), corrected
+// against real headlines that are not kept here and guarded by the invented labelled set in
+// fixtures/story-grouping-calibration-v2.json (story-grouping-calibration.test.js). Precision over recall: a pair links only with direct
 // lexical evidence, never on topic alone, and opposite outcomes, negations and template titles
 // never link. Pure and local; nothing is learned or stored.
 //
@@ -92,8 +92,8 @@ const SYNONYMS = Object.entries({
   rise: "rise climb sobe sobem subiu",
   fall: "fall drop cai caem caiu recua",
   quake: "earthquake quake tremor terremoto sismo",
-  death: "death dead kill toll morto morte",
-  strike: "strike walkout greve",
+  death: "death dead die kill toll morto morte morre",
+  strike: "strike walkout greve huelga",
   win: "win beat beaten victory vence venceu vencem gana",
   lose: "lose defeat perde perdeu derrota pierde",
   convict: "convict condena condenado condenada",
@@ -526,15 +526,39 @@ const isFilledDifferently = (mine, theirs, left, right, short) => {
       sameStart(mine.slice(run + mySize), theirs.slice(run + theirSize)) &&
       lacksAll(myFill, right) &&
       lacksAll(theirFill, left) &&
+      // Two figures are judged on their own (sameFigure, approximate ones).
+      ![...myFill, ...theirFill].every(({ token }) => isNumber(token)) &&
       (short || (namesSomething(myFill, left) && namesSomething(theirFill, right)))
     )
   })
+}
+// The same short template with two or more words changed in place ("Teachers strike closes schools in
+// Easton", "Doctors strike closes hospitals in Easton"). After one shared name the same words are a
+// rewrite about it ("Acme launches a farm plan", "Acme unveils a rural plan").
+const isSameFrame = (mine, theirs, left, right) => {
+  if (mine.length !== theirs.length) {
+    return false
+  }
+  const changed = mine.filter(({ token }, index) => token !== theirs[index].token)
+  const others = theirs.filter(({ token }, index) => token !== mine[index].token)
+  const before = mine.slice(0, mine.indexOf(changed[0]))
+  return (
+    changed.length > 1 &&
+    mine.length - changed.length >= MIN_SHARED_RUN &&
+    lacksAll(changed, right) &&
+    lacksAll(others, left) &&
+    !before.some(({ token }) => isName(token, left, right)) &&
+    ![...changed, ...others].some(({ token }) => isNumber(token))
+  )
 }
 const differentFrameFill = (left, right) => {
   const [mine, theirs] = [left.content, right.content]
   const [myEnd, theirEnd] = [mine.toReversed(), theirs.toReversed()]
   const shared = mine.filter(({ token }) => right.tokens.has(token)).length
   const short = shared < MIN_SHARED_IN_REWRITE
+  if (short && isSameFrame(mine, theirs, left, right)) {
+    return true
+  }
   return [
     [mine, theirs],
     [myEnd, theirEnd],
