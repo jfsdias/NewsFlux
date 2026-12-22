@@ -109,6 +109,50 @@ const checkHeadlines = async (page) => {
   expect(failures).toEqual([])
 }
 
+const checkLargeText = async (openApp, width, height) => {
+  const { page } = await openApp({
+    path: "/",
+    width,
+    height,
+    touch: true,
+    ...(width === 951 && {
+      userAgent:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15 Version/26.2 Mobile/15E148 Safari/604.1",
+    }),
+    settings: { themeMode: "dark", markReadBy: "manually" },
+  })
+  for (const [path, selector] of [
+    ["/", ".home-header-title h1, .grid-card-source-title, .card-source-title"],
+    ["/catch-up", ".mag-eyebrow"],
+    ["/all", ".grid-card-source-title"],
+    ["/all/entry/501", ".article-title a"],
+  ]) {
+    await page.goto(path)
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "32px"
+    })
+    await expect(page.locator("html")).toHaveCSS("font-size", "32px")
+    const labels = page.locator(selector).filter({ visible: true })
+    await expect(labels.first()).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    expect(
+      await labels.evaluateAll((nodes) =>
+        nodes
+          .filter(
+            (node) =>
+              node.scrollWidth > node.clientWidth + 1 ||
+              node.scrollHeight > node.clientHeight + 1 ||
+              getComputedStyle(node).textOverflow === "ellipsis",
+          )
+          .map((node) => node.textContent),
+      ),
+    ).toEqual([])
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(1)
+  }
+}
+
 const checkCatchUp = async ({ mock, openApp, width, height, touch = false }) => {
   await mock.dataset("morning")
   const { page } = await openApp({ path: "", width, height, touch })
@@ -247,6 +291,24 @@ for (const [width, height] of [
     { tag: "@webkit" },
     async ({ mock, openApp }) => {
       await checkCatchUp({ mock, openApp, width, height, touch: width < 1000 })
+      switch (width) {
+        case 390: {
+          await checkLargeText(openApp, 420, 912)
+
+          break
+        }
+        case 467: {
+          await checkLargeText(openApp, 616, 816)
+
+          break
+        }
+        case 951: {
+          await checkLargeText(openApp, width, height)
+
+          break
+        }
+        // No default
+      }
     },
   )
 }

@@ -7,6 +7,8 @@ import { visualizer } from "rollup-plugin-visualizer"
 import { defineConfig, loadEnv } from "vite"
 import { VitePWA } from "vite-plugin-pwa"
 
+import textUnits from "#scripts/text-units.js" // eslint-disable-line import/extensions
+
 import {
   isOfflineImageRequest,
   offlineImageFallbackPlugin,
@@ -43,6 +45,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: basePath,
+    css: { postcss: { plugins: [textUnits] } },
     plugins: [
       react(),
       babel({

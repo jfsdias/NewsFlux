@@ -105,8 +105,8 @@
   width: 100%;
   margin-top: 4px;
   /* 12px: the smallest label size (Catch up fits the 80px rail at this size). */
-  font-size: 12px;
-  line-height: 16px;
+  font-size: min(0.75rem, 12px);
+  line-height: min(1rem, 16px);
   letter-spacing: -0.01em;
   text-align: center;
   text-overflow: ellipsis;
@@ -128,7 +128,7 @@
   color: var(--nf-on-accent);
   background-color: var(--nf-accent);
   box-shadow: 0 0 0 2px var(--color-neutral-2);
-  font-size: 12px;
+  font-size: min(0.75rem, 12px);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   line-height: 1;

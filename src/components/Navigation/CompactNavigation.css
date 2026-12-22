@@ -51,7 +51,7 @@
   justify-content: center;
   min-width: 48px;
   max-width: 76px;
-  height: 48px;
+  min-height: 48px;
   box-sizing: border-box;
   margin: 0;
   /* Top room for the badge: the icon sits 8px below the tab's top edge, so the badge can anchor
@@ -128,8 +128,8 @@
 
 .compact-nav-label {
   margin-top: 0;
-  font-size: 12px;
-  line-height: 14px;
+  font-size: min(0.75rem, 14px);
+  line-height: min(0.875rem, 14px);
   letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;

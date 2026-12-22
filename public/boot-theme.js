@@ -15,3 +15,27 @@ try {
 } catch {
   // Storage may be unavailable or malformed. Keep the default loading palette.
 }
+
+// The iOS body style follows Dynamic Type even in a standalone web app.
+const bodyScale = (pixels) => (Number.isFinite(pixels) ? Math.min(2, Math.max(1, pixels / 17)) : 1)
+
+if (
+  /iPhone|iPad|iPod/u.test(globalThis.navigator?.userAgent) ||
+  (globalThis.navigator?.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+) {
+  const root = document.documentElement
+  const updateScale = () => {
+    const probe = document.createElement("span")
+    probe.style.cssText = "position:absolute;visibility:hidden;font:-apple-system-body"
+    root.append(probe)
+    const scale = bodyScale(Number.parseFloat(getComputedStyle(probe).fontSize))
+    probe.remove()
+    root.style.fontSize = scale > 1 ? `${16 * scale}px` : ""
+  }
+  updateScale()
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      updateScale()
+    }
+  })
+}
