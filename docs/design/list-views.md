@@ -95,7 +95,7 @@ Dark (`body[arco-theme="dark"]`), before → after:
 | `--nf-surface-raised`                    | `#1e2329`             | `#1c1c1e`                    |
 | `--nf-text-primary`                      | `#f4f6f8`             | `#f5f5f4` (15.6:1 on raised) |
 | `--nf-text-secondary`                    | `#c0c8d0`             | `#c9c7c3` (10.1:1)           |
-| `--nf-text-tertiary` / `--nf-text-muted` | `#8f99a4`             | `#9e9b96` (6.1:1)            |
+| `--nf-text-tertiary` / `--nf-text-muted` | `#8f99a4`             | `#aeaba6` (7.43:1)           |
 | `--nf-reader-text`                       | `#d9dee3`             | `#dddbd7`                    |
 | `--nf-separator-subtle` / `-strong`      | `#2a3037` / `#6b7480` | `#2a2a2c` / `#6e6c69`        |
 | `--nf-glass-fill`                        | `rgb(14 17 21 / 62%)` | `rgb(14 14 15 / 62%)`        |
