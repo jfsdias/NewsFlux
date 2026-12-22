@@ -3,7 +3,7 @@ import NaturalLanguage
 import SwiftUI
 import Translation
 
-enum DeviceError: Error { case unavailable, blocked, cancelled }
+enum DeviceError: Error { case unavailable, blocked, cancelled, sameLanguage, unsupportedLanguage }
 
 /// Summaries by the phone's own language model. The text never leaves the phone.
 enum Summarizer {
@@ -119,11 +119,11 @@ final class Translator: ObservableObject {
     func translate(_ texts: [String], source: String, target: String) async throws -> (texts: [String], source: String) {
         guard Self.isSupported else { throw DeviceError.unavailable }
         let from = source.isEmpty ? SpeechBuilder.language(texts.joined(separator: " ")) : source
-        guard !from.isEmpty else { throw DeviceError.unavailable }
+        guard !from.isEmpty else { throw DeviceError.unsupportedLanguage }
         let pair = (Locale.Language(identifier: from), Locale.Language(identifier: target))
-        if pair.0.languageCode == pair.1.languageCode, source.isEmpty { return (texts, from) }
+        if pair.0.languageCode == pair.1.languageCode, source.isEmpty { throw DeviceError.sameLanguage }
         guard await LanguageAvailability().status(from: pair.0, to: pair.1) != .unsupported else {
-            throw DeviceError.unavailable
+            throw DeviceError.unsupportedLanguage
         }
         // The newest request wins; the reader shows one article at a time.
         finish(.failure(DeviceError.cancelled))

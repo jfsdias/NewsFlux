@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.widget.Toast
 import androidx.glance.appwidget.updateAll
 import io.github.jfsdias.newsflux.R
 import io.github.jfsdias.newsflux.tile.ListenTileService
@@ -39,7 +40,12 @@ object Widgets {
             context.getSystemService(StatusBarManager::class.java).requestAddTileService(
                 ComponentName(context, ListenTileService::class.java), context.getString(R.string.tile_listen),
                 Icon.createWithResource(context, R.drawable.ic_stat_newsflux), context.mainExecutor,
-            ) {}
+            ) { result ->
+                // The system says nothing when the button is already there.
+                if (result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) {
+                    Toast.makeText(context, R.string.tile_already_added, Toast.LENGTH_SHORT).show()
+                }
+            }
             return true
         }
         val receiver = RECEIVERS[kind] ?: return false

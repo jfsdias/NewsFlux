@@ -569,6 +569,8 @@
     "error_request": "A requisição foi rejeitada como inválida. Recarregue a página e tente novamente.",
     "error_network": "Não foi possível acessar o servidor de IA. Verifique sua conexão e tente novamente.",
     "error_catalog": "A lista de modelos disponíveis não pôde ser carregada. Tente novamente em instantes.",
+    "error_same_language": "A matéria já está nesse idioma. Escolha outro.",
+    "error_unsupported_language": "Este telefone não traduz o idioma desta matéria.",
     "on_device": "este telefone"
   },
   "article_intelligence": {

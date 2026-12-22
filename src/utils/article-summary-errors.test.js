@@ -53,6 +53,8 @@ test("the on-tap AI tasks reuse the causes with their own wording, in the locale
     "NETWORK",
     "CATALOG_UNAVAILABLE",
     "SOMETHING_NEW",
+    "DEVICE_SAME_LANGUAGE",
+    "DEVICE_UNSUPPORTED_LANGUAGE",
     null,
   ]) {
     const [group, key] = aiTaskErrorMessageKey(code).split(".", 2)

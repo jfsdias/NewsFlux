@@ -17,11 +17,17 @@ const MESSAGE_BY_CODE = {
   NETWORK: "error_network",
   CATALOG_UNAVAILABLE: "error_catalog",
 }
+// Translation made by the phone itself.
+const DEVICE_MESSAGE_BY_CODE = {
+  DEVICE_SAME_LANGUAGE: "error_same_language",
+  DEVICE_UNSUPPORTED_LANGUAGE: "error_unsupported_language",
+}
 
 const summaryErrorMessageKey = (code) => `article_intelligence.${MESSAGE_BY_CODE[code] ?? "error"}`
 
 // The same causes for the on-tap AI tasks (Essentials briefing, translation), worded for them.
-export const aiTaskErrorMessageKey = (code) => `ai_tasks.${MESSAGE_BY_CODE[code] ?? "error"}`
+export const aiTaskErrorMessageKey = (code) =>
+  `ai_tasks.${MESSAGE_BY_CODE[code] ?? DEVICE_MESSAGE_BY_CODE[code] ?? "error"}`
 
 // A thrown request: an HTTP status from the model catalog names the cause; anything else is
 // the network (fetch itself failed) or an unreadable catalog.

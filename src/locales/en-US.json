@@ -569,6 +569,8 @@
     "error_request": "The request was rejected as invalid. Reload the page and try again.",
     "error_network": "The AI server could not be reached. Check your connection and try again.",
     "error_catalog": "The list of available models could not be loaded. Try again in a moment.",
+    "error_same_language": "The article is already in that language. Choose another one.",
+    "error_unsupported_language": "This phone cannot translate the language of this article.",
     "on_device": "this phone"
   },
   "article_intelligence": {

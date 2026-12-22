@@ -14,7 +14,8 @@ import kotlin.coroutines.resumeWithException
 /** On-device language identification and translation. Each language is downloaded once, on first use. */
 object MlKit {
 
-    class UnsupportedLanguage : Exception("This language cannot be translated on the phone")
+    /** The [code] tells the reader why, next to a sentence of its own. */
+    class NoTranslation(val code: String) : Exception(code)
 
     private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { waiting ->
         addOnCompleteListener { done ->
@@ -45,16 +46,16 @@ object MlKit {
     suspend fun translate(texts: List<String>, source: String, target: String): Pair<List<String>, String> {
         if (texts.all { it.isBlank() }) return texts to source
         val from = source.ifEmpty { detectLanguage(texts.joinToString("\n").take(1000)) }
-        val options = TranslatorOptions.Builder()
-            .setSourceLanguage(known(from))
-            .setTargetLanguage(known(target))
-            .build()
+        val (known, wanted) = language(from) to language(target)
+        if (known == null || wanted == null) throw NoTranslation("UNSUPPORTED_LANGUAGE")
+        if (known == wanted) throw NoTranslation("SAME_LANGUAGE")
+        val options = TranslatorOptions.Builder().setSourceLanguage(known).setTargetLanguage(wanted).build()
         return Translation.getClient(options).use { translator ->
             translator.downloadModelIfNeeded(DownloadConditions.Builder().build()).await()
             texts.map { if (it.isBlank()) it else translator.translate(it).await() } to from
         }
     }
 
-    private fun known(tag: String): String =
-        TranslateLanguage.fromLanguageTag(tag.substringBefore('-').lowercase()) ?: throw UnsupportedLanguage()
+    private fun language(tag: String): String? =
+        TranslateLanguage.fromLanguageTag(tag.substringBefore('-').lowercase())
 }

@@ -278,6 +278,8 @@ class NewsFluxNative : Plugin() {
                 result.put("headers", hs)
                 result.put("body", res.body)
                 call.resolve(result)
+            } catch (e: MlKit.NoTranslation) {
+                call.reject(e.code, e.code)
             } catch (e: Exception) {
                 call.reject("UNAVAILABLE: ${e.javaClass.simpleName}", "UNAVAILABLE")
             }

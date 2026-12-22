@@ -298,7 +298,13 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
         Task {
             do { call.resolve(try await work()) } catch DeviceError.blocked {
                 self.fail(call, "BLOCKED")
-            } catch DeviceError.cancelled { self.fail(call, "CANCELLED") } catch { self.fail(call, "UNAVAILABLE") }
+            } catch DeviceError.cancelled {
+                self.fail(call, "CANCELLED")
+            } catch DeviceError.sameLanguage {
+                self.fail(call, "SAME_LANGUAGE")
+            } catch DeviceError.unsupportedLanguage {
+                self.fail(call, "UNSUPPORTED_LANGUAGE")
+            } catch { self.fail(call, "UNAVAILABLE") }
         }
     }
 
