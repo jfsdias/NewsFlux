@@ -135,6 +135,8 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
   // Article lists outside phones held upright: the header scrolls with the list and every list
   // control sits in a floating rail on the trailing edge (docs/design/list-views.md).
   const isRailLayout = !ListContent && isRailWindowClass(windowClass)
+  // What More's "Mark all as read" runs; null while the list cannot be marked.
+  const [markAllAction, setMarkAllAction] = useState(null)
   const [railTop, setRailTop] = useState(null)
   // Home below desktop shows its own visible h1 (HomeHeader) and article lists show theirs (the
   // list title), so the page keeps exactly one h1.
@@ -494,6 +496,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
                 >
                   <SearchAndSortBar
                     fullWidth={isEntryColFullWidth || isReaderDocked}
+                    markAllAction={markAllAction}
                     selectedCount={selection.selectedCount}
                     selectionAvailable={selection.isAvailable}
                     selectionBusy={selectionBusy}
@@ -553,6 +556,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
                   info={info}
                   refreshArticleList={fetchArticleListWithRelatedData}
                   onAgePresetDaysChange={setAgePresetDays}
+                  onMarkAllActionChange={setMarkAllAction}
                   onMarkAllReadJumpPendingChange={setMarkAllReadJumpRequestKey}
                 />
               )}

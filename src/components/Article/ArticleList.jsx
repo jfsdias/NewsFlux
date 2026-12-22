@@ -631,8 +631,6 @@ const ArticleList = forwardRef(
           </FadeTransition>
         )}
         <LoadMoreSentinel getEntries={getEntries} scrollRootRef={cardsRef} />
-        {/* Phones: room under the last row for the floating Mark all as read in every layout. */}
-        {isCompact && <div aria-hidden="true" className="article-list-end-spacer" />}
         <div aria-hidden="true" className="entry-list-reserve entry-list-reserve-end" />
       </AdaptiveScrollArea>
     )

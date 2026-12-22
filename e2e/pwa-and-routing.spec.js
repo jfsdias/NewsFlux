@@ -187,7 +187,8 @@ test.describe("F15 Deep links and reopening", () => {
 
     const badge = reopened.page.getByRole("switch", { name: "Unread count on the app icon" })
     await expect(badge).not.toBeChecked()
-    expect(await reopened.page.evaluate(() => globalThis.__badges)).toEqual([])
+    // Off: the icon is cleared once on start and never gets a number.
+    expect(await reopened.page.evaluate(() => globalThis.__badges)).toEqual([0])
     await badge.click()
     await expect(badge).toBeChecked()
     await expect

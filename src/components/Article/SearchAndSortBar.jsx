@@ -1,6 +1,7 @@
 import { Button, Divider, Dropdown, Input, Menu, Tooltip, Typography } from "@arco-design/web-react"
 import {
   IconCalendar,
+  IconCheck,
   IconCheckSquare,
   IconClockCircle,
   IconDown,
@@ -14,7 +15,6 @@ import {
   IconSettings,
   IconSortAscending,
   IconSortDescending,
-  IconUndo,
   IconUp,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
@@ -52,7 +52,6 @@ import {
 } from "@/store/contentState"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import { duplicateHotkeysState, hotkeysState } from "@/store/hotkeysState"
-import { markAllReadMovedState, requestMarkAllReadRestore } from "@/store/markAllReadPositionState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { AGE_BASED_READ_PRESETS } from "@/utils/age-based-mark-read"
 import {
@@ -394,8 +393,7 @@ const ListMenuItem = ({ icon, label, value }) => (
   </div>
 )
 
-// The compact list "more" menu. Mark all as read is deliberately not here: on phones it is the
-// single floating control.
+// Compact lists group bulk actions in More.
 const ListOptionsMenu = ({
   canMarkOlder,
   canOpenHistory,
@@ -408,6 +406,7 @@ const ListOptionsMenu = ({
   sortValue,
   triggerRef,
   onEnterSelection,
+  markAllAction,
   onMarkOlderRead,
   onOpenDate,
   onOpenHistory,
@@ -415,7 +414,6 @@ const ListOptionsMenu = ({
   onToggleSort,
 }) => {
   const { setSettingsModalVisible } = useModalToggle()
-  const canRestorePosition = useStore(markAllReadMovedState)
   const [visible, setVisible] = useState(false)
   const [view, setView] = useState("main")
   const keepOpenRef = useRef(false)
@@ -497,8 +495,8 @@ const ListOptionsMenu = ({
 
         break
       }
-      case "restore-position": {
-        requestMarkAllReadRestore()
+      case "mark-all": {
+        markAllAction?.run()
 
         break
       }
@@ -523,6 +521,14 @@ const ListOptionsMenu = ({
         label={polyglot.t("article_list.refresh_tooltip")}
       />
     </Menu.Item>,
+    canMarkOlder && (
+      <Menu.Item key="mark-all" aria-disabled={!markAllAction} disabled={!markAllAction}>
+        <ListMenuItem
+          icon={<IconCheck aria-hidden="true" />}
+          label={polyglot.t("article_list.mark_all_as_read_tooltip")}
+        />
+      </Menu.Item>
+    ),
     selectionAvailable && (
       <Menu.Item key="select" disabled={disabled}>
         <ListMenuItem
@@ -553,14 +559,6 @@ const ListOptionsMenu = ({
         <ListMenuItem
           icon={<IconClockCircle aria-hidden="true" />}
           label={polyglot.t("article_list.mark_older_as_read_tooltip")}
-        />
-      </Menu.Item>
-    ),
-    canRestorePosition && (
-      <Menu.Item key="restore-position">
-        <ListMenuItem
-          icon={<IconUndo aria-hidden="true" />}
-          label={polyglot.t("article_list.mark_all_as_read_reset_position")}
         />
       </Menu.Item>
     ),
@@ -643,6 +641,7 @@ const SearchAndSortBar = ({
   selectionTriggerRef,
   onEnterSelectionMode,
   onCancelSelection,
+  markAllAction,
   onMarkOlderRead,
   onMarkSelectedRead,
   onMarkSelectedClickbait,
@@ -895,6 +894,7 @@ const SearchAndSortBar = ({
                 canMarkOlder={infoFrom !== "history"}
                 canOpenHistory={infoFrom !== "history"}
                 disabled={!isArticleListReady || Boolean(articleListError)}
+                markAllAction={markAllAction}
                 polyglot={polyglot}
                 selectionAvailable={selectionAvailable}
                 showDateFilter={showDateFilter}

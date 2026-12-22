@@ -124,3 +124,15 @@ test("ARCO_DEFERRED_STYLE_MODULES_ARE_IMPORTED_BY_THEIR_LAZY_OWNER", () => {
   }
   assert.doesNotMatch(readFileSync(path.join(srcDir, "main.jsx"), "utf8"), /dist\/css\/arco/)
 })
+
+// The minifier keeps only the last of the two when the prefixed one closes the pair, so Chromium
+// (which reads only the standard property) loses the blur.
+test("the standard backdrop-filter always follows the prefixed one", () => {
+  const swapped = listSourceFiles(srcDir)
+    .filter((file) => file.endsWith(".css"))
+    .filter((file) =>
+      /[\s;{]backdrop-filter:[^;]*;\s*-webkit-backdrop-filter:/.test(readFileSync(file, "utf8")),
+    )
+    .map((file) => path.relative(srcDir, file))
+  assert.deepEqual(swapped, [])
+})

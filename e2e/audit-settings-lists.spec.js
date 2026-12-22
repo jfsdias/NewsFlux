@@ -104,7 +104,7 @@ test("AUDIT-SET-S2: Settings selects fit their value and the title column keeps 
       return range.getBoundingClientRect().width
     })
   expect(fontTextWidth).toBeGreaterThan(130)
-  for (const rootSize of ["16px", "24px"]) {
+  for (const rootSize of ["16px", "24px", "32px"]) {
     await page.evaluate((size) => {
       document.documentElement.style.fontSize = size
     }, rootSize)
@@ -117,8 +117,19 @@ test("AUDIT-SET-S2: Settings selects fit their value and the title column keeps 
         .filter((header) => header.getClientRects().length > 0)
         .filter((header) => header.getBoundingClientRect().width < 120)
         .map((header) => header.textContent),
+      outside: [...node.querySelectorAll(".setting-control > *")]
+        .filter((control) => control.getClientRects().length > 0)
+        .filter(
+          (control) =>
+            control.getBoundingClientRect().right >
+            control.closest(".setting-row").getBoundingClientRect().right + 1,
+        )
+        .map((control) => control.textContent),
     }))
-    expect(measured.truncated, `font ${rootSize}`).toEqual([])
+    if (rootSize !== "32px") {
+      expect(measured.truncated, `font ${rootSize}`).toEqual([])
+    }
+    expect(measured.outside, `font ${rootSize}`).toEqual([])
     expect(measured.narrowTitles, `font ${rootSize}`).toEqual([])
   }
 })

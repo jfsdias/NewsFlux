@@ -41,6 +41,11 @@ const buttonBox = (locator) =>
     }
   })
 
+const openMarkAll = async (page) => {
+  await page.getByRole("button", { name: "More list options" }).click()
+  return page.getByRole("menuitem", { name: "Mark all as read" })
+}
+
 const markAll = (page) => page.locator(".mark-all-read-action")
 
 const intersects = (a, b) =>
@@ -109,7 +114,8 @@ test("LISTS-FINAL-2: Mark all as read is unavailable while the list failed or is
   await mock.fault("entries", "500")
   const phone = await openList(openApp, { viewport: PHONE })
   await expect(phone.page.locator(".article-list-state[role='alert']")).toBeVisible()
-  await expect(markAll(phone.page)).toBeHidden()
+  await expect(await openMarkAll(phone.page)).toHaveClass(/disabled/)
+  await phone.page.keyboard.press("Escape")
 
   const wide = await openList(openApp, { viewport: DUO_OPEN })
   await expect(wide.page.locator(".article-list-state[role='alert']")).toBeVisible()
@@ -120,8 +126,7 @@ test("LISTS-FINAL-2: Mark all as read is unavailable while the list failed or is
   await mock.fault("entries", "none")
   await phone.page.getByRole("button", { name: "Retry", exact: true }).click()
   await expect(phone.page.locator(".article-entry-card-shell").first()).toBeVisible()
-  await expect(markAll(phone.page)).toBeVisible()
-  await expect(markAll(phone.page)).toBeEnabled()
+  await expect(await openMarkAll(phone.page)).not.toHaveClass(/disabled/)
   await wide.page.getByRole("button", { name: "Retry", exact: true }).click()
   await expect(markAll(wide.page)).toBeEnabled()
 
@@ -129,12 +134,10 @@ test("LISTS-FINAL-2: Mark all as read is unavailable while the list failed or is
   await mock.fault("entries", "slow")
   const loading = await openList(openApp, { viewport: PHONE, path: "/all" })
   await expect(loading.page.locator(".app")).toBeVisible()
-  // The compact button stays in place while the list loads, disabled, so it does not blink out on
-  // every navigation; a click does not open the confirmation.
-  await expect(markAll(loading.page)).toBeVisible()
-  await expect(markAll(loading.page)).toBeDisabled()
-  await markAll(loading.page).click({ force: true })
-  await expect(loading.page.locator(".mark-all-read-popconfirm")).toHaveCount(0)
+  const loadingItem = await openMarkAll(loading.page)
+  await expect(loadingItem).toHaveClass(/disabled/)
+  await loadingItem.click({ force: true })
+  await expect(loading.page.locator(".app-confirm-modal")).toHaveCount(0)
   await loading.page.screenshot({ path: "test-results/audit-integration/phone-loading.png" })
   const loadingWide = await openList(openApp, { viewport: DUO_OPEN })
   await expect(markAll(loadingWide.page)).toBeDisabled()

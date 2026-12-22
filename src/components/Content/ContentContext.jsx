@@ -1,6 +1,6 @@
 import { Message } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
-import { createContext, useCallback, useMemo, useRef } from "react"
+import { createContext, useCallback, useEffect, useMemo, useRef } from "react"
 import { useLocation, useNavigate } from "react-router"
 
 import { updateEntriesStatusOptimistically } from "@/hooks/useEntryActions"
@@ -55,6 +55,22 @@ export const ContextProvider = ({ children }) => {
     }
     restoreEntryListFocus(activeEntryId)
   }, [location.pathname, navigate, restoreEntryListFocus])
+
+  // Back in the same instant as the tap that opened a story: React never renders the story's route,
+  // so nothing that follows the route closes the reader, and it would stay over the list.
+  useEffect(() => {
+    const closeSkippedEntry = () => {
+      scheduleAfterNextPaint(() => {
+        const skippedEntryId = contentState.get().activeContent?.id
+        if (skippedEntryId !== undefined && !isEntryDetailPath(globalThis.location.pathname)) {
+          setActiveContent(null)
+          restoreEntryListFocus(skippedEntryId)
+        }
+      })
+    }
+    globalThis.addEventListener("popstate", closeSkippedEntry)
+    return () => globalThis.removeEventListener("popstate", closeSkippedEntry)
+  }, [restoreEntryListFocus])
 
   const handleEntryUnavailable = useCallback(
     (error, isCurrentRequest) =>

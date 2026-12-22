@@ -219,3 +219,18 @@ applies to all of them:
 - Home/Essentials (keeps its own composition and story grouping).
 - Changing the default layout.
 - Server-side ranking; the list order is the existing date sort.
+
+### Home Latest
+
+In the editorial layout Latest uses the feed's lead and narrow medium; every other story keeps
+Home's compact row. Which stories appear, and their order, never change.
+
+- **Blocks** of eight displayed stories, after grouping, whatever their date; a short last block
+  closes at once. Stories already sized separate the runs of new ones.
+- **Lead:** at or above the 70th percentile of all the entries Home has loaded, across sources. It
+  never touches another lead: beside one, it becomes one of the block's two mediums.
+- **Sizes stay** while Home keeps its session: opening a story, marking it read, loading more and the
+  refresh on returning to the app do not change them. A new Home session starts over.
+- **Two columns** (the open Fold, the open Duo, desktop): a large story keeps to one column, so
+  nothing crosses the fold. The lead stands beside three compact rows (two under 800px) in reading
+  order, and its image takes the height they leave.

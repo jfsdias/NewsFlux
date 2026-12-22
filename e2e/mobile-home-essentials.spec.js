@@ -31,6 +31,74 @@ const box = async (locator) => {
   return rect
 }
 
+const latestSizes = (page) =>
+  page.locator(".home-recent .home-row").evaluateAll((rows) =>
+    rows.map((row) => ({
+      id: row.querySelector("a.article-entry").dataset.entryId,
+      size: row.querySelector(".editorial-item")?.dataset.editorialModule ?? "compact",
+    })),
+  )
+
+// Home lifts the sources you save among stories published close together, when that request answers
+// before the list: only without saved stories do two loads always agree.
+const reloadWithoutSaved = async (page) => {
+  await page.route(/\/v1\/entries\?(?:.*&)?starred=true/, async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { total: 0, entries: [] } })
+  })
+  await page.reload()
+}
+
+// Latest is sized by the prominence score: same stories, same order as the Column layout, one
+// readable lead, and every size kept after opening the lead, going back and marking it read.
+const checkLatest = async ({ page, openApp, viewport, scheme }) => {
+  await reloadWithoutSaved(page)
+  const lead = page.locator(".home-recent .editorial-item-lead").first()
+  await expect(lead).toBeVisible()
+  const clipped = await lead
+    .locator(".grid-card-title")
+    .evaluate((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
+  expect(clipped).toBe(false)
+
+  const before = await latestSizes(page)
+  const column = await openHome(openApp, {
+    viewport,
+    scheme,
+    settings: { articleListLayout: "column" },
+  })
+  await reloadWithoutSaved(column.page)
+  await expect
+    .poll(() => latestSizes(column.page))
+    .toEqual(before.map(({ id }) => ({ id, size: "compact" })))
+  expect(column.errors).toEqual([])
+
+  const link = lead.locator("a.article-entry")
+  const id = await link.getAttribute("data-entry-id")
+  await link.click()
+  await expect(page).toHaveURL(new RegExp(`/entry/${id}$`))
+  await page.goBack()
+  await expect.poll(() => latestSizes(page)).toEqual(before)
+  // Back in the same instant the story opens: no reader stays over the list.
+  await link.evaluate(
+    (card) =>
+      new Promise((resolve) => {
+        const push = history.pushState
+        history.pushState = (...args) => {
+          history.pushState = push
+          Reflect.apply(push, history, args)
+          history.back()
+        }
+        globalThis.addEventListener("popstate", resolve, { once: true })
+        card.click()
+      }),
+  )
+  await expect(page.locator(".article-container")).toHaveCount(0)
+  await lead.locator(".card-quick-actions").click()
+  await page.getByRole("menuitem", { name: "Mark as read" }).click()
+  await expect(lead.locator(`a.read[data-entry-id="${id}"]`)).toBeVisible()
+  expect(await latestSizes(page)).toEqual(before)
+}
+
 for (const viewport of [
   { name: "390", ...PHONE, expectedItems: 5 },
   { name: "884", ...FOLD_OPEN, expectedItems: 5 },
@@ -148,7 +216,13 @@ for (const viewport of [
             lastWidth: last.width,
             listWidth: listRect.width,
             fixedHeights: rows.some((row) => row.style.height !== ""),
-            compactRows: rows.every((row) => row.querySelector(".card-content-compact")),
+            hasLead: !!list.querySelector(".editorial-item-lead"),
+            compactRows: rows.every(
+              (row) =>
+                row.querySelector(".card-content-compact") ||
+                (row.closest(".home-recent") &&
+                  !!row.querySelector(".editorial-item-lead,.editorial-item-medium")),
+            ),
           }
         }),
       )
@@ -160,7 +234,8 @@ for (const viewport of [
           expect(Math.abs(strip.lastWidth - strip.listWidth)).toBeLessThan(1)
         } else {
           expect(strip.columns).toBe(2)
-          if (strip.count % 2 === 1) {
+          // A lead shifts the columns: the last story keeps to one, alone in its row or not.
+          if (strip.count % 2 === 1 && !strip.hasLead) {
             expect(Math.abs(strip.lastWidth - strip.listWidth)).toBeLessThan(1)
           } else {
             expect(strip.lastWidth).toBeLessThan(strip.listWidth * 0.6)
@@ -169,6 +244,9 @@ for (const viewport of [
       }
 
       expect(await hasHorizontalOverflow(page)).toBe(false)
+      if (scheme === "dark") {
+        await checkLatest({ page, openApp, viewport, scheme })
+      }
       expect(errors).toEqual([])
     })
   }

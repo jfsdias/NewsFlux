@@ -86,6 +86,7 @@
 /* The folder picker: a rounded glass popover. */
 .list-title-picker-popup .list-title-picker-menu.arco-dropdown-menu {
   min-width: 260px;
+  max-width: min(420px, calc(100vw - 24px));
   max-height: min(60vh, 420px);
   padding: 6px;
   overflow-y: auto;
@@ -94,20 +95,27 @@
   /* Nearly opaque: the menu sits over bold titles, which must not read through it. */
   background-color: color-mix(in srgb, var(--nf-glass-fill-solid) 94%, transparent);
   box-shadow: var(--nf-glass-shadow);
-  backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
   -webkit-backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
+  backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
 }
 
 .list-title-picker-menu .arco-dropdown-menu-item {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: auto; /* Arco fixes 36px: a long name grows its row */
   min-height: 44px;
+  padding-block: 8px;
   border-radius: 12px;
   line-height: 44px;
 }
 
 .list-title-picker-item {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   color: var(--nf-text-primary);
   font: 500 15px/20px var(--nf-font-ui);
 }
@@ -119,11 +127,11 @@
   color: var(--nf-text-secondary);
 }
 
+/* A folder name is a title: it wraps, never "...". */
 .list-title-picker-name {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .list-title-picker-count {
@@ -338,8 +346,8 @@ body[arco-theme="dark"]
     var(--nf-surface-list, var(--nf-surface-content)) 86%,
     transparent
   );
-  backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
   -webkit-backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
+  backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
 }
 
 .adaptive-scroll-area-native .list-pill-bar {
@@ -437,8 +445,8 @@ body:not([arco-theme="dark"]) .list-hero:not(.list-hero-has-image) {
   background-color: var(--nf-glass-fill);
   color: var(--nf-text-primary);
   box-shadow: var(--nf-glass-shadow);
-  backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
   -webkit-backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
+  backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
 }
 
 .list-hero-icon .arco-icon {
@@ -479,8 +487,8 @@ body:not([arco-theme="dark"]) .list-hero:not(.list-hero-has-image) {
 
   .list-pill-bar {
     background-color: var(--nf-surface-list, var(--nf-surface-content));
-    backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

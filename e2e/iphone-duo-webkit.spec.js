@@ -242,6 +242,20 @@ const sheetSmallTargets = (page) =>
 
 const boxOf = (locator) => locator.evaluate((element) => element.getBoundingClientRect().toJSON())
 
+// The sheet opens with a zoom that overshoots: read its box once it stops moving.
+const settledBoxOf = async (locator) => {
+  let previous = null
+  let box = null
+  await expect
+    .poll(async () => {
+      previous = box
+      box = await boxOf(locator)
+      return previous?.left === box.left && previous?.right === box.right
+    })
+    .toBe(true)
+  return box
+}
+
 test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
   test.use({ appTour: true, readerCoach: true })
   test("DUO-BOOK-1: [touch] the list puts its gap on the crease, an article opens on the right page beside it, and Back returns", async ({
@@ -518,7 +532,7 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
       const sheet = page.locator(".settings-modal")
       await expect(sheet).toBeVisible()
       await expect(sheet.getByRole("tab", { name: /General/ })).toBeVisible()
-      const box = await boxOf(sheet)
+      const box = await settledBoxOf(sheet)
       expect(box.left).toBeGreaterThanOrEqual(FOLD)
       expect(box.right).toBeLessThanOrEqual(BOOK.width)
       expect(await textAcrossFold(page, ".settings-modal")).toEqual([])
@@ -957,6 +971,7 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
     const sheet = page.locator(".settings-modal")
     await expect(sheet).toBeVisible()
     await expect(sheet.getByRole("tab", { name: /General/ })).toBeVisible()
+    await settledBoxOf(sheet)
 
     const transfer = await sheet
       .locator(".settings-transfer-actions > .arco-btn")

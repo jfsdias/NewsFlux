@@ -239,8 +239,8 @@
   background-color: var(--nf-glass-fill);
   color: var(--nf-text-primary);
   box-shadow: var(--nf-glass-shadow);
-  backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
   -webkit-backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
+  backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--nf-motion-fast, 180ms) ease-out;

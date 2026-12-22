@@ -76,8 +76,6 @@ const ALLOW_LIST = {
     // The one sanctioned cross-reference: Saved stories are Miniflux's starred entries.
     "about.saved_note": ["estreladas"],
     // "depois" as a time adverb ("afterwards"), not the Later action.
-    "article_list.mark_all_as_read_position_help": ["depois"],
-    "article_list.mark_all_as_read_move_hint": ["depois"],
     "article_intelligence.guide_use_body": ["depois"],
     "article_intelligence.litellm_migration_fact_after": ["Depois"],
     "article_intelligence.shortcut_not_opened": ["depois"],

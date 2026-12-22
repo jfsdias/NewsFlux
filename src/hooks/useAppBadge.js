@@ -22,8 +22,10 @@ const useAppBadge = () => {
     }
   }, [active, hasCounts, unreadTotal])
 
+  // Also on start: the app may have been closed before the last sign-out cleared the icon.
   useEffect(() => {
     if (!active) {
+      void showAppBadge(0)
       return
     }
     return () => void showAppBadge(0)
