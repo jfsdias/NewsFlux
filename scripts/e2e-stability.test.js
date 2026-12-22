@@ -179,6 +179,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
     EXPECTED_SCENARIOS.filter(
       ({ id }) =>
         !/^NF-E0[235]-[0-9]+$/u.test(id) &&
+        !/^CARD-QUICK-ACTIONS-01-1[678]$/u.test(id) &&
         !id.startsWith("NF-FETCH-") &&
         !id.startsWith("NF-DISCOVERY-3-") &&
         !id.startsWith("NF-READING-3-") &&
@@ -424,6 +425,9 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     "CARD-QUICK-ACTIONS-01-13",
     "CARD-QUICK-ACTIONS-01-14",
     "CARD-QUICK-ACTIONS-01-15",
+    "CARD-QUICK-ACTIONS-01-16",
+    "CARD-QUICK-ACTIONS-01-17",
+    "CARD-QUICK-ACTIONS-01-18",
   ]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
@@ -740,6 +744,7 @@ test("the frozen scenario inventory exactly matches discovered Playwright test i
         .map(({ id }) => id)
         .toSorted(),
       [
+        "CARD-QUICK-ACTIONS-01-18",
         ...[390, 951, 467, 1280].map((width) => `FULL-HEADLINES-${width}-catch-up-webkit`),
         ...["844x390", "390x844", "1280x800"].flatMap((size) =>
           ["drag", "keys"].flatMap((kind) =>

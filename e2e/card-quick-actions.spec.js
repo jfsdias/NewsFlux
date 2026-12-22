@@ -248,6 +248,128 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
     await expect(actionMenu(page)).toBeVisible()
   })
 
+  test("CARD-QUICK-ACTIONS-01-16: a touch outside closes the held row's menu and does nothing else", async ({
+    openApp,
+  }) => {
+    const { page } = await openApp({
+      path: "/all",
+      width: 466,
+      height: 678,
+      touch: true,
+      settings: { articleListLayout: "column", showStatus: "all" },
+    })
+    const cdp = await page.context().newCDPSession(page)
+    const touch = (type, point) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: point ? [{ id: 1, x: point.x, y: point.y, force: 1 }] : [],
+      })
+    const holdFirstRow = async () => {
+      const bounds = await cards(page).first().boundingBox()
+      await touch("touchStart", { x: bounds.x + 60, y: bounds.y + 30 })
+      await expect(actionMenu(page)).toBeVisible()
+      await touch("touchEnd")
+      await expect(actionMenu(page)).toBeVisible()
+    }
+    // A point of the row that the menu leaves uncovered.
+    const uncoveredPoint = (index) =>
+      cards(page)
+        .nth(index)
+        .evaluate((row) => {
+          const { left, top, bottom } = row.getBoundingClientRect()
+          for (let y = Math.ceil(top) + 4; y < Math.min(bottom, innerHeight) - 4; y += 4) {
+            if (document.elementFromPoint(left + 8, y) === row) {
+              return { x: left + 8, y }
+            }
+          }
+          return null
+        })
+
+    // The held row and another one: neither tap may open its story.
+    for (const index of [0, 1]) {
+      await holdFirstRow()
+      const point = await uncoveredPoint(index)
+      expect(point).not.toBeNull()
+      await page.touchscreen.tap(point.x, point.y)
+      await expect(actionMenu(page)).toBeHidden()
+      await page.waitForTimeout(300)
+      await expect(page).toHaveURL(/\/all$/)
+    }
+
+    // The finger's landing is enough: a phone sends no mouse event for a press that goes on to drag.
+    await holdFirstRow()
+    const landing = await uncoveredPoint(1)
+    await touch("touchStart", landing)
+    await expect(actionMenu(page)).toBeHidden()
+    await touch("touchMove", { x: landing.x, y: landing.y - 60 })
+    await touch("touchEnd")
+    await expect(page).toHaveURL(/\/all$/)
+
+    // Nothing is left behind: the next tap opens its story.
+    await cards(page).nth(2).tap()
+    await expect(page).toHaveURL(/\/all\/entry\/\d+$/)
+  })
+
+  test("CARD-QUICK-ACTIONS-01-18: a tap outside the held row's menu only closes it @webkit", async ({
+    openApp,
+  }) => {
+    const { page } = await openApp({
+      path: "/feed/1",
+      width: 466,
+      height: 678,
+      touch: true,
+      settings: { articleListLayout: "editorial", showStatus: "all", themeMode: "dark" },
+    })
+    const row = cards(page).first()
+    const bounds = await row.boundingBox()
+    const press = {
+      bubbles: true,
+      cancelable: true,
+      clientX: bounds.x + 150,
+      clientY: bounds.y + 60,
+      isPrimary: true,
+      pointerId: 1,
+      pointerType: "touch",
+    }
+    await row.dispatchEvent("pointerdown", press)
+    await expect(actionMenu(page)).toBeVisible()
+    await row.dispatchEvent("pointerup", press)
+
+    const point = await page.evaluate(() => {
+      for (let y = innerHeight - 100; y > 120; y -= 4) {
+        if (document.elementFromPoint(8, y)?.matches("a.article-entry")) {
+          return { x: 8, y }
+        }
+      }
+      return null
+    })
+    expect(point).not.toBeNull()
+    await page.touchscreen.tap(point.x, point.y)
+    await expect(actionMenu(page)).toBeHidden()
+    await page.waitForTimeout(300)
+    await expect(page).toHaveURL(/\/feed\/1$/)
+  })
+
+  test("CARD-QUICK-ACTIONS-01-17: a second tap on the actions button closes its menu", async ({
+    openApp,
+  }) => {
+    const { page } = await openApp({
+      path: "/all",
+      width: 466,
+      height: 678,
+      touch: true,
+      settings: { articleListLayout: "column", showStatus: "all" },
+    })
+    await revealCardActions(page)
+    await cardActions(page).tap()
+    await expect(actionMenu(page)).toBeVisible()
+    await cardActions(page).tap()
+    await expect(actionMenu(page)).toBeHidden()
+    await cardActions(page).tap()
+    await expect(actionMenu(page)).toBeVisible()
+    await expect(page).toHaveURL(/\/all$/)
+  })
+
   test("CARD-QUICK-ACTIONS-01-14: touch star and unstar stay on the card list", async ({
     openApp,
     mock,
