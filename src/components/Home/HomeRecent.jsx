@@ -3,13 +3,18 @@ import { useEffect, useMemo } from "react"
 
 import HomeOtherSources from "./HomeOtherSources"
 
+import { getProminenceWindow } from "@/apis/entries"
 import ArticleCard from "@/components/Article/ArticleCard"
 import ArticleEntry from "@/components/Article/ArticleEntry"
+import EditorialListRow from "@/components/Article/EditorialListRow"
 import { polyglotState } from "@/hooks/useLanguage"
+import useProminence from "@/hooks/useProminence"
 import { authState } from "@/store/authState"
 import { contentState } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
+import { feedMarkCountsState, ownerMarkByIdState } from "@/store/ownerMarksState"
+import { learnFromReadingState } from "@/store/readingSignalsState"
 import { settingsState } from "@/store/settingsState"
 import {
   resetStoryCandidateState,
@@ -20,6 +25,7 @@ import {
 } from "@/store/storyCandidateState"
 import { projectRecentEntries } from "@/utils/home-editorial-projection"
 import { getHomeIdentityKey } from "@/utils/home-page"
+import { createLatestSession } from "@/utils/prominence/home-latest"
 import { getStoryCandidates, storyCandidateRankingEndpoint } from "@/utils/story-candidate-api"
 import startHomeStoryCandidateRuntime from "@/utils/story-candidate-runtime"
 import {
@@ -55,9 +61,12 @@ const HomeRecent = ({
   const identity = useStore(homeIdentityState)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
   const identityKey = getHomeIdentityKey(identity)
-  const { groupHomeStories, pageSize, similarityProfile } = useStore(settingsState, {
-    keys: ["groupHomeStories", "pageSize", "similarityProfile"],
-  })
+  const { articleListLayout, groupHomeStories, pageSize, similarityProfile } = useStore(
+    settingsState,
+    {
+      keys: ["articleListLayout", "groupHomeStories", "pageSize", "similarityProfile"],
+    },
+  )
   const candidates = useStore(storyCandidateState, { keys: ["status", "requestKey"] })
 
   useEffect(() => {
@@ -106,6 +115,33 @@ const HomeRecent = ({
     [storyItems, recentEntries, othersById],
   )
 
+  const editorial = articleListLayout === "editorial"
+  const scopeKey = JSON.stringify([identityKey, sessionRevision])
+  const scores = useProminence(entries, {
+    enabled: editorial,
+    scopeKey,
+    routeKind: "home",
+    revision: sessionRevision,
+    fetchWindow: getProminenceWindow,
+    learning: learnFromReadingState.get(),
+    consentStore: learnFromReadingState,
+    ownerMarks: useStore(ownerMarkByIdState),
+    markCounts: useStore(feedMarkCountsState),
+  })
+  const assign = useMemo(
+    () => (editorial && scopeKey ? createLatestSession() : null),
+    [scopeKey, editorial],
+  )
+  const sizes = assign?.(rows, entries, scores)
+  const renderEntry = (entry, props) => (
+    <ArticleEntry
+      {...props}
+      articleActivation={articleActivation}
+      entry={entry}
+      observeRead={observeRead}
+    />
+  )
+
   if (rows.length === 0) {
     return null
   }
@@ -126,14 +162,11 @@ const HomeRecent = ({
             data-story-id={story?.storyId}
             data-story-member-count={story?.memberCount}
           >
-            <ArticleEntry
-              compactRow
-              articleActivation={articleActivation}
-              entry={entry}
-              layout="column"
-              observeRead={observeRead}
-              presenter={ArticleCard}
-            />
+            {sizes?.get(entry.id)?.type ? (
+              <EditorialListRow row={{ ...sizes.get(entry.id), entry }} renderEntry={renderEntry} />
+            ) : (
+              renderEntry(entry, { compactRow: true, layout: "column", presenter: ArticleCard })
+            )}
             <HomeOtherSources
               articleActivation={articleActivation}
               entry={entry}

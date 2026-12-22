@@ -464,3 +464,18 @@
   color: var(--nf-text-secondary);
   font: var(--nf-type-body);
 }
+
+.home-recent .home-row:last-child:nth-child(odd):has(.editorial-item) {
+  grid-column: auto;
+}
+
+/* Latest always occupies one tile, even when its outer list is wide. */
+.home-recent .editorial-lead .grid-card-content {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.home-recent .editorial-lead .grid-card-media {
+  flex: none;
+  aspect-ratio: 16 / 9;
+}

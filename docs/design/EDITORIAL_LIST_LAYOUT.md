@@ -219,3 +219,11 @@ applies to all of them:
 - Home/Essentials (keeps its own composition and story grouping).
 - Changing the default layout.
 - Server-side ranking; the list order is the existing date sort.
+
+### Home Latest
+
+In editorial mode Latest uses the feed lead and narrow medium within one grid cell.
+Ordinary rows retain Home's compact presentation. Blocks count eight displayed stories
+after grouping, regardless of date. The lead gate pools the loaded entries across sources.
+A short final block closes immediately. A lead directly following another becomes one of
+the two mediums. Decisions last until Home starts a new session.

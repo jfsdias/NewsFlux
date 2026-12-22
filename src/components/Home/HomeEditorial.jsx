@@ -309,6 +309,7 @@ const HomeEditorial = ({
           disclosureVisible: committed.generation.disclosureVisible,
           scrollRoot: entryListRef.current?.contentWrapperEl ?? entryListRef.current?.el ?? null,
         }),
+        latestRevision: content.articleListSnapshotRevision,
         snapshotRevision: content.articleListSnapshotRevision,
         // Essentials ranks this snapshot until the next refresh (no clock, no re-rank on scroll).
         essentialsSnapshot: createEssentialsSnapshot({
@@ -654,6 +655,7 @@ const HomeEditorial = ({
                 othersById={composition.othersById}
               />
               <HomeRecent
+                key={JSON.stringify([requestKey, activeSession?.latestRevision])}
                 articleActivation={articleActivation}
                 entries={entries}
                 highlightIds={composition.highlightIds}
