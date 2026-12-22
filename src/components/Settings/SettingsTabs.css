@@ -30,7 +30,8 @@
 
 /* ---------- Settings quick search ---------- */
 .settings-search-bar {
-  margin: 0 0 12px;
+  /* The Close button's corner stays free. */
+  margin: 0 36px 12px 0;
 }
 
 .settings-search-field {
@@ -176,11 +177,32 @@
   }
 }
 
+/* Every category in view at once: the tabs wrap into rows instead of a strip that scrolls sideways
+   and cuts a name at its edge. Arco's scroll arrows, sliding offset and ink bar have no part in
+   that, so the selected tab shows by its fill and its weight. */
 .settings-modal .custom-tabs > .arco-tabs-header-nav {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background-color: var(--nf-surface-list);
+  padding: 0;
+}
+
+.settings-modal .custom-tabs > .arco-tabs-header-nav::before,
+.settings-modal .custom-tabs .arco-tabs-header-ink,
+.settings-modal .custom-tabs .arco-tabs-left-icon,
+.settings-modal .custom-tabs .arco-tabs-right-icon {
+  display: none;
+}
+
+.settings-modal .custom-tabs .arco-tabs-header-scroll,
+.settings-modal .custom-tabs .arco-tabs-header-wrapper {
+  overflow: visible;
+  width: 100%;
+}
+
+.settings-modal .custom-tabs .arco-tabs-header {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 4px;
+  transform: none !important;
+  width: 100%;
 }
 
 /* The dialog is the list surface and the groups inside it are raised cards, as on the lists. */
@@ -191,18 +213,6 @@
 
 .settings-modal:not(.settings-modal--compact) .arco-modal-content {
   background-color: var(--nf-surface-list);
-}
-
-.settings-modal .arco-modal-content::before {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  z-index: 1;
-  height: 28px;
-  background-color: var(--nf-surface-list);
-  content: "";
-  pointer-events: none;
 }
 
 .settings-modal .arco-modal-close-icon {
@@ -219,30 +229,23 @@
 }
 
 .settings-modal .custom-tabs .arco-tabs-header-title {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  margin: 0 !important;
   border-radius: var(--nf-radius-card);
-  min-height: 44px;
+  padding: 8px 4px;
+  min-height: 60px;
+  text-align: center;
+  white-space: normal;
+}
+
+.settings-modal .custom-tabs .arco-tabs-header-title-active {
+  background-color: var(--nf-accent-soft);
 }
 
 .settings-modal .custom-tabs .arco-tabs-header-title-active .custom-tab-title {
   font-weight: 700;
-}
-
-/* The Arco nav arrows are bare 12×12 icons, so a touch 18px off-center misses them entirely. Give both
-   arrows a 44×44 target (WCAG 2.5.8): the icon stays centered and pixel-identical, only the hit box
-   grows. The box stays inside the header's overflow area, so taps near every edge of the 44px still
-   land on the arrow, and the theme's own icon/hover colors keep the visual unchanged in dark mode. */
-.settings-modal .custom-tabs .arco-tabs-header-scroll > .arco-tabs-left-icon,
-.settings-modal .custom-tabs .arco-tabs-header-scroll > .arco-tabs-right-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  box-sizing: border-box;
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
-  min-height: 44px;
-  touch-action: manipulation;
 }
 
 .settings-modal .custom-tabs .arco-tabs-content {
@@ -345,11 +348,6 @@
   .settings-modal .settings-tabs-scroll {
     height: 100%;
     max-height: none;
-  }
-
-  .settings-modal .arco-tabs-header-nav {
-    box-sizing: border-box;
-    padding-right: 32px;
   }
 
   .setting-control .input-select,

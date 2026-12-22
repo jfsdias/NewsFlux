@@ -28,3 +28,68 @@ export const getAnchoredScrollTop = (scroller, { element, fraction }) => {
   const box = element.getBoundingClientRect()
   return scroller.scrollTop + box.top - scroller.getBoundingClientRect().top + fraction * box.height
 }
+
+const characterBox = (range, node, offset) => {
+  range.setStart(node, offset)
+  range.setEnd(node, offset + 1)
+  return range.getBoundingClientRect()
+}
+
+/**
+ * The first character of the first text line that shows at least half of itself below the top edge
+ * of the scroller. A block's fraction alone drifts by up to a paragraph when the text reflows; the
+ * character names the sentence being read.
+ *
+ * @param {HTMLElement} scroller
+ * @param {Element} element The block to look in, see findScrollAnchor.
+ * @returns {{node: Text, offset: number, top: number} | null} `top` is the line's distance from the
+ *   edge; null when the block has no text there (a photo, an empty block).
+ */
+export const findTextAnchor = (scroller, element) => {
+  const edge = scroller.getBoundingClientRect().top
+  const isBelowEdge = (box) => box.height > 0 && box.top + box.height / 2 >= edge
+  const range = document.createRange()
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.data.trim()) {
+      continue
+    }
+    range.selectNodeContents(node)
+    const lastLine = [...range.getClientRects()].at(-1)
+    if (!lastLine || !isBelowEdge(lastLine)) {
+      continue
+    }
+    // Lines only go down within a text node, so the first character past the edge can be halved to.
+    let low = 0
+    let high = node.length - 1
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2)
+      if (isBelowEdge(characterBox(range, node, middle))) {
+        high = middle
+      } else {
+        low = middle + 1
+      }
+    }
+    const box = characterBox(range, node, low)
+    return isBelowEdge(box) ? { node, offset: low, top: box.top - edge } : null
+  }
+  return null
+}
+
+/**
+ * The scrollTop that puts the anchored character's line back where it was, or null when the text
+ * is gone (the article was rendered again) or has no box.
+ *
+ * @param {HTMLElement} scroller
+ * @param {{node: Text, offset: number, top: number} | null} anchor
+ * @returns {number | null}
+ */
+export const getTextAnchoredScrollTop = (scroller, anchor) => {
+  if (!anchor?.node.isConnected || anchor.offset >= anchor.node.length) {
+    return null
+  }
+  const box = characterBox(document.createRange(), anchor.node, anchor.offset)
+  return box.height > 0
+    ? scroller.scrollTop + box.top - scroller.getBoundingClientRect().top - anchor.top
+    : null
+}

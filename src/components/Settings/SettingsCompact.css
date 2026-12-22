@@ -17,10 +17,6 @@
   background-color: var(--nf-canvas);
 }
 
-.settings-modal--compact .arco-modal-content::before {
-  display: none;
-}
-
 .settings-compact {
   display: flex;
   flex-direction: column;

@@ -232,6 +232,11 @@
   overflow: hidden;
 }
 
+.settings-modal-wrapper--book-page .settings-modal .settings-tabs-scroll {
+  height: 100%;
+  max-height: none;
+}
+
 @media screen and (max-width: 768px) {
   .settings-modal-wrapper {
     box-sizing: border-box;

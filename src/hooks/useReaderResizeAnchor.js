@@ -1,14 +1,26 @@
 import { useEffect } from "react"
 
-import { findScrollAnchor, getAnchoredScrollTop } from "@/utils/scroll-anchor"
+import {
+  findScrollAnchor,
+  findTextAnchor,
+  getAnchoredScrollTop,
+  getTextAnchoredScrollTop,
+} from "@/utils/scroll-anchor"
 
 const READER_BLOCKS = ".article-header, .article-body > *"
 
+const captureAnchor = (scroller) => {
+  const block = findScrollAnchor(scroller, READER_BLOCKS)
+  return block && { ...block, text: findTextAnchor(scroller, block.element) }
+}
+
 /**
  * Folding or unfolding the device changes the reader's width (full screen <-> split pane) and
- * reflows the text. A raw pixel offset would then land somewhere else in the article, so the block
- * at the top of the viewport is kept there, at the same fraction of its height. Browsers with
- * native scroll anchoring end in the same place: the correction is computed from current geometry.
+ * reflows the text. A raw pixel offset would then land somewhere else in the article, so the
+ * line of text at the top of the viewport is kept there; a block without text (a photo) keeps the
+ * same fraction of its height. Browsers with native scroll anchoring end in the same place: the
+ * correction is computed from current geometry. The anchor changes only when the reader scrolls, so
+ * folding back and forth returns to the same words instead of drifting.
  */
 export default function useReaderResizeAnchor({ entryId, scrollMode, scrollRef }) {
   useEffect(() => {
@@ -20,12 +32,16 @@ export default function useReaderResizeAnchor({ entryId, scrollMode, scrollRef }
     let width = scroller.clientWidth
     let anchor = null
     let frame = 0
+    let restoredTop = null
     const capture = () => {
       frame = 0
       // A width change that the observer has not reported yet must not replace the anchor.
-      if (scroller.clientWidth === width) {
-        anchor = findScrollAnchor(scroller, READER_BLOCKS)
+      // Neither must the scroll made by the restoration itself.
+      if (scroller.clientWidth !== width || scroller.scrollTop === restoredTop) {
+        return
       }
+      restoredTop = null
+      anchor = captureAnchor(scroller)
     }
     const handleScroll = () => {
       frame ||= globalThis.requestAnimationFrame(capture)
@@ -36,9 +52,12 @@ export default function useReaderResizeAnchor({ entryId, scrollMode, scrollRef }
       }
       width = scroller.clientWidth
       if (anchor?.element.isConnected) {
-        scroller.scrollTop = getAnchoredScrollTop(scroller, anchor)
+        scroller.scrollTop =
+          getTextAnchoredScrollTop(scroller, anchor.text) ?? getAnchoredScrollTop(scroller, anchor)
+        restoredTop = scroller.scrollTop
+      } else {
+        anchor = captureAnchor(scroller)
       }
-      anchor = findScrollAnchor(scroller, READER_BLOCKS)
     })
 
     capture()
