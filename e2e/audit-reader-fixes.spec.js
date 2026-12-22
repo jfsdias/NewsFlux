@@ -790,39 +790,45 @@ test("AUDIT-READER-8: the source link keeps a 44px hit area in the immersive her
     ...PHONE,
     settings: { immersiveReader: true },
   })
-  const link = page.locator(".imm-hero .article-source-link").first()
-  await expect(link).toBeVisible()
-  const probe = await page.evaluate(() => {
-    const target = document.querySelector(".imm-hero .article-source-link")
-    const box = target.getBoundingClientRect()
-    const x = box.left + box.width / 2
-    const y = box.top + box.height / 2
-    const hit = (pointX, pointY) => {
-      const element = document.elementFromPoint(pointX, pointY)
-      return Boolean(element && target.contains(element))
+  // The phone, and the open iPhone Duo, whose lower tag has a target that reaches further up.
+  for (const viewport of [null, { width: 951, height: 669 }]) {
+    if (viewport) {
+      await page.setViewportSize(viewport)
     }
-    const centreOf = (selector) => {
-      const other = document.querySelector(selector).getBoundingClientRect()
-      return [other.left + other.width / 2, other.top + other.height / 2]
-    }
-    const tag = centreOf(".imm-hero .article-meta .arco-tag")
-    const back = centreOf('button[aria-label="Back to list"]')
-    return {
-      above: hit(x, y - 20),
-      below: hit(x, y + 20),
-      farAbove: hit(x, y - 30),
-      farBelow: hit(x, y + 30),
-      tagIsLink: hit(...tag),
-      backIsLink: hit(...back),
-      height: box.height,
-    }
-  })
-  // 20px either side of the text centre is inside the 44px target; 30px is outside it.
-  expect(probe.above).toBe(true)
-  expect(probe.below).toBe(true)
-  expect(probe.farAbove).toBe(false)
-  expect(probe.farBelow).toBe(false)
-  expect(probe.tagIsLink).toBe(false)
-  expect(probe.backIsLink).toBe(false)
+    const link = page.locator(".imm-hero .article-source-link").first()
+    await expect(link).toBeVisible()
+    const probe = await page.evaluate(() => {
+      const target = document.querySelector(".imm-hero .article-source-link")
+      const box = target.getBoundingClientRect()
+      const x = box.left + box.width / 2
+      const y = box.top + box.height / 2
+      const hit = (pointX, pointY) => {
+        const element = document.elementFromPoint(pointX, pointY)
+        return Boolean(element && target.contains(element))
+      }
+      const centreOf = (selector) => {
+        const other = document.querySelector(selector).getBoundingClientRect()
+        return [other.left + other.width / 2, other.top + other.height / 2]
+      }
+      const tag = centreOf(".imm-hero .article-meta .arco-tag")
+      const back = centreOf('button[aria-label="Back to list"]')
+      return {
+        above: hit(x, y - 20),
+        below: hit(x, y + 20),
+        farAbove: hit(x, y - 30),
+        farBelow: hit(x, y + 30),
+        tagIsLink: hit(...tag),
+        backIsLink: hit(...back),
+        height: box.height,
+      }
+    })
+    // 20px either side of the text centre is inside the 44px target; 30px is outside it.
+    expect(probe.above).toBe(true)
+    expect(probe.below).toBe(true)
+    expect(probe.farAbove).toBe(false)
+    expect(probe.farBelow).toBe(false)
+    expect(probe.tagIsLink).toBe(false)
+    expect(probe.backIsLink).toBe(false)
+  }
   expect(errors).toEqual([])
 })

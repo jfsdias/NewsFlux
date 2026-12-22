@@ -361,6 +361,15 @@
   }
 }
 
+/* The open Fold (616px, less the rail): two rows side by side would leave a headline beside its
+   photo about two words a line. */
+@media (min-width: 600px) and (max-width: 719px) {
+  .home-highlight-secondaries.home-rows,
+  .home-category-section .home-rows {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Category lanes measure their own width: the window alone misleads when a sidebar or rail takes
    part of it (the open Duo is 951 wide but its lanes are not). */
 .home-category-section {
