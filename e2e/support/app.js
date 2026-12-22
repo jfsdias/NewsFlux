@@ -102,3 +102,15 @@ export const horizontalOverflow = (page) =>
   page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)
 
 export const FAILURE_FEEDBACK = /(error|fail|retry|try again|unavailable|could not|unable|wrong)/i
+
+/**
+ * A time zone where it is 22:00 to 22:59 now. The synthetic stories are 37 minutes apart and dated
+ * from the run's clock, so at other hours the first two of a list can fall on different days, and so
+ * in different day sections: just after midnight in All, before about 17:00 in Starred (one story in
+ * 13). (Etc/GMT names carry the opposite sign: Etc/GMT-3 is UTC+3.)
+ */
+export const lateEveningTimeZone = (now = new Date()) => {
+  const ahead = 22 - now.getUTCHours()
+  const offset = ahead > 14 ? ahead - 24 : ahead
+  return offset === 0 ? "Etc/GMT" : `Etc/GMT${offset > 0 ? "-" : "+"}${Math.abs(offset)}`
+}

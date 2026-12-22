@@ -263,6 +263,38 @@ test.describe("WIDE-SPLIT list and reader side by side", () => {
         await expect(entryColumn(page)).toHaveAttribute("inert", /.*/)
       }
     }
+    // In the middle of a paragraph the word that starts the top line stays on the top line, however
+    // often it folds.
+    const lineTop = (index) =>
+      scroller.evaluate((node, wanted) => {
+        const paragraph = [...node.querySelectorAll(".article-body p")].find(
+          (element) => element.textContent.length > 300,
+        )
+        const text = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT).nextNode()
+        const range = document.createRange()
+        const topOf = (offset) => {
+          range.setStart(text, offset)
+          range.setEnd(text, offset + 1)
+          return range.getBoundingClientRect().top
+        }
+        let offset = wanted ?? 200
+        while (wanted === undefined && offset > 0 && topOf(offset - 1) === topOf(offset)) {
+          offset -= 1
+        }
+        const root = node.getBoundingClientRect().top
+        if (wanted === undefined) {
+          node.scrollTop += topOf(offset) - root
+        }
+        return { offset, top: topOf(offset) - root }
+      }, index)
+    const { offset } = await lineTop()
+    await page.waitForTimeout(300)
+    for (const viewport of [DUO_CLOSED, WIDE_SHORT, DUO_CLOSED, WIDE_SHORT]) {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height })
+      await page.waitForTimeout(600)
+      const anchored = await lineTop(offset)
+      expect(Math.abs(anchored.top), String(viewport.width)).toBeLessThanOrEqual(2)
+    }
     expect(await mock.mutations()).toEqual(mutationsBefore)
     expect(errors).toEqual([])
   })
