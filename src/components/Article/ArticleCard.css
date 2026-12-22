@@ -194,13 +194,12 @@
   min-height: 0;
 }
 
+/* Running text: a long source name wraps between words and the time follows it, so the icon never
+   sits alone on a line. */
 .card-compact-meta {
-  display: flex;
-  flex-wrap: wrap;
   grid-column: 1;
   grid-row: 1;
-  align-items: center;
-  gap: 6px;
+  align-self: start;
   min-width: 0;
   padding-inline-end: 36px;
   color: var(--nf-text-tertiary, var(--color-text-3));
@@ -208,7 +207,6 @@
 }
 
 .card-compact-meta .card-source-title {
-  flex: 0 1 auto;
   color: inherit;
   font: inherit;
   font-weight: 500;
@@ -216,7 +214,7 @@
 
 .card-compact-meta .card-time,
 .card-compact-reading-time {
-  flex: none;
+  display: inline-block;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -224,10 +222,12 @@
 .card-compact-meta .feed-icon-compact {
   width: 16px;
   height: 16px;
+  margin-inline-end: 6px;
+  vertical-align: middle;
 }
 
 .card-compact-meta .icon-starred {
-  flex: none;
+  margin-inline-end: 4px;
   font-size: 12px;
 }
 

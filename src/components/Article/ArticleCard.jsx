@@ -115,14 +115,15 @@ const ArticleCard = ({
           <span className="card-source-title" id={sourceDescriptionId}>
             {sourceName}
           </span>
-          {metaBadge}
-          <span aria-hidden="true">·</span>
+          {metaBadge && <> {metaBadge}</>}
+          {"\u00A0"}
+          <span aria-hidden="true">·</span>{" "}
           {entry.starred && <IconStarFill aria-hidden="true" className="icon-starred" />}
           <time className="card-time" dateTime={entry.published_at}>
             {showDetailedRelativeTime
               ? generateRelativeTime(entry.published_at, true)
               : generateCompactRelativeTime(entry.published_at)}
-          </time>
+          </time>{" "}
           {showEstimatedReadingTime && (
             <span className="card-compact-reading-time">
               <span aria-hidden="true">·</span> {generateReadingTime(entry.reading_time)}
