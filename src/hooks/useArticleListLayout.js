@@ -9,12 +9,16 @@ import { learnFromReadingState } from "@/store/readingSignalsState"
 import { resolveAnchorRestoreOffset } from "@/utils/anchor-restore"
 import { readWindowSegments } from "@/utils/book-fold"
 import { detectVerticalFold } from "@/utils/desk-posture"
-import { createEditorialLayoutSession, getEditorialWidth } from "@/utils/editorial-layout"
+import {
+  createEditorialLayoutSession,
+  EDITORIAL_MODULES,
+  getEditorialWidth,
+} from "@/utils/editorial-layout"
 import { getListColumns } from "@/utils/list-views"
 
 // Column and Card lay their entries out in rows of one to three cards.
 const GRID_LAYOUTS = new Set(["card", "column"])
-const FOLD_GUTTER = 8
+const FOLD_GUTTER = 10
 // The editorial list sizes its modules from this older card count (300px minimum, three at most).
 const EDITORIAL_GAP = 12
 const EDITORIAL_MIN_WIDTH = 300
@@ -164,6 +168,29 @@ const useArticleListLayout = ({
       prominence,
     ],
   )
+  // Day labels stand alone. Restart pairing after each one, even after an odd day.
+  const folded = useMemo(() => {
+    if (!isFoldPaired || !editorialLayout) {
+      return null
+    }
+    const items = [],
+      indices = []
+    let pending = null
+    for (const row of editorialLayout.rows) {
+      if (row.type === EDITORIAL_MODULES.SECTION) {
+        items.push([row])
+        pending = null
+      } else if (pending) {
+        pending.push(row)
+        pending = null
+      } else {
+        pending = [row]
+        items.push(pending)
+      }
+      indices.push(items.length - 1)
+    }
+    return { items, indices }
+  }, [editorialLayout, isFoldPaired])
   const toVirtualIndex = useCallback(
     (entryIndex) => {
       if (isGrid) {
@@ -172,9 +199,12 @@ const useArticleListLayout = ({
       const rowIndex = editorialLayout
         ? (editorialLayout.rowIndexByEntryId.get(entries[entryIndex]?.id) ?? entryIndex)
         : entryIndex
+      if (folded) {
+        return folded.indices[rowIndex] ?? rowIndex
+      }
       return isFoldPaired ? Math.floor(rowIndex / FOLD_PAIR) : rowIndex
     },
-    [cardColumnCount, editorialLayout, entries, isFoldPaired, isGrid],
+    [cardColumnCount, editorialLayout, entries, folded, isFoldPaired, isGrid],
   )
   const [scrollRootRevision, setScrollRootRevision] = useState(0)
   const cardColumnCountRef = useRef(1)
@@ -381,9 +411,12 @@ const useArticleListLayout = ({
     if (isGrid) {
       return groupEntriesIntoRows(entries, cardColumnCount)
     }
+    if (folded) {
+      return folded.items
+    }
     const rows = editorialLayout ? editorialLayout.rows : entries
     return isFoldPaired ? groupEntriesIntoRows(rows, FOLD_PAIR) : rows
-  }, [cardColumnCount, editorialLayout, entries, isFoldPaired, isGrid])
+  }, [cardColumnCount, editorialLayout, entries, folded, isFoldPaired, isGrid])
   const scrollRootKey = Math.max(0, scrollRootRevision - 1)
   const baseLayoutKey = isGrid
     ? `${layout}-${cardColumnCount}`

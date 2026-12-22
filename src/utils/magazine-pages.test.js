@@ -6,6 +6,7 @@ const {
   buildSections,
   findPageOf,
   findSectionStart,
+  isStoryOnPage,
   mergeSessionIds,
   selectTurnMarkIds,
 } = await import(new URL("magazine-pages.js", import.meta.url))
@@ -128,4 +129,14 @@ test("MAG-PAGES-5: a forward turn marks the page left: unread and not starred on
   assert.deepEqual(selectTurnMarkIds(pages, { entryOf, fromIndex: 4 }), [])
   // A story the view no longer knows is not marked.
   assert.deepEqual(selectTurnMarkIds(pages, { entryOf: () => null, fromIndex: 0 }), [])
+})
+
+test("isStoryOnPage finds the lead and the secondary stories, and no story past the last page", () => {
+  const pages = buildMagazinePages(QUEUE, { slotsPerPage: 3 })
+  const page = pages.find(({ secondaryIds }) => secondaryIds.length > 0)
+  assert.ok(page)
+  assert.equal(isStoryOnPage(page, page.leadId), true)
+  assert.equal(isStoryOnPage(page, page.secondaryIds[0]), true)
+  assert.equal(isStoryOnPage(page, -1), false)
+  assert.equal(isStoryOnPage(undefined, page.leadId), false)
 })

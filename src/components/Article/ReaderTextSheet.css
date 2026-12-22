@@ -168,11 +168,9 @@
 
 .reader-sheet__theme > span:last-child {
   min-width: 0;
-  overflow: hidden;
   color: var(--nf-text-secondary);
   font: var(--nf-type-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 
 .reader-sheet__theme[aria-pressed="true"] {
@@ -362,4 +360,10 @@
   .reader-sheet__knob {
     transition: none;
   }
+}
+
+body:has(.app[data-book-fold]) .arco-modal-wrapper.reader-sheet-wrap .arco-modal {
+  left: calc(var(--nf-fold-right) + 16px);
+  margin-left: 0;
+  max-width: calc(100vw - var(--nf-fold-right) - 32px);
 }

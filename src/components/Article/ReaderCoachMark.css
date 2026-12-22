@@ -267,3 +267,6 @@
     background: rgb(6 6 8 / 92%);
   }
 }
+body:has(.app[data-book-fold]) .reader-coach-wrap {
+  padding-left: calc(var(--nf-fold-right) + 24px);
+}

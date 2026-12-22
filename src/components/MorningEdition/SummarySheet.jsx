@@ -139,10 +139,15 @@ const SummarySheet = ({
   onLater,
   onRead,
   returnFocusRef,
+  onRightPage = false,
 }) => {
   const { polyglot } = useStore(polyglotState)
-  // Keep the last story while the sheet animates out.
+  // Keep the last story, and its page of the open book, while the sheet animates out.
   const [shownEntry, setShownEntry] = useState(entry)
+  const [shownOnRight, setShownOnRight] = useState(onRightPage)
+  if (entry && onRightPage !== shownOnRight) {
+    setShownOnRight(onRightPage)
+  }
   if (entry && entry !== shownEntry) {
     setShownEntry(entry)
   }
@@ -158,7 +163,7 @@ const SummarySheet = ({
       returnFocusRef={returnFocusRef}
       title={polyglot.t("morning_edition.summary_title")}
       visible={Boolean(entry)}
-      wrapClassName="summary-sheet-wrap"
+      wrapClassName={`summary-sheet-wrap${inReader || shownOnRight ? " summary-sheet-wrap--right" : ""}`}
       onCancel={onClose}
     >
       {shownEntry &&

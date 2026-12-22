@@ -3,7 +3,7 @@ import enUS from "@arco-design/web-react/es/locale/en-US"
 import ptBR from "@arco-design/web-react/es/locale/pt-BR"
 import { IconMenuFold } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
-import { useCallback, useEffect, useMemo, useRef } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react"
 
 import "./App.css"
 import AppNotifications from "./AppNotifications"
@@ -70,6 +70,19 @@ const App = () => {
   const isReaderDocked = useStore(readerDockedState)
   // The open book (a vertical fold, real or synthetic): CSS lines layouts up with the crease.
   const bookFold = useStore(bookFoldState)
+  // Modal and coach portals live outside .app.
+  useLayoutEffect(() => {
+    if (!bookFold) {
+      return
+    }
+    const { style } = document.body
+    style.setProperty("--nf-fold-left", `${bookFold.hingeLeft}px`)
+    style.setProperty("--nf-fold-right", `${bookFold.rightLeft}px`)
+    return () => {
+      style.removeProperty("--nf-fold-left")
+      style.removeProperty("--nf-fold-right")
+    }
+  }, [bookFold])
   const sidebarCollapseLabel = polyglot?.t("sidebar.collapse")
   const sidebarWidth = isDesktopSidebarCollapsed ? 0 : DESKTOP_SIDEBAR_WIDTH
   const desktopSidebarColumnWidth = isBelowLarge ? 0 : sidebarWidth

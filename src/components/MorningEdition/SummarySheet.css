@@ -143,6 +143,18 @@
   }
 }
 
+/* The open book: the sheet stays on the page of the story it sums up, clear of the crease. */
+body:has(.app[data-book-fold]) .arco-modal-wrapper.summary-sheet-wrap .arco-modal {
+  left: 16px;
+  max-width: calc(var(--nf-fold-left) - 32px);
+  margin-left: 0;
+}
+
+body:has(.app[data-book-fold]) .arco-modal-wrapper.summary-sheet-wrap--right .arco-modal {
+  left: calc(var(--nf-fold-right) + 16px);
+  max-width: calc(100vw - var(--nf-fold-right) - 32px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .arco-modal-wrapper.summary-sheet-wrap .arco-modal {
     animation: none !important;

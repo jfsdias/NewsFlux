@@ -336,3 +336,36 @@
     justify-self: end;
   }
 }
+
+.app[data-book-fold] .discover-page {
+  --discover-left: calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px) - 12px);
+}
+.app[data-book-fold] .discover-header {
+  margin-inline: 0;
+  max-width: var(--discover-left);
+}
+.app[data-book-fold] .discover-main {
+  max-width: none;
+}
+.app[data-book-fold] .discover-main :is(.discover-state, .discover-stale, .discover-footnote) {
+  max-width: calc(var(--discover-left) - 32px);
+  margin-inline: 0;
+}
+.app[data-book-fold] .discover-list {
+  display: grid;
+  grid-template-columns: minmax(0, calc(var(--discover-left) - 16px)) minmax(0, 1fr);
+  column-gap: calc(var(--nf-fold-right) - var(--nf-fold-left) + 24px);
+}
+
+.app[data-book-fold] .discover-row-link {
+  display: block;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+}
+.app[data-book-fold] .discover-row-source {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.app[data-book-fold] .discover-segment {
+  min-height: 44px;
+}
