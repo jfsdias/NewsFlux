@@ -1,0 +1,197 @@
+package io.github.jfsdias.newsflux.notify
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import android.annotation.SuppressLint
+import androidx.core.app.NotificationManagerCompat
+import io.github.jfsdias.newsflux.MainActivity
+import io.github.jfsdias.newsflux.R
+import io.github.jfsdias.newsflux.core.NotificationSettings
+import io.github.jfsdias.newsflux.core.Snapshot
+import io.github.jfsdias.newsflux.core.Store
+import io.github.jfsdias.newsflux.core.Story
+
+/**
+ * Local notifications per the bridge contract: channels new-stories, digest and
+ * listen (low importance), actions Save / Mark as read / Listen, grouping with
+ * a summary, tap opens /entry/<id>.
+ */
+@SuppressLint("MissingPermission") // canPost() checks areNotificationsEnabled()
+class Notifier(private val context: Context) {
+
+    companion object {
+        const val CH_NEW = "new-stories"
+        const val CH_DIGEST = "digest"
+        const val CH_LISTEN = "listen"
+        const val GROUP_NEW = "newsflux_new_stories"
+        const val EXTRA_ROUTE = "nf_route"
+        const val EXTRA_ACTION = "nf_action"
+        const val EXTRA_ENTRY_ID = "nf_entry_id"
+        const val EXTRA_NOTIF_ID = "nf_notif_id"
+        const val EXTRA_ACT = "nf_act"
+        const val ACT_SAVE = "save"
+        const val ACT_READ = "read"
+        const val ACT_LISTEN = "listen"
+        const val ACT_DISMISS = "dismiss"
+        private const val MAX_SINGLE = 3
+    }
+
+    fun ensureChannels() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CH_NEW, "New stories", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CH_DIGEST, "Digest", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CH_LISTEN, "Listen", NotificationManager.IMPORTANCE_LOW))
+    }
+
+    private fun contentIntent(route: String, action: String, entryId: Long? = null, notifId: Int = 0): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            setAction(Intent.ACTION_VIEW)
+            putExtra(EXTRA_ROUTE, route)
+            putExtra(EXTRA_ACTION, action)
+            if (entryId != null) putExtra(EXTRA_ENTRY_ID, entryId)
+            setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        return PendingIntent.getActivity(
+            context, notifId + route.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun actionIntent(entryId: Long, act: String, notifId: Int): PendingIntent {
+        val intent = Intent(context, NotifActionReceiver::class.java).apply {
+            action = "io.github.jfsdias.newsflux.NOTIF_ACTION"
+            putExtra(EXTRA_ENTRY_ID, entryId)
+            putExtra(EXTRA_ACT, act)
+            putExtra(EXTRA_NOTIF_ID, notifId)
+        }
+        return PendingIntent.getBroadcast(
+            context, notifId * 31 + act.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun deleteIntent(notifId: Int): PendingIntent {
+        val intent = Intent(context, NotifActionReceiver::class.java).apply {
+            action = "io.github.jfsdias.newsflux.NOTIF_ACTION"
+            putExtra(EXTRA_ACT, ACT_DISMISS)
+            putExtra(EXTRA_NOTIF_ID, notifId)
+        }
+        return PendingIntent.getBroadcast(
+            context, notifId * 57 + 1, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun canPost(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    private fun storyNotification(story: Story, notifId: Int): android.app.Notification {
+        val b = NotificationCompat.Builder(context, CH_NEW)
+            .setSmallIcon(R.drawable.ic_stat_newsflux)
+            .setContentTitle(story.title)
+            .setContentText(story.source)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(story.excerpt.take(300)))
+            .setContentIntent(contentIntent("/entry/${story.id}", "", story.id, notifId))
+            .setDeleteIntent(deleteIntent(notifId))
+            .setAutoCancel(true)
+            .setGroup(GROUP_NEW)
+            .addAction(0, "Save", actionIntent(story.id, ACT_SAVE, notifId))
+            .addAction(0, "Mark as read", actionIntent(story.id, ACT_READ, notifId))
+            .addAction(0, "Listen", actionIntent(story.id, ACT_LISTEN, notifId))
+        return b.build()
+    }
+
+    /** At most 3 single notifications; more become one grouped notification. */
+    @SuppressLint("MissingPermission")
+    fun notifyNewStories(stories: List<Story>, feedIds: Set<Long>) {
+        if (!canPost()) return
+        val filtered = if (feedIds.isEmpty()) stories else stories.filter { it.feedId in feedIds }
+        if (filtered.isEmpty()) return
+        val singles = filtered.take(MAX_SINGLE)
+        val nm = NotificationManagerCompat.from(context)
+        singles.forEachIndexed { i, story ->
+            val id = 100_000 + story.id.toInt()
+            nm.notify(id, storyNotification(story, id))
+        }
+        if (filtered.size > MAX_SINGLE) {
+            val rest = filtered.drop(MAX_SINGLE)
+            val summary = NotificationCompat.Builder(context, CH_NEW)
+                .setSmallIcon(R.drawable.ic_stat_newsflux)
+                .setContentTitle("${rest.size} more new stories")
+                .setContentText(rest.take(3).joinToString("\n") { it.title })
+                .setContentIntent(contentIntent("/catch-up", ""))
+                .setGroup(GROUP_NEW)
+                .setGroupSummary(true)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(99_999, summary)
+        }
+    }
+
+    /** One summary notification: "Stories to catch up on", unread count, up to 3 Essentials titles. */
+    @SuppressLint("MissingPermission")
+    fun notifyDigest(snapshot: Snapshot) {
+        if (!canPost()) return
+        val nm = NotificationManagerCompat.from(context)
+        val titles = snapshot.essentials.filter { !it.read }.take(3).joinToString("\n") { it.title }
+        val b = NotificationCompat.Builder(context, CH_DIGEST)
+            .setSmallIcon(R.drawable.ic_stat_newsflux)
+            .setContentTitle("Stories to catch up on")
+            .setContentText("${snapshot.unread} unread")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(titles.ifEmpty { "Nothing new" }))
+            .setContentIntent(contentIntent("/catch-up", ""))
+            .setAutoCancel(true)
+        nm.notify(99_998, b.build())
+    }
+
+    /** One local notification now with the newest story of the snapshot. */
+    @SuppressLint("MissingPermission")
+    fun testNotification(snapshot: Snapshot) {
+        val newest = snapshot.latest.firstOrNull() ?: snapshot.essentials.firstOrNull()
+        if (newest != null) {
+            NotificationManagerCompat.from(context).notify(99_997, storyNotification(newest, 99_997))
+        } else {
+            if (!canPost()) return
+            val b = NotificationCompat.Builder(context, CH_NEW)
+                .setSmallIcon(R.drawable.ic_stat_newsflux)
+                .setContentTitle("NewsFlux")
+                .setContentText("No stories yet")
+                .setContentIntent(contentIntent("/", ""))
+                .setAutoCancel(true)
+            NotificationManagerCompat.from(context).notify(99_997, b.build())
+        }
+    }
+
+    fun cancelFor(entryId: Long) {
+        NotificationManagerCompat.from(context).cancel(100_000 + entryId.toInt())
+    }
+
+    fun cancelAll() {
+        NotificationManagerCompat.from(context).cancelAll()
+    }
+
+    fun permissionState(): String {
+        val nm = NotificationManagerCompat.from(context)
+        return when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> "granted"
+            nm.areNotificationsEnabled() -> "granted"
+            else -> {
+                val activity = context as? android.app.Activity
+                if (activity != null &&
+                    androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, android.Manifest.permission.POST_NOTIFICATIONS)
+                ) "prompt" else "denied"
+            }
+        }
+    }
+
+    fun settings(): NotificationSettings = Store.of(context).getSettings()
+}

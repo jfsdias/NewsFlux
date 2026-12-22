@@ -1,0 +1,216 @@
+package io.github.jfsdias.newsflux.core
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Miniflux client over HttpURLConnection. HTTPS only, no cookies, no cache, no
+ * redirects; a redirect to another origin is refused and never carries the
+ * credential. All calls block and must run off the main thread.
+ */
+class MinifluxClient {
+
+    companion object {
+        const val MAX_BODY = 4 * 1024 * 1024
+        const val MAX_ENTRIES_BODY = 12 * 1024 * 1024
+        const val CONNECT_TIMEOUT_MS = 10_000
+        const val MAX_TIMEOUT_MS = 180_000
+
+        /** Parses the entries answer; pure logic, unit-tested on the JVM. */
+        fun parseEntries(body: String): Pair<Int, List<Story>> {
+            val o = JSONObject(body)
+            val total = o.optInt("total")
+            val arr = o.optJSONArray("entries") ?: JSONArray()
+            val stories = List(arr.length()) { i -> storyFromMiniflux(arr.getJSONObject(i)) }
+            return total to stories
+        }
+
+        private fun storyFromMiniflux(o: JSONObject): Story {
+            val html = o.optString("content")
+            // The picture is the first https image enclosure, else the first <img>.
+            val enclosures = o.optJSONArray("enclosures")
+            var attached = ""
+            if (enclosures != null) {
+                for (i in 0 until enclosures.length()) {
+                    val e = enclosures.optJSONObject(i) ?: continue
+                    val mime = e.optString("mime_type")
+                    if (mime.startsWith("image/")) {
+                        val url = Addresses.image(Html.decode(e.optString("url")))
+                        if (url.isNotEmpty()) {
+                            attached = url
+                            break
+                        }
+                    }
+                }
+            }
+            if (attached.isEmpty()) attached = Html.firstImage(html)
+            val title = Html.decode(Html.text(o.optString("title")))
+            val source = Html.decode(
+                o.optJSONObject("feed")?.optString("title") ?: o.optString("feed_title"),
+            )
+            return Story(
+                id = o.getLong("id"),
+                title = title.ifEmpty { "Untitled story" },
+                source = source,
+                feedId = o.optLong("feed_id"),
+                publishedAt = o.optString("published_at"),
+                url = o.optString("url"),
+                excerpt = Html.excerpt(html),
+                image = attached,
+                starred = o.optBoolean("starred"),
+                read = o.optString("status") == "read",
+            )
+        }
+    }
+
+    data class Response(val status: Int, val headers: Map<String, String>, val body: String)
+
+    /** Validates a server address: HTTPS, no credentials, no query/fragment, no final slash. */
+    fun isValidServer(value: String): Boolean = Addresses.server(value) != null
+
+    fun isValidHttpsAddress(value: String): Boolean = Addresses.server(value) != null
+
+    private fun open(
+        server: String,
+        path: String,
+        method: String,
+        token: String?,
+        headers: Map<String, String> = emptyMap(),
+        body: ByteArray? = null,
+        readTimeoutMs: Int = 20_000,
+        maxBody: Int = MAX_BODY,
+    ): HttpURLConnection {
+        val url = URL(server.trimEnd('/') + path)
+        check(url.protocol == "https") { "only https" }
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = readTimeoutMs
+            instanceFollowRedirects = false
+            useCaches = false
+            setRequestProperty("Accept", "application/json")
+            if (token != null) setRequestProperty("X-Auth-Token", token)
+            headers.forEach { (k, v) -> setRequestProperty(k, v) }
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+        }
+        return conn
+    }
+
+    private fun readBody(conn: HttpURLConnection, maxBody: Int): String {
+        val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
+        if (stream == null) return ""
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0
+        stream.use { s ->
+            while (true) {
+                val n = s.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > maxBody) throw IllegalStateException("body too large")
+                out.write(buf, 0, n)
+            }
+        }
+        return out.toString("UTF-8")
+    }
+
+    /**
+     * GET {server}/v1/entries?... with X-Auth-Token. Returns null on 401/403
+     * (refused); throws on any other non-2xx answer or network failure.
+     */
+    fun fetchUnread(server: String, token: String): Pair<List<Story>, Int>? {
+        val path = "/v1/entries?status=unread&order=published_at&direction=desc&limit=100&globally_visible=true"
+        val conn = open(server, path, "GET", token, readTimeoutMs = 20_000, maxBody = MAX_ENTRIES_BODY)
+        return try {
+            val status = conn.responseCode
+            if (status == 401 || status == 403) return null
+            if (status !in 200..299) throw java.io.IOException("HTTP $status")
+            val body = readBody(conn, MAX_ENTRIES_BODY)
+            val (total, stories) = parseEntries(body)
+            stories to total
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** PUT {server}/v1/entries with {"entry_ids":[...], "status"/"starred": ...}. Returns the status code. */
+    fun putEntries(server: String, token: String, ids: List<Long>, field: String, value: Any): Int {
+        val body = JSONObject()
+            .put("entry_ids", JSONArray().also { a -> ids.forEach { a.put(it) } })
+            .put(field, value)
+        val conn = open(
+            server, "/v1/entries", "PUT", token,
+            headers = mapOf("Content-Type" to "application/json"),
+            body = body.toString().toByteArray(Charsets.UTF_8),
+        )
+        return try {
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            conn.responseCode
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /**
+     * Optional-service request resolved against readerUrl. Only /api/ paths
+     * that stay on the reader origin, at most 4 MB each way, no cookies, no
+     * redirects. The caller's Host/Origin/Referer/Cookie/Content-Length/
+     * Connection are ignored and Origin is set after them; the caller's
+     * Content-Type is kept unless none was sent. The read timeout allows the
+     * requested value up to 180 s. PATCH is rejected clearly.
+     */
+    fun request(readerUrl: String, path: String, method: String, headers: Map<String, String>, body: String?, timeoutMs: Int): Response {
+        val m = method.uppercase()
+        if (m == "PATCH") throw UnsupportedOperationException("PATCH is not supported by this transport; use POST/PUT/DELETE")
+        if (m !in listOf("GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS")) {
+            throw IllegalArgumentException("unsupported method $m")
+        }
+        val url = Addresses.serviceUrl(path, readerUrl)
+            ?: throw IllegalArgumentException("path must stay on the reader origin under /api/")
+        val origin = Addresses.origin(readerUrl)!!
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = m
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = timeoutMs.coerceIn(1_000, MAX_TIMEOUT_MS)
+            instanceFollowRedirects = false
+            useCaches = false
+            val ignored = setOf("host", "origin", "referer", "cookie", "content-length", "connection")
+            for ((k, v) in headers) {
+                if (k.lowercase() in ignored) continue
+                setRequestProperty(k, v)
+            }
+            // Origin is set after the caller's headers and cannot be overridden.
+            setRequestProperty("Origin", origin)
+            if (body != null) {
+                doOutput = true
+                val hasContentType = headers.keys.any { it.lowercase() == "content-type" }
+                if (!hasContentType) setRequestProperty("Content-Type", "text/plain;charset=utf-8")
+            }
+        }
+        return try {
+            if (body != null) {
+                val bytes = body.toByteArray(Charsets.UTF_8)
+                check(bytes.size <= MAX_BODY) { "body too large" }
+                conn.outputStream.use { it.write(bytes) }
+            }
+            val status = conn.responseCode
+            val text = readBody(conn, MAX_BODY)
+            val flat = HashMap<String, String>()
+            for ((k, v) in conn.headerFields) {
+                if (k == null) continue
+                val lk = k.lowercase()
+                if (lk == "set-cookie") continue
+                flat[lk] = v?.joinToString(", ") ?: ""
+            }
+            Response(status, flat, text)
+        } finally {
+            conn.disconnect()
+        }
+    }
+}

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp"
+    android:minHeight="60dp"
+    android:maxResizeWidth="550dp"
+    android:maxResizeHeight="550dp"
+    android:targetCellWidth="5"
+    android:targetCellHeight="5"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen|keyguard"
+    android:previewLayout="@layout/widget_preview"
+    android:configure="io.github.jfsdias.newsflux.widget.WidgetConfigActivity"
+    android:description="@string/widget_essentials_desc" />
