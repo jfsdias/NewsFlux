@@ -298,6 +298,9 @@ test("MOBILE-LIST-3: the options menu holds list commands including Mark all", a
   await openOptionsMenu(page)
   await page.getByRole("menuitem", { name: /^History/ }).click()
   await expect(page).toHaveURL(/\/history$/)
+  // Every story in History is read already: nothing to mark.
+  await openOptionsMenu(page)
+  await expect(markAllItem(page)).toHaveCount(0)
 })
 
 test("MOBILE-LIST-4: the Mark all menu item marks on the first tap and offers Undo, and is off when empty", async ({
