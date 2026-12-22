@@ -1,7 +1,7 @@
 {
-  "version": 1,
+  "version": 2,
   "now": "2026-03-02T12:00:00.000Z",
-  "note": "Synthetic labelled headlines for calibrating Home story grouping (NF-0402, roadmap STORY-01). All names, places, sources and events are fabricated. story: entries with the same story label report one event; everything else is a different story (including the same headline 30 hours apart, template titles and opposite outcomes). group: a topic and its hard negatives; split: groups alternate between tune (used to choose thresholds) and holdout (only measured). Entries 81-110 (added after the post-release audit) are Title Case headlines, one template filled in with a different name, and swapped winner and loser, each next to a true rewrite. Public figures and clubs appear only as test strings. Changing this file changes the measurement: update its hash in story-grouping-calibration.test.js deliberately.",
+  "note": "Synthetic labelled headlines for calibrating Home story grouping (NF-0402, roadmap STORY-01). All names, places, sources and events are fabricated; countries appear only as test strings. story: entries with the same story label report one event; everything else is a different story (including the same headline 30 hours apart, template titles and opposite outcomes). group: a topic and its hard negatives; split: groups alternate between tune (used to choose thresholds) and holdout (only measured). Entries 81-110 (added after the post-release audit) are Title Case headlines, one template filled in with a different name, and swapped winner and loser, each next to a true rewrite. Entries 111 on (version 2) are invented headlines with the shapes the owner's review of real groups found wrong or missed: successive stages of one case, one topic with different events, one film, one product version, a shared year, two stories in one headline, questions, different places, and rewrites the old vetoes kept apart. They were all seen while the matcher was corrected, whatever their split, so they guard against a regression; they are not a blind measurement. Public figures and clubs appear only as test strings. Changing this file changes the measurement: update its hash in story-grouping-calibration.test.js deliberately.",
   "entries": [
     {
       "id": 1,
@@ -1102,6 +1102,426 @@
       "feed": 21,
       "ageHours": 17,
       "title": "Ruling Party Wins Lakeview Mayoral Race"
+    },
+    {
+      "id": 111,
+      "group": "veto",
+      "split": "tune",
+      "lang": "pt",
+      "story": "veto-veto",
+      "feed": 16,
+      "ageHours": 7,
+      "title": "Arandu veta proposta que abriria ao público arquivos do caso Belmar"
+    },
+    {
+      "id": 112,
+      "group": "veto",
+      "split": "tune",
+      "lang": "pt",
+      "story": "veto-veto",
+      "feed": 17,
+      "ageHours": 4,
+      "title": "Arandu veta proposta de abrir arquivos do caso Belmar"
+    },
+    {
+      "id": 113,
+      "group": "veto",
+      "split": "tune",
+      "lang": "pt",
+      "story": "veto-override",
+      "feed": 18,
+      "ageHours": 10,
+      "title": "Assembleia derruba veto de Arandu à abertura de arquivos do caso Belmar"
+    },
+    {
+      "id": 114,
+      "group": "veto",
+      "split": "tune",
+      "lang": "pt",
+      "story": "veto-override",
+      "feed": 19,
+      "ageHours": 7,
+      "title": "Com derrubada do veto de Arandu, Assembleia abre arquivos do caso Belmar"
+    },
+    {
+      "id": 115,
+      "group": "aco",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "aco-resposta",
+      "feed": 20,
+      "ageHours": 9,
+      "title": "Brasil promete responder aos EUA por limites à importação de aço"
+    },
+    {
+      "id": 116,
+      "group": "aco",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "aco-bolsa",
+      "feed": 21,
+      "ageHours": 6,
+      "title": "Limites dos EUA ao Brasil afetam lucro de siderúrgicas"
+    },
+    {
+      "id": 117,
+      "group": "aco",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "aco-ampliacao",
+      "feed": 22,
+      "ageHours": 3,
+      "title": "Senadores dos EUA endurecem limites à compra de aço do Brasil"
+    },
+    {
+      "id": 118,
+      "group": "aco",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "aco-ampliacao",
+      "feed": 23,
+      "ageHours": 9,
+      "title": "EUA endurecem limites à compra de aço do Brasil, decidem senadores"
+    },
+    {
+      "id": 119,
+      "group": "filme",
+      "split": "tune",
+      "lang": "pt",
+      "story": "filme-salas",
+      "feed": 24,
+      "ageHours": 2,
+      "title": "Cena extra de Guardiões: Mestre Sombrio será exibida apenas em salas gigantes, confirma estúdio"
+    },
+    {
+      "id": 120,
+      "group": "filme",
+      "split": "tune",
+      "lang": "pt",
+      "story": "filme-cenas",
+      "feed": 1,
+      "ageHours": 8,
+      "title": "Quantas cenas extras tem 'Guardiões: Mestre Sombrio'? Filme estreia hoje"
+    },
+    {
+      "id": 121,
+      "group": "filme",
+      "split": "tune",
+      "lang": "pt",
+      "story": "filme-furos",
+      "feed": 2,
+      "ageHours": 5,
+      "title": "Fãs de Tarsila apontam furos em Guardiões: Mestre Sombrio"
+    },
+    {
+      "id": 122,
+      "group": "filme",
+      "split": "tune",
+      "lang": "pt",
+      "story": "filme-bilheteria",
+      "feed": 3,
+      "ageHours": 11,
+      "title": "'Guardiões: Mestre Sombrio' se torna a terceira maior abertura do ano"
+    },
+    {
+      "id": 123,
+      "group": "filme",
+      "split": "tune",
+      "lang": "pt",
+      "story": "filme-bilheteria",
+      "feed": 4,
+      "ageHours": 8,
+      "title": "'Guardiões: Mestre Sombrio' já é a terceira maior abertura do ano nos cinemas"
+    },
+    {
+      "id": 124,
+      "group": "versao",
+      "split": "holdout",
+      "lang": "en",
+      "story": "versao-modelos",
+      "feed": 5,
+      "ageHours": 9,
+      "title": "Lumen upgrades Nimbus with new Opal 7.2 and Topaz 7.2 models"
+    },
+    {
+      "id": 125,
+      "group": "versao",
+      "split": "holdout",
+      "lang": "en",
+      "story": "versao-modelos",
+      "feed": 6,
+      "ageHours": 6,
+      "title": "Lumen lança Nimbus Opal 7.2 e Topaz 7.2 com novas habilidades"
+    },
+    {
+      "id": 126,
+      "group": "versao",
+      "split": "holdout",
+      "lang": "en",
+      "story": "versao-regras",
+      "feed": 7,
+      "ageHours": 3,
+      "title": "Nimbus muda regras de uso à espera de Topaz e Opal 7.2"
+    },
+    {
+      "id": 127,
+      "group": "plano",
+      "split": "tune",
+      "lang": "pt",
+      "story": "plano-relatorio",
+      "feed": 8,
+      "ageHours": 6,
+      "title": "Relatório do Plano Portuário 2031 prevê R$ 17 bilhões para dragagem"
+    },
+    {
+      "id": 128,
+      "group": "plano",
+      "split": "tune",
+      "lang": "pt",
+      "story": "plano-aprovacao",
+      "feed": 9,
+      "ageHours": 3,
+      "title": "Assembleia aprova Plano Portuário 2031 e reserva R$ 62 bilhões para concessões"
+    },
+    {
+      "id": 129,
+      "group": "plano",
+      "split": "tune",
+      "lang": "pt",
+      "story": "plano-aprovacao",
+      "feed": 10,
+      "ageHours": 9,
+      "title": "Assembleia aprova Plano Portuário de 2031 e reserva R$ 61,8 bilhões para concessões"
+    },
+    {
+      "id": 130,
+      "group": "plano",
+      "split": "tune",
+      "lang": "pt",
+      "story": "plano-pauta",
+      "feed": 11,
+      "ageHours": 6,
+      "title": "Assembleia pode votar Plano Portuário de 2031 e vetos de Arandu na terça-feira; confira a lista"
+    },
+    {
+      "id": 131,
+      "group": "patinetes",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "patinetes-duas",
+      "feed": 12,
+      "ageHours": 8,
+      "title": "Valdória prepara multa para patinetes acima de 25 km/h; Miravale multa a partir de 20 km/h"
+    },
+    {
+      "id": 132,
+      "group": "patinetes",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "patinetes-miravale",
+      "feed": 13,
+      "ageHours": 5,
+      "title": "Miravale aprova lei que multa patinetes a partir de 20 km/h"
+    },
+    {
+      "id": 133,
+      "group": "patinetes",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "patinetes-miravale",
+      "feed": 14,
+      "ageHours": 11,
+      "title": "Patinetes a partir de 20 km/h serão multados em Miravale"
+    },
+    {
+      "id": 134,
+      "group": "secretarios",
+      "split": "tune",
+      "lang": "pt",
+      "story": "secretarios-lista",
+      "feed": 15,
+      "ageHours": 5,
+      "title": "Quem são os secretários anunciados por Arandu para seu gabinete em 2031"
+    },
+    {
+      "id": 135,
+      "group": "secretarios",
+      "split": "tune",
+      "lang": "pt",
+      "story": "secretarios-perfil",
+      "feed": 16,
+      "ageHours": 2,
+      "title": "Quem é Célio Prado, o secretário de Obras de Arandu em 2031"
+    },
+    {
+      "id": 136,
+      "group": "alerta",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "alerta-calor",
+      "feed": 17,
+      "ageHours": 6,
+      "title": "Defesa Civil avisa sobre risco alto de calor em Miravale"
+    },
+    {
+      "id": 137,
+      "group": "alerta",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "alerta-chuva",
+      "feed": 18,
+      "ageHours": 3,
+      "title": "Defesa Civil avisa sobre risco alto de chuva em Portonovo"
+    },
+    {
+      "id": 138,
+      "group": "alerta",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "alerta-calor",
+      "feed": 19,
+      "ageHours": 9,
+      "title": "Defesa Civil avisa que risco alto de calor em Miravale vai até sábado"
+    },
+    {
+      "id": 139,
+      "group": "toyland",
+      "split": "tune",
+      "lang": "en",
+      "story": "toyland-processo",
+      "feed": 20,
+      "ageHours": 3,
+      "title": "Watchdog sues Toyland for allegedly misleading buyers about battery life"
+    },
+    {
+      "id": 140,
+      "group": "toyland",
+      "split": "tune",
+      "lang": "en",
+      "story": "toyland-processo",
+      "feed": 21,
+      "ageHours": 9,
+      "title": "Watchdog sues Toyland for allegedly deceiving buyers about battery life"
+    },
+    {
+      "id": 141,
+      "group": "pressa",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "pressa-critica",
+      "feed": 22,
+      "ageHours": 4,
+      "title": "Lúcia Arraes vê 'excesso de pressa' em obra de Tadeu no Cais Norte"
+    },
+    {
+      "id": 142,
+      "group": "pressa",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "pressa-critica",
+      "feed": 23,
+      "ageHours": 10,
+      "title": "Lúcia Arraes critica obra de Tadeu e fala em 'excesso de pressa'"
+    },
+    {
+      "id": 143,
+      "group": "listas",
+      "split": "tune",
+      "lang": "en",
+      "story": "listas-livros",
+      "feed": 24,
+      "ageHours": 5,
+      "title": "The Best Novels of 2031"
+    },
+    {
+      "id": 144,
+      "group": "listas",
+      "split": "tune",
+      "lang": "en",
+      "story": "listas-shows",
+      "feed": 1,
+      "ageHours": 2,
+      "title": "The Best Concerts of 2031"
+    },
+    {
+      "id": 145,
+      "group": "listas",
+      "split": "tune",
+      "lang": "en",
+      "story": "listas-ano",
+      "feed": 2,
+      "ageHours": 8,
+      "title": "Toyland's 2031 Product of the Year"
+    },
+    {
+      "id": 146,
+      "group": "avalanche",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "avalanche-mortes",
+      "feed": 3,
+      "ageHours": 2,
+      "title": "Deslizamento provocado por temporal deixa mais de 30 mortos em Itaréu"
+    },
+    {
+      "id": 147,
+      "group": "avalanche",
+      "split": "holdout",
+      "lang": "pt",
+      "story": "avalanche-mortes",
+      "feed": 4,
+      "ageHours": 8,
+      "title": "Deslizamento deixa 34 mortos em Itaréu após temporal"
+    },
+    {
+      "id": 148,
+      "group": "bloqueio",
+      "split": "tune",
+      "lang": "pt",
+      "story": "bloqueio-reacao",
+      "feed": 5,
+      "ageHours": 3,
+      "title": "Chile promete resposta dura aos EUA por barreiras à venda de café"
+    },
+    {
+      "id": 149,
+      "group": "bloqueio",
+      "split": "tune",
+      "lang": "pt",
+      "story": "bloqueio-efeito",
+      "feed": 6,
+      "ageHours": 9,
+      "title": "Bloqueio dos EUA ao Chile derruba ações de torrefadoras de café"
+    },
+    {
+      "id": 150,
+      "group": "bloqueio",
+      "split": "tune",
+      "lang": "pt",
+      "story": "bloqueio-voto",
+      "feed": 7,
+      "ageHours": 6,
+      "title": "EUA bloqueiam exportação de café para o Chile, decide Senado"
+    },
+    {
+      "id": 151,
+      "group": "criacao",
+      "split": "tune",
+      "lang": "pt",
+      "story": "criacao-cargos",
+      "feed": 8,
+      "ageHours": 9,
+      "title": "Senado aprova abertura de 36 postos de perito nos IMLs"
+    },
+    {
+      "id": 152,
+      "group": "criacao",
+      "split": "tune",
+      "lang": "pt",
+      "story": "criacao-custas",
+      "feed": 9,
+      "ageHours": 6,
+      "title": "Em vídeo: Senado aprova aumento das taxas de cartório e vagas em IMLs"
     }
   ]
 }

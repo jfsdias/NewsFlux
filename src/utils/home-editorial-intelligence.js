@@ -19,12 +19,12 @@ const sourceId = (entry) => entry.feed_id ?? entry.feed?.id
 // Conservative story grouping (NF-0402): precision over recall. Two entries are one story only
 // with direct evidence: the same article under the user's duplicate setting, or, within the Home
 // story window, headlines similar enough under the calibrated matcher in story-headline-match.js
-// (same event words, names and numbers; never opposite outcomes, negations or template titles).
+// (same event words, names and figures; never opposite outcomes, negations or template titles).
 // Every member must match every other member (no chaining).
-// Chosen on the tune split of fixtures/story-grouping-calibration-v1.json: the lowest threshold on
-// the sweep at least 0.05 above the best-scoring false pair there, so precision keeps a margin
-// (story-grouping-calibration.test.js checks the choice and the precision and recall).
-export const HEADLINE_LINK_THRESHOLD = 0.4
+// Chosen on real headlines (the owner's review and public feeds, not kept here): 0.45 joined wrong
+// pairs and 0.55 lost a quarter of the right links. story-grouping-calibration.test.js checks it,
+// with precision and recall, on the invented headlines of fixtures/story-grouping-calibration-v2.json.
+export const HEADLINE_LINK_THRESHOLD = 0.5
 // One source runs one story once, so two of its headlines are one story only when nearly identical
 // (a republished or lightly edited headline), never on a looser rewrite.
 const SAME_SOURCE_LINK_THRESHOLD = 0.85
@@ -126,16 +126,16 @@ const placeCandidates = (index, entries) => {
     const options = new Set(
       candidate.duplicate === null ? [] : index.byDuplicate.get(candidate.duplicate),
     )
-    // Two numbered headlines must share a number (headlineConflict). Look up
+    // Two headlines with figures must share one, exact or rounded (headlineConflict). Look up
     // those anchors directly, bypassing even very frequent template words.
-    // Unnumbered first members remain eligible for either kind of headline.
-    const { numbers } = candidate.words
+    // First members without figures remain eligible for either kind of headline.
+    const { figureKeys } = candidate.words
     if (keys.length >= MIN_SHARED_FOR_LINK) {
       const sharedWords = new Map()
       const postings =
-        numbers.length > 0 || index.numbered.size === 0
+        figureKeys.length > 0 || index.withFigures.size === 0
           ? [index.byToken]
-          : [index.byToken, index.numbered]
+          : [index.byToken, index.withFigures]
       for (const posting of postings) {
         for (const key of keys) {
           for (const groupIndex of posting.get(key) ?? []) {
@@ -147,8 +147,8 @@ const placeCandidates = (index, entries) => {
           }
         }
       }
-      for (const number of numbers) {
-        for (const groupIndex of index.numbered.get(number) ?? []) {
+      for (const figure of figureKeys) {
+        for (const groupIndex of index.withFigures.get(figure) ?? []) {
           options.add(groupIndex)
         }
       }
@@ -168,8 +168,9 @@ const placeCandidates = (index, entries) => {
     if (target === -1) {
       target = index.groups.length
       index.groups.push({ members: [candidate] })
-      for (const key of keys) {
-        addToIndex(numbers.length > 0 ? index.numbered : index.byToken, key, target)
+      const posting = figureKeys.length > 0 ? index.withFigures : index.byToken
+      for (const key of new Set([...keys, ...figureKeys])) {
+        addToIndex(posting, key, target)
       }
       if (candidate.duplicate !== null) {
         addToIndex(index.byDuplicate, candidate.duplicate, target)
@@ -194,7 +195,7 @@ export const createStoryIndex = (entries, { duplicateOption = "none", headlines 
       ids: new Set(),
       groups: [],
       comparisons: 0,
-      numbered: new Map(),
+      withFigures: new Map(),
       byToken: new Map(),
       byDuplicate: new Map(),
     },
@@ -212,7 +213,7 @@ const extendStoryIndex = (index, entries) =>
       ...index,
       ids: new Set(index.ids),
       groups: index.groups.map((group) => ({ members: [...group.members] })),
-      numbered: new Map([...index.numbered].map(([key, groups]) => [key, new Set(groups)])),
+      withFigures: new Map([...index.withFigures].map(([key, groups]) => [key, new Set(groups)])),
       byToken: new Map([...index.byToken].map(([key, groups]) => [key, new Set(groups)])),
       byDuplicate: new Map([...index.byDuplicate].map(([key, groups]) => [key, new Set(groups)])),
     },

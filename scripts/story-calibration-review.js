@@ -7,6 +7,12 @@
  *
  *   node scripts/story-calibration-review.js ~/story-check/entries.json
  *
+ * After the matcher changes:
+ *   --replay            asks nothing: what the current matcher does with the items already
+ *                       answered (good groups kept, wrong ones split), in numbers only;
+ *   --skip <answers>    a new round that leaves out every entry judged in an earlier answers
+ *                       file, so the matcher is never graded on the examples it was fixed with.
+ *
  * Do not commit the input or paste real titles into issues: they are your reading data.
  */
 import { createHash } from "node:crypto"
@@ -15,6 +21,7 @@ import path from "node:path"
 import process from "node:process"
 import readline from "node:readline"
 import { fileURLToPath } from "node:url"
+import { parseArgs } from "node:util"
 
 import { homeGroups, isInsideRepo } from "./story-calibration-local.js"
 
@@ -142,25 +149,36 @@ const nearMissPairs = (entries, groupOf) => {
   return pairs
 }
 
-/**
- * The review of one exported set of entries: summary counts over all the data plus the items to
- * judge, each `{ kind, key, members }` with the key `kind` + sorted member ids. Pure and
- * deterministic: independent of the input order.
- */
-export const buildReview = (entries) => {
+// The valid entries, one per id, in canonical order.
+const readEntries = (entries) => {
   const list = Array.isArray(entries) ? entries : (entries?.entries ?? [])
   const valid = canonicalOrder(list.filter((entry) => isValid(entry)))
-  // One entry per id, in canonical order.
   const unique = [...new Map(valid.map((entry) => [String(entry.id), entry])).values()]
+  return { unique, dropped: list.length - valid.length }
+}
+
+const groupIndexOf = (groups) =>
+  new Map(
+    groups.flatMap((members, groupIndex) => members.map(({ id }) => [String(id), groupIndex])),
+  )
+
+const idsOfKey = (key) => key.slice(key.indexOf(":") + 1).split(",")
+
+/** The ids of every entry in an answered item of an earlier round. */
+export const judgedIds = (answers) => new Set(Object.keys(answers).flatMap((key) => idsOfKey(key)))
+
+/**
+ * The review of one exported set of entries: summary counts over all the data plus the items to
+ * judge, each `{ kind, key, members }` with the key `kind` + sorted member ids. No item has an
+ * entry in `skip` (ids judged before). Pure and deterministic: independent of the input order.
+ */
+export const buildReview = (entries, { skip = new Set() } = {}) => {
+  const { unique, dropped } = readEntries(entries)
+  const isNew = (members) => !members.some(({ id }) => skip.has(String(id)))
 
   const groups = homeGroups(unique)
   const multi = groups.filter((members) => feedCount(members) >= 2)
-  const groupOf = new Map()
-  for (const [groupIndex, members] of groups.entries()) {
-    for (const member of members) {
-      groupOf.set(String(member.id), groupIndex)
-    }
-  }
+  const groupOf = groupIndexOf(groups)
   // Deterministic pseudo-random sample: order by a sha256 of the sorted member ids.
   const sample = (candidates, kind) =>
     candidates
@@ -170,6 +188,7 @@ export const buildReview = (entries) => {
       .map(({ members }) => itemOf(kind, members))
   const wideGroups = multi.filter((members) => feedCount(members) >= 3)
   const wide = wideGroups
+    .filter((members) => isNew(members))
     .toSorted(
       (left, right) =>
         feedCount(right) - feedCount(left) ||
@@ -179,13 +198,14 @@ export const buildReview = (entries) => {
     .slice(0, CAPS.wide)
     .map((members) => itemOf("wide", members))
   const pairs = sample(
-    multi.filter((members) => feedCount(members) === 2),
+    multi.filter((members) => feedCount(members) === 2 && isNew(members)),
     "pairs2",
   )
   // Hash-ordered near-miss sample; an entry may appear in at most one sampled pair.
   const used = new Set()
   const missed = []
   const nearMisses = nearMissPairs(unique, groupOf)
+    .filter((pair) => isNew(pair))
     .map((pair) => ({ ids: idsKey(pair), pair }))
     .toSorted((left, right) => hashOf(left.ids).localeCompare(hashOf(right.ids)))
   for (const { pair } of nearMisses) {
@@ -212,7 +232,8 @@ export const buildReview = (entries) => {
     entries: unique.length,
     feeds: new Set(unique.map((entry) => sourceOf(entry))).size,
     days,
-    dropped: list.length - valid.length,
+    dropped,
+    skipped: unique.filter(({ id }) => skip.has(String(id))).length,
     groupsTotal: multi.length,
     groups3Plus: wideGroups.length,
     largestGroupSources:
@@ -274,6 +295,8 @@ export const summarize = (review, answers) => {
     FEEDS: review.feeds,
     DAYS: review.days,
     DROPPED: review.dropped,
+    SKIPPED: review.skipped,
+    THRESHOLD: HEADLINE_LINK_THRESHOLD,
     GROUPS_TOTAL: review.groupsTotal,
     GROUPS_3PLUS: review.groups3Plus,
     LARGEST_GROUP_SOURCES: review.largestGroupSources,
@@ -292,10 +315,66 @@ export const summarize = (review, answers) => {
     GATE: gateValue,
   }
   const lines = [
-    "GROUPING_REVIEW=v1",
+    "GROUPING_REVIEW=v2",
     ...Object.entries(counts).map(([key, value]) => `${key}=${value}`),
   ]
   return { lines, complete, gate: gateValue, tally }
+}
+
+/**
+ * What the current matcher does with the items answered before, in numbers only. A good group is
+ * kept when its entries are still together; a wrong one is split when no two of them, from
+ * different sources, are. Items not sure, or with an entry missing from the export, are left out.
+ */
+export const replay = (entries, answers) => {
+  const { unique } = readEntries(entries)
+  const byId = new Map(unique.map((entry) => [String(entry.id), entry]))
+  const groupOf = groupIndexOf(homeGroups(unique))
+  // An entry that no group holds stands alone, apart from every other one.
+  const placeOf = ({ id }) => groupOf.get(String(id)) ?? `alone:${id}`
+  const counts = {
+    GOOD_GROUPS: 0,
+    GOOD_KEPT: 0,
+    GOOD_PARTLY_KEPT: 0,
+    WRONG_GROUPS: 0,
+    WRONG_SPLIT: 0,
+    WRONG_PARTLY_SPLIT: 0,
+    MISSED_PAIRS: 0,
+    MISSED_NOW_JOINED: 0,
+    DIFFERENT_PAIRS: 0,
+    DIFFERENT_NOW_JOINED: 0,
+    LEFT_OUT: 0,
+  }
+  for (const [key, verdict] of Object.entries(answers)) {
+    const members = idsOfKey(key).map((id) => byId.get(id))
+    if (!members.every(Boolean) || !["yes", "no"].includes(verdict)) {
+      counts.LEFT_OUT += 1
+      continue
+    }
+    const places = [...new Set(members.map((member) => placeOf(member)))]
+    const isWhole = places.length === 1
+    const isPartly =
+      !isWhole &&
+      places.some((place) => feedCount(members.filter((member) => placeOf(member) === place)) > 1)
+    if (key.startsWith("missed:")) {
+      const name = verdict === "yes" ? "MISSED" : "DIFFERENT"
+      counts[`${name}_PAIRS`] += 1
+      counts[`${name}_NOW_JOINED`] += Number(isWhole)
+    } else if (verdict === "yes") {
+      counts.GOOD_GROUPS += 1
+      counts.GOOD_KEPT += Number(isWhole)
+      counts.GOOD_PARTLY_KEPT += Number(isPartly)
+    } else {
+      counts.WRONG_GROUPS += 1
+      counts.WRONG_SPLIT += Number(!isWhole && !isPartly)
+      counts.WRONG_PARTLY_SPLIT += Number(isPartly)
+    }
+  }
+  return [
+    "GROUPING_REPLAY=v1",
+    `THRESHOLD=${HEADLINE_LINK_THRESHOLD}`,
+    ...Object.entries(counts).map(([name, value]) => `${name}=${value}`),
+  ]
 }
 
 export const answersPathOf = (file) => `${file}.answers.json`
@@ -364,12 +443,32 @@ const lineReader = (rl) => {
     })
 }
 
+const USAGE =
+  "Usage: node scripts/story-calibration-review.js <entries.json outside the repo> " +
+  "[--replay | --skip <earlier answers.json>]"
+
+const readArguments = (argv) => {
+  try {
+    const { values, positionals } = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: { replay: { type: "boolean", default: false }, skip: { type: "string" } },
+    })
+    return positionals.length === 1 && !(values.replay && values.skip !== undefined)
+      ? { input: positionals[0], ...values }
+      : null
+  } catch {
+    return null
+  }
+}
+
 const main = async (argv) => {
-  const [input] = argv
-  if (!input) {
-    console.error("Usage: node scripts/story-calibration-review.js <entries.json outside the repo>")
+  const options = readArguments(argv)
+  if (!options) {
+    console.error(USAGE)
     return 2
   }
+  const { input } = options
   let file
   try {
     file = realpathSync(path.resolve(input))
@@ -397,8 +496,21 @@ const main = async (argv) => {
     console.error("Invalid JSON in the input file.")
     return 2
   }
-  const review = buildReview(list)
   const answers = loadAnswers(answersPathOf(file))
+  if (options.replay) {
+    process.stdout.write(`${replay(list, answers).join("\n")}\n`)
+    return 0
+  }
+  const earlier = options.skip === undefined ? {} : loadAnswers(options.skip)
+  if (options.skip !== undefined && Object.keys(earlier).length === 0) {
+    console.error("No earlier answers in the --skip file.")
+    return 2
+  }
+  if (options.skip !== undefined && realpathSync(options.skip) === answersPathOf(file)) {
+    console.error("--skip needs the answers of another round: copy the export to a new file first.")
+    return 2
+  }
+  const review = buildReview(list, { skip: judgedIds(earlier) })
   const { items } = review
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
   const nextLine = lineReader(rl)

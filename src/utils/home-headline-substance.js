@@ -39,12 +39,13 @@ const judgeHeadline = (title) => {
   if (titleWords.length === 0) {
     return false
   }
-  const { tokens } = headlineSignature(title)
+  const { tokens, sideWords } = headlineSignature(title)
   const formatWords = new Set(titleWords.filter((word) => FORMAT_WORDS.has(word)))
   let eventWords = 0
   for (const [token, weight] of tokens) {
-    // Generic words weigh 0.25 in the signature; format words never count as events.
-    if (weight >= 1 && !formatWords.has(token)) {
+    // Generic words weigh less than 1 in the signature; format words never count as events. Side
+    // words (a year, "best") are no evidence of a shared event, but a headline may be about them.
+    if ((weight >= 1 || sideWords.has(token)) && !formatWords.has(token)) {
       eventWords += 1
     }
   }

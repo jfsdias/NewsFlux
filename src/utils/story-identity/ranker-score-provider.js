@@ -38,8 +38,8 @@ import {
 export const STORY_RANKER_MIN_SCORE = 2.125
 // A pair with no local headline evidence must be among this many best-ranked pairs.
 export const STORY_RANKER_UNSUPPORTED_MAX_RANK = 10
-// Local headline similarity that counts as supporting evidence (half the local link threshold,
-// HEADLINE_LINK_THRESHOLD 0.4 in home-editorial-intelligence.js, which links on its own).
+// Local headline similarity that counts as supporting evidence, well under the local link threshold
+// (HEADLINE_LINK_THRESHOLD 0.5 in home-editorial-intelligence.js, which links on its own).
 export const STORY_RANKER_LOCAL_FLOOR = 0.2
 
 const publishedMs = (article) => {

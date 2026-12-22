@@ -8,7 +8,10 @@ import {
   createStoryIndex,
   groupHomeStories,
   projectStoryGroups,
+  storyLink,
 } from "./home-editorial-intelligence.js"
+import { HOME_STORY_MAX_SIZE } from "./home-story-window.js"
+import { headlineSignature } from "./story-headline-match.js"
 /* eslint-enable import/extensions */
 
 // Home story grouping and composition at account sizes Home can load (post-release audit B7).
@@ -100,11 +103,12 @@ test("composing Home for 1,500 entries with Highlights to refill stays within a 
   assert.ok(ms < 100, `composition took ${ms} ms`)
 })
 
+// Five-digit editions: a number such as 2026 would read as a year, not as a figure.
 const denseEntries = (count) =>
   Array.from({ length: count }, (_, id) => ({
     id,
     feed_id: 1,
-    title: `Mercado financeiro boletim diário edição ${id}`,
+    title: `Mercado financeiro boletim diário edição ${10_000 + id}`,
     url: `https://example.org/${id}`,
     published_at: "2026-12-20T10:00:00Z",
   }))
@@ -112,12 +116,64 @@ const denseEntries = (count) =>
 const membership = (index) =>
   index.groups.map(({ members }) => members.map(({ entry }) => entry.id))
 
-// Recorded at d716d80f. Include singletons and both levels of ordering.
-test("ordinary benchmark membership and order match the original index", () => {
+// What the index must reproduce: every entry, oldest first, joins the first group whose every
+// member it links to, found by comparing it with every group.
+const allPairsMembership = (entries) => {
+  const groups = []
+  const candidates = entries
+    .map((entry) => ({
+      entry,
+      duplicate: entry.url,
+      source: String(entry.feed_id),
+      time: Date.parse(entry.published_at),
+      words: headlineSignature(entry.title),
+    }))
+    .toSorted((left, right) => left.time - right.time || left.entry.id - right.entry.id)
+  for (const candidate of candidates) {
+    const target = groups.find(
+      (members) =>
+        members.length < HOME_STORY_MAX_SIZE &&
+        members.every((member) => storyLink(member, candidate, true)),
+    )
+    if (target) {
+      target.push(candidate)
+    } else {
+      groups.push([candidate])
+    }
+  }
+  return groups.map((members) => members.map(({ entry }) => entry.id))
+}
+
+// The figure of a copy: the story's own, the same one rounded, approximate, approximate beside
+// another exact one, or absent.
+const FIGURE_FORMS = [
+  (figure) => ` ${figure}.4`,
+  (figure) => ` ${figure}`,
+  (figure) => ` mais de ${figure}`,
+  (figure) => ` 5 e mais de ${figure}`,
+  () => "",
+]
+
+test("the index groups exactly like comparing every pair, with and without figures", () => {
+  const plain = makeEntries(600)
+  const withFigures = plain.map((entry) => ({
+    ...entry,
+    title: `${entry.title}${FIGURE_FORMS[entry.id % FIGURE_FORMS.length](20 + (Number(entry.url.split("/", 4)[3]) % 30))}`,
+  }))
+  for (const entries of [plain, withFigures]) {
+    const groups = membership(createStoryIndex(entries, { duplicateOption: "url" }))
+    assert.ok(groups.filter((members) => members.length > 1).length > 100)
+    assert.deepEqual(groups, allPairsMembership(entries))
+  }
+})
+
+// Recorded with the 0.50 matcher, after checking these sizes against allPairsMembership too.
+// Include singletons and both levels of ordering.
+test("ordinary benchmark membership and order stay as recorded", () => {
   for (const [size, expected] of [
-    [1000, "60f9bf9941ad0ab914b6d1658a7381817a0f31bda1b4a2333a03765993180d61"],
-    [2000, "60daf65ebf2b428b347f078626a01b00df07d9b87469d76f4d839f67b3e2cdcd"],
-    [5000, "ee2e7ea03c9517704fc286f05c9e676e67070a318bdac3823babba4f63c19195"],
+    [1000, "e164ffc3c30f2c8e0d690bf820454698416554b3600a3f36caf30321b77f2504"],
+    [2000, "67e03a3c0e7891db4e1de6e06d7219d524034508fe9cbfcc4cd061e13acf0755"],
+    [5000, "9da385923089a476a28be589f0433471880fab1356bc538f7d273eca0f71d9f0"],
   ]) {
     const groups = membership(createStoryIndex(makeEntries(size), { duplicateOption: "url" }))
     assert.equal(createHash("sha256").update(JSON.stringify(groups)).digest("hex"), expected)

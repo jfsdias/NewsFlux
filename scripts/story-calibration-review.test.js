@@ -10,6 +10,8 @@ import {
   answersPathOf,
   buildReview,
   gate,
+  judgedIds,
+  replay,
   stripControl,
   summarize,
 } from "./story-calibration-review.js"
@@ -30,11 +32,11 @@ const entry = (id, feedId, title, time = AT, extra = {}) => ({
 })
 // Identical inside a group, unrelated across groups.
 const story = (n) => `Zorb${n} quix${n} meld${n} report`
-// A near-miss pair: same name and one event word, different filler (similarity ~0.29).
+// A near-miss pair: same name and one event word, different filler (similarity ~0.32).
 const nearMiss = (n, side) =>
   side === "a"
-    ? `Daily Zorbx${n} alpha w${n}a w${n}b w${n}c w${n}d w${n}e w${n}f w${n}g w${n}h`
-    : `Daily alpha Zorbx${n} v${n}a v${n}b v${n}c v${n}d v${n}e v${n}f v${n}g v${n}h`
+    ? `Daily Zorbx${n} alpha w${n}a w${n}b w${n}c w${n}d`
+    : `Daily alpha Zorbx${n} v${n}a v${n}b v${n}c v${n}d`
 
 const shuffled = (list, seed = 7) => {
   const arr = [...list]
@@ -167,12 +169,11 @@ test("an entry appears in at most one sampled near-miss pair", () => {
   const entries = [
     entry(4000, 1, nearMiss(900, "a")),
     entry(4001, 2, nearMiss(900, "b")),
-    entry(4002, 3, `Daily alpha Zorbx900 x900a x900b x900c x900d x900e x900f x900g x900h`),
+    entry(4002, 3, `Daily alpha Zorbx900 x900a x900b x900c x900d`),
   ]
   const missed = buildReview(entries).items.filter((item) => item.kind === "missed")
   assert.equal(missed.length, 1)
-  const ids = missed[0].members.map((member) => member.id)
-  assert.ok(ids.includes(4000))
+  assert.equal(missed[0].members.length, 2)
 })
 
 test("same-site groups share one hostname without www", () => {
@@ -208,6 +209,7 @@ test("unsure counts as answered but not as judged; missed never changes the gate
     feeds: 5,
     days: 7,
     dropped: 0,
+    skipped: 0,
     groupsTotal: 40,
     groups3Plus: 4,
     largestGroupSources: 5,
@@ -229,8 +231,8 @@ test("unsure counts as answered but not as judged; missed never changes the gate
   assert.equal(tally.wide.unsure, 1)
   assert.equal(tally.missed.same, 1)
   assert.equal(gateValue, "INSUFFICIENT")
-  assert.equal(lines[0], "GROUPING_REVIEW=v1")
-  assert.equal(lines.length, 21)
+  assert.equal(lines[0], "GROUPING_REVIEW=v2")
+  assert.equal(lines.length, 23)
   assert.ok(lines.every((line) => /^[A-Z_0-9]+=/.test(line)))
   assert.ok(lines.includes("GROUPS_PER_DAY_3PLUS=0.6"))
   assert.ok(lines.includes("COMPLETE=yes"))
@@ -256,8 +258,8 @@ test("a full piped run judges every item, saves the answers and prints only the 
   assert.ok(!result.stdout.includes("\u001B[31m"))
   const block = result.stdout.split("\u001B[2J\u001B[H").pop()
   const lines = block.trim().split("\n")
-  assert.equal(lines[0], "GROUPING_REVIEW=v1")
-  assert.equal(lines.length, 21)
+  assert.equal(lines[0], "GROUPING_REVIEW=v2")
+  assert.equal(lines.length, 23)
   assert.ok(lines.includes("ENTRIES=7"))
   assert.ok(lines.includes("DROPPED=0"))
   assert.ok(lines.includes("GROUPS_TOTAL=2"))
@@ -344,6 +346,97 @@ test("DAYS is the time span in days, at least 1 when there is any entry", () => 
   assert.ok(summarize(wideWeek, { "wide:1,2,3": "yes" }).lines.includes("GROUPS_PER_DAY_3PLUS=0.1"))
   assert.equal(buildReview([entry(1, 1, story(603))]).days, 1)
   assert.equal(buildReview([]).days, 0)
+})
+
+test("a new round leaves out every entry judged before", () => {
+  const entries = [...manyWideEntries(), ...manyPairsEntries(), ...manyMissedEntries()]
+  const first = buildReview(entries)
+  const answers = Object.fromEntries(keysOf(first).map((key) => [key, "yes"]))
+  const judged = judgedIds(answers)
+  const second = buildReview(entries, { skip: judged })
+  // 30 wide groups, 25 pairs and 17 near misses, less the 25, 20 and 15 judged.
+  assert.equal(second.items.length, 12)
+  assert.ok(second.items.every(({ members }) => members.every(({ id }) => !judged.has(String(id)))))
+  assert.equal(second.skipped, 25 * 3 + 20 * 2 + 15 * 2)
+  assert.equal(second.groupsTotal, first.groupsTotal)
+})
+
+test("a replay counts what the current matcher does with the answered items", () => {
+  const entries = [
+    ...[1, 2, 3].map((id) => entry(id, id, story(1))),
+    ...[4, 5].map((id) => entry(id, id, story(2))),
+    entry(6, 6, story(3)),
+    ...[7, 8].map((id) => entry(id, id, story(4))),
+    // Three entries that no group holds: split from each other, not together.
+    ...[21, 22, 23].map((id) => entry(id, id, story(id))),
+  ]
+  const lines = replay(entries, {
+    "wide:1,2,3": "yes",
+    "wide:4,5,6": "yes",
+    "pairs2:3,6": "yes",
+    "wide:4,5,7": "no",
+    "pairs2:1,4": "no",
+    "pairs2:1,2": "no",
+    "missed:7,8": "yes",
+    "missed:6,7": "yes",
+    "missed:4,5": "no",
+    "missed:1,8": "no",
+    "wide:21,22,23": "no",
+    "missed:21,22": "yes",
+    "missed:22,23": "no",
+    "wide:1,2,99": "yes",
+    "wide:1,2,4": "unsure",
+  })
+  assert.deepEqual(lines, [
+    "GROUPING_REPLAY=v1",
+    "THRESHOLD=0.5",
+    "GOOD_GROUPS=3",
+    "GOOD_KEPT=1",
+    "GOOD_PARTLY_KEPT=1",
+    "WRONG_GROUPS=4",
+    "WRONG_SPLIT=2",
+    "WRONG_PARTLY_SPLIT=1",
+    "MISSED_PAIRS=3",
+    "MISSED_NOW_JOINED=1",
+    "DIFFERENT_PAIRS=3",
+    "DIFFERENT_NOW_JOINED=1",
+    "LEFT_OUT=2",
+  ])
+})
+
+test("--replay and --skip on the command line", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "nf-review-"))
+  const file = path.join(dir, "entries.json")
+  writeFileSync(file, JSON.stringify(runEntries()))
+  assert.equal(run([file], "y\nn\ny\n").status, 0)
+  const answersFile = answersPathOf(file)
+  const saved = readFileSync(answersFile, "utf8")
+
+  const replayed = run([file, "--replay"], "")
+  assert.equal(replayed.status, 0, replayed.stderr)
+  assert.match(replayed.stdout, /^GROUPING_REPLAY=v1\n/)
+  assert.ok(replayed.stdout.includes("GOOD_KEPT=1\n"))
+  assert.equal(readFileSync(answersFile, "utf8"), saved)
+
+  const next = path.join(dir, "next.json")
+  writeFileSync(next, JSON.stringify([...runEntries(), ...wideEntries().slice(3, 7)]))
+  const round = run([next, "--skip", answersFile], "y\n")
+  assert.equal(round.status, 0, round.stderr)
+  assert.ok(round.stdout.includes("1/1"))
+  assert.ok(round.stdout.includes("SKIPPED=7\n"))
+  assert.deepEqual(JSON.parse(readFileSync(answersPathOf(next), "utf8")), { "wide:5,6,7,8": "yes" })
+
+  for (const args of [
+    [file, "--skip", answersFile],
+    [file, "--skip", path.join(dir, "missing.json")],
+    [file, "--replay", "--skip", answersFile],
+    [file, "--unknown"],
+  ]) {
+    const refused = run(args, "")
+    assert.equal(refused.status, 2, args.join(" "))
+    assert.equal(refused.stderr.trim().split("\n").length, 1)
+  }
+  assert.equal(readFileSync(answersFile, "utf8"), saved)
 })
 
 test("usage, refusal inside the repository and invalid JSON exit 2 with one line", () => {
