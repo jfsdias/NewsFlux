@@ -76,7 +76,7 @@
 }
 
 .reader-action-bar__item .arco-icon {
-  font-size: 20px;
+  font-size: min(1.25rem, 22px);
 }
 
 .reader-action-bar__item:hover:not(:disabled) {

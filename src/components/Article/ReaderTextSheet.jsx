@@ -60,6 +60,8 @@ const ReaderTextSheet = ({ onClose, optimizedReading, visible }) => {
     WIDTH_PRESETS.map(({ value }) => value),
     articleWidth,
   )
+  // The system text size may enlarge the root (public/boot-theme.js).
+  const rootSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
   const sizeIndex = nearestIndex(FONT_SIZE_STEPS, fontSize)
 
   const changeSize = (direction) => {
@@ -160,7 +162,7 @@ const ReaderTextSheet = ({ onClose, optimizedReading, visible }) => {
       <section aria-labelledby="reader-sheet-size" className="reader-sheet__field">
         <div className="reader-sheet__label" id="reader-sheet-size">
           {polyglot.t("reader_chrome.size")}
-          <span className="reader-sheet__value">{Math.round(fontSize * 16)} px</span>
+          <span className="reader-sheet__value">{Math.round(fontSize * rootSize)} px</span>
         </div>
         <div className="reader-sheet__stepper">
           <button
