@@ -26,7 +26,8 @@ const { headlineSignature, headlineSimilarity } = await import(
 )
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
-const WINDOW_MS = 24 * 3_600_000
+const DAY_MS = 24 * 3_600_000
+const WINDOW_MS = DAY_MS
 const NEAR_MISS_MIN = 0.25
 const CAPS = { wide: 25, pairs2: 20, missed: 15 }
 const MIN_JUDGED_FOR_GATE = 30
@@ -201,9 +202,12 @@ export const buildReview = (entries) => {
     missed.push(itemOf("missed", pair))
   }
 
-  const days = new Set(
-    unique.map((entry) => new Date(Date.parse(entry.published_at)).toISOString().slice(0, 10)),
-  ).size
+  const times = unique.map((entry) => Date.parse(entry.published_at))
+  // Time span in days, at least 1 when there is any entry (a 7-day export spans 7 x 24 h).
+  const days =
+    times.length === 0
+      ? 0
+      : Math.max(1, Math.ceil((Math.max(...times) - Math.min(...times)) / DAY_MS))
   return {
     entries: unique.length,
     feeds: new Set(unique.map((entry) => sourceOf(entry))).size,
@@ -316,7 +320,8 @@ const saveAnswers = (file, answers) => {
 }
 
 const CLEAR_SCREEN = "\u001B[2J\u001B[H"
-const VERDICTS = { y: "yes", s: "yes", n: "no", "?": "unsure", "": "unsure" }
+// An empty line asks the same item again; only "?" means not sure.
+const VERDICTS = { y: "yes", s: "yes", n: "no", "?": "unsure" }
 
 const showItem = (item, index, total) => {
   const lines = [`${index + 1}/${total}`]
@@ -380,10 +385,19 @@ const main = async (argv) => {
   try {
     parsed = JSON.parse(readFileSync(file, "utf8"))
   } catch {
+    parsed = undefined
+  }
+  // Only an array, or an object with an `entries` array, is a valid input.
+  const list = Array.isArray(parsed)
+    ? parsed
+    : parsed != null && typeof parsed === "object"
+      ? parsed.entries
+      : undefined
+  if (!Array.isArray(list)) {
     console.error("Invalid JSON in the input file.")
     return 2
   }
-  const review = buildReview(Array.isArray(parsed) ? parsed : (parsed.entries ?? []))
+  const review = buildReview(list)
   const answers = loadAnswers(answersPathOf(file))
   const { items } = review
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
@@ -404,7 +418,7 @@ const main = async (argv) => {
       index = Math.max(0, index - 1)
       continue
     }
-    const verdict = VERDICTS[key]
+    const verdict = Object.hasOwn(VERDICTS, key) ? VERDICTS[key] : undefined
     if (!verdict) {
       continue
     }

@@ -29,23 +29,20 @@ chosen_user AS (
 SELECT COALESCE(
   json_agg(
     json_build_object(
-      'id', e.id,
-      'feed_id', e.feed_id,
-      'published_at', e.published_at,
-      'title', e.title,
+      'id', p.id,
+      'feed_id', p.feed_id,
+      'published_at', p.published_at,
+      'title', p.title,
       'source', f.title,
       'site', f.site_url
-    ) ORDER BY e.id
+    ) ORDER BY p.id
   ),
   '[]'::json
 ) AS entries
-FROM entries e
-JOIN feeds f ON f.id = e.feed_id
+FROM period_entries p
+JOIN feeds f ON f.id = p.feed_id
 JOIN categories c ON c.id = f.category_id
 CROSS JOIN chosen_user u
-WHERE e.user_id = u.user_id
-  AND e.published_at >= now() - interval '7 days'
-  AND e.published_at <= now()
-  AND e.status::text <> 'removed'
+WHERE p.user_id = u.user_id
   AND NOT COALESCE(f.hide_globally, false)
   AND NOT COALESCE(c.hide_globally, false);

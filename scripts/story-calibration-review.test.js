@@ -314,6 +314,38 @@ test("a run resumes at the first unanswered item, EOF quits and b goes back one 
   })
 })
 
+test("an empty line or an unknown key re-asks the same item and saves nothing", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "nf-review-"))
+  const file = path.join(dir, "entries.json")
+  writeFileSync(file, JSON.stringify(runEntries()))
+  // "" and "constructor" are not verdicts: the first item is asked again, only "y" is saved.
+  const result = run([file], "\nconstructor\ny\nq\n")
+  assert.equal(result.status, 0, result.stderr)
+  assert.ok(result.stdout.includes("2/3"))
+  assert.deepEqual(JSON.parse(readFileSync(answersPathOf(file), "utf8")), {
+    "wide:10,11,12": "yes",
+  })
+})
+
+test("DAYS is the time span in days, at least 1 when there is any entry", () => {
+  const base = Date.parse(AT)
+  const span = (hours) => new Date(base + hours * 3_600_000).toISOString()
+  const week = buildReview([entry(1, 1, story(600), AT), entry(2, 2, story(601), span(7 * 24))])
+  assert.equal(week.days, 7)
+  // One wide group at one end, another entry 7 x 24 h later: GROUPS_PER_DAY_3PLUS is 1/7.
+  const wideWeek = buildReview([
+    entry(1, 1, story(602), AT),
+    entry(2, 2, story(602), AT),
+    entry(3, 3, story(602), AT),
+    entry(4, 4, story(603), span(7 * 24)),
+  ])
+  assert.equal(wideWeek.days, 7)
+  assert.equal(wideWeek.groups3Plus, 1)
+  assert.ok(summarize(wideWeek, { "wide:1,2,3": "yes" }).lines.includes("GROUPS_PER_DAY_3PLUS=0.1"))
+  assert.equal(buildReview([entry(1, 1, story(603))]).days, 1)
+  assert.equal(buildReview([]).days, 0)
+})
+
 test("usage, refusal inside the repository and invalid JSON exit 2 with one line", () => {
   const usage = run([], "")
   assert.equal(usage.status, 2)
@@ -330,4 +362,18 @@ test("usage, refusal inside the repository and invalid JSON exit 2 with one line
   assert.equal(invalid.status, 2)
   assert.equal(invalid.stderr.trim().split("\n").length, 1)
   assert.ok(!invalid.stderr.includes("definitely"))
+  // Valid JSON that is not an array or an object with an entries array: same one-line error.
+  for (const [name, content] of [
+    ["null", "null"],
+    ["empty-object", "{}"],
+    ["number", "5"],
+    ["string", '"entries"'],
+    ["bad-entries", '{"entries": 5}'],
+  ]) {
+    const file = path.join(dir, `${name}.json`)
+    writeFileSync(file, content)
+    const result = run([file], "")
+    assert.equal(result.status, 2, `${name}: ${result.stderr}`)
+    assert.equal(result.stderr.trim(), "Invalid JSON in the input file.")
+  }
 })
