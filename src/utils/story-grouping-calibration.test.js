@@ -338,6 +338,10 @@ test("one topic is not one event: names, years, places, questions and two-story 
       "Moura suspende decisão de Prado e libera posse de Arandu",
     ],
     ["Judge blocks harbor sale in Easton", "Court lifts order that blocks harbor sale in Easton"],
+    [
+      "Juez bloquea la orden de cierre del mercado de Easton",
+      "Orden de cierre del mercado de Easton sigue vigente",
+    ],
     // A reaction that names the event only as what came before.
     [
       "Valdória publica calendário de leilões de energia para 2031",
@@ -390,6 +394,25 @@ test("rewrites the old vetoes kept apart now link", () => {
       "Moura suspende decisão de Prado e libera posse de Arandu",
       "Moura derruba decisão de Prado e mantém posse de Arandu no Senado",
     ],
+    // One reversal told in the active and in the passive voice.
+    [
+      "Judge blocks order banning food carts in Easton",
+      "Order banning food carts in Easton blocked by judge",
+    ],
+    [
+      "Moura suspende decisão que travava reforma do cais",
+      "Decisão que travava reforma do cais é suspensa por Moura",
+    ],
+    [
+      "Tribunal anula sentença contra ex-prefeito de Itaréu",
+      "Ex-prefeito de Itaréu tem sentença anulada por tribunal",
+    ],
+    // Purchase orders are not court orders, and "goes viral" is no next step of a bill.
+    [
+      "Harbor board blocks orders from Easton refinery",
+      "Easton refinery loses export orders after harbor board move",
+    ],
+    ["Senate passes garden bill; bill goes viral online", "Garden bill goes viral on social media"],
     [
       "Pescador internado em Itaréu morre após naufrágio",
       "Morre pescador que estava internado em Itaréu após barco virar",

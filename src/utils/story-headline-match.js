@@ -263,11 +263,18 @@ const APPROXIMATE =
 const SERVICE_TAIL = /[;,]\s*(?:veja|entenda|confira|saiba|assista|leia|conheca|see|watch)\b[^;]*$/u
 // "...; texto vai à sanção": the next step of any bill, the same under unrelated ones.
 const PROCEDURE_TAIL =
-  /[;,]\s*(?:o |a )?(?:texto|projeto|proposta|medida|materia|pl|pec|mp|bill)\s+(?:vai|segue|volta|retorna|sera|heads|goes|moves)\b[^;]*$/u
-// "suspende decisão", "derruba liminar", "blocks order": a decision about an earlier one, so another
-// step of the case, like a veto overturned.
-const REVERSAL =
-  /\b(?:suspend|derrub|anul|cass|revert|revog|overturn|block|lift|revers)\p{L}* (?:(?:a|as|o|the) )?(?:decis\p{L}+|liminar\p{L}*|sentenca\p{L}*|ruling\p{L}*|order\p{L}*)\b/gu
+  /[;,]\s*(?:o |a )?(?:texto|projeto|proposta|medida|materia|pl|pec|mp|bill)\s+(?:(?:vai|segue|volta|retorna) (?:a|ao|para)|sera (?:votad|analisad|enviad)[ao]|(?:heads|goes|moves) (?:back )?to)\b[^;]*$/u
+// "suspende decisão", "order ... blocked by judge": a decision about an earlier one, so another step
+// of the case, like a veto overturned. An "order for 20 ships" and "orders" are purchases.
+const DECISION = String.raw`(?:decis(?:ao|oes|ion|ions)|liminar(?:es)?|sentencas?|ruling|orden|order(?! for\b))\b`
+const REVERSAL = new RegExp(
+  String.raw`\b(?:suspend|derrub|anul|cass|revert|revo[cgk]|overturn|bloque|block|lift|revers)\p{L}*(?= (?:(?:a|as|o|the|la|las|el) )?${DECISION})`,
+  "gu",
+)
+const REVERSED = new RegExp(
+  String.raw`(\b${DECISION}[^;:]{0,80}? )(?:(?:suspens|suspendid|derrubad|anulad|cassad|revertid|revogad|revocad|bloquead)as?\b|(?:blocked|lifted|overturned|reversed|revoked|suspended)(?= (?:by|in|on|after|over|until)\b|$))`,
+  "gu",
+)
 // The clause that says what came before ("Juros caem após Valdória publicar orçamento").
 const BACKGROUND = new Set(["apos", "after", "following"])
 // Portuguese or Spanish function words: there "no" means "in the", and the word before a noun is
@@ -365,7 +372,8 @@ export const headlineSignature = (rawTitle) => {
   text = text
     .replace(SERVICE_TAIL, "")
     .replace(PROCEDURE_TAIL, "")
-    .replaceAll(REVERSAL, (match) => `overturn ${match}`)
+    .replaceAll(REVERSAL, "overturn")
+    .replaceAll(REVERSED, "$1overturn")
     .replaceAll(DATE, " ")
     .replaceAll(ORDINAL, " ")
     .replaceAll(THOUSANDS, inThousands)
