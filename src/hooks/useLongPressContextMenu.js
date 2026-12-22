@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
+import useTouchOutsideDismiss from "@/hooks/useTouchOutsideDismiss"
+
 const CONTEXT_MENU_OPEN_EVENT = "reactflux:context-menu-open"
 const LONG_PRESS_DELAY_MS = 500
 const MOVE_TOLERANCE_PX = 10
@@ -66,6 +68,9 @@ const useLongPressContextMenu = ({ disabled = false } = {}) => {
     },
     [disabled],
   )
+
+  const dismiss = useCallback(() => handlePopupVisibleChange(false), [handlePopupVisibleChange])
+  useTouchOutsideDismiss(popupVisible && !disabled, dismiss)
 
   useEffect(() => {
     if (!popupVisible || !restoreFocusTargetRef.current) {
