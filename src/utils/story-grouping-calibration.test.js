@@ -8,18 +8,19 @@ import { groupHomeStories, HEADLINE_LINK_THRESHOLD } from "./home-editorial-inte
 import { headlineSignature, headlineSimilarity } from "./story-headline-match.js"
 /* eslint-enable import/extensions */
 
-// Story calibration set v1: synthetic labelled headlines (English, Brazilian Portuguese and
-// Japanese; paraphrases across sources, templated titles, look-alike events). `story` is the
-// label; `split` keeps the tune half (used to choose the threshold) apart from the holdout half
-// (used only to measure). Changing the file changes the measurement: update the hash deliberately.
-const FIXTURE_URL = new URL("fixtures/story-grouping-calibration-v1.json", import.meta.url)
-const FIXTURE_SHA256 = "86f7a776a887e1aa1f407caa513d2e3cda4ab2509b6388a5f3b7e1733258f642"
+// Story calibration set v2: synthetic labelled headlines (English, Brazilian Portuguese and
+// Japanese; paraphrases across sources, templated titles, look-alike events and, from entry 111 on,
+// the shapes the owner's review of real groups found wrong or missed). `story` is the label; `split`
+// keeps the tune half apart from the holdout half, which was only measured in version 1. The version
+// 2 entries were all seen while the matcher was corrected: they guard against a regression and are
+// not a blind measurement. Changing the file changes the measurement: update the hash deliberately.
+const FIXTURE_URL = new URL("fixtures/story-grouping-calibration-v2.json", import.meta.url)
+const FIXTURE_SHA256 = "acd1b9c65e132b4706933c5a2bb6f0d5f321f9612eb1c17a2ee174f847eea9e1"
 const raw = readFileSync(FIXTURE_URL)
 const fixture = JSON.parse(raw)
 const HOUR_MS = 3_600_000
 const WINDOW_HOURS = 24
 const SWEEP = [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7]
-const THRESHOLD_MARGIN = 0.05
 
 // Reference copy of the matcher before calibration (main @ 984cc37d): every content word of the
 // shorter headline must appear in the longer one. Kept only to pin the "before" numbers.
@@ -108,9 +109,9 @@ const similar = (left, right) =>
 const round = (value) => Math.round(value * 1000) / 1000
 const isLinked = (left, right) => similar(left, right) >= HEADLINE_LINK_THRESHOLD
 
-test("the story calibration set v1 is the frozen version and covers its premises", () => {
+test("the story calibration set v2 is the frozen version and covers its premises", () => {
   assert.equal(createHash("sha256").update(raw).digest("hex"), FIXTURE_SHA256)
-  assert.equal(fixture.version, 1)
+  assert.equal(fixture.version, 2)
   assert.equal(new Set(fixture.entries.map(({ id }) => id)).size, fixture.entries.length)
   assert.deepEqual(new Set(fixture.entries.map(({ lang }) => lang)), new Set(["en", "pt", "ja"]))
   assert.deepEqual(new Set(fixture.entries.map(({ split }) => split)), new Set(["tune", "holdout"]))
@@ -130,9 +131,9 @@ test("before calibration: the old matcher's pairwise precision and recall", () =
     )
     return { precision: round(precision), recall: round(recall) }
   }
-  assert.deepEqual(legacy("tune"), { precision: 0.7, recall: 0.269 })
-  assert.deepEqual(legacy("holdout"), { precision: 0.4, recall: 0.1 })
-  assert.deepEqual(legacy("all"), { precision: 0.6, recall: 0.184 })
+  assert.deepEqual(legacy("tune"), { precision: 0.7, recall: 0.226 })
+  assert.deepEqual(legacy("holdout"), { precision: 0.5, recall: 0.115 })
+  assert.deepEqual(legacy("all"), { precision: 0.625, recall: 0.167 })
 })
 
 test("after calibration: no false merge and recall floors, tune and holdout", (t) => {
@@ -140,7 +141,10 @@ test("after calibration: no false merge and recall floors, tune and holdout", (t
   // Entries 81-110 (Title Case, one template filled in differently, swapped winner and loser) were
   // added after the post-release audit: the 0.40 matcher before it scored them precision 0.793,
   // 0.619 and 0.643 (tune, holdout, all) with recall 0.885, 0.65 and 0.735.
-  const floors = { tune: 0.92, holdout: 0.7, all: 0.77 }
+  // Entries 111 on came with the 0.50 matcher, which asks for more in common: the 0.40 matcher before
+  // it scored version 2 precision 0.591, 0.667 and 0.620 (tune, holdout, all) with recall 0.839,
+  // 0.692 and 0.733.
+  const floors = { tune: 0.9, holdout: 0.65, all: 0.78 }
   for (const [split, floor] of Object.entries(floors)) {
     const { precision, recall } = precisionRecall(
       inSplit(pairs, split),
@@ -152,17 +156,15 @@ test("after calibration: no false merge and recall floors, tune and holdout", (t
   }
 })
 
-test("the threshold is the lowest on the sweep with a margin over the tune split's false pairs", () => {
-  const tune = inSplit(comparablePairs(), "tune")
-  const worstFalse = Math.max(...tune.filter(({ same }) => !same).map((pair) => scoreOf(pair)))
-  const chosen = SWEEP.find((threshold) => threshold >= worstFalse + THRESHOLD_MARGIN)
-  assert.equal(chosen, HEADLINE_LINK_THRESHOLD)
-  // The holdout half played no part in the choice; it must not regress below its floor either.
-  const holdout = precisionRecall(
-    inSplit(comparablePairs(), "holdout"),
-    (pair) => scoreOf(pair) >= chosen,
+// The threshold itself was chosen on real headlines, which are not kept here: 0.45 joined wrong pairs
+// and 0.55 lost a quarter of the right links. The synthetic set has to agree with that choice.
+test("the threshold is the lowest on the sweep that links no false pair", () => {
+  const falsePairs = comparablePairs().filter(({ same }) => !same)
+  const worstFalse = Math.max(...falsePairs.map((pair) => scoreOf(pair)))
+  assert.equal(
+    SWEEP.find((threshold) => threshold > worstFalse),
+    HEADLINE_LINK_THRESHOLD,
   )
-  assert.equal(holdout.precision, 1)
 })
 
 test("end to end, Home story grouping on the calibration set never merges two stories", () => {
@@ -279,4 +281,89 @@ test("Title Case and passive rewrites of one event still link", () => {
   ]) {
     assert.ok(isLinked(left, right), `${left} | ${right} ${similar(left, right)}`)
   }
+})
+
+test("one topic is not one event: names, years, places, questions and two-story headlines", () => {
+  for (const [left, right] of [
+    // A later step of the case: the veto, then the vote that overturns it.
+    [
+      "Arandu veta proposta que abriria ao público arquivos do caso Belmar",
+      "Assembleia derruba veto de Arandu à abertura de arquivos do caso Belmar",
+    ],
+    // One film, one product or one leader, however often named, with nothing else in common.
+    [
+      "Fãs de Tarsila apontam furos em Guardiões: Mestre Sombrio",
+      "'Guardiões: Mestre Sombrio' se torna a terceira maior abertura do ano",
+    ],
+    ["Toyland confirma presença em feira", "Toyland anuncia lucro recorde"],
+    // A shared year is no figure; two different years are two editions.
+    ["The Best Novels of 2031", "The Best Concerts of 2031"],
+    [
+      "Plano Portuário 2031 prevê dragagem no Norte",
+      "Plano Portuário 2032 prevê dragagem no Norte",
+    ],
+    // Different places after "in", in Portuguese and in English.
+    [
+      "Defesa Civil avisa sobre risco alto de calor em Miravale",
+      "Defesa Civil avisa sobre risco alto de chuva em Portonovo",
+    ],
+    // Two stories in one headline, and a question about more than the report says.
+    [
+      "Valdória prepara multa para patinetes acima de 25 km/h; Miravale multa a partir de 20 km/h",
+      "Miravale aprova lei que multa patinetes a partir de 20 km/h",
+    ],
+    [
+      "Quem são os secretários anunciados por Arandu para seu gabinete em 2031",
+      "Quem é Célio Prado, o secretário de Obras de Arandu em 2031",
+    ],
+  ]) {
+    assert.ok(!isLinked(left, right), `${left} | ${right} ${similar(left, right)}`)
+    assert.equal(similar(left, right), similar(right, left))
+  }
+})
+
+test("rewrites the old vetoes kept apart now link", () => {
+  for (const [left, right] of [
+    // "no" is "in the" in Portuguese, not a negation.
+    [
+      "Lúcia Arraes vê 'excesso de pressa' em obra de Tadeu no Cais Norte",
+      "Lúcia Arraes critica obra de Tadeu e fala em 'excesso de pressa'",
+    ],
+    // An approximate figure and a rounded one do not contradict the exact one.
+    [
+      "Deslizamento provocado por temporal deixa mais de 30 mortos em Itaréu",
+      "Deslizamento deixa 34 mortos em Itaréu após temporal",
+    ],
+    [
+      "Assembleia aprova Plano Portuário 2031 e reserva R$ 62 bilhões para concessões",
+      "Assembleia aprova Plano Portuário de 2031 e reserva R$ 61,8 bilhões para concessões",
+    ],
+    // One word changed in a long headline is a rewrite, not a template.
+    [
+      "Watchdog sues Toyland for allegedly misleading buyers about battery life",
+      "Watchdog sues Toyland for allegedly deceiving buyers about battery life",
+    ],
+    // One institution written in two ways, and a verb that adds nothing.
+    [
+      "Polícia Federal faz operação contra fraude no INSS",
+      "PF deflagra operação contra fraude no INSS",
+    ],
+  ]) {
+    assert.ok(isLinked(left, right), `${left} | ${right} ${similar(left, right)}`)
+    assert.equal(similar(left, right), similar(right, left))
+  }
+})
+
+// What words alone do not settle, recorded so a change here is noticed.
+test("known limits: a short reaction, or another place that opens the headline, still joins", () => {
+  // A reaction to a decision, or its effect on prices, that repeats the words of the decision.
+  const decision = "EUA bloqueiam exportação de café para o Chile, decide Senado"
+  assert.ok(isLinked("Chile ameaça revidar bloqueio dos EUA à exportação de café", decision))
+  // The capital of an opening word does not say that it is a place.
+  assert.ok(
+    isLinked(
+      "Defesa Civil avisa sobre risco alto de chuva em Portonovo",
+      "Miravale tem risco alto de calor até sábado, avisa Defesa Civil",
+    ),
+  )
 })

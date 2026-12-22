@@ -223,8 +223,8 @@ test("blank or missing titles get an accessible fallback", () => {
 
 test("an entry matching two others that do not match each other joins one, in every order", () => {
   const short = entry(1, 1, "Harbor storm closes main port terminal")
-  const left = entry(2, 2, "Harbor storm closes main port terminal tonight")
-  const right = entry(3, 3, "Harbor storm closes main port terminal indefinitely")
+  const left = entry(2, 2, "Harbor storm closes main port terminal in Easton")
+  const right = entry(3, 3, "Harbor storm closes main port terminal in Riverland")
   const orders = [
     [short, left, right],
     [short, right, left],
