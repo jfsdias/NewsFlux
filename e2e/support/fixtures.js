@@ -148,6 +148,9 @@ export const test = base.extend({
       screen,
       // A device's user agent (the iPhone Duo's, for the synthetic fold); defaults to the browser's.
       userAgent,
+      // The browser's time zone; defaults to the runner's. Specs whose day sections must not depend on
+      // the hour of the run pass `lateEveningTimeZone()`.
+      timezoneId,
       authenticated = true,
       serviceWorkers = "block",
       deviceScaleFactor = 2,
@@ -162,6 +165,7 @@ export const test = base.extend({
         // never depends on the runner's own locale (the stored setting is pinned too, below,
         // whenever the scenario passes settings).
         locale: "en-US",
+        ...(timezoneId ? { timezoneId } : {}),
         ...(screen ? { screen } : {}),
         ...(userAgent ? { userAgent } : {}),
         deviceScaleFactor,
