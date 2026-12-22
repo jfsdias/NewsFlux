@@ -330,6 +330,8 @@ export const replay = (entries, answers) => {
   const { unique } = readEntries(entries)
   const byId = new Map(unique.map((entry) => [String(entry.id), entry]))
   const groupOf = groupIndexOf(homeGroups(unique))
+  // An entry that no group holds stands alone, apart from every other one.
+  const placeOf = ({ id }) => groupOf.get(String(id)) ?? `alone:${id}`
   const counts = {
     GOOD_GROUPS: 0,
     GOOD_KEPT: 0,
@@ -349,14 +351,11 @@ export const replay = (entries, answers) => {
       counts.LEFT_OUT += 1
       continue
     }
-    const groupIndexes = [...new Set(members.map(({ id }) => groupOf.get(String(id))))]
-    const isWhole = groupIndexes.length === 1
+    const places = [...new Set(members.map((member) => placeOf(member)))]
+    const isWhole = places.length === 1
     const isPartly =
       !isWhole &&
-      groupIndexes.some(
-        (groupIndex) =>
-          feedCount(members.filter(({ id }) => groupOf.get(String(id)) === groupIndex)) > 1,
-      )
+      places.some((place) => feedCount(members.filter((member) => placeOf(member) === place)) > 1)
     if (key.startsWith("missed:")) {
       const name = verdict === "yes" ? "MISSED" : "DIFFERENT"
       counts[`${name}_PAIRS`] += 1

@@ -367,6 +367,8 @@ test("a replay counts what the current matcher does with the answered items", ()
     ...[4, 5].map((id) => entry(id, id, story(2))),
     entry(6, 6, story(3)),
     ...[7, 8].map((id) => entry(id, id, story(4))),
+    // Three entries that no group holds: split from each other, not together.
+    ...[21, 22, 23].map((id) => entry(id, id, story(id))),
   ]
   const lines = replay(entries, {
     "wide:1,2,3": "yes",
@@ -379,6 +381,9 @@ test("a replay counts what the current matcher does with the answered items", ()
     "missed:6,7": "yes",
     "missed:4,5": "no",
     "missed:1,8": "no",
+    "wide:21,22,23": "no",
+    "missed:21,22": "yes",
+    "missed:22,23": "no",
     "wide:1,2,99": "yes",
     "wide:1,2,4": "unsure",
   })
@@ -388,12 +393,12 @@ test("a replay counts what the current matcher does with the answered items", ()
     "GOOD_GROUPS=3",
     "GOOD_KEPT=1",
     "GOOD_PARTLY_KEPT=1",
-    "WRONG_GROUPS=3",
-    "WRONG_SPLIT=1",
+    "WRONG_GROUPS=4",
+    "WRONG_SPLIT=2",
     "WRONG_PARTLY_SPLIT=1",
-    "MISSED_PAIRS=2",
+    "MISSED_PAIRS=3",
     "MISSED_NOW_JOINED=1",
-    "DIFFERENT_PAIRS=2",
+    "DIFFERENT_PAIRS=3",
     "DIFFERENT_NOW_JOINED=1",
     "LEFT_OUT=2",
   ])
