@@ -76,6 +76,11 @@ Impressions reuse the `IntersectionObserver` pattern of `useReadOnScroll`; read 
 - Pending counters live in `localStorage` (`reading-signals-v1`) under the SHA-256 account fingerprint used by reading continuity, and are flushed after 30 s or when the page is hidden (`keepalive`). Only the current day's entry IDs are kept, to count each entry once, and are dropped at the next day.
 - The setting is excluded from settings backups, so an import never turns learning on.
 
+## Client delivery notes (NF-0907)
+
+- The Sources page makes one `GET /api/reading-signals/v1/affinity` on open, only while learning is on (shared hook with Home's learned weight). Off, empty or failed before any answer: no chip, no note, no layout change. The last answer of the session is kept in memory (never stored), so the chip is there when the page opens instead of pushing the list down. The `rarely_opened` rows come from the same validated payload as the "Your reading" page (`rarelyOpenedByFeed`).
+- The "Rarely opened" chip sits after "Error", is neutral (no tone, no icon) and renders only above zero. Pressed, the list shows those sources grouped by category with "Opened X of Y recent stories" as the row meta and one note above the groups; it combines with search, and if the count falls to zero the page derives "All" during render. Suggest-only: no writes to Miniflux, no new storage, no change to ranking, Home or the row menu.
+
 ## Stories
 
 | ID      | Story                                                                                                                                                                                      | Depends on          | Material gate                                                                                                                              |

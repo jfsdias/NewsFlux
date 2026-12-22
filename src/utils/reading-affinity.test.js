@@ -12,6 +12,7 @@ import {
   exportFilename,
   learnedAffinityByFeed,
   MAX_AFFINITY_ROWS,
+  rarelyOpenedByFeed,
   REMOVED_SOURCE_NAME,
   sanitizeExportPayload,
 } from "./reading-affinity.js" // eslint-disable-line import/extensions
@@ -279,6 +280,48 @@ test("the learned part follows the service's Home weight, so neutral sources cou
 })
 
 const readRepoFile = (path) => readFileSync(new URL(path, import.meta.url), "utf8")
+
+test("rarelyOpenedByFeed maps only rarely_opened sources with rounded counts", () => {
+  const rarely = rarelyOpenedByFeed({
+    account_open_rate: 0.3,
+    sources: [
+      source(1, "preferred", 0.62),
+      source(2, "neutral", 0.3),
+      source(3, "rarely_opened", 0.1, { decayed_impressions: 60.4, decayed_opens: 2.6 }),
+      source(4, "learning", 0.28),
+      source(5, "rarely_opened", 0.05, { decayed_impressions: 100, decayed_opens: 0 }),
+      // Unknown states count as learning, never as rarely opened.
+      source(6, "surprise", 0.01),
+    ],
+  })
+  assert.deepEqual(
+    [...rarely],
+    [
+      ["3", { seen: 60, opened: 3 }],
+      ["5", { seen: 100, opened: 0 }],
+    ],
+  )
+})
+
+test("rarelyOpenedByFeed drops malformed rows, duplicate and invalid ids, and malformed payloads", () => {
+  const rarely = rarelyOpenedByFeed({
+    sources: [
+      source(3, "rarely_opened", 0.1),
+      source(3, "rarely_opened", 0.2, { decayed_impressions: 10, decayed_opens: 9 }), // duplicate: first wins
+      source(0, "rarely_opened", 0.1),
+      source(-2, "rarely_opened", 0.1),
+      source("4", "rarely_opened", 0.1),
+      { feed_id: 7, state: "rarely_opened", affinity: 0.1 }, // missing counts
+      source(8, "rarely_opened", Number.NaN),
+      null,
+    ],
+  })
+  assert.deepEqual([...rarely], [["3", { seen: 40, opened: 12 }]])
+  assert.equal(rarelyOpenedByFeed(null).size, 0)
+  assert.equal(rarelyOpenedByFeed("nope").size, 0)
+  assert.equal(rarelyOpenedByFeed({ sources: "no" }).size, 0)
+  assert.equal(rarelyOpenedByFeed({ sources: [source(1, "neutral", 0.3)] }).size, 0)
+})
 
 test("the Home weight range matches the reading-signals service", () => {
   const service = readRepoFile("../../services/reading_signals/affinity.py").match(

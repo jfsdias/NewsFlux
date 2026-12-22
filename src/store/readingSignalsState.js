@@ -1,4 +1,5 @@
 import { persistentAtom } from "@nanostores/persistent"
+import { atom } from "nanostores"
 
 import { resetReadingSignalsOnServer, sendReadingSignals } from "@/apis/reading-signals"
 import { homeIdentityState } from "@/store/homePageState"
@@ -50,6 +51,10 @@ export const learnFromReadingState = selectStore(
   settingsState,
   ({ learnFromReading }) => learnFromReading === true,
 )
+
+// The last affinity answer, { sessionKey, payload }, in memory only. Cleared with the buffer (learning
+// turned on or off, reset, sign-out), so it never outlives the data it describes.
+export const lastReadingAffinityState = atom(null)
 
 // The buffer lives in memory and reaches localStorage ~2 s after the last change (immediately when
 // the page is hidden or a batch is frozen/acknowledged), instead of on every impression.
@@ -267,6 +272,7 @@ export const recordReadingSignal = async (kind, entry) => {
 export const clearLocalReadingSignals = () => {
   clearFlushTimer()
   readingSignalsRejectedState.set(EMPTY_REJECTED)
+  lastReadingAffinityState.set(null)
   failures = 0
   nextAttemptAt = 0
   setStoredSignals(EMPTY, { immediate: true })

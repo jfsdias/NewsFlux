@@ -72,7 +72,9 @@ export const describeRelative = (relative) => {
   return `${formatMultiple(relative)} your average`
 }
 
-const toRow = (source, feedsById, accountOpenRate) => {
+// One source row of the affinity payload, or null when malformed. Shared by every selector
+// below so they all accept exactly the same rows.
+const parseAffinitySource = (source) => {
   if (
     !isPlainObject(source) ||
     !isFeedId(source.feed_id) ||
@@ -84,16 +86,24 @@ const toRow = (source, feedsById, accountOpenRate) => {
   ) {
     return null
   }
-  const state = affinityStateFromServer(source.state)
-  const title = feedsById.get(String(source.feed_id))?.title
-  const relative = relativeOpenRate(source.affinity, accountOpenRate, state)
+  return source
+}
+
+const toRow = (source, feedsById, accountOpenRate) => {
+  const valid = parseAffinitySource(source)
+  if (!valid) {
+    return null
+  }
+  const state = affinityStateFromServer(valid.state)
+  const title = feedsById.get(String(valid.feed_id))?.title
+  const relative = relativeOpenRate(valid.affinity, accountOpenRate, state)
   return {
-    feedId: source.feed_id,
+    feedId: valid.feed_id,
     name: typeof title === "string" && title.trim() ? title.trim() : REMOVED_SOURCE_NAME,
-    seen: Math.round(source.decayed_impressions),
-    opened: Math.round(source.decayed_opens),
-    readToEnd: Math.round(source.decayed_read_to_end),
-    affinityPercent: Math.round(Math.min(1, Math.max(0, source.affinity)) * 100),
+    seen: Math.round(valid.decayed_impressions),
+    opened: Math.round(valid.decayed_opens),
+    readToEnd: Math.round(valid.decayed_read_to_end),
+    affinityPercent: Math.round(Math.min(1, Math.max(0, valid.affinity)) * 100),
     relative,
     relativeText: describeRelative(relative),
     meterPercent:
@@ -172,4 +182,25 @@ export const learnedAffinityByFeed = (payload) => {
     affinity.set(String(source.feed_id), Math.min(1, Math.max(-1, learned)))
   }
   return affinity
+}
+
+// NF-0907: the sources the service flags `rarely_opened`, keyed by feed id as a string, with the
+// rounded decayed counts ("Opened 3 of 60 recent stories"). A malformed payload yields an empty
+// Map, and a duplicate feed id keeps its first valid row.
+export const rarelyOpenedByFeed = (payload) => {
+  const rarelyOpened = new Map()
+  for (const source of Array.isArray(payload?.sources) ? payload.sources : []) {
+    const valid = parseAffinitySource(source)
+    if (!valid || affinityStateFromServer(valid.state) !== "rarely_opened") {
+      continue
+    }
+    const key = String(valid.feed_id)
+    if (!rarelyOpened.has(key)) {
+      rarelyOpened.set(key, {
+        seen: Math.round(valid.decayed_impressions),
+        opened: Math.round(valid.decayed_opens),
+      })
+    }
+  }
+  return rarelyOpened
 }

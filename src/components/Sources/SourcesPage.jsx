@@ -26,6 +26,7 @@ import useAppData from "@/hooks/useAppData"
 import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
 import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle from "@/hooks/useModalToggle"
+import useReadingAffinity from "@/hooks/useReadingAffinity"
 import useSourceActions from "@/hooks/useSourceActions"
 import { setActiveContent } from "@/store/contentState"
 import {
@@ -39,6 +40,7 @@ import { expandedCategoriesState, setExpandedCategories } from "@/store/sidebarS
 import sourceHealthByFeedIdState from "@/store/sourceHealthState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { createEntityHomeTarget, isSameHomeTarget } from "@/utils/home-page"
+import { rarelyOpenedByFeed } from "@/utils/reading-affinity"
 import { getAttentionItems } from "@/utils/source-attention"
 import {
   formatShortAge,
@@ -49,7 +51,13 @@ import { getVisibleFeedSearchMatches } from "@/utils/source-navigation"
 
 import "./SourcesPage.css"
 
-const feedMeta = ({ health, polyglot }) => {
+// NF-0907: the learned "Rarely opened" filter, a sibling of the health filters.
+const RARELY_OPENED_FILTER = "rarely_opened"
+
+const feedMeta = ({ health, polyglot, rarely }) => {
+  if (rarely) {
+    return polyglot.t("sources.meta_rarely_opened", { opened: rarely.opened, seen: rarely.seen })
+  }
   switch (health.status) {
     case "error": {
       return polyglot.t("sources.meta_update_failed")
@@ -86,7 +94,7 @@ const FilterChip = ({ count, label, pressed, statusIcon, testId, tone, onClick }
   </button>
 )
 
-const FeedRow = ({ actions, feed, health, homeTarget, polyglot }) => {
+const FeedRow = ({ actions, feed, health, homeTarget, polyglot, rarely }) => {
   const feedTarget = createEntityHomeTarget("feed", feed.id)
   const isHomePage = isSameHomeTarget(homeTarget, feedTarget)
   const retrying = actions.retryingFeedIds?.has(String(feed.id)) ?? false
@@ -102,7 +110,7 @@ const FeedRow = ({ actions, feed, health, homeTarget, polyglot }) => {
         <FeedSourceMark className="sources-feed-icon" feed={feed} size={24} />
         <span className="sources-feed-text">
           <span className="sources-feed-title">{feed.title}</span>
-          <span className="sources-feed-meta">{feedMeta({ health, polyglot })}</span>
+          <span className="sources-feed-meta">{feedMeta({ health, polyglot, rarely })}</span>
         </span>
         <CountBadge
           count={feed.unreadCount}
@@ -156,6 +164,7 @@ const CategoryCard = ({
   feeds,
   healthByFeed,
   polyglot,
+  rarelyOpened,
   totalFeeds,
   onToggle,
 }) => {
@@ -278,6 +287,7 @@ const CategoryCard = ({
             health={healthByFeed.get(feed.id)}
             homeTarget={actions.homeTarget}
             polyglot={polyglot}
+            rarely={rarelyOpened?.get(String(feed.id)) ?? null}
           />
         ))}
         {feeds.length === 0 && (
@@ -316,8 +326,11 @@ const SourcesPage = () => {
   }, [])
 
   const healthByFeed = useStore(sourceHealthByFeedIdState)
+  // NF-0907: one GET of the affinity on page open, only while learning is on. It starts from the
+  // session's last answer so the chip is there on the first paint and does not move the list.
+  const rarelyOpened = useReadingAffinity(true, rarelyOpenedByFeed, { startFromLast: true })
   const counts = useMemo(() => {
-    const result = { stale: 0, error: 0, unread: 0 }
+    const result = { stale: 0, error: 0, unread: 0, rarely: 0 }
     for (const feed of visibleFeeds) {
       const { status } = healthByFeed.get(feed.id)
       if (status === "stale" || status === "error") {
@@ -326,9 +339,12 @@ const SourcesPage = () => {
       if (feed.unreadCount > 0) {
         result.unread += 1
       }
+      if (rarelyOpened?.has(String(feed.id))) {
+        result.rarely += 1
+      }
     }
     return result
-  }, [healthByFeed, visibleFeeds])
+  }, [healthByFeed, rarelyOpened, visibleFeeds])
 
   const attentionItems = useMemo(
     () => getAttentionItems(visibleFeeds, healthByFeed),
@@ -336,30 +352,55 @@ const SourcesPage = () => {
   )
 
   const unreadOnly = showUnreadFeedsOnly && healthFilter === SOURCE_HEALTH_FILTERS.ALL
+  // NF-0907: a rarely-opened filter whose count fell to zero (learning off, source deleted)
+  // falls back to All, derived here during render — no effect writes the filter back.
+  const requestedFilter = unreadOnly ? "unread" : healthFilter
+  const activeFilter =
+    requestedFilter === RARELY_OPENED_FILTER && counts.rarely === 0
+      ? SOURCE_HEALTH_FILTERS.ALL
+      : requestedFilter
+  const rarelyOnly = activeFilter === RARELY_OPENED_FILTER
+  // The health filter the list applies: "unread" and the rarely-opened filter are handled
+  // separately, everything else is a health filter (All after the fallback above).
+  const listHealthFilter =
+    activeFilter === "unread" || rarelyOnly ? SOURCE_HEALTH_FILTERS.ALL : activeFilter
   const isFiltering =
-    query.trim() !== "" || healthFilter !== SOURCE_HEALTH_FILTERS.ALL || unreadOnly
+    query.trim() !== "" || activeFilter !== SOURCE_HEALTH_FILTERS.ALL || unreadOnly
 
   const groups = useMemo(() => {
     const result = []
     for (const category of categories) {
       const allFeeds = feedsGroupedById[category.id] ?? []
-      const feeds = getVisibleFeedSearchMatches(allFeeds, query).filter(
-        (feed) =>
-          matchesSourceHealthFilter(healthByFeed.get(feed.id), healthFilter) &&
-          (!unreadOnly || feed.unreadCount > 0),
-      )
+      const feeds = getVisibleFeedSearchMatches(allFeeds, query).filter((feed) => {
+        if (rarelyOnly) {
+          return rarelyOpened?.has(String(feed.id)) ?? false
+        }
+        return (
+          matchesSourceHealthFilter(healthByFeed.get(feed.id), listHealthFilter) &&
+          (!unreadOnly || feed.unreadCount > 0)
+        )
+      })
       if (!isFiltering || feeds.length > 0) {
         result.push({ category, feeds, totalFeeds: allFeeds.length })
       }
     }
     return result
-  }, [categories, feedsGroupedById, healthByFeed, healthFilter, isFiltering, query, unreadOnly])
+  }, [
+    categories,
+    feedsGroupedById,
+    healthByFeed,
+    isFiltering,
+    listHealthFilter,
+    query,
+    rarelyOnly,
+    rarelyOpened,
+    unreadOnly,
+  ])
 
   const selectFilter = (filter) => {
     updateSettings({ showUnreadFeedsOnly: filter === "unread" })
     setHealthFilter(filter === "unread" ? SOURCE_HEALTH_FILTERS.ALL : filter)
   }
-  const activeFilter = unreadOnly ? "unread" : healthFilter
 
   const toggleCategory = (categoryPath) => {
     const expanded = expandedCategoriesState.get()
@@ -465,6 +506,15 @@ const SourcesPage = () => {
             tone="err"
             onClick={() => selectFilter(SOURCE_HEALTH_FILTERS.ERROR)}
           />
+          {counts.rarely > 0 && (
+            <FilterChip
+              count={counts.rarely}
+              label={polyglot.t("sources.filter_rarely_opened")}
+              pressed={rarelyOnly}
+              testId="filter-rarely-opened"
+              onClick={() => selectFilter(RARELY_OPENED_FILTER)}
+            />
+          )}
         </div>
       </header>
 
@@ -541,6 +591,11 @@ const SourcesPage = () => {
               </section>
             )}
             {!isFiltering && <SavedViewsNav variant="page" />}
+            {rarelyOnly && (
+              <p className="sources-rarely-note" data-testid="rarely-opened-note">
+                {polyglot.t("sources.rarely_opened_note")}
+              </p>
+            )}
             {groups.map(({ category, feeds, totalFeeds }) => (
               <CategoryCard
                 key={category.id}
@@ -551,6 +606,7 @@ const SourcesPage = () => {
                 feeds={feeds}
                 healthByFeed={healthByFeed}
                 polyglot={polyglot}
+                rarelyOpened={rarelyOnly ? rarelyOpened : null}
                 totalFeeds={totalFeeds}
                 onToggle={() => toggleCategory(`/category/${category.id}`)}
               />
