@@ -111,7 +111,7 @@ const checkHeadlines = async (page) => {
 
 const checkLargeText = async (openApp, width, height) => {
   const { page } = await openApp({
-    path: "/",
+    path: "",
     width,
     height,
     touch: true,
@@ -134,6 +134,7 @@ const checkLargeText = async (openApp, width, height) => {
     await expect(page.locator("html")).toHaveCSS("font-size", "32px")
     const labels = page.locator(selector).filter({ visible: true })
     await expect(labels.first()).toBeVisible()
+    await expect(page.getByText("Reload NewsFlux", { exact: true })).toHaveCount(0)
     await page.evaluate(() => document.fonts.ready)
     expect(
       await labels.evaluateAll((nodes) =>

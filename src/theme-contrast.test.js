@@ -76,7 +76,8 @@ for (const [themeName, theme] of [
   ["light", light],
   ["dark", dark],
 ]) {
-  test(`${themeName} text tokens meet WCAG AA 4.5:1 on every content surface`, () => {
+  const minimum = themeName === "dark" ? 7 : 4.5
+  test(`${themeName} text tokens meet ${minimum}:1 on every content surface`, () => {
     for (const textToken of TEXT_TOKENS) {
       for (const surfaceToken of SURFACE_TOKENS) {
         const ratio = contrast(
@@ -84,8 +85,8 @@ for (const [themeName, theme] of [
           parseColor(theme[surfaceToken]).rgb,
         )
         assert.ok(
-          ratio >= 4.5,
-          `${themeName} ${textToken} on ${surfaceToken} is ${ratio.toFixed(2)}:1, below 4.5:1`,
+          ratio >= minimum,
+          `${themeName} ${textToken} on ${surfaceToken} is ${ratio.toFixed(2)}:1, below ${minimum}:1`,
         )
       }
     }
@@ -138,3 +139,14 @@ for (const [themeName, theme] of [
     }
   })
 }
+
+test("dark secondary remains distinct from tertiary and the switch track keeps its ink", () => {
+  assert.equal(dark["--nf-control-track-off"], "#9e9b96")
+  assert.ok(
+    contrast(
+      parseColor(dark["--nf-text-secondary"]).rgb,
+      parseColor(dark["--nf-text-tertiary"]).rgb,
+    ) > 1.3,
+  )
+  assert.match(dark["--nf-accent-text"], /var\(--nf-accent\) 55%, #fff/)
+})

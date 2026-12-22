@@ -60,14 +60,14 @@
 }
 
 .medium-navigation-item-active {
-  color: var(--nf-accent);
+  color: var(--nf-accent-text);
   background-color: var(--nf-accent-surface);
   border-color: var(--nf-accent-border, transparent);
   font-weight: 600;
 }
 
 .medium-navigation-item-active:hover {
-  color: var(--nf-accent);
+  color: var(--nf-accent-text);
   background-color: var(--nf-accent-hover, var(--nf-accent-surface));
 }
 

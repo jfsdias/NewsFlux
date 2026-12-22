@@ -55,7 +55,7 @@
   background-color: var(--nf-accent-surface);
   padding: 0 14px;
   min-height: var(--mobile-form-control-size);
-  color: var(--nf-accent);
+  color: var(--nf-accent-text);
   font: var(--nf-type-label);
   font-weight: 600;
 }
@@ -160,7 +160,7 @@
 .sources-chip[aria-pressed="true"] > span {
   border-color: var(--nf-accent-border);
   background-color: var(--nf-accent-surface);
-  color: var(--nf-accent);
+  color: var(--nf-accent-text);
   font-weight: 600;
 }
 

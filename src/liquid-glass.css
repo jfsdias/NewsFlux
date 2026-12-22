@@ -191,7 +191,7 @@
   border-color: var(--nf-accent-border, transparent);
   border-radius: 999px;
   background-color: var(--nf-accent-surface, var(--nf-state-selected));
-  color: var(--nf-accent, var(--nf-text-primary));
+  color: var(--nf-accent-text, var(--nf-text-primary));
 }
 
 .nf-glass-group .arco-radio-button.arco-radio-checked:hover {

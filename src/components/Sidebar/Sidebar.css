@@ -521,7 +521,7 @@
 
 .source-mode-option-selected {
   background-color: var(--nf-accent-surface);
-  color: var(--nf-accent);
+  color: var(--nf-accent-text);
   border-color: var(--nf-accent-border);
   font-weight: 600;
 }
@@ -607,7 +607,7 @@
 .unread-category-title.arco-typography {
   margin: 0;
   color: var(--color-text-3);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 16px;
   text-transform: uppercase;

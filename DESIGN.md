@@ -55,6 +55,11 @@ The token names are the ones already in the code (`--nf-canvas`, `--nf-surface-*
 | Secondary ink    | ≥ 5.5:1; metadata (source, time, reading time).                                |
 | Hairlines        | ≥ 3:1 only where they carry structure (Black theme cards, pane borders).       |
 
+Small dark labels use at least 12px and reach 7:1 on content surfaces. Tertiary and muted
+measure 8.37:1 on canvas, 8.19:1 on content, 7.75:1 on elevated and 7.43:1 on raised.
+Secondary stays at 10.08:1 on raised. Use `--nf-accent-text` on `--nf-accent-surface`
+(9.37:1 for dark Blue, at least 8.83:1 across the six dark families).
+
 ### 2.2 What the chosen colour means [lead, from the colour-scope page]
 
 The six accent families (Red, Orange, Gold, Green, Blue, Violet; values in `src/utils/colors.js`;

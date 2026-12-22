@@ -228,7 +228,7 @@
   border-radius: 22px;
   background-color: var(--nf-accent-surface, var(--color-fill-2));
   padding: 0 16px;
-  color: var(--nf-accent, rgb(var(--primary-6)));
+  color: var(--nf-accent-text, rgb(var(--primary-6)));
   font: var(--nf-type-label);
   font-weight: 600;
 }

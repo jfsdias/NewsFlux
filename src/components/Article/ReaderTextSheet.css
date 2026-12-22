@@ -144,7 +144,7 @@
 }
 
 .reader-sheet__font[aria-pressed="true"] span {
-  color: var(--nf-accent);
+  color: var(--nf-accent-text);
   font-weight: 600;
 }
 
@@ -180,7 +180,7 @@
 }
 
 .reader-sheet__theme[aria-pressed="true"] > span:last-child {
-  color: var(--nf-accent);
+  color: var(--nf-accent-text);
   font-weight: 600;
 }
 
@@ -283,7 +283,7 @@
 .reader-sheet__segments button[aria-pressed="true"] {
   border-color: var(--nf-accent-border);
   background: var(--nf-accent-surface);
-  color: var(--nf-accent);
+  color: var(--nf-accent-text);
   font-weight: 600;
 }
 
