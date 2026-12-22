@@ -419,7 +419,7 @@ body[arco-theme="dark"] {
   border: 1px solid color-mix(in srgb, var(--card-on-tint) 40%, transparent);
   border-radius: 999px;
   color: var(--card-on-tint);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.04em;
 }
 
@@ -741,7 +741,7 @@ body[arco-theme="dark"] {
 .mag-secondary .mag-read-tag {
   margin-right: 6px;
   padding: 0 6px;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 14px;
 }
 

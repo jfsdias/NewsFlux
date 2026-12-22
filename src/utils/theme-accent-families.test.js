@@ -218,6 +218,19 @@ test("applyColor falls back gracefully for unknown color names", () => {
   }
 })
 
+test("small dark accent labels reach 7:1 on every family surface", () => {
+  for (const { name, dark } of Object.values(accentFamilies)) {
+    const ink = hexToRgb(dark.accent)
+      .map((channel) =>
+        Math.round(channel * 0.55 + 255 * 0.45)
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")
+    assert.ok(getContrastRatio(ink, dark.surface) >= 7, name)
+  }
+})
+
 test("deterministic contrast: all dark theme accent text on surface exceeds 4.5:1", () => {
   for (const name of REQUIRED_COLOR_NAMES) {
     const family = accentFamilies[name]
