@@ -179,6 +179,13 @@
   outline-offset: 2px;
 }
 
+/* NF-0907: the one-line explanation above the filtered groups — plain secondary text, no card. */
+.sources-rarely-note {
+  margin: 0 16px 12px;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-meta);
+}
+
 /* The bottom reserve lives on this in-flow child, never as padding on the .sources-page scroller
    itself: WebKit drops a scroll container's bottom padding from its scrollable extent, which let
    the last row rest under the floating bar. In flow, the last row always scrolls fully above the

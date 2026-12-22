@@ -81,7 +81,7 @@ Plan: [NF-E08](../docs/NF-E08_LEARNED_SOURCE_AFFINITY.md). Decision: [ADR 0002](
 - [x] **NF-0904 (S) — "Your reading" transparency page.** `COMPLETED` by merged PR #330 (`dec2017314a3492e4b1ca9584a509cbf36abbcf1`). The 14-day owner-validation requirement gates affinity influencing NF-0905 ranking, not delivery of this transparency page. This reconciliation did not inspect real signals or claim owner validation.
 - [ ] **NF-0905 (M) — Home "For you" weighting.** `PLANNED` and gated: require owner validation after at least 14 days of reading-signal data and a separately approved ranking scope before affinity influences Home. Keep weighting bounded, explained and switchable; off restores V1 exactly. Synthetic tests do not satisfy this gate.
 - [ ] **NF-0906 (M) — Home panorama band.** `PLANNED` (blocked on NF-E05 Story Groups). Depends on NF-E05 Story Groups; no affinity weight.
-- [ ] **NF-0907 (S) — Source suggestions and health hints.** `PLANNED`. Suggest-only; no silent unsubscribe or pause.
+- [x] **NF-0907 (S) — Source suggestions and health hints.** `DONE`: the Sources page has a "Rarely opened" filter while "Learn from my reading" is on (hidden at zero), with "Opened X of Y recent stories" on each row. Suggest-only: no silent unsubscribe or pause, no Miniflux writes, no new storage. Source suggestions stay with the existing Home recommendations and Discover; a wider catalogue needs an owner decision on an external service.
 - [ ] **Checkpoint S9:** `PLANNED`. Learned weight is explainable, reversible and Home-only.
 
 ## Independent standing lanes — not sprint scope creep

@@ -161,18 +161,22 @@ test.describe("NF-0904 your reading", () => {
       const names = new Map(feeds.map((feed) => [feed.id, feed.title]))
       await expect(cards(page).first()).toBeVisible()
       await openOfflineDataSettings(page)
-      expect(paths.filter((path) => path.endsWith("/v1/affinity"))).toEqual([])
+      // The Sources page on the way here reads the affinity once (NF-0907); Settings itself reads
+      // nothing before "Show your reading" is clicked.
+      expect(paths.filter((path) => path.endsWith("/v1/affinity"))).toEqual([
+        "/api/reading-signals/v1/affinity",
+      ])
 
       await page.getByRole("button", { name: "Show your reading" }).click()
       const list = page.getByRole("list", { name: "Sources, most opened first" })
       await expect(list).toBeVisible()
       const rows = list.getByRole("listitem")
       await expect(rows).toHaveCount(5)
-      // The panel reads the service once; the Data group below it reads it once more for its
-      // "Reset learning" count when it scrolls into view, never before.
+      // The Sources page read it once on open and the panel once more; the Data group below it
+      // reads it once more for its "Reset learning" count when it scrolls into view, never before.
       const affinityRequests = paths.filter((path) => path.endsWith("/v1/affinity")).length
-      expect(affinityRequests).toBeGreaterThanOrEqual(1)
-      expect(affinityRequests).toBeLessThanOrEqual(2)
+      expect(affinityRequests).toBeGreaterThanOrEqual(2)
+      expect(affinityRequests).toBeLessThanOrEqual(3)
 
       // Sorted by state (boosted, neutral, rarely opened, learning last), then affinity.
       await expect(rows.nth(0)).toContainText(names.get(1))
