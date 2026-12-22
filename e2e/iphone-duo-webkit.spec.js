@@ -1,7 +1,7 @@
 // eslint-disable-next-line import/no-relative-parent-imports -- exercise every layout offered by the product.
 import { ARTICLE_LIST_LAYOUT_OPTIONS } from "../src/utils/settings-options.js"
 
-import { cards, hitExtents, lateEveningTimeZone } from "./support/app.js"
+import { cards, hitExtents } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /*
@@ -533,12 +533,9 @@ test.describe("DUO-BOOK the list layouts and the crease (WebKit)", () => {
     test(`DUO-BOOK-4-${layout}: [touch] the ${layout} layout keeps every row and target off the crease`, async ({
       openApp,
     }) => {
-      // Side by side only holds inside one day section, so the hour of the run must not matter.
-      const timezoneId = lateEveningTimeZone()
       const { page, errors } = await openApp({
         path: "/all",
         ...BOOK,
-        timezoneId,
         settings: { ...SETTINGS, articleListLayout: layout },
       })
       await expect(page.locator(".app")).toHaveAttribute("data-book-fold", "synthetic")
@@ -582,7 +579,6 @@ test.describe("DUO-BOOK the list layouts and the crease (WebKit)", () => {
           const { page: list } = await openApp({
             path,
             ...BOOK,
-            timezoneId,
             settings: { ...SETTINGS, articleListLayout: layout },
           })
           await expect(cards(list).nth(1)).toBeVisible()

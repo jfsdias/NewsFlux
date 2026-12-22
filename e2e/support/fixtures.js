@@ -2,6 +2,8 @@ import process from "node:process"
 
 import { test as base } from "@playwright/test"
 
+import { lateEveningTimeZone } from "./app.js"
+
 export { expect } from "@playwright/test"
 
 const MOCK_URL = `http://127.0.0.1:${process.env.E2E_API_PORT ?? 8081}`
@@ -148,9 +150,9 @@ export const test = base.extend({
       screen,
       // A device's user agent (the iPhone Duo's, for the synthetic fold); defaults to the browser's.
       userAgent,
-      // The browser's time zone; defaults to the runner's. Specs whose day sections must not depend on
-      // the hour of the run pass `lateEveningTimeZone()`.
-      timezoneId,
+      // It is always late evening in the app under test: lists are cut into day sections, and right
+      // after midnight a boundary between the newest stories moves every row below it.
+      timezoneId = lateEveningTimeZone(),
       authenticated = true,
       serviceWorkers = "block",
       deviceScaleFactor = 2,
@@ -165,7 +167,7 @@ export const test = base.extend({
         // never depends on the runner's own locale (the stored setting is pinned too, below,
         // whenever the scenario passes settings).
         locale: "en-US",
-        ...(timezoneId ? { timezoneId } : {}),
+        timezoneId,
         ...(screen ? { screen } : {}),
         ...(userAgent ? { userAgent } : {}),
         deviceScaleFactor,
