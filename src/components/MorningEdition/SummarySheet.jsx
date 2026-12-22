@@ -33,7 +33,11 @@ const SummaryView = ({ articleSummary, entry, inReader, onLater, onRead, polyglo
           ? polyglot.t(
               `morning_edition.summary_provenance_shortcut_${articleSummary.shortcutDevice}`,
             )
-          : polyglot.t("morning_edition.summary_provenance")}
+          : polyglot.t(
+              articleSummary.provenance === "device"
+                ? "morning_edition.summary_provenance_device"
+                : "morning_edition.summary_provenance",
+            )}
       </p>
       <h3 className="summary-sheet__headline">
         {getEntryDisplayTitle(entry.title, polyglot.t("article_card.untitled_article"))}
@@ -63,7 +67,11 @@ const SummaryView = ({ articleSummary, entry, inReader, onLater, onRead, polyglo
                       ? polyglot.t("article_intelligence.shortcut_transfer_notice", {
                           name: articleSummary.shortcutName,
                         })
-                      : polyglot.t("article_intelligence.transfer_notice")}
+                      : polyglot.t(
+                          articleSummary.engine === "device"
+                            ? "article_intelligence.device_notice"
+                            : "article_intelligence.transfer_notice",
+                        )}
                   </p>
                 )}
               </div>

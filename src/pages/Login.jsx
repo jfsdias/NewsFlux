@@ -18,7 +18,9 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from "react-route
 
 import useLanguage, { polyglotState } from "@/hooks/useLanguage"
 import useTheme from "@/hooks/useTheme"
+import { isNative } from "@/platform/runtime"
 import { authState } from "@/store/authState"
+import { normalizeReaderAddress, readerAddressState } from "@/store/nativeAppState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import isValidAuth, { getSafeAuthErrorDetails, isLegacyPasswordAuth } from "@/utils/auth"
 import { provisionDedicatedApiKeySession } from "@/utils/auth-apikey"
@@ -262,9 +264,16 @@ const Login = () => {
               form={loginForm}
               layout="vertical"
               onSubmit={async () => {
+                const { readerAddress, ...formAuth } = loginForm.getFieldsValue()
+                const address = normalizeReaderAddress(readerAddress)
+                if (isNative && address === null) {
+                  Message.error(polyglot.t("login.reader_address_error"))
+                  return
+                }
                 if (validateAndFormatFormFields(loginForm)) {
+                  readerAddressState.set(address ?? "")
                   history.replaceState(history.state, "", "/login")
-                  await handleLogin(loginForm.getFieldsValue())
+                  await handleLogin({ ...formAuth, server: loginForm.getFieldValue("server") })
                 } else {
                   Message.error(polyglot.t("login.submit_error"))
                 }
@@ -298,6 +307,23 @@ const Login = () => {
                   spellCheck={false}
                 />
               </Form.Item>
+              {isNative && (
+                <Form.Item
+                  extra={polyglot.t("login.reader_address_hint")}
+                  field="readerAddress"
+                  initialValue={readerAddressState.get()}
+                  label={polyglot.t("login.reader_address_label")}
+                >
+                  <Input
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    disabled={loading}
+                    inputMode="url"
+                    placeholder={polyglot.t("login.reader_address_placeholder")}
+                    spellCheck={false}
+                  />
+                </Form.Item>
+              )}
               {authMethod === "token" && (
                 <Form.Item
                   field="token"

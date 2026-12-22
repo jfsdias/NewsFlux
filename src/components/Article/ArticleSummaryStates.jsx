@@ -25,7 +25,16 @@ const ArticleSummaryStates = ({ articleSummary, polyglot }) => (
       <ShortcutSummaryResult
         polyglot={polyglot}
         result={articleSummary.shortcutResult}
-        shortcutName={articleSummary.shortcutName}
+        provenance={polyglot.t("article_intelligence.shortcut_provenance", {
+          name: articleSummary.shortcutName,
+        })}
+      />
+    )}
+    {articleSummary.deviceResult && (
+      <ShortcutSummaryResult
+        polyglot={polyglot}
+        provenance={polyglot.t("article_intelligence.device_provenance")}
+        result={articleSummary.deviceResult}
       />
     )}
     {articleSummary.status === "loading" && (

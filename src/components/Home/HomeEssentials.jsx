@@ -1,4 +1,4 @@
-import { IconInfoCircle } from "@arco-design/web-react/icon"
+import { IconInfoCircle, IconSound } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useId, useMemo, useRef, useState } from "react"
 
@@ -12,6 +12,8 @@ import HomeSourceRecommendations from "./HomeSourceRecommendations"
 import { HomeToolsSheet, HomeToolsTrigger } from "./HomeTools"
 
 import useSourceNames from "@/hooks/useHomeSourceNames"
+import listenToEssentials from "@/platform/listen"
+import { isNative } from "@/platform/runtime"
 import { homeEssentialsEnabledState, setHomeEssentialsEnabled } from "@/store/homeEssentialsState"
 import { buildHomeBriefingView, indexEntriesById } from "@/utils/home-briefing-view"
 import { getEditorialTitle } from "@/utils/home-editorial-intelligence"
@@ -243,6 +245,16 @@ const HomeEssentials = ({ articleActivation, entries, model, personalizationNote
                 onClick={() => setBriefingOpen(true)}
               >
                 {polyglot.t("home_page.essentials_view_briefing")}
+              </button>
+            )}
+            {isNative && items.length > 0 && (
+              <button
+                aria-label={polyglot.t("listen.essentials")}
+                className="home-icon-button"
+                type="button"
+                onClick={() => void listenToEssentials()}
+              >
+                <IconSound aria-hidden="true" />
               </button>
             )}
             <button

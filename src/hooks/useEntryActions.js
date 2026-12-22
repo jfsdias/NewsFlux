@@ -11,6 +11,7 @@ import {
 } from "@/apis"
 import confirmFetchedContentForAi from "@/components/Article/FetchedContentAiConfirm"
 import { polyglotState } from "@/hooks/useLanguage"
+import { haptic } from "@/platform/bridge"
 import {
   acquireOriginalContentRequest,
   applyFetchedContent,
@@ -531,6 +532,7 @@ const useEntryActions = () => {
 
   const handleToggleStarred = (entry) => {
     const newStarred = !entry.starred
+    haptic(newStarred ? "success" : "light")
     if (newStarred) {
       void recordReadingSignal("stars", entry)
     }

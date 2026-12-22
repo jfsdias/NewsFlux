@@ -3,8 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { fetchModelCatalog, requestArticleTask } from "@/apis/article-intelligence"
 import { confirmAiSource, saveDisplayedContent } from "@/hooks/useEntryActions"
+import { polyglotState } from "@/hooks/useLanguage"
+import { translateOnDevice } from "@/platform/device-intelligence"
 import { authState } from "@/store/authState"
 import { contentState } from "@/store/contentState"
+import { deviceIntelligenceState } from "@/store/nativeAppState"
 import { settingsState } from "@/store/settingsState"
 import { setTranslationLanguage, translationLanguageState } from "@/store/translationLanguageState"
 import { buildTranslationBody, validateTranslationResponse } from "@/utils/ai-task-contract"
@@ -28,6 +31,7 @@ import {
   mustSaveBeforeAi,
   storedContentVersion,
 } from "@/utils/fetched-content"
+import { SUMMARY_ENGINE_DEVICE } from "@/utils/shortcut-summary"
 
 const IDLE = { key: null, view: "original", status: "idle" }
 
@@ -42,7 +46,9 @@ const IDLE = { key: null, view: "original", status: "idle" }
  */
 const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision }) => {
   const auth = useStore(authState)
-  const { aiSummaryModel } = useStore(settingsState, { keys: ["aiSummaryModel"] })
+  const { aiSummaryEngine, aiSummaryModel } = useStore(settingsState, {
+    keys: ["aiSummaryEngine", "aiSummaryModel"],
+  })
   const targetLanguage = useStore(translationLanguageState)
   const authSessionKey = getAuthSessionKey(auth)
   const entryId = Number(activeContent?.id)
@@ -51,12 +57,15 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
     () => displayedContentVersion({ hash: activeContent?.hash, content: activeContent?.content }),
     [activeContent?.hash, activeContent?.content],
   )
+  const serverReady = isArticleIntelligenceEnabled() && hasProvisionedApiKey(auth)
+  // The phone app can translate by itself: when the reader chose it for AI, or without a server.
+  const { translate: deviceReady } = useStore(deviceIntelligenceState)
+  const onDevice = deviceReady && (aiSummaryEngine === SUMMARY_ENGINE_DEVICE || !serverReady)
   const canTranslate =
-    isArticleIntelligenceEnabled() &&
+    (serverReady || onDevice) &&
     Number.isSafeInteger(entryId) &&
     entryId > 0 &&
-    Number(routeEntryId) === entryId &&
-    hasProvisionedApiKey(auth)
+    Number(routeEntryId) === entryId
   const keyFor = useCallback(
     (language, entryVersion = contentVersion) =>
       translationCacheKey({
@@ -105,6 +114,46 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
   const run = useCallback(
     async (language, chosenSource = null) => {
       if (!canTranslate) {
+        return
+      }
+      if (onDevice) {
+        const deviceKey = keyFor(language)
+        if (!deviceKey) {
+          return
+        }
+        controllerRef.current?.abort()
+        const controller = new AbortController()
+        controllerRef.current = controller
+        runVersionRef.current = contentVersion
+        const settle = (next) => {
+          if (controllerRef.current === controller && !controller.signal.aborted) {
+            setState((current) => advanceTranslationRun(current, deviceKey, next, IDLE))
+          }
+        }
+        settle({
+          view: "translated",
+          status: "loading",
+          progress: null,
+          errorCode: null,
+          controller,
+        })
+        try {
+          const progress = await translateOnDevice(contentState.get().activeContent, language)
+          if (!progress) {
+            settle({ status: "insufficient", controller: null })
+            return
+          }
+          const { polyglot } = polyglotState.get()
+          const finished = { ...progress, modelLabel: polyglot.t("ai_tasks.on_device") }
+          storeCachedTranslation(deviceKey, finished)
+          settle({ status: "done", progress: finished, controller: null })
+        } catch (error) {
+          settle({
+            status: "error",
+            errorCode: `DEVICE_${error?.code ?? "FAILED"}`,
+            controller: null,
+          })
+        }
         return
       }
       // Fetched content Miniflux does not hold is translated only once the reader chose how:
@@ -270,7 +319,7 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
         }
       }
     },
-    [aiSummaryModel, canTranslate, entryId, keyFor],
+    [aiSummaryModel, canTranslate, contentVersion, entryId, keyFor, onDevice],
   )
 
   const showCached = useCallback((nextKey, fromShortVersion = false) => {

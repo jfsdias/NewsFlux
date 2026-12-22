@@ -38,7 +38,11 @@
     "deep_link_confirm_description": "A sign-in link filled in this server. Tap Login only if you trust it.",
     "deep_link_refused_title": "Sign-in link refused",
     "deep_link_insecure_description": "The link points to %{host} without encryption (http). Sign-in links must use https.",
-    "deep_link_invalid_description": "The link does not contain a valid server address."
+    "deep_link_invalid_description": "The link does not contain a valid server address.",
+    "reader_address_label": "NewsFlux address (optional)",
+    "reader_address_placeholder": "https://news.example.com",
+    "reader_address_hint": "Where you open NewsFlux in a browser. Needed for AI, Discover and story grouping.",
+    "reader_address_error": "Enter an address that starts with https://"
   },
   "compatibility": {
     "checking": "Connecting to your news server…",
@@ -244,7 +248,15 @@
     "no_next_category": "No next category",
     "close": "Close"
   },
-  "reader": { "rail": { "text": "Text" }, "footer": { "done": "Done", "next": "Next" } },
+  "reader": {
+    "rail": {
+      "text": "Text"
+    },
+    "footer": {
+      "done": "Done",
+      "next": "Next"
+    }
+  },
   "reader_chrome": {
     "text_options": "Text and reading options",
     "article_actions": "Article actions",
@@ -555,7 +567,8 @@
     "error_miniflux": "Miniflux could not be reached. Try again in a moment.",
     "error_request": "The request was rejected as invalid. Reload the page and try again.",
     "error_network": "The AI server could not be reached. Check your connection and try again.",
-    "error_catalog": "The list of available models could not be loaded. Try again in a moment."
+    "error_catalog": "The list of available models could not be loaded. Try again in a moment.",
+    "on_device": "this phone"
   },
   "article_intelligence": {
     "litellm_section": "LiteLLM integration",
@@ -808,7 +821,10 @@
     "guide_test_no_clipboard": "NewsFlux couldn't read the clipboard. Allow pasting when iOS asks, then try again.",
     "guide_test_not_apple": "Testing needs an iPhone or iPad.",
     "guide_sample_title": "Sample article",
-    "guide_sample_text": "The town library opened a reading room that stays open late on weekdays. Volunteers run a quiet study area and a weekly book swap. The library says the room will stay open through the winter and asks readers to suggest new titles."
+    "guide_sample_text": "The town library opened a reading room that stays open late on weekdays. Volunteers run a quiet study area and a weekly book swap. The library says the room will stay open through the winter and asks readers to suggest new titles.",
+    "device_provenance": "Written by AI on this phone. The article was not sent anywhere.",
+    "device_notice": "The summary is made on this phone. Nothing is sent.",
+    "engine_device": "This phone"
   },
   "similarity_profile": {
     "label": "Similarity model",
@@ -1634,7 +1650,8 @@
     "summary_close": "Close summary",
     "summary_unavailable": "Summaries aren't set up for this account. Open the story to read it in full.",
     "summary_unavailable_reader": "Summaries aren't set up for this account.",
-    "hold_hint": "Keep holding to summarize"
+    "hold_hint": "Keep holding to summarize",
+    "summary_provenance_device": "Made by AI on this phone"
   },
   "discover": {
     "title": "Discover",
@@ -1704,5 +1721,33 @@
     "refresh_30": "30 minutes",
     "refresh_60": "1 hour",
     "refresh_120": "2 hours"
+  },
+  "listen": {
+    "essentials": "Listen to the Essentials",
+    "player": "Listening",
+    "previous": "Previous story",
+    "next": "Next story",
+    "pause": "Pause",
+    "resume": "Resume",
+    "stop": "Stop listening",
+    "position": "%{current} of %{total}",
+    "speed": "Speed %{rate}. Change speed"
+  },
+  "phone": {
+    "services_section": "NewsFlux services",
+    "new_stories_label": "New stories",
+    "new_stories_description": "Notifies you when the sources you choose publish. The phone checks from time to time, so a notice can arrive late.",
+    "sources_label": "Sources",
+    "sources_description": "Only these sources send notifications.",
+    "sources_placeholder": "Choose sources",
+    "digest_label": "Digest",
+    "digest_description": "One notification with what is unread, at the times you choose.",
+    "digest_times_label": "Digest times",
+    "digest_times_description": "Up to three times a day.",
+    "digest_time": "Digest %{number}",
+    "digest_add": "Add a time",
+    "digest_remove": "Remove the last time",
+    "notifications_blocked": "Notifications are off for NewsFlux in the phone settings.",
+    "open_system_settings": "Open phone settings"
   }
 }

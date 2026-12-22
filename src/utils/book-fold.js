@@ -32,6 +32,39 @@ export const BROWSER_CHROME_ALLOWANCE = 96
 
 const isNear = (value, target) => Math.abs(value - target) <= SCREEN_WIDTH_TOLERANCE
 
+// The half-open fold the Android app reports: `{ axis, bounds }`, or null. A foldable held flat is one
+// surface, as the Viewport Segments API has it.
+let nativeFold = null
+
+/** Keeps the phone app's fold posture (docs/native-bridge.md); true when it changed. */
+export const setNativeFold = (posture) => {
+  const { axis = "", bounds = null } = posture ?? {}
+  const next =
+    posture?.posture === "half-opened" && bounds && ["vertical", "horizontal"].includes(axis)
+      ? { axis, bounds }
+      : null
+  const changed = JSON.stringify(next) !== JSON.stringify(nativeFold)
+  nativeFold = next
+  return changed
+}
+
+const nativeFoldSegments = ({ axis, bounds }, { width, height }) => {
+  if (axis === "vertical") {
+    return bounds.left > 0 && bounds.right < width
+      ? [
+          { x: 0, y: 0, width: bounds.left, height },
+          { x: bounds.right, y: 0, width: width - bounds.right, height },
+        ]
+      : null
+  }
+  return bounds.top > 0 && bounds.bottom < height
+    ? [
+        { x: 0, y: 0, width, height: bounds.top },
+        { x: 0, y: bounds.bottom, width, height: height - bounds.bottom },
+      ]
+    : null
+}
+
 /** Whether the browser exposes the Viewport Segments API (`window.viewport.segments`). */
 export const hasViewportSegmentsApi = (win) =>
   Boolean(win?.viewport && typeof win.viewport === "object" && "segments" in win.viewport)
@@ -122,9 +155,19 @@ const describeWindow = (win) => ({
  * @returns {{ segments: Array<object>, synthetic: boolean } | null}
  */
 export const readWindowSegments = (win) => {
+  const reported = hasViewportSegmentsApi(win) ? readViewportSegments(win) : null
+  if (reported?.length >= 2) {
+    return { segments: reported, synthetic: false }
+  }
+  if (nativeFold) {
+    const segments = nativeFoldSegments(nativeFold, {
+      width: Number(win?.innerWidth),
+      height: Number(win?.innerHeight),
+    })
+    return segments ? { segments, synthetic: false } : null
+  }
   if (hasViewportSegmentsApi(win)) {
-    const segments = readViewportSegments(win)
-    return segments?.length >= 2 ? { segments, synthetic: false } : null
+    return null
   }
   const description = describeWindow(win)
   return isBookFoldWindow(description)

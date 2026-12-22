@@ -14,7 +14,13 @@
 
 export const SUMMARY_ENGINE_SERVER = "server"
 export const SUMMARY_ENGINE_SHORTCUT = "shortcut"
-export const SUMMARY_ENGINES = [SUMMARY_ENGINE_SERVER, SUMMARY_ENGINE_SHORTCUT]
+// The phone app only: the system's own model writes the summary (docs/native-bridge.md).
+export const SUMMARY_ENGINE_DEVICE = "device"
+export const SUMMARY_ENGINES = [
+  SUMMARY_ENGINE_SERVER,
+  SUMMARY_ENGINE_SHORTCUT,
+  SUMMARY_ENGINE_DEVICE,
+]
 
 export const DEFAULT_SHORTCUT_NAME = "NewsFlux Summary"
 const MAX_SHORTCUT_NAME_LENGTH = 64

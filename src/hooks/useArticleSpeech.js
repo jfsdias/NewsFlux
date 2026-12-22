@@ -1,24 +1,19 @@
+import { useStore } from "@nanostores/react"
 import { useCallback, useEffect, useRef, useState } from "react"
 
+import { callNative } from "@/platform/bridge"
+import { isNative } from "@/platform/runtime"
+import { contentState } from "@/store/contentState"
+import { nativeSpeechState } from "@/store/nativeAppState"
 import {
   buildSpeechQueue,
   findQueueIndexForBlock,
   isSpeechSupported,
   selectSpeechVoice,
 } from "@/utils/article-speech"
-
-const BLOCK_SELECTOR = "p, h1, h2, h3, h4, h5, h6, li, figcaption"
+import { readableBlocks, toSpeechItem } from "@/utils/speech-items"
 
 export const SPEECH_STATUS = { IDLE: "idle", PAUSED: "paused", PLAYING: "playing" }
-
-/**
- * Text of the rendered (already sanitized) article, one entry per paragraph-like block. Code blocks
- * are skipped, and so are containers of other blocks so nothing is read twice.
- */
-const collectBlocks = (body) =>
-  [...body.querySelectorAll(BLOCK_SELECTOR)]
-    .filter((element) => !element.closest("pre") && !element.querySelector(BLOCK_SELECTOR))
-    .map((element) => element.textContent ?? "")
 
 // Only the article itself can tell its language; the page's own `lang` is the UI language.
 const detectLang = (body) =>
@@ -82,7 +77,7 @@ function speakAt(session, index, { onChunk, onStop }) {
  *
  * @param {{ articleId: string|number|undefined, content?: string, scrollRef: import("react").RefObject, title?: string }} params
  */
-export default function useArticleSpeech({ articleId, content, scrollRef, title }) {
+function useWebArticleSpeech({ articleId, content, scrollRef, title }) {
   const [supported] = useState(() => isSpeechSupported())
   const [status, setStatus] = useState(SPEECH_STATUS.IDLE)
   const [progress, setProgress] = useState({ block: 0, blockCount: 0 })
@@ -108,7 +103,7 @@ export default function useArticleSpeech({ articleId, content, scrollRef, title 
     if (!body || !isSpeechSupported()) {
       return
     }
-    const { blockCount, queue } = buildSpeechQueue([title ?? "", ...collectBlocks(body)])
+    const { blockCount, queue } = buildSpeechQueue([title ?? "", ...readableBlocks(body)])
     if (queue.length === 0) {
       return
     }
@@ -178,3 +173,53 @@ export default function useArticleSpeech({ articleId, content, scrollRef, title 
     togglePause,
   }
 }
+
+/**
+ * The phone app's player: the system reads aloud, so it goes on with the screen locked, in other
+ * apps and after leaving the article. The controls here show only while it reads this article;
+ * anywhere else the Listen bar shows it (components/Listen/ListenBar.jsx).
+ */
+function useNativeArticleSpeech({ articleId, scrollRef }) {
+  const state = useStore(nativeSpeechState)
+  const isThisArticle = state.entryId !== null && state.entryId === Number(articleId)
+  const status = isThisArticle ? state.status : SPEECH_STATUS.IDLE
+
+  const start = useCallback(() => {
+    const { activeContent } = contentState.get()
+    const body = scrollRef.current?.getScrollElement?.()?.querySelector(".article-body")
+    if (!body || !activeContent) {
+      return
+    }
+    const item = toSpeechItem(activeContent, {
+      blocks: readableBlocks(body),
+      lang: detectLang(body),
+    })
+    if (item.chunks.length > 0) {
+      void callNative("speechStart", {
+        items: [item],
+        itemIndex: 0,
+        chunk: 0,
+        rate: nativeSpeechState.get().rate,
+      })
+    }
+  }, [scrollRef])
+  const stop = useCallback(() => void callNative("speechStop"), [])
+  const skip = useCallback((blocks) => void callNative("speechSkip", { blocks }), [])
+  const togglePause = useCallback(
+    () => void callNative(status === SPEECH_STATUS.PLAYING ? "speechPause" : "speechResume"),
+    [status],
+  )
+
+  return {
+    block: isThisArticle ? state.block : 0,
+    blockCount: isThisArticle ? state.blockCount : 0,
+    skip,
+    start,
+    status,
+    stop,
+    supported: true,
+    togglePause,
+  }
+}
+
+export default isNative ? useNativeArticleSpeech : useWebArticleSpeech

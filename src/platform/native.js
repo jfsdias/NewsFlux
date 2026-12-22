@@ -1,13 +1,30 @@
 import { App } from "@capacitor/app"
 import { AppLauncher } from "@capacitor/app-launcher"
-import { Capacitor } from "@capacitor/core"
+import { Capacitor, registerPlugin } from "@capacitor/core"
 
+import { callNative, connectBridge, onNative } from "./bridge"
 import { externalLink, gatedFetch, goBack, isNative } from "./runtime"
+import startNativeSync from "./sync"
 
+import { readerAddressState } from "@/store/nativeAppState"
+import { setNativeFold } from "@/utils/book-fold"
 import { offlineImageFallbackPlugin } from "@/utils/pwa-offline-image-route"
 
-globalThis.fetch = gatedFetch(globalThis.fetch.bind(globalThis), location)
-if (isNative && Capacitor.isNativePlatform()) {
+const native = isNative && Capacitor.isNativePlatform() ? registerPlugin("NewsFluxNative") : null
+globalThis.fetch = gatedFetch(globalThis.fetch.bind(globalThis), location, (request) =>
+  native && readerAddressState.get() ? native.request(request) : null,
+)
+if (native) {
+  connectBridge(native)
+  startNativeSync()
+  const applyFold = (fold) => {
+    if (setNativeFold(fold)) {
+      globalThis.dispatchEvent(new Event("resize"))
+    }
+  }
+  onNative("foldPosture", applyFold)
+  // eslint-disable-next-line unicorn/prefer-top-level-await -- the reader does not wait for it
+  void callNative("foldPosture").then(applyFold)
   const open = (url) => externalLink(url, location, (options) => AppLauncher.openUrl(options))
   globalThis.open = (url) => {
     open(url)

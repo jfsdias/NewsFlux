@@ -1,0 +1,182 @@
+/* eslint import/extensions: off -- Native Node ESM tests require explicit file extensions. */
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { readWindowSegments, setNativeFold } from "../utils/book-fold.js" // eslint-disable-line import/no-relative-parent-imports
+
+import { safeLaunchAction, safeLaunchRoute } from "./launch.js"
+import { gatedFetch } from "./runtime.js"
+import { buildSnapshot, patchSnapshot } from "./snapshot.js"
+
+const base = new URL("https://reader.invalid/")
+
+test("a launch opens only the reader's own places", () => {
+  for (const route of ["/", "/catch-up", "/starred", "/all", "/sources", "/entry/42"]) {
+    assert.equal(safeLaunchRoute(route), route)
+  }
+  assert.equal(safeLaunchRoute(""), "")
+  assert.equal(
+    safeLaunchRoute("/subscribe?url=https%3A%2F%2Fa.invalid%2Ffeed&extra=1"),
+    "/subscribe?url=https%3A%2F%2Fa.invalid%2Ffeed",
+  )
+  assert.equal(safeLaunchRoute("/all?search=caf%C3%A9"), "/all?search=caf%C3%A9")
+  for (const route of [
+    "//evil.invalid",
+    "https://evil.invalid/",
+    "/entry/0",
+    "/entry/1/../../settings",
+    "/settings",
+    "/subscribe",
+    "/all?search=",
+    "/all?search=a?b",
+  ]) {
+    assert.equal(safeLaunchRoute(route), "/")
+  }
+  assert.equal(safeLaunchRoute(null), "")
+  assert.equal(safeLaunchAction("listen"), "listen")
+  assert.equal(safeLaunchAction("delete"), "")
+})
+
+test("services go through the phone's bridge with method, headers and body", async () => {
+  const asked = []
+  const request = gatedFetch(
+    () => assert.fail("must not use the page's network"),
+    base,
+    (options) => {
+      asked.push(options)
+      return Promise.resolve({
+        status: 201,
+        headers: { "content-type": "application/json" },
+        body: '{"ok":true}',
+      })
+    },
+  )
+  const response = await request("/api/ai/v1/x?y=1", {
+    method: "POST",
+    headers: { "X-Test": "1" },
+    body: "{}",
+  })
+  assert.equal(response.status, 201)
+  assert.deepEqual(await response.json(), { ok: true })
+  assert.equal(asked[0].path, "/api/ai/v1/x?y=1")
+  assert.equal(asked[0].method, "POST")
+  assert.equal(asked[0].headers["x-test"], "1")
+  assert.equal(asked[0].body, "{}")
+})
+
+test("an aborted service request rejects at once and a failure looks like no answer", async () => {
+  const controller = new AbortController()
+  const pending = gatedFetch(
+    fetch,
+    base,
+    () => new Promise(() => {}),
+  )("/api/ai/v1/x", {
+    signal: controller.signal,
+  })
+  setTimeout(() => controller.abort(), 5)
+  await assert.rejects(pending, { name: "AbortError" })
+  const failing = gatedFetch(fetch, base, () => Promise.reject(new Error("offline")))
+  await assert.rejects(failing("/api/ai/v1/x"), { name: "TypeError" })
+})
+
+const entry = (id, options = {}) => ({
+  id,
+  title: `Story ${id}`,
+  status: "unread",
+  starred: false,
+  published_at: `2026-12-${String(id).padStart(2, "0")}T10:00:00Z`,
+  url: "https://news.invalid/story",
+  content: "<p>Body</p>",
+  feed: { id: 7, title: "Source" },
+  ...options,
+})
+
+test("the snapshot keeps Home's order for Essentials and the newest unread first for Latest", () => {
+  const snapshot = buildSnapshot({
+    essentials: [entry(3), entry(1, { status: "read" })],
+    entries: [entry(1, { status: "read" }), entry(2), entry(5, { title: "" }), entry(4)],
+    unread: 12,
+    now: 0,
+    toText: () => " Body \n text ",
+  })
+  assert.deepEqual(
+    snapshot.essentials.map(({ id, read }) => [id, read]),
+    [
+      [3, false],
+      [1, true],
+    ],
+  )
+  assert.deepEqual(
+    snapshot.latest.map(({ id }) => id),
+    [4, 2],
+  )
+  assert.equal(snapshot.unread, 12)
+  assert.equal(snapshot.essentials[0].excerpt, "Body text")
+  assert.equal(snapshot.essentials[0].source, "Source")
+})
+
+test("only safe addresses and short excerpts reach the widgets", () => {
+  const [story] = buildSnapshot({
+    essentials: [
+      entry(1, { url: "javascript:alert(1)", coverSource: "https://user:pass@img.invalid/a.jpg" }),
+    ],
+    entries: [],
+    unread: Number.NaN,
+    toText: () => "word ".repeat(400),
+  }).essentials
+  assert.equal(story.url, "")
+  assert.equal(story.image, "")
+  assert.ok(story.excerpt.length <= 600)
+  assert.match(story.excerpt, /word…$/u)
+})
+
+test("a change in the reader updates the snapshot, and nothing else does", () => {
+  const snapshot = buildSnapshot({
+    essentials: [entry(1)],
+    entries: [entry(1), entry(2)],
+    unread: 2,
+  })
+  const next = patchSnapshot(snapshot, { changes: new Map([[1, { read: true }]]), unread: 1 })
+  assert.equal(next.essentials[0].read, true)
+  assert.deepEqual(
+    next.latest.map(({ id }) => id),
+    [2],
+  )
+  assert.equal(next.unread, 1)
+  assert.equal(
+    patchSnapshot(snapshot, { changes: new Map([[9, { read: true }]]), unread: 2 }),
+    null,
+  )
+})
+
+test("only a half-open fold inside the window splits the page", () => {
+  const win = { innerWidth: 616, innerHeight: 816 }
+  const bounds = { left: 308, right: 308, top: 0, bottom: 816 }
+  assert.equal(setNativeFold({ posture: "flat", axis: "vertical", bounds }), false)
+  assert.equal(readWindowSegments(win), null)
+  assert.equal(setNativeFold({ posture: "half-opened", axis: "vertical", bounds }), true)
+  assert.deepEqual(readWindowSegments(win), {
+    segments: [
+      { x: 0, y: 0, width: 308, height: 816 },
+      { x: 308, y: 0, width: 308, height: 816 },
+    ],
+    synthetic: false,
+  })
+  setNativeFold({
+    posture: "half-opened",
+    axis: "horizontal",
+    bounds: { left: 0, right: 816, top: 300, bottom: 316 },
+  })
+  assert.deepEqual(
+    readWindowSegments({ innerWidth: 816, innerHeight: 616 }).segments.map(({ y, height }) => [
+      y,
+      height,
+    ]),
+    [
+      [0, 300],
+      [316, 300],
+    ],
+  )
+  assert.equal(setNativeFold(null), true)
+  assert.equal(readWindowSegments(win), null)
+})

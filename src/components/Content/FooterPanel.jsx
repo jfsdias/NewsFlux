@@ -11,6 +11,7 @@ import CustomTooltip from "@/components/ui/CustomTooltip"
 import { polyglotState } from "@/hooks/useLanguage"
 import useRefreshCounts from "@/hooks/useRefreshCounts"
 import useWindowClass from "@/hooks/useWindowClass"
+import { haptic } from "@/platform/bridge"
 import articleListEmptyState from "@/store/articleListEmptyState"
 import articleListLoadPhaseState from "@/store/articleListLoadPhaseState"
 import {
@@ -584,7 +585,7 @@ const MarkAllReadButton = ({
     // The release that ends the hold must not also activate Mark all.
     armClickSuppression()
     setIsMoving(true)
-    globalThis.navigator?.vibrate?.(12)
+    haptic("light")
     try {
       actionButton.setPointerCapture(pointerId)
     } catch {

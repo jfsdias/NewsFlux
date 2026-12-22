@@ -5,6 +5,8 @@ import { useId, useState } from "react"
 import SettingItem from "./SettingItem"
 
 import { polyglotState } from "@/hooks/useLanguage"
+import { isNative } from "@/platform/runtime"
+import { deviceIntelligenceState } from "@/store/nativeAppState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { canRunShortcuts, openShortcutUrl } from "@/utils/shortcut-launch"
 import {
@@ -14,6 +16,7 @@ import {
   createNonce,
   parseShortcutResult,
   sanitizeShortcutName,
+  SUMMARY_ENGINE_DEVICE,
   SUMMARY_ENGINE_SERVER,
   SUMMARY_ENGINE_SHORTCUT,
 } from "@/utils/shortcut-summary"
@@ -139,7 +142,9 @@ const SummaryEngineSetting = () => {
   const [nameDraft, setNameDraft] = useState(null)
   const guideId = useId()
   const nameId = useId()
-  const shortcut = aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT
+  const shortcut = !isNative && aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT
+  const { summarize, translate } = useStore(deviceIntelligenceState)
+  const deviceReady = summarize || translate
 
   const commitName = () => {
     if (nameDraft !== null) {
@@ -166,9 +171,15 @@ const SummaryEngineSetting = () => {
           <Radio value={SUMMARY_ENGINE_SERVER}>
             {polyglot.t("article_intelligence.engine_server")}
           </Radio>
-          <Radio value={SUMMARY_ENGINE_SHORTCUT}>
-            {polyglot.t("article_intelligence.engine_shortcut")}
-          </Radio>
+          {isNative ? (
+            <Radio disabled={!deviceReady} value={SUMMARY_ENGINE_DEVICE}>
+              {polyglot.t("article_intelligence.engine_device")}
+            </Radio>
+          ) : (
+            <Radio value={SUMMARY_ENGINE_SHORTCUT}>
+              {polyglot.t("article_intelligence.engine_shortcut")}
+            </Radio>
+          )}
         </Radio.Group>
         {shortcut && (
           <>

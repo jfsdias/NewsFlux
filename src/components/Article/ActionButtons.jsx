@@ -47,6 +47,7 @@ import useReaderChromeVisibility from "@/hooks/useReaderChromeVisibility"
 import useReaderCommands from "@/hooks/useReaderCommands"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
+import { canShareLinks, shareLink } from "@/platform/bridge"
 import {
   articleHeadingsState,
   contentState,
@@ -197,28 +198,12 @@ const ActionButtons = ({
     void handleFetchContent()
   }
 
+  const canShare = canShareLinks()
   const handleShare = async () => {
-    if (!navigator.share) {
-      console.error("Web Share API is not supported")
-      return
-    }
-
-    const shareData = {
-      title: activeContent.title,
-      url: activeContent.url,
-    }
-
-    if (navigator.canShare && !navigator.canShare(shareData)) {
-      console.error("This content cannot be shared")
-      return
-    }
-
     try {
-      await navigator.share(shareData)
+      await shareLink({ title: activeContent.title, url: activeContent.url })
     } catch (error) {
-      if (error.name !== "AbortError") {
-        console.error("Error sharing article:", error)
-      }
+      console.error("Error sharing article:", error)
     }
   }
 
@@ -533,7 +518,7 @@ const ActionButtons = ({
           label: polyglot.t("article_card.copy_link_tooltip"),
           onClick: () => handleCopyLink(activeContent),
         },
-        ...(navigator.share
+        ...(canShare
           ? [
               {
                 Icon: IconShareExternal,
@@ -547,7 +532,6 @@ const ActionButtons = ({
     },
   ]
 
-  const canShare = typeof navigator.share === "function"
   const railItemsByKey = {
     text: textAction,
     next: {
@@ -833,7 +817,7 @@ const ActionButtons = ({
                 {menuItem(polyglot.t("article_card.copy_link_tooltip"), IconCopy)}
               </Menu.Item>
 
-              {navigator.share && (
+              {canShare && (
                 <Menu.Item key="share" onClick={handleShare}>
                   {menuItem(polyglot.t("article_card.share_tooltip"), IconShareExternal)}
                 </Menu.Item>

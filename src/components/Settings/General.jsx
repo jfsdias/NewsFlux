@@ -10,12 +10,14 @@ import { useRef, useState } from "react"
 
 import HomePagePicker from "./HomePagePicker"
 import Notifications from "./Notifications"
+import PhoneSettings from "./PhoneSettings"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
 import useHomePage from "@/hooks/useHomePage"
 import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
+import { isNative } from "@/platform/runtime"
 import { ensureCurrentHomePage } from "@/store/homePageState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { confirmDialogProps, destructiveConfirmButtonProps } from "@/utils/confirm-dialog"
@@ -150,7 +152,7 @@ const General = () => {
         </SettingItem>
       </SettingSection>
 
-      <Notifications />
+      {isNative ? <PhoneSettings /> : <Notifications />}
 
       <SettingSection title={polyglot.t("settings.section_data_maintenance")}>
         <SettingItem

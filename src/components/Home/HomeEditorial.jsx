@@ -19,8 +19,14 @@ import useHomeReaderProjectionPublisher from "@/hooks/useHomeReaderProjectionPub
 import useHomeScrolled from "@/hooks/useHomeScrolled"
 import { polyglotState } from "@/hooks/useLanguage"
 import useReadOnScroll from "@/hooks/useReadOnScroll"
+import { publishHomeStories } from "@/platform/home-stories"
 import { contentState, mutedProjectionState } from "@/store/contentState"
-import { dataState, getDataSessionRevision, globallyHiddenFeedIdsState } from "@/store/dataState"
+import {
+  dataState,
+  getDataSessionRevision,
+  globallyHiddenFeedIdsState,
+  unreadTotalState,
+} from "@/store/dataState"
 import { homeEssentialsEnabledState } from "@/store/homeEssentialsState"
 import { homeIdentityState } from "@/store/homePageState"
 import { muteClockState, muteScopeState, muteState } from "@/store/muteState"
@@ -587,6 +593,23 @@ const HomeEditorial = ({
     essentialsItemsView === essentialItems
       ? essentialsModel
       : { ...essentialsModel, items: essentialsItemsView }
+  const unreadTotal = useStore(unreadTotalState)
+  // The phone app's widgets, notifications and "Listen" show these same stories.
+  useEffect(() => {
+    if (!projection) {
+      return
+    }
+    const timer = setTimeout(
+      () =>
+        publishHomeStories({
+          essentials: essentialItems.map(({ entry }) => entry),
+          entries,
+          unread: unreadTotal,
+        }),
+      1000,
+    )
+    return () => clearTimeout(timer)
+  }, [projection, essentialItems, entries, unreadTotal])
   const nextReaderProjection = composition
     ? {
         requestKey: createArticleListRequestKey({
