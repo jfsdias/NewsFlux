@@ -107,6 +107,31 @@ test.describe("F15 Deep links and reopening", () => {
     await expect(page.getByRole("button", { name: "Back to Home" })).toBeVisible()
     expect(await bodyText(page)).not.toMatch(/Unexpected Application Error|TypeError|Error:/)
 
+    let submissions = 0
+    page.on("request", (request) => {
+      if (
+        (request.method() === "POST" &&
+          /\/v1\/(discover|feeds)$/.test(new URL(request.url()).pathname)) ||
+        new URL(request.url()).hostname === "shared.example"
+      ) {
+        submissions += 1
+      }
+    })
+    await page.goto("/subscribe?text=Read%20https://shared.example/rss.")
+    const dialog = page.getByRole("dialog", { name: "Add source" })
+    await expect(dialog.getByPlaceholder("Enter a website or feed URL")).toHaveValue(
+      "https://shared.example/rss",
+    )
+    await expect(page).toHaveURL(/\/$/)
+    await page.keyboard.press("Escape")
+    await expect(dialog).toBeHidden()
+    await page.getByTestId("medium-nav-sources").click()
+    await page.getByRole("button", { name: "Add source", exact: true }).click()
+    await expect(dialog.getByPlaceholder("Enter a website or feed URL")).toHaveValue("")
+    expect(submissions).toBe(0)
+    await page.goto("/subscribe?url=ftp://invalid.example")
+    await expect(dialog.getByPlaceholder("Enter a website or feed URL")).toHaveValue("")
+
     // /settings is a link to the Settings dialog, over Home.
     await page.goto("/settings")
     await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible()

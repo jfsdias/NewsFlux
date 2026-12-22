@@ -6,12 +6,14 @@ import { DEFAULT_SETTINGS_TAB } from "@/utils/settings-navigation"
 
 const state = map({
   addFeedModalVisible: false,
+  sharedFeedUrl: null, // Empty string requests a blank dialog.
   settingsModalVisible: false,
   // Set by the /settings route: Settings opens once the app is back on a page (see SettingsModal).
   settingsOpenRequested: false,
   settingsTabsActiveTab: DEFAULT_SETTINGS_TAB,
 })
 
+export const setSharedFeedUrl = createSetter(state, "sharedFeedUrl")
 const setAddFeedModalVisible = createSetter(state, "addFeedModalVisible")
 const setSettingsModalVisible = createSetter(state, "settingsModalVisible")
 const setSettingsTabsActiveTab = createSetter(state, "settingsTabsActiveTab")
@@ -19,6 +21,7 @@ export const setSettingsOpenRequested = createSetter(state, "settingsOpenRequest
 
 const useModalToggle = () => {
   const {
+    sharedFeedUrl,
     addFeedModalVisible,
     settingsModalVisible,
     settingsOpenRequested,
@@ -26,6 +29,7 @@ const useModalToggle = () => {
   } = useStore(state)
 
   return {
+    sharedFeedUrl,
     addFeedModalVisible,
     setAddFeedModalVisible,
     settingsModalVisible,
