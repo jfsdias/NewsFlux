@@ -1,0 +1,122 @@
+import Foundation
+
+enum ServerError: Error, Equatable {
+    /// 401 or 403: stop until the reader signs in again.
+    case refused
+    /// The server will never accept this request, such as a story it no longer has.
+    case rejected
+    /// The server answered, but could not do it now.
+    case unavailable
+    case failed
+}
+
+/// The few server calls the phone makes by itself.
+struct MinifluxClient: Sendable {
+    let session: Session
+
+    func unread(timeout: TimeInterval) async throws -> (total: Int, stories: [Story]) {
+        let query = "status=unread&order=published_at&direction=desc&limit=100&globally_visible=true"
+        let data = try await call("GET", "/v1/entries?\(query)", timeout: timeout)
+        return try Self.parse(data)
+    }
+
+    func send(_ change: StoryChange, timeout: TimeInterval) async throws {
+        if let read = change.read {
+            try await put(["entry_ids": [change.id], "status": read ? "read" : "unread"], timeout)
+        }
+        if let starred = change.starred {
+            try await put(["entry_ids": [change.id], "starred": starred], timeout)
+        }
+    }
+
+    static func parse(_ data: Data) throws -> (total: Int, stories: [Story]) {
+        let list = try JSONDecoder().decode(EntryList.self, from: data)
+        return (list.total, (list.entries ?? []).map(\.story))
+    }
+
+    private func put(_ body: [String: Any], _ timeout: TimeInterval) async throws {
+        let data = try JSONSerialization.data(withJSONObject: body)
+        _ = try await call("PUT", "/v1/entries", body: data, timeout: timeout)
+    }
+
+    private func call(_ method: String, _ path: String, body: Data? = nil, timeout: TimeInterval) async throws -> Data {
+        guard let url = URL(string: session.server + path) else { throw ServerError.failed }
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.httpMethod = method
+        request.httpBody = body
+        request.setValue(session.token, forHTTPHeaderField: "X-Auth-Token")
+        if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        let (data, response) = try await Network.send(request)
+        switch response.statusCode {
+        case 200..<300: return data
+        case 401, 403: throw ServerError.refused
+        case 400, 404, 422: throw ServerError.rejected
+        default: throw ServerError.unavailable
+        }
+    }
+
+    private struct EntryList: Decodable {
+        let total: Int
+        let entries: [Entry]?
+    }
+
+    private struct Entry: Decodable {
+        struct Feed: Decodable { let title: String? }
+        struct Enclosure: Decodable {
+            let url: String?
+            let mime_type: String?
+        }
+
+        let id: Int
+        let title: String?
+        let url: String?
+        let published_at: String?
+        let content: String?
+        let starred: Bool?
+        let status: String?
+        let feed_id: Int?
+        let feed: Feed?
+        let enclosures: [Enclosure]?
+
+        var story: Story {
+            let html = content ?? ""
+            let attached = (enclosures ?? []).lazy
+                .filter { $0.mime_type?.hasPrefix("image/") == true }
+                .map { SafeAddress.image($0.url ?? "") }.first { !$0.isEmpty }
+            let name = PlainText.text(title ?? "")
+            return Story(
+                id: id, title: name.isEmpty ? "Untitled story" : name, source: PlainText.decode(feed?.title ?? ""),
+                feedId: feed_id ?? 0, publishedAt: published_at ?? "", url: url ?? "",
+                excerpt: PlainText.excerpt(html), image: attached ?? PlainText.firstImage(html),
+                starred: starred ?? false, read: status == "read")
+        }
+    }
+}
+
+/// HTTPS without cookies, cache or redirects.
+enum Network {
+    static let maxBytes = 12 * 1024 * 1024
+
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest
+        ) async -> URLRequest? { nil }
+    }
+
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.waitsForConnectivity = false
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+    }()
+
+    static func send(_ request: URLRequest, limit: Int = maxBytes) async throws -> (Data, HTTPURLResponse) {
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, data.count <= limit else { throw ServerError.failed }
+        return (data, http)
+    }
+}
