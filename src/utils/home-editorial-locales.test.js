@@ -7,7 +7,7 @@ const sectionLabels = {
     highlights: "Highlights",
     recent: "Latest",
     infoLabel: "Why these stories?",
-    info: "Saved sources can influence secondary Highlights and Latest. The lead story stays freshness-driven. All and Unread remain chronological.",
+    info: "Sources you save stories from can influence secondary Highlights and Latest. The lead story stays freshness-driven. All and Unread remain chronological.",
   },
 }
 
