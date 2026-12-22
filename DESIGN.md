@@ -109,7 +109,7 @@ An opened story takes its colour from its own lead image [owner]. Details in sec
   1.55 (range 1.3 to 1.8), paragraphs left-aligned and never justified, measure 60 to 70 characters
   and never over 75, curly quotes kept.
 - Titles in navigation are **never** cut with an ellipsis: feed names, folder names, headlines
-  [owner]. They wrap. Known violations: wide header (D4), folder picker (D9).
+  [owner]. They wrap, in lists, headers and the folder picker.
 - Personalisation lives in one sheet reachable in one tap from an open story: font, size, line
   spacing, width, theme [lead].
 

@@ -312,7 +312,7 @@
   .mobile-date-picker-popup .arco-picker-week-list-item {
     height: 32px;
     font-size: 14px;
-    line-height: 32px;
+    line-height: min(2rem, 32px); /* stays inside the 32px cell with large text */
   }
 
   .mobile-date-picker-popup .arco-picker-body {
@@ -334,7 +334,7 @@
     min-width: 32px;
     height: 32px;
     font-size: 14px;
-    line-height: 32px;
+    line-height: min(2rem, 32px); /* stays inside the 32px cell with large text */
   }
 
   .mobile-date-picker-popup .arco-picker-footer-extra-wrapper {
