@@ -186,7 +186,8 @@
 
 .app[data-window-class="COMPACT"] .entry-col > .entry-list.entry-list {
   /* The last row clears the bottom navigation. */
-  --entry-list-pad-bottom: var(--nf-floating-bar-clearance);
+  /* The last row ends 16px above the bar, so its separator does not touch the glass. */
+  --entry-list-pad-bottom: calc(var(--nf-floating-bar-clearance) + 16px);
   scroll-padding-bottom: var(--nf-floating-bar-clearance);
 }
 
