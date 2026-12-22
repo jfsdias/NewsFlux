@@ -1,0 +1,335 @@
+import Capacitor
+import UIKit
+
+/// docs/native-bridge.md on the iPhone.
+@objc(NewsFluxNative)
+final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "NewsFluxNative"
+    let jsName = "NewsFluxNative"
+    let pluginMethods: [CAPPluginMethod] = [
+        "setSession", "clearSession", "publishSnapshot", "getSnapshot", "request", "speechStart", "speechPause",
+        "speechResume", "speechStop", "speechSkip", "speechSetRate", "speechState", "share", "saveFile", "haptic",
+        "keepAwake", "setAppearance", "notificationStatus", "requestNotifications", "setNotifications",
+        "testNotification", "openNotificationSettings", "intelligence", "summarize", "translate", "takeLaunch",
+        "foldPosture",
+    ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+
+    private static let maxBody = 4 * 1024 * 1024
+    private var awake = false
+    private var reader: ReaderController? { bridge?.viewController as? ReaderController }
+
+    override func load() {
+        Task { @MainActor [weak self] in
+            Speaker.shared.onChange = { [weak self] in self?.notifyListeners("speechState", data: $0.data) }
+            Hub.shared.onChanges = { [weak self] in self?.tell($0) }
+            Hub.shared.onLaunch = { [weak self] in self?.deliverLaunch() }
+        }
+        let center = NotificationCenter.default
+        center.addObserver(
+            self, selector: #selector(sleepAgain), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        center.addObserver(
+            self, selector: #selector(wakeAgain), name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+
+    override func addListener(_ call: CAPPluginCall) {
+        super.addListener(call)
+        // Anything that arrived while nobody listened.
+        if ["launch", "storiesChanged"].contains(call.getString("eventName") ?? "") {
+            Task { @MainActor in Hub.shared.drain() }
+        }
+    }
+
+    // MARK: Account and stories
+
+    @objc func setSession(_ call: CAPPluginCall) {
+        let reader = call.getString("readerUrl") ?? ""
+        guard let server = SafeAddress.server(call.getString("server") ?? ""),
+              let token = call.getString("token"), !token.isEmpty, token.count <= 4096,
+              !token.contains(where: \.isNewline), reader.isEmpty || SafeAddress.server(reader) != nil
+        else { return invalid(call) }
+        let session = Session(server: server, token: token, readerUrl: SafeAddress.server(reader) ?? "")
+        Task { @MainActor in
+            Hub.shared.signIn(session) ? call.resolve() : self.fail(call, "UNAVAILABLE")
+        }
+    }
+
+    @objc func clearSession(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            Hub.shared.signOut()
+            call.resolve()
+        }
+    }
+
+    @objc func publishSnapshot(_ call: CAPPluginCall) {
+        guard let snapshot: Snapshot = decode(call), snapshot.v == 1 else { return invalid(call) }
+        guard SessionVault.load() != nil else { return call.resolve() }
+        var safe = snapshot
+        for list in [\Snapshot.essentials, \Snapshot.latest] {
+            safe[keyPath: list] = safe[keyPath: list].filter { $0.id > 0 && !$0.title.isEmpty }.map { story in
+                var story = story
+                story.image = SafeAddress.image(story.image)
+                story.excerpt = String(story.excerpt.prefix(600))
+                return story
+            }
+        }
+        Task { @MainActor in
+            Hub.shared.publish(safe)
+            call.resolve()
+        }
+    }
+
+    @objc func getSnapshot(_ call: CAPPluginCall) {
+        call.resolve(["snapshot": SharedStore.shared.snapshot.flatMap(json) ?? NSNull()])
+    }
+
+    @objc func request(_ call: CAPPluginCall) {
+        guard let session = SessionVault.load(), !session.readerUrl.isEmpty else { return fail(call, "UNAVAILABLE") }
+        let method = (call.getString("method") ?? "GET").uppercased()
+        let body = call.getString("body").map { Data($0.utf8) }
+        guard ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].contains(method), (body?.count ?? 0) <= Self.maxBody,
+              let url = SafeAddress.service(path: call.getString("path") ?? "", readerUrl: session.readerUrl)
+        else { return invalid(call) }
+        let wait = min(180, max(1, (call.getDouble("timeoutMs") ?? 30_000) / 1000))
+        var request = URLRequest(url: url, timeoutInterval: wait)
+        request.httpMethod = method
+        request.httpBody = method == "GET" || method == "HEAD" ? nil : body
+        let own: Set<String> = ["host", "origin", "referer", "cookie", "content-length", "connection"]
+        for (name, value) in call.getObject("headers") ?? [:] where !own.contains(name.lowercased()) {
+            if let value = value as? String { request.setValue(value, forHTTPHeaderField: name) }
+        }
+        request.setValue(SafeAddress.origin(session.readerUrl), forHTTPHeaderField: "Origin")
+        Task {
+            do {
+                let (data, response) = try await Network.send(request, limit: Self.maxBody)
+                var headers: [String: String] = [:]
+                for (name, value) in response.allHeaderFields {
+                    let name = "\(name)".lowercased()
+                    if name != "set-cookie" { headers[name] = "\(value)" }
+                }
+                call.resolve([
+                    "status": response.statusCode, "headers": headers, "body": String(decoding: data, as: UTF8.self),
+                ])
+            } catch { self.fail(call, "UNAVAILABLE") }
+        }
+    }
+
+    // MARK: Listen
+
+    @objc func speechStart(_ call: CAPPluginCall) {
+        struct Request: Decodable {
+            var items: [SpeechItem]
+            var itemIndex: Int?
+            var chunk: Int?
+            var rate: Double?
+        }
+        guard let start: Request = decode(call), !start.items.isEmpty, start.items.count <= 100 else {
+            return invalid(call)
+        }
+        Task { @MainActor in
+            Speaker.shared.start(
+                start.items, itemIndex: start.itemIndex ?? 0, chunk: start.chunk ?? 0, rate: start.rate ?? 1)
+                ? call.resolve() : self.fail(call, "UNAVAILABLE")
+        }
+    }
+
+    @objc func speechPause(_ call: CAPPluginCall) { speak(call) { $0.pause() } }
+    @objc func speechResume(_ call: CAPPluginCall) { speak(call) { $0.resume() } }
+    @objc func speechStop(_ call: CAPPluginCall) { speak(call) { $0.stop() } }
+    @objc func speechSkip(_ call: CAPPluginCall) {
+        let (blocks, items) = (call.getInt("blocks") ?? 0, call.getInt("items") ?? 0)
+        speak(call) { $0.skip(blocks: blocks, items: items) }
+    }
+    @objc func speechSetRate(_ call: CAPPluginCall) {
+        guard let rate = call.getDouble("rate") else { return invalid(call) }
+        speak(call) { $0.setRate(rate) }
+    }
+    @objc func speechState(_ call: CAPPluginCall) {
+        Task { @MainActor in call.resolve(Speaker.shared.state.data) }
+    }
+
+    private func speak(_ call: CAPPluginCall, _ action: @escaping @MainActor (Speaker) -> Void) {
+        Task { @MainActor in
+            action(Speaker.shared)
+            call.resolve()
+        }
+    }
+
+    // MARK: System
+
+    @objc func share(_ call: CAPPluginCall) {
+        guard let url = SafeAddress.web(call.getString("url") ?? "") else { return invalid(call) }
+        let text = call.getString("text") ?? ""
+        present(call, text.isEmpty ? [url] : [text, url])
+    }
+
+    @objc func saveFile(_ call: CAPPluginCall) {
+        guard let name = call.getString("name"), let text = call.getString("text"), !name.isEmpty, name.count <= 200,
+              !name.hasPrefix("."), !name.contains("/"), !name.contains("\\"), text.utf8.count <= Self.maxBody
+        else { return invalid(call) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let file = folder.appendingPathComponent(name)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: file, options: .completeFileProtection)
+        } catch { return fail(call, "UNAVAILABLE") }
+        present(call, [file]) { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    private func present(_ call: CAPPluginCall, _ items: [Any], then: @escaping () -> Void = {}) {
+        Task { @MainActor in
+            guard let reader = self.reader else { return self.fail(call, "UNAVAILABLE") }
+            let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+            sheet.completionWithItemsHandler = { _, completed, _, _ in
+                then()
+                call.resolve(["completed": completed])
+            }
+            sheet.popoverPresentationController?.sourceView = reader.view
+            sheet.popoverPresentationController?.sourceRect = CGRect(
+                x: reader.view.bounds.midX, y: reader.view.bounds.maxY - 80, width: 1, height: 1)
+            (reader.presentedViewController ?? reader).present(sheet, animated: true)
+        }
+    }
+
+    @objc func haptic(_ call: CAPPluginCall) {
+        let kind = call.getString("kind") ?? ""
+        Task { @MainActor in
+            switch kind {
+            case "selection": UISelectionFeedbackGenerator().selectionChanged()
+            case "light": UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
+            case "warning": UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            default: return self.invalid(call)
+            }
+            call.resolve()
+        }
+    }
+
+    @objc func keepAwake(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        Task { @MainActor in
+            self.awake = on
+            UIApplication.shared.isIdleTimerDisabled = on
+            call.resolve()
+        }
+    }
+
+    @objc private func sleepAgain() { UIApplication.shared.isIdleTimerDisabled = false }
+    @objc private func wakeAgain() { UIApplication.shared.isIdleTimerDisabled = awake }
+
+    @objc func setAppearance(_ call: CAPPluginCall) {
+        guard let dark = call.getBool("dark") else { return invalid(call) }
+        Task { @MainActor in
+            self.reader?.setStatusBarStyle(dark ? .lightContent : .darkContent)
+            call.resolve()
+        }
+    }
+
+    // MARK: Notifications
+
+    @objc func notificationStatus(_ call: CAPPluginCall) { Task { call.resolve(await Notifier.status()) } }
+
+    @objc func requestNotifications(_ call: CAPPluginCall) {
+        Task {
+            await Notifier.request()
+            call.resolve(await Notifier.status())
+        }
+    }
+
+    @objc func setNotifications(_ call: CAPPluginCall) {
+        guard var settings: NotificationSettings = decode(call) else { return invalid(call) }
+        settings.feedIds = Array(settings.feedIds.filter { $0 > 0 }.prefix(2000))
+        settings.digestTimes = Array(settings.digestTimes.filter { NotificationSettings.time($0) != nil }.prefix(3))
+        Task { [settings] in
+            await Notifier.save(settings)
+            call.resolve()
+        }
+    }
+
+    @objc func testNotification(_ call: CAPPluginCall) {
+        Task { await Notifier.test() ? call.resolve() : self.fail(call, "UNAVAILABLE") }
+    }
+
+    @objc func openNotificationSettings(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                await UIApplication.shared.open(url)
+            }
+            call.resolve()
+        }
+    }
+
+    // MARK: On-device intelligence
+
+    @objc func intelligence(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            let reason = Summarizer.reason
+            call.resolve(["summarize": reason.isEmpty, "reason": reason, "translate": Translator.isSupported])
+        }
+    }
+
+    @objc func summarize(_ call: CAPPluginCall) {
+        guard let text = call.getString("text"), !text.isEmpty else { return invalid(call) }
+        let (title, language) = (call.getString("title") ?? "", call.getString("language") ?? "")
+        think(call) { ["text": try await Summarizer.summarize(title: title, text: text, language: language)] }
+    }
+
+    @objc func translate(_ call: CAPPluginCall) {
+        guard let texts = call.getArray("texts") as? [String], !texts.isEmpty, texts.count <= 2000,
+              let target = call.getString("target"), !target.isEmpty else { return invalid(call) }
+        let source = call.getString("source") ?? ""
+        think(call) {
+            let result = try await Translator.shared.translate(texts, source: source, target: target)
+            return ["texts": result.texts, "source": result.source]
+        }
+    }
+
+    private func think(_ call: CAPPluginCall, _ work: @escaping () async throws -> [String: Any]) {
+        Task {
+            do { call.resolve(try await work()) } catch DeviceError.blocked {
+                self.fail(call, "BLOCKED")
+            } catch DeviceError.cancelled { self.fail(call, "CANCELLED") } catch { self.fail(call, "UNAVAILABLE") }
+        }
+    }
+
+    // MARK: Launches and fold
+
+    @objc func takeLaunch(_ call: CAPPluginCall) {
+        let launch = SharedStore.shared.takeLaunch()
+        call.resolve(["route": launch?.route ?? "", "action": launch?.action ?? ""])
+    }
+
+    private func deliverLaunch() {
+        // Without a listener the launch stays for takeLaunch.
+        guard hasListeners("launch"), let launch = SharedStore.shared.takeLaunch() else { return }
+        notifyListeners("launch", data: ["route": launch.route, "action": launch.action])
+    }
+
+    private func tell(_ changes: [StoryChange]) {
+        for change in changes {
+            var data: [String: Any] = ["ids": [change.id]]
+            if let read = change.read { data["read"] = read }
+            if let starred = change.starred { data["starred"] = starred }
+            notifyListeners("storiesChanged", data: data, retainUntilConsumed: true)
+        }
+    }
+
+    @objc func foldPosture(_ call: CAPPluginCall) {
+        Task { @MainActor in call.resolve((self.reader?.fold ?? .none).data) }
+    }
+
+    func foldChanged(_ fold: Fold) { notifyListeners("foldPosture", data: fold.data) }
+
+    // MARK: Helpers
+
+    private func decode<T: Decodable>(_ call: CAPPluginCall) -> T? {
+        guard let data = try? JSONSerialization.data(withJSONObject: call.dictionaryRepresentation) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
+
+    private func json<T: Encodable>(_ value: T) -> Any? {
+        (try? JSONEncoder().encode(value)).flatMap { try? JSONSerialization.jsonObject(with: $0) }
+    }
+
+    private func invalid(_ call: CAPPluginCall) { fail(call, "INVALID_ARGUMENT") }
+    private func fail(_ call: CAPPluginCall, _ code: String) { call.reject(code, code) }
+}

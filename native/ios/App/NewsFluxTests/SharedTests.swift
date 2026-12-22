@@ -1,0 +1,156 @@
+import XCTest
+
+final class SharedTests: XCTestCase {
+    private var store: SharedStore!
+
+    override func setUp() {
+        store = SharedStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: store.folder) }
+
+    private func story(_ id: Int, read: Bool = false, at date: String = "2026-12-21T10:00:00Z") -> Story {
+        Story(
+            id: id, title: "Story \(id)", source: "Feed", feedId: 7, publishedAt: date, url: "https://example.org/\(id)",
+            excerpt: "First sentence. Second sentence.", image: "", starred: false, read: read)
+    }
+
+    private func snapshot(_ ids: [Int], unread: Int? = nil) -> Snapshot {
+        Snapshot(updatedAt: "2026-12-21T10:00:00Z", unread: unread ?? ids.count, essentials: ids.prefix(2).map { story($0) }, latest: ids.map { story($0) })
+    }
+
+    func testChangeIsVisibleAtOnceQueuedAndTold() {
+        store.publish(snapshot([1, 2, 3]))
+        store.change(StoryChange(id: 1, read: true))
+        XCTAssertEqual(store.snapshot?.unread, 2)
+        XCTAssertEqual(store.snapshot?.essentials.first?.read, true)
+        XCTAssertEqual(store.read(.queue, as: [StoryChange].self), [StoryChange(id: 1, read: true)])
+        XCTAssertEqual(store.takeOutbox(), [StoryChange(id: 1, read: true)])
+        XCTAssertEqual(store.takeOutbox(), [])
+    }
+
+    func testWaitingChangesWinOverAnOlderSnapshot() {
+        store.change(StoryChange(id: 1, read: true))
+        XCTAssertEqual(store.publish(snapshot([1, 2])).story(1)?.read, true)
+    }
+
+    func testQueueKeepsTheLatestValueAndItsLimit() {
+        let merged = SharedStore.merge(
+            [StoryChange(id: 1, read: true, starred: true)], [StoryChange(id: 1, starred: false)])
+        XCTAssertEqual(merged, [StoryChange(id: 1, read: true, starred: false)])
+        let many = SharedStore.merge([], (1...250).map { StoryChange(id: $0, read: true) })
+        XCTAssertEqual(many.count, 200)
+        XCTAssertEqual(many.last?.id, 250)
+    }
+
+    func testSentKeepsAChoiceMadeMeanwhile() {
+        store.change(StoryChange(id: 1, starred: true))
+        store.change(StoryChange(id: 1, starred: false))
+        store.sent([StoryChange(id: 1, starred: true)])
+        XCTAssertEqual(store.read(.queue, as: [StoryChange].self), [StoryChange(id: 1, starred: false)])
+        store.sent([StoryChange(id: 1, starred: false)])
+        XCTAssertEqual(store.read(.queue, as: [StoryChange].self), [])
+    }
+
+    func testFirstRunRecordsWithoutNews() {
+        XCTAssertEqual(store.newIds(among: [1, 2]), [])
+        XCTAssertEqual(store.newIds(among: [1, 2, 3]), [3])
+        XCTAssertEqual(store.newIds(among: [3]), [])
+    }
+
+    func testMergeKeepsEssentialsOrderWithoutReadStories() {
+        let old = Snapshot(updatedAt: "", unread: 3, essentials: [story(3), story(1), story(2)], latest: [])
+        let next = Refresher.merge(old, total: 2, unread: [story(1), story(3)])
+        XCTAssertEqual(next.essentials.map(\.id), [3, 1])
+        XCTAssertEqual(next.unread, 2)
+    }
+
+    func testMergeKeepsAStoryOlderThanTheAnswer() {
+        let old = Snapshot(updatedAt: "", unread: 500, essentials: [story(9, at: "2026-12-01T10:00:00Z")], latest: [])
+        let next = Refresher.merge(old, total: 500, unread: [story(1), story(2)])
+        XCTAssertEqual(next.essentials.map(\.id), [9])
+    }
+
+    func testLinks() {
+        func launch(_ text: String) -> Launch? { URL(string: text).flatMap(Launch.init(url:)) }
+        XCTAssertEqual(launch("newsflux://open/catch-up"), .catchUp)
+        XCTAssertEqual(launch("newsflux://open/entry/42"), .story(42))
+        XCTAssertEqual(launch("newsflux://open/listen"), .listen)
+        XCTAssertEqual(launch("newsflux://open/entry/-1"), .home)
+        XCTAssertEqual(launch("newsflux://delete/everything"), .home)
+        XCTAssertNil(launch("https://example.org"))
+        let wanted = "/subscribe?url=https%3A%2F%2Fexample.org%2Ffeed%3Fa%3D1%26b%3D2"
+        XCTAssertEqual(launch("feed://example.org/feed?a=1&b=2")?.route, wanted)
+        XCTAssertEqual(launch("feed:https://example.org/feed?a=1&b=2")?.route, wanted)
+        XCTAssertEqual(launch("newsflux://subscribe?url=https%3A%2F%2Fexample.org%2Ffeed%3Fa%3D1%26b%3D2")?.route, wanted)
+        XCTAssertEqual(launch("newsflux://subscribe?url=javascript:alert(1)"), .home)
+        for item in [Launch.home, .catchUp, .starred, .listen, .search, .story(5)] {
+            XCTAssertEqual(Launch(url: item.link), item)
+        }
+    }
+
+    func testAddresses() {
+        XCTAssertEqual(SafeAddress.server(" https://rss.example.org/miniflux/ "), "https://rss.example.org/miniflux")
+        for bad in ["http://example.org", "https://a:b@example.org", "https://example.org?x=1", "ftp://x", ""] {
+            XCTAssertNil(SafeAddress.server(bad), bad)
+        }
+        let reader = "https://news.example.org"
+        XCTAssertEqual(SafeAddress.service(path: "/api/x?y=1", readerUrl: reader)?.absoluteString, reader + "/api/x?y=1")
+        for bad in ["/v1/entries", "/api/../v1", "/api/%2e%2e/v1", "//evil.example/api/", "https://evil.example/api/"] {
+            XCTAssertNil(SafeAddress.service(path: bad, readerUrl: reader), bad)
+        }
+    }
+
+    func testPlainText() {
+        XCTAssertEqual(PlainText.text("<p>Ol&aacute;,&nbsp;mundo &#8211; <b>dia</b></p><script>x()</script><p>B &amp; C"), "Olá, mundo – dia B & C")
+        XCTAssertEqual(PlainText.decode("a & b &unknown; &#x41;"), "a & b &unknown; A")
+        XCTAssertEqual(PlainText.firstImage(#"<img class="a" src="https://example.org/a.jpg?x=1&amp;y=2">"#), "https://example.org/a.jpg?x=1&y=2")
+        XCTAssertEqual(PlainText.shorten("One sentence here. Another that is longer.", limit: 30), "One sentence here.")
+    }
+
+    func testServerAnswer() throws {
+        let data = Data(#"{"total":2,"entries":[{"id":5,"title":"A &amp; B","url":"https://e.org/5","published_at":"2026-12-21T10:00:00.123456-03:00","content":"<p>Text</p>","starred":true,"status":"unread","feed_id":3,"feed":{"title":"F"},"enclosures":[{"url":"https://e.org/i.jpg","mime_type":"image/jpeg"}]},{"id":6,"enclosures":null}]}"#.utf8)
+        let answer = try MinifluxClient.parse(data)
+        XCTAssertEqual(answer.total, 2)
+        XCTAssertEqual(answer.stories[0].title, "A & B")
+        XCTAssertEqual(answer.stories[0].image, "https://e.org/i.jpg")
+        XCTAssertNotNil(answer.stories[0].published)
+        XCTAssertEqual(answer.stories[1].title, "Untitled story")
+    }
+
+    func testSpeechQueue() {
+        func item(_ id: Int, _ blocks: [Int]) -> SpeechItem {
+            SpeechItem(entryId: id, title: "T\(id)", source: "", image: "", lang: "en", chunks: blocks.map { .init(text: "text", block: $0) })
+        }
+        var queue = SpeechQueue(items: [item(0, []), item(1, [0, 1, 1, 2]), item(2, [0])], index: 1)
+        XCTAssertEqual(queue.item?.entryId, 1)
+        queue.skip(blocks: 1)
+        XCTAssertEqual(queue.chunk, 1)
+        XCTAssertTrue(queue.advance())
+        queue.skip(blocks: 1)
+        XCTAssertEqual(queue.block, 2)
+        queue.skip(blocks: 9)
+        XCTAssertEqual(queue.chunk, 3)
+        XCTAssertTrue(queue.advance())
+        XCTAssertEqual(queue.item?.entryId, 2)
+        XCTAssertFalse(queue.advance())
+        queue.skip(items: -5)
+        XCTAssertEqual(queue.item?.entryId, 1)
+        XCTAssertNil(SpeechQueue(items: []).text)
+    }
+
+    func testSpeechItem() {
+        var item = story(1)
+        item.title = "O governo anunciou hoje novas medidas"
+        item.excerpt = "O governo anunciou hoje novas medidas. A decisão foi publicada nesta terça-feira em Brasília."
+        let speech = SpeechBuilder.item(item)
+        XCTAssertEqual(speech.lang, "pt")
+        XCTAssertEqual(speech.chunks.map(\.text), [item.title, "Feed", "A decisão foi publicada nesta terça-feira em Brasília."])
+        XCTAssertEqual(speech.blockCount, 3)
+    }
+
+    func testTimes() {
+        let settings = NotificationSettings(digestTimes: ["18:30", "07:00", "25:00", "7:00", "12:00", "20:00"])
+        XCTAssertEqual(settings.times.map { $0.hour }, [7, 12, 18])
+    }
+}
