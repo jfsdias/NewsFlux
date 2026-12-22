@@ -161,11 +161,10 @@
 }
 
 .discover-row-source {
-  overflow: hidden;
+  min-width: 0;
   color: var(--nf-text-secondary);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .discover-row-meta time {

@@ -6,6 +6,6 @@ Source for the retired definitions: commit `86922a91d4aa7b4d0540072a521dd8410cca
 
 - R4.4: `bash archive/retired-ci/r44-static-check.sh` reproduces the syntax, Python 3.9 grammar and prohibited-pattern checks from the historical workflow. Its disposable Docker image build and root procedure rehearsal remain historical and are **not** safe to run against a production host; consult the pinned workflow and test scripts in a disposable isolated environment before any separate decision to run them.
 
-The historical UX-REACH diagnostic scripts remain under `tests/aux/ux-reach-01/`. Their runner requires exact baseline and candidate checkouts, compatible locked dependencies and the pinned browser described by the historical `.github/workflows/ux-reach-01-pen-drag-diagnostic.yaml` at the same commit. A future execution must independently validate these prerequisites.
+The UX-REACH suite, its CI job and the historical diagnostic scripts tested the draggable floating Mark All button. They left the tree with the button, which became an item of the list's More menu on phones; retrieve `tests/aux/ux-reach-e2e/` and `tests/aux/ux-reach-01/` from Git history (last present at commit `c8a80417dcf63052e7fccedcd16b7fba1f085d5d`).
 
 Do not run deployment, teardown, canary or provider access as part of these checks. No production test, live provider test, branch protection validation or end-to-end historical rehearsal is implied by preserving these files.

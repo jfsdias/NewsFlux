@@ -18,8 +18,6 @@
     "tests/aux/pilot-e2e/check-compose-tls.mjs",
     "tests/aux/playwright/*.config.js",
     "tests/aux/reader-ai-e2e/**/*.spec.js",
-    "tests/aux/ux-reach-e2e/**/*.js",
-    "tests/aux/ux-reach-01/*.spec.js",
     "tests/aux/synthetic/*.js",
     "research/personalization-pilot/**/*.js",
     "e2e/**/*.spec.js",

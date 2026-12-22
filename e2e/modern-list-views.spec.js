@@ -537,6 +537,28 @@ test.describe("MODERN-LIST chrome", () => {
         ".list-title-picker-popup .arco-divider, .list-title-picker-popup .list-menu-divider",
       ),
     ).toHaveCount(1)
+    // A folder name is a title: a long one wraps inside the popover and is never cut.
+    const longName = await page
+      .locator(".list-title-picker-name")
+      .last()
+      .evaluate((node) => {
+        const text = node.textContent
+        node.firstChild.data =
+          "Neighbourhood associations, libraries and the regional transport plan"
+        const name = node.getBoundingClientRect()
+        const item = node.closest("[role='menuitem']").getBoundingClientRect()
+        const result = {
+          clipped:
+            node.scrollWidth > node.clientWidth || getComputedStyle(node).overflow !== "visible",
+          inside: name.top >= item.top && name.bottom <= item.bottom && name.right <= item.right,
+          lines: Math.round(name.height / 20),
+        }
+        node.firstChild.data = text
+        return result
+      })
+    expect(longName.clipped).toBe(false)
+    expect(longName.inside).toBe(true)
+    expect(longName.lines).toBeGreaterThan(1)
     await page.getByRole("menuitem", { name: /^Kitchen, \d+ unread$/ }).click()
     await expect(page).toHaveURL(/\/category\/12$/)
     await expect(page.locator(".list-hero .list-title")).toContainText("Kitchen")

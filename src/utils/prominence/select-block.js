@@ -1,5 +1,13 @@
 // The caller passes one unsealed run. Never pair across a day, block or page boundary.
-export default function selectBlock(block, prominence, rules, width, selected) {
+export default function selectBlock(
+  block,
+  prominence,
+  rules,
+  width,
+  selected,
+  followsLead = false,
+  precedesLead = false,
+) {
   const eligible = block
     .filter(({ id, status }) => {
       const record = prominence?.get(id)
@@ -11,7 +19,11 @@ export default function selectBlock(block, prominence, rules, width, selected) {
   }
   const best = eligible[0].id
   const { gate, score } = prominence.get(best)
-  if (gate == null || score >= gate) {
+  if (
+    !(followsLead && best === block[0].id) &&
+    !(precedesLead && best === block.at(-1).id) &&
+    (gate == null || score >= gate)
+  ) {
     selected.set(best, "lead")
     eligible.shift()
   }

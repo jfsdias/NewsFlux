@@ -192,9 +192,9 @@
 }
 
 .app[data-window-class="COMPACT"] .entry-col > .entry-list.entry-list {
-  /* With the end spacer (room for the floating Mark all as read) the last row stops where it did
-     when the column stopped above the bar. */
-  --entry-list-pad-bottom: var(--nf-floating-bar-clearance);
+  /* The last row clears the bottom navigation. */
+  /* The last row ends 16px above the bar, so its separator does not touch the glass. */
+  --entry-list-pad-bottom: calc(var(--nf-floating-bar-clearance) + 16px);
   scroll-padding-bottom: var(--nf-floating-bar-clearance);
 }
 
@@ -253,8 +253,7 @@
   pointer-events: auto;
 }
 
-.list-control-rail .arco-btn.list-rail-button,
-.list-control-rail .mark-all-read-floating:not(.mark-all-read-floating--active) .arco-btn {
+.list-control-rail .arco-btn.list-rail-button {
   box-sizing: border-box;
   width: var(--list-rail-size);
   min-width: var(--list-rail-size);
@@ -262,12 +261,6 @@
   padding: 0;
   border-radius: 50%;
   font-size: 18px;
-}
-
-.list-control-rail .mark-all-read-floating:not(.mark-all-read-floating--active) {
-  flex: none;
-  width: var(--list-rail-size);
-  height: var(--list-rail-size);
 }
 
 .app[data-touch-ui] .entry-col--rail {

@@ -182,15 +182,15 @@ html[data-status-scrim="on"] .pwa-status-bar {
 
 /* Feedback (Undo above all) sits at the bottom, never over the list header or title, on every
    touch layout and on every window narrower than 1100px. It clears the docked list footer
-   (8px + 48px + 8px) and, on compact windows, the floating bottom bar (56px + inset + safe area) and the floating
-   Mark all as read pill (16px above the bar, up to 52px tall) so it never blocks those controls. */
+   (8px + 48px + 8px) and, on compact windows, the floating bottom bar, so it never blocks those
+   controls. */
 .arco-notification-wrapper {
   --nf-snackbar-bottom: calc(env(safe-area-inset-bottom, 0px) + 64px + 8px);
 }
 
 @media screen and (max-width: 599px) and (min-height: 480px) {
   .arco-notification-wrapper {
-    --nf-snackbar-bottom: calc(var(--nf-floating-bar-clearance) + 16px + 52px + 12px);
+    --nf-snackbar-bottom: calc(var(--nf-floating-bar-clearance) + 12px);
   }
 }
 
@@ -211,7 +211,8 @@ html[data-status-scrim="on"] .pwa-status-bar {
   }
 }
 
-/* Undo snackbar: one line (message, Undo), 44px action, announced as an alert like every notice. */
+/* Undo snackbar: message beside Undo, 44px action, announced as an alert like every notice. The
+   message names the source, and a source's name is never cut: it wraps. */
 .arco-notification.nf-snackbar {
   box-sizing: border-box;
   width: min(
@@ -246,11 +247,9 @@ html[data-status-scrim="on"] .pwa-status-bar {
   flex: 1 1 0;
   min-width: 0;
   margin: 0;
-  overflow: hidden;
   font-size: 14px;
   line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .nf-snackbar .arco-notification-content {

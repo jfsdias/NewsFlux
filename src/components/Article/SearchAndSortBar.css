@@ -311,8 +311,8 @@
 
   .mobile-date-picker-popup .arco-picker-week-list-item {
     height: 32px;
-    font-size: 14px;
-    line-height: 32px;
+    font-size: min(0.875rem, 17px); /* seven names share the width */
+    line-height: min(2rem, 32px); /* stays inside the 32px cell with large text */
   }
 
   .mobile-date-picker-popup .arco-picker-body {
@@ -334,7 +334,7 @@
     min-width: 32px;
     height: 32px;
     font-size: 14px;
-    line-height: 32px;
+    line-height: min(2rem, 32px); /* stays inside the 32px cell with large text */
   }
 
   .mobile-date-picker-popup .arco-picker-footer-extra-wrapper {
@@ -752,8 +752,8 @@
   border-radius: 22px;
   background-color: var(--nf-glass-fill);
   box-shadow: var(--nf-glass-shadow);
-  backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
   -webkit-backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
+  backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
   padding: 0;
   color: var(--nf-text-primary, var(--color-text-1));
   font-size: 20px;
@@ -872,6 +872,7 @@ body[arco-theme="dark"]
 }
 
 .list-options-menu .arco-dropdown-menu-item {
+  height: auto; /* a label wraps with large text */
   padding: 0 16px;
   font: var(--nf-type-body);
 }
@@ -895,9 +896,8 @@ body[arco-theme="dark"]
 .list-menu-item-label {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .list-menu-item-value {

@@ -13,7 +13,6 @@ const PHONE = { width: 390, height: 844 }
 const DUO_OPEN = { width: 951, height: 669 }
 const LIST_SCROLLER =
   ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper"
-const MIN_TOUCH_TARGET = 44
 
 const openList = (openApp, { viewport, layout, path = "/all", settings = {} }) =>
   openApp({
@@ -66,10 +65,8 @@ for (const layout of ["column", "card"]) {
   }) => {
     const { page } = await openList(openApp, { viewport: PHONE, layout })
     const button = page.getByRole("button", { name: "Mark all as read", exact: true })
-    await expect(button).toBeVisible()
+    await expect(button).toHaveCount(0)
     await scrollToEnd(page)
-
-    const buttonBox = await button.boundingBox()
     const navBox = await page.locator(".compact-nav-bar .compact-nav-items").boundingBox()
     const lastRow = await page.evaluate(() => {
       const rows = [...document.querySelectorAll(".article-entry-card-shell")]
@@ -80,11 +77,6 @@ for (const layout of ["column", "card"]) {
       return { x: box.x, y: box.y, width: box.width, height: box.height }
     })
 
-    expect(buttonBox.width).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET)
-    expect(buttonBox.height).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET)
-    // Icon only: the pill's text no longer takes width.
-    expect(buttonBox.width).toBeLessThanOrEqual(64)
-    expect(intersects(rect(lastRow), rect(buttonBox))).toBe(false)
     expect(intersects(rect(lastRow), rect(navBox))).toBe(false)
   })
 }
