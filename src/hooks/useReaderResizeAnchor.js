@@ -9,10 +9,8 @@ import {
 
 const READER_BLOCKS = ".article-header, .article-body > *"
 
-const captureAnchor = (scroller) => {
-  const block = findScrollAnchor(scroller, READER_BLOCKS)
-  return block && { ...block, text: findTextAnchor(scroller, block.element) }
-}
+// The line of text is looked up once the scroll rests: its cost must not land on scroll frames.
+const SCROLL_REST_MS = 120
 
 /**
  * Folding or unfolding the device changes the reader's width (full screen <-> split pane) and
@@ -32,7 +30,18 @@ export default function useReaderResizeAnchor({ entryId, scrollMode, scrollRef }
     let width = scroller.clientWidth
     let anchor = null
     let frame = 0
+    let restTimer = 0
     let restoredTop = null
+    const captureAnchor = () => {
+      const block = findScrollAnchor(scroller, READER_BLOCKS)
+      anchor = block
+      globalThis.clearTimeout(restTimer)
+      restTimer = globalThis.setTimeout(() => {
+        if (block && anchor === block && scroller.clientWidth === width) {
+          block.text = findTextAnchor(scroller, block.element)
+        }
+      }, SCROLL_REST_MS)
+    }
     const capture = () => {
       frame = 0
       // A width change that the observer has not reported yet must not replace the anchor.
@@ -41,7 +50,7 @@ export default function useReaderResizeAnchor({ entryId, scrollMode, scrollRef }
         return
       }
       restoredTop = null
-      anchor = captureAnchor(scroller)
+      captureAnchor()
     }
     const handleScroll = () => {
       frame ||= globalThis.requestAnimationFrame(capture)
@@ -51,12 +60,14 @@ export default function useReaderResizeAnchor({ entryId, scrollMode, scrollRef }
         return
       }
       width = scroller.clientWidth
+      globalThis.clearTimeout(restTimer)
       if (anchor?.element.isConnected) {
         scroller.scrollTop =
-          getTextAnchoredScrollTop(scroller, anchor.text) ?? getAnchoredScrollTop(scroller, anchor)
+          getTextAnchoredScrollTop(scroller, anchor.text ?? null) ??
+          getAnchoredScrollTop(scroller, anchor)
         restoredTop = scroller.scrollTop
       } else {
-        anchor = captureAnchor(scroller)
+        captureAnchor()
       }
     })
 
@@ -65,6 +76,7 @@ export default function useReaderResizeAnchor({ entryId, scrollMode, scrollRef }
     observer.observe(scroller)
     return () => {
       globalThis.cancelAnimationFrame(frame)
+      globalThis.clearTimeout(restTimer)
       scroller.removeEventListener("scroll", handleScroll)
       observer.disconnect()
     }

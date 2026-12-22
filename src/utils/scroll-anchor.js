@@ -29,6 +29,12 @@ export const getAnchoredScrollTop = (scroller, { element, fraction }) => {
   return scroller.scrollTop + box.top - scroller.getBoundingClientRect().top + fraction * box.height
 }
 
+const VISIBLE = /\S/gu
+const nextVisible = (text, offset) => {
+  VISIBLE.lastIndex = offset
+  return VISIBLE.exec(text)?.index ?? text.length - 1
+}
+
 const characterBox = (range, node, offset) => {
   range.setStart(node, offset)
   range.setEnd(node, offset + 1)
@@ -51,25 +57,26 @@ export const findTextAnchor = (scroller, element) => {
   const range = document.createRange()
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!node.data.trim()) {
-      continue
-    }
-    range.selectNodeContents(node)
-    const lastLine = [...range.getClientRects()].at(-1)
-    if (!lastLine || !isBelowEdge(lastLine)) {
+    // Only single characters are measured, a dozen or so per call: the boxes of a whole text node
+    // take several milliseconds in a code block of thousands of lines.
+    const last = node.data.trimEnd().length - 1
+    if (last < 0 || !isBelowEdge(characterBox(range, node, last))) {
       continue
     }
     // Lines only go down within a text node, so the first character past the edge can be halved to.
+    // Collapsed spaces have no box: the next visible character stands for them.
     let low = 0
-    let high = node.length - 1
+    let high = last
     while (low < high) {
       const middle = Math.floor((low + high) / 2)
-      if (isBelowEdge(characterBox(range, node, middle))) {
+      const visible = nextVisible(node.data, middle)
+      if (isBelowEdge(characterBox(range, node, visible))) {
         high = middle
       } else {
-        low = middle + 1
+        low = visible + 1
       }
     }
+    low = nextVisible(node.data, low)
     const box = characterBox(range, node, low)
     return isBelowEdge(box) ? { node, offset: low, top: box.top - edge } : null
   }
