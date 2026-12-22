@@ -30,8 +30,8 @@
 /* Title link keeps a 44px target even for one-line titles. */
 .article-content .article-header .article-title a {
   display: inline-block;
-  padding-block: 5px;
-  margin-block: -5px;
+  padding-block: 7px;
+  margin-block: -7px;
 }
 
 .article-meta-line .article-source-link {
