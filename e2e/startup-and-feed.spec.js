@@ -1,12 +1,39 @@
 import { cards, center, entriesRequests, entryIds } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
 test.describe("F01 Startup", () => {
-  test("F01-1: an authenticated cold start opens Home without page errors", async ({ openApp }) => {
+  test("F01-1: an authenticated cold start opens Home without page errors", async ({
+    openApp,
+    mock,
+  }) => {
     const { page, errors } = await openApp({ path: "/" })
 
     await expect(page.getByText("Highlights").first()).toBeVisible()
     expect(errors).toEqual([])
+
+    // While the server's version check is still running, the gate says what it is doing in plain
+    // words, with no product name in the loading copy.
+    const slow = await openApp({ path: "", width: 420, height: 912, touch: true })
+    let delayed = 0
+    await slow.context.route(`${mock.url}/v1/version`, async (route) => {
+      if (delayed >= 1) {
+        await route.continue()
+        return
+      }
+      delayed += 1
+      const response = await route.fetch()
+      await wait(1500)
+      await route.fulfill({ response })
+    })
+    await slow.page.goto("/")
+    await expect(slow.page.locator(".compatibility-gate .route-loading-status")).toBeVisible()
+    await expect(slow.page.locator(".route-loading-status p")).toHaveText(
+      "Connecting to your news server…",
+    )
+    await slow.context.unroute(`${mock.url}/v1/version`)
+    expect(slow.errors).toEqual([])
   })
 
   test("F01-2: without credentials the app redirects to the login form", async ({ openApp }) => {

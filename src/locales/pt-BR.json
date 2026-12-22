@@ -41,7 +41,7 @@
     "deep_link_invalid_description": "O link não contém um endereço de servidor válido."
   },
   "compatibility": {
-    "checking": "Verificando a compatibilidade com o Miniflux…",
+    "checking": "Conectando ao seu servidor de notícias…",
     "unsupported_title": "Versão do Miniflux não suportada",
     "unsupported_description": "ReactFlux exige Miniflux %{minimumVersion} ou mais recente. Versão detectada: %{detectedVersion}.",
     "unverifiable_title": "Não foi possível verificar a versão do Miniflux",
