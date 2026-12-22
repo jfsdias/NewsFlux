@@ -170,7 +170,7 @@ const ReaderTextSheet = ({ onClose, optimizedReading, visible }) => {
             type="button"
             onClick={() => changeSize(-1)}
           >
-            <span style={{ fontSize: 14 }}>A</span>
+            <span style={{ fontSize: "0.875rem" }}>A</span>
           </button>
           <div aria-hidden="true" className="reader-sheet__dots">
             {FONT_SIZE_STEPS.map((step, index) => (
@@ -184,7 +184,7 @@ const ReaderTextSheet = ({ onClose, optimizedReading, visible }) => {
             type="button"
             onClick={() => changeSize(1)}
           >
-            <span style={{ fontSize: 22 }}>A</span>
+            <span style={{ fontSize: "1.375rem" }}>A</span>
           </button>
         </div>
       </section>

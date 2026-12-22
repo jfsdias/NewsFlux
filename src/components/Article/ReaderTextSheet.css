@@ -19,7 +19,8 @@
 .arco-modal-wrapper.reader-sheet-wrap
   .arco-modal:has(.accessible-modal-close-button)
   .arco-modal-header {
-  height: 52px;
+  height: auto;
+  min-height: 52px;
   padding-inline: 16px 52px;
   border-bottom: 0;
 }

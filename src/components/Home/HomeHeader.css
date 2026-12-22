@@ -36,11 +36,9 @@
 
 .home-header-date {
   display: block;
-  overflow: hidden;
   color: var(--nf-text-tertiary, var(--color-text-3));
   font: var(--nf-type-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .home-header .list-header-button {

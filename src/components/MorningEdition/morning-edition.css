@@ -178,7 +178,7 @@ body[arco-theme="dark"] {
   flex: 0 0 auto;
   align-items: center;
   gap: 6px;
-  height: 36px;
+  min-height: 36px;
   padding: 0 16px;
   border: 1px solid var(--me-hairline);
   border-radius: 999px;
@@ -521,7 +521,7 @@ body[arco-theme="dark"] {
 }
 
 .mag-lead-headline {
-  font-size: clamp(22px, 1.6vw + 12px, 30px);
+  font-size: clamp(1.375rem, 1.6vw + 0.75rem, 1.875rem);
   line-height: 1.2;
 }
 
@@ -548,10 +548,8 @@ body[arco-theme="dark"] {
 .mag-lead-reading-time {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
   color: var(--card-accent);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* A tall lead (a portrait page) has room for more of the excerpt. */
@@ -563,7 +561,7 @@ body[arco-theme="dark"] {
 }
 
 /* A narrow lead keeps the Summarize icon and drops its word. */
-@container mag-lead (max-width: 340px) {
+@container mag-lead (max-width: 21.25rem) {
   .mag-summarize {
     padding: 0;
   }
