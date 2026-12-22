@@ -1,7 +1,9 @@
 .edit-modal {
   box-sizing: border-box;
   max-height: calc(100vh - 32px);
-  max-height: calc(100dvh - 32px);
+  max-height: calc(
+    100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
   max-width: calc(100vw - 32px);
   overflow: hidden;
   width: min(520px, calc(100vw - 32px)) !important;
@@ -9,21 +11,27 @@
 
 @supports (height: 100dvh) {
   .edit-modal {
-    max-height: calc(100dvh - 32px);
+    max-height: calc(
+      100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+    );
   }
 }
 
 .edit-modal .arco-modal-content {
   box-sizing: border-box;
   max-height: calc(100vh - 145px);
-  max-height: calc(100dvh - 145px);
+  max-height: calc(
+    100dvh - 145px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
   overflow-x: hidden;
   overflow-y: auto;
 }
 
 @supports (height: 100dvh) {
   .edit-modal .arco-modal-content {
-    max-height: calc(100dvh - 145px);
+    max-height: calc(
+      100dvh - 145px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+    );
   }
 }
 

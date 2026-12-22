@@ -9,7 +9,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import android.annotation.SuppressLint
 import androidx.core.app.NotificationManagerCompat
-import io.github.jfsdias.newsflux.MainActivity
+import io.github.jfsdias.newsflux.intents.LinkActivity
 import io.github.jfsdias.newsflux.R
 import io.github.jfsdias.newsflux.core.NotificationSettings
 import io.github.jfsdias.newsflux.core.Snapshot
@@ -50,7 +50,7 @@ class Notifier(private val context: Context) {
     }
 
     private fun contentIntent(route: String, action: String, entryId: Long? = null, notifId: Int = 0): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java).apply {
+        val intent = Intent(context, LinkActivity::class.java).apply {
             setAction(Intent.ACTION_VIEW)
             putExtra(EXTRA_ROUTE, route)
             putExtra(EXTRA_ACTION, action)

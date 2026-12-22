@@ -48,7 +48,7 @@ import androidx.glance.layout.size
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import io.github.jfsdias.newsflux.MainActivity
+import io.github.jfsdias.newsflux.intents.LinkActivity
 import io.github.jfsdias.newsflux.R
 import io.github.jfsdias.newsflux.core.Outside
 import io.github.jfsdias.newsflux.core.Snapshot
@@ -210,7 +210,7 @@ private fun IconButton(@DrawableRes icon: Int, label: Int, action: Action) {
 
 @Composable
 private fun openLink(path: String): Action = actionStartActivity(
-    Intent(Intent.ACTION_VIEW, "newsflux://open/$path".toUri(), LocalContext.current, MainActivity::class.java),
+    Intent(Intent.ACTION_VIEW, "newsflux://open/$path".toUri(), LocalContext.current, LinkActivity::class.java),
 )
 
 private fun listen(context: Context): Action =

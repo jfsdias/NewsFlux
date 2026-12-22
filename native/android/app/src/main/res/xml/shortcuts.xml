@@ -7,7 +7,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:data="newsflux://open/catch-up"
-            android:targetClass="io.github.jfsdias.newsflux.MainActivity"
+            android:targetClass="io.github.jfsdias.newsflux.intents.LinkActivity"
             android:targetPackage="io.github.jfsdias.newsflux" />
     </shortcut>
     <shortcut
@@ -17,7 +17,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:data="newsflux://open/listen"
-            android:targetClass="io.github.jfsdias.newsflux.MainActivity"
+            android:targetClass="io.github.jfsdias.newsflux.intents.LinkActivity"
             android:targetPackage="io.github.jfsdias.newsflux" />
     </shortcut>
     <shortcut
@@ -27,7 +27,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:data="newsflux://open/starred"
-            android:targetClass="io.github.jfsdias.newsflux.MainActivity"
+            android:targetClass="io.github.jfsdias.newsflux.intents.LinkActivity"
             android:targetPackage="io.github.jfsdias.newsflux" />
     </shortcut>
     <shortcut
@@ -37,7 +37,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:data="newsflux://open/search"
-            android:targetClass="io.github.jfsdias.newsflux.MainActivity"
+            android:targetClass="io.github.jfsdias.newsflux.intents.LinkActivity"
             android:targetPackage="io.github.jfsdias.newsflux" />
     </shortcut>
 </shortcuts>

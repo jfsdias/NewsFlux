@@ -66,6 +66,18 @@ object Addresses {
     }
 
     /**
+     * True for an address that is only reachable on a home or private network: the private
+     * ranges, link-local, the shared range Tailscale uses and the IPv6 unique local range.
+     */
+    fun isPrivate(address: ByteArray): Boolean {
+        val a = address[0].toInt() and 0xFF
+        val b = address[1].toInt() and 0xFF
+        if (address.size == 16) return a and 0xFE == 0xFC || (a == 0xFE && b and 0xC0 == 0x80)
+        return a == 10 || (a == 172 && b in 16..31) || (a == 192 && b == 168) ||
+            (a == 169 && b == 254) || (a == 100 && b in 64..127)
+    }
+
+    /**
      * The optional services live under /api/ of the reader's own address.
      * Returns the resolved URL only when it stays on that origin.
      */

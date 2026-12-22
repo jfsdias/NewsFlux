@@ -1,7 +1,6 @@
 package io.github.jfsdias.newsflux
 
 import android.app.assist.AssistContent
-import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -15,7 +14,6 @@ import io.github.jfsdias.newsflux.bridge.BridgeEvents
 import io.github.jfsdias.newsflux.bridge.NewsFluxNative
 import io.github.jfsdias.newsflux.core.Posture
 import io.github.jfsdias.newsflux.fold.FoldTracker
-import io.github.jfsdias.newsflux.intents.LaunchRouter
 import kotlinx.coroutines.launch
 import com.getcapacitor.JSObject
 
@@ -23,6 +21,7 @@ import com.getcapacitor.JSObject
  * The reader activity. The plugin is registered before super.onCreate. The
  * activity is not recreated on fold/rotation/resize (configChanges), so the
  * WebView keeps its state; fold changes are reported through foldPosture.
+ * Links arrive through intents/LinkActivity.
  */
 class MainActivity : BridgeActivity() {
 
@@ -34,16 +33,7 @@ class MainActivity : BridgeActivity() {
             window.attributes.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
-        // A restored activity, or one opened from the recent apps, keeps its page.
-        val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
-        if (!again) LaunchRouter.handle(this, intent)
         observeFold()
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        LaunchRouter.handle(this, intent)
     }
 
     override fun onStop() {

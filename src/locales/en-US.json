@@ -27,6 +27,7 @@
     "need_help": "Need more info?",
     "miniflux_official_website": "Go to Miniflux official website",
     "error": "Login failed",
+    "local_network_denied": "Your server is on a private network. In Android settings, allow “Nearby devices” for NewsFlux, then try again.",
     "invalid_identity": "The server returned an invalid user identity.",
     "api_key_consent_label": "Create a dedicated Miniflux API key for this device instead of storing my password locally",
     "api_key_consent_required": "Please confirm that NewsFlux may create a dedicated Miniflux API key before signing in with a password.",

@@ -56,7 +56,9 @@
   flex-direction: column;
   width: 400px;
   max-height: calc(100vh - 16px);
-  max-height: calc(100dvh - 16px);
+  max-height: calc(
+    100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
 }
 
 /* Arco's focus lock may wrap the header, body and footer in one flex item. */

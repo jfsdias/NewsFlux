@@ -42,6 +42,7 @@ import io.github.jfsdias.newsflux.shortcuts.Shortcuts
 import io.github.jfsdias.newsflux.widget.Widgets
 import org.json.JSONObject
 import java.io.File
+import java.net.InetAddress
 import java.util.concurrent.Executors
 
 /**
@@ -52,6 +53,7 @@ import java.util.concurrent.Executors
     name = "NewsFluxNative",
     permissions = [
         Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications"),
+        Permission(strings = [Manifest.permission.ACCESS_LOCAL_NETWORK], alias = "localNetwork"),
     ],
 )
 @OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -112,6 +114,48 @@ class NewsFluxNative : Plugin() {
     private fun store() = Store.of(requireContext())
     private fun creds() = Credentials(requireContext())
     private fun requireContext() = bridge?.context ?: throw IllegalStateException("no context")
+
+    // ---------------------------------------------------------- server access
+
+    /**
+     * From Android 17 a server at home, or on a private network such as Tailscale, is out of
+     * reach until the owner allows it. Asks only when one of the addresses is really there.
+     */
+    @PluginMethod
+    fun prepareServer(call: PluginCall) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
+            getPermissionState("localNetwork") == PermissionState.GRANTED
+        ) {
+            serverAccess(call, "granted", asked = false)
+            return
+        }
+        val hosts = listOf("server", "readerUrl").mapNotNull { key ->
+            call.getString(key)?.let(Addresses::web)?.let { Uri.parse(it).host }
+        }
+        executor.execute {
+            val local = hosts.any { host ->
+                runCatching { InetAddress.getAllByName(host) }.getOrNull()
+                    ?.any { Addresses.isPrivate(it.address) } == true
+            }
+            if (local) {
+                activity.runOnUiThread {
+                    requestPermissionForAlias("localNetwork", call, "localNetworkCallback")
+                }
+            } else {
+                serverAccess(call, "granted", asked = false)
+            }
+        }
+    }
+
+    @PermissionCallback
+    fun localNetworkCallback(call: PluginCall) {
+        val granted = getPermissionState("localNetwork") == PermissionState.GRANTED
+        serverAccess(call, if (granted) "granted" else "denied", asked = true)
+    }
+
+    private fun serverAccess(call: PluginCall, status: String, asked: Boolean) {
+        call.resolve(JSObject().put("status", status).put("asked", asked))
+    }
 
     // ---------------------------------------------------------------- session
 

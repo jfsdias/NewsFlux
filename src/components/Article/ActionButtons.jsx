@@ -57,6 +57,7 @@ import { dataState } from "@/store/dataState"
 import { requestMuteSource } from "@/store/muteState"
 import { markReaderCoachSeen, readerCoachSeenState } from "@/store/readerCoachState"
 import { settingsState } from "@/store/settingsState"
+import { narrowBookState } from "@/store/splitViewState"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
 import {
   fitReaderRail,
@@ -115,6 +116,7 @@ const ActionButtons = ({
   const moreButtonRef = useRef(null)
   const actionButtonsRef = useRef(null)
   const coachSeen = useStore(readerCoachSeenState)
+  const isNarrowBook = useStore(narrowBookState)
   const isCoachVisible = shouldShowReaderCoach({ immersive, seen: coachSeen })
 
   const isForcedVisible =
@@ -905,11 +907,12 @@ const ActionButtons = ({
       tone,
     }))
 
-    // As in the classic reader, Back only hides with the rail on compact windows; elsewhere it
-    // stays pinned in its corner (the text column leaves room for it).
+    // As in the classic reader, Back only hides with the rail on compact windows and on the narrow
+    // pages of a half-open foldable; elsewhere it stays pinned in its corner (the text column leaves
+    // room for it).
     const chromeClassName = [
       "imm-chrome",
-      showActionBar ? "" : "imm-chrome--pinned-back",
+      showActionBar || isNarrowBook ? "" : "imm-chrome--pinned-back",
       isVisible ? "" : "imm-chrome--hidden",
     ]
       .filter(Boolean)

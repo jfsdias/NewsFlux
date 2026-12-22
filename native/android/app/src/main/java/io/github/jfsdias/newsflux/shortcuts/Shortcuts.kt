@@ -6,7 +6,7 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
-import io.github.jfsdias.newsflux.MainActivity
+import io.github.jfsdias.newsflux.intents.LinkActivity
 import io.github.jfsdias.newsflux.R
 import io.github.jfsdias.newsflux.core.Store
 
@@ -21,7 +21,7 @@ object Shortcuts {
                 ShortcutInfoCompat.Builder(context, "story_${story.id}")
                     .setShortLabel(story.title.ifEmpty { story.source })
                     .setIcon(IconCompat.createWithResource(context, R.drawable.shortcut_story))
-                    .setIntent(Intent(Intent.ACTION_VIEW, "newsflux://open/entry/${story.id}".toUri(), context, MainActivity::class.java))
+                    .setIntent(Intent(Intent.ACTION_VIEW, "newsflux://open/entry/${story.id}".toUri(), context, LinkActivity::class.java))
                     .setRank(rank)
                     .build()
             },

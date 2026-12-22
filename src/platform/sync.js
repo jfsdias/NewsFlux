@@ -5,6 +5,7 @@ import { publishedSnapshot, rememberSnapshot } from "./home-stories"
 import { safeLaunchAction, safeLaunchRoute } from "./launch"
 import { patchSnapshot } from "./snapshot"
 
+import { closeModals } from "@/hooks/useModalToggle"
 import router from "@/routes"
 import { authState } from "@/store/authState"
 import {
@@ -122,6 +123,7 @@ const openLaunch = async (launch) => {
   }
   const [path, query] = (route || "/all").split("?")
   const search = path === "/all" ? new URLSearchParams(query).get("search") : null
+  closeModals()
   setActiveContent(null)
   // The address of a shared feed stays with its page; a search belongs to the list, not the URL.
   await router.navigate(path === "/subscribe" ? route : path)
@@ -171,8 +173,31 @@ const syncSystemBars = () => {
   update()
 }
 
+// From Android 17 a server on the home network needs a permission. It is normally given when
+// signing in; ask once more if the owner only reaches home later, and then load again.
+const syncServerAccess = () => {
+  let asked = false
+  const check = async () => {
+    const { server } = authState.get()
+    if (asked || !server || document.visibilityState !== "visible") {
+      return
+    }
+    const access = await callNative("prepareServer", {
+      server,
+      readerUrl: readerAddressState.get(),
+    })
+    asked ||= Boolean(access?.asked)
+    if (access?.asked && access.status === "granted") {
+      location.reload()
+    }
+  }
+  void check()
+  document.addEventListener("visibilitychange", () => void check())
+}
+
 const startNativeSync = () => {
   syncSession()
+  syncServerAccess()
   syncChanges()
   syncReading()
   syncSystemBars()

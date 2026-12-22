@@ -59,6 +59,7 @@ class TtsPlayer(
     private val languages = HashMap<Long, String>()
     private var spokenIn: Locale? = null
 
+    private val silence = Silence(ATTRIBUTES)
     private var focus: AudioFocusRequest? = null
     private var pausedByFocus = false
 
@@ -135,6 +136,7 @@ class TtsPlayer(
         quiet()
         leaveFocus()
         scope.cancel()
+        silence.release()
         engine?.shutdown()
         engine = null
         return DONE
@@ -169,6 +171,7 @@ class TtsPlayer(
         if (!takeFocus()) return
         playing = true
         failures = 0
+        silence.start()
         speak()
     }
 
@@ -176,6 +179,7 @@ class TtsPlayer(
         if (!playing) return
         playing = false
         quiet()
+        silence.stop()
         if (!keepFocus) leaveFocus()
         changed()
     }
@@ -183,6 +187,7 @@ class TtsPlayer(
     private fun finish() {
         playing = false
         quiet()
+        silence.stop()
         leaveFocus()
         nav = SpeechNav(emptyList())
         changed()

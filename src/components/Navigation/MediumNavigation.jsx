@@ -19,7 +19,7 @@ import useModalToggle from "@/hooks/useModalToggle"
 import useWindowClass from "@/hooks/useWindowClass"
 import { contentState, setActiveContent } from "@/store/contentState"
 import { dataState, unreadTotalState } from "@/store/dataState"
-import { readerDockedState } from "@/store/splitViewState"
+import { narrowBookState, readerDockedState } from "@/store/splitViewState"
 import { COMPACT_NAV_DESTINATIONS, resolveCompactNavActiveKey } from "@/utils/compact-navigation"
 import {
   formatNavigationBadge,
@@ -38,7 +38,8 @@ import "./MediumNavigation.css"
 const MediumNavigation = () => {
   const { isMedium } = useWindowClass()
   const { activeContent } = useStore(contentState, { keys: ["activeContent"] })
-  const isReaderDocked = useStore(readerDockedState)
+  const isNarrowBook = useStore(narrowBookState)
+  const isReaderDocked = useStore(readerDockedState) && !isNarrowBook
   // A docked reader sits beside the list, so the rail stays; a full-size reader covers it.
   const isReaderActive = Boolean(activeContent) && !isReaderDocked
   const location = useLocation()

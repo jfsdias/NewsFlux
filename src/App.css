@@ -215,7 +215,9 @@
     width: calc(100% - 16px);
     max-width: 400px;
     max-height: calc(100vh - 16px);
-    max-height: calc(100dvh - 16px);
+    max-height: calc(
+      100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+    );
 
     & .arco-modal-header,
     & .arco-modal-footer {
@@ -235,6 +237,12 @@
     max-height: calc(100vh - 16px);
     max-height: calc(100dvh - 16px);
   }
+}
+
+/* Tall form dialogs stay clear of the status bar and camera, also while the keyboard is open. */
+.arco-modal-wrapper-align-center:has(> :is(.add-feed-modal, .edit-modal, .modal-style)) {
+  box-sizing: border-box;
+  padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
 }
 
 /* Action menus: label left, icon in one right-aligned column. Declared here, not with the reader
