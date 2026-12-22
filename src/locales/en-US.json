@@ -41,7 +41,7 @@
     "deep_link_invalid_description": "The link does not contain a valid server address."
   },
   "compatibility": {
-    "checking": "Checking Miniflux compatibility…",
+    "checking": "Connecting to your news server…",
     "unsupported_title": "Unsupported Miniflux version",
     "unsupported_description": "ReactFlux requires Miniflux %{minimumVersion} or newer. Detected version: %{detectedVersion}.",
     "unverifiable_title": "Unable to verify Miniflux version",
@@ -1078,8 +1078,8 @@
   "app_tour": {
     "step_count": "Step %{current} of %{total}",
     "swipe_title": "Swipe a story",
-    "swipe_body": "Swipe a story left to mark it read, or right to save it for later. Its ⋯ menu does both too.",
-    "swipe_body_swapped": "Swipe a story left to save it for later, or right to mark it read. Its ⋯ menu does both too.",
+    "swipe_body": "Swipe a story left to mark it read or unread, or right to save it for later. Its ⋯ menu does both too.",
+    "swipe_body_swapped": "Swipe a story left to save it for later, or right to mark it read or unread. Its ⋯ menu does both too.",
     "hold_title": "Hold for a summary",
     "hold_body": "In a story, press and hold the text, or tap Summarize, to get a short summary.",
     "settings_title": "Make it yours",
@@ -1148,7 +1148,7 @@
     "section_gestures": "Gestures and folding",
     "swipe_left_action_label": "Swipe a story left to",
     "swipe_left_action_description": "A swipe right does the other. The ⋯ menu on each story always has both.",
-    "swipe_left_action_option_read": "Mark read",
+    "swipe_left_action_option_read": "Mark read or unread",
     "swipe_left_action_option_later": "Later",
     "desk_controls_label": "Half-folded screen",
     "desk_controls_description": "In Catch up, which half holds the big buttons. Stories take the other half.",

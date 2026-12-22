@@ -1,7 +1,7 @@
 // eslint-disable-next-line import/no-relative-parent-imports -- exercise every layout offered by the product.
 import { ARTICLE_LIST_LAYOUT_OPTIONS } from "../src/utils/settings-options.js"
 
-import { cards, lateEveningTimeZone } from "./support/app.js"
+import { cards, hitExtents } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /*
@@ -416,6 +416,15 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
     expect(left.right).toBeLessThanOrEqual(FOLD)
     expect(right.left).toBeGreaterThanOrEqual(FOLD)
     expect(await textAcrossFold(page, ".morning-edition--spread")).toEqual([])
+    // The section chips are drawn 36px tall; their pseudo-element carries the 44px touch target,
+    // verified with elementFromPoint across every chip.
+    const chipAreas = await hitExtents(page.locator(".morning-chip"))
+    expect(chipAreas.length).toBeGreaterThan(0)
+    for (const area of chipAreas) {
+      expect(area.box.height).toBeLessThanOrEqual(36.5)
+      expect(area.hit.height).toBeGreaterThanOrEqual(MIN_TARGET)
+      expect(area.hit.width).toBeGreaterThanOrEqual(MIN_TARGET)
+    }
     // A summary opens on the page of its story.
     for (const [position, side] of [
       [0, "left"],
@@ -524,12 +533,9 @@ test.describe("DUO-BOOK the list layouts and the crease (WebKit)", () => {
     test(`DUO-BOOK-4-${layout}: [touch] the ${layout} layout keeps every row and target off the crease`, async ({
       openApp,
     }) => {
-      // Side by side only holds inside one day section, so the hour of the run must not matter.
-      const timezoneId = lateEveningTimeZone()
       const { page, errors } = await openApp({
         path: "/all",
         ...BOOK,
-        timezoneId,
         settings: { ...SETTINGS, articleListLayout: layout },
       })
       await expect(page.locator(".app")).toHaveAttribute("data-book-fold", "synthetic")
@@ -573,7 +579,6 @@ test.describe("DUO-BOOK the list layouts and the crease (WebKit)", () => {
           const { page: list } = await openApp({
             path,
             ...BOOK,
-            timezoneId,
             settings: { ...SETTINGS, articleListLayout: layout },
           })
           await expect(cards(list).nth(1)).toBeVisible()

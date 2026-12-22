@@ -1,4 +1,4 @@
-import { cards, entryIds } from "./support/app.js"
+import { cards, entryIds, hitExtent } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 const authToken = (page) =>
@@ -51,6 +51,13 @@ test.describe("F12 Miniflux failures", () => {
 
       await expect(page.getByText(safeMessage).first()).toBeVisible()
       expect(errors).toEqual([])
+      // The same failure on a touch screen: Retry's real hit area (box plus any pseudo-element,
+      // measured with elementFromPoint) is at least 44px tall.
+      const phone = await openApp({ path: "/all", width: 420, height: 912, touch: true })
+      await expect(phone.page.getByText(safeMessage).first()).toBeVisible()
+      const retryArea = await hitExtent(phone.page.getByRole("button", { name: "Retry" }))
+      expect(retryArea.hit.height).toBeGreaterThanOrEqual(44)
+      expect(phone.errors).toEqual([])
       await mock.reset()
       await page.getByRole("button", { name: "Retry" }).click()
       await expect(cards(page).first()).toBeVisible()
@@ -254,6 +261,25 @@ test.describe("F12 Miniflux failures", () => {
     await mock.mode("down")
     const { page } = await openApp({ path: "/" })
     await expect(page.getByRole("button", { name: "Retry" })).toBeVisible()
+
+    // On a touch screen the gate's buttons are 44px targets too, and the two enlarged boxes
+    // stay in flow, so they cannot overlap each other.
+    const phone = await openApp({ path: "/", width: 420, height: 912, touch: true })
+    const retryArea = await hitExtent(phone.page.getByRole("button", { name: "Retry" }))
+    const logoutArea = await hitExtent(phone.page.getByRole("button", { name: "Logout" }))
+    expect(retryArea.hit.height).toBeGreaterThanOrEqual(44)
+    expect(logoutArea.hit.height).toBeGreaterThanOrEqual(44)
+    expect(retryArea.hit.width).toBeGreaterThanOrEqual(44)
+    const retryBox = await phone.page.getByRole("button", { name: "Retry" }).boundingBox()
+    const logoutBox = await phone.page.getByRole("button", { name: "Logout" }).boundingBox()
+    // The enlarged boxes stay in flow, so they cannot overlap either way.
+    const overlap =
+      retryBox.x < logoutBox.x + logoutBox.width &&
+      logoutBox.x < retryBox.x + retryBox.width &&
+      retryBox.y < logoutBox.y + logoutBox.height &&
+      logoutBox.y < retryBox.y + retryBox.height
+    expect(overlap).toBe(false)
+    expect(phone.errors).toEqual([])
 
     await mock.mode("ok")
     await page.getByRole("button", { name: "Retry" }).click()

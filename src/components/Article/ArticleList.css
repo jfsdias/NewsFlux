@@ -233,6 +233,14 @@
   font-weight: 600;
 }
 
+/* Touch screens: the error states' Retry is a 44px target too (the 32px Arco default is
+   mouse-sized). The buttons stay in flow, so the enlarged boxes cannot overlap. */
+@media (pointer: coarse) {
+  .article-list-state > .arco-btn {
+    min-height: 44px;
+  }
+}
+
 /* Pull to refresh: a status pill that never takes layout space. */
 .pull-to-refresh {
   position: sticky;

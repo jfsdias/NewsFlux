@@ -3,3 +3,10 @@
 #error-page .arco-result-icon svg circle[style*="235, 238, 246"] {
   fill: var(--nf-surface-raised) !important;
 }
+
+/* Touch screens: the recovery button is a 44px target (the 32px Arco default is mouse-sized). */
+@media (pointer: coarse) {
+  #error-page .arco-btn {
+    min-height: 44px;
+  }
+}

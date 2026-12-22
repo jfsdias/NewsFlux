@@ -12,7 +12,7 @@ import AccessibleModal from "@/components/ui/AccessibleModal"
 import useAppData from "@/hooks/useAppData"
 import useFeedDiscoveryPrompt from "@/hooks/useFeedDiscoveryPrompt"
 import { polyglotState } from "@/hooks/useLanguage"
-import useModalToggle, { setSettingsOpenRequested } from "@/hooks/useModalToggle"
+import useModalToggle, { setSettingsOpenRequested, setSharedFeedUrl } from "@/hooks/useModalToggle"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import { appTourRequestedState, startRequestedAppTour } from "@/store/appTourState"
@@ -332,7 +332,19 @@ const AddFeedModal = () => {
   const discoveryRequestIdRef = useRef(0)
 
   const { refreshFeedData } = useAppData()
-  const { addFeedModalVisible, setAddFeedModalVisible } = useModalToggle()
+  const { addFeedModalVisible, setAddFeedModalVisible, sharedFeedUrl } = useModalToggle()
+  const { pathname } = useLocation()
+  useEffect(() => {
+    if (pathname !== "/" || sharedFeedUrl === null) {
+      return
+    }
+    if (!addFeedModalVisible) {
+      setAddFeedModalVisible(true)
+      return
+    }
+    feedForm.setFieldsValue({ url: sharedFeedUrl })
+    setSharedFeedUrl(null)
+  }, [pathname, sharedFeedUrl, addFeedModalVisible, feedForm, setAddFeedModalVisible])
 
   const navigate = useNavigate()
   const modalTitle = polyglot.t("main.add_feed_modal_title")

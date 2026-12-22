@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs"
 import process from "node:process"
 
-import { cards } from "./support/app.js"
+import { cards, hitExtent } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /*
@@ -296,6 +296,15 @@ for (const [name, options] of [
     openApp,
   }) => {
     const { page, errors, cdp } = await openReader(openApp, mock, options)
+    // The publisher link in the hero's meta line is a text row (its box is under 44px), but its
+    // pseudo-element gives it a 44px touch target: elementFromPoint resolves to the link
+    // across that whole height. (Measured before the fold posture opens its More sheet, which
+    // would cover the link.)
+    const publisher = page.locator(".imm-hero .article-meta-line .article-source-link")
+    const publisherArea = await hitExtent(publisher)
+    expect(publisherArea.box.height).toBeLessThan(MIN_TARGET)
+    expect(publisherArea.hit.height).toBeGreaterThanOrEqual(MIN_TARGET)
+    expect(publisherArea.hit.width).toBeGreaterThanOrEqual(MIN_TARGET)
     const contrast = await expectImmersiveFrame(page, { fold: options.fold })
     // Neutral surfaces follow the selected polarity.
     const [r, g, b] = contrast.stageBackground.match(/\d+/g).map(Number)
@@ -497,6 +506,35 @@ test.describe("IMMERSIVE coach mark", () => {
     await expect(coach(page)).toBeVisible()
     await expect(coach(page)).toHaveAttribute("aria-modal", "true")
     await expect(coach(page)).toContainText("Swipe up for the next story.")
+    // Without backdrop-filter the scrim alone must leave the story behind unreadable. The scrim is
+    // a flat rgba layer over an opaque page, so the ghost text's contrast is the paragraph colour
+    // composited through the scrim, against the scrim over the stage's background.
+    const noBlur = await page.addStyleTag({
+      content:
+        ".reader-coach-wrap { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }",
+    })
+    const probe = await page.evaluate(() => {
+      const style = getComputedStyle(document.querySelector(".reader-coach-wrap"))
+      return {
+        background: style.backgroundColor,
+        backdropFilter: style.backdropFilter,
+        text: getComputedStyle(document.querySelector(".article-body p")).color,
+        stage: getComputedStyle(document.querySelector(".imm-stage")).backgroundColor,
+      }
+    })
+    await noBlur.evaluate((element) => element.remove())
+    const parts = probe.background.match(/\d+(\.\d+)?/g).map(Number)
+    const [sr, sg, sb, alpha] = parts.length === 4 ? parts : [...parts, 1]
+    const through = (fg) =>
+      parseRgb(fg).map((channel, index) => alpha * [sr, sg, sb][index] + (1 - alpha) * channel)
+    const [ghostHi, ghostLo] = [
+      luminance(through(probe.text)),
+      luminance(through(probe.stage)),
+    ].toSorted((x, y) => y - x)
+    const ghostContrast = (ghostHi + 0.05) / (ghostLo + 0.05)
+    expect(probe.backdropFilter).toBe("none")
+    expect(alpha).toBeGreaterThanOrEqual(0.9)
+    expect(ghostContrast).toBeLessThan(3)
     // The rail's main buttons, enlarged with their names.
     const listed = coach(page).getByRole("list", { name: "Reader buttons" }).getByRole("listitem")
     await expect(listed).toHaveCount(7)

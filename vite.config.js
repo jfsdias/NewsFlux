@@ -61,6 +61,20 @@ export default defineConfig(({ mode }) => {
           id: basePath,
           start_url: basePath,
           scope: basePath,
+          shortcuts: [
+            ["Catch up", "catch-up"],
+            ["Starred", "starred"],
+            ["All", "all"],
+          ].map(([name, path]) => ({
+            name,
+            url: basePath + path,
+            icons: [{ src: `${basePath}logo192.png`, sizes: "192x192", type: "image/png" }],
+          })),
+          share_target: {
+            action: `${basePath}subscribe`,
+            method: "GET",
+            params: { title: "title", text: "text", url: "url" },
+          },
           icons: [
             {
               src: "favicon.ico",
