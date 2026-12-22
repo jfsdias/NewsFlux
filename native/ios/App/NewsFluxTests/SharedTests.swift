@@ -96,6 +96,7 @@ final class SharedTests: XCTestCase {
         }
         let reader = "https://news.example.org"
         XCTAssertEqual(SafeAddress.service(path: "/api/x?y=1", readerUrl: reader)?.absoluteString, reader + "/api/x?y=1")
+        XCTAssertNotNil(SafeAddress.service(path: "/api/x?q=a..z%2E%2E", readerUrl: reader), "dots in a search")
         for bad in ["/v1/entries", "/api/../v1", "/api/%2e%2e/v1", "//evil.example/api/", "https://evil.example/api/"] {
             XCTAssertNil(SafeAddress.service(path: bad, readerUrl: reader), bad)
         }

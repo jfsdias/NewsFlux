@@ -76,18 +76,22 @@ final class SharedStore: @unchecked Sendable {
     /// Stores a snapshot from the reader or the server; changes still waiting to be sent win.
     @discardableResult
     func publish(_ snapshot: Snapshot) -> Snapshot {
-        let waiting: [StoryChange] = read(.queue) ?? []
-        let next = snapshot.trimmed.applying(waiting)
-        save(.snapshot, next)
-        return next
+        exclusively {
+            let waiting: [StoryChange] = read(.queue) ?? []
+            let next = snapshot.trimmed.applying(waiting)
+            write(.snapshot, next)
+            return next
+        }
     }
 
     // MARK: Changes made outside the reader
 
     /// Applies a change at once and queues it for the server; the reader hears of it by `outbox`.
     func change(_ change: StoryChange) {
-        if let current = snapshot { save(.snapshot, current.applying([change])) }
-        update(.queue, [StoryChange]()) { $0 = Self.merge($0, [change]) }
+        exclusively {
+            write(.queue, Self.merge(read(.queue) ?? [], [change]))
+            if let current = snapshot { write(.snapshot, current.applying([change])) }
+        }
         update(.outbox, [StoryChange]()) { $0 = Array(($0 + [change]).suffix(Self.maxQueue)) }
     }
 
@@ -152,9 +156,11 @@ final class SharedStore: @unchecked Sendable {
     func leaveLaunch(_ launch: Launch) { save(.launch, launch) }
 
     func takeLaunch() -> Launch? {
-        guard let launch: Launch = read(.launch) else { return nil }
-        remove(.launch)
-        return launch
+        exclusively {
+            guard let launch: Launch = read(.launch) else { return nil }
+            try? FileManager.default.removeItem(at: url(.launch))
+            return launch
+        }
     }
 
     // MARK: Files

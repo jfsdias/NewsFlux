@@ -50,17 +50,30 @@ xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'platform=iOS
 
 The journey test needs a synthetic server over HTTPS that the simulator trusts, and is skipped without one. Start `e2e/support/start-mock-server.js`, put any local TLS proxy in front of it, add its root certificate with `xcrun simctl keychain booted add-root-cert`, and set `TEST_RUNNER_NF_SERVER=https://127.0.0.1:8443`. `TEST_RUNNER_NF_SHOTS=<folder>` saves screenshots.
 
+`testFold` folds, half-opens and turns an iPhone Duo simulator and compares the page with the screen. On some simulator runtimes the notification service never answers, so the permission alert does not appear and `testNotification` is skipped: check notifications on a phone, with **Send test notification** in Settings, General.
+
 ## Android over USB
 
-Use JDK 21, Android SDK Platform 37, Build Tools 37.0.0 and Platform Tools. Set ANDROID_HOME and JAVA_HOME. Enable developer options and USB debugging, connect the phone, approve the computer on the phone and check that `adb devices` lists it as a device. From this directory run
+Use JDK 21, Android SDK Platform 37, Build Tools 37.0.0 and Platform Tools. Set `ANDROID_HOME` and `JAVA_HOME`. Enable developer options and USB debugging, connect the phone, approve the computer on the phone and check that `adb devices` lists it as a device.
+
+The release app is smaller and starts faster. It needs a signing key of your own, kept outside the repository. Create it once with `keytool -genkeypair -keystore <path>.jks -alias newsflux -keyalg RSA -keysize 4096 -validity 10000`, describe it in `android/keystore.properties`, which is not committed, and keep a copy: an update signed with another key does not install over this one.
+
+```
+storeFile=/path/outside/the/repository/newsflux.jks
+storePassword=...
+keyAlias=newsflux
+keyPassword=...
+```
 
 ```sh
 cd android
-./gradlew assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:testDebugUnitTest :app:assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-Open NewsFlux from the launcher. Keep the debug keystore outside the repository.
+`assembleDebug` needs no key. A debug and a release app cannot replace each other: uninstall the old one first.
+
+At the first sign-in to a server on the home network Android 17 asks to find nearby devices. Allow it, or the server cannot be reached. Android Auto lists apps installed this way only with **Unknown sources** on in its developer settings.
 
 ## Device checks for ADR 0005
 

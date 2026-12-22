@@ -32,9 +32,11 @@ enum SafeAddress {
     /// The optional services live under /api/ of the reader's own address.
     static func service(path: String, readerUrl: String) -> URL? {
         guard path.hasPrefix("/api/"), path.count <= 4096, !path.contains("\\"),
-              let decoded = path.removingPercentEncoding, !decoded.contains(".."),
               let base = origin(readerUrl), let url = URL(string: base + path),
-              origin(url.absoluteString) == base else { return nil }
+              origin(url.absoluteString) == base,
+              // Only the address may not climb out of /api/; a search may well hold two dots.
+              let place = path.prefix(while: { $0 != "?" && $0 != "#" }).removingPercentEncoding,
+              !place.contains("..") else { return nil }
         return url
     }
 

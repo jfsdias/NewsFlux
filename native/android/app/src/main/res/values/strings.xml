@@ -25,6 +25,7 @@
     <string name="shortcut_search">Search</string>
     <string name="listen_paragraph_back">Previous paragraph</string>
     <string name="listen_paragraph_forward">Next paragraph</string>
+    <string name="listen_refused">Android did not let NewsFlux play from here. Open the app and tap Listen.</string>
     <string name="listen_speed">Speed %1$s×</string>
     <string name="tile_already_added">Listen is already in quick settings</string>
 </resources>

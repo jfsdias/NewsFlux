@@ -12,7 +12,7 @@ import org.json.JSONObject
 
 /**
  * Background refresh: network connected, about every 30 minutes, the system
- * decides. One run has a hard limit of 25 seconds.
+ * decides. The requests of one run share 25 seconds (Refresher), so does the rest here.
  */
 class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
 

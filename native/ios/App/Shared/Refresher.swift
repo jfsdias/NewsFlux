@@ -8,20 +8,22 @@ struct RefreshResult: Sendable {
 
 /// One refresh: send waiting changes, read the unread stories, keep the reader's Essentials order.
 enum Refresher {
-    static func run(store: SharedStore = .shared, session: Session? = SessionVault.load(), seconds: TimeInterval = 25)
-        async -> RefreshResult? {
-        guard let session, store.read(.status, as: SharedStore.Status.self)?.refused != true else { return nil }
+    static func run(
+        store: SharedStore = .shared, account: () -> Session? = SessionVault.load, seconds: TimeInterval = 25
+    ) async -> RefreshResult? {
+        guard let session = account(), store.read(.status, as: SharedStore.Status.self)?.refused != true else { return nil }
         let deadline = Date().addingTimeInterval(seconds)
         let client = MinifluxClient(session: session)
         do {
             try await sendWaiting(client, store: store, until: deadline)
             let answer = try await client.unread(timeout: max(1, deadline.timeIntervalSinceNow))
-            // The account may have changed while the server answered.
-            guard SessionVault.load().map({ $0 == session }) ?? true, !Task.isCancelled else { return nil }
+            // The reader may have signed out, or in elsewhere, while the server answered.
+            guard account() == session, !Task.isCancelled else { return nil }
             let next = merge(store.snapshot, total: answer.total, unread: answer.stories)
             return RefreshResult(snapshot: store.publish(next), stories: answer.stories)
         } catch ServerError.refused {
-            store.save(.status, SharedStore.Status(refused: true))
+            // The answer to an account that is gone says nothing about the one signed in now.
+            if account() == session { store.save(.status, SharedStore.Status(refused: true)) }
             return nil
         } catch {
             return nil
@@ -36,7 +38,7 @@ enum Refresher {
             try await sendWaiting(
                 MinifluxClient(session: session), store: store, until: Date().addingTimeInterval(seconds))
         } catch ServerError.refused {
-            store.save(.status, SharedStore.Status(refused: true))
+            if SessionVault.load() == session { store.save(.status, SharedStore.Status(refused: true)) }
         } catch {}
     }
 

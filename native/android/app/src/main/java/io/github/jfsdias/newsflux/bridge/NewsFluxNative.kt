@@ -77,7 +77,11 @@ class NewsFluxNative : Plugin() {
             emitLaunch(launch.route, launch.action)
         }
         BridgeEvents.deliverChanges(requireContext())
+        // The file of an earlier save: whoever received it has read it by now.
+        executor.execute { shareFolder().deleteRecursively() }
     }
+
+    private fun shareFolder() = File(requireContext().cacheDir, "newsflux-share")
 
     /** Emits the `launch` event retained until consumed by the web layer. */
     fun emitLaunch(route: String, action: String) {
@@ -278,8 +282,6 @@ class NewsFluxNative : Plugin() {
                 result.put("headers", hs)
                 result.put("body", res.body)
                 call.resolve(result)
-            } catch (e: MlKit.NoTranslation) {
-                call.reject(e.code, e.code)
             } catch (e: Exception) {
                 call.reject("UNAVAILABLE: ${e.javaClass.simpleName}", "UNAVAILABLE")
             }
@@ -372,8 +374,8 @@ class NewsFluxNative : Plugin() {
         }
         executor.execute {
             try {
-                val dir = File(requireContext().cacheDir, "newsflux-share").apply { mkdirs() }
-                // Clean leftovers from earlier saves; the current file is deleted later.
+                val dir = shareFolder().apply { mkdirs() }
+                // Leftovers from earlier saves go now, this file when the app starts again.
                 dir.listFiles()?.forEach { if (it.name != name) it.delete() }
                 val file = File(dir, name)
                 file.writeText(text)
@@ -577,6 +579,8 @@ class NewsFluxNative : Plugin() {
                 result.put("texts", arr)
                 result.put("source", if (source.isNotEmpty()) source else detected)
                 call.resolve(result)
+            } catch (e: MlKit.NoTranslation) {
+                call.reject(e.code, e.code)
             } catch (e: Exception) {
                 call.reject("UNAVAILABLE: ${e.javaClass.simpleName}", "UNAVAILABLE")
             }

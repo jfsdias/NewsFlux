@@ -17,6 +17,7 @@ class MinifluxClient {
         const val MAX_BODY = 4 * 1024 * 1024
         const val MAX_ENTRIES_BODY = 12 * 1024 * 1024
         const val CONNECT_TIMEOUT_MS = 10_000
+        const val TIMEOUT_MS = 20_000
         const val MAX_TIMEOUT_MS = 180_000
 
         /** Parses the entries answer; pure logic, unit-tested on the JVM. */
@@ -80,7 +81,7 @@ class MinifluxClient {
         token: String?,
         headers: Map<String, String> = emptyMap(),
         body: ByteArray? = null,
-        readTimeoutMs: Int = 20_000,
+        readTimeoutMs: Int = TIMEOUT_MS,
         maxBody: Int = MAX_BODY,
     ): HttpURLConnection {
         val url = URL(server.trimEnd('/') + path)
@@ -124,9 +125,9 @@ class MinifluxClient {
      * GET {server}/v1/entries?... with X-Auth-Token. Returns null on 401/403
      * (refused); throws on any other non-2xx answer or network failure.
      */
-    fun fetchUnread(server: String, token: String): Pair<List<Story>, Int>? {
+    fun fetchUnread(server: String, token: String, timeoutMs: Int = TIMEOUT_MS): Pair<List<Story>, Int>? {
         val path = "/v1/entries?status=unread&order=published_at&direction=desc&limit=100&globally_visible=true"
-        val conn = open(server, path, "GET", token, readTimeoutMs = 20_000, maxBody = MAX_ENTRIES_BODY)
+        val conn = open(server, path, "GET", token, readTimeoutMs = minOf(timeoutMs, TIMEOUT_MS), maxBody = MAX_ENTRIES_BODY)
         return try {
             val status = conn.responseCode
             if (status == 401 || status == 403) return null
@@ -140,7 +141,9 @@ class MinifluxClient {
     }
 
     /** PUT {server}/v1/entries with {"entry_ids":[...], "status"/"starred": ...}. Returns the status code. */
-    fun putEntries(server: String, token: String, ids: List<Long>, field: String, value: Any): Int {
+    fun putEntries(
+        server: String, token: String, ids: List<Long>, field: String, value: Any, timeoutMs: Int = TIMEOUT_MS,
+    ): Int {
         val body = JSONObject()
             .put("entry_ids", JSONArray().also { a -> ids.forEach { a.put(it) } })
             .put(field, value)
@@ -148,6 +151,7 @@ class MinifluxClient {
             server, "/v1/entries", "PUT", token,
             headers = mapOf("Content-Type" to "application/json"),
             body = body.toString().toByteArray(Charsets.UTF_8),
+            readTimeoutMs = timeoutMs.coerceIn(1_000, TIMEOUT_MS),
         )
         return try {
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }

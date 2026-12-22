@@ -203,6 +203,7 @@ class RoutesTest {
     fun apiPathStaysOnReaderOrigin() {
         val reader = "https://news.example.org"
         assertEquals(reader + "/api/x?y=1", Addresses.serviceUrl("/api/x?y=1", reader))
+        assertEquals(reader + "/api/x?q=a..z", Addresses.serviceUrl("/api/x?q=a..z", reader))
         for (bad in listOf("/v1/entries", "/api/../v1", "/api/%2e%2e/v1", "//evil.example/api/", "https://evil.example/api/")) {
             assertNull(Addresses.serviceUrl(bad, reader))
         }

@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.widget.Toast
 import androidx.core.content.ContextCompat
+import io.github.jfsdias.newsflux.R
 import io.github.jfsdias.newsflux.bridge.BridgeEvents
 import io.github.jfsdias.newsflux.core.SpeechItem
 import io.github.jfsdias.newsflux.core.SpeechItems
@@ -49,6 +51,7 @@ object Listen {
                 } catch (_: IllegalStateException) {
                     // The system does not allow a start from here (long in the background).
                     waiting = null
+                    Toast.makeText(app, R.string.listen_refused, Toast.LENGTH_LONG).show()
                 }
             }
         }

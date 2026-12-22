@@ -27,7 +27,7 @@ final class Speaker: NSObject {
 
     var onChange: ((State) -> Void)?
 
-    private let synthesizer = AVSpeechSynthesizer()
+    private var synthesizer = AVSpeechSynthesizer()
     private var queue = SpeechQueue(items: [])
     private var status = Status.idle
     private var rate = 1.0
@@ -46,8 +46,7 @@ final class Speaker: NSObject {
 
     private override init() {
         super.init()
-        synthesizer.delegate = self
-        synthesizer.usesApplicationAudioSession = true
+        prepareSynthesizer()
         let center = NotificationCenter.default
         center.addObserver(
             self, selector: #selector(interrupted), name: AVAudioSession.interruptionNotification, object: nil)
@@ -306,7 +305,17 @@ final class Speaker: NSObject {
     }
 
     @objc private nonisolated func servicesReset(_ note: Notification) {
-        Task { @MainActor in pause() }
+        Task { @MainActor in
+            pause()
+            // The system's audio service started again: the old voice never answers any more.
+            synthesizer = AVSpeechSynthesizer()
+            prepareSynthesizer()
+        }
+    }
+
+    private func prepareSynthesizer() {
+        synthesizer.delegate = self
+        synthesizer.usesApplicationAudioSession = true
     }
 }
 

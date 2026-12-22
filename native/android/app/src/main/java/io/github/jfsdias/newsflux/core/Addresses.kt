@@ -85,10 +85,12 @@ object Addresses {
         if (!path.startsWith("/api/")) return null
         if (path.length > 4096) return null
         if (path.contains("\\")) return null
+        // Only the address may not climb out of /api/; a search may well hold two dots.
+        val place = path.substringBefore('?').substringBefore('#')
         val decoded = try {
-            java.net.URLDecoder.decode(path, "UTF-8")
+            java.net.URLDecoder.decode(place, "UTF-8")
         } catch (_: Exception) {
-            path
+            place
         }
         if (decoded.contains("..")) return null
         val base = origin(readerUrl) ?: return null
