@@ -508,7 +508,7 @@
 
   .home-recent .editorial-lead .grid-card-media {
     flex: 1 0 auto;
-    max-height: calc(50cqw - 60px);
+    max-height: calc(50vw - 60px);
   }
 
   .home-recent .editorial-lead .grid-card-copy {

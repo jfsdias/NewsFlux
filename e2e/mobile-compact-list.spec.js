@@ -300,7 +300,7 @@ test("MOBILE-LIST-3: the options menu holds list commands including Mark all", a
   await expect(page).toHaveURL(/\/history$/)
 })
 
-test("MOBILE-LIST-4: the Mark all menu item marks on the first tap and offers Undo, and hides when empty", async ({
+test("MOBILE-LIST-4: the Mark all menu item marks on the first tap and offers Undo, and is off when empty", async ({
   openApp,
   mock,
 }) => {
@@ -313,9 +313,12 @@ test("MOBILE-LIST-4: the Mark all menu item marks on the first tap and offers Un
   await expect.poll(() => readCount(mock)).toBeGreaterThan(100)
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible()
 
-  // The unread list is now empty: calm empty state, no pill.
+  // The unread list is now empty: calm empty state, and nothing left to mark.
   await expect(page.getByText("No unread stories")).toBeVisible()
   await expect(page.getByRole("button", { name: "Show all" })).toBeVisible()
+  await openOptionsMenu(page)
+  await expect(pill).toHaveAttribute("aria-disabled", "true")
+  await page.keyboard.press("Escape")
   await expect(pill).toBeHidden()
 
   await page.getByRole("button", { name: "Undo", exact: true }).click()
@@ -323,6 +326,7 @@ test("MOBILE-LIST-4: the Mark all menu item marks on the first tap and offers Un
   await expect(cards(page).first()).toBeVisible()
   await openOptionsMenu(page)
   await expect(pill).toBeVisible()
+  await expect(pill).not.toHaveAttribute("aria-disabled", "true")
 })
 
 test("MOBILE-LIST-5: pull-to-refresh and the menu command both refresh the list", async ({

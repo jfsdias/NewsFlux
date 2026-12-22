@@ -522,7 +522,7 @@ const ListOptionsMenu = ({
       />
     </Menu.Item>,
     canMarkOlder && (
-      <Menu.Item key="mark-all" disabled={!markAllAction}>
+      <Menu.Item key="mark-all" aria-disabled={!markAllAction} disabled={!markAllAction}>
         <ListMenuItem
           icon={<IconCheck aria-hidden="true" />}
           label={polyglot.t("article_list.mark_all_as_read_tooltip")}

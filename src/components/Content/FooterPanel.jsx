@@ -1,5 +1,5 @@
 import { Button, Dropdown, Menu, Modal, Notification, Popconfirm } from "@arco-design/web-react"
-import { IconCheck, IconClockCircle, IconRefresh, IconUndo } from "@arco-design/web-react/icon"
+import { IconCheck, IconClockCircle, IconRefresh } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
@@ -11,6 +11,7 @@ import CustomTooltip from "@/components/ui/CustomTooltip"
 import { polyglotState } from "@/hooks/useLanguage"
 import useRefreshCounts from "@/hooks/useRefreshCounts"
 import useWindowClass from "@/hooks/useWindowClass"
+import articleListEmptyState from "@/store/articleListEmptyState"
 import articleListLoadPhaseState from "@/store/articleListLoadPhaseState"
 import {
   contentState,
@@ -631,7 +632,9 @@ const FooterPanel = ({
   const { skipMarkAllReadConfirmation } = useStore(settingsState, {
     keys: ["skipMarkAllReadConfirmation"],
   })
+  const isListEmpty = useStore(articleListEmptyState)?.phase === "empty"
   const markAllUnavailable =
+    isListEmpty ||
     !isArticleListReady ||
     !isListLoaded ||
     bulkOperationsDisabled ||
