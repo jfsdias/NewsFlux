@@ -314,6 +314,14 @@ test("one topic is not one event: names, years, places, questions and two-story 
       "Huelga de maestros cierra escuelas en Itaréu",
       "Huelga de médicos cierra hospitales en Itaréu",
     ],
+    [
+      "Easton teachers strike closes schools in the north",
+      "Easton doctors strike closes hospitals in the north",
+    ],
+    // An approximate figure far from the other one.
+    ["Deslizamento deixa 34 mortos em Itaréu", "Deslizamento deixa mais de 100 mortos em Itaréu"],
+    ["Mais de 100 pessoas morrem em deslizamento em Itaréu", "Deslizamento mata 34 em Itaréu"],
+    ["Acme recalls 120 mil cars", "Acme recalls more than 500 mil cars"],
     // Two stories in one headline, and a question about more than the report says.
     [
       "Valdória prepara multa para patinetes acima de 25 km/h; Miravale multa a partir de 20 km/h",
@@ -351,6 +359,11 @@ test("rewrites the old vetoes kept apart now link", () => {
       "Deslizamento em Itaréu deixa 34 mortos",
       "Mais de 30 pessoas morrem em deslizamento em Itaréu",
     ],
+    // Two words changed after one name: a rewrite about it.
+    [
+      "Toyland lança plano verde para fazendas do Norte",
+      "Toyland divulga plano rural para fazendas do Norte",
+    ],
     // One word changed in a long headline is a rewrite, not a template.
     [
       "Watchdog sues Toyland for allegedly misleading buyers about battery life",
@@ -368,7 +381,7 @@ test("rewrites the old vetoes kept apart now link", () => {
 })
 
 // What words alone do not settle, recorded so a change here is noticed.
-test("known limits: a short reaction, or another place that opens the headline, still joins", () => {
+test("known limits: pairs of two events that still join", () => {
   // A reaction to a decision, or its effect on prices, that repeats the words of the decision.
   const decision = "EUA bloqueiam exportação de café para o Chile, decide Senado"
   assert.ok(isLinked("Chile ameaça revidar bloqueio dos EUA à exportação de café", decision))
@@ -377,6 +390,13 @@ test("known limits: a short reaction, or another place that opens the headline, 
     isLinked(
       "Defesa Civil avisa sobre risco alto de chuva em Portonovo",
       "Miravale tem risco alto de calor até sábado, avisa Defesa Civil",
+    ),
+  )
+  // One word changed in a long headline is read as a rewrite, even when it says who did it.
+  assert.ok(
+    isLinked(
+      "Easton farmers block roads in protest over fuel prices",
+      "Easton truckers block roads in protest over fuel prices",
     ),
   )
 })

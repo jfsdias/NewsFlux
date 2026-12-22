@@ -254,7 +254,7 @@ const DATE = /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b|\(\d{1,2}\)/gu
 // "2ª etapa", "16th flight" (letters after normalizing): an order, not a figure.
 const ORDINAL = /\b\d+(?:a|o|st|nd|rd|th)\b/gu
 const THOUSANDS = /\b(\d+) mil\b/gu
-// "mais de 30", "over 20": not the exact figure, so it never contradicts another one.
+// "mais de 30", "over 20": not the exact figure, so it only contradicts one far from it.
 const APPROXIMATE =
   /\b(?:mais de|menos de|pelo menos|ao menos|cerca de|quase|over|more than|at least|nearly|almost|about) (?:r\$ ?|us\$ ?|\$ ?)?(\d+(?:[.,]\d+)*)/gu
 // "...; veja quem pode receber": a service line, the same under unrelated headlines.
@@ -403,13 +403,15 @@ export const headlineSignature = (rawTitle) => {
   const keys = [...tokens.keys()]
   const counted = keys.filter((token) => tokens.get(token) === WORD_WEIGHT)
   const names = new Set(counted.filter((token) => capitalised.has(token) && !isNumber(token)))
-  const figures = counted.filter((token) => isNumber(token) && !approximate.has(token))
+  const numbers = counted.filter((token) => isNumber(token))
+  const figures = numbers.filter((token) => !approximate.has(token))
   return {
     tokens,
     sideWords,
     names,
     figures,
     figureKeys: figureKeysOf(figures),
+    approximate: numbers.filter((token) => approximate.has(token)),
     years: keys.filter((token) => YEAR.test(token)),
     // Any of a Title Case headline's words may be a name.
     places: placesOf(latin, sequence, (token) =>
@@ -526,15 +528,16 @@ const isFilledDifferently = (mine, theirs, left, right, short) => {
       sameStart(mine.slice(run + mySize), theirs.slice(run + theirSize)) &&
       lacksAll(myFill, right) &&
       lacksAll(theirFill, left) &&
-      // Two figures are judged on their own (sameFigure, approximate ones).
+      // Two figures are judged on their own (see differentFigures).
       ![...myFill, ...theirFill].every(({ token }) => isNumber(token)) &&
       (short || (namesSomething(myFill, left) && namesSomething(theirFill, right)))
     )
   })
 }
 // The same short template with two or more words changed in place ("Teachers strike closes schools in
-// Easton", "Doctors strike closes hospitals in Easton"). After one shared name the same words are a
-// rewrite about it ("Acme launches a farm plan", "Acme unveils a rural plan").
+// Easton", "Doctors strike closes hospitals in Easton"). After a shared name the same shape is a
+// rewrite about it ("Acme lança plano verde", "Acme divulga plano rural"), unless a changed word
+// says whose event it is ("Easton teachers strike", "Easton doctors strike").
 const isSameFrame = (mine, theirs, left, right) => {
   if (mine.length !== theirs.length) {
     return false
@@ -547,7 +550,11 @@ const isSameFrame = (mine, theirs, left, right) => {
     mine.length - changed.length >= MIN_SHARED_RUN &&
     lacksAll(changed, right) &&
     lacksAll(others, left) &&
-    !before.some(({ token }) => isName(token, left, right)) &&
+    (!before.some(({ token }) => isName(token, left, right)) ||
+      changed.some((item) => {
+        const next = mine[mine.indexOf(item) + 1]
+        return next && EVENT_KINDS.has(next.token) && right.tokens.has(next.token)
+      })) &&
     ![...changed, ...others].some(({ token }) => isNumber(token))
   )
 }
@@ -625,10 +632,23 @@ const sameFigure = (mine, theirs) => {
     Math.round(left) === Math.round(right)
   )
 }
+// An approximate figure ("mais de 30") agrees with one near it (34, never 100).
+const MAX_APPROXIMATE_RATIO = 1.5
+const amountOf = (figure) =>
+  Number(/^\d{1,3}(?:\.\d{3})+$/u.test(figure) ? figure.replaceAll(".", "") : figure)
+const isNear = (mine, theirs) => {
+  const [low, high] = [amountOf(mine), amountOf(theirs)].toSorted((a, b) => a - b)
+  return mine === theirs || high <= low * MAX_APPROXIMATE_RATIO
+}
+const shareFigure = (left, right) =>
+  left.figures.some((mine) => right.figures.some((theirs) => sameFigure(mine, theirs))) ||
+  [...left.figures, ...left.approximate].some((mine) =>
+    right.approximate.some((theirs) => isNear(mine, theirs)),
+  ) ||
+  left.approximate.some((mine) => right.figures.some((theirs) => isNear(mine, theirs)))
+const hasFigures = ({ figures, approximate }) => figures.length + approximate.length > 0
 const differentFigures = (left, right) =>
-  (left.figures.length > 0 &&
-    right.figures.length > 0 &&
-    !left.figures.some((mine) => right.figures.some((theirs) => sameFigure(mine, theirs)))) ||
+  (hasFigures(left) && hasFigures(right) && !shareFigure(left, right)) ||
   // A shared year proves nothing, but two different ones are two editions of one headline.
   (left.years.length > 0 &&
     right.years.length > 0 &&
