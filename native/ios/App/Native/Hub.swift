@@ -17,7 +17,7 @@ final class Hub {
     private var indexed: Set<Int>?
 
     func start() {
-        Listening.start = { Speaker.shared.start($0) }
+        Listening.start = { await Speaker.shared.start($0) }
         Listening.pause = { Speaker.shared.pause() }
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(), nil,

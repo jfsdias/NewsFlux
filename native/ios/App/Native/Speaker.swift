@@ -36,6 +36,13 @@ final class Speaker: NSObject {
     private var artwork: (address: String, image: MPMediaItemArtwork)?
     private var artworkTask: Task<Void, Never>?
     private var controlsReady = false
+    private var voices: [String: AVSpeechSynthesisVoice] = [:]
+    /// Changes with every start, pause and stop, so that an audio session that opens late plays nothing.
+    private var turn = 0
+    private var opening = false
+
+    /// Opening the audio session and the list of voices can take seconds: never on the main queue.
+    private static let audio = DispatchQueue(label: "newsflux.audio", qos: .userInitiated)
 
     private override init() {
         super.init()
@@ -61,18 +68,30 @@ final class Speaker: NSObject {
     }
 
     @discardableResult
-    func start(_ items: [SpeechItem], itemIndex: Int = 0, chunk: Int = 0, rate: Double? = nil) -> Bool {
+    func start(_ items: [SpeechItem], itemIndex: Int = 0, chunk: Int = 0, rate: Double? = nil) async -> Bool {
         let next = SpeechQueue(items: items, index: itemIndex, chunk: chunk)
         guard next.item != nil else { return false }
         if let rate { self.rate = Self.clamp(rate) }
         halt()
         queue = next
-        guard activate() else {
+        return await play()
+    }
+
+    private func play() async -> Bool {
+        status = .playing
+        opening = true
+        turn += 1
+        let mine = turn
+        publish()
+        let opened = await Self.open(Set(queue.items.map(\.lang)))
+        guard mine == turn else { return true }
+        opening = false
+        guard let opened else {
             finish()
             return false
         }
+        voices = opened.voices
         prepareControls()
-        status = .playing
         speak()
         return true
     }
@@ -80,15 +99,15 @@ final class Speaker: NSObject {
     func pause() {
         guard status == .playing else { return }
         status = .paused
+        interruptOpening()
         halt()
         publish()
     }
 
     /// Goes on from the start of the sentence being read, which is easier to follow.
     func resume() {
-        guard status == .paused, activate() else { return }
-        status = .playing
-        speak()
+        guard status == .paused else { return }
+        Task { _ = await play() }
     }
 
     func stop() {
@@ -113,7 +132,12 @@ final class Speaker: NSObject {
 
     private func moved() {
         halt()
-        if status == .playing { speak() } else { publish() }
+        if status == .playing, !opening { speak() } else { publish() }
+    }
+
+    private func interruptOpening() {
+        turn += 1
+        opening = false
     }
 
     private func halt() {
@@ -128,7 +152,7 @@ final class Speaker: NSObject {
             return
         }
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = Voices.best(for: queue.item?.lang ?? "")
+        utterance.voice = voices[queue.item?.lang ?? ""]
         utterance.rate = Self.engineRate(rate)
         utterance.postUtteranceDelay = queue.endsBlock ? 0.35 : 0.05
         current = utterance
@@ -144,23 +168,33 @@ final class Speaker: NSObject {
 
     private func finish() {
         status = .idle
+        interruptOpening()
         queue = SpeechQueue(items: [])
         artworkTask?.cancel()
         artwork = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         MPNowPlayingInfoCenter.default().playbackState = .stopped
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        Self.audio.async {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
         onChange?(state)
     }
 
-    private func activate() -> Bool {
-        let session = AVAudioSession.sharedInstance()
-        do {
-            try session.setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
-            try session.setActive(true)
-            return true
-        } catch {
-            return false
+    private struct Opened: @unchecked Sendable { var voices: [String: AVSpeechSynthesisVoice] }
+
+    private nonisolated static func open(_ languages: Set<String>) async -> Opened? {
+        await withCheckedContinuation { done in
+            audio.async {
+                let session = AVAudioSession.sharedInstance()
+                do {
+                    try session.setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
+                    try session.setActive(true)
+                } catch {
+                    return done.resume(returning: nil)
+                }
+                let pairs = languages.compactMap { language in Voices.best(for: language).map { (language, $0) } }
+                done.resume(returning: Opened(voices: Dictionary(pairs) { first, _ in first }))
+            }
         }
     }
 

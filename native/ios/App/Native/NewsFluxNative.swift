@@ -126,9 +126,9 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
             return invalid(call)
         }
         Task { @MainActor in
-            Speaker.shared.start(
+            let started = await Speaker.shared.start(
                 start.items, itemIndex: start.itemIndex ?? 0, chunk: start.chunk ?? 0, rate: start.rate ?? 1)
-                ? call.resolve() : self.fail(call, "UNAVAILABLE")
+            if started { call.resolve() } else { self.fail(call, "UNAVAILABLE") }
         }
     }
 

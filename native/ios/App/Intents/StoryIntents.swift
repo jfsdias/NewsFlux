@@ -4,7 +4,7 @@ import Foundation
 /// The app's own player. Only the app process sets it: audio intents always run there.
 @MainActor
 enum Listening {
-    static var start: (([SpeechItem]) -> Bool)?
+    static var start: (([SpeechItem]) async -> Bool)?
     static var pause: (() -> Void)?
 }
 

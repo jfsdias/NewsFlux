@@ -191,7 +191,7 @@ enum Notifier {
         case (Action.listen, let id?):
             Outside.open(.story(id))
             if let item = SharedStore.shared.snapshot?.story(id) {
-                await MainActor.run { _ = Speaker.shared.start([SpeechBuilder.item(item)]) }
+                _ = await Speaker.shared.start([SpeechBuilder.item(item)])
             }
         case (UNNotificationDefaultActionIdentifier, _):
             Outside.open(Launch(route: info["route"] as? String ?? "/", action: ""))
