@@ -209,6 +209,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("DUO-SPLIT-") &&
         !id.startsWith("WIDE-SOURCES-") &&
         !id.startsWith("NF-MUTE-") &&
+        !id.startsWith("READER-STRIP-") &&
         !id.startsWith("EDITORIAL-") &&
         !id.startsWith("PROMINENCE-") &&
         !id.startsWith("PROMINENCE-SRV-") &&

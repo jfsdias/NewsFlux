@@ -5,7 +5,9 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
+import androidx.media3.common.util.UnstableApi
 import io.github.jfsdias.newsflux.R
 import io.github.jfsdias.newsflux.bridge.BridgeEvents
 import io.github.jfsdias.newsflux.core.SpeechItem
@@ -16,6 +18,7 @@ import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.tile.ListenTileService
 
 /** The one door to the player. Every function may be called from any thread. */
+@OptIn(UnstableApi::class)
 object Listen {
 
     internal class Request(val nav: SpeechNav, val rate: Float?)
