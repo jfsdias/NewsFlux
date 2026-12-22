@@ -33,7 +33,7 @@ import io.github.jfsdias.newsflux.core.Snapshot
 import io.github.jfsdias.newsflux.core.SpeechItem
 import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.fold.FoldTracker
-import io.github.jfsdias.newsflux.listen.ListenService
+import io.github.jfsdias.newsflux.listen.Listen
 import io.github.jfsdias.newsflux.ml.MlKit
 import io.github.jfsdias.newsflux.notify.DigestScheduler
 import io.github.jfsdias.newsflux.notify.Notifier
@@ -57,6 +57,11 @@ import java.util.concurrent.Executors
 @OptIn(androidx.media3.common.util.UnstableApi::class)
 class NewsFluxNative : Plugin() {
 
+    companion object {
+        @Volatile
+        var reading: String? = null
+    }
+
     private val executor = Executors.newCachedThreadPool()
     private val client = MinifluxClient()
 
@@ -69,6 +74,7 @@ class NewsFluxNative : Plugin() {
             val launch = Routes.sanitize(pending.first, pending.second)
             emitLaunch(launch.route, launch.action)
         }
+        BridgeEvents.deliverChanges(requireContext())
     }
 
     /** Emits the `launch` event retained until consumed by the web layer. */
@@ -88,7 +94,7 @@ class NewsFluxNative : Plugin() {
         o.put("ids", a)
         if (read != null) o.put("read", read)
         if (starred != null) o.put("starred", starred)
-        notifyListeners("storiesChanged", o)
+        notifyListeners("storiesChanged", o, true)
     }
 
     fun emitFoldPosture(posture: String, axis: String, bounds: JSObject) {
@@ -133,17 +139,12 @@ class NewsFluxNative : Plugin() {
                     store.setAuthInvalid(false)
                 }
                 // A new token on the same server keeps the notification settings.
-                existing != null && existing.server == normalized -> {
-                    store.clearAccount(includingSettings = false)
-                    store.setAuthInvalid(false)
-                    store.setNotifBaselineDone(false)
-                }
+                existing != null && existing.server == normalized -> store.clearAccount(includingSettings = false)
                 // Another server clears everything of the previous account.
                 existing != null -> store.clearAll()
             }
             creds.save(Credentials.Session(normalized, token, readerUrl))
             store.setAuthInvalid(false)
-            store.setNotifBaselineDone(false)
             RefreshWorker.enqueuePeriodic(requireContext())
             DigestScheduler.scheduleAll(requireContext())
             Widgets.refreshAll(requireContext())
@@ -156,7 +157,7 @@ class NewsFluxNative : Plugin() {
         executor.execute {
             creds().clear()
             store().clearAll()
-            ListenService.stop(requireContext())
+            Listen.stop()
             Notifier(requireContext()).cancelAll()
             androidx.work.WorkManager.getInstance(requireContext()).cancelAllWorkByTag("newsflux")
             DigestScheduler.cancel(requireContext())
@@ -229,7 +230,7 @@ class NewsFluxNative : Plugin() {
                 val result = JSObject()
                 result.put("status", res.status)
                 val hs = JSObject()
-                res.headers.forEach { (k, v) -> hs.put(k, JSArray(v)) }
+                res.headers.forEach { (k, v) -> hs.put(k, v) }
                 result.put("headers", hs)
                 result.put("body", res.body)
                 call.resolve(result)
@@ -252,47 +253,31 @@ class NewsFluxNative : Plugin() {
             call.reject("INVALID_ARGUMENT: items empty or rate outside 0.5..2", "INVALID_ARGUMENT")
             return
         }
-        ListenService.start(requireContext(), items, index, chunk, rate)
-        call.resolve()
+        if (Listen.start(requireContext(), items, index, chunk, rate)) call.resolve()
+        else call.reject("UNAVAILABLE: nothing to read", "UNAVAILABLE")
     }
 
-    @SuppressLint("UnsafeOptInUsageError")
     @PluginMethod
     fun speechPause(call: PluginCall) {
-        ListenService.instance?.player?.pause()
+        Listen.pause()
         call.resolve()
     }
 
-    @SuppressLint("UnsafeOptInUsageError")
     @PluginMethod
     fun speechResume(call: PluginCall) {
-        ListenService.instance?.player?.play()
+        Listen.resume()
         call.resolve()
     }
 
     @PluginMethod
     fun speechStop(call: PluginCall) {
-        ListenService.stop(requireContext())
+        Listen.stop()
         call.resolve()
     }
 
     @PluginMethod
     fun speechSkip(call: PluginCall) {
-        val player = ListenService.instance?.player
-        if (player == null) {
-            call.resolve()
-            return
-        }
-        val blocks = call.getInt("blocks", null)
-        val items = call.getInt("items", null)
-        when {
-            blocks != null -> player.skipBlocks(blocks)
-            items != null -> player.skipItems(items)
-            else -> {
-                call.reject("INVALID_ARGUMENT: pass blocks or items", "INVALID_ARGUMENT")
-                return
-            }
-        }
+        Listen.skip(blocks = call.getInt("blocks", 0) ?: 0, items = call.getInt("items", 0) ?: 0)
         call.resolve()
     }
 
@@ -303,14 +288,13 @@ class NewsFluxNative : Plugin() {
             call.reject("INVALID_ARGUMENT: rate must be 0.5..2", "INVALID_ARGUMENT")
             return
         }
-        // No running service: nothing to change; still valid.
-        ListenService.instance?.player?.setRate(rate.toFloat())
+        Listen.rate(rate.toFloat())
         call.resolve()
     }
 
     @PluginMethod
     fun speechState(call: PluginCall) {
-        call.resolve(ListenService.state().toJson())
+        call.resolve(Listen.state.toJson())
     }
 
     // ------------------------------------------------------------ share/save
@@ -410,6 +394,14 @@ class NewsFluxNative : Plugin() {
         call.resolve()
     }
 
+    /** The open story: "Circle to Search" and the assistant get its address (MainActivity). */
+    @PluginMethod
+    fun setReading(call: PluginCall) {
+        val id = call.data.opt("entryId")
+        reading = if (id is Number) call.getString("url")?.takeIf { Addresses.web(it) != null } else null
+        call.resolve()
+    }
+
     // ---------------------------------------------------------- notifications
 
     @PluginMethod
@@ -444,8 +436,7 @@ class NewsFluxNative : Plugin() {
             call.resolve(result)
             return
         }
-        bridge?.saveCall(call)
-        requestPermissions(call)
+        requestPermissionForAlias("notifications", call, "notificationsCallback")
     }
 
     @PermissionCallback
@@ -508,7 +499,7 @@ class NewsFluxNative : Plugin() {
         val result = JSObject()
         result.put("summarize", false)
         result.put("reason", "On-device summarization is not available on Android for the requested language")
-        result.put("translate", MlKit.translateSupported())
+        result.put("translate", true)
         call.resolve(result)
     }
 
@@ -550,7 +541,7 @@ class NewsFluxNative : Plugin() {
     @PluginMethod
     fun takeLaunch(call: PluginCall) {
         val pending = store().takePendingLaunch()
-        val launch = if (pending != null) Routes.sanitize(pending.first, pending.second) else Routes.Launch("/", "")
+        val launch = if (pending != null) Routes.sanitize(pending.first, pending.second) else Routes.Launch("", "")
         val result = JSObject()
         result.put("route", launch.route)
         result.put("action", launch.action)

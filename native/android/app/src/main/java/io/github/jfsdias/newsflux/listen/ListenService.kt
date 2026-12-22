@@ -1,409 +1,286 @@
 package io.github.jfsdias.newsflux.listen
 
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.media.AudioAttributes as MediaAudioAttributes
-import android.media.AudioFocusRequest
+import android.content.pm.ServiceInfo
 import android.media.AudioManager
 import android.os.Bundle
-import android.os.Looper
-import android.os.PowerManager
 import androidx.annotation.OptIn
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.jfsdias.newsflux.MainActivity
 import io.github.jfsdias.newsflux.R
-import io.github.jfsdias.newsflux.bridge.BridgeEvents
-import io.github.jfsdias.newsflux.core.Snapshot
-import io.github.jfsdias.newsflux.core.SpeechItem
-import io.github.jfsdias.newsflux.core.SpeechState
 import io.github.jfsdias.newsflux.core.SpeechItems
+import io.github.jfsdias.newsflux.core.SpeechNav
+import io.github.jfsdias.newsflux.core.SpeechState
 import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.core.Story
-import io.github.jfsdias.newsflux.ml.MlKit
 import io.github.jfsdias.newsflux.notify.Notifier
-import io.github.jfsdias.newsflux.tile.ListenTileService
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import org.json.JSONArray
 
 /**
- * MediaLibraryService that reads stories aloud with TextToSpeech. Provides
- * the Android Auto browse tree "Essentials" / "Latest" / "Starred", a media
- * notification and lock-screen controls, audio focus, headphone-removal and
- * Bluetooth button handling (Media3 media buttons), and custom commands for
- * paragraph skip and speed.
+ * Keeps the reading voice alive with the screen off, and offers it to the lock screen, headphones,
+ * watch and Android Auto. [Listen] starts it; Media3 keeps the notification.
  */
 @OptIn(UnstableApi::class)
 class ListenService : MediaLibraryService() {
 
-    companion object {
-        const val ACTION_START = "io.github.jfsdias.newsflux.action.START"
-        const val ACTION_TOGGLE = "io.github.jfsdias.newsflux.action.TOGGLE"
-        const val ACTION_STOP = "io.github.jfsdias.newsflux.action.STOP"
-        const val ACTION_SKIP_BLOCKS = "io.github.jfsdias.newsflux.action.SKIP_BLOCKS"
-        const val ACTION_SET_RATE = "io.github.jfsdias.newsflux.action.SET_RATE"
-        const val EXTRA_ITEMS = "items"
-        const val EXTRA_INDEX = "index"
-        const val EXTRA_CHUNK = "chunk"
-        const val EXTRA_RATE = "rate"
-        const val EXTRA_BLOCKS = "blocks"
-        const val CMD_SKIP_BLOCKS = "nf.skipBlocks"
-        const val CMD_SKIP_ITEMS = "nf.skipItems"
-        const val CMD_SET_RATE = "nf.setRate"
-        const val NOTIF_ID = 4242
-        const val ROOT = "nf_root"
-        const val FOLDER_ESSENTIALS = "nf_essentials"
-        const val FOLDER_LATEST = "nf_latest"
-        const val FOLDER_STARRED = "nf_starred"
+    private lateinit var player: TtsPlayer
+    private lateinit var session: MediaLibrarySession
 
-        @Volatile
-        var instance: ListenService? = null
-
-        fun state(): SpeechState = instance?.player?.currentState() ?: SpeechState.IDLE
-
-        fun isPlaying(): Boolean = instance?.player?.currentState()?.status == "playing"
-
-        fun start(context: Context, items: List<SpeechItem>, index: Int, chunk: Int, rate: Float) {
-            val intent = Intent(context, ListenService::class.java).apply {
-                action = ACTION_START
-                putExtra(EXTRA_ITEMS, JSONArray().also { a -> items.forEach { a.put(it.toJson()) } }.toString())
-                putExtra(EXTRA_INDEX, index)
-                putExtra(EXTRA_CHUNK, chunk)
-                putExtra(EXTRA_RATE, rate)
-            }
-            ContextCompat.startForegroundService(context, intent)
-        }
-
-        /** Builds SpeechItems from the snapshot (Essentials, falling back to latest) and starts. */
-        fun startEssentials(context: Context) {
-            val snapshot = Store.of(context).getSnapshot()
-            if (snapshot == null) return
-            CoroutineScope(Dispatchers.Default).launch {
-                val items = SpeechItems.fromSnapshot(snapshot).map { item ->
-                    if (item.lang.isEmpty()) {
-                        val detected = MlKit.detectLanguage(item.chunks.joinToString(" ") { it.text }.take(500))
-                        item.copy(lang = detected)
-                    } else item
-                }
-                start(context, items, 0, 0, 1f)
-            }
-        }
-
-        fun startEntry(context: Context, entryId: Long?) {
-            val snapshot = Store.of(context).getSnapshot() ?: return
-            CoroutineScope(Dispatchers.Default).launch {
-                val all = snapshot.essentials + snapshot.latest
-                val story = if (entryId != null) all.firstOrNull { it.id == entryId } else all.firstOrNull { !it.read }
-                if (story != null) {
-                    val item = SpeechItems.fromSnapshot(
-                        snapshot.copy(
-                            essentials = listOf(story),
-                            latest = emptyList(),
-                        ),
-                    ).firstOrNull() ?: return@launch
-                    val withLang = if (item.lang.isEmpty()) {
-                        item.copy(lang = MlKit.detectLanguage(item.chunks.joinToString(" ") { it.text }.take(500)))
-                    } else item
-                    start(context, listOf(withLang), 0, 0, 1f)
-                } else startEssentials(context)
-            }
-        }
-
-        /** Tile / shortcut toggle: play/pause when running, otherwise start the Essentials. */
-        fun toggle(context: Context) {
-            val inst = instance
-            if (inst != null && inst.player.nav.items.isNotEmpty()) {
-                if (inst.player.currentState().status == "playing") inst.player.pause() else inst.player.play()
-            } else {
-                startEssentials(context)
-            }
-        }
-
-        fun stop(context: Context) {
-            ContextCompat.startForegroundService(context, Intent(context, ListenService::class.java).setAction(ACTION_STOP))
-        }
-    }
-
-    lateinit var player: TtsPlayer
-    private var session: MediaLibrarySession? = null
-    private var audioManager: AudioManager? = null
-    private var focusRequest: AudioFocusRequest? = null
-    private var pausedByFocus = false
-    private var wakeLock: PowerManager.WakeLock? = null
-
-    private val noisyReceiver = object : BroadcastReceiver() {
+    private val unplugged = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) player.pause()
         }
     }
 
-    private val libraryCallback = object : MediaLibrarySession.Callback {
-        override fun onGetLibraryRoot(
-            session: MediaLibrarySession,
-            controller: MediaSession.ControllerInfo,
-            params: MediaLibraryService.LibraryParams?,
-        ): ListenableFuture<LibraryResult<MediaItem>> {
-            val root = MediaItem.Builder()
-                .setMediaId(ROOT)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle("NewsFlux")
-                        .setIsBrowsable(true)
-                        .setIsPlayable(false)
-                        .build(),
-                )
-                .build()
-            return Futures.immediateFuture(LibraryResult.ofItem(root, null))
-        }
-
-        override fun onGetItem(
-            session: MediaLibrarySession,
-            controller: MediaSession.ControllerInfo,
-            mediaId: String,
-        ): ListenableFuture<LibraryResult<MediaItem>> {
-            val item = itemFor(mediaId) ?: folderFor(mediaId) ?: rootItem()
-            return Futures.immediateFuture(LibraryResult.ofItem(item, null))
-        }
-
-        override fun onGetChildren(
-            session: MediaLibrarySession,
-            controller: MediaSession.ControllerInfo,
-            parentId: String,
-            page: Int,
-            pageSize: Int,
-            params: MediaLibraryService.LibraryParams?,
-        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
-            val children = when (parentId) {
-                ROOT -> listOf(folderFor(FOLDER_ESSENTIALS)!!, folderFor(FOLDER_LATEST)!!, folderFor(FOLDER_STARRED)!!)
-                FOLDER_ESSENTIALS -> snapshot()?.essentials?.filter { !it.read }?.map { storyItem(it) } ?: emptyList()
-                FOLDER_LATEST -> snapshot()?.latest?.map { storyItem(it) } ?: emptyList()
-                FOLDER_STARRED -> snapshot()?.let { s -> (s.essentials + s.latest).filter { it.starred }.map { storyItem(it) } } ?: emptyList()
-                else -> emptyList()
-            }
-            return Futures.immediateFuture(LibraryResult.ofItemList(ImmutableList.copyOf(children), null))
-        }
-
-        override fun onSetMediaItems(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            mediaItems: List<MediaItem>,
-            startIndex: Int,
-            startPositionMs: Long,
-        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-            val snap = snapshot()
-            val ids = mediaItems.mapNotNull { it.mediaId.removePrefix("entry/").toLongOrNull() }
-            val stories = snap?.let { s -> (s.essentials + s.latest).filter { it.id in ids } } ?: emptyList()
-            val items = SpeechItems.fromSnapshot(
-                Snapshot("", snap?.unread ?: 0, stories, emptyList()),
-            )
-            CoroutineScope(Dispatchers.Default).launch {
-                val withLang = items.map { item ->
-                    if (item.lang.isEmpty()) item.copy(lang = MlKit.detectLanguage(item.chunks.joinToString(" ") { it.text }.take(500))) else item
-                }
-                start(this@ListenService, withLang, startIndex.coerceAtLeast(0), 0, 1f)
-            }
-            return Futures.immediateFuture(
-                MediaSession.MediaItemsWithStartPosition(mediaItems, startIndex, startPositionMs),
-            )
-        }
-
-        override fun onCustomCommand(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            customCommand: SessionCommand,
-            args: Bundle,
-        ): ListenableFuture<SessionResult> {
-            when (customCommand.customAction) {
-                CMD_SKIP_BLOCKS -> player.skipBlocks(args.getInt("blocks", 1))
-                CMD_SKIP_ITEMS -> player.skipItems(args.getInt("items", 1))
-                CMD_SET_RATE -> player.setRate(args.getFloat("rate", 1f))
-            }
-            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-        }
-    }
-
-    private fun rootItem(): MediaItem = MediaItem.Builder()
-        .setMediaId(ROOT)
-        .setMediaMetadata(MediaMetadata.Builder().setTitle("NewsFlux").setIsBrowsable(true).build())
-        .build()
-
-    private fun folderFor(id: String): MediaItem? {
-        val name = when (id) {
-            FOLDER_ESSENTIALS -> "Essentials"
-            FOLDER_LATEST -> "Latest"
-            FOLDER_STARRED -> "Starred"
-            else -> return null
-        }
-        return MediaItem.Builder()
-            .setMediaId(id)
-            .setMediaMetadata(MediaMetadata.Builder().setTitle(name).setIsBrowsable(true).setIsPlayable(false).build())
-            .build()
-    }
-
-    private fun itemFor(mediaId: String): MediaItem? {
-        val id = mediaId.removePrefix("entry/").toLongOrNull() ?: return null
-        val story = snapshot()?.let { s -> (s.essentials + s.latest).firstOrNull { it.id == id } } ?: return null
-        return storyItem(story)
-    }
-
-    private fun storyItem(story: Story): MediaItem = MediaItem.Builder()
-        .setMediaId("entry/${story.id}")
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(story.title)
-                .setArtist(story.source)
-                .setIsBrowsable(false)
-                .setIsPlayable(true)
-                .build(),
-        )
-        .build()
-
-    private fun snapshot(): Snapshot? = Store.of(this).getSnapshot()
-
     override fun onCreate() {
         super.onCreate()
-        instance = this
         Notifier(this).ensureChannels()
-        setMediaNotificationProvider(ListenNotificationProvider(this))
-        player = TtsPlayer(this, Looper.getMainLooper())
-        player.onStateChanged = { state ->
-            BridgeEvents.speechState(state)
-            ListenTileService.refreshTile(this)
-            if (state.status == "idle") stopForeground(STOP_FOREGROUND_REMOVE)
-            updateWakeLock(state.status == "playing")
-        }
-        audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
-        registerReceiver(noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider.Builder(this)
+                .setChannelId(Notifier.CH_LISTEN)
+                .setNotificationId(NOTIFICATION)
+                .build()
+                .apply { setSmallIcon(R.drawable.ic_stat_newsflux) },
+        )
+        player = TtsPlayer(this, ::find, ::changed)
+        session = MediaLibrarySession.Builder(this, player, Library())
+            .setSessionActivity(openReader())
+            .setMediaButtonPreferences(buttons(1f))
+            .build()
+        // Started without a controller (widget, tile, notification): Media3 must know the session.
+        addSession(session)
+        Listen.player = player
+        ContextCompat.registerReceiver(
+            this, unplugged, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession {
-        val pi = PendingIntent.getActivity(
-            this, 0,
-            Intent(this, MainActivity::class.java).apply {
-                setAction(Intent.ACTION_VIEW)
-                putExtra(Notifier.EXTRA_ROUTE, "/")
-                putExtra(Notifier.EXTRA_ACTION, "listen")
-                setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val s = MediaLibrarySession.Builder(this, player, libraryCallback)
-            .setSessionActivity(pi)
-            .build()
-        session = s
-        return s
-    }
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = session
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_START -> {
-                val itemsJson = intent.getStringExtra(EXTRA_ITEMS) ?: "[]"
-                val arr = JSONArray(itemsJson)
-                val items = List(arr.length()) { SpeechItem.fromJson(arr.getJSONObject(it)) }
-                player.setQueue(
-                    items,
-                    intent.getIntExtra(EXTRA_INDEX, 0),
-                    intent.getIntExtra(EXTRA_CHUNK, 0),
-                    true,
-                )
-                player.setRate(intent.getFloatExtra(EXTRA_RATE, 1f))
-                requestFocus()
-            }
-            ACTION_TOGGLE -> toggle(this)
-            ACTION_STOP -> player.stopAll()
-            ACTION_SKIP_BLOCKS -> player.skipBlocks(intent.getIntExtra(EXTRA_BLOCKS, 1))
-            ACTION_SET_RATE -> player.setRate(intent.getFloatExtra(EXTRA_RATE, 1f))
-            else -> {}
+        val action = intent?.action
+        if (action != ACTION_PLAY && action != ACTION_TOGGLE) return super.onStartCommand(intent, flags, startId)
+        // The system wants a notification at once; Media3 replaces it with the player's.
+        ServiceCompat.startForeground(this, NOTIFICATION, starting(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        when {
+            action == ACTION_PLAY -> play(Listen.take())
+            !player.hasQueue -> play(upNext()?.let { Listen.Request(it, null) })
+            player.playWhenReady -> player.pause()
+            else -> player.play()
         }
-        return super.onStartCommand(intent, flags, startId)
+        if (!player.hasQueue) end()
+        return START_NOT_STICKY
     }
 
-    private fun requestFocus() {
-        val am = audioManager ?: return
-        if (android.os.Build.VERSION.SDK_INT >= 26) {
-            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(
-                    MediaAudioAttributes.Builder()
-                        .setUsage(MediaAudioAttributes.USAGE_MEDIA)
-                        .setContentType(MediaAudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build(),
-                )
-                .setOnAudioFocusChangeListener { change ->
-                    when (change) {
-                        AudioManager.AUDIOFOCUS_LOSS -> player.pause()
-                        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                            pausedByFocus = player.currentState().status == "playing"
-                            player.pause()
-                        }
-                        AudioManager.AUDIOFOCUS_GAIN -> if (pausedByFocus) { pausedByFocus = false; player.play() }
-                    }
-                }
-                .build()
-            focusRequest = req
-            am.requestAudioFocus(req)
-        } else {
-            @Suppress("DEPRECATION")
-            am.requestAudioFocus(
-                { change ->
-                    when (change) {
-                        AudioManager.AUDIOFOCUS_LOSS -> player.pause()
-                        AudioManager.AUDIOFOCUS_GAIN -> if (pausedByFocus) { pausedByFocus = false; player.play() }
-                    }
-                },
-                AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_GAIN,
-            )
-        }
+    private fun play(request: Listen.Request?) {
+        if (request == null) return
+        player.load(request)
+        player.play()
+        // Another app kept the sound, a call for instance.
+        if (!player.playWhenReady) player.stop()
     }
 
-    private fun updateWakeLock(on: Boolean) {
-        if (on) {
-            if (wakeLock == null) {
-                wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
-                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "newsflux:listen")
-            }
-            if (!wakeLock!!.isHeld) wakeLock!!.acquire()
-        } else {
-            wakeLock?.let { if (it.isHeld) it.release() }
-        }
-    }
+    private fun upNext(): SpeechNav? =
+        Store.of(this).getSnapshot()?.let { SpeechNav(SpeechItems.fromSnapshot(it)) }?.takeIf { it.item != null }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        if (player.currentState().status != "playing") stopSelf()
-        super.onTaskRemoved(rootIntent)
+        if (!player.playWhenReady) end()
     }
 
     override fun onDestroy() {
-        instance = null
-        try {
-            unregisterReceiver(noisyReceiver)
-        } catch (_: Exception) {}
-        if (android.os.Build.VERSION.SDK_INT >= 26) {
-            focusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager?.abandonAudioFocus(null)
-        }
-        updateWakeLock(false)
-        player.shutdownPlayer()
-        session = null
+        unregisterReceiver(unplugged)
+        Listen.player = null
+        Listen.changed(this, SpeechState.IDLE)
+        player.release()
+        session.release()
         super.onDestroy()
+    }
+
+    private fun changed(state: SpeechState) {
+        if (state.rate != Listen.state.rate) session.setMediaButtonPreferences(buttons(state.rate))
+        Listen.changed(this, state)
+        if (state.status == "idle") end()
+    }
+
+    private fun end() {
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun starting(): Notification = NotificationCompat.Builder(this, Notifier.CH_LISTEN)
+        .setSmallIcon(R.drawable.ic_stat_newsflux)
+        .setContentTitle(getString(R.string.app_name))
+        .setContentIntent(openReader())
+        .setSilent(true)
+        .build()
+
+    private fun openReader(): PendingIntent = PendingIntent.getActivity(
+        this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun buttons(rate: Float): List<CommandButton> = listOf(
+        CommandButton.Builder(CommandButton.ICON_SKIP_BACK)
+            .setDisplayName(getString(R.string.listen_paragraph_back))
+            .setPlayerCommand(Player.COMMAND_SEEK_BACK)
+            .setSlots(CommandButton.SLOT_BACK_SECONDARY, CommandButton.SLOT_OVERFLOW)
+            .build(),
+        CommandButton.Builder(CommandButton.ICON_SKIP_FORWARD)
+            .setDisplayName(getString(R.string.listen_paragraph_forward))
+            .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
+            .setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW)
+            .build(),
+        CommandButton.Builder(CommandButton.ICON_PLAYBACK_SPEED)
+            .setDisplayName(getString(R.string.listen_speed, rate.toString()))
+            .setSessionCommand(SPEED)
+            .setSlots(CommandButton.SLOT_OVERFLOW)
+            .build(),
+    )
+
+    // --- Stories for the car and for "play" with nothing chosen ---
+
+    private fun lists(): Map<String, List<Story>> {
+        val snapshot = Store.of(this).getSnapshot()
+        val all = snapshot?.let { (it.essentials + it.latest).distinctBy(Story::id) }.orEmpty()
+        return linkedMapOf(
+            ESSENTIALS to snapshot?.essentials.orEmpty().filter { !it.read },
+            LATEST to snapshot?.latest.orEmpty(),
+            STARRED to all.filter { it.starred },
+        )
+    }
+
+    /** One story chosen in a list goes on with the ones after it, as in a music album. */
+    private fun find(chosen: List<MediaItem>, startIndex: Int): SpeechNav? {
+        val ids = chosen.mapNotNull { storyId(it.mediaId) }
+        val lists = lists().values
+        val stories = when (ids.size) {
+            0 -> return null
+            1 -> lists.firstOrNull { list -> list.any { it.id == ids[0] } }.orEmpty()
+            else -> ids.mapNotNull { id -> lists.firstNotNullOfOrNull { list -> list.firstOrNull { it.id == id } } }
+        }
+        val start = ids.getOrNull(startIndex) ?: ids[0]
+        val index = stories.indexOfFirst { it.id == start }
+        if (index < 0) return null
+        return SpeechNav(stories.map { SpeechItems.item(it, "") }, index)
+    }
+
+    private fun storyId(mediaId: String): Long? = mediaId.removePrefix(STORY).toLongOrNull()
+
+    private fun folder(id: String, title: String): MediaItem = MediaItem.Builder().setMediaId(id).setMediaMetadata(
+        MediaMetadata.Builder().setTitle(title).setIsBrowsable(true).setIsPlayable(false)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).build(),
+    ).build()
+
+    private fun playable(story: Story): MediaItem = MediaItem.Builder().setMediaId("$STORY${story.id}").setMediaMetadata(
+        MediaMetadata.Builder().setTitle(story.title).setArtist(story.source).setIsBrowsable(false).setIsPlayable(true)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_NEWS).build(),
+    ).build()
+
+    private inner class Library : MediaLibrarySession.Callback {
+
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            // The system, headphones and the car: yes. Any other app: no, it would see what is being read.
+            val known = controller.isTrusted || controller.packageName == packageName || controller.packageName in CARS
+            if (!known) return MediaSession.ConnectionResult.reject()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon().add(SPEED).build(),
+                )
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand != SPEED) return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            val now = player.playbackParameters.speed
+            player.setPlaybackSpeed(RATES.firstOrNull { it > now + 0.01f } ?: RATES.first())
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> =
+            Futures.immediateFuture(LibraryResult.ofItem(folder(ROOT, getString(R.string.app_name)), params))
+
+        override fun onGetItem(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            val story = lists().values.firstNotNullOfOrNull { list -> list.firstOrNull { it.id == storyId(mediaId) } }
+            return Futures.immediateFuture(
+                if (story == null) LibraryResult.ofError(SessionError.ERROR_BAD_VALUE) else LibraryResult.ofItem(playable(story), null),
+            )
+        }
+
+        override fun onGetChildren(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+            val children = if (parentId == ROOT) {
+                listOf(
+                    folder(ESSENTIALS, getString(R.string.list_essentials)),
+                    folder(LATEST, getString(R.string.list_latest)),
+                    folder(STARRED, getString(R.string.list_starred)),
+                )
+            } else {
+                lists()[parentId]?.map(::playable)
+                    ?: return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE))
+            }
+            val shown = children.drop((page.toLong() * pageSize).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()).take(pageSize)
+            return Futures.immediateFuture(LibraryResult.ofItemList(shown, params))
+        }
+
+        /** The player itself finds the stories behind the ids. */
+        override fun onAddMediaItems(
+            mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: List<MediaItem>,
+        ): ListenableFuture<List<MediaItem>> = Futures.immediateFuture(mediaItems.toList())
+
+        /** "Play" on headphones or in the car with nothing chosen: the Essentials. */
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession, controller: MediaSession.ControllerInfo, isForPlayback: Boolean,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val lists = lists()
+            val next = lists.getValue(ESSENTIALS).ifEmpty { lists.getValue(LATEST).filter { !it.read } }
+            if (next.isEmpty()) return Futures.immediateFailedFuture(UnsupportedOperationException("Nothing to read"))
+            return Futures.immediateFuture(
+                MediaSession.MediaItemsWithStartPosition(next.map(::playable), 0, C.TIME_UNSET),
+            )
+        }
+    }
+
+    companion object {
+        const val ACTION_PLAY = "io.github.jfsdias.newsflux.LISTEN"
+        const val ACTION_TOGGLE = "io.github.jfsdias.newsflux.TOGGLE"
+        private const val NOTIFICATION = 4242
+        private const val ROOT = "root"
+        private const val ESSENTIALS = "essentials"
+        private const val LATEST = "latest"
+        private const val STARRED = "starred"
+        private const val STORY = "entry/"
+        private val SPEED = SessionCommand("io.github.jfsdias.newsflux.SPEED", Bundle.EMPTY)
+        private val RATES = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
+        private val CARS = setOf("com.google.android.projection.gearhead", "com.google.android.carassistant")
     }
 }

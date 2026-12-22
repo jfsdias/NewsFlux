@@ -49,9 +49,7 @@ class Store(private val kv: KeyValueStore) {
         private const val K_READER_URL = "reader_url"
         private const val K_LAUNCH = "pending_launch"
         private const val K_AUTH_BAD = "auth_invalid"
-        private const val K_NOTIF_BASELINE = "notif_baseline_done"
         private const val K_NOTIF_ASKED = "notif_asked"
-        private const val K_WIDGET_LIST = "widget_list"
 
         fun of(context: Context) = Store(PrefsKeyValueStore(context))
     }
@@ -188,8 +186,6 @@ class Store(private val kv: KeyValueStore) {
     fun getReaderUrl(): String = kv.get(K_READER_URL) ?: ""
     fun setAuthInvalid(v: Boolean) = synchronized(LOCK) { kv.put(K_AUTH_BAD, if (v) "1" else null) }
     fun isAuthInvalid(): Boolean = kv.get(K_AUTH_BAD) == "1"
-    fun setNotifBaselineDone(v: Boolean) = synchronized(LOCK) { kv.put(K_NOTIF_BASELINE, if (v) "1" else null) }
-    fun isNotifBaselineDone(): Boolean = kv.get(K_NOTIF_BASELINE) == "1"
     fun setNotifAsked(v: Boolean) = synchronized(LOCK) { kv.put(K_NOTIF_ASKED, if (v) "1" else null) }
     fun isNotifAsked(): Boolean = kv.get(K_NOTIF_ASKED) == "1"
 
@@ -210,11 +206,6 @@ class Store(private val kv: KeyValueStore) {
         }
     }
 
-    // ------------------------------------------------------------------ misc
-
-    fun saveWidgetList(list: String) = synchronized(LOCK) { kv.put(K_WIDGET_LIST, list) }
-    fun getWidgetList(): String = kv.get(K_WIDGET_LIST) ?: "essentials"
-
     /** Everything of the previous account; settings stay unless asked. */
     fun clearAccount(includingSettings: Boolean) = synchronized(LOCK) {
         kv.put(K_SNAPSHOT, null)
@@ -224,7 +215,6 @@ class Store(private val kv: KeyValueStore) {
         kv.put(K_OUTBOX, null)
         kv.put(K_LAUNCH, null)
         kv.put(K_AUTH_BAD, null)
-        kv.put(K_NOTIF_BASELINE, null)
         if (includingSettings) kv.put(K_SETTINGS, null)
     }
 

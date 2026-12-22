@@ -4,40 +4,32 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationManagerCompat
-import io.github.jfsdias.newsflux.bridge.BridgeEvents
-import io.github.jfsdias.newsflux.core.Changes
-import io.github.jfsdias.newsflux.listen.ListenService
+import io.github.jfsdias.newsflux.core.Outside
+import io.github.jfsdias.newsflux.listen.Listen
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
-/**
- * Handles notification actions (Save, Mark as read, Listen) and dismissal.
- * Tapping or acting removes the notification.
- */
+/** The buttons of a story notification. */
 class NotifActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != "io.github.jfsdias.newsflux.NOTIF_ACTION") return
-        val notifId = intent.getIntExtra(Notifier.EXTRA_NOTIF_ID, 0)
-        NotificationManagerCompat.from(context).cancel(notifId)
+        NotificationManagerCompat.from(context).cancel(intent.getIntExtra(Notifier.EXTRA_NOTIF_ID, 0))
+        val id = intent.getLongExtra(Notifier.EXTRA_ENTRY_ID, 0)
+        if (id <= 0) return
         when (intent.getStringExtra(Notifier.EXTRA_ACT)) {
-            Notifier.ACT_DISMISS -> {}
-            Notifier.ACT_READ -> {
-                val id = intent.getLongExtra(Notifier.EXTRA_ENTRY_ID, -1L)
-                if (id > 0) {
-                    Changes.apply(context, setOf(id), read = true) { ids, r, s ->
-                        BridgeEvents.storiesChanged(ids, r, s)
-                    }
-                }
-            }
-            Notifier.ACT_SAVE -> {
-                val id = intent.getLongExtra(Notifier.EXTRA_ENTRY_ID, -1L)
-                if (id > 0) {
-                    Changes.apply(context, setOf(id), starred = true) { ids, r, s ->
-                        BridgeEvents.storiesChanged(ids, r, s)
-                    }
-                }
-            }
-            Notifier.ACT_LISTEN -> {
-                val id = intent.getLongExtra(Notifier.EXTRA_ENTRY_ID, -1L)
-                ListenService.startEntry(context, if (id > 0) id else null)
+            Notifier.ACT_LISTEN -> Listen.story(context, id)
+            Notifier.ACT_READ -> later { Outside.change(context, id, read = true) }
+            Notifier.ACT_SAVE -> later { Outside.change(context, id, starred = true) }
+        }
+    }
+
+    private fun later(work: suspend () -> Unit) {
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                work()
+            } finally {
+                pending.finish()
             }
         }
     }

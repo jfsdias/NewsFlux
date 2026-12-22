@@ -1,26 +1,23 @@
 package io.github.jfsdias.newsflux.notify
 
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
+import android.content.Intent
 import io.github.jfsdias.newsflux.core.Refresher
 import io.github.jfsdias.newsflux.core.Store
+import io.github.jfsdias.newsflux.widget.Widgets
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneId
-import java.util.concurrent.TimeUnit
 
-/**
- * Digest scheduling without exact-alarm permission: one-shot WorkManager work
- * with an initial delay to the next digest time. The delay is recomputed after
- * each run and on time/zone change (TimeReceiver) and boot.
- */
+/** Up to three digests a day, by inexact alarms: no special permission, and they fire in Doze. */
 object DigestScheduler {
-
-    const val UNIQUE = "newsflux_digest"
-    private const val TAG = "newsflux"
 
     /** Milliseconds until the next occurrence of any configured "HH:MM", or null. */
     fun nextDelayMs(times: List<String>, now: LocalDateTime = LocalDateTime.now()): Long? {
@@ -39,44 +36,38 @@ object DigestScheduler {
         return best
     }
 
+    /** The next digest. The system may move it a few minutes, but not to the end of the night's sleep. */
     fun scheduleAll(context: Context) {
         val settings = Store.of(context).getSettings()
-        val wm = WorkManager.getInstance(context)
-        if (!settings.enabled || !settings.digest || settings.digestTimes.isEmpty()) {
-            wm.cancelUniqueWork(UNIQUE)
-            return
-        }
-        val delay = nextDelayMs(settings.digestTimes) ?: run {
-            wm.cancelUniqueWork(UNIQUE)
-            return
-        }
-        val req = OneTimeWorkRequestBuilder<DigestWorker>()
-            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-            .addTag(TAG)
-            .build()
-        wm.enqueueUniqueWork(UNIQUE, ExistingWorkPolicy.REPLACE, req)
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val delay = if (settings.enabled && settings.digest) nextDelayMs(settings.digestTimes) else null
+        if (delay == null) return alarms.cancel(alarm(context))
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delay, alarm(context))
     }
 
-    fun cancel(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork(UNIQUE)
-    }
+    fun cancel(context: Context) = context.getSystemService(AlarmManager::class.java).cancel(alarm(context))
+
+    private fun alarm(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context, 0, Intent(context, DigestReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 }
 
-class DigestWorker(context: Context, params: androidx.work.WorkerParameters) :
-    androidx.work.Worker(context, params) {
-
-    override fun doWork(): androidx.work.ListenableWorker.Result {
-        val context = applicationContext
-        val store = Store.of(context)
-        val settings = store.getSettings()
-        if (settings.enabled && settings.digest) {
-            // Refresh first when the system allows, then use the newest snapshot.
-            Refresher(context).refresh()
-            val snapshot = store.getSnapshot()
-            if (snapshot != null) Notifier(context).notifyDigest(snapshot)
+class DigestReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                // Newer stories when the network answers in time; the ones already here otherwise.
+                val refresh = CoroutineScope(Dispatchers.IO).launch { runCatching { Refresher(app).refresh() } }
+                withTimeoutOrNull(8_000) { refresh.join() }
+                Store.of(app).getSnapshot()?.takeIf { it.unread > 0 }?.let { Notifier(app).notifyDigest(it) }
+                Widgets.update(app)
+                DigestScheduler.scheduleAll(app)
+            } finally {
+                pending.finish()
+            }
         }
-        // Recompute the delay after each run.
-        DigestScheduler.scheduleAll(context)
-        return androidx.work.ListenableWorker.Result.success()
     }
 }

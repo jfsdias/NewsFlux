@@ -60,4 +60,14 @@ class SpeechNav(items: List<SpeechItem>, index: Int = 0, chunk: Int = 0) {
             chunk = item.chunks.indexOfFirst { it.block == target }.let { if (it >= 0) it else 0 }
         }
     }
+
+    /** Estimated times at normal speed, for the system player's progress bar. */
+    fun durationMs(of: SpeechItem): Long = millis(of.chunks)
+    val elapsedMs: Long get() = item?.let { millis(it.chunks.take(chunk)) } ?: 0
+
+    private fun millis(chunks: List<SpeechChunk>): Long = chunks.sumOf { it.text.length } * 1000L / CHARACTERS_PER_SECOND
+
+    private companion object {
+        const val CHARACTERS_PER_SECOND = 15
+    }
 }

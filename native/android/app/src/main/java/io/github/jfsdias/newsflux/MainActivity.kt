@@ -1,9 +1,11 @@
 package io.github.jfsdias.newsflux
 
+import android.app.assist.AssistContent
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.window.layout.WindowInfoTracker
@@ -32,7 +34,9 @@ class MainActivity : BridgeActivity() {
             window.attributes.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
-        LaunchRouter.handle(this, intent)
+        // A restored activity, or one opened from the recent apps, keeps its page.
+        val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!again) LaunchRouter.handle(this, intent)
         observeFold()
     }
 
@@ -46,6 +50,11 @@ class MainActivity : BridgeActivity() {
         // keepAwake is cleared while the app is in the background.
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onStop()
+    }
+
+    override fun onProvideAssistContent(outContent: AssistContent) {
+        super.onProvideAssistContent(outContent)
+        NewsFluxNative.reading?.let { outContent.webUri = it.toUri() }
     }
 
     private fun observeFold() {

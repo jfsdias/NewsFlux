@@ -43,6 +43,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
 
             <!-- Shared links: first http(s) address goes to /subscribe?url=... -->
             <intent-filter>
@@ -80,8 +83,20 @@
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <!-- "Play" on headphones or in the car when nothing is playing -->
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
 
         <!-- Quick Settings tile "Listen" -->
         <service
@@ -106,11 +121,6 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/essentials_widget_info" />
-            <!-- Samsung cover screen (Flex window / sub screen), per Samsung's
-                 documented Flex Window widget format -->
-            <meta-data
-                android:name="com.samsung.android.appwidget.provider"
-                android:resource="@xml/samsung_widget_meta" />
         </receiver>
         <receiver
             android:name=".widget.UnreadWidgetReceiver"
@@ -122,29 +132,27 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/unread_widget_info" />
-            <meta-data
-                android:name="com.samsung.android.appwidget.provider"
-                android:resource="@xml/samsung_widget_meta" />
         </receiver>
 
-        <!-- Reconfigure the Essentials widget: Essentials or Latest -->
-        <activity
-            android:name=".widget.WidgetConfigActivity"
-            android:exported="false"
-            android:theme="@style/AppTheme.NoActionBar">
+        <receiver
+            android:name=".widget.LatestWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_latest">
             <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
-        </activity>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/latest_widget_info" />
+        </receiver>
 
         <!-- Notification actions (Save, Mark as read, Listen, dismiss) -->
         <receiver
             android:name=".notify.NotifActionReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="io.github.jfsdias.newsflux.NOTIF_ACTION" />
-            </intent-filter>
-        </receiver>
+            android:exported="false" />
+        <receiver
+            android:name=".notify.DigestReceiver"
+            android:exported="false" />
 
         <!-- Background refresh and digests after boot -->
         <receiver
@@ -153,6 +161,7 @@
             android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
         <receiver

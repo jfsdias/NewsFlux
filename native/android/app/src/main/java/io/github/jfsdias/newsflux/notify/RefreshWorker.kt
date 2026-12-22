@@ -27,13 +27,8 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
                     val store = Store.of(context)
                     val settings = store.getSettings()
                     val snapshot = store.getSnapshot()
-                    if (settings.enabled && settings.newStories && snapshot != null) {
-                        if (!store.isNotifBaselineDone()) {
-                            // First run after enabling only records what exists.
-                            store.setNotifBaselineDone(true)
-                        } else {
-                            Notifier(context).notifyNewStories(outcome.newStories, settings.feedIds.toSet())
-                        }
+                    if (settings.enabled && settings.newStories) {
+                        Notifier(context).notifyNewStories(outcome.newStories, settings.feedIds.toSet())
                     }
                     // A story read elsewhere loses its notification on the next refresh.
                     if (snapshot != null) {
@@ -78,6 +73,21 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
                 .enqueueUniquePeriodicWork(UNIQUE, androidx.work.ExistingPeriodicWorkPolicy.UPDATE, req)
         }
 
+        /** Sends what was read or saved outside the reader. */
+        fun sendChanges(context: Context) {
+            val request = androidx.work.OneTimeWorkRequestBuilder<ChangesWorker>()
+                .setConstraints(
+                    androidx.work.Constraints.Builder()
+                        .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build(),
+                )
+                .addTag(TAG)
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                request.setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            }
+            androidx.work.WorkManager.getInstance(context)
+                .enqueueUniqueWork("newsflux_changes", androidx.work.ExistingWorkPolicy.APPEND_OR_REPLACE, request.build())
+        }
+
         fun enqueueNow(context: Context) {
             val req = androidx.work.OneTimeWorkRequestBuilder<RefreshWorker>()
                 .setConstraints(
@@ -88,6 +98,17 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
                 .addTag(TAG)
                 .build()
             androidx.work.WorkManager.getInstance(context).enqueueUniqueWork("newsflux_refresh_now", androidx.work.ExistingWorkPolicy.REPLACE, req)
+        }
+    }
+}
+
+class ChangesWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        val store = Store.of(applicationContext)
+        return if (Refresher(applicationContext).flushQueue() || store.getSessionBlob() == null || store.isAuthInvalid()) {
+            Result.success()
+        } else {
+            Result.retry()
         }
     }
 }
