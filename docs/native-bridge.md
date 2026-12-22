@@ -1,0 +1,154 @@
+# Native bridge contract (v1)
+
+One Capacitor plugin per system, registered as `NewsFluxNative`, with the same methods and events.
+The reader only calls it through `src/platform/`. This file is the contract: change it first.
+
+Rules for both systems
+
+- Platform parts never show a server address, account, token or article text in logs.
+- Every method resolves or rejects; a feature the system lacks resolves `{ available: false }` or
+  rejects with code `UNAVAILABLE`. Bad arguments reject with `INVALID_ARGUMENT`.
+- Native code talks only HTTPS. It refuses redirects to another origin and never sends a credential
+  to one.
+- All visible native text is English and says nothing about the time of day ("Stories to catch up
+  on", never "Good morning"). Dark appearance is the first one to design; light must work too.
+- Story titles are never cut with an ellipsis. Where a title does not fit, show fewer stories or use
+  a smaller supported text style; as a last resort in a fixed-size widget pick a family/layout with
+  fewer stories.
+- Accent colour `#D94A3D`; dark background `#0B0D10`; the bridge can change nothing about web theme.
+
+## Types
+
+```ts
+type Story = {
+  id: number // Miniflux entry id
+  title: string
+  source: string // feed title
+  feedId: number
+  publishedAt: string // ISO 8601
+  url: string // article address
+  excerpt: string // plain text, at most 600 characters, may be ""
+  image: string // https address or ""
+  starred: boolean
+  read: boolean
+}
+type Snapshot = {
+  v: 1
+  updatedAt: string
+  unread: number
+  essentials: Story[] // at most 8, editorial order chosen by the reader
+  latest: Story[] // at most 40, newest unread first
+}
+type NotificationSettings = {
+  enabled: boolean
+  newStories: boolean // from `feedIds` only
+  feedIds: number[]
+  digest: boolean // one summary notification at each time
+  digestTimes: string[] // "HH:MM" local time, at most 3
+}
+type SpeechItem = {
+  entryId: number
+  title: string
+  source: string
+  image: string
+  lang: string // BCP 47 or ""
+  chunks: { text: string; block: number }[]
+}
+type SpeechState = {
+  status: "idle" | "playing" | "paused"
+  entryId: number | null
+  itemIndex: number
+  itemCount: number
+  chunk: number
+  block: number
+  blockCount: number
+  rate: number
+}
+```
+
+## Methods
+
+| Method                                      | Arguments                                         | Result and behaviour                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `setSession`                                | `{ server, token, readerUrl }`                    | Stores the Miniflux address and API key in the Keychain (after first unlock, this device only, shared with the extensions) or encrypted with an Android Keystore key. `readerUrl` is the optional NewsFlux web address or "". Every field is validated as an HTTPS address without credentials; `http` is refused. Changing server or token clears the snapshot, queued changes and notification state of the previous account. |
+| `clearSession`                              | none                                              | Deletes credentials, snapshot, queued changes, seen ids, search index, dynamic shortcuts, badge, scheduled work and shown notifications; stops speech; reloads widgets.                                                                                                                                                                                                                                                         |
+| `publishSnapshot`                           | `Snapshot`                                        | Validates and stores it in shared storage, reloads widgets, updates the search index and dynamic shortcuts, and the badge (iPhone). Entries in it count as seen for notifications.                                                                                                                                                                                                                                              |
+| `getSnapshot`                               | none                                              | `{ snapshot: Snapshot \| null }`.                                                                                                                                                                                                                                                                                                                                                                                               |
+| `request`                                   | `{ path, method, headers, body, timeoutMs }`      | `{ status, headers, body }` with a text body. Only for optional services: `path` must start with `/api/`, contain no `..`, and is resolved against `readerUrl`; rejects with `UNAVAILABLE` when it is empty. Sends `Origin: <readerUrl origin>` because the services require it. At most 4 MB each way. No cookies, no cache, no redirects.                                                                                     |
+| `speechStart`                               | `{ items: SpeechItem[], itemIndex, chunk, rate }` | Starts the queue, replacing the previous one. Audio continues with the app in background and the screen locked.                                                                                                                                                                                                                                                                                                                 |
+| `speechPause`, `speechResume`, `speechStop` | none                                              |                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `speechSkip`                                | `{ blocks }` or `{ items }`                       | Moves by paragraphs or stories, positive or negative, clamped.                                                                                                                                                                                                                                                                                                                                                                  |
+| `speechSetRate`                             | `{ rate }`                                        | 0.5 to 2, 1 is normal. Restarts the current chunk.                                                                                                                                                                                                                                                                                                                                                                              |
+| `speechState`                               | none                                              | `SpeechState`.                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `share`                                     | `{ title, url, text }`                            | System share sheet. `{ completed: boolean }`.                                                                                                                                                                                                                                                                                                                                                                                   |
+| `haptic`                                    | `{ kind }`                                        | `selection`, `light`, `success` or `warning`. Respects the system setting.                                                                                                                                                                                                                                                                                                                                                      |
+| `keepAwake`                                 | `{ on }`                                          | Keeps the screen on while true; the app clears it in background.                                                                                                                                                                                                                                                                                                                                                                |
+| `setAppearance`                             | `{ dark: boolean }`                               | Status and navigation bar icon contrast.                                                                                                                                                                                                                                                                                                                                                                                        |
+| `notificationStatus`                        | none                                              | `{ permission: "prompt" \| "granted" \| "denied", settings: NotificationSettings }`.                                                                                                                                                                                                                                                                                                                                            |
+| `requestNotifications`                      | none                                              | Asks the system. Same result as `notificationStatus`.                                                                                                                                                                                                                                                                                                                                                                           |
+| `setNotifications`                          | `NotificationSettings`                            | Stores the settings and (re)schedules background work.                                                                                                                                                                                                                                                                                                                                                                          |
+| `testNotification`                          | none                                              | Shows one local notification now with the newest story of the snapshot.                                                                                                                                                                                                                                                                                                                                                         |
+| `openNotificationSettings`                  | none                                              | Opens the app's page in system settings.                                                                                                                                                                                                                                                                                                                                                                                        |
+| `intelligence`                              | none                                              | `{ summarize: boolean, reason: string, translate: boolean }`. On-device abilities only.                                                                                                                                                                                                                                                                                                                                         |
+| `summarize`                                 | `{ title, text, language }`                       | `{ text }` with 3 short bullets, one per line, no marks, written in `language`. On-device only, long text is condensed in parts. Rejects with `UNAVAILABLE`, `BLOCKED` or `CANCELLED`.                                                                                                                                                                                                                                          |
+| `translate`                                 | `{ texts: string[], source, target }`             | `{ texts, source }` same order and length. On-device only; may show the system's language download prompt. `source` may be "" to detect it.                                                                                                                                                                                                                                                                                     |
+| `takeLaunch`                                | none                                              | `{ route, action }` of the shortcut, widget, notification, link or share that opened the app, once; `{ route: "", action: "" }` otherwise.                                                                                                                                                                                                                                                                                      |
+| `foldPosture`                               | none                                              | `{ posture: "flat" \| "half-opened" \| "none", axis: "vertical" \| "horizontal" \| "", bounds: { left, top, right, bottom } }` in CSS pixels of the web view.                                                                                                                                                                                                                                                                   |
+
+## Events
+
+| Event            | Data                                                                                                                                                       |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `speechState`    | `SpeechState`, on every chunk and status change, also when a system control caused it.                                                                     |
+| `storiesChanged` | `{ ids: number[], read?: boolean, starred?: boolean }` after a widget, notification or intent changed stories.                                             |
+| `launch`         | `{ route, action }` when the running app is opened again. Retained until consumed; the same launch is never delivered by both this event and `takeLaunch`. |
+| `foldPosture`    | As the method.                                                                                                                                             |
+
+## Routes and actions
+
+`route` is a path of the reader: `/`, `/catch-up`, `/starred`, `/all`, `/sources`, `/entry/<id>`,
+`/subscribe?url=<encoded>` or `/all?search=<encoded>`. Native code builds these from fixed
+templates; the reader checks them again. `action` is "" or `listen` (read the Essentials aloud) or
+`search` (focus search).
+
+Links: `newsflux://open/catch-up`, `newsflux://open/starred`, `newsflux://open/entry/<id>`,
+`newsflux://open/listen`, `newsflux://subscribe?url=<encoded>`, and `feed:` / `feeds:` addresses.
+Unknown links open Home. Nothing in a link can change data without a tap in the app.
+
+## Background refresh
+
+`BGAppRefreshTask` / `WorkManager` (network connected, about every 30 minutes, the system decides).
+In one run, with a hard limit of 25 seconds:
+
+1. Send queued changes. 2. `GET {server}/v1/entries?status=unread&order=published_at&direction=desc&limit=100&globally_visible=true`
+   with `X-Auth-Token`. 3. Keep `essentials` in order without the stories now read; fill `latest`;
+   `unread` is the response `total`. 4. Save, reload widgets, badge. 5. Notifications.
+
+A 401 or 403 stops refreshing until the next `setSession`. Any other failure keeps the old snapshot.
+HTML content becomes the plain-text excerpt; the image is the first `https` image enclosure or
+`<img>` in the content.
+
+## Changes from outside the reader
+
+Mark read and star: `PUT {server}/v1/entries` with `{ "entry_ids": [id], "status": "read" }` or
+`{ "entry_ids": [id], "starred": true|false }` (never the bookmark toggle). The snapshot changes at
+once; a failed request stays in a queue of at most 200, latest value per story and field wins, and
+is sent on the next refresh, next app start or when the network returns.
+
+## Notifications
+
+- New stories: only entries with an id never seen before, from `feedIds`, at most 3 single
+  notifications per refresh; more become one grouped notification. The first run after enabling only
+  records what exists.
+- Digest: at each time, "Stories to catch up on", the unread count and up to 3 Essentials titles;
+  opens `/catch-up`. Uses the newest saved snapshot, refreshed first when the system allows.
+- Actions: Save, Mark as read, Listen. Tap opens `/entry/<id>`.
+- Tapping or acting removes the notification; a story read elsewhere loses its notification on the
+  next refresh.
+- Android channels: `new-stories`, `digest`, `listen` (low importance).
+
+## Reading the Essentials without opening the app
+
+Shortcut, widget, tile, control or assistant "Listen" builds `SpeechItem`s from the snapshot: title,
+source, excerpt for each unread Essentials story, falling back to `latest` (at most 8). Language is
+detected on the device per story.
