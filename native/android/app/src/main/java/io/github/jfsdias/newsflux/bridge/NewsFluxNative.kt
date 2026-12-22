@@ -62,6 +62,8 @@ class NewsFluxNative : Plugin() {
     companion object {
         @Volatile
         var reading: String? = null
+
+        private const val SHARE_KEPT_MS = 24 * 60 * 60 * 1000L
     }
 
     private val executor = Executors.newCachedThreadPool()
@@ -77,8 +79,11 @@ class NewsFluxNative : Plugin() {
             emitLaunch(launch.route, launch.action)
         }
         BridgeEvents.deliverChanges(requireContext())
-        // The file of an earlier save: whoever received it has read it by now.
-        executor.execute { shareFolder().deleteRecursively() }
+        // The file of an earlier save goes after a day: the app that received it may read it late.
+        executor.execute {
+            val old = System.currentTimeMillis() - SHARE_KEPT_MS
+            shareFolder().listFiles()?.forEach { if (it.lastModified() < old) it.delete() }
+        }
     }
 
     private fun shareFolder() = File(requireContext().cacheDir, "newsflux-share")
@@ -375,7 +380,7 @@ class NewsFluxNative : Plugin() {
         executor.execute {
             try {
                 val dir = shareFolder().apply { mkdirs() }
-                // Leftovers from earlier saves go now, this file when the app starts again.
+                // Leftovers from earlier saves go now, this file when the app starts a day later.
                 dir.listFiles()?.forEach { if (it.name != name) it.delete() }
                 val file = File(dir, name)
                 file.writeText(text)

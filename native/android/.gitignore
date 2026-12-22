@@ -102,3 +102,4 @@ app/src/main/res/xml/config.xml
 
 # Local release signing configuration (never committed)
 keystore.properties
+.kotlin/
