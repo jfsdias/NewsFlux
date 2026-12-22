@@ -18,6 +18,8 @@ No roadmap item may bypass project governance: one identifiable purpose per PR; 
 
 **2026-12-20 addendum:** main is d716d80f (#474). Production (OPERATOR_REPORTED): reader, Caddy and web-push sidecar at 8467d43e (reader first promoted at 0f44e78d for #462–#465, then at 8467d43e with #468–#473; #456 triage routes via #472). Current status is in the "Wave close (2026-12-20)", "Items 1–2 close" and "Item 4 delivery" sections of the roadmap; the field values above are historical.
 
+**2026-12-22 addendum:** PRs #475–#498 are merged. What they changed, and what is still in flight, is in the "Design wave (2026-12-20 to 2026-12-22; PRs #475–#498)" section below the "2026-12-20 — Owner request (8 items) and documentation reconciliation" section.
+
 This live snapshot supersedes the 2026-11-08 snapshot below and Section 24 for current-state questions. Section 24 remains intact as the 2026-11-06 historical record.
 
 **Verification method:** `main` was inspected in the local clone at `664e4041` (321 commits after `e949fdd5`, the 2026-11-08 base). Merge and squash PR numbers are taken from commit subjects in that history. Open and closed PR states listed below were verified on GitHub on 2026-11-26 by the coordinator, after the documentation session could not reach the API.
@@ -191,6 +193,67 @@ Recorded from the owner's answers on 2026-12-20. Each approved item is authoriza
 - Audit reports are kept outside the repository, in the owner's local audit folder.
 - Work in progress: the OLED option in PR #475; pt-BR UI on branch `feat/i18n-ptbr` (not on main; it reopens the English-only rule); feed-triage correctness fixes; a Home grouping performance fix; the plan for item 3 is being drafted.
 - Documentation reconciliation (branch `docs/reconcile-2026-12-20`): 30 of 40 discrepancies fixed across the roadmap, checklist, project state, README and service docs. One UNSURE item was resolved with no edit (PR numbers #286, #288, #289 and #298 confirmed merged). Nine items remain open for owner decisions or evidence.
+
+## Design wave (2026-12-20 to 2026-12-22; PRs #475–#498)
+
+All 24 PRs in this range are merged into `main`. The bullets below say what the person using the app now gets.
+
+### Lists and Home
+
+- Home and the lists keep working when one entry in a feed is bad: the bad entry is skipped and a short notice appears (#486).
+- Home groups stories faster on large lists (#476).
+- The "all read" message on Home and in the lists is readable in every theme (#495).
+- A story can be marked clickbait or propaganda from the card menu or the multi-select bar, with Undo. The mark stays on the device (#487).
+
+### Reader
+
+- Articles get a story-coloured top and footer, a Done and Next footer, and a Text (Aa) button on the side rail (#485).
+- Folding the phone keeps the same sentence on screen, and the reader controls come back after a pointer change (#497).
+- The reader tour names the status button correctly on read and unread stories (#495).
+- On the open iPhone Duo, reader sheets and tours stay on the reader's page (#496).
+
+### Prominence score
+
+- Home picks the lead and medium cards with a per-source prominence score (#484). The design is in `DESIGN.md` and a spec (#483).
+- Matching titles across feeds now add to the score (#490). Embedding affinity from the story ranker adds to it too (#491). Both apply only when the ranker answers in time; otherwise the score uses the local values. The affinity route in #491 works only after the story-ranker service is redeployed.
+- A clickbait mark takes a story out of the lead and medium cards at once (#487).
+
+### Settings, language and theme
+
+- Dark theme has an opt-in pure black option for OLED screens. It is off by default (#475).
+- Grey tones no longer change with the accent colour, and the bottom bar shrinks to a pill while scrolling (#488).
+- The bottom bar shows up to four destinations, chosen in Settings (#489).
+- The interface is available in Brazilian Portuguese, with a language selector (#477). Existing installs follow the device language until a language is chosen (#482).
+- The server-default similarity profile can be chosen again (#480).
+- Settings tabs wrap into view, so every category is visible (#497). Focus stays in the Settings dialog after unblocking a Discover source (#494).
+
+### PWA and platforms
+
+- The installed Android app has long-press shortcuts for Catch up, Starred and All (#498).
+- NewsFlux appears in the Android Share sheet. A shared link opens Add source with the address filled in, and nothing is sent until the reader confirms (#498).
+- Retry, Back to Home, Back to list, Logout and the Catch up section chips answer to at least 44 px on touch screens (#498).
+- Screens on the open iPhone Duo keep the crease clear, as `DESIGN.md` requires (#496).
+
+### Reliability, CI and release
+
+- Feed triage groups duplicates more reliably, reuses results for unchanged scopes, and reader actions act on the stories shown (#478).
+- The story ranker caches scores and stops abandoned ranking work early (#481).
+- The release check accepts the live web-push proxy configuration as a prior state (#492).
+- CI runs the Chromium end-to-end suite once more with story ranking on (#493).
+- Documentation: the roadmap, todo and QA register were reconciled with merged work (#479), and `DESIGN.md` and the prominence spec were added (#483).
+
+### In flight
+
+- #499 — text that follows the system size and passes contrast
+- TODO-WAVE1 — reader bottom bar on phones, one name for Saved, screen stays awake while reading, unread badge, Save on notifications
+- TODO-WAVE2 — Mark all as read in the list menu, large stories in Home Latest, folder names never cut
+
+### Open, and why
+
+- Prominence phase 2c (learned weights) waits for weeks of the owner's own reading data and an owner decision on replacing the weights.
+- The personalization proposal of 2026-12-21 was rejected by the owner.
+- The iPhone and Android apps are a separate track.
+- These checks need a real device: enlarged system text on an iPhone; Android shortcuts, share, notification Save and badge; Listen controls on the lock screen.
 
 ## Wave close (2026-12-07; PRs #365–#383, #385–#389)
 
