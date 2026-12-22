@@ -291,8 +291,8 @@ const openRoomList = async (openApp, { width, height, touch }) => {
   return opened
 }
 
-const scrollListTo = async (page, top) => {
-  const scrolled = await page.evaluate((y) => {
+const setListScroll = (page, top) =>
+  page.evaluate((y) => {
     let box = document.querySelector("[data-e2e-list-scroller]")
     if (!box) {
       search: for (const selector of [".list-status-pills", ".entry-list"]) {
@@ -315,7 +315,10 @@ const scrollListTo = async (page, top) => {
     box.scrollTop = y
     return box.scrollTop
   }, top)
-  expect(scrolled, `the list scrolls to ${top}`).toBe(top)
+
+// The filters show before the stories do: until those arrive there is nothing to scroll.
+const scrollListTo = async (page, top) => {
+  await expect.poll(() => setListScroll(page, top), `the list scrolls to ${top}`).toBe(top)
   await nextFrames(page)
 }
 
