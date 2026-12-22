@@ -58,6 +58,7 @@
 
 .grid-card-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -89,9 +90,8 @@
 }
 
 .grid-card-source > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .grid-card-feed-icon {
