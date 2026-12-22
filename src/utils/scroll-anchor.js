@@ -29,15 +29,22 @@ export const getAnchoredScrollTop = (scroller, { element, fraction }) => {
   return scroller.scrollTop + box.top - scroller.getBoundingClientRect().top + fraction * box.height
 }
 
-const VISIBLE = /\S/gu
+// Never below `offset`, so a search that moves past the result always advances.
 const nextVisible = (text, offset) => {
-  VISIBLE.lastIndex = offset
-  return VISIBLE.exec(text)?.index ?? text.length - 1
+  let index = offset
+  while (index < text.length - 1 && !text[index].trim()) {
+    index += 1
+  }
+  return index
 }
 
+const isLowSurrogate = (unit) => unit >= 0xdc_00 && unit <= 0xdf_ff
+
+// The box of the whole character at `offset`: half an emoji has none of its own.
 const characterBox = (range, node, offset) => {
-  range.setStart(node, offset)
-  range.setEnd(node, offset + 1)
+  const start = offset > 0 && isLowSurrogate(node.data.codePointAt(offset)) ? offset - 1 : offset
+  range.setStart(node, start)
+  range.setEnd(node, start + (node.data.codePointAt(start) > 0xff_ff ? 2 : 1))
   return range.getBoundingClientRect()
 }
 
