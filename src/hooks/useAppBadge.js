@@ -1,0 +1,33 @@
+import { useStore } from "@nanostores/react"
+import { useEffect } from "react"
+
+import { dataState, unreadTotalState } from "@/store/dataState"
+import { settingsState } from "@/store/settingsState"
+import { isAppBadgeAvailable, showAppBadge } from "@/utils/app-badge"
+
+/**
+ * Mirrors the unread total on the installed app's icon while the setting is on. It only changes
+ * while the app runs, which the setting says; signing out or turning it off clears the icon.
+ */
+const useAppBadge = () => {
+  const { appIconBadge } = useStore(settingsState, { keys: ["appIconBadge"] })
+  const { loadState } = useStore(dataState, { keys: ["loadState"] })
+  const hasCounts = loadState.counts.hasSnapshot
+  const unreadTotal = useStore(unreadTotalState)
+  const active = appIconBadge && isAppBadgeAvailable()
+
+  useEffect(() => {
+    if (active && hasCounts) {
+      void showAppBadge(unreadTotal)
+    }
+  }, [active, hasCounts, unreadTotal])
+
+  useEffect(() => {
+    if (!active) {
+      return
+    }
+    return () => void showAppBadge(0)
+  }, [active])
+}
+
+export default useAppBadge

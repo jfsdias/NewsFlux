@@ -211,6 +211,7 @@
   "actions": {
     "skip_to_main_content": "Skip to main content",
     "check": "Check",
+    "notification_saved": "%{smart_count} story saved |||| %{smart_count} stories saved",
     "dismiss": "Dismiss",
     "update_now": "Update now",
     "retry": "Retry",
@@ -1110,6 +1111,8 @@
     "notifications_install_hint": "Install NewsFlux to your Home Screen to get notifications.",
     "notifications_priority_label": "Notify me about Priority sources",
     "notifications_priority_description": "Sources in your Miniflux category named Priority notify this device.",
+    "app_icon_badge_label": "Unread count on the app icon",
+    "app_icon_badge_description": "Shows how many stories are unread. The number only changes while NewsFlux is open.",
     "notifications_test_label": "Test notification",
     "notifications_test_description": "Sends a test notification to this device now.",
     "notifications_test_button": "Send test notification",

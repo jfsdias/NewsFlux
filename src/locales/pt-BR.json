@@ -211,6 +211,7 @@
   "actions": {
     "skip_to_main_content": "Pular para o conteúdo principal",
     "check": "Verificar",
+    "notification_saved": "%{smart_count} notícia salva |||| %{smart_count} notícias salvas",
     "dismiss": "Dispensar",
     "update_now": "Atualizar agora",
     "retry": "Tentar novamente",
@@ -1110,6 +1111,8 @@
     "notifications_install_hint": "Instale o NewsFlux na sua Tela de Início para receber notificações.",
     "notifications_priority_label": "Notificar sobre fontes Prioritárias",
     "notifications_priority_description": "Fontes na sua categoria do Miniflux chamada Priority notificam este dispositivo.",
+    "app_icon_badge_label": "Não lidas no ícone do app",
+    "app_icon_badge_description": "Mostra quantas notícias não foram lidas. O número só muda com o NewsFlux aberto.",
     "notifications_test_label": "Testar notificação",
     "notifications_test_description": "Envia uma notificação de teste para este dispositivo agora.",
     "notifications_test_button": "Enviar notificação de teste",

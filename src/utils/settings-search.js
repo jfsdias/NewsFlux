@@ -52,6 +52,15 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
     keywords: ["push", "notify", "priority", "alerts", "notifications"],
   },
   {
+    id: "app-icon-badge",
+    tabKey: GENERAL,
+    tabLabelKey: "settings.general",
+    sectionKey: "settings.section_notifications",
+    titleKey: "settings.app_icon_badge_label",
+    descriptionKey: "settings.app_icon_badge_description",
+    keywords: ["badge", "icon", "unread", "count", "number"],
+  },
+  {
     id: "push-test-notification",
     tabKey: GENERAL,
     tabLabelKey: "settings.general",

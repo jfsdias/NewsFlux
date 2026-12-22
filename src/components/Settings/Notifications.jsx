@@ -7,6 +7,8 @@ import SettingSection from "./SettingSection"
 
 import { polyglotState } from "@/hooks/useLanguage"
 import { authState } from "@/store/authState"
+import { settingsState, updateSettings } from "@/store/settingsState"
+import { isAppBadgeAvailable, requestBadgePermission } from "@/utils/app-badge"
 import {
   deletePushSubscription,
   getPushPublicKey,
@@ -27,6 +29,7 @@ import "./Notifications.css"
 // is persisted.
 const Notifications = () => {
   const { polyglot } = useStore(polyglotState)
+  const { appIconBadge } = useStore(settingsState, { keys: ["appIconBadge"] })
   const supported = isWebPushAvailable()
   const [registration, setRegistration] = useState(null)
   const [subscription, setSubscription] = useState(null)
@@ -140,6 +143,14 @@ const Notifications = () => {
     }
   }
 
+  const handleBadgeToggle = async (value) => {
+    if (value && !(await requestBadgePermission())) {
+      Message.warning(polyglot.t("settings.notifications_permission_denied"))
+      return
+    }
+    updateSettings({ appIconBadge: value })
+  }
+
   const handleTest = async () => {
     if (!subscription) {
       return
@@ -196,6 +207,14 @@ const Notifications = () => {
             </Button>
           </SettingItem>
         </>
+      ) : null}
+      {isAppBadgeAvailable() ? (
+        <SettingItem
+          description={polyglot.t("settings.app_icon_badge_description")}
+          title={polyglot.t("settings.app_icon_badge_label")}
+        >
+          <Switch checked={appIconBadge} onChange={handleBadgeToggle} />
+        </SettingItem>
       ) : null}
     </SettingSection>
   )

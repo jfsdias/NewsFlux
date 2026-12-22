@@ -192,6 +192,8 @@ const SETTINGS_SCHEMA = {
     sanitize: (value, fallback) =>
       value === null || (typeof value === "string" && value.trim()) ? value : fallback,
   },
+  // The unread total on the installed app's icon (Badging API). Opt-in.
+  appIconBadge: booleanSetting(false),
   articleListLayout: enumSetting("editorial", ARTICLE_LIST_LAYOUTS),
   articleListLayoutChosen: booleanSetting(false),
   articleWidth: numberSetting(69, MIN_ARTICLE_WIDTH, MAX_ARTICLE_WIDTH, { precision: 2 }),
