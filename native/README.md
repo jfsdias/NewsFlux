@@ -1,6 +1,8 @@
 # NewsFlux on phones
 
-Stage 0 bundles the reader locally. Enter the HTTPS Miniflux address at login. The server must already allow the WebView origin. Relative optional services are disabled. Keep signing settings local.
+The reader itself is bundled in the app, and each system adds its own side: widgets, controls, shortcuts, notifications, listening with the screen locked, sharing, and on-device summaries and translation. `docs/native-bridge.md` is the contract between the two.
+
+At login enter the HTTPS Miniflux address and an API key. The optional NewsFlux address turns on the services that live beside the web reader, such as AI, Discover and story grouping. Widgets, notifications and the background refresh need an API key: a password is never handed to them.
 
 ## Build
 
@@ -18,13 +20,35 @@ Repeat the build and sync after reader changes. The native bundle goes to `nativ
 
 ## iPhone
 
-From this directory verify the unsigned build with
+Needs Xcode 27 and iOS 26 or later. Every identifier comes from `NF_BUNDLE_ID` in `ios/App/NewsFlux.xcconfig`. Put your own values in `ios/App/Local.xcconfig`, which is not committed:
 
-```sh
-xcodebuild -project ios/App/App.xcodeproj -scheme App -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO build
+```
+DEVELOPMENT_TEAM = YOURTEAMID
+// Only if the identifier is already taken by another account:
+NF_BUNDLE_ID = com.example.newsflux
 ```
 
-Open the project with `npx cap open ios`. Add a free Apple account in Xcode Settings under Accounts. Connect and trust the phone, enable Developer Mode if prompted, select the App target and enable automatic signing with Personal Team. If the identifier is unavailable, use a unique local override. Choose the phone as destination and press Run. Trust the developer profile in device settings if prompted. Rebuild when free provisioning expires. Do not commit local signing changes.
+Add your Apple account in Xcode under Settings, Accounts. Connect and trust the phone and enable Developer Mode if prompted. Then, from this directory:
+
+```sh
+xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+  -destination generic/platform=iOS -derivedDataPath /tmp/newsflux-ios -allowProvisioningUpdates build
+xcrun devicectl list devices
+xcrun devicectl device install app --device <identifier> \
+  /tmp/newsflux-ios/Build/Products/Release-iphoneos/App.app
+```
+
+Or open the project with `npx cap open ios`, choose the phone and press Run. The first time, trust the developer in Settings, General, VPN & Device Management. An app signed with a free account stops opening after 7 days: install it again over the old one and nothing is lost.
+
+A free account cannot sign server push, universal links, iCloud or CarPlay, so the app has none of them. Notifications come from the background refresh, which the system runs when it chooses.
+
+### Tests
+
+```sh
+xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'platform=iOS Simulator,name=iPhone Air' test
+```
+
+The journey test needs a synthetic server over HTTPS that the simulator trusts, and is skipped without one. Start `e2e/support/start-mock-server.js`, put any local TLS proxy in front of it, add its root certificate with `xcrun simctl keychain booted add-root-cert`, and set `TEST_RUNNER_NF_SERVER=https://localhost:8443`. `TEST_RUNNER_NF_SHOTS=<folder>` saves screenshots.
 
 ## Android over USB
 

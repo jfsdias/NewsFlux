@@ -1,4 +1,4 @@
-export const validateAndFormatFormFields = (form) => {
+export const validateAndFormatFormFields = (form, optionalFields = []) => {
   // Read the values of all current form fields
   const allFields = form.getFieldsValue()
   let isFormValid = true
@@ -8,7 +8,7 @@ export const validateAndFormatFormFields = (form) => {
     if (key !== "password") {
       const trimmedValue = value?.trim()
       form.setFieldValue(key, trimmedValue) // Store the trimmed value
-      if (!trimmedValue) {
+      if (!trimmedValue && !optionalFields.includes(key)) {
         isFormValid = false // A required field is empty after trimming, so the form is invalid
       }
     } else if (!value) {

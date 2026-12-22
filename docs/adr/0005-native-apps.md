@@ -1,6 +1,6 @@
 # ADR 0005: Native apps for iPhone and Android
 
-- Status: accepted for stage 0 (feasibility). Stages 1 and 2 wait for its result.
+- Status: accepted. The owner asked for the complete apps on 2026-12-21; stage 0 became their base.
 - Date: 2026-12-21
 
 ## Context
@@ -21,8 +21,15 @@ equivalent. The reader stays a single codebase and the installed web app keeps w
 - Every platform difference goes through one module, `src/platform/`. Components do not test for the
   platform themselves.
 - Optional NewsFlux services (`/api/...`) are relative to the web origin. In the app there is no such
-  origin, so they are off until stage 1 decides how to reach and authorise them. A disabled service
-  must not send a request.
+  origin, so the login asks for an optional NewsFlux address. The native side sends those requests,
+  only to `/api/` of that address and with its `Origin`, because the services check it. Without an
+  address they are off and no request leaves the phone.
+- One native plugin per system, `NewsFluxNative`, follows the contract in `docs/native-bridge.md`.
+  The reader publishes a small snapshot of stories; widgets, shortcuts, notifications and the
+  background refresh work from it, and hand their changes back through a queue.
+- Only an API key is given to the native side, kept in the Keychain or behind the Android Keystore.
+- Notifications are local, made by the background refresh. A push server would need a paid Apple
+  account and one more service to run.
 - App identifier: `io.github.jfsdias.newsflux`.
 
 ## Stage 0 exit criteria

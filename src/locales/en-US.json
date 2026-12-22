@@ -40,7 +40,7 @@
     "deep_link_insecure_description": "The link points to %{host} without encryption (http). Sign-in links must use https.",
     "deep_link_invalid_description": "The link does not contain a valid server address.",
     "reader_address_label": "NewsFlux address (optional)",
-    "reader_address_placeholder": "https://news.example.com",
+    "reader_address_placeholder": "Your NewsFlux web address",
     "reader_address_hint": "Where you open NewsFlux in a browser. Needed for AI, Discover and story grouping.",
     "reader_address_error": "Enter an address that starts with https://"
   },

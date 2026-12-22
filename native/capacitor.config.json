@@ -3,5 +3,12 @@
   "appName": "NewsFlux",
   "webDir": "www",
   "backgroundColor": "#0B0D10",
-  "loggingBehavior": "none"
+  "loggingBehavior": "none",
+  "experimental": {
+    "ios": {
+      "spm": {
+        "swiftToolsVersion": "6.2"
+      }
+    }
+  }
 }

@@ -270,7 +270,7 @@ const Login = () => {
                   Message.error(polyglot.t("login.reader_address_error"))
                   return
                 }
-                if (validateAndFormatFormFields(loginForm)) {
+                if (validateAndFormatFormFields(loginForm, ["readerAddress"])) {
                   readerAddressState.set(address ?? "")
                   history.replaceState(history.state, "", "/login")
                   await handleLogin({ ...formAuth, server: loginForm.getFieldValue("server") })
