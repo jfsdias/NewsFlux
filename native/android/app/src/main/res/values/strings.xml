@@ -4,4 +4,9 @@
     <string name="title_activity_main">NewsFlux</string>
     <string name="package_name">io.github.jfsdias.newsflux</string>
     <string name="custom_url_scheme">io.github.jfsdias.newsflux</string>
+    <string name="tile_listen">Listen</string>
+    <string name="widget_essentials">Essentials</string>
+    <string name="widget_essentials_desc">Stories to catch up on</string>
+    <string name="widget_unread">NewsFlux unread</string>
+    <string name="widget_unread_desc">Unread count and Listen</string>
 </resources>
