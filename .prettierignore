@@ -9,3 +9,7 @@ src/lib/utils.ts
 
 # Frozen, hash-pinned evidence bundles: never reformat
 docs/evidence/
+
+native/android/
+native/ios/
+native/www/

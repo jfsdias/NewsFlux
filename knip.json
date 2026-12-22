@@ -1,6 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
+    "src/platform/Reader.jsx",
     "scripts/tests/**/*.{js,jsx}",
     "scripts/*.js",
     "ops/scripts/*.js",
@@ -36,6 +37,7 @@
   ],
   "ignore": ["research/story-identity-v1/**", "archive/**"],
   "ignoreIssues": {
+    "src/platform/native.js": ["unlisted"],
     "scripts/tests/pwa-chunk-recovery-focus.js": ["unresolved"]
   }
 }
