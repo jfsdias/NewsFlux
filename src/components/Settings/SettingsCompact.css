@@ -301,7 +301,7 @@
 
   .settings-compact .setting-row > .setting-control:has(> .input-select) {
     flex: none;
-    width: 148px;
+    width: min(9.25rem, calc(100% - 132px));
   }
 }
 
