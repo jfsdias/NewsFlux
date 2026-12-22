@@ -139,6 +139,23 @@ const openLaunch = async (launch) => {
   }
 }
 
+// Handoff and the assistant follow the open story.
+const syncReading = () => {
+  let current = null
+  const send = ({ activeContent }) => {
+    const id = activeContent?.id ?? null
+    if (id !== current) {
+      current = id
+      void callNative("setReading", {
+        entryId: id,
+        title: activeContent?.title ?? "",
+        url: activeContent?.url ?? "",
+      })
+    }
+  }
+  contentState.listen(send)
+}
+
 const syncSystemBars = () => {
   let dark = null
   const update = () => {
@@ -157,6 +174,7 @@ const syncSystemBars = () => {
 const startNativeSync = () => {
   syncSession()
   syncChanges()
+  syncReading()
   syncSystemBars()
   onNative("storiesChanged", applyOutsideChanges)
   onNative("launch", (launch) => void openLaunch(launch))

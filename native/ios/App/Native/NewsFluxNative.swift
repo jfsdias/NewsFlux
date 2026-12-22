@@ -9,7 +9,7 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     let pluginMethods: [CAPPluginMethod] = [
         "setSession", "clearSession", "publishSnapshot", "getSnapshot", "request", "speechStart", "speechPause",
         "speechResume", "speechStop", "speechSkip", "speechSetRate", "speechState", "share", "saveFile", "haptic",
-        "keepAwake", "setAppearance", "notificationStatus", "requestNotifications", "setNotifications",
+        "keepAwake", "setReading", "setAppearance", "notificationStatus", "requestNotifications", "setNotifications",
         "testNotification", "openNotificationSettings", "intelligence", "summarize", "translate", "takeLaunch",
         "foldPosture",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
@@ -215,6 +215,16 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
 
     @objc private func sleepAgain() { UIApplication.shared.isIdleTimerDisabled = false }
     @objc private func wakeAgain() { UIApplication.shared.isIdleTimerDisabled = awake }
+
+    @objc func setReading(_ call: CAPPluginCall) {
+        let id = call.getInt("entryId")
+        let title = String((call.getString("title") ?? "").prefix(500))
+        let url = SafeAddress.web(call.getString("url") ?? "")
+        Task { @MainActor in
+            self.reader?.setReading(id, title: title, url: url)
+            call.resolve()
+        }
+    }
 
     @objc func setAppearance(_ call: CAPPluginCall) {
         guard let dark = call.getBool("dark") else { return invalid(call) }

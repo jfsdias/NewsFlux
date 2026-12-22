@@ -48,7 +48,7 @@ A free account cannot sign server push, universal links, iCloud or CarPlay, so t
 xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'platform=iOS Simulator,name=iPhone Air' test
 ```
 
-The journey test needs a synthetic server over HTTPS that the simulator trusts, and is skipped without one. Start `e2e/support/start-mock-server.js`, put any local TLS proxy in front of it, add its root certificate with `xcrun simctl keychain booted add-root-cert`, and set `TEST_RUNNER_NF_SERVER=https://localhost:8443`. `TEST_RUNNER_NF_SHOTS=<folder>` saves screenshots.
+The journey test needs a synthetic server over HTTPS that the simulator trusts, and is skipped without one. Start `e2e/support/start-mock-server.js`, put any local TLS proxy in front of it, add its root certificate with `xcrun simctl keychain booted add-root-cert`, and set `TEST_RUNNER_NF_SERVER=https://127.0.0.1:8443`. `TEST_RUNNER_NF_SHOTS=<folder>` saves screenshots.
 
 ## Android over USB
 
