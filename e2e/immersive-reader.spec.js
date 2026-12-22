@@ -388,6 +388,7 @@ for (const [name, options] of [
         .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()))
       expect(first.top).toBeGreaterThanOrEqual(346)
       expect(second.top).toBeGreaterThanOrEqual(first.bottom)
+      await expect(page.locator(".imm-stage")).toHaveCSS("--imm-pad-end", "66px")
     }
     expect(errors).toEqual([])
   })

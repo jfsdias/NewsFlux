@@ -79,7 +79,8 @@ the body surface, else the theme's link colour (ink on Light/Dark/Black), never 
 ## Rail and bottom bar
 
 The same buttons, in the same order, in one of two shapes. `isReaderBarLayout` decides and puts
-`imm-chrome--bar` on the controls; the CSS only follows that class:
+`imm-chrome--bar` on the controls. Only the text's side padding repeats the rule in CSS, so the text
+reflows once when the width changes and the reading position survives folding:
 
 - **Bottom bar:** reader up to 520px wide, window taller than 480px. One capsule, 10px from the
   sides and 10px above the safe area, 44px buttons without their own disc. Body text scrolls under

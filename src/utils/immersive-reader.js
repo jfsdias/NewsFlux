@@ -204,7 +204,8 @@ export const resolveBodyLinkColor = ({ storyHue, themeLink, bodyBg, themeLinkLig
   return contrastRatio(hexToRgb(link), hexToRgb(bodyBg)) >= READER_MIN_CONTRAST ? link : themeLink
 }
 
-/** Readers up to this width, in windows taller than 480px, get the bottom bar. */
+// Readers up to this width, in windows taller than 480px, get the bottom bar. ImmersiveReader.css
+// repeats the rule for the text's side padding.
 const READER_BAR_MAX_WIDTH = 520
 const READER_BAR_MIN_WINDOW_HEIGHT = 480
 // The bar's own insets (10px), padding (4px) and border (1px) on both sides, less the 6px that
