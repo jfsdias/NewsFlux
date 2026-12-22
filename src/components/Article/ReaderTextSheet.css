@@ -19,7 +19,8 @@
 .arco-modal-wrapper.reader-sheet-wrap
   .arco-modal:has(.accessible-modal-close-button)
   .arco-modal-header {
-  height: 52px;
+  height: auto;
+  min-height: 52px;
   padding-inline: 16px 52px;
   border-bottom: 0;
 }
@@ -143,7 +144,7 @@
 }
 
 .reader-sheet__font[aria-pressed="true"] span {
-  color: var(--nf-accent);
+  color: var(--nf-accent-text);
   font-weight: 600;
 }
 
@@ -179,7 +180,7 @@
 }
 
 .reader-sheet__theme[aria-pressed="true"] > span:last-child {
-  color: var(--nf-accent);
+  color: var(--nf-accent-text);
   font-weight: 600;
 }
 
@@ -282,7 +283,7 @@
 .reader-sheet__segments button[aria-pressed="true"] {
   border-color: var(--nf-accent-border);
   background: var(--nf-accent-surface);
-  color: var(--nf-accent);
+  color: var(--nf-accent-text);
   font-weight: 600;
 }
 

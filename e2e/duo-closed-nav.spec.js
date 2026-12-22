@@ -127,6 +127,8 @@ const navReport = (page) =>
         badge: badgeRect
           ? {
               text: badge.textContent,
+              fontSize: Number.parseFloat(getComputedStyle(badge).fontSize),
+              overflow: badge.scrollWidth - badge.clientWidth,
               left: badgeRect.left,
               top: badgeRect.top,
               right: badgeRect.right,
@@ -169,6 +171,8 @@ const expectBadgeGeometry = (nav, context) => {
     const { badge, icon, label, key } = item
     expect(badge.text, `${context} ${key} badge text`).toMatch(/^(99\+|\d{1,2})$/u)
     expect(badge.text).not.toBe("999+")
+    expect(badge.fontSize).toBeGreaterThanOrEqual(12)
+    expect(badge.overflow).toBeLessThanOrEqual(1)
     const overlapX = Math.max(
       0,
       Math.min(badge.right, icon.right) - Math.max(badge.left, icon.left),
@@ -576,6 +580,8 @@ test("DUO-NAV-3-951: the Duo open landscape (951x669, fold at x~475.5) keeps the
         badge: badgeRect
           ? {
               text: badge.textContent,
+              fontSize: Number.parseFloat(getComputedStyle(badge).fontSize),
+              overflow: badge.scrollWidth - badge.clientWidth,
               left: badgeRect.left,
               top: badgeRect.top,
               right: badgeRect.right,

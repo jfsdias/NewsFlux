@@ -55,9 +55,8 @@
   font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.35;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .list-entry-story {

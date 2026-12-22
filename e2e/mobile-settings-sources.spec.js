@@ -186,6 +186,30 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
       expect(await hasHorizontalOverflow(page)).toBe(false)
       await page.screenshot({ path: testInfo.outputPath(`settings-list-${scheme}.png`) })
 
+      // Text at 200%: a row's name and value never share the same space.
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "32px"
+      })
+      const collisions = await rows.evaluateAll((nodes) =>
+        nodes
+          .filter((row) => {
+            const value = row.querySelector(".settings-compact-nav-value")
+            const range = document.createRange()
+            range.selectNodeContents(row.querySelector(".settings-compact-nav-label"))
+            return (
+              value &&
+              range.getBoundingClientRect().right > value.getBoundingClientRect().left &&
+              range.getBoundingClientRect().bottom > value.getBoundingClientRect().top
+            )
+          })
+          .map((row) => row.textContent),
+      )
+      expect(collisions).toEqual([])
+      expect(await hasHorizontalOverflow(page)).toBe(false)
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = ""
+      })
+
       // Into a subpage: large title takes focus, back is a 44px target.
       await rows.nth(1).click()
       const title = dialog.getByRole("heading", { name: "Reading & gestures", level: 1 })

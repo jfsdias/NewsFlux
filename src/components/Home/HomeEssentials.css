@@ -97,7 +97,7 @@ button.home-essentials-sources {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  height: 28px;
+  min-height: 28px;
   padding: 0 10px 0 6px;
   border-radius: 14px;
   background: var(--nf-surface-raised, var(--color-bg-3));
@@ -112,9 +112,7 @@ button.home-essentials-sources {
 }
 
 .home-essentials-chip-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .home-essentials-plus {
@@ -260,7 +258,7 @@ button.home-essentials-sources {
 .home-intelligence button:not(.arco-switch)[aria-pressed="true"] {
   border-color: var(--nf-accent-border);
   background-color: var(--nf-accent-surface);
-  color: var(--nf-accent);
+  color: var(--nf-accent-text);
   font-weight: 600;
 }
 
@@ -428,7 +426,7 @@ button.home-essentials-sources {
   padding: 0 6px;
   border-radius: 13px;
   background: var(--nf-accent-surface, var(--color-fill-2));
-  color: var(--nf-accent);
+  color: var(--nf-accent-text);
   font: var(--nf-type-label);
   font-weight: 700;
   font-variant-numeric: tabular-nums;

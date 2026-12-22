@@ -51,12 +51,12 @@
   justify-content: center;
   min-width: 48px;
   max-width: 76px;
-  height: 48px;
+  min-height: 48px;
   box-sizing: border-box;
   margin: 0;
-  /* Top room for the badge: the icon sits 8px below the tab's top edge, so the badge can anchor
+  /* Top room for the badge: the icon sits 10px below the tab's top edge, so the badge can anchor
      on the icon's top-right corner shifted up and stay inside the tab. */
-  padding: 8px 2px 0;
+  padding: 9px 2px 0;
   border: 1px solid transparent;
   border-radius: var(--nf-radius-control, 8px);
   background: transparent;
@@ -128,8 +128,8 @@
 
 .compact-nav-label {
   margin-top: 0;
-  font-size: 12px;
-  line-height: 14px;
+  font-size: min(0.75rem, 13px);
+  line-height: min(0.875rem, 16px);
   letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
@@ -137,28 +137,28 @@
   max-width: 100%;
 }
 
-/* The badge anchors on the icon's top-right corner with a transform that shifts it up and right.
+/* The badge anchors on the icon's top-right corner with an offset up and right.
    It overlaps the icon by at most 25% of the icon's height (6px of the 24px box) and at most 25%
-   of the icon's area, and — the tab gave the icon 8px of top room — it stays inside its own tab.
+   of the icon's area, and — the tab gave the icon 10px of top room — it stays inside its own tab.
    It is anchored by its RIGHT edge, so it grows leftward into its own tab: capped at "99+" it can
    never cross the tab's bounds, cover the label, or spill into the neighbouring tab, at any tab
    width. The ring in the bar colour separates it from the icon. */
 .compact-nav-badge {
   position: absolute;
-  top: -8px;
-  right: -8px;
+  top: -10px;
+  right: -10px;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 14px;
-  height: 14px;
+  min-width: 16px;
+  min-height: 16px;
   box-sizing: border-box;
   padding: 0 3px;
-  border-radius: 7px;
+  border-radius: 8px;
   background-color: var(--nf-accent);
   box-shadow: 0 0 0 2px var(--nf-glass-fill-solid, var(--color-bg-2));
   color: var(--nf-on-accent);
-  font-size: 10px;
+  font-size: min(0.75rem, 13px);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   line-height: 1;
@@ -237,6 +237,6 @@
 }
 
 .compact-nav-bar-pill .compact-nav-badge {
-  top: -7px;
-  right: -7px;
+  top: -10px;
+  right: -10px;
 }

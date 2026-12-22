@@ -47,3 +47,17 @@ test("only persisted OLED dark mode paints the shell and both theme colors befor
     assert.deepEqual(colors, expected ? ["#000000", "#000000"] : ["light", "dark"])
   }
 })
+
+test("Dynamic Type scales from the default iOS body and stops at twice normal", () => {
+  const scale = runInNewContext(`${boot}\nbodyScale`, {})
+  for (const [pixels, expected] of [
+    [Number.NaN, 1],
+    [13, 1],
+    [17, 1],
+    [25.5, 1.5],
+    [34, 2],
+    [50, 2],
+  ]) {
+    assert.equal(scale(pixels), expected)
+  }
+})

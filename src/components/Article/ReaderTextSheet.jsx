@@ -60,6 +60,8 @@ const ReaderTextSheet = ({ onClose, optimizedReading, visible }) => {
     WIDTH_PRESETS.map(({ value }) => value),
     articleWidth,
   )
+  // The system text size may enlarge the root (public/boot-theme.js).
+  const rootSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
   const sizeIndex = nearestIndex(FONT_SIZE_STEPS, fontSize)
 
   const changeSize = (direction) => {
@@ -160,7 +162,7 @@ const ReaderTextSheet = ({ onClose, optimizedReading, visible }) => {
       <section aria-labelledby="reader-sheet-size" className="reader-sheet__field">
         <div className="reader-sheet__label" id="reader-sheet-size">
           {polyglot.t("reader_chrome.size")}
-          <span className="reader-sheet__value">{Math.round(fontSize * 16)} px</span>
+          <span className="reader-sheet__value">{Math.round(fontSize * rootSize)} px</span>
         </div>
         <div className="reader-sheet__stepper">
           <button
@@ -170,7 +172,7 @@ const ReaderTextSheet = ({ onClose, optimizedReading, visible }) => {
             type="button"
             onClick={() => changeSize(-1)}
           >
-            <span style={{ fontSize: 14 }}>A</span>
+            <span style={{ fontSize: "0.875rem" }}>A</span>
           </button>
           <div aria-hidden="true" className="reader-sheet__dots">
             {FONT_SIZE_STEPS.map((step, index) => (
@@ -184,7 +186,7 @@ const ReaderTextSheet = ({ onClose, optimizedReading, visible }) => {
             type="button"
             onClick={() => changeSize(1)}
           >
-            <span style={{ fontSize: 22 }}>A</span>
+            <span style={{ fontSize: "1.375rem" }}>A</span>
           </button>
         </div>
       </section>
