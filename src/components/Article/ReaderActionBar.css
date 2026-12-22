@@ -76,7 +76,7 @@
 }
 
 .reader-action-bar__item .arco-icon {
-  font-size: 20px;
+  font-size: min(1.25rem, 22px);
 }
 
 .reader-action-bar__item:hover:not(:disabled) {
@@ -98,8 +98,8 @@
   max-width: 100%;
   margin-top: 2px;
   overflow: hidden;
-  font-size: 11px;
-  line-height: 14px;
+  font-size: min(0.75rem, 15px);
+  line-height: min(0.875rem, 18px);
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;

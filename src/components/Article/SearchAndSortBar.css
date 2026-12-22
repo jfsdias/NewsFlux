@@ -34,9 +34,8 @@
 
 .search-and-sort-bar .page-info .title-container .arco-typography {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .search-and-sort-bar .page-info .count-label {
@@ -828,7 +827,7 @@
 
 .list-status-segmented .arco-radio-button.arco-radio-checked {
   background: transparent;
-  color: var(--nf-accent, rgb(var(--primary-6)));
+  color: var(--nf-accent-text, rgb(var(--primary-6)));
   font-weight: 600;
 }
 

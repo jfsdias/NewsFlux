@@ -229,19 +229,21 @@
   width: 34px;
   height: 34px;
   color: var(--nf-accent);
-  font-size: 20px;
+  font-size: min(1.25rem, 24px);
 }
 
 .settings-compact-nav-label {
   flex: 1 1 auto;
-  min-width: 0;
+  min-width: min-content;
 }
 
+/* Large text: the value wraps between words before it can reach the label. */
 .settings-compact-nav-value {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: min-content;
   color: var(--nf-text-secondary);
   font: var(--nf-type-meta);
-  white-space: nowrap;
+  text-align: end;
 }
 
 .settings-compact-nav-chevron {
@@ -299,7 +301,7 @@
 
   .settings-compact .setting-row > .setting-control:has(> .input-select) {
     flex: none;
-    width: 148px;
+    width: min(9.25rem, calc(100% - 132px));
   }
 }
 

@@ -12,7 +12,7 @@ const SkippedNotice = () => {
       style={{
         display: "block",
         color: "var(--nf-text-secondary, var(--color-text-2))",
-        fontSize: 13,
+        fontSize: "0.8125rem",
         lineHeight: 1.4,
       }}
     >

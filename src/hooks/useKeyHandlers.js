@@ -91,7 +91,10 @@ const getArticleLineHeight = (entryDetailRef) => {
   }
 
   const fontSize = settingsState.get().fontSize ?? getDefaultSettings().fontSize
-  const fallbackLineHeight = fontSize * FALLBACK_BASE_FONT_SIZE_PX * FALLBACK_LINE_HEIGHT_RATIO
+  const rootSize =
+    Number.parseFloat(getComputedStyle(document.documentElement).fontSize) ||
+    FALLBACK_BASE_FONT_SIZE_PX
+  const fallbackLineHeight = fontSize * rootSize * FALLBACK_LINE_HEIGHT_RATIO
   cachedLineHeight = fallbackLineHeight
   cachedLineHeightTimestamp = now
   return fallbackLineHeight

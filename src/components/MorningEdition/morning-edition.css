@@ -178,7 +178,7 @@ body[arco-theme="dark"] {
   flex: 0 0 auto;
   align-items: center;
   gap: 6px;
-  height: 36px;
+  min-height: 36px;
   padding: 0 16px;
   border: 1px solid var(--me-hairline);
   border-radius: 999px;
@@ -396,11 +396,15 @@ body[arco-theme="dark"] {
 .mag-eyebrow {
   min-width: 0;
   margin: 0;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: color-mix(in srgb, var(--card-on-tint) 78%, var(--card-tint));
   font: 600 12px/16px var(--nf-font-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+}
+
+.mag-eyebrow time {
+  display: inline-block;
+  max-width: 100%;
 }
 
 /* The source is set in tracked capitals; the age stays in plain words ("9 hours ago"). */
@@ -415,7 +419,7 @@ body[arco-theme="dark"] {
   border: 1px solid color-mix(in srgb, var(--card-on-tint) 40%, transparent);
   border-radius: 999px;
   color: var(--card-on-tint);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.04em;
 }
 
@@ -517,7 +521,7 @@ body[arco-theme="dark"] {
 }
 
 .mag-lead-headline {
-  font-size: clamp(22px, 1.6vw + 12px, 30px);
+  font-size: clamp(1.375rem, 1.6vw + 0.75rem, 1.875rem);
   line-height: 1.2;
 }
 
@@ -544,10 +548,8 @@ body[arco-theme="dark"] {
 .mag-lead-reading-time {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
   color: var(--card-accent);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* A tall lead (a portrait page) has room for more of the excerpt. */
@@ -559,7 +561,7 @@ body[arco-theme="dark"] {
 }
 
 /* A narrow lead keeps the Summarize icon and drops its word. */
-@container mag-lead (max-width: 340px) {
+@container mag-lead (max-width: 21.25rem) {
   .mag-summarize {
     padding: 0;
   }
@@ -634,7 +636,7 @@ body[arco-theme="dark"] {
 .mag-page[data-kind="portrait"] .mag-lead-body {
   display: grid;
   grid-template:
-    "eyebrow meta" 44px
+    "eyebrow meta" minmax(44px, auto)
     "headline headline" auto
     "excerpt excerpt" auto / minmax(0, 1fr) auto;
   align-content: start;
@@ -675,7 +677,7 @@ body[arco-theme="dark"] {
   display: grid;
   grid-template:
     "headline headline" minmax(min-content, 1fr)
-    "eyebrow star" 44px / minmax(0, 1fr) 44px;
+    "eyebrow star" minmax(44px, auto) / minmax(0, 1fr) 44px;
   column-gap: 4px;
   padding: 12px 4px 2px 14px;
 }
@@ -684,7 +686,7 @@ body[arco-theme="dark"] {
   grid-template:
     "thumb thumb" 72px
     "headline headline" minmax(min-content, 1fr)
-    "eyebrow star" 44px / minmax(0, 1fr) 44px;
+    "eyebrow star" minmax(44px, auto) / minmax(0, 1fr) 44px;
   row-gap: 10px;
   padding-top: 0;
 }
@@ -725,8 +727,7 @@ body[arco-theme="dark"] {
 }
 
 .mag-secondary .mag-eyebrow > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .mag-secondary .mag-eyebrow time {
@@ -740,7 +741,7 @@ body[arco-theme="dark"] {
 .mag-secondary .mag-read-tag {
   margin-right: 6px;
   padding: 0 6px;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 14px;
 }
 
@@ -789,7 +790,7 @@ body[arco-theme="dark"] {
   align-self: center;
 }
 
-/* A row has one line for source · age. */
+/* Keep source and age together when space allows. */
 .mag-page[data-kind="portrait"] .mag-secondary .mag-eyebrow {
   display: block;
   min-height: 1lh;

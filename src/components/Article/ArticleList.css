@@ -228,7 +228,7 @@
   border-radius: 22px;
   background-color: var(--nf-accent-surface, var(--color-fill-2));
   padding: 0 16px;
-  color: var(--nf-accent, rgb(var(--primary-6)));
+  color: var(--nf-accent-text, rgb(var(--primary-6)));
   font: var(--nf-type-label);
   font-weight: 600;
 }
@@ -357,18 +357,4 @@
 }
 .app[data-book-fold] .article-list-state button {
   min-height: 44px;
-}
-
-.app[data-book-fold]
-  .entry-list
-  :is(.editorial-brief-source, .row-card-source, .tile-card-source, .grid-card-source > span) {
-  /* Wraps between words only: a narrow page must not split a name letter by letter. */
-  min-width: min-content;
-  white-space: normal;
-  overflow-wrap: break-word;
-}
-
-/* No room for the name beside the time: the time moves to the next line. */
-.app[data-book-fold] .entry-list .grid-card-meta {
-  flex-wrap: wrap;
 }

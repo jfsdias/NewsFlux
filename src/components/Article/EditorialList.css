@@ -105,6 +105,7 @@
 
 .editorial-brief-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -114,10 +115,9 @@
 }
 
 .editorial-brief-source {
-  overflow: hidden;
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .editorial-brief-time {
