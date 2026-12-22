@@ -251,6 +251,8 @@
    portalled to <body>, so this cannot hang off .app[data-touch-ui]. */
 @media screen and (max-width: 768px), (pointer: coarse) {
   .mobile-action-menu.arco-dropdown-menu {
+    /* As wide as its longest label: beside its button there is less room than the screen has. */
+    width: max-content;
     max-width: calc(100vw - 16px);
     padding-top: 0;
     padding-left: 0;
