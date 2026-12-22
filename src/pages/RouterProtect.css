@@ -21,6 +21,14 @@
   gap: 12px;
 }
 
+/* Touch screens: the gate's Retry and Logout are 44px targets (the 32px Arco default is
+   mouse-sized). The buttons stay in flow, so the enlarged boxes cannot overlap. */
+@media (pointer: coarse) {
+  .compatibility-gate-actions .arco-btn {
+    min-height: 44px;
+  }
+}
+
 .legacy-auth-migration-controls {
   display: flex;
   flex-direction: column;

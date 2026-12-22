@@ -191,10 +191,12 @@ body[arco-theme="dark"] {
     color var(--me-dur-chip) ease;
 }
 
-/* A 44px touch target around the 36px chip. */
+/* A 44px touch target around the 36px chip. The chip's 1px borders sit inside the pseudo-element's
+   containing block, so -4px would only reach 42px; -6px reaches 45px, and the chips row's 4px
+   block padding keeps it inside the row's scroll clip. */
 .morning-chip::after {
   position: absolute;
-  inset: -4px 0;
+  inset: -6px 0;
   content: "";
 }
 

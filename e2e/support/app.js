@@ -114,3 +114,42 @@ export const lateEveningTimeZone = (now = new Date()) => {
   const offset = ahead > 14 ? ahead - 24 : ahead
   return offset === 0 ? "Etc/GMT" : `Etc/GMT${offset > 0 ? "-" : "+"}${Math.abs(offset)}`
 }
+
+/**
+ * The real touch target of an element, measured with document.elementFromPoint: the box plus any
+ * absolutely positioned pseudo-element (a pseudo-element answers a hit as its originating element).
+ * Scans both axes around the box, keeping only hits that resolve to the element or a descendant.
+ */
+export const scanHitExtent = (element) => {
+  const box = element.getBoundingClientRect()
+  const isHit = (x, y) => {
+    const at = document.elementFromPoint(x, y)
+    return at != null && (at === element || element.contains(at))
+  }
+  const span = (horizontal) => {
+    const mid = horizontal ? box.top + box.height / 2 : box.left + box.width / 2
+    let min = null
+    let max = null
+    const from = (horizontal ? box.left : box.top) - 16
+    const to = (horizontal ? box.right : box.bottom) + 16
+    for (let v = Math.floor(from); v <= Math.ceil(to); v += 0.5) {
+      if (isHit(horizontal ? v : mid, horizontal ? mid : v)) {
+        min = min === null ? v : Math.min(min, v)
+        max = max === null ? v : Math.max(max, v)
+      }
+    }
+    return min === null ? 0 : max - min
+  }
+  return {
+    box: { width: box.width, height: box.height },
+    hit: { width: span(true), height: span(false) },
+  }
+}
+
+export const hitExtent = (locator) => locator.evaluate(scanHitExtent)
+
+/** The same scan for every match of `locator` (Playwright cannot pass functions into the page). */
+export const hitExtents = async (locator) => {
+  const count = await locator.count()
+  return Promise.all(Array.from({ length: count }, (_, index) => hitExtent(locator.nth(index))))
+}
