@@ -302,6 +302,7 @@
 .input-select {
   margin-left: 16px;
   width: 11.5rem;
+  max-width: calc(100% - 16px);
 }
 
 .input-number {
@@ -356,11 +357,11 @@
   .setting-control .home-page-summary {
     margin-left: 0;
     width: 100%;
+    max-width: none;
   }
 
   .setting-control .home-page-summary {
     justify-content: space-between;
-    max-width: none;
     min-height: var(--mobile-form-control-size);
   }
 
