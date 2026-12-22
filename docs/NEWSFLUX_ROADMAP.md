@@ -18,7 +18,7 @@ No roadmap item may bypass project governance: one identifiable purpose per PR; 
 
 **2026-12-20 addendum:** main is d716d80f (#474). Production (OPERATOR_REPORTED): reader, Caddy and web-push sidecar at 8467d43e (reader first promoted at 0f44e78d for #462–#465, then at 8467d43e with #468–#473; #456 triage routes via #472). Current status is in the "Wave close (2026-12-20)", "Items 1–2 close" and "Item 4 delivery" sections of the roadmap; the field values above are historical.
 
-**2026-12-22 addendum:** PRs #475–#498 are merged. What they changed, and what is still in flight, is in the "Design wave (2026-12-20 to 2026-12-22; PRs #475–#498)" section below the "2026-12-20 — Owner request (8 items) and documentation reconciliation" section.
+**2026-12-22 addendum:** PRs #475–TRANSITION are merged. What they changed is in the "Design wave (2026-12-20 to 2026-12-22; PRs #475–TRANSITION)" section below the "2026-12-20 — Owner request (8 items) and documentation reconciliation" section.
 
 This live snapshot supersedes the 2026-11-08 snapshot below and Section 24 for current-state questions. Section 24 remains intact as the 2026-11-06 historical record.
 
@@ -194,9 +194,9 @@ Recorded from the owner's answers on 2026-12-20. Each approved item is authoriza
 - Work in progress: the OLED option in PR #475; pt-BR UI on branch `feat/i18n-ptbr` (not on main; it reopens the English-only rule); feed-triage correctness fixes; a Home grouping performance fix; the plan for item 3 is being drafted.
 - Documentation reconciliation (branch `docs/reconcile-2026-12-20`): 30 of 40 discrepancies fixed across the roadmap, checklist, project state, README and service docs. One UNSURE item was resolved with no edit (PR numbers #286, #288, #289 and #298 confirmed merged). Nine items remain open for owner decisions or evidence.
 
-## Design wave (2026-12-20 to 2026-12-22; PRs #475–#498)
+## Design wave (2026-12-20 to 2026-12-22; PRs #475–TRANSITION)
 
-All 24 PRs in this range are merged into `main`. The bullets below say what the person using the app now gets.
+The PRs of this work in this range are merged into `main`. The bullets below say what the person using the app now gets.
 
 ### Lists and Home
 
@@ -204,6 +204,10 @@ All 24 PRs in this range are merged into `main`. The bullets below say what the 
 - Home groups stories faster on large lists (#476).
 - The "all read" message on Home and in the lists is readable in every theme (#495).
 - A story can be marked clickbait or propaganda from the card menu or the multi-select bar, with Undo. The mark stays on the device (#487).
+- On phones, "Mark all as read" is in the list's More menu; the floating button is gone (WAVE2).
+- Large stories in Home Latest follow the prominence score. The order stays newest first (WAVE2).
+- Folder and source names are never cut: they wrap in the pickers, the menus and Discover (WAVE2).
+- On the open Fold, small highlights use the full width (TRANSITION).
 
 ### Reader
 
@@ -211,6 +215,9 @@ All 24 PRs in this range are merged into `main`. The bullets below say what the 
 - Folding the phone keeps the same sentence on screen, and the reader controls come back after a pointer change (#497).
 - The reader tour names the status button correctly on read and unread stories (#495).
 - On the open iPhone Duo, reader sheets and tours stay on the reader's page (#496).
+- On phones, one bar at the bottom holds the story's actions; wide windows keep the side rail (WAVE1).
+- Folding or unfolding reflows the text once, on the same passage (WAVE1).
+- On phones, the card's photo grows into the story's hero when a story opens (TRANSITION).
 
 ### Prominence score
 
@@ -226,6 +233,8 @@ All 24 PRs in this range are merged into `main`. The bullets below say what the 
 - The interface is available in Brazilian Portuguese, with a language selector (#477). Existing installs follow the device language until a language is chosen (#482).
 - The server-default similarity profile can be chosen again (#480).
 - Settings tabs wrap into view, so every category is visible (#497). Focus stays in the Settings dialog after unblocking a Discover source (#494).
+- Text follows the size set in the phone or the browser, up to 200%, and passes contrast (#499).
+- The starred feature has one name everywhere: Save / Saved (WAVE1).
 
 ### PWA and platforms
 
@@ -233,6 +242,8 @@ All 24 PRs in this range are merged into `main`. The bullets below say what the 
 - NewsFlux appears in the Android Share sheet. A shared link opens Add source with the address filled in, and nothing is sent until the reader confirms (#498).
 - Retry, Back to Home, Back to list, Logout and the Catch up section chips answer to at least 44 px on touch screens (#498).
 - Screens on the open iPhone Duo keep the crease clear, as `DESIGN.md` requires (#496).
+- The screen stays awake while Listen reads aloud. A story notification has a Save button. The app icon can show the unread count (off by default) (WAVE1).
+- Glass surfaces are blurred in Chromium too; the build used to drop the property (WAVE2).
 
 ### Reliability, CI and release
 
@@ -241,12 +252,6 @@ All 24 PRs in this range are merged into `main`. The bullets below say what the 
 - The release check accepts the live web-push proxy configuration as a prior state (#492).
 - CI runs the Chromium end-to-end suite once more with story ranking on (#493).
 - Documentation: the roadmap, todo and QA register were reconciled with merged work (#479), and `DESIGN.md` and the prominence spec were added (#483).
-
-### In flight
-
-- #499 — text that follows the system size and passes contrast
-- TODO-WAVE1 — reader bottom bar on phones, one name for Saved, screen stays awake while reading, unread badge, Save on notifications
-- TODO-WAVE2 — Mark all as read in the list menu, large stories in Home Latest, folder names never cut
 
 ### Open, and why
 
