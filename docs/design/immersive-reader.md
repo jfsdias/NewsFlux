@@ -128,8 +128,8 @@ first 90ms, the title and the back button on layers of their own so the photo ne
 new page is not captured (`view-transition-name: none` on the root): it stays live underneath,
 because Safari draws that capture over the photo until the opening ends. The page waits at most
 120ms for the reader's hero; past that, or when the browser has no View Transitions, the card has no
-visible photo, the window is wider, or reduced motion is on, the story opens as before. Taps during
-the opening reach the story. Going back has no transition.
+visible photo, the window is wider, the classic reader is on, or reduced motion is on, the story
+opens as before. Taps during the opening reach the story. Going back has no transition.
 
 Reduced motion removes the zoom, the growing photo, the hand animation and the slide of the rail or
 bar; reduced transparency turns glass into solid fills and Blurred into Fill.

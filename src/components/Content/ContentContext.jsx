@@ -116,8 +116,8 @@ export const ContextProvider = ({ children }) => {
         })
       }
 
-      // From one story to the next there is no card to grow from.
-      if (isEntryDetailPath(currentPath)) {
+      // From one story to the next there is no card to grow from; the classic reader has no hero.
+      if (isEntryDetailPath(currentPath) || !settingsState.get().immersiveReader) {
         openEntry()
       } else {
         openWithStoryTransition(entry.id, openEntry)

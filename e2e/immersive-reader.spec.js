@@ -804,6 +804,18 @@ test("IMMERSIVE-8: turning the setting off restores the classic reader", async (
   ).toBeVisible()
   // And the lead image is in the body again.
   await expect(page.locator(".article-body img").first()).toBeVisible()
+  // Without a hero there is nothing to grow into: the list opens the story at once.
+  await page.getByRole("button", { name: "Back to list" }).first().click()
+  await expect(page.locator('a.article-entry[data-entry-id="601"]').first()).toBeVisible()
+  await page.evaluate(() => {
+    globalThis.transitions = 0
+    document.startViewTransition = () => {
+      globalThis.transitions += 1
+    }
+  })
+  await page.locator('a.article-entry[data-entry-id="601"]').first().click()
+  await expect(page.locator(".article-title")).toBeVisible()
+  expect(await page.evaluate(() => globalThis.transitions)).toBe(0)
   expect(
     await page.evaluate(() => JSON.parse(localStorage.getItem("settings")).immersiveReader),
   ).toBe(false)
