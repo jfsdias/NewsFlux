@@ -39,13 +39,10 @@ const latestSizes = (page) =>
     })),
   )
 
-// Home lifts the sources you save among stories published close together, when that request answers
-// before the list: only without saved stories do two loads always agree.
+// Home lifts saved stories, and their sources, among stories published close together, but only when
+// the saved-stories request answers before the list. When it fails, two loads always agree.
 const reloadWithoutSaved = async (page) => {
-  await page.route(/\/v1\/entries\?(?:.*&)?starred=true/, async (route) => {
-    const response = await route.fetch()
-    await route.fulfill({ response, json: { total: 0, entries: [] } })
-  })
+  await page.route(/\/v1\/entries\?(?:.*&)?starred=true/, (route) => route.abort())
   await page.reload()
 }
 
