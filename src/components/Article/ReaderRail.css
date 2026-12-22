@@ -253,11 +253,9 @@ body:not([arco-theme="dark"]) .imm-chrome {
   }
 }
 @media (vertical-viewport-segments: 2) {
-  @container reader (min-width: 520.02px) {
-    .imm-chrome .reader-rail {
-      top: calc(env(viewport-segment-top 0 1, 342px) + 3px);
-      bottom: auto;
-    }
+  .imm-chrome .reader-rail {
+    top: calc(env(viewport-segment-top 0 1, 342px) + 3px);
+    bottom: auto;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -271,59 +269,51 @@ body:not([arco-theme="dark"]) .imm-chrome {
 
 /*
  * The bottom bar: readers up to 520px wide (phones, a page of the open Duo) in windows taller than
- * 480px. One glass capsule within thumb reach, so the text keeps the full width of the screen.
- * Keep the conditions and sizes in sync with isReaderBarLayout and READER_BAR_CHROME.
+ * 480px, when the phone is not half-folded. isReaderBarLayout decides; this only follows the class.
+ * One glass capsule within thumb reach, so the text keeps the full width of the screen. Its insets,
+ * padding and border are READER_BAR_CHROME.
  */
-@media (min-height: 480.02px) {
-  @container reader (max-width: 520px) {
-    .imm-chrome .reader-rail {
-      right: 10px;
-      bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
-      left: 10px;
-      flex-direction: row;
-      justify-content: space-between;
-      gap: 2px;
-      padding: 4px;
-      border: 1px solid var(--imm-glass-border);
-      border-radius: 999px;
-      background-color: var(--imm-bar-fill);
-      box-shadow: var(--imm-glass-shadow);
-      pointer-events: auto;
-      -webkit-backdrop-filter: blur(18px) saturate(160%);
-      backdrop-filter: blur(18px) saturate(160%);
-    }
+.imm-chrome.imm-chrome--bar .reader-rail {
+  right: 10px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+  left: 10px;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--imm-glass-border);
+  border-radius: 999px;
+  background-color: var(--imm-bar-fill);
+  box-shadow: var(--imm-glass-shadow);
+  pointer-events: auto;
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
 
-    .imm-chrome .reader-rail .reader-rail__button.nf-round-glass {
-      border: 0;
-      background-color: transparent;
-      box-shadow: none;
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-    }
+.imm-chrome.imm-chrome--bar .reader-rail .reader-rail__button.nf-round-glass {
+  border: 0;
+  background-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 
-    /* It leaves through the bottom edge, whatever the text direction. */
-    .imm-chrome .reader-rail.reader-rail--hidden:not(:focus-within) {
-      transform: translateY(calc(100% + env(safe-area-inset-bottom, 0px) + 18px));
-      pointer-events: none;
-    }
-  }
+/* It leaves through the bottom edge, whatever the text direction. */
+.imm-chrome.imm-chrome--bar .reader-rail.reader-rail--hidden:not(:focus-within) {
+  transform: translateY(calc(100% + env(safe-area-inset-bottom, 0px) + 18px));
+  pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  @container reader (max-width: 520px) {
-    .imm-chrome .reader-rail.reader-rail--hidden:not(:focus-within) {
-      transform: none;
-    }
+  .imm-chrome.imm-chrome--bar .reader-rail.reader-rail--hidden:not(:focus-within) {
+    transform: none;
   }
 }
 
-@media (min-height: 480.02px) and (prefers-reduced-transparency: reduce),
-  (min-height: 480.02px) and (prefers-contrast: more) {
-  @container reader (max-width: 520px) {
-    .imm-chrome .reader-rail {
-      -webkit-backdrop-filter: none;
-      backdrop-filter: none;
-      background-color: var(--imm-bar-solid);
-    }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .imm-chrome.imm-chrome--bar .reader-rail {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--imm-bar-solid);
   }
 }

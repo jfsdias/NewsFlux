@@ -355,6 +355,39 @@ for (const [name, options] of [
       await scrollReaderBy(page, 4000)
       await expect(rail(page)).toHaveCSS("opacity", "0")
       await expect(page.locator(".article-end__done")).toBeInViewport({ ratio: 1 })
+
+      // A story too short to scroll keeps the bar, and its last button stays above it.
+      await page.locator(".article-body").evaluate((body) => body.replaceChildren())
+      await page.locator(".imm-hero").evaluate((element) => {
+        element.style.display = "none"
+      })
+      await scrollReaderTo(page, 0)
+      await page.evaluate(() => globalThis.dispatchEvent(new Event("resize")))
+      const last = page.locator(".article-end :is(button, a)").last()
+      await expect(rail(page)).toHaveCSS("opacity", "1")
+      await readerScroller(page).evaluate((element) => {
+        element.scrollTop = element.scrollHeight
+      })
+      const lastBox = await last.boundingBox()
+      const barBox = await rail(page).boundingBox()
+      const stage = await page.locator(".imm-stage").boundingBox()
+      const gap = stage.y + stage.height - lastBox.y - lastBox.height
+      expect(gap).toBeGreaterThanOrEqual(options.viewport.height - barBox.y)
+
+      // Half-folded, even a narrow phone keeps the rail, below the hinge.
+      const session = await page.context().newCDPSession(page)
+      await session.send("Emulation.setDeviceMetricsOverride", {
+        ...options.viewport,
+        deviceScaleFactor: 2,
+        mobile: true,
+        displayFeature: { orientation: "horizontal", offset: 330, maskLength: 16 },
+      })
+      await expect(page.locator(".imm-chrome--bar")).toHaveCount(0)
+      const [first, second] = await rail(page)
+        .getByRole("button")
+        .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()))
+      expect(first.top).toBeGreaterThanOrEqual(346)
+      expect(second.top).toBeGreaterThanOrEqual(first.bottom)
     }
     expect(errors).toEqual([])
   })

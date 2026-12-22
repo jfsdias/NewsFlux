@@ -619,7 +619,7 @@ const ActionButtons = ({
   // Until the reader is measured, the window stands in for it (they are the same on a phone).
   const barWidth = readerWidth || width
   const isBarLayout =
-    immersive && isReaderBarLayout({ readerWidth: barWidth, windowHeight: height })
+    immersive && !fold && isReaderBarLayout({ readerWidth: barWidth, windowHeight: height })
   const { visible, overflow } = fitReaderRail(
     resolveReaderRailOrder({ canShare, canSummarize: summary.available }),
     isBarLayout ? getReaderBarRoom(barWidth) : (fold?.bottomHeight ?? height),
@@ -932,6 +932,7 @@ const ActionButtons = ({
     // bottom bar; elsewhere it stays pinned in its corner (the text column leaves room for it).
     const chromeClassName = [
       "imm-chrome",
+      isBarLayout ? "imm-chrome--bar" : "",
       showActionBar || isBarLayout ? "" : "imm-chrome--pinned-back",
       isVisible ? "" : "imm-chrome--hidden",
     ]

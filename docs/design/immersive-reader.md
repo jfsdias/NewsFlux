@@ -78,13 +78,13 @@ the body surface, else the theme's link colour (ink on Light/Dark/Black), never 
 
 ## Rail and bottom bar
 
-The same buttons, in the same order, in one of two shapes (`isReaderBarLayout`, kept in sync with
-the container query in `ReaderRail.css`):
+The same buttons, in the same order, in one of two shapes. `isReaderBarLayout` decides and puts
+`imm-chrome--bar` on the controls; the CSS only follows that class:
 
 - **Bottom bar:** reader up to 520px wide, window taller than 480px. One capsule, 10px from the
   sides and 10px above the safe area, 44px buttons without their own disc. Body text scrolls under
-  it; the hero's title and meta line do not, and the footer keeps 72px clear for a story too short
-  to scroll. It leaves downwards. Back hides with it. The Listen player sits above it.
+  it; the hero's title and meta line do not, and the end of a story too short to scroll
+  stays above it. It leaves downwards. Back hides with it. The Listen player sits above it.
 - **Side rail:** every other reader, and below the hinge of a half-folded phone.
 
 `fitReaderRail` folds what does not fit at 44px into More, by the rail's height or the bar's width.
