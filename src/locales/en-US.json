@@ -1764,7 +1764,7 @@
     "widget_add": "Add",
     "widget_add_label": "Add %{name}",
     "widget_essentials_label": "Essentials widget",
-    "widget_essentials_description": "The stories to read first, with Listen, Star and Mark as read.",
+    "widget_essentials_description": "The stories to read first, with Listen, Save and Mark as read.",
     "widget_latest_label": "Latest widget",
     "widget_latest_description": "The newest unread stories from your sources.",
     "widget_unread_label": "Unread count widget",

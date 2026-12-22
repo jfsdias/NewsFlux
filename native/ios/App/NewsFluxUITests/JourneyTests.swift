@@ -166,6 +166,9 @@ final class JourneyTests: XCTestCase {
         hinge.angle = 0
         sleep(4)
         shoot("26-closed-again")
+        let screen = springboard.frame.width
+        XCTAssertLessThanOrEqual(app.webViews.firstMatch.frame.width, screen, "The page kept the open width")
+        XCTAssertLessThanOrEqual(listen.frame.maxX, screen, "Home is cut on the right")
     }
 
     /// Turns notifications on in Settings, asks for a test one and opens the story from it.
