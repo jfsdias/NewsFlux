@@ -30,6 +30,15 @@ const VIEWPORTS = {
 const articleContent = (page) => page.locator(".article-content")
 const rail = (page) => page.getByTestId("reader-rail")
 const hero = (page) => page.getByTestId("immersive-hero")
+// Opens the first photo story from the list; returns the layers of each opening recorded so far.
+const openPhotoStory = async (page) => {
+  await page.locator('a.article-entry[data-entry-id="601"]').first().click()
+  await expect(page).toHaveURL(/\/all\/entry\/601$/)
+  await expect(page.locator(".imm-hero__image")).toHaveCSS("opacity", "1")
+  await expect(page.locator("html")).not.toHaveAttribute("data-story-opening")
+  return page.evaluate(() => globalThis.openings)
+}
+
 const readerScroller = (page) =>
   page
     .locator(
@@ -709,6 +718,60 @@ test.describe("IMMERSIVE coach mark", () => {
         .map((value) => Number.parseFloat(value)),
     )
     expect(Math.max(...durations)).toBeLessThanOrEqual(0.01)
+
+    // On a phone the card's photo grows into the hero; with reduced motion, or on a window wide
+    // enough for the photo to cross the crease, the story opens at once.
+    for (const [viewport, reducedMotion, grows] of [
+      [VIEWPORTS["466"], "no-preference", true],
+      [VIEWPORTS["466"], "reduce", false],
+      [VIEWPORTS["951"], "no-preference", false],
+    ]) {
+      await page.setViewportSize(viewport)
+      await page.emulateMedia({ reducedMotion })
+      await page.goto("/all")
+      const card = page.locator('a.article-entry[data-entry-id="601"]').first()
+      await expect(card).toBeVisible()
+      await expect
+        .poll(() =>
+          card.evaluate((link) => {
+            const photo = link
+              .closest(".article-entry-card-shell")
+              .querySelector("img[srcset], img")
+            return photo.complete && photo.naturalWidth > 0
+          }),
+        )
+        .toBe(true)
+      await page.evaluate(() => {
+        globalThis.openings = []
+        const start = document.startViewTransition.bind(document)
+        document.startViewTransition = (update) => {
+          const transition = start(update)
+          const record = async () => {
+            await transition.ready
+            globalThis.openings.push(
+              document
+                .getAnimations()
+                .map(({ effect }) => effect.pseudoElement)
+                .filter((name) => name?.startsWith("::view-transition-group(")),
+            )
+          }
+          record()
+          return transition
+        }
+      })
+      if (!grows) {
+        expect(await openPhotoStory(page), `${viewport.width}px, ${reducedMotion}`).toEqual([])
+        continue
+      }
+      // On a loaded machine the reader can miss the short wait; the next opening is quicker.
+      await expect(async () => {
+        if (!page.url().endsWith("/all")) {
+          await page.getByRole("button", { name: "Back to list" }).click()
+        }
+        const openings = await openPhotoStory(page)
+        expect(openings.at(-1)).toContain("::view-transition-group(story-photo)")
+      }).toPass({ timeout: 15_000 })
+    }
     expect(errors).toEqual([])
   })
 })
@@ -741,6 +804,18 @@ test("IMMERSIVE-8: turning the setting off restores the classic reader", async (
   ).toBeVisible()
   // And the lead image is in the body again.
   await expect(page.locator(".article-body img").first()).toBeVisible()
+  // Without a hero there is nothing to grow into: the list opens the story at once.
+  await page.getByRole("button", { name: "Back to list" }).first().click()
+  await expect(page.locator('a.article-entry[data-entry-id="601"]').first()).toBeVisible()
+  await page.evaluate(() => {
+    globalThis.transitions = 0
+    document.startViewTransition = () => {
+      globalThis.transitions += 1
+    }
+  })
+  await page.locator('a.article-entry[data-entry-id="601"]').first().click()
+  await expect(page.locator(".article-title")).toBeVisible()
+  expect(await page.evaluate(() => globalThis.transitions)).toBe(0)
   expect(
     await page.evaluate(() => JSON.parse(localStorage.getItem("settings")).immersiveReader),
   ).toBe(false)

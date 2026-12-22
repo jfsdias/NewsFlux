@@ -7,6 +7,7 @@ import { updateEntriesStatusOptimistically } from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
 import { contentState, setActiveContent } from "@/store/contentState"
 import { settingsState } from "@/store/settingsState"
+import openWithStoryTransition from "@/utils/story-transition"
 import handleUnavailableEntry from "@/utils/unavailable-entry"
 import { buildEntryDetailPath, extractBasePath, isEntryDetailPath } from "@/utils/url"
 
@@ -95,24 +96,32 @@ export const ContextProvider = ({ children }) => {
           Message.error(polyglot.t("content.mark_as_read_error"))
         })
       }
-      setActiveContent(updatedEntry)
 
       const currentPath = location.pathname
       const basePath = requestedBasePath ?? extractBasePath(currentPath)
       const entryDetailPath = buildEntryDetailPath(basePath, entry.id)
 
-      navigate(entryDetailPath)
+      const openEntry = (options) => {
+        setActiveContent(updatedEntry)
+        navigate(entryDetailPath, options)
+        scheduleAfterNextPaint(() => {
+          const articleContent = entryDetailRef.current
+          if (articleContent) {
+            const contentWrapper = articleContent.querySelector(
+              ".simplebar-content-wrapper, .scroll-container",
+            )
+            contentWrapper?.scroll({ top: 0 })
+            articleContent.focus()
+          }
+        })
+      }
 
-      scheduleAfterNextPaint(() => {
-        const articleContent = entryDetailRef.current
-        if (articleContent) {
-          const contentWrapper = articleContent.querySelector(
-            ".simplebar-content-wrapper, .scroll-container",
-          )
-          contentWrapper?.scroll({ top: 0 })
-          articleContent.focus()
-        }
-      })
+      // From one story to the next there is no card to grow from; the classic reader has no hero.
+      if (isEntryDetailPath(currentPath) || !settingsState.get().immersiveReader) {
+        openEntry()
+      } else {
+        openWithStoryTransition(entry.id, openEntry)
+      }
     },
     [polyglot, markReadBy, location.pathname, navigate],
   )

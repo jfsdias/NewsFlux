@@ -136,6 +136,13 @@ const checkLargeText = async (openApp, width, height) => {
     await expect(labels.first()).toBeVisible()
     await expect(page.getByText("Reload NewsFlux", { exact: true })).toHaveCount(0)
     await page.evaluate(() => document.fonts.ready)
+    if (path === "/" && width === 616) {
+      // The open Fold gives each small highlight the full width, not half of it.
+      await expect(page.locator(".home-highlight-secondaries")).toHaveCSS(
+        "grid-template-columns",
+        /^[\d.]+px$/,
+      )
+    }
     expect(
       await labels.evaluateAll((nodes) =>
         nodes
