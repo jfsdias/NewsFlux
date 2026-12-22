@@ -244,7 +244,7 @@ const expectImmersiveFrame = async (page, { fold = false } = {}) => {
   await expect(buttons).toHaveCount(7)
   for (const name of [
     "Next article",
-    "Save for later",
+    "Save",
     "Mark as read",
     "Fetch original content",
     "Text",
@@ -338,7 +338,7 @@ test("IMMERSIVE-2: the rail hides while reading down and comes back on the way u
   // Keyboard focus inside the rail keeps it on screen.
   await scrollReaderBy(page, 400)
   await expect(rail(page)).toHaveClass(/reader-rail--hidden/)
-  await rail(page).getByRole("button", { name: "Save for later" }).focus()
+  await rail(page).getByRole("button", { name: "Save" }).focus()
   await expect(rail(page)).not.toHaveClass(/reader-rail--hidden/)
   expect(errors).toEqual([])
 })
@@ -350,9 +350,9 @@ test("IMMERSIVE-3: every former reader action is still reachable from the rail o
   const { page, errors } = await openReader(openApp, mock, { viewport: VIEWPORTS["466"] })
 
   // Rail: Later stars the story and reports it; Mark as read toggles the status; Fetch loads full content.
-  const later = rail(page).getByRole("button", { name: "Save for later" })
+  const later = rail(page).getByRole("button", { name: "Save" })
   await later.click()
-  await expect(rail(page).getByRole("button", { name: "Remove from later" })).toHaveAttribute(
+  await expect(rail(page).getByRole("button", { name: "Remove from Saved" })).toHaveAttribute(
     "aria-pressed",
     "true",
   )

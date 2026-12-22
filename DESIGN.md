@@ -155,7 +155,7 @@ section changes it in one place: where the story colour goes.
   after about 16 px upward or on a tap on the text [lead; the gap between the two stops it
   flickering]. At the end of the story the rail stays hidden: the footer carries the end actions.
   Reduced motion: no slide, a plain fade. The reading sheet ("Aa") is a top-level rail button, not
-  inside More, in both the immersive and the classic reader. Rail order: Next, Star, Status, Fetch,
+  inside More, in both the immersive and the classic reader. Rail order: Next, Save, Status, Fetch,
   Summarize, Text (Aa), Share or Open, More. When a rail segment cannot fit every action at 44 px
   (the Duo below the hinge, 327 px for eight actions), actions fold into More from the lowest
   priority up: Share or Open first, then Fetch, then Summarize. Next, Text and More never fold
@@ -213,8 +213,8 @@ confirm dialog [lead]. Detailed tiers: `docs/design/LIST_ACTION_HIERARCHY.md`.
 
 - **Bottom navigation:** at most 4 labelled destinations, icon plus a one-word label, never
   icon-only; the owner picks which ones in Settings › Appearance › Bottom bar (default Home,
-  Today, Starred, Sources), and the bar always renders them in the canonical order Home, All,
-  Today, Starred, Sources. A hidden destination keeps no tab on the bar (the active route then
+  Today, Saved, Sources), and the bar always renders them in the canonical order Home, All,
+  Today, Saved, Sources. A hidden destination keeps no tab on the bar (the active route then
   shows no active item and no scroll pill) but stays reachable elsewhere: on compact widths the
   list title picker lists every hidden destination at its top ("All" through its "All folders"
   row), and the medium rail, desktop sidebar and Sources page keep the rest. The bars keep the
@@ -230,13 +230,13 @@ confirm dialog [lead]. Detailed tiers: `docs/design/LIST_ACTION_HIERARCHY.md`.
 
 ### 6.2 Selectors
 
-| Choice                                                   | Control                                                                                                        |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| 2 to 4 mutually exclusive views (Unread / All / Starred) | Segmented control                                                                                              |
-| Filters that combine                                     | Chips; a chip with nothing to show is hidden, never "0" (item 3)                                               |
-| Pick one of many (a source, a folder)                    | Bottom sheet on phones, popover on wide screens; searchable over 12 items; pinned sources first (item 3, F2.4) |
-| Colour family                                            | A row of 6 swatches with the name under each, plus a live preview of a card and a button                       |
-| On / off                                                 | Toggle, with the effect stated in the label                                                                    |
+| Choice                                                 | Control                                                                                                        |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| 2 to 4 mutually exclusive views (Unread / All / Saved) | Segmented control                                                                                              |
+| Filters that combine                                   | Chips; a chip with nothing to show is hidden, never "0" (item 3)                                               |
+| Pick one of many (a source, a folder)                  | Bottom sheet on phones, popover on wide screens; searchable over 12 items; pinned sources first (item 3, F2.4) |
+| Colour family                                          | A row of 6 swatches with the name under each, plus a live preview of a card and a button                       |
+| On / off                                               | Toggle, with the effect stated in the label                                                                    |
 
 Selected state is always shown by two cues (fill and check, or fill and weight), never colour alone.
 

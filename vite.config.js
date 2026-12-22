@@ -66,7 +66,7 @@ export default defineConfig(({ mode }) => {
           scope: basePath,
           shortcuts: [
             ["Catch up", "catch-up"],
-            ["Starred", "starred"],
+            ["Saved", "starred"],
             ["All", "all"],
           ].map(([name, path]) => ({
             name,

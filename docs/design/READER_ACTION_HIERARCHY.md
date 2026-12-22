@@ -8,11 +8,11 @@ Place each action by **touch frequency x thumb reach x reversibility**. Usage is
 
 - **Frequency**: per-article (used on most articles), occasional (some articles), rare (setup, one-off, recovery).
 - **Reach zone** (one-handed, portrait): easy = bottom third, reachable = middle, stretch = top third. Compact targets: phone 390x844, Duo closed 466x678 (the whole top row is a stretch there). Duo open 951x669 is two-handed landscape; the compact bar does not apply.
-- **Reversibility**: undoable with one tap (star, read state) versus costly or external (leaves the app, sends data, deletes).
+- **Reversibility**: undoable with one tap (save, read state) versus costly or external (leaves the app, sends data, deletes).
 
 Rules that follow:
 
-1. Tier 1 (always visible, bottom bar, max 5 slots: Back, Previous, Next, Star, More): per-article and reversible actions only.
+1. Tier 1 (always visible, bottom bar, max 5 slots: Back, Previous, Next, Save, More): per-article and reversible actions only.
 2. Tier 2 (one tap away, grouped bottom sheet, icon + text, 44 pt rows): occasional actions, external navigation, anything that sends data.
 3. Tier 3 (gestures: swipe between articles, long-press): accelerators that duplicate Tier 1/2 actions. No action may be gesture-only, long-press-only or keyboard-only; anything on long-press must also be in the More sheet. Keyboard shortcuts are only a "desktop accelerator" note, not a tier.
 4. Destructive or rare actions are never Tier 1.
@@ -27,7 +27,7 @@ Guidance followed: iOS HIG toolbars and sheets, Material 3 bottom app bar, thumb
 | Back to list                                   | 1 (and top row) | Bar 1           | per-article                | n/a                     | easy                            | Most frequent exit, so it is in thumb reach; the top row keeps a copy (12px from the edge) while visible. Same handler as the top bar, so the list scroll position is restored. Gesture accelerator: swipe/back. Desktop accelerator: Escape. |
 | Previous article                               | 1               | Bar 2           | per-article                | reversible              | easy                            | Was missing on compact; swipe alone is undiscoverable.                                                                                                                                                                                        |
 | Next article                                   | 1               | Bar 3           | per-article                | reversible              | easy                            | Main reading loop.                                                                                                                                                                                                                            |
-| Star                                           | 1               | Bar 4           | per-article                | reversible              | easy                            | Most common triage action.                                                                                                                                                                                                                    |
+| Save                                           | 1               | Bar 4           | per-article                | reversible              | easy                            | Most common triage action.                                                                                                                                                                                                                    |
 | Text and reading options (Aa)                  | 2               | More, first row | occasional but per-session | reversible              | easy (sheet)                    | Rare enough to leave the bar; the first row of the More sheet. The wide top bar keeps its own Aa button.                                                                                                                                      |
 | More                                           | 1               | Bar 5           | per-article (gateway)      | n/a                     | easy                            | Opens the Tier 2 sheet from the bottom.                                                                                                                                                                                                       |
 | Mark as read / unread                          | 2               | Read            | occasional                 | reversible              | easy (sheet)                    | Read state is usually automatic.                                                                                                                                                                                                              |
@@ -51,7 +51,7 @@ No destructive reader actions exist today (nothing deletes entries); if one is a
 
 ## Wide windows (MEDIUM and DESKTOP)
 
-Unchanged: the top row keeps back, previous/next (where swipe is not the way), star, Aa and the More popover, which already holds the same Tier 2 items plus Copy link. Pointer and two-handed use make the top row reachable, and the bottom bar is not shown.
+Unchanged: the top row keeps back, previous/next (where swipe is not the way), save, Aa and the More popover, which already holds the same Tier 2 items plus Copy link. Pointer and two-handed use make the top row reachable, and the bottom bar is not shown.
 
 ## Implementation map
 

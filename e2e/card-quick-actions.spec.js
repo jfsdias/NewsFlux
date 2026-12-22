@@ -263,7 +263,7 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
     await revealCardActions(page)
     await cardActions(page).tap()
     await expect(actionMenu(page)).toBeVisible()
-    await tapMenuItemWithTouch(page, page.getByRole("menuitem", { name: /^Star$/i }))
+    await tapMenuItemWithTouch(page, page.getByRole("menuitem", { name: /^Save$/i }))
     await expect
       .poll(async () => {
         const state = await mock.state()
@@ -275,7 +275,7 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
     await revealCardActions(page)
     await cardActions(page).tap()
     await expect(actionMenu(page)).toBeVisible()
-    await tapMenuItemWithTouch(page, page.getByRole("menuitem", { name: /^Unstar$/i }))
+    await tapMenuItemWithTouch(page, page.getByRole("menuitem", { name: /^Remove from Saved$/i }))
     await expect
       .poll(async () => {
         const state = await mock.state()
@@ -415,7 +415,7 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
 
     await revealCardActions(page)
     await button.click()
-    await page.getByRole("menuitem", { name: /^Star$/i }).click()
+    await page.getByRole("menuitem", { name: /^Save$/i }).click()
     await expect
       .poll(async () => {
         const state = await mock.state()
@@ -430,7 +430,7 @@ test.describe("CARD-QUICK-ACTIONS-01", () => {
 
     await revealCardActions(page)
     await button.click()
-    await page.getByRole("menuitem", { name: /^Unstar$/i }).click()
+    await page.getByRole("menuitem", { name: /^Remove from Saved$/i }).click()
     await expect
       .poll(async () => {
         const state = await mock.state()

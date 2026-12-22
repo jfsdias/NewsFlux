@@ -146,7 +146,7 @@ test("descriptions reflect the effective predicates of source adapters", () => {
   )
   assert.equal(
     describeSmartView({ ...view, source: "starred", sourceId: null }, null, t),
-    "starred; starred; changed_at desc",
+    "starred; saved; changed_at desc",
   )
   assert.equal(
     describeSmartView(
@@ -154,13 +154,13 @@ test("descriptions reflect the effective predicates of source adapters", () => {
       null,
       t,
     ),
-    "starred; unread starred; changed_at desc",
+    "starred; unread saved; changed_at desc",
   )
   assert.equal(
     describeSmartView({ ...view, source: "history", sourceId: null }, null, t),
     "history; read; changed_at desc",
   )
-  assert.equal(describeSmartView(view, null, t), "feed 7; starred; published_at desc")
+  assert.equal(describeSmartView(view, null, t), "feed 7; saved; published_at desc")
 })
 
 test("chips make source, status, date, query and sort explicit", () => {

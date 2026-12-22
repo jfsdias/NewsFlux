@@ -55,6 +55,7 @@ const AboutModal = ({ visible, onClose }) => {
               {UPSTREAM_NAME}
             </a>
           </p>
+          <p className="about-saved-note">{polyglot.t("about.saved_note")}</p>
         </header>
 
         <section aria-labelledby="about-build-title" className="about-build">

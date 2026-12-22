@@ -81,7 +81,7 @@ decision, not a refactor.
 
 - Appending a page never changes earlier modules, including a short final block.
 - Frozen per scope: once an item has a module it keeps it while the scope lasts, even if it is
-  marked read on scroll, starred or swiped (styling changes, geometry does not). Removing an item
+  marked read on scroll, saved or swiped (styling changes, geometry does not). Removing an item
   (mute, filter) removes its row and leaves the others alone.
 - A scope ends (full reassignment) when the list snapshot changes (source, filter, sort, search,
   refresh), when the width class changes (fold/unfold, split view), or when the layout changes.
@@ -207,7 +207,7 @@ applies to all of them:
 
 - ⋯ button opens the row menu (Tier 2 for the list) with the same items as the column layout.
 - Long-press opens the same menu (Tier 3 accelerator; nothing is long-press-only).
-- Swipe (#367) for read/unread and star works on `row`, `brief` and `lead`; tiles in a `pair` also
+- Swipe (#367) for read/unread and save works on `row`, `brief` and `lead`; tiles in a `pair` also
   swipe, the indicator is clipped to the tile. Undo is the same toast.
 - Mutes (#373) remove items from the displayed list; remaining items keep their modules (frozen
   scope), so muting never reshuffles the screen.
