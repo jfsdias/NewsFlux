@@ -120,10 +120,19 @@ the hand still. Replay from **Settings › Appearance › Reader tour**.
 
 ## Motion
 
-The hero eases in (200ms fade and a 1.04 → 1 scale). View Transitions from the list thumbnail were
-not used: the list and the router belong to other work and a cross-tree transition needs changes in
-both; the fade is the fallback the brief allowed. Reduced motion removes the zoom, the hand animation
-and the slide of the rail or bar; reduced transparency turns glass into solid fills and Blurred into Fill.
+The hero eases in (200ms fade and a 1.04 → 1 scale).
+
+On a phone (window class `COMPACT`), opening a story from a list grows the card's photo into the
+hero (View Transitions, `src/utils/story-transition.js`): 260ms for the photo, the list gone in the
+first 90ms, the title and the back button on layers of their own so the photo never covers them. The
+new page is not captured (`view-transition-name: none` on the root): it stays live underneath,
+because Safari draws that capture over the photo until the opening ends. The page waits at most
+120ms for the reader's hero; past that, or when the browser has no View Transitions, the card has no
+visible photo, the window is wider, or reduced motion is on, the story opens as before. Taps during
+the opening reach the story. Going back has no transition.
+
+Reduced motion removes the zoom, the growing photo, the hand animation and the slide of the rail or
+bar; reduced transparency turns glass into solid fills and Blurred into Fill.
 
 ## Kept as they were
 
