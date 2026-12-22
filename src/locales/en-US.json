@@ -1143,7 +1143,7 @@
     "offline_sync_failed": "The offline copy could not be updated. It refreshes automatically in the background.",
     "offline_remove_label": "Remove offline articles",
     "offline_remove_title": "Remove offline articles?",
-    "offline_remove_content": "Delete the articles and images downloaded on this device. Read and save changes that have not synced yet are discarded.",
+    "offline_remove_content": "Delete the articles and images downloaded on this device. What you read or saved and has not synced yet is discarded.",
     "offline_remove_confirm": "Remove articles",
     "section_content_interaction": "Content and interaction",
     "section_gestures": "Gestures and folding",
@@ -1429,7 +1429,7 @@
     "scrollArticleUp": "Scroll up the current article",
     "showHotkeysSettings": "Show the hotkeys settings",
     "toggleReadStatus": "Toggle the read status of the current article",
-    "toggleStarStatus": "Toggle the saved status (bookmark) of the current article"
+    "toggleStarStatus": "Save the current article or remove it from Saved"
   },
   "date": {
     "just_now": "just now",
@@ -1478,7 +1478,7 @@
     "section_recent": "Latest",
     "category_section_label": "Articles in %{category}",
     "personalization_info_label": "Why these stories?",
-    "personalization_info": "Saved sources can influence secondary Highlights and Latest. The lead story stays freshness-driven. All and Unread remain chronological.",
+    "personalization_info": "Sources you save stories from can influence secondary Highlights and Latest. The lead story stays freshness-driven. All and Unread remain chronological.",
     "type_view": "View",
     "type_category": "Category",
     "type_feed": "Source",
@@ -1513,7 +1513,7 @@
     "essentials_info_label": "How Essentials are chosen",
     "essentials_info_title": "How Essentials are chosen",
     "essentials_info_1": "Essentials picks up to five stories from the last 24 hours, among the unread articles loaded on Home and the articles you already read in that time.",
-    "essentials_info_2": "Newer stories, stories covered by more sources, sources that publish less often and the sources you save come first. If you turned on learning from reading, sources you open more often also count. A story you have already read can still appear, but an unread one of about the same importance comes first.",
+    "essentials_info_2": "Newer stories, stories covered by more sources, sources that publish less often and the sources you save stories from come first. If you turned on learning from reading, sources you open more often also count. A story you have already read can still appear, but an unread one of about the same importance comes first.",
     "essentials_info_3": "It shows one article per source when it can and tries to cover different categories, so no single source fills the list. Newsletters, live pages and other headlines that name no event are left out; they stay in Latest.",
     "essentials_info_4": "Articles with the same link, or matching headlines from different sources within 24 hours, appear once with their source and article counts; open it to reach every article, or show one separately. You can turn this off in Settings.",
     "essentials_info_5": "It works on your device without AI, and it never changes your subscriptions or marks anything as read.",

@@ -1143,7 +1143,7 @@
     "offline_sync_failed": "A cópia offline não pôde ser atualizada. Ela é atualizada automaticamente em segundo plano.",
     "offline_remove_label": "Remover artigos offline",
     "offline_remove_title": "Remover artigos offline?",
-    "offline_remove_content": "Exclui os artigos e imagens baixados neste dispositivo. Alterações de leitura e de salvamento que ainda não sincronizaram são descartadas.",
+    "offline_remove_content": "Exclui os artigos e imagens baixados neste dispositivo. O que você leu ou salvou e ainda não sincronizou é descartado.",
     "offline_remove_confirm": "Remover artigos",
     "section_content_interaction": "Conteúdo e interação",
     "section_gestures": "Gestos e dobras",
@@ -1429,7 +1429,7 @@
     "scrollArticleUp": "Rolar o artigo atual para cima",
     "showHotkeysSettings": "Mostrar os ajustes de atalhos de teclado",
     "toggleReadStatus": "Alternar o status de leitura do artigo atual",
-    "toggleStarStatus": "Alternar o status de salvo do artigo atual"
+    "toggleStarStatus": "Salvar o artigo atual ou removê-lo dos salvos"
   },
   "date": {
     "just_now": "agora mesmo",
@@ -1478,7 +1478,7 @@
     "section_recent": "Recentes",
     "category_section_label": "Artigos em %{category}",
     "personalization_info_label": "Por que estas histórias?",
-    "personalization_info": "Fontes salvas podem influenciar os Destaques secundários e os Recentes. A história principal continua guiada pela atualidade. Todos e Não lidos continuam cronológicos.",
+    "personalization_info": "Fontes de onde você salva histórias podem influenciar os Destaques secundários e os Recentes. A história principal continua guiada pela atualidade. Todos e Não lidos continuam cronológicos.",
     "type_view": "Visualização",
     "type_category": "Categoria",
     "type_feed": "Fonte",
@@ -1513,7 +1513,7 @@
     "essentials_info_label": "Como os Essenciais são escolhidos",
     "essentials_info_title": "Como os Essenciais são escolhidos",
     "essentials_info_1": "Os Essenciais selecionam até cinco histórias das últimas 24 horas, entre os artigos não lidos carregados no Início e os artigos que você já leu nesse período.",
-    "essentials_info_2": "Histórias mais novas, histórias cobertas por mais fontes, fontes que publicam com menos frequência e as fontes que você salva vêm primeiro. Se você ativou o aprendizado com a leitura, as fontes que você abre com mais frequência também contam. Uma história que você já leu ainda pode aparecer, mas uma não lida de importância parecida vem antes.",
+    "essentials_info_2": "Histórias mais novas, histórias cobertas por mais fontes, fontes que publicam com menos frequência e as fontes de onde você salva histórias vêm primeiro. Se você ativou o aprendizado com a leitura, as fontes que você abre com mais frequência também contam. Uma história que você já leu ainda pode aparecer, mas uma não lida de importância parecida vem antes.",
     "essentials_info_3": "Mostra um artigo por fonte quando consegue e tenta cobrir categorias diferentes, para que nenhuma fonte encha a lista. Newsletters, páginas ao vivo e outras manchetes que não nomeiam um evento ficam de fora; elas continuam em Recentes.",
     "essentials_info_4": "Artigos com o mesmo link, ou manchetes parecidas de fontes diferentes em até 24 horas, aparecem uma vez com suas contagens de fonte e de artigos; abra para alcançar todos os artigos, ou mostre um separadamente. Você pode desativar isso em Ajustes.",
     "essentials_info_5": "Funciona no seu dispositivo sem IA, e nunca muda suas assinaturas nem marca nada como lido.",
