@@ -971,6 +971,7 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
     const sheet = page.locator(".settings-modal")
     await expect(sheet).toBeVisible()
     await expect(sheet.getByRole("tab", { name: /General/ })).toBeVisible()
+    await settledBoxOf(sheet)
 
     const transfer = await sheet
       .locator(".settings-transfer-actions > .arco-btn")
