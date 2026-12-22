@@ -31,6 +31,47 @@ const box = async (locator) => {
   return rect
 }
 
+const latestSizes = (page) =>
+  page.locator(".home-recent .home-row").evaluateAll((rows) =>
+    rows.map((row) => ({
+      id: row.querySelector("a.article-entry").dataset.entryId,
+      size: row.querySelector(".editorial-item")?.dataset.editorialModule ?? "compact",
+    })),
+  )
+
+// Latest is sized by the prominence score: same stories, same order as the Column layout, one
+// readable lead, and every size kept after opening the lead, going back and marking it read.
+const checkLatest = async ({ page, openApp, viewport, scheme }) => {
+  const lead = page.locator(".home-recent .editorial-item-lead").first()
+  await expect(lead).toBeVisible()
+  const clipped = await lead
+    .locator(".grid-card-title")
+    .evaluate((el) => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
+  expect(clipped).toBe(false)
+
+  const before = await latestSizes(page)
+  const column = await openHome(openApp, {
+    viewport,
+    scheme,
+    settings: { articleListLayout: "column" },
+  })
+  await expect
+    .poll(() => latestSizes(column.page))
+    .toEqual(before.map(({ id }) => ({ id, size: "compact" })))
+  expect(column.errors).toEqual([])
+
+  const link = lead.locator("a.article-entry")
+  const id = await link.getAttribute("data-entry-id")
+  await link.click()
+  await expect(page).toHaveURL(new RegExp(`/entry/${id}$`))
+  await page.goBack()
+  await expect.poll(() => latestSizes(page)).toEqual(before)
+  await lead.locator(".card-quick-actions").click()
+  await page.getByRole("menuitem", { name: "Mark as read" }).click()
+  await expect(lead.locator(`a.read[data-entry-id="${id}"]`)).toBeVisible()
+  expect(await latestSizes(page)).toEqual(before)
+}
+
 for (const viewport of [
   { name: "390", ...PHONE, expectedItems: 5 },
   { name: "884", ...FOLD_OPEN, expectedItems: 5 },
@@ -175,36 +216,8 @@ for (const viewport of [
       }
 
       expect(await hasHorizontalOverflow(page)).toBe(false)
-      if (isPhone && scheme === "dark") {
-        const order = (target) =>
-          target
-            .locator(".home-recent a.article-entry")
-            .evaluateAll((links) => links.map((link) => link.dataset.entryId))
-        const lead = page.locator(".home-recent .editorial-item-lead").first()
-        await expect(lead).toBeVisible()
-        const title = lead.locator(".grid-card-title")
-        await expect(title).toHaveText(/\S/)
-        expect(
-          await title.evaluate(
-            (el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1,
-          ),
-        ).toBe(true)
-        const column = await openHome(openApp, {
-          viewport,
-          scheme,
-          settings: { articleListLayout: "column" },
-        })
-        await expect.poll(() => order(column.page)).toEqual(await order(page))
-        const id = await lead.locator("a.article-entry").getAttribute("data-entry-id")
-        await lead.locator(".card-quick-actions").click()
-        await page
-          .locator(".mobile-action-menu")
-          .getByRole("menuitem", { name: "Mark as read" })
-          .click()
-        await expect(
-          page.locator(`.home-recent .editorial-item-lead a.read[data-entry-id="${id}"]`),
-        ).toBeVisible()
-        expect(column.errors).toEqual([])
+      if (scheme === "dark") {
+        await checkLatest({ page, openApp, viewport, scheme })
       }
       expect(errors).toEqual([])
     })

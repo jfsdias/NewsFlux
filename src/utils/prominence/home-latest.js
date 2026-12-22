@@ -1,12 +1,14 @@
-/* eslint-disable import/extensions -- Direct Node ESM tests require extensions. */
+/* eslint-disable import/extensions, import/no-relative-parent-imports -- Native Node tests use ESM. */
 import { EDITORIAL_RULES, getEditorialImageClass } from "../editorial-layout.js"
+
 import selectBlock from "./select-block.js"
+
 // Removing one candidate shifts the nearest rank by at most one position.
 // Sort once for the whole window, including stories outside Latest.
 function pooledGate(entries, scores) {
   const pool = entries
     .map(({ id }) => scores.get(id)?.score)
-    .filter(Number.isFinite)
+    .filter((score) => Number.isFinite(score))
     .toSorted((a, b) => a - b)
   if (pool.length < 10) {
     return () => null
@@ -15,18 +17,28 @@ function pooledGate(entries, scores) {
   return (score) => (score <= pool[rank] ? pool[rank + 1] : pool[rank])
 }
 
-export function createLatestSession() {
+// Sizes of Home's Latest section (docs/design/EDITORIAL_LIST_LAYOUT.md, "Home Latest"): each story is
+// sized once and keeps its size while the session lives.
+export default function createLatestSession() {
   const sealed = new Map()
   return (rows, entries, scores) => {
-    const pending = rows.filter(({ entry }) => !sealed.has(entry.id))
-    if (!pending.length) {
-      return sealed
-    }
-    const gate = pooledGate(entries, scores)
-    const { blockSize } = EDITORIAL_RULES
-    let previous = sealed.get(rows[rows.indexOf(pending[0]) - 1]?.entry.id)
-    for (let i = 0; i < pending.length; i += blockSize) {
-      const block = pending.slice(i, i + blockSize).map(({ entry }) => entry)
+    let gate
+    const isLead = (index) => sealed.get(rows[index]?.entry.id)?.type === "lead"
+    for (let i = 0; i < rows.length;) {
+      if (sealed.has(rows[i].entry.id)) {
+        i++
+        continue
+      }
+      gate ??= pooledGate(entries, scores)
+      const start = i
+      const block = []
+      while (
+        i < rows.length &&
+        block.length < EDITORIAL_RULES.blockSize &&
+        !sealed.has(rows[i].entry.id)
+      ) {
+        block.push(rows[i++].entry)
+      }
       const records = new Map(
         block.map(({ id }) => {
           const record = scores.get(id)
@@ -34,14 +46,13 @@ export function createLatestSession() {
         }),
       )
       const selected = new Map()
-      selectBlock(block, records, EDITORIAL_RULES, "narrow", selected, previous?.type === "lead")
+      selectBlock(block, records, EDITORIAL_RULES, "narrow", selected, isLead(start - 1), isLead(i))
       for (const entry of block) {
-        previous = {
+        sealed.set(entry.id, {
           type: selected.get(entry.id),
           image: getEditorialImageClass(entry),
           prominence: records.get(entry.id),
-        }
-        sealed.set(entry.id, previous)
+        })
       }
     }
     return sealed

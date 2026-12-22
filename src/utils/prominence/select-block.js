@@ -6,6 +6,7 @@ export default function selectBlock(
   width,
   selected,
   followsLead = false,
+  precedesLead = false,
 ) {
   const eligible = block
     .filter(({ id, status }) => {
@@ -18,7 +19,11 @@ export default function selectBlock(
   }
   const best = eligible[0].id
   const { gate, score } = prominence.get(best)
-  if (!(followsLead && best === block[0].id) && (gate == null || score >= gate)) {
+  if (
+    !(followsLead && best === block[0].id) &&
+    !(precedesLead && best === block.at(-1).id) &&
+    (gate == null || score >= gate)
+  ) {
     selected.set(best, "lead")
     eligible.shift()
   }

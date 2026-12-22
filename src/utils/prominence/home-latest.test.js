@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { createLatestSession } from "./home-latest.js"
+import createLatestSession from "./home-latest.js"
 
 const entries = Array.from({ length: 12 }, (_, id) => ({ id, feed_id: id, status: "unread" }))
 const rows = entries.map((entry) => ({ entry }))
@@ -44,4 +44,15 @@ test("Latest seals a short page through read, score changes and append", () => {
   assert.equal(after.get(1), before)
   assert.equal(before.type, "lead")
   assert.equal(after.get(9).type, "lead")
+})
+
+test("Latest splits prepend and append around a sealed lead", () => {
+  const assign = createLatestSession()
+  const window = entries.slice(0, 8)
+  assign(rows.slice(3, 5), window, new Map(scores).set(3, { score: 30 }))
+  const result = assign(rows.slice(0, 8), window, scores)
+  assert.equal(result.get(2).type, "medium")
+  assert.equal(result.get(1).type, "medium")
+  assert.equal(result.get(3).type, "lead")
+  assert.equal(result.get(7).type, "lead")
 })

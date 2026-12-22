@@ -25,7 +25,7 @@ import {
 } from "@/store/storyCandidateState"
 import { projectRecentEntries } from "@/utils/home-editorial-projection"
 import { getHomeIdentityKey } from "@/utils/home-page"
-import { createLatestSession } from "@/utils/prominence/home-latest"
+import createLatestSession from "@/utils/prominence/home-latest"
 import { getStoryCandidates, storyCandidateRankingEndpoint } from "@/utils/story-candidate-api"
 import startHomeStoryCandidateRuntime from "@/utils/story-candidate-runtime"
 import {
@@ -53,6 +53,7 @@ const HomeRecent = ({
   articleActivation,
   entries,
   highlightIds,
+  latestScope,
   observeRead,
   othersById,
   recentIds,
@@ -116,7 +117,9 @@ const HomeRecent = ({
   )
 
   const editorial = articleListLayout === "editorial"
-  const scopeKey = JSON.stringify([identityKey, sessionRevision])
+  const scopeKey = JSON.stringify([latestScope, identityKey, sessionRevision])
+  const ownerMarks = useStore(ownerMarkByIdState)
+  const markCounts = useStore(feedMarkCountsState)
   const scores = useProminence(entries, {
     enabled: editorial,
     scopeKey,
@@ -125,8 +128,8 @@ const HomeRecent = ({
     fetchWindow: getProminenceWindow,
     learning: learnFromReadingState.get(),
     consentStore: learnFromReadingState,
-    ownerMarks: useStore(ownerMarkByIdState),
-    markCounts: useStore(feedMarkCountsState),
+    ownerMarks,
+    markCounts,
   })
   const assign = useMemo(
     () => (editorial && scopeKey ? createLatestSession() : null),
@@ -163,7 +166,7 @@ const HomeRecent = ({
             data-story-member-count={story?.memberCount}
           >
             {sizes?.get(entry.id)?.type ? (
-              <EditorialListRow row={{ ...sizes.get(entry.id), entry }} renderEntry={renderEntry} />
+              <EditorialListRow renderEntry={renderEntry} row={{ ...sizes.get(entry.id), entry }} />
             ) : (
               renderEntry(entry, { compactRow: true, layout: "column", presenter: ArticleCard })
             )}

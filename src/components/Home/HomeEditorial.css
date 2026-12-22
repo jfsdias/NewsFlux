@@ -465,17 +465,70 @@
   font: var(--nf-type-body);
 }
 
-.home-recent .home-row:last-child:nth-child(odd):has(.editorial-item) {
-  grid-column: auto;
+/* Latest sizes its stories by prominence with the feed's own modules (EditorialList.css). The rows
+   already have Home's separator, and a large story always keeps to one column. */
+.home-recent .editorial-item::after {
+  display: none;
 }
 
-/* Latest always occupies one tile, even when its outer list is wide. */
 .home-recent .editorial-lead .grid-card-content {
   flex-direction: column;
   align-items: stretch;
+  gap: 0;
 }
 
 .home-recent .editorial-lead .grid-card-media {
   flex: none;
   aspect-ratio: 16 / 9;
+}
+
+.home-recent .editorial-lead .grid-card-media + .grid-card-copy {
+  padding-top: 12px;
+}
+
+@media (min-width: 600px) {
+  /* Two columns: the lead stands beside three small stories, in reading order, and its image takes
+     the height they leave, up to about a square. */
+  .home-recent .home-row:has(> .editorial-item-lead) {
+    display: flex;
+    grid-row: span 3;
+    flex-direction: column;
+  }
+
+  .home-recent .editorial-item-lead,
+  .home-recent .editorial-item-lead :is(.article-entry-card-shell, .article-entry) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .home-recent .editorial-lead .grid-card-content {
+    flex: 1;
+  }
+
+  .home-recent .editorial-lead .grid-card-media {
+    flex: 1 0 auto;
+    max-height: calc(50cqw - 60px);
+  }
+
+  .home-recent .editorial-lead .grid-card-copy {
+    flex: none;
+  }
+
+  /* Narrow columns (the open Fold): titles wrap more, so two small stories fill the same height,
+     and a wrapped source and time stay together. */
+  @media (width < 800px) {
+    .home-recent .home-row:has(> .editorial-item-lead) {
+      grid-row: span 2;
+    }
+
+    .home-recent .editorial-item .grid-card-meta {
+      row-gap: 0;
+    }
+  }
+
+  /* The lead shifts the columns, so an odd last story is not always alone in its row. */
+  .home-recent .home-rows:has(.editorial-item-lead) .home-row:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
 }

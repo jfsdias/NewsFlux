@@ -222,8 +222,15 @@ applies to all of them:
 
 ### Home Latest
 
-In editorial mode Latest uses the feed lead and narrow medium within one grid cell.
-Ordinary rows retain Home's compact presentation. Blocks count eight displayed stories
-after grouping, regardless of date. The lead gate pools the loaded entries across sources.
-A short final block closes immediately. A lead directly following another becomes one of
-the two mediums. Decisions last until Home starts a new session.
+In the editorial layout Latest uses the feed's lead and narrow medium; every other story keeps
+Home's compact row. Which stories appear, and their order, never change.
+
+- **Blocks** of eight displayed stories, after grouping, whatever their date; a short last block
+  closes at once. Stories already sized separate the runs of new ones.
+- **Lead:** at or above the 70th percentile of all the entries Home has loaded, across sources. It
+  never touches another lead: beside one, it becomes one of the block's two mediums.
+- **Sizes stay** while Home keeps its session: opening a story, marking it read, loading more and the
+  refresh on returning to the app do not change them. A new Home session starts over.
+- **Two columns** (the open Fold, the open Duo, desktop): a large story keeps to one column, so
+  nothing crosses the fold. The lead stands beside three compact rows (two under 800px) in reading
+  order, and its image takes the height they leave.

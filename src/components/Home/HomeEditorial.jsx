@@ -655,10 +655,10 @@ const HomeEditorial = ({
                 othersById={composition.othersById}
               />
               <HomeRecent
-                key={JSON.stringify([requestKey, activeSession?.latestRevision])}
                 articleActivation={articleActivation}
                 entries={entries}
                 highlightIds={composition.highlightIds}
+                latestScope={JSON.stringify([requestKey, activeSession?.latestRevision])}
                 observeRead={observeRead}
                 othersById={composition.othersById}
                 recentIds={composition.latestIds}
