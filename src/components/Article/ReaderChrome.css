@@ -154,7 +154,7 @@
 
 .article-content .article-meta .arco-tag::after {
   position: absolute;
-  inset: -11px -6px;
+  inset: calc((100% - 44px) / 2) -6px;
   content: "";
 }
 

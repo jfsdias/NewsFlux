@@ -231,8 +231,10 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   content: "";
 }
 
+/* The same room as above the source row: closer, the tags' 44px targets would take part of the
+   source link's. */
 .article-content--immersive .imm-hero .article-meta {
-  margin-top: 6px;
+  margin-top: 22px;
 }
 
 .article-content--immersive .imm-hero .article-meta .arco-tag {
