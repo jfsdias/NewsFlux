@@ -6,7 +6,9 @@
   display: grid;
   place-items: center;
   padding: max(24px, env(safe-area-inset-top, 0px)) 24px max(24px, env(safe-area-inset-bottom, 0px));
-  background: rgb(6 6 8 / 74%);
+  /* Opaque enough on its own that the story behind cannot be read even where backdrop-filter is
+     unsupported or off: the blur only softens what the last 8% lets through. */
+  background: rgb(6 6 8 / 92%);
   color: #f6f2ec;
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
@@ -264,7 +266,6 @@
   .reader-coach-wrap {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-    background: rgb(6 6 8 / 92%);
   }
 }
 body:has(.app[data-book-fold]) .reader-coach-wrap {
