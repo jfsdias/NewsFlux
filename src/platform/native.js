@@ -2,6 +2,7 @@ import { App } from "@capacitor/app"
 import { AppLauncher } from "@capacitor/app-launcher"
 import { Capacitor, registerPlugin } from "@capacitor/core"
 
+import { closeTopLayer, topLayer } from "./back"
 import { callNative, connectBridge, onNative } from "./bridge"
 import { externalLink, gatedFetch, goBack, isNative } from "./runtime"
 import startNativeSync from "./sync"
@@ -42,17 +43,22 @@ if (native) {
     true,
   )
   if (Capacitor.getPlatform() === "android") {
-    void App.addListener("backButton", () => goBack(history, () => App.minimizeApp()))
+    void App.addListener("backButton", () => {
+      if (!closeTopLayer()) {
+        goBack(history, () => App.minimizeApp())
+      }
+    })
     leaveLastBackToAndroid()
   }
 }
 
-// With nothing left to go back to, the gesture belongs to the system, which shows the Home screen
-// behind the app while the finger moves. The sheets push their own entry without the router.
+// With nothing left to close or to go back to, the gesture belongs to the system, which shows the
+// Home screen behind the app while the finger moves. The sheets push their own entry without the
+// router; what opens over the page does so after a tap or a focus change, some frames later.
 function leaveLastBackToAndroid() {
   let ours = null
   const update = () => {
-    const next = history.state?.idx > 0
+    const next = history.state?.idx > 0 || topLayer() !== null
     if (next !== ours) {
       ours = next
       void App.toggleBackButtonHandler({ enabled: next }).catch(() => {})
@@ -66,6 +72,16 @@ function leaveLastBackToAndroid() {
     }
   }
   globalThis.addEventListener("popstate", update)
+  let timers = []
+  const updateSoon = () => {
+    for (const timer of timers) {
+      clearTimeout(timer)
+    }
+    timers = [50, 500].map((delay) => setTimeout(update, delay))
+  }
+  for (const name of ["click", "contextmenu", "focusin"]) {
+    document.addEventListener(name, updateSoon, { capture: true, passive: true })
+  }
   update()
 }
 
