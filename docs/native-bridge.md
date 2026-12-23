@@ -209,8 +209,8 @@ the heading.
 - The heading opens `/feed/<id>`; a story opens `/feed/<id>/entry/<id>`, so that the next story is
   the next one of the source. Save and Mark as read work as in the other widgets and change the kept
   answer at once.
-- A 404 means the source is gone: say so and how to choose another. A 401 or 403 stops, as in the
-  background refresh.
+- A 400 or a 404 means the source is gone (Miniflux answers either): say so and how to choose
+  another. A 401 or 403 stops, as in the background refresh.
 
 ## Changes from outside the reader
 
