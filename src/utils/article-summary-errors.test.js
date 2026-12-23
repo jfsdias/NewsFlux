@@ -5,6 +5,7 @@ import test from "node:test"
 import summaryErrorMessageKey, {
   aiTaskErrorMessageKey,
   requestErrorCode,
+  shownErrorCode,
 } from "./article-summary-errors.js" // eslint-disable-line import/extensions -- Node ESM tests require the explicit extension.
 
 test("error codes map to actionable messages; unknown codes keep the generic one", () => {
@@ -79,4 +80,11 @@ test("a thrown request names its cause", () => {
   assert.equal(requestErrorCode({ status: 500 }), "CATALOG_UNAVAILABLE")
   assert.equal(requestErrorCode(new TypeError("Failed to fetch")), "NETWORK")
   assert.equal(requestErrorCode(new Error("boom")), "CATALOG_UNAVAILABLE")
+})
+
+test("the phone's own codes stay off screen; server codes are shown", () => {
+  assert.equal(shownErrorCode("DEVICE_UNSUPPORTED_LANGUAGE"), null)
+  assert.equal(shownErrorCode("DEVICE_FAILED"), null)
+  assert.equal(shownErrorCode(null), null)
+  assert.equal(shownErrorCode("SUMMARY_BUSY"), "SUMMARY_BUSY")
 })

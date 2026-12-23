@@ -3,7 +3,7 @@ import ArticleSummaryResult from "./ArticleSummaryResult"
 import DeviceSummary from "./DeviceSummary"
 import { ShortcutSummaryResult, ShortcutSummaryWaiting } from "./ShortcutSummary"
 
-import summaryErrorMessageKey from "@/utils/article-summary-errors"
+import summaryErrorMessageKey, { shownErrorCode } from "@/utils/article-summary-errors"
 
 import "./ArticleSummaryStates.css"
 
@@ -51,7 +51,7 @@ const ArticleSummaryStates = ({ articleSummary, polyglot }) => (
     {articleSummary.status === "error" && (
       <p aria-live="polite" className="article-intelligence-summary__error" role="status">
         {polyglot.t(summaryErrorMessageKey(articleSummary.errorCode))}
-        {articleSummary.errorCode && (
+        {shownErrorCode(articleSummary.errorCode) && (
           <span className="article-intelligence-summary__error-code">
             {" "}
             {polyglot.t("article_intelligence.error_code", {
