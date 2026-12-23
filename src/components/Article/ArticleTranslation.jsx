@@ -3,7 +3,7 @@ import { useId } from "react"
 import AiShortVersionSource from "./AiShortVersionSource"
 
 import { TRANSLATION_LANGUAGES } from "@/utils/ai-task-contract"
-import { aiTaskErrorMessageKey } from "@/utils/article-summary-errors"
+import { aiTaskErrorMessageKey, shownErrorCode } from "@/utils/article-summary-errors"
 import "./ArticleTranslation.css"
 
 const Heading = ({ level, children }) => {
@@ -112,7 +112,7 @@ export const ArticleTranslationBanner = ({ polyglot, translation, style }) => {
         {status === "error" && polyglot.t(aiTaskErrorMessageKey(errorCode))}
         {status === "insufficient" && t("translation_insufficient")}
         {status === "model_unavailable" && t("model_unavailable")}
-        {failed && errorCode && (
+        {failed && shownErrorCode(errorCode) && (
           <span className="article-translation-banner__code">
             {" "}
             {polyglot.t("article_intelligence.error_code", { code: errorCode })}

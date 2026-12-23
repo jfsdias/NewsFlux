@@ -178,7 +178,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
   assert.equal(
     EXPECTED_SCENARIOS.filter(
       ({ id }) =>
-        !/^NF-E0[235]-[0-9]+$/u.test(id) &&
+        !/^NF-E0[235]-[0-9]+B?$/u.test(id) &&
         !/^CARD-QUICK-ACTIONS-01-1[678]$/u.test(id) &&
         !id.startsWith("NF-FETCH-") &&
         !id.startsWith("NF-DISCOVERY-3-") &&
@@ -251,8 +251,10 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("LIST-DATE-") &&
         !id.startsWith("PANORAMA-SCOPE-") &&
         !id.startsWith("WHOLE-NAME-") &&
-        !id.startsWith("HOME-SKEL-") &&
-        !id.startsWith("OWNER-MARK-"),
+        !id.startsWith("OWNER-MARK-") &&
+        !id.startsWith("READER-FIT-") &&
+        !id.startsWith("CLOCK-BAND-") &&
+        !id.startsWith("HOME-SKEL-"),
     ).length,
     69,
   )
@@ -266,7 +268,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 109)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 112)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(

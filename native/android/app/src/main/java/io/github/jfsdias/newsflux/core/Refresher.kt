@@ -5,7 +5,7 @@ import java.time.Instant
 
 /**
  * One background refresh run: send queued changes, fetch unread entries, merge
- * the snapshot, reload widgets and shortcuts, post notifications. Requests
+ * the snapshot, reload widgets, post notifications. Requests
  * block, so the time limit is kept here: each one gets what is left of it. A 401/403 stops refreshing until the
  * next setSession; a 400/404/422 change will never succeed and is dropped; a
  * 5xx or network failure keeps the change and stops the run.

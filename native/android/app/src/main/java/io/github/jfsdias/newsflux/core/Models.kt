@@ -62,6 +62,8 @@ data class Source(
         const val MAX_TITLE = 500
         const val MAX_CATEGORY = 500
         const val MAX_SOURCES = 2000
+        /** Of setQuickSources. */
+        const val MAX_QUICK = 3
 
         fun fromJson(o: JSONObject): Source = Source(
             id = o.getLong("id"),
@@ -70,13 +72,13 @@ data class Source(
         )
 
         /**
-         * Validates the `sources` argument of publishSources: an array of at most
-         * [MAX_SOURCES] objects, each with a positive numeric id and a non-blank
+         * Validates the `sources` argument of publishSources and setQuickSources:
+         * an array of at most [max] objects, each with a positive numeric id and a non-blank
          * string title. Returns null when the argument is malformed; titles and
          * categories are cut at their limits. Pure logic, unit-tested on the JVM.
          */
-        fun parseList(a: JSONArray?): List<Source>? {
-            if (a == null || a.length() > MAX_SOURCES) return null
+        fun parseList(a: JSONArray?, max: Int = MAX_SOURCES): List<Source>? {
+            if (a == null || a.length() > max) return null
             val out = ArrayList<Source>(a.length())
             for (i in 0 until a.length()) {
                 val o = a.optJSONObject(i) ?: return null
@@ -90,6 +92,25 @@ data class Source(
                 out.add(Source(id, title.take(MAX_TITLE), o.optString("category").take(MAX_CATEGORY)))
             }
             return out
+        }
+    }
+}
+
+/** One dynamic entry of the menu of the app's icon. */
+sealed interface MenuEntry {
+    object CatchUp : MenuEntry
+    object Saved : MenuEntry
+    data class Feed(val id: Long, val title: String) : MenuEntry
+
+    companion object {
+        /**
+         * The sources opened last that the reader can still open, with their
+         * current titles; Catch up and Saved while there is none.
+         */
+        fun choose(quick: List<Source>, published: List<Source>, limit: Int): List<MenuEntry> {
+            val titles = published.associate { it.id to it.title }
+            val feeds = quick.distinctBy { it.id }.mapNotNull { source -> titles[source.id]?.let { Feed(source.id, it) } }
+            return feeds.ifEmpty { listOf(CatchUp, Saved) }.take(limit.coerceAtLeast(0))
         }
     }
 }

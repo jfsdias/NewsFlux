@@ -25,6 +25,9 @@ const DEVICE_MESSAGE_BY_CODE = {
 
 const DEVICE_SUMMARY_CODES = new Set(["BLOCKED", "BUSY", "LIMIT", "LANGUAGE", "BACKGROUND"])
 
+// The phone's own codes add nothing to the plain sentence; server codes help diagnose it.
+export const shownErrorCode = (code) => (code && !code.startsWith("DEVICE_") ? code : null)
+
 const summaryErrorMessageKey = (code) => {
   if (code?.startsWith("DEVICE_")) {
     const reason = code.slice("DEVICE_".length)

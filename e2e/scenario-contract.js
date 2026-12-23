@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 109
+export const E2E_SCENARIO_CONTRACT_VERSION = 112
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -39,6 +39,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "NF-0301-3", state: "PASSED" },
   { id: "NF-0301-4", state: "PASSED" },
   { id: "NF-E03-1", state: "PASSED" },
+  { id: "NF-E03-1B", state: "PASSED" },
   { id: "NF-E03-2", state: "PASSED" },
   { id: "NF-FETCH-1", state: "PASSED" },
   { id: "NF-FETCH-2", state: "PASSED" },
@@ -633,6 +634,13 @@ export const EXPECTED_SCENARIOS = [
   { id: "WHOLE-NAME-2-420", state: "PASSED" },
   { id: "WHOLE-NAME-3-420", state: "PASSED" },
   { id: "WHOLE-NAME-4-420", state: "PASSED" },
+  { id: "READER-FIT-420", state: "PASSED" },
+  { id: "READER-FIT-466", state: "PASSED" },
+  { id: "READER-FIT-616", state: "PASSED" },
+  { id: "READER-FIT-951", state: "PASSED" },
+  { id: "CLOCK-BAND-420", state: "PASSED" },
+  { id: "CLOCK-BAND-616", state: "PASSED" },
+  { id: "CLOCK-BAND-951", state: "PASSED" },
   { id: "HOME-SKEL-1-420", state: "PASSED" },
   { id: "HOME-SKEL-2-951", state: "PASSED" },
   { id: "HOME-SKEL-3-616", state: "PASSED" },

@@ -5,7 +5,9 @@ import test from "node:test"
 
 import { readWindowSegments, setNativeFold } from "../utils/book-fold.js" // eslint-disable-line import/no-relative-parent-imports
 
+import { describePlace, placeToResume } from "./last-place.js"
 import { safeLaunchAction, safeLaunchRoute } from "./launch.js"
+import { openedSource, quickSources, withOpened } from "./recent-sources.js"
 import { gatedFetch } from "./runtime.js"
 import { buildSnapshot, patchSnapshot } from "./snapshot.js"
 import buildSources from "./sources.js"
@@ -65,6 +67,44 @@ test("the phone is offered the visible sources, in the reader's order", () => {
   ])
   const many = Array.from({ length: 2100 }, (_, index) => ({ id: index + 1, title: "Source" }))
   assert.equal(buildSources(many).length, 2000)
+})
+
+test("a story left open a moment ago opens again over its list", () => {
+  const now = 1_800_000_000_000
+  const minute = 60_000
+  const after = (route, minutes) => placeToResume(describePlace(route, now), now + minutes * minute)
+  assert.deepEqual(after("/feed/7/entry/42", 5), { list: "/feed/7", route: "/feed/7/entry/42" })
+  assert.deepEqual(after("/entry/42", 59), { list: "/", route: "/entry/42" })
+  assert.deepEqual(after("/catch-up/entry/42", 0).list, "/catch-up")
+  assert.equal(after("/entry/42", 60), null)
+  // The clock went back.
+  assert.equal(after("/entry/42", -1), null)
+  for (const route of ["/", "/feed/7", "/settings", "/feed/0/entry/42", "/x/entry/42"]) {
+    assert.equal(describePlace(route, now), "")
+    assert.equal(placeToResume(JSON.stringify({ route, at: now }), now), null)
+  }
+  for (const stored of ["", "null", "{}", "nonsense", '{"route":"/entry/1"}']) {
+    assert.equal(placeToResume(stored, now), null)
+  }
+})
+
+test("the icon's menu offers the sources opened last that the reader still has", () => {
+  assert.equal(openedSource("/feed/7"), 7)
+  assert.equal(openedSource("/feed/7/entry/42"), 7)
+  for (const path of ["/", "/feed/", "/feed/0", "/feed/7x", "/entry/42", "/category/7"]) {
+    assert.equal(openedSource(path), null)
+  }
+  let opened = []
+  for (const id of [1, 2, 3, 2, 4]) {
+    opened = withOpened(opened, id)
+  }
+  assert.deepEqual(opened, [4, 2, 3, 1])
+  const sources = [1, 2, 3].map((id) => ({ id, title: `Source ${id}`, category: "" }))
+  assert.deepEqual(
+    quickSources(opened, sources).map(({ id }) => id),
+    [2, 3, 1],
+  )
+  assert.deepEqual(quickSources([9], sources), [])
 })
 
 test("services go through the phone's bridge with method, headers and body", async () => {

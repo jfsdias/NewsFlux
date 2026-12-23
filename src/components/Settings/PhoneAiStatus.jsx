@@ -2,27 +2,20 @@ import { Button } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 
 import { prepareDeviceIntelligence } from "@/platform/device-intelligence"
-import { deviceIntelligenceState } from "@/store/nativeAppState"
-
-const REASONS = new Set([
-  "UNSUPPORTED_DEVICE",
-  "TURNED_OFF",
-  "PREPARING",
-  "NEEDS_DOWNLOAD",
-  "NEEDS_UPDATE",
-])
+import { deviceIntelligenceState, readerAddressState } from "@/store/nativeAppState"
+import phoneAiReasonKey from "@/utils/phone-ai-text"
 
 /** Phone app: whether the phone's own AI can write, or why not. */
 export const PhoneAiStatus = ({ polyglot }) => {
   const { name, progress, reason, summarize } = useStore(deviceIntelligenceState)
+  const hasAddress = useStore(readerAddressState) !== ""
   const t = (key, options) => polyglot.t(`article_intelligence.device_${key}`, options)
   if (summarize) {
     return t("ready", { name })
   }
-  if (reason === "PREPARING" && progress !== null) {
-    return t("reason_downloading", { percent: Math.round(progress * 100) })
-  }
-  return t(`reason_${REASONS.has(reason) ? reason.toLowerCase() : "unavailable"}`)
+  return t(phoneAiReasonKey({ reason, progress, hasAddress }), {
+    percent: Math.round((progress ?? 0) * 100),
+  })
 }
 
 /** Android downloads its model once, and only when asked. */

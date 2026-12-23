@@ -357,6 +357,19 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   padding-inline: var(--imm-pad-start) calc(var(--imm-pad-end) + var(--imm-safe-end));
 }
 
+/* The banner's box, not only its text, keeps to the column: as a padded child of the column it would
+   paint its border under the side rail or past the edges of a phone. The shift centres it. */
+.article-content--immersive .imm-stage > .article-translation-banner {
+  box-sizing: border-box;
+  width: min(
+    var(--imm-frame),
+    100% - var(--imm-pad-start) - var(--imm-pad-end) - var(--imm-safe-end)
+  );
+  max-width: none;
+  padding-inline: 14px;
+  inset-inline-start: calc((var(--imm-pad-start) - var(--imm-pad-end) - var(--imm-safe-end)) / 2);
+}
+
 .article-content--immersive .imm-stage .article-body {
   /* One measure for prose, headings and media: the column itself. */
   --reader-prose-measure: 100000px;

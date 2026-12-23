@@ -165,6 +165,15 @@
   }
 }
 
+/* Over the reader with its side rail (ReaderRail.css): the sheet ends before the buttons, 68px in. */
+@media (min-width: 600px) {
+  body:has(.imm-chrome:not(.imm-chrome--bar)) .arco-modal-wrapper.summary-sheet-wrap .arco-modal {
+    left: max(16px, min(50% - 280px, 100% - 628px - env(safe-area-inset-right, 0px)));
+    width: min(560px, 100% - 84px - env(safe-area-inset-right, 0px)) !important;
+    margin-left: 0;
+  }
+}
+
 /* The open book: the sheet stays on the page of the story it sums up, clear of the crease. */
 body:has(.app[data-book-fold]) .arco-modal-wrapper.summary-sheet-wrap .arco-modal {
   left: 16px;
@@ -175,6 +184,12 @@ body:has(.app[data-book-fold]) .arco-modal-wrapper.summary-sheet-wrap .arco-moda
 body:has(.app[data-book-fold]) .arco-modal-wrapper.summary-sheet-wrap--right .arco-modal {
   left: calc(var(--nf-fold-right) + 16px);
   max-width: calc(100vw - var(--nf-fold-right) - 32px);
+}
+
+body:has(.app[data-book-fold]):has(.imm-chrome:not(.imm-chrome--bar))
+  .arco-modal-wrapper.summary-sheet-wrap--right
+  .arco-modal {
+  max-width: calc(100vw - var(--nf-fold-right) - 84px - env(safe-area-inset-right, 0px));
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -21,6 +21,22 @@ export const deviceIntelligenceState = atom({
 /** Set once the app put the phone's own AI first; what the reader chooses later is kept. */
 export const phoneAiOfferedState = persistentAtom("nativePhoneAiOffered", "")
 
+/** The story open when the app was put away (src/platform/last-place.js), or "". */
+export const lastPlaceState = persistentAtom("nativeLastPlace", "")
+
+/** Ids of the sources opened last on this phone, newest first. */
+export const recentSourcesState = persistentAtom("nativeRecentSources", [], {
+  encode: JSON.stringify,
+  decode: (value) => {
+    try {
+      const ids = JSON.parse(value)
+      return Array.isArray(ids) ? ids.filter((id) => Number.isSafeInteger(id) && id > 0) : []
+    } catch {
+      return []
+    }
+  },
+})
+
 /** What the system can add to the Home screen when asked: "essentials", "shortcut"... */
 export const addableItemsState = atom(/** @type {string[]} */ ([]))
 

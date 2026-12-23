@@ -46,6 +46,21 @@ object SourceIcons {
         null
     }
 
+    /**
+     * The icon on disk even when it is due for a new fetch, so that a shortcut
+     * does not fall back to the letter while the server does not answer.
+     */
+    fun kept(context: Context, id: Long): Bitmap? = try {
+        val f = iconFile(context, id)
+        if (f.exists() && !noneRemembered(context, id)) BitmapFactory.decodeFile(f.absolutePath) else null
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Changes whenever the picture of [kept] does. */
+    fun stamp(context: Context, id: Long): Long =
+        if (noneRemembered(context, id)) 0 else iconFile(context, id).lastModified()
+
     /** True when a failure was remembered less than a day ago. */
     fun noneRemembered(context: Context, id: Long): Boolean {
         val f = noneFile(context, id)

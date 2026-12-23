@@ -15,6 +15,7 @@ final class Hub {
     private let network = NWPathMonitor()
     private var online = true
     private var indexed: Set<Int>?
+    private var indexing: Task<Void, Never>?
 
     func start() {
         Listening.start = { await Speaker.shared.start($0) }
@@ -33,6 +34,24 @@ final class Hub {
         }
         network.start(queue: .global(qos: .utility))
         NewsFluxShortcuts.updateAppShortcutParameters()
+        setMenu()
+    }
+
+    /// The sources opened last, for the menu of the app's icon.
+    func keepQuick(_ sources: [Source]) {
+        SharedStore.shared.save(.quick, sources)
+        setMenu()
+    }
+
+    private func setMenu() {
+        let store = SharedStore.shared
+        let items = MenuItem.dynamic(
+            signedIn: SessionVault.load() != nil, quick: store.read(.quick) ?? [], known: store.read(.sources))
+        UIApplication.shared.shortcutItems = items.map {
+            UIApplicationShortcutItem(
+                type: $0.type, localizedTitle: $0.title, localizedSubtitle: nil,
+                icon: UIApplicationShortcutIcon(systemImageName: $0.symbol))
+        }
     }
 
     /// Hands what other parts of the phone did to the reader, if it is open.
@@ -55,10 +74,10 @@ final class Hub {
     /// The choices of the source widget, of Shortcuts and of the system search.
     func publish(_ sources: [Source]) {
         SharedStore.shared.save(.sources, sources)
+        setMenu()
         NewsFluxShortcuts.updateAppShortcutParameters()
         WidgetCenter.shared.reloadTimelines(ofKind: SharedStore.sourceWidget)
-        Task {
-            let index = CSSearchableIndex.default()
+        search { index in
             try? await index.deleteAppEntities(ofType: SourceEntity.self)
             try? await index.indexAppEntities(sources.map(SourceEntity.init))
         }
@@ -69,18 +88,50 @@ final class Hub {
         Notifier.setBadge(snapshot.unread)
         Task { await Notifier.scheduleDigests(snapshot) }
         let ids = Set(snapshot.stories.map(\.id))
-        guard ids != indexed else { return }
-        let gone = indexed
+        guard ids != indexed, SessionVault.load() != nil else { return }
         indexed = ids
         NewsFluxShortcuts.updateAppShortcutParameters()
-        Task {
-            let index = CSSearchableIndex.default()
-            if let gone {
-                try? await index.deleteAppEntities(identifiedBy: Array(gone.subtracting(ids)), ofType: StoryEntity.self)
-            } else {
+        let (old, saved) = SharedStore.shared.update(.search, SearchIndex()) { index in
+            defer { index.snapshot = ids.sorted() }
+            return (index.snapshot, index.saved)
+        }
+        let change = SearchIndex.change(from: Set(old ?? []), to: ids, other: Set(saved.map(\.id)))
+        search { index in
+            if old == nil {
+                // Nothing says what an older version left there.
                 try? await index.deleteAppEntities(ofType: StoryEntity.self)
+                try? await index.indexAppEntities(saved.map(StoryEntity.init))
+            } else {
+                try? await index.deleteAppEntities(identifiedBy: Array(change.delete), ofType: StoryEntity.self)
             }
-            try? await index.indexAppEntities(snapshot.stories.map(StoryEntity.init))
+            let added = snapshot.stories.filter { change.add.contains($0.id) }
+            try? await index.indexAppEntities(added.map(StoryEntity.init))
+        }
+    }
+
+    /// The saved stories in the phone's search, when it is time to ask for them again.
+    func indexSaved(every pause: TimeInterval, seconds: TimeInterval) async {
+        guard let answer = await Refresher.saved(every: pause, seconds: seconds),
+              SessionVault.load() == answer.session else { return }
+        let (old, snapshot) = SharedStore.shared.update(.search, SearchIndex()) { index in
+            defer { index.saved = answer.stories }
+            return (Set(index.saved.map(\.id)), Set(index.snapshot ?? []))
+        }
+        let change = SearchIndex.change(from: old, to: Set(answer.stories.map(\.id)), other: snapshot)
+        search { index in
+            try? await index.deleteAppEntities(identifiedBy: Array(change.delete), ofType: StoryEntity.self)
+            let added = answer.stories.filter { change.add.contains($0.id) }
+            try? await index.indexAppEntities(added.map(StoryEntity.init))
+        }
+        await indexing?.value
+    }
+
+    /// Changes to the search index happen one after the other: signing out has the last word.
+    private func search(_ step: @escaping (CSSearchableIndex) async -> Void) {
+        let last = indexing
+        indexing = Task {
+            await last?.value
+            await step(.default())
         }
     }
 
@@ -91,6 +142,7 @@ final class Hub {
         }
         guard SessionVault.save(session) else { return false }
         SharedStore.shared.save(.status, SharedStore.Status())
+        setMenu()
         Background.schedule()
         return true
     }
@@ -104,10 +156,11 @@ final class Hub {
     private func forget(includingSettings: Bool) {
         Speaker.shared.stop()
         SharedStore.shared.clearAccount(includingSettings: includingSettings)
+        setMenu()
         Notifier.clear()
         indexed = []
         NewsFluxShortcuts.updateAppShortcutParameters()
         WidgetCenter.shared.reloadAllTimelines()
-        Task { try? await CSSearchableIndex.default().deleteAllSearchableItems() }
+        search { try? await $0.deleteAllSearchableItems() }
     }
 }

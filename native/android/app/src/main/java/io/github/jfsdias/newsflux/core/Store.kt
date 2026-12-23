@@ -30,7 +30,7 @@ class PrefsKeyValueStore(context: Context) : KeyValueStore {
 
 /**
  * Shared storage for the snapshot, seen ids, notification settings, change
- * queue, outbox, sources, kept source answers, the kept articles for offline
+ * queue, outbox, sources (all and opened last), kept source answers, the kept articles for offline
  * reading and the pending launch. One process-wide lock makes every
  * read-modify-write atomic. No credentials or article text are stored here
  * (the kept articles live in a private file under noBackupFilesDir, never
@@ -61,6 +61,8 @@ class Store(
         private const val K_NOTIF_ASKED = "notif_asked"
         private const val K_LAST_CHECK = "last_check"
         private const val K_SOURCES = "sources"
+        private const val K_QUICK_SOURCES = "quick_sources"
+        private const val K_ICON_MENU = "icon_menu"
         private const val K_SOURCE_ANSWERS = "source_answers"
         private const val K_KEEP_ARTICLES = "keep_articles"
 
@@ -210,12 +212,21 @@ class Store(
     // -------------------------------------------------------------- sources
 
     /** The sources the reader can open, in its own order; at most [Source.MAX_SOURCES]. */
-    fun saveSources(sources: List<Source>) = synchronized(LOCK) {
-        kv.put(K_SOURCES, JSONArray().also { a -> sources.take(Source.MAX_SOURCES).forEach { a.put(it.toJson()) } }.toString())
+    fun saveSources(sources: List<Source>) = saveList(K_SOURCES, sources.take(Source.MAX_SOURCES))
+
+    fun getSources(): List<Source> = getList(K_SOURCES)
+
+    /** The sources opened last on this phone, newest first; at most [Source.MAX_QUICK]. */
+    fun saveQuickSources(sources: List<Source>) = saveList(K_QUICK_SOURCES, sources.take(Source.MAX_QUICK))
+
+    fun getQuickSources(): List<Source> = getList(K_QUICK_SOURCES)
+
+    private fun saveList(key: String, sources: List<Source>) = synchronized(LOCK) {
+        kv.put(key, JSONArray().also { a -> sources.forEach { a.put(it.toJson()) } }.toString())
     }
 
-    fun getSources(): List<Source> = synchronized(LOCK) {
-        val raw = kv.get(K_SOURCES) ?: return@synchronized emptyList()
+    private fun getList(key: String): List<Source> = synchronized(LOCK) {
+        val raw = kv.get(key) ?: return@synchronized emptyList()
         try {
             val a = JSONArray(raw)
             List(a.length()) { Source.fromJson(a.getJSONObject(it)) }
@@ -223,6 +234,10 @@ class Store(
             emptyList()
         }
     }
+
+    /** What the menu of the app's icon last received, to leave it alone when nothing changed. */
+    fun getIconMenu(): String = kv.get(K_ICON_MENU) ?: ""
+    fun setIconMenu(signature: String) = synchronized(LOCK) { kv.put(K_ICON_MENU, signature) }
 
     // ------------------------------------------------------ kept source answers
 
@@ -354,6 +369,8 @@ class Store(
         kv.put(K_LAUNCH, null)
         kv.put(K_AUTH_BAD, null)
         kv.put(K_SOURCES, null)
+        kv.put(K_QUICK_SOURCES, null)
+        kv.put(K_ICON_MENU, null)
         kv.put(K_SOURCE_ANSWERS, null)
         kv.put(K_KEEP_ARTICLES, null)
         articlesFile()?.delete()

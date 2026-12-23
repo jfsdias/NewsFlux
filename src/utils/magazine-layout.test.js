@@ -27,7 +27,8 @@ const assertFits = (area, layout) => {
   } else if (layout.kind === "portrait") {
     const spec = PAGE_LAYOUTS.portrait
     const rows = secondaries * rowHeight + Math.max(0, secondaries - 1) * spec.rowGap
-    assert.ok(spec.leadMin + PAGE_GAP + rows <= pageHeight, "the rows fit under the lead")
+    const lead = spec.leadMin + (pageHeight >= spec.excerptFrom ? spec.excerptHeight : 0)
+    assert.ok(lead + PAGE_GAP + rows <= pageHeight, "the rows fit under the lead")
   } else {
     const spec = PAGE_LAYOUTS.band
     const lead = Math.max(spec.leadMinWidth, pageWidth * spec.leadShare)
@@ -64,6 +65,16 @@ test("MAG-LAYOUT-3: portrait (466×678) is a lead over three compact rows; talle
   assert.equal(tall.kind, "portrait")
   assert.equal(tall.secondaries, PAGE_LAYOUTS.portrait.max)
   assertFits(AREAS.innerPortrait, tall)
+
+  // The phones held upright, below their clock: the lead keeps two lines of its excerpt.
+  for (const area of [
+    { width: 388, height: 567, posture: { portrait: true } }, // 420×912
+    { width: 488, height: 581, posture: { portrait: true } }, // 616×816
+  ]) {
+    const phone = computePageLayout(area)
+    assert.equal(phone.secondaries, 4)
+    assertFits(area, phone)
+  }
 
   // A portrait window too short for one row keeps just the lead rather than overflow.
   const cramped = computePageLayout({ width: 400, height: 200, posture: { portrait: true } })

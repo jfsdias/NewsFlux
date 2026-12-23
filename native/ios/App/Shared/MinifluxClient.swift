@@ -28,6 +28,13 @@ struct MinifluxClient: Sendable {
         try Self.parse(try await call("GET", "/v1/feeds/\(source)/entries?\(Self.newestUnread)&limit=20", timeout: timeout))
     }
 
+    /// The last saved stories. Each comes with its full text: a large answer.
+    func saved(timeout: TimeInterval) async throws -> [Story] {
+        let query = "starred=true&order=changed_at&direction=desc&limit=\(SearchIndex.maxSaved)"
+        let data = try await call("GET", "/v1/entries?\(query)", timeout: timeout, limit: 4 * Network.maxBytes)
+        return try Self.parse(data).stories
+    }
+
     /// One story in full, as plain text.
     func text(of story: Int, timeout: TimeInterval) async throws -> String {
         struct Entry: Decodable { let content: String? }
@@ -64,14 +71,16 @@ struct MinifluxClient: Sendable {
         _ = try await call("PUT", "/v1/entries", body: data, timeout: timeout)
     }
 
-    private func call(_ method: String, _ path: String, body: Data? = nil, timeout: TimeInterval) async throws -> Data {
+    private func call(
+        _ method: String, _ path: String, body: Data? = nil, timeout: TimeInterval, limit: Int = Network.maxBytes
+    ) async throws -> Data {
         guard let url = URL(string: session.server + path) else { throw ServerError.failed }
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = method
         request.httpBody = body
         request.setValue(session.token, forHTTPHeaderField: "X-Auth-Token")
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
-        let (data, response) = try await Network.send(request)
+        let (data, response) = try await Network.send(request, limit: limit)
         switch response.statusCode {
         case 200..<300: return data
         case 401, 403: throw ServerError.refused

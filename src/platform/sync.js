@@ -1,4 +1,5 @@
 /** Keeps the phone's side (widgets, notifications, system bars, player) in step with the reader. */
+import keepScreenOnWhileReading from "./awake"
 import { callNative, haptic, onNative } from "./bridge"
 import {
   applyDeviceIntelligence,
@@ -7,7 +8,9 @@ import {
   refreshDeviceIntelligence,
 } from "./device-intelligence"
 import { publishedSnapshot, rememberSnapshot } from "./home-stories"
+import { describePlace, placeToResume } from "./last-place"
 import { safeLaunchAction, safeLaunchRoute } from "./launch"
+import { openedSource, quickSources, withOpened } from "./recent-sources"
 import { patchSnapshot } from "./snapshot"
 import buildSources from "./sources"
 
@@ -31,9 +34,11 @@ import {
 } from "@/store/dataState"
 import {
   addableItemsState,
+  lastPlaceState,
   nativeSpeechState,
   phoneAiOfferedState,
   readerAddressState,
+  recentSourcesState,
 } from "@/store/nativeAppState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import isValidAuth from "@/utils/auth"
@@ -73,14 +78,24 @@ const syncSession = () => {
 // starts from nothing on the phone's side, so it always gets its own.
 const syncSources = () => {
   let sent = ""
+  let sentQuick = ""
   let timer = null
   const send = () => {
     timer = null
     const sources = buildSources(catalogFeedsState.get(), globallyHiddenFeedIdsState.get())
     const key = JSON.stringify(sources)
-    if (sources.length > 0 && key !== sent && isValidAuth(authState.get())) {
+    if (sources.length === 0 || !isValidAuth(authState.get())) {
+      return
+    }
+    if (key !== sent) {
       sent = key
       void callNative("publishSources", { sources })
+    }
+    const quick = quickSources(recentSourcesState.get(), sources)
+    const quickKey = JSON.stringify(quick)
+    if (quickKey !== sentQuick) {
+      sentQuick = quickKey
+      void callNative("setQuickSources", { sources: quick })
     }
   }
   const schedule = () => {
@@ -89,8 +104,20 @@ const syncSources = () => {
   }
   catalogFeedsState.subscribe(schedule)
   globallyHiddenFeedIdsState.listen(schedule)
-  authState.listen(() => {
+  recentSourcesState.listen(schedule)
+  router.subscribe(({ location }) => {
+    const id = openedSource(location.pathname)
+    const recent = recentSourcesState.get()
+    if (id !== null && id !== recent[0]) {
+      recentSourcesState.set(withOpened(recent, id))
+    }
+  })
+  authState.listen((auth) => {
     sent = ""
+    sentQuick = ""
+    if (!isValidAuth(auth)) {
+      recentSourcesState.set([])
+    }
     schedule()
   })
 }
@@ -248,6 +275,7 @@ const openLaunch = async (launch) => {
 const sendReading = (entry, text) =>
   callNative("setReading", {
     entryId: entry?.id ?? null,
+    feedId: entry ? openedSource(router.state.location.pathname) : null,
     title: entry?.title ?? "",
     url: entry?.url ?? "",
     source: entry?.feed?.title ?? "",
@@ -339,6 +367,30 @@ const syncServerAccess = () => {
   document.addEventListener("visibilitychange", () => void check())
 }
 
+const syncLastPlace = () => {
+  const keep = () => {
+    if (document.visibilityState === "hidden") {
+      lastPlaceState.set(describePlace(router.state.location.pathname, Date.now()))
+    }
+  }
+  document.addEventListener("visibilitychange", keep)
+  authState.listen(() => lastPlaceState.set(""))
+}
+
+// A widget, link or notification says where to go; without one, go on with the story left open.
+const openAtStart = async (launch) => {
+  if (launch?.route || launch?.action) {
+    await openLaunch(launch)
+    return
+  }
+  const place = placeToResume(lastPlaceState.get(), Date.now())
+  // Any other address means that only the page was loaded again, and it is already in its place.
+  if (place && router.state.location.pathname === "/" && isValidAuth(authState.get())) {
+    await router.navigate(place.list, { replace: true })
+    await router.navigate(place.route)
+  }
+}
+
 const startNativeSync = () => {
   syncSession()
   syncSources()
@@ -346,6 +398,8 @@ const startNativeSync = () => {
   syncServerAccess()
   syncChanges()
   syncReading()
+  keepScreenOnWhileReading()
+  syncLastPlace()
   offerPhoneAi()
   syncSummaryStyle()
   syncSystemBars()
@@ -358,7 +412,7 @@ const startNativeSync = () => {
       haptic("light")
     }
   })
-  void callNative("takeLaunch").then(openLaunch)
+  void callNative("takeLaunch").then(openAtStart)
   void callNative("speechState").then((state) => state && nativeSpeechState.set(state))
   void callNative("addableItems").then((result) => addableItemsState.set(result?.kinds ?? []))
   onNative("intelligenceChanged", applyDeviceIntelligence)

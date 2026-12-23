@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// Where a link, widget, shortcut, notification or share takes the reader. Built from fixed parts.
@@ -47,7 +48,10 @@ struct Launch: Codable, Hashable, Sendable {
         case "starred": self = .starred
         case "search": self = .search
         case "listen": self = .listen
-        default: return nil
+        default:
+            let parts = shortcut.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 2, parts[0] == "feed", let source = Self.numbered(parts) else { return nil }
+            self = source
         }
     }
 
@@ -98,5 +102,65 @@ struct Launch: Codable, Hashable, Sendable {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")
         return "\(name)=\(value.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")"
+    }
+}
+
+/// An item the menu of the app's icon adds to the two fixed ones of Info.plist.
+struct MenuItem: Equatable {
+    static let maxSources = 2
+
+    var type: String
+    var title: String
+    var symbol: String
+
+    /// `known` is what the reader published: a source missing from it is gone; nil before the first time.
+    static func dynamic(signedIn: Bool, quick: [Source], known: [Source]?) -> [MenuItem] {
+        guard signedIn else { return [] }
+        let ids = known.map { Set($0.map(\.id)) }
+        let sources = quick.filter { ids?.contains($0.id) != false }.prefix(maxSources)
+        guard sources.isEmpty else {
+            return sources.map { MenuItem(type: "feed/\($0.id)", title: $0.title, symbol: "dot.radiowaves.up.forward") }
+        }
+        return [
+            MenuItem(type: "catch-up", title: "Catch up", symbol: "newspaper"),
+            MenuItem(type: "starred", title: "Saved", symbol: "star"),
+        ]
+    }
+}
+
+/// A story continued from another iPhone: what travels, and where the receiving phone goes.
+enum Handoff {
+    enum Arrival: Equatable {
+        case launch(Launch)
+        case web(URL)
+        case home
+    }
+
+    /// Tells two servers apart without saying any address.
+    static func digest(_ server: String) -> String {
+        String(SHA256.hash(data: Data(server.utf8)).map { String(format: "%02x", $0) }.joined().prefix(16))
+    }
+
+    /// A positive whole number; `true`, 1.5 and "3" are not one.
+    static func id(_ value: Any?) -> Int? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              let id = Int(exactly: number.doubleValue), id > 0 else { return nil }
+        return id
+    }
+
+    static func info(entry: Int, source: Int?, server: String) -> [String: Any] {
+        var info: [String: Any] = ["entry": entry, "server": digest(server)]
+        if let source { info["feed"] = source }
+        return info
+    }
+
+    /// Everything received is checked here: another phone wrote it.
+    static func arrival(_ info: [AnyHashable: Any]?, address: URL?, server: String?) -> Arrival {
+        if let server, info?["server"] as? String == digest(server), let entry = id(info?["entry"]) {
+            let feed = info?["feed"]
+            if feed == nil || (feed as? NSNumber) == 0 { return .launch(.story(entry)) }
+            if let source = id(feed) { return .launch(.story(entry, in: source)) }
+        }
+        return address.flatMap { SafeAddress.web($0.absoluteString) }.map(Arrival.web) ?? .home
     }
 }

@@ -2,7 +2,7 @@ import { IconRobot } from "@arco-design/web-react/icon"
 import { useId } from "react"
 
 import useEssentialsBriefing from "@/hooks/useEssentialsBriefing"
-import { aiTaskErrorMessageKey } from "@/utils/article-summary-errors"
+import { aiTaskErrorMessageKey, shownErrorCode } from "@/utils/article-summary-errors"
 import { resolveBriefingCitations } from "@/utils/essentials-briefing"
 import { getEditorialTitle } from "@/utils/home-editorial-intelligence"
 
@@ -106,7 +106,7 @@ const EssentialsBriefing = ({ articleActivation, items, polyglot }) => {
             {status === "unavailable"
               ? t("briefing_unavailable")
               : polyglot.t(aiTaskErrorMessageKey(briefing.errorCode))}
-            {briefing.errorCode && (
+            {shownErrorCode(briefing.errorCode) && (
               <span className="home-briefing-code">
                 {" "}
                 {polyglot.t("article_intelligence.error_code", { code: briefing.errorCode })}

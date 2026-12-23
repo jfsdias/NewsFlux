@@ -212,6 +212,8 @@ class NewsFluxNative : Plugin() {
             RefreshWorker.enqueuePeriodic(requireContext())
             DigestScheduler.scheduleAll(requireContext())
             Widgets.refreshAll(requireContext())
+            // Another account loses the sources of the previous one.
+            Shortcuts.refresh(requireContext())
             call.resolve()
         }
     }
@@ -225,7 +227,7 @@ class NewsFluxNative : Plugin() {
             Notifier(requireContext()).cancelAll()
             androidx.work.WorkManager.getInstance(requireContext()).cancelAllWorkByTag("newsflux")
             DigestScheduler.cancel(requireContext())
-            Shortcuts.clearDynamic(requireContext())
+            Shortcuts.refresh(requireContext())
             Widgets.refreshAll(requireContext())
             call.resolve()
         }
@@ -245,7 +247,6 @@ class NewsFluxNative : Plugin() {
             store.publish(snapshot)
             store.markSeen((snapshot.essentials + snapshot.latest).map { it.id })
             Widgets.refreshAll(requireContext())
-            Shortcuts.refresh(requireContext())
             call.resolve()
         }
     }
@@ -283,6 +284,27 @@ class NewsFluxNative : Plugin() {
             }
             store().saveSources(sources)
             Widgets.refreshAll(requireContext())
+            Shortcuts.refresh(requireContext())
+            call.resolve()
+        }
+    }
+
+    /** The sources opened last, for the menu of the app's icon; deleted with the session. */
+    @PluginMethod
+    fun setQuickSources(call: PluginCall) {
+        val arr = call.getArray("sources")
+        if (arr == null) {
+            call.reject("INVALID_ARGUMENT: sources must be an array", "INVALID_ARGUMENT")
+            return
+        }
+        executor.execute {
+            val sources = Source.parseList(arr, Source.MAX_QUICK)
+            if (sources == null) {
+                call.reject("INVALID_ARGUMENT: at most 3 sources, each with a positive id and a non-blank title", "INVALID_ARGUMENT")
+                return@execute
+            }
+            store().saveQuickSources(sources)
+            Shortcuts.refresh(requireContext())
             call.resolve()
         }
     }

@@ -69,12 +69,20 @@ body[arco-theme="dark"] {
   height: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 16px 24px 16px;
+  padding: max(16px, calc(env(safe-area-inset-top, 0px) + 8px)) 24px 16px;
   overflow: hidden;
   color: var(--me-text);
   background: var(--me-surface-paper);
   font-family: var(--nf-font-ui);
   container-type: inline-size;
+}
+
+/* With the bar at the side, the page reaches the bottom edge of the screen too. Both margins stay
+   tight: on the open iPhone Duo (951×669) a few pixels decide between three cards and four. */
+.app:not([data-window-class="COMPACT"])
+  .morning-edition:not(.morning-edition--spread, .morning-edition--desk) {
+  padding-top: max(16px, calc(env(safe-area-inset-top, 0px) + 4px));
+  padding-bottom: max(16px, calc(env(safe-area-inset-bottom, 0px) - 4px));
 }
 
 /* Header: title, date line and progress (inner); the folder pill joins it on the outer screen. */
@@ -585,6 +593,21 @@ body[arco-theme="dark"] {
   }
 }
 
+/* Portrait gives its height to the rows: two lines, and only where computePageLayout counts them
+   (utils/magazine-layout.js, excerptFrom). */
+@container mag-stage (min-height: 500px) {
+  .mag-page[data-kind="portrait"] .mag-lead-excerpt {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+
+@container mag-stage (max-height: 499.98px) {
+  .mag-page[data-kind="portrait"] .mag-lead-excerpt {
+    display: none;
+  }
+}
+
 /* No image: the whole lead is the tinted panel, with the source mark. */
 .mag-lead--text-only .mag-lead-body {
   padding-inline: 32px;
@@ -613,13 +636,14 @@ body[arco-theme="dark"] {
   }
 }
 
-/* Portrait: the image above the text, short. */
+/* Portrait: the image above the text, short. It takes the height the text leaves: a share in per
+   cent counts as nothing when the row is measured, and the lead would end under the next card. */
 .mag-page[data-kind="portrait"] .mag-lead {
   flex-direction: column;
 }
 
 .mag-page[data-kind="portrait"] .mag-lead-media {
-  flex: 1 1 34%;
+  flex: 99 1 64px;
   min-height: 64px;
   max-height: 280px;
 }
@@ -986,7 +1010,13 @@ body[arco-theme="dark"] {
 /* Outer screen, landscape (≈678×466): compact header with the section pill, tighter page. */
 @media (max-height: 520px) {
   .morning-edition {
-    padding: 8px 16px 8px;
+    padding: max(8px, env(safe-area-inset-top, 0px)) 16px 8px;
+  }
+
+  .app:not([data-window-class="COMPACT"])
+    .morning-edition:not(.morning-edition--spread, .morning-edition--desk) {
+    padding-block: max(8px, env(safe-area-inset-top, 0px))
+      max(8px, env(safe-area-inset-bottom, 0px));
   }
 
   .morning-title {
@@ -1090,7 +1120,7 @@ body[arco-theme="dark"] {
 
 .mag-spread-header {
   grid-area: header;
-  padding: 14px 20px 0;
+  padding: max(14px, calc(env(safe-area-inset-top, 0px) + 6px)) 20px 0;
 }
 
 .mag-spread-chips {
@@ -1121,12 +1151,12 @@ body[arco-theme="dark"] {
 
 .mag-footer--left {
   grid-area: foot-left;
-  padding: 0 20px 12px;
+  padding: 0 20px max(12px, env(safe-area-inset-bottom, 0px));
 }
 
 .mag-footer--right {
   grid-area: foot-right;
-  padding: 0 20px 12px;
+  padding: 0 20px max(12px, env(safe-area-inset-bottom, 0px));
 }
 
 .mag-colophon {
@@ -1251,6 +1281,8 @@ body {
 
 /* Explicit rows (not `order`): the announcer and the summary sheet stay out of the grid's cells. */
 .morning-edition--desk[data-controls="top"] .morning-desk-deck {
+  --me-half-top: env(safe-area-inset-top, 0px);
+  --me-half-bottom: 0px;
   grid-row: 1;
   /* Any spare height goes above the buttons, so they sit by the fold with no dead band there. */
   align-content: end;
@@ -1260,6 +1292,8 @@ body {
 }
 
 .morning-edition--desk[data-controls="top"] .morning-desk-top {
+  --me-half-top: 0px;
+  --me-half-bottom: env(safe-area-inset-bottom, 0px);
   grid-row: 2;
 }
 
@@ -1284,7 +1318,10 @@ body {
   gap: 10px;
   box-sizing: border-box;
   min-height: 0;
-  padding: 12px 24px 16px;
+  /* The half at the top of the screen starts below the clock, the other ends above the bottom edge. */
+  --me-half-top: env(safe-area-inset-top, 0px);
+  --me-half-bottom: 0px;
+  padding: max(12px, var(--me-half-top)) 24px max(16px, var(--me-half-bottom));
   background: var(--me-surface-paper);
 }
 
@@ -1350,7 +1387,9 @@ body {
   row-gap: 12px;
   box-sizing: border-box;
   min-height: 0;
-  padding: 16px 20px 14px;
+  --me-half-top: 0px;
+  --me-half-bottom: env(safe-area-inset-bottom, 0px);
+  padding: max(16px, var(--me-half-top)) 20px max(14px, var(--me-half-bottom));
   border-top: 1px solid var(--me-deck-line);
   color: var(--me-deck-text);
   background: var(--me-deck-bg);
@@ -1607,12 +1646,12 @@ body[arco-theme="dark"] .morning-deck-button--next .morning-deck-hint {
 @media (max-height: 520px) {
   .morning-desk-top {
     gap: 6px;
-    padding: 8px 16px 10px;
+    padding: max(8px, var(--me-half-top)) 16px max(10px, var(--me-half-bottom));
   }
 
   .morning-desk-deck {
     row-gap: 8px;
-    padding: 10px 16px 10px;
+    padding: max(10px, var(--me-half-top)) 16px max(10px, var(--me-half-bottom));
   }
 
   .morning-deck {

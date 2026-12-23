@@ -69,6 +69,7 @@ struct StoryEntity: AppEntity, IndexedEntity {
         set.title = title
         set.contentDescription = excerpt
         set.creator = source
+        set.keywords = [source]
         set.contentCreationDate = published
         return set
     }
@@ -84,8 +85,10 @@ extension StoryEntity: Transferable {
 struct StoryQuery: EntityStringQuery {
     func entities(for identifiers: [Int]) async throws -> [StoryEntity] {
         let (snapshot, reading) = (SharedStore.shared.snapshot, Reading.now)
+        // A saved story found by the phone's search has to open too.
+        let saved = SharedStore.shared.read(.search, as: SearchIndex.self)?.saved ?? []
         return identifiers.compactMap { id in
-            if let story = snapshot?.story(id) { return StoryEntity(story) }
+            if let story = snapshot?.story(id) ?? saved.first(where: { $0.id == id }) { return StoryEntity(story) }
             return reading.flatMap { $0.id == id ? StoryEntity($0) : nil }
         }
     }

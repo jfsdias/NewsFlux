@@ -116,6 +116,18 @@ html[data-status-scrim="on"] .pwa-status-bar {
   background-clip: border-box;
 }
 
+/* Pages that scroll from the top edge: what scrolls away goes behind the clock, not through it. */
+:is(.sources-page, .discover-page)::before {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: block;
+  height: env(safe-area-inset-top, 0px);
+  margin-bottom: calc(-1 * env(safe-area-inset-top, 0px));
+  background-color: var(--nf-canvas);
+  content: "";
+}
+
 @supports (-webkit-touch-callout: none) {
   .installed-pwa .pwa-status-bar {
     display: block;

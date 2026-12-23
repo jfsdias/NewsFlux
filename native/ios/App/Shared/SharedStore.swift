@@ -11,9 +11,10 @@ final class SharedStore: @unchecked Sendable {
 
     static let maxQueue = 200
     static let maxSeen = 2000
+    static let maxQuick = 3
 
     enum File: String, CaseIterable {
-        case snapshot, queue, outbox, notifications, seen, launch, status, focus, sources, answers, keep, articles, summary
+        case snapshot, queue, outbox, notifications, seen, launch, status, focus, sources, answers, keep, articles, summary, quick, search
     }
 
     struct Seen: Codable {
@@ -83,6 +84,18 @@ final class SharedStore: @unchecked Sendable {
             let next = snapshot.trimmed.applying(waiting)
             write(.snapshot, next)
             return next
+        }
+    }
+
+    // MARK: Search
+
+    /// True when the saved stories may be asked for again. The time is taken at once, so that two
+    /// passes never ask together.
+    func claimSaved(every pause: TimeInterval, now: Date) -> Bool {
+        update(.search, SearchIndex()) { index in
+            if let asked = index.asked, abs(now.timeIntervalSince(asked)) < pause { return false }
+            index.asked = now
+            return true
         }
     }
 
@@ -234,6 +247,23 @@ final class SharedStore: @unchecked Sendable {
             }
         }
         return work()
+    }
+}
+
+/// What the phone's search holds: the stories of the snapshot and the saved ones, two sets apart.
+struct SearchIndex: Codable, Sendable {
+    static let maxSaved = 200
+
+    /// Nil until first written.
+    var snapshot: [Int]?
+    var saved: [Story] = []
+    /// When the server was last asked for the saved stories.
+    var asked: Date?
+
+    /// What to do when one of the two sets changes: all of the new one is written again, and a story
+    /// leaves only when the other set does not hold it either.
+    static func change(from old: Set<Int>, to new: Set<Int>, other: Set<Int>) -> (add: Set<Int>, delete: Set<Int>) {
+        (new, old.subtracting(new).subtracting(other))
     }
 }
 
