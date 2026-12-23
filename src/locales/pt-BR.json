@@ -69,6 +69,7 @@
       "mark_all_as_read": "Marcar tudo como lido",
       "delete_category": "Excluir categoria",
       "delete_feed": "Excluir fonte",
+      "add_to_home_screen": "Adicionar à tela inicial",
       "set_as_home_page": "Definir como página após o login",
       "current_home_page": "Página atual após o login",
       "open_category": "Abrir categoria"
@@ -1779,6 +1780,8 @@
     "widget_essentials_description": "O que ler primeiro, com Ouvir, Salvar e Marcar como lida.",
     "widget_latest_label": "Widget Mais recentes",
     "widget_latest_description": "As notícias não lidas mais novas das suas fontes.",
+    "widget_source_label": "Widget de uma fonte",
+    "widget_source_description": "As notícias não lidas de uma fonte que você escolhe.",
     "widget_unread_label": "Widget de não lidas",
     "widget_unread_description": "O total de não lidas e um botão que lê os Essenciais em voz alta.",
     "widget_tile_label": "Ouvir nas configurações rápidas",

@@ -4,6 +4,7 @@
  */
 const PLAIN = new Set(["/", "/catch-up", "/starred", "/all", "/sources"])
 const ENTRY = /^\/entry\/[1-9]\d{0,15}$/u
+const SOURCE = /^\/feed\/[1-9]\d{0,15}(?:\/entry\/[1-9]\d{0,15})?$/u
 const MAX_QUERY = 2100
 const QUERY_ROUTES = { "/subscribe": "url", "/all": "search" }
 
@@ -11,7 +12,7 @@ export const safeLaunchRoute = (value) => {
   if (typeof value !== "string" || value === "") {
     return ""
   }
-  if (PLAIN.has(value) || ENTRY.test(value)) {
+  if (PLAIN.has(value) || ENTRY.test(value) || SOURCE.test(value)) {
     return value
   }
   const [path, query, ...rest] = value.split("?")

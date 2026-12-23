@@ -4,6 +4,7 @@ import { refreshDeviceIntelligence } from "./device-intelligence"
 import { publishedSnapshot, rememberSnapshot } from "./home-stories"
 import { safeLaunchAction, safeLaunchRoute } from "./launch"
 import { patchSnapshot } from "./snapshot"
+import buildSources from "./sources"
 
 import { acceptEntriesStatus } from "@/hooks/useEntryActions"
 import { closeModals } from "@/hooks/useModalToggle"
@@ -16,13 +17,21 @@ import {
   setEntries,
   setFilterString,
 } from "@/store/contentState"
-import { feedsState, getDataSessionRevision, unreadTotalState } from "@/store/dataState"
-import { nativeSpeechState, readerAddressState } from "@/store/nativeAppState"
+import {
+  catalogFeedsState,
+  feedsState,
+  getDataSessionRevision,
+  globallyHiddenFeedIdsState,
+  unreadTotalState,
+} from "@/store/dataState"
+import { addableItemsState, nativeSpeechState, readerAddressState } from "@/store/nativeAppState"
+import { settingsState } from "@/store/settingsState"
 import isValidAuth from "@/utils/auth"
 import { subscribeEntryStatusMutationEvents } from "@/utils/entry-status-mutation-events"
 import { patchEntries } from "@/utils/fetched-content"
 
 const PATCH_DELAY_MS = 800
+const SOURCES_DELAY_MS = 1500
 
 const syncSession = () => {
   let sent = ""
@@ -46,6 +55,49 @@ const syncSession = () => {
   }
   authState.subscribe(send)
   readerAddressState.listen(send)
+}
+
+// The choices of the source widget and shortcuts, sent again only when they change. Another account
+// starts from nothing on the phone's side, so it always gets its own.
+const syncSources = () => {
+  let sent = ""
+  let timer = null
+  const send = () => {
+    timer = null
+    const sources = buildSources(catalogFeedsState.get(), globallyHiddenFeedIdsState.get())
+    const key = JSON.stringify(sources)
+    if (sources.length > 0 && key !== sent && isValidAuth(authState.get())) {
+      sent = key
+      void callNative("publishSources", { sources })
+    }
+  }
+  const schedule = () => {
+    clearTimeout(timer)
+    timer = setTimeout(send, SOURCES_DELAY_MS)
+  }
+  catalogFeedsState.subscribe(schedule)
+  globallyHiddenFeedIdsState.listen(schedule)
+  authState.listen(() => {
+    sent = ""
+    schedule()
+  })
+}
+
+// Full texts of what arrives while the app is closed follow the offline reading choice.
+const syncOfflineChoice = () => {
+  let sent = null
+  const send = () => {
+    const on = settingsState.get().offlineArticleLimit > 0 && isValidAuth(authState.get())
+    if (on !== sent) {
+      sent = on
+      void callNative("keepArticles", { on })
+    }
+  }
+  settingsState.subscribe(send)
+  authState.listen(() => {
+    sent = null
+    send()
+  })
 }
 
 // Stories read or saved anywhere in the reader change in the widgets too.
@@ -163,6 +215,10 @@ const openLaunch = async (launch) => {
   setActiveContent(null)
   // The address of a shared feed stays with its page; a search belongs to the list, not the URL.
   await router.navigate(path === "/subscribe" ? route : path)
+  if (path.startsWith("/feed/")) {
+    // The widget may know newer stories than the list left open here.
+    invalidateArticleList()
+  }
   if (search) {
     const revision = getDataSessionRevision()
     // The list clears the previous source's filter as it opens; the search starts after that.
@@ -233,6 +289,8 @@ const syncServerAccess = () => {
 
 const startNativeSync = () => {
   syncSession()
+  syncSources()
+  syncOfflineChoice()
   syncServerAccess()
   syncChanges()
   syncReading()
@@ -248,6 +306,7 @@ const startNativeSync = () => {
   })
   void callNative("takeLaunch").then(openLaunch)
   void callNative("speechState").then((state) => state && nativeSpeechState.set(state))
+  void callNative("addableItems").then((result) => addableItemsState.set(result?.kinds ?? []))
   void refreshDeviceIntelligence()
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {

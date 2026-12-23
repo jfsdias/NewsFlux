@@ -5,9 +5,13 @@ import {
   IconEdit,
   IconHome,
   IconMinusCircle,
+  IconPushpin,
   IconRefresh,
   IconRight,
 } from "@arco-design/web-react/icon"
+
+import { callNative } from "@/platform/bridge"
+import { addableItemsState } from "@/store/nativeAppState"
 
 const MenuItem = Menu.Item
 
@@ -38,6 +42,19 @@ const homePageItem = ({ homePageReady, isHomePage, polyglot, onSetHomePage }) =>
     </div>
   </MenuItem>
 )
+
+// Android only: the system asks where to put an icon that opens this source.
+const homeScreenItem = ({ feed, polyglot }) =>
+  addableItemsState.get().includes("shortcut") && (
+    <MenuItem
+      key="pin-feed"
+      onClick={() => void callNative("pinSource", { id: feed.id, title: feed.title })}
+    >
+      <MenuRow icon={<IconPushpin aria-hidden="true" />}>
+        {polyglot.t("sidebar.context_menu.add_to_home_screen")}
+      </MenuRow>
+    </MenuItem>
+  )
 
 // Action menus shared by the Sidebar (context menu) and the Sources page (⋯ button). They are
 // plain functions, not components, because Arco's Dropdown clones the element it is given.
@@ -78,6 +95,7 @@ export const buildFeedActionsMenu = ({
 
     <Divider style={{ margin: "4px 0" }} />
 
+    {homeScreenItem({ feed, polyglot })}
     {homePageItem({ homePageReady, isHomePage, polyglot, onSetHomePage })}
   </Menu>
 )

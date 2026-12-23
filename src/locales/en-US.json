@@ -69,6 +69,7 @@
       "mark_all_as_read": "Mark all as read",
       "delete_category": "Delete category",
       "delete_feed": "Delete source",
+      "add_to_home_screen": "Add to Home screen",
       "set_as_home_page": "Set as page after login",
       "current_home_page": "Current page after login",
       "open_category": "Open category"
@@ -1779,6 +1780,8 @@
     "widget_essentials_description": "The stories to read first, with Listen, Save and Mark as read.",
     "widget_latest_label": "Latest widget",
     "widget_latest_description": "The newest unread stories from your sources.",
+    "widget_source_label": "Source widget",
+    "widget_source_description": "The unread stories of one source you choose.",
     "widget_unread_label": "Unread count widget",
     "widget_unread_description": "Your unread count, and a button that reads the Essentials aloud.",
     "widget_tile_label": "Listen in quick settings",

@@ -12,6 +12,9 @@ export const readerAddressState = persistentAtom("nativeReaderAddress", "")
 /** What the phone itself can do: `{ summarize, translate, reason }`. */
 export const deviceIntelligenceState = atom({ summarize: false, translate: false, reason: "" })
 
+/** What the system can add to the Home screen when asked: "essentials", "shortcut"... */
+export const addableItemsState = atom([])
+
 /** The reading-aloud state of the native player (SpeechState in docs/native-bridge.md). */
 export const nativeSpeechState = atom({
   status: "idle",

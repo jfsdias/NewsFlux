@@ -10,7 +10,11 @@ import { useTimeLabels } from "@/hooks/useDateLabels"
 import { polyglotState } from "@/hooks/useLanguage"
 import { callNative } from "@/platform/bridge"
 import { feedsState } from "@/store/dataState"
-import { normalizeReaderAddress, readerAddressState } from "@/store/nativeAppState"
+import {
+  addableItemsState,
+  normalizeReaderAddress,
+  readerAddressState,
+} from "@/store/nativeAppState"
 
 import "./PhoneSettings.css"
 
@@ -247,10 +251,8 @@ const ReaderAddress = ({ polyglot }) => {
 
 // Android only: the system adds these when asked. On the iPhone they come from its own gallery.
 const HomeScreenItems = ({ polyglot }) => {
-  const [kinds, setKinds] = useState([])
-  useEffect(() => {
-    void callNative("addableItems").then((result) => setKinds(result?.kinds ?? []))
-  }, [])
+  // The icon of a source is added from the menu of that source.
+  const kinds = useStore(addableItemsState).filter((kind) => kind !== "shortcut")
   if (kinds.length === 0) {
     return null
   }
