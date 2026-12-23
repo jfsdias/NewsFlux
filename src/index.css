@@ -29,6 +29,18 @@ textarea {
     sans-serif;
 }
 
+/* Arco sets word-break: break-all, which splits ordinary words ("th|e"). Split only a word that cannot
+   fit on a line by itself, such as a long URL. As light as Arco's own rule, so a component always wins. */
+.arco-typography {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Arco's 1.57 makes a line of large text taller than its button, and the words slip out of the fill. */
+.arco-btn {
+  line-height: 1.25;
+}
+
 html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

@@ -237,7 +237,7 @@ The PRs of this work in this range are merged into `main`. The bullets below say
 - The interface is available in Brazilian Portuguese, with a language selector (#477). Existing installs follow the device language until a language is chosen (#482).
 - The server-default similarity profile can be chosen again (#480).
 - Settings tabs wrap into view, so every category is visible (#497). Focus stays in the Settings dialog after unblocking a Discover source (#494).
-- Text follows the size set in the phone or the browser, up to 200%, and passes contrast (#499).
+- Text follows the size set in the phone or the browser, up to 200%, and passes contrast (#499). Second pass on 2026-12-23: at 200% the Essentials buttons left the screen, source names split letter by letter, "Add source" covered the Sources title and the Settings tabs ran into each other; fixed, with `e2e/large-text.spec.js`.
 - The starred feature has one name everywhere: Save / Saved (#500).
 
 ### PWA and platforms

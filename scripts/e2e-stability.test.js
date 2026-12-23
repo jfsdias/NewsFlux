@@ -255,7 +255,8 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("READER-FIT-") &&
         !id.startsWith("CLOCK-BAND-") &&
         !id.startsWith("HOME-SKEL-") &&
-        !id.startsWith("READER-TRACKING-"),
+        !id.startsWith("READER-TRACKING-") &&
+        !id.startsWith("LARGE-TEXT-"),
     ).length,
     69,
   )
@@ -269,7 +270,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 113)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 114)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -424,6 +425,10 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     EXPECTED_SCENARIOS.find((scenario) => scenario.id === "READER-TRACKING-1-420")?.state,
     "PASSED",
   )
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LARGE-TEXT-")).length, 3)
+  for (const id of ["LARGE-TEXT-1-420", "LARGE-TEXT-2-951", "LARGE-TEXT-3-420"]) {
+    assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
+  }
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("OWNER-MARK-")).length, 4)
   for (const id of [
     "NF-0601-BRIEFING-DUO-CLOSED",

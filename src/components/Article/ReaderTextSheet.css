@@ -82,9 +82,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Four fonts and three themes a row; with large text fewer, so that no name is split. */
 .reader-sheet__fonts {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(max(calc((100% - 25px) / 4), min(4.5rem, 100%)), 1fr)
+  );
   gap: 8px;
 }
 
@@ -149,7 +153,10 @@
 
 .reader-sheet__themes {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(max(calc((100% - 17px) / 3), min(6.1rem, 100%)), 1fr)
+  );
   gap: 8px;
 }
 

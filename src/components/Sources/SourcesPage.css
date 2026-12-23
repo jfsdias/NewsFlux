@@ -25,14 +25,17 @@
 
 .sources-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
   padding: 4px 8px 8px 16px;
 }
 
+/* Never less than its longest word: with large text the buttons go to the next line, not over it. */
 .sources-title-block {
   flex: 1 1 auto;
-  min-width: 0;
+  width: min-content;
 }
 
 .sources-title {

@@ -25,10 +25,8 @@
   font-weight: 600;
 }
 
+/* The row never gives a label less than its longest word. */
 .setting-row-header .arco-typography {
-  /* Arco typography sets word-break: break-all, which splits ordinary words ("t|he").
-     Break only words that cannot fit on a line (long URLs). */
-  word-break: normal;
   overflow-wrap: break-word;
 }
 

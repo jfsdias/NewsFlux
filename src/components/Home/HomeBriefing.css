@@ -164,6 +164,7 @@
   color: var(--nf-accent);
   font: var(--nf-type-label);
   font-weight: 600;
+  text-align: start;
   cursor: pointer;
   touch-action: manipulation;
 }

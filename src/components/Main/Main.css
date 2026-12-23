@@ -61,6 +61,11 @@
   );
 }
 
+/* Clear of the address field and its focus ring. */
+.add-feed-modal .add-feed-discover-trigger {
+  margin-top: 8px;
+}
+
 /* Arco's focus lock may wrap the header, body and footer in one flex item. */
 .add-feed-modal > [data-focus-lock-disabled] {
   display: flex;
@@ -360,6 +365,10 @@
     border-radius: 50%;
     content: "";
     transform: translate(-50%, -50%);
+  }
+
+  .add-feed-modal .add-feed-discover-trigger {
+    min-height: var(--mobile-form-control-size);
   }
 
   .add-feed-modal .arco-modal-footer .arco-btn {
