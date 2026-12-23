@@ -21,6 +21,7 @@ import io.github.jfsdias.newsflux.core.SpeechItems
 import io.github.jfsdias.newsflux.core.SpeechNav
 import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.core.Story
+import io.github.jfsdias.newsflux.core.VoiceSearch
 import io.github.jfsdias.newsflux.ml.PhoneModel
 import io.github.jfsdias.newsflux.ml.SummaryText
 import kotlinx.coroutines.runBlocking
@@ -810,5 +811,75 @@ class KeptArticlesTest {
         store.clearAll()
         assertNull(store.takeKeptArticles())
         assertFalse(java.io.File(dir, "articles.json").exists())
+    }
+}
+
+class VoiceSearchTest {
+
+    private fun source(id: Long, title: String) = Source(id, title, "")
+
+    private fun snap(vararg stories: Story) = Snapshot("t", stories.size, stories.toList(), stories.toList())
+
+    private suspend fun match(
+        query: String,
+        sources: List<Source>,
+        snapshot: Snapshot?,
+        sourceStories: suspend (Long) -> List<Story> = { emptyList() },
+    ) = VoiceSearch.match(query, sources, snapshot, sourceStories)
+
+    @Test
+    fun foldDropsCaseAndAccents() {
+        assertEquals("cafe", VoiceSearch.fold("Café"))
+        assertEquals("folha de s.paulo", VoiceSearch.fold("Folha de S.Paulo"))
+        assertTrue(VoiceSearch.fold("  ").isBlank())
+    }
+
+    @Test
+    fun emptyQueryIsTheEssentials() = runBlocking {
+        val s = snap(story(1), story(2, read = true))
+        assertEquals(listOf(1L), match("", emptyList(), s).map { it.id })
+        assertEquals(listOf(1L), match("   ", emptyList(), s).map { it.id })
+        assertEquals(emptyList<Story>(), match("", emptyList(), null))
+    }
+
+    @Test
+    fun wholeSourceNameWinsFirst() = runBlocking {
+        val sources = listOf(source(1, "Folha de S.Paulo"), source(2, "Folha elsewhere"))
+        val s = snap(story(1), story(2))
+        val found = match("folha de s.paulo", sources, s) { id -> listOf(story(100 + id)) }
+        assertEquals(listOf(101L), found.map { it.id }) // the source's own stories, not the snapshot's
+    }
+
+    @Test
+    fun everyWordOfTheQueryInTheSourceName() = runBlocking {
+        val sources = listOf(source(1, "The Verge"), source(2, "Tech News"))
+        val found = match("verge the", sources, snap(story(1))) { id -> listOf(story(50 + id)) }
+        assertEquals(listOf(51L), found.map { it.id })
+        // One word missing from every source name: fall through to the stories.
+        val none = match("verge banana", sources, snap(story(1).copy(title = "Verge banana story"))) { emptyList() }
+        assertEquals(listOf(1L), none.map { it.id })
+    }
+
+    @Test
+    fun storiesMatchWhenTitleOrSourceHasEveryWord() = runBlocking {
+        val s = snap(
+            story(1).copy(title = "Governo anuncia medidas", source = "Folha"),
+            story(2).copy(title = "Sports results", source = "Ge"),
+            story(3).copy(title = "Governo do estado", source = "G1"),
+        )
+        assertEquals(listOf(1L, 3L), match("governo", emptyList(), s).map { it.id }.sorted())
+        assertEquals(listOf(1L), match("governo folha", emptyList(), s).map { it.id }) // the source counts too
+        assertEquals(listOf(2L), match("results ge", emptyList(), s).map { it.id })
+        assertEquals(emptyList<Story>(), match("governo banana", emptyList(), s)) // no match, not an error
+        assertEquals(emptyList<Story>(), match("anything", emptyList(), null))
+    }
+
+    @Test
+    fun accentsAndCaseDoNotMatter() = runBlocking {
+        val sources = listOf(source(7, "Cafés de São Paulo"))
+        val found = match("cafes sao paulo", sources, null) { listOf(story(9)) }
+        assertEquals(listOf(9L), found.map { it.id })
+        val s = snap(story(1).copy(title = "Ação no mercado", source = "Valor"))
+        assertEquals(listOf(1L), match("acao mercado", emptyList(), s).map { it.id })
     }
 }

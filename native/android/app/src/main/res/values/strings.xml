@@ -28,6 +28,7 @@
     <string name="list_essentials">Essentials</string>
     <string name="list_latest">Latest</string>
     <string name="list_starred">Saved</string>
+    <string name="list_sources">Sources</string>
     <string name="action_save">Save</string>
     <string name="action_unsave">Remove from Saved</string>
     <string name="action_read">Mark as read</string>

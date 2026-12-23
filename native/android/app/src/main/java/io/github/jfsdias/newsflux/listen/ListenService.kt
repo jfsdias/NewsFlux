@@ -29,14 +29,22 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import io.github.jfsdias.newsflux.MainActivity
 import io.github.jfsdias.newsflux.R
+import io.github.jfsdias.newsflux.core.Credentials
+import io.github.jfsdias.newsflux.core.SourceStories
 import io.github.jfsdias.newsflux.core.SpeechItems
 import io.github.jfsdias.newsflux.core.SpeechNav
 import io.github.jfsdias.newsflux.core.SpeechState
 import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.core.Story
+import io.github.jfsdias.newsflux.core.VoiceSearch
 import io.github.jfsdias.newsflux.notify.Notifier
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Keeps the reading voice alive with the screen off, and offers it to the lock screen, headphones,
@@ -161,14 +169,44 @@ class ListenService : MediaLibraryService() {
 
     // --- Stories for the car and for "play" with nothing chosen ---
 
+    private val searchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Runs [block] off the calling thread and hands its result to the future. */
+    private fun <T> async(block: suspend () -> T): ListenableFuture<T> {
+        val future = SettableFuture.create<T>()
+        searchScope.launch {
+            try {
+                future.set(block())
+            } catch (e: Exception) {
+                future.setException(e)
+            }
+        }
+        return future
+    }
+
+    /** What a voice query means: a source by name first, else stories with every word, else the Essentials. */
+    private suspend fun search(query: String): List<Story> {
+        val store = Store.of(this)
+        return VoiceSearch.match(query, store.getSources(), store.getSnapshot()) { id ->
+            // The unread stories of the source, through SourceStories.
+            SourceStories.load(store, id, session = { Credentials(this@ListenService).load() })?.stories.orEmpty()
+        }
+    }
+
     private fun lists(): Map<String, List<Story>> {
-        val snapshot = Store.of(this).getSnapshot()
+        val store = Store.of(this)
+        val snapshot = store.getSnapshot()
         val all = snapshot?.let { (it.essentials + it.latest).distinctBy(Story::id) }.orEmpty()
-        return linkedMapOf(
+        val map = linkedMapOf(
             ESSENTIALS to snapshot?.essentials.orEmpty().filter { !it.read },
             LATEST to snapshot?.latest.orEmpty(),
             STARRED to all.filter { it.starred },
         )
+        // The unread stories of each source the widget kept, for search and folders.
+        for ((sourceId, answer) in store.getSourceAnswers()) {
+            if (!answer.gone && answer.stories.isNotEmpty()) map["$SOURCE$sourceId"] = answer.stories
+        }
+        return map
     }
 
     /** One story chosen in a list goes on with the ones after it, as in a music album. */
@@ -237,25 +275,75 @@ class ListenService : MediaLibraryService() {
         override fun onGetChildren(
             session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int,
             params: LibraryParams?,
-        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
-            val children = if (parentId == ROOT) {
-                listOf(
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = async {
+            val children: List<MediaItem> = when {
+                parentId == ROOT -> listOf(
                     folder(ESSENTIALS, getString(R.string.list_essentials)),
                     folder(LATEST, getString(R.string.list_latest)),
                     folder(STARRED, getString(R.string.list_starred)),
+                    folder(SOURCES, getString(R.string.list_sources)),
                 )
-            } else {
-                lists()[parentId]?.map(::playable)
-                    ?: return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE))
+                // The "Sources" folder: the published sources in their order, each a folder of its unread stories.
+                parentId == SOURCES -> Store.of(this@ListenService).getSources().take(MAX_BROWSE_SOURCES)
+                    .map { folder("$SOURCE${it.id}", it.title) }
+                parentId.startsWith(SOURCE) -> {
+                    val id = parentId.removePrefix(SOURCE).toLongOrNull() ?: 0L
+                    val store = Store.of(this@ListenService)
+                    val answer = if (id > 0) {
+                        SourceStories.load(store, id, session = { Credentials(this@ListenService).load() })
+                    } else null
+                    answer?.stories.orEmpty().map(::playable)
+                }
+                else -> lists()[parentId]?.map(::playable)
+                    ?: return@async LibraryResult.ofError<ImmutableList<MediaItem>>(SessionError.ERROR_BAD_VALUE)
             }
             val shown = children.drop((page.toLong() * pageSize).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()).take(pageSize)
-            return Futures.immediateFuture(LibraryResult.ofItemList(shown, params))
+            LibraryResult.ofItemList(shown, params)
         }
 
-        /** The player itself finds the stories behind the ids. */
+        /** Voice search in the car: the query matched, without accents or case. */
+        override fun onSearch(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> = async {
+            search(query) // the results themselves come from onGetSearchResult
+            LibraryResult.ofVoid(params)
+        }
+
+        /** The search results of a voice query; no match is an empty result, never an error. */
+        override fun onGetSearchResult(
+            session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, page: Int, pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = async {
+            val found = search(query).map(::playable)
+            val shown = found.drop((page.toLong() * pageSize).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()).take(pageSize)
+            LibraryResult.ofItemList(shown, params)
+        }
+
+        /** "Play <query> on NewsFlux": the items carry the query in their request metadata. */
         override fun onAddMediaItems(
             mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: List<MediaItem>,
-        ): ListenableFuture<List<MediaItem>> = Futures.immediateFuture(mediaItems.toList())
+        ): ListenableFuture<List<MediaItem>> = async {
+            mediaItems.flatMap { item ->
+                val query = item.requestMetadata?.searchQuery
+                if (query.isNullOrEmpty()) listOf(item) else search(query).map(::playable)
+            }
+        }
+
+        /** The same for setMediaItems, which also carries where to start. */
+        override fun onSetMediaItems(
+            mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: List<MediaItem>,
+            startIndex: Int, startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = async {
+            val resolved = mediaItems.flatMap { item ->
+                val query = item.requestMetadata?.searchQuery
+                if (query.isNullOrEmpty()) listOf(item) else search(query).map(::playable)
+            }
+            if (resolved.isEmpty()) {
+                MediaSession.MediaItemsWithStartPosition(emptyList(), 0, C.TIME_UNSET)
+            } else {
+                MediaSession.MediaItemsWithStartPosition(resolved, startIndex.coerceIn(0, resolved.size - 1), startPositionMs)
+            }
+        }
 
         /** "Play" on headphones or in the car with nothing chosen: the Essentials. */
         override fun onPlaybackResumption(
@@ -278,6 +366,10 @@ class ListenService : MediaLibraryService() {
         private const val ESSENTIALS = "essentials"
         private const val LATEST = "latest"
         private const val STARRED = "starred"
+        private const val SOURCES = "sources"
+        private const val SOURCE = "source/"
+        /** At most this many sources in the car's browse tree. */
+        private const val MAX_BROWSE_SOURCES = 100
         private const val STORY = "entry/"
         private val SPEED = SessionCommand("io.github.jfsdias.newsflux.SPEED", Bundle.EMPTY)
         private val RATES = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)

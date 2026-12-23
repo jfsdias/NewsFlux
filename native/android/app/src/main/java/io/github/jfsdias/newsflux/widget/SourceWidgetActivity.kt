@@ -24,13 +24,12 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import io.github.jfsdias.newsflux.R
 import io.github.jfsdias.newsflux.core.Source
 import io.github.jfsdias.newsflux.core.Store
+import io.github.jfsdias.newsflux.core.VoiceSearch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import java.text.Normalizer
-
 /**
  * The configuration screen of the source widget: pick the one source it shows.
  * RESULT_CANCELED until a source is tapped; then the choice is saved in the
@@ -117,8 +116,8 @@ private class SourceAdapter(private val all: List<Source>, private val current: 
     private var shown = all.toList()
 
     fun filter(query: String) {
-        val q = fold(query)
-        shown = if (q.isEmpty()) all else all.filter { fold(it.title).contains(q) || fold(it.category).contains(q) }
+        val q = VoiceSearch.fold(query)
+        shown = if (q.isEmpty()) all else all.filter { VoiceSearch.fold(it.title).contains(q) || VoiceSearch.fold(it.category).contains(q) }
         notifyDataSetChanged()
     }
 
@@ -138,12 +137,5 @@ private class SourceAdapter(private val all: List<Source>, private val current: 
         check.visibility = if (source.id == current) View.VISIBLE else View.GONE
         check.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(row.context, R.color.colorAccent))
         return row
-    }
-
-    companion object {
-        /** Case and diacritics folded away, so " cafés " finds "cafe". */
-        fun fold(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
-            .lowercase()
     }
 }
