@@ -127,6 +127,82 @@ export default [
     },
   },
   {
+    // Audit P2: no source file grows past 700 lines (all lines counted). Tests are
+    // exempt; the files that were already above 700 when the rule landed keep their
+    // current size as their own limit, listed explicitly below, so they cannot grow.
+    files: ["src/**/*.{js,jsx}"],
+    ignores: ["src/**/*.test.js", "src/**/*.test.jsx"],
+    rules: {
+      "max-lines": ["error", { max: 700 }],
+    },
+  },
+  {
+    files: ["src/utils/entry-presentation.js"],
+    rules: {
+      "max-lines": ["error", { max: 1389 }],
+    },
+  },
+  {
+    files: ["src/utils/auth-apikey.js"],
+    rules: {
+      "max-lines": ["error", { max: 1195 }],
+    },
+  },
+  {
+    files: ["src/components/Sidebar/Sidebar.jsx"],
+    rules: {
+      "max-lines": ["error", { max: 959 }],
+    },
+  },
+  {
+    files: ["src/utils/settings-search.js"],
+    rules: {
+      "max-lines": ["error", { max: 911 }],
+    },
+  },
+  {
+    files: ["src/utils/story-headline-match.js"],
+    rules: {
+      "max-lines": ["error", { max: 843 }],
+    },
+  },
+  {
+    files: ["src/components/MorningEdition/MorningEdition.jsx"],
+    rules: {
+      "max-lines": ["error", { max: 835 }],
+    },
+  },
+  {
+    files: ["src/components/Settings/FeedList.jsx"],
+    rules: {
+      "max-lines": ["error", { max: 832 }],
+    },
+  },
+  {
+    files: ["src/components/Home/HomeEditorial.jsx"],
+    rules: {
+      "max-lines": ["error", { max: 818 }],
+    },
+  },
+  {
+    files: ["src/components/Content/FooterPanel.jsx"],
+    rules: {
+      "max-lines": ["error", { max: 798 }],
+    },
+  },
+  {
+    files: ["src/components/Article/ArticleEntry.jsx"],
+    rules: {
+      "max-lines": ["error", { max: 717 }],
+    },
+  },
+  {
+    files: ["src/utils/feed-triage/triage.js"],
+    rules: {
+      "max-lines": ["error", { max: 707 }],
+    },
+  },
+  {
     files: ["src/components/Article/ArticleTOC.jsx", "src/main.jsx", "src/routes.jsx"],
     rules: {
       "unicorn/filename-case": "off",
