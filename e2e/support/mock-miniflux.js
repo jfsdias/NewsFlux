@@ -458,10 +458,15 @@ const filterEntries = (query, source, all) => {
   }
   const beforeEntryId = query.get("before_entry_id")
   if (beforeEntryId) {
-    const reference = all.find((entry) => String(entry.id) === beforeEntryId)
-    if (reference) {
-      const key = order === "created_at" ? "created_at" : "published_at"
-      list = list.filter((entry) => Date.parse(entry[key]) < Date.parse(reference[key]))
+    if (order === "id") {
+      // Id-ordered paging: entries with an id before the cursor.
+      list = list.filter((entry) => Number(entry.id) < Number(beforeEntryId))
+    } else {
+      const reference = all.find((entry) => String(entry.id) === beforeEntryId)
+      if (reference) {
+        const key = order === "created_at" ? "created_at" : "published_at"
+        list = list.filter((entry) => Date.parse(entry[key]) < Date.parse(reference[key]))
+      }
     }
   }
   const sorted = sortEntries(list, order, query.get("direction") ?? "desc")

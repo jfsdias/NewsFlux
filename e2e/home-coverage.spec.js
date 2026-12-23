@@ -61,6 +61,25 @@ const panoramaHits = (hits) =>
       (hit.startsWith("GET /v1/entries/ids?") && hit.includes("published_after")),
   )
 
+// The panorama hits since a baseline (the mock keeps only the last 60 hits, so this is a multiset
+// difference over the panorama hits, not an index slice).
+const freshPanoramaHits = async (baseline, requests) => {
+  const remaining = new Map()
+  for (const hit of baseline) {
+    remaining.set(hit, (remaining.get(hit) ?? 0) + 1)
+  }
+  const fresh = []
+  for (const hit of panoramaHits(await requests())) {
+    const left = remaining.get(hit) ?? 0
+    if (left > 0) {
+      remaining.set(hit, left - 1)
+    } else {
+      fresh.push(hit)
+    }
+  }
+  return fresh
+}
+
 const CLOSED_PHONES = [
   { id: "iphone-air", width: 420, height: 912 },
   { id: "duo-closed", width: 466, height: 678 },
@@ -211,7 +230,7 @@ test("NF-0402-COVERAGE-DUO-CLOSED: on the closed phones the label counts distinc
   await mock.reset()
   await seedBandStory(mock)
   {
-    const { page, errors } = await openApp({
+    const { page, context, errors } = await openApp({
       path: "/",
       width: 420,
       height: 912,
@@ -280,6 +299,53 @@ test("NF-0402-COVERAGE-DUO-CLOSED: on the closed phones the label counts distinc
     expect(panoramaHits(secondHits).length).toBeGreaterThanOrEqual(2)
     expect(
       panoramaHits(secondHits).some(
+        (hit) => hit.startsWith("GET /v1/entries?") && hit.includes(`after_entry_id=${maxId}`),
+      ),
+    ).toBe(true)
+
+    // A reloadable clock for the five-minute throttle: Date.now() plus an offset the test moves.
+    await context.addInitScript(() => {
+      globalThis.__nfClockOffset = 0
+      const realNow = Date.now.bind(Date)
+      Date.now = () => realNow() + (globalThis.__nfClockOffset ?? 0)
+    })
+    await page.reload()
+    await expect(band(page)).toBeVisible()
+
+    // A Home refresh within five minutes asks only for the unread ids of the window: no entries
+    // page, the cached maxId does not move.
+    const withinBaseline = panoramaHits(await mock.requests())
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur()
+      }
+    })
+    await page.keyboard.press("r")
+    const countFreshHits = async () =>
+      (await freshPanoramaHits(withinBaseline, () => mock.requests())).length
+    await expect.poll(countFreshHits).toBeGreaterThanOrEqual(1)
+    const withinHits = await freshPanoramaHits(withinBaseline, () => mock.requests())
+    expect(withinHits.some((hit) => hit.startsWith("GET /v1/entries?"))).toBe(false)
+    expect(
+      withinHits.some(
+        (hit) => hit.startsWith("GET /v1/entries/ids?") && hit.includes("published_after"),
+      ),
+    ).toBe(true)
+
+    // Past five minutes a Home refresh asks again, only for the ids after the cached maxId, and
+    // the story published since then shows up in the band.
+    const LATE_STORY =
+      "City council approves the riverside cycle plan after a marathon night session"
+    await seedBandStory(mock, LATE_STORY)
+    await page.evaluate(() => {
+      globalThis.__nfClockOffset = 6 * 60_000
+    })
+    const lateBaseline = panoramaHits(await mock.requests())
+    await page.keyboard.press("r")
+    await expect(bandItem(page, LATE_STORY)).toHaveCount(1)
+    const lateHits = await freshPanoramaHits(lateBaseline, () => mock.requests())
+    expect(
+      lateHits.some(
         (hit) => hit.startsWith("GET /v1/entries?") && hit.includes(`after_entry_id=${maxId}`),
       ),
     ).toBe(true)
@@ -469,6 +535,29 @@ test("NF-0403-NO-WRITES: expand, split and undo make zero calls to Miniflux muta
     expect(await mock.mutations()).toEqual([])
     expect(bandErrors).toEqual([])
   }
+
+  // A failed fetch of an unloaded band article: the app goes to the article's own address, where
+  // the reader shows its own error state.
+  await mock.reset()
+  await seedBandStory(mock)
+  await mock.fault("entry", "500")
+  {
+    const { page, errors: fetchErrors } = await openApp({ path: "/", settings: SETTINGS })
+    const bandStoryItem = bandItem(page)
+    await expect(bandStoryItem).toHaveCount(1)
+    await bandTrigger(page).click()
+    await expect(bandStoryItem.locator(".home-coverage-member")).toHaveCount(3)
+    const link = bandStoryItem.locator(".home-coverage-member-link").first()
+    const href = await link.getAttribute("href")
+    await link.click()
+    await expect(page).toHaveURL(new RegExp(`${href}$`))
+    await expect(page.getByRole("alert")).toContainText(
+      "The server could not load this article. Please try again.",
+    )
+    expect(await mock.mutations()).toEqual([])
+    expect(fetchErrors).toEqual([])
+  }
+  await mock.fault("entry", "ok")
 })
 
 test("NF-0403-GROUPING-OFF: with Group stories off there is no coverage UI", async ({
