@@ -80,8 +80,8 @@ Consequences builders must handle:
 - **No leaks.** Switching family updates every interactive state; no stray Arco blue anywhere
   (the Arco `--primary-*` mapping already exists in `applyColor`). In the reader, focus follows the family in the
   polarity of the reader theme; Sepia and Warm night use their own accent (`NF-RTHEME-3`).
-- **The star is always gold.** Saved uses `--nf-favorite` in the lists, the reader's buttons and its first-use guide,
-  with every accent; Catch up uses the brass of its own palette. Read (red) and Summarize (violet) keep their fixed
+- **The star is always gold.** Saved uses `--nf-favorite` in the lists and on the reader's buttons, with every accent;
+  the reader's first-use guide, always dark, uses its dark value, and Catch up the brass of its own palette. Read (red) and Summarize (violet) keep their fixed
   tones on the reader's buttons (D1).
 - **Contrast per family and theme.** Every accent-on-surface and on-accent pair is ≥ 4.5:1 for text
   and ≥ 3:1 for non-text, in light, dark and Black. Dark themes use the dark values from

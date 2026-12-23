@@ -537,15 +537,16 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
         const element = document.querySelector(selector)
         return element ? element.scrollTop + element.clientHeight >= element.scrollHeight - 1 : true
       }, ".entry-list.adaptive-scroll-area-native, .entry-list .simplebar-content-wrapper")
-    for (let step = 0; step < 300; step += 1) {
+    // The second page of the list is asked for at the end of the first: that end is only the real
+    // one when nothing arrives for a second.
+    let stepsAtEnd = 0
+    for (let step = 0; step < 300 && seen.size < 150 && stepsAtEnd < 25; step += 1) {
       await page.mouse.wheel(0, 500)
       await page.waitForTimeout(40)
       for (const id of await entryIds(page)) {
         seen.add(id)
       }
-      if (await atEnd()) {
-        break
-      }
+      stepsAtEnd = (await atEnd()) ? stepsAtEnd + 1 : 0
     }
     // Final passes: settle at the bottom, then scroll back to the top, collecting throughout.
     await page.waitForTimeout(200)
