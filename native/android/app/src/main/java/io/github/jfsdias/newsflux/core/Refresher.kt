@@ -99,9 +99,11 @@ class Refresher(private val context: Context, limitMs: Long = LIMIT_MS) {
         // The account may have changed while the server answered.
         if (!isCurrent(session)) return Outcome.NoSession
         val (entries, total) = fetched
+        val now = Instant.now().toString()
+        store.setLastCheck(now)
         val newStories = store.newIdsAmong(entries.map { it.id })
             .mapNotNull { id -> entries.firstOrNull { it.id == id } }
-        val merged = Merge.mergeSnapshot(store.getSnapshot(), total, entries, Instant.now().toString())
+        val merged = Merge.mergeSnapshot(store.getSnapshot(), total, entries, now)
         store.publish(merged)
         store.markSeen(entries.map { it.id })
         return Outcome.Ok(newStories, entries, entries.size >= total)

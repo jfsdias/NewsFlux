@@ -10,6 +10,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     ) -> Bool {
         Background.register()
         Notifier.prepare()
+        // Capacitor would take this place when the reader loads and drop every notification: see
+        // `handleApplicationNotifications` in capacitor.config.json.
         UNUserNotificationCenter.current().delegate = self
         Hub.shared.start()
         return true

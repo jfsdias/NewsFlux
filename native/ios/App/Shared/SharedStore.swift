@@ -25,6 +25,8 @@ final class SharedStore: @unchecked Sendable {
     struct Status: Codable {
         /// The server refused the key: nothing is sent until the reader signs in again.
         var refused = false
+        /// When the server last answered a refresh made by the phone itself.
+        var checkedAt: String?
     }
 
     let folder: URL

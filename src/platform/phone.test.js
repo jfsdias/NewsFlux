@@ -1,5 +1,6 @@
 /* eslint import/extensions: off -- Native Node ESM tests require explicit file extensions. */
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import { readWindowSegments, setNativeFold } from "../utils/book-fold.js" // eslint-disable-line import/no-relative-parent-imports
@@ -179,4 +180,11 @@ test("only a half-open fold inside the window splits the page", () => {
   )
   assert.equal(setNativeFold(null), true)
   assert.equal(readWindowSegments(win), null)
+})
+
+test("on the iPhone the app itself, not Capacitor, answers for notifications", () => {
+  // Capacitor's own handler shows nothing while the app is open and ignores every tap and button.
+  const file = new URL("../../native/capacitor.config.json", import.meta.url)
+  const { ios } = JSON.parse(readFileSync(file, "utf8"))
+  assert.equal(ios.handleApplicationNotifications, false)
 })

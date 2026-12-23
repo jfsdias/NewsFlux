@@ -1769,6 +1769,8 @@
     "digest_add": "Add a time",
     "digest_remove": "Remove the last time",
     "notifications_blocked": "Notifications are off for NewsFlux in the phone settings.",
+    "background_blocked": "The phone does not let NewsFlux look for stories while it is closed, so new stories send no notification.",
+    "last_check": "Last check: %{time}. The phone decides when to look again.",
     "open_system_settings": "Open phone settings",
     "widgets_section": "Widgets",
     "widget_add": "Add",

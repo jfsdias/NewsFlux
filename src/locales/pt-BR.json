@@ -1769,6 +1769,8 @@
     "digest_add": "Adicionar horário",
     "digest_remove": "Remover o último horário",
     "notifications_blocked": "As notificações do NewsFlux estão desligadas nos ajustes do telefone.",
+    "background_blocked": "O telefone não deixa o NewsFlux procurar notícias enquanto está fechado, então novas notícias não geram aviso.",
+    "last_check": "Última verificação: %{time}. O telefone decide quando verifica de novo.",
     "open_system_settings": "Abrir ajustes do telefone",
     "widgets_section": "Widgets",
     "widget_add": "Adicionar",

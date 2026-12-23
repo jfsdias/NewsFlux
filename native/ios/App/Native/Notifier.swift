@@ -35,8 +35,11 @@ enum Notifier {
         default: "granted"
         }
         let now = settings
+        let status: SharedStore.Status? = SharedStore.shared.read(.status)
         return [
             "permission": permission,
+            "background": await UIApplication.shared.backgroundRefreshStatus == .available,
+            "lastCheck": status?.checkedAt ?? "",
             "settings": [
                 "enabled": now.enabled, "newStories": now.newStories, "feedIds": now.feedIds,
                 "digest": now.digest, "digestTimes": now.digestTimes,
@@ -50,8 +53,10 @@ enum Notifier {
         let before = settings
         SharedStore.shared.save(.notifications, next)
         if next.enabled, next.newStories, !(before.enabled && before.newStories) {
-            // Start from now: what is already on the server is not news.
+            // Start from now: what is already on the server is not news. Recording it here, and not in
+            // the first background run, lets that run already notify.
             SharedStore.shared.update(.seen, SharedStore.Seen()) { $0.primed = false }
+            Task { await Background.refresh(seconds: 25) }
         }
         await scheduleDigests(SharedStore.shared.snapshot)
         Background.schedule()
