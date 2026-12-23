@@ -19,14 +19,17 @@ const FULL_WIDTH_ARTICLE_LIST_LAYOUTS = new Set(["card", "editorial", "list"])
 
 export const isFullWidthArticleListLayout = (layout) => FULL_WIDTH_ARTICLE_LIST_LAYOUTS.has(layout)
 
+// `tracking` is the letter spacing the reader gives the face at text sizes, chosen by eye in WebKit on
+// the dark theme, where light text looks tighter. Faces without one are already open; more than this
+// opens holes between the words.
 const FONT_FAMILY_DEFINITIONS = Object.freeze([
-  { value: "system-ui", labelKey: "appearance.font_family_system" },
-  { value: "sans-serif", label: "Sans-serif" },
-  { value: "serif", label: "Serif" },
+  { value: "system-ui", labelKey: "appearance.font_family_system", tracking: "0.006em" },
+  { value: "sans-serif", label: "Sans-serif", tracking: "0.012em" },
+  { value: "serif", label: "Serif", tracking: "0.012em" },
   { value: "'Fira Sans', sans-serif", label: "Fira Sans" },
   { value: "'Open Sans', sans-serif", label: "Open Sans" },
-  { value: "'Source Sans Pro', sans-serif", label: "Source Sans Pro" },
-  { value: "'Source Serif Pro', serif", label: "Source Serif Pro" },
+  { value: "'Source Sans Pro', sans-serif", label: "Source Sans Pro", tracking: "0.012em" },
+  { value: "'Source Serif Pro', serif", label: "Source Serif Pro", tracking: "0.012em" },
   {
     value: "'Noto Sans', 'Noto Sans SC', sans-serif",
     labelKey: "appearance.font_family_noto_sans",
@@ -42,6 +45,9 @@ const FONT_FAMILY_DEFINITIONS = Object.freeze([
 ])
 
 export const FONT_FAMILIES = Object.freeze(FONT_FAMILY_DEFINITIONS.map(({ value }) => value))
+
+export const getFontTracking = (fontFamily) =>
+  FONT_FAMILY_DEFINITIONS.find(({ value }) => value === fontFamily)?.tracking ?? "normal"
 
 export const THEME_MODE_OPTIONS = Object.freeze([
   { value: "system", labelKey: "appearance.theme_mode_system" },

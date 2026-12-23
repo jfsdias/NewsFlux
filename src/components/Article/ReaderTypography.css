@@ -67,6 +67,19 @@
   }
 }
 
+/* ---------- letter spacing ----------
+ * Each font brings its own (getFontTracking); headings keep their tighter one and code keeps none. Like
+ * hyphenation, only when the article's language is known: those are Latin-script, and spacing would break
+ * the joined letters of a cursive script. */
+.article-container[lang]
+  .article-body
+  :is(p, li, dd, dt, blockquote):not(:is(figure, figcaption, table, pre, .footnotes) *) {
+  letter-spacing: var(--reader-tracking, normal);
+}
+.article-content .article-body :is(code, kbd, samp, pre) {
+  letter-spacing: normal;
+}
+
 /* ---------- page title (existing header markup; size now follows the user's font size) ---------- */
 .article-content .article-header .article-title.arco-typography {
   font-size: clamp(

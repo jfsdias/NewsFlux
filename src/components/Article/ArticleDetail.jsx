@@ -63,6 +63,7 @@ import getEntryDisplayTitle from "@/utils/entry-display-title"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import buildArticleImageModel from "@/utils/images"
 import { resolveWideScreenMode } from "@/utils/immersive-reader"
+import { getFontTracking } from "@/utils/settings-options"
 import { getReaderSourceIdentity } from "@/utils/source-identity"
 import { getSafeExternalUrl } from "@/utils/url"
 import "./ArticleDetail.css"
@@ -404,6 +405,7 @@ const ArticleDetail = forwardRef((_, ref) => {
         "--article-width": articleWidth,
         "--reader-fs": `${fontSize}rem`,
         "--reader-family": fontFamily,
+        "--reader-tracking": getFontTracking(fontFamily),
         ...(immersive ? readerTint.style : null),
       }}
     >

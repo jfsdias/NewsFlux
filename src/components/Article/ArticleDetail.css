@@ -84,9 +84,10 @@
   margin: 16px 0;
 }
 
+/* 600, not 500: the reader's fonts have only 400 and 700 files, and 500 falls back to the regular one. */
 .article-content :is(h1, h2, h3, h4, h5, h6, b, strong) {
   color: var(--color-text-1);
-  font-weight: var(--font-weight-500);
+  font-weight: 600;
 }
 
 .article-content :is(li, p) {
@@ -293,7 +294,7 @@
 .article-body .article-table-scroll > table > :is(thead, tbody, tfoot) > tr > th {
   background-color: var(--color-fill-1);
   color: var(--color-text-1);
-  font-weight: var(--font-weight-500);
+  font-weight: 600;
 }
 
 .article-body .article-table-scroll > table > tr > :is(th, td),
