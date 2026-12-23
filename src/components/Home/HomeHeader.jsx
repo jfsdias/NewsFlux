@@ -6,6 +6,7 @@ import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
 import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle from "@/hooks/useModalToggle"
 import useWindowClass from "@/hooks/useWindowClass"
+import { currentDayState } from "@/store/clockState"
 import { setActiveContent } from "@/store/contentState"
 import { formatHomeDate } from "@/utils/home-essentials"
 
@@ -25,10 +26,11 @@ const HomeHeader = ({ polyglot, search }) => {
   const { isCompact } = useWindowClass()
   // The language actually loaded, so the date matches the interface after an en-US fallback.
   const { language } = useStore(polyglotState, { keys: ["language"] })
+  const today = useStore(currentDayState)
   return (
     <header className="home-header">
       <div className="home-header-title">
-        <span className="home-header-date">{formatHomeDate(new Date(), language)}</span>
+        <span className="home-header-date">{formatHomeDate(new Date(today), language)}</span>
         <h1 tabIndex={-1}>{polyglot.t("settings.post_login_page_option_home")}</h1>
       </div>
       {search}

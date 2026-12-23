@@ -29,6 +29,7 @@ import AccessibleModal from "@/components/ui/AccessibleModal"
 import CustomLink from "@/components/ui/CustomLink"
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import EditFeedModal from "@/components/ui/EditFeedModal"
+import TimeLabel from "@/components/ui/TimeLabel"
 import useAppData from "@/hooks/useAppData"
 import {
   handleBulkFeedRefresh,
@@ -41,7 +42,6 @@ import { invalidateArticleList } from "@/store/contentState"
 import { dataState, setFeedsData } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
-import { generateRelativeTime } from "@/utils/date"
 import {
   feedCheckAge,
   feedCheckTime,
@@ -641,7 +641,7 @@ const FeedList = () => {
           <span>{polyglot.t(`feed_table.health_${feedCheckAge(feed)}`, { smart_count: 1 })}</span>
           {feedCheckTime(feed) !== null && (
             <span className="feed-health-row-labels">
-              {generateRelativeTime(checkedAt, showDetailedRelativeTime)}
+              <TimeLabel detailed={showDetailedRelativeTime} value={checkedAt} />
             </span>
           )}
         </div>

@@ -6,9 +6,10 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from "react"
 import ResponsiveCover from "./ResponsiveCover"
 
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import TimeLabel from "@/components/ui/TimeLabel"
+import useDateLabels from "@/hooks/useDateLabels"
 import useSourceOnlyRevision from "@/hooks/useSourceOnlyRevision"
 import { articleGridCardSettingsState } from "@/store/settingsState"
-import { generateReadingTime, generateRelativeTime } from "@/utils/date"
 import EMPTY_PICTURE_SRC from "@/utils/responsive-cover-placeholder"
 
 import "./ArticleGridCard.css"
@@ -166,6 +167,7 @@ const ArticleGridCard = ({
     showEstimatedReadingTime,
     showFeedIcon,
   } = useStore(articleGridCardSettingsState)
+  const { generateReadingTime } = useDateLabels()
   const showCardSummary = deck === "always" || (deck === "setting" && showCardSummarySetting)
   const candidateKey = JSON.stringify([
     entry.id,
@@ -327,9 +329,11 @@ const ArticleGridCard = ({
             </span>
           </div>
           <div className="grid-card-meta-trailing">
-            <time className="grid-card-time" dateTime={entry.published_at}>
-              {generateRelativeTime(entry.published_at, showDetailedRelativeTime)}
-            </time>
+            <TimeLabel
+              className="grid-card-time"
+              detailed={showDetailedRelativeTime}
+              value={entry.published_at}
+            />
             {quickActions}
           </div>
         </div>

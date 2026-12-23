@@ -3,6 +3,7 @@ import { IconGithub } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 
 import AccessibleModal from "@/components/ui/AccessibleModal"
+import useDateLabels from "@/hooks/useDateLabels"
 import { polyglotState } from "@/hooks/useLanguage"
 import {
   PRODUCT_GITHUB_REPO_PATH,
@@ -10,7 +11,6 @@ import {
   UPSTREAM_GITHUB_REPO_PATH,
   UPSTREAM_NAME,
 } from "@/utils/constants"
-import { formatLocalizedDate } from "@/utils/date"
 import buildInfo from "@/version-info.json"
 import "./AboutModal.css"
 
@@ -20,6 +20,7 @@ const LOGO_URL = `${import.meta.env.BASE_URL}logo192.png`
 
 const AboutModal = ({ visible, onClose }) => {
   const { polyglot } = useStore(polyglotState)
+  const { formatLocalizedDate } = useDateLabels()
   const title = polyglot.t("about.title")
   const unknownLabel = polyglot.t("about.unknown")
   const commitHash = buildInfo.gitHash === "unknown" ? unknownLabel : buildInfo.gitHash

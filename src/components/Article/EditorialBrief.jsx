@@ -3,8 +3,8 @@ import { useStore } from "@nanostores/react"
 import { memo } from "react"
 
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import TimeLabel from "@/components/ui/TimeLabel"
 import { articleCardSettingsState } from "@/store/settingsState"
-import { generateCompactRelativeTime, generateRelativeTime } from "@/utils/date"
 
 // Editorial "brief": a dense, text-only row for items that were already read when laid out.
 const EditorialBrief = ({
@@ -28,11 +28,12 @@ const EditorialBrief = ({
         {metaBadge}
         <span aria-hidden="true">·</span>
         {entry.starred && <IconStarFill aria-hidden="true" className="icon-starred" />}
-        <time className="editorial-brief-time" dateTime={entry.published_at}>
-          {showDetailedRelativeTime
-            ? generateRelativeTime(entry.published_at, true)
-            : generateCompactRelativeTime(entry.published_at)}
-        </time>
+        <TimeLabel
+          compact
+          className="editorial-brief-time"
+          detailed={showDetailedRelativeTime}
+          value={entry.published_at}
+        />
       </div>
       {quickActions}
       <h3 className="article-entry-title editorial-brief-title">{displayTitle}</h3>

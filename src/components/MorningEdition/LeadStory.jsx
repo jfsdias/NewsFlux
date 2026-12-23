@@ -8,9 +8,9 @@ import { StarToggle, StoryEyebrow, StoryLink } from "./StoryParts"
 import ResponsiveCover from "@/components/Article/ResponsiveCover"
 import FeedIcon from "@/components/ui/FeedIcon"
 import useCardTint from "@/hooks/useCardTint"
+import useDateLabels from "@/hooks/useDateLabels"
 import useStoryHold from "@/hooks/useStoryHold"
 import { authState } from "@/store/authState"
-import { generateReadingTime } from "@/utils/date"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 import { canSummarizeStories, isStoryHoldEnabled } from "@/utils/story-hold"
 
@@ -27,6 +27,7 @@ const tintStyle = (tint) => ({
  */
 const LeadStory = ({ entry, isRead, onOpen, onSummarize, onToggleStar, polyglot }) => {
   const tint = useCardTint(entry)
+  const { generateReadingTime } = useDateLabels()
   const [imageFailed, setImageFailed] = useState(false)
   // The card's hold follows the reader's rule: it exists only while the story can be summarized
   // (AI on in the build, a provisioned key); without that a held finger does nothing.

@@ -21,7 +21,7 @@ const HomeListHeader = ({
   searchLabel,
   searchModalVisible,
 }) => {
-  // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: memoizing it is a change of its own, to be measured.
+  // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: measured, and not worth its size (roadmap, 2026-12-23).
   "use no memo"
 
   return (

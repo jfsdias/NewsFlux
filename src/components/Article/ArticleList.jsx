@@ -26,6 +26,7 @@ import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import FadeTransition from "@/components/ui/FadeTransition"
 import useArticleCardActivation from "@/hooks/useArticleCardActivation"
 import useArticleListLayout from "@/hooks/useArticleListLayout"
+import useDateLabels from "@/hooks/useDateLabels"
 import { polyglotState } from "@/hooks/useLanguage"
 import useListContinuity from "@/hooks/useListContinuity"
 import { LIST_HEADER_INSET_PROPERTY } from "@/hooks/useListHeaderInset"
@@ -54,7 +55,6 @@ import {
   updateSettings,
 } from "@/store/settingsState"
 import createArticleListSnapshotIdentity from "@/utils/article-list-snapshot-identity"
-import { formatLocalizedDate } from "@/utils/date"
 import getDuplicateToggleLabel from "@/utils/duplicate-toggle-label"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import listErrorMessage from "@/utils/list-error-message"
@@ -82,7 +82,7 @@ const EMPTY_MESSAGE_KEYS = {
   "no-unread-articles": "article_list.no_unread_articles",
 }
 
-const getEmptyStateSummary = ({ date, query, status }, polyglot) => {
+const getEmptyStateSummary = ({ date, query, status }, polyglot, formatLocalizedDate) => {
   if (!query && !date) {
     return null
   }
@@ -177,6 +177,7 @@ const ArticleList = forwardRef(
       return () => setDuplicateSelectionMode(false)
     }, [selectionMode])
     const { polyglot } = useStore(polyglotState)
+    const { formatLocalizedDate } = useDateLabels()
     const expandedIds = projection.ids
     const toggleGroup = toggleDuplicateGroup
     const groupControl = (entry) => {
@@ -228,7 +229,9 @@ const ArticleList = forwardRef(
     const showStaleRefreshError = hasCurrentSnapshot && isArticleListReady && articleListError
     const showBlockingError = !hasCurrentSnapshot && isArticleListReady && articleListError
     const emptyMessageKey = EMPTY_MESSAGE_KEYS[emptyState?.reason] ?? "article_list.no_articles"
-    const emptySummary = showEmptyState ? getEmptyStateSummary(emptyState.filters, polyglot) : null
+    const emptySummary = showEmptyState
+      ? getEmptyStateSummary(emptyState.filters, polyglot, formatLocalizedDate)
+      : null
     // The unread filter hid every article: one tap shows them all.
     const showAllButton = (
       <Button

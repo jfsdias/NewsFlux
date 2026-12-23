@@ -2,7 +2,7 @@ import { Button, Popover } from "@arco-design/web-react"
 import { IconClockCircle, IconCloseCircle } from "@arco-design/web-react/icon"
 import { useRef, useState } from "react"
 
-import { generateReadableDate } from "@/utils/date"
+import { FullDate } from "@/components/ui/TimeLabel"
 import describeFeedError from "@/utils/feed-error-copy"
 
 // Status never rests on colour alone: Error is a crossed circle, Stale a clock. The word is always
@@ -73,7 +73,7 @@ export const SourceErrorPill = ({ feed, polyglot, retrying, onRetry }) => {
           {feed.checked_at && (
             <div className="feed-health-checked-at">
               <span>{polyglot.t("feed_table.table_checked_at")}</span>
-              <time dateTime={feed.checked_at}>{generateReadableDate(feed.checked_at)}</time>
+              <FullDate value={feed.checked_at} />
             </div>
           )}
           <Button

@@ -5,11 +5,21 @@ import { createServer as createHttpServer } from "node:http"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-import react from "@vitejs/plugin-react"
+import babel from "@rolldown/plugin-babel"
+import react, { reactCompilerPreset } from "@vitejs/plugin-react"
 import { Window } from "happy-dom"
 import { createServer } from "vite"
 
 const root = fileURLToPath(new URL("../../", import.meta.url))
+
+/**
+ * React Compiler as in the shipped page: what it remembers between renders is part of what a test
+ * sees. The preset leaves out modules loaded for a server, which is how the harness loads them all.
+ */
+const shippedCompiler = () => {
+  const preset = reactCompilerPreset()
+  return { ...preset, rolldown: { filter: preset.rolldown.filter } }
+}
 
 /** The page's globals, before any module of the app or React reads them. */
 const installWindow = ({ media }) => {
@@ -58,7 +68,7 @@ export const createDomHarness = async ({ media = {} } = {}) => {
     configFile: false,
     logLevel: "error",
     optimizeDeps: { entries: [], include: [], noDiscovery: true },
-    plugins: [react()],
+    plugins: [react(), babel({ presets: [shippedCompiler()] })],
     resolve: { alias: [{ find: "@", replacement: path.resolve(root, "src") }] },
     root,
     server: { middlewareMode: true, ws: { server: hmrServer } },

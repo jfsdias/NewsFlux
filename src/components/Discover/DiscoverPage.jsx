@@ -2,19 +2,20 @@ import { Button } from "@arco-design/web-react"
 import { IconRefresh } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import dayjs from "dayjs"
 import { useEffect, useMemo } from "react"
 import { Navigate, useSearchParams } from "react-router"
 
 import { FolderChips } from "@/components/MorningEdition/FolderChipRow"
+import TimeLabel from "@/components/ui/TimeLabel"
+import useDateLabels from "@/hooks/useDateLabels"
 import useDiscoverAutoRefresh from "@/hooks/useDiscoverAutoRefresh"
 import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
 import useDiscoverHeadlines from "@/hooks/useDiscoverHeadlines"
 import { polyglotState } from "@/hooks/useLanguage"
+import { currentDayState } from "@/store/clockState"
 import { catalogFeedsState } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
 import { PRODUCT_NAME } from "@/utils/constants"
-import { generateCompactRelativeTime } from "@/utils/date"
 import {
   followedSourceHosts,
   sourceMonogram,
@@ -28,12 +29,6 @@ import "./DiscoverPage.css"
 const SKELETON_ROWS = 5
 // Brazil has one edition; a shared empty list keeps the headlines request from re-running.
 const NO_EDITIONS = []
-
-// "21:40" today, "Tue 21:40" on another day: when the shown headlines were fetched.
-const formatFetchedAt = (iso) => {
-  const fetched = dayjs(iso)
-  return fetched.isSame(dayjs(), "day") ? fetched.format("LT") : fetched.format("ddd LT")
-}
 
 const RegionControl = ({ onSelect, polyglot, regions, selected }) => (
   <div aria-label={polyglot.t("discover.region_group")} className="discover-segmented" role="group">
@@ -67,7 +62,7 @@ const HeadlineRow = ({ actions = null, item, polyglot }) => (
             <span aria-hidden="true" className="discover-row-dot">
               ·
             </span>
-            <time dateTime={item.publishedAt}>{generateCompactRelativeTime(item.publishedAt)}</time>
+            <TimeLabel compact value={item.publishedAt} />
           </>
         )}
       </p>
@@ -117,6 +112,8 @@ const pickFrom = (value, allowed) => (allowed.includes(value) ? value : allowed[
  */
 const DiscoverHeadlines = ({ renderActions, hiddenHosts }) => {
   const { polyglot } = useStore(polyglotState)
+  const { formatDayTime } = useDateLabels()
+  const today = useStore(currentDayState)
   const {
     discoverAutoRefresh,
     discoverBlockedSources,
@@ -264,7 +261,7 @@ const DiscoverHeadlines = ({ renderActions, hiddenHosts }) => {
       <div className="discover-main">
         {data?.stale && data.fetchedAt && status !== "error" && (
           <p className="discover-stale" data-testid="discover-stale" role="status">
-            {polyglot.t("discover.stale", { time: formatFetchedAt(data.fetchedAt) })}
+            {polyglot.t("discover.stale", { time: formatDayTime(data.fetchedAt, today) })}
           </p>
         )}
         {body}

@@ -75,7 +75,7 @@ const SummarySheet = lazy(() => import("@/components/MorningEdition/SummarySheet
 const EMPTY_ATTACHMENTS = { items: [], primaryMedia: null }
 
 const ArticleDetail = forwardRef((_, ref) => {
-  // Not compiled before the split either: memoizing it is a change of its own, to be measured.
+  // Not compiled before the split either: measured, and not worth its size (roadmap, 2026-12-23).
   "use no memo"
 
   const navigate = useNavigate()

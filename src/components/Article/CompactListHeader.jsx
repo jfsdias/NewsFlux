@@ -10,8 +10,8 @@ import { CompactSearchPanel } from "./ListSearch.jsx"
 import ListTitlePicker from "./ListTitlePicker.jsx"
 
 import UndoSlot from "@/components/ui/UndoSlot"
+import useDateLabels from "@/hooks/useDateLabels"
 import { setActiveContent } from "@/store/contentState"
-import { formatLocalizedDate } from "@/utils/date"
 
 const CompactListHeader = ({
   articleListError,
@@ -61,9 +61,10 @@ const CompactListHeader = ({
   onMarkSelectedRead,
   onRefresh,
 }) => {
-  // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: memoizing it is a change of its own, to be measured.
+  // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: measured, and not worth its size (roadmap, 2026-12-23).
   "use no memo"
 
+  const { formatLocalizedDate } = useDateLabels()
   const sortIcon =
     orderDirection === "desc" ? (
       <IconSortDescending aria-hidden="true" />

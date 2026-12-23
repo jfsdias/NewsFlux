@@ -6,11 +6,12 @@ import ArticleCard from "./ArticleCard"
 import ArticleGridCard from "./ArticleGridCard"
 import EditorialBrief from "./EditorialBrief"
 
+import useDateLabels from "@/hooks/useDateLabels"
 import { polyglotState } from "@/hooks/useLanguage"
+import { currentDayState } from "@/store/clockState"
 import { dataState, getDataSessionRevision } from "@/store/dataState"
 import { articleCardSettingsState } from "@/store/settingsState"
 import { fallbackTint } from "@/utils/card-tint"
-import { formatSectionDate } from "@/utils/date"
 import {
   EDITORIAL_IMAGE_CLASSES,
   EDITORIAL_MODULES,
@@ -71,7 +72,8 @@ const SINGLE_ENTRY_MODULES = {
 
 const EditorialSection = ({ dayKey }) => {
   const { polyglot } = useStore(polyglotState)
-  const kind = getEditorialDayKind(dayKey)
+  const { formatSectionDate } = useDateLabels()
+  const kind = getEditorialDayKind(dayKey, new Date(useStore(currentDayState)))
   const label = kind === "date" ? formatSectionDate(dayKey) : polyglot.t(SECTION_LABEL_KEYS[kind])
 
   return (
