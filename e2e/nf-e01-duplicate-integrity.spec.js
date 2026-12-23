@@ -399,7 +399,7 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     // Undo is the safety net, so Mark all runs on the first tap with no confirmation popover.
     await page.getByRole("button", { name: "Mark all as read", exact: true }).first().click()
     await expect(page.getByText("Mark all as read?")).toHaveCount(0)
-    await expect(page.getByRole("alert")).toBeVisible()
+    await expect(page.locator(".nf-undo-status:not(:empty)")).toBeVisible()
     await expect
       .poll(async () => {
         const readIds = await mock.readIds()

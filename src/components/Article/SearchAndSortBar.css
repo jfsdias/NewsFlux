@@ -929,3 +929,11 @@ body[arco-theme="dark"]
   color: var(--nf-text-primary);
   opacity: 0.4;
 }
+
+/* The Undo pill takes the count / "Updated" block's place in the secondary row: the row keeps its
+   height (min-height 52px) and the filter pills keep their position, so nothing moves. */
+.list-header-undo-pill {
+  flex: none;
+  height: 44px;
+  margin-inline-start: auto;
+}

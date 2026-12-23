@@ -48,6 +48,7 @@ import {
   markSidebarSourceEntriesAsRead,
   requestSidebarMarkAllRead,
 } from "@/utils/sidebar-mark-all-read"
+import { dismissUndoNotice, showUndoNotice } from "@/utils/undo-notice"
 
 const updateEntriesAsRead = (entryIds) => {
   const { activeContent } = contentState.get()
@@ -121,7 +122,7 @@ const useSourceActions = ({ containerSelector }) => {
       refreshCounts,
       invalidateArticleList,
       onConsume: (consumedToken) =>
-        Notification.remove(getMarkAllReadUndoNotificationId(consumedToken)),
+        dismissUndoNotice(getMarkAllReadUndoNotificationId(consumedToken)),
       onError: () => {
         Notification.error({
           title: polyglot.t("article_list.mark_all_as_read_error"),
@@ -181,7 +182,7 @@ const useSourceActions = ({ containerSelector }) => {
       const previousUndoToken = markAllReadUndoActions.getCurrentToken()
       markAllReadUndoActions.clear()
       if (previousUndoToken !== null) {
-        Notification.remove(getMarkAllReadUndoNotificationId(previousUndoToken))
+        dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
       }
 
       const entryIds = [...markedEntryIds]
@@ -197,15 +198,15 @@ const useSourceActions = ({ containerSelector }) => {
           { entryIds, sessionRevision },
           {
             durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-            onExpire: () => Notification.remove(getMarkAllReadUndoNotificationId(token)),
+            onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
           },
         )
-        Notification.success({
+        showUndoNotice({
           id: getMarkAllReadUndoNotificationId(token),
-          className: UNDO_SNACKBAR_CLASS_NAME,
-          title: polyglot.t(feedback.titleKey, feedback.titleParams),
+          message: polyglot.t(feedback.titleKey, feedback.titleParams),
           duration: MARK_ALL_READ_UNDO_DURATION_MS,
-          btn: createUndoButton(token),
+          undoLabel: polyglot.t("actions.undo"),
+          onUndo: () => void handleUndoMarkAllRead(token),
           onClose: () => markAllReadUndoActions.clear(token),
         })
       } else {
@@ -232,14 +233,14 @@ const useSourceActions = ({ containerSelector }) => {
           const previousUndoToken = markAllReadUndoActions.getCurrentToken()
           markAllReadUndoActions.clear()
           if (previousUndoToken !== null) {
-            Notification.remove(getMarkAllReadUndoNotificationId(previousUndoToken))
+            dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
           }
           let token
           token = markAllReadUndoActions.replace(
             { entryIds: feedback.undoEntryIds, sessionRevision },
             {
               durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-              onExpire: () => Notification.remove(getMarkAllReadUndoNotificationId(token)),
+              onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
             },
           )
           Notification.warning({

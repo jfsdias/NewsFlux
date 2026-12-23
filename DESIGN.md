@@ -206,8 +206,14 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
 | Secondary    | Long press, or `⋯` | Share, open original, mute source, "Why is this large?", mark as clickbait/propaganda |
 | Many at once | Multi-select bar   | Mark read, save, **mark as clickbait/propaganda**, **not clickbait** [owner]          |
 
-Every reversible action commits at once and offers **Undo** in a toast for about 4 seconds; no
-confirm dialog [lead]. Detailed tiers: `docs/design/LIST_ACTION_HIERARCHY.md`.
+Every reversible action commits at once and offers **Undo** for about 4 seconds; no
+confirm dialog [lead]. The Undo offer has a fixed place in the chrome and never lies over a
+story: on phone lists a pill in the header's second row (in place of the count / "Updated" block,
+so nothing moves), in rail windows a round button directly below the rail's last button (absolutely
+placed, so no rail button moves), and on Home a round button immediately before Search. Only where
+no such place exists (the Sources page) does the offer fall back to the snackbar for the time that
+remains. Warnings and errors with an error text to read keep the snackbar. Detailed tiers:
+`docs/design/LIST_ACTION_HIERARCHY.md`.
 
 ## 6. Bars, selectors and settings
 

@@ -49,6 +49,7 @@ import {
 } from "@/utils/mark-all-read-undo"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
 import { getNextUnreadSource } from "@/utils/source-navigation"
+import { dismissUndoNotice, showUndoNotice } from "@/utils/undo-notice"
 import "./FooterPanel.css"
 
 const updateEntriesAsRead = (entryIds) => {
@@ -198,7 +199,7 @@ const FooterPanel = ({
       refreshCounts,
       invalidateArticleList,
       onConsume: (consumedToken) =>
-        Notification.remove(getMarkAllReadUndoNotificationId(consumedToken)),
+        dismissUndoNotice(getMarkAllReadUndoNotificationId(consumedToken)),
       onError: () => {
         Notification.error({
           title: polyglot.t("article_list.mark_all_as_read_error"),
@@ -215,7 +216,7 @@ const FooterPanel = ({
       refreshCounts,
       invalidateArticleList,
       onConsume: (consumedToken) =>
-        Notification.remove(getMarkAllReadUndoNotificationId(consumedToken)),
+        dismissUndoNotice(getMarkAllReadUndoNotificationId(consumedToken)),
       onError: () => {
         Notification.error({
           title: polyglot.t("article_list.mark_older_as_read_error"),
@@ -321,7 +322,7 @@ const FooterPanel = ({
       const previousUndoToken = markAllReadUndoActions.getCurrentToken()
       markAllReadUndoActions.clear()
       if (previousUndoToken !== null) {
-        Notification.remove(getMarkAllReadUndoNotificationId(previousUndoToken))
+        dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
       }
       const undoEntryIds = [...markedEntryIds]
       const feedback = createBulkReadFeedback({
@@ -336,22 +337,15 @@ const FooterPanel = ({
           { entryIds: undoEntryIds, sessionRevision },
           {
             durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-            onExpire: () => Notification.remove(getMarkAllReadUndoNotificationId(token)),
+            onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
           },
         )
-        Notification.success({
+        showUndoNotice({
           id: getMarkAllReadUndoNotificationId(token),
-          className: UNDO_SNACKBAR_CLASS_NAME,
-          title: polyglot.t(feedback.titleKey, feedback.titleParams),
+          message: polyglot.t(feedback.titleKey, feedback.titleParams),
           duration: MARK_ALL_READ_UNDO_DURATION_MS,
-          btn: (
-            <Button
-              className={UNDO_BUTTON_CLASS_NAME}
-              onClick={() => void handleUndoMarkAllRead(token)}
-            >
-              {polyglot.t("actions.undo")}
-            </Button>
-          ),
+          undoLabel: polyglot.t("actions.undo"),
+          onUndo: () => void handleUndoMarkAllRead(token),
           onClose: () => markAllReadUndoActions.clear(token),
         })
       } else {
@@ -385,14 +379,14 @@ const FooterPanel = ({
           const previousUndoToken = markAllReadUndoActions.getCurrentToken()
           markAllReadUndoActions.clear()
           if (previousUndoToken !== null) {
-            Notification.remove(getMarkAllReadUndoNotificationId(previousUndoToken))
+            dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
           }
           let token
           token = markAllReadUndoActions.replace(
             { entryIds: feedback.undoEntryIds, sessionRevision },
             {
               durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-              onExpire: () => Notification.remove(getMarkAllReadUndoNotificationId(token)),
+              onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
             },
           )
           Notification.warning({
@@ -520,7 +514,7 @@ const FooterPanel = ({
         const previousUndoToken = markAllReadUndoActions.getCurrentToken()
         markAllReadUndoActions.clear()
         if (previousUndoToken !== null) {
-          Notification.remove(getMarkAllReadUndoNotificationId(previousUndoToken))
+          dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
         }
 
         let token
@@ -528,7 +522,7 @@ const FooterPanel = ({
           { entryIds: result.acknowledgedIds, sessionRevision },
           {
             durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-            onExpire: () => Notification.remove(getMarkAllReadUndoNotificationId(token)),
+            onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
           },
         )
         const notification = {
@@ -546,29 +540,27 @@ const FooterPanel = ({
           onClose: () => markAllReadUndoActions.clear(token),
         }
 
+        const feedback = createBulkReadFeedback({
+          operation: "older",
+          status: result.status,
+          acknowledgedIds: result.acknowledgedIds,
+          requestedCount: result.requestedCount,
+          scope: scopeLabel,
+        })
         if (result.status === "partial") {
-          const feedback = createBulkReadFeedback({
-            operation: "older",
-            status: result.status,
-            acknowledgedIds: result.acknowledgedIds,
-            requestedCount: result.requestedCount,
-            scope: scopeLabel,
-          })
+          // A warning with an error text to read stays an Arco notice with its Undo, unchanged.
           Notification.warning({
             ...notification,
             title: polyglot.t(feedback.titleKey, feedback.titleParams),
           })
         } else {
-          const feedback = createBulkReadFeedback({
-            operation: "older",
-            status: result.status,
-            acknowledgedIds: result.acknowledgedIds,
-            requestedCount: result.requestedCount,
-            scope: scopeLabel,
-          })
-          Notification.success({
-            ...notification,
-            title: polyglot.t(feedback.titleKey, feedback.titleParams),
+          showUndoNotice({
+            id: getMarkAllReadUndoNotificationId(token),
+            message: polyglot.t(feedback.titleKey, feedback.titleParams),
+            duration: MARK_ALL_READ_UNDO_DURATION_MS,
+            undoLabel: polyglot.t("actions.undo"),
+            onUndo: () => void handleUndoOlderRead(token),
+            onClose: () => markAllReadUndoActions.clear(token),
           })
         }
       } else {

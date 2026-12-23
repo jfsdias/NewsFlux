@@ -15,6 +15,7 @@ import SearchAndSortBar from "@/components/Article/SearchAndSortBar"
 import MutedNotice from "@/components/Mutes/MutedNotice"
 import MuteSourceDialog from "@/components/Mutes/MuteSourceDialog"
 import FadeTransition from "@/components/ui/FadeTransition"
+import UndoSlot from "@/components/ui/UndoSlot"
 import ReaderCommandsContext from "@/contexts/reader-commands-context"
 import useAppData from "@/hooks/useAppData"
 import useArticleList from "@/hooks/useArticleList"
@@ -29,7 +30,7 @@ import useMarkSelectedOwnerMarks from "@/hooks/useMarkSelectedOwnerMarks"
 import useMarkSelectedRead from "@/hooks/useMarkSelectedRead"
 import useReaderNavigation from "@/hooks/useReaderNavigation"
 import useReaderSurface from "@/hooks/useReaderSurface"
-import useScreenWidth, { hasCoarsePointerState } from "@/hooks/useScreenWidth"
+import useScreenWidth, { hasCoarsePointerState, isShortWindowState } from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import {
   contentState,
@@ -183,6 +184,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
   const { refreshFeedData } = useAppData()
   const { isBelowMedium } = useScreenWidth()
   const hasCoarsePointer = useStore(hasCoarsePointerState)
+  const isShortWindow = useStore(isShortWindowState)
   // Touch lists scroll natively: the glass header overlays them and the rows scroll under it.
   const isListHeaderOverlay = !isRailLayout && (isBelowMedium || hasCoarsePointer)
   const entryColRef = useRef(null)
@@ -534,18 +536,28 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
                   className="list-control-rail"
                   role="group"
                 >
-                  <div ref={setRailTop} className="list-rail-group" />
-                  <div className="list-rail-group list-rail-group-end">
-                    <FooterPanel
-                      rail
-                      agePresetDays={agePresetDays}
-                      bulkOperationsDisabled={selectionBusy}
-                      getEntries={getEntries}
-                      info={info}
-                      refreshArticleList={fetchArticleListWithRelatedData}
-                      onAgePresetDaysChange={setAgePresetDays}
-                      onMarkAllReadJumpPendingChange={setMarkAllReadJumpRequestKey}
-                    />
+                  <div className="list-rail-stack">
+                    <div ref={setRailTop} className="list-rail-group" />
+                    <div className="list-rail-group list-rail-group-end">
+                      <FooterPanel
+                        rail
+                        agePresetDays={agePresetDays}
+                        bulkOperationsDisabled={selectionBusy}
+                        getEntries={getEntries}
+                        info={info}
+                        refreshArticleList={fetchArticleListWithRelatedData}
+                        onAgePresetDaysChange={setAgePresetDays}
+                        onMarkAllReadJumpPendingChange={setMarkAllReadJumpRequestKey}
+                      />
+                    </div>
+                    {/* The Undo offer hangs directly below the rail's last button, absolutely
+                        placed, so no rail button ever moves. Windows lower than 520px have no
+                        room for it: the slot does not register there and the fallback applies. */}
+                    {!isShortWindow && (
+                      <div className="list-rail-undo-slot">
+                        <UndoSlot look="round" />
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (

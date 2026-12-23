@@ -46,6 +46,7 @@ import HomeHeader from "@/components/Home/HomeHeader"
 import AccessibleModal from "@/components/ui/AccessibleModal"
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import UndoSlot from "@/components/ui/UndoSlot"
 import useContentContext from "@/hooks/useContentContext"
 import { polyglotState } from "@/hooks/useLanguage"
 import useListHeaderCollapse from "@/hooks/useListHeaderCollapse"
@@ -78,6 +79,7 @@ import { fallbackTint } from "@/utils/card-tint"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { formatLocalizedDate, generateRelativeTime, getStartOfToday } from "@/utils/date"
 import { pickHeroImage } from "@/utils/list-views"
+import { undoNoticeState } from "@/utils/undo-notice"
 import "./SearchAndSortBar.css"
 import "./ListChrome.css"
 
@@ -702,9 +704,13 @@ const SearchAndSortBar = ({
   const [calendarVisible, setCalendarVisible] = useState(false)
   const searchPanelId = `list-search-${useId()}`
   const searchButtonRef = useRef(null)
+  // A pending Undo offer with reveal unfolds a folded header while it lasts (a local condition on
+  // top of search's own; `isForcedVisible` keeps meaning exactly what it meant for search).
+  const undoNotice = useStore(undoNoticeState)
+  const undoRevealPending = Boolean(undoNotice?.reveal)
   const isHeaderCollapsed = useListHeaderCollapse({
     enabled: isCompactHeader,
-    isForcedVisible: searchModalVisible || calendarVisible || selectionMode,
+    isForcedVisible: searchModalVisible || calendarVisible || selectionMode || undoRevealPending,
     resetKey: `${infoFrom}:${infoId}:${filterString}:${isArticleListReady}`,
     scrollContainerRef: entryListRef,
   })
@@ -830,14 +836,17 @@ const SearchAndSortBar = ({
         <HomeHeader
           polyglot={polyglot}
           search={
-            <ActiveButton
-              plain
-              active={!!filterString}
-              expanded={searchModalVisible}
-              icon={<IconSearch aria-hidden="true" />}
-              tooltip={searchLabel}
-              onClick={openSearchModal}
-            />
+            <>
+              <UndoSlot plain look="round" />
+              <ActiveButton
+                plain
+                active={!!filterString}
+                expanded={searchModalVisible}
+                icon={<IconSearch aria-hidden="true" />}
+                tooltip={searchLabel}
+                onClick={openSearchModal}
+              />
+            </>
           }
         />
         <SearchModal
@@ -966,15 +975,22 @@ const SearchAndSortBar = ({
               <div className="list-header-collapsible-inner">
                 <div className="list-header-row list-header-row-secondary">
                   <ArticleStatusFilter source={infoFrom} variant="pills" />
-                  {isArticleListReady && !articleListError && (
-                    <div className="list-header-status">
-                      {count >= 0 && (
-                        <span className="list-header-meta list-header-count">
-                          {getCountLabel()}
-                        </span>
-                      )}
-                      <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
-                    </div>
+                  {undoNotice ? (
+                    // The Undo offer has a fixed place: in place of the count / "Updated" block,
+                    // so neither the row's height nor the filter pills move by a pixel.
+                    <UndoSlot className="list-header-undo-pill" look="pill" />
+                  ) : (
+                    isArticleListReady &&
+                    !articleListError && (
+                      <div className="list-header-status">
+                        {count >= 0 && (
+                          <span className="list-header-meta list-header-count">
+                            {getCountLabel()}
+                          </span>
+                        )}
+                        <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
+                      </div>
+                    )
                   )}
                 </div>
               </div>
@@ -1174,6 +1190,7 @@ const SearchAndSortBar = ({
         />
         {!selectionMode && (
           <>
+            <UndoSlot look="round" />
             <ActiveButton
               active={!!filterString}
               expanded={searchModalVisible}

@@ -234,8 +234,32 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 8px;
   pointer-events: none;
+}
+
+/* The rail's buttons stack in one column; the Undo slot anchors to the stack's bottom edge. */
+.list-rail-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The Undo slot hangs directly below the rail's last button, out of flow, so no rail button ever
+   moves when an offer appears or expires. */
+.list-rail-undo-slot {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline: 0;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.list-rail-undo-slot .nf-undo-slot {
+  pointer-events: auto;
 }
 
 .list-rail-group {

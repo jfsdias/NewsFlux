@@ -31,6 +31,7 @@ import {
 } from "@/utils/mark-all-read-undo"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
 import runSelectedReadBatches from "@/utils/selected-read-operation"
+import { dismissUndoNotice, showUndoNotice } from "@/utils/undo-notice"
 
 const useMarkSelectedRead = (selection) => {
   const { polyglot } = useStore(polyglotState)
@@ -62,7 +63,7 @@ const useMarkSelectedRead = (selection) => {
           }
         },
         onConsume: (consumedToken) =>
-          Notification.remove(getMarkAllReadUndoNotificationId(consumedToken)),
+          dismissUndoNotice(getMarkAllReadUndoNotificationId(consumedToken)),
         onError: () => {
           if (sessionRevision === getDataSessionRevision()) {
             Notification.error({
@@ -80,7 +81,7 @@ const useMarkSelectedRead = (selection) => {
       const previousUndoToken = markAllReadUndoActions.getCurrentToken()
       markAllReadUndoActions.clear()
       if (previousUndoToken !== null) {
-        Notification.remove(getMarkAllReadUndoNotificationId(previousUndoToken))
+        dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
       }
 
       let token
@@ -88,7 +89,7 @@ const useMarkSelectedRead = (selection) => {
         { entryIds: acknowledgedIds, sessionRevision },
         {
           durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-          onExpire: () => Notification.remove(getMarkAllReadUndoNotificationId(token)),
+          onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
         },
       )
       const notification = {
@@ -130,9 +131,13 @@ const useMarkSelectedRead = (selection) => {
           content: countsError.message,
         })
       } else {
-        Notification.success({
-          ...notification,
-          title: polyglot.t(feedback.titleKey, feedback.titleParams),
+        showUndoNotice({
+          id: getMarkAllReadUndoNotificationId(token),
+          message: polyglot.t(feedback.titleKey, feedback.titleParams),
+          duration: MARK_ALL_READ_UNDO_DURATION_MS,
+          undoLabel: polyglot.t("actions.undo"),
+          onUndo: () => void handleUndo(token, sessionRevision),
+          onClose: () => markAllReadUndoActions.clear(token),
         })
       }
     },
