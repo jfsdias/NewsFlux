@@ -171,7 +171,7 @@ test("A11Y_NAMED_NAV: the Sidebar root is a named navigation landmark", () => {
 })
 
 test("A11Y_READER_H1: the article title uses heading level one", () => {
-  const article = parseJsx("src/components/Article/ArticleDetail.jsx")
+  const article = parseJsx("src/components/Article/ReaderArticleHeader.jsx")
   const title = jsxElements(article, "Typography.Title").find(
     (element) => stringAttribute(element, "className") === "article-title",
   )
@@ -180,7 +180,7 @@ test("A11Y_READER_H1: the article title uses heading level one", () => {
 })
 
 test("A11Y_SOURCE_H1_NORMALIZATION: source h1 nodes are rendered as h2", () => {
-  const article = parseJsx("src/components/Article/ArticleDetail.jsx")
+  const article = parseJsx("src/components/Article/ArticleHtmlOptions.jsx")
   const h1Case = collect(
     article,
     (candidate) =>

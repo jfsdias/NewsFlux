@@ -52,13 +52,14 @@ test("Plyr audio harness uses a valid local WAV fixture", () => {
 
 test("inline video and enclosure media retain their existing Plyr routes", () => {
   const article = readSource("src/components/Article/ArticleDetail.jsx")
+  const htmlOptions = readSource("src/components/Article/ArticleHtmlOptions.jsx")
   const enclosure = readSource("src/components/Article/EnclosurePlayer.jsx")
 
-  assert.match(article, /case "video":\s*\{\s*return handleVideo\(node\)/)
-  assert.match(article, /<PlyrPlayer poster=\{thumbnailUrl\} src=\{playlistUrl\} \/>/)
+  assert.match(htmlOptions, /case "video":\s*\{\s*return handleVideo\(node\)/)
+  assert.match(htmlOptions, /<PlyrPlayer poster=\{thumbnailUrl\} src=\{playlistUrl\} \/>/)
   assert.match(article, /<EnclosurePlayer[\s\S]*?enclosure=\{primaryMedia\}/)
   assert.match(enclosure, /import PlyrPlayer from "@\/components\/ui\/LazyPlyrPlayer"/)
-  assert.doesNotMatch(article, /case "audio":/)
+  assert.doesNotMatch(htmlOptions, /case "audio":/)
 })
 
 test("HLS.js and Safari native-HLS fallback remain present and unchanged in behavior", () => {

@@ -6,14 +6,15 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8")
 
 test("Reader summary has one surface, the sheet, and starts only from a tap", async () => {
   const component = await read("src/components/Article/ArticleDetail.jsx")
+  const summarySheetHook = await read("src/hooks/useReaderSummarySheet.js")
   // No inline summary box in the article: the summary sheet is the one surface.
   assert.doesNotMatch(component, /article-intelligence-summary/u)
   assert.doesNotMatch(component, /<ArticleSummaryStates/u)
   assert.match(component, /<SummarySheet[\s\S]*articleSummary=\{articleSummary\}/u)
   // The tap that opens the sheet sends: Summarize inside its click, the hold as it fires.
   assert.match(component, /onOpen: tapSummarize/u)
-  assert.match(component, /onHold: holdSummarize/u)
-  assert.match(component, /startsSummaryOnOpen\(/u)
+  assert.match(summarySheetHook, /onHold: holdSummarize/u)
+  assert.match(summarySheetHook, /startsSummaryOnOpen\(/u)
   // Nothing is summarized when an article opens.
   assert.doesNotMatch(component, /useEffect\([^)]*(articleSummary\.summarize|startSummary)/su)
   const hook = await read("src/hooks/useArticleSummary.js")
