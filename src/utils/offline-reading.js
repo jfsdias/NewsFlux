@@ -139,6 +139,15 @@ export const clearOfflineData = async () => {
   await readOffline((runtime) => runtime.clear())
 }
 
+// Offline reading is off. The copy may be from an earlier visit that nothing has read yet, so the
+// device is asked, not the state. With changes still to send it stays, and the next opening,
+// foregrounding or reconnection tries again.
+const retireOfflineCopy = async () => {
+  if (await readOffline((runtime) => runtime.retire())) {
+    resetOfflineState()
+  }
+}
+
 let lastSyncAt = 0
 
 /**
@@ -153,9 +162,7 @@ export const syncOfflineCopy = async () => {
     return "skipped"
   }
   if (getSettings("offlineArticleLimit") <= 0) {
-    if (offlineState.get().available) {
-      await clearOfflineData()
-    }
+    await retireOfflineCopy()
     return "skipped"
   }
   if (!canKeepOfflineCopy()) {

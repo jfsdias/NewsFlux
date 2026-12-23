@@ -500,6 +500,74 @@ test("clearing removes entries, queued changes and images", async () => {
   assert.equal(imageCache.stored.size, 0)
 })
 
+test("the copy leaves out the sign-in details and private addresses of each feed", async () => {
+  const secrets = {
+    apprise_service_urls: "secret-apprise",
+    cookie: "secret-cookie",
+    ntfy_topic: "secret-topic",
+    password: "secret-password",
+    proxy_url: "secret-proxy",
+    username: "secret-username",
+    webhook_url: "secret-webhook",
+  }
+  const { runtime, server, store } = setup({
+    entries: [makeEntry(1, { feed: { ...feed, ...secrets } })],
+    recentSnapshot: (path) => (path === "/v1/feeds" ? answer : undefined),
+    takeArrivals: async () => ({
+      receivedAt: 2000,
+      response: { total: 1, entries: [makeEntry(2, { feed: { ...feed, ...secrets } })] },
+    }),
+  })
+  const answer = [{ ...feed, ...secrets }]
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+
+  const list = await runtime.readEntryList("/v1/entries")
+  assert.deepEqual(
+    list.entries.map((entry) => entry.feed),
+    [feed, feed],
+  )
+  assert.deepEqual(await runtime.readSnapshot("/v1/feeds"), [feed])
+  const kept = await Promise.all(["meta", "entries", "actions"].map((name) => store.getAll(name)))
+  assert.doesNotMatch(JSON.stringify(kept), /secret-/)
+  // What the app is showing keeps the server's answer.
+  assert.equal(answer[0].password, "secret-password")
+  assert.equal(server.entries.get(1).feed.cookie, "secret-cookie")
+})
+
+test("turning offline reading off sends the waiting changes before the copy goes", async () => {
+  const { runtime, server, imageCache, published, settings, store } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+  settings.offlineArticleLimit = 0
+
+  server.fail = networkError
+  assert.equal(await runtime.retire(), false)
+  assert.equal(published.pending.size, 1)
+  assert.equal(published.available, true)
+
+  server.fail = null
+  assert.equal(await runtime.retire(), true)
+  assert.deepEqual(server.puts, [{ entry_ids: [1], status: "read" }])
+  assert.equal(published.pending.size, 0)
+  assert.equal(published.available, false)
+  assert.equal(imageCache.stored.size, 0)
+  assert.deepEqual(await store.getAll("entries"), [])
+
+  server.gets.length = 0
+  assert.equal(await runtime.retire(), false)
+  assert.deepEqual(server.gets, [])
+})
+
+test("turning offline reading off without waiting changes needs no connection", async () => {
+  const { runtime, server, published } = setup()
+  await runtime.sync()
+
+  server.fail = networkError
+  assert.equal(await runtime.retire(), true)
+  assert.equal(published.available, false)
+})
+
 test("the setting at zero keeps no copy", async () => {
   const { runtime, server } = setup({ limit: 0 })
 

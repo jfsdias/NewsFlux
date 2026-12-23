@@ -33,6 +33,7 @@ const calls = []
 const runtime = {
   result: undefined,
   queued: true,
+  retired: false,
   syncResult: { status: "synced", entryCount: 3 },
   syncError: null,
   readEntryList: async (url) => {
@@ -48,6 +49,10 @@ const runtime = {
   },
   clear: async () => {
     calls.push(["clear"])
+  },
+  retire: async () => {
+    calls.push(["retire"])
+    return runtime.retired
   },
   sync: async () => {
     calls.push(["sync"])
@@ -82,6 +87,7 @@ beforeEach(() => {
   calls.length = 0
   runtime.result = undefined
   runtime.queued = true
+  runtime.retired = false
   runtime.syncResult = { status: "synced", entryCount: 3 }
   runtime.syncError = null
   globalThis.navigator.onLine = true
@@ -212,13 +218,29 @@ test("syncOfflineCopy reports failed when the sync itself throws", async () => {
   assert.equal(offlineState.get().unreachable, true)
 })
 
-test("syncOfflineCopy reports skipped without a connection or with offline reading off", async () => {
+test("syncOfflineCopy reports skipped without a connection", async () => {
   globalThis.navigator.onLine = false
   assert.equal(await syncOfflineCopy(), "skipped")
   assert.deepEqual(calls, [])
+})
 
-  globalThis.navigator.onLine = true
+test("with offline reading off, a copy left from before goes even if nothing read it yet", async () => {
   globalThis.__offlineSettings.offlineArticleLimit = 0
+  runtime.retired = true
+  offlineState.setKey("unreachable", true)
+
   assert.equal(await syncOfflineCopy(), "skipped")
-  assert.deepEqual(calls, [])
+  assert.deepEqual(calls, [["retire"]])
+  assert.equal(offlineState.get().unreachable, false)
+})
+
+test("with offline reading off, changes that could not be sent stay in sight", async () => {
+  globalThis.__offlineSettings.offlineArticleLimit = 0
+  offlineState.setKey("available", true)
+  setPendingEntryChanges(new Map([[1, { status: "read" }]]))
+
+  assert.equal(await syncOfflineCopy(), "skipped")
+  assert.deepEqual(calls, [["retire"]])
+  assert.equal(offlineState.get().pendingCount, 1)
+  assert.equal(offlineState.get().available, true)
 })

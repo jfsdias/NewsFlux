@@ -7,6 +7,7 @@ import {
 } from "./action-queue"
 import { getGloballyHiddenFeedIds, parseEntryQuery, runEntryQuery } from "./entry-query"
 import { collectEntryImages } from "./image-cache"
+import { toKeptEntry, toKeptSnapshot } from "./private-fields"
 
 import { validateMinifluxEntryList } from "@/utils/miniflux-response-validation"
 import {
@@ -247,7 +248,8 @@ export const createOfflineRuntime = ({
       return { ...value, unreads }
     })
 
-  const writeEntries = async (store, nextEntries, removedIds = []) => {
+  const writeEntries = async (store, newEntries, removedIds = []) => {
+    const nextEntries = newEntries.map((entry) => toKeptEntry(entry))
     await store.write("entries", {
       put: nextEntries.map((entry) => ({ id: entry.id, entry, savedAt: now() })),
       remove: removedIds,
@@ -535,7 +537,7 @@ export const createOfflineRuntime = ({
         { key: "account", value: meta },
         ...OFFLINE_SNAPSHOT_PATHS.map((path, index) => ({
           key: `response:${path}`,
-          value: snapshots[index],
+          value: toKeptSnapshot(path, snapshots[index]),
         })),
       ],
     })
@@ -575,6 +577,21 @@ export const createOfflineRuntime = ({
       await wipe(await getStore())
     })
 
+  // Offline reading was turned off: changes made without a connection are sent first, then the copy
+  // goes. False when there is no copy, or while those changes still wait for the server.
+  const retire = () =>
+    exclusive(async () => {
+      if (!(await isAvailable())) {
+        return false
+      }
+      const { stopped } = await replayLocked()
+      if (stopped) {
+        return false
+      }
+      await wipe(await getStore())
+      return true
+    })
+
   const getSummary = () =>
     exclusive(async () => {
       const meta = await activate()
@@ -612,6 +629,7 @@ export const createOfflineRuntime = ({
     readEntryList,
     readSnapshot,
     replay,
+    retire,
     sync,
   }
 }
