@@ -186,7 +186,7 @@ Recorded from the owner's answers on 2026-12-20. Each approved item is authoriza
   - NF-0402 `HOME_HARD_NEGATIVE_GATE=FAIL_FOR_PROMOTION` and real-corpus validation remain open.
   - Physical-device QA on iPhone Duo and Z Fold 8 pending.
   - "Para você": approved to start with local signals (B6, 2026-12-20); the NF-0905 14-day validation gate still applies. Relevance review remains gated on an owner decision.
-  - Flaky test: FEED-TRIAGE-15 (from #456) failed once in CI on #465 with 12 unexpected mark-read mutations during scroll; passed on rerun and 8/8 locally. Cause: the scroll-read batch (50 ms) could land after the resume snapshot. The test waits for the batch since #510.
+  - Flaky test: FEED-TRIAGE-15 (from #456) failed once in CI on #465 with 12 unexpected mark-read mutations during scroll; passed on rerun and 8/8 locally. Cause: the scroll-read batch (50 ms) could land after the resume snapshot. The test waits for the batch since #493.
 
 ---
 

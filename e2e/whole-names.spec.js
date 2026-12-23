@@ -210,11 +210,14 @@ test("WHOLE-NAME-4-420: the offline notice and the rail are read in full in Port
     settings: { themeMode: "dark", markReadBy: "view", language: "pt-BR" },
   })
   await expect(page.locator("a.article-entry").first()).toBeVisible()
-  // The longest rail label takes a second line inside its 64px button.
+  // Every rail label fits its 64px button; the longest takes a second line.
   await page.setViewportSize(FOLD)
   const catchUp = page.locator(".medium-navigation-item", { hasText: "Colocar em dia" })
   await expectWhole(catchUp.locator(".medium-navigation-label"), "Colocar em dia")
   await expectWhole(catchUp, "Colocar em dia")
+  for (const label of await page.locator(".medium-navigation-label").all()) {
+    await expectWhole(label, /\S/u)
+  }
   await page.setViewportSize(NARROW)
 
   await page.evaluate(() => navigator.serviceWorker.ready)

@@ -26,7 +26,9 @@ test("accepts a server address whose host has no dot (QA-009)", () => {
 })
 
 test("still rejects what is not a server address", () => {
-  for (const server of ["miniflux", "http://", "not a url", "http://not a url", ""]) {
+  const rejected = ["miniflux", "http://", "not a url", "http://not a url", ""]
+  // No dot is needed, but the protocol still has to be a web one.
+  for (const server of [...rejected, "javascript:alert(1)", "data:text/html,x", "ws://miniflux"]) {
     assert.equal(isValidAuth({ server, token: "token" }), false, server)
     assert.equal(isLegacyPasswordAuth({ server, username: "reader", password: "pw" }), false)
   }
