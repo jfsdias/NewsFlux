@@ -66,12 +66,21 @@ test("every action is pinned to a full commit SHA", () => {
   }
 })
 
-test("static checks run ESLint and Prettier", () => {
+test("static checks run ESLint, the type gate and Prettier, in that order", () => {
   const { workflow } = readWorkflow()
   const commands = runCommands(workflow.jobs.static)
 
   assert.ok(commands.includes("pnpm lint"))
+  assert.ok(commands.includes("pnpm types:check"), "the Static checks job runs the type gate")
   assert.ok(commands.includes("pnpm format:check"))
+  assert.ok(
+    commands.indexOf("pnpm lint") < commands.indexOf("pnpm types:check"),
+    "types:check runs after ESLint",
+  )
+  assert.ok(
+    commands.indexOf("pnpm types:check") < commands.indexOf("pnpm format:check"),
+    "Prettier runs last",
+  )
 })
 
 test("source and script tests run on every supported Node version", () => {
@@ -149,6 +158,7 @@ test("package scripts cover every source and script test file", () => {
     "pnpm run test:src && pnpm run test:scripts && pnpm run test:ops && pnpm run test:research",
   )
   assert.equal(scripts["knip:check"], "node scripts/check-knip-baseline.js")
+  assert.equal(scripts["types:check"], "node scripts/check-types.js")
 })
 
 test("package scripts invoked by CI retain effective verification commands", () => {
@@ -167,6 +177,7 @@ test("no-op and swallowed-error package script mutations are rejected", () => {
     "test:research",
     "build",
     "knip:check",
+    "types:check",
     "test:e2e",
     "test:e2e:run",
   ]

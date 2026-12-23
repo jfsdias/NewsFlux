@@ -16,6 +16,13 @@ export const shallowEqual = (left, right) => {
   )
 }
 
+/**
+ * @template V, S
+ * @param {import("nanostores").Store<V>} store
+ * @param {(value: V) => S} selector
+ * @param {(left: S, right: S) => boolean} [isEqual]
+ * @returns {import("nanostores").ReadableAtom<S>}
+ */
 export const selectStore = (store, selector, isEqual = Object.is) => {
   let hasSelection = false
   let selection
@@ -32,6 +39,14 @@ export const selectStore = (store, selector, isEqual = Object.is) => {
   })
 }
 
+/**
+ * Sets a whole store, or one key of an object store; the value or a function of the current one.
+ * @template T
+ * @template {keyof T} [K=keyof T]
+ * @param {import("nanostores").WritableAtom<T>} store
+ * @param {K | null} [key]
+ * @returns {(updater?: unknown) => void}
+ */
 const createSetter =
   (store, key = null) =>
   (updater) => {

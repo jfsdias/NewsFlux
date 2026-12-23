@@ -41,6 +41,9 @@ jobs:
       - name: Run ESLint
         run: pnpm lint
 
+      - name: Run the type gate against the accepted baseline
+        run: pnpm types:check
+
       - name: Run Prettier check
         run: pnpm format:check
 

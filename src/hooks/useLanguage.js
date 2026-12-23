@@ -15,6 +15,9 @@ import { defaultInterfaceLanguage } from "@/utils/settings-schema"
 // dayjs locale names differ from the interface language codes ("pt-BR" -> "pt-br").
 const dayjsLocaleFor = (language) => (language === "pt-BR" ? "pt-br" : "en")
 
+// Typed as loaded: App shows nothing until the first language is published, so no component meets
+// the `null` it starts with.
+/** @type {import("nanostores").MapStore<{ polyglot: import("@/app-types").Polyglot, language: string }>} */
 export const polyglotState = map({
   polyglot: null,
   // The language actually loaded and published. It differs from the language setting when a

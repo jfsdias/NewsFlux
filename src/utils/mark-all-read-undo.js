@@ -54,6 +54,10 @@ export const createTimedOneShotActionStore = ({
       clear(token)
       return value
     },
+    /**
+     * @param {unknown} value
+     * @param {{ durationMs?: number, onExpire?: () => void }} [options]
+     */
     replace(value, { durationMs = MARK_ALL_READ_UNDO_DURATION_MS, onExpire } = {}) {
       clear()
       const token = ++nextToken

@@ -203,6 +203,16 @@ export default [
     },
   },
   {
+    // `pnpm types:check` only says something about types that are really stated.
+    files: ["src/**/*.{js,jsx}"],
+    rules: {
+      "no-warning-comments": [
+        "error",
+        { terms: ["@ts-nocheck", "@ts-ignore", "{any}"], location: "anywhere" },
+      ],
+    },
+  },
+  {
     files: ["src/components/Article/ArticleTOC.jsx", "src/main.jsx", "src/routes.jsx"],
     rules: {
       "unicorn/filename-case": "off",

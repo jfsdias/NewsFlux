@@ -87,7 +87,10 @@ const withSafeRequestError = (request) =>
     throw createSafeRequestError(error)
   })
 
-const apiClient = createApiClient()
+// The methods the app adds to the client come right below.
+const apiClient = /** @type {import("@/app-types").ApiClient} */ (
+  /** @type {unknown} */ (createApiClient())
+)
 const rawRequest = apiClient.raw
 apiClient.raw = (url, options = {}) =>
   withSafeRequestError(rawRequest(url, applyRawMutationRetryPolicy(options)))

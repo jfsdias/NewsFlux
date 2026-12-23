@@ -88,6 +88,13 @@ const ENTRY_LOAD_ERROR_KEYS = {
 
 const getEntryLoadErrorKey = (category) => ENTRY_LOAD_ERROR_KEYS[category] ?? "request_error"
 
+/**
+ * @param {object} props
+ * @param {{ from: string, id?: string | number | null }} props.info
+ * @param {(status: string, starred: boolean, filterParams: object) => Promise<unknown>} props.getEntries
+ * @param {import("react").ComponentType} [props.listContent] what stands in for the article list
+ * @param {string | number} [props.entryIdOverride]
+ */
 const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }) => {
   const { from: source, id: sourceId } = info
   const navigate = useNavigate()
