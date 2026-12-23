@@ -582,13 +582,17 @@ const HomeEditorial = ({
     () => (essentialsEnabled ? essentialItems.map(({ entry }) => entry.id) : []),
     [essentialsEnabled, essentialItems],
   )
-  // The panorama band (NF-0906): on with both "Home panorama" and "Group stories", loaded once per
-  // Home snapshot from the 24 h headline rows. Focus on one source, preferences and affinity never
-  // touch it. `atTop` is the reader's position: no jumping while a new load runs.
+  // The panorama band (NF-0906): on with both "Home panorama" and "Group stories". Its key changes
+  // with every loaded Home snapshot (pull to refresh, resume), so each one loads again — and nothing
+  // starts before a snapshot is loaded. Focus on one source, preferences and affinity never touch it.
+  // `atTop` is the reader's position: no jumping while a new load runs.
   const catalogFeedsById = useStore(catalogFeedsByIdState)
+  const panoramaSnapshotKey = activeSession
+    ? `${requestKey}#${activeSession.snapshotRevision}`
+    : null
   const panoramaCandidates = useHomePanorama({
     enabled: homePanorama === true && grouping === true,
-    snapshotKey: requestKey,
+    snapshotKey: panoramaSnapshotKey,
     atTop: !scrolled,
   })
   const liveEntryById = useMemo(
