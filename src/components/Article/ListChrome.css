@@ -410,7 +410,8 @@ body[arco-theme="dark"]
 
 @supports (animation-timeline: scroll()) {
   .adaptive-scroll-area-native.entry-list-with-chrome::before {
-    animation: list-clock-band linear both;
+    /* WebKit takes no duration as zero and would show the band at once; the scroll sets the pace. */
+    animation: list-clock-band 1ms linear both;
     animation-timeline: scroll(nearest block);
     animation-range: 0 32px;
   }
