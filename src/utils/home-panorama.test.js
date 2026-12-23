@@ -315,6 +315,18 @@ test("pickPanorama: a split member leaves its story, the representative never do
   assert.equal(limited[0].id, 200)
 })
 
+test("pickPanorama: without scopes, the first five candidates in their order", () => {
+  const rows = Array.from({ length: 7 }, (_, n) =>
+    storyRows(1000 + n * 10, [1, 2, 3], story(n), 5 + n * 10),
+  ).flat()
+  const candidates = selectPanoramaCandidates(rows, { feedsById: feedsById(3), now: NOW })
+  assert.equal(candidates.length, 7)
+  assert.deepEqual(
+    pickPanorama(candidates).map(({ id }) => id),
+    [1000, 1010, 1020, 1030, 1040],
+  )
+})
+
 // Feeds 1-3 local, 4-6 national, 7-9 world, 10-12 in an unmarked folder.
 const SCOPE_BY_FEED = new Map(
   ["local", "national", "world"].flatMap((scope, group) =>
