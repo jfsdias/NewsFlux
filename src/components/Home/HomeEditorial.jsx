@@ -16,7 +16,7 @@ import SkippedNotice from "@/components/SkippedNotice"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import useArticleCardActivation from "@/hooks/useArticleCardActivation"
 import useHomeEssentialsModel from "@/hooks/useHomeEssentialsModel"
-import useHomePanorama from "@/hooks/useHomePanorama"
+import useHomePanoramaStories from "@/hooks/useHomePanoramaStories"
 import useHomeReaderProjectionPublisher from "@/hooks/useHomeReaderProjectionPublisher"
 import useHomeScrolled from "@/hooks/useHomeScrolled"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -24,7 +24,6 @@ import useReadOnScroll from "@/hooks/useReadOnScroll"
 import { publishHomeStories } from "@/platform/home-stories"
 import { contentState, mutedProjectionState } from "@/store/contentState"
 import {
-  catalogFeedsByIdState,
   dataState,
   getDataSessionRevision,
   globallyHiddenFeedIdsState,
@@ -52,7 +51,6 @@ import {
   transitionHomeSession,
 } from "@/utils/home-editorial-session"
 import { getHomeIdentityKey } from "@/utils/home-page"
-import { PANORAMA_MIN_OUTLETS, pickPanorama, pickRepresentative } from "@/utils/home-panorama"
 import {
   HOME_PERSONALIZATION_FRESHNESS_WINDOW,
   HOME_STARRED_PROFILE_LIMIT,
@@ -69,7 +67,6 @@ import { createHomePersonalizationProfile } from "@/utils/home-personalization-p
 import { projectHomePersonalization } from "@/utils/home-personalization-projection"
 import { HOME_RESUME_COALESCE_MS, shouldRefreshHomeOnResume } from "@/utils/home-resume-refresh"
 import { partitionMutedEntries } from "@/utils/mutes"
-import { countOutlets } from "@/utils/story-outlets"
 
 import "./HomeEditorial.css"
 
@@ -586,76 +583,27 @@ const HomeEditorial = ({
   // with every loaded Home snapshot (pull to refresh, resume), so each one loads again — and nothing
   // starts before a snapshot is loaded. Focus on one source, preferences and affinity never touch it.
   // `atTop` is the reader's position: no jumping while a new load runs.
-  const catalogFeedsById = useStore(catalogFeedsByIdState)
   const panoramaSnapshotKey = activeSession
     ? `${requestKey}#${activeSession.snapshotRevision}`
     : null
-  const panoramaCandidates = useHomePanorama({
-    enabled: homePanorama === true && grouping === true,
-    snapshotKey: panoramaSnapshotKey,
-    atTop: !scrolled,
-  })
   const liveEntryById = useMemo(
     () => new Map(entries.map((entry) => [String(entry.id), entry])),
     [entries],
   )
-  // Mutes apply at render time, with the same mutes, clock and scope as Essentials: a story that
-  // falls under three outlets because of a mute leaves. A member that is a loaded entry is
-  // replaced by the live one; a member without a feed gets the catalog feed. A mute can hide the
-  // representative: the representative is then again the newest member with a headline that is
-  // not thin — no such member, no story — so the id always stays among the entries.
-  const panoramaView = useMemo(() => {
-    if (panoramaCandidates.length === 0) {
-      return panoramaCandidates
-    }
-    const next = []
-    for (const candidate of panoramaCandidates) {
-      const { visible } = partitionMutedEntries(candidate.entries, mutes, {
-        now: muteClock,
-        scope: muteScope,
-      })
-      const members = visible.map((row) => {
-        const member = liveEntryById.get(String(row.id)) ?? row
-        if (member.feed != null) {
-          return member
-        }
-        const catalogFeed = catalogFeedsById.get(String(member.feed_id ?? member.feed?.id))
-        return catalogFeed ? { ...member, feed: catalogFeed } : member
-      })
-      if (
-        countOutlets(
-          members.map((member) => ({
-            siteUrl: member.feed?.site_url,
-            feedId: member.feed_id ?? member.feed?.id,
-          })),
-        ) < PANORAMA_MIN_OUTLETS
-      ) {
-        continue
-      }
-      const representative = pickRepresentative(members)
-      if (!representative) {
-        continue
-      }
-      next.push({
-        ...candidate,
-        id: representative.id,
-        entries: [representative, ...members.filter((member) => member !== representative)],
-      })
-    }
-    return next
-  }, [panoramaCandidates, mutes, muteClock, muteScope, liveEntryById, catalogFeedsById])
-  // A story appears once on Home: a candidate the Essentials already shows (by id or by a
-  // linked headline) is left out; with Essentials off nothing is shown. Split members leave their
-  // story.
+  // What Essentials shows, so no story appears twice; with Essentials off nothing is shown there.
   const shownPanoramaEntries = useMemo(
     () =>
       essentialsEnabled ? essentialItems.flatMap(({ entry, others }) => [entry, ...others]) : [],
     [essentialsEnabled, essentialItems],
   )
-  const panoramaStories = useMemo(
-    () => pickPanorama(panoramaView, { shownEntries: shownPanoramaEntries, excludedEntryIds }),
-    [panoramaView, shownPanoramaEntries, excludedEntryIds],
-  )
+  const panoramaStories = useHomePanoramaStories({
+    enabled: homePanorama === true && grouping === true,
+    snapshotKey: panoramaSnapshotKey,
+    atTop: !scrolled,
+    liveEntryById,
+    shownEntries: shownPanoramaEntries,
+    excludedEntryIds,
+  })
   const composition = useMemo(
     () =>
       projection

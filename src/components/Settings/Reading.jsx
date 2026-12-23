@@ -1,6 +1,7 @@
 import { Button, InputNumber, Message, Radio, Select, Slider, Switch } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 
+import PanoramaFolders from "./PanoramaFolders"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
@@ -169,6 +170,8 @@ const Reading = () => {
             onChange={(value) => updateSettings({ homePanorama: value })}
           />
         </SettingItem>
+
+        {groupHomeStories && homePanorama && <PanoramaFolders />}
 
         <SettingItem
           description={polyglot.t("settings.feed_triage_description")}

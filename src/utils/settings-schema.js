@@ -33,6 +33,7 @@ import { DEFAULT_SWIPE_LEFT_ACTION, SWIPE_LEFT_ACTIONS } from "@/utils/entry-swi
 import { createDefaultHomePages, sanitizeHomePages } from "@/utils/home-page"
 import { DEFAULT_WIDE_SCREEN_MODE, WIDE_SCREEN_MODES } from "@/utils/immersive-reader"
 import { DEFAULT_LIST_RAIL_BUTTONS, sanitizeListRailButtons } from "@/utils/list-rail-buttons"
+import { sanitizePanoramaScopes } from "@/utils/panorama-scopes"
 import { READER_LINE_HEIGHTS, READER_THEME_AUTO, READER_THEMES } from "@/utils/reader-themes"
 import {
   ARTICLE_LIST_LAYOUTS,
@@ -246,6 +247,8 @@ const SETTINGS_SCHEMA = {
   // The Home panorama band (NF-0906): stories three or more outlets published in the last 24 h.
   // Keeps the last day's headlines on this device.
   homePanorama: booleanSetting(true),
+  // Which folders are local, national or world for that band: { [Miniflux category id]: scope }.
+  panoramaScopes: { defaultValue: {}, sanitize: sanitizePanoramaScopes },
   homeQuietSourceDiversity: booleanSetting(false),
   // The immersive reader (full-bleed hero, image tint, side rail) is the default presentation;
   // off restores the classic reader with its top and bottom bars.
