@@ -7,6 +7,9 @@ const authToken = (page) =>
     return raw ? (JSON.parse(raw).token ?? "") : ""
   })
 
+// The list's own notice: the Undo place keeps a status region of its own, empty, on every list.
+const staleNotice = (page) => page.locator(".article-list-stale-state[role=status]")
+
 const isArticleEntriesRequest = (url) =>
   url.pathname === "/v1/entries" && url.searchParams.has("limit")
 
@@ -145,7 +148,7 @@ test.describe("F12 Miniflux failures", () => {
     // the scenario does not depend on which lazy chunks were fetched before the outage.
     await context.route(`${mock.url}/**`, (route) => route.abort("connectionfailed"))
     await page.getByRole("button", { name: "Refresh" }).first().click()
-    await expect(page.getByRole("status")).toContainText(
+    await expect(staleNotice(page)).toContainText(
       "Could not refresh. Showing the articles already loaded.",
     )
     expect(await entryIds(page)).toEqual(loadedIds)
@@ -209,7 +212,7 @@ test.describe("F12 Miniflux failures", () => {
     await expect(page.getByRole("button", { name: "Refresh" }).first()).toBeFocused()
 
     releaseRefresh()
-    await expect(page.getByRole("status")).toContainText(
+    await expect(staleNotice(page)).toContainText(
       "Could not refresh. Showing the articles already loaded.",
     )
     expect(await cards(page).count()).toBe(loadedCount)
@@ -219,7 +222,7 @@ test.describe("F12 Miniflux failures", () => {
     await expect(page.getByRole("alert")).toHaveCount(0)
 
     await refreshButton.click()
-    await expect(page.getByRole("status")).toContainText(
+    await expect(staleNotice(page)).toContainText(
       "Could not refresh. Showing the articles already loaded.",
     )
     expect(await entryIds(page), "malformed HTTP 200 keeps the committed list").toEqual(loadedIds)
@@ -245,11 +248,11 @@ test.describe("F12 Miniflux failures", () => {
 
     await context.unrouteAll()
     await mock.inject(1)
-    const retryButton = page.getByRole("status").getByRole("button", { name: "Retry" })
+    const retryButton = staleNotice(page).getByRole("button", { name: "Retry" })
     await retryButton.focus()
     await retryButton.press("Enter")
     await expect(cards(page).first()).toHaveAttribute("data-entry-id", /1\d{3}/)
-    await expect(page.getByRole("status")).toHaveCount(0)
+    await expect(staleNotice(page)).toHaveCount(0)
     const mutationsAfterRetry = await mock.mutations()
     expect(mutationsAfterRetry.length).toBe(mutationCount + 1)
   })

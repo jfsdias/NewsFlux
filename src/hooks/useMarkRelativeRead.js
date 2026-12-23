@@ -34,6 +34,7 @@ import {
 import markRelativeEntriesAsRead from "@/utils/mark-relative-read"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
 import { getRelativeUnreadTargetIds } from "@/utils/relative-read-targets"
+import { dismissUndoNotice, showUndoNotice } from "@/utils/undo-notice"
 
 const updateEntriesAsRead = (entryIds) => {
   const { activeContent } = contentState.get()
@@ -65,7 +66,7 @@ const useMarkRelativeRead = () => {
         refreshCounts,
         invalidateArticleList,
         onConsume: (consumedToken) =>
-          Notification.remove(getMarkAllReadUndoNotificationId(consumedToken)),
+          dismissUndoNotice(getMarkAllReadUndoNotificationId(consumedToken)),
         onError: () => {
           Notification.error({
             title: polyglot.t("article_list.mark_relative_as_read_error"),
@@ -81,7 +82,7 @@ const useMarkRelativeRead = () => {
       const previousUndoToken = markAllReadUndoActions.getCurrentToken()
       markAllReadUndoActions.clear()
       if (previousUndoToken !== null) {
-        Notification.remove(getMarkAllReadUndoNotificationId(previousUndoToken))
+        dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
       }
 
       let token
@@ -89,7 +90,7 @@ const useMarkRelativeRead = () => {
         { entryIds: acknowledgedIds, sessionRevision },
         {
           durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-          onExpire: () => Notification.remove(getMarkAllReadUndoNotificationId(token)),
+          onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
         },
       )
       const notification = {
@@ -104,15 +105,20 @@ const useMarkRelativeRead = () => {
         onClose: () => markAllReadUndoActions.clear(token),
       }
       if (feedback.notificationType === "warning") {
+        // A warning with an error text to read stays an Arco notice with its Undo, unchanged.
         Notification.warning({
           ...notification,
           title: polyglot.t(feedback.titleKey, feedback.titleParams),
           ...(content && { content }),
         })
       } else {
-        Notification.success({
-          ...notification,
-          title: polyglot.t(feedback.titleKey, feedback.titleParams),
+        showUndoNotice({
+          id: getMarkAllReadUndoNotificationId(token),
+          message: polyglot.t(feedback.titleKey, feedback.titleParams),
+          duration: MARK_ALL_READ_UNDO_DURATION_MS,
+          undoLabel: polyglot.t("actions.undo"),
+          onUndo: () => void handleUndo(token),
+          onClose: () => markAllReadUndoActions.clear(token),
         })
       }
     },

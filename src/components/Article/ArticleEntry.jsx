@@ -1,4 +1,4 @@
-import { Button, Divider, Dropdown, Menu, Notification, Tooltip } from "@arco-design/web-react/es"
+import { Divider, Dropdown, Menu, Tooltip } from "@arco-design/web-react/es"
 import {
   IconArrowDown,
   IconArrowUp,
@@ -53,13 +53,12 @@ import { feedTriageT } from "@/utils/feed-triage/strings"
 import {
   createTimedOneShotActionStore,
   MARK_ALL_READ_UNDO_DURATION_MS,
-  UNDO_BUTTON_CLASS_NAME,
-  UNDO_SNACKBAR_CLASS_NAME,
 } from "@/utils/mark-all-read-undo"
 import { showOwnerMarkToast } from "@/utils/owner-mark-feedback"
 import { PROMINENCE_WEIGHTS } from "@/utils/prominence/score"
 import { getRelativeUnreadTargetIds } from "@/utils/relative-read-targets"
 import { getSourceDisplayName } from "@/utils/source-identity"
+import { dismissUndoNotice, showUndoNotice } from "@/utils/undo-notice"
 
 import "./ArticleEntry.css"
 
@@ -287,19 +286,19 @@ const ArticleEntry = ({
       const previousToken = entrySwipeUndoActions.getCurrentToken()
       if (previousToken !== null) {
         entrySwipeUndoActions.clear(previousToken)
-        Notification.remove(getEntrySwipeUndoNotificationId(previousToken))
+        dismissUndoNotice(getEntrySwipeUndoNotificationId(previousToken))
       }
       let token
       token = entrySwipeUndoActions.replace(
         { action, entryId: entry.id, expected },
         {
           durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-          onExpire: () => Notification.remove(getEntrySwipeUndoNotificationId(token)),
+          onExpire: () => dismissUndoNotice(getEntrySwipeUndoNotificationId(token)),
         },
       )
       const undo = () => {
         const pending = entrySwipeUndoActions.consume(token)
-        Notification.remove(getEntrySwipeUndoNotificationId(token))
+        dismissUndoNotice(getEntrySwipeUndoNotificationId(token))
         if (!pending) {
           return
         }
@@ -313,17 +312,15 @@ const ArticleEntry = ({
           toggleForSwipe(pending.action, latest)
         }
       }
-      Notification.success({
+      // reveal: false — one swiped row never unfolds a folded header; the same swipe reverses it.
+      showUndoNotice({
         id: getEntrySwipeUndoNotificationId(token),
-        className: UNDO_SNACKBAR_CLASS_NAME,
-        title: polyglot.t(done),
-        content: displayTitle,
+        message: polyglot.t(done),
+        detail: displayTitle,
         duration: MARK_ALL_READ_UNDO_DURATION_MS,
-        btn: (
-          <Button className={UNDO_BUTTON_CLASS_NAME} onClick={undo}>
-            {polyglot.t("actions.undo")}
-          </Button>
-        ),
+        reveal: false,
+        undoLabel: polyglot.t("actions.undo"),
+        onUndo: undo,
         onClose: () => entrySwipeUndoActions.clear(token),
       })
     },

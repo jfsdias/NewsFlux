@@ -26,7 +26,7 @@ import {
   visibleCategoriesState,
   visibleFeedsState,
 } from "@/store/dataState"
-import { settingsState, updateSettings } from "@/store/settingsState"
+import { listRailButtonsState, settingsState, updateSettings } from "@/store/settingsState"
 import {
   AGE_BASED_READ_PRESETS,
   getAgeReadConfirmationBoundaries,
@@ -38,6 +38,7 @@ import { createBulkReadFeedback, getBulkReadScopeLabel } from "@/utils/bulk-read
 import { confirmDialogProps } from "@/utils/confirm-dialog"
 import { get24HoursAgoTimestamp } from "@/utils/date"
 import { runEntryMutation } from "@/utils/entry-mutation-state"
+import { resolveListRailVisibleButtons } from "@/utils/list-rail-buttons"
 import {
   getMarkAllReadUndoNotificationId,
   MARK_ALL_READ_UNDO_DURATION_MS,
@@ -49,6 +50,7 @@ import {
 } from "@/utils/mark-all-read-undo"
 import reconcileEntriesAfterMarkRead from "@/utils/reconcile-entries-after-mark-read"
 import { getNextUnreadSource } from "@/utils/source-navigation"
+import { dismissUndoNotice, showUndoNotice } from "@/utils/undo-notice"
 import "./FooterPanel.css"
 
 const updateEntriesAsRead = (entryIds) => {
@@ -198,7 +200,7 @@ const FooterPanel = ({
       refreshCounts,
       invalidateArticleList,
       onConsume: (consumedToken) =>
-        Notification.remove(getMarkAllReadUndoNotificationId(consumedToken)),
+        dismissUndoNotice(getMarkAllReadUndoNotificationId(consumedToken)),
       onError: () => {
         Notification.error({
           title: polyglot.t("article_list.mark_all_as_read_error"),
@@ -215,7 +217,7 @@ const FooterPanel = ({
       refreshCounts,
       invalidateArticleList,
       onConsume: (consumedToken) =>
-        Notification.remove(getMarkAllReadUndoNotificationId(consumedToken)),
+        dismissUndoNotice(getMarkAllReadUndoNotificationId(consumedToken)),
       onError: () => {
         Notification.error({
           title: polyglot.t("article_list.mark_older_as_read_error"),
@@ -321,7 +323,7 @@ const FooterPanel = ({
       const previousUndoToken = markAllReadUndoActions.getCurrentToken()
       markAllReadUndoActions.clear()
       if (previousUndoToken !== null) {
-        Notification.remove(getMarkAllReadUndoNotificationId(previousUndoToken))
+        dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
       }
       const undoEntryIds = [...markedEntryIds]
       const feedback = createBulkReadFeedback({
@@ -336,22 +338,15 @@ const FooterPanel = ({
           { entryIds: undoEntryIds, sessionRevision },
           {
             durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-            onExpire: () => Notification.remove(getMarkAllReadUndoNotificationId(token)),
+            onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
           },
         )
-        Notification.success({
+        showUndoNotice({
           id: getMarkAllReadUndoNotificationId(token),
-          className: UNDO_SNACKBAR_CLASS_NAME,
-          title: polyglot.t(feedback.titleKey, feedback.titleParams),
+          message: polyglot.t(feedback.titleKey, feedback.titleParams),
           duration: MARK_ALL_READ_UNDO_DURATION_MS,
-          btn: (
-            <Button
-              className={UNDO_BUTTON_CLASS_NAME}
-              onClick={() => void handleUndoMarkAllRead(token)}
-            >
-              {polyglot.t("actions.undo")}
-            </Button>
-          ),
+          undoLabel: polyglot.t("actions.undo"),
+          onUndo: () => void handleUndoMarkAllRead(token),
           onClose: () => markAllReadUndoActions.clear(token),
         })
       } else {
@@ -385,14 +380,14 @@ const FooterPanel = ({
           const previousUndoToken = markAllReadUndoActions.getCurrentToken()
           markAllReadUndoActions.clear()
           if (previousUndoToken !== null) {
-            Notification.remove(getMarkAllReadUndoNotificationId(previousUndoToken))
+            dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
           }
           let token
           token = markAllReadUndoActions.replace(
             { entryIds: feedback.undoEntryIds, sessionRevision },
             {
               durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-              onExpire: () => Notification.remove(getMarkAllReadUndoNotificationId(token)),
+              onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
             },
           )
           Notification.warning({
@@ -520,7 +515,7 @@ const FooterPanel = ({
         const previousUndoToken = markAllReadUndoActions.getCurrentToken()
         markAllReadUndoActions.clear()
         if (previousUndoToken !== null) {
-          Notification.remove(getMarkAllReadUndoNotificationId(previousUndoToken))
+          dismissUndoNotice(getMarkAllReadUndoNotificationId(previousUndoToken))
         }
 
         let token
@@ -528,7 +523,7 @@ const FooterPanel = ({
           { entryIds: result.acknowledgedIds, sessionRevision },
           {
             durationMs: MARK_ALL_READ_UNDO_DURATION_MS,
-            onExpire: () => Notification.remove(getMarkAllReadUndoNotificationId(token)),
+            onExpire: () => dismissUndoNotice(getMarkAllReadUndoNotificationId(token)),
           },
         )
         const notification = {
@@ -546,29 +541,27 @@ const FooterPanel = ({
           onClose: () => markAllReadUndoActions.clear(token),
         }
 
+        const feedback = createBulkReadFeedback({
+          operation: "older",
+          status: result.status,
+          acknowledgedIds: result.acknowledgedIds,
+          requestedCount: result.requestedCount,
+          scope: scopeLabel,
+        })
         if (result.status === "partial") {
-          const feedback = createBulkReadFeedback({
-            operation: "older",
-            status: result.status,
-            acknowledgedIds: result.acknowledgedIds,
-            requestedCount: result.requestedCount,
-            scope: scopeLabel,
-          })
+          // A warning with an error text to read stays an Arco notice with its Undo, unchanged.
           Notification.warning({
             ...notification,
             title: polyglot.t(feedback.titleKey, feedback.titleParams),
           })
         } else {
-          const feedback = createBulkReadFeedback({
-            operation: "older",
-            status: result.status,
-            acknowledgedIds: result.acknowledgedIds,
-            requestedCount: result.requestedCount,
-            scope: scopeLabel,
-          })
-          Notification.success({
-            ...notification,
-            title: polyglot.t(feedback.titleKey, feedback.titleParams),
+          showUndoNotice({
+            id: getMarkAllReadUndoNotificationId(token),
+            message: polyglot.t(feedback.titleKey, feedback.titleParams),
+            duration: MARK_ALL_READ_UNDO_DURATION_MS,
+            undoLabel: polyglot.t("actions.undo"),
+            onUndo: () => void handleUndoOlderRead(token),
+            onClose: () => markAllReadUndoActions.clear(token),
           })
         }
       } else {
@@ -667,11 +660,19 @@ const FooterPanel = ({
   useEffect(() => () => confirmDialogRef.current?.close(), [source, sourceId])
 
   const isRail = rail
+  // Rail windows: the owner chooses which buttons stay (Settings > Appearance > List buttons);
+  // the hidden ones move to the rail's More (rendered by SearchAndSortBar). A button that does
+  // not apply today (older / mark all on History) appears neither in the rail nor in More.
+  const listRailButtons = useStore(listRailButtonsState)
+  const chosenRailButtons = isRail ? new Set(resolveListRailVisibleButtons(listRailButtons)) : null
+  const showRailOlder = !isRail || chosenRailButtons.has("older")
+  const showRailRefresh = !isRail || chosenRailButtons.has("refresh")
+  const showRailMarkAll = !isRail || chosenRailButtons.has("mark-all")
   const isOlderReadDisabled =
     !isArticleListReady || markingAllRead || markingOlderRead || bulkOperationsDisabled
   const controls = (
     <>
-      {!isCompact && source !== "history" && (
+      {!isCompact && source !== "history" && showRailOlder && (
         <Dropdown
           disabled={isOlderReadDisabled}
           droplist={agePresetMenu}
@@ -698,7 +699,7 @@ const FooterPanel = ({
           </CustomTooltip>
         </Dropdown>
       )}
-      {!isCompact && (
+      {!isCompact && showRailRefresh && (
         <CustomTooltip mini content={refreshLabel}>
           <Button
             aria-label={refreshLabel}
@@ -713,12 +714,21 @@ const FooterPanel = ({
       <MarkAllReadButton
         disabled={!isArticleListReady || !isListLoaded || bulkOperationsDisabled}
         from={source}
-        hidden={Boolean(activeContent)}
+        hidden={Boolean(activeContent) || !showRailMarkAll}
         loading={markingAllRead}
         onConfirm={handleMarkAllAsRead}
       />
     </>
   )
+  // A rail group with no button at all disappears (no separator line above an empty group).
+  const railHasAnyButton =
+    (source !== "history" && showRailOlder) ||
+    showRailRefresh ||
+    (source !== "history" && showRailMarkAll && !activeContent)
+
+  if (isRail && !railHasAnyButton) {
+    return null
+  }
 
   return (
     <div className={isRail ? "entry-panel entry-panel-rail" : "entry-panel"}>

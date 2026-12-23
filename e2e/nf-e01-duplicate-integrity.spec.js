@@ -187,7 +187,8 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
       for (let step = 0; step < 4; step += 1) {
         await page.mouse.wheel(0, 900)
       }
-      await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(600)
+      // All four have landed: a late one would move the list again after the return to the top.
+      await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThanOrEqual(3600)
       // Scrolling the group out of the virtualized window and back keeps it expanded and intact.
       await list.evaluate((node) => {
         node.scrollTop = 0
@@ -399,7 +400,7 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
     // Undo is the safety net, so Mark all runs on the first tap with no confirmation popover.
     await page.getByRole("button", { name: "Mark all as read", exact: true }).first().click()
     await expect(page.getByText("Mark all as read?")).toHaveCount(0)
-    await expect(page.getByRole("alert")).toBeVisible()
+    await expect(page.locator(".nf-undo-status:not(:empty)")).toBeVisible()
     await expect
       .poll(async () => {
         const readIds = await mock.readIds()

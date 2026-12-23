@@ -206,8 +206,14 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
 | Secondary    | Long press, or `⋯` | Share, open original, mute source, "Why is this large?", mark as clickbait/propaganda |
 | Many at once | Multi-select bar   | Mark read, save, **mark as clickbait/propaganda**, **not clickbait** [owner]          |
 
-Every reversible action commits at once and offers **Undo** in a toast for about 4 seconds; no
-confirm dialog [lead]. Detailed tiers: `docs/design/LIST_ACTION_HIERARCHY.md`.
+Every reversible action commits at once and offers **Undo** for about 4 seconds; no
+confirm dialog [lead]. The Undo offer has a fixed place in the chrome and never lies over a
+story: on phone lists a pill in the header's second row (in place of the count / "Updated" block,
+so nothing moves), in rail windows a round button directly below the rail's last button (absolutely
+placed, so no rail button moves), and on Home a round button immediately before Search. Only where
+no such place exists (the Sources page) does the offer fall back to the snackbar for the time that
+remains. Warnings and errors with an error text to read keep the snackbar. Detailed tiers:
+`docs/design/LIST_ACTION_HIERARCHY.md`.
 
 ## 6. Bars, selectors and settings
 
@@ -226,6 +232,12 @@ confirm dialog [lead]. Detailed tiers: `docs/design/LIST_ACTION_HIERARCHY.md`.
   over any content.
 - **On scroll** the bottom bar shrinks to a compact pill after about 24 px of downward scroll and
   comes back on upward scroll or a tap [owner, 2026-12-20].
+- **List control rail (wide windows):** the round buttons beside the list are search, date filter,
+  sort, select; mark older as read, refresh, mark all as read. The owner picks which ones stay in
+  Settings › Appearance › List buttons (default all seven, empty pick valid); the others move to the
+  rail's More button, which closes the first group so Mark all stays last, and whose menu ends with
+  "Choose buttons". The rail's Undo slot hangs below its last button; nothing in the rail ever moves
+  or covers a story.
 - **Top header:** the current place's title (wrapping, never cut) plus at most two actions (filter,
   search). Home's in-flow header and the floating list headers are an accepted hierarchy (D10).
 - Targets: 44 × 44 px minimum, 48 preferred (D3).

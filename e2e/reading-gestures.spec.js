@@ -200,7 +200,7 @@ test.describe("row swipes", () => {
 
     await expect.poll(() => isStarred(mock, entryId)).toBe(true)
     expect(await isRead(mock, entryId)).toBe(readBefore)
-    await expect(page.getByRole("alert").getByText("Saved", { exact: true })).toBeVisible()
+    await expect(page.locator(".nf-undo-status").getByText("Saved", { exact: true })).toBeVisible()
     await expect(page).toHaveURL(/\/all$/)
     await page.getByRole("button", { name: "Undo", exact: true }).click()
     await expect.poll(() => isStarred(mock, entryId)).toBe(false)

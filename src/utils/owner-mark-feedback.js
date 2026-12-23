@@ -1,14 +1,9 @@
-import { Button, Notification } from "@arco-design/web-react"
-import { createElement } from "react"
+import { createTimedOneShotActionStore } from "./mark-all-read-undo"
+import { dismissUndoNotice, showUndoNotice } from "./undo-notice"
 
-import {
-  createTimedOneShotActionStore,
-  UNDO_BUTTON_CLASS_NAME,
-  UNDO_SNACKBAR_CLASS_NAME,
-} from "./mark-all-read-undo"
-
-// Owner marks commit at once and offer Undo in a toast for about 4 seconds (DESIGN.md §5.3: every
-// reversible action commits at once, Undo in a toast ~4 s, no confirm dialog).
+// Owner marks commit at once and offer Undo for about 4 seconds (DESIGN.md §5.3: every
+// reversible action commits at once, no confirm dialog). The offer itself lives in the list's or
+// Home's chrome (undo-notice.js); the snackbar stays as the fallback.
 const OWNER_MARK_UNDO_DURATION_MS = 4000
 
 const ownerMarkUndoActions = createTimedOneShotActionStore()
@@ -22,33 +17,27 @@ export const showOwnerMarkToast = ({ polyglot, titleKey, smartCount = 1, undo })
   const previousToken = ownerMarkUndoActions.getCurrentToken()
   if (previousToken !== null) {
     ownerMarkUndoActions.clear(previousToken)
-    Notification.remove(getOwnerMarkUndoNotificationId(previousToken))
+    dismissUndoNotice(getOwnerMarkUndoNotificationId(previousToken))
   }
   let token
   token = ownerMarkUndoActions.replace(
     { undo },
     {
       durationMs: OWNER_MARK_UNDO_DURATION_MS,
-      onExpire: () => Notification.remove(getOwnerMarkUndoNotificationId(token)),
+      onExpire: () => dismissUndoNotice(getOwnerMarkUndoNotificationId(token)),
     },
   )
-  const handleUndo = () => {
-    const pending = ownerMarkUndoActions.consume(token)
-    Notification.remove(getOwnerMarkUndoNotificationId(token))
-    if (pending) {
-      pending.undo()
-    }
-  }
-  Notification.success({
+  showUndoNotice({
     id: getOwnerMarkUndoNotificationId(token),
-    className: UNDO_SNACKBAR_CLASS_NAME,
-    title: polyglot.t(titleKey, { smart_count: smartCount }),
+    message: polyglot.t(titleKey, { smart_count: smartCount }),
     duration: OWNER_MARK_UNDO_DURATION_MS,
-    btn: createElement(
-      Button,
-      { className: UNDO_BUTTON_CLASS_NAME, onClick: handleUndo },
-      polyglot.t("actions.undo"),
-    ),
+    undoLabel: polyglot.t("actions.undo"),
+    onUndo: () => {
+      const pending = ownerMarkUndoActions.consume(token)
+      if (pending) {
+        pending.undo()
+      }
+    },
     onClose: () => ownerMarkUndoActions.clear(token),
   })
 }

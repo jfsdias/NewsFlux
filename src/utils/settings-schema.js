@@ -32,6 +32,7 @@ import {
 import { DEFAULT_SWIPE_LEFT_ACTION, SWIPE_LEFT_ACTIONS } from "@/utils/entry-swipe"
 import { createDefaultHomePages, sanitizeHomePages } from "@/utils/home-page"
 import { DEFAULT_WIDE_SCREEN_MODE, WIDE_SCREEN_MODES } from "@/utils/immersive-reader"
+import { DEFAULT_LIST_RAIL_BUTTONS, sanitizeListRailButtons } from "@/utils/list-rail-buttons"
 import { READER_LINE_HEIGHTS, READER_THEME_AUTO, READER_THEMES } from "@/utils/reader-themes"
 import {
   ARTICLE_LIST_LAYOUTS,
@@ -228,6 +229,13 @@ const SETTINGS_SCHEMA = {
   fontSize: numberSetting(1.125, MIN_ARTICLE_FONT_SIZE, MAX_ARTICLE_FONT_SIZE, {
     precision: 2,
   }),
+  // Which round buttons stay in the list's control rail on wide windows; the others move to the
+  // rail's More button. Decoding drops unknown keys and duplicates; a non-array gives the default;
+  // an empty array is valid (only More stays). The rail renders in canonical order anyway.
+  listRailButtons: {
+    defaultValue: [...DEFAULT_LIST_RAIL_BUTTONS],
+    sanitize: (value) => sanitizeListRailButtons(value),
+  },
   // Legacy migration/import input only. Post-login targets and migration markers use homePages.
   homePage: enumSetting("all", ["all", "today", "starred", "history"]),
   homePages: {

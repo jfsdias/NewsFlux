@@ -46,6 +46,7 @@ import HomeHeader from "@/components/Home/HomeHeader"
 import AccessibleModal from "@/components/ui/AccessibleModal"
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import UndoSlot from "@/components/ui/UndoSlot"
 import useContentContext from "@/hooks/useContentContext"
 import { polyglotState } from "@/hooks/useLanguage"
 import useListHeaderCollapse from "@/hooks/useListHeaderCollapse"
@@ -64,7 +65,7 @@ import {
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import { duplicateHotkeysState, hotkeysState } from "@/store/hotkeysState"
 import { searchRequestState } from "@/store/searchRequestState"
-import { settingsState, updateSettings } from "@/store/settingsState"
+import { listRailButtonsState, settingsState, updateSettings } from "@/store/settingsState"
 import { AGE_BASED_READ_PRESETS } from "@/utils/age-based-mark-read"
 import {
   isArticleListDateFilterActive,
@@ -77,7 +78,10 @@ import {
 import { fallbackTint } from "@/utils/card-tint"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { formatLocalizedDate, generateRelativeTime, getStartOfToday } from "@/utils/date"
+import { LIST_RAIL_BUTTON_ORDER, resolveListRailVisibleButtons } from "@/utils/list-rail-buttons"
 import { pickHeroImage } from "@/utils/list-views"
+import { SETTINGS_TAB_KEYS } from "@/utils/settings-navigation"
+import { undoNoticeState } from "@/utils/undo-notice"
 import "./SearchAndSortBar.css"
 import "./ListChrome.css"
 
@@ -405,13 +409,20 @@ const ListMenuItem = ({ icon, label, value }) => (
   </div>
 )
 
-// Compact lists group bulk actions in More.
+// Compact lists group bulk actions in More; the rail's More (wide windows) shows only the
+// actions the owner moved out of the rail, plus Search when hidden, and "Choose buttons" last.
+// `keys` picks the items; the phone menu passes none and gets today's full set.
 const ListOptionsMenu = ({
+  active = false,
   canMarkOlder,
   canOpenHistory,
   dateValue,
   disabled,
+  keys,
   polyglot,
+  railTrigger = false,
+  searchLabel,
+  searchValue,
   selectionAvailable,
   showDateFilter,
   sortIcon,
@@ -422,10 +433,11 @@ const ListOptionsMenu = ({
   onMarkOlderRead,
   onOpenDate,
   onOpenHistory,
+  onOpenSearch,
   onRefresh,
   onToggleSort,
 }) => {
-  const { setSettingsModalVisible } = useModalToggle()
+  const { setSettingsModalVisible, setSettingsTabsActiveTab } = useModalToggle()
   const [visible, setVisible] = useState(false)
   const [view, setView] = useState("main")
   const keepOpenRef = useRef(false)
@@ -482,6 +494,17 @@ const ListOptionsMenu = ({
     setVisible(false)
     setView("main")
     switch (key) {
+      case "search": {
+        onOpenSearch?.()
+
+        break
+      }
+      case "choose-buttons": {
+        setSettingsTabsActiveTab(SETTINGS_TAB_KEYS.APPEARANCE)
+        setSettingsModalVisible(true)
+
+        break
+      }
       case "refresh": {
         onRefresh()
 
@@ -526,70 +549,157 @@ const ListOptionsMenu = ({
   }
 
   // Arco's Menu reads its direct children, so the items are plain arrays rather than fragments.
-  const mainItems = [
-    <Menu.Item key="refresh" disabled={disabled}>
-      <ListMenuItem
-        icon={<IconRefresh aria-hidden="true" />}
-        label={polyglot.t("article_list.refresh_tooltip")}
-      />
-    </Menu.Item>,
-    canMarkOlder && (
-      <Menu.Item key="mark-all" aria-disabled={!markAllAction} disabled={!markAllAction}>
-        <ListMenuItem
-          icon={<IconCheck aria-hidden="true" />}
-          label={polyglot.t("article_list.mark_all_as_read_tooltip")}
-        />
-      </Menu.Item>
-    ),
-    selectionAvailable && (
-      <Menu.Item key="select" disabled={disabled}>
-        <ListMenuItem
-          icon={<IconCheckSquare aria-hidden="true" />}
-          label={polyglot.t("article_selection.select_articles")}
-        />
-      </Menu.Item>
-    ),
-    <Divider key="divider-filters" className="list-menu-divider" />,
-    showDateFilter && (
-      <Menu.Item key="date">
-        <ListMenuItem
-          icon={<IconCalendar aria-hidden="true" />}
-          label={polyglot.t("article_list.menu_date")}
-          value={dateValue}
-        />
-      </Menu.Item>
-    ),
-    <Menu.Item key="sort">
-      <ListMenuItem
-        icon={sortIcon}
-        label={polyglot.t("article_list.menu_sort")}
-        value={sortValue}
-      />
-    </Menu.Item>,
-    canMarkOlder && (
-      <Menu.Item key="older" disabled={disabled}>
-        <ListMenuItem
-          icon={<IconClockCircle aria-hidden="true" />}
-          label={polyglot.t("article_list.mark_older_as_read_tooltip")}
-        />
-      </Menu.Item>
-    ),
-    <Divider key="divider-history" className="list-menu-divider" />,
-    canOpenHistory && (
-      <Menu.Item key="history">
-        <ListMenuItem
-          icon={<IconHistory aria-hidden="true" />}
-          label={polyglot.t("sidebar.history")}
-        />
-      </Menu.Item>
-    ),
-    <Menu.Item key="settings" aria-haspopup="dialog">
-      <ListMenuItem
-        icon={<IconSettings aria-hidden="true" />}
-        label={polyglot.t("sidebar.settings")}
-      />
-    </Menu.Item>,
-  ].filter(Boolean)
+  // The item groups keep the phone menu's dividers; a group with no item leaves no divider behind.
+  const itemGroups = [
+    ["search"],
+    ["refresh", "mark-all", "select"],
+    ["date", "sort", "older"],
+    ["history", "settings", "choose-buttons"],
+  ]
+  const activeKeys = keys ?? [
+    "refresh",
+    "mark-all",
+    "select",
+    "date",
+    "sort",
+    "older",
+    "history",
+    "settings",
+  ]
+  const buildItem = (key) => {
+    switch (key) {
+      case "search": {
+        return (
+          <Menu.Item key="search">
+            <ListMenuItem
+              icon={<IconSearch aria-hidden="true" />}
+              label={searchLabel ?? polyglot.t("search.search")}
+              value={searchValue}
+            />
+          </Menu.Item>
+        )
+      }
+      case "refresh": {
+        return (
+          <Menu.Item key="refresh" disabled={disabled}>
+            <ListMenuItem
+              icon={<IconRefresh aria-hidden="true" />}
+              label={polyglot.t("article_list.refresh_tooltip")}
+            />
+          </Menu.Item>
+        )
+      }
+      case "mark-all": {
+        return (
+          canMarkOlder && (
+            <Menu.Item key="mark-all" aria-disabled={!markAllAction} disabled={!markAllAction}>
+              <ListMenuItem
+                icon={<IconCheck aria-hidden="true" />}
+                label={polyglot.t("article_list.mark_all_as_read_tooltip")}
+              />
+            </Menu.Item>
+          )
+        )
+      }
+      case "select": {
+        return (
+          selectionAvailable && (
+            <Menu.Item key="select" disabled={disabled}>
+              <ListMenuItem
+                icon={<IconCheckSquare aria-hidden="true" />}
+                label={polyglot.t("article_selection.select_articles")}
+              />
+            </Menu.Item>
+          )
+        )
+      }
+      case "date": {
+        return (
+          showDateFilter && (
+            <Menu.Item key="date">
+              <ListMenuItem
+                icon={<IconCalendar aria-hidden="true" />}
+                label={polyglot.t("article_list.menu_date")}
+                value={dateValue}
+              />
+            </Menu.Item>
+          )
+        )
+      }
+      case "sort": {
+        return (
+          <Menu.Item key="sort">
+            <ListMenuItem
+              icon={sortIcon}
+              label={polyglot.t("article_list.menu_sort")}
+              value={sortValue}
+            />
+          </Menu.Item>
+        )
+      }
+      case "older": {
+        return (
+          canMarkOlder && (
+            <Menu.Item key="older" disabled={disabled}>
+              <ListMenuItem
+                icon={<IconClockCircle aria-hidden="true" />}
+                label={polyglot.t("article_list.mark_older_as_read_tooltip")}
+              />
+            </Menu.Item>
+          )
+        )
+      }
+      case "history": {
+        return (
+          canOpenHistory && (
+            <Menu.Item key="history">
+              <ListMenuItem
+                icon={<IconHistory aria-hidden="true" />}
+                label={polyglot.t("sidebar.history")}
+              />
+            </Menu.Item>
+          )
+        )
+      }
+      case "settings": {
+        return (
+          <Menu.Item key="settings" aria-haspopup="dialog">
+            <ListMenuItem
+              icon={<IconSettings aria-hidden="true" />}
+              label={polyglot.t("sidebar.settings")}
+            />
+          </Menu.Item>
+        )
+      }
+      case "choose-buttons": {
+        return (
+          <Menu.Item key="choose-buttons" aria-haspopup="dialog">
+            <ListMenuItem
+              icon={<IconSettings aria-hidden="true" />}
+              label={polyglot.t("article_list.menu_choose_buttons")}
+            />
+          </Menu.Item>
+        )
+      }
+      default: {
+        return null
+      }
+    }
+  }
+  const mainItems = []
+  for (const group of itemGroups) {
+    const groupItems = group
+      .filter((key) => activeKeys.includes(key))
+      .map((key) => buildItem(key))
+      .filter(Boolean)
+    if (groupItems.length === 0) {
+      continue
+    }
+    if (mainItems.length > 0) {
+      mainItems.push(<Divider key={`divider-${mainItems.length}`} className="list-menu-divider" />)
+    }
+    mainItems.push(...groupItems)
+  }
   const olderItems = [
     <Menu.Item key="back">
       <ListMenuItem
@@ -631,10 +741,15 @@ const ListOptionsMenu = ({
         aria-expanded={visible}
         aria-haspopup="menu"
         aria-label={menuLabel}
-        className="list-header-button list-options-trigger mark-older-read-trigger"
         icon={<IconMore aria-hidden="true" />}
         shape="circle"
         size="small"
+        className={classNames(
+          railTrigger
+            ? "nf-glass-control list-rail-button list-options-trigger"
+            : "list-header-button list-options-trigger mark-older-read-trigger",
+          { "nf-glass-control-active": railTrigger && active },
+        )}
       />
     </Dropdown>
   )
@@ -661,6 +776,7 @@ const SearchAndSortBar = ({
   onRefresh,
 }) => {
   const {
+    activeContent,
     articleListError,
     articleListUpdatedAt,
     filterDate,
@@ -670,6 +786,7 @@ const SearchAndSortBar = ({
     isArticleListReady,
   } = useStore(contentState, {
     keys: [
+      "activeContent",
       "articleListError",
       "articleListUpdatedAt",
       "filterDate",
@@ -682,6 +799,7 @@ const SearchAndSortBar = ({
   const { orderDirection, showFeedIcon, showStatus } = useStore(settingsState, {
     keys: ["orderDirection", "showFeedIcon", "showStatus"],
   })
+  const listRailButtons = useStore(listRailButtonsState)
   const { polyglot } = useStore(polyglotState)
   const feeds = useStore(catalogFeedsState)
   const categories = useStore(catalogCategoriesState)
@@ -700,11 +818,17 @@ const SearchAndSortBar = ({
 
   const [searchModalVisible, setSearchModalVisible] = useState(false)
   const [calendarVisible, setCalendarVisible] = useState(false)
+  const [railCalendarVisible, setRailCalendarVisible] = useState(false)
+  const railMoreTriggerRef = useRef(null)
   const searchPanelId = `list-search-${useId()}`
   const searchButtonRef = useRef(null)
+  // A pending Undo offer with reveal unfolds a folded header while it lasts (a local condition on
+  // top of search's own; `isForcedVisible` keeps meaning exactly what it meant for search).
+  const undoNotice = useStore(undoNoticeState)
+  const undoRevealPending = Boolean(undoNotice?.reveal)
   const isHeaderCollapsed = useListHeaderCollapse({
     enabled: isCompactHeader,
-    isForcedVisible: searchModalVisible || calendarVisible || selectionMode,
+    isForcedVisible: searchModalVisible || calendarVisible || selectionMode || undoRevealPending,
     resetKey: `${infoFrom}:${infoId}:${filterString}:${isArticleListReady}`,
     scrollContainerRef: entryListRef,
   })
@@ -830,14 +954,17 @@ const SearchAndSortBar = ({
         <HomeHeader
           polyglot={polyglot}
           search={
-            <ActiveButton
-              plain
-              active={!!filterString}
-              expanded={searchModalVisible}
-              icon={<IconSearch aria-hidden="true" />}
-              tooltip={searchLabel}
-              onClick={openSearchModal}
-            />
+            <>
+              <UndoSlot plain look="round" />
+              <ActiveButton
+                plain
+                active={!!filterString}
+                expanded={searchModalVisible}
+                icon={<IconSearch aria-hidden="true" />}
+                tooltip={searchLabel}
+                onClick={openSearchModal}
+              />
+            </>
           }
         />
         <SearchModal
@@ -966,7 +1093,10 @@ const SearchAndSortBar = ({
               <div className="list-header-collapsible-inner">
                 <div className="list-header-row list-header-row-secondary">
                   <ArticleStatusFilter source={infoFrom} variant="pills" />
-                  {isArticleListReady && !articleListError && (
+                  {/* The Undo offer has a fixed place: in place of the count / "Updated" block, so
+                      neither the row's height nor the filter pills move by a pixel. */}
+                  <UndoSlot className="list-header-undo-pill" look="pill" />
+                  {!undoNotice && isArticleListReady && !articleListError && (
                     <div className="list-header-status">
                       {count >= 0 && (
                         <span className="list-header-meta list-header-count">
@@ -997,17 +1127,43 @@ const SearchAndSortBar = ({
       ) : (
         <IconSortAscending aria-hidden="true" />
       )
+    // The owner chooses which buttons stay in the rail (Settings > Appearance > List buttons);
+    // the rest move to the rail's More, which closes the first group so Mark all stays last. A
+    // button that does not apply to this list today appears neither in the rail nor in More.
+    const chosenRailButtons = new Set(resolveListRailVisibleButtons(listRailButtons))
+    const selectApplicable = selectionAvailable && !selectionMode
+    const railButtonApplicable = {
+      "mark-all": infoFrom !== "history" && !activeContent,
+      date: showDateFilter,
+      older: infoFrom !== "history",
+      refresh: true,
+      search: true,
+      select: selectApplicable,
+      sort: true,
+    }
+    const showRailButton = (key) => railButtonApplicable[key] && chosenRailButtons.has(key)
+    const hiddenRailKeys = LIST_RAIL_BUTTON_ORDER.filter(
+      (key) => railButtonApplicable[key] && !chosenRailButtons.has(key),
+    )
+    const showRailMore = hiddenRailKeys.length > 0
+    // An active search or date filter whose button is hidden stays noticeable on More.
+    const railMoreActive =
+      (!showRailButton("search") && !!filterString) ||
+      (!showRailButton("date") && isArticleListDateFilterActive({ from: infoFrom, filterDate }))
+    const railMoreKeys = [...hiddenRailKeys, "choose-buttons"]
     const railButtons = (
       <>
-        <ActiveButton
-          active={!!filterString}
-          className="list-rail-button"
-          expanded={searchModalVisible}
-          icon={<IconSearch aria-hidden="true" />}
-          tooltip={searchLabel}
-          onClick={openSearchModal}
-        />
-        {showDateFilter && (
+        {showRailButton("search") && (
+          <ActiveButton
+            active={!!filterString}
+            className="list-rail-button"
+            expanded={searchModalVisible}
+            icon={<IconSearch aria-hidden="true" />}
+            tooltip={searchLabel}
+            onClick={openSearchModal}
+          />
+        )}
+        {showRailButton("date") && (
           <DateFilter
             className="list-rail-button"
             filterDate={filterDate}
@@ -1015,16 +1171,18 @@ const SearchAndSortBar = ({
             polyglot={polyglot}
           />
         )}
-        <CustomTooltip mini content={sortLabel}>
-          <Button
-            aria-label={sortLabel}
-            className="nf-glass-control list-rail-button"
-            icon={sortIcon}
-            shape="circle"
-            onClick={toggleOrderDirection}
-          />
-        </CustomTooltip>
-        {selectionAvailable && !selectionMode && (
+        {showRailButton("sort") && (
+          <CustomTooltip mini content={sortLabel}>
+            <Button
+              aria-label={sortLabel}
+              className="nf-glass-control list-rail-button"
+              icon={sortIcon}
+              shape="circle"
+              onClick={toggleOrderDirection}
+            />
+          </CustomTooltip>
+        )}
+        {showRailButton("select") && (
           <CustomTooltip mini content={polyglot.t("article_selection.select_articles")}>
             {/* Arco's Trigger wraps a disabled Button in a span and moves the button's className onto
                 that span, so the button loses the rail's size and glass classes. This slot is the
@@ -1041,6 +1199,48 @@ const SearchAndSortBar = ({
               />
             </span>
           </CustomTooltip>
+        )}
+        {showRailMore && (
+          <span className="list-rail-more-wrap">
+            <ListOptionsMenu
+              railTrigger
+              active={railMoreActive}
+              canMarkOlder={infoFrom !== "history"}
+              canOpenHistory={false}
+              disabled={!isArticleListReady || Boolean(articleListError)}
+              keys={railMoreKeys}
+              markAllAction={markAllAction}
+              polyglot={polyglot}
+              searchLabel={searchLabel}
+              searchValue={filterString || undefined}
+              selectionAvailable={selectionAvailable}
+              showDateFilter={showDateFilter}
+              sortIcon={sortIcon}
+              sortValue={sortLabel}
+              triggerRef={railMoreTriggerRef}
+              dateValue={
+                filterDate
+                  ? formatLocalizedDate(filterDate)
+                  : polyglot.t("article_list.menu_date_any")
+              }
+              onEnterSelection={onEnterSelectionMode}
+              onMarkOlderRead={onMarkOlderRead}
+              onOpenDate={() => setRailCalendarVisible(true)}
+              onOpenSearch={openSearchModal}
+              onRefresh={() => void onRefresh?.()}
+              onToggleSort={toggleOrderDirection}
+            />
+            {showDateFilter && !showRailButton("date") && (
+              <DateFilter
+                anchored
+                filterDate={filterDate}
+                from={infoFrom}
+                polyglot={polyglot}
+                visible={railCalendarVisible}
+                onVisibleChange={setRailCalendarVisible}
+              />
+            )}
+          </span>
         )}
       </>
     )
@@ -1174,6 +1374,7 @@ const SearchAndSortBar = ({
         />
         {!selectionMode && (
           <>
+            <UndoSlot look="round" />
             <ActiveButton
               active={!!filterString}
               expanded={searchModalVisible}
