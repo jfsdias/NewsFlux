@@ -1,0 +1,107 @@
+import { readdirSync } from "node:fs"
+import process from "node:process"
+
+import { cards } from "./support/app.js"
+import { expect, test } from "./support/fixtures.js"
+
+/*
+ * READER-FIT — what floats over the reader on the phone apps' screens. The end of a story stays
+ * clear of the offline notice, and where the side rail is shown the summary sheet and the
+ * translation banner end before its buttons. Both panels are stand-ins wearing the real classes,
+ * so the scenario holds in a build with AI off too.
+ */
+
+const SIZES = [
+  { width: 420, height: 912, rail: false },
+  { width: 466, height: 678, rail: false },
+  { width: 616, height: 816, rail: true },
+  { width: 951, height: 669, rail: true },
+]
+
+const box = (locator) => locator.evaluate((node) => node.getBoundingClientRect().toJSON())
+
+const edge = async (locator, side) => {
+  const rect = await box(locator)
+  return rect[side]
+}
+
+// The sheet is loaded on first use; its styles are all the stand-in needs.
+const sheetStyles = () => {
+  const directory = `${process.env.E2E_BUILD_DIR ?? "build"}/assets`
+  return `/assets/${readdirSync(directory).find((name) => /^SummarySheet-.*\.css$/u.test(name))}`
+}
+
+for (const { width, height, rail } of SIZES) {
+  test(`READER-FIT-${width}: notice and panels leave the reader's buttons free`, async ({
+    openApp,
+  }) => {
+    const { page } = await openApp({
+      path: "/all",
+      width,
+      height,
+      touch: true,
+      // Changes are only kept for later where articles can be kept offline.
+      serviceWorkers: "allow",
+      settings: { markReadBy: "manually", offlineArticleLimit: 50 },
+    })
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    await page.reload()
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
+    await cards(page).nth(2).click()
+    const buttons = page.getByTestId("reader-rail")
+    await expect(buttons).toBeVisible()
+
+    await test.step("the panels end before the side rail", async () => {
+      await page.addStyleTag({ url: sheetStyles() })
+      await page.evaluate(() => {
+        const banner = document.createElement("section")
+        banner.className = "article-translation-banner"
+        banner.textContent = "Translated by AI"
+        document.querySelector(".imm-stage .article-body").before(banner)
+        const sheet = document.createElement("div")
+        sheet.className = "arco-modal-wrapper summary-sheet-wrap summary-sheet-wrap--right"
+        sheet.innerHTML = '<div class="arco-modal">Summary</div>'
+        document.body.append(sheet)
+      })
+      const banner = page.locator(".article-translation-banner")
+      const sheet = page.locator(".summary-sheet-wrap .arco-modal")
+      if (rail) {
+        const { left } = await box(buttons)
+        await expect.poll(() => edge(banner, "right")).toBeLessThanOrEqual(left)
+        await expect.poll(() => edge(sheet, "right")).toBeLessThanOrEqual(left)
+      } else {
+        // Narrow phones keep their bottom bar and full-width panels.
+        await expect.poll(() => edge(banner, "right")).toBeGreaterThanOrEqual(width)
+        await expect.poll(() => edge(sheet, "width")).toBe(width)
+      }
+      await page.evaluate(() => {
+        for (const node of document.querySelectorAll(
+          ".summary-sheet-wrap, .article-translation-banner",
+        )) {
+          node.remove()
+        }
+      })
+    })
+
+    await test.step("the offline notice covers nothing at the end of the story", async () => {
+      await page.context().setOffline(true)
+      await buttons.getByRole("button", { name: /^Save/u }).click()
+      const notice = page.locator(".offline-status")
+      await expect(notice).toBeVisible()
+      const previous = page.getByTestId("article-end-previous")
+      await expect
+        .poll(async () => {
+          // To the very bottom, where Previous sits lowest on the screen it ever will.
+          await previous.evaluate((node) => {
+            let parent = node.parentElement
+            while (parent) {
+              parent.scrollTop = parent.scrollHeight
+              parent = parent.parentElement
+            }
+          })
+          return (await edge(notice, "top")) - (await edge(previous, "bottom"))
+        })
+        .toBeGreaterThanOrEqual(0)
+    })
+  })
+}

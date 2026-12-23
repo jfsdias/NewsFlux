@@ -250,7 +250,8 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("NF-0907-") &&
         !id.startsWith("LIST-DATE-") &&
         !id.startsWith("PANORAMA-SCOPE-") &&
-        !id.startsWith("OWNER-MARK-"),
+        !id.startsWith("OWNER-MARK-") &&
+        !id.startsWith("READER-FIT-"),
     ).length,
     69,
   )
@@ -264,7 +265,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 108)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 109)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
