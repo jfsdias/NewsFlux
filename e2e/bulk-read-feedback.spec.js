@@ -173,8 +173,8 @@ test("BULK-01C-9: the Undo offer has a fixed place in the chrome and never lies 
   const devices = [
     { height: 912, width: 420 },
     { height: 678, width: 466 },
-    { height: 657, width: 416 },
-    { height: 816, width: 616 },
+    { height: 751, width: 475 },
+    { height: 933, width: 704 },
     { height: 669, width: 951 },
   ]
   for (const viewport of devices) {

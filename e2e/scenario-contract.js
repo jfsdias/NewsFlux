@@ -1,4 +1,4 @@
-export const E2E_SCENARIO_CONTRACT_VERSION = 115
+export const E2E_SCENARIO_CONTRACT_VERSION = 116
 
 // This reviewed inventory binds CI to the scenario IDs and currently approved outcome classes.
 // Additions, removals, or classification changes are intentional contract changes for review.
@@ -561,13 +561,13 @@ export const EXPECTED_SCENARIOS = [
   { id: "DUO-NAV-1-466-light", state: "PASSED" },
   { id: "DUO-NAV-1-420-dark", state: "PASSED" },
   { id: "DUO-NAV-1-420-light", state: "PASSED" },
-  { id: "DUO-NAV-1-416-dark", state: "PASSED" },
-  { id: "DUO-NAV-1-416-light", state: "PASSED" },
+  { id: "DUO-NAV-1-475-dark", state: "PASSED" },
+  { id: "DUO-NAV-1-475-light", state: "PASSED" },
   { id: "DUO-NAV-1-390-dark", state: "PASSED" },
   { id: "DUO-NAV-1-390-light", state: "PASSED" },
   { id: "DUO-NAV-2-466", state: "PASSED" },
   { id: "DUO-NAV-2-420", state: "PASSED" },
-  { id: "DUO-NAV-2-416", state: "PASSED" },
+  { id: "DUO-NAV-2-475", state: "PASSED" },
   { id: "DUO-NAV-2-390", state: "PASSED" },
   { id: "DUO-NAV-3-951", state: "PASSED" },
   { id: "DUO-NAV-4-466", state: "PASSED" },
@@ -638,10 +638,13 @@ export const EXPECTED_SCENARIOS = [
   { id: "WHOLE-NAME-4-420", state: "PASSED" },
   { id: "READER-FIT-420", state: "PASSED" },
   { id: "READER-FIT-466", state: "PASSED" },
-  { id: "READER-FIT-616", state: "PASSED" },
+  { id: "READER-FIT-475", state: "PASSED" },
+  { id: "READER-FIT-704", state: "PASSED" },
   { id: "READER-FIT-951", state: "PASSED" },
   { id: "CLOCK-BAND-420", state: "PASSED" },
-  { id: "CLOCK-BAND-616", state: "PASSED" },
+  { id: "CLOCK-BAND-475", state: "PASSED" },
+  { id: "CLOCK-BAND-704", state: "PASSED" },
+  { id: "CLOCK-BAND-933", state: "PASSED" },
   { id: "CLOCK-BAND-951", state: "PASSED" },
   { id: "HOME-SKEL-1-420", state: "PASSED" },
   { id: "HOME-SKEL-2-951", state: "PASSED" },

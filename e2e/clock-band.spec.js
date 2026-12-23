@@ -6,12 +6,16 @@ import { expect, test } from "./support/fixtures.js"
  */
 
 const SIZES = [
-  { width: 420, height: 912, top: 62, stories: 5 },
-  { width: 616, height: 816, top: 40, stories: 5 },
-  { width: 951, height: 669, top: 32, stories: 5 },
+  { width: 420, height: 912, top: 62, bottom: 24, stories: 5 },
+  // The Z Fold 8 as measured on the phone: closed, open upright and open flat.
+  { width: 475, height: 751, top: 42, bottom: 48, stories: 3 },
+  { width: 704, height: 933, top: 42, bottom: 48, stories: 6 },
+  { width: 933, height: 704, top: 42, bottom: 48, stories: 5 },
+  { width: 951, height: 669, top: 32, bottom: 24, stories: 5 },
 ]
 
 const PAGES = [
+  { path: "/", ready: ".home-header-title" },
   { path: "/all", ready: ".list-title-text" },
   { path: "/feed/2", ready: ".list-title-text" },
   { path: "/sources", ready: ".sources-title" },
@@ -36,7 +40,7 @@ const inTheBand = (page, top) =>
     return [...found]
   }, top)
 
-for (const { width, height, top, stories } of SIZES) {
+for (const { width, height, top, bottom, stories } of SIZES) {
   test(`CLOCK-BAND-${width}: pages open and scroll clear of the clock`, async ({ openApp }) => {
     const { page } = await openApp({
       path: PAGES[0].path,
@@ -46,7 +50,7 @@ for (const { width, height, top, stories } of SIZES) {
       settings: { markReadBy: "manually" },
     })
     const cdp = await page.context().newCDPSession(page)
-    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, bottom: 24 } })
+    await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, bottom } })
 
     for (const { path, ready } of PAGES) {
       await test.step(path, async () => {

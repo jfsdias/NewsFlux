@@ -2,7 +2,7 @@ import { expect, test } from "./support/fixtures.js"
 
 /*
  * DUO-NAV — the closed-Duo navigation defects, guarded at every target phone viewport
- * (Duo closed 466x678, iPhone Air 420x912, Z Fold 8 closed 416x657, 390x844), dark first then light:
+ * (Duo closed 466x678, iPhone Air 420x912, Z Fold 8 closed 475x751, 390x844), dark first then light:
  *
  *  1. Feed, category and attention titles in the Sources list never truncate with an ellipsis:
  *     they wrap (long-title fixture), so scrollWidth <= clientWidth and text-overflow != ellipsis.
@@ -27,7 +27,7 @@ import { expect, test } from "./support/fixtures.js"
 const PHONES = [
   { id: "466", width: 466, height: 678 }, // Surface Duo closed
   { id: "420", width: 420, height: 912 }, // iPhone Air
-  { id: "416", width: 416, height: 657 }, // Galaxy Z Fold 8 closed
+  { id: "475", width: 475, height: 751 }, // Galaxy Z Fold 8 closed
   { id: "390", width: 390, height: 844 },
 ]
 const SCHEMES = ["dark", "light"]

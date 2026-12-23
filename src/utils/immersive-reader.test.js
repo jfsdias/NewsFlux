@@ -227,13 +227,13 @@ test("short segments retain Next, Text and More and promote overflow in priority
 test("the bottom bar is for readers up to 520px in windows taller than 480px", () => {
   for (const [readerWidth, windowHeight, expected] of [
     [420, 912, true],
-    [416, 657, true],
+    [475, 751, true],
     [466, 678, true],
     // One page of the open Duo, whatever the window's width.
     [475, 669, true],
     [520, 700, true],
     [521, 700, false],
-    [616, 816, false],
+    [704, 933, false],
     [420, 480, false],
   ]) {
     assert.equal(isReaderBarLayout({ readerWidth, windowHeight }), expected, `${readerWidth}`)

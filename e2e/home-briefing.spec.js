@@ -11,17 +11,17 @@ test.use({ essentials: true })
  * setting — opening the sheet is the explicit action.
  *
  * Devices use the existing e2e profiles: iPhone Air 420x912, iPhone Duo closed 466x678, Galaxy
- * Z Fold 8 closed 416x657, Z Fold 8 open 924x1224 (device-matrix), iPhone Duo open 951x669 with
+ * Z Fold 8 closed 475x751, Z Fold 8 open 704x933 (measured on the phone), iPhone Duo open 951x669 with
  * the synthetic fold at x = 475.5 (WebKit, an iPhone user agent, utils/book-fold.js).
  */
 
 const PHONE = { width: 390, height: 844, touch: true }
 const IPHONE_AIR = { width: 420, height: 912, touch: true }
 const DUO_CLOSED = { width: 466, height: 678, touch: true }
-const ZFOLD8_CLOSED = { width: 416, height: 657, touch: true }
+const ZFOLD8_CLOSED = { width: 475, height: 751, touch: true }
 const ZFOLD8_OPEN = {
-  width: 924,
-  height: 1224,
+  width: 704,
+  height: 933,
   touch: true,
   deviceScaleFactor: 2,
   userAgent:

@@ -9,7 +9,7 @@ import { expect, test } from "./support/fixtures.js"
  */
 
 const PHONE = { width: 390, height: 844 }
-const FOLD_CLOSED = { width: 416, height: 657 }
+const FOLD_CLOSED = { width: 475, height: 751 }
 const FOLD_OPEN = { width: 884, height: 1104 }
 
 const openPhone = (openApp, { viewport = PHONE, path = "/all", settings = {} } = {}) =>
@@ -616,8 +616,8 @@ test("MOBILE-LIST-13: no overlay covers a story at the top or mid-list", async (
   for (const [width, height] of [
     [420, 912],
     [466, 678],
-    [416, 657],
-    [616, 816],
+    [475, 751],
+    [704, 933],
   ]) {
     const { page } = await openPhone(openApp, { viewport: { width, height } })
     await expect(cards(page).first()).toBeVisible()

@@ -14,8 +14,8 @@ test.use({ essentials: true })
  * "Group stories" off there is no coverage UI at all.
  *
  * Devices (existing profiles): iPhone Air 420x912, iPhone Duo closed 466x678 and Z Fold 8 closed
- * 416x657 get the inline, full-width stacked disclosure; the iPhone Duo open (951x669, fold at
- * x~475) and the Z Fold 8 open (924x1224) keep the disclosure inside its pane, and on the Duo open
+ * 475x751 get the inline, full-width stacked disclosure; the iPhone Duo open (951x669, fold at
+ * x~475) and the Z Fold 8 open (704x933) keep the disclosure inside its pane, and on the Duo open
  * no control intersects x 455-495.
  */
 
@@ -83,7 +83,7 @@ const freshPanoramaHits = async (baseline, requests) => {
 const CLOSED_PHONES = [
   { id: "iphone-air", width: 420, height: 912 },
   { id: "duo-closed", width: 466, height: 678 },
-  { id: "zfold8-closed", width: 416, height: 657 },
+  { id: "zfold8-closed", width: 475, height: 751 },
 ]
 
 // One story reported by three synthetic sources (feeds 2, 3, 4), published minutes apart.
@@ -755,12 +755,12 @@ test("NF-0403-DUO-OPEN-FOLD: on the Duo open and the Z Fold 8 open the disclosur
     expect(errors).toEqual([])
   }
 
-  // Galaxy Z Fold 8 open, 924x1224: the disclosure stays inside its pane.
+  // Galaxy Z Fold 8 open, 704x933: the disclosure stays inside its pane.
   {
     const { page, errors } = await openApp({
       path: "/",
-      width: 924,
-      height: 1224,
+      width: 704,
+      height: 933,
       touch: true,
       deviceScaleFactor: 2,
       settings: { ...SETTINGS, themeMode: "dark" },

@@ -2,7 +2,7 @@ import { App } from "@capacitor/app"
 import { AppLauncher } from "@capacitor/app-launcher"
 import { Capacitor, registerPlugin } from "@capacitor/core"
 
-import { closeTopLayer, topLayer } from "./back"
+import { closeTopLayer, leaveLastBackToSystem } from "./back"
 import { callNative, connectBridge, onNative } from "./bridge"
 import { externalLink, gatedFetch, goBack, isNative } from "./runtime"
 import startNativeSync from "./sync"
@@ -48,41 +48,10 @@ if (native) {
         goBack(history, () => App.minimizeApp())
       }
     })
-    leaveLastBackToAndroid()
+    leaveLastBackToSystem((enabled) => {
+      void App.toggleBackButtonHandler({ enabled }).catch(() => {})
+    })
   }
-}
-
-// With nothing left to close or to go back to, the gesture belongs to the system, which shows the
-// Home screen behind the app while the finger moves. The sheets push their own entry without the
-// router; what opens over the page does so after a tap or a focus change, some frames later.
-function leaveLastBackToAndroid() {
-  let ours = null
-  const update = () => {
-    const next = history.state?.idx > 0 || topLayer() !== null
-    if (next !== ours) {
-      ours = next
-      void App.toggleBackButtonHandler({ enabled: next }).catch(() => {})
-    }
-  }
-  for (const name of ["pushState", "replaceState"]) {
-    const original = history[name].bind(history)
-    history[name] = (...entry) => {
-      original(...entry)
-      update()
-    }
-  }
-  globalThis.addEventListener("popstate", update)
-  let timers = []
-  const updateSoon = () => {
-    for (const timer of timers) {
-      clearTimeout(timer)
-    }
-    timers = [50, 500].map((delay) => setTimeout(update, delay))
-  }
-  for (const name of ["click", "contextmenu", "focusin"]) {
-    document.addEventListener(name, updateSoon, { capture: true, passive: true })
-  }
-  update()
 }
 
 // A bundled reader has no Workbox route. Recover failed images from the same

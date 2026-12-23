@@ -69,10 +69,10 @@ test("MAG-LAYOUT-3: portrait (466×678) is a lead over three compact rows; talle
   // The phones held upright, below their clock: the lead keeps two lines of its excerpt.
   for (const area of [
     { width: 388, height: 567, posture: { portrait: true } }, // 420×912
-    { width: 488, height: 581, posture: { portrait: true } }, // 616×816
+    { width: 576, height: 672, posture: { portrait: true } }, // 704×933
   ]) {
     const phone = computePageLayout(area)
-    assert.equal(phone.secondaries, 4)
+    assert.equal(phone.secondaries, area.width < 500 ? 4 : 5)
     assertFits(area, phone)
   }
 
