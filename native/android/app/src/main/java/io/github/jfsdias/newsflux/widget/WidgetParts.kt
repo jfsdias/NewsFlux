@@ -164,7 +164,7 @@ internal fun StoryRows(
     val version by Widgets.version.collectAsState()
     val withPictures = if (wide) stories.take(WidgetPictures.MAX_ROWS) else emptyList()
     // Read the cached pictures again when the version changes: one that arrived meanwhile appears.
-    val images = remember(version) { withPictures.associate { it.id to WidgetPictures.cached(context, it.image) } }
+    val images = remember(version, stories) { withPictures.associate { it.id to WidgetPictures.cached(context, it.image) } }
     if (wide) {
         WidgetPictures.ensure(context, withPictures.map { it.image }) { Widgets.bump() }
     }

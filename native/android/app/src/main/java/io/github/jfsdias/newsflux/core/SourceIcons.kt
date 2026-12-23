@@ -32,17 +32,18 @@ object SourceIcons {
     private fun iconFile(context: Context, id: Long) = File(dir(context), "$id.png")
     private fun noneFile(context: Context, id: Long) = File(dir(context), "$id.none")
 
-    /** The cached icon when it is there and fresh; null otherwise. */
-    fun cached(context: Context, id: Long): Bitmap? {
-        if (id <= 0) return null
-        if (noneRemembered(context, id)) return null
+    /** Whether a fresh icon is kept. */
+    fun has(context: Context, id: Long): Boolean {
+        if (id <= 0 || noneRemembered(context, id)) return false
         val f = iconFile(context, id)
-        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > ICON_TTL_MS) return null
-        return try {
-            BitmapFactory.decodeFile(f.absolutePath)
-        } catch (_: Exception) {
-            null
-        }
+        return f.exists() && System.currentTimeMillis() - f.lastModified() <= ICON_TTL_MS
+    }
+
+    /** The cached icon when it is there and fresh; null otherwise. */
+    fun cached(context: Context, id: Long): Bitmap? = try {
+        if (has(context, id)) BitmapFactory.decodeFile(iconFile(context, id).absolutePath) else null
+    } catch (_: Exception) {
+        null
     }
 
     /** True when a failure was remembered less than a day ago. */

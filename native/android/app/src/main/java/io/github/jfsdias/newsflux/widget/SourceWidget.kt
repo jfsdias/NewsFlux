@@ -91,21 +91,24 @@ class SourceWidget : GlanceAppWidget() {
                         answer = if (sourceId > 0) SourceStories.kept(store, sourceId) else null,
                         // The title published now, else the one saved with the choice.
                         title = store.getSources().firstOrNull { it.id == sourceId }?.title ?: savedTitle,
+                        shown = shown(context, sourceId),
                     )
                 }
                 var failed by remember(sourceId) { mutableStateOf(false) }
                 LaunchedEffect(sourceId, version) {
                     if (sourceId <= 0 || !data.signedIn) return@LaunchedEffect
                     failed = false
-                    // This cannot loop: the version rises only when the kept answer, the
-                    // icon or a picture really changed, and a kept answer younger than
-                    // 10 seconds is returned as it is, so the run after a change
-                    // changes nothing. With no network, a refused session, many widgets
-                    // (one request per source per window) or pictures that fail,
-                    // nothing changes and the effect ends by itself.
-                    val loaded = withContext(Dispatchers.IO) { loadSource(context, sourceId) }
-                    failed = loaded.answer == null
-                    if (loaded.changed) Widgets.bump()
+                    // This cannot loop: the version rises only when what is kept now differs
+                    // from what this composition drew, whoever loaded it, and the time of the
+                    // answer does not count. A kept answer younger than 10 seconds is returned
+                    // as it is, so the run after a change finds nothing new. With no network, a
+                    // refused session or pictures that fail, nothing differs either.
+                    val now = withContext(Dispatchers.IO) {
+                        loadSource(context, sourceId)
+                        shown(context, sourceId)
+                    }
+                    failed = now.answer == null
+                    if (now != data.shown) Widgets.bump()
                 }
                 Column(
                     GlanceModifier.fillMaxSize().appWidgetBackground().background(GlanceTheme.colors.widgetBackground)
@@ -135,7 +138,7 @@ class SourceWidget : GlanceAppWidget() {
     }
 
     /** What the Store held while drawing, read again when [Widgets.version] changes. */
-    private data class SourceData(val signedIn: Boolean, val answer: SourceAnswer?, val title: String)
+    private data class SourceData(val signedIn: Boolean, val answer: SourceAnswer?, val title: String, val shown: Shown)
 
     /**
      * Icon, whole source title and unread total in one touch target that opens the
@@ -179,30 +182,23 @@ class SourceWidget : GlanceAppWidget() {
     }
 }
 
-/** What one load of a source widget produced. */
-internal data class SourceLoad(val answer: SourceAnswer?, val changed: Boolean)
+/** What a source widget can draw: two equal ones look the same. */
+internal data class Shown(val answer: SourceAnswer?, val icon: Boolean, val pictures: Int)
 
-/**
- * Loads what the widget shows — the stories, then the icon, then the pictures —
- * off the main thread, inside the caller's session. [SourceLoad.changed] is true
- * only when something the widget shows really changed: a different kept answer,
- * a new icon or a new picture.
- */
-internal suspend fun loadSource(context: Context, sourceId: Long): SourceLoad {
-    val store = Store.of(context)
-    val before = SourceStories.kept(store, sourceId)
-    val iconBefore = SourceIcons.cached(context, sourceId) != null
-    val answer = SourceStories.load(store, sourceId, session = { Credentials(context).load() })
-    var changed = before != SourceStories.kept(store, sourceId)
+internal fun shown(context: Context, sourceId: Long): Shown {
+    val answer = SourceStories.kept(Store.of(context), sourceId)
+    return Shown(answer?.copy(fetchedAt = 0), SourceIcons.has(context, sourceId), WidgetPictures.kept(context, pictures(answer)))
+}
+
+private fun pictures(answer: SourceAnswer?): List<String> =
+    answer?.stories.orEmpty().take(WidgetPictures.MAX_ROWS).map { it.image }
+
+/** Loads what the widget shows, the stories, then the icon, then the pictures, off the main thread. */
+internal suspend fun loadSource(context: Context, sourceId: Long) {
+    val answer = SourceStories.load(Store.of(context), sourceId, session = { Credentials(context).load() })
     val session = Credentials(context).load()
-    if (session != null && !iconBefore && !SourceIcons.noneRemembered(context, sourceId)) {
-        SourceIcons.load(context, session, sourceId)
-        if (SourceIcons.cached(context, sourceId) != null) changed = true
-    }
-    val urls = (SourceStories.kept(store, sourceId)?.stories ?: answer?.stories.orEmpty())
-        .take(WidgetPictures.MAX_ROWS).map { it.image }
-    if (WidgetPictures.loadMissing(context, urls) > 0) changed = true
-    return SourceLoad(answer, changed)
+    if (session != null) SourceIcons.load(context, session, sourceId)
+    WidgetPictures.loadMissing(context, pictures(answer))
 }
 
 /** Opens the configuration screen of this widget instance. */

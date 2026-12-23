@@ -30,6 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+
 /**
  * The configuration screen of the source widget: pick the one source it shows.
  * RESULT_CANCELED until a source is tapped; then the choice is saved in the
@@ -116,7 +117,7 @@ private class SourceAdapter(private val all: List<Source>, private val current: 
     private var shown = all.toList()
 
     fun filter(query: String) {
-        val q = VoiceSearch.fold(query)
+        val q = VoiceSearch.fold(query).trim()
         shown = if (q.isEmpty()) all else all.filter { VoiceSearch.fold(it.title).contains(q) || VoiceSearch.fold(it.category).contains(q) }
         notifyDataSetChanged()
     }

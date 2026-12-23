@@ -39,6 +39,9 @@ object WidgetPictures {
         return File(dir(context), "$hash.jpg")
     }
 
+    /** How many of these pictures are kept. */
+    fun kept(context: Context, urls: List<String>): Int = urls.count { it.startsWith("https://") && file(context, it).exists() }
+
     /** The cached picture of a story, decoded RGB_565; null when absent or undecodable. Reading touches the file, so the cache evicts the least recently read. */
     fun cached(context: Context, url: String): Bitmap? {
         if (url.isEmpty() || !url.startsWith("https://")) return null

@@ -44,7 +44,9 @@ import io.github.jfsdias.newsflux.notify.Notifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Keeps the reading voice alive with the screen off, and offers it to the lock screen, headphones,
@@ -119,6 +121,7 @@ class ListenService : MediaLibraryService() {
 
     override fun onDestroy() {
         unregisterReceiver(unplugged)
+        searchScope.cancel()
         Listen.player = null
         Listen.changed(this, SpeechState.IDLE)
         player.release()
@@ -192,6 +195,10 @@ class ListenService : MediaLibraryService() {
             SourceStories.load(store, id, session = { Credentials(this@ListenService).load() })?.stories.orEmpty()
         }
     }
+
+    /** The stories an item asks for by voice ("play" with no words is the Essentials), or the item itself. */
+    private suspend fun found(item: MediaItem): List<MediaItem> =
+        item.requestMetadata.searchQuery?.let { search(it).map(::playable) } ?: listOf(item)
 
     private fun lists(): Map<String, List<Story>> {
         val store = Store.of(this)
@@ -305,7 +312,9 @@ class ListenService : MediaLibraryService() {
         override fun onSearch(
             session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?,
         ): ListenableFuture<LibraryResult<Void>> = async {
-            search(query) // the results themselves come from onGetSearchResult
+            val count = search(query).size
+            // The car asks for the results (onGetSearchResult) only after it is told that they are ready.
+            withContext(Dispatchers.Main) { session.notifySearchResultChanged(browser, query, count, params) }
             LibraryResult.ofVoid(params)
         }
 
@@ -323,10 +332,7 @@ class ListenService : MediaLibraryService() {
         override fun onAddMediaItems(
             mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: List<MediaItem>,
         ): ListenableFuture<List<MediaItem>> = async {
-            mediaItems.flatMap { item ->
-                val query = item.requestMetadata?.searchQuery
-                if (query.isNullOrEmpty()) listOf(item) else search(query).map(::playable)
-            }
+            mediaItems.flatMap { found(it) }
         }
 
         /** The same for setMediaItems, which also carries where to start. */
@@ -334,10 +340,7 @@ class ListenService : MediaLibraryService() {
             mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: List<MediaItem>,
             startIndex: Int, startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = async {
-            val resolved = mediaItems.flatMap { item ->
-                val query = item.requestMetadata?.searchQuery
-                if (query.isNullOrEmpty()) listOf(item) else search(query).map(::playable)
-            }
+            val resolved = mediaItems.flatMap { found(it) }
             if (resolved.isEmpty()) {
                 MediaSession.MediaItemsWithStartPosition(emptyList(), 0, C.TIME_UNSET)
             } else {

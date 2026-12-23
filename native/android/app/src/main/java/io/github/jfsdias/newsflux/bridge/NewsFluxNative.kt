@@ -43,12 +43,18 @@ import io.github.jfsdias.newsflux.notify.Notifier
 import io.github.jfsdias.newsflux.notify.RefreshWorker
 import io.github.jfsdias.newsflux.shortcuts.Shortcuts
 import io.github.jfsdias.newsflux.widget.Widgets
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
 import java.net.InetAddress
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The `NewsFluxNative` Capacitor plugin implementing every method and event
@@ -624,9 +630,9 @@ class NewsFluxNative : Plugin() {
 
     // ------------------------------------------------------------ intelligence
 
-    private val summaryScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    private val summaryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val summaryLock = Any()
-    private var currentSummary: Pair<String, kotlinx.coroutines.Job>? = null
+    private var currentSummary: Pair<String, Job>? = null
 
     private fun intelligenceJson(i: PhoneModel.Intelligence): JSObject = JSObject()
         .put("summarize", i.summarize)
@@ -636,11 +642,11 @@ class NewsFluxNative : Plugin() {
         .put("progress", i.progress ?: JSONObject.NULL)
 
     fun emitIntelligenceChanged(i: PhoneModel.Intelligence) {
-        notifyListeners("intelligenceChanged", intelligenceJson(i), true)
+        notifyListeners("intelligenceChanged", intelligenceJson(i))
     }
 
     fun emitSummaryProgress(requestId: String, text: String) {
-        notifyListeners("summaryProgress", JSObject().put("requestId", requestId).put("text", text), true)
+        notifyListeners("summaryProgress", JSObject().put("requestId", requestId).put("text", text))
     }
 
     /** On-device abilities only; asked again when the app comes back to the front. Never crashes: phones without AICore answer UNAVAILABLE. */
@@ -681,29 +687,34 @@ class NewsFluxNative : Plugin() {
             call.reject("INVALID_ARGUMENT: requestId, a non-empty text and length brief|standard|detailed are required", "INVALID_ARGUMENT")
             return
         }
-        summaryScope.launch {
-            // The reader shows one summary at a time: the newest request wins.
-            synchronized(summaryLock) {
-                currentSummary?.second?.cancel()
-                currentSummary = requestId to (coroutineContext[Job] ?: return@launch)
-            }
+        val answered = AtomicBoolean(false)
+        // Registered before it starts, so that requests keep the order of the calls and one that is
+        // cancelled before its first line still gets its answer.
+        val job = summaryScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val written = PhoneModel.summarize(
                     title, text, language, SummaryText.Length.of(length),
                 ) { piece -> emitSummaryProgress(requestId, piece) }
-                call.resolve(JSObject().put("text", written))
-            } catch (e: PhoneModel.SummaryError) {
-                call.reject(e.code, e.code)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                call.reject("CANCELLED", "CANCELLED")
-            } catch (_: Exception) {
-                call.reject("UNAVAILABLE", "UNAVAILABLE")
-            } finally {
-                synchronized(summaryLock) {
-                    if (currentSummary?.first == requestId) currentSummary = null
-                }
+                if (answered.compareAndSet(false, true)) call.resolve(JSObject().put("text", written))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val code = (e as? PhoneModel.SummaryError)?.code ?: "UNAVAILABLE"
+                if (answered.compareAndSet(false, true)) call.reject(code, code)
             }
         }
+        job.invokeOnCompletion {
+            synchronized(summaryLock) {
+                if (currentSummary?.second === job) currentSummary = null
+            }
+            if (answered.compareAndSet(false, true)) call.reject("CANCELLED", "CANCELLED")
+        }
+        // The reader shows one summary at a time: the newest request wins.
+        synchronized(summaryLock) {
+            currentSummary?.second?.cancel()
+            currentSummary = requestId to job
+        }
+        job.start()
     }
 
     /** Stops that summary; its summarize rejects with CANCELLED. Nothing happens when it already ended. */

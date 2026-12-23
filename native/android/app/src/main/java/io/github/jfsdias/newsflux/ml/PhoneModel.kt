@@ -17,7 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.collect
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Gemini Nano on the phone, through the ML Kit Prompt API
@@ -49,16 +49,18 @@ object PhoneModel {
     @Volatile
     private var progress: Double? = null
 
-    @Volatile
-    private var downloading = false
+    private val downloading = AtomicBoolean(false)
 
+    @Synchronized
     private fun client(): GenerativeModel = model ?: Generation.getClient().also { model = it }
 
     /** The model's status now; any exception becomes UNAVAILABLE, never a crash. */
     suspend fun intelligence(): Intelligence = try {
         when (client().checkStatus()) {
             FeatureStatus.AVAILABLE -> Intelligence(true, "", null)
-            FeatureStatus.DOWNLOADABLE -> Intelligence(false, "NEEDS_DOWNLOAD", null)
+            // A download just asked for takes a moment to show in the status.
+            FeatureStatus.DOWNLOADABLE ->
+                if (downloading.get()) Intelligence(false, "PREPARING", progress) else Intelligence(false, "NEEDS_DOWNLOAD", null)
             FeatureStatus.DOWNLOADING -> Intelligence(false, "PREPARING", progress)
             else -> Intelligence(false, "UNSUPPORTED_DEVICE", null)
         }
@@ -77,16 +79,15 @@ object PhoneModel {
      */
     suspend fun prepare(onEvent: (Intelligence) -> Unit): Intelligence {
         val now = intelligence()
-        if (now.summarize || now.reason != "NEEDS_DOWNLOAD" || downloading) return now
-        downloading = true
+        if (now.reason != "NEEDS_DOWNLOAD" || !downloading.compareAndSet(false, true)) return now
         scope.launch {
-            try {
-                download(client(), onEvent)
-            } finally {
-                downloading = false
-            }
+            download(client(), onEvent)
+            downloading.set(false)
+            progress = null
+            // Ready, or the download can be asked for again: the phone says which.
+            emit(onEvent, intelligence(), force = true)
         }
-        return intelligence()
+        return Intelligence(false, "PREPARING", null)
     }
 
     private suspend fun download(m: GenerativeModel, onEvent: (Intelligence) -> Unit) {
@@ -103,20 +104,12 @@ object PhoneModel {
                         if (total > 0) progress = status.totalBytesDownloaded.toDouble() / total
                         emit(onEvent, Intelligence(false, "PREPARING", progress), force = false)
                     }
-                    is DownloadStatus.DownloadCompleted -> {
-                        progress = null
-                        emit(onEvent, Intelligence(true, "", null), force = true)
-                    }
-                    is DownloadStatus.DownloadFailed -> {
-                        progress = null
-                        // A failure sends NEEDS_DOWNLOAD again.
-                        emit(onEvent, Intelligence(false, "NEEDS_DOWNLOAD", null), force = true)
-                    }
+                    // The end, good or bad, is told once by prepare.
+                    is DownloadStatus.DownloadCompleted, is DownloadStatus.DownloadFailed -> Unit
                 }
             }
         } catch (_: Exception) {
-            progress = null
-            emit(onEvent, Intelligence(false, "UNAVAILABLE", null), force = true)
+            // A download that breaks ends like one that fails.
         }
     }
 
@@ -259,7 +252,11 @@ object PhoneModel {
         GenAiException.ErrorCode.PER_APP_BATTERY_USE_QUOTA_EXCEEDED -> "LIMIT"
         GenAiException.ErrorCode.BACKGROUND_USE_BLOCKED -> "BACKGROUND"
         GenAiException.ErrorCode.CANCELLED -> "CANCELLED"
-        GenAiException.ErrorCode.RESPONSE_GENERATION_ERROR -> "BLOCKED"
+        // The three ways the model's own policy refuses: the story, the answer, or while writing it.
+        GenAiException.ErrorCode.REQUEST_PROCESSING_ERROR,
+        GenAiException.ErrorCode.RESPONSE_PROCESSING_ERROR,
+        GenAiException.ErrorCode.RESPONSE_GENERATION_ERROR,
+        -> "BLOCKED"
         else -> "UNAVAILABLE"
     }
 }

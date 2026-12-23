@@ -756,6 +756,8 @@ class PhoneModelCodesTest {
         assertEquals("CANCELLED", PhoneModel.codeFor(7))
         assertEquals("LIMIT", PhoneModel.codeFor(27)) // PER_APP_BATTERY_USE_QUOTA_EXCEEDED
         assertEquals("BACKGROUND", PhoneModel.codeFor(30)) // BACKGROUND_USE_BLOCKED
+        assertEquals("BLOCKED", PhoneModel.codeFor(4)) // REQUEST_PROCESSING_ERROR
+        assertEquals("BLOCKED", PhoneModel.codeFor(11)) // RESPONSE_PROCESSING_ERROR
         assertEquals("BLOCKED", PhoneModel.codeFor(15)) // RESPONSE_GENERATION_ERROR
         assertEquals("UNAVAILABLE", PhoneModel.codeFor(8)) // NOT_AVAILABLE
         assertEquals("UNAVAILABLE", PhoneModel.codeFor(501)) // NOT_ENOUGH_DISK_SPACE
@@ -848,6 +850,16 @@ class VoiceSearchTest {
         val s = snap(story(1), story(2))
         val found = match("folha de s.paulo", sources, s) { id -> listOf(story(100 + id)) }
         assertEquals(listOf(101L), found.map { it.id }) // the source's own stories, not the snapshot's
+    }
+
+    @Test
+    fun aSpokenNameFindsTheWrittenOne() = runBlocking {
+        val sources = listOf(source(1, "G1"), source(2, "Folha"), source(3, "Folha de S.Paulo"), source(4, "O Globo"))
+        suspend fun from(query: String) =
+            match(query, sources, snap(story(1))) { id -> listOf(story(100 + id)) }.map { it.id }
+        assertEquals(listOf(103L), from("Folha de São Paulo"))
+        assertEquals(listOf(104L), from("notícias do Globo"))
+        assertEquals(listOf(101L), from("notícias do G1"))
     }
 
     @Test

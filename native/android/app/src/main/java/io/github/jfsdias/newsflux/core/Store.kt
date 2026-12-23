@@ -227,6 +227,7 @@ class Store(
     // ------------------------------------------------------ kept source answers
 
     fun getSourceAnswers(): Map<Long, SourceAnswer> = synchronized(LOCK) { getSourceAnswersLocked() }
+
     private fun getSourceAnswersLocked(): Map<Long, SourceAnswer> {
         val raw = kv.get(K_SOURCE_ANSWERS) ?: return emptyMap()
         return try {
