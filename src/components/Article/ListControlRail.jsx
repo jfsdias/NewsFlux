@@ -75,6 +75,9 @@ const ListControlRail = ({
   onMarkSelectedRead,
   onRefresh,
 }) => {
+  // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: memoizing it is a change of its own, to be measured.
+  "use no memo"
+
   const railMoreTriggerRef = useRef(null)
   const isSourceView = infoFrom === "category" || infoFrom === "feed"
   const showCount = isArticleListReady && !articleListError && count >= 0

@@ -89,6 +89,9 @@ const ReaderTopBar = ({
   wallhopExternalUrl,
   windowClass,
 }) => {
+  // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: memoizing it is a change of its own, to be measured.
+  "use no memo"
+
   const handleDropdownVisibleChange = (visible) => {
     setDropdownVisible(visible)
     if (!visible) {

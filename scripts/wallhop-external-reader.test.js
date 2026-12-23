@@ -20,7 +20,9 @@ test("opening external WallHop requires explicit consent and no referrer", async
     /globalThis\.confirm\(polyglot\.t\("article_card\.wallhop_external_consent"\)\)/u,
   )
   assert.match(source, /globalThis\.open\(wallhopExternalUrl, "_blank", "noopener,noreferrer"\)/u)
+  const topBar = await read("src/components/Article/ReaderTopBar.jsx")
   assert.doesNotMatch(source, /useEffect\([^)]*wallhopExternalUrl/su)
+  assert.doesNotMatch(topBar, /useEffect\([^)]*wallhopExternalUrl/su)
 })
 
 test("external WallHop action and consent are localized in every shipped locale", async () => {

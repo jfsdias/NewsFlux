@@ -45,7 +45,7 @@ test("INPUT01A_BUTTON_NEXT_USES_SHARED_COMMAND", async () => {
   const topBar = await readSource("src/components/Article/ReaderTopBar.jsx")
 
   assert.match(source, /useReaderCommands/)
-  assert.doesNotMatch(source, /useKeyHandlers/)
+  assert.doesNotMatch(source + topBar, /useKeyHandlers/)
   assert.match(topBar, /navigate:\s*navigateToNextArticle/)
 })
 

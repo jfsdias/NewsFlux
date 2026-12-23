@@ -13,6 +13,9 @@ const useReaderSummarySheet = ({
   isPhotoSliderVisible,
   scrollContainerRef,
 }) => {
+  // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: memoizing it is a change of its own, to be measured.
+  "use no memo"
+
   // The summary sheet is the reader's one summary surface. Summarize (the reader bar, its compact
   // bar or More sheet) and hold-to-summarize (touch and pen: a held press in the reading column)
   // open it, and that tap is the consent: the summary is sent at once and shown there. Nothing is

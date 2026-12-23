@@ -21,6 +21,9 @@ const HomeListHeader = ({
   searchLabel,
   searchModalVisible,
 }) => {
+  // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: memoizing it is a change of its own, to be measured.
+  "use no memo"
+
   return (
     <div className="search-and-sort-bar search-and-sort-bar-home search-and-sort-bar-home-header">
       <HomeHeader

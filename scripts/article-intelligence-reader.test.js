@@ -16,7 +16,9 @@ test("Reader summary has one surface, the sheet, and starts only from a tap", as
   assert.match(summarySheetHook, /onHold: holdSummarize/u)
   assert.match(summarySheetHook, /startsSummaryOnOpen\(/u)
   // Nothing is summarized when an article opens.
-  assert.doesNotMatch(component, /useEffect\([^)]*(articleSummary\.summarize|startSummary)/su)
+  for (const source of [component, summarySheetHook]) {
+    assert.doesNotMatch(source, /useEffect\([^)]*(articleSummary\.summarize|startSummary)/su)
+  }
   const hook = await read("src/hooks/useArticleSummary.js")
   assert.doesNotMatch(hook, /setTimeout\([^)]*summarize/su)
   assert.doesNotMatch(hook, /automatic/u)

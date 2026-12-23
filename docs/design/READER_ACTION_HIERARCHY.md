@@ -57,5 +57,6 @@ Unchanged: the top row keeps back, previous/next (where swipe is not the way), s
 
 - `src/components/Article/ReaderActionBar.jsx`: Tier 1 bar (compact only, `shouldShowReaderActionBar`), same glass tokens as the compact navigation it replaces while a reader is open, hides on scroll down via `useReaderChromeVisibility`.
 - `src/components/Article/ReaderActionSheet.jsx`: Tier 2 grouped sheet (Read, Share, Organize).
-- `src/components/Article/ActionButtons.jsx`: owns the item definitions for both layouts.
+- `src/components/Article/ReaderActionItems.jsx`: owns the item definitions for both layouts;
+  `ActionButtons.jsx` keeps the state and handlers, `ReaderTopBar.jsx` draws the classic top bar.
 - `src/utils/reader-action-bar.js`: pure rules (visibility, navigation order, copy-to-clipboard fallback).
