@@ -3,11 +3,14 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
+  keepPanoramaCandidates,
   mergePanoramaRows,
   PANORAMA_CANDIDATES,
   PANORAMA_MAX_STORIES,
   PANORAMA_MIN_OUTLETS,
   PANORAMA_ROW_LIMIT,
+  PANORAMA_SCOPE_CANDIDATES,
+  PANORAMA_SCOPE_STORIES,
   PANORAMA_WINDOW_MS,
   panoramaRow,
   pickPanorama,
@@ -48,6 +51,8 @@ test("the band constants", () => {
   assert.equal(PANORAMA_MAX_STORIES, 5)
   assert.equal(PANORAMA_CANDIDATES, 15)
   assert.equal(PANORAMA_ROW_LIMIT, 2500)
+  assert.equal(PANORAMA_SCOPE_STORIES, 3)
+  assert.equal(PANORAMA_SCOPE_CANDIDATES, 9)
 })
 
 test("panoramaRow keeps only the headline fields", () => {
@@ -308,4 +313,90 @@ test("pickPanorama: a split member leaves its story, the representative never do
   const limited = pickPanorama(candidates, { shownEntries: [], limit: 1 })
   assert.equal(limited.length, 1)
   assert.equal(limited[0].id, 200)
+})
+
+test("pickPanorama: without scopes, the first five candidates in their order", () => {
+  const rows = Array.from({ length: 7 }, (_, n) =>
+    storyRows(1000 + n * 10, [1, 2, 3], story(n), 5 + n * 10),
+  ).flat()
+  const candidates = selectPanoramaCandidates(rows, { feedsById: feedsById(3), now: NOW })
+  assert.equal(candidates.length, 7)
+  assert.deepEqual(
+    pickPanorama(candidates).map(({ id }) => id),
+    [1000, 1010, 1020, 1030, 1040],
+  )
+})
+
+// Feeds 1-3 local, 4-6 national, 7-9 world, 10-12 in an unmarked folder.
+const SCOPE_BY_FEED = new Map(
+  ["local", "national", "world"].flatMap((scope, group) =>
+    [1, 2, 3].map((n) => [String(group * 3 + n), scope]),
+  ),
+)
+const scopedCandidates = (rows) =>
+  selectPanoramaCandidates(rows, {
+    feedsById: feedsById(12),
+    now: NOW,
+    scopeByFeed: SCOPE_BY_FEED,
+  })
+const scopesOf = (stories) => stories.map(({ id, scope }) => [id, scope])
+
+test("marked folders: each candidate has the scope of most of its outlets", () => {
+  const rows = [
+    ...storyRows(100, [7, 8, 9, 1], story(1)),
+    ...storyRows(200, [1, 2, 7], story(2)),
+    ...storyRows(300, [4, 5, 10], story(3), 20),
+    ...storyRows(400, [10, 11, 12], story(4), 40),
+  ]
+  // The story of unmarked folders only is left out; the others keep their order.
+  assert.deepEqual(scopesOf(scopedCandidates(rows)), [
+    [100, "world"],
+    [200, "local"],
+    [300, "national"],
+  ])
+  // Nothing marked: no scope at all, and the fourth story is there.
+  const plain = selectPanoramaCandidates(rows, { feedsById: feedsById(12), now: NOW })
+  assert.equal(plain.length, 4)
+  assert.ok(plain.every((candidate) => !("scope" in candidate)))
+})
+
+test("marked folders: a crowded scope does not take the places of the others", () => {
+  const rows = [
+    ...Array.from({ length: 12 }, (_, n) => storyRows(1000 + n * 10, [7, 8, 9, 4], story(n))),
+    storyRows(5000, [1, 2, 3], story(50), 300),
+  ].flat()
+  const candidates = scopedCandidates(rows)
+  assert.equal(
+    candidates.filter(({ scope }) => scope === "world").length,
+    PANORAMA_SCOPE_CANDIDATES,
+  )
+  assert.equal(candidates.at(-1).scope, "local")
+  const picked = pickPanorama(candidates)
+  // The nearer scope first, up to three stories in each.
+  assert.deepEqual(
+    picked.map(({ scope }) => scope),
+    ["local", "world", "world", "world"],
+  )
+  assert.equal(picked[0].id, 5000)
+})
+
+test("marked folders: one event in two groups of outlets shows in one scope only", () => {
+  const title = "Harbor authority closes the main port after the storm surge"
+  const early = storyRows(100, [7, 8, 9, 6], title, 5)
+  // The same headline a day apart is another group for the grouping, still the same event here.
+  const candidates = [
+    { id: 100, entries: early, outlets: 4, reason: "headline", scope: "world" },
+    {
+      id: 200,
+      entries: storyRows(200, [1, 2, 3], title, 900),
+      outlets: 3,
+      reason: "headline",
+      scope: "local",
+    },
+  ]
+  const kept = keepPanoramaCandidates(candidates, {
+    feedsById: feedsById(12),
+    scopeByFeed: SCOPE_BY_FEED,
+  })
+  assert.deepEqual(scopesOf(kept), [[100, "world"]])
 })

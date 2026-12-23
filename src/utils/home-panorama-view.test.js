@@ -182,3 +182,23 @@ test("reset leaves nothing of the previous account, and keeps the feeds", () => 
   view.setRows(storyRows(60, STORY), NOW, 0)
   assert.equal(view.getCandidates()[0].entries[0].status, "unread")
 })
+
+test("marking a folder chooses again without grouping again, and keeps what was read", () => {
+  const view = createPanoramaView()
+  view.setFeeds(feedsById)
+  view.setRows(storyRows(10, STORY), NOW)
+  view.applyStatusEvent({ entryIds: [10], targetStatus: "read", outcome: "confirmed" }, NOW)
+  const calls = view.groupCalls
+  assert.equal(view.getCandidates()[0].scope, undefined)
+
+  view.setFeeds(feedsById, new Map([["2", "national"]]))
+  assert.equal(view.groupCalls, calls)
+  const [candidate] = view.getCandidates()
+  assert.equal(candidate.scope, "national")
+  assert.equal(candidate.entries[0].status, "read")
+
+  // Unmarked again: the single list is back.
+  view.setFeeds(feedsById, null)
+  assert.equal(view.groupCalls, calls)
+  assert.equal(view.getCandidates()[0].scope, undefined)
+})

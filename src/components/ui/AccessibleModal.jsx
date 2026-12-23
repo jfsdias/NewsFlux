@@ -22,6 +22,7 @@ const isFocusableElement = (element) => {
 const canReceiveFocus = (element) =>
   isFocusableElement(element) && element.isConnected && element.getClientRects().length > 0
 
+/** @param {Record<string, any>} props -- Arco's Modal props, plus the ones named here. */
 const AccessibleModal = ({
   afterClose,
   closeLabel,

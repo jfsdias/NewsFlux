@@ -1,10 +1,22 @@
 /* The panorama band reuses the Essentials look (HomeEssentials.css) and its columns, including the
-   open Duo's two columns with the gap over the crease. The only addition: without the number
-   column, the item is a single column and its separator starts at the card's padding. */
+   open Duo's two columns with the gap over the crease. Two additions: without the number column,
+   the item is a single column and its separator starts at the card's padding; and, when folders
+   are marked as local, national or world, each group has a heading over its own card. */
 .home-panorama-item {
   grid-template-columns: minmax(0, 1fr);
 }
 
 .home-panorama-item + .home-panorama-item::before {
   left: 16px;
+}
+
+.home-panorama-scope {
+  margin: 0;
+  padding: 4px 0 8px;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font: var(--nf-type-card-title);
+}
+
+.home-panorama-group + .home-panorama-group {
+  margin-top: 16px;
 }

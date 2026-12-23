@@ -104,6 +104,12 @@ export const listRailButtonsState = selectStore(
   ({ listRailButtons }) => listRailButtons,
 )
 
+// The folders marked for the Home panorama band. Same identity rule.
+export const panoramaScopesState = selectStore(
+  settingsState,
+  ({ panoramaScopes }) => panoramaScopes,
+)
+
 // Card, list and editorial lists fill the content area; the reader opens over them.
 export const isFullWidthArticleListLayoutState = selectStore(
   articleListLayoutState,

@@ -1,14 +1,10 @@
 import { useStore } from "@nanostores/react"
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react"
+import { useEffect, useRef, useSyncExternalStore } from "react"
 
 import { getPanoramaEntries, getUnreadEntryIdsSince } from "@/apis"
-import {
-  catalogFeedsByIdState,
-  getDataSessionRevision,
-  globallyHiddenFeedIdsState,
-} from "@/store/dataState"
+import { getDataSessionRevision } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
-import { settingsState } from "@/store/settingsState"
+import { panoramaFeedsByIdState, panoramaScopeByFeedState } from "@/store/panoramaFeedsState"
 import { continuityFingerprint } from "@/utils/continuity-fingerprint"
 import {
   subscribeEntryStatusBatchEvents,
@@ -98,24 +94,11 @@ const useHomePanorama = ({ enabled, snapshotKey, atTop }) => {
     }
   }, [atTop])
 
-  // The feeds the selection knows: the catalog, minus the globally hidden ones unless they are
-  // shown. These do not change with the unread counters, so counting does not regroup.
-  const catalogFeedsById = useStore(catalogFeedsByIdState)
-  const hiddenFeedIds = useStore(globallyHiddenFeedIdsState)
-  const { showHiddenFeeds } = useStore(settingsState, { keys: ["showHiddenFeeds"] })
-  const feedsById = useMemo(() => {
-    const next = new Map()
-    for (const [id, feed] of catalogFeedsById) {
-      if (showHiddenFeeds || !hiddenFeedIds.has(feed.id)) {
-        next.set(id, feed)
-      }
-    }
-    return next
-  }, [catalogFeedsById, hiddenFeedIds, showHiddenFeeds])
-
+  const feedsById = useStore(panoramaFeedsByIdState)
+  const scopeByFeed = useStore(panoramaScopeByFeedState)
   useEffect(() => {
-    view.setFeeds(feedsById)
-  }, [feedsById])
+    view.setFeeds(feedsById, scopeByFeed)
+  }, [feedsById, scopeByFeed])
 
   useEffect(() => {
     pendingRef.current = null
