@@ -451,6 +451,11 @@ const filterEntries = (query, source, all) => {
     list = list.filter((entry) => Date.parse(entry.published_at) / 1000 > Number(after))
   }
   const order = query.get("order") ?? "published_at"
+  const afterEntryId = query.get("after_entry_id")
+  if (afterEntryId) {
+    // Id-ordered paging (the panorama band): entries with an id after the cursor.
+    list = list.filter((entry) => Number(entry.id) > Number(afterEntryId))
+  }
   const beforeEntryId = query.get("before_entry_id")
   if (beforeEntryId) {
     const reference = all.find((entry) => String(entry.id) === beforeEntryId)
