@@ -30,8 +30,8 @@ textarea {
 }
 
 /* Arco sets word-break: break-all, which splits ordinary words ("th|e"). Split only a word that cannot
-   fit on a line by itself, such as a long URL. */
-:root .arco-typography {
+   fit on a line by itself, such as a long URL. As light as Arco's own rule, so a component always wins. */
+.arco-typography {
   word-break: normal;
   overflow-wrap: anywhere;
 }
