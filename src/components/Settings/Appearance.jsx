@@ -2,6 +2,7 @@ import { Button, InputNumber, Message, Select, Slider, Switch } from "@arco-desi
 import { useStore } from "@nanostores/react"
 
 import BottomBarPicker from "./BottomBarPicker"
+import ListButtonsPicker from "./ListButtonsPicker"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
@@ -196,6 +197,13 @@ const Appearance = () => {
           title={polyglot.t("appearance.bottom_bar_title")}
         >
           <BottomBarPicker />
+        </SettingItem>
+
+        <SettingItem
+          description={polyglot.t("appearance.list_buttons_description")}
+          title={polyglot.t("appearance.list_buttons_title")}
+        >
+          <ListButtonsPicker />
         </SettingItem>
       </SettingSection>
 

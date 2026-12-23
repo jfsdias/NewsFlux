@@ -231,11 +231,14 @@ test("BAR-PICK: the list title picker lists hidden destinations on compact only,
 })
 
 test("BAR-PICK: BottomBarPicker announces the lock reason (role=status + aria-describedby)", () => {
+  // The hint lives in BottomBarPicker; the shared row list it renders lives in PickRows.
   const pickerPath = path.resolve("src/components/Settings/BottomBarPicker.jsx")
+  const rowsPath = path.resolve("src/components/Settings/PickRows.jsx")
   const pickerSource = fs.readFileSync(pickerPath, "utf8")
+  const rowsSource = fs.readFileSync(rowsPath, "utf8")
 
   assert.ok(pickerSource.includes('role="status"'))
-  assert.ok(pickerSource.includes("aria-describedby={disabled ? hintId : undefined}"))
+  assert.ok(rowsSource.includes("aria-describedby={disabled ? hintId : undefined}"))
   assert.ok(pickerSource.includes("id={hintId}"))
 })
 

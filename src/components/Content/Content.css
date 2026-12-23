@@ -234,8 +234,34 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 8px;
   pointer-events: none;
+}
+
+/* The rail's buttons stack in one column; the Undo slot anchors to the stack's bottom edge. */
+.list-rail-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The Undo slot hangs directly below the rail's last button, out of flow, so no rail button ever
+   moves when an offer appears or expires. */
+.list-rail-undo-slot {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline: 0;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.list-rail-undo-slot .nf-undo-slot {
+  width: var(--list-rail-size);
+  height: var(--list-rail-size);
+  pointer-events: auto;
 }
 
 .list-rail-group {
@@ -290,4 +316,16 @@
 /* The reader covering the list hides the rail with it (the column is inert). */
 .entry-col--rail[inert] .list-control-rail {
   visibility: hidden;
+}
+
+/* The rail's More button wraps its trigger and the anchored date picker's invisible anchor,
+   so a hidden Date opens the same calendar anchored to More. */
+.list-rail-more-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.list-rail-more-wrap .list-header-date-anchor {
+  inset-inline-end: 0;
 }

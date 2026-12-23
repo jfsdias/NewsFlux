@@ -613,9 +613,15 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
 
     // With the position restored, scroll back to the top: triage still collapses the same groups
     // (the representatives sit at the top of the list, so the toggles render there).
+    // The list corrects the restored position for about 150 ms and pulls an earlier scroll back.
     await list.hover()
-    await page.mouse.wheel(0, -100_000)
-    await page.waitForTimeout(500)
+    await expect
+      .poll(async () => {
+        await page.mouse.wheel(0, -100_000)
+        await page.waitForTimeout(200)
+        return list.evaluate((node) => node.scrollTop)
+      })
+      .toBe(0)
     await waitForTriage(page)
     await expect(page.locator('[data-testid="repeated-toggle"]')).toHaveCount(3)
     const visible = await entryIds(page)

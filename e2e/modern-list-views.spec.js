@@ -252,6 +252,81 @@ test.describe("MODERN-LIST column rows", () => {
         }
       } else {
         await expectRail(page)
+        if (viewport === DUO_OPEN) {
+          // Owner-chosen rail buttons (Settings > Appearance > List buttons): only the chosen
+          // ones stay, in canonical order; the hidden ones move to the rail's More, which closes
+          // the first group so Mark all stays last.
+          const { page: chosen } = await openApp({
+            path: "/all",
+            ...DUO_OPEN,
+            touch: true,
+            settings: {
+              articleListLayout: "column",
+              themeMode: theme,
+              markReadBy: "manually",
+              listRailButtons: ["search", "refresh", "mark-all"],
+            },
+          })
+          await ready(chosen)
+          const rail = chosen.locator(".list-control-rail")
+          const labels = await rail
+            .locator("button")
+            .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")))
+          expect(labels).toEqual(["Search", "More list options", "Refresh", "Mark all as read"])
+          const more = rail.getByRole("button", { name: "More list options" })
+          await more.click()
+          const items = await chosen
+            .getByRole("menuitem")
+            .evaluateAll((els) => els.map((el) => el.textContent.trim()))
+          expect(items).toEqual([
+            "Select",
+            "DateAny time",
+            "SortNewest first",
+            "Mark older articles as read",
+            "Choose buttons",
+          ])
+          // "Choose buttons" opens Settings straight on the Appearance tab, where the
+          // picker rows live.
+          await chosen.getByRole("menuitem", { name: "Choose buttons" }).click()
+          const dialog = chosen.getByRole("dialog", { name: "Settings" })
+          await expect(dialog).toBeVisible()
+          // Straight on the Appearance tab: the List buttons picker is only rendered there.
+          const picker = chosen.getByTestId("list-buttons-picker")
+          await expect(picker).toBeVisible()
+          expect(
+            await picker
+              .locator("input[type='checkbox']")
+              .evaluateAll((els) => els.map((el) => el.dataset.testid)),
+          ).toEqual([
+            "list-buttons-pick-search",
+            "list-buttons-pick-date",
+            "list-buttons-pick-sort",
+            "list-buttons-pick-select",
+            "list-buttons-pick-older",
+            "list-buttons-pick-refresh",
+            "list-buttons-pick-mark-all",
+          ])
+          // Unchecking Search moves it to More: the rail keeps Refresh and Mark all only.
+          await chosen.getByTestId("list-buttons-pick-search").uncheck()
+          expect(
+            await chosen.evaluate(
+              () => JSON.parse(localStorage.getItem("settings")).listRailButtons,
+            ),
+          ).toEqual(["refresh", "mark-all"])
+          await chosen.keyboard.press("Escape")
+          await chosen.keyboard.press("Escape")
+          await expect(dialog).toBeHidden()
+          await ready(chosen)
+          expect(
+            await rail
+              .locator("button")
+              .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))),
+          ).toEqual(["More list options", "Refresh", "Mark all as read"])
+          await more.click()
+          await expect(chosen.getByRole("menuitem", { name: "Search" })).toBeVisible()
+          await chosen.keyboard.press("Escape")
+          await expect(more).toBeFocused()
+        }
       }
     })
   }

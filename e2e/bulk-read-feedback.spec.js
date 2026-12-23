@@ -98,7 +98,11 @@ const chooseMarkAll = async (page) => {
 const confirmFooterMarkAll = async (page) => {
   await chooseMarkAll(page)
   await expect(page.getByText("Mark all as read?")).toHaveCount(0)
-  await expect(page.getByRole("alert")).toBeVisible()
+  // A success offer is announced through role="status" in the list's own chrome (the slot's
+  // status element is only non-empty while a notice is pending); a failure keeps its Arco notice.
+  await expect(
+    page.locator(".nf-undo-status:not(:empty)").or(page.getByRole("alert")),
+  ).toBeVisible()
 }
 
 test("BULK-01C-1: Footer Mark All reports confirmed count and feed scope with usable Undo", async ({
@@ -130,25 +134,17 @@ test("BULK-01C-1: Footer Mark All reports confirmed count and feed scope with us
     await expect(page).toHaveURL(/\/feed\/1$/)
     await expect(undoButton(page)).toBeVisible()
 
-    const notice = page
-      .locator(".arco-notification")
-      .filter({ hasText: /marked as read in Alfa Tech \(Source\)/ })
-    await expect
-      .poll(async () => {
-        const currentBounds = await notice.boundingBox()
-        return currentBounds !== null && currentBounds.x + currentBounds.width <= viewport.width + 1
-      })
-      .toBe(true)
-    const bounds = await notice.boundingBox()
-    expect(bounds).not.toBeNull()
-    expect(bounds.x).toBeGreaterThanOrEqual(0)
-    expect(bounds.y).toBeGreaterThanOrEqual(0)
-    expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width + 1)
-    expect(bounds.y + bounds.height).toBeLessThanOrEqual(viewport.height + 1)
-    const noticeOverflow = await notice.evaluate(
-      (element) => element.scrollWidth > element.clientWidth + 1,
+    // The offer lives in the list's own chrome (role="status"), never over a story.
+    await expect(page.locator(".nf-undo-status:not(:empty)")).toContainText(
+      "marked as read in Alfa Tech (Source)",
     )
-    expect(noticeOverflow).toBe(false)
+    const undoBox = await undoButton(page).boundingBox()
+    expect(undoBox).not.toBeNull()
+    expect(undoBox.x).toBeGreaterThanOrEqual(0)
+    expect(undoBox.y).toBeGreaterThanOrEqual(0)
+    expect(undoBox.x + undoBox.width).toBeLessThanOrEqual(viewport.width + 1)
+    expect(undoBox.y + undoBox.height).toBeLessThanOrEqual(viewport.height + 1)
+    expect(undoBox.height).toBeGreaterThanOrEqual(44 - 1)
 
     await undoButton(page).click()
     await expect.poll(() => mock.readIds()).not.toContain(acknowledgedIds[0])
@@ -156,58 +152,135 @@ test("BULK-01C-1: Footer Mark All reports confirmed count and feed scope with us
   }
 })
 
-test("BULK-01C-9: the Undo banner sits above the bottom bar and never covers the first row title", async ({
+const intersects = (a, b) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+const boxesOf = async (page, selector) =>
+  page.locator(selector).evaluateAll((elements) =>
+    elements.map((element) => {
+      const box = element.getBoundingClientRect()
+      return { height: box.height, width: box.width, x: box.x, y: box.y }
+    }),
+  )
+
+const sameBoxes = (before, after) => JSON.stringify(before) === JSON.stringify(after)
+
+test("BULK-01C-9: the Undo offer has a fixed place in the chrome and never lies over a story", async ({
   openApp,
   mock,
 }) => {
-  for (const viewport of [
-    { height: 844, width: 390 },
+  // The five devices, touch. Wide ones (Fold open, Duo open) have the rail; phones the header.
+  const devices = [
+    { height: 912, width: 420 },
     { height: 678, width: 466 },
-  ]) {
+    { height: 657, width: 416 },
+    { height: 816, width: 616 },
+    { height: 669, width: 951 },
+  ]
+  for (const viewport of devices) {
     const { page } = await openApp({
       path: "/feed/1",
       ...viewport,
+      touch: true,
       // Dense rows, whose first title sits near the top: the case the banner could cover. Editorial
       // is the default since the prominence work, so the layout is pinned here.
       settings: { articleListLayout: "column", articleListLayoutChosen: true, showStatus: "all" },
     })
     await expect(cards(page).first()).toBeVisible()
+    const isRail = viewport.width >= 600
+    const railSelector = ".list-control-rail button:not(.nf-undo-slot)"
+    const headerSelector = isRail ? railSelector : ".search-and-sort-bar button:not(.nf-undo-slot)"
+    const before = await boxesOf(page, headerSelector)
     await confirmFooterMarkAll(page)
     await expect(undoButton(page)).toBeVisible()
 
-    const notice = page.locator(".arco-notification").filter({ has: undoButton(page) })
-    // The slide-in animation settles above the bottom bar before the boxes are compared.
-    await expect
-      .poll(async () => {
-        const box = await notice.boundingBox()
-        const footer = await page.locator(".compact-nav-items").boundingBox()
-        return (
-          box !== null &&
-          footer !== null &&
-          box.y + box.height <= footer.y + 1 &&
-          box.x + box.width <= viewport.width + 1
-        )
-      })
-      .toBe(true)
-    const noticeBox = await notice.boundingBox()
-    const titleBox = await page.locator(".article-entry-title").first().boundingBox()
-    expect(noticeBox).not.toBeNull()
-    expect(titleBox).not.toBeNull()
-
-    const intersects =
-      noticeBox.x < titleBox.x + titleBox.width &&
-      titleBox.x < noticeBox.x + noticeBox.width &&
-      noticeBox.y < titleBox.y + titleBox.height &&
-      titleBox.y < noticeBox.y + noticeBox.height
-    expect(intersects, JSON.stringify({ viewport, noticeBox, titleBox })).toBe(false)
-    // Thumb zone: the banner ends above the bottom navigation.
-    const footerBox = await page.locator(".compact-nav-items").boundingBox()
-    expect(footerBox).not.toBeNull()
-    expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(footerBox.y + 1)
-    expect(noticeBox.x + noticeBox.width).toBeLessThanOrEqual(viewport.width + 1)
     const undoBox = await undoButton(page).boundingBox()
+    expect(undoBox).not.toBeNull()
+    // Intersects no story row and no other button.
+    const rows = await boxesOf(page, "[data-entry-id]")
+    for (const row of rows) {
+      expect(intersects(undoBox, row), JSON.stringify({ viewport, row, undoBox })).toBe(false)
+    }
+    const buttons = await boxesOf(page, "button")
+    for (const box of buttons) {
+      if (box.x === undoBox.x && box.y === undoBox.y && box.width === undoBox.width) {
+        continue
+      }
+      expect(intersects(undoBox, box), JSON.stringify({ viewport, box, undoBox })).toBe(false)
+    }
+    // The chrome's own buttons are pixel-identical before and after the offer.
+    const after = await boxesOf(page, headerSelector)
+    expect(sameBoxes(before, after), JSON.stringify({ viewport })).toBe(true)
     expect(undoBox.height).toBeGreaterThanOrEqual(44 - 1)
-    // Undo restores the synthetic unread state so the next viewport has entries to mark.
+
+    // Undo still restores the synthetic unread state so the next device has entries to mark.
+    await undoButton(page).click()
+    await expect.poll(() => mock.readIds()).toEqual([])
+  }
+
+  // Scrolled phone: the header is folded by scrolling; the pending offer unfolds it while it
+  // lasts and the first visible row keeps its top (nothing jumps).
+  {
+    const viewport = { height: 912, width: 420 }
+    const { page } = await openApp({
+      path: "/feed/1",
+      ...viewport,
+      touch: true,
+      settings: { articleListLayout: "column", articleListLayoutChosen: true, showStatus: "all" },
+    })
+    await expect(cards(page).first()).toBeVisible()
+    const scroller = page.locator(".entry-list").first()
+    await scroller.evaluate((element) => element.scrollTo({ top: 420 }))
+    await expect(page.locator(".list-header-collapsed")).toHaveCount(1)
+    // The first visible row, by entry id: its top must not change (the virtual list may render a
+    // wider window, so the first DOM row is not a stable handle).
+    const firstRow = () =>
+      page
+        .locator("[data-entry-id]")
+        .first()
+        .evaluate((element) => ({
+          id: element.dataset.entryId,
+          top: element.getBoundingClientRect().top,
+        }))
+    const rowBefore = await firstRow()
+    await chooseMarkAll(page)
+    await expect(undoButton(page)).toBeVisible()
+    // reveal: the folded header is unfolded while the notice is pending.
+    await expect(page.locator(".list-header-collapsed")).toHaveCount(0)
+    const rowTop = (id) =>
+      page
+        .locator(`[data-entry-id="${id}"]`)
+        .evaluate((element) => element.getBoundingClientRect().top)
+    await expect.poll(async () => (await rowTop(rowBefore.id)) === rowBefore.top).toBe(true)
+    await undoButton(page).click()
+    await expect.poll(() => mock.readIds()).toEqual([])
+  }
+
+  // Mark all with jump to the next source: the pending offer follows to the new list's slot for
+  // the remaining time, still over no story, and still restores.
+  {
+    const { page } = await openApp({
+      path: "/feed/1",
+      height: 669,
+      width: 951,
+      touch: true,
+      settings: {
+        articleListLayout: "column",
+        articleListLayoutChosen: true,
+        showStatus: "unread",
+        markAllReadJumpToNext: true,
+      },
+    })
+    await expect(cards(page).first()).toBeVisible()
+    const urlBefore = page.url()
+    await confirmFooterMarkAll(page)
+    await expect(page).not.toHaveURL(urlBefore)
+    await expect(undoButton(page)).toBeVisible()
+    const undoBox = await undoButton(page).boundingBox()
+    const rows = await boxesOf(page, "[data-entry-id]")
+    for (const row of rows) {
+      expect(intersects(undoBox, row), JSON.stringify({ row, undoBox })).toBe(false)
+    }
     await undoButton(page).click()
     await expect.poll(() => mock.readIds()).toEqual([])
   }
@@ -228,7 +301,7 @@ test("BULK-01C-2: Sidebar category Mark All reports its confirmed count and supp
   await page.getByRole("menuitem", { name: "Mark all as read" }).click()
   await expect(page.getByText("Mark all as read?")).toHaveCount(0)
 
-  await expect(page.getByRole("alert")).toBeVisible()
+  await expect(page.locator(".nf-undo-status:not(:empty)")).toBeVisible()
   await expect.poll(() => acknowledgedReadIds(mock)).not.toEqual([])
   const acknowledgedIds = await acknowledgedReadIds(mock)
   expect(acknowledgedIds.length).toBeGreaterThan(0)
@@ -239,6 +312,40 @@ test("BULK-01C-2: Sidebar category Mark All reports its confirmed count and supp
   ).toBeVisible()
   await undoButton(page).click()
   await expect.poll(() => mock.readIds()).not.toContain(acknowledgedIds[0])
+
+  // With an article over the list, the list's own place for Undo is out of reach: the offer uses
+  // the notice at the bottom instead, once.
+  await cards(page).first().click()
+  await expect(page.locator(".entry-col[inert]")).toHaveCount(1)
+  await category.click({ button: "right" })
+  await page.getByRole("menuitem", { name: "Mark all as read" }).click()
+  const snackbarUndo = page.locator(".nf-snackbar").getByRole("button", { name: "Undo" })
+  await expect(snackbarUndo).toBeVisible()
+  await expect(page.locator(".nf-undo-slot")).toHaveCount(0)
+  await expect(page.locator(".nf-undo-status:not(:empty)")).toHaveCount(0)
+  await snackbarUndo.click()
+  await expect(page.locator(".nf-snackbar")).toHaveCount(0)
+
+  // The Sources page has no stories to cover and no place of its own: same notice, same Undo.
+  const { page: sources } = await openApp({
+    path: "/sources",
+    width: 420,
+    height: 912,
+    touch: true,
+  })
+  const readCount = async () => {
+    const ids = await mock.readIds()
+    return ids.length
+  }
+  const readBefore = await readCount()
+  await sources
+    .getByRole("button", { name: /^Actions for / })
+    .first()
+    .click()
+  await sources.getByRole("menuitem", { name: "Mark all as read" }).click()
+  await expect.poll(readCount).toBeGreaterThan(readBefore)
+  await sources.locator(".nf-snackbar").getByRole("button", { name: "Undo" }).click()
+  await expect.poll(readCount).toBe(readBefore)
 })
 
 test("BULK-01C-7: Footer Mark All partial failure undoes only the acknowledged batch", async ({
@@ -342,7 +449,7 @@ test("BULK-01C-4: relative read reports direction, confirmed count, and current 
     .click()
   await page.getByRole("menuitem", { name: "Mark articles below as read" }).click()
 
-  await expect(page.getByRole("alert")).toBeVisible()
+  await expect(page.locator(".nf-undo-status:not(:empty)")).toBeVisible()
   await expect.poll(() => acknowledgedReadIds(mock)).not.toEqual([])
   const acknowledgedIds = await acknowledgedReadIds(mock)
   expect(acknowledgedIds.length).toBeGreaterThan(0)
@@ -391,7 +498,7 @@ test("BULK-01C-6: mark older read includes the category scope in feedback", asyn
   await expect(page.getByRole("dialog", { name: "Older than 1 day" })).toBeVisible()
   await page.getByRole("button", { name: "OK", exact: true }).click()
 
-  await expect(page.getByRole("alert")).toBeVisible()
+  await expect(page.locator(".nf-undo-status:not(:empty)")).toBeVisible()
   await expect.poll(() => acknowledgedReadIds(mock)).not.toEqual([])
   const acknowledgedIds = await acknowledgedReadIds(mock)
   expect(acknowledgedIds.length).toBeGreaterThan(0)
@@ -418,7 +525,7 @@ test("BULK-01C-10: the confirmation stays available as a setting and Undo still 
   await chooseMarkAll(page)
   await expect(page.getByText("Mark all as read?")).toBeVisible()
   await page.locator(".arco-popconfirm-btn .arco-btn-primary").click()
-  await expect(page.getByRole("alert")).toBeVisible()
+  await expect(page.locator(".nf-undo-status:not(:empty)")).toBeVisible()
   await expect.poll(() => acknowledgedReadIds(mock)).not.toEqual([])
   await undoButton(page).click()
   await expect.poll(() => mock.readIds()).toEqual([])

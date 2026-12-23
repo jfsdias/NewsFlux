@@ -460,6 +460,9 @@ test("NF-0403-PROVENANCE: the explanation line matches the evidence the matcher 
   expect(await mock.mutations()).toEqual([])
 })
 
+const overlaps = (a, b) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
 test("NF-0403-SPLIT-UNDO: split shows the article as its own story, Undo restores the group, every original stays reachable", async ({
   mock,
   openApp,
@@ -485,12 +488,44 @@ test("NF-0403-SPLIT-UNDO: split shows the article as its own story, Undo restore
   // Split one member out for the session.
   const splitButtons = item.locator(".home-coverage-split")
   await expect(splitButtons).toHaveCount(2)
+  // Home's header buttons before the offer appears: Search and the buttons after it must not move.
+  const header = page.locator(".home-header")
+  const headerBoxesBefore = await header.locator("button").evaluateAll((els) =>
+    els.map((el) => {
+      const box = el.getBoundingClientRect()
+      return { height: box.height, width: box.width, x: box.x, y: box.y }
+    }),
+  )
   await splitButtons.first().click()
 
-  // The app's Undo toast appears: "Shown separately" with an Undo action.
+  // The app's Undo offer appears in Home's own header, immediately before Search, over no story.
   await expect(page.getByText("Shown separately")).toBeVisible()
   const undo = page.getByRole("button", { name: "Undo", exact: true })
   await expect(undo).toBeVisible()
+  const search = header.getByRole("button", { name: "Search", exact: true })
+  await expect(search).toBeVisible()
+  const undoBox = await undo.boundingBox()
+  const searchBox = await search.boundingBox()
+  expect(undoBox.x + undoBox.width).toBeLessThanOrEqual(searchBox.x + 1)
+  expect(undoBox.y).toBeGreaterThanOrEqual(searchBox.y - 1)
+  expect(undoBox.y + undoBox.height).toBeLessThanOrEqual(searchBox.y + searchBox.height + 1)
+  const headerBoxesAfter = await header.locator("button").evaluateAll((els) =>
+    els.map((el) => {
+      const box = el.getBoundingClientRect()
+      return { height: box.height, width: box.width, x: box.x, y: box.y }
+    }),
+  )
+  // The header's own buttons are pixel-identical; the offer only adds itself before Search.
+  expect(headerBoxesAfter.slice(1)).toEqual(headerBoxesBefore)
+  const storyBoxes = await page.locator("[data-entry-id]").evaluateAll((els) =>
+    els.map((el) => {
+      const box = el.getBoundingClientRect()
+      return { height: box.height, width: box.width, x: box.x, y: box.y }
+    }),
+  )
+  for (const story of storyBoxes) {
+    expect(overlaps(undoBox, story), JSON.stringify({ story, undoBox })).toBe(false)
+  }
 
   // The split article is its own story now: one row below Essentials, the group keeps two.
   await expect(sectionStoryRows(page)).toHaveCount(1)

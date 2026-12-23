@@ -1,0 +1,62 @@
+/*
+ * The Undo slot: a new offer in the chrome, so it is visually distinct from its neighbours —
+ * accent-coloured icon and border on the same glass surface, no fill. At least 44px tall.
+ */
+.nf-undo-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--nf-accent);
+  border-radius: 22px;
+  background-color: var(--nf-glass-fill);
+  box-shadow: var(--nf-glass-shadow);
+  -webkit-backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
+  backdrop-filter: blur(var(--nf-glass-blur)) saturate(var(--nf-glass-saturate));
+  color: var(--nf-accent);
+  font: var(--nf-type-label);
+  cursor: pointer;
+  animation: nf-undo-slot-in var(--nf-motion-fast, 120ms) ease;
+}
+
+.nf-undo-slot-round {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 18px;
+  line-height: 0;
+}
+
+/* The plain look sits with the Home header's plain (non-glass) round buttons. */
+.nf-undo-slot-plain {
+  border-color: var(--nf-accent);
+  background-color: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.nf-undo-slot-label {
+  font: var(--nf-type-label);
+  white-space: nowrap;
+}
+
+@keyframes nf-undo-slot-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nf-undo-slot {
+    animation: none;
+  }
+}

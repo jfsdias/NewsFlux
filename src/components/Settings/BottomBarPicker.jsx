@@ -6,8 +6,9 @@ import {
   IconUnorderedList,
 } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
-import classNames from "classnames"
 import { useId } from "react"
+
+import PickRows from "./PickRows"
 
 import { polyglotState } from "@/hooks/useLanguage"
 import { compactNavDestinationsState, updateSettings } from "@/store/settingsState"
@@ -75,41 +76,16 @@ const BottomBarPicker = () => {
 
   return (
     <div className="bottom-bar-picker">
-      <div
-        aria-label={polyglot.t("appearance.bottom_bar_title")}
-        className="bottom-bar-picker-rows"
-        data-testid="bottom-bar-picker"
-        role="group"
-      >
-        {DESTINATION_ROWS.map(({ key, Icon, labelKey }) => {
-          const checked = destinations.includes(key)
-          const disabled = checked ? atMin : atMax
-          const label = polyglot.t(labelKey)
-
-          return (
-            <label
-              key={key}
-              data-nav-key={key}
-              className={classNames("bottom-bar-picker-row", {
-                "bottom-bar-picker-row-on": checked,
-                "bottom-bar-picker-row-disabled": disabled,
-              })}
-            >
-              <input
-                aria-describedby={disabled ? hintId : undefined}
-                checked={checked}
-                className="bottom-bar-picker-checkbox"
-                data-testid={`bottom-bar-pick-${key}`}
-                disabled={disabled}
-                type="checkbox"
-                onChange={() => handleToggle(key)}
-              />
-              <Icon aria-hidden="true" className="bottom-bar-picker-icon" />
-              <span className="bottom-bar-picker-label">{label}</span>
-            </label>
-          )
-        })}
-      </div>
+      <PickRows
+        disabledRow={(key, checked) => (checked ? atMin : atMax)}
+        groupLabel={polyglot.t("appearance.bottom_bar_title")}
+        groupTestId="bottom-bar-picker"
+        hintId={hintId}
+        rows={DESTINATION_ROWS}
+        selected={destinations}
+        testIdPrefix="bottom-bar-pick"
+        onToggle={handleToggle}
+      />
       {hintKey && (
         <p
           className="bottom-bar-picker-hint"
