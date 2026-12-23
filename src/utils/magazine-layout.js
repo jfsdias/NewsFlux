@@ -17,7 +17,16 @@ export const PAGE_GAP = 12
 export const PAGE_LAYOUTS = Object.freeze({
   wide: Object.freeze({ leadMin: 220, rowHeight: 196, cardMinWidth: 172, min: 2, max: 4 }),
   short: Object.freeze({ leadMin: 156, rowHeight: 124, cardMinWidth: 150, min: 1, max: 3 }),
-  portrait: Object.freeze({ leadMin: 176, rowHeight: 68, rowGap: 8, min: 0, max: 6 }),
+  portrait: Object.freeze({
+    leadMin: 176,
+    // From this page height the lead also shows two lines of the excerpt (morning-edition.css).
+    excerptFrom: 500,
+    excerptHeight: 50,
+    rowHeight: 68,
+    rowGap: 8,
+    min: 0,
+    max: 6,
+  }),
   band: Object.freeze({ leadShare: 0.4, leadMinWidth: 280, cardMinWidth: 150, min: 1, max: 3 }),
 })
 
@@ -66,9 +75,10 @@ export const computePageLayout = ({ height, posture = {}, width }) => {
   let secondaries
   let rowHeight = 0
   if (kind === "portrait") {
-    const { leadMin, max, min, rowGap } = PAGE_LAYOUTS.portrait
+    const { excerptFrom, excerptHeight, leadMin, max, min, rowGap } = PAGE_LAYOUTS.portrait
     rowHeight = PAGE_LAYOUTS.portrait.rowHeight
-    const rows = Math.floor((pageHeight - leadMin - PAGE_GAP + rowGap) / (rowHeight + rowGap))
+    const lead = leadMin + (pageHeight >= excerptFrom ? excerptHeight : 0)
+    const rows = Math.floor((pageHeight - lead - PAGE_GAP + rowGap) / (rowHeight + rowGap))
     secondaries = clamp(rows, min, max)
   } else if (kind === "band") {
     const { cardMinWidth, leadMinWidth, leadShare, max, min } = PAGE_LAYOUTS.band

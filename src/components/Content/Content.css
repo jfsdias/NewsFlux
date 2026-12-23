@@ -122,6 +122,7 @@
 
 /* Narrow pages: the rail leaves while a story is open, so the list itself stays below the clock. */
 .app[data-narrow-book] .entry-col-split {
+  --list-clock: 0px;
   box-sizing: border-box;
   padding-top: env(safe-area-inset-top, 0px);
 }
@@ -207,6 +208,8 @@
   /* Round rail buttons: 44px for a fine pointer, 48px on touch UIs (UX-REACH-01 touch target). */
   --list-rail-size: 44px;
   --list-gutter-end: calc(12px + var(--list-rail-size) + 12px);
+  /* The list reaches the top edge, under the phone's clock. */
+  --list-clock: env(safe-area-inset-top, 0px);
   position: relative;
   isolation: isolate;
 }

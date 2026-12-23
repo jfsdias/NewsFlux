@@ -295,7 +295,8 @@ body[arco-theme="dark"]
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 14px 4px 2px;
+  /* Below the clock, which the list itself reaches under (--list-clock, Content.css). */
+  padding: max(14px, calc(var(--list-clock, 0px) - 6px)) 4px 2px;
 }
 
 /* Short windows (the outer screen in landscape): a tighter header, more rows. */
@@ -305,7 +306,7 @@ body[arco-theme="dark"]
   }
 
   .list-title-row {
-    padding-top: 4px;
+    padding-top: max(4px, calc(var(--list-clock, 0px) - 10px));
   }
 
   .list-pill-bar {
@@ -314,7 +315,7 @@ body[arco-theme="dark"]
 
   .list-hero {
     min-height: 120px;
-    padding-top: 40px;
+    padding-top: max(40px, calc(var(--list-clock, 0px) + 8px));
   }
 
   .list-hero-has-image {
@@ -328,7 +329,7 @@ body[arco-theme="dark"]
 @media (max-height: 720px) {
   .app:not([data-window-class="COMPACT"]) .list-hero {
     min-height: 0;
-    padding-top: 12px;
+    padding-top: max(12px, calc(var(--list-clock, 0px) + 6px));
   }
 
   .app:not([data-window-class="COMPACT"]) .list-hero-has-image {
@@ -372,7 +373,7 @@ body[arco-theme="dark"]
   position: sticky;
   /* The list's top space (--entry-list-pad-top) is padding on a SimpleBar list, which would
      otherwise leave a strip of cards above the pinned pills; a native list has no top padding. */
-  top: calc(0px - var(--entry-list-pad-top, 12px));
+  top: calc(var(--list-clock, 0px) - var(--entry-list-pad-top, 12px));
   z-index: 4;
   display: flex;
   align-items: center;
@@ -390,7 +391,35 @@ body[arco-theme="dark"]
 }
 
 .adaptive-scroll-area-native .list-pill-bar {
+  top: var(--list-clock, 0px);
+}
+
+/* What scrolls away goes behind the clock on the pills' own surface. It comes in with the first
+   scroll, so a source's colour still reaches the top edge when the list opens. */
+.adaptive-scroll-area-native.entry-list-with-chrome::before {
+  position: sticky;
   top: 0;
+  z-index: 4;
+  display: block;
+  flex: none;
+  height: var(--list-clock, 0px);
+  margin: 0 calc(-1 * var(--list-gutter-end, 12px)) calc(-1 * var(--list-clock, 0px)) -12px;
+  background-color: var(--nf-surface-list, var(--nf-surface-content));
+  content: "";
+}
+
+@supports (animation-timeline: scroll()) {
+  .adaptive-scroll-area-native.entry-list-with-chrome::before {
+    animation: list-clock-band linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 0 32px;
+  }
+}
+
+@keyframes list-clock-band {
+  from {
+    opacity: 0;
+  }
 }
 
 .list-pill-bar .article-selection-controls {
@@ -409,7 +438,8 @@ body[arco-theme="dark"]
   min-height: 150px;
   /* Bleeds under the list padding and the rail gutter, to the edges of the column. */
   margin: -12px calc(-1 * var(--list-gutter-end, 12px)) 0 -12px;
-  padding: 56px calc(var(--list-gutter-end, 12px) + 4px) 8px 16px;
+  padding: max(56px, calc(var(--list-clock, 0px) + 16px)) calc(var(--list-gutter-end, 12px) + 4px)
+    8px 16px;
   overflow: hidden;
   /* No image: the folder's or feed's own tint, fading into the page. */
   background-image: linear-gradient(
