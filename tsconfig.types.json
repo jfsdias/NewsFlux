@@ -11,7 +11,7 @@
     "strict": false,
     "strictNullChecks": true,
     "skipLibCheck": true,
-    "types": ["node"],
+    "types": ["node", "vite/client"],
     "paths": {
       "@/*": ["./src/*"]
     }
