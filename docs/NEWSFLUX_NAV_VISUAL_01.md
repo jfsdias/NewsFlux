@@ -204,7 +204,7 @@ All nine remain `OPEN`; the approved contract records boundaries without decidin
 
 ## Open findings retained
 
-- `MOBILE-SCROLL-FLICKER-01` — OPEN. Reproduction is blocked by the harness precondition `MISSING_GENERATED_VERSION_INFO`; a physical iPhone gate was not run and root cause remains unknown. Future optional PR6 glass expansion remains blocked.
+- `MOBILE-SCROLL-FLICKER-01` — CLOSED on 2026-12-23 (causes and evidence in the roadmap). The optional PR6 glass expansion still needs its own decision.
 - `TABLET-HEADER-WIDTH-01` — CONFIRMED. The narrow header was observed without overflow at 768×1024, 884×1104, 900×1100 and 992×1104. Fix now: NO; target: PR4 MEDIUM-RAIL.
 - `DOCS-LINT-01` — OPEN; preserve unrelated documentation/superpowers formatting debt.
 - `HOME-HARNESS-STABILITY-01` — OPEN; deterministic baseline failures must remain separate from intermittent stability failures and are not part of NAV-VISUAL implementation.

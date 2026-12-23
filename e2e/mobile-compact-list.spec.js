@@ -520,6 +520,98 @@ test("MOBILE-LIST-12: the compact header folds its second row while scrolling do
   await expect.poll(headerHeight).toBeCloseTo(expanded, 0)
 })
 
+// The glass header lies over the list, which keeps the header's open height free above its first
+// story. That room must stay the same while the second row folds and unfolds: any change moves
+// every story on the screen away from the finger that is scrolling.
+test("MOBILE-LIST-18: stories stay under the finger while the header folds and unfolds", async ({
+  openApp,
+  mock,
+}) => {
+  await mock.inject(40)
+  const { page } = await openPhone(openApp)
+  await expect(cards(page).first()).toBeVisible()
+  const header = page.locator(".search-and-sort-bar-compact")
+  const scrollArea = listScrollArea(page)
+  const list = scrollArea.locator('[role="list"]')
+  // Where the list starts, whatever the scroll position; one sample per painted frame.
+  const watch = () =>
+    scrollArea.evaluate((element) => {
+      const rows = element.querySelector('[role="list"]')
+      const starts = []
+      globalThis.listStarts = starts
+      const sample = () => {
+        starts.push(Math.round(rows.getBoundingClientRect().top + element.scrollTop))
+        if (globalThis.listStarts === starts) {
+          requestAnimationFrame(() => setTimeout(sample))
+        }
+      }
+      sample()
+    })
+  const drift = () =>
+    page.evaluate(() => {
+      const starts = globalThis.listStarts
+      globalThis.listStarts = null
+      return { frames: starts.length, moved: Math.max(...starts) - Math.min(...starts) }
+    })
+  const headerHeight = async () => {
+    const box = await header.boundingBox()
+    return box.height
+  }
+  const scrollThrough = async (tops) => {
+    for (const top of tops) {
+      await scrollArea.evaluate((element, value) => {
+        element.scrollTop = value
+      }, top)
+      await page.waitForTimeout(60)
+    }
+  }
+  await expect(list).toBeVisible()
+  const expanded = await headerHeight()
+
+  await watch()
+  await scrollThrough([100, 300, 500, 700])
+  await expect(header).toHaveClass(/list-header-collapsed/)
+  await expect.poll(headerHeight).toBeLessThan(expanded - 8)
+  const folding = await drift()
+  expect(folding.frames).toBeGreaterThan(5)
+  expect(folding.moved).toBe(0)
+
+  await watch()
+  await scrollThrough([650, 600])
+  await expect(header).not.toHaveClass(/list-header-collapsed/)
+  await expect.poll(headerHeight).toBeCloseTo(expanded, 0)
+  const unfolding = await drift()
+  expect(unfolding.frames).toBeGreaterThan(5)
+  expect(unfolding.moved).toBe(0)
+})
+
+// The browser scrolls ahead of the script: a flick that outruns the mounted rows shows empty space.
+test("MOBILE-LIST-19: a screen of stories is ready past each edge of the list", async ({
+  openApp,
+  mock,
+}) => {
+  await mock.inject(60)
+  const { page } = await openPhone(openApp)
+  await expect(cards(page).first()).toBeVisible()
+  const scrollArea = listScrollArea(page)
+  await scrollArea.evaluate((element) => {
+    element.scrollTop = 4000
+  })
+  // How far the mounted stories reach past the top and the bottom of the screen, the lesser one.
+  const ready = () =>
+    scrollArea.evaluate((element) => {
+      const root = element.getBoundingClientRect()
+      const rows = [...element.querySelectorAll('[role="listitem"]')]
+        .map((row) => row.getBoundingClientRect())
+        .filter((box) => box.height > 0)
+      return Math.min(
+        root.top - Math.min(...rows.map((box) => box.top)),
+        Math.max(...rows.map((box) => box.bottom)) - root.bottom,
+      )
+    })
+  await expect.poll(ready).toBeGreaterThan(600)
+})
+
 test("MOBILE-LIST-13: no overlay covers a story at the top or mid-list", async ({ openApp }) => {
   for (const [width, height] of [
     [420, 912],

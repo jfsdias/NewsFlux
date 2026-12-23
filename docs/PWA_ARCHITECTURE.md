@@ -503,7 +503,7 @@ The `sw.js` URL must stay stable for the life of the product; moving it orphans 
 | `APP-BADGE-01` (BACKLOG)             | Becomes PWA-04A.                                                                             |
 | `ID-DEPLOY-01` (HOLD — ARCHITECTURE) | Gate for PWA-01C.                                                                            |
 | `NAV-VISUAL-01`                      | Window classes and safe-area expectations are inputs; PWA work must not redefine navigation. |
-| `MOBILE-SCROLL-FLICKER-01` (OPEN)    | Still blocks glass expansion; PWA-02B must not claim a fix.                                  |
+| `MOBILE-SCROLL-FLICKER-01` (CLOSED)  | Closed on 2026-12-23 (roadmap); no longer blocks glass expansion.                            |
 | `RUNTIME-IDENTITY-02` (CLOSED)       | The stale-document failure class that PWA-03A must avoid reintroducing.                      |
 | `ABOUT-RUNTIME-REVISION-01` (DONE)   | Build identity must remain exact through any PWA/serving change.                             |
 | `ADD-FEED-DISCOVER-01` (DONE)        | Natural consumer of a future Share Target (PWA-04B).                                         |
