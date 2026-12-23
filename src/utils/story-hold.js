@@ -23,45 +23,60 @@ const CLICK_AFTER_HOLD_MS = 400
  * @param {{
  *   isEnabled?: () => boolean,
  *   onSummarize: () => void,
- *   clicks?: EventTarget,
+ *   root?: EventTarget,
  *   startLongPressImpl?: typeof startLongPress,
  * }} options
  */
 export const createStoryHold = ({
-  clicks = globalThis,
   isEnabled = () => true,
   onSummarize,
+  root = globalThis,
   startLongPressImpl = startLongPress,
 }) => {
   let hold = null
   let releaseTimer = null
-  let swallowing = false
 
+  // On the window: once the sheet is up, a mouse lets go over it, not over the card, and may do so
+  // outside the page, where no click follows.
+  const listen = (method) => {
+    root[method]("click", swallow, { capture: true })
+    root[method]("pointerup", release, { capture: true })
+    root[method]("pointercancel", release, { capture: true })
+  }
   const stopSwallowing = () => {
     clearTimeout(releaseTimer)
-    swallowing = false
-    clicks.removeEventListener("click", swallow, { capture: true })
+    listen("removeEventListener")
   }
   const swallow = (event) => {
     event.preventDefault()
     event.stopPropagation()
     stopSwallowing()
   }
+  const release = (event) => {
+    if (event.isPrimary === false) {
+      return
+    }
+    // No click follows a press the browser took over.
+    if (event.type === "pointercancel") {
+      stopSwallowing()
+    } else {
+      releaseTimer = setTimeout(stopSwallowing, CLICK_AFTER_HOLD_MS)
+    }
+  }
   const cancel = () => {
     hold?.cancel()
     hold = null
   }
-  const release = () => {
-    cancel()
-    if (swallowing) {
-      releaseTimer = setTimeout(stopSwallowing, CLICK_AFTER_HOLD_MS)
-    }
-  }
 
   return {
     onContextMenu: (event) => event.preventDefault(),
-    onPointerCancel: release,
+    onPointerCancel: cancel,
     onPointerDown: (event) => {
+      cancel()
+      // A second finger calls the hold off, and leaves the first one's click to be swallowed.
+      if (event.isPrimary === false) {
+        return
+      }
       stopSwallowing()
       if (!isEnabled() || event.button !== 0 || event.target.closest("button")) {
         return
@@ -75,14 +90,13 @@ export const createStoryHold = ({
           if (globalThis.getSelection?.()?.toString()) {
             return
           }
-          swallowing = true
-          clicks.addEventListener("click", swallow, { capture: true })
+          listen("addEventListener")
           onSummarize()
         },
       })
     },
     onPointerMove: (event) => hold?.move(event.clientX, event.clientY),
-    onPointerUp: release,
+    onPointerUp: cancel,
     dispose: () => {
       cancel()
       stopSwallowing()

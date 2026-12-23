@@ -23,9 +23,11 @@ const fakeLongPress = () => {
   return start
 }
 
-// Stands in for the window, which is where the click that ends a hold is caught.
-const clicks = new EventTarget()
-const click = () => clicks.dispatchEvent(new Event("click", { cancelable: true }))
+// Stands in for the window, which is where the end of a fired hold is caught.
+const root = new EventTarget()
+const click = () => root.dispatchEvent(new Event("click", { cancelable: true }))
+const pointer = (type, isPrimary = true) =>
+  root.dispatchEvent(Object.assign(new Event(type), { isPrimary }))
 
 const pointerDown = (overrides = {}) => ({
   button: 0,
@@ -41,12 +43,12 @@ test("without AI a held finger on a card does nothing: no press is even started"
   const start = fakeLongPress()
   let summarized = 0
   const hold = createStoryHold({
-    clicks,
     isEnabled: () => false,
     onSummarize: () => {
       summarized += 1
     },
     startLongPressImpl: start,
+    root,
   })
   hold.onPointerDown(pointerDown())
   assert.equal(start.presses.length, 0)
@@ -59,10 +61,10 @@ test("with AI the hold starts on pointer down, fires once, and the click that en
   const start = fakeLongPress()
   const summaries = []
   const hold = createStoryHold({
-    clicks,
     isEnabled: () => true,
     onSummarize: () => summaries.push("summarize"),
     startLongPressImpl: start,
+    root,
   })
   hold.onPointerDown(pointerDown())
   assert.equal(start.presses.length, 1)
@@ -77,6 +79,7 @@ test("with AI the hold starts on pointer down, fires once, and the click that en
   // The click that ends a fired hold is swallowed wherever it lands, the sheet that came up under
   // the finger included; a later, ordinary click goes through.
   hold.onPointerUp({})
+  pointer("pointerup")
   assert.equal(click(), false)
   assert.equal(click(), true)
 
@@ -93,10 +96,10 @@ test("a hold that begins with a text selection under way yields to it", () => {
   const start = fakeLongPress()
   const summaries = []
   const hold = createStoryHold({
-    clicks,
     isEnabled: () => true,
     onSummarize: () => summaries.push("summarize"),
     startLongPressImpl: start,
+    root,
   })
   hold.onPointerDown(pointerDown())
   const original = globalThis.getSelection
@@ -116,12 +119,52 @@ test("a hold that begins with a text selection under way yields to it", () => {
 test("presses on buttons never start a hold", () => {
   const start = fakeLongPress()
   const hold = createStoryHold({
-    clicks,
     isEnabled: () => true,
     onSummarize: () => {},
     startLongPressImpl: start,
+    root,
   })
   hold.onPointerDown(pointerDown({ target: { closest: () => ({ tagName: "BUTTON" }) } }))
   hold.onPointerDown(pointerDown({ button: 2 }))
   assert.equal(start.presses.length, 0)
+})
+
+test("a click that is not the hold's goes through", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const start = fakeLongPress()
+  const hold = createStoryHold({ onSummarize: () => {}, root, startLongPressImpl: start })
+  const press = () => {
+    hold.onPointerDown(pointerDown())
+    start.fire(start.presses.length - 1)
+  }
+  // A mouse let go away from the card, or outside the page: no click follows it.
+  press()
+  pointer("pointerup")
+  t.mock.timers.tick(400)
+  assert.equal(click(), true)
+  // The browser took the press over.
+  press()
+  pointer("pointercancel")
+  assert.equal(click(), true)
+  // A card that left the page.
+  press()
+  hold.dispose()
+  assert.equal(click(), true)
+})
+
+test("a second finger calls the hold off, and never frees the first one's click", () => {
+  const start = fakeLongPress()
+  const hold = createStoryHold({ onSummarize: () => {}, root, startLongPressImpl: start })
+  hold.onPointerDown(pointerDown())
+  hold.onPointerDown(pointerDown({ isPrimary: false }))
+  assert.equal(start.presses.length, 1)
+  assert.equal(start.presses[0].cancelled, true)
+
+  hold.onPointerDown(pointerDown())
+  start.fire(1)
+  hold.onPointerDown(pointerDown({ isPrimary: false }))
+  pointer("pointerup", false)
+  pointer("pointerup")
+  assert.equal(click(), false)
+  hold.dispose()
 })
