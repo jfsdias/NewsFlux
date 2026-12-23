@@ -94,14 +94,14 @@ const seedStory = async (mock, title = STORY) => {
 }
 
 const storyItem = (page, title = STORY) =>
-  page.locator(".home-essentials-item").filter({ hasText: title })
+  page.locator("li.home-essentials-item").filter({ hasText: title })
 
 const storyTrigger = (page, title = STORY) =>
   storyItem(page, title).locator("button.home-essentials-sources")
 
 // Rows below Essentials where a story can reappear as its own row.
 const sectionStoryRows = (page, title = STORY) =>
-  page.locator(".home-highlights, .home-article-section").getByText(title, { exact: true })
+  page.locator("section.home-highlights, .home-article-section").getByText(title, { exact: true })
 
 const CONTROL_SELECTOR = [
   "a[href]",
@@ -254,7 +254,7 @@ test("NF-0402-COVERAGE-DUO-CLOSED: on the closed phones the label counts distinc
     await expect(sectionStoryRows(page, BAND_STORY)).toHaveCount(0)
 
     // The full headline, never ellipsized or clamped, with a 44 px target.
-    const title = item.locator(".home-essentials-title")
+    const title = item.locator("a.home-essentials-title")
     const titleLayout = await title.evaluate((node) => {
       const style = getComputedStyle(node)
       const box = node.getBoundingClientRect()
@@ -352,7 +352,7 @@ test("NF-0402-COVERAGE-DUO-CLOSED: on the closed phones the label counts distinc
       Date.now = () => realNow() + (globalThis.__nfClockOffset ?? 0)
     })
     await page.goto("/")
-    await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+    await expect(page.locator("li.home-essentials-item").first()).toBeVisible()
     // Wait for the cold load to finish: a complete run writes the cache.
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem("nf-home-panorama-v1") !== null))
@@ -660,7 +660,7 @@ test("NF-0403-GROUPING-OFF: with Group stories off there is no coverage UI", asy
     path: "/",
     settings: { ...SETTINGS, groupHomeStories: false },
   })
-  await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+  await expect(page.locator("li.home-essentials-item").first()).toBeVisible()
   await expect.poll(() => storyItem(page).count()).toBeGreaterThanOrEqual(2)
   await expect(page.locator("button.home-essentials-sources")).toHaveCount(0)
   await expect(page.locator(".home-other-sources-toggle")).toHaveCount(0)
@@ -680,7 +680,7 @@ test("NF-0403-GROUPING-OFF: with Group stories off there is no coverage UI", asy
       path: "/",
       settings: { ...SETTINGS, homePanorama: false },
     })
-    await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+    await expect(page.locator("li.home-essentials-item").first()).toBeVisible()
     await expect(band(page)).toHaveCount(0)
     expect(panoramaHits(await mock.requests())).toEqual([])
     expect(await mock.mutations()).toEqual([])

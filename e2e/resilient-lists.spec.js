@@ -21,7 +21,7 @@ const openList = async (openApp, path, outage = false) => {
 test("RESILIENT-1: Home isolates a failed entry", async ({ openApp }) => {
   const page = await openList(openApp, "/")
   await expect(page.getByText("Some stories couldn't be loaded.")).toBeVisible()
-  await expect(page.locator(".home-highlights, .home-article-section").first()).toBeVisible()
+  await expect(page.locator("section.home-highlights, .home-article-section").first()).toBeVisible()
 })
 test("RESILIENT-2: Catch up isolates a failed entry", async ({ openApp, mock }) => {
   await mock.dataset("morning")

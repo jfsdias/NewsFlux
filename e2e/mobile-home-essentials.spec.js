@@ -17,7 +17,7 @@ const openHome = (openApp, { viewport = PHONE, scheme = "light", settings = {} }
   openApp({ path: "/", ...viewport, settings: { ...SETTINGS, themeMode: scheme, ...settings } })
 
 const essentials = (page) => page.getByRole("region", { name: "Essentials", exact: true })
-const items = (page) => page.locator(".home-essentials-item")
+const items = (page) => page.locator("li.home-essentials-item")
 
 const hasHorizontalOverflow = (page) =>
   page.evaluate(() => {
@@ -138,7 +138,7 @@ for (const viewport of [
           ".home-header button",
           ".home-section-head button",
           ".home-section-head a",
-          ".home-essentials-title",
+          "a.home-essentials-title",
           ".home-essentials-sources:is(button)",
           ".home-essentials-expand",
         ]
@@ -256,11 +256,11 @@ test("HOME-ESS-2: phones list every Essential as an individual article link", as
   const { page, errors } = await openHome(openApp)
   await expect(items(page)).toHaveCount(5)
   await expect(items(page).locator("button.home-essentials-sources")).toHaveCount(0)
-  for (const link of await page.locator(".home-essentials-title").all()) {
+  for (const link of await page.locator("a.home-essentials-title").all()) {
     expect(await link.getAttribute("href")).toMatch(/\/entry\/\d+/)
   }
   expect(await hasHorizontalOverflow(page)).toBe(false)
-  const firstLink = items(page).first().locator(".home-essentials-title")
+  const firstLink = items(page).first().locator("a.home-essentials-title")
   await firstLink.focus()
   await page.keyboard.press("Enter")
   await expect(page).toHaveURL(/\/entry\/\d+/)
@@ -442,7 +442,7 @@ test("HOME-ESS-7: long headlines are shown whole on the Home, on phones and on t
     await expect(essentials(page)).toBeVisible()
     // Home shows the story once (in Essentials, with "+3 sources"), so check every place it is.
     const titles = page.locator(
-      ".home-editorial :is(.article-entry-title, .home-essentials-title)",
+      ".home-editorial :is(.article-entry-title, a.home-essentials-title)",
       { hasText: headline },
     )
     await expect(titles.first()).toBeVisible()

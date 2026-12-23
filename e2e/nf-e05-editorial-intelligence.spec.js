@@ -53,7 +53,7 @@ test("NF-E05-2: Essentials entries use the normal explicit article link", async 
   mock,
 }) => {
   const { page } = await openApp({ path: "/", settings: { markReadBy: "manually" } })
-  const link = page.locator(".home-essentials-title").first()
+  const link = page.locator("a.home-essentials-title").first()
   await expect(link).toBeVisible()
   const href = await link.getAttribute("href")
   expect(href).toMatch(/\/entry\/\d+/)
@@ -140,7 +140,7 @@ for (const viewport of [
       touch: viewport.touch,
       settings: { markReadBy: "manually" },
     })
-    const titles = page.locator(".home-essentials-title")
+    const titles = page.locator("a.home-essentials-title")
     await expect(titles).toHaveCount(viewport.headlines)
     // Reserve for the compact bottom navigation (about 56px) and the viewport edge.
     const limit = viewport.height - (viewport.width < 600 ? 64 : 0)

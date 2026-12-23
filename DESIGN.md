@@ -108,6 +108,12 @@ An opened story takes its colour from its own lead image [owner]. Details in sec
 - Reading defaults [lead, from Butterick, iA and Readwise]: body 18 px (range 15 to 26), line height
   1.55 (range 1.3 to 1.8), paragraphs left-aligned and never justified, measure 60 to 70 characters
   and never over 75, curly quotes kept.
+- Letter spacing in the reader comes with the font (`getFontTracking`): 0.012em for Times, Helvetica and
+  the Source faces, 0.006em for the system font, none for Fira, Open Sans, Noto and LXGW, which are already
+  open. No control for it, and no extra word spacing: it looked worse in every font [lead]. Headings and
+  code keep their own, and scripts with joined letters get none.
+- Bold in an article asks for weight 600, never 500: the reading fonts have only 400 and 700 files, so
+  500 shows the regular face [owner: real bold, not simulated].
 - Titles in navigation are **never** cut with an ellipsis: feed names, folder names, headlines
   [owner]. They wrap, in lists, headers and the folder picker.
 - Personalisation lives in one sheet reachable in one tap from an open story: font, size, line

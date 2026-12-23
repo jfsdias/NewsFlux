@@ -170,7 +170,7 @@ for (const [suffix, viewport, scheme] of [
         provisionedApiKey: true,
         settings: { ...SETTINGS, themeMode: scheme, similarityProfile: "mistral-hosted" },
       })
-      await expect(home.page.locator(".home-essentials-item").first()).toBeVisible()
+      await expect(home.page.locator("li.home-essentials-item").first()).toBeVisible()
       // The ranking runtime does not start in this build: no rank request is ever sent.
       expect(await mock.storyRankRequests()).toEqual([])
       expect([...errors, ...home.errors]).toEqual([])
@@ -193,7 +193,7 @@ for (const [suffix, viewport, scheme] of [
       provisionedApiKey: true,
       settings: { ...SETTINGS, themeMode: scheme, similarityProfile: "mistral-hosted" },
     })
-    await expect(home.page.locator(".home-essentials-item").first()).toBeVisible()
+    await expect(home.page.locator("li.home-essentials-item").first()).toBeVisible()
     await expect
       .poll(async () => {
         const requests = await mock.storyRankRequests()
@@ -242,7 +242,7 @@ for (const [suffix, viewport, scheme] of [
       provisionedApiKey: true,
       settings: { ...SETTINGS, themeMode: scheme, similarityProfile: "ghost" },
     })
-    await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+    await expect(page.locator("li.home-essentials-item").first()).toBeVisible()
     if (!PROFILE_BUILD) {
       // No ranking runtime in this build: no request is sent at all, nothing falls back.
       expect(await mock.storyRankRequests()).toEqual([])

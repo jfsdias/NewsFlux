@@ -21,7 +21,7 @@ const seedStory = async (mock) => {
   }
 }
 
-const storyItems = (page) => page.locator(".home-essentials-item").filter({ hasText: STORY })
+const storyItems = (page) => page.locator("li.home-essentials-item").filter({ hasText: STORY })
 
 test("NF-STORY-1: one story from three sources is one Essentials item that reaches every source", async ({
   openApp,
@@ -44,7 +44,7 @@ test("NF-STORY-1: one story from three sources is one Essentials item that reach
   const others = item.locator(".home-essentials-others a")
   await expect(others).toHaveCount(3)
   const hrefs = [
-    await item.locator(".home-essentials-title").getAttribute("href"),
+    await item.locator("a.home-essentials-title").getAttribute("href"),
     ...(await others.evaluateAll((links) => links.map((link) => link.getAttribute("href")))),
   ]
   expect(new Set(hrefs).size).toBe(3)
@@ -96,7 +96,7 @@ test("NF-STORY-2: the Settings kill switch shows each article on its own again",
     path: "/",
     settings: { ...SETTINGS, groupHomeStories: false },
   })
-  await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+  await expect(page.locator("li.home-essentials-item").first()).toBeVisible()
   await expect.poll(() => storyItems(page).count()).toBeGreaterThanOrEqual(2)
   await expect(page.locator("button.home-essentials-sources")).toHaveCount(0)
   expect(await mock.mutations()).toEqual([])
@@ -123,7 +123,7 @@ test("NF-STORY-3: a link shared by two sources is grouped by default in lists wi
 
 // Highlights, category lanes and Recent: every place below Essentials where an article row can be.
 const sectionTitles = (page) =>
-  page.locator(".home-highlights, .home-article-section").getByText(STORY, { exact: true })
+  page.locator("section.home-highlights, .home-article-section").getByText(STORY, { exact: true })
 
 test("NF-STORY-4: a story shown in Essentials is not repeated below it", async ({
   openApp,
@@ -132,7 +132,7 @@ test("NF-STORY-4: a story shown in Essentials is not repeated below it", async (
   await seedStory(mock)
   const { page, errors } = await openApp({ path: "/", settings: SETTINGS })
   await expect(storyItems(page)).toHaveCount(1)
-  await expect(page.locator(".home-highlights")).toBeVisible()
+  await expect(page.locator("section.home-highlights")).toBeVisible()
   await expect(sectionTitles(page)).toHaveCount(0)
   expect(await mock.mutations()).toEqual([])
   expect(errors).toEqual([])

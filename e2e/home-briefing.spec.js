@@ -47,7 +47,7 @@ const trigger = (page) => page.getByRole("button", { name: "View briefing" })
 const sheet = (page) => page.getByRole("dialog", { name: "Essential stories" })
 const sheetStories = (page) => sheet(page).locator(".home-briefing-story")
 const essentialsTitles = (page) =>
-  page.locator(".home-essentials-item .home-essentials-title").allTextContents()
+  page.locator("li.home-essentials-item a.home-essentials-title").allTextContents()
 const sheetTitles = (page) =>
   sheetStories(page).locator(".home-briefing-story-title").allTextContents()
 
@@ -126,7 +126,7 @@ test("NF-0601-BRIEFING-DUO-CLOSED: the sheet lists the Essentials stories in ord
 
   const essentials = page.getByRole("region", { name: "Essentials", exact: true })
   await expect(essentials).toBeVisible()
-  const items = page.locator(".home-essentials-item")
+  const items = page.locator("li.home-essentials-item")
   await expect(items.first()).toBeVisible()
   const itemCount = await items.count()
   expect(itemCount).toBeGreaterThanOrEqual(1)
@@ -203,7 +203,7 @@ test("NF-0601-AI-OFF: with AI disabled the sheet works on the phone, closed Fold
     // AI is off: no "Brief me" control anywhere.
     await expect(page.getByRole("button", { name: "Brief me" })).toHaveCount(0)
 
-    const itemCount = await page.locator(".home-essentials-item").count()
+    const itemCount = await page.locator("li.home-essentials-item").count()
     expect(itemCount).toBeGreaterThanOrEqual(1)
     const dialog = await openSheet(page)
     await expect(sheetStories(page)).toHaveCount(itemCount)
@@ -248,9 +248,9 @@ test("NF-0601-MODEL-UNAVAILABLE: every AI endpoint fails and the sheet still mak
   await expect(page.getByRole("region", { name: "Essentials", exact: true })).toBeVisible()
   await injectGroupedStory(mock)
   await page.reload()
-  await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+  await expect(page.locator("li.home-essentials-item").first()).toBeVisible()
 
-  const itemCount = await page.locator(".home-essentials-item").count()
+  const itemCount = await page.locator("li.home-essentials-item").count()
   const dialog = await openSheet(page)
   await expect(sheetStories(page)).toHaveCount(itemCount)
   // Expand the coverage disclosure, close, reopen: still nothing reaches a model.
@@ -276,7 +276,7 @@ test("NF-0601-ORIGINAL-LINKS: valid original URLs get the link, a javascript: UR
 }) => {
   await injectGroupedStory(mock)
   const { page, errors } = await openHome(openApp, { viewport: PHONE })
-  await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+  await expect(page.locator("li.home-essentials-item").first()).toBeVisible()
 
   const dialog = await openSheet(page)
   const story = dialog
@@ -332,7 +332,7 @@ test("NF-0601-NO-WRITES: opening, expanding, closing and reopening the sheet mak
 }) => {
   await injectGroupedStory(mock)
   const { page, errors } = await openHome(openApp, { viewport: DUO_CLOSED })
-  await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+  await expect(page.locator("li.home-essentials-item").first()).toBeVisible()
 
   // Intercept every Miniflux mutation endpoint (PUT/POST entries status, bookmarks, feed writes),
   // matched by URL path (/v1/* on the mock server). A build with VITE_STORY_CANDIDATE_RANKING=1
@@ -351,7 +351,9 @@ test("NF-0601-NO-WRITES: opening, expanding, closing and reopening the sheet mak
   )
 
   const dialog = await openSheet(page)
-  await expect(sheetStories(page)).toHaveCount(await page.locator(".home-essentials-item").count())
+  await expect(sheetStories(page)).toHaveCount(
+    await page.locator("li.home-essentials-item").count(),
+  )
   const toggle = dialog.getByRole("button", { name: /^Also covered by \d+ sources?$/ }).first()
   await toggle.click()
   await expect(dialog.locator(".home-briefing-coverage-item").first()).toBeVisible()
@@ -360,7 +362,9 @@ test("NF-0601-NO-WRITES: opening, expanding, closing and reopening the sheet mak
   await expect(trigger(page)).toBeFocused()
   // Reopen: the sheet keeps its content mounted, so the disclosure is still expanded.
   await openSheet(page)
-  await expect(sheetStories(page)).toHaveCount(await page.locator(".home-essentials-item").count())
+  await expect(sheetStories(page)).toHaveCount(
+    await page.locator("li.home-essentials-item").count(),
+  )
   await expect(dialog.locator(".home-briefing-coverage-item").first()).toBeVisible()
   await dialog.getByRole("button", { name: "Close" }).click()
   await expect(dialog).toBeHidden()
@@ -379,7 +383,7 @@ test(
     })
     await expect(page.locator(".app")).toHaveAttribute("data-book-fold", "synthetic")
     await expect(page.getByRole("region", { name: "Essentials", exact: true })).toBeVisible()
-    await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+    await expect(page.locator("li.home-essentials-item").first()).toBeVisible()
 
     const dialog = await openSheet(page)
     // The sheet sits on the right page, clear of the crease band.
