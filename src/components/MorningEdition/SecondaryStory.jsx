@@ -7,8 +7,8 @@ import { StarToggle, StoryEyebrow, StoryLink } from "./StoryParts"
 import useCardTint from "@/hooks/useCardTint"
 import useStoryHold from "@/hooks/useStoryHold"
 import { authState } from "@/store/authState"
+import { isAiSummariesTabAvailable } from "@/utils/ai-summaries-tab"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
-import { canSummarizeStories, isStoryHoldEnabled } from "@/utils/story-hold"
 
 /**
  * A secondary story: a small thumbnail when the story has an image and the page has room for one
@@ -26,10 +26,10 @@ const SecondaryStory = ({
 }) => {
   const tint = useCardTint(entry)
   const [imageFailed, setImageFailed] = useState(false)
-  // The card's hold follows the reader's rule: it exists only while the story can be summarized
-  // (AI on in the build, a provisioned key); without that a held finger does nothing.
+  // The card's hold follows the reader's rule: it exists while the server can write, and always in
+  // the phone app, whose sheet says what is missing; otherwise a held finger does nothing.
   const hold = useStoryHold(() => onSummarize(entry), {
-    enabled: isStoryHoldEnabled({ canSummarize: canSummarizeStories(useStore(authState)) }),
+    enabled: isAiSummariesTabAvailable(useStore(authState)),
   })
   const hasThumb = withThumb && Boolean(entry.coverSource) && !imageFailed
   const title = getEntryDisplayTitle(entry.title, polyglot.t("article_card.untitled_article"))

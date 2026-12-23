@@ -20,8 +20,8 @@ const isActive = (state) => state.phase === "pending" || state.phase === "reveal
 
 /**
  * Whether the reader listens for a hold at all. A hold only ever opens a summary, so it exists only
- * while this article can be summarized (AI on, a provisioned key, the body on screen); otherwise a
- * held finger is just a held finger: no ripple, no sheet, no error. The lightbox owns its touches.
+ * while the sheet has something to show (AI on, a provisioned key, the body on screen; in the phone
+ * app also what is missing before it can write); otherwise a held finger is just a held finger: no ripple, no sheet, no error. The lightbox owns its touches.
  *
  * @param {{ canSummarize: boolean, bodyPending?: boolean, photoSliderVisible?: boolean }} reader
  */

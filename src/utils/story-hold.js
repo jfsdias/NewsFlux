@@ -3,65 +3,66 @@
 // wraps createStoryHold.
 //
 // A card's hold follows the same rule as the reader's (isReaderHoldEnabled in
-// hold-to-summarize.js): a hold only ever opens a summary, so it exists only while the story can
-// be summarized — AI enabled in the build and a provisioned API key in this session. Without
-// that, a held finger on a card is just a held finger: no hold, no sheet, no error.
-import isArticleIntelligenceEnabled from "./article-intelligence-feature.js" // eslint-disable-line import/extensions
-import { hasProvisionedApiKey } from "./auth.js" // eslint-disable-line import/extensions
+// hold-to-summarize.js): a hold only ever opens a summary, so it exists only where the summary's
+// sheet does. Without that, a held finger on a card is just a held finger: no hold, no sheet, no
+// error.
 import { startLongPress } from "./long-press.js" // eslint-disable-line import/extensions
 
-import { deviceIntelligenceState } from "@/store/nativeAppState"
-
-export const HOLD_TO_SUMMARIZE_MS = 500
-export const HOLD_TOLERANCE_PX = 10
-
-// Whether stories can be summarized at all right now (a Catch up card, not the reader's open
-// article): AI on in the build and a provisioned API key — the same rule behind the AI &
-// Summaries tab (isAiSummariesTabAvailable).
-export const canSummarizeStories = (auth) =>
-  (isArticleIntelligenceEnabled() && hasProvisionedApiKey(auth)) ||
-  deviceIntelligenceState.get().summarize
-
-// Whether a card listens for a hold at all.
-export const isStoryHoldEnabled = ({ canSummarize }) => canSummarize === true
+const HOLD_TO_SUMMARIZE_MS = 500
+const HOLD_TOLERANCE_PX = 10
+// How long after a fired hold's release its click is still swallowed.
+const CLICK_AFTER_HOLD_MS = 400
 
 /**
  * Press handling for one story card: a hold of 500 ms without moving opens the summary; the click
- * that ends a hold is swallowed so it does not also open the story. A hold that begins with a
+ * that ends a hold is swallowed wherever it lands: on the card it would open the story, on the sheet
+ * that has just come up under the finger it would close it. A hold that begins with a
  * text selection under way yields to it. With `isEnabled()` false, pointer down never starts a
  * hold.
  *
  * @param {{
  *   isEnabled?: () => boolean,
  *   onSummarize: () => void,
+ *   clicks?: EventTarget,
  *   startLongPressImpl?: typeof startLongPress,
  * }} options
  */
 export const createStoryHold = ({
+  clicks = globalThis,
   isEnabled = () => true,
   onSummarize,
   startLongPressImpl = startLongPress,
 }) => {
   let hold = null
-  let fired = false
+  let releaseTimer = null
+  let swallowing = false
 
+  const stopSwallowing = () => {
+    clearTimeout(releaseTimer)
+    swallowing = false
+    clicks.removeEventListener("click", swallow, { capture: true })
+  }
+  const swallow = (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    stopSwallowing()
+  }
   const cancel = () => {
     hold?.cancel()
     hold = null
   }
+  const release = () => {
+    cancel()
+    if (swallowing) {
+      releaseTimer = setTimeout(stopSwallowing, CLICK_AFTER_HOLD_MS)
+    }
+  }
 
   return {
-    onClickCapture: (event) => {
-      if (fired) {
-        fired = false
-        event.preventDefault()
-        event.stopPropagation()
-      }
-    },
     onContextMenu: (event) => event.preventDefault(),
-    onPointerCancel: cancel,
+    onPointerCancel: release,
     onPointerDown: (event) => {
-      fired = false
+      stopSwallowing()
       if (!isEnabled() || event.button !== 0 || event.target.closest("button")) {
         return
       }
@@ -74,13 +75,17 @@ export const createStoryHold = ({
           if (globalThis.getSelection?.()?.toString()) {
             return
           }
-          fired = true
+          swallowing = true
+          clicks.addEventListener("click", swallow, { capture: true })
           onSummarize()
         },
       })
     },
     onPointerMove: (event) => hold?.move(event.clientX, event.clientY),
-    onPointerUp: cancel,
-    cancel,
+    onPointerUp: release,
+    dispose: () => {
+      cancel()
+      stopSwallowing()
+    },
   }
 }
