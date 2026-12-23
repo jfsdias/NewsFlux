@@ -33,6 +33,24 @@ final class Hub {
         }
         network.start(queue: .global(qos: .utility))
         NewsFluxShortcuts.updateAppShortcutParameters()
+        setMenu()
+    }
+
+    /// The sources opened last, for the menu of the app's icon.
+    func keepQuick(_ sources: [Source]) {
+        SharedStore.shared.save(.quick, sources)
+        setMenu()
+    }
+
+    private func setMenu() {
+        let store = SharedStore.shared
+        let items = MenuItem.dynamic(
+            signedIn: SessionVault.load() != nil, quick: store.read(.quick) ?? [], known: store.read(.sources))
+        UIApplication.shared.shortcutItems = items.map {
+            UIApplicationShortcutItem(
+                type: $0.type, localizedTitle: $0.title, localizedSubtitle: nil,
+                icon: UIApplicationShortcutIcon(systemImageName: $0.symbol))
+        }
     }
 
     /// Hands what other parts of the phone did to the reader, if it is open.
@@ -55,6 +73,7 @@ final class Hub {
     /// The choices of the source widget, of Shortcuts and of the system search.
     func publish(_ sources: [Source]) {
         SharedStore.shared.save(.sources, sources)
+        setMenu()
         NewsFluxShortcuts.updateAppShortcutParameters()
         WidgetCenter.shared.reloadTimelines(ofKind: SharedStore.sourceWidget)
         Task {
@@ -91,6 +110,7 @@ final class Hub {
         }
         guard SessionVault.save(session) else { return false }
         SharedStore.shared.save(.status, SharedStore.Status())
+        setMenu()
         Background.schedule()
         return true
     }
@@ -104,6 +124,7 @@ final class Hub {
     private func forget(includingSettings: Bool) {
         Speaker.shared.stop()
         SharedStore.shared.clearAccount(includingSettings: includingSettings)
+        setMenu()
         Notifier.clear()
         indexed = []
         NewsFluxShortcuts.updateAppShortcutParameters()

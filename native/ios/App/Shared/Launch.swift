@@ -47,7 +47,10 @@ struct Launch: Codable, Hashable, Sendable {
         case "starred": self = .starred
         case "search": self = .search
         case "listen": self = .listen
-        default: return nil
+        default:
+            let parts = shortcut.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count == 2, parts[0] == "feed", let source = Self.numbered(parts) else { return nil }
+            self = source
         }
     }
 
@@ -98,5 +101,28 @@ struct Launch: Codable, Hashable, Sendable {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")
         return "\(name)=\(value.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")"
+    }
+}
+
+/// An item the menu of the app's icon adds to the two fixed ones of Info.plist.
+struct MenuItem: Equatable {
+    static let maxSources = 2
+
+    var type: String
+    var title: String
+    var symbol: String
+
+    /// `known` is what the reader published: a source missing from it is gone; nil before the first time.
+    static func dynamic(signedIn: Bool, quick: [Source], known: [Source]?) -> [MenuItem] {
+        guard signedIn else { return [] }
+        let ids = known.map { Set($0.map(\.id)) }
+        let sources = quick.filter { ids?.contains($0.id) != false }.prefix(maxSources)
+        guard sources.isEmpty else {
+            return sources.map { MenuItem(type: "feed/\($0.id)", title: $0.title, symbol: "dot.radiowaves.up.forward") }
+        }
+        return [
+            MenuItem(type: "catch-up", title: "Catch up", symbol: "newspaper"),
+            MenuItem(type: "starred", title: "Saved", symbol: "star"),
+        ]
     }
 }

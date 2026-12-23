@@ -8,7 +8,7 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     let identifier = "NewsFluxNative"
     let jsName = "NewsFluxNative"
     let pluginMethods: [CAPPluginMethod] = [
-        "setSession", "clearSession", "publishSnapshot", "getSnapshot", "publishSources", "keepArticles", "takeArticles",
+        "setSession", "clearSession", "publishSnapshot", "getSnapshot", "publishSources", "setQuickSources", "keepArticles", "takeArticles",
         "request", "speechStart", "speechPause",
         "speechResume", "speechStop", "speechSkip", "speechSetRate", "speechState", "share", "saveFile", "haptic",
         "keepAwake", "setReading", "setAppearance", "notificationStatus", "requestNotifications", "setNotifications",
@@ -86,14 +86,22 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func publishSources(_ call: CAPPluginCall) {
+        take(call, atMost: Source.maxCount) { Hub.shared.publish($0) }
+    }
+
+    @objc func setQuickSources(_ call: CAPPluginCall) {
+        take(call, atMost: SharedStore.maxQuick) { Hub.shared.keepQuick($0) }
+    }
+
+    private func take(_ call: CAPPluginCall, atMost limit: Int, _ keep: @escaping @MainActor ([Source]) -> Void) {
         struct Request: Decodable { var sources: [Source] }
-        guard let request: Request = decode(call), request.sources.count <= Source.maxCount else { return invalid(call) }
+        guard let request: Request = decode(call), request.sources.count <= limit else { return invalid(call) }
         guard SessionVault.load() != nil else { return call.resolve() }
         let sources = request.sources.filter { $0.id > 0 && !$0.title.isEmpty }.map { source in
             Source(id: source.id, title: String(source.title.prefix(500)), category: String(source.category.prefix(500)))
         }
         Task { @MainActor in
-            Hub.shared.publish(sources)
+            keep(sources)
             call.resolve()
         }
     }

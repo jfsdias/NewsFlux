@@ -11,9 +11,10 @@ final class SharedStore: @unchecked Sendable {
 
     static let maxQueue = 200
     static let maxSeen = 2000
+    static let maxQuick = 3
 
     enum File: String, CaseIterable {
-        case snapshot, queue, outbox, notifications, seen, launch, status, focus, sources, answers, keep, articles, summary
+        case snapshot, queue, outbox, notifications, seen, launch, status, focus, sources, answers, keep, articles, summary, quick
     }
 
     struct Seen: Codable {

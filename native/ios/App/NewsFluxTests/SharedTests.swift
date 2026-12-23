@@ -148,6 +148,27 @@ final class SharedTests: XCTestCase {
         }
     }
 
+    func testMenuOfTheIcon() {
+        let quick = [3, 9, 5].map { Source(id: $0, title: "Source \($0)", category: "") }
+        func types(_ quick: [Source], known: [Source]?) -> [String] {
+            MenuItem.dynamic(signedIn: true, quick: quick, known: known).map(\.type)
+        }
+        XCTAssertEqual(types(quick, known: nil), ["feed/3", "feed/9"])
+        XCTAssertEqual(types(quick, known: Array(quick.dropFirst())), ["feed/9", "feed/5"])
+        XCTAssertEqual(types(quick, known: []), ["catch-up", "starred"])
+        XCTAssertEqual(types([], known: nil), ["catch-up", "starred"])
+        XCTAssertEqual(MenuItem.dynamic(signedIn: false, quick: quick, known: nil), [])
+    }
+
+    func testItemsOfTheMenu() {
+        XCTAssertEqual(Launch(shortcut: "feed/12"), .source(12))
+        // A menu made before the first launch of this version may still say this.
+        XCTAssertEqual(Launch(shortcut: "starred"), .starred)
+        for bad in ["feed", "feed/", "feed/0", "feed/-1", "feed/x", "feed/1.5", "feed/1/", "feed//1", "entry/1"] {
+            XCTAssertNil(Launch(shortcut: bad), bad)
+        }
+    }
+
     func testLinks() {
         func launch(_ text: String) -> Launch? { URL(string: text).flatMap(Launch.init(url:)) }
         XCTAssertEqual(launch("newsflux://open/catch-up"), .catchUp)
