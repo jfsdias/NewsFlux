@@ -12,21 +12,15 @@ import { settingsState } from "@/store/settingsState"
 import { continuityFingerprint } from "@/utils/continuity-fingerprint"
 import { subscribeEntryStatusMutationEvents } from "@/utils/entry-status-mutation-events"
 import { getHomeIdentityKey } from "@/utils/home-page"
-import {
-  clearPanoramaCache,
-  readPanoramaCache,
-  writePanoramaCache,
-} from "@/utils/home-panorama-cache"
+import { clearPanoramaCache, readPanoramaCache } from "@/utils/home-panorama-cache"
 import loadPanoramaRows from "@/utils/home-panorama-loader"
+import { MIN_RELOAD_MS, panoramaRunRegistry } from "@/utils/home-panorama-run"
 import createPanoramaView from "@/utils/home-panorama-view"
 
 // The band loads after Home rendered its list and the browser went idle: requestIdleCallback
 // with a 3 s timeout, or a 1.5 s timer where that is missing.
 const IDLE_TIMEOUT_MS = 3000
 const IDLE_FALLBACK_MS = 1500
-// Never a full network run more often than this per account; within it the last result stays and
-// only the unread ids are asked again.
-const MIN_RELOAD_MS = 5 * 60_000
 
 const EMPTY_ROWS = Object.freeze([])
 
@@ -44,45 +38,6 @@ const resolvePanoramaAccount = async () => {
     digestByIdentityKey.set(key, await continuityFingerprint(key))
   }
   return digestByIdentityKey.get(key)
-}
-
-// One network run per account, independent of any mounted component: leaving Home during the load
-// does not throw the work away, and a second caller (Home again, the same session and identity)
-// awaits the same promise. The run writes the cache when it ends — only a complete one — and only a
-// complete run starts the five-minute clock.
-const activeRunsByAccount = new Map()
-const lastCompleteLoadAtByAccount = new Map()
-
-const startPanoramaRun = ({ account, cache, sessionRevision, identityKey }) => {
-  const existing = activeRunsByAccount.get(account)
-  if (
-    existing &&
-    existing.sessionRevision === sessionRevision &&
-    existing.identityKey === identityKey
-  ) {
-    return existing.promise
-  }
-  const isCurrent = () =>
-    getDataSessionRevision() === sessionRevision &&
-    getHomeIdentityKey(homeIdentityState.get()) === identityKey
-  const promise = loadPanoramaRows({ cache, api: PANORAMA_API, now: Date.now(), isCurrent }).then(
-    (result) => {
-      // A failed or discarded run writes no cache and starts no clock.
-      if (result && result.complete) {
-        writePanoramaCache({ account, maxId: result.maxId, rows: result.rows })
-        lastCompleteLoadAtByAccount.set(account, Date.now())
-      }
-      return result
-    },
-  )
-  activeRunsByAccount.set(account, { promise, sessionRevision, identityKey })
-  const cleanup = () => {
-    if (activeRunsByAccount.get(account)?.promise === promise) {
-      activeRunsByAccount.delete(account)
-    }
-  }
-  void promise.then(cleanup, cleanup)
-  return promise
 }
 
 const scheduleWhenIdle = (callback) => {
@@ -205,7 +160,7 @@ const useHomePanorama = ({ enabled, snapshotKey, atTop }) => {
         // Save-data: only the cached rows are used, no request.
         return
       }
-      const lastCompleteAt = lastCompleteLoadAtByAccount.get(account) ?? Number.NEGATIVE_INFINITY
+      const lastCompleteAt = panoramaRunRegistry.lastCompleteLoadAt(account)
       if (Date.now() - lastCompleteAt < MIN_RELOAD_MS) {
         // Within five minutes: only the unread ids of the window are asked again (the entries'
         // pages stay; the cached maxId does not move).
@@ -228,14 +183,21 @@ const useHomePanorama = ({ enabled, snapshotKey, atTop }) => {
         return
       }
       cancelIdle = scheduleWhenIdle(() => {
-        // The run is independent of this component: one per account, awaited by any caller.
-        void startPanoramaRun({ account, cache, sessionRevision, identityKey }).then((result) => {
-          if (!result || !isCurrent()) {
+        // The run is independent of this component: one per account, awaited by any caller, and
+        // it writes the cache itself when it ends — only a complete run.
+        const runContext = `${sessionRevision}:${identityKey ?? ""}`
+        const isRunCurrent = () =>
+          getDataSessionRevision() === sessionRevision &&
+          getHomeIdentityKey(homeIdentityState.get()) === identityKey
+        void panoramaRunRegistry
+          .start({ account, cache, api: PANORAMA_API, context: runContext, isRunCurrent })
+          .then((result) => {
+            if (!result || !isCurrent()) {
+              return null
+            }
+            applyRows(result.rows)
             return null
-          }
-          applyRows(result.rows)
-          return null
-        })
+          })
       })
     })()
 
