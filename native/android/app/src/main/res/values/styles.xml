@@ -15,6 +15,10 @@
         <item name="android:background">@null</item>
     </style>
 
+    <!-- The choice of a widget's source: a screen of its own, in the colors of the app. -->
+    <style name="AppTheme.Chooser" parent="AppTheme.NoActionBar">
+        <item name="android:windowBackground">@color/chooser_background</item>
+    </style>
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">#0B0D10</item>
