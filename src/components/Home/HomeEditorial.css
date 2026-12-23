@@ -286,30 +286,75 @@
   display: inline-block;
 }
 
-/* Loading skeleton: same geometry as the real sections, so nothing jumps when data arrives. */
-.home-state-loading {
+/* Loading skeleton: the markup borrows the loaded Home's classes for its geometry; only the
+   placeholder blocks are styled here. */
+.home-skeleton-bar {
+  border-radius: 4px;
+  background: var(--nf-separator-subtle, var(--color-border-2));
+}
+
+/* One line of text: the box takes the real line height, the bar about the height of the glyphs. */
+.home-skeleton-line {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-top: 4px;
+  align-items: center;
+  height: 1lh;
 }
 
-.home-loading-essentials,
-.home-loading-card {
-  padding: 16px;
-  border-radius: var(--nf-radius-card, 8px);
-  background: var(--nf-surface-content, var(--color-bg-1));
+.home-skeleton-line > .home-skeleton-bar {
+  max-width: 100%;
+  height: 0.7em;
 }
 
-.home-loading-card-media {
-  margin: -16px -16px 12px;
+.home-skeleton-action {
+  width: 44px;
+  height: 44px;
 }
 
-.home-loading-card-media .arco-skeleton-image {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 9;
+/* Photos wait on the same surface as the real ones, so it does not change when they arrive. */
+.grid-card-media.home-skeleton-bar,
+.card-compact-thumb.home-skeleton-bar {
+  background: var(--nf-surface-media, var(--color-bg-3));
+}
+
+.grid-card-media.home-skeleton-bar {
   border-radius: 0;
+}
+
+.card-compact-thumb.home-skeleton-bar {
+  border-radius: 8px;
+}
+
+/* The "Show Essentials" button and the Home tools button, not yet tappable. */
+.home-skeleton-show {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  font: var(--nf-type-label);
+  font-weight: 600;
+}
+
+.home-skeleton-show span {
+  visibility: hidden;
+}
+
+.home-skeleton-tool {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+}
+
+.home-skeleton-tool > .home-skeleton-bar {
+  width: 22px;
+  height: 22px;
+}
+
+/* The real control is a button, which already sizes by its border box. */
+.home-state-loading .home-essentials-expand {
+  box-sizing: border-box;
+  cursor: default;
 }
 
 @media (min-width: 600px) {
@@ -354,10 +399,6 @@
 
   .home-highlight-card .grid-card-media + .grid-card-copy {
     padding-top: 16px;
-  }
-
-  .home-loading-card-media {
-    margin: 0 0 12px;
   }
 }
 

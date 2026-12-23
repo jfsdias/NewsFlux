@@ -282,7 +282,7 @@ This addendum records what merged on `main` on 2026-12-07, up to `5bd2655c800a08
 - **DONE Reader:** #372 (action hierarchy: compact bottom bar plus More sheet, Copy link; see [`design/READER_ACTION_HIERARCHY.md`](./design/READER_ACTION_HIERARCHY.md)), #375 (contrast and reading tokens), #379 (reading progress line and Listen), #380 (reader themes, line height and hyphenation; new persisted settings `readerTheme` and `readerLineHeight`, owner-approved), #385 (reader tools use the fetched full content; on an explicit AI tap Miniflux `update_content` is called first).
 - **DONE Lists and Home:** #377 (Editorial list layout, opt-in; default stays Column; see [`design/EDITORIAL_LIST_LAYOUT.md`](./design/EDITORIAL_LIST_LAYOUT.md)), #373 (mute a word or source for a while; local storage per [`MUTES_STORAGE.md`](./MUTES_STORAGE.md)), #370 (story grouping with "+N sources", URL duplicate default, single Home score; the story-ranker `PAIR_WINDOW_HOURS` change from 168 to 24 needs a sidecar rebuild and restart), #386 (editorial efficiency items, read items allowed in Essentials, rolling "last 24 hours"), #387 (calibrated story grouping, threshold 0.40, 0.50 since the 2026-12-22 correction; "Group stories" switch disables it), #389 (each story shown once on Home, Essentials frozen per snapshot; E2E contract v46), #388 (React #185 fix: batched feed-icon writes).
 - **DONE On-tap AI:** #383 ("Brief me" on Essentials and "Translate with AI" in the reader More menu; Summary API contract v4 on the existing route; Reader and `article_intel_summary` sidecar rebuild; nothing persisted).
-- **PROPOSED Web push:** #381 merged [ADR 0003](./adr/0003-web-push-priority-sources.md) as PROPOSED, docs only. No implementation is started; it needs owner authorization of new persistence and a device spike.
+- **DONE Web push (owner-only):** [ADR 0003](./adr/0003-web-push-priority-sources.md) was proposed in #381 and accepted on 2026-12-20; the sidecar and its deployment are #470 and #473.
 - **Not done:** reader audit items for a tonal palette (new dependency), letter/word spacing (no `word-spacing` in `src/`); self-hosted fonts are DONE (`a45702d7`, `public/styles/fonts.css`); Content Fallback as an AI source (needs the service and persistence in [ADR 0001](./adr/0001-content-fallback-service.md)); the PLANNED and HOLD_ARCHITECTURE items above are unchanged.
 
 ### Owner decisions pending
@@ -307,7 +307,6 @@ This addendum records what merged on `main` on 2026-12-07, up to `5bd2655c800a08
 - Promote Share into the compact reader bar (#372).
 - Title line on the compact reader top row (#372).
 - Listen in the wide More menu (#379).
-- Web push choices in ADR 0003: option A, A+B, C or D; priority location; quiet hours; payload content; per-device vs per-account; poll interval and rate cap; authorize new persistence (#381).
 - Persist the AI translation language (#383).
 - Content Fallback as an AI source, ADR 0001 (#385).
 - Briefing language: own language vs `aiSummaryLanguage` (#383).
@@ -819,11 +818,11 @@ PR #124 merged and promoted to production at `44cca8127dfa3b0f4cb1285a69092f2c7e
 
 ### 3.6 Home / presentation
 
-| Item                     | Status           | Notes                                                                             |
-| ------------------------ | ---------------- | --------------------------------------------------------------------------------- |
-| HOME-SKEL-01             | **BACKLOG**      | Skeleton hierarchy parity + Recent text-only/content-box measurement              |
-| HOME-VISUAL-02           | **HOLD_PRODUCT** | Deterministic Home-only rhythm; category/Latest semantics require decision        |
-| Home editorial hierarchy | **ACCEPTED**     | Latest remains more chronological than Highlights until HOME-VISUAL-02 is decided |
+| Item                     | Status           | Notes                                                                                                  |
+| ------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------ |
+| HOME-SKEL-01             | **COMPLETED**    | The first load has the shape of Home at every width and on the open fold (`e2e/home-skeleton.spec.js`) |
+| HOME-VISUAL-02           | **HOLD_PRODUCT** | Deterministic Home-only rhythm; category/Latest semantics require decision                             |
+| Home editorial hierarchy | **ACCEPTED**     | Latest remains more chronological than Highlights until HOME-VISUAL-02 is decided                      |
 
 ### 3.7 Identity / distribution
 
@@ -985,7 +984,7 @@ P2 disposition:
 - R2-15 reader edge-to-edge media — **PLANNED** as READER-MEDIA-01; architecture gate follows input parity.
 - R2-16 category keyboard tab-stop — re-check before fixing under keyboard/touch parity.
 
-P3 debt remains under NAV-02F and HOME-SKEL-01 rather than being fixed incidentally. READER-VISUAL-02A, including 02A2 / Quiet Column, is complete in PR #49.
+The P3 debt tracked under NAV-02F and HOME-SKEL-01 is closed. READER-VISUAL-02A, including 02A2 / Quiet Column, is complete in PR #49.
 
 ---
 
@@ -1126,8 +1125,8 @@ The existing `markAllReadJumpToNext` behavior remains intentional. `MARK-ALL-UND
 - **HOME-HARNESS-STABILITY-01 — OPEN:** deterministic baseline failures and intermittent stability failures remain separate. Deterministic 10/10: `LIST_SEARCH_DATE_SORT_PRESERVED`, `READER_MEASURE_01_CPL`. Intermittent 6/10: `READER_VISUAL_01_WIDE_IMAGE`, `READER_MEASURE_01_DEFAULT_75_PARITY`, `READER_MEASURE_01_MEDIA_PROTECTION`. Root cause remains unknown.
 - **ADD_FEED_DISCOVERY_DUPLICATE_URL_01 — RESOLVED by PR #83.**
 - **MINIFLUX_DELETE_STATUS_01 — PR #84 MERGED:** retry hazard hardened; historical HTTP 404 causation remains high-confidence but unproven.
-- **HOME_PAGINATION_CURSOR_STALL_01 — BACKLOG.**
-- **HOME_DUP_ROOT_CAUSE_01 — CLOSED for the initial canonical Home duplicate-ID root cause by PR #77** (PM review of PR #86). This does **not** close unrelated pagination/cursor findings: `HOME_PAGINATION_CURSOR_STALL_01` remains BACKLOG.
+- **HOME_PAGINATION_CURSOR_STALL_01 — CLOSED, not reproduced after PR #87** (deterministic Home suite 10/10, 23/23 entries in the equal-second case; recorded below).
+- **HOME_DUP_ROOT_CAUSE_01 — CLOSED for the initial canonical Home duplicate-ID root cause by PR #77** (PM review of PR #86). This does **not** close unrelated pagination/cursor findings.
 - **FOOTERPANEL_CLIPPING — NEEDS REPRODUCTION.**
 - **NAV_HARNESS_DESKTOP_MODEL — LOW PRIORITY.**
 - **REACT19_ARCO_ELEMENT_REF — LOW PRIORITY.**
