@@ -13,7 +13,7 @@ final class SharedStore: @unchecked Sendable {
     static let maxSeen = 2000
 
     enum File: String, CaseIterable {
-        case snapshot, queue, outbox, notifications, seen, launch, status, focus, sources, answers, keep, articles
+        case snapshot, queue, outbox, notifications, seen, launch, status, focus, sources, answers, keep, articles, summary
     }
 
     struct Seen: Codable {
@@ -65,7 +65,7 @@ final class SharedStore: @unchecked Sendable {
 
     /// Everything that belongs to an account. Notification choices stay unless asked.
     func clearAccount(includingSettings: Bool) {
-        for file in File.allCases where includingSettings || ![.notifications, .focus].contains(file) {
+        for file in File.allCases where includingSettings || ![.notifications, .focus, .summary].contains(file) {
             remove(file)
         }
         for name in ["images", "icons"] { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }

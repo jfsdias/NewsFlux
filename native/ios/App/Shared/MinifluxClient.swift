@@ -28,6 +28,13 @@ struct MinifluxClient: Sendable {
         try Self.parse(try await call("GET", "/v1/feeds/\(source)/entries?\(Self.newestUnread)&limit=20", timeout: timeout))
     }
 
+    /// One story in full, as plain text.
+    func text(of story: Int, timeout: TimeInterval) async throws -> String {
+        struct Entry: Decodable { let content: String? }
+        let data = try await call("GET", "/v1/entries/\(story)", timeout: timeout)
+        return PlainText.text(try JSONDecoder().decode(Entry.self, from: data).content ?? "")
+    }
+
     /// The source's own picture; empty when it has none.
     func icon(source: Int, timeout: TimeInterval) async throws -> Data {
         struct Icon: Decodable { let data: String }

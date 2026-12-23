@@ -3,98 +3,140 @@ import NaturalLanguage
 import SwiftUI
 import Translation
 
-enum DeviceError: Error { case unavailable, blocked, cancelled, sameLanguage, unsupportedLanguage }
+enum DeviceError: String, Error, CustomLocalizedStringResourceConvertible {
+    case unavailable = "UNAVAILABLE"
+    case blocked = "BLOCKED"
+    case busy = "BUSY"
+    case limit = "LIMIT"
+    case language = "LANGUAGE"
+    case background = "BACKGROUND"
+    case cancelled = "CANCELLED"
+    case sameLanguage = "SAME_LANGUAGE"
+    case unsupportedLanguage = "UNSUPPORTED_LANGUAGE"
+
+    var localizedStringResource: LocalizedStringResource {
+        switch self {
+        case .blocked: "Apple Intelligence did not write about this story."
+        case .busy, .limit, .background: "Apple Intelligence is busy now. Try again in a moment."
+        case .language, .unsupportedLanguage, .sameLanguage: "Apple Intelligence does not write in this language."
+        case .unavailable, .cancelled: "Apple Intelligence is not available now."
+        }
+    }
+}
 
 /// Summaries by the phone's own language model. The text never leaves the phone.
 enum Summarizer {
-    static let maxText = 24_000
+    static let name = "Apple Intelligence"
 
-    private static var model: SystemLanguageModel {
-        SystemLanguageModel(guardrails: .permissiveContentTransformations)
-    }
+    // A summary changes the reader's own text; the default guardrails refuse ordinary hard news.
+    private static let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
 
+    /// Why it cannot write now, as in docs/native-bridge.md; "" when it can.
     static var reason: String {
-        switch SystemLanguageModel.default.availability {
+        switch model.availability {
         case .available: ""
-        case .unavailable(.deviceNotEligible): "This phone does not support Apple Intelligence."
-        case .unavailable(.appleIntelligenceNotEnabled): "Turn on Apple Intelligence in Settings."
-        case .unavailable(.modelNotReady): "Apple Intelligence is still getting ready on this phone."
-        case .unavailable: "Apple Intelligence is not available now."
+        case .unavailable(.deviceNotEligible): "UNSUPPORTED_DEVICE"
+        case .unavailable(.appleIntelligenceNotEnabled): "TURNED_OFF"
+        case .unavailable(.modelNotReady): "PREPARING"
+        case .unavailable: "UNAVAILABLE"
         }
     }
 
-    static func summarize(title: String, text: String, language: String) async throws -> String {
-        let locale = Locale(identifier: language.isEmpty ? "en-US" : language)
-        guard SystemLanguageModel.default.isAvailable, model.supportsLocale(locale) else { throw DeviceError.unavailable }
-        let name = Locale(identifier: "en-US").localizedString(forIdentifier: locale.identifier) ?? "English"
-        var body = String(text.prefix(maxText))
+    /// With `whole` false, only as much of the text as one answer can read: Shortcuts wait seconds, not a minute.
+    static func summarize(
+        title: String, text: String, language: String, length: SummaryLength, whole: Bool = true,
+        progress: (@Sendable (String) -> Void)? = nil
+    ) async throws -> String {
+        guard model.isAvailable else { throw DeviceError.unavailable }
+        let locale = SummaryText.locale(language.isEmpty ? SpeechBuilder.language(text) : language)
+        guard model.supportsLocale(locale) else { throw DeviceError.language }
+        let instructions = SummaryText.instructions(locale)
         do {
-            // Room for the instructions and the answer; about three characters per token.
-            let part = max(3_000, (model.contextSize - 1_200) * 3 / 2)
-            if body.count > part {
+            var body = String(text.prefix(SummaryText.maxText))
+            let size = await room(for: body, answer: length.tokens)
+            if body.count > size, whole {
                 var notes: [String] = []
-                for piece in pieces(body, size: part) {
-                    try Task.checkCancellation()
-                    notes.append(try await answer(
-                        "You condense part of a news article. Keep only facts that are in the text. Write in \(name).",
-                        "Condense this part in at most 90 words:\n\n\(piece)"))
+                for piece in SummaryText.pieces(body, size: size) {
+                    notes.append(try await answer(instructions, SummaryText.condense(piece), tokens: 250))
                 }
-                body = String(notes.joined(separator: "\n").prefix(part))
+                body = notes.joined(separator: "\n")
             }
-            let raw = try await answer(
-                """
-                You summarize news articles. Use only facts that are in the article. Write in \(name). \
-                Answer with exactly 3 short sentences, one per line, without bullets, numbers or titles.
-                """,
-                "Title: \(title)\n\nArticle:\n\(body)")
-            let lines = bullets(raw)
-            guard !lines.isEmpty else { throw DeviceError.blocked }
-            return lines.joined(separator: "\n")
-        } catch is CancellationError {
-            throw DeviceError.cancelled
-        } catch let error as LanguageModelSession.GenerationError {
-            switch error {
-            case .guardrailViolation, .refusal: throw DeviceError.blocked
-            default: throw DeviceError.unavailable
-            }
-        } catch let error as DeviceError {
-            throw error
+            body = PlainText.shorten(body, limit: size)
+            let written = SummaryText.tidy(try await answer(
+                instructions, SummaryText.prompt(title: title, text: body, length: length),
+                tokens: length.tokens, progress: progress))
+            guard !written.isEmpty else { throw DeviceError.blocked }
+            return written
+        } catch { throw await problem(error) }
+    }
+
+    /// How many characters of this text fit in one session, with the instructions and the answer.
+    private static func room(for text: String, answer: Int) async -> Int {
+        let tokens = max(1_000, model.contextSize - answer - 450)
+        var perToken = 2.5
+        if #available(iOS 26.4, *), !text.isEmpty, let count = try? await model.tokenCount(for: text), count > 0 {
+            perToken = Double(text.count) / Double(count)
+        }
+        return Int(Double(tokens) * perToken * 0.9)
+    }
+
+    private static func answer(
+        _ instructions: String, _ prompt: String, tokens: Int, progress: (@Sendable (String) -> Void)? = nil
+    ) async throws -> String {
+        do {
+            return try await write(instructions, prompt, tokens, progress)
         } catch {
-            if #available(iOS 27.0, *), let error = error as? LanguageModelError {
-                switch error {
-                case .guardrailViolation, .refusal: throw DeviceError.blocked
-                default: break
-                }
-            }
-            throw DeviceError.unavailable
+            guard await problem(error) == .busy else { throw error }
+            try await Task.sleep(for: .seconds(2))
+            return try await write(instructions, prompt, tokens, progress)
         }
     }
 
-    private static func answer(_ instructions: String, _ prompt: String) async throws -> String {
+    private static func write(
+        _ instructions: String, _ prompt: String, _ tokens: Int, _ progress: (@Sendable (String) -> Void)?
+    ) async throws -> String {
         let session = LanguageModelSession(model: model, instructions: instructions)
-        return try await session.respond(to: prompt, options: GenerationOptions(temperature: 0.2)).content
-    }
-
-    static func bullets(_ text: String) -> [String] {
-        text.split(whereSeparator: \.isNewline)
-            .map { $0.replacing(/^\s*(?:[-*•–]|\d+[.)])\s*/, with: "").trimmingCharacters(in: .whitespaces) }
-            .map { $0.replacingOccurrences(of: "**", with: "") }
-            .filter { !$0.isEmpty }
-            .prefix(3).map { $0 }
-    }
-
-    static func pieces(_ text: String, size: Int) -> [String] {
-        var result: [String] = []
-        var rest = Substring(text)
-        while rest.count > size {
-            let head = rest.prefix(size)
-            let cut = head.lastIndex(of: "\n") ?? head.lastIndex(of: " ") ?? head.endIndex
-            let end = cut > rest.startIndex ? cut : head.endIndex
-            result.append(String(rest[..<end]))
-            rest = rest[end...].drop { $0.isWhitespace }
+        let options = GenerationOptions(temperature: 0.2, maximumResponseTokens: tokens)
+        var text = ""
+        var told = ContinuousClock.now
+        for try await part in session.streamResponse(to: prompt, options: options) {
+            try Task.checkCancellation()
+            text = part.content
+            guard let progress, ContinuousClock.now - told > .milliseconds(100) else { continue }
+            told = .now
+            progress(SummaryText.tidy(text))
         }
-        if !rest.isEmpty { result.append(String(rest)) }
-        return result
+        try Task.checkCancellation()
+        return text
+    }
+
+    private static func problem(_ error: any Error) async -> DeviceError {
+        if let error = error as? DeviceError { return error }
+        if error is CancellationError { return .cancelled }
+        if #available(iOS 27.0, *), let error = error as? LanguageModelError {
+            switch error {
+            case .guardrailViolation, .refusal: return .blocked
+            case .rateLimited: return await limited()
+            case .timeout: return .busy
+            case .unsupportedLanguageOrLocale: return .language
+            default: return .unavailable
+            }
+        }
+        if let error = error as? LanguageModelSession.GenerationError {
+            switch error {
+            case .guardrailViolation, .refusal: return .blocked
+            case .rateLimited: return await limited()
+            case .concurrentRequests: return .busy
+            case .unsupportedLanguageOrLocale: return .language
+            default: return .unavailable
+            }
+        }
+        return .unavailable
+    }
+
+    @MainActor
+    private static func limited() -> DeviceError {
+        UIApplication.shared.applicationState == .active ? .limit : .background
     }
 }
 
