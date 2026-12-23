@@ -1,62 +1,26 @@
-import { Button, Divider, Dropdown, Input, Menu, Tooltip, Typography } from "@arco-design/web-react"
-import {
-  IconCalendar,
-  IconCheck,
-  IconCheckSquare,
-  IconClockCircle,
-  IconDown,
-  IconFolder,
-  IconHistory,
-  IconLeft,
-  IconMore,
-  IconQuestionCircle,
-  IconRefresh,
-  IconSearch,
-  IconSettings,
-  IconSortAscending,
-  IconSortDescending,
-  IconUp,
-} from "@arco-design/web-react/icon"
+import { Button, Typography } from "@arco-design/web-react"
+import { IconSearch, IconSortAscending, IconSortDescending } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
-import classNames from "classnames"
-import {
-  Fragment,
-  lazy,
-  memo,
-  Suspense,
-  useEffect,
-  useEffectEvent,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
-import { createPortal } from "react-dom"
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react"
 import { useHotkeys } from "react-hotkeys-hook"
 import { useNavigate, useParams } from "react-router"
 
 import ActiveSmartView from "./ActiveSmartView.jsx"
 import ArticleSelectionControls from "./ArticleSelectionControls.jsx"
-import ArticleStatusFilter from "./ArticleStatusFilter.jsx"
 import CompactListHeader from "./CompactListHeader.jsx"
 import HomeListHeader from "./HomeListHeader.jsx"
+import ListControlRail from "./ListControlRail.jsx"
 import DateFilter from "./ListDateFilter.jsx"
-import { ActiveButton, COMPACT_TITLE_WRAP_CLASS, UpdatedLabel } from "./ListHeaderControls.jsx"
-import ListOptionsMenu from "./ListOptionsMenu.jsx"
-import { CompactSearchPanel, SearchModal } from "./ListSearch.jsx"
-import ListTitlePicker from "./ListTitlePicker.jsx"
+import { ActiveButton, COMPACT_TITLE_WRAP_CLASS } from "./ListHeaderControls.jsx"
+import { SearchModal } from "./ListSearch.jsx"
 import SidebarTrigger from "./SidebarTrigger.jsx"
-import SmartViews from "./SmartViews.jsx"
 
-import HomeHeader from "@/components/Home/HomeHeader"
-import AccessibleModal from "@/components/ui/AccessibleModal"
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import UndoSlot from "@/components/ui/UndoSlot"
 import useContentContext from "@/hooks/useContentContext"
 import { polyglotState } from "@/hooks/useLanguage"
 import useListHeaderCollapse from "@/hooks/useListHeaderCollapse"
-import useModalToggle from "@/hooks/useModalToggle"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useTitleWrap from "@/hooks/useTitleWrap"
 import useWindowClass from "@/hooks/useWindowClass"
@@ -65,28 +29,18 @@ import {
   dynamicCountState,
   filteredEntriesState,
   setActiveContent,
-  setFilterDate,
   setFilterString,
 } from "@/store/contentState"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import { duplicateHotkeysState, hotkeysState } from "@/store/hotkeysState"
 import { searchRequestState } from "@/store/searchRequestState"
 import { listRailButtonsState, settingsState, updateSettings } from "@/store/settingsState"
-import { AGE_BASED_READ_PRESETS } from "@/utils/age-based-mark-read"
-import {
-  isArticleListDateFilterActive,
-  isArticleListDateFilterVisible,
-} from "@/utils/article-list-filter-scope"
+import { isArticleListDateFilterVisible } from "@/utils/article-list-filter-scope"
 import {
   createArticleListSearchScopeKey,
   resolveArticleListSearchInputValue,
 } from "@/utils/article-list-search-scope"
-import { fallbackTint } from "@/utils/card-tint"
 import formatCategoryDisplayName from "@/utils/category-display-name"
-import { formatLocalizedDate, generateRelativeTime, getStartOfToday } from "@/utils/date"
-import { LIST_RAIL_BUTTON_ORDER, resolveListRailVisibleButtons } from "@/utils/list-rail-buttons"
-import { pickHeroImage } from "@/utils/list-views"
-import { SETTINGS_TAB_KEYS } from "@/utils/settings-navigation"
 import { undoNoticeState } from "@/utils/undo-notice"
 import "./SearchAndSortBar.css"
 import "./ListChrome.css"
@@ -155,7 +109,6 @@ const SearchAndSortBar = ({
   const [searchModalVisible, setSearchModalVisible] = useState(false)
   const [calendarVisible, setCalendarVisible] = useState(false)
   const [railCalendarVisible, setRailCalendarVisible] = useState(false)
-  const railMoreTriggerRef = useRef(null)
   const searchPanelId = `list-search-${useId()}`
   const searchButtonRef = useRef(null)
   // A pending Undo offer with reveal unfolds a folded header while it lasts (a local condition on
@@ -357,215 +310,53 @@ const SearchAndSortBar = ({
   }
 
   if (railMode && !homeMode) {
-    const isSourceView = infoFrom === "category" || infoFrom === "feed"
-    const showCount = isArticleListReady && !articleListError && count >= 0
-    const hero = isSourceView ? pickHeroImage(listEntries) : null
-    const sourceTint = fallbackTint(Number(id)).tint
-    const sortIcon =
-      orderDirection === "desc" ? (
-        <IconSortDescending aria-hidden="true" />
-      ) : (
-        <IconSortAscending aria-hidden="true" />
-      )
-    // The owner chooses which buttons stay in the rail (Settings > Appearance > List buttons);
-    // the rest move to the rail's More, which closes the first group so Mark all stays last. A
-    // button that does not apply to this list today appears neither in the rail nor in More.
-    const chosenRailButtons = new Set(resolveListRailVisibleButtons(listRailButtons))
-    const selectApplicable = selectionAvailable && !selectionMode
-    const railButtonApplicable = {
-      "mark-all": infoFrom !== "history" && !activeContent,
-      date: showDateFilter,
-      older: infoFrom !== "history",
-      refresh: true,
-      search: true,
-      select: selectApplicable,
-      sort: true,
-    }
-    const showRailButton = (key) => railButtonApplicable[key] && chosenRailButtons.has(key)
-    const hiddenRailKeys = LIST_RAIL_BUTTON_ORDER.filter(
-      (key) => railButtonApplicable[key] && !chosenRailButtons.has(key),
-    )
-    const showRailMore = hiddenRailKeys.length > 0
-    // An active search or date filter whose button is hidden stays noticeable on More.
-    const railMoreActive =
-      (!showRailButton("search") && !!filterString) ||
-      (!showRailButton("date") && isArticleListDateFilterActive({ from: infoFrom, filterDate }))
-    const railMoreKeys = [...hiddenRailKeys, "choose-buttons"]
-    const railButtons = (
-      <>
-        {showRailButton("search") && (
-          <ActiveButton
-            active={!!filterString}
-            className="list-rail-button"
-            expanded={searchModalVisible}
-            icon={<IconSearch aria-hidden="true" />}
-            tooltip={searchLabel}
-            onClick={openSearchModal}
-          />
-        )}
-        {showRailButton("date") && (
-          <DateFilter
-            className="list-rail-button"
-            filterDate={filterDate}
-            from={infoFrom}
-            polyglot={polyglot}
-          />
-        )}
-        {showRailButton("sort") && (
-          <CustomTooltip mini content={sortLabel}>
-            <Button
-              aria-label={sortLabel}
-              className="nf-glass-control list-rail-button"
-              icon={sortIcon}
-              shape="circle"
-              onClick={toggleOrderDirection}
-            />
-          </CustomTooltip>
-        )}
-        {showRailButton("select") && (
-          <CustomTooltip mini content={polyglot.t("article_selection.select_articles")}>
-            {/* Arco's Trigger wraps a disabled Button in a span and moves the button's className onto
-                that span, so the button loses the rail's size and glass classes. This slot is the
-                tooltip's child instead, and the disabled button keeps its own classes. */}
-            <span className="list-rail-button-slot">
-              <Button
-                ref={selectionTriggerRef}
-                aria-label={polyglot.t("article_selection.select_articles")}
-                className="nf-glass-control list-rail-button article-selection-trigger"
-                disabled={!isArticleListReady || Boolean(articleListError)}
-                icon={<IconCheckSquare aria-hidden="true" />}
-                shape="circle"
-                onClick={onEnterSelectionMode}
-              />
-            </span>
-          </CustomTooltip>
-        )}
-        {showRailMore && (
-          <span className="list-rail-more-wrap">
-            <ListOptionsMenu
-              railTrigger
-              active={railMoreActive}
-              canMarkOlder={infoFrom !== "history"}
-              canOpenHistory={false}
-              disabled={!isArticleListReady || Boolean(articleListError)}
-              keys={railMoreKeys}
-              markAllAction={markAllAction}
-              polyglot={polyglot}
-              searchLabel={searchLabel}
-              searchValue={filterString || undefined}
-              selectionAvailable={selectionAvailable}
-              showDateFilter={showDateFilter}
-              sortIcon={sortIcon}
-              sortValue={sortLabel}
-              triggerRef={railMoreTriggerRef}
-              dateValue={
-                filterDate
-                  ? formatLocalizedDate(filterDate)
-                  : polyglot.t("article_list.menu_date_any")
-              }
-              onEnterSelection={onEnterSelectionMode}
-              onMarkOlderRead={onMarkOlderRead}
-              onOpenDate={() => setRailCalendarVisible(true)}
-              onOpenSearch={openSearchModal}
-              onRefresh={() => void onRefresh?.()}
-              onToggleSort={toggleOrderDirection}
-            />
-            {showDateFilter && !showRailButton("date") && (
-              <DateFilter
-                anchored
-                filterDate={filterDate}
-                from={infoFrom}
-                polyglot={polyglot}
-                visible={railCalendarVisible}
-                onVisibleChange={setRailCalendarVisible}
-              />
-            )}
-          </span>
-        )}
-      </>
-    )
-    const titleLine = (
-      <div className="list-title-line">
-        <ListTitlePicker current={{ from: infoFrom, id }} title={title} />
-        {showCount && !isSourceView && <span className="list-title-count">{getCountLabel()}</span>}
-        {!isSourceView && isArticleListReady && !articleListError && (
-          <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
-        )}
-      </div>
-    )
-
     return (
-      <>
-        {isSourceView ? (
-          <header
-            className={classNames("list-hero", { "list-hero-has-image": Boolean(hero) })}
-            style={{ "--list-hero-tint": sourceTint }}
-          >
-            {hero && (
-              <div aria-hidden="true" className="list-hero-media">
-                <img key={hero.src} alt="" decoding="async" src={hero.src} />
-              </div>
-            )}
-            <div className="list-hero-body">
-              <SidebarTrigger />
-              <span aria-hidden="true" className="list-hero-icon">
-                {infoFrom === "feed" && feed ? (
-                  <FeedSourceMark className="list-hero-favicon" feed={feed} size={28} />
-                ) : (
-                  <IconFolder />
-                )}
-              </span>
-              {titleLine}
-              <p className="list-hero-count">
-                {showCount && <span>{getCountLabel()}</span>}
-                {isArticleListReady && !articleListError && (
-                  <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
-                )}
-              </p>
-            </div>
-          </header>
-        ) : (
-          <div className="list-title-row">
-            <SidebarTrigger />
-            <div className="list-title-block">{titleLine}</div>
-          </div>
-        )}
-        <div className="list-pill-bar">
-          {selectionMode ? (
-            <ArticleSelectionControls
-              available={selectionAvailable}
-              busy={selectionBusy}
-              disabled={!isArticleListReady || articleListError}
-              mode={selectionMode}
-              selectTriggerRef={selectionTriggerRef}
-              selectedCount={selectedCount}
-              onCancel={onCancelSelection}
-              onEnter={onEnterSelectionMode}
-              onMarkAsRead={onMarkSelectedRead}
-              onMarkClickbait={onMarkSelectedClickbait}
-              onMarkNotClickbait={onMarkSelectedNotClickbait}
-            />
-          ) : (
-            infoFrom !== "history" && <ArticleStatusFilter source={infoFrom} variant="pills" />
-          )}
-        </div>
-        <ActiveSmartView />
-        {railTarget && createPortal(railButtons, railTarget)}
-        <SearchModal
-          filterDate={filterDate}
-          source={infoFrom}
-          sourceId={infoId}
-          value={modalInputValue}
-          visible={searchModalVisible}
-          onCancel={closeSearchModal}
-          onChange={handleModalInputChange}
-          onConfirm={handleConfirmSearch}
-          onOpenView={() => {
-            setActiveContent(null)
-            entryListRef.current?.getScrollElement()?.scroll({ top: 0 })
-          }}
-        />
-      </>
+      <ListControlRail
+        activeContent={activeContent}
+        articleListError={articleListError}
+        articleListUpdatedAt={articleListUpdatedAt}
+        closeSearchModal={closeSearchModal}
+        count={count}
+        entryListRef={entryListRef}
+        feed={feed}
+        filterDate={filterDate}
+        filterString={filterString}
+        getCountLabel={getCountLabel}
+        handleConfirmSearch={handleConfirmSearch}
+        handleModalInputChange={handleModalInputChange}
+        id={id}
+        infoFrom={infoFrom}
+        infoId={infoId}
+        isArticleListReady={isArticleListReady}
+        listEntries={listEntries}
+        listRailButtons={listRailButtons}
+        markAllAction={markAllAction}
+        modalInputValue={modalInputValue}
+        openSearchModal={openSearchModal}
+        orderDirection={orderDirection}
+        polyglot={polyglot}
+        railCalendarVisible={railCalendarVisible}
+        railTarget={railTarget}
+        searchLabel={searchLabel}
+        searchModalVisible={searchModalVisible}
+        selectedCount={selectedCount}
+        selectionAvailable={selectionAvailable}
+        selectionBusy={selectionBusy}
+        selectionMode={selectionMode}
+        selectionTriggerRef={selectionTriggerRef}
+        setRailCalendarVisible={setRailCalendarVisible}
+        showDateFilter={showDateFilter}
+        sortLabel={sortLabel}
+        title={title}
+        toggleOrderDirection={toggleOrderDirection}
+        onCancelSelection={onCancelSelection}
+        onEnterSelectionMode={onEnterSelectionMode}
+        onMarkOlderRead={onMarkOlderRead}
+        onMarkSelectedClickbait={onMarkSelectedClickbait}
+        onMarkSelectedNotClickbait={onMarkSelectedNotClickbait}
+        onMarkSelectedRead={onMarkSelectedRead}
+        onRefresh={onRefresh}
+      />
     )
   }
 
