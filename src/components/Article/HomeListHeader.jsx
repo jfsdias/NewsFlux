@@ -1,0 +1,60 @@
+import { IconSearch } from "@arco-design/web-react/icon"
+
+import { ActiveButton } from "./ListHeaderControls.jsx"
+import { SearchModal } from "./ListSearch.jsx"
+
+import HomeHeader from "@/components/Home/HomeHeader"
+import UndoSlot from "@/components/ui/UndoSlot"
+import { setActiveContent } from "@/store/contentState"
+
+const HomeListHeader = ({
+  closeSearchModal,
+  entryListRef,
+  filterDate,
+  filterString,
+  handleConfirmSearch,
+  handleModalInputChange,
+  infoId,
+  modalInputValue,
+  openSearchModal,
+  polyglot,
+  searchLabel,
+  searchModalVisible,
+}) => {
+  return (
+    <div className="search-and-sort-bar search-and-sort-bar-home search-and-sort-bar-home-header">
+      <HomeHeader
+        polyglot={polyglot}
+        search={
+          <>
+            <UndoSlot plain look="round" />
+            <ActiveButton
+              plain
+              active={!!filterString}
+              expanded={searchModalVisible}
+              icon={<IconSearch aria-hidden="true" />}
+              tooltip={searchLabel}
+              onClick={openSearchModal}
+            />
+          </>
+        }
+      />
+      <SearchModal
+        filterDate={filterDate}
+        source="home"
+        sourceId={infoId}
+        value={modalInputValue}
+        visible={searchModalVisible}
+        onCancel={closeSearchModal}
+        onChange={handleModalInputChange}
+        onConfirm={handleConfirmSearch}
+        onOpenView={() => {
+          setActiveContent(null)
+          entryListRef.current?.getScrollElement()?.scroll({ top: 0 })
+        }}
+      />
+    </div>
+  )
+}
+
+export default HomeListHeader

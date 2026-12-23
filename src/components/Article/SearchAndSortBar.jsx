@@ -38,6 +38,7 @@ import { useNavigate, useParams } from "react-router"
 import ActiveSmartView from "./ActiveSmartView.jsx"
 import ArticleSelectionControls from "./ArticleSelectionControls.jsx"
 import ArticleStatusFilter from "./ArticleStatusFilter.jsx"
+import HomeListHeader from "./HomeListHeader.jsx"
 import DateFilter from "./ListDateFilter.jsx"
 import { ActiveButton, COMPACT_TITLE_WRAP_CLASS, UpdatedLabel } from "./ListHeaderControls.jsx"
 import ListOptionsMenu from "./ListOptionsMenu.jsx"
@@ -284,38 +285,20 @@ const SearchAndSortBar = ({
 
   if (isHomeHeader) {
     return (
-      <div className="search-and-sort-bar search-and-sort-bar-home search-and-sort-bar-home-header">
-        <HomeHeader
-          polyglot={polyglot}
-          search={
-            <>
-              <UndoSlot plain look="round" />
-              <ActiveButton
-                plain
-                active={!!filterString}
-                expanded={searchModalVisible}
-                icon={<IconSearch aria-hidden="true" />}
-                tooltip={searchLabel}
-                onClick={openSearchModal}
-              />
-            </>
-          }
-        />
-        <SearchModal
-          filterDate={filterDate}
-          source="home"
-          sourceId={infoId}
-          value={modalInputValue}
-          visible={searchModalVisible}
-          onCancel={closeSearchModal}
-          onChange={handleModalInputChange}
-          onConfirm={handleConfirmSearch}
-          onOpenView={() => {
-            setActiveContent(null)
-            entryListRef.current?.getScrollElement()?.scroll({ top: 0 })
-          }}
-        />
-      </div>
+      <HomeListHeader
+        closeSearchModal={closeSearchModal}
+        entryListRef={entryListRef}
+        filterDate={filterDate}
+        filterString={filterString}
+        handleConfirmSearch={handleConfirmSearch}
+        handleModalInputChange={handleModalInputChange}
+        infoId={infoId}
+        modalInputValue={modalInputValue}
+        openSearchModal={openSearchModal}
+        polyglot={polyglot}
+        searchLabel={searchLabel}
+        searchModalVisible={searchModalVisible}
+      />
     )
   }
 
