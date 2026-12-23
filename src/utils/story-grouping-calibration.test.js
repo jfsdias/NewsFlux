@@ -327,6 +327,28 @@ test("one topic is not one event: names, years, places, questions and two-story 
       "Deslizamento em Itaréu deixa 34 mortos após fortes chuvas",
       "Deslizamento em Itaréu deixa 5 mortos e mais de 30 feridos após fortes chuvas",
     ],
+    // The next step of any bill, the same words under two of them.
+    [
+      "Câmara aprova código dos jardins; projeto vai à sanção do presidente",
+      "Senado aprova bônus a guardas da Câmara; projeto vai à sanção",
+    ],
+    // A decision about the earlier decision.
+    [
+      "Prado suspende posse de Arandu até julgamento de recurso",
+      "Moura suspende decisão de Prado e libera posse de Arandu",
+    ],
+    ["Judge blocks harbor sale in Easton", "Court lifts order that blocks harbor sale in Easton"],
+    ["Order blocks harbor sale in Easton", "Court lifts order that blocks harbor sale in Easton"],
+    ["Judge blocks order on food carts in Easton", "Judge suspends decision on parking in Easton"],
+    [
+      "Juez bloquea la orden de cierre del mercado de Easton",
+      "Orden de cierre del mercado de Easton sigue vigente",
+    ],
+    // A reaction that names the event only as what came before.
+    [
+      "Valdória publica calendário de leilões de energia para 2031",
+      "Juros recuam após Valdória publicar metas e calendário de leilões",
+    ],
     // Two stories in one headline, and a question about more than the report says.
     [
       "Valdória prepara multa para patinetes acima de 25 km/h; Miravale multa a partir de 20 km/h",
@@ -364,6 +386,52 @@ test("rewrites the old vetoes kept apart now link", () => {
     [
       "Deslizamento em Itaréu deixa 34 mortos",
       "Mais de 30 pessoas morrem em deslizamento em Itaréu",
+    ],
+    // One bill, with its next step; one later decision; one event with the same background.
+    [
+      "Assembleia aprova multa a feiras que recusarem troco a turistas estrangeiros; projeto vai à sanção",
+      "Assembleia aprova punição a feiras que recusarem cédulas a turistas; projeto vai à sanção",
+    ],
+    [
+      "Moura suspende decisão de Prado e libera posse de Arandu",
+      "Moura derruba decisão de Prado e mantém posse de Arandu no Senado",
+    ],
+    // One reversal told in the active and in the passive voice.
+    [
+      "Judge blocks order banning food carts in Easton",
+      "Order banning food carts in Easton blocked by judge",
+    ],
+    [
+      "Moura suspende decisão que travava reforma do cais",
+      "Decisão que travava reforma do cais é suspensa por Moura",
+    ],
+    [
+      "Tribunal anula sentença contra ex-prefeito de Itaréu",
+      "Ex-prefeito de Itaréu tem sentença anulada por tribunal",
+    ],
+    [
+      "Judge blocks order banning food carts in Easton",
+      "Order banning food carts in Easton blocked amid protests",
+    ],
+    // Something else than the decision is blocked or suspended.
+    ["Order to clear Easton road blocked by protesters", "Protesters halt clearing of Easton road"],
+    [
+      "Decisão sobre lei suspensa gera polêmica no setor",
+      "Setor critica a polêmica da lei suspensa",
+    ],
+    // Purchase orders are not court orders, and "goes viral" is no next step of a bill.
+    [
+      "Junta bloquea la orden de compra de 20 barcos de Easton",
+      "Orden de compra de 20 barcos de Easton es cuestionada por la junta",
+    ],
+    [
+      "Harbor board blocks orders from Easton refinery",
+      "Easton refinery loses export orders after harbor board move",
+    ],
+    ["Senate passes garden bill; bill goes viral online", "Garden bill goes viral on social media"],
+    [
+      "Pescador internado em Itaréu morre após naufrágio",
+      "Morre pescador que estava internado em Itaréu após barco virar",
     ],
     // Two words changed after one name: a rewrite about it.
     [

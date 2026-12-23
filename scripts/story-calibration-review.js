@@ -11,7 +11,10 @@
  *   --replay            asks nothing: what the current matcher does with the items already
  *                       answered (good groups kept, wrong ones split), in numbers only;
  *   --skip <answers>    a new round that leaves out every entry judged in an earlier answers
- *                       file, so the matcher is never graded on the examples it was fixed with.
+ *                       file (repeat it for more files), so the matcher is never graded on the
+ *                       examples it was fixed with;
+ *   --wide              asks only about groups with three or more outlets, the ones the Home
+ *                       panorama band (NF-0906) shows and the only ones the gate judges.
  *
  * Do not commit the input or paste real titles into issues: they are your reading data.
  */
@@ -37,7 +40,11 @@ const DAY_MS = 24 * 3_600_000
 const WINDOW_MS = DAY_MS
 const NEAR_MISS_MIN = 0.25
 const CAPS = { wide: 25, pairs2: 20, missed: 15 }
-const MIN_JUDGED_FOR_GATE = 30
+const WIDE_MIN_OUTLETS = 3
+// The owner's limit for the panorama band (2026-12-22): of 25 groups with three or more outlets, at
+// most one may mix stories.
+const GATE_GROUPS = 25
+const GATE_MAX_WRONG = 1
 
 const sourceOf = (entry) => String(entry.feed_id ?? entry.feed?.id ?? "")
 const sourceLabel = (entry) => entry.source ?? entry.feed?.title ?? sourceOf(entry)
@@ -81,6 +88,11 @@ const hostnameOf = (site) => {
     return null
   }
 }
+
+// Two feeds of one site are one outlet; a feed without a site is its own.
+const outletCount = (members) =>
+  new Set(members.map((entry) => hostnameOf(siteOf(entry)) ?? `feed:${sourceOf(entry)}`)).size
+const isWide = (members) => outletCount(members) >= WIDE_MIN_OUTLETS
 
 // Entries without an id, a string title or a valid date are dropped and counted. Oldest first,
 // then id, then title: every result below is independent of the input order; one entry per id.
@@ -170,9 +182,10 @@ export const judgedIds = (answers) => new Set(Object.keys(answers).flatMap((key)
 /**
  * The review of one exported set of entries: summary counts over all the data plus the items to
  * judge, each `{ kind, key, members }` with the key `kind` + sorted member ids. No item has an
- * entry in `skip` (ids judged before). Pure and deterministic: independent of the input order.
+ * entry in `skip` (ids judged before); `wideOnly` keeps just the groups the gate judges. Pure and
+ * deterministic: independent of the input order.
  */
-export const buildReview = (entries, { skip = new Set() } = {}) => {
+export const buildReview = (entries, { skip = new Set(), wideOnly = false } = {}) => {
   const { unique, dropped } = readEntries(entries)
   const isNew = (members) => !members.some(({ id }) => skip.has(String(id)))
 
@@ -186,19 +199,19 @@ export const buildReview = (entries, { skip = new Set() } = {}) => {
       .toSorted((left, right) => hashOf(left.ids).localeCompare(hashOf(right.ids)))
       .slice(0, CAPS[kind])
       .map(({ members }) => itemOf(kind, members))
-  const wideGroups = multi.filter((members) => feedCount(members) >= 3)
+  const wideGroups = multi.filter((members) => isWide(members))
   const wide = wideGroups
     .filter((members) => isNew(members))
     .toSorted(
       (left, right) =>
-        feedCount(right) - feedCount(left) ||
+        outletCount(right) - outletCount(left) ||
         right.length - left.length ||
         compareIds(sortedMembers(left)[0].id, sortedMembers(right)[0].id),
     )
     .slice(0, CAPS.wide)
     .map((members) => itemOf("wide", members))
   const pairs = sample(
-    multi.filter((members) => feedCount(members) === 2 && isNew(members)),
+    multi.filter((members) => !isWide(members) && isNew(members)),
     "pairs2",
   )
   // Hash-ordered near-miss sample; an entry may appear in at most one sampled pair.
@@ -237,28 +250,30 @@ export const buildReview = (entries, { skip = new Set() } = {}) => {
     groupsTotal: multi.length,
     groups3Plus: wideGroups.length,
     largestGroupSources:
-      multi.length === 0 ? 0 : Math.max(...multi.map((members) => feedCount(members))),
+      multi.length === 0 ? 0 : Math.max(...multi.map((members) => outletCount(members))),
     sameSiteGroups: multi.filter((members) => {
       const hosts = members.map((member) => hostnameOf(siteOf(member)))
       return hosts.every(Boolean) && new Set(hosts).size === 1
     }).length,
     groupsPerDay3plus: days > 0 ? wideGroups.length / days : 0,
-    items: [...wide, ...pairs, ...missed],
+    items: wideOnly ? wide : [...wide, ...pairs, ...missed],
   }
 }
 
 /**
- * The verdict gate: any judged group that mixes stories fails; too few judgements or an
- * unfinished run are insufficient. Near misses never change the gate.
+ * The verdict gate, over groups with three or more outlets only: more wrong ones than the owner's
+ * limit fail; fewer than 25 answers, an unfinished run, or answers "not sure" that could pass the
+ * limit are insufficient. Smaller groups and near misses are counted but never change the gate.
  */
-export const gate = ({ wideJudged, wideWrong, pairsJudged, pairsWrong, complete }) => {
-  if (wideWrong + pairsWrong > 0) {
+export const gate = ({ wideJudged, wideWrong, wideUnsure, complete }) => {
+  if (wideWrong > GATE_MAX_WRONG) {
     return "FAIL"
   }
-  if (wideJudged + pairsJudged < MIN_JUDGED_FOR_GATE || !complete) {
-    return "INSUFFICIENT"
-  }
-  return "PASS"
+  return complete &&
+    wideJudged + wideUnsure >= GATE_GROUPS &&
+    wideWrong + wideUnsure <= GATE_MAX_WRONG
+    ? "PASS"
+    : "INSUFFICIENT"
 }
 
 /** The final block of numbers (no titles, sources or ids) plus the counts behind it. */
@@ -286,8 +301,7 @@ export const summarize = (review, answers) => {
   const gateValue = gate({
     wideJudged: tally.wide.judged,
     wideWrong: tally.wide.wrong,
-    pairsJudged: tally.pairs2.judged,
-    pairsWrong: tally.pairs2.wrong,
+    wideUnsure: tally.wide.unsure,
     complete,
   })
   const counts = {
@@ -305,6 +319,7 @@ export const summarize = (review, answers) => {
     WIDE_JUDGED: tally.wide.judged,
     WIDE_WRONG: tally.wide.wrong,
     WIDE_UNSURE: tally.wide.unsure,
+    WIDE_WRONG_MAX: GATE_MAX_WRONG,
     PAIRS_JUDGED: tally.pairs2.judged,
     PAIRS_WRONG: tally.pairs2.wrong,
     PAIRS_UNSURE: tally.pairs2.unsure,
@@ -315,7 +330,7 @@ export const summarize = (review, answers) => {
     GATE: gateValue,
   }
   const lines = [
-    "GROUPING_REVIEW=v2",
+    "GROUPING_REVIEW=v3",
     ...Object.entries(counts).map(([key, value]) => `${key}=${value}`),
   ]
   return { lines, complete, gate: gateValue, tally }
@@ -445,16 +460,20 @@ const lineReader = (rl) => {
 
 const USAGE =
   "Usage: node scripts/story-calibration-review.js <entries.json outside the repo> " +
-  "[--replay | --skip <earlier answers.json>]"
+  "[--replay | [--wide] [--skip <earlier answers.json>] ...]"
 
 const readArguments = (argv) => {
   try {
     const { values, positionals } = parseArgs({
       args: argv,
       allowPositionals: true,
-      options: { replay: { type: "boolean", default: false }, skip: { type: "string" } },
+      options: {
+        replay: { type: "boolean", default: false },
+        skip: { type: "string", multiple: true, default: [] },
+        wide: { type: "boolean", default: false },
+      },
     })
-    return positionals.length === 1 && !(values.replay && values.skip !== undefined)
+    return positionals.length === 1 && !(values.replay && (values.wide || values.skip.length > 0))
       ? { input: positionals[0], ...values }
       : null
   } catch {
@@ -501,16 +520,19 @@ const main = async (argv) => {
     process.stdout.write(`${replay(list, answers).join("\n")}\n`)
     return 0
   }
-  const earlier = options.skip === undefined ? {} : loadAnswers(options.skip)
-  if (options.skip !== undefined && Object.keys(earlier).length === 0) {
-    console.error("No earlier answers in the --skip file.")
+  const earlier = options.skip.map((answersFile) => loadAnswers(answersFile))
+  if (earlier.some((round) => Object.keys(round).length === 0)) {
+    console.error("No earlier answers in a --skip file.")
     return 2
   }
-  if (options.skip !== undefined && realpathSync(options.skip) === answersPathOf(file)) {
+  if (options.skip.some((answersFile) => realpathSync(answersFile) === answersPathOf(file))) {
     console.error("--skip needs the answers of another round: copy the export to a new file first.")
     return 2
   }
-  const review = buildReview(list, { skip: judgedIds(earlier) })
+  const review = buildReview(list, {
+    skip: judgedIds(Object.assign({}, ...earlier)),
+    wideOnly: options.wide,
+  })
   const { items } = review
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
   const nextLine = lineReader(rl)

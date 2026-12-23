@@ -261,6 +261,27 @@ const APPROXIMATE =
   /\b(?:mais de|menos de|pelo menos|ao menos|cerca de|quase|over|more than|at least|nearly|almost|about) (?:r\$ ?|us\$ ?|\$ ?)?(\d+(?:[.,]\d+)*)/gu
 // "...; veja quem pode receber": a service line, the same under unrelated headlines.
 const SERVICE_TAIL = /[;,]\s*(?:veja|entenda|confira|saiba|assista|leia|conheca|see|watch)\b[^;]*$/u
+// "...; texto vai à sanção": the next step of any bill, the same under unrelated ones.
+const PROCEDURE_TAIL =
+  /[;,]\s*(?:o |a )?(?:texto|projeto|proposta|medida|materia|pl|pec|mp|bill)\s+(?:(?:vai|segue|volta|retorna) (?:a|ao|para)|sera (?:votad|analisad|enviad)[ao]|(?:heads|goes|moves) (?:back )?to)\b[^;]*$/u
+// "suspende decisão", "derruba liminar", "blocks order": a decision about an earlier one, so another
+// step of the case, like a veto overturned. "Orders" and an "order for 20 ships" are purchases.
+const DECISION = String.raw`\b(?:decis(?:ao|oes|ion|ions)|liminar(?:es)?|sentencas?|ruling|orden(?! de (?:compra|pedido)\b)|order(?! for\b))\b`
+const REVERSAL = new RegExp(
+  String.raw`\b(?:suspen[ds]|derrub|anul|cass|revert|revo[cgk]|overturn|bloque|block|lift|revers)\p{L}* (?:(?:a|as|o|the|la|las|el) )?${DECISION}`,
+  "gu",
+)
+// The same event in the passive voice ("order ... blocked by judge", "tem sentença anulada"): it
+// does not lack the reversal the other headline reports. Not "order blocks sale", the earlier step.
+const REVERSED =
+  / (?:(?:suspens|suspendid|derrubad|anulad|cassad|revertid|revogad|revocad|bloquead)as?|blocked|lifted|overturned|reversed|revoked|suspended)\b/u
+const FIRST_DECISION = new RegExp(DECISION, "u")
+const isReversed = (text) => {
+  const from = text.search(FIRST_DECISION)
+  return from !== -1 && REVERSED.test(text.slice(from))
+}
+// The clause that says what came before ("Juros caem após Valdória publicar orçamento").
+const BACKGROUND = new Set(["apos", "after", "following"])
 // Portuguese or Spanish function words: there "no" means "in the", and the word before a noun is
 // not its qualifier.
 const ROMANCE =
@@ -355,6 +376,8 @@ export const headlineSignature = (rawTitle) => {
   const explainer = isExplainer(text)
   text = text
     .replace(SERVICE_TAIL, "")
+    .replace(PROCEDURE_TAIL, "")
+    .replaceAll(REVERSAL, (match) => `overturn ${match}`)
     .replaceAll(DATE, " ")
     .replaceAll(ORDINAL, " ")
     .replaceAll(THOUSANDS, inThousands)
@@ -401,7 +424,9 @@ export const headlineSignature = (rawTitle) => {
       firstIndex.set(item.token, index)
     }
   }
-  const content = sequence.filter((item) => item && tokens.get(item.token) === WORD_WEIGHT)
+  const isContent = (item) => item && tokens.get(item.token) === WORD_WEIGHT
+  const content = sequence.filter((item) => isContent(item))
+  const background = latin.findIndex((word) => BACKGROUND.has(word))
   const keys = [...tokens.keys()]
   const counted = keys.filter((token) => tokens.get(token) === WORD_WEIGHT)
   const names = new Set(counted.filter((token) => capitalised.has(token) && !isNumber(token)))
@@ -424,9 +449,12 @@ export const headlineSignature = (rawTitle) => {
     opening: sequence.find(Boolean)?.token,
     sequence,
     content,
+    // What the headline reports, without what came before it; empty when it names no background.
+    main: sequence.slice(0, Math.max(background, 0)).filter((item) => isContent(item)),
     firstIndex,
     titleCase,
     romance,
+    reversed: isReversed(text),
     explainer,
     twoStories: hasTwoStories(title),
   }
@@ -685,8 +713,15 @@ const differentPlaces = (left, right) =>
   !left.places.some((token) => right.tokens.has(token)) &&
   !right.places.some((token) => left.tokens.has(token))
 
+// One headline only repeats the other in its background clause ("Juros caem após Valdória publicar
+// orçamento" and "Valdória publica orçamento"): a reaction, or a later event.
+const MIN_MAIN_WORDS = 2
+const isAboutBackground = ({ main }, theirs) =>
+  main.length >= MIN_MAIN_WORDS && lacksAll(main, theirs)
+
 const hasConflict = (left, right) => {
   if (
+    isAboutBackground(left, right) ||
     differentFigures(left, right) ||
     differentNames(left, right) ||
     differentPlaces(left, right) ||
@@ -702,7 +737,8 @@ const hasConflict = (left, right) => {
       NEGATIONS.has(token) &&
       !right.tokens.has(token) &&
       // "no" is no negation when the other headline shows the pair to be in Portuguese.
-      !(token === "no" && right.romance)
+      !(token === "no" && right.romance) &&
+      !(token === "overturn" && right.reversed)
     ) {
       return true
     }
