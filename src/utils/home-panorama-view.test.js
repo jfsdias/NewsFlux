@@ -2,7 +2,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { createPanoramaView } from "./home-panorama-view.js"
+import createPanoramaView from "./home-panorama-view.js"
 
 // Invented headlines only: this repository is public.
 const NOW = Date.parse("2026-03-02T12:00:00Z")

@@ -55,5 +55,3 @@ export const createPanoramaRunRegistry = ({
 }
 
 export const panoramaRunRegistry = createPanoramaRunRegistry()
-
-export default panoramaRunRegistry

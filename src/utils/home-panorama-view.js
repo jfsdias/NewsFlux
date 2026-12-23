@@ -13,7 +13,7 @@ const EMPTY = Object.freeze([])
  * Creates the view. `setRows`/`setFeeds` regroup; `applyStatusEvent` only re-marks the members.
  * `getCandidates` returns a stable array while nothing changed; `subscribe` follows the changes.
  */
-export const createPanoramaView = () => {
+const createPanoramaView = () => {
   let rows = EMPTY
   let now = 0
   let feedsById = new Map()
