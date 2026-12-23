@@ -251,6 +251,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("LIST-DATE-") &&
         !id.startsWith("PANORAMA-SCOPE-") &&
         !id.startsWith("WHOLE-NAME-") &&
+        !id.startsWith("HOME-SKEL-") &&
         !id.startsWith("OWNER-MARK-"),
     ).length,
     69,
@@ -265,7 +266,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 108)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 109)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -410,6 +411,10 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     "WHOLE-NAME-3-420",
     "WHOLE-NAME-4-420",
   ]) {
+    assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
+  }
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HOME-SKEL-")).length, 3)
+  for (const id of ["HOME-SKEL-1-420", "HOME-SKEL-2-951", "HOME-SKEL-3-616"]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("OWNER-MARK-")).length, 4)
