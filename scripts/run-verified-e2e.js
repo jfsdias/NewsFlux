@@ -7,6 +7,7 @@ const result = runVerifiedE2E()
 console.log(
   `\nVerified E2E run: ${JSON.stringify({
     runId: result.runId,
+    shard: result.shard,
     inventoryPath: result.inventoryPath,
     exitCode: result.exitCode,
     counts: result.inventory?.counts ?? null,
