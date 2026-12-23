@@ -20,9 +20,8 @@ export const closeTopLayer = (root = document) => {
     root.documentElement.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
     return true
   }
-  const target = layer.contains(root.activeElement)
-    ? root.activeElement
-    : (layer.querySelector(".arco-modal, .yarl__container") ?? layer)
+  // Not the focused field: a select keeps Escape for itself.
+  const target = layer.querySelector(".arco-modal-content, .yarl__container") ?? layer
   const ignored = target.dispatchEvent(
     new KeyboardEvent("keydown", {
       bubbles: true,
