@@ -41,6 +41,18 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   navigation rail: search, date filter, sort, select; a hairline; mark older as read, refresh, and
   mark all as read (the one accent-filled button). The list reserves `--list-gutter-end` (68px).
   Group name: "List actions". All keyboard shortcuts are unchanged.
+  - **Owner-chosen buttons.** The owner picks which buttons stay in the rail (Settings ›
+    Appearance › List buttons, default all seven, an empty pick valid); the rail renders them in the
+    canonical order above. When at least one applicable button is hidden, a More button (same size
+    and look) closes the FIRST group, so Mark all stays last; an empty second group shows no
+    hairline. More opens the list options menu with only the hidden actions (same labels, icons,
+    values and enabled state as on phones), plus Search when it is hidden, and last "Choose
+    buttons", which opens Settings on Appearance. An active search or date filter whose button is
+    hidden keeps More's active look. A button that does not apply to the list today (date, older,
+    mark all on History) appears neither in the rail nor in More.
+  - **Undo slot.** While an Undo offer is pending, a round button hangs directly below the rail's
+    last button, absolutely placed so no rail button moves (DESIGN.md §5.3). Windows lower than
+    520px do not mount it; the offer falls back to the snackbar there.
 - **Phones held upright (COMPACT).** The glass header overlay stays: title with picker and count,
   then round 44px glass Search and More buttons 8px apart; pills and "Updated" on the second row,
   which folds away on scroll as before. Everything else stays in More, with "Mark all as read"

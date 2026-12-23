@@ -232,6 +232,12 @@ remains. Warnings and errors with an error text to read keep the snackbar. Detai
   over any content.
 - **On scroll** the bottom bar shrinks to a compact pill after about 24 px of downward scroll and
   comes back on upward scroll or a tap [owner, 2026-12-20].
+- **List control rail (wide windows):** the round buttons beside the list are search, date filter,
+  sort, select; mark older as read, refresh, mark all as read. The owner picks which ones stay in
+  Settings › Appearance › List buttons (default all seven, empty pick valid); the others move to the
+  rail's More button, which closes the first group so Mark all stays last, and whose menu ends with
+  "Choose buttons". The rail's Undo slot hangs below its last button; nothing in the rail ever moves
+  or covers a story.
 - **Top header:** the current place's title (wrapping, never cut) plus at most two actions (filter,
   search). Home's in-flow header and the floating list headers are an accepted hierarchy (D10).
 - Targets: 44 × 44 px minimum, 48 preferred (D3).
