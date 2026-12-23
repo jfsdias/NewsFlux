@@ -3,13 +3,19 @@ import { useStore } from "@nanostores/react"
 import { useEffect, useRef, useState } from "react"
 
 import NotificationSourcePicker from "./NotificationSourcePicker"
+import { PhoneAiDownload, PhoneAiStatus } from "./PhoneAiStatus"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
+import { useTimeLabels } from "@/hooks/useDateLabels"
 import { polyglotState } from "@/hooks/useLanguage"
 import { callNative } from "@/platform/bridge"
 import { feedsState } from "@/store/dataState"
-import { normalizeReaderAddress, readerAddressState } from "@/store/nativeAppState"
+import {
+  addableItemsState,
+  normalizeReaderAddress,
+  readerAddressState,
+} from "@/store/nativeAppState"
 
 import "./PhoneSettings.css"
 
@@ -22,6 +28,40 @@ const priorityFeedIds = (feeds) =>
     .filter((feed) => feed.category?.title?.trim().toLowerCase() === PRIORITY_CATEGORY)
     .map((feed) => feed.id)
 
+const openPhoneSettings = () => void callNative("openNotificationSettings")
+
+const Notice = ({ children, onOpenSettings, t }) => (
+  <div className="phone-settings-notice" role="status">
+    <p>{children}</p>
+    {onOpenSettings && <Button onClick={onOpenSettings}>{t("open_system_settings")}</Button>}
+  </div>
+)
+
+// What decides whether a notification can arrive at all, then when the phone last looked.
+const NotificationsNotice = ({ settings, status, t }) => {
+  const { generateRelativeTime } = useTimeLabels()
+  if (status?.permission === "denied") {
+    return (
+      <Notice t={t} onOpenSettings={openPhoneSettings}>
+        {t("notifications_blocked")}
+      </Notice>
+    )
+  }
+  if (!settings.newStories) {
+    return null
+  }
+  if (status?.background === false) {
+    return (
+      <Notice t={t} onOpenSettings={openPhoneSettings}>
+        {t("background_blocked")}
+      </Notice>
+    )
+  }
+  return status?.lastCheck ? (
+    <Notice t={t}>{t("last_check", { time: generateRelativeTime(status.lastCheck) })}</Notice>
+  ) : null
+}
+
 const PhoneNotifications = ({ polyglot }) => {
   const t = (key, options) => polyglot.t(`phone.${key}`, options)
   const feeds = useStore(feedsState)
@@ -29,7 +69,6 @@ const PhoneNotifications = ({ polyglot }) => {
   const [picking, setPicking] = useState(false)
   const saveCount = useRef(0)
   const settings = { ...EMPTY, ...status?.settings }
-  const blocked = status?.permission === "denied"
 
   useEffect(() => {
     const read = async () => {
@@ -62,7 +101,7 @@ const PhoneNotifications = ({ polyglot }) => {
         return
       }
     }
-    setStatus({ permission, settings: next })
+    setStatus((current) => ({ ...current, permission, settings: next }))
     const turn = ++saveCount.current
     if ((await callNative("setNotifications", next)) === null) {
       // The native side answers with nothing on success too; the stored settings decide, unless
@@ -76,17 +115,8 @@ const PhoneNotifications = ({ polyglot }) => {
 
   return (
     <SettingSection
+      footer={<NotificationsNotice settings={settings} status={status} t={t} />}
       title={polyglot.t("settings.section_notifications")}
-      footer={
-        blocked ? (
-          <div className="phone-settings-blocked" role="status">
-            <p>{t("notifications_blocked")}</p>
-            <Button onClick={() => void callNative("openNotificationSettings")}>
-              {t("open_system_settings")}
-            </Button>
-          </div>
-        ) : null
-      }
     >
       <SettingItem description={t("new_stories_description")} title={t("new_stories_label")}>
         <Switch
@@ -222,10 +252,8 @@ const ReaderAddress = ({ polyglot }) => {
 
 // Android only: the system adds these when asked. On the iPhone they come from its own gallery.
 const HomeScreenItems = ({ polyglot }) => {
-  const [kinds, setKinds] = useState([])
-  useEffect(() => {
-    void callNative("addableItems").then((result) => setKinds(result?.kinds ?? []))
-  }, [])
+  // The icon of a source is added from the menu of that source.
+  const kinds = useStore(addableItemsState).filter((kind) => kind !== "shortcut")
   if (kinds.length === 0) {
     return null
   }
@@ -252,13 +280,21 @@ const HomeScreenItems = ({ polyglot }) => {
   )
 }
 
-/** Settings › General in the phone app: its own notifications and the optional services' address. */
+/** Settings › General in the phone app: its notifications, Home screen items, own AI and the services' address. */
 const PhoneSettings = () => {
   const { polyglot } = useStore(polyglotState)
   return (
     <>
       <PhoneNotifications polyglot={polyglot} />
       <HomeScreenItems polyglot={polyglot} />
+      <SettingSection title={polyglot.t("phone.ai_section")}>
+        <SettingItem
+          description={<PhoneAiStatus polyglot={polyglot} />}
+          title={polyglot.t("phone.ai_label")}
+        >
+          <PhoneAiDownload polyglot={polyglot} />
+        </SettingItem>
+      </SettingSection>
       <SettingSection title={polyglot.t("phone.services_section")}>
         <ReaderAddress polyglot={polyglot} />
       </SettingSection>

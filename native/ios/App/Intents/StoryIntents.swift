@@ -10,11 +10,13 @@ enum Listening {
 
 enum IntentProblem: Error, CustomLocalizedStringResourceConvertible {
     case nothingToRead
+    case nothingUnread
     case noSound
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .nothingToRead: "There are no stories on this phone yet. Open NewsFlux first."
+        case .nothingUnread: "There is nothing unread in this source."
         case .noSound: "The phone could not start reading aloud. Open NewsFlux and try again."
         }
     }

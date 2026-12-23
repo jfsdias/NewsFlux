@@ -460,10 +460,16 @@ class NewsFluxNative : Plugin() {
 
     @PluginMethod
     fun notificationStatus(call: PluginCall) {
-        val result = JSObject()
-        result.put("permission", permissionState())
-        result.put("settings", store().getSettings().toJson())
-        call.resolve(result)
+        call.resolve(notificationResult())
+    }
+
+    private fun notificationResult(): JSObject {
+        val manager = requireContext().getSystemService(android.app.ActivityManager::class.java)
+        return JSObject()
+            .put("permission", permissionState())
+            .put("settings", store().getSettings().toJson())
+            .put("background", Build.VERSION.SDK_INT < Build.VERSION_CODES.P || !manager.isBackgroundRestricted)
+            .put("lastCheck", store().getLastCheck())
     }
 
     private fun permissionState(): String {
@@ -476,18 +482,12 @@ class NewsFluxNative : Plugin() {
     @PluginMethod
     fun requestNotifications(call: PluginCall) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            val result = JSObject()
-            result.put("permission", "granted")
-            result.put("settings", store().getSettings().toJson())
-            call.resolve(result)
+            call.resolve(notificationResult())
             return
         }
         store().setNotifAsked(true)
         if (getPermissionState("notifications") == PermissionState.GRANTED) {
-            val result = JSObject()
-            result.put("permission", "granted")
-            result.put("settings", store().getSettings().toJson())
-            call.resolve(result)
+            call.resolve(notificationResult())
             return
         }
         requestPermissionForAlias("notifications", call, "notificationsCallback")
@@ -495,10 +495,7 @@ class NewsFluxNative : Plugin() {
 
     @PermissionCallback
     fun notificationsCallback(call: PluginCall) {
-        val result = JSObject()
-        result.put("permission", permissionState())
-        result.put("settings", store().getSettings().toJson())
-        call.resolve(result)
+        call.resolve(notificationResult())
     }
 
     @PluginMethod

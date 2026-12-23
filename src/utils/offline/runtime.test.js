@@ -122,6 +122,7 @@ const setup = ({
   limit = 200,
   quota,
   recentSnapshot,
+  takeArrivals,
 } = {}) => {
   const server = createServer(entries)
   const imageCache = createImageCache()
@@ -158,6 +159,7 @@ const setup = ({
       },
     },
     recentSnapshot,
+    takeArrivals,
     now: () => 1000,
   })
   return { runtime, server, imageCache, published, session, settings, store }
@@ -181,6 +183,81 @@ test("a sync keeps the app's recent snapshot answers instead of requesting them 
     reads: {},
     unreads: { 1: 3 },
   })
+})
+
+const unreadPath = "/v1/entries?status=unread&order=published_at&direction=desc&limit=50"
+
+test("stories that arrived while the app was closed join the copy once, counted as unread", async () => {
+  const waiting = [
+    { receivedAt: 2000, response: { total: 5, entries: [5, 4, 3].map((id) => makeEntry(id)) } },
+  ]
+  const { runtime } = setup({ takeArrivals: async () => waiting.shift() ?? null })
+  await runtime.sync()
+
+  const { entries } = await runtime.readEntryList(unreadPath)
+  assert.deepEqual(
+    entries.map(({ id }) => id),
+    [5, 4, 3, 2, 1],
+  )
+  const { content } = await runtime.readEntry(5)
+  assert.equal(content.includes("Body 5"), true)
+  const { unreads } = await runtime.readSnapshot("/v1/feeds/counters")
+  assert.deepEqual(unreads, { 1: 5 })
+})
+
+test("an answer older than the last sync, or one that cannot be read, changes nothing", async () => {
+  const waiting = [
+    { receivedAt: 900, response: { total: 1, entries: [makeEntry(9)] } },
+    { receivedAt: 2000, response: { nothing: true } },
+    new Error("broken"),
+  ]
+  const { runtime } = setup({
+    takeArrivals: async () => {
+      const next = waiting.shift() ?? null
+      if (next instanceof Error) {
+        throw next
+      }
+      return next
+    },
+  })
+  await runtime.sync()
+
+  for (let read = 0; read < 3; read += 1) {
+    const { entries } = await runtime.readEntryList(unreadPath)
+    assert.equal(entries.length, 3)
+  }
+  assert.equal(waiting.length, 0)
+})
+
+test("arrivals that could not be stored are tried again on the next read", async () => {
+  const waiting = [{ receivedAt: 2000, response: { total: 1, entries: [makeEntry(9)] } }]
+  const { runtime, store } = setup({ takeArrivals: async () => waiting.shift() ?? null })
+  await runtime.sync()
+
+  const { write } = store
+  store.write = async () => {
+    throw new Error("QuotaExceededError")
+  }
+  const before = await runtime.readEntryList(unreadPath)
+  assert.equal(before.entries.length, 3)
+
+  store.write = write
+  const after = await runtime.readEntryList(unreadPath)
+  assert.deepEqual(
+    after.entries.map(({ id }) => id),
+    [9, 3, 2, 1],
+  )
+})
+
+test("arrivals of a signed-out copy are not kept", async () => {
+  const { runtime, store } = setup({
+    takeArrivals: async () => ({
+      receivedAt: 2000,
+      response: { total: 1, entries: [makeEntry(9)] },
+    }),
+  })
+  assert.equal(await runtime.readEntryList(unreadPath), undefined)
+  assert.deepEqual(await store.getAll("entries"), [])
 })
 
 test("after a replay that sent changes, a sync requests every snapshot again", async () => {

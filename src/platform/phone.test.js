@@ -1,5 +1,6 @@
 /* eslint import/extensions: off -- Native Node ESM tests require explicit file extensions. */
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import { readWindowSegments, setNativeFold } from "../utils/book-fold.js" // eslint-disable-line import/no-relative-parent-imports
@@ -7,11 +8,21 @@ import { readWindowSegments, setNativeFold } from "../utils/book-fold.js" // esl
 import { safeLaunchAction, safeLaunchRoute } from "./launch.js"
 import { gatedFetch } from "./runtime.js"
 import { buildSnapshot, patchSnapshot } from "./snapshot.js"
+import buildSources from "./sources.js"
 
 const base = new URL("https://reader.invalid/")
 
 test("a launch opens only the reader's own places", () => {
-  for (const route of ["/", "/catch-up", "/starred", "/all", "/sources", "/entry/42"]) {
+  for (const route of [
+    "/",
+    "/catch-up",
+    "/starred",
+    "/all",
+    "/sources",
+    "/entry/42",
+    "/feed/7",
+    "/feed/7/entry/42",
+  ]) {
     assert.equal(safeLaunchRoute(route), route)
   }
   assert.equal(safeLaunchRoute(""), "")
@@ -25,6 +36,10 @@ test("a launch opens only the reader's own places", () => {
     "https://evil.invalid/",
     "/entry/0",
     "/entry/1/../../settings",
+    "/feed/0",
+    "/feed/7/entry/",
+    "/feed/7/entry/42/edit",
+    "/feed/7/settings",
     "/settings",
     "/subscribe",
     "/all?search=",
@@ -35,6 +50,21 @@ test("a launch opens only the reader's own places", () => {
   assert.equal(safeLaunchRoute(null), "")
   assert.equal(safeLaunchAction("listen"), "listen")
   assert.equal(safeLaunchAction("delete"), "")
+})
+
+test("the phone is offered the visible sources, in the reader's order", () => {
+  const feeds = [
+    { id: 3, title: " Folha ", category: { id: 1, title: "Brasil" } },
+    { id: 1, title: "Hidden", category: { id: 1, title: "Brasil" } },
+    { id: 2, title: "Loose", category: null },
+    { id: 4, title: "  ", category: { id: 1, title: "Brasil" } },
+  ]
+  assert.deepEqual(buildSources(feeds, new Set([1])), [
+    { id: 3, title: "Folha", category: "Brasil" },
+    { id: 2, title: "Loose", category: "" },
+  ])
+  const many = Array.from({ length: 2100 }, (_, index) => ({ id: index + 1, title: "Source" }))
+  assert.equal(buildSources(many).length, 2000)
 })
 
 test("services go through the phone's bridge with method, headers and body", async () => {
@@ -179,4 +209,11 @@ test("only a half-open fold inside the window splits the page", () => {
   )
   assert.equal(setNativeFold(null), true)
   assert.equal(readWindowSegments(win), null)
+})
+
+test("on the iPhone the app itself, not Capacitor, answers for notifications", () => {
+  // Capacitor's own handler shows nothing while the app is open and ignores every tap and button.
+  const file = new URL("../../native/capacitor.config.json", import.meta.url)
+  const { ios } = JSON.parse(readFileSync(file, "utf8"))
+  assert.equal(ios.handleApplicationNotifications, false)
 })

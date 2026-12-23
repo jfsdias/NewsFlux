@@ -69,6 +69,7 @@
       "mark_all_as_read": "Mark all as read",
       "delete_category": "Delete category",
       "delete_feed": "Delete source",
+      "add_to_home_screen": "Add to Home screen",
       "set_as_home_page": "Set as page after login",
       "current_home_page": "Current page after login",
       "open_category": "Open category"
@@ -827,9 +828,28 @@
     "guide_test_not_apple": "Testing needs an iPhone or iPad.",
     "guide_sample_title": "Sample article",
     "guide_sample_text": "The town library opened a reading room that stays open late on weekdays. Volunteers run a quiet study area and a weekly book swap. The library says the room will stay open through the winter and asks readers to suggest new titles.",
-    "device_provenance": "Written by AI on this phone. The article was not sent anywhere.",
-    "device_notice": "The summary is made on this phone. Nothing is sent.",
-    "engine_device": "This phone"
+    "device_provenance": "Written on this phone by %{name}. The article was not sent anywhere. It may contain errors.",
+    "device_notice": "The summary is written on this phone. Nothing is sent.",
+    "engine_device": "This phone (%{name})",
+    "device_loading": "Writing on this phone…",
+    "write_again": "Write again",
+    "use_server": "Use NewsFlux server",
+    "use_device": "Use this phone",
+    "device_ready": "%{name} writes summaries on this phone: the article is not sent anywhere. Summaries may contain errors. Any one of them can still be asked of the server.",
+    "device_download": "Download",
+    "device_reason_downloading": "The phone is downloading its AI: %{percent}%. Until then, the server writes the summaries.",
+    "device_reason_unsupported_device": "This phone has no AI of its own that writes summaries. The server writes them.",
+    "device_reason_turned_off": "Turn on Apple Intelligence in the Settings app to write summaries on this phone.",
+    "device_reason_preparing": "The phone is still getting its AI ready. Until then, the server writes the summaries.",
+    "device_reason_needs_download": "The phone has to download its AI once before it can write summaries.",
+    "device_reason_needs_update": "Update the phone's system to write summaries on it.",
+    "device_reason_unavailable": "The phone's AI is not available now.",
+    "device_error_blocked": "The phone's AI did not write about this story.",
+    "device_error_busy": "The phone's AI is busy. Try again in a moment.",
+    "device_error_limit": "The phone gives apps no more AI for now. Try again in a while.",
+    "device_error_language": "The phone's AI does not write in this language. Choose another one in Settings.",
+    "device_error_background": "Keep NewsFlux open while the phone writes.",
+    "device_error_unavailable": "The phone's AI could not write the summary. Try again."
   },
   "similarity_profile": {
     "label": "Similarity model",
@@ -1668,7 +1688,7 @@
     "summary_unavailable": "Summaries aren't set up for this account. Open the story to read it in full.",
     "summary_unavailable_reader": "Summaries aren't set up for this account.",
     "hold_hint": "Keep holding to summarize",
-    "summary_provenance_device": "Made by AI on this phone"
+    "summary_provenance_device": "Summary · on this phone"
   },
   "discover": {
     "title": "Discover",
@@ -1769,6 +1789,8 @@
     "digest_add": "Add a time",
     "digest_remove": "Remove the last time",
     "notifications_blocked": "Notifications are off for NewsFlux in the phone settings.",
+    "background_blocked": "The phone does not let NewsFlux look for stories while it is closed, so new stories send no notification.",
+    "last_check": "Last check: %{time}. The phone decides when to look again.",
     "open_system_settings": "Open phone settings",
     "widgets_section": "Widgets",
     "widget_add": "Add",
@@ -1777,9 +1799,13 @@
     "widget_essentials_description": "The stories to read first, with Listen, Save and Mark as read.",
     "widget_latest_label": "Latest widget",
     "widget_latest_description": "The newest unread stories from your sources.",
+    "widget_source_label": "Source widget",
+    "widget_source_description": "The unread stories of one source you choose.",
     "widget_unread_label": "Unread count widget",
     "widget_unread_description": "Your unread count, and a button that reads the Essentials aloud.",
     "widget_tile_label": "Listen in quick settings",
-    "widget_tile_description": "A tile that reads the Essentials aloud, even with the phone locked."
+    "widget_tile_description": "A tile that reads the Essentials aloud, even with the phone locked.",
+    "ai_section": "AI on this phone",
+    "ai_label": "Summaries"
   }
 }

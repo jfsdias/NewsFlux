@@ -13,6 +13,11 @@ test("error codes map to actionable messages; unknown codes keep the generic one
   assert.equal(summaryErrorMessageKey("NETWORK"), "article_intelligence.error_network")
   assert.equal(summaryErrorMessageKey("SOMETHING_NEW"), "article_intelligence.error")
   assert.equal(summaryErrorMessageKey(null), "article_intelligence.error")
+  assert.equal(summaryErrorMessageKey("DEVICE_BUSY"), "article_intelligence.device_error_busy")
+  assert.equal(
+    summaryErrorMessageKey("DEVICE_FAILED"),
+    "article_intelligence.device_error_unavailable",
+  )
 })
 
 test("every message key and the code line exist in every locale", async () => {
@@ -26,12 +31,18 @@ test("every message key and the code line exist in every locale", async () => {
     "INVALID_REQUEST",
     "NETWORK",
     "CATALOG_UNAVAILABLE",
+    "DEVICE_BLOCKED",
+    "DEVICE_BUSY",
+    "DEVICE_LIMIT",
+    "DEVICE_LANGUAGE",
+    "DEVICE_BACKGROUND",
+    "DEVICE_UNAVAILABLE",
   ]
   const keys = new Set([
     ...codes.map((code) => summaryErrorMessageKey(code).split(".", 2)[1]),
     "error_code",
   ])
-  for (const locale of ["en-US"]) {
+  for (const locale of ["en-US", "pt-BR"]) {
     const text = JSON.parse(await readFile(new URL(`../locales/${locale}.json`, import.meta.url)))
     for (const key of keys) {
       assert.ok(text.article_intelligence?.[key]?.trim(), `${locale} is missing ${key}`)

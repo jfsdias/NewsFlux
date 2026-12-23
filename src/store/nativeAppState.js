@@ -9,8 +9,20 @@ import { isNative } from "@/platform/runtime"
  */
 export const readerAddressState = persistentAtom("nativeReaderAddress", "")
 
-/** What the phone itself can do: `{ summarize, translate, reason }`. */
-export const deviceIntelligenceState = atom({ summarize: false, translate: false, reason: "" })
+/** What the phone itself can do (`Intelligence` in docs/native-bridge.md). */
+export const deviceIntelligenceState = atom({
+  summarize: false,
+  translate: false,
+  name: "",
+  reason: "",
+  progress: null,
+})
+
+/** Set once the app put the phone's own AI first; what the reader chooses later is kept. */
+export const phoneAiOfferedState = persistentAtom("nativePhoneAiOffered", "")
+
+/** What the system can add to the Home screen when asked: "essentials", "shortcut"... */
+export const addableItemsState = atom(/** @type {string[]} */ ([]))
 
 /** The reading-aloud state of the native player (SpeechState in docs/native-bridge.md). */
 export const nativeSpeechState = atom({

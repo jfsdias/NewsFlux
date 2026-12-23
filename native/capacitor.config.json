@@ -4,6 +4,9 @@
   "webDir": "www",
   "backgroundColor": "#0B0D10",
   "loggingBehavior": "none",
+  "ios": {
+    "handleApplicationNotifications": false
+  },
   "experimental": {
     "ios": {
       "spm": {

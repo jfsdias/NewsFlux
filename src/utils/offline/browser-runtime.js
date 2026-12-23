@@ -5,6 +5,7 @@ import { createOfflineRuntime } from "./runtime"
 
 import apiClient from "@/apis/ofetch"
 import { takeRecentSnapshot } from "@/apis/offline-snapshot"
+import { callNative } from "@/platform/bridge"
 import { authState } from "@/store/authState"
 import { dataState } from "@/store/dataState"
 import {
@@ -53,6 +54,12 @@ const offlineRuntime = createOfflineRuntime({
     setSyncing: setOfflineSyncing,
   },
   recentSnapshot: (path) => takeRecentSnapshot(path),
+  takeArrivals: async () => {
+    const kept = await callNative("takeArticles")
+    return kept?.body
+      ? { receivedAt: Date.parse(kept.receivedAt), response: JSON.parse(kept.body) }
+      : null
+  },
 })
 
 export default offlineRuntime

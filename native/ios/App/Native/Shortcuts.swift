@@ -40,6 +40,11 @@ struct NewsFluxShortcuts: AppShortcutsProvider {
             phrases: ["Open \(\.$target) in \(.applicationName)"],
             shortTitle: "Open story", systemImageName: "doc.text")
         AppShortcut(
+            intent: OpenSourceIntent(),
+            // Two phrases only: the system counts them once for each source.
+            phrases: ["Open source \(\.$target) in \(.applicationName)", "Read \(\.$target) in \(.applicationName)"],
+            shortTitle: "Open source", systemImageName: "dot.radiowaves.up.forward")
+        AppShortcut(
             intent: RefreshStoriesIntent(),
             phrases: ["Refresh \(.applicationName)"],
             shortTitle: "Refresh", systemImageName: "arrow.clockwise")

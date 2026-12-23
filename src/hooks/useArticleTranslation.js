@@ -60,23 +60,27 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
   const serverReady = isArticleIntelligenceEnabled() && hasProvisionedApiKey(auth)
   // The phone app can translate by itself: when the reader chose it for AI, or without a server.
   const { translate: deviceReady } = useStore(deviceIntelligenceState)
-  const onDevice = deviceReady && (aiSummaryEngine === SUMMARY_ENGINE_DEVICE || !serverReady)
+  // The other engine, asked for one article only: `{ entryId, device }`.
+  const [asked, setAsked] = useState(null)
+  const prefersDevice =
+    asked?.entryId === entryId ? asked.device : aiSummaryEngine === SUMMARY_ENGINE_DEVICE
+  const onDevice = deviceReady && (prefersDevice || !serverReady)
   const canTranslate =
     (serverReady || onDevice) &&
     Number.isSafeInteger(entryId) &&
     entryId > 0 &&
     Number(routeEntryId) === entryId
   const keyFor = useCallback(
-    (language, entryVersion = contentVersion) =>
+    (language, entryVersion = contentVersion, device = onDevice) =>
       translationCacheKey({
         authSessionKey,
         sessionRevision,
         entryId,
         entryVersion,
         targetLanguage: language,
-        modelPreference: aiSummaryModel,
+        modelPreference: device ? SUMMARY_ENGINE_DEVICE : aiSummaryModel,
       }),
-    [aiSummaryModel, authSessionKey, contentVersion, entryId, sessionRevision],
+    [aiSummaryModel, authSessionKey, contentVersion, entryId, onDevice, sessionRevision],
   )
   const key = keyFor(targetLanguage)
   // The feed's short version Miniflux holds while unsaved fetched content is on screen.
@@ -112,12 +116,12 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
 
   // `chosenSource` is "save" or "short" when the reader already chose what the AI reads.
   const run = useCallback(
-    async (language, chosenSource = null) => {
+    async (language, chosenSource = null, device = onDevice) => {
       if (!canTranslate) {
         return
       }
-      if (onDevice) {
-        const deviceKey = keyFor(language)
+      if (device) {
+        const deviceKey = keyFor(language, contentVersion, true)
         if (!deviceKey) {
           return
         }
@@ -170,7 +174,7 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
         source === "short"
           ? storedContentVersion(contentState.get(), entryId)
           : displayedContentVersion(contentState.get().activeContent)
-      let runKey = runVersion && keyFor(language, runVersion)
+      let runKey = runVersion && keyFor(language, runVersion, false)
       if (!runKey) {
         return
       }
@@ -244,7 +248,7 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
           // Miniflux may store the body sanitized: translate and key that version.
           runVersion = displayedContentVersion(contentState.get().activeContent)
           runVersionRef.current = runVersion
-          runKey = keyFor(language, runVersion)
+          runKey = keyFor(language, runVersion, false)
           progress = peekCachedTranslation(runKey)
           update({ status: "loading", progress, errorCode: null, controller })
         }
@@ -375,6 +379,15 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
     [fromShortVersion, keyFor, run, shortVersion, showCached],
   )
 
+  // The phone app: this article by the other engine, the phone or the server.
+  const translateWithOther = () => {
+    const device = !onDevice
+    setAsked({ entryId, device })
+    if (!showCached(keyFor(targetLanguage, contentVersion, device))) {
+      void run(targetLanguage, null, device)
+    }
+  }
+
   const current = shown ? settleTaskState(state, IDLE) : IDLE
   const progress = current.progress ?? null
   return {
@@ -394,6 +407,8 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
     retry: () => void run(targetLanguage, fromShortVersion ? "short" : null),
     showOriginal,
     changeLanguage,
+    otherEngine: deviceReady && serverReady ? (onDevice ? "server" : SUMMARY_ENGINE_DEVICE) : null,
+    translateWithOther,
     // The translation was made from the feed's short version, not the full text on screen.
     fromShortVersion,
     // Save the full text on screen, then translate it.

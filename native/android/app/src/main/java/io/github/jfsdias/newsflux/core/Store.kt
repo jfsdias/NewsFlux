@@ -50,6 +50,7 @@ class Store(private val kv: KeyValueStore) {
         private const val K_LAUNCH = "pending_launch"
         private const val K_AUTH_BAD = "auth_invalid"
         private const val K_NOTIF_ASKED = "notif_asked"
+        private const val K_LAST_CHECK = "last_check"
 
         fun of(context: Context) = Store(PrefsKeyValueStore(context))
     }
@@ -188,6 +189,10 @@ class Store(private val kv: KeyValueStore) {
     fun isAuthInvalid(): Boolean = kv.get(K_AUTH_BAD) == "1"
     fun setNotifAsked(v: Boolean) = synchronized(LOCK) { kv.put(K_NOTIF_ASKED, if (v) "1" else null) }
     fun isNotifAsked(): Boolean = kv.get(K_NOTIF_ASKED) == "1"
+
+    /** When the server last answered a refresh made by the phone itself, or "". */
+    fun getLastCheck(): String = kv.get(K_LAST_CHECK) ?: ""
+    fun setLastCheck(at: String) = synchronized(LOCK) { kv.put(K_LAST_CHECK, at) }
 
     // ----------------------------------------------------------------- launch
 

@@ -19,7 +19,7 @@
   font: inherit;
 }
 
-.phone-settings-blocked {
+.phone-settings-notice {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -27,7 +27,7 @@
   padding: 8px 16px;
 }
 
-.phone-settings-blocked p {
+.phone-settings-notice p {
   margin: 0;
   color: var(--color-text-2);
   font-size: 13px;

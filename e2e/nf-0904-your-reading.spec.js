@@ -162,7 +162,8 @@ test.describe("NF-0904 your reading", () => {
       await expect(cards(page).first()).toBeVisible()
       await openOfflineDataSettings(page)
       // The Sources page on the way here reads the affinity once (NF-0907); Settings itself reads
-      // nothing before "Show your reading" is clicked.
+      // nothing before "Show your reading" is clicked, even with time to do it.
+      await page.waitForTimeout(500)
       expect(paths.filter((path) => path.endsWith("/v1/affinity"))).toEqual([
         "/api/reading-signals/v1/affinity",
       ])

@@ -52,6 +52,18 @@ final class Hub {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    /// The choices of the source widget, of Shortcuts and of the system search.
+    func publish(_ sources: [Source]) {
+        SharedStore.shared.save(.sources, sources)
+        NewsFluxShortcuts.updateAppShortcutParameters()
+        WidgetCenter.shared.reloadTimelines(ofKind: SharedStore.sourceWidget)
+        Task {
+            let index = CSSearchableIndex.default()
+            try? await index.deleteAppEntities(ofType: SourceEntity.self)
+            try? await index.indexAppEntities(sources.map(SourceEntity.init))
+        }
+    }
+
     /// Search, shortcuts, badge and the next digests follow the snapshot.
     func reflect(_ snapshot: Snapshot) {
         Notifier.setBadge(snapshot.unread)

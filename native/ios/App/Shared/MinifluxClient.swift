@@ -14,10 +14,35 @@ enum ServerError: Error, Equatable {
 struct MinifluxClient: Sendable {
     let session: Session
 
-    func unread(timeout: TimeInterval) async throws -> (total: Int, stories: [Story]) {
-        let query = "status=unread&order=published_at&direction=desc&limit=100&globally_visible=true"
+    private static let newestUnread = "status=unread&order=published_at&direction=desc"
+
+    /// The newest unread stories, and the answer as it came.
+    func unread(timeout: TimeInterval) async throws -> (total: Int, stories: [Story], body: Data) {
+        let query = "\(Self.newestUnread)&limit=100&globally_visible=true"
         let data = try await call("GET", "/v1/entries?\(query)", timeout: timeout)
-        return try Self.parse(data)
+        let answer = try Self.parse(data)
+        return (answer.total, answer.stories, data)
+    }
+
+    func unread(source: Int, timeout: TimeInterval) async throws -> (total: Int, stories: [Story]) {
+        try Self.parse(try await call("GET", "/v1/feeds/\(source)/entries?\(Self.newestUnread)&limit=20", timeout: timeout))
+    }
+
+    /// One story in full, as plain text.
+    func text(of story: Int, timeout: TimeInterval) async throws -> String {
+        struct Entry: Decodable { let content: String? }
+        let data = try await call("GET", "/v1/entries/\(story)", timeout: timeout)
+        return PlainText.text(try JSONDecoder().decode(Entry.self, from: data).content ?? "")
+    }
+
+    /// The source's own picture; empty when it has none.
+    func icon(source: Int, timeout: TimeInterval) async throws -> Data {
+        struct Icon: Decodable { let data: String }
+        do {
+            let icon = try JSONDecoder().decode(
+                Icon.self, from: try await call("GET", "/v1/feeds/\(source)/icon", timeout: timeout))
+            return icon.data.split(separator: ",").last.flatMap { Data(base64Encoded: String($0)) } ?? Data()
+        } catch ServerError.rejected { return Data() }
     }
 
     func send(_ change: StoryChange, timeout: TimeInterval) async throws {

@@ -1,5 +1,6 @@
 import AiShortVersionSource from "./AiShortVersionSource"
 import ArticleSummaryResult from "./ArticleSummaryResult"
+import DeviceSummary from "./DeviceSummary"
 import { ShortcutSummaryResult, ShortcutSummaryWaiting } from "./ShortcutSummary"
 
 import summaryErrorMessageKey from "@/utils/article-summary-errors"
@@ -31,15 +32,20 @@ const ArticleSummaryStates = ({ articleSummary, polyglot }) => (
       />
     )}
     {articleSummary.deviceResult && (
-      <ShortcutSummaryResult
+      <DeviceSummary
+        name={articleSummary.deviceName}
         polyglot={polyglot}
-        provenance={polyglot.t("article_intelligence.device_provenance")}
-        result={articleSummary.deviceResult}
+        text={articleSummary.deviceResult}
+        writing={articleSummary.status === "loading"}
       />
     )}
     {articleSummary.status === "loading" && (
       <p aria-live="polite" className="article-intelligence-summary__status" role="status">
-        {polyglot.t("article_intelligence.loading")}
+        {polyglot.t(
+          articleSummary.provenance === "device"
+            ? "article_intelligence.device_loading"
+            : "article_intelligence.loading",
+        )}
       </p>
     )}
     {articleSummary.status === "error" && (

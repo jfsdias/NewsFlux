@@ -39,6 +39,8 @@ const shouldRetryLater = (error) => {
   )
 }
 
+const isKeepable = (entry) => (entry.content?.length ?? 0) <= MAX_ENTRY_CONTENT_LENGTH
+
 // One offline copy per signed-in credential. Every read and write first checks that the copy
 // belongs to the current one, and wipes it when it does not (another account or server).
 export const createOfflineRuntime = ({
@@ -53,6 +55,8 @@ export const createOfflineRuntime = ({
   publish,
   // The app's own answer for a snapshot path from moments ago, or undefined (see syncEntries).
   recentSnapshot = () => {},
+  // The phone app's last answer from while it was closed, `{ receivedAt, response }`, or null.
+  takeArrivals = async () => null,
   now = Date.now,
 }) => {
   let storePromise = null
@@ -60,6 +64,7 @@ export const createOfflineRuntime = ({
   let account = null
   let entries = null
   let records = new Map()
+  let unstoredArrivals = null
   let chain = Promise.resolve()
 
   // Operations run one at a time so a clear, a sync and a queued change never interleave.
@@ -147,10 +152,55 @@ export const createOfflineRuntime = ({
     return Boolean(meta?.syncedAt)
   }
 
+  // Stories that reached the phone after the last sync join the copy, counted as unread, so they
+  // can be read in full without a connection.
+  const addArrivals = async () => {
+    const { key } = account
+    const taken = await takeArrivals()
+    const arrivals = taken ? { ...taken, key } : unstoredArrivals
+    unstoredArrivals = null
+    if (arrivals?.key !== key || !(arrivals.receivedAt > account.meta.syncedAt)) {
+      return
+    }
+    const stored = await loadEntries()
+    const fresh = validateMinifluxEntryList(arrivals.response)
+      .entries.filter((entry) => !stored.has(entry.id) && isKeepable(entry))
+      .slice(0, getSettings().offlineArticleLimit)
+    if (fresh.length === 0) {
+      return
+    }
+    const store = await getStore()
+    try {
+      await writeEntries(store, fresh)
+    } catch (error) {
+      // The phone hands them over only once: the next read tries again.
+      unstoredArrivals = arrivals
+      throw error
+    }
+    const countersKey = "response:/v1/feeds/counters"
+    const counters = await readMeta(countersKey)
+    if (counters) {
+      const unreads = { ...counters.unreads }
+      for (const entry of fresh.filter(({ status }) => status === "unread")) {
+        unreads[entry.feed_id] = (unreads[entry.feed_id] ?? 0) + 1
+      }
+      await store.write("meta", { put: [{ key: countersKey, value: { ...counters, unreads } }] })
+    }
+  }
+
+  const prepareRead = async () => {
+    if (!(await isAvailable())) {
+      return false
+    }
+    // An answer that cannot be used never stops the copy from being read.
+    await addArrivals().catch(() => null)
+    return true
+  }
+
   const readEntryList = (url) =>
     exclusive(async () => {
       const query = parseEntryQuery(url)
-      if (!query || !(await isAvailable())) {
+      if (!query || !(await prepareRead())) {
         return
       }
       const [stored, feeds, categories] = await Promise.all([
@@ -166,7 +216,7 @@ export const createOfflineRuntime = ({
 
   const readEntry = (entryId) =>
     exclusive(async () => {
-      if (!(await isAvailable())) {
+      if (!(await prepareRead())) {
         return
       }
       const stored = await loadEntries()
@@ -179,7 +229,7 @@ export const createOfflineRuntime = ({
 
   const readSnapshot = (path) =>
     exclusive(async () => {
-      if (!(await isAvailable())) {
+      if (!(await prepareRead())) {
         return
       }
       const value = await readMeta(`response:${path}`)
@@ -358,9 +408,7 @@ export const createOfflineRuntime = ({
     const response = await api.get(
       `/v1/entries?${filter}&limit=${limit}&globally_visible=${!showHidden}`,
     )
-    return validateMinifluxEntryList(response).entries.filter(
-      (entry) => (entry.content?.length ?? 0) <= MAX_ENTRY_CONTENT_LENGTH,
-    )
+    return validateMinifluxEntryList(response).entries.filter((entry) => isKeepable(entry))
   }
 
   const getImageBudget = async (keptBytes) => {

@@ -19,11 +19,13 @@ enum Refresher {
             let answer = try await client.unread(timeout: max(1, deadline.timeIntervalSinceNow))
             // The reader may have signed out, or in elsewhere, while the server answered.
             guard account() == session, !Task.isCancelled else { return nil }
+            store.update(.status, SharedStore.Status()) { $0.checkedAt = Dates.now() }
+            store.keepArticles(answer.body)
             let next = merge(store.snapshot, total: answer.total, unread: answer.stories)
             return RefreshResult(snapshot: store.publish(next), stories: answer.stories)
         } catch ServerError.refused {
             // The answer to an account that is gone says nothing about the one signed in now.
-            if account() == session { store.save(.status, SharedStore.Status(refused: true)) }
+            if account() == session { store.update(.status, SharedStore.Status()) { $0.refused = true } }
             return nil
         } catch {
             return nil
@@ -38,7 +40,7 @@ enum Refresher {
             try await sendWaiting(
                 MinifluxClient(session: session), store: store, until: Date().addingTimeInterval(seconds))
         } catch ServerError.refused {
-            if SessionVault.load() == session { store.save(.status, SharedStore.Status(refused: true)) }
+            if SessionVault.load() == session { store.update(.status, SharedStore.Status()) { $0.refused = true } }
         } catch {}
     }
 

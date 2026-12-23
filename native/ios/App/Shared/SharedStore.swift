@@ -13,7 +13,7 @@ final class SharedStore: @unchecked Sendable {
     static let maxSeen = 2000
 
     enum File: String, CaseIterable {
-        case snapshot, queue, outbox, notifications, seen, launch, status, focus
+        case snapshot, queue, outbox, notifications, seen, launch, status, focus, sources, answers, keep, articles, summary
     }
 
     struct Seen: Codable {
@@ -25,6 +25,8 @@ final class SharedStore: @unchecked Sendable {
     struct Status: Codable {
         /// The server refused the key: nothing is sent until the reader signs in again.
         var refused = false
+        /// When the server last answered a refresh made by the phone itself.
+        var checkedAt: String?
     }
 
     let folder: URL
@@ -63,10 +65,10 @@ final class SharedStore: @unchecked Sendable {
 
     /// Everything that belongs to an account. Notification choices stay unless asked.
     func clearAccount(includingSettings: Bool) {
-        for file in File.allCases where includingSettings || ![.notifications, .focus].contains(file) {
+        for file in File.allCases where includingSettings || ![.notifications, .focus, .summary].contains(file) {
             remove(file)
         }
-        try? FileManager.default.removeItem(at: folder.appendingPathComponent("images"))
+        for name in ["images", "icons"] { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
     }
 
     // MARK: Snapshot
@@ -91,6 +93,7 @@ final class SharedStore: @unchecked Sendable {
         exclusively {
             write(.queue, Self.merge(read(.queue) ?? [], [change]))
             if let current = snapshot { write(.snapshot, current.applying([change])) }
+            if let answers: [SourceAnswer] = read(.answers) { write(.answers, answers.map { $0.applying([change]) }) }
         }
         update(.outbox, [StoryChange]()) { $0 = Array(($0 + [change]).suffix(Self.maxQueue)) }
     }
@@ -129,6 +132,53 @@ final class SharedStore: @unchecked Sendable {
             }
         }
         return Array(result.suffix(maxQueue))
+    }
+
+    // MARK: Sources
+
+    static let maxAnswers = 20
+    /// The name the system knows the source widget by.
+    static let sourceWidget = "source"
+
+    var sources: [Source] { read(.sources) ?? [] }
+
+    func answer(_ source: Int) -> SourceAnswer? {
+        read(.answers, as: [SourceAnswer].self)?.first { $0.source == source }
+    }
+
+    /// Keeps an answer, newest first; what waited to be sent while the server answered wins.
+    @discardableResult
+    func keep(_ answer: SourceAnswer, waiting: [StoryChange]) -> SourceAnswer {
+        exclusively {
+            let next = answer.applying(waiting + (read(.queue) ?? []))
+            let others = (read(.answers, as: [SourceAnswer].self) ?? []).filter { $0.source != answer.source }
+            write(.answers, Array(([next] + others).prefix(Self.maxAnswers)))
+            return next
+        }
+    }
+
+    // MARK: Full texts for reading without internet
+
+    /// The body exactly as the server sent it; its date is when it arrived.
+    func keepArticles(_ body: Data) {
+        guard read(.keep, as: Bool.self) == true else { return }
+        exclusively {
+            var target = url(.articles)
+            try? body.write(to: target, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? target.setResourceValues(values)
+        }
+    }
+
+    func takeArticles() -> (received: Date, body: Data)? {
+        exclusively {
+            let file = url(.articles)
+            let dates = try? FileManager.default.attributesOfItem(atPath: file.path)
+            guard let body = try? Data(contentsOf: file), let received = dates?[.modificationDate] as? Date else { return nil }
+            try? FileManager.default.removeItem(at: file)
+            return (received, body)
+        }
     }
 
     // MARK: Seen stories
