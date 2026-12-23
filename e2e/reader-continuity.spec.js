@@ -150,8 +150,9 @@ test("NF-E03-5: going back in the middle of a scroll keeps the position", async 
     node.scrollTop = 300
   })
   await expect(page).not.toHaveURL(/\/entry\//)
-  const stored = await page.evaluate(() => localStorage.getItem("reading-continuity-v1") ?? "")
-  expect(stored).toContain('"offset":300')
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("reading-continuity-v1") ?? ""))
+    .toContain('"offset":300')
 })
 
 for (const [id, reopened] of [
