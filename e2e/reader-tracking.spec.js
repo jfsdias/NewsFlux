@@ -9,7 +9,8 @@ import { expect, test } from "./support/fixtures.js"
 const PROSE =
   "<p>The ferry crosses the harbor at night, and the crew of the new boat says that it is the quiet that people notice first.</p>" +
   "<p>It was closed for three months, but the works on the pier are <strong>done</strong> and the timetable is not to change in the spring.</p>" +
-  "<ul><li>The pier is open to all of the city, with <code>gate_4</code> for bikes.</li></ul>"
+  "<ul><li>The pier is open to all of the city, with <code>gate_4</code> for bikes.</li></ul>" +
+  "<blockquote><h3>From the captain</h3><p>We waited for this for years.</p></blockquote>"
 // Too short to tell its language.
 const UNKNOWN = "<p>Harbor, ferry, night.</p>"
 
@@ -59,6 +60,8 @@ test("READER-TRACKING-1-420: each font brings its own letter spacing", async ({
     expect(await spacing(paragraph)).toBe(expected)
     if (content === PROSE) {
       expect(await spacing(page.locator(".article-body li"))).toBe(expected)
+      expect(await spacing(page.locator(".article-body blockquote p"))).toBe(expected)
+      expect(await spacing(page.locator(".article-body blockquote h3"))).toBe(0)
       expect(await spacing(page.locator(".article-body code"))).toBe(0)
       await expect(page.locator(".article-body strong")).toHaveCSS("font-weight", "600")
     }
