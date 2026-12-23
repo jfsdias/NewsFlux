@@ -187,7 +187,8 @@ test.describe("NF-E01 duplicate presentation integrity", () => {
       for (let step = 0; step < 4; step += 1) {
         await page.mouse.wheel(0, 900)
       }
-      await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(600)
+      // All four have landed: a late one would move the list again after the return to the top.
+      await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThanOrEqual(3600)
       // Scrolling the group out of the virtualized window and back keeps it expanded and intact.
       await list.evaluate((node) => {
         node.scrollTop = 0
