@@ -21,7 +21,64 @@ test.use({ essentials: true })
 
 const STORY = "Harbor authority closes main port after storm damage"
 const LONG_STORY = `${STORY}: a detailed waterfront report on the closure, the repair works and the reopening timetable ${"with figures and quotes ".repeat(6)}`
+// A second invented story, older than Home's first page: three outlets, still inside the last 24 h.
+const BAND_STORY = "Ferry fleet adds a third night crossing after the terminal reopens"
 const SETTINGS = { markReadBy: "manually" }
+
+// The newest entries of the account: the story lands in Essentials.
+const seedNewestStory = async (mock, title = STORY) => {
+  for (const [index, feed] of [2, 3, 4].entries()) {
+    await mock.inject(1, { title, feed, age: 0 })
+  }
+}
+
+// Three outlets report one story 30-32 minutes ago; 120 newer single-source entries then push it
+// below Home's first page, so the list does not hold it but the panorama band does.
+const seedBandStory = async (mock, title = BAND_STORY) => {
+  for (const [index, feed] of [2, 3, 4].entries()) {
+    await mock.inject(1, { title, feed, age: 30 + index })
+  }
+  await mock.inject(120)
+  await seedNewestStory(mock)
+}
+
+// The panorama band of one Home page.
+const band = (page) => page.locator("section.home-panorama")
+const bandItem = (page, title = BAND_STORY) =>
+  band(page).locator(".home-panorama-item").filter({ hasText: title })
+const bandTrigger = (page, title = BAND_STORY) =>
+  bandItem(page, title).locator("button.home-essentials-sources")
+
+// The panorama requests of a Home load: id-ordered entry pages (no status) and the unread ids of
+// the window (published_after on /v1/entries/ids).
+const panoramaHits = (hits) =>
+  hits.filter(
+    (hit) =>
+      (hit.startsWith("GET /v1/entries?") &&
+        hit.includes("order=id") &&
+        hit.includes("published_after") &&
+        !hit.includes("status=")) ||
+      (hit.startsWith("GET /v1/entries/ids?") && hit.includes("published_after")),
+  )
+
+// The panorama hits since a baseline (the mock keeps only the last 60 hits, so this is a multiset
+// difference over the panorama hits, not an index slice).
+const freshPanoramaHits = async (baseline, requests) => {
+  const remaining = new Map()
+  for (const hit of baseline) {
+    remaining.set(hit, (remaining.get(hit) ?? 0) + 1)
+  }
+  const fresh = []
+  for (const hit of panoramaHits(await requests())) {
+    const left = remaining.get(hit) ?? 0
+    if (left > 0) {
+      remaining.set(hit, left - 1)
+    } else {
+      fresh.push(hit)
+    }
+  }
+  return fresh
+}
 
 const CLOSED_PHONES = [
   { id: "iphone-air", width: 420, height: 912 },
@@ -166,6 +223,192 @@ test("NF-0402-COVERAGE-DUO-CLOSED: on the closed phones the label counts distinc
     expect(await mock.mutations()).toEqual([])
     expect(errors).toEqual([])
   }
+
+  // The panorama band: a story of three outlets that Home's list does not hold (120 newer
+  // single-source entries pushed it below the first page), while the newest three-outlet story is
+  // in Essentials and is not repeated there.
+  await mock.reset()
+  await seedBandStory(mock)
+  {
+    const { page, errors } = await openApp({
+      path: "/",
+      width: 420,
+      height: 912,
+      touch: true,
+      deviceScaleFactor: 3,
+      settings: SETTINGS,
+    })
+    // The Essentials story of the list, once — not in the band.
+    await expect(storyItem(page)).toHaveCount(1)
+    await expect(bandItem(page, STORY)).toHaveCount(0)
+
+    const section = band(page)
+    await expect(section).toBeVisible()
+    await expect(section.locator(".home-section-heading")).toHaveText("Panorama")
+    await expect(section.locator(".home-section-sub")).toHaveText(
+      "Covered by three or more outlets in the last 24 hours",
+    )
+    const item = bandItem(page)
+    await expect(item).toHaveCount(1)
+    // Home's list does not hold the story: it appears in no section below the band.
+    await expect(sectionStoryRows(page, BAND_STORY)).toHaveCount(0)
+
+    // The full headline, never ellipsized or clamped, with a 44 px target.
+    const title = item.locator(".home-essentials-title")
+    const titleLayout = await title.evaluate((node) => {
+      const style = getComputedStyle(node)
+      const box = node.getBoundingClientRect()
+      return {
+        fits: node.scrollWidth <= node.clientWidth + 1,
+        ellipsis: style.textOverflow,
+        clamp: style.webkitLineClamp,
+        height: box.height,
+      }
+    })
+    expect(titleLayout.fits).toBe(true)
+    expect(titleLayout.ellipsis).not.toBe("ellipsis")
+    expect(titleLayout.clamp).toBe("none")
+    expect(titleLayout.height).toBeGreaterThanOrEqual(44)
+
+    // The disclosure lists every article of the story.
+    const trigger = bandTrigger(page)
+    await expect(trigger).toContainText("3 sources · 3 articles")
+    await trigger.click()
+    await expect(item.locator(".home-coverage-member")).toHaveCount(3)
+    const hrefs = await item
+      .locator(".home-coverage-member-link")
+      .evaluateAll((links) => links.map((link) => link.getAttribute("href")))
+    expect(new Set(hrefs).size).toBe(3)
+    for (const href of hrefs) {
+      expect(href).toMatch(/\/entry\/\d+$/)
+    }
+
+    // The first load asked for the whole window (no id cursor).
+    const firstHits = await mock.requests()
+    expect(panoramaHits(firstHits).length).toBeGreaterThanOrEqual(2) // entries page + ids
+    expect(panoramaHits(firstHits).some((hit) => hit.includes("after_entry_id"))).toBe(false)
+
+    // The second Home load (after a reload, so the in-memory throttle is fresh) asks only for the
+    // ids after the last one the cache recorded.
+    const newest = await mock.json("/v1/entries?order=id&direction=desc&limit=1")
+    const maxId = newest.entries[0].id
+    await page.reload()
+    // The band is there at once, from the cache; the second load follows when the browser is idle.
+    await expect(band(page)).toBeVisible()
+    await expect
+      .poll(async () =>
+        panoramaHits(await mock.requests()).some(
+          (hit) => hit.startsWith("GET /v1/entries?") && hit.includes(`after_entry_id=${maxId}`),
+        ),
+      )
+      .toBe(true)
+
+    expect(await mock.mutations()).toEqual([])
+    expect(errors).toEqual([])
+
+    // Read in the source's own list, then back to Home: the band shows the story as read at once. The server's
+    // unread ids are held back, so this can only come from the device.
+    await expect(bandItem(page)).toHaveClass(/\bunread\b/)
+    await page.route(/\/v1\/entries\/ids\?.*published_after/, () => {})
+    // Essentials ranks what was read in its window too, and would take the story from the band.
+    await page.route(/\/v1\/entries\?.*status=read/, (route) =>
+      route.fulfill({ json: { total: 0, entries: [] } }),
+    )
+    // One source only, so that Home still has unread stories to show.
+    await page.evaluate(() => {
+      history.pushState(null, "", "/feed/2")
+      dispatchEvent(new PopStateEvent("popstate"))
+    })
+    await expect(page).toHaveURL(/\/feed\/2$/)
+    await page.getByRole("button", { name: "More list options" }).click()
+    await page.getByRole("menuitem", { name: "Mark all as read" }).click()
+    await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible()
+    await page.locator('.compact-nav-items [data-nav-key="home"]').click()
+    await expect(bandItem(page)).toHaveClass(/\bread\b/)
+  }
+
+  // The five-minute throttle per account, on a fresh Home (new context, empty cache): the first
+  // load is cold (no id cursor); a refresh within five minutes asks only for the unread ids of the
+  // window, and past five minutes it asks again only for the ids after the cached maxId — a story
+  // published since then shows up in the band.
+  await mock.reset()
+  {
+    const {
+      page,
+      context,
+      errors: refreshErrors,
+    } = await openApp({
+      path: null,
+      width: 420,
+      height: 912,
+      touch: true,
+      deviceScaleFactor: 3,
+      settings: SETTINGS,
+    })
+    // A movable clock for the throttle: Date.now() plus an offset the test sets.
+    await context.addInitScript(() => {
+      globalThis.__nfClockOffset = 0
+      const realNow = Date.now.bind(Date)
+      Date.now = () => realNow() + (globalThis.__nfClockOffset ?? 0)
+    })
+    await page.goto("/")
+    await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+    // Wait for the cold load to finish: a complete run writes the cache.
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("nf-home-panorama-v1") !== null))
+      .toBe(true)
+    const coldCache = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("nf-home-panorama-v1")),
+    )
+    const coldMaxId = coldCache.maxId
+
+    // Within five minutes: a Home refresh asks only for the unread ids (no entries page).
+    const withinBaseline = panoramaHits(await mock.requests())
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur()
+      }
+    })
+    await page.keyboard.press("r")
+    const countFreshHits = async () => {
+      const fresh = await freshPanoramaHits(withinBaseline, () => mock.requests())
+      return fresh.length
+    }
+    await expect.poll(countFreshHits).toBeGreaterThanOrEqual(1)
+    const withinHits = await freshPanoramaHits(withinBaseline, () => mock.requests())
+    expect(withinHits.some((hit) => hit.startsWith("GET /v1/entries?"))).toBe(false)
+    expect(
+      withinHits.some(
+        (hit) => hit.startsWith("GET /v1/entries/ids?") && hit.includes("published_after"),
+      ),
+    ).toBe(true)
+
+    // Past five minutes: the refresh asks again, only for the ids after the cached maxId, and the
+    // story published since then shows up in the band. The story is injected before the 120 newer
+    // filler entries (as seedBandStory does) so the mock's positional ids do not collide; all of them
+    // sit above the cached maxId, and the filler pushes the story below Home's first page.
+    const LATE_STORY =
+      "City council approves the riverside cycle plan after a marathon night session"
+    for (const [index, feed] of [2, 3, 4].entries()) {
+      await mock.inject(1, { title: LATE_STORY, feed, age: 30 + index })
+    }
+    await mock.inject(120)
+    await page.evaluate(() => {
+      globalThis.__nfClockOffset = 6 * 60_000
+    })
+    const lateBaseline = panoramaHits(await mock.requests())
+    await page.keyboard.press("r")
+    await expect(bandItem(page, LATE_STORY)).toHaveCount(1)
+    const lateHits = await freshPanoramaHits(lateBaseline, () => mock.requests())
+    expect(
+      lateHits.some(
+        (hit) => hit.startsWith("GET /v1/entries?") && hit.includes(`after_entry_id=${coldMaxId}`),
+      ),
+    ).toBe(true)
+
+    expect(await mock.mutations()).toEqual([])
+    expect(refreshErrors).toEqual([])
+  }
 })
 
 test("NF-0403-PROVENANCE: the explanation line matches the evidence the matcher decided", async ({
@@ -305,6 +548,33 @@ test("NF-0403-SPLIT-UNDO: split shows the article as its own story, Undo restore
 
   expect(await mock.mutations()).toEqual([])
   expect(errors).toEqual([])
+
+  // The band's "Show separately": the member leaves its story for the session, Undo restores it.
+  await mock.reset()
+  await seedBandStory(mock)
+  {
+    const { page, errors: bandErrors } = await openApp({ path: "/", settings: SETTINGS })
+    const bandStoryItem = bandItem(page)
+    await expect(bandStoryItem).toHaveCount(1)
+    const trigger = bandTrigger(page)
+    await expect(trigger).toContainText("3 sources · 3 articles")
+    await trigger.click()
+    await expect(bandStoryItem.locator(".home-coverage-member")).toHaveCount(3)
+
+    await bandStoryItem.locator(".home-coverage-split").first().click()
+    await expect(page.getByText("Shown separately")).toBeVisible()
+    await expect(trigger).toContainText("2 sources · 2 articles")
+    await expect(bandStoryItem.locator(".home-coverage-member")).toHaveCount(2)
+    // The story keeps its place; the split member is not loaded, so no section below holds it.
+    await expect(sectionStoryRows(page, BAND_STORY)).toHaveCount(0)
+
+    await page.getByRole("button", { name: "Undo", exact: true }).click()
+    await expect(trigger).toContainText("3 sources · 3 articles")
+    await expect(bandStoryItem.locator(".home-coverage-member")).toHaveCount(3)
+
+    expect(await mock.mutations()).toEqual([])
+    expect(bandErrors).toEqual([])
+  }
 })
 
 test("NF-0403-NO-WRITES: expand, split and undo make zero calls to Miniflux mutation endpoints", async ({
@@ -341,6 +611,44 @@ test("NF-0403-NO-WRITES: expand, split and undo make zero calls to Miniflux muta
   expect(minifluxWrites).toEqual([])
   expect(await mock.mutations()).toEqual([])
   expect(errors).toEqual([])
+
+  // Opening a band article that is not loaded: it is fetched whole and the reader shows its text.
+  await mock.reset()
+  await seedBandStory(mock)
+  {
+    const { page, errors: bandErrors } = await openApp({ path: "/", settings: SETTINGS })
+    const bandStoryItem = bandItem(page)
+    await expect(bandStoryItem).toHaveCount(1)
+    await bandTrigger(page).click()
+    await expect(bandStoryItem.locator(".home-coverage-member")).toHaveCount(3)
+    await bandStoryItem.locator(".home-coverage-member-link").first().click()
+    await expect(page.locator(".article-content")).toContainText("nova")
+    expect(await mock.mutations()).toEqual([])
+    expect(bandErrors).toEqual([])
+  }
+
+  // A failed fetch of an unloaded band article: the app goes to the article's own address, where
+  // the reader shows its own error state.
+  await mock.reset()
+  await seedBandStory(mock)
+  await mock.fault("entry", "500")
+  {
+    const { page, errors: fetchErrors } = await openApp({ path: "/", settings: SETTINGS })
+    const bandStoryItem = bandItem(page)
+    await expect(bandStoryItem).toHaveCount(1)
+    await bandTrigger(page).click()
+    await expect(bandStoryItem.locator(".home-coverage-member")).toHaveCount(3)
+    const link = bandStoryItem.locator(".home-coverage-member-link").first()
+    const href = await link.getAttribute("href")
+    await link.click()
+    await expect(page).toHaveURL(new RegExp(`${href}$`))
+    await expect(page.getByRole("alert")).toContainText(
+      "The server could not load this article. Please try again.",
+    )
+    expect(await mock.mutations()).toEqual([])
+    expect(fetchErrors).toEqual([])
+  }
+  await mock.fault("entry", "ok")
 })
 
 test("NF-0403-GROUPING-OFF: with Group stories off there is no coverage UI", async ({
@@ -358,15 +666,33 @@ test("NF-0403-GROUPING-OFF: with Group stories off there is no coverage UI", asy
   await expect(page.locator(".home-other-sources-toggle")).toHaveCount(0)
   await expect(page.locator(".home-coverage-panel")).toHaveCount(0)
   await expect(page.locator(".home-coverage-split")).toHaveCount(0)
+  // Grouping off also switches the band off: no panorama request of any kind.
+  await expect(band(page)).toHaveCount(0)
+  expect(panoramaHits(await mock.requests())).toEqual([])
   expect(await mock.mutations()).toEqual([])
   expect(errors).toEqual([])
+
+  // The "Home panorama" setting off (grouping on): same — no request, no band.
+  await mock.reset()
+  await seedStory(mock)
+  {
+    const { page, errors: offErrors } = await openApp({
+      path: "/",
+      settings: { ...SETTINGS, homePanorama: false },
+    })
+    await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+    await expect(band(page)).toHaveCount(0)
+    expect(panoramaHits(await mock.requests())).toEqual([])
+    expect(await mock.mutations()).toEqual([])
+    expect(offErrors).toEqual([])
+  }
 })
 
 test("NF-0403-DUO-OPEN-FOLD: on the Duo open and the Z Fold 8 open the disclosure stays inside its pane and no control intersects x 455-495", async ({
   mock,
   openApp,
 }) => {
-  await seedStory(mock)
+  await seedBandStory(mock)
 
   // iPhone Duo open flat in landscape, 951x669, a real hinge band 460-491 (fold x~475).
   {
@@ -397,6 +723,22 @@ test("NF-0403-DUO-OPEN-FOLD: on the Duo open and the Z Fold 8 open the disclosur
     const panel = item.locator(".home-coverage-panel")
     await expect(panel).toBeVisible()
     await expect(item.locator(".home-coverage-member")).toHaveCount(3)
+
+    // The panorama band is there too, with its story expanded: still no control across the fold.
+    const bandStoryItem = bandItem(page)
+    await expect(bandStoryItem).toHaveCount(1)
+    const bandStoryTrigger = bandTrigger(page)
+    await expect(bandStoryTrigger).toContainText("3 sources · 3 articles")
+    await bandStoryTrigger.click()
+    await expect(bandStoryItem.locator(".home-coverage-member")).toHaveCount(3)
+    const bandBoxes = await bandStoryItem.evaluate((pane) => {
+      const list = pane.closest(".home-panorama-card")
+      const paneBox = list.getBoundingClientRect()
+      const itemBox = pane.getBoundingClientRect()
+      return { list: paneBox.toJSON(), item: itemBox.toJSON() }
+    })
+    expect(bandBoxes.item.left).toBeGreaterThanOrEqual(bandBoxes.list.left - 0.5)
+    expect(bandBoxes.item.right).toBeLessThanOrEqual(bandBoxes.list.right + 0.5)
 
     // The disclosure stays inside its own pane (the Essentials tile it belongs to).
     const boxes = await item.evaluate((pane) => {

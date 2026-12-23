@@ -81,6 +81,14 @@ Impressions reuse the `IntersectionObserver` pattern of `useReadOnScroll`; read 
 - The Sources page makes one `GET /api/reading-signals/v1/affinity` on open, only while learning is on (shared hook with Home's learned weight). Off, empty or failed before any answer: no chip, no note, no layout change. The last answer of the session is kept in memory (never stored), so the chip is there when the page opens instead of pushing the list down. The `rarely_opened` rows come from the same validated payload as the "Your reading" page (`rarelyOpenedByFeed`).
 - The "Rarely opened" chip sits after "Error", is neutral (no tone, no icon) and renders only above zero. Pressed, the list shows those sources grouped by category with "Opened X of Y recent stories" as the row meta and one note above the groups; it combines with search, and if the count falls to zero the page derives "All" during render. Suggest-only: no writes to Miniflux, no new storage, no change to ranking, Home or the row menu.
 
+## Client delivery notes (NF-0906)
+
+- One band, not one per scope: "Panorama", after Essentials and before Highlights, with up to five stories of the last 24 hours that three or more outlets covered. Two feeds of one site are one outlet. Splitting it into local, national and world needs the owner to mark categories, and is not started.
+- Groups come from the local rule only (the one the owner's review measured), never from the story ranker. A group linked to one already shown is left out, not merged, so one event does not appear twice. No affinity weight.
+- The entries loaded for Home cover far less than a day, so the band reads its own window from Miniflux: the first load fetches the day, later loads (at most one every five minutes) only what is newer, and a visit in between asks only which stories are still unread. With the browser's data saver on it uses only what is already on the device.
+- The day's headlines, without article content, stay in `localStorage` (`nf-home-panorama-v1`) for one account and are removed on sign-out. Nothing is sent anywhere, and nothing is written to Miniflux.
+- "Home panorama" in Settings, under "Group stories", turns the band off; Home is then the same as before, makes no extra request and removes the stored headlines on the next visit.
+
 ## Stories
 
 | ID      | Story                                                                                                                                                                                      | Depends on          | Material gate                                                                                                                              |

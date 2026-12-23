@@ -220,6 +220,16 @@ applies to all of them:
 - Changing the default layout.
 - Server-side ranking; the list order is the existing date sort.
 
+### Home Panorama (NF-0906)
+
+Right after Essentials, Home shows a "Panorama" band: up to five stories that three or more
+different outlets published in the last 24 hours, most outlets first, each with every article one
+tap away. It reads its own data — the last day's headline rows (no text, no image) kept on the
+device — because Home's newest 100 entries hold almost no story of three outlets. The band is a
+section of its own in the Essentials look, without the number column; a story the Essentials
+already shows never repeats there, and with no story nothing is rendered. Mutes apply at render
+time; the stored rows are never filtered.
+
 ### Home Latest
 
 In the editorial layout Latest uses the feed's lead and narrow medium; every other story keeps

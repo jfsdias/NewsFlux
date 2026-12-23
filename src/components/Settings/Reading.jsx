@@ -37,6 +37,7 @@ const Reading = () => {
     feedTriage,
     groupHomeStories,
     hideClickbait,
+    homePanorama,
     markAllReadJumpToNext,
     markReadBy,
     markReadOnScroll,
@@ -58,6 +59,7 @@ const Reading = () => {
       "feedTriage",
       "groupHomeStories",
       "hideClickbait",
+      "homePanorama",
       "markAllReadJumpToNext",
       "markReadBy",
       "markReadOnScroll",
@@ -154,6 +156,17 @@ const Reading = () => {
           <Switch
             checked={groupHomeStories}
             onChange={(value) => updateSettings({ groupHomeStories: value })}
+          />
+        </SettingItem>
+
+        <SettingItem
+          description={polyglot.t("settings.home_panorama_description")}
+          title={polyglot.t("settings.home_panorama_label")}
+        >
+          <Switch
+            checked={homePanorama}
+            disabled={!groupHomeStories}
+            onChange={(value) => updateSettings({ homePanorama: value })}
           />
         </SettingItem>
 

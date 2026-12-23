@@ -34,6 +34,10 @@ const { HEADLINE_LINK_THRESHOLD } = await import(
 const { headlineSignature, headlineSimilarity } = await import(
   new URL("../src/utils/story-headline-match.js", import.meta.url)
 )
+// The same outlet rule the Home panorama band uses, so the review judges what the band shows.
+const { countOutlets, outletOf } = await import(
+  new URL("../src/utils/story-outlets.js", import.meta.url)
+)
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const DAY_MS = 24 * 3_600_000
@@ -78,20 +82,11 @@ const sortedMembers = (members) =>
   [...members].toSorted((left, right) => compareIds(left.id, right.id))
 const feedCount = (members) => new Set(members.map((entry) => sourceOf(entry))).size
 
-const hostnameOf = (site) => {
-  if (typeof site !== "string" || !site.trim()) {
-    return null
-  }
-  try {
-    return new URL(site).hostname.replace(/^www\./iu, "")
-  } catch {
-    return null
-  }
-}
-
-// Two feeds of one site are one outlet; a feed without a site is its own.
+// Two feeds of one site are one outlet; a feed without a site is its own. The members are the
+// `{ siteUrl, feedId }` shape `outletOf` reads.
+const outletOfEntry = (entry) => outletOf({ siteUrl: siteOf(entry), feedId: sourceOf(entry) })
 const outletCount = (members) =>
-  new Set(members.map((entry) => hostnameOf(siteOf(entry)) ?? `feed:${sourceOf(entry)}`)).size
+  countOutlets(members.map((entry) => ({ siteUrl: siteOf(entry), feedId: sourceOf(entry) })))
 const isWide = (members) => outletCount(members) >= WIDE_MIN_OUTLETS
 
 // Entries without an id, a string title or a valid date are dropped and counted. Oldest first,
@@ -252,8 +247,9 @@ export const buildReview = (entries, { skip = new Set(), wideOnly = false } = {}
     largestGroupSources:
       multi.length === 0 ? 0 : Math.max(...multi.map((members) => outletCount(members))),
     sameSiteGroups: multi.filter((members) => {
-      const hosts = members.map((member) => hostnameOf(siteOf(member)))
-      return hosts.every(Boolean) && new Set(hosts).size === 1
+      // Only real site URLs count: an outlet that fell back to "feed:<id>" is not a shared site.
+      const outlets = members.map((member) => outletOfEntry(member))
+      return outlets.every((outlet) => !outlet.startsWith("feed:")) && new Set(outlets).size === 1
     }).length,
     groupsPerDay3plus: days > 0 ? wideGroups.length / days : 0,
     items: wideOnly ? wide : [...wide, ...pairs, ...missed],

@@ -147,17 +147,22 @@ test.describe("with Essentials hidden", () => {
   }) => {
     await seedStory(mock)
     const { page, errors } = await openApp({ path: "/", settings: SETTINGS })
-    await expect(page.locator(".home-essentials-item")).toHaveCount(0)
-    await expect(sectionTitles(page)).toHaveCount(1)
+    // Essentials hidden: the story is the Panorama band's single item (with Essentials off the
+    // band has no shown entries to avoid), and it is not repeated in the sections below.
+    await expect(page.getByRole("region", { name: "Essentials", exact: true })).toHaveCount(0)
+    const bandItem = page.locator("section.home-panorama .home-panorama-item")
+    await expect(bandItem).toHaveCount(1)
+    await expect(bandItem).toContainText(STORY)
+    await expect(sectionTitles(page)).toHaveCount(0)
     // The accessible name carries the same counts as the visible label (Show/Hide coverage).
-    const more = page.getByRole("button", {
-      name: /^3 sources · 3 articles\. (Show|Hide) coverage$/,
+    const more = bandItem.getByRole("button", {
+      name: /3 sources · 3 articles\. (Show|Hide) coverage$/u,
     })
     await expect(more).toHaveCount(1)
     await expect(more).toHaveAttribute("aria-expanded", "false")
     await more.click()
     await expect(more).toHaveAttribute("aria-expanded", "true")
-    const others = page.locator(".home-other-sources .home-essentials-others a")
+    const others = bandItem.locator(".home-coverage-member-link")
     await expect(others).toHaveCount(3)
     for (const href of await others.evaluateAll((links) =>
       links.map((link) => link.getAttribute("href")),

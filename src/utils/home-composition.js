@@ -105,11 +105,12 @@ const createKeysOf = (groups, duplicateOption, excludedEntryIds) => {
  * latestIds }`; `groups` are the story groups of the loaded entries (copies only when grouping is
  * off), already split by the session's `excludedEntryIds` ("Show separately"); `essentialsIds` the
  * headlines Essentials shows (empty when it is off). The first place a story appears keeps it:
- * Essentials, then Highlights, lanes and Recent. Later copies are dropped and listed in
- * `othersById` under the id of the entry that kept the story, an Essential's included, so every
- * dropped entry stays one tap away. Highlights emptied by Essentials are refilled from Recent with
- * the session's diversity rule; a Highlight id with no loaded entry stays a vacant slot, as in the
- * session.
+ * Essentials, then the panorama band (`panoramaStories`: every loaded member of a story belongs to
+ * the story's `id`), then Highlights, lanes and Recent. Later copies are dropped and listed in
+ * `othersById` under the id of the entry that kept the story, an Essential's or a panorama story's
+ * included, so every dropped entry stays one tap away. Highlights emptied by Essentials are
+ * refilled from Recent with the session's diversity rule; a Highlight id with no loaded entry stays
+ * a vacant slot, as in the session. With no `panoramaStories` the output is exactly as before.
  */
 export const composeHomeSections = ({
   projection,
@@ -118,6 +119,7 @@ export const composeHomeSections = ({
   duplicateOption,
   essentialsIds,
   excludedEntryIds,
+  panoramaStories = [],
 }) => {
   const entryById = new Map()
   for (const item of entries) {
@@ -176,6 +178,19 @@ export const composeHomeSections = ({
     const item = entryById.get(String(id))
     if (item) {
       claim(item, id)
+    }
+  }
+
+  // The panorama band claims its stories after Essentials and before Highlights: every loaded
+  // member belongs to the story's id, so the story leaves Highlights, lanes and Latest, and any
+  // other copy composition hides under it is listed in othersById under that id (the band adds it
+  // to the row's articles), so nothing becomes unreachable.
+  for (const story of panoramaStories) {
+    for (const entryId of story?.entryIds ?? []) {
+      const item = entryById.get(String(entryId))
+      if (item) {
+        claim(item, story.id)
+      }
     }
   }
 

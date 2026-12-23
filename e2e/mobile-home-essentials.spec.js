@@ -464,7 +464,12 @@ for (const viewport of [PHONE, FOLD_OPEN]) {
     openApp,
     mock,
   }) => {
-    const { page, errors } = await openHome(openApp, { viewport })
+    // The panorama band is off here: this scenario counts every request the loaded-articles
+    // dialog may cause, and the band loads its own data by design.
+    const { page, errors } = await openHome(openApp, {
+      viewport,
+      settings: { homePanorama: false },
+    })
     await page.route("**/v1/feeds", async (route) => {
       const response = await route.fetch()
       const feeds = await response.json()

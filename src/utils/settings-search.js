@@ -107,6 +107,15 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
     descriptionKey: "settings.group_home_stories_description",
     keywords: ["essentials", "home", "stories"],
   },
+  {
+    id: "home-panorama",
+    tabKey: READING,
+    tabLabelKey: "settings.reading",
+    sectionKey: "settings.section_article_list",
+    titleKey: "settings.home_panorama_label",
+    descriptionKey: "settings.home_panorama_description",
+    keywords: ["panorama", "home", "outlets", "sources", "stories", "band"],
+  },
 
   // Reading & Gestures: Read status
   {
