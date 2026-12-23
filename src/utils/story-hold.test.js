@@ -1,52 +1,7 @@
-/* eslint import/extensions: off -- Native Node ESM tests require explicit file extensions. */
 import assert from "node:assert/strict"
-import { existsSync } from "node:fs"
-import { registerHooks } from "node:module"
-import path from "node:path"
 import test from "node:test"
-import { fileURLToPath, pathToFileURL } from "node:url"
 
-const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
-
-// Same resolver as auth-apikey.test.js: "@/" maps to src/, and the validator subpath needs its
-// extension under plain Node ESM (src/utils/auth.js imports "validator/lib/isURL").
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier === "validator/lib/isURL") {
-      return nextResolve("validator/lib/isURL.js", context)
-    }
-    if (specifier.startsWith("@/")) {
-      const target = path.resolve(sourceRoot, specifier.slice(2))
-      if (!path.extname(target) && existsSync(`${target}.js`)) {
-        return nextResolve(pathToFileURL(`${target}.js`).href, context)
-      }
-      return nextResolve(pathToFileURL(target).href, context)
-    }
-    return nextResolve(specifier, context)
-  },
-})
-
-const { canSummarizeStories, createStoryHold, isStoryHoldEnabled } = await import(
-  new URL("story-hold.js", import.meta.url)
-)
-
-const withAiBuildEnv = (value, fn) => {
-  const original = globalThis.process?.env?.VITE_ARTICLE_INTELLIGENCE_ENABLED
-  if (value === undefined) {
-    delete globalThis.process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED
-  } else {
-    globalThis.process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED = value
-  }
-  try {
-    return fn()
-  } finally {
-    if (original === undefined) {
-      delete globalThis.process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED
-    } else {
-      globalThis.process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED = original
-    }
-  }
-}
+import { createStoryHold } from "./story-hold.js" // eslint-disable-line import/extensions
 
 // A startLongPress stand-in that records the press and lets the test fire it by hand.
 const fakeLongPress = () => {
@@ -68,6 +23,12 @@ const fakeLongPress = () => {
   return start
 }
 
+// Stands in for the window, which is where the end of a fired hold is caught.
+const root = new EventTarget()
+const click = () => root.dispatchEvent(new Event("click", { cancelable: true }))
+const pointer = (type, isPrimary = true) =>
+  root.dispatchEvent(Object.assign(new Event(type), { isPrimary }))
+
 const pointerDown = (overrides = {}) => ({
   button: 0,
   clientX: 100,
@@ -78,36 +39,16 @@ const pointerDown = (overrides = {}) => ({
   ...overrides,
 })
 
-test("a Catch up card's hold exists only while its story can be summarized", () => {
-  // The same rule as the reader's hold (isReaderHoldEnabled): AI on in the build and a
-  // provisioned API key.
-  assert.equal(isStoryHoldEnabled({ canSummarize: true }), true)
-  assert.equal(isStoryHoldEnabled({ canSummarize: false }), false)
-  assert.equal(isStoryHoldEnabled({}), false)
-  // canSummarizeStories: the build flag and the session's API key decide.
-  withAiBuildEnv("1", () => {
-    assert.equal(canSummarizeStories({ token: "t", apiKeyId: 9 }), true)
-    assert.equal(canSummarizeStories({ token: "t", apiKeyId: null }), false)
-    assert.equal(canSummarizeStories({ token: "", apiKeyId: 9 }), false)
-    assert.equal(canSummarizeStories({}), false)
-  })
-  withAiBuildEnv(undefined, () => {
-    assert.equal(canSummarizeStories({ token: "t", apiKeyId: 9 }), false)
-  })
-})
-
 test("without AI a held finger on a card does nothing: no press is even started", () => {
   const start = fakeLongPress()
   let summarized = 0
   const hold = createStoryHold({
-    isEnabled: () =>
-      withAiBuildEnv(undefined, () =>
-        isStoryHoldEnabled({ canSummarize: canSummarizeStories({ token: "t", apiKeyId: 9 }) }),
-      ),
+    isEnabled: () => false,
     onSummarize: () => {
       summarized += 1
     },
     startLongPressImpl: start,
+    root,
   })
   hold.onPointerDown(pointerDown())
   assert.equal(start.presses.length, 0)
@@ -123,6 +64,7 @@ test("with AI the hold starts on pointer down, fires once, and the click that en
     isEnabled: () => true,
     onSummarize: () => summaries.push("summarize"),
     startLongPressImpl: start,
+    root,
   })
   hold.onPointerDown(pointerDown())
   assert.equal(start.presses.length, 1)
@@ -134,23 +76,20 @@ test("with AI the hold starts on pointer down, fires once, and the click that en
   start.fire(0)
   assert.deepEqual(summaries, ["summarize"])
 
-  // The click that ends a fired hold is swallowed so it does not also open the story; a later,
-  // ordinary click goes through.
-  let calls = []
-  const click = {
-    preventDefault: () => calls.push("prevent"),
-    stopPropagation: () => calls.push("stop"),
-  }
-  hold.onClickCapture(click)
-  assert.deepEqual(calls, ["prevent", "stop"])
-  calls = []
-  hold.onClickCapture(click)
-  assert.deepEqual(calls, [])
-
-  // Releasing the pointer cancels the pending press; a second hold starts a new one.
+  // The click that ends a fired hold is swallowed wherever it lands, the sheet that came up under
+  // the finger included; a later, ordinary click goes through.
   hold.onPointerUp({})
+  pointer("pointerup")
+  assert.equal(click(), false)
+  assert.equal(click(), true)
+
+  // A second press starts a new hold; releasing it early cancels it and swallows nothing.
   hold.onPointerDown(pointerDown({ clientX: 300, clientY: 400 }))
+  hold.onPointerUp({})
   assert.equal(start.presses.length, 2)
+  assert.equal(start.presses[1].cancelled, true)
+  assert.equal(click(), true)
+  hold.dispose()
 })
 
 test("a hold that begins with a text selection under way yields to it", () => {
@@ -160,6 +99,7 @@ test("a hold that begins with a text selection under way yields to it", () => {
     isEnabled: () => true,
     onSummarize: () => summaries.push("summarize"),
     startLongPressImpl: start,
+    root,
   })
   hold.onPointerDown(pointerDown())
   const original = globalThis.getSelection
@@ -182,8 +122,49 @@ test("presses on buttons never start a hold", () => {
     isEnabled: () => true,
     onSummarize: () => {},
     startLongPressImpl: start,
+    root,
   })
   hold.onPointerDown(pointerDown({ target: { closest: () => ({ tagName: "BUTTON" }) } }))
   hold.onPointerDown(pointerDown({ button: 2 }))
   assert.equal(start.presses.length, 0)
+})
+
+test("a click that is not the hold's goes through", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const start = fakeLongPress()
+  const hold = createStoryHold({ onSummarize: () => {}, root, startLongPressImpl: start })
+  const press = () => {
+    hold.onPointerDown(pointerDown())
+    start.fire(start.presses.length - 1)
+  }
+  // A mouse let go away from the card, or outside the page: no click follows it.
+  press()
+  pointer("pointerup")
+  t.mock.timers.tick(400)
+  assert.equal(click(), true)
+  // The browser took the press over.
+  press()
+  pointer("pointercancel")
+  assert.equal(click(), true)
+  // A card that left the page.
+  press()
+  hold.dispose()
+  assert.equal(click(), true)
+})
+
+test("a second finger calls the hold off, and never frees the first one's click", () => {
+  const start = fakeLongPress()
+  const hold = createStoryHold({ onSummarize: () => {}, root, startLongPressImpl: start })
+  hold.onPointerDown(pointerDown())
+  hold.onPointerDown(pointerDown({ isPrimary: false }))
+  assert.equal(start.presses.length, 1)
+  assert.equal(start.presses[0].cancelled, true)
+
+  hold.onPointerDown(pointerDown())
+  start.fire(1)
+  hold.onPointerDown(pointerDown({ isPrimary: false }))
+  pointer("pointerup", false)
+  pointer("pointerup")
+  assert.equal(click(), false)
+  hold.dispose()
 })

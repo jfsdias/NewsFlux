@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { fetchModelCatalog, requestArticleTask } from "@/apis/article-intelligence"
 import { confirmAiSource, saveDisplayedContent } from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
+import useServerAiReady from "@/hooks/useServerAiReady"
 import { translateOnDevice } from "@/platform/device-intelligence"
 import { authState } from "@/store/authState"
 import { contentState } from "@/store/contentState"
@@ -12,7 +13,6 @@ import { settingsState } from "@/store/settingsState"
 import { setTranslationLanguage, translationLanguageState } from "@/store/translationLanguageState"
 import { buildTranslationBody, validateTranslationResponse } from "@/utils/ai-task-contract"
 import { advanceTranslationRun, isRunVersionStale, settleTaskState } from "@/utils/ai-task-state"
-import isArticleIntelligenceEnabled from "@/utils/article-intelligence-feature"
 import { resolveSummaryModel } from "@/utils/article-intelligence-profile"
 import { requestErrorCode } from "@/utils/article-summary-errors"
 import {
@@ -25,7 +25,7 @@ import {
   TRANSLATION_CHUNKS_PER_TAP,
   translationCacheKey,
 } from "@/utils/article-translation"
-import { getAuthSessionKey, hasProvisionedApiKey } from "@/utils/auth"
+import { getAuthSessionKey } from "@/utils/auth"
 import {
   displayedContentVersion,
   mustSaveBeforeAi,
@@ -57,7 +57,7 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
     () => displayedContentVersion({ hash: activeContent?.hash, content: activeContent?.content }),
     [activeContent?.hash, activeContent?.content],
   )
-  const serverReady = isArticleIntelligenceEnabled() && hasProvisionedApiKey(auth)
+  const serverReady = useServerAiReady()
   // The phone app can translate by itself: when the reader chose it for AI, or without a server.
   const { translate: deviceReady } = useStore(deviceIntelligenceState)
   // The other engine, asked for one article only: `{ entryId, device }`.

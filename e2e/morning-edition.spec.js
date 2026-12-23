@@ -597,10 +597,14 @@ test("MAGAZINE-10: hold a story for its summary (Summary · NewsFlux); S summari
   })
   const sheet = page.getByRole("dialog", { name: "Summary" })
   const box = await story(page, 508).locator(".mag-headline").boundingBox()
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  await page.mouse.down()
+  // A real finger: its release taps what is under it by then, the sheet's backdrop.
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ id: 1, x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+  })
   await page.waitForTimeout(700)
-  await page.mouse.up()
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
   if (!AI_BUILD) {
     // AI off in this build: a card's hold exists only while its story can be summarized (the
     // reader's rule, isReaderHoldEnabled) — no sheet, no request; the tap just opens the story.

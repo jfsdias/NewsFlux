@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react"
 import LiteLlmAdminSettings from "./LiteLlmAdminSettings"
 import LiteLlmPolicyMigration from "./LiteLlmPolicyMigration"
 import ModelCombobox from "./ModelCombobox"
+import ReaderAddress from "./ReaderAddress"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 import SimilarityProfileSetting from "./SimilarityProfileSetting"
@@ -12,6 +13,8 @@ import SummaryEngineSetting from "./SummaryEngineSetting"
 
 import { fetchModelCatalog } from "@/apis/article-intelligence"
 import { polyglotState } from "@/hooks/useLanguage"
+import useServerAiReady from "@/hooks/useServerAiReady"
+import { isNative } from "@/platform/runtime"
 import { authState } from "@/store/authState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { isAiSummariesTabAvailable } from "@/utils/ai-summaries-tab"
@@ -145,10 +148,9 @@ const ArticleIntelligence = () => {
   const [loaded, setLoaded] = useState({ key: null, status: "loading", catalog: null })
   const requestKey = `${authSessionKey}:${reloadCount}`
 
-  // The same rule that gates the AI & Summaries tab itself.
-  const enabled = isAiSummariesTabAvailable(auth)
+  const serverReady = useServerAiReady()
   useEffect(() => {
-    if (!enabled) {
+    if (!serverReady) {
       return
     }
     const controller = new AbortController()
@@ -166,9 +168,10 @@ const ArticleIntelligence = () => {
     }
     void load()
     return () => controller.abort()
-  }, [enabled, requestKey])
+  }, [serverReady, requestKey])
 
-  if (!enabled) {
+  // The same rule that gates the AI & Summaries tab itself.
+  if (!isAiSummariesTabAvailable(auth)) {
     return null
   }
 
@@ -222,58 +225,67 @@ const ArticleIntelligence = () => {
 
   return (
     <>
-      <LiteLlmPolicyMigration
-        key={`migration:${adminKey}`}
-        onMigrated={() => {
-          setAdminGeneration((count) => count + 1)
-          setReloadCount((count) => count + 1)
-        }}
-      />
-      <LiteLlmAdminSettings
-        key={adminKey}
-        onPolicyChanged={() => setReloadCount((count) => count + 1)}
-      />
+      {serverReady && (
+        <>
+          <LiteLlmPolicyMigration
+            key={`migration:${adminKey}`}
+            onMigrated={() => {
+              setAdminGeneration((count) => count + 1)
+              setReloadCount((count) => count + 1)
+            }}
+          />
+          <LiteLlmAdminSettings
+            key={adminKey}
+            onPolicyChanged={() => setReloadCount((count) => count + 1)}
+          />
+        </>
+      )}
       <SettingSection title={polyglot.t("article_intelligence.settings_section")}>
         <SummaryEngineSetting />
-        <SimilarityProfileSetting />
-        <SettingItem
-          description={polyglot.t("article_intelligence.model_description")}
-          title={polyglot.t("article_intelligence.model_label")}
-        >
-          {catalogState.status === "loading" && (
-            <Typography.Text role="status">
-              {polyglot.t("article_intelligence.catalog_loading")}
-            </Typography.Text>
-          )}
-          {catalogState.status === "error" && (
-            <div className="ai-model-catalog__error" role="status">
-              <Typography.Text type="error">
-                {polyglot.t("article_intelligence.catalog_error")}
-              </Typography.Text>
-              <Button size="small" onClick={() => setReloadCount((count) => count + 1)}>
-                {polyglot.t("article_intelligence.retry")}
-              </Button>
-            </div>
-          )}
-          {catalog && (
-            <ModelCombobox
-              details={primaryDetails}
-              label={polyglot.t("article_intelligence.model_label")}
-              noResults={polyglot.t("article_intelligence.model_search_no_results")}
-              options={primaryOptions}
-              placeholder={polyglot.t("article_intelligence.litellm_search")}
-              value={aiSummaryModel}
-              onChange={(value) => updateSettings({ aiSummaryModel: value })}
-            />
-          )}
-          {(primaryPreference.state === "saved_unavailable" ||
-            primaryPreference.state === "saved_missing") && (
-            <Typography.Text className="ai-preference-status" role="status" type="warning">
-              {polyglot.t("article_intelligence.model_selection_unavailable")}{" "}
-              {polyglot.t("article_intelligence.preference_inert")}
-            </Typography.Text>
-          )}
-        </SettingItem>
+        {isNative && !serverReady && <ReaderAddress polyglot={polyglot} />}
+        {serverReady && (
+          <>
+            <SimilarityProfileSetting />
+            <SettingItem
+              description={polyglot.t("article_intelligence.model_description")}
+              title={polyglot.t("article_intelligence.model_label")}
+            >
+              {catalogState.status === "loading" && (
+                <Typography.Text role="status">
+                  {polyglot.t("article_intelligence.catalog_loading")}
+                </Typography.Text>
+              )}
+              {catalogState.status === "error" && (
+                <div className="ai-model-catalog__error" role="status">
+                  <Typography.Text type="error">
+                    {polyglot.t("article_intelligence.catalog_error")}
+                  </Typography.Text>
+                  <Button size="small" onClick={() => setReloadCount((count) => count + 1)}>
+                    {polyglot.t("article_intelligence.retry")}
+                  </Button>
+                </div>
+              )}
+              {catalog && (
+                <ModelCombobox
+                  details={primaryDetails}
+                  label={polyglot.t("article_intelligence.model_label")}
+                  noResults={polyglot.t("article_intelligence.model_search_no_results")}
+                  options={primaryOptions}
+                  placeholder={polyglot.t("article_intelligence.litellm_search")}
+                  value={aiSummaryModel}
+                  onChange={(value) => updateSettings({ aiSummaryModel: value })}
+                />
+              )}
+              {(primaryPreference.state === "saved_unavailable" ||
+                primaryPreference.state === "saved_missing") && (
+                <Typography.Text className="ai-preference-status" role="status" type="warning">
+                  {polyglot.t("article_intelligence.model_selection_unavailable")}{" "}
+                  {polyglot.t("article_intelligence.preference_inert")}
+                </Typography.Text>
+              )}
+            </SettingItem>
+          </>
+        )}
         {catalog && (
           <SettingItem
             description={polyglot.t("article_intelligence.fallback_description")}
@@ -391,28 +403,30 @@ const ArticleIntelligence = () => {
             ))}
           </Checkbox.Group>
         </SettingItem>
-        <SettingItem
-          description={polyglot.t("article_intelligence.sections_description")}
-          title={polyglot.t("article_intelligence.sections_label")}
-        >
-          <Checkbox.Group
-            aria-label={polyglot.t("article_intelligence.sections_label")}
-            className="ai-checkbox-list"
-            direction="vertical"
-            value={aiSummarySections}
-            onChange={(value) =>
-              updateSettings({
-                aiSummarySections: sanitizeSummarySections(value, aiSummarySections),
-              })
-            }
+        {serverReady && (
+          <SettingItem
+            description={polyglot.t("article_intelligence.sections_description")}
+            title={polyglot.t("article_intelligence.sections_label")}
           >
-            {SUMMARY_SECTIONS.map((section) => (
-              <Checkbox key={section} disabled={section === "summary"} value={section}>
-                {polyglot.t(`article_intelligence.section_${section}`)}
-              </Checkbox>
-            ))}
-          </Checkbox.Group>
-        </SettingItem>
+            <Checkbox.Group
+              aria-label={polyglot.t("article_intelligence.sections_label")}
+              className="ai-checkbox-list"
+              direction="vertical"
+              value={aiSummarySections}
+              onChange={(value) =>
+                updateSettings({
+                  aiSummarySections: sanitizeSummarySections(value, aiSummarySections),
+                })
+              }
+            >
+              {SUMMARY_SECTIONS.map((section) => (
+                <Checkbox key={section} disabled={section === "summary"} value={section}>
+                  {polyglot.t(`article_intelligence.section_${section}`)}
+                </Checkbox>
+              ))}
+            </Checkbox.Group>
+          </SettingItem>
+        )}
         <SettingItem
           description={polyglot.t("article_intelligence.language_description")}
           title={polyglot.t("article_intelligence.language_label")}

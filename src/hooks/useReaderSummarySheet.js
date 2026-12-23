@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import useEntryActions from "@/hooks/useEntryActions"
 import useHoldToSummarize from "@/hooks/useHoldToSummarize"
+import { isNative } from "@/platform/runtime"
 import { markShortcutResultShown } from "@/store/shortcutSummaryState"
 import { startsSummaryOnOpen } from "@/utils/article-summary-consent"
 import { isReaderHoldEnabled } from "@/utils/hold-to-summarize"
@@ -20,7 +21,9 @@ const useReaderSummarySheet = ({
   // bar or More sheet) and hold-to-summarize (touch and pen: a held press in the reading column)
   // open it, and that tap is the consent: the summary is sent at once and shown there. Nothing is
   // summarized, sent or shown when an article opens. Like the button, the hold exists only while
-  // this article can be summarized: without AI a held finger does nothing.
+  // this article can be summarized: without AI a held finger does nothing. The phone app always has
+  // both: where nothing can write yet, the sheet says what is missing.
+  const canOpenSummary = articleSummary.canSummarize || isNative
   const [holdSummaryEntryId, setHoldSummaryEntryId] = useState(null)
   // Loaded on first use, then kept mounted so closing animates out and hands focus back to the
   // control that opened it.
@@ -68,7 +71,7 @@ const useReaderSummarySheet = ({
   const hold = useHoldToSummarize({
     enabled: isReaderHoldEnabled({
       bodyPending: isArticleBodyPending,
-      canSummarize: articleSummary.canSummarize,
+      canSummarize: canOpenSummary,
       photoSliderVisible: isPhotoSliderVisible,
     }),
     getElement: getHoldElement,
@@ -98,6 +101,7 @@ const useReaderSummarySheet = ({
     setHoldSummaryEntryId(activeContent.id)
   }, [pendingShortcutReturn, activeContent.id])
   return {
+    canOpenSummary,
     closeHoldSummary,
     hold,
     holdSummaryEntry,

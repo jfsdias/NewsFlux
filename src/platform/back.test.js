@@ -5,7 +5,7 @@ import test, { after, afterEach } from "node:test"
 import { createDomHarness } from "#scripts/support/dom-harness.js"
 
 const dom = await createDomHarness()
-const { closeTopLayer } = await dom.load("/src/platform/back.js")
+const { closeTopLayer, leaveLastBackToSystem } = await dom.load("/src/platform/back.js")
 
 afterEach(() => document.body.replaceChildren())
 after(dom.close)
@@ -45,4 +45,21 @@ test("Back leaves a selection of stories, unless an open story comes first", () 
   assert.equal(closeTopLayer(), false)
   document.addEventListener("keydown", (event) => event.preventDefault(), { once: true })
   assert.equal(closeTopLayer(), true)
+})
+
+test("the last Back is the system's; a page or a layer takes it again", async () => {
+  const wanted = []
+  leaveLastBackToSystem((next) => wanted.push(next))
+  assert.deepEqual(wanted, [false])
+  history.pushState({ idx: 1 }, "", "/feed/1")
+  // Told once, not on every step.
+  history.pushState({ idx: 2 }, "", "/feed/1/entry/1")
+  assert.deepEqual(wanted, [false, true])
+  history.replaceState({ idx: 0 }, "", "/")
+  assert.deepEqual(wanted, [false, true, false])
+  // A menu opens some frames after the tap, with no entry of its own.
+  document.body.click()
+  document.body.innerHTML = LIST
+  await new Promise((resolve) => setTimeout(resolve, 600))
+  assert.deepEqual(wanted, [false, true, false, true])
 })

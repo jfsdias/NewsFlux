@@ -11,11 +11,14 @@ import { createPortal } from "react-dom"
 
 import "./AppTour.css"
 
+import { PhoneAiDownload, PhoneAiStatus } from "@/components/Settings/PhoneAiStatus"
 import { polyglotState } from "@/hooks/useLanguage"
 import { hasCoarsePointerState } from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
+import { isNative } from "@/platform/runtime"
 import { appTourOpenState, appTourSeenState, closeAppTour, openAppTour } from "@/store/appTourState"
 import { contentState } from "@/store/contentState"
+import { deviceIntelligenceState } from "@/store/nativeAppState"
 import { settingsState } from "@/store/settingsState"
 import {
   APP_TOUR_STEPS,
@@ -88,6 +91,7 @@ const AppTour = () => {
   const cardRef = useRef(null)
   const primaryRef = useRef(null)
   const previousFocusRef = useRef(null)
+  const { summarize: phoneWrites } = useStore(deviceIntelligenceState)
   const readerOpen = Boolean(activeContent)
   // Phones have the floating bottom bar; the card sits above it.
   const { isCompact } = useWindowClass()
@@ -203,6 +207,15 @@ const AppTour = () => {
         <p className="app-tour__body" id={bodyId}>
           {polyglot.t(bodyKey)}
         </p>
+        {/* The phone's own AI may have to be downloaded, or turned on, before the first summary. */}
+        {isNative && key === "hold" && !phoneWrites && (
+          <div className="app-tour__phone-ai">
+            <p className="app-tour__body">
+              <PhoneAiStatus polyglot={polyglot} />
+            </p>
+            <PhoneAiDownload polyglot={polyglot} />
+          </div>
+        )}
       </div>
       <div className="app-tour__actions">
         <button

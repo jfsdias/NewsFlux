@@ -703,6 +703,7 @@ class NewsFluxNative : Plugin() {
         val text = call.getString("text") ?: ""
         val language = call.getString("language", "") ?: ""
         val length = call.getString("length", "standard") ?: "standard"
+        val focus = SummaryText.Focus.of((call.getArray("focus") ?: JSArray()).toList<Any>().filterIsInstance<String>())
         if (requestId.isEmpty() || requestId.length > 100 || text.isEmpty() ||
             length !in listOf("brief", "standard", "detailed")
         ) {
@@ -715,7 +716,7 @@ class NewsFluxNative : Plugin() {
         val job = summaryScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val written = PhoneModel.summarize(
-                    title, text, language, SummaryText.Length.of(length),
+                    title, text, language, SummaryText.Length.of(length), focus,
                 ) { piece -> emitSummaryProgress(requestId, piece) }
                 if (answered.compareAndSet(false, true)) call.resolve(JSObject().put("text", written))
             } catch (e: CancellationException) {

@@ -357,7 +357,7 @@ At `664e404`: #286 (model selector), #287 (English-only interface), #288 (Summar
 
 Source: [2026-11-26 Quality & Product Design Review](./reviews/2026-11-26-quality-product-review.md). All items are PLANNED unless marked otherwise.
 
-- Physical-device smoke on iPhone Duo and Galaxy Z Fold 8, with measured viewports (EVIDENCE_GAP).
+- Physical-device smoke on iPhone Duo and Galaxy Z Fold 8 (EVIDENCE_GAP). The viewports were measured on 2026-12-23: Duo 466×678 closed and 951×669 open, Fold 475×751 closed and 933×704 open (density 420, not 480).
 - Verify the two WebKit hypotheses in real iOS Safari with Web Inspector: the intermittent access-control page error, and compact bottom-navigation blur (see the S0 record).
 - **DONE (2026-12-23):** list age filter as a Smart View predicate. The date filter offers Today and the last 3, 7 or 30 days, says in the list that it is in force, and a view can be saved from a period alone. No new persistent state. The day filter also lost stories published at exactly midnight, because Miniflux leaves the limit itself out; it no longer does.
 - **NOT BUILT (2026-12-23):** content-language filter. Miniflux neither stores the language of an entry nor filters by it, so the app would have to guess it and hide stories after the server had already counted and paged them: the totals would be wrong, and "Mark all as read" would write to stories the reader cannot see. Folders separate languages today. Look again if Miniflux learns the language of a feed.

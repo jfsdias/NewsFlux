@@ -50,6 +50,10 @@
   font: var(--nf-type-body);
 }
 
+.app-tour__phone-ai > .arco-btn {
+  margin-top: 10px;
+}
+
 .app-tour__actions {
   display: flex;
   align-items: center;

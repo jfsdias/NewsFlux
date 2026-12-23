@@ -19,7 +19,9 @@ the feed and source plan (`03-plano-apresentacao-feed-e-fontes.md`) and the colo
 
 NewsFlux is a personal reading app. It is not a dashboard and it is not an inbox. Its owner reads
 mostly **by opening one source's feed at a time** [owner], at night, on a phone [owner]. Priority
-screens: iPhone Air, iPhone Duo open and closed, Galaxy Z Fold 8 open and closed [owner].
+screens: iPhone Air, iPhone Duo open and closed, Galaxy Z Fold 8 open and closed [owner]. Measured on
+the phones, in CSS pixels: Air 420×912; Duo 466×678 closed, 951×669 open; Fold 475×751 closed, 933×704
+open (704×933 upright).
 
 Two modes, and every screen belongs to exactly one of them:
 

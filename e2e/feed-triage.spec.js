@@ -302,7 +302,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
     await seedTriage(mock)
     const viewports = [
       [390, 844],
-      [416, 657], // Z Fold closed: a narrow touch viewport
+      [475, 751], // Z Fold closed: a narrow touch viewport
       [951, 669],
       [1280, 800],
     ]
@@ -311,7 +311,7 @@ test.describe("Feed Triage (FEED-TRIAGE)", () => {
         const { page } = await openTriage(openApp, {
           width,
           height,
-          touch: width <= 416,
+          touch: width <= 475,
           settings: { themeMode },
         })
         await expect(cards(page).first()).toBeVisible()

@@ -196,8 +196,9 @@ const expectSentToSheet = async (page, summaryRequests, sentBefore) => {
 
 const expectTarget = async (locator) => {
   const box = await locator.boundingBox()
-  expect(box.width).toBeGreaterThanOrEqual(44)
-  expect(box.height).toBeGreaterThanOrEqual(44)
+  // A 44px target can measure 43.99998 where its box starts at a fraction of a pixel.
+  expect(box.width).toBeGreaterThanOrEqual(43.99)
+  expect(box.height).toBeGreaterThanOrEqual(43.99)
   return box
 }
 

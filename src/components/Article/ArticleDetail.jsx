@@ -258,6 +258,7 @@ const ArticleDetail = forwardRef((_, ref) => {
   })
 
   const {
+    canOpenSummary,
     closeHoldSummary,
     hold,
     holdSummaryEntry,
@@ -378,7 +379,7 @@ const ArticleDetail = forwardRef((_, ref) => {
         onChange: (enabled) => setOptimizedReadingKey(enabled ? optimizedReadingScope : null),
       }}
       summary={{
-        available: articleSummary.canSummarize && !isArticleBodyPending,
+        available: canOpenSummary && !isArticleBodyPending,
         onOpen: tapSummarize,
       }}
       translation={{

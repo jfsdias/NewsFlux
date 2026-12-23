@@ -337,11 +337,13 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func summarize(_ call: CAPPluginCall) {
-        guard let text = call.getString("text"), !text.isEmpty, let length = style(call)?.length,
+        guard let text = call.getString("text"), !text.isEmpty, let style = style(call),
               let id = call.getString("requestId"), !id.isEmpty, id.count <= 100 else { return invalid(call) }
-        let (title, language) = (call.getString("title") ?? "", call.getString("language") ?? "")
+        let title = call.getString("title") ?? ""
         let work = think(call) { [weak self] in
-            let written = try await Summarizer.summarize(title: title, text: text, language: language, length: length) {
+            let written = try await Summarizer.summarize(
+                title: title, text: text, language: style.language, length: style.length, focus: style.focus ?? []
+            ) {
                 self?.notifyListeners("summaryProgress", data: ["requestId": id, "text": $0])
             }
             return ["text": written]
@@ -368,7 +370,8 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     private func style(_ call: CAPPluginCall) -> SummaryStyle? {
         guard let length = SummaryLength(rawValue: call.getString("length") ?? ""),
               let language = call.getString("language"), language.count <= 35 else { return nil }
-        return SummaryStyle(language: language, length: length)
+        return SummaryStyle(
+            language: language, length: length, focus: SummaryFocus.of(call.getArray("focus") as? [String] ?? []))
     }
 
     @objc func translate(_ call: CAPPluginCall) {

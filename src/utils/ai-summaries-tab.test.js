@@ -26,7 +26,9 @@ registerHooks({
   },
 })
 
-const { isAiSummariesTabAvailable } = await import(new URL("ai-summaries-tab.js", import.meta.url))
+const { isAiSummariesTabAvailable, isServerAiReady } = await import(
+  new URL("ai-summaries-tab.js", import.meta.url)
+)
 
 const withAiBuildEnv = (value, fn) => {
   const original = globalThis.process?.env?.VITE_ARTICLE_INTELLIGENCE_ENABLED
@@ -67,5 +69,13 @@ test("the AI & summaries tab rule needs the AI build and a provisioned API key",
   })
   withAiBuildEnv("true", () => {
     assert.equal(isAiSummariesTabAvailable(provisioned), false)
+  })
+})
+
+test("the phone app always has the tab, also while neither the phone nor a server can write", () => {
+  withAiBuildEnv("1", () => {
+    const withoutKeyId = { server: "https://miniflux.example", token: "key", apiKeyId: null }
+    assert.equal(isServerAiReady(withoutKeyId), false)
+    assert.equal(isAiSummariesTabAvailable(withoutKeyId, true), true)
   })
 })

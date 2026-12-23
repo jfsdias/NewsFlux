@@ -157,7 +157,6 @@
   "src/hooks/useStoryHold.js",
   "src/main.jsx",
   "src/pages/Home.jsx",
-  "src/pages/Login.jsx",
   "src/pages/Morning.jsx",
   "src/pages/RouterProtect.jsx",
   "src/platform/Reader.jsx",

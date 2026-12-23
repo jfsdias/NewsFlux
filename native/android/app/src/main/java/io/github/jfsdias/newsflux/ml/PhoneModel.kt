@@ -135,6 +135,7 @@ object PhoneModel {
         text: String,
         language: String,
         length: SummaryText.Length,
+        focus: List<SummaryText.Focus>,
         onProgress: (String) -> Unit,
     ): String {
         val m = client()
@@ -157,7 +158,7 @@ object PhoneModel {
             body = notes.joinToString("\n")
         }
         body = Html.shorten(body, size)
-        val written = SummaryText.tidy(answer(m, instructions, SummaryText.prompt(title, body, length), length.tokens, onProgress))
+        val written = SummaryText.tidy(answer(m, instructions, SummaryText.prompt(title, body, length, focus), length.tokens, onProgress))
         if (written.isEmpty()) throw SummaryError("BLOCKED")
         return written
     }

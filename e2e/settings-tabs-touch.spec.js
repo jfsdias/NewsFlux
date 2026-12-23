@@ -6,7 +6,7 @@ import { expect, test } from "./support/fixtures.js"
  */
 
 const SCREENS = [
-  { width: 616, height: 816 },
+  { width: 704, height: 933 },
   { width: 884, height: 900 },
   { width: 951, height: 669 },
 ]

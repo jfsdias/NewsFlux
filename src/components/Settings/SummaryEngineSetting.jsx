@@ -6,6 +6,7 @@ import { PhoneAiDownload, PhoneAiStatus } from "./PhoneAiStatus"
 import SettingItem from "./SettingItem"
 
 import { polyglotState } from "@/hooks/useLanguage"
+import useServerAiReady from "@/hooks/useServerAiReady"
 import { isNative } from "@/platform/runtime"
 import { deviceIntelligenceState } from "@/store/nativeAppState"
 import { settingsState, updateSettings } from "@/store/settingsState"
@@ -146,6 +147,8 @@ const SummaryEngineSetting = () => {
   const shortcut = !isNative && aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT
   const { name: deviceName, summarize, translate } = useStore(deviceIntelligenceState)
   const deviceReady = summarize || translate
+  // Always true on the web, where this page does not exist without the server.
+  const serverReady = useServerAiReady()
 
   const commitName = () => {
     if (nameDraft !== null) {
@@ -166,10 +169,10 @@ const SummaryEngineSetting = () => {
           aria-label={polyglot.t("article_intelligence.engine_label")}
           className="summary-engine__choices"
           direction="vertical"
-          value={aiSummaryEngine}
+          value={serverReady ? aiSummaryEngine : SUMMARY_ENGINE_DEVICE}
           onChange={(value) => updateSettings({ aiSummaryEngine: value })}
         >
-          <Radio value={SUMMARY_ENGINE_SERVER}>
+          <Radio disabled={!serverReady} value={SUMMARY_ENGINE_SERVER}>
             {polyglot.t("article_intelligence.engine_server")}
           </Radio>
           {isNative ? (

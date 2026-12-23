@@ -1,6 +1,7 @@
 import { useStore } from "@nanostores/react"
 
-import { hasOptionalServices, readerAddressState } from "@/store/nativeAppState"
+import { isNative } from "@/platform/runtime"
+import { readerAddressState } from "@/store/nativeAppState"
 import { settingsState } from "@/store/settingsState"
 import { isDiscoverBuildEnabled } from "@/utils/discover-api"
 
@@ -10,8 +11,9 @@ const DISCOVER_BUILD = isDiscoverBuildEnabled()
 // on in Settings.
 const useDiscoverAvailable = () => {
   const { discoverEnabled } = useStore(settingsState, { keys: ["discoverEnabled"] })
-  useStore(readerAddressState)
-  return DISCOVER_BUILD && discoverEnabled && hasOptionalServices()
+  // The phone app has it once it knows the NewsFlux address, which may be typed at any time.
+  const address = useStore(readerAddressState)
+  return DISCOVER_BUILD && discoverEnabled && (!isNative || address !== "")
 }
 
 export default useDiscoverAvailable

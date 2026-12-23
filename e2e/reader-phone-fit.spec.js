@@ -14,7 +14,8 @@ import { expect, test } from "./support/fixtures.js"
 const SIZES = [
   { width: 420, height: 912, rail: false },
   { width: 466, height: 678, rail: false },
-  { width: 616, height: 816, rail: true },
+  { width: 475, height: 751, rail: false },
+  { width: 704, height: 933, rail: true },
   { width: 951, height: 669, rail: true },
 ]
 

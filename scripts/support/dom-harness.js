@@ -55,10 +55,10 @@ const installWindow = ({ media }) => {
 /**
  * One page per test file. `load("/src/...")` returns a module of the app; `render(element)` mounts
  * it and returns `{ container, rerender, unmount }`; `act` wraps anything that changes state.
- * `media` lists the media queries that match. The interface is in English. Call `close` in `after`.
+ * `media` lists the media queries that match; `mode: "native"` is the phone apps' build. The interface is in English. Call `close` in `after`.
  */
 // eslint-disable-next-line import/prefer-default-export -- the named export is the module API (the knip gate tracks it)
-export const createDomHarness = async ({ media = {} } = {}) => {
+export const createDomHarness = async ({ media = {}, mode = "development" } = {}) => {
   const window = installWindow({ media })
   const [{ act, createElement }, { createRoot }] = await Promise.all([
     import("react"),
@@ -72,6 +72,7 @@ export const createDomHarness = async ({ media = {} } = {}) => {
     cacheDir,
     configFile: false,
     logLevel: "error",
+    mode,
     optimizeDeps: { entries: [], include: [], noDiscovery: true },
     plugins: [react(), babel({ presets: [shippedCompiler()] })],
     resolve: { alias: [{ find: "@", replacement: path.resolve(root, "src") }] },

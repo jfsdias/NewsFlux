@@ -6,7 +6,7 @@ import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
 import { polyglotState } from "@/hooks/useLanguage"
-import useModalToggle from "@/hooks/useModalToggle"
+import { closeSettings } from "@/hooks/useModalToggle"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import { requestAppTour } from "@/store/appTourState"
 import { setContentBrowsingDirection } from "@/store/contentBrowsingDirectionState"
@@ -18,7 +18,6 @@ import {
 } from "@/utils/content-browsing-direction"
 import { DESK_CONTROLS_POSITIONS } from "@/utils/desk-posture"
 import { SWIPE_LEFT_ACTIONS } from "@/utils/entry-swipe"
-import { DEFAULT_SETTINGS_TAB } from "@/utils/settings-navigation"
 
 const REMOVE_DUPLICATES_OPTIONS = [
   { labelKey: "settings.remove_duplicates_option_none", value: "none" },
@@ -26,6 +25,12 @@ const REMOVE_DUPLICATES_OPTIONS = [
   { labelKey: "settings.remove_duplicates_option_title", value: "title" },
   { labelKey: "settings.remove_duplicates_option_url", value: "url" },
 ]
+
+// The tour shows over the page, not behind Settings: close Settings, the tour follows.
+const showTourAgain = () => {
+  requestAppTour()
+  closeSettings()
+}
 
 // Reading & Gestures tab: article list, read status, content interaction and gestures. Mutes
 // follow on the same tab (ReadingPage); AI & Summaries and Offline & Data have their own tabs.
@@ -77,13 +82,6 @@ const Reading = () => {
   })
   const { polyglot } = useStore(polyglotState)
   const { isBelowMedium } = useScreenWidth()
-  const { setSettingsModalVisible, setSettingsTabsActiveTab } = useModalToggle()
-  // The tour shows over the page, not behind Settings: close Settings, the tour follows.
-  const showTourAgain = () => {
-    requestAppTour()
-    setSettingsModalVisible(false)
-    setSettingsTabsActiveTab(DEFAULT_SETTINGS_TAB)
-  }
 
   const handleContentBrowsingDirectionChange = (value) => {
     const { conflicts } = setContentBrowsingDirection(value)

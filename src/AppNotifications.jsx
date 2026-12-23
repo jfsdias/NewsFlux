@@ -3,7 +3,7 @@ import { useStore } from "@nanostores/react"
 import { useEffect, useRef } from "react"
 
 import { polyglotState } from "@/hooks/useLanguage"
-import useModalToggle from "@/hooks/useModalToggle"
+import { openSettingsTab } from "@/hooks/useModalToggle"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useVersionCheck from "@/hooks/useVersionCheck"
 import { authState } from "@/store/authState"
@@ -43,7 +43,6 @@ const AppNotifications = () => {
     dismiss: dismissPwaUpdate,
   } = useStore(pwaUpdateState)
   const { isBelowMedium } = useScreenWidth()
-  const { setSettingsModalVisible, setSettingsTabsActiveTab } = useModalToggle()
 
   const previousDuplicateHotkeysSignatureRef = useRef(null)
   const isDuplicateHotkeysNotificationDismissedRef = useRef(false)
@@ -151,8 +150,7 @@ const AppNotifications = () => {
           onCheck={
             canOpenHotkeysSettings
               ? () => {
-                  setSettingsTabsActiveTab(SETTINGS_TAB_KEYS.HOTKEYS)
-                  setSettingsModalVisible(true)
+                  openSettingsTab(SETTINGS_TAB_KEYS.HOTKEYS)
                   dismissDuplicateHotkeysNotification()
                 }
               : undefined
@@ -160,14 +158,7 @@ const AppNotifications = () => {
         />
       ),
     })
-  }, [
-    canOpenHotkeysSettings,
-    duplicateHotkeysSignature,
-    hasDuplicateHotkeys,
-    polyglot,
-    setSettingsModalVisible,
-    setSettingsTabsActiveTab,
-  ])
+  }, [canOpenHotkeysSettings, duplicateHotkeysSignature, hasDuplicateHotkeys, polyglot])
 
   useEffect(() => {
     return () => {

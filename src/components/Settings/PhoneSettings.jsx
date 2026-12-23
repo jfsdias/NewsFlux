@@ -1,9 +1,10 @@
-import { Button, Input, Message, Switch } from "@arco-design/web-react"
+import { Button, Message, Switch } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 import { useEffect, useRef, useState } from "react"
 
 import NotificationSourcePicker from "./NotificationSourcePicker"
 import { PhoneAiDownload, PhoneAiStatus } from "./PhoneAiStatus"
+import ReaderAddress from "./ReaderAddress"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
@@ -11,11 +12,7 @@ import { useTimeLabels } from "@/hooks/useDateLabels"
 import { polyglotState } from "@/hooks/useLanguage"
 import { callNative } from "@/platform/bridge"
 import { feedsState } from "@/store/dataState"
-import {
-  addableItemsState,
-  normalizeReaderAddress,
-  readerAddressState,
-} from "@/store/nativeAppState"
+import { addableItemsState } from "@/store/nativeAppState"
 
 import "./PhoneSettings.css"
 
@@ -209,44 +206,6 @@ const PhoneNotifications = ({ polyglot }) => {
         </Button>
       </SettingItem>
     </SettingSection>
-  )
-}
-
-const ReaderAddress = ({ polyglot }) => {
-  const saved = useStore(readerAddressState)
-  const [draft, setDraft] = useState(null)
-  const commit = () => {
-    if (draft === null) {
-      return
-    }
-    const address = normalizeReaderAddress(draft)
-    if (address === null) {
-      Message.error(polyglot.t("login.reader_address_error"))
-      return
-    }
-    readerAddressState.set(address)
-    setDraft(null)
-  }
-  return (
-    <SettingItem
-      description={polyglot.t("login.reader_address_hint")}
-      title={polyglot.t("login.reader_address_label")}
-    >
-      <Input
-        aria-label={polyglot.t("login.reader_address_label")}
-        autoCapitalize="none"
-        autoComplete="off"
-        autoCorrect="off"
-        className="phone-settings-address"
-        inputMode="url"
-        placeholder={polyglot.t("login.reader_address_placeholder")}
-        spellCheck={false}
-        value={draft ?? saved}
-        onBlur={commit}
-        onChange={setDraft}
-        onPressEnter={commit}
-      />
-    </SettingItem>
   )
 }
 

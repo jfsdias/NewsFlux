@@ -38,7 +38,10 @@ export const plainStoryText = (entry) =>
 export const deviceLanguage = (language) => (language === "original" ? "" : language)
 
 /** `onText` hears what is written so far; aborting `signal` stops the phone too. */
-export const summarizeOnDevice = async (entry, { language, length, onText, requestId, signal }) => {
+export const summarizeOnDevice = async (
+  entry,
+  { focus, language, length, onText, requestId, signal },
+) => {
   const stopListening = onNative("summaryProgress", (progress) => {
     if (progress.requestId === requestId && !signal.aborted) {
       onText(progress.text)
@@ -54,6 +57,7 @@ export const summarizeOnDevice = async (entry, { language, length, onText, reque
       text: plainStoryText(entry) || title,
       language: deviceLanguage(language),
       length,
+      focus,
     })
     return String(result?.text ?? "").trim()
   } finally {

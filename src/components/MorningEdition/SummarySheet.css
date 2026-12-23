@@ -89,6 +89,18 @@
   font: var(--nf-type-meta);
 }
 
+/* Phone app: nothing can write yet; why, and what to do. */
+.summary-sheet__setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
+.summary-sheet__setup > .summary-sheet__notice {
+  flex-basis: 100%;
+}
+
 /* Phone app: write it again, or ask the other engine for this one summary. */
 .summary-sheet__engines {
   display: flex;
