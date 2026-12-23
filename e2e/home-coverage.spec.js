@@ -230,7 +230,7 @@ test("NF-0402-COVERAGE-DUO-CLOSED: on the closed phones the label counts distinc
   await mock.reset()
   await seedBandStory(mock)
   {
-    const { page, context, errors } = await openApp({
+    const { page, errors } = await openApp({
       path: "/",
       width: 420,
       height: 912,
@@ -303,17 +303,46 @@ test("NF-0402-COVERAGE-DUO-CLOSED: on the closed phones the label counts distinc
       ),
     ).toBe(true)
 
-    // A reloadable clock for the five-minute throttle: Date.now() plus an offset the test moves.
+    expect(await mock.mutations()).toEqual([])
+    expect(errors).toEqual([])
+  }
+
+  // The five-minute throttle per account, on a fresh Home (new context, empty cache): the first
+  // load is cold (no id cursor); a refresh within five minutes asks only for the unread ids of the
+  // window, and past five minutes it asks again only for the ids after the cached maxId — a story
+  // published since then shows up in the band.
+  await mock.reset()
+  {
+    const {
+      page,
+      context,
+      errors: refreshErrors,
+    } = await openApp({
+      path: null,
+      width: 420,
+      height: 912,
+      touch: true,
+      deviceScaleFactor: 3,
+      settings: SETTINGS,
+    })
+    // A movable clock for the throttle: Date.now() plus an offset the test sets.
     await context.addInitScript(() => {
       globalThis.__nfClockOffset = 0
       const realNow = Date.now.bind(Date)
       Date.now = () => realNow() + (globalThis.__nfClockOffset ?? 0)
     })
-    await page.reload()
-    await expect(band(page)).toBeVisible()
+    await page.goto("/")
+    await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+    // Wait for the cold load to finish: a complete run writes the cache.
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("nf-home-panorama-v1") !== null))
+      .toBe(true)
+    const coldCache = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("nf-home-panorama-v1")),
+    )
+    const coldMaxId = coldCache.maxId
 
-    // A Home refresh within five minutes asks only for the unread ids of the window: no entries
-    // page, the cached maxId does not move.
+    // Within five minutes: a Home refresh asks only for the unread ids (no entries page).
     const withinBaseline = panoramaHits(await mock.requests())
     await page.evaluate(() => {
       if (document.activeElement instanceof HTMLElement) {
@@ -334,11 +363,16 @@ test("NF-0402-COVERAGE-DUO-CLOSED: on the closed phones the label counts distinc
       ),
     ).toBe(true)
 
-    // Past five minutes a Home refresh asks again, only for the ids after the cached maxId, and
-    // the story published since then shows up in the band.
+    // Past five minutes: the refresh asks again, only for the ids after the cached maxId, and the
+    // story published since then shows up in the band. The story is injected before the 120 newer
+    // filler entries (as seedBandStory does) so the mock's positional ids do not collide; all of them
+    // sit above the cached maxId, and the filler pushes the story below Home's first page.
     const LATE_STORY =
       "City council approves the riverside cycle plan after a marathon night session"
-    await seedBandStory(mock, LATE_STORY)
+    for (const [index, feed] of [2, 3, 4].entries()) {
+      await mock.inject(1, { title: LATE_STORY, feed, age: 30 + index })
+    }
+    await mock.inject(120)
     await page.evaluate(() => {
       globalThis.__nfClockOffset = 6 * 60_000
     })
@@ -348,12 +382,12 @@ test("NF-0402-COVERAGE-DUO-CLOSED: on the closed phones the label counts distinc
     const lateHits = await freshPanoramaHits(lateBaseline, () => mock.requests())
     expect(
       lateHits.some(
-        (hit) => hit.startsWith("GET /v1/entries?") && hit.includes(`after_entry_id=${maxId}`),
+        (hit) => hit.startsWith("GET /v1/entries?") && hit.includes(`after_entry_id=${coldMaxId}`),
       ),
     ).toBe(true)
 
     expect(await mock.mutations()).toEqual([])
-    expect(errors).toEqual([])
+    expect(refreshErrors).toEqual([])
   }
 })
 
