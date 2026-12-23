@@ -1,11 +1,21 @@
 import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
 import test from "node:test"
 
-import { externalLink, gatedFetch, goBack, isNative } from "./runtime.js" // eslint-disable-line import/extensions
+import { externalLink, gatedFetch, goBack, isNative, offlineBestEffortKey } from "./runtime.js" // eslint-disable-line import/extensions
 
 const base = new URL("https://reader.invalid/")
 test("web defaults to ordinary browser behavior", () => {
   assert.equal(isNative, false)
+})
+test("only the web mentions a browser for downloaded articles", async () => {
+  assert.equal(offlineBestEffortKey(), "settings.offline_storage_best_effort")
+  for (const locale of ["en-US", "pt-BR"]) {
+    const file = new URL(`../locales/${locale}.json`, import.meta.url)
+    const { settings } = JSON.parse(await readFile(file))
+    const text = settings[offlineBestEffortKey(true).replace("settings.", "")]
+    assert.doesNotMatch(text, /browser|navegador/iu)
+  }
 })
 test("external web destinations leave the reader, nothing else does", () => {
   const urls = []

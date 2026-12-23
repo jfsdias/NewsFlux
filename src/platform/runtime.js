@@ -5,6 +5,10 @@ export const openLinkLabel = isNative
   ? "reader_chrome.open_original"
   : "article_card.open_link_externally_tooltip"
 
+/** The apps have no browser to remove the downloaded articles: the phone does. */
+export const offlineBestEffortKey = (native = isNative) =>
+  `settings.offline_storage_best_effort${native ? "_app" : ""}`
+
 const RESPONSE_WITHOUT_BODY = new Set([101, 204, 205, 304])
 const SERVICE_TIMEOUT_MS = 120_000
 

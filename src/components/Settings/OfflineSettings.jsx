@@ -7,7 +7,7 @@ import SettingSection from "./SettingSection"
 
 import { useTimeLabels } from "@/hooks/useDateLabels"
 import { polyglotState } from "@/hooks/useLanguage"
-import { isNative } from "@/platform/runtime"
+import { isNative, offlineBestEffortKey } from "@/platform/runtime"
 import { offlineState } from "@/store/offlineState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { isBrowserOffline, loadOfflineRuntime, syncOfflineCopy } from "@/utils/offline-reading"
@@ -117,9 +117,7 @@ const OfflineSettings = () => {
         time: generateRelativeTime(new Date(summary.syncedAt).toISOString(), false),
       }),
       polyglot.t(
-        summary.persisted
-          ? "settings.offline_storage_persistent"
-          : "settings.offline_storage_best_effort",
+        summary.persisted ? "settings.offline_storage_persistent" : offlineBestEffortKey(),
       ),
     ].join(" ")
   } else if (summary === null) {
