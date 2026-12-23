@@ -270,14 +270,7 @@ const buildEntriesUrl = (baseParams, extraParams = {}, applyDateFilter = true) =
   return `${baseUrl}?${queryParams}`
 }
 
-const getEntryIds = async ({
-  status,
-  starred,
-  offset = 0,
-  limit,
-  publishedAfter = null,
-  afterEntryId = null,
-} = {}) => {
+const getEntryIds = async ({ status, starred, offset = 0, limit, publishedAfter = null } = {}) => {
   const queryParams = new URLSearchParams({
     offset,
     limit: Math.min(limit ?? MAX_ENTRY_IDS_PER_PAGE, MAX_ENTRY_IDS_PER_PAGE),
@@ -291,13 +284,9 @@ const getEntryIds = async ({
     queryParams.append("starred", starred)
   }
 
-  // Only the panorama band passes these; every other caller keeps its exact URL.
+  // Only the panorama band passes this; every other caller keeps its exact URL.
   if (publishedAfter !== null) {
     queryParams.append("published_after", String(publishedAfter))
-  }
-
-  if (afterEntryId !== null) {
-    queryParams.append("after_entry_id", String(afterEntryId))
   }
 
   return apiClient.get(`/v1/entries/ids?${queryParams}`)
@@ -431,13 +420,11 @@ export const getPanoramaEntries = async ({
 }
 
 // The unread ids of the panorama window, one page (limit 10,000) is enough. `publishedAfter` is in
-// seconds; see buildPanoramaUnreadIdsRequest.
-export const getUnreadEntryIdsSince = (publishedAfter) =>
-  getEntryIds({
-    status: "unread",
-    publishedAfter,
-    limit: MAX_ENTRY_IDS_PER_PAGE,
-  })
+// seconds; the parameter building is the pure buildPanoramaUnreadIdsRequest.
+export const getUnreadEntryIdsSince = (publishedAfter) => {
+  const { status, published_after, limit } = buildPanoramaUnreadIdsRequest({ publishedAfter })
+  return getEntryIds({ status, publishedAfter: published_after, limit })
+}
 
 export const getProminenceWindow = () =>
   getValidatedEntryList(

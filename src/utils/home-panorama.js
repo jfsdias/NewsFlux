@@ -114,6 +114,16 @@ const linkedByHeadline = (signatureOf, left, right) =>
   headlineSimilarity(signatureOf(left), signatureOf(right)) >= HEADLINE_LINK_THRESHOLD
 
 /**
+ * The representative of a story's members: the newest member whose headline is not thin, tie higher
+ * id; null when every headline is thin. Used for the selection and again after the mutes, so a
+ * muted representative never leaves a story with an id that is not among its entries.
+ */
+export const pickRepresentative = (members) => {
+  const newestFirst = [...(members ?? [])].toSorted(compareRowsNewestFirst)
+  return newestFirst.find((row) => !isThinHeadline(row.title)) ?? null
+}
+
+/**
  * Up to PANORAMA_CANDIDATES stories of three or more outlets, `{ id, entries, reason, outlets }`.
  * Rows whose feed is not in `feedsById` (deleted or hidden feeds) are dropped first; the groups are
  * exactly `groupHomeStories`' with its default options, so this is what the owner's review
@@ -143,7 +153,7 @@ export const selectPanoramaCandidates = (rows, { feedsById, now }) => {
       continue
     }
     const newestFirst = [...members].toSorted(compareRowsNewestFirst)
-    const representative = newestFirst.find((row) => !isThinHeadline(row.title))
+    const representative = pickRepresentative(members)
     if (!representative) {
       continue
     }

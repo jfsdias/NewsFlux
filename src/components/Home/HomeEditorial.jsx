@@ -52,7 +52,7 @@ import {
   transitionHomeSession,
 } from "@/utils/home-editorial-session"
 import { getHomeIdentityKey } from "@/utils/home-page"
-import { PANORAMA_MIN_OUTLETS, pickPanorama } from "@/utils/home-panorama"
+import { PANORAMA_MIN_OUTLETS, pickPanorama, pickRepresentative } from "@/utils/home-panorama"
 import {
   HOME_PERSONALIZATION_FRESHNESS_WINDOW,
   HOME_STARRED_PROFILE_LIMIT,
@@ -601,36 +601,48 @@ const HomeEditorial = ({
   )
   // Mutes apply at render time, with the same mutes, clock and scope as Essentials: a story that
   // falls under three outlets because of a mute leaves. A member that is a loaded entry is
-  // replaced by the live one; a member without a feed gets the catalog feed.
+  // replaced by the live one; a member without a feed gets the catalog feed. A mute can hide the
+  // representative: the representative is then again the newest member with a headline that is
+  // not thin — no such member, no story — so the id always stays among the entries.
   const panoramaView = useMemo(() => {
     if (panoramaCandidates.length === 0) {
       return panoramaCandidates
     }
-    return panoramaCandidates
-      .map((candidate) => {
-        const { visible } = partitionMutedEntries(candidate.entries, mutes, {
-          now: muteClock,
-          scope: muteScope,
-        })
-        const members = visible.map((row) => {
-          const member = liveEntryById.get(String(row.id)) ?? row
-          if (member.feed != null) {
-            return member
-          }
-          const catalogFeed = catalogFeedsById.get(String(member.feed_id ?? member.feed?.id))
-          return catalogFeed ? { ...member, feed: catalogFeed } : member
-        })
-        return { ...candidate, entries: members }
+    const next = []
+    for (const candidate of panoramaCandidates) {
+      const { visible } = partitionMutedEntries(candidate.entries, mutes, {
+        now: muteClock,
+        scope: muteScope,
       })
-      .filter(
-        (candidate) =>
-          countOutlets(
-            candidate.entries.map((member) => ({
-              siteUrl: member.feed?.site_url,
-              feedId: member.feed_id ?? member.feed?.id,
-            })),
-          ) >= PANORAMA_MIN_OUTLETS,
-      )
+      const members = visible.map((row) => {
+        const member = liveEntryById.get(String(row.id)) ?? row
+        if (member.feed != null) {
+          return member
+        }
+        const catalogFeed = catalogFeedsById.get(String(member.feed_id ?? member.feed?.id))
+        return catalogFeed ? { ...member, feed: catalogFeed } : member
+      })
+      if (
+        countOutlets(
+          members.map((member) => ({
+            siteUrl: member.feed?.site_url,
+            feedId: member.feed_id ?? member.feed?.id,
+          })),
+        ) < PANORAMA_MIN_OUTLETS
+      ) {
+        continue
+      }
+      const representative = pickRepresentative(members)
+      if (!representative) {
+        continue
+      }
+      next.push({
+        ...candidate,
+        id: representative.id,
+        entries: [representative, ...members.filter((member) => member !== representative)],
+      })
+    }
+    return next
   }, [panoramaCandidates, mutes, muteClock, muteScope, liveEntryById, catalogFeedsById])
   // A story appears once on Home: a candidate the Essentials already shows (by id or by a
   // linked headline) is left out; with Essentials off nothing is shown. Split members leave their

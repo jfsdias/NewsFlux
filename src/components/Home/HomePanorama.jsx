@@ -1,12 +1,13 @@
 import { useStore } from "@nanostores/react"
-import { useCallback, useId, useMemo, useRef } from "react"
-import { useHref, useLocation, useNavigate } from "react-router"
+import { useCallback, useEffect, useId, useMemo, useRef } from "react"
+import { useLocation, useNavigate } from "react-router"
 
 import HomeCoverage from "./HomeCoverage"
 import SourceChip from "./HomeSourceChip"
 
 import { getEntry } from "@/apis"
 import useSourceNames from "@/hooks/useHomeSourceNames"
+import { getDataSessionRevision } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
 import prepareEntry from "@/utils/entry-presentation"
 import { getEditorialTitle } from "@/utils/home-editorial-intelligence"
@@ -84,10 +85,22 @@ const HomePanorama = ({ articleActivation, liveEntryById, othersById, polyglot, 
   const { openSourceOnCardClick } = useStore(settingsState, { keys: ["openSourceOnCardClick"] })
   const location = useLocation()
   const navigate = useNavigate()
+  // The base path of the router, not an href: navigate() adds the basename itself, as
+  // handleEntryClick does.
   const basePath = extractBasePath(location.pathname)
-  const baseHref = useHref(basePath).replace(/\/$/, "")
   // While an unloaded article is being fetched, a second tap does nothing.
   const pendingIdRef = useRef(null)
+  const mountedRef = useRef(true)
+  const pathRef = useRef(location.pathname)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+  useEffect(() => {
+    pathRef.current = location.pathname
+  }, [location.pathname])
 
   const openUnloaded = useCallback(
     async (member) => {
@@ -95,17 +108,29 @@ const HomePanorama = ({ articleActivation, liveEntryById, othersById, polyglot, 
         return
       }
       pendingIdRef.current = String(member.id)
+      // The tap's context: the article opens only if the reader is still exactly there when the
+      // fetch answers.
+      const tappedPath = location.pathname
+      const tappedRevision = getDataSessionRevision()
+      const stillWhereTapped = () =>
+        mountedRef.current &&
+        pathRef.current === tappedPath &&
+        getDataSessionRevision() === tappedRevision
       try {
         const prepared = prepareEntry(await getEntry(member.id))
-        articleActivation.openInReactFlux(prepared)
+        if (stillWhereTapped()) {
+          articleActivation.openInReactFlux(prepared)
+        }
       } catch {
-        // The article's own address in the app: the reader shows its own error state there.
-        navigate(buildEntryDetailPath(baseHref, member.id))
+        if (stillWhereTapped()) {
+          // The article's own address in the app: the reader shows its own error state there.
+          navigate(buildEntryDetailPath(basePath, member.id))
+        }
       } finally {
         pendingIdRef.current = null
       }
     },
-    [articleActivation, baseHref, navigate],
+    [articleActivation, basePath, location.pathname, navigate],
   )
 
   // The same activation as every other card, except that a tap on an article that is not loaded
