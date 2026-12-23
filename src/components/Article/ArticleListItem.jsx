@@ -3,8 +3,9 @@ import { useStore } from "@nanostores/react"
 import { memo } from "react"
 
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import TimeLabel from "@/components/ui/TimeLabel"
+import useDateLabels from "@/hooks/useDateLabels"
 import { articleListItemSettingsState } from "@/store/settingsState"
-import { generateReadingTime, generateRelativeTime } from "@/utils/date"
 
 import "./ArticleListItem.css"
 
@@ -26,6 +27,7 @@ const ArticleListItem = ({
 }) => {
   const { showDetailedRelativeTime, showEstimatedReadingTime, showFeedIcon, showListSummary } =
     useStore(articleListItemSettingsState)
+  const { generateReadingTime } = useDateLabels()
   const listSummary = getListSummary(previewContent)
 
   return (
@@ -62,9 +64,11 @@ const ArticleListItem = ({
           className="list-entry-star"
           style={{ opacity: entry.starred ? 1 : 0 }}
         />
-        <time className="list-entry-time" dateTime={entry.published_at}>
-          {generateRelativeTime(entry.published_at, showDetailedRelativeTime)}
-        </time>
+        <TimeLabel
+          className="list-entry-time"
+          detailed={showDetailedRelativeTime}
+          value={entry.published_at}
+        />
       </div>
     </div>
   )

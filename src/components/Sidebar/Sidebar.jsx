@@ -27,6 +27,7 @@ import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import CountBadge from "@/components/ui/CountBadge"
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import { FullDate } from "@/components/ui/TimeLabel"
 import useAppData from "@/hooks/useAppData"
 import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -45,7 +46,6 @@ import { settingsState, updateSettings } from "@/store/settingsState"
 import { expandedCategoriesState, setExpandedCategories } from "@/store/sidebarState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { PRODUCT_NAME } from "@/utils/constants"
-import { generateReadableDate } from "@/utils/date"
 import hasProviderReportedFeedError from "@/utils/feed-health"
 import { createEntityHomeTarget, isSameHomeTarget } from "@/utils/home-page"
 import {
@@ -432,7 +432,7 @@ const FeedMenuItem = ({
                 {feed.checked_at && (
                   <div className="feed-health-checked-at">
                     <span>{polyglot.t("feed_table.table_checked_at")}</span>
-                    <time dateTime={feed.checked_at}>{generateReadableDate(feed.checked_at)}</time>
+                    <FullDate value={feed.checked_at} />
                   </div>
                 )}
                 <Button

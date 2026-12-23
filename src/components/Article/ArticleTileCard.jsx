@@ -7,14 +7,11 @@ import MediaLabel from "./MediaLabel"
 import ResponsiveCover from "./ResponsiveCover"
 
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import TimeLabel from "@/components/ui/TimeLabel"
 import useCardTint from "@/hooks/useCardTint"
+import useDateLabels from "@/hooks/useDateLabels"
 import useEntryCover from "@/hooks/useEntryCover"
 import { articleGridCardSettingsState } from "@/store/settingsState"
-import {
-  generateCompactRelativeTime,
-  generateReadingTime,
-  generateRelativeTime,
-} from "@/utils/date"
 
 import "./ArticleTileCard.css"
 
@@ -37,6 +34,7 @@ const ArticleTileCard = ({
     useStore(articleGridCardSettingsState)
   const { cover, hasCandidates, onError, onLoad } = useEntryCover(entry)
   const tint = useCardTint(entry)
+  const { generateReadingTime } = useDateLabels()
 
   return (
     <div
@@ -77,11 +75,12 @@ const ArticleTileCard = ({
             {sourceName}
           </span>
           <span aria-hidden="true" className="row-card-divider" />
-          <time className="tile-card-time" dateTime={entry.published_at}>
-            {showDetailedRelativeTime
-              ? generateRelativeTime(entry.published_at, true)
-              : generateCompactRelativeTime(entry.published_at)}
-          </time>
+          <TimeLabel
+            compact
+            className="tile-card-time"
+            detailed={showDetailedRelativeTime}
+            value={entry.published_at}
+          />
           {showEstimatedReadingTime && (
             <span className="tile-card-reading-time">
               · {generateReadingTime(entry.reading_time)}

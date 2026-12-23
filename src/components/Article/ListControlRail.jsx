@@ -22,10 +22,10 @@ import SidebarTrigger from "./SidebarTrigger.jsx"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import useDateLabels from "@/hooks/useDateLabels"
 import { setActiveContent } from "@/store/contentState"
 import { isArticleListDateFilterActive } from "@/utils/article-list-filter-scope"
 import { fallbackTint } from "@/utils/card-tint"
-import { formatLocalizedDate } from "@/utils/date"
 import { LIST_RAIL_BUTTON_ORDER, resolveListRailVisibleButtons } from "@/utils/list-rail-buttons"
 import { pickHeroImage } from "@/utils/list-views"
 
@@ -75,9 +75,10 @@ const ListControlRail = ({
   onMarkSelectedRead,
   onRefresh,
 }) => {
-  // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: memoizing it is a change of its own, to be measured.
+  // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: measured, and not worth its size (roadmap, 2026-12-23).
   "use no memo"
 
+  const { formatLocalizedDate } = useDateLabels()
   const railMoreTriggerRef = useRef(null)
   const isSourceView = infoFrom === "category" || infoFrom === "feed"
   const showCount = isArticleListReady && !articleListError && count >= 0

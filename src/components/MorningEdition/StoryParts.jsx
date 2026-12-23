@@ -1,6 +1,6 @@
 import { IconStar, IconStarFill } from "@arco-design/web-react/icon"
 
-import { generateRelativeTime } from "@/utils/date"
+import TimeLabel from "@/components/ui/TimeLabel"
 
 /** "SOURCE · 9 hours ago", and a quiet "Read" once the story has been read. */
 export const StoryEyebrow = ({ entry, isRead, polyglot }) => {
@@ -16,9 +16,7 @@ export const StoryEyebrow = ({ entry, isRead, polyglot }) => {
           {" · "}
         </span>
       )}
-      {entry.published_at && (
-        <time dateTime={entry.published_at}>{generateRelativeTime(entry.published_at)}</time>
-      )}
+      {entry.published_at && <TimeLabel value={entry.published_at} />}
     </p>
   )
 }

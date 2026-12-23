@@ -6,15 +6,12 @@ import { memo } from "react"
 import ResponsiveCover from "./ResponsiveCover"
 
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import TimeLabel from "@/components/ui/TimeLabel"
+import useDateLabels from "@/hooks/useDateLabels"
 import useEntryCover from "@/hooks/useEntryCover"
 import useWindowClass from "@/hooks/useWindowClass"
 import { articleCardSettingsState } from "@/store/settingsState"
 import getArticleCardCoverGeometry from "@/utils/article-card-cover-geometry"
-import {
-  generateCompactRelativeTime,
-  generateReadingTime,
-  generateRelativeTime,
-} from "@/utils/date"
 
 import "./ArticleCard.css"
 
@@ -86,6 +83,7 @@ const ArticleCard = ({
     summaryLines,
   } = useStore(articleCardSettingsState)
   const coverDisplayMode = coverDisplayModeOverride ?? coverDisplayModeSetting
+  const { generateReadingTime } = useDateLabels()
   const { isCompact } = useWindowClass()
   const { candidates, cover, hasCandidates, onError, onLoad } = useEntryCover(entry)
   const coverEntry = {
@@ -119,11 +117,12 @@ const ArticleCard = ({
           {"\u00A0"}
           <span aria-hidden="true">·</span>{" "}
           {entry.starred && <IconStarFill aria-hidden="true" className="icon-starred" />}
-          <time className="card-time" dateTime={entry.published_at}>
-            {showDetailedRelativeTime
-              ? generateRelativeTime(entry.published_at, true)
-              : generateCompactRelativeTime(entry.published_at)}
-          </time>{" "}
+          <TimeLabel
+            compact
+            className="card-time"
+            detailed={showDetailedRelativeTime}
+            value={entry.published_at}
+          />{" "}
           {showEstimatedReadingTime && (
             <span className="card-compact-reading-time">
               <span aria-hidden="true">·</span> {generateReadingTime(entry.reading_time)}
@@ -167,9 +166,11 @@ const ArticleCard = ({
               className="icon-starred"
               style={{ opacity: entry.starred ? 1 : 0 }}
             />
-            <time className="card-time" dateTime={entry.published_at}>
-              {generateRelativeTime(entry.published_at, showDetailedRelativeTime)}
-            </time>
+            <TimeLabel
+              className="card-time"
+              detailed={showDetailedRelativeTime}
+              value={entry.published_at}
+            />
             {quickActions}
           </div>
         </div>

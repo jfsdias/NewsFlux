@@ -4,10 +4,10 @@ import { useId, useMemo, useRef, useState } from "react"
 
 import SourceChip from "./HomeSourceChip"
 
+import TimeLabel from "@/components/ui/TimeLabel"
 import useHomeCoverageSplit from "@/hooks/useHomeCoverageSplit"
 import useSourceNames from "@/hooks/useHomeSourceNames"
 import { settingsState } from "@/store/settingsState"
-import { generateRelativeTime } from "@/utils/date"
 import { describeHomeCoverage } from "@/utils/home-coverage"
 import { getEditorialTitle } from "@/utils/home-editorial-intelligence"
 
@@ -168,12 +168,11 @@ const HomeCoverage = ({ articleActivation, entry, others, polyglot, reason, vari
                   >
                     <span className="home-coverage-member-meta">
                       <SourceChip feed={memberSource.feed} name={member.sourceLabel} />
-                      <time
+                      <TimeLabel
                         className="home-coverage-member-time"
-                        dateTime={member.publishedAt ?? undefined}
-                      >
-                        {generateRelativeTime(member.publishedAt, showDetailedRelativeTime)}
-                      </time>
+                        detailed={showDetailedRelativeTime}
+                        value={member.publishedAt}
+                      />
                     </span>
                     <span className="home-essentials-other-title home-coverage-member-title">
                       {title}

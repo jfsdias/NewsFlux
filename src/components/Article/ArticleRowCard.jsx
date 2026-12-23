@@ -7,14 +7,11 @@ import MediaLabel from "./MediaLabel"
 import ResponsiveCover from "./ResponsiveCover"
 
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import TimeLabel from "@/components/ui/TimeLabel"
+import useDateLabels from "@/hooks/useDateLabels"
 import useEntryCover from "@/hooks/useEntryCover"
 import useWindowClass from "@/hooks/useWindowClass"
 import { articleCardSettingsState } from "@/store/settingsState"
-import {
-  generateCompactRelativeTime,
-  generateReadingTime,
-  generateRelativeTime,
-} from "@/utils/date"
 import { getRowThumbnailSize } from "@/utils/list-views"
 
 import "./ArticleRowCard.css"
@@ -42,6 +39,7 @@ const ArticleRowCard = ({
     showFeedIcon,
     summaryLines,
   } = useStore(articleCardSettingsState)
+  const { generateReadingTime } = useDateLabels()
   const { isCompact } = useWindowClass()
   const { cover, hasCandidates, onError, onLoad } = useEntryCover(entry)
   const showThumbnail = coverDisplayMode !== "none" && hasCandidates
@@ -73,11 +71,12 @@ const ArticleRowCard = ({
             {sourceName}
           </span>
           <span aria-hidden="true" className="row-card-divider" />
-          <time className="row-card-time" dateTime={entry.published_at}>
-            {showDetailedRelativeTime
-              ? generateRelativeTime(entry.published_at, true)
-              : generateCompactRelativeTime(entry.published_at)}
-          </time>
+          <TimeLabel
+            compact
+            className="row-card-time"
+            detailed={showDetailedRelativeTime}
+            value={entry.published_at}
+          />
           {showEstimatedReadingTime && (
             <span className="row-card-reading-time">
               · {generateReadingTime(entry.reading_time)}

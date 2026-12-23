@@ -213,6 +213,33 @@ export default [
     },
   },
   {
+    // These read the language and the clock from outside React: called while rendering, a compiled
+    // component keeps their first answer for ever.
+    files: ["src/components/**/*.jsx", "src/pages/**/*.jsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@/utils/date",
+              importNames: [
+                "formatLocalizedDate",
+                "formatSectionDate",
+                "formatShortDate",
+                "generateCompactRelativeTime",
+                "generateReadableDate",
+                "generateReadingTime",
+                "generateRelativeTime",
+              ],
+              message: "Use @/hooks/useDateLabels or @/components/ui/TimeLabel.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["src/components/Article/ArticleTOC.jsx", "src/main.jsx", "src/routes.jsx"],
     rules: {
       "unicorn/filename-case": "off",

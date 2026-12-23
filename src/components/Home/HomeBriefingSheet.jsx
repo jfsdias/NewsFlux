@@ -4,9 +4,9 @@ import classNames from "classnames"
 import { useId, useState } from "react"
 
 import AccessibleModal from "@/components/ui/AccessibleModal"
+import TimeLabel from "@/components/ui/TimeLabel"
 import useWindowClass from "@/hooks/useWindowClass"
 import bookFoldState from "@/store/bookFoldState"
-import { generateRelativeTime } from "@/utils/date"
 
 import "./HomeBriefing.css"
 
@@ -15,7 +15,7 @@ const BriefingTime = ({ asOf, publishedAt }) => {
   if (!Number.isFinite(Date.parse(publishedAt))) {
     return null
   }
-  return <time dateTime={publishedAt}>{generateRelativeTime(publishedAt, false, asOf)}</time>
+  return <TimeLabel asOf={asOf} value={publishedAt} />
 }
 
 const storyTitle = (story, untitled) =>

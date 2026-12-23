@@ -1,39 +1,44 @@
 import { IconArrowUp, IconLaunch, IconRight } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 
+import { useTimeLabels } from "@/hooks/useDateLabels"
 import { polyglotState } from "@/hooks/useLanguage"
 import useReaderCommands from "@/hooks/useReaderCommands"
-import { generateRelativeTime } from "@/utils/date"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 
-const NeighborBlock = ({ entry, kind, label, onNavigate, disabled, untitled, ariaLabel }) => (
-  <button
-    aria-label={ariaLabel}
-    className={`article-end__block article-end__block--${kind}`}
-    data-testid={`article-end-${kind}`}
-    disabled={disabled}
-    type="button"
-    onClick={onNavigate}
-  >
-    <span className="article-end__text">
-      <span className="article-end__kind">{label}</span>
-      {entry && (
-        <>
-          <span className="article-end__title">{getEntryDisplayTitle(entry.title, untitled)}</span>
-          <span className="article-end__meta">
-            {[entry.feed?.title, generateRelativeTime(entry.published_at)]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        </>
+const NeighborBlock = ({ entry, kind, label, onNavigate, disabled, untitled, ariaLabel }) => {
+  const { generateRelativeTime } = useTimeLabels()
+  return (
+    <button
+      aria-label={ariaLabel}
+      className={`article-end__block article-end__block--${kind}`}
+      data-testid={`article-end-${kind}`}
+      disabled={disabled}
+      type="button"
+      onClick={onNavigate}
+    >
+      <span className="article-end__text">
+        <span className="article-end__kind">{label}</span>
+        {entry && (
+          <>
+            <span className="article-end__title">
+              {getEntryDisplayTitle(entry.title, untitled)}
+            </span>
+            <span className="article-end__meta">
+              {[entry.feed?.title, generateRelativeTime(entry.published_at)]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          </>
+        )}
+      </span>
+      {entry?.coverSource && (
+        <img alt="" className="article-end__thumb" loading="lazy" src={entry.coverSource} />
       )}
-    </span>
-    {entry?.coverSource && (
-      <img alt="" className="article-end__thumb" loading="lazy" src={entry.coverSource} />
-    )}
-    <IconRight aria-hidden="true" className="article-end__chevron" />
-  </button>
-)
+      <IconRight aria-hidden="true" className="article-end__chevron" />
+    </button>
+  )
+}
 
 /**
  * Immersive reader: one soft "Next: <title>" card. Pulling up past the end fills it (the pull's

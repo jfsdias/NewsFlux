@@ -2,7 +2,7 @@ import { Tag, Typography } from "@arco-design/web-react"
 import { Link } from "react-router"
 
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
-import { formatShortDate, generateReadingTime } from "@/utils/date"
+import useDateLabels from "@/hooks/useDateLabels"
 
 const ReaderArticleHeader = ({
   activeContent,
@@ -22,9 +22,10 @@ const ReaderArticleHeader = ({
   sourceUrl,
   titleAlignment,
 }) => {
-  // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: memoizing it is a change of its own, to be measured.
+  // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: measured, and not worth its size (roadmap, 2026-12-23).
   "use no memo"
 
+  const { formatShortDate, generateReadingTime } = useDateLabels()
   const metaParts = [
     activeContent.author,
     formatShortDate(activeContent.published_at),

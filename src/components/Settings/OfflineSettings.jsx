@@ -5,11 +5,11 @@ import { useEffect, useState } from "react"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
+import { useTimeLabels } from "@/hooks/useDateLabels"
 import { polyglotState } from "@/hooks/useLanguage"
 import { isNative } from "@/platform/runtime"
 import { offlineState } from "@/store/offlineState"
 import { settingsState, updateSettings } from "@/store/settingsState"
-import { generateRelativeTime } from "@/utils/date"
 import { isBrowserOffline, loadOfflineRuntime, syncOfflineCopy } from "@/utils/offline-reading"
 import { OFFLINE_ARTICLE_LIMITS } from "@/utils/settings-options"
 
@@ -73,6 +73,7 @@ const OfflineSettings = () => {
   const { polyglot } = useStore(polyglotState)
   const { offlineArticleLimit } = useStore(settingsState, { keys: ["offlineArticleLimit"] })
   const { syncing } = useStore(offlineState, { keys: ["syncing"] })
+  const { generateRelativeTime } = useTimeLabels()
   const supported = isSupported()
   const online = useOnlineStatus()
   const [manualSync, setManualSync] = useState(false)
