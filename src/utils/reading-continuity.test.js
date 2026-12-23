@@ -30,6 +30,25 @@ test("rejects malformed, unknown-version and out-of-range records", () => {
     )
   }
 })
+test("keeps the line being read, and only its two numbers", () => {
+  const line = { text: 1200, gap: -8.5 }
+  const saved = upsertContinuity(null, { ...reader, line: { ...line, words: "secret" } })
+  assert.deepEqual(saved.records, [{ ...reader, line }])
+  // A position without a usable line still has its offset.
+  for (const bad of [
+    null,
+    { text: -1, gap: 0 },
+    { text: 1.5, gap: 0 },
+    { text: 5, gap: Infinity },
+    { text: 5, gap: 1_000_000 },
+  ]) {
+    assert.deepEqual(upsertContinuity(null, { ...reader, line: bad }).records, [reader])
+  }
+  assert.equal(
+    "line" in upsertContinuity(null, { ...reader, kind: "list", line }).records[0],
+    false,
+  )
+})
 test("drops unrelated fields and preserves independent account and content scopes", () => {
   let storage = upsertContinuity(null, { ...reader, content: "secret" })
   storage = upsertContinuity(storage, { ...reader, account: "c".repeat(64) })

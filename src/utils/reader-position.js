@@ -1,4 +1,5 @@
-// A position is usable only for exactly the same article body.
+// A position is usable only for exactly the same article body. `line` is null in positions saved
+// before the line of text was recorded, and where the article has none: only the offset is left.
 export const findReaderPosition = (records, account, entryId, contentFingerprint) => {
   if (
     !Array.isArray(records) ||
@@ -20,7 +21,7 @@ export const findReaderPosition = (records, account, entryId, contentFingerprint
     Number.isFinite(record.offset) &&
     record.offset >= 0 &&
     record.offset <= 10_000_000
-    ? record.offset
+    ? { line: record.line ?? null, offset: record.offset }
     : null
 }
 
