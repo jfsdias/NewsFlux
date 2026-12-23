@@ -5,7 +5,6 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import io.github.jfsdias.newsflux.core.Refresher
 import io.github.jfsdias.newsflux.core.Store
-import io.github.jfsdias.newsflux.shortcuts.Shortcuts
 import io.github.jfsdias.newsflux.widget.Widgets
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
@@ -26,7 +25,6 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
                 is Refresher.Outcome.Ok -> {
                     Notifier(context).announce(outcome)
                     Widgets.refreshAll(context)
-                    Shortcuts.refresh(context)
                     DigestScheduler.scheduleAll(context)
                 }
                 is Refresher.Outcome.AuthStopped -> {

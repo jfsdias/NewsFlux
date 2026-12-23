@@ -6,6 +6,7 @@ import io.github.jfsdias.newsflux.core.ChangeQueue
 import io.github.jfsdias.newsflux.core.Credentials
 import io.github.jfsdias.newsflux.core.Html
 import io.github.jfsdias.newsflux.core.KeyValueStore
+import io.github.jfsdias.newsflux.core.MenuEntry
 import io.github.jfsdias.newsflux.core.Merge
 import io.github.jfsdias.newsflux.core.MinifluxClient
 import io.github.jfsdias.newsflux.core.NotificationSettings
@@ -893,5 +894,52 @@ class VoiceSearchTest {
         assertEquals(listOf(9L), found.map { it.id })
         val s = snap(story(1).copy(title = "Ação no mercado", source = "Valor"))
         assertEquals(listOf(1L), match("acao mercado", emptyList(), s).map { it.id })
+    }
+}
+
+class IconMenuTest {
+    private fun source(id: Long, title: String = "Source $id") = Source(id, title, "")
+    private fun feed(id: Long, title: String = "Source $id") = MenuEntry.Feed(id, title)
+    private val places = listOf(MenuEntry.CatchUp, MenuEntry.Saved)
+
+    @Test
+    fun keepsTheOrderOfTheLastOpenedWithTheCurrentTitles() {
+        val published = listOf(source(1, "Renamed"), source(2), source(3))
+        assertEquals(
+            listOf(feed(3), feed(1, "Renamed")),
+            MenuEntry.choose(listOf(source(3), source(1, "Old name")), published, 5),
+        )
+    }
+
+    @Test
+    fun leavesOutGoneSourcesAndRepeatedIds() {
+        val quick = listOf(source(9), source(2), source(2))
+        assertEquals(listOf(feed(2)), MenuEntry.choose(quick, listOf(source(2)), 5))
+    }
+
+    @Test
+    fun catchUpAndSavedWhileThereIsNoSource() {
+        assertEquals(places, MenuEntry.choose(emptyList(), listOf(source(1)), 5))
+        assertEquals(places, MenuEntry.choose(listOf(source(9)), listOf(source(1)), 5))
+        assertEquals(places, MenuEntry.choose(listOf(source(1)), emptyList(), 5))
+    }
+
+    @Test
+    fun neverMoreThanTheLimit() {
+        val all = listOf(source(1), source(2), source(3))
+        assertEquals(listOf(feed(1), feed(2)), MenuEntry.choose(all, all, 2))
+        assertEquals(listOf<MenuEntry>(MenuEntry.CatchUp), MenuEntry.choose(emptyList(), all, 1))
+        assertEquals(emptyList<MenuEntry>(), MenuEntry.choose(all, all, -1))
+    }
+
+    @Test
+    fun quickSourcesAreAtMostThreeAndGoWithTheAccount() {
+        val four = JSONArray((1..4).map { JSONObject().put("id", it).put("title", "S$it") })
+        assertNull(Source.parseList(four, Source.MAX_QUICK))
+        val store = Store(MemoryKv())
+        store.saveQuickSources(listOf(source(1)))
+        assertEquals(listOf(source(1)), store.getQuickSources())
+        store.clearAccount(includingSettings = false)
+        assertTrue(store.getQuickSources().isEmpty())
     }
 }

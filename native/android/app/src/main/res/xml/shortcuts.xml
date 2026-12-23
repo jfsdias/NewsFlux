@@ -1,32 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
-        android:icon="@drawable/shortcut_catch_up"
-        android:shortcutId="catch_up"
-        android:shortcutShortLabel="@string/shortcut_catch_up">
-        <intent
-            android:action="android.intent.action.VIEW"
-            android:data="newsflux://open/catch-up"
-            android:targetClass="io.github.jfsdias.newsflux.intents.LinkActivity"
-            android:targetPackage="io.github.jfsdias.newsflux" />
-    </shortcut>
-    <shortcut
         android:icon="@drawable/shortcut_listen"
         android:shortcutId="listen"
         android:shortcutShortLabel="@string/tile_listen">
         <intent
             android:action="android.intent.action.VIEW"
             android:data="newsflux://open/listen"
-            android:targetClass="io.github.jfsdias.newsflux.intents.LinkActivity"
-            android:targetPackage="io.github.jfsdias.newsflux" />
-    </shortcut>
-    <shortcut
-        android:icon="@drawable/shortcut_starred"
-        android:shortcutId="starred"
-        android:shortcutShortLabel="@string/list_starred">
-        <intent
-            android:action="android.intent.action.VIEW"
-            android:data="newsflux://open/starred"
             android:targetClass="io.github.jfsdias.newsflux.intents.LinkActivity"
             android:targetPackage="io.github.jfsdias.newsflux" />
     </shortcut>
