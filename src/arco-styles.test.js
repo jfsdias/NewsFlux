@@ -23,7 +23,7 @@ const listSourceFiles = (dir) =>
 // Styles only needed by lazily loaded chunks live in their own module so they stay out of the
 // render-blocking entry CSS. Each module must be imported by the chunk that renders the component.
 const DEFERRED_STYLE_OWNERS = {
-  "arco-date-picker.js": "components/Article/SearchAndSortBar.jsx",
+  "arco-date-picker.js": "components/Article/ListDateFilter.jsx",
   "arco-styles-settings.js": "components/Settings/SettingsTabs.jsx",
 }
 // The entry CSS (src/arco-styles.js, including each component's own dependencies) must not grow
