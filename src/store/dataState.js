@@ -13,6 +13,7 @@ const createResourceLoadState = () => ({
   error: null,
 })
 
+/** @returns {import("@/app-types").DataState} */
 const createDefaultValue = (sessionRevision = 0) => ({
   sessionRevision,
   unreadInfo: {},

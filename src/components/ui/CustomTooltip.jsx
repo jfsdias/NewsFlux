@@ -4,6 +4,7 @@ import { forwardRef } from "react"
 
 import { canPreciselyHoverState } from "@/hooks/useScreenWidth"
 
+/** @type {import("react").ForwardRefExoticComponent<import("react").PropsWithChildren<import("@arco-design/web-react").TooltipProps> & import("react").RefAttributes<import("@arco-design/web-react/es/Tooltip").TooltipHandle>>} */
 const CustomTooltip = forwardRef(({ disabled, ...props }, ref) => {
   const canPreciselyHover = useStore(canPreciselyHoverState)
 

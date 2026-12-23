@@ -166,6 +166,7 @@ const muteMatchesEntry = (mute, entry, scope) =>
     ? mute.scope === scope && Number(entry.feed?.id ?? entry.feed_id) === mute.feedId
     : normalizedTextMatchesTerm(getEntryText(entry), mute.term)
 
+/** @type {readonly import("@/app-types").Entry[]} */
 const NO_HIDDEN = Object.freeze([])
 
 // Splits entries into the visible list (order preserved) and the hidden ones with the mutes that

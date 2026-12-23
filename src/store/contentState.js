@@ -19,6 +19,7 @@ import { withFetchedContent } from "@/utils/fetched-content"
 import { partitionMutedEntries } from "@/utils/mutes"
 import createSetter, { selectStore } from "@/utils/nanostores"
 
+/** @type {import("@/app-types").ContentState} */
 const defaultValue = {
   activeContent: null, // Article currently open in the reader
   articleListError: false,

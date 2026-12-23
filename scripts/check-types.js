@@ -16,6 +16,7 @@ const printAll = (prefix, files) => {
   }
 }
 
+/** The files with errors. Throws when tsc did not really check them. */
 const runTsc = () => {
   const run = spawnSync("pnpm", ["exec", "tsc", "-p", TSCONFIG, "--noEmit", "--pretty", "false"], {
     cwd: ROOT,
@@ -28,7 +29,11 @@ const runTsc = () => {
     throw new Error(run.stderr || run.stdout || "tsc did not run")
   }
 
-  return `${run.stdout ?? ""}\n${run.stderr ?? ""}`
+  const files = parseTscErrors(`${run.stdout ?? ""}\n${run.stderr ?? ""}`)
+  if (run.status === 2 && files.length === 0) {
+    throw new Error("tsc reported errors but named no file")
+  }
+  return files
 }
 
 const readBaseline = () => {
@@ -72,7 +77,7 @@ const update = (filesWithErrors, baseline, acceptNew) => {
 
 const main = () => {
   const args = new Set(process.argv.slice(2))
-  const filesWithErrors = parseTscErrors(runTsc())
+  const filesWithErrors = runTsc()
   const baseline = readBaseline()
 
   if (args.has("--accept-new")) {

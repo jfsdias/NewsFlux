@@ -135,6 +135,11 @@ export const formatNavigationBadge = (count, { max = NAVIGATION_BADGE_MAX } = {}
   return numericCount > max ? `${max}+` : String(numericCount)
 }
 
+/**
+ * @param {string} label
+ * @param {number} count
+ * @param {{ countType?: string, polyglot?: import("@/app-types").Polyglot, showZero?: boolean }} [options]
+ */
 export const formatNavigationCountLabel = (
   label,
   count,

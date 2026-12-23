@@ -40,4 +40,6 @@ name those paths in their `paths:` filters.
    has no layout, so anything geometric stays in `e2e/`.
 9. `pnpm types:check` type-checks every `src/` file via `tsconfig.types.json` and fails on errors
    in any file not on `types-baseline.json` (a listed file that now checks cleanly is stale). A
-   file leaves the list by fixing its errors, then `node scripts/check-types.js --update`.
+   file leaves the list by fixing its errors, then `node scripts/check-types.js --update`. State the
+   real type in JSDoc; shared shapes live in `src/app-types.d.ts`. ESLint refuses `any` and
+   `@ts-ignore`, which would empty the list without checking anything.

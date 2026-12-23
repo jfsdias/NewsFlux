@@ -45,6 +45,7 @@ const installWindow = ({ media }) => {
  * it and returns `{ container, rerender, unmount }`; `act` wraps anything that changes state.
  * `media` lists the media queries that match. The interface is in English. Call `close` in `after`.
  */
+// eslint-disable-next-line import/prefer-default-export -- the named export is the module API (the knip gate tracks it)
 export const createDomHarness = async ({ media = {} } = {}) => {
   const window = installWindow({ media })
   const [{ act, createElement }, { createRoot }] = await Promise.all([
@@ -111,5 +112,3 @@ export const createDomHarness = async ({ media = {} } = {}) => {
     },
   }
 }
-
-export default createDomHarness

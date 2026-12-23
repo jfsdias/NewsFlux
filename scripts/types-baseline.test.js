@@ -20,6 +20,13 @@ test("parseTscErrors collects the sorted files with errors and ignores other lin
   assert.throws(() => parseTscErrors(null), /must be a string/)
 })
 
+test("parseTscErrors refuses a run whose configuration failed", () => {
+  assert.throws(
+    () => parseTscErrors("error TS5102: Option 'baseUrl' has been removed.\n"),
+    /could not check the files: error TS5102/,
+  )
+})
+
 const notGone = (file) => file !== "src/gone.js"
 
 test("compareToBaseline fails on a new file with errors and on a stale entry", () => {

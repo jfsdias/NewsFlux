@@ -10,6 +10,9 @@
 
 const ERROR_LINE = /^(?<file>.+)\(\d+,\d+\): error TS\d+/
 
+// A diagnostic without a file is about the configuration: the files were not really checked.
+const CONFIG_ERROR_LINE = /^error TS\d+: .+/m
+
 const sortedUnique = (values) => [...new Set(values)].toSorted()
 
 const isPathList = (value) =>
@@ -20,7 +23,8 @@ const isPathList = (value) =>
 
 /**
  * The sorted file paths that have at least one error in a `tsc --pretty false` output. Lines that
- * are not error diagnostics are ignored, so a crash banner or a summary line cannot sneak in.
+ * are not error diagnostics are ignored, so a crash banner or a summary line cannot sneak in; an
+ * error of the configuration itself throws, so that a run that checked nothing never counts.
  *
  * @param {string} output
  * @returns {string[]}
@@ -28,6 +32,10 @@ const isPathList = (value) =>
 export const parseTscErrors = (output) => {
   if (typeof output !== "string") {
     throw new TypeError("tsc output must be a string")
+  }
+  const configError = CONFIG_ERROR_LINE.exec(output)
+  if (configError) {
+    throw new Error(`tsc could not check the files: ${configError[0]}`)
   }
   const files = new Set()
   for (const line of output.split("\n")) {

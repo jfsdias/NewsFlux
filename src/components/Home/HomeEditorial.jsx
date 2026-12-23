@@ -85,7 +85,7 @@ const currentHomeSessionKey = () => {
   })
 }
 
-const EMPTY_ENTRIES = Object.freeze([])
+const EMPTY_ENTRIES = Object.freeze(/** @type {import("@/app-types").Entry[]} */ ([]))
 
 const HomeEditorial = ({
   cardsRef,

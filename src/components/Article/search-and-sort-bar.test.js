@@ -36,7 +36,7 @@ document.body.append(rail)
 
 const settle = () =>
   act(async () => {
-    for (let tick = 0; tick < 10; tick += 1) {
+    for (let tick = 0; tick < 30; tick += 1) {
       await new Promise((resolve) => setTimeout(resolve, 0))
     }
   })
@@ -97,7 +97,12 @@ const menuItemNames = () =>
 const sortLabel = () =>
   settingsState.get().orderDirection === "desc" ? "Newest first" : "Oldest first"
 
-after(dom.close)
+// The lazily imported SmartViews chunk can still be loading when the last test ends; let it
+// finish before the Vite server closes, or its fetch rejects after the run.
+after(async () => {
+  await new Promise((resolve) => setTimeout(resolve, 250))
+  await dom.close()
+})
 afterEach(async () => {
   await dom.cleanup()
   rail.replaceChildren()
