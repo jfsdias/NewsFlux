@@ -12,7 +12,12 @@ import {
 import { get24HoursAgoTimestamp, getDayEndTimestamp, getTimestamp } from "@/utils/date"
 import { updateEntryIdsInBatches as updateEntryIdsInBatchesWithAcknowledgement } from "@/utils/entry-id-batches"
 import { isolateEntryList, requireUsablePage } from "@/utils/entry-list-isolation"
-import { buildHomeEntryRequest, buildHomeRecentReadRequest } from "@/utils/home-entry-request"
+import {
+  buildHomeEntryRequest,
+  buildHomeRecentReadRequest,
+  buildPanoramaEntriesRequest,
+  buildPanoramaUnreadIdsRequest,
+} from "@/utils/home-entry-request"
 import {
   validateMinifluxEntry,
   validateMinifluxEntryList,
@@ -265,7 +270,14 @@ const buildEntriesUrl = (baseParams, extraParams = {}, applyDateFilter = true) =
   return `${baseUrl}?${queryParams}`
 }
 
-const getEntryIds = async ({ status, starred, offset = 0, limit } = {}) => {
+const getEntryIds = async ({
+  status,
+  starred,
+  offset = 0,
+  limit,
+  publishedAfter = null,
+  afterEntryId = null,
+} = {}) => {
   const queryParams = new URLSearchParams({
     offset,
     limit: Math.min(limit ?? MAX_ENTRY_IDS_PER_PAGE, MAX_ENTRY_IDS_PER_PAGE),
@@ -277,6 +289,15 @@ const getEntryIds = async ({ status, starred, offset = 0, limit } = {}) => {
 
   if (typeof starred === "boolean") {
     queryParams.append("starred", starred)
+  }
+
+  // Only the panorama band passes these; every other caller keeps its exact URL.
+  if (publishedAfter !== null) {
+    queryParams.append("published_after", String(publishedAfter))
+  }
+
+  if (afterEntryId !== null) {
+    queryParams.append("after_entry_id", String(afterEntryId))
   }
 
   return apiClient.get(`/v1/entries/ids?${queryParams}`)
@@ -376,6 +397,42 @@ export const getHomeRecentReadEntries = async ({ now = Date.now() } = {}) => {
     ),
   )
 }
+
+// One page of the panorama band's headline rows (NF-0906): every entry of the last 24 h, read or
+// not, ordered by id newest first, no status, no date filter. The id filters are omitted when
+// null: the first page of a run starts at the newest entry, later pages ask only for ids after the
+// cached `afterEntryId` and stop before `beforeEntryId`. `publishedAfter` is in seconds.
+export const getPanoramaEntries = async ({
+  publishedAfter,
+  afterEntryId = null,
+  beforeEntryId = null,
+  limit = 500,
+} = {}) => {
+  const { order, direction, limit: pageLimit, ...filters } = buildPanoramaEntriesRequest({
+    publishedAfter,
+    afterEntryId,
+    beforeEntryId,
+    limit,
+    showHiddenFeeds: getSettings("showHiddenFeeds"),
+  })
+
+  return getValidatedEntryList(
+    buildEntriesUrl(
+      { baseUrl: "/v1/entries", orderField: order, direction, limit: pageLimit },
+      { ...filters, filterDate: null },
+      false,
+    ),
+  )
+}
+
+// The unread ids of the panorama window, one page (limit 10,000) is enough. `publishedAfter` is in
+// seconds; see buildPanoramaUnreadIdsRequest.
+export const getUnreadEntryIdsSince = (publishedAfter) =>
+  getEntryIds({
+    status: "unread",
+    publishedAfter,
+    limit: MAX_ENTRY_IDS_PER_PAGE,
+  })
 
 export const getProminenceWindow = () =>
   getValidatedEntryList(

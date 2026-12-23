@@ -5,6 +5,7 @@ import { resetFeedIcons } from "@/store/feedIconsState"
 import { getAuthSessionKey } from "@/utils/auth"
 import { clearNotificationSaves } from "@/utils/notification-saves"
 import { clearOfflineData } from "@/utils/offline-reading"
+import { clearPanoramaCache } from "@/utils/home-panorama-cache"
 import { rememberStaleApiKey } from "@/utils/stale-api-keys"
 
 export const resetSessionData = () => {
@@ -13,16 +14,18 @@ export const resetSessionData = () => {
   resetFeedIcons()
 }
 
-// Logging out, or losing the session, also removes the articles saved for offline reading and
-// the saves still waiting from notifications, which must not reach the next account. The
-// session's own API key id is remembered first, so the next password sign-in can delete the key
-// when nothing revoked it (a sign-out forgets it again once its revocation succeeded).
+// Logging out, or losing the session, also removes the articles saved for offline reading, the
+// saves still waiting from notifications and the panorama band's headline rows, which must not
+// reach the next account. The session's own API key id is remembered first, so the next password
+// sign-in can delete the key when nothing revoked it (a sign-out forgets it again once its
+// revocation succeeded).
 export const clearSession = () => {
   rememberStaleApiKey(authState.get())
   resetAuth()
   resetSessionData()
   void clearOfflineData()
   void clearNotificationSaves()
+  clearPanoramaCache()
 }
 
 export const startSession = (auth, serverVersion, currentUser) => {

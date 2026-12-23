@@ -5,6 +5,9 @@ import { test } from "node:test"
 const { buildHomeEntryRequest, buildHomeRecentReadRequest } = await import(
   new URL("home-entry-request.js", import.meta.url)
 )
+const { buildPanoramaEntriesRequest, buildPanoramaUnreadIdsRequest } = await import(
+  new URL("home-entry-request.js", import.meta.url)
+)
 
 const expected = {
   status: "unread",
@@ -111,4 +114,49 @@ test("asks for at most 100 entries read in the last 24 hours, newest first, with
     published_after: nowSeconds - 24 * 3600,
   })
   assert.equal(buildHomeRecentReadRequest({ now, showHiddenFeeds: true }).globally_visible, false)
+})
+
+test("panorama entry pages: id order, no status, visibility, seconds window, id filters only when set", () => {
+  assert.deepEqual(
+    buildPanoramaEntriesRequest({
+      publishedAfter: 1_791_000_000,
+      afterEntryId: null,
+      beforeEntryId: null,
+      limit: 500,
+      showHiddenFeeds: false,
+    }),
+    {
+      order: "id",
+      direction: "desc",
+      limit: 500,
+      globally_visible: true,
+      published_after: 1_791_000_000,
+    },
+  )
+  assert.deepEqual(
+    buildPanoramaEntriesRequest({
+      publishedAfter: 1_791_000_000,
+      afterEntryId: 9_876,
+      beforeEntryId: 8_000,
+      limit: 500,
+      showHiddenFeeds: true,
+    }),
+    {
+      order: "id",
+      direction: "desc",
+      limit: 500,
+      globally_visible: false,
+      published_after: 1_791_000_000,
+      after_entry_id: 9_876,
+      before_entry_id: 8_000,
+    },
+  )
+})
+
+test("panorama unread ids: one page of unread ids since the window start", () => {
+  assert.deepEqual(buildPanoramaUnreadIdsRequest({ publishedAfter: 1_791_000_000 }), {
+    status: "unread",
+    published_after: 1_791_000_000,
+    limit: 10_000,
+  })
 })

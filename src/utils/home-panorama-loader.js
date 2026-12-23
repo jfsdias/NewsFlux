@@ -1,0 +1,113 @@
+// The panorama band's data load (NF-0906): pages of headline rows newest id first, then the unread
+// ids of the window, then the pure merge of home-panorama.js. All I/O is injected (`api`, `cache`,
+// `isCurrent`), so this is testable without a server; the hook wires the real pieces.
+/* eslint-disable import/extensions -- Native Node ESM tests import these modules directly. */
+import {
+  mergePanoramaRows,
+  PANORAMA_WINDOW_MS,
+  panoramaRow,
+  withUnreadIds,
+} from "./home-panorama.js"
+/* eslint-enable import/extensions */
+
+// The window start in seconds, as the API takes it.
+const publishedAfterOf = (now) => Math.floor(now / 1000) - Math.floor(PANORAMA_WINDOW_MS / 1000)
+
+const maxIdOf = (entries) => {
+  let max = null
+  for (const entry of entries) {
+    const id = Number(entry?.id)
+    if (Number.isFinite(id) && (max === null || id > max)) {
+      max = id
+    }
+  }
+  return max
+}
+
+/**
+ * Loads the panorama rows for one run. Pages go newest id first — `afterEntryId` is the cached
+ * `maxId` (only what is new), `beforeEntryId` the smallest id of the previous page — one request at
+ * a time, stopping at a page shorter than `pageSize` or at `maxPages`. Returns
+ * `{ rows, maxId, complete }`, or null when `isCurrent()` turned false (the result is discarded).
+ *
+ * A failed or offline answer throws nothing: the cached rows come back with `complete: false` and
+ * the cached `maxId`, so nothing is skipped the next time; `maxId` only moves forward when every
+ * page of the run arrived. Failed unread ids keep the rows with the status they came with. Only
+ * `panoramaRow`s are kept, never the article text.
+ */
+export const loadPanoramaRows = async ({
+  cache,
+  api,
+  now,
+  isCurrent,
+  pageSize = 500,
+  maxPages = 5,
+}) => {
+  const cachedRows = Array.isArray(cache?.rows) ? cache.rows : []
+  const cachedMaxId = Number.isFinite(cache?.maxId) ? cache.maxId : null
+  const publishedAfter = publishedAfterOf(now)
+
+  const incoming = []
+  let maxId = cachedMaxId
+  let beforeEntryId = null
+  let complete = false
+  for (let page = 0; page < maxPages; page += 1) {
+    if (!isCurrent()) {
+      return null
+    }
+    let response
+    try {
+      response = await api.getPanoramaEntries({
+        publishedAfter,
+        afterEntryId: maxId,
+        beforeEntryId,
+        limit: pageSize,
+      })
+    } catch {
+      return { rows: cachedRows, maxId: cachedMaxId, complete: false }
+    }
+    if (!isCurrent()) {
+      return null
+    }
+    if (!response || response.offline || !Array.isArray(response.entries)) {
+      return { rows: cachedRows, maxId: cachedMaxId, complete: false }
+    }
+    const { entries } = response
+    incoming.push(...entries.map(panoramaRow))
+    const pageMaxId = maxIdOf(entries)
+    if (pageMaxId !== null) {
+      maxId = maxId === null ? pageMaxId : Math.max(maxId, pageMaxId)
+    }
+    if (entries.length > 0) {
+      // Pages come newest id first, so the last entry holds the smallest id.
+      beforeEntryId = Number(entries[entries.length - 1].id)
+    }
+    if (entries.length < pageSize) {
+      complete = true
+      break
+    }
+  }
+  if (!isCurrent()) {
+    return null
+  }
+
+  // Then the unread ids of the window; a failed or offline answer keeps the statuses as they came.
+  let unreadIds = null
+  try {
+    const idsResponse = await api.getUnreadEntryIdsSince(publishedAfter)
+    if (!isCurrent()) {
+      return null
+    }
+    if (idsResponse && !idsResponse.offline && Array.isArray(idsResponse.entry_ids)) {
+      unreadIds = new Set(idsResponse.entry_ids.map(String))
+    }
+  } catch {
+    unreadIds = null
+  }
+  if (!isCurrent()) {
+    return null
+  }
+
+  const merged = mergePanoramaRows(cachedRows, incoming, { now })
+  return { rows: unreadIds === null ? merged : withUnreadIds(merged, unreadIds), maxId, complete }
+}
