@@ -48,12 +48,19 @@ struct WholeTitle: View {
     }
 }
 
-private struct Source: View {
+/// Where the story comes from; when that is known, how old it is.
+private struct Origin: View {
+    let entry: StoriesEntry
     let story: Story
     var onPicture = false
 
+    private var text: String {
+        guard entry.source != nil else { return story.source }
+        return story.published?.formatted(.relative(presentation: .named)) ?? ""
+    }
+
     var body: some View {
-        Text(story.source)
+        Text(text)
             .font(.caption2.weight(.semibold))
             .foregroundStyle(onPicture ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
             .lineLimit(1)
@@ -82,18 +89,27 @@ private struct Buttons: View {
 }
 
 private struct ListenButton: View {
+    let source: SourceEntity?
+
     var body: some View {
-        Button(intent: ListenIntent()) {
-            Label("Listen", systemImage: "headphones")
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .background(Color.accentColor.opacity(0.18), in: .capsule)
+        Group {
+            if let source {
+                Button(intent: ListenSourceIntent(source)) { label }.accessibilityLabel("Listen to \(source.name)")
+            } else {
+                Button(intent: ListenIntent()) { label }.accessibilityLabel("Listen to the Essentials")
+            }
         }
         .buttonStyle(.plain)
         .foregroundStyle(Color.accentColor)
         .widgetAccentable()
-        .accessibilityLabel("Listen to the Essentials")
+    }
+
+    private var label: some View {
+        Label("Listen", systemImage: "headphones")
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(Color.accentColor.opacity(0.18), in: .capsule)
     }
 }
 
@@ -103,10 +119,29 @@ private struct Heading: View {
 
     var body: some View {
         HStack {
-            Text(entry.heading).font(.subheadline.weight(.bold)).foregroundStyle(Color.accentColor).widgetAccentable()
-            Text("\(entry.unread) unread").font(.caption2).foregroundStyle(.secondary)
+            Link(destination: entry.home.link) {
+                HStack(spacing: 6) {
+                    SourceIcon(entry: entry)
+                    Text(entry.heading).font(.subheadline.weight(.bold)).foregroundStyle(Color.accentColor)
+                        .minimumScaleFactor(0.7).widgetAccentable()
+                }
+            }
+            Text("\(entry.unread) unread").font(.caption2).foregroundStyle(.secondary).fixedSize()
             Spacer(minLength: 4)
-            if listens { ListenButton() }
+            if listens { ListenButton(source: entry.source) }
+        }
+    }
+}
+
+private struct SourceIcon: View {
+    let entry: StoriesEntry
+    var side: CGFloat = 18
+
+    var body: some View {
+        if let icon = entry.icon {
+            Image(uiImage: icon).resizable().widgetAccentedRenderingMode(.desaturated)
+                .scaledToFit().frame(width: side, height: side).clipShape(.rect(cornerRadius: side / 4))
+                .accessibilityHidden(true)
         }
     }
 }
@@ -114,14 +149,33 @@ private struct Heading: View {
 private struct Empty: View {
     let entry: StoriesEntry
 
+    private var symbol: String {
+        switch entry.status {
+        case .ready: "checkmark.circle"
+        case .signedOut: "newspaper"
+        case .choose, .gone: "slider.horizontal.3"
+        }
+    }
+
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: entry.signedIn ? "checkmark.circle" : "newspaper")
-                .font(.title2).foregroundStyle(Color.accentColor).widgetAccentable()
-            Text(entry.signedIn ? "Nothing to catch up on" : "Open NewsFlux to sign in")
-                .font(.footnote.weight(.semibold)).multilineTextAlignment(.center)
+            Image(systemName: symbol).font(.title2).foregroundStyle(Color.accentColor).widgetAccentable()
+            if entry.status == .ready, entry.source != nil { Text(entry.heading).font(.caption2).foregroundStyle(.secondary) }
+            Text(entry.message).font(.footnote.weight(.semibold)).minimumScaleFactor(0.7)
         }
+        .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension StoriesEntry {
+    var message: String {
+        switch status {
+        case .ready: source == nil ? "Nothing to catch up on" : "Nothing unread here"
+        case .signedOut: "Open NewsFlux to sign in"
+        case .choose: "Touch and hold, then Edit Widget, to choose a source"
+        case .gone: "This source is no longer available. Edit the widget to choose another"
+        }
     }
 }
 
@@ -134,13 +188,26 @@ private struct SmallView: View {
             // Tinted and clear Home Screens draw pictures as flat shapes: text alone reads better there.
             let picture = mode == .fullColor ? entry.pictures[story.id] : nil
             VStack(alignment: .leading, spacing: 3) {
+                if entry.source != nil {
+                    // One source: its name and count matter more than one story's age.
+                    HStack(spacing: 6) {
+                        SourceIcon(entry: entry)
+                        Text(entry.unread, format: .number).font(.caption.weight(.bold))
+                            .foregroundStyle(picture == nil ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.white))
+                            .widgetAccentable()
+                            .accessibilityLabel("\(entry.unread) unread")
+                    }
+                }
                 Spacer(minLength: 0)
-                Source(story: story, onPicture: picture != nil)
+                if entry.source == nil { Origin(entry: entry, story: story, onPicture: picture != nil) } else {
+                    Text(entry.heading).font(.caption2.weight(.semibold)).minimumScaleFactor(0.7)
+                        .foregroundStyle(picture == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white.opacity(0.85)))
+                }
                 WholeTitle(text: story.title, styles: [.subheadline, .footnote, .caption, .caption2])
                     .foregroundStyle(picture == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
                     .layoutPriority(1)
             }
-            .widgetURL(Launch.story(story.id).link)
+            .widgetURL(entry.source == nil ? entry.link(story) : entry.home.link)
             .containerBackground(for: .widget) {
                 if let picture {
                     Image(uiImage: picture).resizable().scaledToFill()
@@ -153,7 +220,7 @@ private struct SmallView: View {
                 } else { Color("Background") }
             }
         } else {
-            Empty(entry: entry).containerBackground(Color("Background"), for: .widget)
+            Empty(entry: entry).widgetURL(entry.home.link).containerBackground(Color("Background"), for: .widget)
         }
     }
 }
@@ -167,9 +234,9 @@ private struct MediumView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Heading(entry: entry, listens: true)
                     HStack(alignment: .top, spacing: 12) {
-                        Link(destination: Launch.story(story.id).link) {
+                        Link(destination: entry.link(story)) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Source(story: story)
+                                Origin(entry: entry, story: story)
                                 WholeTitle(text: story.title)
                                 Spacer(minLength: 0)
                             }
@@ -182,7 +249,7 @@ private struct MediumView: View {
                 }
             } else { Empty(entry: entry) }
         }
-        .widgetURL(Launch.catchUp.link)
+        .widgetURL(entry.home.link)
         .containerBackground(Color("Background"), for: .widget)
     }
 }
@@ -204,7 +271,7 @@ private struct LargeView: View {
                 }
             }
         }
-        .widgetURL(Launch.catchUp.link)
+        .widgetURL(entry.home.link)
         .containerBackground(Color("Background"), for: .widget)
     }
 
@@ -214,9 +281,9 @@ private struct LargeView: View {
                 if index > 0 { Divider() }
                 HStack(alignment: .center, spacing: 10) {
                     if let picture = entry.pictures[story.id] { Thumbnail(image: picture, side: 44) }
-                    Link(destination: Launch.story(story.id).link) {
+                    Link(destination: entry.link(story)) {
                         VStack(alignment: .leading, spacing: 1) {
-                            Source(story: story)
+                            Origin(entry: entry, story: story)
                             Text(story.title)
                                 .font(index == 0 ? .subheadline.weight(.semibold) : .footnote.weight(.semibold))
                                 .fixedSize(horizontal: false, vertical: true)
@@ -264,9 +331,9 @@ private struct RectangularView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .widgetURL(Launch.story(story.id).link)
+                .widgetURL(entry.link(story))
             } else {
-                Text(entry.signedIn ? "Nothing to catch up on" : "Open NewsFlux").font(.caption.weight(.semibold))
+                Text(entry.message).font(.caption.weight(.semibold)).minimumScaleFactor(0.6).widgetURL(entry.home.link)
             }
         }
         .containerBackground(.clear, for: .widget)
@@ -277,7 +344,8 @@ private struct InlineView: View {
     let entry: StoriesEntry
 
     var body: some View {
-        Label("\(entry.unread) unread", systemImage: "newspaper").widgetURL(Launch.catchUp.link)
+        Label(entry.source == nil ? "\(entry.unread) unread" : "\(entry.unread) · \(entry.heading)", systemImage: "newspaper")
+            .widgetURL(entry.home.link)
     }
 }
 
@@ -288,13 +356,15 @@ private struct CircularView: View {
         ZStack {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
-                Image(systemName: "newspaper").font(.caption).widgetAccentable()
+                if entry.icon == nil { Image(systemName: "newspaper").font(.caption).widgetAccentable() } else {
+                    SourceIcon(entry: entry, side: 14)
+                }
                 Text(entry.unread, format: .number.notation(.compactName)).font(.headline).minimumScaleFactor(0.6)
             }
         }
         .accessibilityElement()
-        .accessibilityLabel("\(entry.unread) unread stories")
-        .widgetURL(Launch.catchUp.link)
+        .accessibilityLabel(entry.source == nil ? "\(entry.unread) unread stories" : "\(entry.heading), \(entry.unread) unread stories")
+        .widgetURL(entry.home.link)
         .containerBackground(.clear, for: .widget)
     }
 }

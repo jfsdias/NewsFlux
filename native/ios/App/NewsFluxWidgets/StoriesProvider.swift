@@ -20,17 +20,40 @@ struct StoriesConfiguration: WidgetConfigurationIntent {
 }
 
 struct StoriesEntry: TimelineEntry {
-    var date: Date
-    var list: StoryList
-    var stories: [Story]
-    var unread: Int
-    var pictures: [Int: UIImage] = [:]
-    var signedIn = true
+    enum Status { case ready, signedOut, choose, gone }
 
-    var heading: String { list == .essentials ? "Essentials" : "Latest" }
+    var date: Date = .now
+    var heading: String
+    var home: Launch = .catchUp
+    /// Set when every story comes from this source.
+    var source: SourceEntity?
+    var icon: UIImage?
+    var stories: [Story] = []
+    var unread = 0
+    var pictures: [Int: UIImage] = [:]
+    var status = Status.ready
+
+    func link(_ story: Story) -> URL { (source.map { .story(story.id, in: $0.id) } ?? Launch.story(story.id)).link }
+
+    /// The pictures this widget has room for.
+    func illustrated(for family: WidgetFamily) async -> StoriesEntry {
+        let wanted = switch family {
+        case .systemSmall, .systemMedium: 1
+        case .systemLarge, .systemExtraLarge: 5
+        default: 0
+        }
+        var copy = self
+        copy.pictures = await withTaskGroup(of: (Int, UIImage?).self) { group in
+            for (index, story) in stories.prefix(wanted).enumerated() {
+                group.addTask { (story.id, await Pictures.load(story.image, side: index == 0 ? 700 : 200, timeout: 5)) }
+            }
+            return await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
+        }
+        return copy
+    }
 
     static let sample = StoriesEntry(
-        date: .now, list: .essentials,
+        heading: "Essentials",
         stories: [
             Story(
                 id: 1, title: "The stories that matter most, chosen from your own sources", source: "NewsFlux",
@@ -65,23 +88,12 @@ struct StoriesProvider: AppIntentTimelineProvider {
     }
 
     private func entry(_ configuration: StoriesConfiguration, _ context: Context) async -> StoriesEntry {
+        let heading = configuration.list == .essentials ? "Essentials" : "Latest"
         guard let snapshot = SharedStore.shared.snapshot else {
-            return StoriesEntry(date: .now, list: configuration.list, stories: [], unread: 0, signedIn: SessionVault.load() != nil)
+            return StoriesEntry(heading: heading, status: SessionVault.load() == nil ? .signedOut : .ready)
         }
-        let stories = Array(
-            (configuration.list == .essentials ? snapshot.upNext : snapshot.latest.filter { !$0.read }).prefix(8))
-        var entry = StoriesEntry(date: .now, list: configuration.list, stories: stories, unread: snapshot.unread)
-        let wanted = switch context.family {
-        case .systemSmall, .systemMedium: 1
-        case .systemLarge, .systemExtraLarge: 5
-        default: 0
-        }
-        entry.pictures = await withTaskGroup(of: (Int, UIImage?).self) { group in
-            for (index, story) in stories.prefix(wanted).enumerated() {
-                group.addTask { (story.id, await Pictures.load(story.image, side: index == 0 ? 700 : 200, timeout: 5)) }
-            }
-            return await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
-        }
-        return entry
+        let stories = configuration.list == .essentials ? snapshot.upNext : snapshot.latest.filter { !$0.read }
+        return await StoriesEntry(heading: heading, stories: Array(stories.prefix(8)), unread: snapshot.unread)
+            .illustrated(for: context.family)
     }
 }

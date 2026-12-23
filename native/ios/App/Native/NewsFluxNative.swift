@@ -7,7 +7,8 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     let identifier = "NewsFluxNative"
     let jsName = "NewsFluxNative"
     let pluginMethods: [CAPPluginMethod] = [
-        "setSession", "clearSession", "publishSnapshot", "getSnapshot", "request", "speechStart", "speechPause",
+        "setSession", "clearSession", "publishSnapshot", "getSnapshot", "publishSources", "keepArticles", "takeArticles",
+        "request", "speechStart", "speechPause",
         "speechResume", "speechStop", "speechSkip", "speechSetRate", "speechState", "share", "saveFile", "haptic",
         "keepAwake", "setReading", "setAppearance", "notificationStatus", "requestNotifications", "setNotifications",
         "testNotification", "openNotificationSettings", "intelligence", "summarize", "translate", "takeLaunch",
@@ -80,6 +81,34 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
 
     @objc func getSnapshot(_ call: CAPPluginCall) {
         call.resolve(["snapshot": SharedStore.shared.snapshot.flatMap(json) ?? NSNull()])
+    }
+
+    @objc func publishSources(_ call: CAPPluginCall) {
+        struct Request: Decodable { var sources: [Source] }
+        guard let request: Request = decode(call), request.sources.count <= Source.maxCount else { return invalid(call) }
+        guard SessionVault.load() != nil else { return call.resolve() }
+        let sources = request.sources.filter { $0.id > 0 && !$0.title.isEmpty }.map { source in
+            Source(id: source.id, title: String(source.title.prefix(500)), category: String(source.category.prefix(500)))
+        }
+        Task { @MainActor in
+            Hub.shared.publish(sources)
+            call.resolve()
+        }
+    }
+
+    @objc func keepArticles(_ call: CAPPluginCall) {
+        guard let on = call.getBool("on") else { return invalid(call) }
+        SharedStore.shared.save(.keep, on)
+        if !on { SharedStore.shared.remove(.articles) }
+        call.resolve()
+    }
+
+    @objc func takeArticles(_ call: CAPPluginCall) {
+        let kept = SharedStore.shared.takeArticles()
+        call.resolve([
+            "receivedAt": kept?.received.formatted(.iso8601) ?? "",
+            "body": kept.map { String(decoding: $0.body, as: UTF8.self) } ?? "",
+        ])
     }
 
     @objc func request(_ call: CAPPluginCall) {

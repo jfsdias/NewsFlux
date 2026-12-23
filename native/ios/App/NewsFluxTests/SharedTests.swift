@@ -71,6 +71,83 @@ final class SharedTests: XCTestCase {
         XCTAssertEqual(next.essentials.map(\.id), [9])
     }
 
+    // MARK: One source
+
+    private let account = Session(server: "https://example.org", token: "t", readerUrl: "")
+
+    private func load(_ now: Date, _ fetch: @escaping SourceStories.Fetch) async -> SourceAnswer? {
+        await SourceStories.load(7, store: store, account: { self.account }, now: now, fetch: fetch)
+    }
+
+    func testSourceAnswerIsKeptAndSharedForAWhile() async {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        let first = await load(start) { _, _, _ in (3, [self.story(1), self.story(2)]) }
+        XCTAssertEqual(first?.total, 3)
+        let again = await load(start + 5) { _, _, _ in (0, []) }
+        XCTAssertEqual(again, first)
+        let offline = await load(start + 60) { _, _, _ in throw ServerError.failed }
+        XCTAssertEqual(offline, first)
+        let later = await load(start + 60) { _, _, _ in (1, [self.story(9)]) }
+        XCTAssertEqual(later?.stories.map(\.id), [9])
+    }
+
+    func testSourceAnswerFollowsChangesFromOutside() async {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        _ = await load(start) { _, _, _ in (3, [self.story(1), self.story(2)]) }
+        store.change(StoryChange(id: 1, read: true))
+        XCTAssertEqual(store.answer(7)?.unread.map(\.id), [2])
+        XCTAssertEqual(store.answer(7)?.total, 2)
+        // The server has not received the change yet: it must not bring the story back.
+        let next = await load(start + 60) { _, _, _ in (3, [self.story(1), self.story(2)]) }
+        XCTAssertEqual(next?.unread.map(\.id), [2])
+        XCTAssertEqual(next?.total, 2)
+    }
+
+    func testSourceThatIsGoneAndAccountThatChanged() async {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        let gone = await load(start) { _, _, _ in throw ServerError.rejected }
+        XCTAssertEqual(gone?.gone, true)
+        store.remove(.answers)
+        var current: Session? = account
+        let other = await SourceStories.load(7, store: store, account: {
+            defer { current = nil }
+            return current
+        }, now: start) { _, _, _ in (1, [self.story(1)]) }
+        XCTAssertNil(other)
+        XCTAssertNil(store.answer(7))
+    }
+
+    func testAnswersOfManySourcesHaveALimit() {
+        for id in 1...30 {
+            store.keep(SourceAnswer(source: id, fetched: .now, total: 0, stories: []), waiting: [])
+        }
+        XCTAssertNil(store.answer(1))
+        XCTAssertNotNil(store.answer(30))
+    }
+
+    func testFullTextsAreKeptOnlyWhenAskedAndTakenOnce() {
+        let body = Data("{}".utf8)
+        store.keepArticles(body)
+        XCTAssertNil(store.takeArticles())
+        store.save(.keep, true)
+        store.keepArticles(body)
+        XCTAssertEqual(store.takeArticles()?.body, body)
+        XCTAssertNil(store.takeArticles())
+        store.keepArticles(body)
+        store.clearAccount(includingSettings: false)
+        XCTAssertNil(store.takeArticles())
+    }
+
+    func testSourceLinks() {
+        XCTAssertEqual(Launch(url: URL(string: "newsflux://open/feed/12")!), .source(12))
+        XCTAssertEqual(Launch(url: URL(string: "newsflux://open/feed/12/entry/3")!), .story(3, in: 12))
+        XCTAssertEqual(Launch(url: Launch.story(3, in: 12).link), .story(3, in: 12))
+        XCTAssertEqual(Launch(url: Launch.source(12).link), .source(12))
+        for bad in ["feed", "feed/0", "feed/-1", "feed/x", "feed/1/entry", "feed/1/other/2", "feed/1/entry/0", "feed/1/entry/2/3", "entry/1/2"] {
+            XCTAssertEqual(Launch(url: URL(string: "newsflux://open/\(bad)")!), .home, bad)
+        }
+    }
+
     func testLinks() {
         func launch(_ text: String) -> Launch? { URL(string: text).flatMap(Launch.init(url:)) }
         XCTAssertEqual(launch("newsflux://open/catch-up"), .catchUp)
