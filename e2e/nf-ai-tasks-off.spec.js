@@ -30,7 +30,7 @@ test("AI-TAP-1: with AI off there is no Brief me, no Translate, and no AI reques
   await test.step("Essentials are unchanged and offer no briefing", async () => {
     const essentials = page.getByRole("region", { name: "Essentials", exact: true })
     await expect(essentials).toBeVisible()
-    await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+    await expect(page.locator("li.home-essentials-item").first()).toBeVisible()
     await expect(page.getByRole("button", { name: "Brief me" })).toHaveCount(0)
     await expect(page.locator(".home-briefing, .home-briefing-start")).toHaveCount(0)
   })

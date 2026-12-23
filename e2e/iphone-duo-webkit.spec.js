@@ -513,11 +513,11 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
     }) => {
       const { page, errors } = await openApp({ path: "/", ...BOOK, settings: SETTINGS })
       await expect(page.getByText("Highlights").first()).toBeVisible()
-      await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+      await expect(page.locator("li.home-essentials-item").first()).toBeVisible()
       expect(await textAcrossFold(page, ".home-editorial-content")).toEqual([])
       // Tiles and rows keep to one page each.
       const tilesAcross = await page
-        .locator(".home-essentials-item, .home-row, .home-highlight-slot")
+        .locator("li.home-essentials-item, .home-row, .home-highlight-slot")
         .evaluateAll(
           (nodes, fold) =>
             nodes
@@ -651,7 +651,7 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
     openApp,
   }) => {
     const { page, errors } = await openApp({ path: "/", ...BOOK, settings: SETTINGS })
-    await expect(page.locator(".home-essentials-item").first()).toBeVisible()
+    await expect(page.locator("li.home-essentials-item").first()).toBeVisible()
     const expand = page.locator(".home-essentials-expand")
     await expect(expand).toBeVisible()
     // The expand action keeps to the left page (it spanned 104-927 before).
@@ -682,11 +682,11 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
     })
     await hinged.goto("/")
     await expect(hinged.locator(".app")).toHaveAttribute("data-book-fold", "segments")
-    await expect(hinged.locator(".home-essentials-item").first()).toBeVisible()
+    await expect(hinged.locator("li.home-essentials-item").first()).toBeVisible()
     expect(
       await boxesInBand(
         hinged,
-        ".home-essentials-item, .home-row, .home-highlight-slot, .home-essentials-expand, .home-editorial-content a[href], .home-editorial-content button",
+        "li.home-essentials-item, .home-row, .home-highlight-slot, .home-essentials-expand, .home-editorial-content a[href], .home-editorial-content button",
         460 - 12,
         491 + 12,
       ),

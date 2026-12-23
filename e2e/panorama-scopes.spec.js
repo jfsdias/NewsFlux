@@ -37,7 +37,7 @@ const lists = (page) =>
     .evaluateAll((groups) =>
       groups.map((group) => [
         group.querySelector("h3")?.textContent ?? null,
-        [...group.querySelectorAll(".home-essentials-title")].map((link) => link.textContent),
+        [...group.querySelectorAll("a.home-essentials-title")].map((link) => link.textContent),
       ]),
     )
 
@@ -127,7 +127,7 @@ test("PANORAMA-SCOPE-2-416: a story of unmarked folders only leaves the band and
     settings: { ...SETTINGS, panoramaScopes: { 1: "local" } },
   })
   await expect.poll(() => lists(page)).toEqual([["Local", [LOCAL]]])
-  const below = page.locator(".home-highlights, .home-article-section")
+  const below = page.locator("section.home-highlights, .home-article-section")
   for (const title of [NATIONAL, WORLD]) {
     await expect(below.getByText(title, { exact: true }).first()).toBeAttached()
   }

@@ -10,7 +10,7 @@ const title = `Harbor authority announces a new timetable for the reopening of t
 const compactTitle = `Railway officials publish a revised schedule for commuter trains during bridge construction ${"railway".repeat(16)}`
 
 const headlines =
-  ".article-entry-title, .home-essentials-title, .home-essentials-other-title, .mag-headline"
+  ".article-entry-title, a.home-essentials-title, .home-essentials-other-title, .mag-headline"
 
 // Measure one snapshot so virtualized rows cannot change between counting and checking them.
 const checkHeadlines = async (page) => {
@@ -53,7 +53,7 @@ const checkHeadlines = async (page) => {
         }
 
         const card = node.closest(
-          ".article-entry-card-shell, .article-entry, .home-essentials-item, .home-other-sources, .mag-story",
+          ".article-entry-card-shell, .article-entry, li.home-essentials-item, .home-other-sources, .mag-story",
         )
         if (!card) {
           throw new Error(`Missing card for ${node.className}`)
@@ -79,7 +79,7 @@ const checkHeadlines = async (page) => {
 
         // Essentials pads the link beyond the text to give it a 44px tap target.
         let content = rect
-        if (node.matches(".home-essentials-title")) {
+        if (node.matches("a.home-essentials-title")) {
           const text = document.createRange()
           text.selectNodeContents(node)
           content = text.getBoundingClientRect()
@@ -268,8 +268,8 @@ for (const [width, height] of [
         height,
         settings: { markReadBy: "manually" },
       })
-      const item = page.locator(".home-essentials-item").filter({ hasText: title })
-      await expect(item.locator(".home-essentials-title:visible")).toHaveText(title)
+      const item = page.locator("li.home-essentials-item").filter({ hasText: title })
+      await expect(item.locator("a.home-essentials-title:visible")).toHaveText(title)
       await item.locator("button.home-essentials-sources").click()
       await expect(item.locator(".home-essentials-other-title:visible")).toHaveText([
         title,
