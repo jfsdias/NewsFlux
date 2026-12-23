@@ -18,7 +18,7 @@ This document preserves the approved historical design contract and separately r
 - Medium Rail / PR4, including the 884×1104 slice and TABLET-HEADER-WIDTH-01, was completed in PR #105; PR #76 separately closed the tablet header-width finding.
 - `NAV-PR1-HARNESS-DESKTOP-MODEL-01` remains a P3 finding.
 - `NAV-PR1-ROUTE-FOCUS-01` remains a P3 finding.
-- `MOBILE-SCROLL-FLICKER-01` remains a distinct open finding. It and future glass-expansion gates are not waived by PR #71 acceptance.
+- `MOBILE-SCROLL-FLICKER-01` closed on 2026-12-23 (see the roadmap). Future glass-expansion gates are not waived by PR #71 acceptance.
 
 ```text
 NAV_CONTRACT_DRIFT_01=RESOLVED_ACCEPTED_CURRENT_BASELINE_EXCEPTION
@@ -27,7 +27,7 @@ CURRENT_PR71_COMPACT_BASELINE=GLASS_TOKENS_AND_BACKDROP_FILTER
 HISTORICAL_CONTRACT_PRESERVED=YES
 CURRENT_PR71_BASELINE_ACCEPTED=YES
 FUTURE_GLASS_GATES_WAIVED=NO
-MOBILE_SCROLL_FLICKER_01=OPEN
+MOBILE_SCROLL_FLICKER_01=CLOSED_2026_12_23
 PR0_STATUS=COMPLETED / PR #69
 PR1_STATUS=COMPLETED / PR #71
 MEDIUM_RAIL_STATUS=COMPLETED / PR #105
@@ -177,7 +177,7 @@ PR2=SOURCES-PANEL
 PR3=COMPACT-BOTTOM-BAR / SOLID
 PR4=MEDIUM-RAIL / 884×1104 mandatory
 PR5=RESIZE-FOLD-FOCUS-POLISH
-PR6=OPTIONAL GLASS UNDERLAY / blocked by MOBILE-SCROLL-FLICKER-01
+PR6=OPTIONAL GLASS UNDERLAY / needs its own decision (MOBILE-SCROLL-FLICKER-01 closed 2026-12-23)
 PR7=OPTIONAL SIDEBAR MODEL ALIGNMENT
 PR0–PR7=PLANNED (HISTORICAL SNAPSHOT)
 PR0–PR7_IN_PROGRESS=NONE (HISTORICAL SNAPSHOT)
@@ -204,7 +204,7 @@ All nine remain `OPEN`; the approved contract records boundaries without decidin
 
 ## Open findings retained
 
-- `MOBILE-SCROLL-FLICKER-01` — OPEN. Reproduction is blocked by the harness precondition `MISSING_GENERATED_VERSION_INFO`; a physical iPhone gate was not run and root cause remains unknown. Future optional PR6 glass expansion remains blocked.
+- `MOBILE-SCROLL-FLICKER-01` — CLOSED on 2026-12-23 (causes and evidence in the roadmap). The optional PR6 glass expansion still needs its own decision.
 - `TABLET-HEADER-WIDTH-01` — CONFIRMED. The narrow header was observed without overflow at 768×1024, 884×1104, 900×1100 and 992×1104. Fix now: NO; target: PR4 MEDIUM-RAIL.
 - `DOCS-LINT-01` — OPEN; preserve unrelated documentation/superpowers formatting debt.
 - `HOME-HARNESS-STABILITY-01` — OPEN; deterministic baseline failures must remain separate from intermittent stability failures and are not part of NAV-VISUAL implementation.

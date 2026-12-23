@@ -248,10 +248,10 @@ Goal: make installation correct and consistent with the OLED/editorial identity 
 - **CANDIDATE_FILES:** `index.html`, `src/hooks/useTheme.js`, `src/index.css`, `src/App.css`, `src/components/Sidebar/Sidebar.css`, `src/main.jsx`, `public/styles/loading.css`, `vite.config.js` (colors only).
 - **ARCHITECTURE_ASSUMPTIONS:** the manifest accepts a single `theme_color`/`background_color`; dark/light adaptation continues to come from the runtime metas (`PLATFORM_KNOWLEDGE`). The `display-mode` blocks and the `installed-pwa` workaround are inventoried before being consolidated, not rewritten blind.
 - **PREREQUISITES:** PWA-01A merged; decision D2 (background/theme color policy for an OLED-first app); PWA-00 measurements of splash and status-bar behavior.
-- **GATES:** `PWA_THEME_PARITY`, `PWA_SPLASH_NO_FLASH`, `PWA_SAFE_AREA`, `PWA_STANDALONE_LAUNCH`, `A11Y_CONTRAST`, `PWA_FOLD_TABLET` at `884×1104`, existing `A11Y-RT-01` reduced-transparency gate, `MOBILE-SCROLL-FLICKER-01` remains open and blocks any glass expansion.
+- **GATES:** `PWA_THEME_PARITY`, `PWA_SPLASH_NO_FLASH`, `PWA_SAFE_AREA`, `PWA_STANDALONE_LAUNCH`, `A11Y_CONTRAST`, `PWA_FOLD_TABLET` at `884×1104`, existing `A11Y-RT-01` reduced-transparency gate, any glass expansion needs its own decision (`MOBILE-SCROLL-FLICKER-01` closed on 2026-12-23).
 - **MATRIX:** M1, M2, M4, M5, M6, M7, M8, M9.
 - **ROLLBACK:** revert the PR; no data or cache involved.
-- **RESIDUAL_RISKS:** iOS status-bar styles behave differently in browser vs standalone; interaction with the open `MOBILE-SCROLL-FLICKER-01`.
+- **RESIDUAL_RISKS:** iOS status-bar styles behave differently in browser vs standalone.
 - **PR_BOUNDARIES:** one PR. Do **not** combine with any visual redesign.
 
 #### PWA-01C — Serving contract (deployment-sensitive)
@@ -299,7 +299,7 @@ Defect-driven: each sub-phase starts from PWA-VAL-01 findings. If validation fin
 - **CANDIDATE_FILES:** `src/main.jsx` (installed-app viewport workaround), `src/index.css`, `src/pages/Login.*`, locale files (src/locales/*.json).
 - **ARCHITECTURE_ASSUMPTIONS:** standalone storage is isolated from Safari (`PLATFORM_KNOWLEDGE`); `100vh`/`dvh` and the keyboard `visualViewport` need explicit validation.
 - **PREREQUISITES:** PWA-VAL-01 Apple findings; `i18n` rule: every new string ships in `en-US` (the only interface locale).
-- **GATES:** `PWA_SAFE_AREA`, `PWA_AUTH_PERSISTENCE`, `PWA_NAV_ESCAPE`, `PWA_BACK_NAV` (swipe-back), `A11Y_*`, `PWA_FOLD_TABLET`/iPad split-view widths, `MOBILE-SCROLL-FLICKER-01` real-device gate remains required before any glass work.
+- **GATES:** `PWA_SAFE_AREA`, `PWA_AUTH_PERSISTENCE`, `PWA_NAV_ESCAPE`, `PWA_BACK_NAV` (swipe-back), `A11Y_*`, `PWA_FOLD_TABLET`/iPad split-view widths, a real-device check remains required before any glass work (`MOBILE-SCROLL-FLICKER-01` closed on 2026-12-23).
 - **MATRIX:** M6, M8 (primary), M7, M9 (control), M2.
 - **ROLLBACK:** revert the PR.
 - **RESIDUAL_RISKS:** iOS release-to-release behavior changes; no automated iOS standalone testing here.
@@ -503,7 +503,7 @@ The `sw.js` URL must stay stable for the life of the product; moving it orphans 
 | `APP-BADGE-01` (BACKLOG)             | Becomes PWA-04A.                                                                             |
 | `ID-DEPLOY-01` (HOLD — ARCHITECTURE) | Gate for PWA-01C.                                                                            |
 | `NAV-VISUAL-01`                      | Window classes and safe-area expectations are inputs; PWA work must not redefine navigation. |
-| `MOBILE-SCROLL-FLICKER-01` (OPEN)    | Still blocks glass expansion; PWA-02B must not claim a fix.                                  |
+| `MOBILE-SCROLL-FLICKER-01` (CLOSED)  | Closed on 2026-12-23 (roadmap); no longer blocks glass expansion.                            |
 | `RUNTIME-IDENTITY-02` (CLOSED)       | The stale-document failure class that PWA-03A must avoid reintroducing.                      |
 | `ABOUT-RUNTIME-REVISION-01` (DONE)   | Build identity must remain exact through any PWA/serving change.                             |
 | `ADD-FEED-DISCOVER-01` (DONE)        | Natural consumer of a future Share Target (PWA-04B).                                         |

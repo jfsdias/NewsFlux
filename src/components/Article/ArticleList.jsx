@@ -63,6 +63,10 @@ import "./ArticleList.css"
 
 // Realistic initial row sizes avoid remounting the grid with tiny 40px estimates.
 const ROW_ESTIMATED_HEIGHTS = { card: 330, column: 148 }
+// Rows kept ready past each edge of the screen: about one phone screen. The browser scrolls ahead of
+// the script, so with less (300px) a fast flick on a phone reached the end of the ready rows and
+// showed empty space. Rows only mount earlier: opening a list takes the same time.
+const LIST_BUFFER_PX = 900
 
 const ENTRY_PRESENTERS = {
   card: ArticleTileCard,
@@ -542,7 +546,7 @@ const ArticleList = forwardRef(
             <Virtualizer
               key={virtualizerKey}
               ref={virtualizerRef}
-              bufferSize={300}
+              bufferSize={LIST_BUFFER_PX}
               data={virtualItems}
               itemSize={ROW_ESTIMATED_HEIGHTS[articleListLayout]}
               scrollRef={cardsRef}
