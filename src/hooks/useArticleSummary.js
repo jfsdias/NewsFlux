@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import requestArticleSummary, { fetchModelCatalog } from "@/apis/article-intelligence"
 import { confirmAiSource, saveDisplayedContent } from "@/hooks/useEntryActions"
+import useServerAiReady from "@/hooks/useServerAiReady"
 import { summarizeOnDevice } from "@/platform/device-intelligence"
 import { isNative } from "@/platform/runtime"
 import { authState } from "@/store/authState"
@@ -17,7 +18,6 @@ import {
   shortcutShownState,
   shortcutTapState,
 } from "@/store/shortcutSummaryState"
-import isArticleIntelligenceEnabled from "@/utils/article-intelligence-feature"
 import {
   BASELINE_SUMMARY_LANGUAGES,
   buildSummaryProfile,
@@ -33,7 +33,7 @@ import {
 } from "@/utils/article-summary-cache"
 import { opensSummaryOnShortcutReturn } from "@/utils/article-summary-consent"
 import { requestErrorCode } from "@/utils/article-summary-errors"
-import { getAuthSessionKey, hasProvisionedApiKey } from "@/utils/auth"
+import { getAuthSessionKey } from "@/utils/auth"
 import {
   aiResultSource,
   displayedContentVersion,
@@ -104,7 +104,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     const stored = contentState.get().activeContent
     return stored?.id === entryRef.current?.id ? stored : entryRef.current
   }, [])
-  const serverReady = isArticleIntelligenceEnabled() && hasProvisionedApiKey(auth)
+  const serverReady = useServerAiReady()
   // The phone app can summarize by itself: when the reader chose it, or without a server for it.
   const { name: deviceName, summarize: deviceReady } = useStore(deviceIntelligenceState)
   const deviceEngine =
@@ -180,6 +180,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         let next
         try {
           const text = await summarizeOnDevice(entry, {
+            focus: settings.aiSummaryFocus,
             language: settings.aiSummaryLanguage,
             length: settings.aiSummaryLength,
             onText: (written) => {

@@ -2,8 +2,14 @@
 import isArticleIntelligenceEnabled from "./article-intelligence-feature.js" // eslint-disable-line import/extensions
 import { hasProvisionedApiKey } from "./auth.js" // eslint-disable-line import/extensions
 
-// The single rule behind the AI & Summaries settings tab: the build enables Article Intelligence
-// and the session holds a provisioned API key. Without it the tab (and its search entries) stays
-// hidden instead of rendering an empty page.
-export const isAiSummariesTabAvailable = (auth) =>
+import { isNative } from "@/platform/runtime"
+
+/** Whether the NewsFlux server can write: the build has AI and the session a provisioned API key. */
+export const isServerAiReady = (auth) =>
   isArticleIntelligenceEnabled() && hasProvisionedApiKey(auth)
+
+// The single rule behind the AI & Summaries settings tab. On the web, without the server the tab (and
+// its search entries) stays hidden instead of rendering an empty page. The phone app always has it:
+// the phone can write by itself, and where it cannot yet the tab says what is missing.
+export const isAiSummariesTabAvailable = (auth, native = isNative) =>
+  native || isServerAiReady(auth)

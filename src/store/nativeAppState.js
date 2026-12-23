@@ -7,7 +7,7 @@ import { isNative } from "@/platform/runtime"
  * Phone app only. The NewsFlux web address, which serves the optional services (AI, Discover,
  * story grouping, reading signals): the app is not served from there, so the reader types it once.
  */
-export const readerAddressState = persistentAtom("nativeReaderAddress", "")
+export const readerAddressState = persistentAtom("nativeReaderAddress", /** @type {string} */ (""))
 
 /** What the phone itself can do (`Intelligence` in docs/native-bridge.md). */
 export const deviceIntelligenceState = atom({

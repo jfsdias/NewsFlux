@@ -1,10 +1,13 @@
 import { useStore } from "@nanostores/react"
 import { useLayoutEffect, useRef, useState } from "react"
 
+import PhoneSummarySetup, { SummarySettingsButton } from "./PhoneSummarySetup"
+
 import ArticleSummaryStates from "@/components/Article/ArticleSummaryStates"
 import AccessibleModal from "@/components/ui/AccessibleModal"
 import useArticleSummary from "@/hooks/useArticleSummary"
 import { polyglotState } from "@/hooks/useLanguage"
+import { isNative } from "@/platform/runtime"
 import { dataState } from "@/store/dataState"
 import { startsSummaryOnOpen } from "@/utils/article-summary-consent"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
@@ -20,27 +23,30 @@ import "./SummarySheet.css"
  * held press, S) is the consent: the summary starts at once, with no second tap. Nothing is sent
  * before such a tap.
  */
-const SummaryView = ({ articleSummary, entry, inReader, onLater, onRead, polyglot }) => {
+const SummaryView = ({ articleSummary, entry, inReader, onClose, onLater, onRead, polyglot }) => {
   const { canSummarize, otherEngine, status, summarize } = articleSummary
   const isLoading = status === "loading"
+  const needsSetup = isNative && !canSummarize
   const canRetry = status === "error" || status === "model_unavailable"
   const canWriteAgain = status === "complete" && articleSummary.provenance === "device"
   const source = entry.feed?.title
 
   return (
     <>
-      <p className="summary-sheet__provenance" data-engine={articleSummary.provenance}>
-        {articleSummary.provenance === "shortcut"
-          ? polyglot.t(
-              `morning_edition.summary_provenance_shortcut_${articleSummary.shortcutDevice}`,
-            )
-          : polyglot.t(
-              articleSummary.provenance === "device"
-                ? "morning_edition.summary_provenance_device"
-                : "morning_edition.summary_provenance",
-              { name: articleSummary.deviceName },
-            )}
-      </p>
+      {!needsSetup && (
+        <p className="summary-sheet__provenance" data-engine={articleSummary.provenance}>
+          {articleSummary.provenance === "shortcut"
+            ? polyglot.t(
+                `morning_edition.summary_provenance_shortcut_${articleSummary.shortcutDevice}`,
+              )
+            : polyglot.t(
+                articleSummary.provenance === "device"
+                  ? "morning_edition.summary_provenance_device"
+                  : "morning_edition.summary_provenance",
+                { name: articleSummary.deviceName },
+              )}
+        </p>
+      )}
       <h3 className="summary-sheet__headline">
         {getEntryDisplayTitle(entry.title, polyglot.t("article_card.untitled_article"))}
       </h3>
@@ -99,9 +105,17 @@ const SummaryView = ({ articleSummary, entry, inReader, onLater, onRead, polyglo
                     {polyglot.t(`article_intelligence.use_${otherEngine}`)}
                   </button>
                 )}
+                {canWriteAgain && (
+                  <SummarySettingsButton
+                    label={polyglot.t("article_intelligence.device_priorities")}
+                    onLeave={onClose}
+                  />
+                )}
               </div>
             )}
           </>
+        ) : needsSetup ? (
+          <PhoneSummarySetup polyglot={polyglot} onLeave={onClose} />
         ) : (
           <p className="summary-sheet__notice" role="status">
             {polyglot.t(
@@ -205,6 +219,7 @@ const SummarySheet = ({
             entry={shownEntry}
             inReader={inReader}
             polyglot={polyglot}
+            onClose={onClose}
             onLater={onLater}
             onRead={onRead}
           />
@@ -214,6 +229,7 @@ const SummarySheet = ({
             entry={shownEntry}
             inReader={inReader}
             polyglot={polyglot}
+            onClose={onClose}
             onLater={onLater}
             onRead={onRead}
           />

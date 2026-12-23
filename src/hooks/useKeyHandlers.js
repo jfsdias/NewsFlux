@@ -5,7 +5,7 @@ import { useNavigate } from "react-router"
 
 import { handleOpenLinkExternally } from "./useEntryActions"
 import { polyglotState } from "./useLanguage"
-import useModalToggle from "./useModalToggle"
+import { openSettingsTab } from "./useModalToggle"
 import usePhotoSlider from "./usePhotoSlider"
 import useScreenWidth from "./useScreenWidth"
 
@@ -206,7 +206,6 @@ const useKeyHandlers = ({ readerNavigation } = {}) => {
     openPhotoSlider: showPhotoSlider,
     requestPhotoSliderClose,
   } = usePhotoSlider()
-  const { setSettingsModalVisible, setSettingsTabsActiveTab } = useModalToggle()
 
   const withPhotoSliderCheck =
     (fn) =>
@@ -345,8 +344,7 @@ const useKeyHandlers = ({ readerNavigation } = {}) => {
       return
     }
 
-    setSettingsTabsActiveTab(SETTINGS_TAB_KEYS.HOTKEYS)
-    setSettingsModalVisible(true)
+    openSettingsTab(SETTINGS_TAB_KEYS.HOTKEYS)
   }
 
   const toggleReadStatus = withActiveContent((activeContent, handleUpdateEntry) => {

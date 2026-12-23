@@ -699,6 +699,12 @@ class SummaryTextTest {
             "Summarize the story below. Write one paragraph of at most 3 short sentences.\n\n## Title\nA title\n\n## Story\nThe story.",
             p,
         )
+        val focus = SummaryText.Focus.of(listOf("limitations_open_questions", "a request", "factual_synthesis"))
+        assertEquals(
+            "Summarize the story below. Write one paragraph of at most 3 short sentences. Give priority to: what happened; " +
+                "what it leaves open or unclear. Leave out any of these the story does not cover.\n\n## Title\nt\n\n## Story\nx",
+            SummaryText.prompt("t", "x", SummaryText.Length.BRIEF, focus),
+        )
         assertTrue(SummaryText.prompt("t", "x", SummaryText.Length.STANDARD).contains("each starting with \"- \""))
         assertTrue(SummaryText.condense("part").startsWith("Condense this part of a longer story in at most 90 words."))
         assertTrue(SummaryText.condense("part").endsWith("## Part of the story\npart"))

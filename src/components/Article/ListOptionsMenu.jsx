@@ -14,7 +14,7 @@ import {
 import classNames from "classnames"
 import { useEffect, useId, useRef, useState } from "react"
 
-import useModalToggle from "@/hooks/useModalToggle"
+import useModalToggle, { openSettingsTab } from "@/hooks/useModalToggle"
 import { AGE_BASED_READ_PRESETS } from "@/utils/age-based-mark-read"
 import { SETTINGS_TAB_KEYS } from "@/utils/settings-navigation"
 
@@ -54,7 +54,7 @@ const ListOptionsMenu = ({
   onRefresh,
   onToggleSort,
 }) => {
-  const { setSettingsModalVisible, setSettingsTabsActiveTab } = useModalToggle()
+  const { setSettingsModalVisible } = useModalToggle()
   const [visible, setVisible] = useState(false)
   const [view, setView] = useState("main")
   const keepOpenRef = useRef(false)
@@ -117,8 +117,7 @@ const ListOptionsMenu = ({
         break
       }
       case "choose-buttons": {
-        setSettingsTabsActiveTab(SETTINGS_TAB_KEYS.APPEARANCE)
-        setSettingsModalVisible(true)
+        openSettingsTab(SETTINGS_TAB_KEYS.APPEARANCE)
 
         break
       }

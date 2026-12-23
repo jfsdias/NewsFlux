@@ -11,7 +11,7 @@ export const PhoneAiStatus = ({ polyglot }) => {
   const hasAddress = useStore(readerAddressState) !== ""
   const t = (key, options) => polyglot.t(`article_intelligence.device_${key}`, options)
   if (summarize) {
-    return t("ready", { name })
+    return t(hasAddress ? "ready" : "ready_no_address", { name })
   }
   return t(phoneAiReasonKey({ reason, progress, hasAddress }), {
     percent: Math.round((progress ?? 0) * 100),

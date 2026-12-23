@@ -2,15 +2,15 @@ import { useStore } from "@nanostores/react"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { fetchModelCatalog, requestArticleTask } from "@/apis/article-intelligence"
+import useServerAiReady from "@/hooks/useServerAiReady"
 import { authState } from "@/store/authState"
 import { dataState } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
 import { buildBriefingBody, validateBriefingResponse } from "@/utils/ai-task-contract"
 import { settleTaskState } from "@/utils/ai-task-state"
-import isArticleIntelligenceEnabled from "@/utils/article-intelligence-feature"
 import { buildSummaryProfile, resolveSummaryModel } from "@/utils/article-intelligence-profile"
 import { requestErrorCode } from "@/utils/article-summary-errors"
-import { getAuthSessionKey, hasProvisionedApiKey } from "@/utils/auth"
+import { getAuthSessionKey } from "@/utils/auth"
 import {
   briefingSnapshotKey,
   peekCachedBriefing,
@@ -41,8 +41,7 @@ const useEssentialsBriefing = (items) => {
   const settings = useStore(settingsState, { keys: SETTING_KEYS })
   const authSessionKey = getAuthSessionKey(auth)
   const entries = selectBriefingEntries(items)
-  const available =
-    isArticleIntelligenceEnabled() && hasProvisionedApiKey(auth) && entries.length > 0
+  const available = useServerAiReady() && entries.length > 0
   const snapshotKey = briefingSnapshotKey({ authSessionKey, sessionRevision, entries, settings })
   const [state, setState] = useState({ key: null, status: "idle" })
   const controllerRef = useRef(null)

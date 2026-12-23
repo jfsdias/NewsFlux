@@ -7,7 +7,7 @@ const LAYERS = `${POPUPS}, .arco-modal-wrapper, .arco-drawer, [role="dialog"], .
 const isShown = (element) => element.checkVisibility?.({ visibilityProperty: true }) ?? true
 
 /** What Back closes now: the last one opened, or null when only the page is left. */
-export const topLayer = (root = document) =>
+const topLayer = (root = document) =>
   [...root.querySelectorAll(LAYERS)].findLast((layer) => isShown(layer)) ?? null
 
 /** False when Back still has to go to the previous page. */
@@ -42,6 +42,7 @@ export const closeTopLayer = (root = document) => {
  * a focus change, some frames later.
  */
 export const leaveLastBackToSystem = (takeBack) => {
+  /** @type {boolean | null} */
   let ours = null
   const update = () => {
     const next = history.state?.idx > 0 || topLayer() !== null

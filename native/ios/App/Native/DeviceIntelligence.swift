@@ -44,7 +44,8 @@ enum Summarizer {
 
     /// With `whole` false, only as much of the text as one answer can read: Shortcuts wait seconds, not a minute.
     static func summarize(
-        title: String, text: String, language: String, length: SummaryLength, whole: Bool = true,
+        title: String, text: String, language: String, length: SummaryLength, focus: [SummaryFocus],
+        whole: Bool = true,
         progress: (@Sendable (String) -> Void)? = nil
     ) async throws -> String {
         guard model.isAvailable else { throw DeviceError.unavailable }
@@ -63,7 +64,7 @@ enum Summarizer {
             }
             body = PlainText.shorten(body, limit: size)
             let written = SummaryText.tidy(try await answer(
-                instructions, SummaryText.prompt(title: title, text: body, length: length),
+                instructions, SummaryText.prompt(title: title, text: body, length: length, focus: focus),
                 tokens: length.tokens, progress: progress))
             guard !written.isEmpty else { throw DeviceError.blocked }
             return written

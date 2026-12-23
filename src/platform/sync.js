@@ -320,8 +320,12 @@ const offerPhoneAi = () => {
 
 const syncSummaryStyle = () => {
   let sent = ""
-  settingsState.subscribe(({ aiSummaryLanguage, aiSummaryLength }) => {
-    const style = { language: deviceLanguage(aiSummaryLanguage), length: aiSummaryLength }
+  settingsState.subscribe(({ aiSummaryFocus, aiSummaryLanguage, aiSummaryLength }) => {
+    const style = {
+      language: deviceLanguage(aiSummaryLanguage),
+      length: aiSummaryLength,
+      focus: aiSummaryFocus,
+    }
     const next = JSON.stringify(style)
     if (next !== sent) {
       sent = next

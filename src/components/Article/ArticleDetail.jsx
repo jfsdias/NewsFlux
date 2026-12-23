@@ -52,6 +52,7 @@ import useScreenWidth, {
   prefersReducedMotionState,
   prefersReducedTransparencyState,
 } from "@/hooks/useScreenWidth"
+import { isNative } from "@/platform/runtime"
 import { activeContentState, contentState } from "@/store/contentState"
 import { catalogFeedsByIdState, dataState } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
@@ -378,7 +379,8 @@ const ArticleDetail = forwardRef((_, ref) => {
         onChange: (enabled) => setOptimizedReadingKey(enabled ? optimizedReadingScope : null),
       }}
       summary={{
-        available: articleSummary.canSummarize && !isArticleBodyPending,
+        // In the phone app the sheet also says what is missing when nothing can write yet.
+        available: (articleSummary.canSummarize || isNative) && !isArticleBodyPending,
         onOpen: tapSummarize,
       }}
       translation={{

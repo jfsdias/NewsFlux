@@ -13,7 +13,12 @@ import useAppBadge from "@/hooks/useAppBadge"
 import useAppData from "@/hooks/useAppData"
 import useFeedDiscoveryPrompt from "@/hooks/useFeedDiscoveryPrompt"
 import { polyglotState } from "@/hooks/useLanguage"
-import useModalToggle, { setSettingsOpenRequested, setSharedFeedUrl } from "@/hooks/useModalToggle"
+import useModalToggle, {
+  closeSettings,
+  setSettingsCompactPage,
+  setSettingsOpenRequested,
+  setSharedFeedUrl,
+} from "@/hooks/useModalToggle"
 import useNotificationSaves from "@/hooks/useNotificationSaves"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
@@ -24,7 +29,7 @@ import formatCategoryDisplayName from "@/utils/category-display-name"
 import { discoverAndSubscribeFeed } from "@/utils/feed-discovery"
 import { getFeedSuggestions } from "@/utils/feed-suggestions"
 import includesIgnoreCase from "@/utils/filter"
-import { DEFAULT_SETTINGS_TAB, SETTINGS_PATH } from "@/utils/settings-navigation"
+import { SETTINGS_PATH } from "@/utils/settings-navigation"
 import "./Main.css"
 
 const urlRule = [{ required: true }]
@@ -37,6 +42,14 @@ const SETTINGS_SHEET_HISTORY_KEY = "nfSettingsSheet"
 const isSettingsSheetEntry = (history) => Boolean(history?.state?.[SETTINGS_SHEET_HISTORY_KEY])
 const isSamePage = (a, b) =>
   Boolean(a && b) && a.pathname === b.pathname && a.search === b.search && a.hash === b.hash
+
+// "Show the tour again" (Settings › Reading) closes Settings; the tour starts once the modal has
+// gone, so the modal's focus lock and focus return never fight the tour's.
+const handleAfterClose = () => {
+  if (appTourRequestedState.get()) {
+    startRequestedAppTour()
+  }
+}
 
 const SettingsModal = () => {
   const location = useLocation()
@@ -51,12 +64,11 @@ const SettingsModal = () => {
   const {
     setSettingsModalVisible,
     setSettingsTabsActiveTab,
+    settingsCompactPage,
     settingsModalVisible,
     settingsOpenRequested,
     settingsTabsActiveTab,
   } = useModalToggle()
-  // Compact Settings is a list of categories (null) that opens one subpage at a time.
-  const [compactPage, setCompactPage] = useState(null)
   const previousPathnameRef = useRef(location.pathname)
 
   useEffect(() => {
@@ -64,17 +76,9 @@ const SettingsModal = () => {
     previousPathnameRef.current = location.pathname
 
     if (hasPathnameChanged && isBelowMedium && settingsModalVisible) {
-      setSettingsModalVisible(false)
-      setSettingsTabsActiveTab(DEFAULT_SETTINGS_TAB)
-      setCompactPage(null)
+      closeSettings()
     }
-  }, [
-    isBelowMedium,
-    location.pathname,
-    setSettingsModalVisible,
-    setSettingsTabsActiveTab,
-    settingsModalVisible,
-  ])
+  }, [isBelowMedium, location.pathname, settingsModalVisible])
 
   // The open book: opening the sheet pushes its own history entry (the same address and router
   // state, this flag added, outside the router so the page behind it does not navigate). Every way
@@ -116,8 +120,7 @@ const SettingsModal = () => {
     if (sheetEntrylessRef.current) {
       // No entry of the sheet's to replace: the link goes as it would without the sheet, which
       // closes.
-      setSettingsModalVisible(false)
-      setSettingsTabsActiveTab(DEFAULT_SETTINGS_TAB)
+      closeSettings()
       blocker.proceed()
       return
     }
@@ -127,12 +130,11 @@ const SettingsModal = () => {
     // sheet, which takes its entry back off as Close does.
     leavingSheetRef.current = !samePage
     blocker.reset()
-    setSettingsModalVisible(false)
-    setSettingsTabsActiveTab(DEFAULT_SETTINGS_TAB)
+    closeSettings()
     if (!samePage) {
       navigate({ hash, pathname, search }, { replace: true, state })
     }
-  }, [blocker, location, navigate, setSettingsModalVisible, setSettingsTabsActiveTab])
+  }, [blocker, location, navigate])
 
   // The router's index of the entry the app last stood on, to tell Forward from Back.
   const historyIndexRef = useRef(globalThis.history?.state?.idx)
@@ -217,8 +219,7 @@ const SettingsModal = () => {
     const handlePopState = () => {
       if (!isSettingsSheetEntry(history)) {
         leftByBack = true
-        setSettingsModalVisible(false)
-        setSettingsTabsActiveTab(DEFAULT_SETTINGS_TAB)
+        closeSettings()
       }
     }
     globalThis.addEventListener("popstate", handlePopState)
@@ -235,7 +236,7 @@ const SettingsModal = () => {
         history.back()
       }
     }
-  }, [bookPage, setSettingsModalVisible, setSettingsTabsActiveTab, settingsModalVisible])
+  }, [bookPage, setSettingsModalVisible, settingsModalVisible])
 
   // The /settings link redirects home and asks for Settings: open it once the redirect landed, so
   // the route change above does not close it again.
@@ -248,28 +249,13 @@ const SettingsModal = () => {
 
   const settingsTitle = polyglot.t("sidebar.settings")
 
-  const handleClose = () => {
-    setSettingsModalVisible(false)
-    setSettingsTabsActiveTab(DEFAULT_SETTINGS_TAB)
-    setCompactPage(null)
-  }
-
   // Escape (and any other cancel) steps back from a subpage before it closes Settings.
   const handleCancel = () => {
-    if (isCompact && compactPage) {
-      setCompactPage(null)
+    if (isCompact && settingsCompactPage) {
+      setSettingsCompactPage(null)
       return
     }
-    handleClose()
-  }
-
-  // "Show the tour again" (Settings › Reading) closes Settings; the tour starts once the modal has
-  // gone, so the modal's focus lock and focus return never fight the tour's.
-  const handleAfterClose = () => {
-    if (appTourRequestedState.get()) {
-      setCompactPage(null)
-      startRequestedAppTour()
-    }
+    closeSettings()
   }
 
   return (
@@ -294,9 +280,9 @@ const SettingsModal = () => {
     >
       <SettingsModalContent
         activeTab={settingsTabsActiveTab}
-        compactPage={compactPage}
-        onClose={handleClose}
-        onCompactPageChange={setCompactPage}
+        compactPage={settingsCompactPage}
+        onClose={closeSettings}
+        onCompactPageChange={setSettingsCompactPage}
         onTabChange={setSettingsTabsActiveTab}
       />
     </AccessibleModal>

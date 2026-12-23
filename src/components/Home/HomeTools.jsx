@@ -4,7 +4,7 @@ import { useId } from "react"
 import HomeBalance from "./HomeBalance"
 import HomeSheet from "./HomeSheet"
 
-import useModalToggle from "@/hooks/useModalToggle"
+import { openSettingsTab } from "@/hooks/useModalToggle"
 import { SETTINGS_TAB_KEYS } from "@/utils/settings-navigation"
 
 /**
@@ -26,13 +26,11 @@ export const HomeToolsTrigger = ({ open, polyglot, onToggle }) => (
 
 /** The sheet keeps its content mounted after the first open so opt-in tool state survives closing. */
 export const HomeToolsSheet = ({ children, open, polyglot, onClose }) => {
-  const { setSettingsModalVisible, setSettingsTabsActiveTab } = useModalToggle()
   const bridgeHeadingId = useId()
   // Bridge to the implicit learning: open Settings straight on the Offline & Data tab, where
   // "Your reading" shows what the reading-signals service learned per source.
   const openYourReading = () => {
-    setSettingsTabsActiveTab(SETTINGS_TAB_KEYS.OFFLINE_DATA)
-    setSettingsModalVisible(true)
+    openSettingsTab(SETTINGS_TAB_KEYS.OFFLINE_DATA)
     onClose()
   }
   return (

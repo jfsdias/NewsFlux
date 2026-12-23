@@ -14,7 +14,8 @@ struct SummarizeStoryIntent: AppIntent {
         let (text, full) = await body()
         guard !text.isEmpty else { throw IntentProblem.nothingToRead }
         let summary = try await Summarizer.summarize(
-            title: story.title, text: text, language: style.language, length: style.length, whole: false)
+            title: story.title, text: text, language: style.language, length: style.length,
+            focus: style.focus ?? [], whole: false)
         return .result(value: summary, dialog: full ? "\(summary)" : "From the excerpt only: \(summary)")
     }
 

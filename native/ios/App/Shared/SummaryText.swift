@@ -24,10 +24,36 @@ enum SummaryLength: String, Codable {
     }
 }
 
+/// What the reader asked summaries to favour, as in the reader's settings.
+enum SummaryFocus: String, Codable, CaseIterable {
+    case factualSynthesis = "factual_synthesis"
+    case keyPoints = "key_points"
+    case factsFigures = "facts_figures"
+    case contextImplications = "context_implications"
+    case actionsNextSteps = "actions_next_steps"
+    case limitationsOpenQuestions = "limitations_open_questions"
+
+    var words: String {
+        switch self {
+        case .factualSynthesis: "what happened"
+        case .keyPoints: "the main points"
+        case .factsFigures: "the facts and figures it cites"
+        case .contextImplications: "the context and the implications it states"
+        case .actionsNextSteps: "the actions and next steps it mentions"
+        case .limitationsOpenQuestions: "what it leaves open or unclear"
+        }
+    }
+
+    /// In the order above; anything unknown is left out.
+    static func of(_ tags: [String]) -> [SummaryFocus] { allCases.filter { tags.contains($0.rawValue) } }
+}
+
 /// What "Summarize story" uses outside the reader.
 struct SummaryStyle: Codable {
     var language = ""
     var length = SummaryLength.brief
+    /// Optional: a style saved by an earlier version has none.
+    var focus: [SummaryFocus]?
 }
 
 /// The words around a summary: what the model is asked and how its answer is cleaned.
@@ -46,8 +72,10 @@ enum SummaryText {
             """
     }
 
-    static func prompt(title: String, text: String, length: SummaryLength) -> String {
-        "Summarize the story below. \(length.shape)\n\n## Title\n\(title)\n\n## Story\n\(text)"
+    static func prompt(title: String, text: String, length: SummaryLength, focus: [SummaryFocus] = []) -> String {
+        let first = focus.isEmpty ? "" : " Give priority to: \(focus.map(\.words).joined(separator: "; ")). "
+            + "Leave out any of these the story does not cover."
+        return "Summarize the story below. \(length.shape)\(first)\n\n## Title\n\(title)\n\n## Story\n\(text)"
     }
 
     static func condense(_ part: String) -> String {
