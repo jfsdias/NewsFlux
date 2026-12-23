@@ -141,7 +141,7 @@ export default [
   {
     // html-react-parser nodes expose array children, not browser DOM traversal APIs.
     files: [
-      "src/components/Article/ArticleDetail.jsx",
+      "src/components/Article/ArticleHtmlOptions.jsx",
       "src/components/Article/ImageOverlayButton.jsx",
     ],
     rules: {
