@@ -4,7 +4,6 @@ import test from "node:test"
 
 import {
   mergePanoramaRows,
-  pickRepresentative,
   PANORAMA_CANDIDATES,
   PANORAMA_MAX_STORIES,
   PANORAMA_MIN_OUTLETS,
@@ -12,6 +11,7 @@ import {
   PANORAMA_WINDOW_MS,
   panoramaRow,
   pickPanorama,
+  pickRepresentative,
   selectPanoramaCandidates,
   withUnreadIds,
 } from "./home-panorama.js"
