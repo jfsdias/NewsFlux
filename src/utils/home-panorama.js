@@ -6,6 +6,7 @@
 import { groupHomeStories, HEADLINE_LINK_THRESHOLD } from "./home-editorial-intelligence.js"
 import { isThinHeadline } from "./home-headline-substance.js"
 import { HOME_STORY_WINDOW_MS } from "./home-story-window.js"
+import { PANORAMA_SCOPES, storyScope } from "./panorama-scopes.js"
 import { headlineSignature, headlineSimilarity } from "./story-headline-match.js"
 import { countOutlets } from "./story-outlets.js"
 /* eslint-enable import/extensions */
@@ -17,6 +18,10 @@ const FUTURE_TOLERANCE_MS = 15 * 60_000
 export const PANORAMA_MIN_OUTLETS = 3
 export const PANORAMA_MAX_STORIES = 5
 export const PANORAMA_CANDIDATES = 15
+// With folders marked as local, national or world, each group has its own places, so the group with
+// the most outlets cannot take them all.
+export const PANORAMA_SCOPE_STORIES = 3
+export const PANORAMA_SCOPE_CANDIDATES = 9
 export const PANORAMA_ROW_LIMIT = 2500
 
 const compareIds = (left, right) => {
@@ -123,32 +128,31 @@ export const pickRepresentative = (members) => {
   return newestFirst.find((row) => !isThinHeadline(row.title)) ?? null
 }
 
+/** The outlet of a row, in the shape `countOutlets` and `storyScope` read. */
+const outletMember = (row, feedsById) => ({
+  siteUrl: feedsById.get(String(row.feed_id))?.site_url,
+  feedId: row.feed_id,
+})
+
 /**
- * Up to PANORAMA_CANDIDATES stories of three or more outlets, `{ id, entries, reason, outlets }`.
+ * Every story of three or more outlets, `{ id, entries, reason, outlets, newest }`, best first.
  * Rows whose feed is not in `feedsById` (deleted or hidden feeds) are dropped first; the groups are
  * exactly `groupHomeStories`' with its default options, so this is what the owner's review
  * measured. `id` is the representative: the newest member whose headline is not thin, tie
  * higher id; a group of only thin headlines is dropped. `entries` puts the representative first,
  * then newest first. Order: outlets descending, then newest member descending, then id descending.
- * One event may form two groups: a candidate with any member linked (headline similarity at the
- * link threshold) to any member of a candidate already kept is left out; groups are never merged.
+ * This is the expensive half (it reads every title); the choice of candidates below is not.
  */
-export const selectPanoramaCandidates = (rows, { feedsById, now }) => {
+export const groupPanoramaStories = (rows, { feedsById, now }) => {
   const feedById = feedsById ?? new Map()
-  const signatureOf = createSignatureCache()
   const live = (rows ?? []).filter(
     (row) => isUsableRow(row) && inPanoramaWindow(row, now) && feedById.has(String(row.feed_id)),
   )
   const groups = groupHomeStories(live)
-  const candidates = []
+  const stories = []
   for (const group of groups) {
     const members = group.entries
-    const outlets = countOutlets(
-      members.map((row) => ({
-        siteUrl: feedById.get(String(row.feed_id))?.site_url,
-        feedId: row.feed_id,
-      })),
-    )
+    const outlets = countOutlets(members.map((row) => outletMember(row, feedById)))
     if (outlets < PANORAMA_MIN_OUTLETS) {
       continue
     }
@@ -157,7 +161,7 @@ export const selectPanoramaCandidates = (rows, { feedsById, now }) => {
     if (!representative) {
       continue
     }
-    candidates.push({
+    stories.push({
       id: representative.id,
       entries: [representative, ...newestFirst.filter((row) => row !== representative)],
       newest: newestFirst[0],
@@ -165,14 +169,38 @@ export const selectPanoramaCandidates = (rows, { feedsById, now }) => {
       outlets,
     })
   }
-  candidates.sort(
+  return stories.toSorted(
     (left, right) =>
       right.outlets - left.outlets ||
       compareRowsNewestFirst(left.newest, right.newest) ||
       compareIds(right.id, left.id),
   )
+}
+
+/**
+ * The candidates among those stories, best first: up to PANORAMA_CANDIDATES. One event may form two
+ * groups: a story with any member linked (headline similarity at the link threshold) to any member
+ * of a story already kept is left out; groups are never merged. With `scopeByFeed` (the reader
+ * marked folders) each candidate has its `scope`, a scope keeps up to PANORAMA_SCOPE_CANDIDATES,
+ * and a story without an outlet in a marked folder is left out.
+ */
+export const keepPanoramaCandidates = (stories, { feedsById, scopeByFeed = null }) => {
+  const signatureOf = createSignatureCache()
+  const limit = scopeByFeed ? PANORAMA_SCOPE_CANDIDATES : PANORAMA_CANDIDATES
+  const countByScope = new Map()
   const kept = []
-  for (const candidate of candidates) {
+  for (const { newest: _newest, ...story } of stories) {
+    const scope = scopeByFeed
+      ? storyScope(
+          story.entries.map((row) => outletMember(row, feedsById)),
+          scopeByFeed,
+        )
+      : null
+    const count = countByScope.get(scope) ?? 0
+    if ((scopeByFeed && scope === null) || count >= limit) {
+      continue
+    }
+    const candidate = scopeByFeed ? { ...story, scope } : story
     const overlapsKept = kept.some((other) =>
       candidate.entries.some((member) =>
         other.entries.some((otherMember) => linkedByHeadline(signatureOf, member, otherMember)),
@@ -182,30 +210,45 @@ export const selectPanoramaCandidates = (rows, { feedsById, now }) => {
       continue
     }
     kept.push(candidate)
-    if (kept.length >= PANORAMA_CANDIDATES) {
-      break
-    }
+    countByScope.set(scope, count + 1)
   }
-  return kept.map(({ newest, ...candidate }) => candidate)
+  return kept
 }
 
+/** Both steps: the candidates of these rows. */
+export const selectPanoramaCandidates = (rows, { feedsById, now, scopeByFeed }) =>
+  keepPanoramaCandidates(groupPanoramaStories(rows, { feedsById, now }), { feedsById, scopeByFeed })
+
 /**
- * The band itself: the first `limit` candidates that do not repeat the Essentials. A candidate
+ * The band itself: the first `limit` candidates that do not repeat the Essentials, or the first
+ * `scopeLimit` of each scope, the nearer scope first, when the candidates have one. A candidate
  * that contains one of the shown entries' ids, or whose any member is headline-linked to one of
  * their headlines, is left out: a story appears once on Home. Members in `excludedEntryIds` ("Show
  * separately") leave their story; the representative is never excluded and the story keeps its
  * place whatever remains.
+ * @param {any[] | undefined} candidates
+ * @param {{ shownEntries?: any[], excludedEntryIds?: Set<any>, limit?: number, scopeLimit?: number }} [options]
  */
 export const pickPanorama = (
   candidates,
-  { shownEntries = [], excludedEntryIds, limit = PANORAMA_MAX_STORIES } = {},
+  {
+    shownEntries = [],
+    excludedEntryIds,
+    limit = PANORAMA_MAX_STORIES,
+    scopeLimit = PANORAMA_SCOPE_STORIES,
+  } = {},
 ) => {
   const signatureOf = createSignatureCache()
   const shownIds = new Set(shownEntries.map((entry) => String(entry?.id)))
   const shownSignatures = shownEntries.map((entry) => signatureOf(entry))
   const excluded = new Set([...(excludedEntryIds ?? [])].map(String))
   const picked = []
+  const countByScope = new Map()
   for (const candidate of candidates ?? []) {
+    const count = countByScope.get(candidate.scope) ?? 0
+    if (count >= (candidate.scope ? scopeLimit : limit)) {
+      continue
+    }
     const members = candidate.entries ?? []
     if (members.some((member) => shownIds.has(String(member.id)))) {
       continue
@@ -223,9 +266,10 @@ export const pickPanorama = (
       (member) => String(member.id) === String(candidate.id) || !excluded.has(String(member.id)),
     )
     picked.push({ ...candidate, entries })
-    if (picked.length >= limit) {
-      break
-    }
+    countByScope.set(candidate.scope, count + 1)
   }
-  return picked
+  // Without scopes every index is -1 and the order stays.
+  return picked.toSorted(
+    (left, right) => PANORAMA_SCOPES.indexOf(left.scope) - PANORAMA_SCOPES.indexOf(right.scope),
+  )
 }

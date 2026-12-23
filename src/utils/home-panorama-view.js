@@ -1,22 +1,26 @@
-// The band's view over its rows (NF-0906): the selection (the grouping of about 1,750 titles) runs
-// only when the rows or the feeds change; the read state is kept apart — the status events by id and
+// The band's view over its rows (NF-0906): the grouping of about 1,750 titles runs only when the rows
+// or the feeds change; marking a folder as local, national or world only chooses again among the
+// groups; the read state is kept apart — the status events by id and
 // time, applied after the selection — so a status event never regroups, and rows asked for before an
 // event never undo it. Pure, no I/O; the hook in useHomePanorama.js feeds it. `groupCalls` counts the
-// selections, so a test can prove a status event does not select again.
+// groupings, so a test can prove a status event or a marked folder does not group again.
 /* eslint-disable import/extensions -- Native Node ESM tests import these modules directly. */
-import { selectPanoramaCandidates } from "./home-panorama.js"
+import { groupPanoramaStories, keepPanoramaCandidates } from "./home-panorama.js"
 /* eslint-enable import/extensions */
 
 const EMPTY = Object.freeze([])
 
 /**
- * Creates the view. `setRows`/`setFeeds` regroup; `applyStatusEvent` only re-marks the members.
+ * Creates the view. `setRows` and new feeds regroup, new scopes choose again; `applyStatusEvent`
+ * only re-marks the members.
  * `getCandidates` returns a stable array while nothing changed; `subscribe` follows the changes.
  */
 const createPanoramaView = () => {
   let rows = EMPTY
   let now = 0
   let feedsById = new Map()
+  let scopeByFeed = null
+  let stories = EMPTY
   let memberStatusById = new Map()
   // id -> { status, at }: every event since the shown rows were asked for, members or not.
   let eventById = new Map()
@@ -39,9 +43,13 @@ const createPanoramaView = () => {
     }))
   }
 
-  const recompute = () => {
+  const regroup = () => {
     groupCalls += 1
-    candidates = selectPanoramaCandidates(rows, { feedsById, now })
+    stories = groupPanoramaStories(rows, { feedsById, now })
+  }
+
+  const choose = () => {
+    candidates = keepPanoramaCandidates(stories, { feedsById, scopeByFeed })
     memberStatusById = new Map()
     for (const candidate of candidates) {
       for (const member of candidate.entries) {
@@ -64,7 +72,8 @@ const createPanoramaView = () => {
       rows = nextRows ?? EMPTY
       now = nextNow
       eventById = new Map([...eventById].filter(([, event]) => event.at > loadedAt))
-      recompute()
+      regroup()
+      choose()
       notify()
     },
     hasRows: () => rows.length > 0,
@@ -72,12 +81,19 @@ const createPanoramaView = () => {
     reset() {
       rows = EMPTY
       eventById = new Map()
-      recompute()
+      regroup()
+      choose()
       notify()
     },
-    setFeeds(nextFeedsById) {
+    // `nextScopeByFeed` is `panoramaScopeByFeed`'s answer for these feeds: null for a single list.
+    setFeeds(nextFeedsById, nextScopeByFeed = null) {
+      const sameFeeds = nextFeedsById === feedsById
       feedsById = nextFeedsById ?? new Map()
-      recompute()
+      scopeByFeed = nextScopeByFeed
+      if (!sameFeeds) {
+        regroup()
+      }
+      choose()
       notify()
     },
     /**

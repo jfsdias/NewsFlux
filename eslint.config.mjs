@@ -181,7 +181,7 @@ export default [
   {
     files: ["src/components/Home/HomeEditorial.jsx"],
     rules: {
-      "max-lines": ["error", { max: 818 }],
+      "max-lines": ["error", { max: 766 }],
     },
   },
   {

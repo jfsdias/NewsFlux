@@ -114,7 +114,7 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
     sectionKey: "settings.section_article_list",
     titleKey: "settings.home_panorama_label",
     descriptionKey: "settings.home_panorama_description",
-    keywords: ["panorama", "home", "outlets", "sources", "stories", "band"],
+    keywords: ["panorama", "home", "outlets", "sources", "local", "national", "world", "folders"],
   },
 
   // Reading & Gestures: Read status
