@@ -78,8 +78,11 @@ section headers, grey ramps, source tints, story tints, or semantic states.
 Consequences builders must handle:
 
 - **No leaks.** Switching family updates every interactive state; no stray Arco blue anywhere
-  (the Arco `--primary-*` mapping already exists in `applyColor`). Known leaks to fix: reader rail tones (D1), reader
-  theme focus rings hardcoded `#1c7ed6`/`#9bbaff` (D5, D6).
+  (the Arco `--primary-*` mapping already exists in `applyColor`). In the reader, focus follows the family in the
+  polarity of the reader theme; Sepia and Warm night use their own accent (`NF-RTHEME-3`).
+- **The star is always gold.** Saved uses `--nf-favorite` in the lists and on the reader's buttons, with every accent;
+  the reader's first-use guide, always dark, uses its dark value, and Catch up the brass of its own palette. Read (red) and Summarize (violet) keep their fixed
+  tones on the reader's buttons (D1).
 - **Contrast per family and theme.** Every accent-on-surface and on-accent pair is ≥ 4.5:1 for text
   and ≥ 3:1 for non-text, in light, dark and Black. Dark themes use the dark values from
   `colors.js`, never the light ones. Selected sidebar row in dark uses `--nf-accent-text` (D2).
@@ -87,8 +90,7 @@ Consequences builders must handle:
 - **Semantic states never borrow the accent.** Error/destructive, warning, success and favourite have
   fixed tokens, always paired with an icon and a label. With Red as accent, a destructive action is
   still told apart by icon, label and placement; with Gold, favourite stays its own fixed hue.
-- **Grey ramps are neutral for every family** [owner, 2026-12-20: D8; today only Orange retints
-  the greys, which must stop].
+- **Grey ramps are neutral for every family** [owner, 2026-12-20: D8] (`BAR-PILL-5`).
 - **Keep all six families** [owner, 2026-12-20: Red stays, relying on the rule
   above].
 

@@ -57,7 +57,6 @@
   --nf-state-selected: color-mix(in srgb, var(--nf-accent) 10%, transparent);
   --nf-state-pressed: color-mix(in srgb, var(--nf-accent) 16%, transparent);
   --nf-on-accent: #fff;
-  --nf-accent-focus: #1c7ed6;
   --nf-focus-ring: var(--nf-accent-focus);
   --nf-favorite: #a66300;
   --nf-status-unread: var(--nf-accent);
@@ -95,7 +94,6 @@
   --nf-state-selected: color-mix(in srgb, var(--nf-accent) 15%, transparent);
   --nf-state-pressed: color-mix(in srgb, var(--nf-accent) 22%, transparent);
   --nf-on-accent: #0f0f10;
-  --nf-accent-focus: #9bbaff;
   --nf-focus-ring: var(--nf-accent-focus);
   --nf-favorite: #ffc857;
   --nf-status-unread: var(--nf-accent);
@@ -119,6 +117,7 @@
   .reader-speech
 )[data-reader-theme="light"] {
   --nf-accent: var(--nf-accent-on-light, #1864ab);
+  --nf-accent-focus: var(--nf-accent-focus-on-light, #1c7ed6);
   --nf-accent-text: var(--nf-accent);
 }
 :is(
@@ -134,6 +133,7 @@
   .reader-speech
 )[data-reader-theme="black"] {
   --nf-accent: var(--nf-accent-on-dark, #5b8cff);
+  --nf-accent-focus: var(--nf-accent-focus-on-dark, #9bbaff);
   --nf-accent-text: color-mix(in srgb, var(--nf-accent) 55%, #fff);
 }
 
@@ -179,6 +179,7 @@
   --nf-separator-subtle: #d9cdb0;
   --nf-separator-strong: #86765e;
   --nf-accent: #9a4a14;
+  --nf-accent-focus: #9a4a14;
   --nf-accent-text: #8a3a0f;
   --nf-glass-fill: rgb(251 245 230 / 64%);
 }
@@ -251,6 +252,7 @@
   --nf-separator-subtle: #2e271b;
   --nf-separator-strong: #7a6d58;
   --nf-accent: #e0a35f;
+  --nf-accent-focus: #e0a35f;
   --nf-accent-text: #e0a35f;
   --nf-on-accent: #15110c;
   --nf-glass-fill: rgb(6 5 3 / 68%);

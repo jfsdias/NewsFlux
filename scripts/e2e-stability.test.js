@@ -270,7 +270,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 117)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 118)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -320,7 +320,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-LIST-")).length, 20)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-R4-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-READER-BAR-")).length, 2)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-RTHEME-")).length, 2)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-RTHEME-")).length, 3)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-READER-EXTRAS-")).length, 2)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HOME-ESS-")).length, 11)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-SETTINGS-")).length, 7)

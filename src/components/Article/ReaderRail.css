@@ -15,9 +15,8 @@
   --imm-glass-border: rgb(255 255 255 / 16%);
   --imm-glass-ink: #f5f1ea;
   --imm-glass-shadow: 0 6px 18px rgb(0 0 0 / 28%);
-  --imm-tone-later-bg: rgb(77 148 255 / 26%);
-  --imm-tone-later-bg-on: rgb(77 148 255 / 48%);
-  --imm-tone-later-ink: #a9cbff;
+  --imm-tone-later-bg: color-mix(in srgb, var(--nf-favorite) 18%, transparent);
+  --imm-tone-later-bg-on: color-mix(in srgb, var(--nf-favorite) 36%, transparent);
   --imm-tone-dismiss-bg: rgb(255 92 92 / 24%);
   --imm-tone-dismiss-ink: #ffb3ad;
   --imm-tone-summarize-bg: rgb(164 120 255 / 26%);
@@ -35,9 +34,8 @@ body:not([arco-theme="dark"]) .imm-chrome {
   --imm-glass-border: rgb(20 16 12 / 12%);
   --imm-glass-ink: #1f1b16;
   --imm-glass-shadow: 0 6px 18px rgb(40 30 20 / 16%);
-  --imm-tone-later-bg: rgb(30 110 230 / 14%);
-  --imm-tone-later-bg-on: rgb(30 110 230 / 26%);
-  --imm-tone-later-ink: #1458c4;
+  --imm-tone-later-bg: color-mix(in srgb, var(--nf-favorite) 12%, transparent);
+  --imm-tone-later-bg-on: color-mix(in srgb, var(--nf-favorite) 24%, transparent);
   --imm-tone-dismiss-bg: rgb(210 40 40 / 12%);
   --imm-tone-dismiss-ink: #b3261e;
   --imm-tone-summarize-bg: rgb(120 70 220 / 13%);
@@ -53,9 +51,8 @@ body:not([arco-theme="dark"]) .imm-chrome {
   --imm-glass-border: rgb(255 255 255 / 16%);
   --imm-glass-ink: #f5f1ea;
   --imm-glass-shadow: 0 6px 18px rgb(0 0 0 / 28%);
-  --imm-tone-later-bg: rgb(77 148 255 / 26%);
-  --imm-tone-later-bg-on: rgb(77 148 255 / 48%);
-  --imm-tone-later-ink: #a9cbff;
+  --imm-tone-later-bg: color-mix(in srgb, var(--nf-favorite) 18%, transparent);
+  --imm-tone-later-bg-on: color-mix(in srgb, var(--nf-favorite) 36%, transparent);
   --imm-tone-dismiss-bg: rgb(255 92 92 / 24%);
   --imm-tone-dismiss-ink: #ffb3ad;
   --imm-tone-summarize-bg: rgb(164 120 255 / 26%);
@@ -70,9 +67,8 @@ body:not([arco-theme="dark"]) .imm-chrome {
   --imm-glass-border: rgb(20 16 12 / 12%);
   --imm-glass-ink: #1f1b16;
   --imm-glass-shadow: 0 6px 18px rgb(40 30 20 / 16%);
-  --imm-tone-later-bg: rgb(30 110 230 / 14%);
-  --imm-tone-later-bg-on: rgb(30 110 230 / 26%);
-  --imm-tone-later-ink: #1458c4;
+  --imm-tone-later-bg: color-mix(in srgb, var(--nf-favorite) 12%, transparent);
+  --imm-tone-later-bg-on: color-mix(in srgb, var(--nf-favorite) 24%, transparent);
   --imm-tone-dismiss-bg: rgb(210 40 40 / 12%);
   --imm-tone-dismiss-ink: #b3261e;
   --imm-tone-summarize-bg: rgb(120 70 220 / 13%);
@@ -174,7 +170,8 @@ body:not([arco-theme="dark"]) .imm-chrome {
 }
 
 /* Colour as an accent only: a small tinted circle behind the icon of Later, Read and Summarize. The
-   tones follow the glass polarity (the reader theme), not the app theme, like the glass itself. */
+   tones follow the glass polarity (the reader theme), not the app theme, like the glass itself. The
+   star keeps the favourite colour it has in the lists. */
 .reader-rail__icon {
   display: inline-flex;
   width: 34px;
@@ -186,7 +183,7 @@ body:not([arco-theme="dark"]) .imm-chrome {
 
 .reader-rail__button[data-tone="later"] .reader-rail__icon {
   background-color: var(--imm-tone-later-bg);
-  color: var(--imm-tone-later-ink);
+  color: var(--nf-favorite);
 }
 
 .reader-rail__button[data-tone="dismiss"] .reader-rail__icon {
