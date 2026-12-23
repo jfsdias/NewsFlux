@@ -36,10 +36,10 @@ const ActiveSmartView = () => {
     >
       <div className="active-smart-view__header">
         <IconFilter aria-hidden="true" className="active-smart-view__icon" />
-        <span className="active-smart-view__eyebrow">{t("smart_views.eyebrow")}</span>
-        <strong className="active-smart-view__name" title={view.name}>
-          {view.name}
-        </strong>
+        <div className="active-smart-view__title">
+          <span className="active-smart-view__eyebrow">{t("smart_views.eyebrow")}</span>
+          <strong className="active-smart-view__name">{view.name}</strong>
+        </div>
         <Button
           className="active-smart-view__leave"
           icon={<IconClose aria-hidden="true" />}

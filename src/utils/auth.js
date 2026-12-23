@@ -1,5 +1,8 @@
 import isURL from "validator/lib/isURL"
 
+// A server on the home network has no dot in its host (http://localhost:8081, http://miniflux:8080).
+const isServerAddress = (server) => isURL(server, { require_protocol: true, require_tld: false })
+
 export const encodeBasicAuthCredentials = (username = "", password = "") => {
   const rawCredentials = `${username}:${password}`
   if (typeof TextEncoder === "function" && typeof btoa === "function") {
@@ -23,7 +26,7 @@ export const getAuthSessionKey = ({ server = "", token = "", username = "", pass
 
 export const isLegacyPasswordAuth = (auth = {}) => {
   const { server, token, username, password } = auth ?? {}
-  if (!server || !isURL(server, { require_protocol: true })) {
+  if (!server || !isServerAddress(server)) {
     return false
   }
   return !token && Boolean(username && password)
@@ -75,7 +78,7 @@ export const getSafeAuthErrorDetails = (error, secrets = []) => {
 
 const isValidAuth = (auth = {}) => {
   const { server, token, username, password } = auth ?? {}
-  if (!server || !isURL(server, { require_protocol: true })) {
+  if (!server || !isServerAddress(server)) {
     return false
   }
   return Boolean(token || (username && password))

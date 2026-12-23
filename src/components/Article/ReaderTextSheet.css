@@ -131,11 +131,10 @@
 
 .reader-sheet__font span {
   max-width: 100%;
-  overflow: hidden;
   color: var(--nf-text-secondary);
   font: var(--nf-type-meta);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .reader-sheet__font[aria-pressed="true"] {
