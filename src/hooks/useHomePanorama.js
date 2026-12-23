@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react"
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react"
 
 import { getPanoramaEntries, getUnreadEntryIdsSince } from "@/apis"
 import {
@@ -10,7 +10,10 @@ import {
 import { homeIdentityState } from "@/store/homePageState"
 import { settingsState } from "@/store/settingsState"
 import { continuityFingerprint } from "@/utils/continuity-fingerprint"
-import { subscribeEntryStatusMutationEvents } from "@/utils/entry-status-mutation-events"
+import {
+  subscribeEntryStatusBatchEvents,
+  subscribeEntryStatusMutationEvents,
+} from "@/utils/entry-status-mutation-events"
 import { getHomeIdentityKey } from "@/utils/home-page"
 import { clearPanoramaCache, readPanoramaCache } from "@/utils/home-panorama-cache"
 import loadPanoramaRows from "@/utils/home-panorama-loader"
@@ -53,69 +56,74 @@ const scheduleWhenIdle = (callback) => {
   return () => globalThis.clearTimeout(timer)
 }
 
+// One view for the app, not one per visit: coming back to Home shows the same stories at once, with
+// everything read elsewhere in the meantime already marked, and without grouping again.
+const view = createPanoramaView()
+for (const subscribe of [subscribeEntryStatusMutationEvents, subscribeEntryStatusBatchEvents]) {
+  subscribe((event) => view.applyStatusEvent(event, Date.now()))
+}
+
+const contextOf = () =>
+  `${getDataSessionRevision()}:${getHomeIdentityKey(homeIdentityState.get()) ?? ""}`
+// The session and account whose rows the view holds.
+let viewContext = null
+
 /**
  * The Home panorama band's data (NF-0906): the headline rows of the last 24 h and the candidates
  * selected from them. `snapshotKey` changes with every loaded Home snapshot (requestKey plus the
- * session's snapshotRevision); nothing starts before a snapshot is loaded (null). The cached rows
- * are applied as soon as the account is known, without idle wait or network; the network run
- * starts once the browser is idle and never more often than every five minutes per account —
- * within that only the unread ids are asked again. With `navigator.connection.saveData` only the
- * cached rows are used, no request. Off (`enabled` false): no request, no cache read, nothing
- * shown, and the cache is cleared.
+ * session's snapshotRevision); nothing starts before a snapshot is loaded (null). With nothing on
+ * screen yet, the cached rows are applied as soon as the account is known, without idle wait or
+ * network. The network run starts once the browser is idle and never more often than every five
+ * minutes per account — within that only the unread ids are asked again. With
+ * `navigator.connection.saveData` only the cached rows are used, no request. Off (`enabled` false):
+ * no request, no cache read, nothing shown, and the cache is cleared.
  *
- * No jumping: the previous stories stay while a new load runs; a new result is applied at once when
- * `atTop` is true, otherwise it waits until `atTop` is true again. Results of an old snapshot,
- * session or account are discarded. Read-state events update the members' status through the view,
- * so a story opened from the band looks read at once — without regrouping.
+ * No jumping: the previous stories stay while a new load runs, or when it fails; a new result is
+ * applied at once when `atTop` is true, otherwise it waits until `atTop` is true again. Results of
+ * an old snapshot, session or account are discarded.
  */
 const useHomePanorama = ({ enabled, snapshotKey, atTop }) => {
-  // The view holds the selection; grouping runs only when the rows or the feeds change.
-  const [view] = useState(() => createPanoramaView())
   const candidates = useSyncExternalStore(view.subscribe, view.getCandidates, view.getCandidates)
 
-  // The rows and the instant they were applied: the window slides with the rows, not the render.
+  // A result that waits for the top.
   const pendingRef = useRef(null)
   const atTopRef = useRef(atTop)
 
   useEffect(() => {
     atTopRef.current = atTop
-  }, [atTop])
-
-  // A result that waited for the top is applied as soon as the reader is back at the top.
-  useEffect(() => {
     if (atTop && pendingRef.current !== null) {
-      const pending = pendingRef.current
+      const { rows, now, loadedAt } = pendingRef.current
       pendingRef.current = null
-      view.setRows(pending.rows, pending.now)
+      view.setRows(rows, now, loadedAt)
     }
-  }, [atTop, view])
+  }, [atTop])
 
   // The feeds the selection knows: the catalog, minus the globally hidden ones unless they are
   // shown. These do not change with the unread counters, so counting does not regroup.
   const catalogFeedsById = useStore(catalogFeedsByIdState)
   const hiddenFeedIds = useStore(globallyHiddenFeedIdsState)
-  const showHiddenFeeds = useStore(settingsState, { keys: ["showHiddenFeeds"] })
+  const { showHiddenFeeds } = useStore(settingsState, { keys: ["showHiddenFeeds"] })
   const feedsById = useMemo(() => {
     const next = new Map()
     for (const [id, feed] of catalogFeedsById) {
-      if (!showHiddenFeeds && hiddenFeedIds.has(feed.id)) {
-        continue
+      if (showHiddenFeeds || !hiddenFeedIds.has(feed.id)) {
+        next.set(id, feed)
       }
-      next.set(id, feed)
     }
     return next
   }, [catalogFeedsById, hiddenFeedIds, showHiddenFeeds])
 
   useEffect(() => {
     view.setFeeds(feedsById)
-  }, [view, feedsById])
+  }, [feedsById])
 
   useEffect(() => {
+    pendingRef.current = null
     if (!enabled) {
-      // Off: nothing shown, nothing requested, nothing kept for the next account.
+      // Off: nothing shown, nothing requested, nothing kept on the device.
       clearPanoramaCache()
-      pendingRef.current = null
-      view.setRows(EMPTY_ROWS, 0)
+      viewContext = null
+      view.reset()
       return
     }
     if (snapshotKey == null) {
@@ -125,25 +133,48 @@ const useHomePanorama = ({ enabled, snapshotKey, atTop }) => {
 
     let cancelled = false
     let cancelIdle = null
-    const sessionRevision = getDataSessionRevision()
-    const identityKey = getHomeIdentityKey(homeIdentityState.get())
-    // The same revision checks as the rest of Home: the effect re-runs on every new snapshotKey
-    // and cancels the older run, and a result of an old session or account is discarded.
-    const isCurrent = () =>
-      !cancelled &&
-      getDataSessionRevision() === sessionRevision &&
-      getHomeIdentityKey(homeIdentityState.get()) === identityKey
-    const applyRows = (nextRows, now = Date.now()) => {
-      if (!isCurrent()) {
-        return
-      }
+    const context = contextOf()
+    if (viewContext !== context) {
+      viewContext = context
+      view.reset()
+    }
+    // The run belongs to the session and account; showing its result, to this snapshot too.
+    const isRunCurrent = () => contextOf() === context
+    const isCurrent = () => !cancelled && isRunCurrent()
+    const applyRows = (rows, loadedAt) => {
+      const now = Date.now()
       if (atTopRef.current) {
         pendingRef.current = null
-        view.setRows(nextRows, now)
+        view.setRows(rows, now, loadedAt)
       } else {
         // Nothing below the reader's position may move: wait for the top.
-        pendingRef.current = { rows: nextRows, now }
+        pendingRef.current = { rows, now, loadedAt }
       }
+    }
+
+    const load = (account) => {
+      const cache = readPanoramaCache(account)
+      const recent = Date.now() - panoramaRunRegistry.lastCompleteLoadAt(account) < MIN_RELOAD_MS
+      if (cache && recent) {
+        // Within five minutes: only the unread ids of the window are asked again (the entries'
+        // pages stay; the cached maxId does not move).
+        return loadPanoramaRows({
+          cache,
+          api: PANORAMA_API,
+          now: Date.now(),
+          isCurrent,
+          maxPages: 0,
+        })
+      }
+      // The run is independent of this component: one per account, awaited by any caller, and it
+      // writes the cache itself when it ends — only a complete run.
+      return panoramaRunRegistry.start({
+        account,
+        cache,
+        api: PANORAMA_API,
+        context,
+        isRunCurrent,
+      })
     }
 
     void (async () => {
@@ -151,79 +182,33 @@ const useHomePanorama = ({ enabled, snapshotKey, atTop }) => {
       if (!account || !isCurrent()) {
         return
       }
-      const cache = readPanoramaCache(account)
-      // The cached rows at once, as soon as the account is known: no idle wait, no network.
-      if (cache && cache.rows.length > 0) {
-        applyRows(cache.rows)
+      if (!view.hasRows()) {
+        const cache = readPanoramaCache(account)
+        if (cache && cache.rows.length > 0) {
+          // Older than any event of this session.
+          applyRows(cache.rows, 0)
+        }
       }
       if (globalThis.navigator?.connection?.saveData === true) {
         // Save-data: only the cached rows are used, no request.
         return
       }
-      const lastCompleteAt = panoramaRunRegistry.lastCompleteLoadAt(account)
-      if (Date.now() - lastCompleteAt < MIN_RELOAD_MS) {
-        // Within five minutes: only the unread ids of the window are asked again (the entries'
-        // pages stay; the cached maxId does not move).
-        if (cache) {
-          cancelIdle = scheduleWhenIdle(() => {
-            void loadPanoramaRows({
-              cache,
-              api: PANORAMA_API,
-              now: Date.now(),
-              isCurrent,
-              maxPages: 0,
-            }).then((result) => {
-              if (result && isCurrent()) {
-                applyRows(result.rows)
-              }
-              return null
-            })
-          })
+      cancelIdle = scheduleWhenIdle(async () => {
+        const result = await load(account)
+        if (result && isCurrent()) {
+          applyRows(result.rows, result.loadedAt)
         }
-        return
-      }
-      cancelIdle = scheduleWhenIdle(() => {
-        // The run is independent of this component: one per account, awaited by any caller, and
-        // it writes the cache itself when it ends — only a complete run.
-        const runContext = `${sessionRevision}:${identityKey ?? ""}`
-        const isRunCurrent = () =>
-          getDataSessionRevision() === sessionRevision &&
-          getHomeIdentityKey(homeIdentityState.get()) === identityKey
-        void panoramaRunRegistry
-          .start({ account, cache, api: PANORAMA_API, context: runContext, isRunCurrent })
-          .then((result) => {
-            if (!result || !isCurrent()) {
-              return null
-            }
-            applyRows(result.rows)
-            return null
-          })
       })
     })()
 
     return () => {
       cancelled = true
-      if (cancelIdle) {
-        cancelIdle()
-      }
+      cancelIdle?.()
     }
-  }, [enabled, snapshotKey, view])
+  }, [enabled, snapshotKey])
 
-  // Read state: a story opened from the band looks read at once (same event shape as
-  // transitionHomeSession reads) — re-marked over the selection, never regrouping it.
-  useEffect(() => {
-    if (!enabled) {
-      return
-    }
-    return subscribeEntryStatusMutationEvents((event) => {
-      if (event.sessionRevision !== getDataSessionRevision()) {
-        return
-      }
-      view.applyStatusEvent(event)
-    })
-  }, [enabled, view])
-
-  return candidates
+  // The first render after another sign-in still has the previous account's view: show nothing.
+  return enabled && viewContext === contextOf() ? candidates : EMPTY_ROWS
 }
 
 export default useHomePanorama

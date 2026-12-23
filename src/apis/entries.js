@@ -12,6 +12,7 @@ import {
 import { get24HoursAgoTimestamp, getDayEndTimestamp, getTimestamp } from "@/utils/date"
 import { updateEntryIdsInBatches as updateEntryIdsInBatchesWithAcknowledgement } from "@/utils/entry-id-batches"
 import { isolateEntryList, requireUsablePage } from "@/utils/entry-list-isolation"
+import { publishEntryStatusBatchEvent } from "@/utils/entry-status-mutation-events"
 import {
   buildHomeEntryRequest,
   buildHomeRecentReadRequest,
@@ -111,6 +112,13 @@ const getEntryVisibilityParams = () => ({
   globally_visible: !getSettings("showHiddenFeeds"),
 })
 
+// A batch the server took, for the screens that keep these entries outside the open list.
+const announceBatchStatus = (entryIds, targetStatus, sessionRevision) =>
+  publishEntryStatusBatchEvent(
+    { entryIds, targetStatus, sessionRevision },
+    getDataSessionRevision(),
+  )
+
 export const markEntriesAsReadInBatches = async (
   fetchEntries,
   { filterParams = {}, onBatchMarkedRead } = {},
@@ -157,6 +165,7 @@ export const markEntriesAsReadInBatches = async (
 
     await updateEntriesStatus(unreadEntryIds, "read")
     assertCurrentSession()
+    announceBatchStatus(unreadEntryIds, "read", requestSessionRevision)
     for (const entryId of unreadEntryIds) {
       markedEntryIds.add(entryId)
     }
@@ -330,7 +339,12 @@ const updateEntryIdsInBatches = async (
       updateEntries(batchEntryIds, updates, retry === undefined ? undefined : { retry }),
     sessionRevision,
     getSessionRevision: getDataSessionRevision,
-    onBatchUpdated,
+    onBatchUpdated: (batchEntryIds) => {
+      if (updates.status !== undefined) {
+        announceBatchStatus(batchEntryIds, updates.status, sessionRevision)
+      }
+      onBatchUpdated?.(batchEntryIds)
+    },
   })
 
 export const updateEntriesStatusInBatches = async (

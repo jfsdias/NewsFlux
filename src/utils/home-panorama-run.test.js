@@ -60,7 +60,7 @@ test("a failed run writes no cache and starts no clock", async () => {
     writeCache: (value) => written.push(value),
   })
   const result = await registry.start({ account: "a", cache: null, api: {}, context: "s" })
-  assert.equal(result.complete, false)
+  assert.equal(result, null) // the caller keeps what it shows
   assert.deepEqual(written, [])
   assert.equal(registry.lastCompleteLoadAt("a"), Number.NEGATIVE_INFINITY)
 })

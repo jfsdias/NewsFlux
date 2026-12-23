@@ -35,13 +35,16 @@ test("rows and feeds select the candidates once; a status event does not select 
   const callsAfterSelect = view.groupCalls
 
   // One read/unread event: the members are re-marked, the grouping does not run again.
-  const changed = view.applyStatusEvent({
-    entryIds: [10, 11],
-    previousStatuses: { 10: "unread", 11: "unread" },
-    targetStatus: "read",
-    outcome: "confirmed",
-    sessionRevision: 1,
-  })
+  const changed = view.applyStatusEvent(
+    {
+      entryIds: [10, 11],
+      previousStatuses: { 10: "unread", 11: "unread" },
+      targetStatus: "read",
+      outcome: "confirmed",
+      sessionRevision: 1,
+    },
+    NOW,
+  )
   assert.equal(changed, true)
   assert.equal(view.groupCalls, callsAfterSelect)
   const after = view.getCandidates()
@@ -57,30 +60,36 @@ test("rows and feeds select the candidates once; a status event does not select 
   assert.equal(view.getCandidates(), after) // stable while nothing changes
 
   // A rejected event restores the previous status, still without selecting.
-  view.applyStatusEvent({
-    entryIds: [10],
-    previousStatuses: { 10: "unread" },
-    targetStatus: "read",
-    outcome: "rejected",
-    sessionRevision: 1,
-  })
+  view.applyStatusEvent(
+    {
+      entryIds: [10],
+      previousStatuses: { 10: "unread" },
+      targetStatus: "read",
+      outcome: "rejected",
+      sessionRevision: 1,
+    },
+    NOW,
+  )
   assert.equal(view.groupCalls, callsAfterSelect)
   assert.equal(view.getCandidates()[0].entries[0].status, "unread")
 
   // An event for an id that is not a member changes nothing and notifies nobody.
   const afterRejected = view.getCandidates()
   assert.equal(
-    view.applyStatusEvent({
-      entryIds: [999],
-      targetStatus: "read",
-      outcome: "confirmed",
-      sessionRevision: 1,
-    }),
+    view.applyStatusEvent(
+      {
+        entryIds: [999],
+        targetStatus: "read",
+        outcome: "confirmed",
+        sessionRevision: 1,
+      },
+      NOW,
+    ),
     false,
   )
   assert.equal(view.getCandidates(), afterRejected)
 
-  // New rows select again and carry fresh statuses (the map starts empty).
+  // New rows select again and carry fresh statuses (earlier events are settled in them).
   view.setRows(
     storyRows(10, STORY).map((item) => ({ ...item, status: "read" })),
     NOW,
@@ -95,13 +104,16 @@ test("a feed change selects again; an unchanged event keeps the same array", () 
   view.setFeeds(feedsById)
   assert.equal(view.getCandidates().length, 1)
   const calls = view.groupCalls
-  const same = view.applyStatusEvent({
-    entryIds: [20],
-    previousStatuses: { 20: "unread" },
-    targetStatus: "unread", // already unread: no change
-    outcome: "confirmed",
-    sessionRevision: 1,
-  })
+  const same = view.applyStatusEvent(
+    {
+      entryIds: [20],
+      previousStatuses: { 20: "unread" },
+      targetStatus: "unread", // already unread: no change
+      outcome: "confirmed",
+      sessionRevision: 1,
+    },
+    NOW,
+  )
   assert.equal(same, false)
   assert.equal(view.groupCalls, calls)
   // A hidden feed drops its rows, so the story falls under three outlets and leaves.
@@ -124,15 +136,49 @@ test("subscribe is notified on change only", () => {
   view.setRows(storyRows(30, STORY), NOW)
   view.setFeeds(feedsById)
   assert.equal(notified, 2)
-  view.applyStatusEvent({
-    entryIds: [30],
-    previousStatuses: { 30: "unread" },
-    targetStatus: "read",
-    outcome: "confirmed",
-    sessionRevision: 1,
-  })
+  view.applyStatusEvent(
+    {
+      entryIds: [30],
+      previousStatuses: { 30: "unread" },
+      targetStatus: "read",
+      outcome: "confirmed",
+      sessionRevision: 1,
+    },
+    NOW,
+  )
   assert.equal(notified, 3)
   unsubscribe()
   view.setRows(storyRows(40, STORY), NOW)
   assert.equal(notified, 3)
+})
+
+const read = (id) => ({ entryIds: [id], targetStatus: "read", outcome: "confirmed" })
+const statuses = (view) => view.getCandidates()[0].entries.map(({ status }) => status)
+
+test("rows never undo an event that came after they were asked for", () => {
+  const view = createPanoramaView()
+  view.setFeeds(feedsById)
+  view.applyStatusEvent(read(50), NOW) // before any row is known: read in a list, say
+  view.applyStatusEvent(read(51), NOW + 2000)
+
+  // The device's copy is older than every event of the session.
+  view.setRows(storyRows(50, STORY), NOW + 3000, 0)
+  assert.deepEqual(statuses(view), ["read", "read", "unread"])
+
+  // Rows asked for between the two events: the first is settled in them, the second still applies.
+  view.setRows(storyRows(50, STORY), NOW + 4000, NOW + 1000)
+  assert.deepEqual(statuses(view), ["unread", "read", "unread"])
+})
+
+test("reset leaves nothing of the previous account, and keeps the feeds", () => {
+  const view = createPanoramaView()
+  view.setFeeds(feedsById)
+  view.setRows(storyRows(60, STORY), NOW)
+  view.applyStatusEvent(read(60), NOW + 1)
+  assert.equal(view.hasRows(), true)
+  view.reset()
+  assert.equal(view.hasRows(), false)
+  assert.equal(view.getCandidates().length, 0)
+  view.setRows(storyRows(60, STORY), NOW, 0)
+  assert.equal(view.getCandidates()[0].entries[0].status, "unread")
 })

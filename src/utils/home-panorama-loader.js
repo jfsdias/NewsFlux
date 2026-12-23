@@ -29,12 +29,13 @@ const maxIdOf = (entries) => {
  * CACHED `maxId` as `afterEntryId` (only what is new; raising it mid-run would make "after the newest
  * and before the previous page's smallest" an empty range), `beforeEntryId` the smallest id of the
  * previous page — one request at a time, stopping at a page shorter than `pageSize` or at
- * `maxPages`. Returns
- * `{ rows, maxId, complete }`, or null when `isCurrent()` turned false (the result is discarded).
+ * `maxPages`: a fuller day keeps its newest entries, and the run is complete all the same, or every
+ * later load would fetch the whole day again. Returns `{ rows, loadedAt, maxId, complete }`, or null
+ * when `isCurrent()` turned false (the result is discarded).
  *
  * A failed or offline answer throws nothing: the cached rows come back with `complete: false` and
  * the cached `maxId`, so nothing is skipped the next time; `maxId` only moves forward when every
- * page of the run arrived. Failed unread ids keep the rows with the status they came with. Only
+ * page of the run arrived. `maxPages: 0` asks only for the unread ids. Failed unread ids keep the rows with the status they came with. Only
  * `panoramaRow`s are kept, never the article text.
  */
 const loadPanoramaRows = async ({ cache, api, now, isCurrent, pageSize = 500, maxPages = 5 }) => {
@@ -45,7 +46,7 @@ const loadPanoramaRows = async ({ cache, api, now, isCurrent, pageSize = 500, ma
   const incoming = []
   let maxId = cachedMaxId
   let beforeEntryId = null
-  let complete = false
+  const complete = maxPages > 0
   for (let page = 0; page < maxPages; page += 1) {
     if (!isCurrent()) {
       return null
@@ -59,13 +60,13 @@ const loadPanoramaRows = async ({ cache, api, now, isCurrent, pageSize = 500, ma
         limit: pageSize,
       })
     } catch {
-      return { rows: cachedRows, maxId: cachedMaxId, complete: false }
+      return { rows: cachedRows, loadedAt: 0, maxId: cachedMaxId, complete: false }
     }
     if (!isCurrent()) {
       return null
     }
     if (!response || response.offline || !Array.isArray(response.entries)) {
-      return { rows: cachedRows, maxId: cachedMaxId, complete: false }
+      return { rows: cachedRows, loadedAt: 0, maxId: cachedMaxId, complete: false }
     }
     const { entries } = response
     incoming.push(...entries.map((entry) => panoramaRow(entry)))
@@ -78,7 +79,6 @@ const loadPanoramaRows = async ({ cache, api, now, isCurrent, pageSize = 500, ma
       beforeEntryId = Number(entries.at(-1).id)
     }
     if (entries.length < pageSize) {
-      complete = true
       break
     }
   }
@@ -104,7 +104,14 @@ const loadPanoramaRows = async ({ cache, api, now, isCurrent, pageSize = 500, ma
   }
 
   const merged = mergePanoramaRows(cachedRows, incoming, { now })
-  return { rows: unreadIds === null ? merged : withUnreadIds(merged, unreadIds), maxId, complete }
+  return {
+    rows: unreadIds === null ? merged : withUnreadIds(merged, unreadIds),
+    // Since when a read or unread event is newer than the rows: 0 when their status was not asked
+    // again, so every known event still applies to them.
+    loadedAt: unreadIds === null ? 0 : now,
+    maxId,
+    complete,
+  }
 }
 
 export default loadPanoramaRows

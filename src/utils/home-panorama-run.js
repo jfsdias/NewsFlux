@@ -13,7 +13,8 @@ export const MIN_RELOAD_MS = 5 * 60_000
 
 /**
  * Creates the registry. `start({ account, cache, api, context, isRunCurrent })` returns the run's
- * promise; `context` identifies the session and identity a run belongs to (compared by identity).
+ * promise: the loader's result, or null when the run failed or was discarded (the caller keeps what
+ * it shows). `context` identifies the session and identity a run belongs to.
  */
 export const createPanoramaRunRegistry = ({
   load = loadPanoramaRows,
@@ -30,10 +31,11 @@ export const createPanoramaRunRegistry = ({
     }
     const promise = load({ cache, api, now: now(), isCurrent: isRunCurrent }).then((result) => {
       // A failed or discarded run writes no cache and starts no clock.
-      if (result && result.complete) {
-        writeCache({ account, maxId: result.maxId, rows: result.rows })
-        lastCompleteLoadAtByAccount.set(account, now())
+      if (!result?.complete) {
+        return null
       }
+      writeCache({ account, maxId: result.maxId, rows: result.rows })
+      lastCompleteLoadAtByAccount.set(account, now())
       return result
     })
     activeRunsByAccount.set(account, { promise, context })

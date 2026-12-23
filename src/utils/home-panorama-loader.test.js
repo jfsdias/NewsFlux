@@ -243,10 +243,10 @@ test("an offline answer returns the cached rows with complete false", async () =
     now: NOW,
     isCurrent: () => true,
   })
-  assert.deepEqual(result, { rows: cachedRows, maxId: 7, complete: false })
+  assert.deepEqual(result, { rows: cachedRows, loadedAt: 0, maxId: 7, complete: false })
 })
 
-test("stopping at maxPages keeps the new maxId but complete is false", async () => {
+test("a day fuller than maxPages keeps its newest entries and is complete: later loads ask only for what is new", async () => {
   const api = makeServer(dayEntries(20, 300))
   const result = await loadPanoramaRows({
     cache: null,
@@ -257,8 +257,9 @@ test("stopping at maxPages keeps the new maxId but complete is false", async () 
     maxPages: 3,
   })
   assert.equal(api.calls.filter(({ type }) => type === "entries").length, 3)
-  assert.equal(result.complete, false)
+  assert.equal(result.complete, true)
   assert.equal(result.maxId, 319)
+  assert.equal(result.loadedAt, NOW)
 })
 
 test("a stale isCurrent discards the run (null), even mid-page", async () => {
@@ -287,6 +288,7 @@ test("failed unread ids keep the rows with the status they came with", async () 
       [20, "read"],
     ],
   )
+  assert.equal(result.loadedAt, 0) // every known read or unread event still applies to them
 })
 
 test("unread ids re-mark the merged rows", async () => {

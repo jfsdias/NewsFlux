@@ -293,18 +293,38 @@ test("NF-0402-COVERAGE-DUO-CLOSED: on the closed phones the label counts distinc
     const newest = await mock.json("/v1/entries?order=id&direction=desc&limit=1")
     const maxId = newest.entries[0].id
     await page.reload()
-    // The band is visible only after the second load applied its rows.
+    // The band is there at once, from the cache; the second load follows when the browser is idle.
     await expect(band(page)).toBeVisible()
-    const secondHits = await mock.requests()
-    expect(panoramaHits(secondHits).length).toBeGreaterThanOrEqual(2)
-    expect(
-      panoramaHits(secondHits).some(
-        (hit) => hit.startsWith("GET /v1/entries?") && hit.includes(`after_entry_id=${maxId}`),
-      ),
-    ).toBe(true)
+    await expect
+      .poll(async () =>
+        panoramaHits(await mock.requests()).some(
+          (hit) => hit.startsWith("GET /v1/entries?") && hit.includes(`after_entry_id=${maxId}`),
+        ),
+      )
+      .toBe(true)
 
     expect(await mock.mutations()).toEqual([])
     expect(errors).toEqual([])
+
+    // Read in the source's own list, then back to Home: the band shows the story as read at once. The server's
+    // unread ids are held back, so this can only come from the device.
+    await expect(bandItem(page)).toHaveClass(/\bunread\b/)
+    await page.route(/\/v1\/entries\/ids\?.*published_after/, () => {})
+    // Essentials ranks what was read in its window too, and would take the story from the band.
+    await page.route(/\/v1\/entries\?.*status=read/, (route) =>
+      route.fulfill({ json: { total: 0, entries: [] } }),
+    )
+    // One source only, so that Home still has unread stories to show.
+    await page.evaluate(() => {
+      history.pushState(null, "", "/feed/2")
+      dispatchEvent(new PopStateEvent("popstate"))
+    })
+    await expect(page).toHaveURL(/\/feed\/2$/)
+    await page.getByRole("button", { name: "More list options" }).click()
+    await page.getByRole("menuitem", { name: "Mark all as read" }).click()
+    await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible()
+    await page.locator('.compact-nav-items [data-nav-key="home"]').click()
+    await expect(bandItem(page)).toHaveClass(/\bread\b/)
   }
 
   // The five-minute throttle per account, on a fresh Home (new context, empty cache): the first
