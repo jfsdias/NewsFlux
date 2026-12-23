@@ -321,8 +321,10 @@ test("NF-0402-COVERAGE-DUO-CLOSED: on the closed phones the label counts distinc
       }
     })
     await page.keyboard.press("r")
-    const countFreshHits = async () =>
-      (await freshPanoramaHits(withinBaseline, () => mock.requests())).length
+    const countFreshHits = async () => {
+      const fresh = await freshPanoramaHits(withinBaseline, () => mock.requests())
+      return fresh.length
+    }
     await expect.poll(countFreshHits).toBeGreaterThanOrEqual(1)
     const withinHits = await freshPanoramaHits(withinBaseline, () => mock.requests())
     expect(withinHits.some((hit) => hit.startsWith("GET /v1/entries?"))).toBe(false)
