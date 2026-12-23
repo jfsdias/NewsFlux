@@ -6,10 +6,11 @@ const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8")
 
 test("Reader exposes explicit WallHop external action only for safe URLs", async () => {
   const source = await read("src/components/Article/ActionButtons.jsx")
+  const topBar = await read("src/components/Article/ReaderTopBar.jsx")
   assert.match(source, /wallhopExternalActionUrl\(activeContent\?\.url\)/u)
-  assert.match(source, /wallhopExternalUrl && \(/u)
-  assert.match(source, /key="open-with-wallhop"/u)
-  assert.match(source, /onClick=\{handleOpenViaWallhop\}/u)
+  assert.match(topBar, /wallhopExternalUrl && \(/u)
+  assert.match(topBar, /key="open-with-wallhop"/u)
+  assert.match(topBar, /onClick=\{handleOpenViaWallhop\}/u)
 })
 
 test("opening external WallHop requires explicit consent and no referrer", async () => {
@@ -19,7 +20,9 @@ test("opening external WallHop requires explicit consent and no referrer", async
     /globalThis\.confirm\(polyglot\.t\("article_card\.wallhop_external_consent"\)\)/u,
   )
   assert.match(source, /globalThis\.open\(wallhopExternalUrl, "_blank", "noopener,noreferrer"\)/u)
+  const topBar = await read("src/components/Article/ReaderTopBar.jsx")
   assert.doesNotMatch(source, /useEffect\([^)]*wallhopExternalUrl/su)
+  assert.doesNotMatch(topBar, /useEffect\([^)]*wallhopExternalUrl/su)
 })
 
 test("external WallHop action and consent are localized in every shipped locale", async () => {

@@ -44,6 +44,10 @@ test("Feed header SourceMark remains decorative and comes from the existing shar
   const sourceMark = await readSource("src/components/ui/SourceMark.jsx")
 
   assert.match(sourceMark, /<span\s+aria-hidden="true"/)
+  for (const file of ["CompactListHeader", "HomeListHeader", "ListControlRail"]) {
+    const header = await readSource(`src/components/Article/${file}.jsx`)
+    assert.doesNotMatch(header, /getFeedIcon|fetch\s*\(/)
+  }
   assert.doesNotMatch(searchBar, /getFeedIcon|fetch\s*\(/)
 })
 

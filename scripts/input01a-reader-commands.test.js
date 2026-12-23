@@ -42,10 +42,11 @@ test("INPUT01A_SINGLE_READER_COMMAND_OWNER", async () => {
 
 test("INPUT01A_BUTTON_NEXT_USES_SHARED_COMMAND", async () => {
   const source = await readSource("src/components/Article/ActionButtons.jsx")
+  const topBar = await readSource("src/components/Article/ReaderTopBar.jsx")
 
   assert.match(source, /useReaderCommands/)
-  assert.doesNotMatch(source, /useKeyHandlers/)
-  assert.match(source, /navigate:\s*navigateToNextArticle/)
+  assert.doesNotMatch(source + topBar, /useKeyHandlers/)
+  assert.match(topBar, /navigate:\s*navigateToNextArticle/)
 })
 
 test("INPUT01A_HOTKEY_NEXT_USES_SHARED_COMMAND", async () => {
@@ -74,11 +75,12 @@ test("INPUT01A_SWIPE_NEXT_USES_SHARED_COMMAND", async () => {
 
 test("INPUT01A_SHARED_BUSY_STATE_REACHES_ACTION_BUTTONS", async () => {
   const source = await readSource("src/components/Article/ActionButtons.jsx")
+  const topBar = await readSource("src/components/Article/ReaderTopBar.jsx")
 
   assert.match(source, /useReaderCommands/)
-  assert.match(source, /disabled=\{!leftNavigation\.content \|\| isResolving\}/)
-  assert.match(source, /disabled=\{!rightNavigation\.content \|\| isResolving\}/)
-  assert.match(source, /loading=\{isResolving\}/)
+  assert.match(topBar, /disabled=\{!leftNavigation\.content \|\| isResolving\}/)
+  assert.match(topBar, /disabled=\{!rightNavigation\.content \|\| isResolving\}/)
+  assert.match(topBar, /loading=\{isResolving\}/)
 })
 
 test("INPUT01A_RTL_PARITY", async () => {
