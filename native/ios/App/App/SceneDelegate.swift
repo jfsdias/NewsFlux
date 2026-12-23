@@ -39,7 +39,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         Task { await Refresher.flush() }
     }
 
-    func sceneDidEnterBackground(_ scene: UIScene) { Background.schedule() }
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        Background.schedule()
+        Background.indexSaved()
+    }
 
     private func resume(_ activity: NSUserActivity) {
         switch Handoff.arrival(activity.userInfo, address: activity.webpageURL, server: SessionVault.load()?.server) {

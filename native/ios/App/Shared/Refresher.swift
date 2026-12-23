@@ -44,6 +44,40 @@ enum Refresher {
         } catch {}
     }
 
+    /// The saved stories for the phone's search, when it is time to ask for them again; nil before that
+    /// and when the server does not answer within `seconds`.
+    static func saved(
+        every pause: TimeInterval, store: SharedStore = .shared, account: () -> Session? = SessionVault.load,
+        seconds: TimeInterval, now: Date = .now,
+        fetch: @escaping @Sendable (Session, TimeInterval) async throws -> [Story] = {
+            try await MinifluxClient(session: $0).saved(timeout: $1)
+        }
+    ) async -> (session: Session, stories: [Story])? {
+        guard let session = account(), store.read(.status, as: SharedStore.Status.self)?.refused != true,
+              !Task.isCancelled, store.claimSaved(every: pause, now: now) else { return nil }
+        let waiting: [StoryChange] = store.read(.queue) ?? []
+        let asking = Task { try await fetch(session, seconds) }
+        // The request's own timeout counts only silence.
+        let limit = Task {
+            try await Task.sleep(for: .seconds(seconds))
+            asking.cancel()
+        }
+        defer { limit.cancel() }
+        do {
+            let stories = try await withTaskCancellationHandler { try await asking.value } onCancel: { asking.cancel() }
+            guard account() == session, !Task.isCancelled else { return nil }
+            // A story taken out of Saved here may not have reached the server yet.
+            let changes = SharedStore.merge(waiting, store.read(.queue) ?? [])
+            let unsaved = Set(changes.filter { $0.starred == false }.map(\.id))
+            return (session, Array(stories.filter { !unsaved.contains($0.id) }.prefix(SearchIndex.maxSaved)))
+        } catch ServerError.refused {
+            if account() == session { store.update(.status, SharedStore.Status()) { $0.refused = true } }
+            return nil
+        } catch {
+            return nil
+        }
+    }
+
     static func merge(_ old: Snapshot?, total: Int, unread: [Story]) -> Snapshot {
         let byId = Dictionary(unread.map { ($0.id, $0) }) { first, _ in first }
         // The answer holds the newest 100: an older story missing from it may still be unread.

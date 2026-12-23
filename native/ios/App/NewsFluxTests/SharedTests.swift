@@ -138,6 +138,61 @@ final class SharedTests: XCTestCase {
         XCTAssertNil(store.takeArticles())
     }
 
+    // MARK: Saved stories in the phone's search
+
+    func testAStoryLeavesTheSearchOnlyWhenNeitherSetHoldsIt() {
+        let change = SearchIndex.change(from: [1, 2, 3], to: [3, 4], other: [2])
+        XCTAssertEqual(change.add, [3, 4])
+        XCTAssertEqual(change.delete, [1])
+        XCTAssertEqual(SearchIndex.change(from: [1], to: [], other: []).delete, [1])
+    }
+
+    private func saved(_ now: Date, every pause: TimeInterval = 1800, _ ids: [Int]) async -> [Int]? {
+        await Refresher.saved(every: pause, store: store, account: { self.account }, seconds: 5, now: now) { _, _ in
+            ids.map { self.story($0) }
+        }?.stories.map(\.id)
+    }
+
+    func testSavedStoriesAreAskedNowAndThen() async {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        let first = await saved(start, [1, 2])
+        XCTAssertEqual(first, [1, 2])
+        let soon = await saved(start + 1799, [1])
+        XCTAssertNil(soon)
+        let later = await saved(start + 1800, [1])
+        XCTAssertEqual(later, [1])
+        let closed = await saved(start + 1800 + 3600, every: 6 * 3600, [1])
+        XCTAssertNil(closed)
+        store.clearAccount(includingSettings: false)
+        let next = await saved(start + 1801, [2])
+        XCTAssertEqual(next, [2])
+    }
+
+    func testAStoryTakenOutOfSavedHereDoesNotComeBack() async {
+        store.change(StoryChange(id: 1, starred: false))
+        let answer = await saved(.now, [1, 2])
+        XCTAssertEqual(answer, [2])
+    }
+
+    func testSavedStoriesOfAnotherAccountOrTooLateAreDropped() async {
+        var current: Session? = account
+        let other = await Refresher.saved(every: 0, store: store, account: {
+            defer { current = nil }
+            return current
+        }, seconds: 5) { _, _ in [self.story(1)] }
+        XCTAssertNil(other)
+        let slow = await Refresher.saved(every: 0, store: store, account: { self.account }, seconds: 0.1) { _, _ in
+            try await Task.sleep(for: .seconds(30))
+            return []
+        }
+        XCTAssertNil(slow)
+        let refused = await Refresher.saved(every: 0, store: store, account: { self.account }, seconds: 5) { _, _ in
+            throw ServerError.refused
+        }
+        XCTAssertNil(refused)
+        XCTAssertEqual(store.read(.status, as: SharedStore.Status.self)?.refused, true)
+    }
+
     func testSourceLinks() {
         XCTAssertEqual(Launch(url: URL(string: "newsflux://open/feed/12")!), .source(12))
         XCTAssertEqual(Launch(url: URL(string: "newsflux://open/feed/12/entry/3")!), .story(3, in: 12))
