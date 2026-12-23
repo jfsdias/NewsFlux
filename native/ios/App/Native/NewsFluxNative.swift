@@ -208,7 +208,10 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
 
     private func present(_ call: CAPPluginCall, _ items: [Any], then: @escaping () -> Void = {}) {
         Task { @MainActor in
-            guard let reader = self.reader else { return self.fail(call, "UNAVAILABLE") }
+            guard let reader = self.reader else {
+                then()
+                return self.fail(call, "UNAVAILABLE")
+            }
             let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
             sheet.completionWithItemsHandler = { _, completed, _, _ in
                 then()
