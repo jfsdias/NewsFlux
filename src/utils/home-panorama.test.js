@@ -4,6 +4,7 @@ import test from "node:test"
 
 import {
   mergePanoramaRows,
+  pickRepresentative,
   PANORAMA_CANDIDATES,
   PANORAMA_MAX_STORIES,
   PANORAMA_MIN_OUTLETS,
@@ -190,6 +191,24 @@ test("selectPanoramaCandidates: thin headlines never become a story", () => {
   // matcher never links them either).
   const rows = storyRows(100, [1, 2, 3], "Resumo do dia")
   assert.equal(selectPanoramaCandidates(rows, { feedsById: feedsById(3), now: NOW }).length, 0)
+})
+
+test("pickRepresentative: the newest member whose headline is not thin, tie higher id, null when all thin", () => {
+  // The newest member has a thin headline, so the representative is the next one.
+  const members = [
+    row(103, 1, "Resumo do dia", 1),
+    row(102, 2, story(31), 2),
+    row(101, 3, story(32), 3),
+  ]
+  assert.equal(pickRepresentative(members).id, 102)
+  // A tie on the instant goes to the higher id.
+  assert.equal(pickRepresentative([row(104, 1, story(33), 2), row(105, 2, story(34), 2)]).id, 105)
+  // Every headline thin: no representative, so no story.
+  assert.equal(
+    pickRepresentative([row(106, 1, "Resumo do dia", 1), row(107, 2, "Boletim", 2)]),
+    null,
+  )
+  assert.equal(pickRepresentative([]), null)
 })
 
 test("selectPanoramaCandidates: representative tie goes to the higher id", () => {
