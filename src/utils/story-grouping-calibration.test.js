@@ -338,6 +338,8 @@ test("one topic is not one event: names, years, places, questions and two-story 
       "Moura suspende decisão de Prado e libera posse de Arandu",
     ],
     ["Judge blocks harbor sale in Easton", "Court lifts order that blocks harbor sale in Easton"],
+    ["Order blocks harbor sale in Easton", "Court lifts order that blocks harbor sale in Easton"],
+    ["Judge blocks order on food carts in Easton", "Judge suspends decision on parking in Easton"],
     [
       "Juez bloquea la orden de cierre del mercado de Easton",
       "Orden de cierre del mercado de Easton sigue vigente",
@@ -407,7 +409,21 @@ test("rewrites the old vetoes kept apart now link", () => {
       "Tribunal anula sentença contra ex-prefeito de Itaréu",
       "Ex-prefeito de Itaréu tem sentença anulada por tribunal",
     ],
+    [
+      "Judge blocks order banning food carts in Easton",
+      "Order banning food carts in Easton blocked amid protests",
+    ],
+    // Something else than the decision is blocked or suspended.
+    ["Order to clear Easton road blocked by protesters", "Protesters halt clearing of Easton road"],
+    [
+      "Decisão sobre lei suspensa gera polêmica no setor",
+      "Setor critica a polêmica da lei suspensa",
+    ],
     // Purchase orders are not court orders, and "goes viral" is no next step of a bill.
+    [
+      "Junta bloquea la orden de compra de 20 barcos de Easton",
+      "Orden de compra de 20 barcos de Easton es cuestionada por la junta",
+    ],
     [
       "Harbor board blocks orders from Easton refinery",
       "Easton refinery loses export orders after harbor board move",
