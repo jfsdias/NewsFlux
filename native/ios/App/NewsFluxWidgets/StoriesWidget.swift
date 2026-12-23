@@ -44,6 +44,7 @@ struct WholeTitle: View {
             }
             Text(text).font(.system(.caption2, weight: .semibold)).minimumScaleFactor(0.5)
         }
+        .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -54,9 +55,12 @@ private struct Origin: View {
     let story: Story
     var onPicture = false
 
+    /// The app speaks English whatever the phone's language.
+    private static let age = Date.RelativeFormatStyle(presentation: .named, locale: Locale(identifier: "en_US"))
+
     private var text: String {
         guard entry.source != nil else { return story.source }
-        return story.published?.formatted(.relative(presentation: .named)) ?? ""
+        return story.published.map(Self.age.format) ?? ""
     }
 
     var body: some View {
@@ -122,13 +126,25 @@ private struct Heading: View {
             Link(destination: entry.home.link) {
                 HStack(spacing: 6) {
                     SourceIcon(entry: entry)
-                    Text(entry.heading).font(.subheadline.weight(.bold)).foregroundStyle(Color.accentColor)
-                        .minimumScaleFactor(0.7).widgetAccentable()
+                    // The name of a source is never cut: the count gets shorter, then the letters smaller.
+                    ViewThatFits(in: .horizontal) {
+                        line("\(entry.unread) unread", .subheadline).fixedSize()
+                        line("\(entry.unread)", .subheadline).fixedSize()
+                        line("\(entry.unread)", .caption)
+                    }
                 }
             }
-            Text("\(entry.unread) unread").font(.caption2).foregroundStyle(.secondary).fixedSize()
             Spacer(minLength: 4)
-            if listens { ListenButton(source: entry.source) }
+            if listens { ListenButton(source: entry.source).fixedSize() }
+        }
+    }
+
+    private func line(_ count: String, _ style: Font.TextStyle) -> some View {
+        HStack(spacing: 8) {
+            Text(entry.heading).font(.system(style, weight: .bold)).foregroundStyle(Color.accentColor)
+                .multilineTextAlignment(.leading).widgetAccentable()
+            Text(count).font(.caption2).foregroundStyle(.secondary).fixedSize()
+                .accessibilityLabel("\(entry.unread) unread")
         }
     }
 }
@@ -160,7 +176,9 @@ private struct Empty: View {
     var body: some View {
         VStack(spacing: 6) {
             Image(systemName: symbol).font(.title2).foregroundStyle(Color.accentColor).widgetAccentable()
-            if entry.status == .ready, entry.source != nil { Text(entry.heading).font(.caption2).foregroundStyle(.secondary) }
+            if entry.status == .ready, entry.source != nil {
+                Text(entry.heading).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Text(entry.message).font(.footnote.weight(.semibold)).minimumScaleFactor(0.7)
         }
         .multilineTextAlignment(.center)
@@ -192,15 +210,14 @@ private struct SmallView: View {
                     // One source: its name and count matter more than one story's age.
                     HStack(spacing: 6) {
                         SourceIcon(entry: entry)
-                        Text(entry.unread, format: .number).font(.caption.weight(.bold))
+                        Text("\(entry.unread) unread").font(.caption2.weight(.semibold))
                             .foregroundStyle(picture == nil ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.white))
                             .widgetAccentable()
-                            .accessibilityLabel("\(entry.unread) unread")
                     }
                 }
                 Spacer(minLength: 0)
                 if entry.source == nil { Origin(entry: entry, story: story, onPicture: picture != nil) } else {
-                    Text(entry.heading).font(.caption2.weight(.semibold)).minimumScaleFactor(0.7)
+                    Text(entry.heading).font(.caption2.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(picture == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white.opacity(0.85)))
                 }
                 WholeTitle(text: story.title, styles: [.subheadline, .footnote, .caption, .caption2])
@@ -286,6 +303,7 @@ private struct LargeView: View {
                             Origin(entry: entry, story: story)
                             Text(story.title)
                                 .font(index == 0 ? .subheadline.weight(.semibold) : .footnote.weight(.semibold))
+                                .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
