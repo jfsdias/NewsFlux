@@ -21,7 +21,7 @@ import InventoryReporter from "#e2e/reporters/inventory-reporter.js"
 // eslint-disable-next-line import/no-relative-parent-imports -- these tests exercise E2E package modules through the import map.
 import { E2E_SCENARIO_CONTRACT_VERSION, EXPECTED_SCENARIOS } from "#e2e/scenario-contract.js"
 
-import { compareRuns, evaluateRuns, validateInventory } from "./e2e-stability.js"
+import { compareRuns, evaluateRuns, parseShard, validateInventory } from "./e2e-stability.js"
 
 const scenario = (id, state) => ({ id, state })
 const SMALL_CONTRACT = [
@@ -515,6 +515,43 @@ test("empty, skipped, missing, duplicate, unexpected and misclassified scenarios
   }
 })
 
+const partial = (scenarios) =>
+  validateInventory(inventory(scenarios), SMALL_CONTRACT, { partial: true }).problems.join("\n")
+
+test("a shard may leave scenarios to the others, and nothing else", () => {
+  assert.equal(partial([scenario("A", "PASSED")]), "")
+  assert.match(partial([]), /no executed scenarios/)
+  assert.match(partial([scenario("A", "FAILED")]), /FAILED is not an accepted outcome/)
+  assert.match(partial([scenario("A", "SKIPPED")]), /SKIPPED is not an accepted outcome/)
+  assert.match(partial([scenario("X", "PASSED")]), /unexpected scenario ID X/)
+  assert.match(partial([scenario("A", "PASSED"), scenario("A", "PASSED")]), /duplicate/)
+})
+
+test("a shard is written as 2/6, and a broken value is an error instead of a full run", () => {
+  assert.equal(parseShard(), null)
+  assert.deepEqual(parseShard("2/6"), { index: 2, total: 6 })
+  for (const value of ["", "/", "0/6", "7/6", "2", "2/", "2/6/8", " 2/6", "a/b"]) {
+    assert.throws(() => parseShard(value), /E2E_SHARD must look like 2\/6/, JSON.stringify(value))
+  }
+})
+
+const shardRun = (index, shard) => {
+  const result = { ...executionRun(index), shard }
+  result.inventory = inventory([scenario("A", "PASSED")], result.runId)
+  return result
+}
+
+test("three runs of one shard are stable, but not three different shards", () => {
+  const same = [1, 2, 3].map((index) => shardRun(index, { index: 2, total: 6 }))
+  assert.deepEqual(evaluateRuns(same, SMALL_CONTRACT).problems, [])
+
+  const mixed = [1, 2, 3].map((index) => shardRun(index, { index, total: 6 }))
+  assert.match(evaluateRuns(mixed, SMALL_CONTRACT).problems.join("\n"), /different shards/)
+
+  const whole = [1, 2, 3].map((index) => shardRun(index, null))
+  assert.match(evaluateRuns(whole, SMALL_CONTRACT).problems.join("\n"), /B: missing expected/)
+})
+
 test("three complete identical runs are eligible for PASS", () => {
   const valid = completeSmallInventory()
   const result = compareRuns(
@@ -669,6 +706,30 @@ test("the actual Playwright reporter accepts the complete reviewed scenario cont
     assert.equal(result, undefined)
     assert.equal(recorded.scenarios.length, EXPECTED_SCENARIOS.length)
     assert.deepEqual(recorded.contractProblems, [])
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+test("the actual Playwright reporter accepts an incomplete run only for a real shard", () => {
+  const directory = mkdtempSync(path.join(tmpdir(), "newsflux-e2e-shard-"))
+  const { id } = EXPECTED_SCENARIOS.find(({ state }) => state === "PASSED")
+  const report = (shard) => {
+    const reporter = new InventoryReporter({
+      outputFile: path.join(directory, "inventory.json"),
+      runId: "shard-run",
+    })
+    reporter.onBegin({ shard })
+    reporter.onTestEnd(
+      { title: `${id}: one`, location: { file: "e2e/one.spec.js" }, annotations: [] },
+      { status: "passed", duration: 0 },
+    )
+    return withoutReporterOutput(() => reporter.onEnd({ status: "passed" }))
+  }
+
+  try {
+    assert.equal(report({ current: 2, total: 6 }), undefined)
+    assert.deepEqual(report(null), { status: "failed" })
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }

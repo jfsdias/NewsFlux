@@ -37,6 +37,11 @@ export default class InventoryReporter {
     this.outputFile = options.outputFile ?? process.env.E2E_INVENTORY_PATH
     this.runId = options.runId ?? process.env.E2E_RUN_ID ?? ""
     this.rows = []
+    this.shard = null
+  }
+
+  onBegin(config) {
+    this.shard = config?.shard ?? null
   }
 
   onTestEnd(test, result) {
@@ -68,7 +73,7 @@ export default class InventoryReporter {
       scenarios: rows,
       contractProblems: [],
     }
-    const validation = validateInventory(inventory)
+    const validation = validateInventory(inventory, undefined, { partial: this.shard !== null })
     const receipt = { ...inventory, contractProblems: validation.problems }
 
     try {
@@ -80,6 +85,11 @@ export default class InventoryReporter {
     }
 
     console.log("\nScenario inventory")
+    if (this.shard) {
+      console.log(
+        `  Shard ${this.shard.current}/${this.shard.total}: scripts/merge-e2e-shards.js checks the whole contract`,
+      )
+    }
     for (const row of rows.filter(({ state }) => state !== "PASSED")) {
       console.log(`  ${row.state.padEnd(20)} ${row.id}  ${row.note}`)
     }

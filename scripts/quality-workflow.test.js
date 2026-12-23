@@ -21,6 +21,11 @@ const SUPPORTED_NODE_VERSIONS = ["22", "24"]
 // Aggregate status job: it has no checkout or Node setup, runs even when a gate fails, and depends
 // on every other quality job. It is the only job allowed to use `needs` or `if`.
 const AGGREGATE_JOB = "ci-ok"
+// The browser suites run in shards. Each merge job is the verdict on its shards: it runs even when
+// one of them fails, and scripts/e2e-workflow.test.js holds the rest of its contract.
+const E2E_MERGE_JOBS = { e2e: "e2e_shards", e2e_ranking_on: "e2e_ranking_on_shards" }
+const isE2eMergeJob = (file, name) =>
+  file === ".github/workflows/e2e.yaml" && name in E2E_MERGE_JOBS
 
 const readWorkflow = () => {
   assert.ok(existsSync(WORKFLOW_PATH), ".github/workflows/quality.yaml must exist")
@@ -236,23 +241,23 @@ test("the e2e workflow is read-only, runs in forks and pins its actions", () => 
 
 test("the e2e workflow installs the pinned browser and runs one verified pass or the stability check", () => {
   const { workflow } = readE2eWorkflow()
-  const commands = new Set(runCommands(workflow.jobs.e2e))
+  const commands = new Set(runCommands(workflow.jobs.e2e_shards))
   const { devDependencies } = JSON.parse(readFileSync(PACKAGE_PATH, "utf8"))
-  const browserVerification = stepsOf(workflow.jobs.e2e).find(
+  const browserVerification = stepsOf(workflow.jobs.e2e_shards).find(
     (step) => step.name === "Verify pinned Playwright browser image",
   )
 
   assert.ok(commands.has("pnpm install --frozen-lockfile"))
   assert.equal(devDependencies["@playwright/test"], "1.63.0")
   assert.equal(
-    workflow.jobs.e2e.container.image,
+    workflow.jobs.e2e_shards.container.image,
     "mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27",
   )
   assert.ok(browserVerification, "the pinned image browser must be verified before tests run")
   assert.match(browserVerification.run, /ldd/u)
   assert.match(browserVerification.run, /CHROMIUM_DEPENDENCIES=FAIL/u)
   assert.ok(!commands.has("pnpm exec playwright install --with-deps chromium"))
-  const e2eSteps = stepsOf(workflow.jobs.e2e)
+  const e2eSteps = stepsOf(workflow.jobs.e2e_shards)
   const singleRunStep = e2eSteps.find((step) => step.run?.trim() === "pnpm test:e2e")
   const stabilityStep = e2eSteps.find((step) => step.run?.trim() === "pnpm test:e2e:stability")
   assert.ok(singleRunStep, "pull requests must run the verified suite once")
@@ -298,14 +303,14 @@ test("the Article Intelligence Reader job builds both flag states before serving
 
 test("failed E2E runs upload only their invocation-scoped diagnostics", () => {
   const { workflow } = readE2eWorkflow()
-  const steps = stepsOf(workflow.jobs.e2e)
+  const steps = stepsOf(workflow.jobs.e2e_shards)
   const upload = steps.find((step) => step.name === "Upload synthetic E2E diagnostics")
 
   assert.ok(upload, "the failed run must preserve diagnostic evidence")
   assert.equal(upload.if, "${{ failure() }}")
   assert.equal(upload.uses, "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9")
   assert.deepEqual(upload.with, {
-    name: "synthetic-e2e-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}",
+    name: "synthetic-e2e-diagnostics-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}",
     path: "test-results/verified-e2e/",
     "if-no-files-found": "ignore",
     "retention-days": 3,
@@ -392,6 +397,11 @@ for (const [file, read] of WORKFLOW_FILES) {
         ].includes(node.name)
       const scenarioGate =
         file === ".github/workflows/e2e.yaml" && node.name in SCENARIO_GATE_CONDITIONS
+      const shardReceipt =
+        file === ".github/workflows/e2e.yaml" && node.name === "Upload the shard receipt"
+      const mergeJob = Object.keys(E2E_MERGE_JOBS).some(
+        (name) => isE2eMergeJob(file, name) && where === `job ${name}`,
+      )
       const aggregateJob =
         file === ".github/workflows/quality.yaml" && where === `job ${AGGREGATE_JOB}`
       if (allowedDiagnosticUpload) {
@@ -402,6 +412,8 @@ for (const [file, read] of WORKFLOW_FILES) {
           SCENARIO_GATE_CONDITIONS[node.name],
           `${where} must run only for its event`,
         )
+      } else if (shardReceipt || mergeJob) {
+        assert.equal(node.if, "${{ !cancelled() }}", `${where} must run even when a shard fails`)
       } else if (aggregateJob) {
         assert.equal(node.if, "always()", `${where} must run even when a gate fails`)
       } else {
@@ -417,6 +429,8 @@ for (const [file, read] of WORKFLOW_FILES) {
           gated.toSorted(),
           `job ${AGGREGATE_JOB} must depend on every other quality job`,
         )
+      } else if (isE2eMergeJob(file, name)) {
+        assert.equal(job.needs, E2E_MERGE_JOBS[name], `job ${name} judges its own shards only`)
       } else {
         assert.ok(!("needs" in job), `job ${name} must not depend on another job`)
       }
@@ -443,11 +457,13 @@ for (const [file, read] of WORKFLOW_FILES) {
     }
     if (file === ".github/workflows/e2e.yaml") {
       assert.equal(workflow.on.workflow_dispatch.inputs.source_sha.required, true)
-      for (const job of Object.values(workflow.jobs)) {
+      for (const [name, job] of Object.entries(workflow.jobs)) {
         const checkout = stepsOf(job).find((step) => step.name === "Checkout code")
         assert.equal(checkout.with.ref, "${{ inputs.source_sha || github.sha }}")
-        assert.ok(
+        // Only a container sees the checkout as another user's directory.
+        assert.equal(
           stepsOf(job).some((step) => step.name === "Trust this ephemeral checkout for hook setup"),
+          !isE2eMergeJob(file, name),
         )
       }
     }
@@ -466,8 +482,13 @@ for (const [file, read] of WORKFLOW_FILES) {
 
     for (const [name, job] of Object.entries(workflow.jobs)) {
       const matrix = job.strategy?.matrix
+      const sharded = file === ".github/workflows/e2e.yaml" && matrix !== undefined
       if (matrix) {
-        assert.deepEqual(Object.keys(matrix), ["node-version"], `job ${name}: no exclude/include`)
+        assert.deepEqual(
+          Object.keys(matrix),
+          [sharded ? "shard" : "node-version"],
+          `job ${name}: no exclude/include`,
+        )
       }
       const setups = stepsOf(job).filter((step) => step.uses?.startsWith("actions/setup-node@"))
       if (
@@ -478,7 +499,7 @@ for (const [file, read] of WORKFLOW_FILES) {
         continue
       }
       assert.equal(setups.length, 1, `job ${name} must set up Node once`)
-      const expected = matrix ? "${{ matrix.node-version }}" : "22"
+      const expected = matrix && !sharded ? "${{ matrix.node-version }}" : "22"
       assert.equal(String(setups[0].with["node-version"]), expected, `job ${name} Node version`)
     }
   })
