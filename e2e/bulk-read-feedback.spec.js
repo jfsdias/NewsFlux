@@ -312,6 +312,40 @@ test("BULK-01C-2: Sidebar category Mark All reports its confirmed count and supp
   ).toBeVisible()
   await undoButton(page).click()
   await expect.poll(() => mock.readIds()).not.toContain(acknowledgedIds[0])
+
+  // With an article over the list, the list's own place for Undo is out of reach: the offer uses
+  // the notice at the bottom instead, once.
+  await cards(page).first().click()
+  await expect(page.locator(".entry-col[inert]")).toHaveCount(1)
+  await category.click({ button: "right" })
+  await page.getByRole("menuitem", { name: "Mark all as read" }).click()
+  const snackbarUndo = page.locator(".nf-snackbar").getByRole("button", { name: "Undo" })
+  await expect(snackbarUndo).toBeVisible()
+  await expect(page.locator(".nf-undo-slot")).toHaveCount(0)
+  await expect(page.locator(".nf-undo-status:not(:empty)")).toHaveCount(0)
+  await snackbarUndo.click()
+  await expect(page.locator(".nf-snackbar")).toHaveCount(0)
+
+  // The Sources page has no stories to cover and no place of its own: same notice, same Undo.
+  const { page: sources } = await openApp({
+    path: "/sources",
+    width: 420,
+    height: 912,
+    touch: true,
+  })
+  const readCount = async () => {
+    const ids = await mock.readIds()
+    return ids.length
+  }
+  const readBefore = await readCount()
+  await sources
+    .getByRole("button", { name: /^Actions for / })
+    .first()
+    .click()
+  await sources.getByRole("menuitem", { name: "Mark all as read" }).click()
+  await expect.poll(readCount).toBeGreaterThan(readBefore)
+  await sources.locator(".nf-snackbar").getByRole("button", { name: "Undo" }).click()
+  await expect.poll(readCount).toBe(readBefore)
 })
 
 test("BULK-01C-7: Footer Mark All partial failure undoes only the acknowledged batch", async ({
