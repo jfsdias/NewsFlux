@@ -157,6 +157,30 @@
                 android:resource="@xml/latest_widget_info" />
         </receiver>
 
+        <!-- The widget of one source; the owner picks the source when adding it -->
+        <receiver
+            android:name=".widget.SourceWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_source">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/source_widget_info" />
+        </receiver>
+        <activity
+            android:name=".widget.SourceWidgetActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/widget_source"
+            android:taskAffinity=""
+            android:theme="@style/AppTheme.Chooser">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- Notification actions (Save, Mark as read, Listen, dismiss) -->
         <receiver
             android:name=".notify.NotifActionReceiver"

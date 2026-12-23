@@ -22,6 +22,10 @@ object Routes {
 
     fun entry(id: Long) = Launch("/entry/$id", "")
 
+    fun feed(id: Long) = Launch("/feed/$id", "")
+
+    fun feedEntry(feedId: Long, id: Long) = Launch("/feed/$feedId/entry/$id", "")
+
     fun subscribe(address: String): Launch? {
         val url = Addresses.web(address.trim()) ?: return null
         return Launch("/subscribe?" + query("url", url), "")
@@ -53,9 +57,17 @@ object Routes {
             launch.action == "listen" -> "listen"
             launch.action == "search" -> "search"
             launch.route == "/" || launch.route == "" -> "home"
+            launch.route.startsWith("/feed/") && !feedRouteOk(launch.route) -> "home"
             else -> launch.route.removePrefix("/")
         }
         return "newsflux://open/$path"
+    }
+
+    /** A positive whole id as written in a link: digits only, no sign, no leading zero. */
+    private fun wholeId(text: String): Long? {
+        if (text.isEmpty() || text.length > 18 || text[0] == '0') return null
+        for (c in text) if (c !in '0'..'9') return null
+        return text.toLongOrNull()
     }
 
     private fun link(url: URI): Launch {
@@ -72,6 +84,18 @@ object Routes {
             if (parts.size == 2 && first == "entry") {
                 val id = parts[1].toLongOrNull()
                 if (id != null && id > 0) return entry(id)
+                return home
+            }
+            if (first == "feed") {
+                if (parts.size == 2) {
+                    val id = wholeId(parts[1])
+                    return if (id != null) feed(id) else home
+                }
+                if (parts.size == 4 && parts[2] == "entry") {
+                    val feedId = wholeId(parts[1])
+                    val entryId = wholeId(parts[3])
+                    return if (feedId != null && entryId != null) feedEntry(feedId, entryId) else home
+                }
                 return home
             }
             if (parts.size == 1) {
@@ -132,6 +156,7 @@ object Routes {
                 route == "/all" || route == "/sources" -> true
             route == "" -> action == "listen" || action == "search"
             route.startsWith("/entry/") -> route.removePrefix("/entry/").toLongOrNull()?.let { it > 0 } == true
+            route.startsWith("/feed/") -> feedRouteOk(route)
             route.startsWith("/subscribe?url=") -> {
                 val raw = route.removePrefix("/subscribe?url=")
                 val decoded = try {
@@ -146,6 +171,14 @@ object Routes {
         }
         val okAction = action == "" || action == "listen" || action == "search"
         return if (okRoute && okAction) Launch(route, action) else home
+    }
+
+    /** "/feed/<id>" or "/feed/<id>/entry/<id>" with positive whole ids only. */
+    private fun feedRouteOk(route: String): Boolean {
+        val parts = route.removePrefix("/feed/").split('/')
+        if (parts.size == 1) return wholeId(parts[0]) != null
+        if (parts.size == 3 && parts[1] == "entry") return wholeId(parts[0]) != null && wholeId(parts[2]) != null
+        return false
     }
 
     /** Kept for callers that only need the path check. */

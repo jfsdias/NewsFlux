@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 /** String key-value backing; SharedPreferences in the app, in-memory in tests. */
 interface KeyValueStore {
@@ -29,10 +30,18 @@ class PrefsKeyValueStore(context: Context) : KeyValueStore {
 
 /**
  * Shared storage for the snapshot, seen ids, notification settings, change
- * queue, outbox and the pending launch. One process-wide lock makes every
- * read-modify-write atomic. No credentials or article text are stored here.
+ * queue, outbox, sources, kept source answers, the kept articles for offline
+ * reading and the pending launch. One process-wide lock makes every
+ * read-modify-write atomic. No credentials or article text are stored here
+ * (the kept articles live in a private file under noBackupFilesDir, never
+ * backed up). [appContext] is only used to delete the widget caches and to
+ * place that file with the account; tests pass none or a temporary folder.
  */
-class Store(private val kv: KeyValueStore) {
+class Store(
+    private val kv: KeyValueStore,
+    private val appContext: Context? = null,
+    private val noBackupDir: File? = appContext?.noBackupFilesDir,
+) {
 
     companion object {
         /** One process-wide lock for every queue/snapshot/seen update. */
@@ -51,8 +60,14 @@ class Store(private val kv: KeyValueStore) {
         private const val K_AUTH_BAD = "auth_invalid"
         private const val K_NOTIF_ASKED = "notif_asked"
         private const val K_LAST_CHECK = "last_check"
+        private const val K_SOURCES = "sources"
+        private const val K_SOURCE_ANSWERS = "source_answers"
+        private const val K_KEEP_ARTICLES = "keep_articles"
 
-        fun of(context: Context) = Store(PrefsKeyValueStore(context))
+        /** Cache folders that go with the account. */
+        val ACCOUNT_CACHE_DIRS = listOf("source-icons", "widget-pictures")
+
+        fun of(context: Context) = Store(PrefsKeyValueStore(context), context.applicationContext)
     }
 
     // -------------------------------------------------------------- snapshot
@@ -104,6 +119,19 @@ class Store(private val kv: KeyValueStore) {
         val outbox = getOutbox().toMutableList()
         outbox.add(change)
         kv.put(K_OUTBOX, JSONArray().also { a -> outbox.takeLast(ChangeQueue.MAX).forEach { c -> a.put(c.toJson()) } }.toString())
+        // Save / Mark as read change the kept answers of one source at once too. A story
+        // already read (here or in the snapshot) must not lower the total a second time.
+        val answers = getSourceAnswersLocked()
+        if (answers.isNotEmpty()) {
+            val snap = getSnapshot()
+            val next = HashMap<Long, SourceAnswer>(answers.size)
+            for ((sourceId, answer) in answers) {
+                val belongs = answer.stories.any { it.id == change.id } ||
+                    snap?.story(change.id)?.let { it.feedId == sourceId && !it.read } == true
+                next[sourceId] = SourceStories.applyChange(answer, change, belongs)
+            }
+            saveSourceAnswersLocked(next)
+        }
     }
 
     /** The changes made outside the reader, consumed once. */
@@ -179,6 +207,111 @@ class Store(private val kv: KeyValueStore) {
         }
     }
 
+    // -------------------------------------------------------------- sources
+
+    /** The sources the reader can open, in its own order; at most [Source.MAX_SOURCES]. */
+    fun saveSources(sources: List<Source>) = synchronized(LOCK) {
+        kv.put(K_SOURCES, JSONArray().also { a -> sources.take(Source.MAX_SOURCES).forEach { a.put(it.toJson()) } }.toString())
+    }
+
+    fun getSources(): List<Source> = synchronized(LOCK) {
+        val raw = kv.get(K_SOURCES) ?: return@synchronized emptyList()
+        try {
+            val a = JSONArray(raw)
+            List(a.length()) { Source.fromJson(a.getJSONObject(it)) }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    // ------------------------------------------------------ kept source answers
+
+    fun getSourceAnswers(): Map<Long, SourceAnswer> = synchronized(LOCK) { getSourceAnswersLocked() }
+
+    private fun getSourceAnswersLocked(): Map<Long, SourceAnswer> {
+        val raw = kv.get(K_SOURCE_ANSWERS) ?: return emptyMap()
+        return try {
+            val o = JSONObject(raw)
+            val out = HashMap<Long, SourceAnswer>()
+            for (key in o.keys()) {
+                val id = key.toLongOrNull() ?: continue
+                val answer = SourceAnswer.fromJson(o.optJSONObject(key)) ?: continue
+                out[id] = answer
+            }
+            out
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    /** Stores one kept answer; at most [SourceStories.MAX_SOURCES], the least recently fetched dropped. */
+    fun saveSourceAnswer(sourceId: Long, answer: SourceAnswer) = synchronized(LOCK) {
+        val next = getSourceAnswersLocked().toMutableMap()
+        next[sourceId] = answer
+        saveSourceAnswersLocked(next)
+    }
+
+    fun clearSourceAnswers() = synchronized(LOCK) { kv.put(K_SOURCE_ANSWERS, null) }
+
+    // Called with LOCK held.
+    private fun saveSourceAnswersLocked(map: Map<Long, SourceAnswer>) {
+        val capped = if (map.size <= SourceStories.MAX_SOURCES) {
+            map
+        } else {
+            map.toList().sortedBy { it.second.fetchedAt }.takeLast(SourceStories.MAX_SOURCES).toMap()
+        }
+        kv.put(K_SOURCE_ANSWERS, JSONObject().also { o -> capped.forEach { (id, a) -> o.put(id.toString(), a.toJson()) } }.toString())
+    }
+
+    // ------------------------------------------------- full texts for offline reading
+
+    /** Whether the background refresh keeps the newest unread stories with their full text. */
+    fun isKeepArticles(): Boolean = kv.get(K_KEEP_ARTICLES) == "1"
+
+    /**
+     * keepArticles of the contract: on false (and before the first call) nothing
+     * is kept and what was kept is deleted.
+     */
+    fun setKeepArticles(on: Boolean) = synchronized(LOCK) {
+        kv.put(K_KEEP_ARTICLES, if (on) "1" else null)
+        if (!on) articlesFile()?.delete()
+    }
+
+    /**
+     * Keeps the body of GET /v1/entries byte for byte, replacing the previous
+     * one, but only when keeping is on. In a private file under noBackupFilesDir,
+     * which is never backed up.
+     */
+    fun keepArticlesBody(body: ByteArray) = synchronized(LOCK) {
+        if (!isKeepArticles()) return
+        try {
+            val file = articlesFile() ?: return
+            file.parentFile?.mkdirs()
+            file.writeBytes(body)
+        } catch (_: Exception) {
+            // A body that cannot be kept is simply not there offline.
+        }
+    }
+
+    /**
+     * The kept answer once: when it arrived (ISO 8601) and its JSON text exactly
+     * as the server sent it, then the file is deleted. Null when there is none.
+     */
+    fun takeKeptArticles(): Pair<String, ByteArray>? = synchronized(LOCK) {
+        val file = articlesFile() ?: return null
+        if (!file.exists()) return null
+        try {
+            val receivedAt = java.time.Instant.ofEpochMilli(file.lastModified()).toString()
+            val body = file.readBytes()
+            file.delete()
+            receivedAt to body
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun articlesFile(): File? = noBackupDir?.let { File(it, "articles.json") }
+
     // ---------------------------------------------------------------- session
 
     fun saveSessionBlob(blob: String?) = synchronized(LOCK) { kv.put(K_SESSION, blob) }
@@ -220,10 +353,30 @@ class Store(private val kv: KeyValueStore) {
         kv.put(K_OUTBOX, null)
         kv.put(K_LAUNCH, null)
         kv.put(K_AUTH_BAD, null)
+        kv.put(K_SOURCES, null)
+        kv.put(K_SOURCE_ANSWERS, null)
+        kv.put(K_KEEP_ARTICLES, null)
+        articlesFile()?.delete()
         if (includingSettings) kv.put(K_SETTINGS, null)
+        deleteAccountCaches()
     }
 
-    fun clearAll() = synchronized(LOCK) { kv.clear() }
+    fun clearAll() = synchronized(LOCK) {
+        kv.clear()
+        articlesFile()?.delete()
+        deleteAccountCaches()
+    }
+
+    /** The icon and picture caches of the widgets go with the account. */
+    private fun deleteAccountCaches() {
+        val ctx = appContext ?: return
+        for (name in ACCOUNT_CACHE_DIRS) deleteRecursive(File(ctx.cacheDir, name))
+    }
+
+    private fun deleteRecursive(file: File) {
+        if (file.isDirectory) file.listFiles()?.forEach { deleteRecursive(it) }
+        file.delete()
+    }
 
     // Called with LOCK held.
     private fun saveSnapshotLocked(snapshot: Snapshot) {

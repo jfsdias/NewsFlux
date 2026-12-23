@@ -7,7 +7,8 @@ const getTextType = (text) => {
   if (/^[0-9]/.test(text)) {
     return 0
   }
-  if (/^[a-zA-Z]/.test(text)) {
+  // Accented letters too: "Época" goes between "Diário" and "Folha", not after "Zero Hora".
+  if (/^\p{Script=Latin}/u.test(text)) {
     return 1
   }
   return 2

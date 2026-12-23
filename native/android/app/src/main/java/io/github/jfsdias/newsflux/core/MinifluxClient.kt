@@ -19,6 +19,9 @@ class MinifluxClient {
         const val CONNECT_TIMEOUT_MS = 10_000
         const val TIMEOUT_MS = 20_000
         const val MAX_TIMEOUT_MS = 180_000
+        /** The feed requests of one source widget: 8 seconds in total. */
+        const val FEED_TIMEOUT_MS = 8_000
+        private const val CONNECT_FEED_MS = 3_000
 
         /** Parses the entries answer; pure logic, unit-tested on the JVM. */
         fun parseEntries(body: String): Pair<Int, List<Story>> {
@@ -69,6 +72,29 @@ class MinifluxClient {
 
     data class Response(val status: Int, val headers: Map<String, String>, val body: String)
 
+    /** The answer of GET /v1/entries: the stories, the total, and the body byte for byte as the server sent it. */
+    data class UnreadAnswer(val stories: List<Story>, val total: Int, val body: ByteArray)
+
+    /** The answer of GET /v1/feeds/<id>/entries. */
+    sealed class FeedAnswer {
+        data class Ok(val total: Int, val stories: List<Story>) : FeedAnswer()
+        /** 400 or 404: the source is gone (Miniflux answers either). */
+        object Gone : FeedAnswer()
+        /** 401/403: refused, as in Refresher. */
+        object Refused : FeedAnswer()
+    }
+
+    /**
+     * The failure answers of GET /v1/feeds/<id>/entries, before any body is
+     * read: 400 and 404 both mean the source is gone, 401/403 refused. Null for
+     * every other status. Pure, unit-tested on the JVM.
+     */
+    fun feedError(status: Int): FeedAnswer? = when (status) {
+        400, 404 -> FeedAnswer.Gone
+        401, 403 -> FeedAnswer.Refused
+        else -> null
+    }
+
     /** Validates a server address: HTTPS, no credentials, no query/fragment, no final slash. */
     fun isValidServer(value: String): Boolean = Addresses.server(value) != null
 
@@ -83,12 +109,14 @@ class MinifluxClient {
         body: ByteArray? = null,
         readTimeoutMs: Int = TIMEOUT_MS,
         maxBody: Int = MAX_BODY,
+        connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+        deadlineNanos: Long? = null,
     ): HttpURLConnection {
         val url = URL(server.trimEnd('/') + path)
         check(url.protocol == "https") { "only https" }
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = method
-            connectTimeout = CONNECT_TIMEOUT_MS
+            connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs
             instanceFollowRedirects = false
             useCaches = false
@@ -103,9 +131,9 @@ class MinifluxClient {
         return conn
     }
 
-    private fun readBody(conn: HttpURLConnection, maxBody: Int): String {
+    private fun readBytes(conn: HttpURLConnection, maxBody: Int, deadlineNanos: Long? = null): ByteArray {
         val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
-        if (stream == null) return ""
+        if (stream == null) return ByteArray(0)
         val out = ByteArrayOutputStream()
         val buf = ByteArray(16 * 1024)
         var total = 0
@@ -115,26 +143,83 @@ class MinifluxClient {
                 if (n < 0) break
                 total += n
                 if (total > maxBody) throw IllegalStateException("body too large")
+                if (deadlineNanos != null && System.nanoTime() > deadlineNanos) throw java.io.IOException("time limit reached")
                 out.write(buf, 0, n)
             }
         }
-        return out.toString("UTF-8")
+        return out.toByteArray()
     }
+
+    private fun readBody(conn: HttpURLConnection, maxBody: Int, deadlineNanos: Long? = null): String =
+        String(readBytes(conn, maxBody, deadlineNanos), Charsets.UTF_8)
 
     /**
      * GET {server}/v1/entries?... with X-Auth-Token. Returns null on 401/403
-     * (refused); throws on any other non-2xx answer or network failure.
+     * (refused); throws on any other non-2xx answer or network failure. The raw
+     * body comes back with the stories, for keepArticles.
      */
-    fun fetchUnread(server: String, token: String, timeoutMs: Int = TIMEOUT_MS): Pair<List<Story>, Int>? {
+    fun fetchUnread(server: String, token: String, timeoutMs: Int = TIMEOUT_MS): UnreadAnswer? {
         val path = "/v1/entries?status=unread&order=published_at&direction=desc&limit=100&globally_visible=true"
         val conn = open(server, path, "GET", token, readTimeoutMs = minOf(timeoutMs, TIMEOUT_MS), maxBody = MAX_ENTRIES_BODY)
         return try {
             val status = conn.responseCode
             if (status == 401 || status == 403) return null
             if (status !in 200..299) throw java.io.IOException("HTTP $status")
-            val body = readBody(conn, MAX_ENTRIES_BODY)
-            val (total, stories) = parseEntries(body)
-            stories to total
+            val body = readBytes(conn, MAX_ENTRIES_BODY)
+            val (total, stories) = parseEntries(String(body, Charsets.UTF_8))
+            UnreadAnswer(stories, total, body)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /**
+     * GET {server}/v1/feeds/<id>/entries?status=unread...limit=20 with X-Auth-Token.
+     * Same rules as fetchUnread (https, no redirects, 12 MB) but with a limit of
+     * 8 seconds in total: the connect and read timeouts and the body reading
+     * share one deadline. Returns Gone on 400 or 404, Refused on 401/403; throws
+     * on any other non-2xx answer or network failure.
+     */
+    fun fetchFeedEntries(server: String, token: String, feedId: Long, timeoutMs: Int = FEED_TIMEOUT_MS): FeedAnswer? {
+        check(feedId > 0) { "feed id must be positive" }
+        val path = "/v1/feeds/$feedId/entries?status=unread&order=published_at&direction=desc&limit=20"
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        val conn = open(
+            server, path, "GET", token,
+            connectTimeoutMs = CONNECT_FEED_MS, readTimeoutMs = (timeoutMs - CONNECT_FEED_MS).coerceAtLeast(1_000),
+            maxBody = MAX_ENTRIES_BODY, deadlineNanos = deadline,
+        )
+        return try {
+            when (val status = conn.responseCode) {
+                in 200..299 -> {
+                    val (total, stories) = parseEntries(readBody(conn, MAX_ENTRIES_BODY, deadline))
+                    FeedAnswer.Ok(total, stories.take(20))
+                }
+                else -> feedError(status) ?: throw java.io.IOException("HTTP $status")
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /**
+     * GET {server}/v1/feeds/<id>/icon with X-Auth-Token: the "data" field of the
+     * answer, or null on 401/403/404. Throws on any other failure.
+     */
+    fun fetchFeedIcon(server: String, token: String, feedId: Long, timeoutMs: Int = FEED_TIMEOUT_MS): String? {
+        check(feedId > 0) { "feed id must be positive" }
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        val conn = open(
+            server, "/v1/feeds/$feedId/icon", "GET", token,
+            connectTimeoutMs = CONNECT_FEED_MS, readTimeoutMs = (timeoutMs - CONNECT_FEED_MS).coerceAtLeast(1_000),
+            maxBody = MAX_BODY, deadlineNanos = deadline,
+        )
+        return try {
+            when (val status = conn.responseCode) {
+                401, 403, 404 -> null
+                in 200..299 -> JSONObject(readBody(conn, MAX_BODY, deadline)).optString("data").takeIf { it.isNotEmpty() }
+                else -> throw java.io.IOException("HTTP $status")
+            }
         } finally {
             conn.disconnect()
         }

@@ -47,6 +47,53 @@ data class Story(
     }
 }
 
+/** A source (Miniflux feed) as defined by docs/native-bridge.md. */
+data class Source(
+    val id: Long,
+    val title: String,
+    val category: String,
+) {
+    fun toJson(): JSObject = JSObject()
+        .put("id", id)
+        .put("title", title)
+        .put("category", category)
+
+    companion object {
+        const val MAX_TITLE = 500
+        const val MAX_CATEGORY = 500
+        const val MAX_SOURCES = 2000
+
+        fun fromJson(o: JSONObject): Source = Source(
+            id = o.getLong("id"),
+            title = o.optString("title"),
+            category = o.optString("category"),
+        )
+
+        /**
+         * Validates the `sources` argument of publishSources: an array of at most
+         * [MAX_SOURCES] objects, each with a positive numeric id and a non-blank
+         * string title. Returns null when the argument is malformed; titles and
+         * categories are cut at their limits. Pure logic, unit-tested on the JVM.
+         */
+        fun parseList(a: JSONArray?): List<Source>? {
+            if (a == null || a.length() > MAX_SOURCES) return null
+            val out = ArrayList<Source>(a.length())
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: return null
+                val idRaw = o.opt("id") ?: return null
+                if (idRaw !is Number) return null
+                val id = idRaw.toLong()
+                if (id <= 0) return null
+                if (o.isNull("title")) return null
+                val title = o.optString("title")
+                if (title.isBlank()) return null
+                out.add(Source(id, title.take(MAX_TITLE), o.optString("category").take(MAX_CATEGORY)))
+            }
+            return out
+        }
+    }
+}
+
 data class Snapshot(
     val updatedAt: String,
     val unread: Int,

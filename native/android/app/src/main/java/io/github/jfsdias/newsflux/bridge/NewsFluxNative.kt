@@ -30,20 +30,31 @@ import io.github.jfsdias.newsflux.core.MinifluxClient
 import io.github.jfsdias.newsflux.core.NotificationSettings
 import io.github.jfsdias.newsflux.core.Routes
 import io.github.jfsdias.newsflux.core.Snapshot
+import io.github.jfsdias.newsflux.core.Source
 import io.github.jfsdias.newsflux.core.SpeechItem
 import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.fold.FoldTracker
 import io.github.jfsdias.newsflux.listen.Listen
 import io.github.jfsdias.newsflux.ml.MlKit
+import io.github.jfsdias.newsflux.ml.PhoneModel
+import io.github.jfsdias.newsflux.ml.SummaryText
 import io.github.jfsdias.newsflux.notify.DigestScheduler
 import io.github.jfsdias.newsflux.notify.Notifier
 import io.github.jfsdias.newsflux.notify.RefreshWorker
 import io.github.jfsdias.newsflux.shortcuts.Shortcuts
 import io.github.jfsdias.newsflux.widget.Widgets
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
 import java.net.InetAddress
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The `NewsFluxNative` Capacitor plugin implementing every method and event
@@ -245,6 +256,80 @@ class NewsFluxNative : Plugin() {
             val snapshot = store().getSnapshot()
             val result = JSObject()
             result.put("snapshot", snapshot?.toJson() ?: JSONObject.NULL)
+            call.resolve(result)
+        }
+    }
+
+    // --------------------------------------------------------------- sources
+
+    /**
+     * The sources the reader can open, in its own order and without the hidden
+     * ones. At most 2000, each with a positive id and a non-blank title (cut at
+     * 500 characters); anything malformed rejects INVALID_ARGUMENT. Deleted with
+     * the session, so another account never sees them.
+     */
+    @PluginMethod
+    fun publishSources(call: PluginCall) {
+        val arr = call.getArray("sources")
+        if (arr == null) {
+            call.reject("INVALID_ARGUMENT: sources must be an array", "INVALID_ARGUMENT")
+            return
+        }
+        executor.execute {
+            val sources = Source.parseList(arr)
+            if (sources == null) {
+                call.reject("INVALID_ARGUMENT: at most 2000 sources, each with a positive id and a non-blank title", "INVALID_ARGUMENT")
+                return@execute
+            }
+            store().saveSources(sources)
+            Widgets.refreshAll(requireContext())
+            call.resolve()
+        }
+    }
+
+    /** The launcher asks to add a Home screen icon that opens the source. */
+    @PluginMethod
+    fun pinSource(call: PluginCall) {
+        val idRaw = call.data.opt("id")
+        val title = call.getString("title", "") ?: ""
+        if (idRaw !is Number || idRaw.toLong() <= 0 || title.isBlank()) {
+            call.reject("INVALID_ARGUMENT: id must be a positive number and title a non-blank string", "INVALID_ARGUMENT")
+            return
+        }
+        val id = idRaw.toLong()
+        executor.execute {
+            val asked = kotlinx.coroutines.runBlocking { Shortcuts.pinSource(requireContext(), id, title) }
+            call.resolve(JSObject().put("asked", asked))
+        }
+    }
+
+    // -------------------------------------------------- full texts offline
+
+    /**
+     * Whether the background refresh keeps the newest unread stories with their
+     * full text, for reading without internet. False (and before the first
+     * call) keeps none and deletes what was kept.
+     */
+    @PluginMethod
+    fun keepArticles(call: PluginCall) {
+        val on = call.getBoolean("on", false) ?: false
+        executor.execute {
+            store().setKeepArticles(on)
+            call.resolve()
+        }
+    }
+
+    /**
+     * The kept answer once: when it arrived and its JSON text exactly as the
+     * server sent it; empty when there is none.
+     */
+    @PluginMethod
+    fun takeArticles(call: PluginCall) {
+        executor.execute {
+            val kept = store().takeKeptArticles()
+            val result = JSObject()
+            result.put("receivedAt", kept?.first ?: "")
+            result.put("body", kept?.let { String(it.second, Charsets.UTF_8) } ?: "")
             call.resolve(result)
         }
     }
@@ -545,21 +630,101 @@ class NewsFluxNative : Plugin() {
 
     // ------------------------------------------------------------ intelligence
 
-    @PluginMethod
-    fun intelligence(call: PluginCall) {
-        val result = JSObject()
-        result.put("summarize", false)
-        result.put("reason", "On-device summarization is not available on Android for the requested language")
-        result.put("translate", true)
-        call.resolve(result)
+    private val summaryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val summaryLock = Any()
+    private var currentSummary: Pair<String, Job>? = null
+
+    private fun intelligenceJson(i: PhoneModel.Intelligence): JSObject = JSObject()
+        .put("summarize", i.summarize)
+        .put("translate", true)
+        .put("name", PhoneModel.NAME)
+        .put("reason", i.reason)
+        .put("progress", i.progress ?: JSONObject.NULL)
+
+    fun emitIntelligenceChanged(i: PhoneModel.Intelligence) {
+        notifyListeners("intelligenceChanged", intelligenceJson(i))
     }
 
+    fun emitSummaryProgress(requestId: String, text: String) {
+        notifyListeners("summaryProgress", JSObject().put("requestId", requestId).put("text", text))
+    }
+
+    /** On-device abilities only; asked again when the app comes back to the front. Never crashes: phones without AICore answer UNAVAILABLE. */
+    @PluginMethod
+    fun intelligence(call: PluginCall) {
+        executor.execute {
+            val i = kotlinx.coroutines.runBlocking { PhoneModel.intelligence() }
+            call.resolve(intelligenceJson(i))
+        }
+    }
+
+    /** Starts the download of the phone's model after a tap; resolves with the current Intelligence, intelligenceChanged tells the rest. */
+    @PluginMethod
+    fun prepareIntelligence(call: PluginCall) {
+        executor.execute {
+            val current = kotlinx.coroutines.runBlocking {
+                PhoneModel.prepare { i -> emitIntelligenceChanged(i) }
+            }
+            call.resolve(intelligenceJson(current))
+        }
+    }
+
+    /**
+     * One summary written by the phone's model; summaryProgress tells what is
+     * written so far. A newer request cancels the previous one, which rejects
+     * with CANCELLED. No text, title or answer is ever logged: rejects carry codes only.
+     */
     @PluginMethod
     fun summarize(call: PluginCall) {
-        call.reject(
-            "UNAVAILABLE: no on-device summarization model for the requested language is available on Android",
-            "UNAVAILABLE",
-        )
+        val requestId = call.getString("requestId") ?: ""
+        val title = call.getString("title", "") ?: ""
+        val text = call.getString("text") ?: ""
+        val language = call.getString("language", "") ?: ""
+        val length = call.getString("length", "standard") ?: "standard"
+        if (requestId.isEmpty() || requestId.length > 100 || text.isEmpty() ||
+            length !in listOf("brief", "standard", "detailed")
+        ) {
+            call.reject("INVALID_ARGUMENT: requestId, a non-empty text and length brief|standard|detailed are required", "INVALID_ARGUMENT")
+            return
+        }
+        val answered = AtomicBoolean(false)
+        // Registered before it starts, so that requests keep the order of the calls and one that is
+        // cancelled before its first line still gets its answer.
+        val job = summaryScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val written = PhoneModel.summarize(
+                    title, text, language, SummaryText.Length.of(length),
+                ) { piece -> emitSummaryProgress(requestId, piece) }
+                if (answered.compareAndSet(false, true)) call.resolve(JSObject().put("text", written))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val code = (e as? PhoneModel.SummaryError)?.code ?: "UNAVAILABLE"
+                if (answered.compareAndSet(false, true)) call.reject(code, code)
+            }
+        }
+        job.invokeOnCompletion {
+            synchronized(summaryLock) {
+                if (currentSummary?.second === job) currentSummary = null
+            }
+            if (answered.compareAndSet(false, true)) call.reject("CANCELLED", "CANCELLED")
+        }
+        // The reader shows one summary at a time: the newest request wins.
+        synchronized(summaryLock) {
+            currentSummary?.second?.cancel()
+            currentSummary = requestId to job
+        }
+        job.start()
+    }
+
+    /** Stops that summary; its summarize rejects with CANCELLED. Nothing happens when it already ended. */
+    @PluginMethod
+    fun cancelSummary(call: PluginCall) {
+        val requestId = call.getString("requestId") ?: ""
+        synchronized(summaryLock) {
+            if (currentSummary?.first == requestId) currentSummary?.second?.cancel()
+        }
+        call.resolve()
     }
 
     @PluginMethod

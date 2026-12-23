@@ -212,6 +212,13 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
                 then()
                 return self.fail(call, "UNAVAILABLE")
             }
+            // Over a page opened inside the app, at most. With one more thing on top, iOS would show
+            // nothing and tell nobody.
+            let top = reader.presentedViewController ?? reader
+            guard top.presentedViewController == nil else {
+                then()
+                return self.fail(call, "UNAVAILABLE")
+            }
             let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
             sheet.completionWithItemsHandler = { _, completed, _, _ in
                 then()
@@ -220,7 +227,7 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
             sheet.popoverPresentationController?.sourceView = reader.view
             sheet.popoverPresentationController?.sourceRect = CGRect(
                 x: reader.view.bounds.midX, y: reader.view.bounds.maxY - 80, width: 1, height: 1)
-            (reader.presentedViewController ?? reader).present(sheet, animated: true)
+            top.present(sheet, animated: true)
         }
     }
 

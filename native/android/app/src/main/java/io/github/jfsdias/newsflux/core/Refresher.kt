@@ -98,9 +98,11 @@ class Refresher(private val context: Context, limitMs: Long = LIMIT_MS) {
         }
         // The account may have changed while the server answered.
         if (!isCurrent(session)) return Outcome.NoSession
-        val (entries, total) = fetched
+        val (entries, total, body) = fetched
         val now = Instant.now().toString()
         store.setLastCheck(now)
+        // With keepArticles on, the raw answer is kept as it is, for reading without internet.
+        if (store.isKeepArticles()) store.keepArticlesBody(body)
         val newStories = store.newIdsAmong(entries.map { it.id })
             .mapNotNull { id -> entries.firstOrNull { it.id == id } }
         val merged = Merge.mergeSnapshot(store.getSnapshot(), total, entries, now)
