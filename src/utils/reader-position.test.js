@@ -11,11 +11,17 @@ import {
 
 test("restores only the matching account, article and content version", () => {
   const records = [{ kind: "reader", account: "a", entryId: 1, scope: "digest", offset: 800 }]
-  assert.equal(findReaderPosition(records, "a", 1, "digest"), 800)
+  assert.deepEqual(findReaderPosition(records, "a", 1, "digest"), { line: null, offset: 800 })
   assert.equal(findReaderPosition(records, "b", 1, "digest"), null)
   assert.equal(findReaderPosition(records, "a", 2, "digest"), null)
   assert.equal(findReaderPosition(records, "a", 1, "changed"), null)
   assert.equal(findReaderPosition([{ ...records[0], offset: Infinity }], "a", 1, "digest"), null)
+})
+
+test("returns the line of text when the position has one", () => {
+  const line = { text: 1200, gap: -8 }
+  const records = [{ kind: "reader", account: "a", entryId: 1, scope: "digest", offset: 800, line }]
+  assert.deepEqual(findReaderPosition(records, "a", 1, "digest"), { line, offset: 800 })
 })
 
 test("clamps positions to the scrollable range", () => {

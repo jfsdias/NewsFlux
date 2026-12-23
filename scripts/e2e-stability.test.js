@@ -270,7 +270,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 115)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 116)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -457,6 +457,8 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === "NF-E05-2")?.state, "PASSED")
   assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === "NF-E03-1")?.state, "PASSED")
   assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === "NF-E03-2")?.state, "PASSED")
+  assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === "NF-E03-3")?.state, "PASSED")
+  assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === "NF-E03-4")?.state, "PASSED")
   for (const id of [
     "CARD-QUICK-ACTIONS-01-1",
     "CARD-QUICK-ACTIONS-01-2",

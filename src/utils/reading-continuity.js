@@ -2,10 +2,17 @@
 const CONTINUITY_VERSION = 1
 export const MAX_CONTINUITY_RECORDS = 200
 const MAX_OFFSET = 10_000_000
+const MAX_GAP = 100_000
 
 const validKey = (value) => typeof value === "string" && /^[a-f0-9]{64}$/u.test(value)
 const validId = (value) => Number.isSafeInteger(value) && value > 0
 const validOffset = (value) => Number.isFinite(value) && value >= 0 && value <= MAX_OFFSET
+// The line being read: characters of the article before it, and its distance from the top edge.
+const validLine = (line) =>
+  Number.isSafeInteger(line?.text) &&
+  validOffset(line.text) &&
+  Number.isFinite(line.gap) &&
+  Math.abs(line.gap) <= MAX_GAP
 
 export const sanitizeContinuityStorage = (value) => {
   if (!value || value.version !== CONTINUITY_VERSION || !Array.isArray(value.records)) {
@@ -39,6 +46,9 @@ export const sanitizeContinuityStorage = (value) => {
       scope: record.scope,
       entryId: record.entryId,
       offset: record.offset,
+      ...(record.kind === "reader" && validLine(record.line)
+        ? { line: { text: record.line.text, gap: record.line.gap } }
+        : {}),
     })
     if (records.length === MAX_CONTINUITY_RECORDS) {
       break
