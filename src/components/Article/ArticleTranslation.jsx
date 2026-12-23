@@ -152,6 +152,15 @@ export const ArticleTranslationBanner = ({ polyglot, translation, style }) => {
             {t(status === "paused" ? "translation_continue" : "retry")}
           </button>
         )}
+        {!loading && translation.otherEngine && (
+          <button
+            className="article-translation-banner__button"
+            type="button"
+            onClick={translation.translateWithOther}
+          >
+            {polyglot.t(`article_intelligence.use_${translation.otherEngine}`)}
+          </button>
+        )}
         <button
           className="article-translation-banner__button article-translation-banner__button--primary"
           type="button"

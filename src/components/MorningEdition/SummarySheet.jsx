@@ -21,9 +21,10 @@ import "./SummarySheet.css"
  * before such a tap.
  */
 const SummaryView = ({ articleSummary, entry, inReader, onLater, onRead, polyglot }) => {
-  const { canSummarize, status, summarize } = articleSummary
+  const { canSummarize, otherEngine, status, summarize } = articleSummary
   const isLoading = status === "loading"
   const canRetry = status === "error" || status === "model_unavailable"
+  const canWriteAgain = status === "complete" && articleSummary.provenance === "device"
   const source = entry.feed?.title
 
   return (
@@ -37,6 +38,7 @@ const SummaryView = ({ articleSummary, entry, inReader, onLater, onRead, polyglo
               articleSummary.provenance === "device"
                 ? "morning_edition.summary_provenance_device"
                 : "morning_edition.summary_provenance",
+              { name: articleSummary.deviceName },
             )}
       </p>
       <h3 className="summary-sheet__headline">
@@ -55,7 +57,7 @@ const SummaryView = ({ articleSummary, entry, inReader, onLater, onRead, polyglo
                 <button
                   className="summary-sheet__summarize"
                   type="button"
-                  onClick={() => void summarize()}
+                  onClick={() => void (canRetry ? articleSummary.summarizeAgain() : summarize())}
                 >
                   {polyglot.t(
                     canRetry ? "article_intelligence.retry" : "article_intelligence.action",
@@ -77,6 +79,28 @@ const SummaryView = ({ articleSummary, entry, inReader, onLater, onRead, polyglo
               </div>
             )}
             <ArticleSummaryStates articleSummary={articleSummary} polyglot={polyglot} />
+            {(canWriteAgain || otherEngine) && (
+              <div className="summary-sheet__engines">
+                {canWriteAgain && (
+                  <button
+                    className="summary-sheet__engine"
+                    type="button"
+                    onClick={() => void articleSummary.summarizeAgain()}
+                  >
+                    {polyglot.t("article_intelligence.write_again")}
+                  </button>
+                )}
+                {otherEngine && (
+                  <button
+                    className="summary-sheet__engine"
+                    type="button"
+                    onClick={() => void articleSummary.summarizeWithOther()}
+                  >
+                    {polyglot.t(`article_intelligence.use_${otherEngine}`)}
+                  </button>
+                )}
+              </div>
+            )}
           </>
         ) : (
           <p className="summary-sheet__notice" role="status">

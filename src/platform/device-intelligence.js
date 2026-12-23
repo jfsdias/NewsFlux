@@ -1,35 +1,65 @@
 /** Summaries and translation made by the phone itself: the text never leaves it. */
-import { callNative, nativeBridge } from "./bridge"
+import { callNative, nativeBridge, onNative } from "./bridge"
 
 import { deviceIntelligenceState } from "@/store/nativeAppState"
 import { parseFeedHtml, readableBlocks } from "@/utils/speech-items"
 
 const BLOCKS = "p, h1, h2, h3, h4, h5, h6, li, pre, blockquote, figcaption"
-const MAX_SUMMARY_TEXT = 24_000
+const MAX_TEXT = 24_000
 
-export const refreshDeviceIntelligence = async () => {
-  const result = await callNative("intelligence")
+export const applyDeviceIntelligence = (result) => {
   if (result) {
     deviceIntelligenceState.set({
       summarize: Boolean(result.summarize),
       translate: Boolean(result.translate),
+      name: result.name ?? "",
       reason: result.reason ?? "",
+      progress: Number.isFinite(result.progress) ? result.progress : null,
     })
   }
 }
 
-export const summarizeOnDevice = async (entry, language) => {
-  const text = readableBlocks(parseFeedHtml(entry.content))
+export const refreshDeviceIntelligence = async () =>
+  applyDeviceIntelligence(await callNative("intelligence"))
+
+/** Android downloads its model only when asked. */
+export const prepareDeviceIntelligence = async () =>
+  applyDeviceIntelligence(await callNative("prepareIntelligence"))
+
+/** The story in plain text, one block per line. */
+export const plainStoryText = (entry) =>
+  readableBlocks(parseFeedHtml(entry.content ?? ""))
     .map((block) => block.trim())
     .filter(Boolean)
     .join("\n")
-    .slice(0, MAX_SUMMARY_TEXT)
-  const result = await nativeBridge().summarize({
-    title: entry.title ?? "",
-    text: text || (entry.title ?? ""),
-    language,
+    .slice(0, MAX_TEXT)
+
+// The settings say "original" for the language of the article; the phone detects it.
+export const deviceLanguage = (language) => (language === "original" ? "" : language)
+
+/** `onText` hears what is written so far; aborting `signal` stops the phone too. */
+export const summarizeOnDevice = async (entry, { language, length, onText, requestId, signal }) => {
+  const stopListening = onNative("summaryProgress", (progress) => {
+    if (progress.requestId === requestId && !signal.aborted) {
+      onText(progress.text)
+    }
   })
-  return String(result?.text ?? "").trim()
+  const cancel = () => void callNative("cancelSummary", { requestId })
+  signal.addEventListener("abort", cancel, { once: true })
+  const title = entry.title ?? ""
+  try {
+    const result = await nativeBridge().summarize({
+      requestId,
+      title,
+      text: plainStoryText(entry) || title,
+      language: deviceLanguage(language),
+      length,
+    })
+    return String(result?.text ?? "").trim()
+  } finally {
+    signal.removeEventListener("abort", cancel)
+    stopListening()
+  }
 }
 
 const kindOf = (element) => {

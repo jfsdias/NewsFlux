@@ -1,6 +1,11 @@
 /** Keeps the phone's side (widgets, notifications, system bars, player) in step with the reader. */
 import { callNative, haptic, onNative } from "./bridge"
-import { refreshDeviceIntelligence } from "./device-intelligence"
+import {
+  applyDeviceIntelligence,
+  deviceLanguage,
+  plainStoryText,
+  refreshDeviceIntelligence,
+} from "./device-intelligence"
 import { publishedSnapshot, rememberSnapshot } from "./home-stories"
 import { safeLaunchAction, safeLaunchRoute } from "./launch"
 import { patchSnapshot } from "./snapshot"
@@ -24,14 +29,21 @@ import {
   globallyHiddenFeedIdsState,
   unreadTotalState,
 } from "@/store/dataState"
-import { addableItemsState, nativeSpeechState, readerAddressState } from "@/store/nativeAppState"
-import { settingsState } from "@/store/settingsState"
+import {
+  addableItemsState,
+  nativeSpeechState,
+  phoneAiOfferedState,
+  readerAddressState,
+} from "@/store/nativeAppState"
+import { settingsState, updateSettings } from "@/store/settingsState"
 import isValidAuth from "@/utils/auth"
 import { subscribeEntryStatusMutationEvents } from "@/utils/entry-status-mutation-events"
 import { patchEntries } from "@/utils/fetched-content"
+import { SUMMARY_ENGINE_DEVICE } from "@/utils/shortcut-summary"
 
 const PATCH_DELAY_MS = 800
 const SOURCES_DELAY_MS = 1500
+const READING_TEXT_DELAY_MS = 800
 
 const syncSession = () => {
   let sent = ""
@@ -233,21 +245,61 @@ const openLaunch = async (launch) => {
   }
 }
 
-// Handoff and the assistant follow the open story.
+const sendReading = (entry, text) =>
+  callNative("setReading", {
+    entryId: entry?.id ?? null,
+    title: entry?.title ?? "",
+    url: entry?.url ?? "",
+    source: entry?.feed?.title ?? "",
+    text,
+  })
+
+// Handoff and the assistant follow the open story. Its text goes a little later: stories only
+// passed by are not worth reading through.
 const syncReading = () => {
   let current = null
-  const send = ({ activeContent }) => {
+  let body = ""
+  let timer = null
+  contentState.listen(({ activeContent }) => {
     const id = activeContent?.id ?? null
-    if (id !== current) {
-      current = id
-      void callNative("setReading", {
-        entryId: id,
-        title: activeContent?.title ?? "",
-        url: activeContent?.url ?? "",
-      })
+    const content = activeContent?.content ?? ""
+    if (id === current && content === body) {
+      return
     }
+    if (id !== current) {
+      void sendReading(activeContent, "")
+    }
+    current = id
+    body = content
+    clearTimeout(timer)
+    if (content) {
+      timer = setTimeout(
+        () => void sendReading(activeContent, plainStoryText(activeContent)),
+        READING_TEXT_DELAY_MS,
+      )
+    }
+  })
+}
+
+// The phone's own AI comes first in the app and the server stays one tap away. Settings kept from
+// before it could be chosen say "server", so this is done once and never again.
+const offerPhoneAi = () => {
+  if (!phoneAiOfferedState.get()) {
+    phoneAiOfferedState.set("1")
+    updateSettings({ aiSummaryEngine: SUMMARY_ENGINE_DEVICE })
   }
-  contentState.listen(send)
+}
+
+const syncSummaryStyle = () => {
+  let sent = ""
+  settingsState.subscribe(({ aiSummaryLanguage, aiSummaryLength }) => {
+    const style = { language: deviceLanguage(aiSummaryLanguage), length: aiSummaryLength }
+    const next = JSON.stringify(style)
+    if (next !== sent) {
+      sent = next
+      void callNative("setSummaryStyle", style)
+    }
+  })
 }
 
 const syncSystemBars = () => {
@@ -294,6 +346,8 @@ const startNativeSync = () => {
   syncServerAccess()
   syncChanges()
   syncReading()
+  offerPhoneAi()
+  syncSummaryStyle()
   syncSystemBars()
   onNative("storiesChanged", applyOutsideChanges)
   onNative("launch", (launch) => void openLaunch(launch))
@@ -307,6 +361,7 @@ const startNativeSync = () => {
   void callNative("takeLaunch").then(openLaunch)
   void callNative("speechState").then((state) => state && nativeSpeechState.set(state))
   void callNative("addableItems").then((result) => addableItemsState.set(result?.kinds ?? []))
+  onNative("intelligenceChanged", applyDeviceIntelligence)
   void refreshDeviceIntelligence()
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {

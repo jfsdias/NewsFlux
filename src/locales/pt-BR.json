@@ -828,9 +828,28 @@
     "guide_test_not_apple": "O teste precisa de um iPhone ou iPad.",
     "guide_sample_title": "Artigo de exemplo",
     "guide_sample_text": "A biblioteca da cidade abriu uma sala de leitura que fica aberta até tarde nos dias de semana. Voluntários mantêm uma área de estudo silenciosa e uma troca semanal de livros. A biblioteca diz que a sala ficará aberta durante o inverno e pede que os leitores sugiram novos títulos.",
-    "device_provenance": "Escrito por IA neste telefone. A matéria não foi enviada a lugar nenhum.",
-    "device_notice": "O resumo é feito neste telefone. Nada é enviado.",
-    "engine_device": "Este telefone"
+    "device_provenance": "Escrito neste telefone por %{name}. A matéria não foi enviada a lugar nenhum. Pode conter erros.",
+    "device_notice": "O resumo é escrito neste telefone. Nada é enviado.",
+    "engine_device": "Este telefone (%{name})",
+    "device_loading": "Escrevendo neste telefone…",
+    "write_again": "Escrever de novo",
+    "use_server": "Usar o servidor NewsFlux",
+    "use_device": "Usar este telefone",
+    "device_ready": "%{name} escreve os resumos neste telefone: a matéria não é enviada a lugar nenhum. Os resumos podem conter erros. Qualquer um deles ainda pode ser pedido ao servidor.",
+    "device_download": "Baixar",
+    "device_reason_downloading": "O telefone está baixando a IA: %{percent}%. Até lá, o servidor escreve os resumos.",
+    "device_reason_unsupported_device": "Este telefone não tem IA própria que escreva resumos. O servidor os escreve.",
+    "device_reason_turned_off": "Ative a Apple Intelligence no app Ajustes para escrever resumos neste telefone.",
+    "device_reason_preparing": "O telefone ainda está preparando a IA. Até lá, o servidor escreve os resumos.",
+    "device_reason_needs_download": "O telefone precisa baixar a IA uma vez antes de escrever resumos.",
+    "device_reason_needs_update": "Atualize o sistema do telefone para escrever resumos nele.",
+    "device_reason_unavailable": "A IA do telefone não está disponível agora.",
+    "device_error_blocked": "A IA do telefone não escreveu sobre esta matéria.",
+    "device_error_busy": "A IA do telefone está ocupada. Tente de novo em instantes.",
+    "device_error_limit": "O telefone não libera mais IA para os apps por enquanto. Tente mais tarde.",
+    "device_error_language": "A IA do telefone não escreve neste idioma. Escolha outro em Ajustes.",
+    "device_error_background": "Mantenha o NewsFlux aberto enquanto o telefone escreve.",
+    "device_error_unavailable": "A IA do telefone não conseguiu escrever o resumo. Tente de novo."
   },
   "similarity_profile": {
     "label": "Modelo de similaridade",
@@ -1669,7 +1688,7 @@
     "summary_unavailable": "Os resumos não estão configurados para esta conta. Abra a história para lê-la na íntegra.",
     "summary_unavailable_reader": "Os resumos não estão configurados para esta conta.",
     "hold_hint": "Continue segurando para resumir",
-    "summary_provenance_device": "Feito por IA neste telefone"
+    "summary_provenance_device": "Resumo · neste telefone"
   },
   "discover": {
     "title": "Descobrir",
@@ -1785,6 +1804,8 @@
     "widget_unread_label": "Widget de não lidas",
     "widget_unread_description": "O total de não lidas e um botão que lê os Essenciais em voz alta.",
     "widget_tile_label": "Ouvir nas configurações rápidas",
-    "widget_tile_description": "Um bloco que lê os Essenciais em voz alta, mesmo com o celular bloqueado."
+    "widget_tile_description": "Um bloco que lê os Essenciais em voz alta, mesmo com o celular bloqueado.",
+    "ai_section": "IA neste telefone",
+    "ai_label": "Resumos"
   }
 }

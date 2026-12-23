@@ -17,13 +17,21 @@ const MESSAGE_BY_CODE = {
   NETWORK: "error_network",
   CATALOG_UNAVAILABLE: "error_catalog",
 }
-// Translation made by the phone itself.
+// The phone's own AI (docs/native-bridge.md).
 const DEVICE_MESSAGE_BY_CODE = {
   DEVICE_SAME_LANGUAGE: "error_same_language",
   DEVICE_UNSUPPORTED_LANGUAGE: "error_unsupported_language",
 }
 
-const summaryErrorMessageKey = (code) => `article_intelligence.${MESSAGE_BY_CODE[code] ?? "error"}`
+const DEVICE_SUMMARY_CODES = new Set(["BLOCKED", "BUSY", "LIMIT", "LANGUAGE", "BACKGROUND"])
+
+const summaryErrorMessageKey = (code) => {
+  if (code?.startsWith("DEVICE_")) {
+    const reason = code.slice("DEVICE_".length)
+    return `article_intelligence.device_error_${DEVICE_SUMMARY_CODES.has(reason) ? reason.toLowerCase() : "unavailable"}`
+  }
+  return `article_intelligence.${MESSAGE_BY_CODE[code] ?? "error"}`
+}
 
 // The same causes for the on-tap AI tasks (Essentials briefing, translation), worded for them.
 export const aiTaskErrorMessageKey = (code) =>
