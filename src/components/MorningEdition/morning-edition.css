@@ -838,14 +838,12 @@ body[arco-theme="dark"] {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  overflow: hidden;
   color: var(--me-text-muted);
   font: 600 13px/18px var(--nf-font-ui);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
   text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .mag-turn-button {
@@ -1579,13 +1577,12 @@ body[arco-theme="dark"] .morning-deck-button--next .morning-deck-hint {
 }
 
 .morning-desk-progress p {
+  min-width: 0;
   margin: 0;
-  overflow: hidden;
   color: var(--me-deck-accent);
   font: 600 13px/18px var(--nf-font-ui);
   font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .morning-desk-progress-bar {
