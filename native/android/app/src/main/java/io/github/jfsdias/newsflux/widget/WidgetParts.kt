@@ -26,7 +26,6 @@ import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -157,19 +156,17 @@ internal fun StoryRow(story: Story, wide: Boolean, link: String, showSource: Boo
 @Composable
 internal fun StoryRows(
     context: Context,
-    glanceId: GlanceId,
-    widget: GlanceAppWidget,
     stories: List<Story>,
     linkOf: (Story) -> String,
     showSource: Boolean = true,
 ) {
     val wide = LocalSize.current.width >= WidgetSizes.WIDE.width
+    val version by Widgets.version.collectAsState()
     val withPictures = if (wide) stories.take(WidgetPictures.MAX_ROWS) else emptyList()
-    val images = withPictures.associate { it.id to WidgetPictures.cached(context, it.image) }
+    // Read the cached pictures again when the version changes: one that arrived meanwhile appears.
+    val images = remember(version) { withPictures.associate { it.id to WidgetPictures.cached(context, it.image) } }
     if (wide) {
-        WidgetPictures.ensure(context, withPictures.map { it.image }) {
-            widget.update(context, glanceId)
-        }
+        WidgetPictures.ensure(context, withPictures.map { it.image }) { Widgets.bump() }
     }
     LazyColumn(GlanceModifier.fillMaxSize()) {
         items(stories, itemId = { it.id }) { story ->

@@ -24,6 +24,11 @@ object Widgets {
     /** A widget already on screen keeps its composition: this number tells it to read the stories again. */
     internal val version = MutableStateFlow(0)
 
+    /** Tells every widget on screen to read what it shows again; only for real changes. */
+    internal fun bump() {
+        version.value += 1
+    }
+
     private val RECEIVERS = mapOf(
         "essentials" to EssentialsWidgetReceiver::class.java,
         "latest" to LatestWidgetReceiver::class.java,
@@ -77,8 +82,8 @@ object Widgets {
                 // One widget that cannot be drawn must not stop the others.
             }
         }
-        // The source widgets draw their kept answer at once; the fresh one is
-        // loaded after, off this path, so no widget waits for the network.
+        // The source widgets draw their kept answer at once; their composition loads
+        // the fresh one itself, so no widget waits for the network here.
         try {
             val manager = GlanceAppWidgetManager(context)
             for (glanceId in manager.getGlanceIds(SourceWidget::class.java)) {
@@ -87,7 +92,6 @@ object Widgets {
                 } catch (_: Exception) {
                     // One widget that cannot be drawn must not stop the others.
                 }
-                refreshSource(context, glanceId)
             }
         } catch (_: Exception) {
             // Without the widget list there is nothing more to draw.

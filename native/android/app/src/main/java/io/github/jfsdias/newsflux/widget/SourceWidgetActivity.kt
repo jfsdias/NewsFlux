@@ -15,10 +15,10 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import io.github.jfsdias.newsflux.R
@@ -51,12 +51,17 @@ class SourceWidgetActivity : AppCompatActivity() {
             finish()
             return
         }
-        // Edge to edge: the system bars become padding of the root.
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Edge to edge: the system bars, the keyboard and the display cutout become
+        // padding of the root, so the last sources stay reachable while typing.
+        enableEdgeToEdge()
         setContentView(R.layout.source_widget_config)
         val root = findViewById<LinearLayout>(R.id.config_root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime(),
+            )
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             WindowInsetsCompat.CONSUMED
         }
@@ -78,14 +83,25 @@ class SourceWidgetActivity : AppCompatActivity() {
     /** The source this widget already shows, when it was configured before. */
     private fun currentChoice(): Long = runBlocking {
         val context = applicationContext
-        val glanceId = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
+        // An unknown widget id must not crash the exported activity.
+        val glanceId = try {
+            GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
+        } catch (_: Exception) {
+            return@runBlocking 0L
+        }
         chosenSource(context, glanceId)?.first ?: 0L
     }
 
     private fun choose(source: Source) {
         val context = applicationContext
         CoroutineScope(Dispatchers.IO).launch {
-            val glanceId = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
+            val glanceId = try {
+                GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
+            } catch (_: Exception) {
+                // The widget id is gone: finish quietly, nothing to save.
+                withContext(Dispatchers.Main) { finish() }
+                return@launch
+            }
             chooseSource(context, glanceId, source.id, source.title)
             withContext(Dispatchers.Main) {
                 setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))

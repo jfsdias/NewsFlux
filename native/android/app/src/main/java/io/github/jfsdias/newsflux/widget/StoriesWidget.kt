@@ -40,7 +40,6 @@ abstract class StoriesWidget(
     override val sizeMode: SizeMode = SizeMode.Responsive(setOf(WidgetSizes.NARROW, WidgetSizes.WIDE))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val widget = this
         provideContent {
             GlanceTheme {
                 val data = widgetData()
@@ -53,7 +52,7 @@ abstract class StoriesWidget(
                     when {
                         !data.signedIn -> Message(R.string.widget_signed_out, openLink("home"))
                         list.isEmpty() -> Message(R.string.widget_empty, openLink("home"))
-                        else -> StoryRows(context, id, widget, list, { "entry/${it.id}" })
+                        else -> StoryRows(context, list, { "entry/${it.id}" })
                     }
                 }
             }

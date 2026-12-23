@@ -527,10 +527,13 @@ class SourceStoriesTest {
     }
 
     @Test
-    fun loadUsesAFreshKeptAnswerWithoutFetching() = runBlocking {
+    fun loadUsesAFreshKeptAnswerAsItIs() = runBlocking {
         val store = Store(MemoryKv())
         val now = 60_000L
-        store.saveSourceAnswer(7, SourceAnswer(now - 5_000, 2, false, listOf(story(1), story(2))))
+        val kept = SourceAnswer(now - 5_000, 2, false, listOf(story(1), story(2)))
+        store.saveSourceAnswer(7, kept)
+        // The queue is already applied to the kept answer by Store.change; applying
+        // it again here would count a Mark as read twice.
         store.saveQueue(ChangeQueue.of(listOf(Change(2, starred = true))))
         var fetched = 0
         val result = SourceStories.load(
@@ -538,12 +541,12 @@ class SourceStoriesTest {
             fetch = { _, _ -> fetched++; MinifluxClient.FeedAnswer.Ok(9, listOf(story(9))) },
         )
         assertEquals(0, fetched)
-        assertEquals(2, result?.total)
-        assertTrue(result!!.stories[1].starred)
+        assertEquals(kept, result) // as it is: the queue was applied when it was made
+        assertEquals(kept, SourceStories.kept(store, 7))
     }
 
     @Test
-    fun loadFetchesWhenStaleAndAppliesTheQueue() = runBlocking {
+    fun loadFetchesWhenStaleAndAppliesTheQueueOnce() = runBlocking {
         val store = Store(MemoryKv())
         val now = 60_000L
         store.saveSourceAnswer(7, SourceAnswer(now - 60_000, 2, false, listOf(story(1), story(2))))
@@ -555,6 +558,31 @@ class SourceStoriesTest {
         assertEquals(4, result?.total) // the queued Mark as read wins over the fresh answer
         assertEquals(listOf(2L, 3L), result?.stories?.map { it.id })
         assertEquals(result, SourceStories.kept(store, 7))
+        // Loading again inside the fresh window changes nothing and fetches nothing.
+        var fetched = 0
+        val again = SourceStories.load(
+            store, 7, session = { session }, now = { now + 1_000 },
+            fetch = { _, _ -> fetched++; MinifluxClient.FeedAnswer.Ok(9, listOf(story(9))) },
+        )
+        assertEquals(0, fetched)
+        assertEquals(result, again)
+    }
+
+    @Test
+    fun markingTheSameStoryReadTwiceLowersTheTotalOnce() = runBlocking {
+        val store = Store(MemoryKv())
+        store.publish(snapshot(listOf(1, 2))) // the test stories are of feed 7
+        store.saveSourceAnswer(7, SourceAnswer(5, 2, false, listOf(story(1), story(2))))
+        store.change(Change(1, read = true))
+        store.change(Change(1, read = true)) // the same tap made twice
+        val answer = store.getSourceAnswers()[7]!!
+        assertEquals(1, answer.total)
+        assertEquals(listOf(2L), answer.stories.map { it.id })
+        // The same change applied to an answer twice lowers once as well.
+        val answer2 = SourceAnswer(0, 3, false, listOf(story(1), story(2), story(3)))
+        val twice = SourceStories.applyChange(SourceStories.applyChange(answer2, Change(1, read = true)), Change(1, read = true))
+        assertEquals(2, twice.total)
+        assertEquals(listOf(2L, 3L), twice.stories.map { it.id })
     }
 
     @Test
@@ -635,10 +663,25 @@ class SourceIconsTest {
     }
 
     @Test
-    fun sampleForBringsBothSidesUnderTheLimit() {
+    fun sampleForKeepsBothSidesAtOrAboveTheLimit() {
         assertEquals(1, SourceIcons.sampleFor(100, 80, 128))
+        assertEquals(1, SourceIcons.sampleFor(128, 128, 128))
+        // Halving stops as soon as the half would drop under the limit: 300/2 = 150.
+        assertEquals(2, SourceIcons.sampleFor(300, 200, 128))
         assertEquals(8, SourceIcons.sampleFor(1024, 300, 128))
-        assertEquals(32, SourceIcons.sampleFor(4000, 3000, 128))
+        assertEquals(16, SourceIcons.sampleFor(4000, 3000, 128))
         assertEquals(1, SourceIcons.sampleFor(-1, -1, 128))
+    }
+
+    @Test
+    fun feedErrorsAreGoneOrRefused() {
+        // Miniflux answers 400 or 404 for a source that does not exist.
+        assertEquals(MinifluxClient.FeedAnswer.Gone, MinifluxClient().feedError(400))
+        assertEquals(MinifluxClient.FeedAnswer.Gone, MinifluxClient().feedError(404))
+        assertEquals(MinifluxClient.FeedAnswer.Refused, MinifluxClient().feedError(401))
+        assertEquals(MinifluxClient.FeedAnswer.Refused, MinifluxClient().feedError(403))
+        // Every other status is not a failure answer: 2xx is read, the rest throws.
+        assertNull(MinifluxClient().feedError(200))
+        assertNull(MinifluxClient().feedError(500))
     }
 }

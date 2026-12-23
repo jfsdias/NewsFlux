@@ -1,5 +1,7 @@
 package io.github.jfsdias.newsflux.core
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -70,24 +72,31 @@ object SourceStories {
         return answer.copy(total = total.coerceAtLeast(0), stories = stories)
     }
 
-    /** The changes still in the queue win over a stored answer. */
+    /** The changes still in the queue win over a fresh answer of the server. */
     private fun withQueue(store: Store, sourceId: Long, answer: SourceAnswer): SourceAnswer {
         val queue = store.getQueue().toList()
         if (queue.isEmpty()) return answer
         val snap = store.getSnapshot()
         return queue.fold(answer) { a, c ->
-            applyChange(a, c, a.stories.any { it.id == c.id } || snap?.story(c.id)?.feedId == sourceId)
+            applyChange(a, c, a.stories.any { it.id == c.id } || belongs(snap, sourceId, c.id))
         }
     }
 
+    /** The changed story is of this source and still unread somewhere: its read lowers the total once. */
+    private fun belongs(snap: Snapshot?, sourceId: Long, id: Long): Boolean =
+        snap?.story(id)?.let { it.feedId == sourceId && !it.read } == true
+
     /**
      * The unread stories of one source, off the main thread. The kept answer is
-     * used while it is less than 10 seconds old; otherwise the server is asked
-     * (GET /v1/feeds/<id>/entries, at most once every 10 seconds per source) and
-     * the queued changes are applied to the answer. A 404 marks the source
-     * gone; a 401/403 is refused as in Refresher; any other failure keeps the kept
-     * answer. Nothing is stored when the account changed while the server
-     * answered. Returns the answer to show, or null when there is none.
+     * used as it is while it is less than 10 seconds old (the changes made outside
+     * the reader were already applied to it by Store.change, so applying the queue
+     * again would count them twice); otherwise the server is asked (GET
+     * /v1/feeds/<id>/entries, at most once every 10 seconds per source, also when
+     * many widgets ask at once) and the queued changes are applied to the fresh
+     * answer. A 400 or a 404 marks the source gone; a 401/403 is refused as in
+     * Refresher; any other failure keeps the kept answer. Nothing is stored when
+     * the account changed while the server answered. Returns the answer to show,
+     * or null when there is none.
      */
     suspend fun load(
         store: Store,
@@ -99,36 +108,42 @@ object SourceStories {
         },
     ): SourceAnswer? {
         if (sourceId <= 0) return null
-        val kept = kept(store, sourceId)
-        if (kept != null && fresh(kept, now())) return withQueue(store, sourceId, kept)
-        val current = session() ?: return kept
-        if (store.isAuthInvalid()) return kept
-        val answer = try {
-            fetch(current, sourceId)
-        } catch (_: Exception) {
-            null // any other failure keeps the kept answer
-        }
-        // The account may have changed while the server answered: store nothing.
-        val still = session()
-        if (still == null || still.server != current.server || still.token != current.token) return kept
-        return when (answer) {
-            is MinifluxClient.FeedAnswer.Ok -> {
-                val fresh = SourceAnswer(now(), answer.total.coerceAtLeast(0), false, answer.stories.take(MAX_STORIES))
-                val stored = withQueue(store, sourceId, fresh)
-                store.saveSourceAnswer(sourceId, stored)
-                stored
+        // Many widgets may ask for the same source at once: one request per window.
+        val lock = locks.computeIfAbsent(sourceId) { Mutex() }
+        return lock.withLock {
+            val kept = kept(store, sourceId)
+            if (kept != null && fresh(kept, now())) return@withLock kept
+            val current = session() ?: return@withLock kept
+            if (store.isAuthInvalid()) return@withLock kept
+            val answer = try {
+                fetch(current, sourceId)
+            } catch (_: Exception) {
+                null // any other failure keeps the kept answer
             }
-            is MinifluxClient.FeedAnswer.Gone -> {
-                val gone = SourceAnswer(now(), kept?.total ?: 0, true, emptyList())
-                store.saveSourceAnswer(sourceId, gone)
-                gone
+            // The account may have changed while the server answered: store nothing.
+            val still = session()
+            if (still == null || still.server != current.server || still.token != current.token) return@withLock kept
+            when (answer) {
+                is MinifluxClient.FeedAnswer.Ok -> {
+                    val fresh = SourceAnswer(now(), answer.total.coerceAtLeast(0), false, answer.stories.take(MAX_STORIES))
+                    val stored = withQueue(store, sourceId, fresh)
+                    store.saveSourceAnswer(sourceId, stored)
+                    stored
+                }
+                is MinifluxClient.FeedAnswer.Gone -> {
+                    val gone = SourceAnswer(now(), kept?.total ?: 0, true, emptyList())
+                    store.saveSourceAnswer(sourceId, gone)
+                    gone
+                }
+                is MinifluxClient.FeedAnswer.Refused -> {
+                    // Same as Refresher.refused: stop until the next setSession.
+                    store.setAuthInvalid(true)
+                    kept
+                }
+                null -> kept
             }
-            is MinifluxClient.FeedAnswer.Refused -> {
-                // Same as Refresher.refused: stop until the next setSession.
-                store.setAuthInvalid(true)
-                kept
-            }
-            null -> kept
         }
     }
+
+    private val locks = java.util.concurrent.ConcurrentHashMap<Long, Mutex>()
 }

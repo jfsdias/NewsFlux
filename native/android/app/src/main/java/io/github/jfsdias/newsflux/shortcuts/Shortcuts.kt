@@ -45,7 +45,7 @@ object Shortcuts {
         if (id <= 0 || !ShortcutManagerCompat.isRequestPinShortcutSupported(context)) return false
         val session = Credentials(context).load()
         val bitmap = if (session != null) SourceIcons.load(context, session, id) else SourceIcons.cached(context, id)
-        val icon = SourceIcons.adaptive(bitmap ?: SourceIcons.fallback(title))
+        val icon = SourceIcons.adaptive(bitmap, title)
         val info = ShortcutInfoCompat.Builder(context, "feed_$id")
             .setShortLabel(title)
             .setLongLabel(title)

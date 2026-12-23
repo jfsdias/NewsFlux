@@ -75,10 +75,21 @@ class MinifluxClient {
     /** The answer of GET /v1/feeds/<id>/entries. */
     sealed class FeedAnswer {
         data class Ok(val total: Int, val stories: List<Story>) : FeedAnswer()
-        /** 404: the source is gone. */
+        /** 400 or 404: the source is gone (Miniflux answers either). */
         object Gone : FeedAnswer()
         /** 401/403: refused, as in Refresher. */
         object Refused : FeedAnswer()
+    }
+
+    /**
+     * The failure answers of GET /v1/feeds/<id>/entries, before any body is
+     * read: 400 and 404 both mean the source is gone, 401/403 refused. Null for
+     * every other status. Pure, unit-tested on the JVM.
+     */
+    fun feedError(status: Int): FeedAnswer? = when (status) {
+        400, 404 -> FeedAnswer.Gone
+        401, 403 -> FeedAnswer.Refused
+        else -> null
     }
 
     /** Validates a server address: HTTPS, no credentials, no query/fragment, no final slash. */
@@ -159,8 +170,8 @@ class MinifluxClient {
      * GET {server}/v1/feeds/<id>/entries?status=unread...limit=20 with X-Auth-Token.
      * Same rules as fetchUnread (https, no redirects, 12 MB) but with a limit of
      * 8 seconds in total: the connect and read timeouts and the body reading
-     * share one deadline. Returns Gone on 404, Refused on 401/403; throws on any
-     * other non-2xx answer or network failure.
+     * share one deadline. Returns Gone on 400 or 404, Refused on 401/403; throws
+     * on any other non-2xx answer or network failure.
      */
     fun fetchFeedEntries(server: String, token: String, feedId: Long, timeoutMs: Int = FEED_TIMEOUT_MS): FeedAnswer? {
         check(feedId > 0) { "feed id must be positive" }
@@ -173,13 +184,11 @@ class MinifluxClient {
         )
         return try {
             when (val status = conn.responseCode) {
-                401, 403 -> FeedAnswer.Refused
-                404 -> FeedAnswer.Gone
                 in 200..299 -> {
                     val (total, stories) = parseEntries(readBody(conn, MAX_ENTRIES_BODY, deadline))
                     FeedAnswer.Ok(total, stories.take(20))
                 }
-                else -> throw java.io.IOException("HTTP $status")
+                else -> feedError(status) ?: throw java.io.IOException("HTTP $status")
             }
         } finally {
             conn.disconnect()

@@ -112,13 +112,15 @@ class Store(private val kv: KeyValueStore, private val appContext: Context? = nu
         val outbox = getOutbox().toMutableList()
         outbox.add(change)
         kv.put(K_OUTBOX, JSONArray().also { a -> outbox.takeLast(ChangeQueue.MAX).forEach { c -> a.put(c.toJson()) } }.toString())
-        // Save / Mark as read change the kept answers of one source at once too.
+        // Save / Mark as read change the kept answers of one source at once too. A story
+        // already read (here or in the snapshot) must not lower the total a second time.
         val answers = getSourceAnswersLocked()
         if (answers.isNotEmpty()) {
             val snap = getSnapshot()
             val next = HashMap<Long, SourceAnswer>(answers.size)
             for ((sourceId, answer) in answers) {
-                val belongs = answer.stories.any { it.id == change.id } || snap?.story(change.id)?.feedId == sourceId
+                val belongs = answer.stories.any { it.id == change.id } ||
+                    snap?.story(change.id)?.let { it.feedId == sourceId && !it.read } == true
                 next[sourceId] = SourceStories.applyChange(answer, change, belongs)
             }
             saveSourceAnswersLocked(next)
