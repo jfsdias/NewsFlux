@@ -98,6 +98,12 @@ export const compactNavDestinationsState = selectStore(
   ({ compactNavDestinations }) => compactNavDestinations,
 )
 
+// The list rail's picked buttons (wide windows). Same identity rule as the bottom bar's pick.
+export const listRailButtonsState = selectStore(
+  settingsState,
+  ({ listRailButtons }) => listRailButtons,
+)
+
 // Card, list and editorial lists fill the content area; the reader opens over them.
 export const isFullWidthArticleListLayoutState = selectStore(
   articleListLayoutState,

@@ -431,6 +431,28 @@ export const SETTINGS_SEARCH_CATALOG = Object.freeze([
     ],
   },
 
+  // Appearance: Navigation (list rail buttons)
+  {
+    id: "list-rail-buttons",
+    tabKey: APPEARANCE,
+    tabLabelKey: "settings.appearance",
+    sectionKey: "appearance.section_bottom_bar",
+    titleKey: "appearance.list_buttons_title",
+    descriptionKey: "appearance.list_buttons_description",
+    keywords: [
+      "list",
+      "buttons",
+      "rail",
+      "more",
+      "wide",
+      "lista",
+      "botões",
+      "trilho",
+      "mais",
+      "telas largas",
+    ],
+  },
+
   // Appearance: Article cards
   {
     id: "article-list-layout",
