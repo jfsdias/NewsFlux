@@ -70,8 +70,9 @@ for (const { width, height, rail } of SIZES) {
         await expect.poll(() => edge(banner, "right")).toBeLessThanOrEqual(left)
         await expect.poll(() => edge(sheet, "right")).toBeLessThanOrEqual(left)
       } else {
-        // Narrow phones keep their bottom bar and full-width panels.
-        await expect.poll(() => edge(banner, "right")).toBeGreaterThanOrEqual(width)
+        // Narrow phones keep their bottom bar and a full-width sheet; the banner stays in the column.
+        await expect.poll(() => edge(banner, "left")).toBe(18)
+        await expect.poll(() => edge(banner, "right")).toBe(width - 18)
         await expect.poll(() => edge(sheet, "width")).toBe(width)
       }
       await page.evaluate(() => {

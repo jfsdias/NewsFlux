@@ -357,11 +357,9 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   padding-inline: var(--imm-pad-start) calc(var(--imm-pad-end) + var(--imm-safe-end));
 }
 
-/* Beside the side rail the banner's box, not only its text, keeps to the column: as a padded child of
-   the column it would paint its border under the buttons. The shift centres it on the column. */
-.article-content--immersive:has(.imm-chrome:not(.imm-chrome--bar))
-  .imm-stage
-  > .article-translation-banner {
+/* The banner's box, not only its text, keeps to the column: as a padded child of the column it would
+   paint its border under the side rail or past the edges of a phone. The shift centres it. */
+.article-content--immersive .imm-stage > .article-translation-banner {
   box-sizing: border-box;
   width: min(
     var(--imm-frame),
