@@ -315,3 +315,15 @@
 .entry-col--rail[inert] .list-control-rail {
   visibility: hidden;
 }
+
+/* The rail's More button wraps its trigger and the anchored date picker's invisible anchor,
+   so a hidden Date opens the same calendar anchored to More. */
+.list-rail-more-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.list-rail-more-wrap .list-header-date-anchor {
+  inset-inline-end: 0;
+}

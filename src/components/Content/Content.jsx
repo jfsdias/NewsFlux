@@ -433,6 +433,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
       <SearchAndSortBar
         railMode
         fullWidth={isEntryColFullWidth || isReaderDocked}
+        markAllAction={markAllAction}
         railTarget={railTop}
         selectedCount={selection.selectedCount}
         selectionAvailable={selection.isAvailable}
@@ -547,6 +548,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
                         info={info}
                         refreshArticleList={fetchArticleListWithRelatedData}
                         onAgePresetDaysChange={setAgePresetDays}
+                        onMarkAllActionChange={setMarkAllAction}
                         onMarkAllReadJumpPendingChange={setMarkAllReadJumpRequestKey}
                       />
                     </div>

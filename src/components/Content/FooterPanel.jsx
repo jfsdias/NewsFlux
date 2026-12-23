@@ -26,7 +26,7 @@ import {
   visibleCategoriesState,
   visibleFeedsState,
 } from "@/store/dataState"
-import { settingsState, updateSettings } from "@/store/settingsState"
+import { listRailButtonsState, settingsState, updateSettings } from "@/store/settingsState"
 import {
   AGE_BASED_READ_PRESETS,
   getAgeReadConfirmationBoundaries,
@@ -38,6 +38,7 @@ import { createBulkReadFeedback, getBulkReadScopeLabel } from "@/utils/bulk-read
 import { confirmDialogProps } from "@/utils/confirm-dialog"
 import { get24HoursAgoTimestamp } from "@/utils/date"
 import { runEntryMutation } from "@/utils/entry-mutation-state"
+import { resolveListRailVisibleButtons } from "@/utils/list-rail-buttons"
 import {
   getMarkAllReadUndoNotificationId,
   MARK_ALL_READ_UNDO_DURATION_MS,
@@ -659,11 +660,19 @@ const FooterPanel = ({
   useEffect(() => () => confirmDialogRef.current?.close(), [source, sourceId])
 
   const isRail = rail
+  // Rail windows: the owner chooses which buttons stay (Settings > Appearance > List buttons);
+  // the hidden ones move to the rail's More (rendered by SearchAndSortBar). A button that does
+  // not apply today (older / mark all on History) appears neither in the rail nor in More.
+  const listRailButtons = useStore(listRailButtonsState)
+  const chosenRailButtons = isRail ? new Set(resolveListRailVisibleButtons(listRailButtons)) : null
+  const showRailOlder = !isRail || chosenRailButtons.has("older")
+  const showRailRefresh = !isRail || chosenRailButtons.has("refresh")
+  const showRailMarkAll = !isRail || chosenRailButtons.has("mark-all")
   const isOlderReadDisabled =
     !isArticleListReady || markingAllRead || markingOlderRead || bulkOperationsDisabled
   const controls = (
     <>
-      {!isCompact && source !== "history" && (
+      {!isCompact && source !== "history" && showRailOlder && (
         <Dropdown
           disabled={isOlderReadDisabled}
           droplist={agePresetMenu}
@@ -690,7 +699,7 @@ const FooterPanel = ({
           </CustomTooltip>
         </Dropdown>
       )}
-      {!isCompact && (
+      {!isCompact && showRailRefresh && (
         <CustomTooltip mini content={refreshLabel}>
           <Button
             aria-label={refreshLabel}
@@ -705,12 +714,21 @@ const FooterPanel = ({
       <MarkAllReadButton
         disabled={!isArticleListReady || !isListLoaded || bulkOperationsDisabled}
         from={source}
-        hidden={Boolean(activeContent)}
+        hidden={Boolean(activeContent) || !showRailMarkAll}
         loading={markingAllRead}
         onConfirm={handleMarkAllAsRead}
       />
     </>
   )
+  // A rail group with no button at all disappears (no separator line above an empty group).
+  const railHasAnyButton =
+    (source !== "history" && showRailOlder) ||
+    showRailRefresh ||
+    (source !== "history" && showRailMarkAll)
+
+  if (isRail && !railHasAnyButton) {
+    return null
+  }
 
   return (
     <div className={isRail ? "entry-panel entry-panel-rail" : "entry-panel"}>
