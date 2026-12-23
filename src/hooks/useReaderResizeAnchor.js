@@ -63,9 +63,12 @@ export default function useReaderResizeAnchor({ entryId, scrollMode, scrollRef }
       }
       width = scroller.clientWidth
       globalThis.clearTimeout(restTimer)
-      if (atTop) {
+      if (atTop && scroller.scrollTop > 0) {
+        // The saved position came back in the same frames as the new width (the app opening from
+        // scratch), so its scroll was never captured: that is where the reading is now.
+        captureAnchor()
+      } else if (atTop) {
         // An article just opened stays at its headline, whatever height the image takes now.
-        scroller.scrollTop = 0
         restoredTop = scroller.scrollTop
       } else if (anchor?.element.isConnected) {
         scroller.scrollTop =
