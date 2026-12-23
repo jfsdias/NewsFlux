@@ -989,7 +989,7 @@ Completed: grouping, sidebar width, `showUnreadFeedsOnly` and counts were decide
 
 ### NAV-VISUAL-01
 
-`NAV_CONTRACT_DRIFT_01` is resolved as `RESOLVED_ACCEPTED_CURRENT_BASELINE_EXCEPTION`. The approved historical contract specified a solid compact bar; PR #71 merged glass tokens and `backdrop-filter`, and that implementation is accepted as the current product baseline. Preserve the historical contract; future glass gates are not waived, and `MOBILE-SCROLL-FLICKER-01` remains open. PR0 / #69, PR1 / #71 and Reader Media / PR #70 are complete; Medium Rail / PR4, including 884×1104 and `TABLET-HEADER-WIDTH-01`, remains deferred. Future slices still require explicit authorization and their own gates.
+`NAV_CONTRACT_DRIFT_01` is resolved as `RESOLVED_ACCEPTED_CURRENT_BASELINE_EXCEPTION`. The approved historical contract specified a solid compact bar; PR #71 merged glass tokens and `backdrop-filter`, and that implementation is accepted as the current product baseline. Preserve the historical contract; future glass gates are not waived (`MOBILE-SCROLL-FLICKER-01` closed on 2026-12-23). PR0 / #69, PR1 / #71 and Reader Media / PR #70 are complete; Medium Rail / PR4, including 884×1104 and `TABLET-HEADER-WIDTH-01`, remains deferred. Future slices still require explicit authorization and their own gates.
 
 ### CHROME-01 contextual consolidation
 
