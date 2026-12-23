@@ -173,6 +173,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "MOBILE-LIST-19", state: "PASSED" },
   { id: "MOBILE-LIST-20", state: "PASSED" },
   { id: "MOBILE-LIST-21", state: "PASSED" },
+  { id: "MOBILE-LIST-22", state: "PASSED" },
   { id: "NF-R4-390-light", state: "PASSED" },
   { id: "NF-R4-390-dark", state: "PASSED" },
   { id: "NF-R4-884-light", state: "PASSED" },

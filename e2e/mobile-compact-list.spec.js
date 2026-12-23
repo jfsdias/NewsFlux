@@ -808,9 +808,12 @@ test("MOBILE-LIST-17: with an article open on a phone, the glass list header nev
   expect(hits).not.toContain(true)
 })
 
-for (const [id, viewport] of [
+// The last one is a desktop window made wider with the list on screen: the list is drawn again in
+// another scroller.
+for (const [id, viewport, openedAt] of [
   ["MOBILE-LIST-20", PHONE],
   ["MOBILE-LIST-21", { width: 951, height: 669 }],
+  ["MOBILE-LIST-22", { width: 1000, height: 800 }, { width: 600, height: 800 }],
 ]) {
   test(`${id}: the next page is asked for before the end of the list shows (${viewport.width}px)`, async ({
     openApp,
@@ -818,12 +821,17 @@ for (const [id, viewport] of [
   }) => {
     // 150 stories in pages of 50.
     await fetch(`${mock.url}/__e2e/triage-lowvocab`)
-    const { page } = await openPhone(openApp, {
-      viewport,
+    const { page } = await openApp({
       path: "/feed/91",
-      settings: { pageSize: 50 },
+      ...(openedAt ?? viewport),
+      touch: !openedAt,
+      settings: { showStatus: "all", pageSize: 50 },
     })
     await expect(cards(page).first()).toBeVisible()
+    if (openedAt) {
+      await page.setViewportSize(viewport)
+      await expect(cards(page).first()).toBeVisible()
+    }
     const nextPages = async () => {
       const requests = await mock.requests()
       return requests.filter((request) => request.includes("before_entry_id")).length

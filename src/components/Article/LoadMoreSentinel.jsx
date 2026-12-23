@@ -36,7 +36,8 @@ const LoadMoreSentinel = ({ getEntries, screensAhead = 0, scrollRootRef }) => {
   })
   const { handleLoadMore, loadMoreError, loadingMore } = useLoadMore()
   const { polyglot } = useStore(polyglotState)
-  // The margin only counts on the element that scrolls, known once this one is in the page.
+  // The margin only counts on the element that scrolls. That is a parent, whose ref is set after the
+  // refs in here: it is read once everything is in the page.
   const [scrollRoot, setScrollRoot] = useState(/** @type {HTMLElement | null} */ (null))
   const { ref: inViewRef, inView } = useInView({
     root: scrollRoot,
@@ -49,12 +50,12 @@ const LoadMoreSentinel = ({ getEntries, screensAhead = 0, scrollRootRef }) => {
     (element) => {
       loadMoreElementRef.current = element
       inViewRef(element)
-      if (element) {
-        setScrollRoot(scrollRootRef.current)
-      }
     },
-    [inViewRef, scrollRootRef],
+    [inViewRef],
   )
+  useEffect(() => {
+    setScrollRoot(scrollRootRef.current)
+  }, [scrollRootRef])
   const requestLoadMore = useCallback(() => {
     autoLoadArmedRef.current = false
     return handleLoadMore(getEntries).finally(() => {
