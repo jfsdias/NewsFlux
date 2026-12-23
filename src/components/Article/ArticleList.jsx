@@ -67,6 +67,9 @@ const ROW_ESTIMATED_HEIGHTS = { card: 330, column: 148 }
 // the script, so with less (300px) a fast flick on a phone reached the end of the ready rows and
 // showed empty space. Rows only mount earlier: opening a list takes the same time.
 const LIST_BUFFER_PX = 900
+// The next page is asked for this many screens before the end: a flick covers about one, and a page
+// takes most of a second to arrive over the phone's network.
+const NEXT_PAGE_SCREENS_AHEAD = 2
 
 const ENTRY_PRESENTERS = {
   card: ArticleTileCard,
@@ -637,7 +640,11 @@ const ArticleList = forwardRef(
             </Virtualizer>
           </FadeTransition>
         )}
-        <LoadMoreSentinel getEntries={getEntries} scrollRootRef={cardsRef} />
+        <LoadMoreSentinel
+          getEntries={getEntries}
+          screensAhead={NEXT_PAGE_SCREENS_AHEAD}
+          scrollRootRef={cardsRef}
+        />
         <div aria-hidden="true" className="entry-list-reserve entry-list-reserve-end" />
       </AdaptiveScrollArea>
     )

@@ -245,6 +245,8 @@ remains. Warnings and errors with an error text to read keep the snackbar. Detai
   over any content.
 - **On scroll** the bottom bar shrinks to a compact pill after about 24 px of downward scroll and
   comes back on upward scroll or a tap [owner, 2026-12-20].
+- **A list never stops to load.** The next page is asked for two screens before the end, so a flick does not land on
+  "Loading more" [lead] (`MOBILE-LIST-20`). Opening a list still costs one page.
 - **A bar never moves the stories.** While a bar folds, shrinks or returns, the room it reserves in
   the list stays the same: content moves only with the finger.
 - **List control rail (wide windows):** the round buttons beside the list are search, date filter,

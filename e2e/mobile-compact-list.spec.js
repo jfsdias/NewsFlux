@@ -807,3 +807,83 @@ test("MOBILE-LIST-17: with an article open on a phone, the glass list header nev
   )
   expect(hits).not.toContain(true)
 })
+
+// The last one is a desktop window made wider with the list on screen: the list is drawn again in
+// another scroller.
+for (const [id, viewport, openedAt] of [
+  ["MOBILE-LIST-20", PHONE],
+  ["MOBILE-LIST-21", { width: 951, height: 669 }],
+  ["MOBILE-LIST-22", { width: 1000, height: 800 }, { width: 600, height: 800 }],
+]) {
+  test(`${id}: the next page is asked for before the end of the list shows (${viewport.width}px)`, async ({
+    openApp,
+    mock,
+  }) => {
+    // 150 stories in pages of 50.
+    await fetch(`${mock.url}/__e2e/triage-lowvocab`)
+    const { page } = await openApp({
+      path: "/feed/91",
+      ...(openedAt ?? viewport),
+      touch: !openedAt,
+      settings: { showStatus: "all", pageSize: 50 },
+    })
+    await expect(cards(page).first()).toBeVisible()
+    if (openedAt) {
+      await page.setViewportSize(viewport)
+      await expect(cards(page).first()).toBeVisible()
+    }
+    const nextPages = async () => {
+      const requests = await mock.requests()
+      return requests.filter((request) => request.includes("before_entry_id")).length
+    }
+    // Opening the list costs one page only.
+    await page.waitForTimeout(800)
+    expect(await nextPages()).toBe(0)
+
+    // Hold the next page: what is asked while it is away was asked before the end showed.
+    let release
+    const held = new Promise((resolve) => {
+      release = resolve
+    })
+    await page.context().route(/before_entry_id=/, async (route) => {
+      await held
+      await route.continue()
+    })
+    const scroller = listScrollArea(page).first()
+    const asked = page.waitForRequest(/before_entry_id=/, { timeout: 8000 })
+    // Stop one screen and a half above the end. Rows get their real height as they come on screen,
+    // which moves the end: approach it until it stays.
+    const distance = () =>
+      scroller.evaluate((node) => {
+        const end = node.querySelector(".load-more-container").getBoundingClientRect().top
+        const below = (end - node.getBoundingClientRect().bottom) / node.clientHeight
+        if (Math.abs(below - 1.5) > 0.1) {
+          node.scrollTop += (below - 1.5) * node.clientHeight
+        }
+        return below
+      })
+    await expect
+      .poll(async () => {
+        const below = await distance()
+        return Math.abs(below - 1.5)
+      })
+      .toBeLessThan(0.1)
+    await asked
+    expect(await distance()).toBeGreaterThan(1)
+
+    // It lands under the stories on screen, which stay where they are.
+    const place = () =>
+      scroller.evaluate(({ scrollHeight, scrollTop }) => ({ scrollHeight, scrollTop }))
+    const before = await place()
+    release()
+    await expect
+      .poll(async () => {
+        const { scrollHeight } = await place()
+        return scrollHeight
+      })
+      .toBeGreaterThan(before.scrollHeight + 1000)
+    const after = await place()
+    expect(after.scrollTop).toBe(before.scrollTop)
+    expect(await mock.mutations()).toEqual([])
+  })
+}

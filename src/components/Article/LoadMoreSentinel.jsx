@@ -9,23 +9,40 @@ import { contentState } from "@/store/contentState"
 
 import "./ArticleList.css"
 
-const isElementVisibleInRoot = (element, root) => {
+/** Whether the element is on screen in the scroller, or at most that many screens below it. */
+const isElementNearRoot = (element, root, screensAhead) => {
   if (!element || !root) {
     return false
   }
 
   const elementRect = element.getBoundingClientRect()
   const rootRect = root.getBoundingClientRect()
-  return elementRect.bottom >= rootRect.top && elementRect.top <= rootRect.bottom
+  return (
+    elementRect.bottom >= rootRect.top &&
+    elementRect.top <= rootRect.bottom + screensAhead * rootRect.height
+  )
 }
 
-const LoadMoreSentinel = ({ getEntries, scrollRootRef }) => {
+/**
+ * Asks for the next page when the end of the list comes near.
+ *
+ * @param {{ getEntries: Function, screensAhead?: number, scrollRootRef: import("react").RefObject<HTMLElement> }} props
+ *   `screensAhead`: how many screens before the end to ask, so that the page is there when the
+ *   reader arrives; 0 waits for the end to show.
+ */
+const LoadMoreSentinel = ({ getEntries, screensAhead = 0, scrollRootRef }) => {
   const { isArticleListReady, loadMoreVisible } = useStore(contentState, {
     keys: ["isArticleListReady", "loadMoreVisible"],
   })
   const { handleLoadMore, loadMoreError, loadingMore } = useLoadMore()
   const { polyglot } = useStore(polyglotState)
-  const { ref: inViewRef, inView } = useInView()
+  // The margin only counts on the element that scrolls. That is a parent, whose ref is set after the
+  // refs in here: it is read once everything is in the page.
+  const [scrollRoot, setScrollRoot] = useState(/** @type {HTMLElement | null} */ (null))
+  const { ref: inViewRef, inView } = useInView({
+    root: scrollRoot,
+    rootMargin: `0px 0px ${screensAhead * 100}% 0px`,
+  })
   const autoLoadArmedRef = useRef(true)
   const loadMoreElementRef = useRef(null)
   const [autoLoadRevision, setAutoLoadRevision] = useState(0)
@@ -36,17 +53,20 @@ const LoadMoreSentinel = ({ getEntries, scrollRootRef }) => {
     },
     [inViewRef],
   )
+  useEffect(() => {
+    setScrollRoot(scrollRootRef.current)
+  }, [scrollRootRef])
   const requestLoadMore = useCallback(() => {
     autoLoadArmedRef.current = false
     return handleLoadMore(getEntries).finally(() => {
       requestAnimationFrame(() => {
-        if (isElementVisibleInRoot(loadMoreElementRef.current, scrollRootRef.current)) {
+        if (isElementNearRoot(loadMoreElementRef.current, scrollRootRef.current, screensAhead)) {
           autoLoadArmedRef.current = true
           setAutoLoadRevision((revision) => revision + 1)
         }
       })
     })
-  }, [getEntries, handleLoadMore, scrollRootRef])
+  }, [getEntries, handleLoadMore, screensAhead, scrollRootRef])
 
   useEffect(() => {
     if (!inView) {
