@@ -10,6 +10,7 @@ import classNames from "classnames"
 import { useRef } from "react"
 import { createPortal } from "react-dom"
 
+import ActiveDateFilter from "./ActiveDateFilter.jsx"
 import ActiveSmartView from "./ActiveSmartView.jsx"
 import ArticleSelectionControls from "./ArticleSelectionControls.jsx"
 import ArticleStatusFilter from "./ArticleStatusFilter.jsx"
@@ -78,7 +79,7 @@ const ListControlRail = ({
   // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: measured, and not worth its size (roadmap, 2026-12-23).
   "use no memo"
 
-  const { formatLocalizedDate } = useDateLabels()
+  const { formatListDate } = useDateLabels()
   const railMoreTriggerRef = useRef(null)
   const isSourceView = infoFrom === "category" || infoFrom === "feed"
   const showCount = isArticleListReady && !articleListError && count >= 0
@@ -182,9 +183,7 @@ const ListControlRail = ({
             sortValue={sortLabel}
             triggerRef={railMoreTriggerRef}
             dateValue={
-              filterDate
-                ? formatLocalizedDate(filterDate)
-                : polyglot.t("article_list.menu_date_any")
+              filterDate ? formatListDate(filterDate) : polyglot.t("article_list.menu_date_any")
             }
             onEnterSelection={onEnterSelectionMode}
             onMarkOlderRead={onMarkOlderRead}
@@ -269,7 +268,10 @@ const ListControlRail = ({
             onMarkNotClickbait={onMarkSelectedNotClickbait}
           />
         ) : (
-          infoFrom !== "history" && <ArticleStatusFilter source={infoFrom} variant="pills" />
+          <>
+            {infoFrom !== "history" && <ArticleStatusFilter source={infoFrom} variant="pills" />}
+            <ActiveDateFilter />
+          </>
         )}
       </div>
       <ActiveSmartView />

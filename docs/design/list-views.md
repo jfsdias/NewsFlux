@@ -57,6 +57,11 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   then round 44px glass Search and More buttons 8px apart; pills and "Updated" on the second row,
   which folds away on scroll as before. Everything else stays in More, with "Mark all as read"
   right after Refresh (not in History). Nothing floats over the stories but the bottom bar.
+- **Date filter.** The calendar's foot offers four periods, Today, 3, 7 and 30 days, then Clear. A
+  period counts whole days with today included, as the day sections do. In force, the filter is
+  named by a removable pill ("Last 7 days ×", or "Dec 20" for one day): beside the status pills in
+  the rail windows, under them on phones, where it folds away with that row. An open view shows its
+  date among its own chips instead.
 
 ## Column
 

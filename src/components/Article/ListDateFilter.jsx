@@ -6,7 +6,11 @@ import { lazy, Suspense, useEffect, useState } from "react"
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import { setFilterDate } from "@/store/contentState"
 import { isArticleListDateFilterActive } from "@/utils/article-list-filter-scope"
-import { getStartOfToday } from "@/utils/date"
+import {
+  getListDatePickerValue,
+  getListDateRangeLabel,
+  LIST_DATE_RANGES,
+} from "@/utils/list-date-ranges"
 
 // The date picker is large and only opens on demand. Its trigger renders immediately and the
 // picker module is requested as soon as the browser is idle, so it is normally ready before use.
@@ -26,7 +30,9 @@ const DateFilter = ({
   const [ownVisible, setOwnVisible] = useState(false)
   const calendarVisible = anchored ? visible : ownVisible
   const setCalendarVisible = anchored ? onVisibleChange : setOwnVisible
-  const selectDateLabel = polyglot.t("search.select_date")
+  const t = polyglot.t.bind(polyglot)
+  const selectDateLabel = t("search.select_date")
+  const selectRangeLabel = t("search.select_range")
 
   useEffect(() => {
     const request = globalThis.requestIdleCallback ?? ((callback) => setTimeout(callback, 200))
@@ -69,18 +75,24 @@ const DateFilter = ({
         position={anchored ? "br" : className ? "left" : "bottom"}
         showNowBtn={false}
         triggerElement={calendarTrigger()}
-        value={filterDate}
+        value={getListDatePickerValue(filterDate)}
         extra={
           <div className="calendar-actions">
-            <Button
-              long
-              size="mini"
-              type="primary"
-              onClick={() => setDateAndClose(getStartOfToday())}
-            >
-              {polyglot.t("search.today")}
-            </Button>
-            <Button long size="mini" onClick={() => setDateAndClose(null)}>
+            <div aria-label={selectRangeLabel} className="calendar-ranges" role="group">
+              {LIST_DATE_RANGES.map((range) => (
+                <Button
+                  key={range}
+                  aria-label={getListDateRangeLabel(range, t)}
+                  aria-pressed={filterDate === range}
+                  size="mini"
+                  type={filterDate === range ? "primary" : "secondary"}
+                  onClick={() => setDateAndClose(range)}
+                >
+                  {getListDateRangeLabel(range, t, { short: true })}
+                </Button>
+              ))}
+            </div>
+            <Button long disabled={!filterDate} size="mini" onClick={() => setDateAndClose(null)}>
               {polyglot.t("search.clear_date")}
             </Button>
           </div>

@@ -28,8 +28,7 @@ const moduleMocks = {
     'export const getSettings = (key) => key === "updateContentOnFetch" ? globalThis.__updateContentOnFetch : false',
   "@/utils/constants":
     "export const ENTRY_UPDATE_BATCH_SIZE = 1; export const MAX_ENTRIES_PER_PAGE = 20; export const MAX_ENTRY_IDS_PER_PAGE = 100",
-  "@/utils/date":
-    "export const get24HoursAgoTimestamp = () => 0; export const getDayEndTimestamp = () => 0; export const getTimestamp = () => 0",
+  "@/utils/date": "export const get24HoursAgoTimestamp = () => 0",
   "@/utils/entry-id-batches": "export const updateEntryIdsInBatches = async () => ({})",
   "@/utils/home-entry-request":
     "export const buildHomeEntryRequest = () => ({}); export const buildHomeRecentReadRequest = () => ({}); export const buildPanoramaEntriesRequest = () => ({}); export const buildPanoramaUnreadIdsRequest = () => ({})",

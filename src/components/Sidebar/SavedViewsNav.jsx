@@ -54,12 +54,13 @@ const SavedViewsNav = ({ variant = "sidebar" }) => {
         {views.map((view) => {
           const isActive = active?.key === key && active.view.id === view.id
           const available = canOpenSmartView(view, feeds, categories)
+          const hint = view.query || view.name
           return (
             <li key={view.id}>
               <button
                 aria-current={isActive ? "true" : undefined}
                 disabled={!available}
-                title={available ? view.query : polyglot.t("smart_views.unavailable_source")}
+                title={available ? hint : polyglot.t("smart_views.unavailable_source")}
                 type="button"
                 className={classNames("arco-menu-item custom-menu-link saved-view-link", {
                   "arco-menu-selected": isActive,

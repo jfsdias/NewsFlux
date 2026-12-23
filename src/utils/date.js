@@ -20,10 +20,6 @@ export const get24HoursAgoTimestamp = () => dayjs().subtract(24, "hour").unix()
 
 export const getTimestamp = (dateString) => dayjs(dateString).unix()
 
-export const getStartOfToday = () => dayjs().startOf("day")
-
-export const getDayEndTimestamp = (dateString) => dayjs(dateString).endOf("day").unix()
-
 export const formatLocalizedDate = (dateString) => dayjs(dateString).format("LL")
 
 // Day section headers in the editorial list: weekday and localized date.

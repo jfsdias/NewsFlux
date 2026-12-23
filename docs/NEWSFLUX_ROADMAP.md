@@ -260,6 +260,7 @@ The PRs of this work in this range are merged into `main`. The bullets below say
 
 - The Undo offer has a fixed place in the page's own controls and never covers a story: in the list header on phones, below the last side button on wide windows, before Search on Home. The Sources page keeps the notice at the bottom (#510).
 - On wide windows, the owner chooses which round buttons stay beside the list, in Settings › Appearance › List buttons. The others move to a More button (#510).
+- Lists can be cut to Today or the last 3, 7 or 30 days, and the cut can be saved as a view.
 
 ### Open, and why
 
@@ -377,9 +378,10 @@ Source: [2026-11-26 Quality & Product Design Review](./reviews/2026-11-26-qualit
 
 - Physical-device smoke on iPhone Duo and Galaxy Z Fold 8, with measured viewports (EVIDENCE_GAP).
 - Verify the two WebKit hypotheses in real iOS Safari with Web Inspector: the intermittent access-control page error, and compact bottom-navigation blur (see the S0 record).
-- List age filter and content-language filter as Smart View predicates, with no new persistent state beyond Smart Views.
-- Documented keyboard-shortcut help.
-- Publish the duplicate-grouping rule and its opt-out in Settings help.
+- **DONE (2026-12-23):** list age filter as a Smart View predicate. The date filter offers Today and the last 3, 7 or 30 days, says in the list that it is in force, and a view can be saved from a period alone. No new persistent state. The day filter also lost stories published at exactly midnight, because Miniflux leaves the limit itself out; it no longer does.
+- **NOT BUILT (2026-12-23):** content-language filter. Miniflux neither stores the language of an entry nor filters by it, so the app would have to guess it and hide stories after the server had already counted and paged them: the totals would be wrong, and "Mark all as read" would write to stories the reader cannot see. Folders separate languages today. Look again if Miniflux learns the language of a feed.
+- Documented keyboard-shortcut help. Waits: the owner asked for no work on keyboard paths for now.
+- **DONE (2026-12-23):** the duplicate-grouping rule and how to turn it off are in the setting's own text, and its options say what they compare (Same link, Same title, Same ID, Off).
 - Offline reading with full text and offline search (HOLD_ARCHITECTURE: needs a storage decision).
 - Tags, highlights and notes (HOLD_ARCHITECTURE).
 - Open product question (HOLD_PRODUCT): with the Home tools panel collapsed by default, an enabled editorial briefing is also hidden until the panel is opened.

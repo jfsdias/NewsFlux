@@ -30,7 +30,7 @@ const defaultValue = {
   articleListSnapshotRevision: 0,
   articleListUpdatedAt: null, // Epoch ms of the last committed list response
   entries: [], // All articles returned by the API
-  filterDate: null, // Search date
+  filterDate: null, // A day, or a range name (@/utils/list-date-ranges)
   filterString: "", // Search text
   homePaginationBoundary: null,
   infoFrom: "all", // all | today | starred | history | feed | category
