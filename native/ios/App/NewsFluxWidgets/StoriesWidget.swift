@@ -67,7 +67,8 @@ private struct Origin: View {
         Text(text)
             .font(.caption2.weight(.semibold))
             .foregroundStyle(onPicture ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
-            .lineLimit(1)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -224,7 +225,7 @@ private struct SmallView: View {
                     .foregroundStyle(picture == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
                     .layoutPriority(1)
             }
-            .widgetURL(entry.source == nil ? entry.link(story) : entry.home.link)
+            .widgetURL(entry.link(story))
             .containerBackground(for: .widget) {
                 if let picture {
                     Image(uiImage: picture).resizable().scaledToFill()

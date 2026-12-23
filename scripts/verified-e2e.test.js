@@ -169,6 +169,43 @@ test("a fresh inventory correlated to its unique execution is accepted", () => {
   })
 })
 
+test("E2E_SHARD runs one shard, says so in the receipt and leaves the rest to the merge", () => {
+  withTemporaryRoot((root) => {
+    const spawned = []
+    const runShard = (baseEnv) =>
+      runTestVerifiedE2E({
+        cwd: root,
+        outputRoot: path.join(root, "test-results", "runs"),
+        expectedScenarios: SCENARIOS,
+        args: ["exec", "playwright", "test"],
+        baseEnv,
+        spawnImpl: (command, args, options) => {
+          spawned.push(args)
+          return makeSpawn((env) =>
+            writeCurrentInventory(env, (runId) => inventoryFor(runId, [SCENARIOS[0]])),
+          )(command, args, options)
+        },
+      })
+
+    const shard = runShard({ E2E_SHARD: "2/6" })
+    assert.equal(shard.verified, true, shard.problems.join("\n"))
+    assert.deepEqual(spawned.at(-1), ["exec", "playwright", "test", "--shard=2/6"])
+    const summary = JSON.parse(readFileSync(shard.summaryPath, "utf8"))
+    assert.deepEqual(summary.shard, { index: 2, total: 6 })
+    assert.equal(summary.version, 3)
+
+    const whole = runShard({})
+    assert.deepEqual(spawned.at(-1), ["exec", "playwright", "test"])
+    assert.equal(whole.verified, false, "without a shard the whole contract is required")
+    assert.equal(whole.shard, null)
+
+    const broken = runShard({ E2E_SHARD: "7/6" })
+    assert.equal(broken.verified, false)
+    assert.equal(spawned.length, 2, "a malformed shard stops before Playwright")
+    assert.match(broken.problems.join("\n"), /E2E_SHARD must look like 2\/6/)
+  })
+})
+
 test("the verified runner applies provenance checks to E2E_BUILD_DIR", () => {
   withTemporaryRoot((root) => {
     const alternateBuildDir = path.join(root, "test-results", "e2e-builds", "e2e-candidate")

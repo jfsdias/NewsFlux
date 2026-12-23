@@ -64,6 +64,7 @@ export const createOfflineRuntime = ({
   let account = null
   let entries = null
   let records = new Map()
+  let unstoredArrivals = null
   let chain = Promise.resolve()
 
   // Operations run one at a time so a clear, a sync and a queued change never interleave.
@@ -154,8 +155,11 @@ export const createOfflineRuntime = ({
   // Stories that reached the phone after the last sync join the copy, counted as unread, so they
   // can be read in full without a connection.
   const addArrivals = async () => {
-    const arrivals = await takeArrivals()
-    if (!arrivals || !(arrivals.receivedAt > account.meta.syncedAt)) {
+    const { key } = account
+    const taken = await takeArrivals()
+    const arrivals = taken ? { ...taken, key } : unstoredArrivals
+    unstoredArrivals = null
+    if (arrivals?.key !== key || !(arrivals.receivedAt > account.meta.syncedAt)) {
       return
     }
     const stored = await loadEntries()
@@ -166,7 +170,13 @@ export const createOfflineRuntime = ({
       return
     }
     const store = await getStore()
-    await writeEntries(store, fresh)
+    try {
+      await writeEntries(store, fresh)
+    } catch (error) {
+      // The phone hands them over only once: the next read tries again.
+      unstoredArrivals = arrivals
+      throw error
+    }
     const countersKey = "response:/v1/feeds/counters"
     const counters = await readMeta(countersKey)
     if (counters) {

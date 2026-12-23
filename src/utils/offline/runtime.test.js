@@ -229,6 +229,26 @@ test("an answer older than the last sync, or one that cannot be read, changes no
   assert.equal(waiting.length, 0)
 })
 
+test("arrivals that could not be stored are tried again on the next read", async () => {
+  const waiting = [{ receivedAt: 2000, response: { total: 1, entries: [makeEntry(9)] } }]
+  const { runtime, store } = setup({ takeArrivals: async () => waiting.shift() ?? null })
+  await runtime.sync()
+
+  const { write } = store
+  store.write = async () => {
+    throw new Error("QuotaExceededError")
+  }
+  const before = await runtime.readEntryList(unreadPath)
+  assert.equal(before.entries.length, 3)
+
+  store.write = write
+  const after = await runtime.readEntryList(unreadPath)
+  assert.deepEqual(
+    after.entries.map(({ id }) => id),
+    [9, 3, 2, 1],
+  )
+})
+
 test("arrivals of a signed-out copy are not kept", async () => {
   const { runtime, store } = setup({
     takeArrivals: async () => ({

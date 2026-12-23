@@ -15,6 +15,7 @@ pnpm exec playwright install chromium webkit # once; CI uses the pinned Playwrig
 pnpm test:e2e                           # build, provenance receipts, then one verified scenario run
 pnpm test:e2e:run                       # verify and test the existing build/ (or E2E_BUILD_DIR)
 pnpm test:e2e:stability                 # build once, then run and compare three verified invocations
+E2E_SHARD=2/6 pnpm test:e2e             # one shard only; see "Shards in CI"
 ```
 
 Set `E2E_API_PORT` (default 8081) or `E2E_APP_PORT` (default 4173) if those ports are busy, and `PLAYWRIGHT_BROWSERS_PATH` to use an existing browser install. The scenarios must use the Playwright version pinned in `package.json`, because it is tied to a browser revision.
@@ -52,7 +53,16 @@ A green run lists any known-defect or pending-requirement classifications still 
 
 ## Stability
 
-The GitHub Actions E2E workflow runs `pnpm test:e2e:stability` on pull requests. The stability command builds once, then invokes the shared verified executor three times. Every invocation receives a unique run ID, a separate output directory, and an explicit reporter output path. A run passes only when Playwright exits zero and the fresh artifact from that invocation is valid against the frozen schema and scenario contract. Stability additionally requires three distinct verified run IDs and artifact paths with matching source/build/runtime provenance; it never falls back to an older inventory. Branch-protection requirements are configured separately from this workflow and are not changed by the E2E job.
+The GitHub Actions E2E workflow runs one verified pass on pull requests and `pnpm test:e2e:stability` on manual dispatch. The stability command builds once, then invokes the shared verified executor three times. Every invocation receives a unique run ID, a separate output directory, and an explicit reporter output path. A run passes only when Playwright exits zero and the fresh artifact from that invocation is valid against the frozen schema and scenario contract. Stability additionally requires three distinct verified run IDs and artifact paths with matching source/build/runtime provenance; it never falls back to an older inventory. Branch-protection requirements are configured separately from this workflow and are not changed by the E2E job.
+
+### Shards in CI
+
+One pass takes about half an hour with its single worker, so CI splits it into shards that run at the same time, each on its own machine with one worker and its own synthetic backend. `E2E_SHARD=2/6` makes `pnpm test:e2e` and `pnpm test:e2e:stability` run the second of six shards. Playwright deals out whole spec files, so the scenarios of one file stay together and in order.
+
+- **What a shard checks:** everything a whole run checks (clean source, build receipt, server receipt, outcomes, no unknown and no repeated scenario), except that a scenario may be missing.
+- **What the merge checks:** `scripts/merge-e2e-shards.js` reads the receipts of all shards. It accepts them only when every shard is there as often as expected, all tested the same commit, the same build digest and the same runtime versions, and the scenarios together are exactly the frozen contract, each once. The checks `Playwright scenarios` and `e2e (chromium, ranking on)` are this verdict; the `part N of 6` checks are the shards.
+- **A failed shard:** run the failed jobs again. The new receipt takes the place of the old one, and the merge judges all of them again.
+- **The number of shards** is the length of the `shard` list in `.github/workflows/e2e.yaml`; nothing else knows it.
 
 ## Scenario inventory
 

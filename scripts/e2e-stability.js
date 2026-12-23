@@ -10,12 +10,29 @@ const INVENTORY_FIELDS = new Set(["version", "runId", "counts", "scenarios", "co
 const SCENARIO_FIELDS = new Set(["id", "title", "file", "durationMs", "state", "note"])
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value)
 
+/**
+ * Reads E2E_SHARD ("2/6"). Unset means the whole suite; anything malformed throws, so a broken
+ * matrix value never turns into a silent full or empty run.
+ */
+export const parseShard = (value) => {
+  if (value === undefined) {
+    return null
+  }
+  const match = /^([1-9]\d*)\/([1-9]\d*)$/.exec(value)
+  const index = Number(match?.[1])
+  const total = Number(match?.[2])
+  if (!match || index > total) {
+    throw new Error(`E2E_SHARD must look like 2/6, got ${JSON.stringify(value)}`)
+  }
+  return { index, total }
+}
+
 const exactKeys = (value, expected) => {
   const keys = Object.keys(value)
   return keys.length === expected.size && keys.every((key) => expected.has(key))
 }
 
-const countStates = (scenarios) => {
+export const countStates = (scenarios) => {
   const counts = {}
   for (const scenario of scenarios) {
     const state = isRecord(scenario) ? scenario.state : "<invalid>"
@@ -30,11 +47,14 @@ const sameRecord = (left, right) => {
   return JSON.stringify(leftEntries) === JSON.stringify(rightEntries)
 }
 
-/** Validates the reporter receipt against the exact frozen scenario and output schema. */
+/**
+ * Validates the reporter receipt against the exact frozen scenario and output schema. `partial` is
+ * for one shard of the suite: only the "missing scenario" check is left to merge-e2e-shards.js.
+ */
 export const validateInventory = (
   inventory,
   expectedScenarios = EXPECTED_SCENARIOS,
-  { expectedRunId } = {},
+  { expectedRunId, partial = false } = {},
 ) => {
   const problems = []
   if (!isRecord(inventory)) {
@@ -133,7 +153,7 @@ export const validateInventory = (
   }
 
   for (const id of expected.keys()) {
-    if (!seen.has(id)) {
+    if (!partial && !seen.has(id)) {
       problems.push(`${id}: missing expected scenario`)
     }
   }
@@ -149,7 +169,11 @@ export const validateInventory = (
   return { valid: problems.length === 0, problems }
 }
 
-export const compareRuns = (runs, expectedScenarios = EXPECTED_SCENARIOS) => {
+export const compareRuns = (
+  runs,
+  expectedScenarios = EXPECTED_SCENARIOS,
+  { partial = false } = {},
+) => {
   const problems = []
 
   if (runs.length < REQUIRED_RUNS) {
@@ -157,7 +181,7 @@ export const compareRuns = (runs, expectedScenarios = EXPECTED_SCENARIOS) => {
   }
 
   for (const [index, inventory] of runs.entries()) {
-    const validation = validateInventory(inventory, expectedScenarios)
+    const validation = validateInventory(inventory, expectedScenarios, { partial })
     for (const problem of validation.problems) {
       problems.push(`run ${index + 1}: ${problem}`)
     }
@@ -181,6 +205,11 @@ export const evaluateRuns = (runs, expectedScenarios = EXPECTED_SCENARIOS) => {
   const problems = []
   if (runs.length !== REQUIRED_RUNS) {
     problems.push(`exactly ${REQUIRED_RUNS} verified runs are required, got ${runs.length}`)
+  }
+
+  const shards = new Set(runs.map((run) => JSON.stringify(run?.shard ?? null)))
+  if (shards.size > 1) {
+    problems.push(`runs cover different shards (${[...shards].join(" / ")})`)
   }
 
   const runIds = new Set()
@@ -280,6 +309,7 @@ export const evaluateRuns = (runs, expectedScenarios = EXPECTED_SCENARIOS) => {
   const comparison = compareRuns(
     runs.map((run) => run?.inventory),
     expectedScenarios,
+    { partial: runs.length > 0 && runs.every((run) => isRecord(run?.shard)) },
   )
   problems.push(...comparison.problems)
 

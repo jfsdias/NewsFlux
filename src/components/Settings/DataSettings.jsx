@@ -60,8 +60,11 @@ const useLearningSourceCount = (enabled) => {
   return { count, refresh, status: enabled ? status : "off" }
 }
 
-// True once `ref`'s element has scrolled into view. The learning count is read from the service only
-// then, so opening Reading never requests it while the Data group is out of sight.
+const SEEN_RATIO = 0.9
+
+// True once `ref`'s element has scrolled into view, whole: a strip of it under the fading edge of the
+// panel is not seen. The learning count is read from the service only then, so opening Reading never
+// requests it while the Data group is out of sight.
 const useHasBeenVisible = (ref) => {
   const [visible, setVisible] = useState(false)
 
@@ -71,12 +74,15 @@ const useHasBeenVisible = (ref) => {
       setVisible(true)
       return
     }
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
-        setVisible(true)
-        observer.disconnect()
-      }
-    })
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.intersectionRatio >= SEEN_RATIO) {
+          setVisible(true)
+          observer.disconnect()
+        }
+      },
+      { threshold: SEEN_RATIO },
+    )
     observer.observe(node)
     return () => observer.disconnect()
   }, [ref])

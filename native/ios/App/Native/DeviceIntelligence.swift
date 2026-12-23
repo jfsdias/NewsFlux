@@ -148,6 +148,8 @@ final class Translator: ObservableObject {
 
     @Published fileprivate var configuration: TranslationSession.Configuration?
     private var texts: [String] = []
+    /// Which request is waiting: a session that ends late must not answer for the one after it.
+    private var turn = 0
     private var waiting: CheckedContinuation<[String], Error>?
 
     static var isSupported: Bool {
@@ -168,9 +170,10 @@ final class Translator: ObservableObject {
             throw DeviceError.unsupportedLanguage
         }
         // The newest request wins; the reader shows one article at a time.
-        finish(.failure(DeviceError.cancelled))
+        finish(.failure(DeviceError.cancelled), of: turn)
         let result = try await withCheckedThrowingContinuation { continuation in
             waiting = continuation
+            turn += 1
             self.texts = texts
             if configuration?.source == pair.0, configuration?.target == pair.1 {
                 configuration?.invalidate()
@@ -182,28 +185,28 @@ final class Translator: ObservableObject {
     }
 
     fileprivate func run(_ session: TranslationSession) async {
-        let mine = texts
-        guard waiting != nil else { return }
+        guard waiting != nil, !Task.isCancelled else { return }
+        let (mine, asked) = (turn, texts)
         do {
-            let requests = mine.enumerated().map {
+            let requests = asked.enumerated().map {
                 TranslationSession.Request(sourceText: $1, clientIdentifier: String($0))
             }
-            var result = mine
+            var result = asked
             for answer in try await session.translations(from: requests) {
                 if let index = answer.clientIdentifier.flatMap(Int.init), result.indices.contains(index) {
                     result[index] = answer.targetText
                 }
             }
-            guard mine == texts else { return }
-            finish(.success(result))
+            finish(.success(result), of: mine)
         } catch is CancellationError {
-            finish(.failure(DeviceError.cancelled))
+            finish(.failure(DeviceError.cancelled), of: mine)
         } catch {
-            finish(.failure(DeviceError.unavailable))
+            finish(.failure(DeviceError.unavailable), of: mine)
         }
     }
 
-    private func finish(_ result: Result<[String], Error>) {
+    private func finish(_ result: Result<[String], Error>, of request: Int) {
+        guard request == turn else { return }
         waiting?.resume(with: result)
         waiting = nil
     }
