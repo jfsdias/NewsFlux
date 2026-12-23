@@ -35,7 +35,7 @@ const saveView = async (page, { name = "", query = QUERY } = {}) => {
   if (name) {
     await page.getByLabel("View name").fill(name)
   }
-  await page.getByRole("button", { name: "Save this search" }).click()
+  await page.getByRole("button", { name: "Save this view" }).click()
   await expect(page.getByText("View saved on this browser.")).toBeVisible()
   await page.getByRole("button", { name: "Cancel", exact: true }).click()
   await expect(page.getByLabel("Search article titles and content")).toBeHidden()

@@ -13,16 +13,28 @@ import {
   generateReadingTime,
   generateRelativeTime,
 } from "@/utils/date"
+import { getListDateRangeLabel, isListDateRange } from "@/utils/list-date-ranges"
 
 // The date helpers read the language and the clock from outside React, so a compiled component
 // would keep their first answer for ever. Here they are new functions whenever that answer can
 // change, which is what makes the component ask again.
-const dateLabelsState = computed(polyglotState, () => ({
+const dateLabelsState = computed(polyglotState, ({ polyglot }) => ({
   /**
    * @param {string} date
    * @param {number} today
    */
   formatDayTime: (date, today) => formatDayTime(date, today),
+  /**
+   * A list's date filter: "Last 7 days", or the day ("December 20, 2026"; short: "Dec 20").
+   * @param {string} date
+   * @param {{ short?: boolean }} [options]
+   */
+  formatListDate: (date, { short = false } = {}) =>
+    isListDateRange(date)
+      ? getListDateRangeLabel(date, polyglot.t.bind(polyglot))
+      : short
+        ? formatShortDate(date)
+        : formatLocalizedDate(date),
   /** @param {string} date */
   formatLocalizedDate: (date) => formatLocalizedDate(date),
   /** @param {string} date */

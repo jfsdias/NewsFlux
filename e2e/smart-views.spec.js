@@ -25,7 +25,7 @@ const saveView = async (page, name, query) => {
   const input = await openSearch(page)
   await input.fill(query)
   await page.getByLabel("View name").fill(name)
-  await page.getByRole("button", { name: "Save this search" }).click()
+  await page.getByRole("button", { name: "Save this view" }).click()
   await expect(page.getByText("View saved on this browser.")).toBeVisible()
 }
 
@@ -159,7 +159,7 @@ test("NF-E02-5: Today shortcut restores date and sort", async ({ openApp, mock }
   await page.getByRole("button", { name: "Select date" }).click()
   await page.getByRole("button", { name: "Today", exact: true }).click()
   await saveView(page, "Today search", QUERY_B)
-  await expect(page.getByText(/date \d{4}-\d{2}-\d{2}/)).toBeVisible()
+  await expect(page.getByText(/created_at desc; Today$/)).toBeVisible()
   await closeSearch(page)
   await page.getByRole("button", { name: "Select date" }).click()
   await page.getByRole("button", { name: "Clear", exact: true }).click()
@@ -171,8 +171,7 @@ test("NF-E02-5: Today shortcut restores date and sort", async ({ openApp, mock }
       url.searchParams.get("search") === QUERY_B &&
       url.searchParams.get("order") === "created_at" &&
       url.searchParams.get("direction") === "desc" &&
-      Boolean(url.searchParams.get("published_after")) &&
-      Boolean(url.searchParams.get("published_before"))
+      Boolean(url.searchParams.get("published_after"))
     )
   })
   await page.getByRole("button", { name: "Open Today search" }).click()

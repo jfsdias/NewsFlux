@@ -73,7 +73,9 @@ test("unavailable and deleted sources do not open", () => {
 test("malformed storage and duplicates do not become views", () => {
   const data = sanitizeSmartViewStorage({
     version: 1,
-    accounts: [{ key: "a", views: [base, base, { ...base, query: "" }] }],
+    accounts: [
+      { key: "a", views: [base, base, { ...base, id: "empty", query: "", filterDate: null }] },
+    ],
   })
   assert.equal(getSmartViews(data, "a").length, 1)
   assert.deepEqual(sanitizeSmartViewStorage({ version: 2 }), { version: 1, accounts: [] })
@@ -223,6 +225,40 @@ test("user-provided names stay unchanged unless they duplicate another view", ()
   const duplicate = resolveSmartViewName("my READING", view, "Technology", ["My reading"], t)
   assert.equal(duplicate.generated, true)
   assert.match(duplicate.name, /Technology/u)
+})
+
+test("a range is stored by name, so the view moves with the calendar", () => {
+  for (const [range, label] of [
+    ["today", "Today"],
+    ["7d", "Last 7 days"],
+  ]) {
+    const view = sanitizeSmartView({ ...base, filterDate: normalizeSmartViewDate(range) })
+    assert.equal(view.filterDate, range)
+    assert.equal(
+      getSmartViewChips(view, "Technology", t).find((chip) => chip.id === "date").label,
+      label,
+    )
+    assert.match(describeSmartView(view, "Technology", t), new RegExp(`; ${label}$`, "u"))
+  }
+  assert.equal(sanitizeSmartView({ ...base, filterDate: "9d" }), null)
+})
+
+test("a view needs a search or a date, not both", () => {
+  const dateOnly = sanitizeSmartView({ ...base, query: "", filterDate: "7d" })
+  assert.equal(dateOnly.query, "")
+  assert.deepEqual(
+    getSmartViewChips(dateOnly, "Technology", t).map((chip) => chip.id),
+    ["source", "status", "date", "sort"],
+  )
+  assert.equal(
+    suggestSmartViewName(dateOnly, "Technology", [], t),
+    "Unread \u00B7 Technology \u00B7 Last 7 days",
+  )
+  assert.equal(sanitizeSmartView({ ...base, query: "  ", filterDate: null }), null)
+  // Today has no date filter of its own, so there a view still needs a search.
+  const today = { ...base, source: "today", sourceId: null, query: "" }
+  assert.equal(sanitizeSmartView({ ...today, filterDate: "7d" }), null)
+  assert.equal(sanitizeSmartView({ ...today, filterDate: null }), null)
 })
 
 test("a view session ends when the list or the preferences stop matching it", () => {

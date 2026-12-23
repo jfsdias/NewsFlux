@@ -9,7 +9,7 @@ import {
   MAX_ENTRIES_PER_PAGE,
   MAX_ENTRY_IDS_PER_PAGE,
 } from "@/utils/constants"
-import { get24HoursAgoTimestamp, getDayEndTimestamp, getTimestamp } from "@/utils/date"
+import { get24HoursAgoTimestamp } from "@/utils/date"
 import { updateEntryIdsInBatches as updateEntryIdsInBatchesWithAcknowledgement } from "@/utils/entry-id-batches"
 import { isolateEntryList, requireUsablePage } from "@/utils/entry-list-isolation"
 import { publishEntryStatusBatchEvent } from "@/utils/entry-status-mutation-events"
@@ -19,6 +19,7 @@ import {
   buildPanoramaEntriesRequest,
   buildPanoramaUnreadIdsRequest,
 } from "@/utils/home-entry-request"
+import { getListDateBounds } from "@/utils/list-date-ranges"
 import {
   validateMinifluxEntry,
   validateMinifluxEntryList,
@@ -196,11 +197,12 @@ export const saveToThirdPartyServices = async (entryId) =>
   apiClient.raw(`/v1/entries/${entryId}/save`, { method: "POST" })
 
 const addTimeRangeParams = (queryParams, afterParam, beforeParam, filterDate) => {
+  const { after, before } = getListDateBounds(filterDate)
   if (!queryParams.get(afterParam)) {
-    queryParams.append(afterParam, getTimestamp(filterDate))
+    queryParams.append(afterParam, after)
   }
-  if (!queryParams.get(beforeParam)) {
-    queryParams.append(beforeParam, getDayEndTimestamp(filterDate))
+  if (before !== null && !queryParams.get(beforeParam)) {
+    queryParams.append(beforeParam, before)
   }
 }
 

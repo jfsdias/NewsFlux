@@ -1,5 +1,6 @@
 import { IconSearch, IconSortAscending, IconSortDescending } from "@arco-design/web-react/icon"
 
+import ActiveDateFilter from "./ActiveDateFilter.jsx"
 import ActiveSmartView from "./ActiveSmartView.jsx"
 import ArticleSelectionControls from "./ArticleSelectionControls.jsx"
 import ArticleStatusFilter from "./ArticleStatusFilter.jsx"
@@ -64,7 +65,7 @@ const CompactListHeader = ({
   // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: measured, and not worth its size (roadmap, 2026-12-23).
   "use no memo"
 
-  const { formatLocalizedDate } = useDateLabels()
+  const { formatListDate } = useDateLabels()
   const sortIcon =
     orderDirection === "desc" ? (
       <IconSortDescending aria-hidden="true" />
@@ -129,9 +130,7 @@ const CompactListHeader = ({
               sortValue={sortLabel}
               triggerRef={selectionTriggerRef}
               dateValue={
-                filterDate
-                  ? formatLocalizedDate(filterDate)
-                  : polyglot.t("article_list.menu_date_any")
+                filterDate ? formatListDate(filterDate) : polyglot.t("article_list.menu_date_any")
               }
               onEnterSelection={onEnterSelectionMode}
               onMarkOlderRead={onMarkOlderRead}
@@ -184,6 +183,7 @@ const CompactListHeader = ({
                   </div>
                 )}
               </div>
+              <ActiveDateFilter />
             </div>
           </div>
           <ActiveSmartView />

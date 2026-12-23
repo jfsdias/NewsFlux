@@ -12,6 +12,7 @@ import { homeIdentityState } from "@/store/homePageState"
 import { settingsState } from "@/store/settingsState"
 import { requestSmartViewOpen } from "@/store/smartViewActions"
 import { smartViewsState, updateSmartViews } from "@/store/smartViewsState"
+import { isArticleListDateFilterActive } from "@/utils/article-list-filter-scope"
 import { confirmDialogProps, destructiveConfirmButtonProps } from "@/utils/confirm-dialog"
 import { downloadFile } from "@/utils/file"
 import { getHomeIdentityKey } from "@/utils/home-page"
@@ -70,7 +71,9 @@ const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }
   })
   const names = views.map((view) => view.name)
   // While a view is active the list holds its own status/sort, which is what a save captures.
-  const suggestion = query.trim()
+  const canSave =
+    Boolean(query.trim()) || isArticleListDateFilterActive({ from: source, filterDate })
+  const suggestion = canSave
     ? suggestSmartViewName(draftView("x", "draft"), sourceName(draftView("x", "draft")), names, t)
     : ""
   const save = () => {
@@ -83,7 +86,7 @@ const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }
     const resolved = resolveSmartViewName(name, candidate, sourceName(candidate), names, t)
     const view = sanitizeSmartView({ ...candidate, name: resolved.name })
     if (!view) {
-      setMessage(t("smart_views.enter_query"))
+      setMessage(t("smart_views.nothing_to_save"))
       return
     }
     try {
@@ -172,8 +175,8 @@ const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }
                 value={name}
                 onChange={setName}
               />
-              <Button disabled={!query.trim()} onClick={save}>
-                {t("smart_views.save_search")}
+              <Button disabled={!canSave} onClick={save}>
+                {t("smart_views.save_view")}
               </Button>
             </div>
           )}
@@ -187,7 +190,7 @@ const SmartViews = ({ source, sourceId, query, filterDate, onClose, onOpenView }
                   <span className="smart-views__metadata">
                     {describeSmartView(view, sourceName(view), t)}
                   </span>
-                  <div className="smart-views__query">{view.query}</div>
+                  {view.query && <div className="smart-views__query">{view.query}</div>}
                   <div className="smart-views__actions">
                     <Button
                       aria-label={t("smart_views.open_named", { name: view.name })}

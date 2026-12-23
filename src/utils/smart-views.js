@@ -1,7 +1,10 @@
 import dayjs from "dayjs"
 
-// The date picker also emits Dayjs values (notably its Today shortcut).
-// Persist the local calendar date rather than serializing it as a UTC instant.
+import { getListDateRangeLabel, isListDateRange } from "./list-date-ranges.js" // eslint-disable-line import/extensions -- Node ESM tests require the explicit extension.
+
+// The date picker also emits Dayjs values. Persist the local calendar date rather than
+// serializing it as a UTC instant. A range name ("7d") stays as it is, so the view still means the
+// last seven days next week.
 export const normalizeSmartViewDate = (value) =>
   dayjs.isDayjs(value) && value.isValid() ? value.format("YYYY-MM-DD") : value
 
@@ -17,7 +20,6 @@ export const sanitizeSmartView = (value) => {
     !value.name.trim() ||
     value.name.length > 100 ||
     typeof value.query !== "string" ||
-    !value.query.trim() ||
     value.query.length > 2000 ||
     !ALLOWED_SOURCES.has(value.source) ||
     !["unread", "all", "starred"].includes(value.showStatus) ||
@@ -34,11 +36,16 @@ export const sanitizeSmartView = (value) => {
   const filterDate = value.filterDate == null ? null : value.filterDate
   if (
     filterDate !== null &&
+    !isListDateRange(filterDate) &&
     (typeof filterDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(filterDate))
   ) {
     return null
   }
   if (value.source === "today" && filterDate !== null) {
+    return null
+  }
+  // Without a search or a date there is nothing to keep: that is the source itself.
+  if (!value.query.trim() && filterDate === null) {
     return null
   }
   return {
@@ -150,6 +157,11 @@ export const smartViewRestorationState = (
     : "wait"
 }
 
+const getDateLabel = (filterDate, t, dayKey) =>
+  isListDateRange(filterDate)
+    ? getListDateRangeLabel(filterDate, t)
+    : t(dayKey, { date: filterDate })
+
 // These descriptions follow the current source adapters, which intentionally do
 // not all consume the same status or sort arguments.
 export const describeSmartView = (view, sourceName = null, t) => {
@@ -177,7 +189,7 @@ export const describeSmartView = (view, sourceName = null, t) => {
   const order = ["history", "starred"].includes(view.source) ? "changed_at" : view.orderBy
   const source = sourceName ?? `${view.source}${view.sourceId ? ` ${view.sourceId}` : ""}`
   const date = view.filterDate
-    ? `; ${t("smart_views.describe_date", { date: view.filterDate })}`
+    ? `; ${getDateLabel(view.filterDate, t, "smart_views.describe_date")}`
     : ""
   return `${source}; ${status}; ${order} ${view.orderDirection}${date}`
 }
@@ -236,12 +248,12 @@ export const getSmartViewChips = (view, sourceName = null, t) => {
   const status = getStatusLabel(view, t)
   chips.push({ id: "status", label: status ?? t("smart_views.status_all") })
   if (view.filterDate) {
-    chips.push({ id: "date", label: t("smart_views.chip_date", { date: view.filterDate }) })
+    chips.push({ id: "date", label: getDateLabel(view.filterDate, t, "smart_views.chip_date") })
   }
-  chips.push(
-    { id: "query", label: `\u201C${view.query}\u201D` },
-    { id: "sort", label: getSortLabel(view, t) },
-  )
+  if (view.query) {
+    chips.push({ id: "query", label: `\u201C${view.query}\u201D` })
+  }
+  chips.push({ id: "sort", label: getSortLabel(view, t) })
   return chips
 }
 
@@ -253,11 +265,16 @@ const truncate = (text, limit) =>
 export const suggestSmartViewName = (view, sourceName = null, existingNames = [], t) => {
   const status = getStatusLabel(view, t)
   const source = getSmartViewSourceLabel(view, sourceName, t)
-  const fixed = [status, source === status ? null : source, view.filterDate].filter(Boolean)
+  const date = isListDateRange(view.filterDate)
+    ? getListDateRangeLabel(view.filterDate, t)
+    : view.filterDate
+  const fixed = [status, source === status ? null : source, date].filter(Boolean)
   const prefix = fixed.join(" \u00B7 ")
   const queryBudget = Math.max(12, SUGGESTED_NAME_LIMIT - prefix.length - 5)
-  const query = `\u201C${truncate(view.query.replaceAll(/\s+/gu, " "), queryBudget)}\u201D`
-  const base = truncate([...fixed, query].join(" \u00B7 "), SUGGESTED_NAME_LIMIT)
+  const query = view.query.trim()
+    ? `\u201C${truncate(view.query.replaceAll(/\s+/gu, " "), queryBudget)}\u201D`
+    : null
+  const base = truncate([...fixed, query].filter(Boolean).join(" \u00B7 "), SUGGESTED_NAME_LIMIT)
   const taken = new Set(existingNames.map((name) => name.trim().toLocaleLowerCase()))
   if (!taken.has(base.toLocaleLowerCase())) {
     return base

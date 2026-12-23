@@ -82,7 +82,7 @@ const EMPTY_MESSAGE_KEYS = {
   "no-unread-articles": "article_list.no_unread_articles",
 }
 
-const getEmptyStateSummary = ({ date, query, status }, polyglot, formatLocalizedDate) => {
+const getEmptyStateSummary = ({ date, query, status }, polyglot, formatListDate) => {
   if (!query && !date) {
     return null
   }
@@ -97,7 +97,7 @@ const getEmptyStateSummary = ({ date, query, status }, polyglot, formatLocalized
     summaryParts.push(polyglot.t("search.active_query", { query }))
   }
   if (date) {
-    summaryParts.push(formatLocalizedDate(date))
+    summaryParts.push(formatListDate(date))
   }
 
   return summaryParts.join(" · ")
@@ -177,7 +177,7 @@ const ArticleList = forwardRef(
       return () => setDuplicateSelectionMode(false)
     }, [selectionMode])
     const { polyglot } = useStore(polyglotState)
-    const { formatLocalizedDate } = useDateLabels()
+    const { formatListDate } = useDateLabels()
     const expandedIds = projection.ids
     const toggleGroup = toggleDuplicateGroup
     const groupControl = (entry) => {
@@ -230,7 +230,7 @@ const ArticleList = forwardRef(
     const showBlockingError = !hasCurrentSnapshot && isArticleListReady && articleListError
     const emptyMessageKey = EMPTY_MESSAGE_KEYS[emptyState?.reason] ?? "article_list.no_articles"
     const emptySummary = showEmptyState
-      ? getEmptyStateSummary(emptyState.filters, polyglot, formatLocalizedDate)
+      ? getEmptyStateSummary(emptyState.filters, polyglot, formatListDate)
       : null
     // The unread filter hid every article: one tap shows them all.
     const showAllButton = (

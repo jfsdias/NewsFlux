@@ -89,10 +89,37 @@
 }
 
 .calendar-actions {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
+  display: grid;
+  gap: 8px;
   color: var(--color-text-1);
+  font-size: min(0.875rem, 28px);
+  container-type: inline-size;
+}
+
+.calendar-ranges {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.calendar-actions .arco-btn {
+  height: auto;
+  min-height: 32px;
+  padding: 0 2px;
+  font-size: inherit;
+}
+
+/* The wide window's narrow calendar, or text enlarged on the phone: two by two, never cut. */
+@container (max-width: 17em) {
+  .calendar-ranges {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (pointer: coarse) {
+  .calendar-actions .arco-btn {
+    min-height: 44px;
+  }
 }
 
 .search-modal {
@@ -135,6 +162,15 @@
 .mobile-date-picker-popup .arco-picker-header-icon,
 .mobile-date-picker-popup .arco-picker-week-list-item {
   color: var(--nf-text-secondary, var(--color-text-2));
+}
+
+/* Seven columns share a fixed width: enlarged text stops growing before the days run together. */
+.mobile-date-picker-popup .arco-picker-week-list-item {
+  font-size: min(0.875rem, 15px);
+}
+
+.mobile-date-picker-popup .arco-picker-date-value {
+  font-size: min(0.875rem, 18px);
 }
 
 .mobile-date-picker-popup .arco-picker-header-icon:hover,
@@ -339,16 +375,6 @@
 
   .mobile-date-picker-popup .arco-picker-footer-extra-wrapper {
     padding: 8px 12px;
-    font-size: 14px;
-  }
-
-  .mobile-date-picker-popup .calendar-actions {
-    gap: 8px;
-  }
-
-  .mobile-date-picker-popup .calendar-actions .arco-btn {
-    height: var(--mobile-calendar-control-size);
-    padding: 0 12px;
     font-size: 14px;
   }
 }

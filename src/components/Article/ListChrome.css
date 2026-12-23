@@ -251,6 +251,45 @@ body[arco-theme="dark"]
   outline-offset: 2px;
 }
 
+/* The date filter in force, beside the status pills or below them on a phone. One tap removes it. */
+.active-date-filter {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--nf-accent);
+  border-radius: 22px;
+  background-color: var(--nf-surface-card, var(--nf-surface-raised));
+  color: var(--nf-text-primary);
+  font: 600 min(0.9375rem, 30px) / 1.35 var(--nf-font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.active-date-filter .arco-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.active-date-filter .active-date-filter__remove {
+  width: 14px;
+  height: 14px;
+  color: var(--nf-text-secondary);
+}
+
+.active-date-filter:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: 2px;
+}
+
+.search-and-sort-bar-compact .active-date-filter {
+  margin: 0 16px 8px;
+}
+
 /* ---------- rail windows: the header scrolls away, the pills stay ---------- */
 .list-title-row {
   display: flex;

@@ -12,6 +12,12 @@ Concurrent tabs use last-writer-wins browser storage; simultaneous edits can ove
 
 Validation still required: real browser and device testing of navigation, selection, search parity, offline/error behavior, and persistence; assess concurrent-tab updates and site storage failures before release. Opening a view does not rewrite the user's global status and sort preferences: the view applies its status and sort in memory only while it is active (a session-only atom, never persisted), `settings` in browser storage keeps the user's own values throughout, and leaving the view restores them exactly. A view ends when the list stops matching it (another source, a different search or date, a deleted view, a different account or session, or an explicit status/sort change, which is then kept as the user's own choice). No deploy or merge is authorized by this document.
 
+## Dates (2026-12-23)
+
+- `filterDate` holds a day (`YYYY-MM-DD`), a period by name (`today`, `3d`, `7d`, `30d`) or null. A named period is worked out when the view opens, so "Last 7 days" still means that next month. The calendar's Today is a period too; views saved before this change keep their fixed day.
+- A view needs a search or a date. Before, it always needed a search. In the `today` source, which takes no date, it still does.
+- The store stays at version 1. A reader older than this change does not know the names nor a view without a search: it skips those views, and drops them from the browser the next time it saves one. This matters only when a deploy is rolled back.
+
 ## Smart View polish (NF-0301)
 
 - Schema: unchanged (`smart-views-v1`, version 1). The active-view state and the pre-view preference snapshot are session-only and are not stored.
