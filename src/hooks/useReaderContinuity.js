@@ -14,6 +14,9 @@ import {
 import { findReadingLine, getReadingLineScrollTop } from "@/utils/text-position"
 
 const INTERACTIONS = ["wheel", "touchstart", "touchmove", "pointerdown", "pointermove", "keydown"]
+// Leaving before the scroll rests, while the article is still on screen: a tap on a control, or the
+// app going to the background. The other ways out are covered when the effect ends.
+const LEAVING = ["click", "pagehide", "visibilitychange"]
 const PASSIVE = { passive: true }
 const PASSIVE_CAPTURE = { capture: true, passive: true }
 
@@ -92,7 +95,7 @@ export default function useReaderContinuity({
     let ready = false
     let interrupted = false
     let gesture = null
-    let unsavedGesture = null
+    let unsaved = null
     let release = null
     let account
     let scope
@@ -106,43 +109,41 @@ export default function useReaderContinuity({
       interrupted = true
       gesture = { revision: getContinuityResetRevision(), at: Date.now() }
     }
-    const save = () => {
+    const store = ({ revision }, offset, line) => {
+      unsaved = null
       globalThis.clearTimeout(restTimer)
-      const scrolledBy = unsavedGesture
-      unsavedGesture = null
       // Clearing the reading positions meanwhile also drops the one waiting to be written.
-      if (!active || !node.isConnected || scrolledBy?.revision !== getContinuityResetRevision()) {
-        return
+      if (revision === getContinuityResetRevision()) {
+        saveReadingContinuity({
+          account,
+          entryId,
+          scope,
+          kind: "reader",
+          line,
+          offset: Math.max(0, Math.min(10_000_000, offset)),
+        })
       }
-      saveReadingContinuity({
-        account,
-        entryId,
-        scope,
-        kind: "reader",
-        line: findReadingLine(node, getArticleBody(node)),
-        offset: Math.max(0, Math.min(10_000_000, node.scrollTop)),
-      })
+    }
+    const save = () => {
+      if (unsaved && node.isConnected) {
+        store(unsaved, node.scrollTop, findReadingLine(node, getArticleBody(node)))
+      }
     }
     const handleScroll = () => {
-      if (ready && canCaptureReaderScroll(gesture, getContinuityResetRevision(), Date.now())) {
-        unsavedGesture = gesture
+      const revision = getContinuityResetRevision()
+      if (ready && canCaptureReaderScroll(gesture, revision, Date.now())) {
+        unsaved = { revision, offset: node.scrollTop }
         globalThis.clearTimeout(restTimer)
         restTimer = globalThis.setTimeout(save, SCROLL_REST_MS)
-      }
-    }
-    // Leaving before the scroll rests: a tap on another control, or the app going to the background.
-    const saveBeforeLeaving = () => {
-      if (unsavedGesture) {
-        save()
       }
     }
     for (const event of INTERACTIONS) {
       node.addEventListener(event, markInteraction, PASSIVE)
     }
     node.addEventListener("scroll", handleScroll, PASSIVE)
-    globalThis.addEventListener("click", saveBeforeLeaving, true)
-    globalThis.addEventListener("pagehide", saveBeforeLeaving)
-    document.addEventListener("visibilitychange", saveBeforeLeaving)
+    for (const event of LEAVING) {
+      globalThis.addEventListener(event, save, true)
+    }
     void Promise.all([continuityFingerprint(identityKey), continuityFingerprint(content)])
       .then(([accountHash, contentHash]) => {
         if (!active || !accountHash || !contentHash) {
@@ -191,14 +192,19 @@ export default function useReaderContinuity({
       .catch(() => {})
     return () => {
       active = false
+      // Back, or the next story, in the middle of a scroll: the article is gone and its lines can no
+      // longer be measured, so only the distance is written.
+      if (unsaved) {
+        store(unsaved, unsaved.offset, null)
+      }
       release?.()
       node.removeEventListener("scroll", handleScroll)
       for (const event of INTERACTIONS) {
         node.removeEventListener(event, markInteraction)
       }
-      globalThis.removeEventListener("click", saveBeforeLeaving, true)
-      globalThis.removeEventListener("pagehide", saveBeforeLeaving)
-      document.removeEventListener("visibilitychange", saveBeforeLeaving)
+      for (const event of LEAVING) {
+        globalThis.removeEventListener(event, save, true)
+      }
       if (frame !== undefined) {
         globalThis.cancelAnimationFrame(frame)
       }

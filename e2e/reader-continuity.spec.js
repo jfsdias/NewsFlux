@@ -121,6 +121,39 @@ const photoBody = (server) =>
 
 const scroller = (target) => target.locator(".scroll-container.adaptive-scroll-area-native").first()
 
+test("NF-E03-5: going back in the middle of a scroll keeps the position", async ({ openApp }) => {
+  const { page } = await openApp({
+    path: "/all",
+    width: 420,
+    height: 912,
+    touch: true,
+    settings: { markReadBy: "manually" },
+  })
+  await page.locator(".card-wrapper").first().tap()
+  await expect(page).toHaveURL(/\/entry\/\d+/)
+  await expect(page.locator(".article-body p").first()).toBeVisible()
+  // Wait until the asynchronous fingerprint and restoration setup is complete.
+  await page.waitForTimeout(500)
+  // The system's back gesture sends the page no touch: only the history entry changes, here right
+  // after a scroll frame.
+  await page.evaluate(() => {
+    const goBack = ({ target }) => {
+      if (target.scrollTop > 100) {
+        document.removeEventListener("scroll", goBack, true)
+        history.back()
+      }
+    }
+    document.addEventListener("scroll", goBack, true)
+  })
+  await page.touchscreen.tap(210, 500)
+  await scroller(page).evaluate((node) => {
+    node.scrollTop = 300
+  })
+  await expect(page).not.toHaveURL(/\/entry\//)
+  const stored = await page.evaluate(() => localStorage.getItem("reading-continuity-v1") ?? "")
+  expect(stored).toContain('"offset":300')
+})
+
 for (const [id, reopened] of [
   ["NF-E03-3", { width: 420, height: 912 }],
   ["NF-E03-4", { width: 951, height: 669 }],

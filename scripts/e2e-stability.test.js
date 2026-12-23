@@ -459,6 +459,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === "NF-E03-2")?.state, "PASSED")
   assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === "NF-E03-3")?.state, "PASSED")
   assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === "NF-E03-4")?.state, "PASSED")
+  assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === "NF-E03-5")?.state, "PASSED")
   for (const id of [
     "CARD-QUICK-ACTIONS-01-1",
     "CARD-QUICK-ACTIONS-01-2",
