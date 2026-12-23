@@ -39,6 +39,11 @@ type Snapshot = {
   essentials: Story[] // at most 8, editorial order chosen by the reader
   latest: Story[] // at most 40, newest unread first
 }
+type Source = {
+  id: number // Miniflux feed id
+  title: string
+  category: string // may be ""
+}
 type NotificationSettings = {
   enabled: boolean
   newStories: boolean // from `feedIds` only
@@ -76,6 +81,10 @@ type SpeechState = {
 | `clearSession`                              | none                                              | Deletes credentials, snapshot, queued changes, seen ids, search index, dynamic shortcuts, badge, scheduled work and shown notifications; stops speech; reloads widgets.                                                                                                                                                                                                                                                                                                                                                                       |
 | `publishSnapshot`                           | `Snapshot`                                        | Validates and stores it in shared storage, reloads widgets, updates the search index and dynamic shortcuts, and the badge (iPhone). Entries in it count as seen for notifications.                                                                                                                                                                                                                                                                                                                                                            |
 | `getSnapshot`                               | none                                              | `{ snapshot: Snapshot \| null }`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `publishSources`                            | `{ sources: Source[] }`                           | Stores the sources the reader can open, in its own order and without the hidden ones, at most 2000. They are the choices of the source widget, of "Open source" in Siri and Shortcuts and of the voice search in the car. The page sends them again only when they change. Deleted with the session; another account never sees them.                                                                                                                                                                                                         |
+| `pinSource`                                 | `{ id, title }`                                   | Android: the launcher asks to add an icon to the Home screen that opens `/feed/<id>`. `{ asked: boolean }`. The icon is the source's own, else its first letter. iPhone: absent, Shortcuts does it.                                                                                                                                                                                                                                                                                                                                           |
+| `keepArticles`                              | `{ on: boolean }`                                 | Whether the background refresh keeps the newest unread stories with their full text, for reading without internet. False (and the state before the first call) keeps none and deletes what was kept.                                                                                                                                                                                                                                                                                                                                          |
+| `takeArticles`                              | none                                              | `{ receivedAt, body }`: when the kept answer arrived and its JSON text exactly as the server sent it, once; `{ receivedAt: "", body: "" }` otherwise.                                                                                                                                                                                                                                                                                                                                                                                         |
 | `request`                                   | `{ path, method, headers, body, timeoutMs }`      | `{ status, headers, body }` with a text body. Only for optional services: `path` must start with `/api/`, contain no `..`, and is resolved against `readerUrl`; rejects with `UNAVAILABLE` when it is empty. Sends `Origin: <readerUrl origin>` because the services require it. At most 4 MB each way. No cookies, no cache, no redirects.                                                                                                                                                                                                   |
 | `speechStart`                               | `{ items: SpeechItem[], itemIndex, chunk, rate }` | Starts the queue, replacing the previous one. Audio continues with the app in background and the screen locked.                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `speechPause`, `speechResume`, `speechStop` | none                                              |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -96,7 +105,7 @@ type SpeechState = {
 | `intelligence`                              | none                                              | `{ summarize: boolean, reason: string, translate: boolean }`. On-device abilities only.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `summarize`                                 | `{ title, text, language }`                       | `{ text }` with 3 short bullets, one per line, no marks, written in `language`. On-device only, long text is condensed in parts. Rejects with `UNAVAILABLE`, `BLOCKED` or `CANCELLED`.                                                                                                                                                                                                                                                                                                                                                        |
 | `translate`                                 | `{ texts: string[], source, target }`             | `{ texts, source }` same order and length. On-device only; may show the system's language download prompt. `source` may be "" to detect it. Rejects with `SAME_LANGUAGE`, `UNSUPPORTED_LANGUAGE`, `UNAVAILABLE` or `CANCELLED`.                                                                                                                                                                                                                                                                                                               |
-| `addableItems`                              | none                                              | Android: `{ kinds: ("essentials" \| "latest" \| "unread" \| "tile")[] }` the system can add on request. iPhone: absent.                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `addableItems`                              | none                                              | Android: `{ kinds: ("essentials" \| "latest" \| "source" \| "unread" \| "tile" \| "shortcut")[] }` the system can add on request; `shortcut` means `pinSource` works and is never sent to `addItem`. iPhone: absent.                                                                                                                                                                                                                                                                                                                          |
 | `addItem`                                   | `{ kind }`                                        | Android: the system asks to add that widget to the Home screen, or the Listen tile to the quick settings.                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `takeLaunch`                                | none                                              | `{ route, action }` of the shortcut, widget, notification, link or share that opened the app, once; `{ route: "", action: "" }` otherwise.                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `foldPosture`                               | none                                              | `{ posture: "flat" \| "half-opened" \| "none", axis: "vertical" \| "horizontal" \| "", bounds: { left, top, right, bottom } }` in CSS pixels of the web view.                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -113,12 +122,12 @@ type SpeechState = {
 ## Routes and actions
 
 `route` is a path of the reader: `/`, `/catch-up`, `/starred`, `/all`, `/sources`, `/entry/<id>`,
-`/subscribe?url=<encoded>` or `/all?search=<encoded>`. Native code builds these from fixed
+`/feed/<id>`, `/feed/<id>/entry/<id>`, `/subscribe?url=<encoded>` or `/all?search=<encoded>`. Native code builds these from fixed
 templates; the reader checks them again. `action` is "" or `listen` (read the Essentials aloud) or
 `search` (focus search).
 
 Links: `newsflux://open/catch-up`, `newsflux://open/starred`, `newsflux://open/entry/<id>`,
-`newsflux://open/listen`, `newsflux://subscribe?url=<encoded>`, and `feed:` / `feeds:` addresses.
+`newsflux://open/feed/<id>`, `newsflux://open/feed/<id>/entry/<id>`, `newsflux://open/listen`, `newsflux://subscribe?url=<encoded>`, and `feed:` / `feeds:` addresses.
 Unknown links open Home. Nothing in a link can change data without a tap in the app.
 
 ## Background refresh
@@ -133,6 +142,28 @@ In one run, with a hard limit of 25 seconds:
 A 401 or 403 stops refreshing until the next `setSession`. Any other failure keeps the old snapshot.
 HTML content becomes the plain-text excerpt; the image is the first `https` image enclosure or
 `<img>` in the content.
+
+With `keepArticles` on, the body of the answer is also kept as it is, in private storage that is never
+backed up, replacing the previous one. The page adds those stories to its offline copy only when
+they arrived after its own last synchronisation.
+
+## The widget of one source
+
+The owner picks a source from `publishSources`; without a choice the widget says how to choose one.
+It shows only the unread stories of that source, newest first, with the source's title and icon as
+the heading.
+
+- Data: `GET {server}/v1/feeds/<id>/entries?status=unread&order=published_at&direction=desc&limit=20`
+  each time the widget is drawn, with a limit of 8 seconds and at most once every 10 seconds per
+  source; `total` is the count. The last answer of each source (at most 20 sources) is kept and
+  shown when the server does not answer.
+- Icon: `GET {server}/v1/feeds/<id>/icon`, `{ data: "image/png;base64,..." }`, kept for 30 days. A
+  picture the system cannot draw counts as none.
+- The heading opens `/feed/<id>`; a story opens `/feed/<id>/entry/<id>`, so that the next story is
+  the next one of the source. Save and Mark as read work as in the other widgets and change the kept
+  answer at once.
+- A 404 means the source is gone: say so and how to choose another. A 401 or 403 stops, as in the
+  background refresh.
 
 ## Changes from outside the reader
 
