@@ -761,3 +761,54 @@ class PhoneModelCodesTest {
         assertEquals("UNAVAILABLE", PhoneModel.codeFor(0)) // UNKNOWN
     }
 }
+
+class KeptArticlesTest {
+
+    private fun newStore(): Pair<Store, java.io.File> {
+        val dir = java.nio.file.Files.createTempDirectory("nf-articles").toFile()
+        return Store(MemoryKv(), noBackupDir = dir) to dir
+    }
+
+    @Test
+    fun keepsTheRawBodyOnceOnlyWhenOn() {
+        val (store, dir) = newStore()
+        val body = """{"total":1,"entries":[]}""".toByteArray(Charsets.UTF_8)
+        // Before the first call nothing is kept.
+        store.keepArticlesBody(body)
+        assertNull(store.takeKeptArticles())
+        assertFalse(store.isKeepArticles())
+        store.setKeepArticles(true)
+        assertTrue(store.isKeepArticles())
+        store.keepArticlesBody(body)
+        val kept = store.takeKeptArticles()!!
+        assertEquals(String(body, Charsets.UTF_8), String(kept.second, Charsets.UTF_8)) // byte for byte
+        assertTrue(kept.first.isNotEmpty()) // when it arrived
+        // Returned once, then deleted.
+        assertNull(store.takeKeptArticles())
+        // A newer answer replaces the previous one.
+        val body2 = """{"total":2}""".toByteArray(Charsets.UTF_8)
+        store.keepArticlesBody(body2)
+        assertEquals(body2.toList(), store.takeKeptArticles()!!.second.toList())
+        // Off deletes what was kept.
+        store.keepArticlesBody(body)
+        store.setKeepArticles(false)
+        assertNull(store.takeKeptArticles())
+        assertFalse(java.io.File(dir, "articles.json").exists())
+    }
+
+    @Test
+    fun anAccountChangeDeletesTheKeptBody() {
+        val (store, dir) = newStore()
+        store.setKeepArticles(true)
+        store.keepArticlesBody("x".toByteArray(Charsets.UTF_8))
+        store.clearAccount(includingSettings = false)
+        assertFalse(store.isKeepArticles())
+        assertNull(store.takeKeptArticles())
+        assertFalse(java.io.File(dir, "articles.json").exists())
+        store.setKeepArticles(true)
+        store.keepArticlesBody("x".toByteArray(Charsets.UTF_8))
+        store.clearAll()
+        assertNull(store.takeKeptArticles())
+        assertFalse(java.io.File(dir, "articles.json").exists())
+    }
+}

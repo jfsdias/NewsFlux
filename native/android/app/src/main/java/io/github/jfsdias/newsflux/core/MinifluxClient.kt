@@ -72,6 +72,9 @@ class MinifluxClient {
 
     data class Response(val status: Int, val headers: Map<String, String>, val body: String)
 
+    /** The answer of GET /v1/entries: the stories, the total, and the body byte for byte as the server sent it. */
+    data class UnreadAnswer(val stories: List<Story>, val total: Int, val body: ByteArray)
+
     /** The answer of GET /v1/feeds/<id>/entries. */
     sealed class FeedAnswer {
         data class Ok(val total: Int, val stories: List<Story>) : FeedAnswer()
@@ -128,9 +131,9 @@ class MinifluxClient {
         return conn
     }
 
-    private fun readBody(conn: HttpURLConnection, maxBody: Int, deadlineNanos: Long? = null): String {
+    private fun readBytes(conn: HttpURLConnection, maxBody: Int, deadlineNanos: Long? = null): ByteArray {
         val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
-        if (stream == null) return ""
+        if (stream == null) return ByteArray(0)
         val out = ByteArrayOutputStream()
         val buf = ByteArray(16 * 1024)
         var total = 0
@@ -144,23 +147,27 @@ class MinifluxClient {
                 out.write(buf, 0, n)
             }
         }
-        return out.toString("UTF-8")
+        return out.toByteArray()
     }
+
+    private fun readBody(conn: HttpURLConnection, maxBody: Int, deadlineNanos: Long? = null): String =
+        String(readBytes(conn, maxBody, deadlineNanos), Charsets.UTF_8)
 
     /**
      * GET {server}/v1/entries?... with X-Auth-Token. Returns null on 401/403
-     * (refused); throws on any other non-2xx answer or network failure.
+     * (refused); throws on any other non-2xx answer or network failure. The raw
+     * body comes back with the stories, for keepArticles.
      */
-    fun fetchUnread(server: String, token: String, timeoutMs: Int = TIMEOUT_MS): Pair<List<Story>, Int>? {
+    fun fetchUnread(server: String, token: String, timeoutMs: Int = TIMEOUT_MS): UnreadAnswer? {
         val path = "/v1/entries?status=unread&order=published_at&direction=desc&limit=100&globally_visible=true"
         val conn = open(server, path, "GET", token, readTimeoutMs = minOf(timeoutMs, TIMEOUT_MS), maxBody = MAX_ENTRIES_BODY)
         return try {
             val status = conn.responseCode
             if (status == 401 || status == 403) return null
             if (status !in 200..299) throw java.io.IOException("HTTP $status")
-            val body = readBody(conn, MAX_ENTRIES_BODY)
-            val (total, stories) = parseEntries(body)
-            stories to total
+            val body = readBytes(conn, MAX_ENTRIES_BODY)
+            val (total, stories) = parseEntries(String(body, Charsets.UTF_8))
+            UnreadAnswer(stories, total, body)
         } finally {
             conn.disconnect()
         }

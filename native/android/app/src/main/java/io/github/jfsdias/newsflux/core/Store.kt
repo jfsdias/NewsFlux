@@ -30,12 +30,18 @@ class PrefsKeyValueStore(context: Context) : KeyValueStore {
 
 /**
  * Shared storage for the snapshot, seen ids, notification settings, change
- * queue, outbox, sources, kept source answers and the pending launch. One
- * process-wide lock makes every read-modify-write atomic. No credentials or
- * article text are stored here. [appContext] is only used to delete the
- * widget caches with the account; tests pass none.
+ * queue, outbox, sources, kept source answers, the kept articles for offline
+ * reading and the pending launch. One process-wide lock makes every
+ * read-modify-write atomic. No credentials or article text are stored here
+ * (the kept articles live in a private file under noBackupFilesDir, never
+ * backed up). [appContext] is only used to delete the widget caches and to
+ * place that file with the account; tests pass none or a temporary folder.
  */
-class Store(private val kv: KeyValueStore, private val appContext: Context? = null) {
+class Store(
+    private val kv: KeyValueStore,
+    private val appContext: Context? = null,
+    private val noBackupDir: File? = appContext?.noBackupFilesDir,
+) {
 
     companion object {
         /** One process-wide lock for every queue/snapshot/seen update. */
@@ -56,6 +62,7 @@ class Store(private val kv: KeyValueStore, private val appContext: Context? = nu
         private const val K_LAST_CHECK = "last_check"
         private const val K_SOURCES = "sources"
         private const val K_SOURCE_ANSWERS = "source_answers"
+        private const val K_KEEP_ARTICLES = "keep_articles"
 
         /** Cache folders that go with the account. */
         val ACCOUNT_CACHE_DIRS = listOf("source-icons", "widget-pictures")
@@ -220,7 +227,6 @@ class Store(private val kv: KeyValueStore, private val appContext: Context? = nu
     // ------------------------------------------------------ kept source answers
 
     fun getSourceAnswers(): Map<Long, SourceAnswer> = synchronized(LOCK) { getSourceAnswersLocked() }
-
     private fun getSourceAnswersLocked(): Map<Long, SourceAnswer> {
         val raw = kv.get(K_SOURCE_ANSWERS) ?: return emptyMap()
         return try {
@@ -255,6 +261,55 @@ class Store(private val kv: KeyValueStore, private val appContext: Context? = nu
         }
         kv.put(K_SOURCE_ANSWERS, JSONObject().also { o -> capped.forEach { (id, a) -> o.put(id.toString(), a.toJson()) } }.toString())
     }
+
+    // ------------------------------------------------- full texts for offline reading
+
+    /** Whether the background refresh keeps the newest unread stories with their full text. */
+    fun isKeepArticles(): Boolean = kv.get(K_KEEP_ARTICLES) == "1"
+
+    /**
+     * keepArticles of the contract: on false (and before the first call) nothing
+     * is kept and what was kept is deleted.
+     */
+    fun setKeepArticles(on: Boolean) = synchronized(LOCK) {
+        kv.put(K_KEEP_ARTICLES, if (on) "1" else null)
+        if (!on) articlesFile()?.delete()
+    }
+
+    /**
+     * Keeps the body of GET /v1/entries byte for byte, replacing the previous
+     * one, but only when keeping is on. In a private file under noBackupFilesDir,
+     * which is never backed up.
+     */
+    fun keepArticlesBody(body: ByteArray) = synchronized(LOCK) {
+        if (!isKeepArticles()) return
+        try {
+            val file = articlesFile() ?: return
+            file.parentFile?.mkdirs()
+            file.writeBytes(body)
+        } catch (_: Exception) {
+            // A body that cannot be kept is simply not there offline.
+        }
+    }
+
+    /**
+     * The kept answer once: when it arrived (ISO 8601) and its JSON text exactly
+     * as the server sent it, then the file is deleted. Null when there is none.
+     */
+    fun takeKeptArticles(): Pair<String, ByteArray>? = synchronized(LOCK) {
+        val file = articlesFile() ?: return null
+        if (!file.exists()) return null
+        try {
+            val receivedAt = java.time.Instant.ofEpochMilli(file.lastModified()).toString()
+            val body = file.readBytes()
+            file.delete()
+            receivedAt to body
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun articlesFile(): File? = noBackupDir?.let { File(it, "articles.json") }
 
     // ---------------------------------------------------------------- session
 
@@ -299,12 +354,15 @@ class Store(private val kv: KeyValueStore, private val appContext: Context? = nu
         kv.put(K_AUTH_BAD, null)
         kv.put(K_SOURCES, null)
         kv.put(K_SOURCE_ANSWERS, null)
+        kv.put(K_KEEP_ARTICLES, null)
+        articlesFile()?.delete()
         if (includingSettings) kv.put(K_SETTINGS, null)
         deleteAccountCaches()
     }
 
     fun clearAll() = synchronized(LOCK) {
         kv.clear()
+        articlesFile()?.delete()
         deleteAccountCaches()
     }
 

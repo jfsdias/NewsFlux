@@ -297,6 +297,37 @@ class NewsFluxNative : Plugin() {
         }
     }
 
+    // -------------------------------------------------- full texts offline
+
+    /**
+     * Whether the background refresh keeps the newest unread stories with their
+     * full text, for reading without internet. False (and before the first
+     * call) keeps none and deletes what was kept.
+     */
+    @PluginMethod
+    fun keepArticles(call: PluginCall) {
+        val on = call.getBoolean("on", false) ?: false
+        executor.execute {
+            store().setKeepArticles(on)
+            call.resolve()
+        }
+    }
+
+    /**
+     * The kept answer once: when it arrived and its JSON text exactly as the
+     * server sent it; empty when there is none.
+     */
+    @PluginMethod
+    fun takeArticles(call: PluginCall) {
+        executor.execute {
+            val kept = store().takeKeptArticles()
+            val result = JSObject()
+            result.put("receivedAt", kept?.first ?: "")
+            result.put("body", kept?.let { String(it.second, Charsets.UTF_8) } ?: "")
+            call.resolve(result)
+        }
+    }
+
     // --------------------------------------------------------------- request
 
     @PluginMethod
