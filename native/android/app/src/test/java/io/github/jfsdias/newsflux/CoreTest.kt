@@ -3,6 +3,7 @@ package io.github.jfsdias.newsflux
 import io.github.jfsdias.newsflux.core.Addresses
 import io.github.jfsdias.newsflux.core.Change
 import io.github.jfsdias.newsflux.core.ChangeQueue
+import io.github.jfsdias.newsflux.core.Credentials
 import io.github.jfsdias.newsflux.core.Html
 import io.github.jfsdias.newsflux.core.KeyValueStore
 import io.github.jfsdias.newsflux.core.Merge
@@ -10,12 +11,19 @@ import io.github.jfsdias.newsflux.core.MinifluxClient
 import io.github.jfsdias.newsflux.core.NotificationSettings
 import io.github.jfsdias.newsflux.core.Routes
 import io.github.jfsdias.newsflux.core.Snapshot
+import io.github.jfsdias.newsflux.core.Source
+import io.github.jfsdias.newsflux.core.SourceAnswer
+import io.github.jfsdias.newsflux.core.SourceIcons
+import io.github.jfsdias.newsflux.core.SourceStories
 import io.github.jfsdias.newsflux.core.SpeechChunk
 import io.github.jfsdias.newsflux.core.SpeechItem
 import io.github.jfsdias.newsflux.core.SpeechItems
 import io.github.jfsdias.newsflux.core.SpeechNav
 import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.core.Story
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -351,5 +359,286 @@ class NotificationsTest {
         assertEquals(1, Pictures.sample(300, 200, 192))
         assertEquals(4, Pictures.sample(1600, 900, 192))
         assertEquals(1, Pictures.sample(-1, -1, 192))
+    }
+}
+
+class FeedRoutesTest {
+
+    @Test
+    fun feedLinks() {
+        assertEquals(Routes.feed(7), Routes.fromLink("newsflux://open/feed/7"))
+        assertEquals(Routes.Launch("/feed/7", ""), Routes.fromLink("newsflux://open/feed/7"))
+        assertEquals(Routes.feedEntry(7, 9), Routes.fromLink("newsflux://open/feed/7/entry/9"))
+        assertEquals(Routes.Launch("/feed/12/entry/34", ""), Routes.fromLink("newsflux://open/feed/12/entry/34"))
+        for (bad in listOf(
+            "newsflux://open/feed",
+            "newsflux://open/feed/",
+            "newsflux://open/feed/0",
+            "newsflux://open/feed/-1",
+            "newsflux://open/feed/abc",
+            "newsflux://open/feed/07",
+            "newsflux://open/feed/+7",
+            "newsflux://open/feed/7/entry/0",
+            "newsflux://open/feed/7/entry/x",
+            "newsflux://open/feed/7/other/9",
+            "newsflux://open/feed/7/entry/9/extra",
+            "newsflux://open/feeds/7",
+        )) {
+            assertEquals(bad, Routes.home, Routes.fromLink(bad))
+        }
+    }
+
+    @Test
+    fun feedRoundTripsAndSanitize() {
+        for (launch in listOf(Routes.feed(7), Routes.feedEntry(7, 9), Routes.feed(123456789012345678L))) {
+            assertEquals(launch, Routes.fromLink(Routes.linkOf(launch)))
+        }
+        assertEquals("newsflux://open/feed/7", Routes.linkOf(Routes.feed(7)))
+        assertEquals("newsflux://open/feed/7/entry/9", Routes.linkOf(Routes.feedEntry(7, 9)))
+        assertEquals(Routes.home, Routes.fromLink(Routes.linkOf(Routes.Launch("/feed/x", ""))))
+        assertEquals(Routes.feed(7), Routes.sanitize("/feed/7", ""))
+        assertEquals(Routes.feedEntry(7, 9), Routes.sanitize("/feed/7/entry/9", ""))
+        assertEquals(Routes.home, Routes.sanitize("/feed/0", ""))
+        assertEquals(Routes.home, Routes.sanitize("/feed/7/entry/abc", ""))
+        assertEquals(Routes.home, Routes.sanitize("/feed/7/9", ""))
+        assertEquals(Routes.home, Routes.sanitize("/feed/7/entry/9", "delete"))
+        assertEquals(Routes.Launch("/feed/7", "listen"), Routes.sanitize("/feed/7", "listen"))
+    }
+}
+
+class SourcesTest {
+
+    private fun item(id: Any, title: Any?, category: String = "") = JSONObject().apply {
+        put("id", id)
+        if (title != null) put("title", title)
+        put("category", category)
+    }
+
+    @Test
+    fun parseListValidatesAndCuts() {
+        val arr = JSONArray()
+        arr.put(item(1, "One", "News"))
+        arr.put(item(2L, "x".repeat(600)))
+        arr.put(item(3.0, "Three", "y".repeat(600)))
+        val sources = Source.parseList(arr)!!
+        assertEquals(3, sources.size)
+        assertEquals(Source(1, "One", "News"), sources[0])
+        assertEquals(500, sources[1].title.length)
+        assertEquals(500, sources[2].category.length)
+        // Malformed arguments reject.
+        assertNull(Source.parseList(null))
+        assertEquals(emptyList<Source>(), Source.parseList(JSONArray()))
+        assertNull(Source.parseList(JSONArray().put("nope")))
+        assertNull(Source.parseList(JSONArray().put(item("1", "A"))))
+        assertNull(Source.parseList(JSONArray().put(item(0, "A"))))
+        assertNull(Source.parseList(JSONArray().put(item(-3, "A"))))
+        assertNull(Source.parseList(JSONArray().put(item(1, "   "))))
+        assertNull(Source.parseList(JSONArray().put(item(1, JSONObject.NULL))))
+        assertNull(Source.parseList(JSONArray().put(JSONObject().put("id", 1))))
+        // At most 2000.
+        val many = JSONArray().also { a -> for (i in 1..2001) a.put(item(i, "A")) }
+        assertNull(Source.parseList(many))
+        val ok = JSONArray().also { a -> for (i in 1..2000) a.put(item(i, "A")) }
+        assertEquals(2000, Source.parseList(ok)!!.size)
+    }
+
+    @Test
+    fun sourcesGoWithTheAccount() {
+        val store = Store(MemoryKv())
+        store.saveSources(listOf(Source(1, "One", "News"), Source(2, "Two", "")))
+        assertEquals(2, store.getSources().size)
+        store.clearAccount(includingSettings = false)
+        assertEquals(emptyList<Source>(), store.getSources())
+        store.saveSources(listOf(Source(1, "One", "")))
+        store.clearAll()
+        assertEquals(emptyList<Source>(), store.getSources())
+    }
+}
+
+class SourceStoriesTest {
+
+    private val session = Credentials.Session("https://rss.example.org", "token", "")
+    private val other = Credentials.Session("https://other.example.org", "token", "")
+
+    @Test
+    fun applyChangeReadRemovesAndLowersTotalNeverBelowZero() {
+        val answer = SourceAnswer(1_000, 3, false, listOf(story(1), story(2), story(3)))
+        val read = SourceStories.applyChange(answer, Change(1, read = true))
+        assertEquals(2, read.total)
+        assertEquals(listOf(2L, 3L), read.stories.map { it.id })
+        val floor = SourceStories.applyChange(SourceAnswer(0, 0, false, emptyList()), Change(9, read = true), belongsToSource = true)
+        assertEquals(0, floor.total)
+        // A story of this source that is not among the kept stories still lowers the total.
+        val outside = SourceStories.applyChange(SourceAnswer(0, 5, false, listOf(story(1))), Change(9, read = true), belongsToSource = true)
+        assertEquals(4, outside.total)
+        assertEquals(listOf(1L), outside.stories.map { it.id })
+    }
+
+    @Test
+    fun applyChangeSaveOnlyStars() {
+        val answer = SourceAnswer(0, 1, false, listOf(story(1)))
+        val saved = SourceStories.applyChange(answer, Change(1, starred = true))
+        assertTrue(saved.stories[0].starred)
+        assertEquals(1, saved.total)
+        val unsaved = SourceStories.applyChange(saved, Change(1, starred = false))
+        assertFalse(unsaved.stories[0].starred)
+    }
+
+    @Test
+    fun freshWindowIsTenSeconds() {
+        val answer = SourceAnswer(10_000, 1, false, emptyList())
+        assertTrue(SourceStories.fresh(answer, 10_000))
+        assertTrue(SourceStories.fresh(answer, 19_999))
+        assertFalse(SourceStories.fresh(answer, 20_000))
+    }
+
+    @Test
+    fun storeKeepsTwentySourcesDroppingLeastRecentlyFetched() {
+        val store = Store(MemoryKv())
+        for (i in 1..21L) store.saveSourceAnswer(i, SourceAnswer(i * 1_000, 1, false, emptyList()))
+        val answers = store.getSourceAnswers()
+        assertEquals(20, answers.size)
+        assertFalse(answers.containsKey(1))
+        assertTrue(answers.containsKey(21))
+    }
+
+    @Test
+    fun answersGoWithTheAccount() {
+        val store = Store(MemoryKv())
+        store.saveSourceAnswer(7, SourceAnswer(1, 1, false, listOf(story(1))))
+        store.clearAccount(includingSettings = false)
+        assertTrue(store.getSourceAnswers().isEmpty())
+        store.saveSourceAnswer(7, SourceAnswer(1, 1, false, listOf(story(1))))
+        store.clearAll()
+        assertTrue(store.getSourceAnswers().isEmpty())
+    }
+
+    @Test
+    fun changeAppliesToTheKeptAnswersAtOnce() {
+        val store = Store(MemoryKv())
+        store.publish(snapshot(listOf(1, 2))) // the test stories are of feed 7
+        store.saveSourceAnswer(7, SourceAnswer(5, 2, false, listOf(story(1), story(2))))
+        store.change(Change(1, read = true))
+        val answer = store.getSourceAnswers()[7]!!
+        assertEquals(1, answer.total)
+        assertEquals(listOf(2L), answer.stories.map { it.id })
+        store.change(Change(2, starred = true))
+        assertTrue(store.getSourceAnswers()[7]!!.stories[0].starred)
+    }
+
+    @Test
+    fun loadUsesAFreshKeptAnswerWithoutFetching() = runBlocking {
+        val store = Store(MemoryKv())
+        val now = 60_000L
+        store.saveSourceAnswer(7, SourceAnswer(now - 5_000, 2, false, listOf(story(1), story(2))))
+        store.saveQueue(ChangeQueue.of(listOf(Change(2, starred = true))))
+        var fetched = 0
+        val result = SourceStories.load(
+            store, 7, session = { session }, now = { now },
+            fetch = { _, _ -> fetched++; MinifluxClient.FeedAnswer.Ok(9, listOf(story(9))) },
+        )
+        assertEquals(0, fetched)
+        assertEquals(2, result?.total)
+        assertTrue(result!!.stories[1].starred)
+    }
+
+    @Test
+    fun loadFetchesWhenStaleAndAppliesTheQueue() = runBlocking {
+        val store = Store(MemoryKv())
+        val now = 60_000L
+        store.saveSourceAnswer(7, SourceAnswer(now - 60_000, 2, false, listOf(story(1), story(2))))
+        store.saveQueue(ChangeQueue.of(listOf(Change(1, read = true))))
+        val result = SourceStories.load(
+            store, 7, session = { session }, now = { now },
+            fetch = { _, _ -> MinifluxClient.FeedAnswer.Ok(5, listOf(story(1), story(2), story(3))) },
+        )
+        assertEquals(4, result?.total) // the queued Mark as read wins over the fresh answer
+        assertEquals(listOf(2L, 3L), result?.stories?.map { it.id })
+        assertEquals(result, SourceStories.kept(store, 7))
+    }
+
+    @Test
+    fun loadWithoutAFreshAnswerAndNoSessionKeepsNothing() = runBlocking {
+        val store = Store(MemoryKv())
+        var fetched = 0
+        val result = SourceStories.load(
+            store, 7, session = { null }, now = { 1_000L },
+            fetch = { _, _ -> fetched++; MinifluxClient.FeedAnswer.Ok(1, listOf(story(1))) },
+        )
+        assertEquals(0, fetched)
+        assertNull(result)
+        assertTrue(store.getSourceAnswers().isEmpty())
+    }
+
+    @Test
+    fun loadGoneMarksTheSource() = runBlocking {
+        val store = Store(MemoryKv())
+        store.saveSourceAnswer(7, SourceAnswer(1, 4, false, listOf(story(1))))
+        val result = SourceStories.load(
+            store, 7, session = { session }, now = { 60_000L },
+            fetch = { _, _ -> MinifluxClient.FeedAnswer.Gone },
+        )
+        assertTrue(result!!.gone)
+        assertTrue(result.stories.isEmpty())
+        assertEquals(4, result.total)
+        assertTrue(SourceStories.kept(store, 7)!!.gone)
+    }
+
+    @Test
+    fun loadRefusedStopsLikeTheRefresher() = runBlocking {
+        val store = Store(MemoryKv())
+        store.saveSourceAnswer(7, SourceAnswer(1, 4, false, listOf(story(1))))
+        val result = SourceStories.load(
+            store, 7, session = { session }, now = { 60_000L },
+            fetch = { _, _ -> MinifluxClient.FeedAnswer.Refused },
+        )
+        assertTrue(store.isAuthInvalid())
+        assertEquals(SourceAnswer(1, 4, false, listOf(story(1))), result)
+        assertFalse(SourceStories.kept(store, 7)!!.gone)
+    }
+
+    @Test
+    fun loadOtherFailureKeepsTheKeptAnswer() = runBlocking {
+        val store = Store(MemoryKv())
+        val kept = SourceAnswer(1, 4, false, listOf(story(1)))
+        store.saveSourceAnswer(7, kept)
+        val result = SourceStories.load(
+            store, 7, session = { session }, now = { 60_000L },
+            fetch = { _, _ -> throw java.io.IOException("offline") },
+        )
+        assertEquals(kept, result)
+        assertEquals(kept, SourceStories.kept(store, 7))
+    }
+
+    @Test
+    fun loadStoresNothingWhenTheAccountChanged() = runBlocking {
+        val store = Store(MemoryKv())
+        val sessions = mutableListOf(session, other)
+        val result = SourceStories.load(
+            store, 7, session = { sessions.removeAt(0) }, now = { 60_000L },
+            fetch = { _, _ -> MinifluxClient.FeedAnswer.Ok(3, listOf(story(1))) },
+        )
+        assertNull(result)
+        assertTrue(store.getSourceAnswers().isEmpty())
+    }
+}
+
+class SourceIconsTest {
+
+    @Test
+    fun parseDataOnlyTakesBase64Images() {
+        assertEquals("hello", SourceIcons.parseData("image/png;base64,aGVsbG8=")?.let { String(it) })
+        assertNull(SourceIcons.parseData("image/png,aGVsbG8="))
+        assertNull(SourceIcons.parseData("text/html;base64,aGVsbG8="))
+        assertNull(SourceIcons.parseData("image/png;base64,!!!"))
+        assertNull(SourceIcons.parseData(""))
+    }
+
+    @Test
+    fun sampleForBringsBothSidesUnderTheLimit() {
+        assertEquals(1, SourceIcons.sampleFor(100, 80, 128))
+        assertEquals(8, SourceIcons.sampleFor(1024, 300, 128))
+        assertEquals(32, SourceIcons.sampleFor(4000, 3000, 128))
+        assertEquals(1, SourceIcons.sampleFor(-1, -1, 128))
     }
 }

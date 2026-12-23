@@ -12,6 +12,15 @@
     <string name="widget_unread">Unread count</string>
     <string name="widget_unread_desc">Your unread count, and a button that reads the Essentials aloud</string>
     <string name="widget_unread_label">unread</string>
+    <string name="widget_source">Source</string>
+    <string name="widget_source_desc">The unread stories of one source you choose</string>
+    <string name="widget_choose_source">Choose a source</string>
+    <string name="widget_source_gone">This source is no longer available. Tap to choose another.</string>
+    <string name="widget_nothing_unread">Nothing unread here</string>
+    <string name="widget_loading">Loading</string>
+    <string name="widget_search_sources">Search sources</string>
+    <string name="widget_no_sources_yet">Open NewsFlux once so that your sources appear here</string>
+    <string name="widget_current_choice">Selected source</string>
     <string name="widget_refresh">Refresh</string>
     <string name="widget_empty">Nothing unread</string>
     <string name="widget_signed_out">Open NewsFlux to sign in</string>

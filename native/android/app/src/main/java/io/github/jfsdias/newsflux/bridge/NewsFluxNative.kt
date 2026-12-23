@@ -30,6 +30,7 @@ import io.github.jfsdias.newsflux.core.MinifluxClient
 import io.github.jfsdias.newsflux.core.NotificationSettings
 import io.github.jfsdias.newsflux.core.Routes
 import io.github.jfsdias.newsflux.core.Snapshot
+import io.github.jfsdias.newsflux.core.Source
 import io.github.jfsdias.newsflux.core.SpeechItem
 import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.fold.FoldTracker
@@ -246,6 +247,49 @@ class NewsFluxNative : Plugin() {
             val result = JSObject()
             result.put("snapshot", snapshot?.toJson() ?: JSONObject.NULL)
             call.resolve(result)
+        }
+    }
+
+    // --------------------------------------------------------------- sources
+
+    /**
+     * The sources the reader can open, in its own order and without the hidden
+     * ones. At most 2000, each with a positive id and a non-blank title (cut at
+     * 500 characters); anything malformed rejects INVALID_ARGUMENT. Deleted with
+     * the session, so another account never sees them.
+     */
+    @PluginMethod
+    fun publishSources(call: PluginCall) {
+        val arr = call.getArray("sources")
+        if (arr == null) {
+            call.reject("INVALID_ARGUMENT: sources must be an array", "INVALID_ARGUMENT")
+            return
+        }
+        executor.execute {
+            val sources = Source.parseList(arr)
+            if (sources == null) {
+                call.reject("INVALID_ARGUMENT: at most 2000 sources, each with a positive id and a non-blank title", "INVALID_ARGUMENT")
+                return@execute
+            }
+            store().saveSources(sources)
+            Widgets.refreshAll(requireContext())
+            call.resolve()
+        }
+    }
+
+    /** The launcher asks to add a Home screen icon that opens the source. */
+    @PluginMethod
+    fun pinSource(call: PluginCall) {
+        val idRaw = call.data.opt("id")
+        val title = call.getString("title", "") ?: ""
+        if (idRaw !is Number || idRaw.toLong() <= 0 || title.isBlank()) {
+            call.reject("INVALID_ARGUMENT: id must be a positive number and title a non-blank string", "INVALID_ARGUMENT")
+            return
+        }
+        val id = idRaw.toLong()
+        executor.execute {
+            val asked = kotlinx.coroutines.runBlocking { Shortcuts.pinSource(requireContext(), id, title) }
+            call.resolve(JSObject().put("asked", asked))
         }
     }
 
