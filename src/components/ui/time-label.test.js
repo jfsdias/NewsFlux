@@ -16,6 +16,8 @@ const { default: ArticleEnd } = await load("/src/components/Article/ArticleEnd.j
 const { default: ReaderCommandsContext } = await load("/src/contexts/reader-commands-context.js")
 const { UpdatedLabel } = await load("/src/components/Article/ListHeaderControls.jsx")
 const { updateSettings } = await load("/src/store/settingsState.js")
+const { default: useDateLabels } = await load("/src/hooks/useDateLabels.js")
+const { formatDayTime } = await load("/src/utils/date.js")
 const { currentDayState } = await load("/src/store/clockState.js")
 const { default: phrases } = await load("/src/locales/pt-BR.json")
 const english = polyglotState.get()
@@ -122,6 +124,20 @@ test("a new language reaches the times and the reading time of a row already dra
   )
   dayjs.locale("en")
   assert.match(container.textContent, /4 minutos/)
+})
+
+test("a time of another day says which day, in the current language", async () => {
+  const Fetched = () => {
+    const { formatDayTime } = useDateLabels()
+    return formatDayTime(ago(0), new Date(2026, 5, 11).getTime())
+  }
+  const { container } = await render(createElement(Fetched))
+  assert.equal(container.textContent, "Wed 9:00 PM")
+  dayjs.locale("pt-br")
+  await act(async () => polyglotState.set({ ...english }))
+  dayjs.locale("en")
+  assert.equal(container.textContent, "qua 21:00")
+  assert.equal(formatDayTime(ago(0), START), "9:00 PM")
 })
 
 test("the current day changes at midnight, not at every tick", async () => {

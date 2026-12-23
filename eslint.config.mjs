@@ -224,6 +224,7 @@ export default [
             {
               name: "@/utils/date",
               importNames: [
+                "formatDayTime",
                 "formatLocalizedDate",
                 "formatSectionDate",
                 "formatShortDate",
@@ -233,6 +234,10 @@ export default [
                 "generateRelativeTime",
               ],
               message: "Use @/hooks/useDateLabels or @/components/ui/TimeLabel.",
+            },
+            {
+              name: "dayjs",
+              message: "Its locale is the language: format in @/utils/date, read by useDateLabels.",
             },
           ],
         },

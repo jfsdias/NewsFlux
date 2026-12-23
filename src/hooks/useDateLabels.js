@@ -4,6 +4,7 @@ import { computed } from "nanostores"
 import { polyglotState } from "@/hooks/useLanguage"
 import { clockState } from "@/store/clockState"
 import {
+  formatDayTime,
   formatLocalizedDate,
   formatSectionDate,
   formatShortDate,
@@ -17,6 +18,11 @@ import {
 // would keep their first answer for ever. Here they are new functions whenever that answer can
 // change, which is what makes the component ask again.
 const dateLabelsState = computed(polyglotState, () => ({
+  /**
+   * @param {string} date
+   * @param {number} today
+   */
+  formatDayTime: (date, today) => formatDayTime(date, today),
   /** @param {string} date */
   formatLocalizedDate: (date) => formatLocalizedDate(date),
   /** @param {string} date */

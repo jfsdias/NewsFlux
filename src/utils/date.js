@@ -34,6 +34,12 @@ export const formatShortDate = (dateString) => {
   return date.format(date.isSame(dayjs(), "year") ? "MMM D" : "ll")
 }
 
+// "9:40 PM" on the given day, "Tue 9:40 PM" on another one.
+export const formatDayTime = (dateString, today) => {
+  const date = dayjs(dateString)
+  return date.format(date.isSame(today, "day") ? "LT" : "ddd LT")
+}
+
 export const generateReadableDate = (dateString) => dayjs(dateString).format("dddd · LL · LT")
 
 // `asOf` (optional, ms or date) freezes the reference time, e.g. a Home snapshot that must not drift.
