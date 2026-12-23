@@ -36,11 +36,15 @@ import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.fold.FoldTracker
 import io.github.jfsdias.newsflux.listen.Listen
 import io.github.jfsdias.newsflux.ml.MlKit
+import io.github.jfsdias.newsflux.ml.PhoneModel
+import io.github.jfsdias.newsflux.ml.SummaryText
 import io.github.jfsdias.newsflux.notify.DigestScheduler
 import io.github.jfsdias.newsflux.notify.Notifier
 import io.github.jfsdias.newsflux.notify.RefreshWorker
 import io.github.jfsdias.newsflux.shortcuts.Shortcuts
 import io.github.jfsdias.newsflux.widget.Widgets
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
 import java.net.InetAddress
@@ -589,21 +593,96 @@ class NewsFluxNative : Plugin() {
 
     // ------------------------------------------------------------ intelligence
 
-    @PluginMethod
-    fun intelligence(call: PluginCall) {
-        val result = JSObject()
-        result.put("summarize", false)
-        result.put("reason", "On-device summarization is not available on Android for the requested language")
-        result.put("translate", true)
-        call.resolve(result)
+    private val summaryScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    private val summaryLock = Any()
+    private var currentSummary: Pair<String, kotlinx.coroutines.Job>? = null
+
+    private fun intelligenceJson(i: PhoneModel.Intelligence): JSObject = JSObject()
+        .put("summarize", i.summarize)
+        .put("translate", true)
+        .put("name", PhoneModel.NAME)
+        .put("reason", i.reason)
+        .put("progress", i.progress ?: JSONObject.NULL)
+
+    fun emitIntelligenceChanged(i: PhoneModel.Intelligence) {
+        notifyListeners("intelligenceChanged", intelligenceJson(i), true)
     }
 
+    fun emitSummaryProgress(requestId: String, text: String) {
+        notifyListeners("summaryProgress", JSObject().put("requestId", requestId).put("text", text), true)
+    }
+
+    /** On-device abilities only; asked again when the app comes back to the front. Never crashes: phones without AICore answer UNAVAILABLE. */
+    @PluginMethod
+    fun intelligence(call: PluginCall) {
+        executor.execute {
+            val i = kotlinx.coroutines.runBlocking { PhoneModel.intelligence() }
+            call.resolve(intelligenceJson(i))
+        }
+    }
+
+    /** Starts the download of the phone's model after a tap; resolves with the current Intelligence, intelligenceChanged tells the rest. */
+    @PluginMethod
+    fun prepareIntelligence(call: PluginCall) {
+        executor.execute {
+            val current = kotlinx.coroutines.runBlocking {
+                PhoneModel.prepare { i -> emitIntelligenceChanged(i) }
+            }
+            call.resolve(intelligenceJson(current))
+        }
+    }
+
+    /**
+     * One summary written by the phone's model; summaryProgress tells what is
+     * written so far. A newer request cancels the previous one, which rejects
+     * with CANCELLED. No text, title or answer is ever logged: rejects carry codes only.
+     */
     @PluginMethod
     fun summarize(call: PluginCall) {
-        call.reject(
-            "UNAVAILABLE: no on-device summarization model for the requested language is available on Android",
-            "UNAVAILABLE",
-        )
+        val requestId = call.getString("requestId") ?: ""
+        val title = call.getString("title", "") ?: ""
+        val text = call.getString("text") ?: ""
+        val language = call.getString("language", "") ?: ""
+        val length = call.getString("length", "standard") ?: "standard"
+        if (requestId.isEmpty() || requestId.length > 100 || text.isEmpty() ||
+            length !in listOf("brief", "standard", "detailed")
+        ) {
+            call.reject("INVALID_ARGUMENT: requestId, a non-empty text and length brief|standard|detailed are required", "INVALID_ARGUMENT")
+            return
+        }
+        summaryScope.launch {
+            // The reader shows one summary at a time: the newest request wins.
+            synchronized(summaryLock) {
+                currentSummary?.second?.cancel()
+                currentSummary = requestId to (coroutineContext[Job] ?: return@launch)
+            }
+            try {
+                val written = PhoneModel.summarize(
+                    title, text, language, SummaryText.Length.of(length),
+                ) { piece -> emitSummaryProgress(requestId, piece) }
+                call.resolve(JSObject().put("text", written))
+            } catch (e: PhoneModel.SummaryError) {
+                call.reject(e.code, e.code)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                call.reject("CANCELLED", "CANCELLED")
+            } catch (_: Exception) {
+                call.reject("UNAVAILABLE", "UNAVAILABLE")
+            } finally {
+                synchronized(summaryLock) {
+                    if (currentSummary?.first == requestId) currentSummary = null
+                }
+            }
+        }
+    }
+
+    /** Stops that summary; its summarize rejects with CANCELLED. Nothing happens when it already ended. */
+    @PluginMethod
+    fun cancelSummary(call: PluginCall) {
+        val requestId = call.getString("requestId") ?: ""
+        synchronized(summaryLock) {
+            if (currentSummary?.first == requestId) currentSummary?.second?.cancel()
+        }
+        call.resolve()
     }
 
     @PluginMethod

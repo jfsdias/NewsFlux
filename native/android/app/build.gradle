@@ -14,6 +14,7 @@ def androidxGlanceVersion = rootProject.ext.androidxGlanceVersion
 def androidxMedia3Version = rootProject.ext.androidxMedia3Version
 def mlkitLanguageIdVersion = rootProject.ext.mlkitLanguageIdVersion
 def mlkitTranslateVersion = rootProject.ext.mlkitTranslateVersion
+def mlkitGenaiPromptVersion = rootProject.ext.mlkitGenaiPromptVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
 def composeBomVersion = rootProject.ext.composeBomVersion
 def junitVersion = rootProject.ext.junitVersion
@@ -103,6 +104,8 @@ dependencies {
     implementation "androidx.media:media:1.7.0"
     implementation "com.google.mlkit:language-id:$mlkitLanguageIdVersion"
     implementation "com.google.mlkit:translate:$mlkitTranslateVersion"
+    // Gemini Nano on the phone through the ML Kit Prompt API (summaries only).
+    implementation "com.google.mlkit:genai-prompt:$mlkitGenaiPromptVersion"
 
     implementation platform("androidx.compose:compose-bom:$composeBomVersion")
     implementation 'androidx.compose.ui:ui'

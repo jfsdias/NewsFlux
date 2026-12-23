@@ -17,6 +17,7 @@ ext {
     androidxMedia3Version = '1.11.2'
     mlkitLanguageIdVersion = '17.0.6'
     mlkitTranslateVersion = '17.0.3'
+    mlkitGenaiPromptVersion = '1.0.0'
     coreSplashScreenVersion = '1.2.0'
     androidxWebkitVersion = '1.17.1'
     junitVersion = '4.13.2'
