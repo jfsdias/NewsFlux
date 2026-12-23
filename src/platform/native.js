@@ -43,7 +43,30 @@ if (native) {
   )
   if (Capacitor.getPlatform() === "android") {
     void App.addListener("backButton", () => goBack(history, () => App.minimizeApp()))
+    leaveLastBackToAndroid()
   }
+}
+
+// With nothing left to go back to, the gesture belongs to the system, which shows the Home screen
+// behind the app while the finger moves. The sheets push their own entry without the router.
+function leaveLastBackToAndroid() {
+  let ours = null
+  const update = () => {
+    const next = history.state?.idx > 0
+    if (next !== ours) {
+      ours = next
+      void App.toggleBackButtonHandler({ enabled: next }).catch(() => {})
+    }
+  }
+  for (const name of ["pushState", "replaceState"]) {
+    const original = history[name].bind(history)
+    history[name] = (...entry) => {
+      original(...entry)
+      update()
+    }
+  }
+  globalThis.addEventListener("popstate", update)
+  update()
 }
 
 // A bundled reader has no Workbox route. Recover failed images from the same
