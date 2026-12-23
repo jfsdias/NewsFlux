@@ -25,9 +25,11 @@ const maxIdOf = (entries) => {
 }
 
 /**
- * Loads the panorama rows for one run. Pages go newest id first — `afterEntryId` is the cached
- * `maxId` (only what is new), `beforeEntryId` the smallest id of the previous page — one request at
- * a time, stopping at a page shorter than `pageSize` or at `maxPages`. Returns
+ * Loads the panorama rows for one run. Pages go newest id first — every page of the run sends the
+ * CACHED `maxId` as `afterEntryId` (only what is new; raising it mid-run would make "after the newest
+ * and before the previous page's smallest" an empty range), `beforeEntryId` the smallest id of the
+ * previous page — one request at a time, stopping at a page shorter than `pageSize` or at
+ * `maxPages`. Returns
  * `{ rows, maxId, complete }`, or null when `isCurrent()` turned false (the result is discarded).
  *
  * A failed or offline answer throws nothing: the cached rows come back with `complete: false` and
@@ -52,7 +54,7 @@ const loadPanoramaRows = async ({ cache, api, now, isCurrent, pageSize = 500, ma
     try {
       response = await api.getPanoramaEntries({
         publishedAfter,
-        afterEntryId: maxId,
+        afterEntryId: cachedMaxId,
         beforeEntryId,
         limit: pageSize,
       })
