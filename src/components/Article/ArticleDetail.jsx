@@ -49,6 +49,7 @@ import usePhotoSlider from "@/hooks/usePhotoSlider"
 import usePullToNext from "@/hooks/usePullToNext"
 import useReaderCommands from "@/hooks/useReaderCommands"
 import useReaderContinuity from "@/hooks/useReaderContinuity"
+import useReaderPhotoSlider from "@/hooks/useReaderPhotoSlider"
 import useReaderResizeAnchor from "@/hooks/useReaderResizeAnchor"
 import useReaderTint from "@/hooks/useReaderTint"
 import useReaderWidth from "@/hooks/useReaderWidth"
@@ -185,11 +186,7 @@ const ArticleDetail = forwardRef((_, ref) => {
     scrollRef: scrollContainerRef,
   })
   const readPresentationRef = useRef({ handled: false, key: null })
-  const photoSliderSessionRef = useRef(null)
-  const preparedPhotoSliderSessionRef = useRef(false)
-  const previousPhotoSliderVisibleRef = useRef(false)
   const [enclosuresOpenState, setEnclosuresOpenState] = useState({ articleId: null, open: false })
-  const [hasOpenedPhotoSlider, setHasOpenedPhotoSlider] = useState(false)
   const [optimizedReadingKey, setOptimizedReadingKey] = useState(null)
   const optimizedReadingScope = `${sessionRevision}:${location.key}:${activeContent.id}`
   const canOptimizeReading = !isArticleBodyPending && Boolean(renderableContentHtml)
@@ -255,14 +252,20 @@ const ArticleDetail = forwardRef((_, ref) => {
 
   const {
     completePhotoSliderClose,
+    handlePhotoSliderExited,
+    handlePhotoSliderExiting,
+    handlePhotoSliderView,
+    hasOpenedPhotoSlider,
     isPhotoSliderCloseRequested,
     isPhotoSliderVisible,
-    markPhotoSliderClosing,
-    openPhotoSlider,
-    resetPhotoSlider,
     selectedIndex,
-    setSelectedIndex,
-  } = usePhotoSlider()
+    togglePhotoSlider,
+  } = useReaderPhotoSlider({
+    articleId: activeContent.id,
+    getVisibleAttachments: () => visibleAttachments,
+    scrollContainerRef,
+    setEnclosuresOpenState,
+  })
 
   // The summary sheet is the reader's one summary surface. Summarize (the reader bar, its compact
   // bar or More sheet) and hold-to-summarize (touch and pen: a held press in the reading column)
@@ -343,39 +346,6 @@ const ArticleDetail = forwardRef((_, ref) => {
     setHoldSummaryEntryId(activeContent.id)
   }, [pendingShortcutReturn, activeContent.id])
 
-  const capturePhotoSliderSession = useCallback(
-    (index, { targetElement = null } = {}) => {
-      const scrollElement = scrollContainerRef.current?.getScrollElement()
-      if (!scrollElement) {
-        return false
-      }
-
-      const openingTarget = targetElement?.isConnected ? targetElement : null
-      photoSliderSessionRef.current = {
-        articleId: activeContent.id,
-        currentIndex: index,
-        hasViewedDifferentSlide: false,
-        openingIndex: index,
-        openingInstanceId: openingTarget?.dataset.articleImageInstance ?? null,
-        openingScrollTop: scrollElement.scrollTop,
-        openingTarget,
-        openingViewportCenter: scrollElement.scrollTop + scrollElement.clientHeight / 2,
-        pendingReturnIndex: null,
-      }
-      return true
-    },
-    [activeContent.id],
-  )
-
-  const togglePhotoSlider = useCallback(
-    (index, source) => {
-      preparedPhotoSliderSessionRef.current = capturePhotoSliderSession(index, source)
-      setHasOpenedPhotoSlider(true)
-      openPhotoSlider(index)
-    },
-    [capturePhotoSliderSession, openPhotoSlider],
-  )
-
   const lightboxAnimationConfig = useMemo(() => {
     if (prefersReducedMotion) {
       return { fade: 0, navigation: 0 }
@@ -408,71 +378,6 @@ const ArticleDetail = forwardRef((_, ref) => {
       ? articleTranslation.view.nodes
       : null
 
-  const handlePhotoSliderView = ({ index }) => {
-    const session = photoSliderSessionRef.current
-    if (session) {
-      session.currentIndex = index
-      if (index !== session.openingIndex) {
-        session.hasViewedDifferentSlide = true
-      }
-    }
-    setSelectedIndex(index)
-  }
-
-  const handlePhotoSliderExiting = () => {
-    markPhotoSliderClosing()
-
-    const session = photoSliderSessionRef.current
-    if (!session || session.articleId !== activeContent.id) {
-      return
-    }
-
-    const index = session.currentIndex
-    session.pendingReturnIndex = index
-
-    const isAttachmentSlide = visibleAttachments.some(
-      ({ galleryIndex }) => Number.isInteger(galleryIndex) && galleryIndex === index,
-    )
-    if (isAttachmentSlide) {
-      setEnclosuresOpenState({ articleId: activeContent.id, open: true })
-    }
-  }
-
-  const handlePhotoSliderExited = () => {
-    const session = photoSliderSessionRef.current
-    const scrollElement = scrollContainerRef.current?.getScrollElement()
-
-    if (
-      !session ||
-      session.pendingReturnIndex === null ||
-      !scrollElement ||
-      session.articleId !== activeContent.id
-    ) {
-      return
-    }
-
-    const galleryIndex = session.pendingReturnIndex
-    session.pendingReturnIndex = null
-    const isCurrentSession = () => photoSliderSessionRef.current === session
-
-    void returnToArticleImage({
-      galleryIndex,
-      hasViewedDifferentSlide: session.hasViewedDifferentSlide,
-      isCurrent: isCurrentSession,
-      openingIndex: session.openingIndex,
-      openingInstanceId: session.openingInstanceId,
-      openingScrollTop: session.openingScrollTop,
-      openingTarget: session.openingTarget,
-      openingViewportCenter: session.openingViewportCenter,
-      scrollElement,
-    }).then(() => {
-      if (isCurrentSession()) {
-        photoSliderSessionRef.current = null
-      }
-      return null
-    })
-  }
-
   const handleEnclosuresOpenChange = (open) => {
     setEnclosuresOpenState({ articleId: activeContent.id, open })
   }
@@ -494,36 +399,6 @@ const ArticleDetail = forwardRef((_, ref) => {
         reducedTransparency,
       })
     : undefined
-
-  useLayoutEffect(() => {
-    return () => {
-      photoSliderSessionRef.current = null
-      preparedPhotoSliderSessionRef.current = false
-      previousPhotoSliderVisibleRef.current = false
-      resetPhotoSlider()
-    }
-  }, [activeContent.id, resetPhotoSlider])
-
-  useLayoutEffect(() => {
-    const wasPhotoSliderVisible = previousPhotoSliderVisibleRef.current
-
-    if (isPhotoSliderVisible && !wasPhotoSliderVisible) {
-      if (!preparedPhotoSliderSessionRef.current) {
-        capturePhotoSliderSession(selectedIndex)
-      }
-      preparedPhotoSliderSessionRef.current = false
-    } else if (!isPhotoSliderVisible) {
-      preparedPhotoSliderSessionRef.current = false
-    }
-
-    previousPhotoSliderVisibleRef.current = isPhotoSliderVisible
-  }, [capturePhotoSliderSession, isPhotoSliderVisible, selectedIndex])
-
-  useEffect(() => {
-    if (isPhotoSliderVisible) {
-      setHasOpenedPhotoSlider(true)
-    }
-  }, [isPhotoSliderVisible])
 
   // pretty footnotes
   useEffect(() => {
