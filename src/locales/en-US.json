@@ -1181,7 +1181,7 @@
     "offline_status_loading": "Checking downloaded articles...",
     "offline_status_error": "Downloaded articles could not be read on this device.",
     "offline_status_unsupported": "This browser cannot keep articles offline.",
-    "offline_storage_persistent": "The browser keeps them until you remove them.",
+    "offline_storage_persistent": "They stay until you remove them.",
     "offline_storage_best_effort": "The browser may remove them when space runs low.",
     "offline_storage_best_effort_app": "The phone may remove them when space runs low.",
     "offline_sync_label": "Sync downloaded articles",

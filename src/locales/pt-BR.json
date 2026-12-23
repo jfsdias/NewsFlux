@@ -1181,7 +1181,7 @@
     "offline_status_loading": "Verificando artigos baixados...",
     "offline_status_error": "Os artigos baixados não puderam ser lidos neste dispositivo.",
     "offline_status_unsupported": "Este navegador não consegue manter artigos offline.",
-    "offline_storage_persistent": "O navegador os mantém até você removê-los.",
+    "offline_storage_persistent": "Eles ficam até você removê-los.",
     "offline_storage_best_effort": "O navegador pode removê-los quando o espaço estiver acabando.",
     "offline_storage_best_effort_app": "O telefone pode removê-los quando faltar espaço.",
     "offline_sync_label": "Sincronizar artigos baixados",
