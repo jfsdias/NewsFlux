@@ -179,6 +179,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "NF-READER-BAR-2", state: "PASSED" },
   { id: "NF-RTHEME-1", state: "PASSED" },
   { id: "NF-RTHEME-2", state: "PASSED" },
+  { id: "NF-RTHEME-3", state: "PASSED" },
   { id: "NF-READER-EXTRAS-1", state: "PASSED" },
   { id: "NF-READER-EXTRAS-2", state: "PASSED" },
   { id: "HOME-ESS-1-390-light", state: "PASSED" },

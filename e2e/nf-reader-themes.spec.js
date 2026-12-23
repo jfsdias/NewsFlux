@@ -136,3 +136,66 @@ test("NF-RTHEME-2: Auto matches the app theme, Light and Sepia repaint the reade
   await expect.poll(leading).toBeCloseTo(1.5, 1)
   expect(errors).toEqual([])
 })
+
+test("NF-RTHEME-3: the saved star is the same gold as in the lists and focus follows the accent, in every reader theme", async ({
+  openApp,
+}) => {
+  const { page } = await openApp({
+    path: "/all/entry/3",
+    width: 420,
+    height: 912,
+    touch: true,
+    settings: { markReadBy: "manually", themeMode: "dark", themeColor: "Green" },
+  })
+  const star = page.locator('.reader-rail__button[data-tone="later"]')
+  await expect(star).toBeVisible()
+
+  // The colours as painted: the icon, and its circle over the bar.
+  const painted = () =>
+    star.evaluate((button) => {
+      const canvas = document.createElement("canvas")
+      const context = canvas.getContext("2d")
+      const paint = (...layers) => {
+        for (const layer of layers) {
+          context.fillStyle = layer
+          context.fillRect(0, 0, 1, 1)
+        }
+        return `rgb(${[...context.getImageData(0, 0, 1, 1).data].slice(0, 3).join(", ")})`
+      }
+      const style = getComputedStyle(button)
+      const icon = getComputedStyle(button.querySelector(".reader-rail__icon"))
+      return {
+        circle: paint(style.getPropertyValue("--imm-bar-solid"), icon.backgroundColor),
+        favorite: paint(style.getPropertyValue("--nf-favorite")),
+        focus: style.getPropertyValue("--nf-accent-focus").toLowerCase(),
+        icon: paint(icon.color),
+      }
+    })
+
+  // Auto, then the themes that repaint the reader. Sepia and Warm night bring their own accent.
+  const focusByTheme = {
+    auto: "#7de5a7",
+    dark: "#7de5a7",
+    black: "#7de5a7",
+    "warm-night": "#e0a35f",
+    light: "#2b8a3e",
+    sepia: "#9a4a14",
+  }
+  for (const pressed of ["false", "true"]) {
+    await expect(star).toHaveAttribute("aria-pressed", pressed)
+    for (const [theme, focus] of Object.entries(focusByTheme)) {
+      await page.locator(".article-container").evaluate((container, name) => {
+        if (name === "auto") {
+          delete container.dataset.readerTheme
+        } else {
+          container.dataset.readerTheme = name
+        }
+      }, theme)
+      const colours = await painted()
+      expect(colours.icon, `${theme}: icon`).toBe(colours.favorite)
+      expect(contrast(colours.icon, colours.circle), `${theme}: contrast`).toBeGreaterThanOrEqual(3)
+      expect(colours.focus, `${theme}: focus`).toBe(focus)
+    }
+    await star.tap()
+  }
+})

@@ -43,7 +43,7 @@
 }
 
 .reader-coach__skip:focus-visible {
-  outline: 3px solid #9bbaff;
+  outline: 3px solid var(--nf-accent-focus-on-dark, #9bbaff);
   outline-offset: 3px;
 }
 
@@ -138,8 +138,8 @@
 }
 
 .reader-coach__button-circle[data-tone="later"] .reader-coach__button-icon {
-  background: rgb(77 148 255 / 30%);
-  color: #b5d2ff;
+  background: rgb(255 200 87 / 22%);
+  color: #ffc857;
 }
 
 .reader-coach__button-circle[data-tone="dismiss"] .reader-coach__button-icon {
