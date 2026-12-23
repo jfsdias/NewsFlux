@@ -131,6 +131,8 @@ const ReaderArticleHeader = ({
       </div>
     </div>
   )
+
+  return articleHeader
 }
 
 export default ReaderArticleHeader
