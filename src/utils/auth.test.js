@@ -14,7 +14,11 @@ const hooks = registerHooks({
   },
 })
 
-const { default: isValidAuth, isLegacyPasswordAuth } = await import("./auth.js")
+const {
+  default: isValidAuth,
+  hasProvisionedApiKey,
+  isLegacyPasswordAuth,
+} = await import("./auth.js")
 
 hooks.deregister()
 
@@ -32,4 +36,13 @@ test("still rejects what is not a server address", () => {
     assert.equal(isValidAuth({ server, token: "token" }), false, server)
     assert.equal(isLegacyPasswordAuth({ server, username: "reader", password: "pw" }), false)
   }
+})
+
+test("the server's AI takes a pasted key in the phone app only", () => {
+  const pasted = { server: "https://miniflux.example", token: "key", apiKeyId: null }
+  assert.equal(hasProvisionedApiKey(pasted), false)
+  assert.equal(hasProvisionedApiKey({ ...pasted, apiKeyId: 9 }), true)
+  assert.equal(hasProvisionedApiKey(pasted, true), true)
+  // A password is never sent to it.
+  assert.equal(hasProvisionedApiKey({ username: "reader", password: "pw" }, true), false)
 })

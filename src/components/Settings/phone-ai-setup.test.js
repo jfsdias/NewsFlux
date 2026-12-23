@@ -7,7 +7,7 @@ import test, { after, afterEach } from "node:test"
 // eslint-disable-next-line import/extensions, import/no-relative-parent-imports -- Node ESM test support lives in scripts.
 import { createDomHarness } from "#scripts/support/dom-harness.js"
 
-// The phone app of a reader who gave no NewsFlux address, on a phone that has not got its AI yet:
+// The phone app of a reader who pasted an API key and gave no NewsFlux address, on a phone that has not got its AI yet:
 // the AI used to vanish from the whole app there, with nothing said.
 process.env.VITE_ARTICLE_INTELLIGENCE_ENABLED = "1"
 const dom = await createDomHarness({ mode: "native" })
@@ -28,7 +28,7 @@ const { applyDeviceIntelligence } = await dom.load("/src/platform/device-intelli
 const buttons = () =>
   [...document.querySelectorAll("button")].map((node) => node.textContent.trim())
 
-authState.set({ server: "https://miniflux.example", token: "key", apiKeyId: 9 })
+authState.set({ server: "https://miniflux.example", token: "key", apiKeyId: null })
 after(dom.close)
 afterEach(async () => {
   await dom.cleanup()

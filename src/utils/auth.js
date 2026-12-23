@@ -1,5 +1,9 @@
 import isURL from "validator/lib/isURL"
 
+// Node's direct tests load this file without the @ alias.
+// eslint-disable-next-line import/extensions, import/no-relative-parent-imports
+import { isNative } from "../platform/runtime.js"
+
 // A server on the home network has no dot in its host (http://localhost:8081, http://miniflux:8080).
 const isServerAddress = (server) => isURL(server, { require_protocol: true, require_tld: false })
 
@@ -32,8 +36,16 @@ export const isLegacyPasswordAuth = (auth = {}) => {
   return !token && Boolean(username && password)
 }
 
-export const hasProvisionedApiKey = (auth = {}) => {
+/**
+ * Whether the server's AI and learning may be asked with this session's key. The web wants the key
+ * NewsFlux made for itself; the phone app also takes the one the reader pasted, which only goes to
+ * the NewsFlux address the reader typed.
+ */
+export const hasProvisionedApiKey = (auth = {}, native = isNative) => {
   const { token, apiKeyId } = auth ?? {}
+  if (native) {
+    return Boolean(token)
+  }
   const numericId = Number(apiKeyId)
   return Boolean(token) && Number.isSafeInteger(numericId) && numericId > 0
 }
