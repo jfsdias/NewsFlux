@@ -267,13 +267,16 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
 
     @objc func setReading(_ call: CAPPluginCall) {
         let id = call.getInt("entryId")
+        let feed = call.dictionaryRepresentation["feedId"]
+        let from = Handoff.id(feed)
+        guard from != nil || feed == nil || feed is NSNull else { return invalid(call) }
         let title = String((call.getString("title") ?? "").prefix(500))
         let url = SafeAddress.web(call.getString("url") ?? "")
         let source = String((call.getString("source") ?? "").prefix(200))
         let text = String((call.getString("text") ?? "").prefix(SummaryText.maxText))
         Task { @MainActor in
             Reading.now = id.map { Reading(id: $0, title: title, source: source, address: url, text: text) }
-            self.reader?.setReading(id, title: title, url: url)
+            self.reader?.setReading(id, source: from, title: title, url: url)
             if let id { Notifier.remove([id]) }
             call.resolve()
         }

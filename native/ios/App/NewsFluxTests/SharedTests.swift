@@ -169,6 +169,30 @@ final class SharedTests: XCTestCase {
         }
     }
 
+    func testContinuingAStoryOnAnotherIPhone() {
+        let server = "https://example.org"
+        XCTAssertEqual(Handoff.digest(server), "50d7a905e3046b88")
+        let page = URL(string: "https://news.example.org/a")!
+        func arrival(_ info: [AnyHashable: Any]?, address: URL? = page, on: String? = server) -> Handoff.Arrival {
+            Handoff.arrival(info, address: address, server: on)
+        }
+        let sent = Handoff.info(entry: 5, source: 7, server: server)
+        XCTAssertEqual(arrival(sent), .launch(.story(5, in: 7)))
+        XCTAssertEqual(arrival(Handoff.info(entry: 5, source: nil, server: server)), .launch(.story(5)))
+        XCTAssertEqual(arrival(["entry": 5, "feed": 0, "server": Handoff.digest(server)]), .launch(.story(5)))
+        XCTAssertEqual(arrival(sent, on: "https://other.example.org"), .web(page))
+        XCTAssertEqual(arrival(sent, on: nil), .web(page))
+        XCTAssertEqual(arrival(sent, address: nil, on: nil), .home)
+        XCTAssertEqual(arrival(sent, address: URL(string: "newsflux://open/entry/5"), on: nil), .home)
+        XCTAssertEqual(arrival(nil), .web(page))
+        for bad: Any in [0, -1, 1.5, true, "5"] {
+            XCTAssertEqual(arrival(["entry": bad, "server": Handoff.digest(server)]), .web(page), "\(bad)")
+        }
+        for bad: Any in [-1, 1.5, true, "7"] {
+            XCTAssertEqual(arrival(["entry": 5, "feed": bad, "server": Handoff.digest(server)]), .web(page), "\(bad)")
+        }
+    }
+
     func testLinks() {
         func launch(_ text: String) -> Launch? { URL(string: text).flatMap(Launch.init(url:)) }
         XCTAssertEqual(launch("newsflux://open/catch-up"), .catchUp)

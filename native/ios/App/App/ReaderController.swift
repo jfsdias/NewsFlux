@@ -60,9 +60,9 @@ final class ReaderController: CAPBridgeViewController {
         native.foldChanged(next)
     }
 
-    /// The article open now: Handoff opens it in the browser of a nearby computer, and Siri knows
-    /// which story "this" is.
-    func setReading(_ id: Int?, title: String, url: URL?) {
+    /// The article open now: Handoff opens it on another iPhone or in the browser of a nearby computer,
+    /// and Siri knows which story "this" is.
+    func setReading(_ id: Int?, source: Int?, title: String, url: URL?) {
         guard let id else {
             userActivity?.invalidate()
             userActivity = nil
@@ -71,14 +71,20 @@ final class ReaderController: CAPBridgeViewController {
         let activity = NSUserActivity(activityType: Self.reading)
         activity.title = title
         activity.webpageURL = url
-        activity.isEligibleForHandoff = url != nil
+        var info: [String: Any] = [:]
+        if id > 0, let server = SessionVault.load()?.server {
+            info = Handoff.info(entry: id, source: source, server: server)
+            activity.userInfo = info
+            activity.requiredUserInfoKeys = Set(info.keys)
+        }
+        activity.isEligibleForHandoff = url != nil || !info.isEmpty
         activity.isEligibleForSearch = false
         activity.appEntityIdentifier = EntityIdentifier(for: StoryEntity.self, identifier: id)
         userActivity = activity
         activity.becomeCurrent()
     }
 
-    private static let reading = "\(Bundle.main.bundleIdentifier ?? "newsflux").reading"
+    static let reading = "\(Bundle.main.bundleIdentifier ?? "newsflux").reading"
 
     private func currentFold() -> Fold {
         guard #available(iOS 27.1, *), let web = webView,
