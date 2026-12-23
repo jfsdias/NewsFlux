@@ -22,7 +22,7 @@ export const deviceIntelligenceState = atom({
 export const phoneAiOfferedState = persistentAtom("nativePhoneAiOffered", "")
 
 /** What the system can add to the Home screen when asked: "essentials", "shortcut"... */
-export const addableItemsState = atom([])
+export const addableItemsState = atom(/** @type {string[]} */ ([]))
 
 /** The reading-aloud state of the native player (SpeechState in docs/native-bridge.md). */
 export const nativeSpeechState = atom({

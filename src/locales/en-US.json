@@ -846,7 +846,7 @@
     "device_reason_unavailable": "The phone's AI is not available now.",
     "device_error_blocked": "The phone's AI did not write about this story.",
     "device_error_busy": "The phone's AI is busy. Try again in a moment.",
-    "device_error_limit": "The phone gives apps no more AI for now. Try again later.",
+    "device_error_limit": "The phone gives apps no more AI for now. Try again in a while.",
     "device_error_language": "The phone's AI does not write in this language. Choose another one in Settings.",
     "device_error_background": "Keep NewsFlux open while the phone writes.",
     "device_error_unavailable": "The phone's AI could not write the summary. Try again."
