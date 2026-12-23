@@ -1,7 +1,9 @@
 // A browser-like page inside Node for component and hook tests: happy-dom for the document, Vite to
 // read the app's own JSX, CSS imports and "@/" paths. It has no layout — sizes are zero and nothing
 // scrolls — so what depends on geometry stays in the Playwright scenarios.
+import { mkdtempSync, rmSync } from "node:fs"
 import { createServer as createHttpServer } from "node:http"
+import { tmpdir } from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -63,8 +65,11 @@ export const createDomHarness = async ({ media = {} } = {}) => {
     import("react-dom/client"),
   ])
   const hmrServer = createHttpServer()
+  // Test files run at the same time: in one shared folder, a file can move the other's cache away.
+  const cacheDir = mkdtempSync(path.join(tmpdir(), "newsflux-dom-"))
   const vite = await createServer({
     appType: "custom",
+    cacheDir,
     configFile: false,
     logLevel: "error",
     optimizeDeps: { entries: [], include: [], noDiscovery: true },
@@ -118,6 +123,7 @@ export const createDomHarness = async ({ media = {} } = {}) => {
       }
       await vite.close()
       hmrServer.close()
+      rmSync(cacheDir, { recursive: true, force: true })
       await window.happyDOM.close()
     },
   }
