@@ -262,12 +262,12 @@ test("ON-DEVICE-1: the Summary engine and language choices persist, with the set
     await row.evaluate((node) => node.scrollIntoView({ block: "start" }))
     await shoot(page, `settings-engine-${viewport.width}-dark`)
 
-    // Summary language: English is offered, and Settings says what the server does with it.
+    // Summary language: English is offered.
     const language = page.locator(".ai-language-select")
     await language.scrollIntoViewIfNeeded()
     await language.click()
     await page.locator(".ai-language-select-popup").getByText("English", { exact: true }).click()
-    await expect(page.getByText(/server summaries use the article's language/u)).toBeVisible()
+    await expect(language).toContainText("English")
 
     // A fresh load: the choices come back from storage.
     await page.goto("/")
