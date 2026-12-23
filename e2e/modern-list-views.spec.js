@@ -323,7 +323,7 @@ test.describe("MODERN-LIST column rows", () => {
               .evaluateAll((els) => els.map((el) => el.getAttribute("aria-label"))),
           ).toEqual(["More list options", "Refresh", "Mark all as read"])
           await more.click()
-          expect(await chosen.getByRole("menuitem", { name: "Search" })).toBeVisible()
+          await expect(chosen.getByRole("menuitem", { name: "Search" })).toBeVisible()
           await chosen.keyboard.press("Escape")
           await expect(more).toBeFocused()
         }

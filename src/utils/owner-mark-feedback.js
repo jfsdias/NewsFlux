@@ -1,15 +1,9 @@
-import { createElement } from "react"
-
-import {
-  createTimedOneShotActionStore,
-  UNDO_BUTTON_CLASS_NAME,
-  UNDO_SNACKBAR_CLASS_NAME,
-} from "./mark-all-read-undo"
+import { createTimedOneShotActionStore } from "./mark-all-read-undo"
 import { dismissUndoNotice, showUndoNotice } from "./undo-notice"
 
 // Owner marks commit at once and offer Undo for about 4 seconds (DESIGN.md §5.3: every
-// reversible action commits at once, Undo in a toast ~4 s, no confirm dialog). The offer itself
-// lives in the list's or Home's chrome (undo-notice.js); the snackbar stays as the fallback.
+// reversible action commits at once, no confirm dialog). The offer itself lives in the list's or
+// Home's chrome (undo-notice.js); the snackbar stays as the fallback.
 const OWNER_MARK_UNDO_DURATION_MS = 4000
 
 const ownerMarkUndoActions = createTimedOneShotActionStore()

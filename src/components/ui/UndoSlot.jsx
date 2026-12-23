@@ -1,7 +1,7 @@
 import { IconUndo } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { useEffect, useId } from "react"
+import { useEffect, useId, useRef } from "react"
 
 import CustomTooltip from "./CustomTooltip"
 
@@ -25,7 +25,9 @@ const UndoSlot = ({ className, look = "round", plain = false }) => {
   const { polyglot } = useStore(polyglotState)
   const statusId = useId()
 
-  useEffect(() => registerUndoSlot(), [])
+  const statusRef = useRef(null)
+
+  useEffect(() => registerUndoSlot(() => statusRef.current), [])
 
   const label = polyglot.t("actions.undo")
   const button = notice ? (
@@ -48,7 +50,12 @@ const UndoSlot = ({ className, look = "round", plain = false }) => {
 
   return (
     <>
-      <span className="a11y-visually-hidden nf-undo-status" id={statusId} role="status">
+      <span
+        ref={statusRef}
+        className="a11y-visually-hidden nf-undo-status"
+        id={statusId}
+        role="status"
+      >
         {notice ? (
           <>
             <span>{notice.message}</span>

@@ -57,6 +57,7 @@ const notice = (overrides = {}) => ({
 test("show publishes the notice and its own timer expires it", () => {
   const { clock, state, store } = createHarness()
   let closed = 0
+  store.registerUndoSlot()
   store.show(notice({ onClose: () => (closed += 1) }))
 
   assert.equal(state.get().id, "notice-1")
@@ -73,6 +74,7 @@ test("show replaces the current notice: its onClose runs and it never expires on
   const { calls, clock, state, store } = createHarness()
   let firstClosed = 0
   let secondClosed = 0
+  store.registerUndoSlot()
   store.show(notice({ id: "first", onClose: () => (firstClosed += 1) }))
   store.show(notice({ id: "second", onClose: () => (secondClosed += 1) }))
 
@@ -116,10 +118,11 @@ test("with no slot, the notice moves to the Arco snackbar after 300 ms for the r
   assert.equal(config.title, "2 articles marked as read")
   assert.equal(config.duration, 8000 - UNDO_NOTICE_FALLBACK_DELAY_MS)
   assert.equal(config.className, "nf-snackbar")
-  // The notice stays in the atom (the slot may still appear) until it expires.
-  assert.equal(state.get()?.id, "n")
-  clock.advance(8000 - UNDO_NOTICE_FALLBACK_DELAY_MS)
+  // The offer shows once: no slot gets it while the snackbar has it.
   assert.equal(state.get(), null)
+  clock.advance(8000 - UNDO_NOTICE_FALLBACK_DELAY_MS)
+  assert.deepEqual(calls.remove, ["n"])
+  assert.equal(store.dismiss("n"), false)
 })
 
 test("a slot mounted within 300 ms keeps the notice out of the snackbar", () => {
@@ -142,7 +145,7 @@ test("after the last slot unmounts, the pending notice falls back with the time 
   clock.advance(UNDO_NOTICE_FALLBACK_DELAY_MS)
   assert.equal(calls.success.length, 1)
   assert.equal(calls.success[0].duration, 8000 - 1000 - UNDO_NOTICE_FALLBACK_DELAY_MS)
-  assert.equal(state.get()?.id, "n")
+  assert.equal(state.get(), null)
 })
 
 test("a slot mounting while the fallback shows takes the offer back: nothing shows twice", () => {
@@ -150,6 +153,7 @@ test("a slot mounting while the fallback shows takes the offer back: nothing sho
   store.show(notice({ id: "n" }))
   clock.advance(UNDO_NOTICE_FALLBACK_DELAY_MS)
   assert.equal(calls.success.length, 1)
+  assert.equal(state.get(), null)
   const unregister = store.registerUndoSlot()
   assert.deepEqual(calls.remove, ["n"])
   assert.equal(state.get()?.id, "n")
@@ -168,4 +172,38 @@ test("the snackbar's Undo button runs onUndo and dismisses the notice", () => {
   assert.equal(undone, 1)
   assert.equal(state.get(), null)
   assert.deepEqual(calls.remove, ["n"])
+})
+
+test("an offer made while an article covers the list goes to the snackbar, not to the hidden slot", () => {
+  const { calls, clock, state, store } = createHarness()
+  store.registerUndoSlot(() => ({ closest: () => ({}) }))
+  store.show(notice({ id: "n" }))
+  clock.advance(UNDO_NOTICE_FALLBACK_DELAY_MS)
+  assert.equal(calls.success.length, 1)
+  assert.equal(state.get(), null)
+})
+
+test("an offer already in a slot stays there when an article opens over the list", () => {
+  const { calls, clock, state, store } = createHarness()
+  let covered = false
+  store.registerUndoSlot(() => ({ closest: () => (covered ? {} : null) }))
+  store.show(notice({ id: "n" }))
+  covered = true
+  clock.advance(UNDO_NOTICE_FALLBACK_DELAY_MS * 2)
+  assert.equal(calls.success.length, 0)
+  assert.equal(state.get()?.id, "n")
+})
+
+test("the last of two slots decides: one unmounting leaves the offer in the other", () => {
+  const { calls, clock, store } = createHarness()
+  const unregisterFirst = store.registerUndoSlot()
+  const unregisterSecond = store.registerUndoSlot()
+  store.show(notice())
+  unregisterFirst()
+  unregisterFirst()
+  clock.advance(UNDO_NOTICE_FALLBACK_DELAY_MS)
+  assert.equal(calls.success.length, 0)
+  unregisterSecond()
+  clock.advance(UNDO_NOTICE_FALLBACK_DELAY_MS)
+  assert.equal(calls.success.length, 1)
 })

@@ -12,18 +12,18 @@ import { UNDO_BUTTON_CLASS_NAME, UNDO_SNACKBAR_CLASS_NAME } from "./mark-all-rea
 export const UNDO_NOTICE_FALLBACK_DELAY_MS = 300
 
 /**
- * The pending Undo offer, or null. `{ id, message, detail, reveal, undoLabel, onUndo }`.
- * `onUndo` runs when the owner taps Undo; `onClose` (kept module-internal) runs when the notice is
- * replaced, expires or is dismissed.
+ * The Undo offer the mounted slots show, or null (also null while the offer is in the snackbar, so
+ * it never shows twice). `{ id, message, detail, reveal, onUndo }`.
  */
 export const undoNoticeState = atom(null)
 
 /**
  * Owns WHERE the Undo offer is shown, never WHAT Undo does (the one-shot stores in
- * mark-all-read-undo.js keep that). A notice lives in `undoNoticeState` while at least one
- * UndoSlot is mounted; with no slot for UNDO_NOTICE_FALLBACK_DELAY_MS it moves to the present
- * Arco snackbar for the time that remains (the Sources page keeps that fallback: it has no
- * stories to cover).
+ * mark-all-read-undo.js keep that). An offer lives in `undoNoticeState` while an UndoSlot can show
+ * it; with none for UNDO_NOTICE_FALLBACK_DELAY_MS it moves to the Arco snackbar for the time that
+ * remains. That is the Sources page (no stories to cover) and an offer made from the sidebar while
+ * an article covers the list: the list's slot is mounted, but inert and out of sight. An offer
+ * already in a slot stays there when an article opens over it: it never moves over the text.
  */
 export const createUndoNoticeStore = ({
   now = Date.now,
@@ -33,7 +33,16 @@ export const createUndoNoticeStore = ({
   state = undoNoticeState,
 } = {}) => {
   let current = null
-  let slotCount = 0
+  const slots = new Set()
+
+  const hasReachableSlot = () => {
+    for (const getElement of slots) {
+      if (!getElement?.()?.closest("[inert]")) {
+        return true
+      }
+    }
+    return false
+  }
 
   const clearFallbackTimer = () => {
     if (current?.fallbackTimer != null) {
@@ -43,7 +52,12 @@ export const createUndoNoticeStore = ({
   }
 
   const publish = () => {
-    state.set(current ? { ...current } : null)
+    if (!current || current.inFallback) {
+      state.set(null)
+      return
+    }
+    const { detail, id, message, onUndo, reveal } = current
+    state.set({ detail, id, message, onUndo, reveal })
   }
 
   const dismiss = (id) => {
@@ -62,34 +76,38 @@ export const createUndoNoticeStore = ({
   }
 
   const moveToFallback = () => {
-    if (!current || slotCount > 0 || current.inFallback) {
+    if (!current) {
       return
     }
-    current.fallbackTimer = null
-    current.inFallback = true
-    const remaining = Math.max(0, current.expiresAt - now())
+    const notice = current
+    notice.fallbackTimer = null
+    if (notice.inFallback || hasReachableSlot()) {
+      return
+    }
+    notice.inFallback = true
+    publish()
     notify.success({
-      id: current.id,
+      id: notice.id,
       className: UNDO_SNACKBAR_CLASS_NAME,
-      title: current.message,
-      ...(current.detail ? { content: current.detail } : {}),
-      duration: remaining,
+      title: notice.message,
+      ...(notice.detail ? { content: notice.detail } : {}),
+      duration: Math.max(0, notice.expiresAt - now()),
       btn: createElement(
         Button,
         {
           className: UNDO_BUTTON_CLASS_NAME,
           onClick: () => {
-            current.onUndo?.()
-            dismiss(current.id)
+            notice.onUndo?.()
+            dismiss(notice.id)
           },
         },
-        current.undoLabel,
+        notice.undoLabel,
       ),
     })
   }
 
   const scheduleFallback = () => {
-    if (!current || slotCount > 0 || current.fallbackTimer != null || current.inFallback) {
+    if (!current || current.fallbackTimer != null || current.inFallback || hasReachableSlot()) {
       return
     }
     current.fallbackTimer = setTimer(moveToFallback, UNDO_NOTICE_FALLBACK_DELAY_MS)
@@ -121,25 +139,22 @@ export const createUndoNoticeStore = ({
     return id
   }
 
-  const registerUndoSlot = () => {
-    slotCount += 1
-    if (slotCount === 1 && current) {
+  const registerUndoSlot = (getElement = () => null) => {
+    // One entry per registration, so the same function registered twice counts twice.
+    const slot = () => getElement()
+    slots.add(slot)
+    if (current && hasReachableSlot()) {
       // A slot is here: cancel a pending fallback and take the offer back from the snackbar, so
       // nothing shows twice.
       clearFallbackTimer()
       if (current.inFallback) {
         current.inFallback = false
         notify.remove(current.id)
+        publish()
       }
     }
-    let active = true
     return () => {
-      if (!active) {
-        return
-      }
-      active = false
-      slotCount -= 1
-      if (slotCount === 0) {
+      if (slots.delete(slot)) {
         scheduleFallback()
       }
     }
@@ -162,5 +177,8 @@ export const showUndoNotice = (notice) => defaultStore.show(notice)
  */
 export const dismissUndoNotice = (id) => defaultStore.dismiss(id)
 
-/** Counts mounted UndoSlot places; returns the unregister function. */
-export const registerUndoSlot = () => defaultStore.registerUndoSlot()
+/**
+ * Registers a mounted UndoSlot; `getElement` gives its DOM node, so a slot inside an inert list
+ * does not count as a place. Returns the unregister function.
+ */
+export const registerUndoSlot = (getElement) => defaultStore.registerUndoSlot(getElement)

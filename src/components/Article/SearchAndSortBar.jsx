@@ -1093,22 +1093,18 @@ const SearchAndSortBar = ({
               <div className="list-header-collapsible-inner">
                 <div className="list-header-row list-header-row-secondary">
                   <ArticleStatusFilter source={infoFrom} variant="pills" />
-                  {undoNotice ? (
-                    // The Undo offer has a fixed place: in place of the count / "Updated" block,
-                    // so neither the row's height nor the filter pills move by a pixel.
-                    <UndoSlot className="list-header-undo-pill" look="pill" />
-                  ) : (
-                    isArticleListReady &&
-                    !articleListError && (
-                      <div className="list-header-status">
-                        {count >= 0 && (
-                          <span className="list-header-meta list-header-count">
-                            {getCountLabel()}
-                          </span>
-                        )}
-                        <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
-                      </div>
-                    )
+                  {/* The Undo offer has a fixed place: in place of the count / "Updated" block, so
+                      neither the row's height nor the filter pills move by a pixel. */}
+                  <UndoSlot className="list-header-undo-pill" look="pill" />
+                  {!undoNotice && isArticleListReady && !articleListError && (
+                    <div className="list-header-status">
+                      {count >= 0 && (
+                        <span className="list-header-meta list-header-count">
+                          {getCountLabel()}
+                        </span>
+                      )}
+                      <UpdatedLabel polyglot={polyglot} updatedAt={articleListUpdatedAt} />
+                    </div>
                   )}
                 </div>
               </div>

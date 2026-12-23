@@ -724,7 +724,7 @@ const FooterPanel = ({
   const railHasAnyButton =
     (source !== "history" && showRailOlder) ||
     showRailRefresh ||
-    (source !== "history" && showRailMarkAll)
+    (source !== "history" && showRailMarkAll && !activeContent)
 
   if (isRail && !railHasAnyButton) {
     return null

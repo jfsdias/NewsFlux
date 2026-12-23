@@ -259,6 +259,8 @@
 }
 
 .list-rail-undo-slot .nf-undo-slot {
+  width: var(--list-rail-size);
+  height: var(--list-rail-size);
   pointer-events: auto;
 }
 

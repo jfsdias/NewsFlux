@@ -119,7 +119,7 @@ This addendum records what merged on `main` from 2026-12-07 to 2026-12-20, up to
 
 - Open owner decisions are listed in `### Owner decisions pending` in the 2026-12-07 wave close below.
 - Story Groups (NF-E05) on real feeds, now able to reuse the triage near-duplicate layer.
-- Reduce credential exposure in localStorage, and add per-account rate limits on the sidecars (audit P1).
+- **CLOSED (checked in the code on 2026-12-23):** reduce credential exposure in localStorage, and add per-account rate limits on the sidecars (audit P1). Signing in with a password creates a dedicated Miniflux API key that can be revoked, and the password is not stored (`src/utils/auth-apikey.js`); sessions from older versions are migrated. Discover and reading signals limit requests per API key. The story ranker accepts one request at a time per account. Summaries have a concurrency limit and a budget ledger, and the push service allows one test a minute; those limits are for the whole service, not per account.
 - Large-file split, React component tests and gradual `checkJs` (audit P2).
 
 ---
@@ -253,6 +253,11 @@ The PRs of this work in this range are merged into `main`. The bullets below say
 - The release check accepts the live web-push proxy configuration as a prior state (#492).
 - CI runs the Chromium end-to-end suite once more with story ranking on (#493). The UX-REACH-01 job, which tested the floating button, is gone with it (#501).
 - Documentation: the roadmap, todo and QA register were reconciled with merged work (#479), and `DESIGN.md` and the prominence spec were added (#483).
+
+### After this wave
+
+- The Undo offer has a fixed place in the page's own controls and never covers a story: in the list header on phones, below the last side button on wide windows, before Search on Home. The Sources page keeps the notice at the bottom (#510).
+- On wide windows, the owner chooses which round buttons stay beside the list, in Settings › Appearance › List buttons. The others move to a More button (#510).
 
 ### Open, and why
 

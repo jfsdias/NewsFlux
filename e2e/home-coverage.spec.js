@@ -217,6 +217,9 @@ test("NF-0403-PROVENANCE: the explanation line matches the evidence the matcher 
   expect(await mock.mutations()).toEqual([])
 })
 
+const overlaps = (a, b) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
 test("NF-0403-SPLIT-UNDO: split shows the article as its own story, Undo restores the group, every original stays reachable", async ({
   mock,
   openApp,
@@ -277,8 +280,6 @@ test("NF-0403-SPLIT-UNDO: split shows the article as its own story, Undo restore
       return { height: box.height, width: box.width, x: box.x, y: box.y }
     }),
   )
-  const overlaps = (a, b) =>
-    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
   for (const story of storyBoxes) {
     expect(overlaps(undoBox, story), JSON.stringify({ story, undoBox })).toBe(false)
   }
