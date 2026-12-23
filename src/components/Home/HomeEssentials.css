@@ -72,10 +72,12 @@
   border-radius: 8px;
 }
 
+/* The counts go below the name when both do not fit; the name keeps its words whole. */
 .home-essentials-sources {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 0 8px;
   max-width: 100%;
   min-height: 44px;
   margin: 4px 0 -2px -2px;

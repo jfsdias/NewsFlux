@@ -70,11 +70,19 @@
 /* Section headers: title-l with an optional meta line and trailing 44px controls. */
 .home-section-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 0 8px;
   min-height: 44px;
   padding: 16px 0 8px;
+}
+
+/* The text beside the buttons may use two lines, but never less than its longest word: with large
+   text the buttons go to a line of their own instead of off the screen. */
+.home-section-head > :first-child:not(:only-child) {
+  flex: 1 1 auto;
+  width: min-content;
 }
 
 .home-essentials .home-section-head {

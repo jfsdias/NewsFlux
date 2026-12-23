@@ -116,6 +116,9 @@ An opened story takes its colour from its own lead image [owner]. Details in sec
   500 shows the regular face [owner: real bold, not simulated].
 - Titles in navigation are **never** cut with an ellipsis: feed names, folder names, headlines
   [owner]. They wrap, in lists, headers and the folder picker.
+- Text follows the size set in the phone, up to 200%. At that size a row wraps: a button goes to the next
+  line, never off the screen or over a label, and a word is split only when it cannot fit on a line by
+  itself [lead] (`e2e/large-text.spec.js`).
 - Personalisation lives in one sheet reachable in one tap from an open story: font, size, line
   spacing, width, theme [lead].
 

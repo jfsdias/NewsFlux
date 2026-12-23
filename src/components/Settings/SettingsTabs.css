@@ -199,7 +199,7 @@
 
 .settings-modal .custom-tabs .arco-tabs-header {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(96px, 5rem), 1fr));
   gap: 4px;
   transform: none !important;
   width: 100%;
