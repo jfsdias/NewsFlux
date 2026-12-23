@@ -12,6 +12,9 @@ struct Launch: Codable, Hashable, Sendable {
     static let listen = Launch(route: "", action: "listen")
 
     static func story(_ id: Int) -> Launch { Launch(route: "/entry/\(id)", action: "") }
+    static func source(_ id: Int) -> Launch { Launch(route: "/feed/\(id)", action: "") }
+    /// A story among the others of its source: the next one is the source's next one.
+    static func story(_ id: Int, in source: Int) -> Launch { Launch(route: "/feed/\(source)/entry/\(id)", action: "") }
 
     static func subscribe(_ address: String) -> Launch? {
         guard let url = SafeAddress.web(address.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
@@ -65,10 +68,22 @@ struct Launch: Codable, Hashable, Sendable {
         }
         let parts = url.pathComponents.filter { $0 != "/" }
         guard url.host() == "open", let first = parts.first else { return .home }
-        if parts.count == 2, first == "entry", let id = Int(parts[1]), id > 0 { return story(id) }
+        if first == "entry" || first == "feed" { return numbered(parts) ?? .home }
         guard parts.count == 1 else { return .home }
         return Launch(shortcut: first)
             ?? (["all", "sources"].contains(first) ? Launch(route: "/\(first)", action: "") : .home)
+    }
+
+    /// entry/<id>, feed/<id> and feed/<id>/entry/<id>.
+    private static func numbered(_ parts: [String]) -> Launch? {
+        func id(_ index: Int) -> Int? { Int(parts[index]).flatMap { $0 > 0 ? $0 : nil } }
+        switch parts.count {
+        case 2: return id(1).map { parts[0] == "entry" ? story($0) : source($0) }
+        case 4 where parts[0] == "feed" && parts[2] == "entry":
+            guard let source = id(1), let entry = id(3) else { return nil }
+            return story(entry, in: source)
+        default: return nil
+        }
     }
 
     /// feed://host/path, feed:https://host/path and feeds://host/path.

@@ -1,4 +1,5 @@
 import Capacitor
+import os
 import UIKit
 
 /// docs/native-bridge.md on the iPhone.
@@ -7,15 +8,17 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     let identifier = "NewsFluxNative"
     let jsName = "NewsFluxNative"
     let pluginMethods: [CAPPluginMethod] = [
-        "setSession", "clearSession", "publishSnapshot", "getSnapshot", "request", "speechStart", "speechPause",
+        "setSession", "clearSession", "publishSnapshot", "getSnapshot", "publishSources", "keepArticles", "takeArticles",
+        "request", "speechStart", "speechPause",
         "speechResume", "speechStop", "speechSkip", "speechSetRate", "speechState", "share", "saveFile", "haptic",
         "keepAwake", "setReading", "setAppearance", "notificationStatus", "requestNotifications", "setNotifications",
-        "testNotification", "openNotificationSettings", "intelligence", "summarize", "translate", "takeLaunch",
-        "foldPosture",
+        "testNotification", "openNotificationSettings", "intelligence", "summarize", "cancelSummary", "setSummaryStyle",
+        "translate", "takeLaunch", "foldPosture",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private static let maxBody = 4 * 1024 * 1024
     private var awake = false
+    private let writing = OSAllocatedUnfairLock<(id: String, work: Task<Void, Never>)?>(uncheckedState: nil)
     private var reader: ReaderController? { bridge?.viewController as? ReaderController }
 
     override func load() {
@@ -80,6 +83,34 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
 
     @objc func getSnapshot(_ call: CAPPluginCall) {
         call.resolve(["snapshot": SharedStore.shared.snapshot.flatMap(json) ?? NSNull()])
+    }
+
+    @objc func publishSources(_ call: CAPPluginCall) {
+        struct Request: Decodable { var sources: [Source] }
+        guard let request: Request = decode(call), request.sources.count <= Source.maxCount else { return invalid(call) }
+        guard SessionVault.load() != nil else { return call.resolve() }
+        let sources = request.sources.filter { $0.id > 0 && !$0.title.isEmpty }.map { source in
+            Source(id: source.id, title: String(source.title.prefix(500)), category: String(source.category.prefix(500)))
+        }
+        Task { @MainActor in
+            Hub.shared.publish(sources)
+            call.resolve()
+        }
+    }
+
+    @objc func keepArticles(_ call: CAPPluginCall) {
+        guard let on = call.getBool("on") else { return invalid(call) }
+        SharedStore.shared.save(.keep, on)
+        if !on { SharedStore.shared.remove(.articles) }
+        call.resolve()
+    }
+
+    @objc func takeArticles(_ call: CAPPluginCall) {
+        let kept = SharedStore.shared.takeArticles()
+        call.resolve([
+            "receivedAt": kept?.received.formatted(.iso8601) ?? "",
+            "body": kept.map { String(decoding: $0.body, as: UTF8.self) } ?? "",
+        ])
     }
 
     @objc func request(_ call: CAPPluginCall) {
@@ -220,7 +251,10 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
         let id = call.getInt("entryId")
         let title = String((call.getString("title") ?? "").prefix(500))
         let url = SafeAddress.web(call.getString("url") ?? "")
+        let source = String((call.getString("source") ?? "").prefix(200))
+        let text = String((call.getString("text") ?? "").prefix(SummaryText.maxText))
         Task { @MainActor in
+            Reading.now = id.map { Reading(id: $0, title: title, source: source, address: url, text: text) }
             self.reader?.setReading(id, title: title, url: url)
             if let id { Notifier.remove([id]) }
             call.resolve()
@@ -274,14 +308,46 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     @objc func intelligence(_ call: CAPPluginCall) {
         Task { @MainActor in
             let reason = Summarizer.reason
-            call.resolve(["summarize": reason.isEmpty, "reason": reason, "translate": Translator.isSupported])
+            call.resolve([
+                "summarize": reason.isEmpty, "translate": Translator.isSupported, "name": Summarizer.name,
+                "reason": reason, "progress": NSNull(),
+            ])
         }
     }
 
     @objc func summarize(_ call: CAPPluginCall) {
-        guard let text = call.getString("text"), !text.isEmpty else { return invalid(call) }
+        guard let text = call.getString("text"), !text.isEmpty, let length = style(call)?.length,
+              let id = call.getString("requestId"), !id.isEmpty, id.count <= 100 else { return invalid(call) }
         let (title, language) = (call.getString("title") ?? "", call.getString("language") ?? "")
-        think(call) { ["text": try await Summarizer.summarize(title: title, text: text, language: language)] }
+        let work = think(call) { [weak self] in
+            let written = try await Summarizer.summarize(title: title, text: text, language: language, length: length) {
+                self?.notifyListeners("summaryProgress", data: ["requestId": id, "text": $0])
+            }
+            return ["text": written]
+        }
+        // The reader shows one summary at a time: the newest request wins.
+        writing.withLock { current in
+            current?.work.cancel()
+            current = (id, work)
+        }
+    }
+
+    @objc func cancelSummary(_ call: CAPPluginCall) {
+        let id = call.getString("requestId")
+        writing.withLock { if $0?.id == id { $0?.work.cancel() } }
+        call.resolve()
+    }
+
+    @objc func setSummaryStyle(_ call: CAPPluginCall) {
+        guard let style = style(call) else { return invalid(call) }
+        SharedStore.shared.save(.summary, style)
+        call.resolve()
+    }
+
+    private func style(_ call: CAPPluginCall) -> SummaryStyle? {
+        guard let length = SummaryLength(rawValue: call.getString("length") ?? ""),
+              let language = call.getString("language"), language.count <= 35 else { return nil }
+        return SummaryStyle(language: language, length: length)
     }
 
     @objc func translate(_ call: CAPPluginCall) {
@@ -294,17 +360,12 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    private func think(_ call: CAPPluginCall, _ work: @escaping () async throws -> [String: Any]) {
+    @discardableResult
+    private func think(_ call: CAPPluginCall, _ work: @escaping () async throws -> [String: Any]) -> Task<Void, Never> {
         Task {
-            do { call.resolve(try await work()) } catch DeviceError.blocked {
-                self.fail(call, "BLOCKED")
-            } catch DeviceError.cancelled {
-                self.fail(call, "CANCELLED")
-            } catch DeviceError.sameLanguage {
-                self.fail(call, "SAME_LANGUAGE")
-            } catch DeviceError.unsupportedLanguage {
-                self.fail(call, "UNSUPPORTED_LANGUAGE")
-            } catch { self.fail(call, "UNAVAILABLE") }
+            do { call.resolve(try await work()) } catch {
+                self.fail(call, (error as? DeviceError ?? .unavailable).rawValue)
+            }
         }
     }
 

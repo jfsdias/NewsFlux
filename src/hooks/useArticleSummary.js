@@ -46,7 +46,11 @@ import {
   shortcutDeviceKind,
   watchShortcutOpened,
 } from "@/utils/shortcut-launch"
-import { SUMMARY_ENGINE_DEVICE, SUMMARY_ENGINE_SHORTCUT } from "@/utils/shortcut-summary"
+import {
+  SUMMARY_ENGINE_DEVICE,
+  SUMMARY_ENGINE_SERVER,
+  SUMMARY_ENGINE_SHORTCUT,
+} from "@/utils/shortcut-summary"
 
 const idleState = (entryId, authSessionKey, sessionRevision) => ({
   entryId,
@@ -102,7 +106,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
   }, [])
   const serverReady = isArticleIntelligenceEnabled() && hasProvisionedApiKey(auth)
   // The phone app can summarize by itself: when the reader chose it, or without a server for it.
-  const { summarize: deviceReady } = useStore(deviceIntelligenceState)
+  const { name: deviceName, summarize: deviceReady } = useStore(deviceIntelligenceState)
   const deviceEngine =
     deviceReady && (settings.aiSummaryEngine === SUMMARY_ENGINE_DEVICE || !serverReady)
   const canSummarize =
@@ -154,7 +158,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
       }
       stopWatchingRef.current?.()
       stopWatchingRef.current = null
-      if (deviceEngine && (engine === null || !serverReady)) {
+      if (deviceEngine ? engine !== SUMMARY_ENGINE_SERVER : engine === SUMMARY_ENGINE_DEVICE) {
         requestRef.current?.controller.abort()
         const controller = new AbortController()
         const requestId = globalThis.crypto?.randomUUID?.() ?? `request-${Date.now()}`
@@ -167,15 +171,26 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
           contentVersion: displayedContentVersion(entry),
           requestId,
           summary: null,
+          engine: SUMMARY_ENGINE_DEVICE,
         }
+        const isCurrent = () =>
+          requestRef.current?.requestId === requestId && !controller.signal.aborted
         setEngineNotice(null)
         setState({ ...base, status: "loading", phase: "summary" })
         let next
         try {
-          const text = await summarizeOnDevice(entry, settings.aiSummaryLanguage)
-          next = text
-            ? { status: "complete", deviceResult: { summary: text, truncated: false } }
-            : { status: "insufficient" }
+          const text = await summarizeOnDevice(entry, {
+            language: settings.aiSummaryLanguage,
+            length: settings.aiSummaryLength,
+            onText: (written) => {
+              if (isCurrent()) {
+                setState({ ...base, status: "loading", phase: "summary", deviceResult: written })
+              }
+            },
+            requestId,
+            signal: controller.signal,
+          })
+          next = text ? { status: "complete", deviceResult: text } : { status: "insufficient" }
         } catch (error) {
           next = {
             status: "error",
@@ -183,7 +198,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
             errorCode: `DEVICE_${error?.code ?? "FAILED"}`,
           }
         }
-        if (requestRef.current?.requestId === requestId && !controller.signal.aborted) {
+        if (isCurrent()) {
           setState({ ...base, ...next })
         }
         return
@@ -418,21 +433,12 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
         }
       }
     },
-    [
-      authSessionKey,
-      canSummarize,
-      deviceEngine,
-      displayedEntry,
-      entryId,
-      keyFor,
-      serverReady,
-      settings,
-    ],
+    [authSessionKey, canSummarize, deviceEngine, displayedEntry, entryId, keyFor, settings],
   )
   useEffect(() => () => stopWatchingRef.current?.(), [])
   const summarize = useCallback(() => run(), [run])
   // "Use NewsFlux instead": this one summary from the server, whatever the chosen engine.
-  const summarizeWithServer = useCallback(() => run({ engine: "server" }), [run])
+  const summarizeWithServer = useCallback(() => run({ engine: SUMMARY_ENGINE_SERVER }), [run])
   // The Shortcut's answer, pasted by the reader (from the clipboard, or typed into the field).
   // Returns the outcome; a refused text leaves the request waiting.
   const acceptShortcutResult = useCallback(
@@ -499,6 +505,19 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     ? { status: "complete", summary: null }
     : (cached ?? (stateIsCurrent ? state : null))
 
+  // Who made what is on screen; before anything is asked, who will.
+  const answered = stateIsCurrent && state.status !== "idle"
+  const shownEngine = answered
+    ? (state.engine ?? SUMMARY_ENGINE_SERVER)
+    : deviceEngine
+      ? SUMMARY_ENGINE_DEVICE
+      : SUMMARY_ENGINE_SERVER
+  // The phone app: the engine that did not make what is on screen can be asked for this one.
+  const [otherEngine, otherEngineReady] =
+    shownEngine === SUMMARY_ENGINE_DEVICE
+      ? [SUMMARY_ENGINE_SERVER, serverReady]
+      : [SUMMARY_ENGINE_DEVICE, deviceReady]
+
   return {
     canSummarize,
     summarize,
@@ -519,24 +538,28 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     engine: shortcutEngine ? "shortcut" : deviceEngine ? "device" : "server",
     // Who made (or is about to make) what is on screen: a server answer, even one asked for with
     // "Use NewsFlux instead", is never labelled as the Shortcut's.
-    provenance: deviceEngine
-      ? "device"
-      : shortcutResult ||
-          (shortcutEngine && (view === null || view.status === "idle" || shortcutWaiting))
+    provenance:
+      shortcutResult ||
+      (shortcutEngine && (view === null || view.status === "idle" || shortcutWaiting))
         ? "shortcut"
-        : "server",
+        : shownEngine,
     shortcutName: settings.aiSummaryShortcutName,
     shortcutDevice: shortcutEngine ? shortcutDeviceKind() : null,
     // The Shortcut's accepted answer for this article: { summary, truncated }.
     shortcutResult,
-    // The phone's own summary for this article: { summary, truncated }.
+    // The phone's own summary for this article, also while it is being written.
     deviceResult,
+    deviceName,
     // The answer that opens the sheet by itself on the x-callback return (null otherwise).
     pendingShortcutReturn,
     shortcutOpened: shortcutWaiting ? state.shortcutOpened : null,
     shortcutError: shortcutWaiting ? state.shortcutError : null,
     notice: engineNotice?.entryId === entryId ? engineNotice.code : null,
     summarizeWithServer,
+    // Retry, or write it again: by the same engine that made what is on screen.
+    summarizeAgain: () => run({ engine: isNative && answered ? shownEngine : null }),
+    summarizeWithOther: () => run({ engine: otherEngine }),
+    otherEngine: answered && state.status !== "loading" && otherEngineReady ? otherEngine : null,
     acceptShortcutResult,
   }
 }

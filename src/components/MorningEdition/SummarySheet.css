@@ -89,6 +89,27 @@
   font: var(--nf-type-meta);
 }
 
+/* Phone app: write it again, or ask the other engine for this one summary. */
+.summary-sheet__engines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 4px;
+}
+
+.summary-sheet__engine {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  color: var(--nf-text-secondary);
+  background: transparent;
+  font: 600 15px/20px var(--nf-font-ui);
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .summary-sheet__actions {
   display: flex;
   flex-wrap: wrap;
@@ -115,6 +136,7 @@
 }
 
 .summary-sheet__summarize:focus-visible,
+.summary-sheet__engine:focus-visible,
 .summary-sheet__button:focus-visible {
   outline: 2px solid var(--nf-focus-ring);
   outline-offset: 3px;

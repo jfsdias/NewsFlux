@@ -20,6 +20,7 @@ enum Refresher {
             // The reader may have signed out, or in elsewhere, while the server answered.
             guard account() == session, !Task.isCancelled else { return nil }
             store.update(.status, SharedStore.Status()) { $0.checkedAt = Dates.now() }
+            store.keepArticles(answer.body)
             let next = merge(store.snapshot, total: answer.total, unread: answer.stories)
             return RefreshResult(snapshot: store.publish(next), stories: answer.stories)
         } catch ServerError.refused {

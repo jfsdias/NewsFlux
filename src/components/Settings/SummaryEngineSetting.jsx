@@ -2,6 +2,7 @@ import { Input, Radio, Typography } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 import { useId, useState } from "react"
 
+import { PhoneAiDownload, PhoneAiStatus } from "./PhoneAiStatus"
 import SettingItem from "./SettingItem"
 
 import { polyglotState } from "@/hooks/useLanguage"
@@ -143,7 +144,7 @@ const SummaryEngineSetting = () => {
   const guideId = useId()
   const nameId = useId()
   const shortcut = !isNative && aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT
-  const { summarize, translate } = useStore(deviceIntelligenceState)
+  const { name: deviceName, summarize, translate } = useStore(deviceIntelligenceState)
   const deviceReady = summarize || translate
 
   const commitName = () => {
@@ -173,7 +174,7 @@ const SummaryEngineSetting = () => {
           </Radio>
           {isNative ? (
             <Radio disabled={!deviceReady} value={SUMMARY_ENGINE_DEVICE}>
-              {polyglot.t("article_intelligence.engine_device")}
+              {polyglot.t("article_intelligence.engine_device", { name: deviceName })}
             </Radio>
           ) : (
             <Radio value={SUMMARY_ENGINE_SHORTCUT}>
@@ -181,6 +182,14 @@ const SummaryEngineSetting = () => {
             </Radio>
           )}
         </Radio.Group>
+        {isNative && (
+          <>
+            <Typography.Text className="summary-engine__note" type="secondary">
+              <PhoneAiStatus polyglot={polyglot} />
+            </Typography.Text>
+            <PhoneAiDownload polyglot={polyglot} />
+          </>
+        )}
         {shortcut && (
           <>
             <Typography.Text className="summary-engine__note" type="secondary">

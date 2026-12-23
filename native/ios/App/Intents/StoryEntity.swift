@@ -1,6 +1,24 @@
 import AppIntents
 import CoreSpotlight
+import CoreTransferable
 import UniformTypeIdentifiers
+
+/// The story open in the reader now, in memory only: what Siri means by "this".
+struct Reading: Sendable {
+    let id: Int
+    let title: String
+    let source: String
+    let address: URL?
+    let text: String
+
+    private static let gate = NSLock()
+    nonisolated(unsafe) private static var open: Reading?
+
+    static var now: Reading? {
+        get { gate.withLock { open } }
+        set { gate.withLock { open = newValue } }
+    }
+}
 
 /// A story of the phone's snapshot, for Shortcuts, Siri and Spotlight.
 struct StoryEntity: AppEntity, IndexedEntity {
@@ -25,6 +43,22 @@ struct StoryEntity: AppEntity, IndexedEntity {
         saved = story.starred
     }
 
+    /// Any story can be open in the reader, also one the snapshot does not have.
+    init(_ reading: Reading) {
+        id = reading.id
+        excerpt = PlainText.shorten(reading.text, limit: 600)
+        title = reading.title
+        source = reading.source
+        address = reading.address
+        saved = false
+    }
+
+    /// The story in words, for an assistant asked about it.
+    var words: String {
+        let text = Reading.now.flatMap { $0.id == id ? $0.text : nil } ?? ""
+        return [title, source, text.isEmpty ? excerpt : text].filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: "\(title)", subtitle: "\(source)", image: .init(systemName: "newspaper"))
     }
@@ -40,10 +74,20 @@ struct StoryEntity: AppEntity, IndexedEntity {
     }
 }
 
+/// Lets Siri read the story on screen when the person asks about it.
+extension StoryEntity: Transferable {
+    static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation(exporting: \.words)
+    }
+}
+
 struct StoryQuery: EntityStringQuery {
     func entities(for identifiers: [Int]) async throws -> [StoryEntity] {
-        guard let snapshot = SharedStore.shared.snapshot else { return [] }
-        return identifiers.compactMap { snapshot.story($0).map(StoryEntity.init) }
+        let (snapshot, reading) = (SharedStore.shared.snapshot, Reading.now)
+        return identifiers.compactMap { id in
+            if let story = snapshot?.story(id) { return StoryEntity(story) }
+            return reading.flatMap { $0.id == id ? StoryEntity($0) : nil }
+        }
     }
 
     func entities(matching string: String) async throws -> [StoryEntity] {

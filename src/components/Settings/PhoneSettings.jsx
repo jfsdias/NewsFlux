@@ -3,6 +3,7 @@ import { useStore } from "@nanostores/react"
 import { useEffect, useRef, useState } from "react"
 
 import NotificationSourcePicker from "./NotificationSourcePicker"
+import { PhoneAiDownload, PhoneAiStatus } from "./PhoneAiStatus"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
 
@@ -10,7 +11,11 @@ import { useTimeLabels } from "@/hooks/useDateLabels"
 import { polyglotState } from "@/hooks/useLanguage"
 import { callNative } from "@/platform/bridge"
 import { feedsState } from "@/store/dataState"
-import { normalizeReaderAddress, readerAddressState } from "@/store/nativeAppState"
+import {
+  addableItemsState,
+  normalizeReaderAddress,
+  readerAddressState,
+} from "@/store/nativeAppState"
 
 import "./PhoneSettings.css"
 
@@ -247,10 +252,8 @@ const ReaderAddress = ({ polyglot }) => {
 
 // Android only: the system adds these when asked. On the iPhone they come from its own gallery.
 const HomeScreenItems = ({ polyglot }) => {
-  const [kinds, setKinds] = useState([])
-  useEffect(() => {
-    void callNative("addableItems").then((result) => setKinds(result?.kinds ?? []))
-  }, [])
+  // The icon of a source is added from the menu of that source.
+  const kinds = useStore(addableItemsState).filter((kind) => kind !== "shortcut")
   if (kinds.length === 0) {
     return null
   }
@@ -277,13 +280,21 @@ const HomeScreenItems = ({ polyglot }) => {
   )
 }
 
-/** Settings › General in the phone app: its own notifications and the optional services' address. */
+/** Settings › General in the phone app: its notifications, Home screen items, own AI and the services' address. */
 const PhoneSettings = () => {
   const { polyglot } = useStore(polyglotState)
   return (
     <>
       <PhoneNotifications polyglot={polyglot} />
       <HomeScreenItems polyglot={polyglot} />
+      <SettingSection title={polyglot.t("phone.ai_section")}>
+        <SettingItem
+          description={<PhoneAiStatus polyglot={polyglot} />}
+          title={polyglot.t("phone.ai_label")}
+        >
+          <PhoneAiDownload polyglot={polyglot} />
+        </SettingItem>
+      </SettingSection>
       <SettingSection title={polyglot.t("phone.services_section")}>
         <ReaderAddress polyglot={polyglot} />
       </SettingSection>

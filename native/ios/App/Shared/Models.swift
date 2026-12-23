@@ -67,6 +67,40 @@ struct Snapshot: Codable, Hashable, Sendable {
     }
 }
 
+/// A source the reader can open.
+struct Source: Codable, Hashable, Identifiable, Sendable {
+    static let maxCount = 2000
+
+    var id: Int
+    var title: String
+    var category: String
+}
+
+/// The last answer about the unread stories of one source.
+struct SourceAnswer: Codable, Hashable, Sendable {
+    var source: Int
+    var fetched: Date
+    var total: Int
+    /// The server no longer has this source.
+    var gone = false
+    var stories: [Story]
+
+    var unread: [Story] { stories.filter { !$0.read } }
+
+    func applying(_ changes: [StoryChange]) -> SourceAnswer {
+        var copy = self
+        for change in changes {
+            guard let index = copy.stories.firstIndex(where: { $0.id == change.id }) else { continue }
+            if let read = change.read, copy.stories[index].read != read {
+                copy.stories[index].read = read
+                copy.total = max(0, copy.total + (read ? -1 : 1))
+            }
+            if let starred = change.starred { copy.stories[index].starred = starred }
+        }
+        return copy
+    }
+}
+
 struct StoryChange: Codable, Hashable, Sendable {
     var id: Int
     var read: Bool?
