@@ -192,15 +192,44 @@ test("same-site groups share one hostname without www", () => {
 })
 
 test("the gate table", () => {
-  const base = { wideJudged: 30, wideWrong: 0, pairsJudged: 0, pairsWrong: 0, complete: true }
+  const base = { wideJudged: 25, wideWrong: 0, wideUnsure: 0, complete: true }
   assert.equal(gate(base), "PASS")
-  assert.equal(gate({ ...base, wideJudged: 29 }), "INSUFFICIENT")
-  assert.equal(gate({ ...base, wideJudged: 0, pairsJudged: 0 }), "INSUFFICIENT")
+  assert.equal(gate({ ...base, wideWrong: 1 }), "PASS")
+  assert.equal(gate({ ...base, wideWrong: 2 }), "FAIL")
+  assert.equal(gate({ ...base, wideJudged: 24 }), "INSUFFICIENT")
   assert.equal(gate({ ...base, complete: false }), "INSUFFICIENT")
-  assert.equal(gate({ ...base, wideWrong: 1 }), "FAIL")
-  assert.equal(gate({ ...base, pairsWrong: 1, wideJudged: 0 }), "FAIL")
+  // A group the owner is not sure of counts as one that may be wrong.
+  assert.equal(gate({ ...base, wideJudged: 24, wideUnsure: 1 }), "PASS")
+  assert.equal(gate({ ...base, wideJudged: 24, wideWrong: 1, wideUnsure: 1 }), "INSUFFICIENT")
+  assert.equal(gate({ ...base, wideJudged: 23, wideUnsure: 2 }), "INSUFFICIENT")
   // Wrong beats insufficient.
-  assert.equal(gate({ ...base, complete: false, pairsWrong: 2 }), "FAIL")
+  assert.equal(gate({ ...base, wideJudged: 3, wideWrong: 2, complete: false }), "FAIL")
+})
+
+test("two feeds of one site are one outlet, and a feed without a site is its own", () => {
+  const sites = ["https://www.example.test/world", "https://example.test/tech", "https://b.test"]
+  const twoOutlets = sites.map((site, k) => entry(6100 + k, k + 1, story(410), AT, { site }))
+  const review = buildReview([
+    ...twoOutlets,
+    ...[4, 5, 6].map((feed) => entry(6200 + feed, feed, story(411), AT, { site: null })),
+  ])
+  assert.deepEqual(keysOf(review), ["wide:6204,6205,6206", "pairs2:6100,6101,6102"])
+  assert.equal(review.groups3Plus, 1)
+  assert.equal(review.largestGroupSources, 3)
+})
+
+test("wideOnly keeps just the groups the gate judges", () => {
+  const entries = [...manyWideEntries(), ...manyPairsEntries(), ...manyMissedEntries()]
+  const review = buildReview(entries, { wideOnly: true })
+  assert.equal(review.items.length, 25)
+  assert.ok(review.items.every((item) => item.kind === "wide"))
+  assert.equal(review.groupsTotal, buildReview(entries).groupsTotal)
+  const answers = Object.fromEntries(keysOf(review).map((key) => [key, "yes"]))
+  assert.equal(summarize(review, answers).gate, "PASS")
+  answers[review.items[0].key] = "no"
+  assert.equal(summarize(review, answers).gate, "PASS")
+  answers[review.items[1].key] = "no"
+  assert.equal(summarize(review, answers).gate, "FAIL")
 })
 
 test("unsure counts as answered but not as judged; missed never changes the gate", () => {
@@ -221,18 +250,19 @@ test("unsure counts as answered but not as judged; missed never changes the gate
     ],
   }
   const answers = Object.fromEntries([
-    ...Array.from({ length: 29 }, (_, i) => [`wide:${i}`, "yes"]),
+    ...Array.from({ length: 28 }, (_, i) => [`wide:${i}`, "yes"]),
+    ["wide:28", "unsure"],
     ["wide:29", "unsure"],
     ["missed:1,2", "yes"],
   ])
   const { lines, complete, gate: gateValue, tally } = summarize(review, answers)
   assert.equal(complete, true)
-  assert.equal(tally.wide.judged, 29)
-  assert.equal(tally.wide.unsure, 1)
+  assert.equal(tally.wide.judged, 28)
+  assert.equal(tally.wide.unsure, 2)
   assert.equal(tally.missed.same, 1)
   assert.equal(gateValue, "INSUFFICIENT")
-  assert.equal(lines[0], "GROUPING_REVIEW=v2")
-  assert.equal(lines.length, 23)
+  assert.equal(lines[0], "GROUPING_REVIEW=v3")
+  assert.equal(lines.length, 24)
   assert.ok(lines.every((line) => /^[A-Z_0-9]+=/.test(line)))
   assert.ok(lines.includes("GROUPS_PER_DAY_3PLUS=0.6"))
   assert.ok(lines.includes("COMPLETE=yes"))
@@ -258,8 +288,8 @@ test("a full piped run judges every item, saves the answers and prints only the 
   assert.ok(!result.stdout.includes("\u001B[31m"))
   const block = result.stdout.split("\u001B[2J\u001B[H").pop()
   const lines = block.trim().split("\n")
-  assert.equal(lines[0], "GROUPING_REVIEW=v2")
-  assert.equal(lines.length, 23)
+  assert.equal(lines[0], "GROUPING_REVIEW=v3")
+  assert.equal(lines.length, 24)
   assert.ok(lines.includes("ENTRIES=7"))
   assert.ok(lines.includes("DROPPED=0"))
   assert.ok(lines.includes("GROUPS_TOTAL=2"))
@@ -270,7 +300,8 @@ test("a full piped run judges every item, saves the answers and prints only the 
   assert.ok(lines.includes("MISSED_JUDGED=1"))
   assert.ok(lines.includes("MISSED_SAME=1"))
   assert.ok(lines.includes("COMPLETE=yes"))
-  assert.ok(lines.includes("GATE=FAIL"))
+  // One group with three outlets is too few, and the wrong pair does not count.
+  assert.ok(lines.includes("GATE=INSUFFICIENT"))
   // The block carries no titles, sources or ids.
   for (const member of runEntries()) {
     assert.ok(!block.includes(String(member.title)))
@@ -308,7 +339,8 @@ test("a run resumes at the first unanswered item, EOF quits and b goes back one 
   const third = run([file], "s\n?\n")
   assert.equal(third.status, 0, third.stderr)
   assert.ok(third.stdout.includes("COMPLETE=yes"))
-  assert.ok(third.stdout.includes("GATE=FAIL"))
+  assert.ok(third.stdout.includes("WIDE_WRONG=1\n"))
+  assert.ok(third.stdout.includes("GATE=INSUFFICIENT"))
   assert.deepEqual(JSON.parse(readFileSync(answersPathOf(file), "utf8")), {
     "wide:10,11,12": "no",
     "pairs2:20,21": "yes",
@@ -437,7 +469,16 @@ test("--replay and --skip on the command line", () => {
     assert.ok(!Object.hasOwn(JSON.parse(readFileSync(answersPathOf(third), "utf8")), key))
   }
 
+  // --wide leaves the pair and the near miss out.
+  const wide = path.join(dir, "wide.json")
+  writeFileSync(wide, JSON.stringify(runEntries()))
+  const wideRun = run([wide, "--wide"], "y\n")
+  assert.equal(wideRun.status, 0, wideRun.stderr)
+  assert.ok(wideRun.stdout.includes("1/1"))
+  assert.ok(wideRun.stdout.includes("COMPLETE=yes"))
+
   for (const args of [
+    [file, "--replay", "--wide"],
     [file, "--skip", answersFile],
     [file, "--skip", answersFile, "--skip", path.join(dir, "missing.json")],
     [file, "--skip", path.join(dir, "missing.json")],
