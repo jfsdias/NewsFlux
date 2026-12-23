@@ -548,8 +548,9 @@
 
 .active-smart-view__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -558,22 +559,28 @@
   color: var(--nf-accent, rgb(var(--primary-6)));
 }
 
+/* The name goes under the eyebrow, not beside it, so it has the width to be read whole; one line of
+   it still fits the height of the Leave button. With less than 10em left, the button goes below. */
+.active-smart-view__title {
+  display: flex;
+  flex: 1 1 10em;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .active-smart-view__eyebrow {
-  flex: 0 0 auto;
   color: var(--nf-text-secondary, var(--color-text-2));
   font-size: 12px;
+  line-height: 16px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
 .active-smart-view__name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
   color: var(--nf-text-primary, var(--color-text-1));
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 20px;
+  overflow-wrap: anywhere;
 }
 
 .active-smart-view .active-smart-view__leave.arco-btn {
@@ -598,16 +605,15 @@
 
 .active-smart-view__chip {
   max-width: 100%;
-  overflow: hidden;
   border: 1px solid var(--nf-accent-border, var(--color-border-2));
-  border-radius: 999px;
+  /* Half of the one-line height: a pill on one line, still rounded on two. */
+  border-radius: 13px;
   background: var(--nf-accent-surface, var(--color-fill-2));
   padding: 2px 10px;
   color: var(--nf-text-primary, var(--color-text-1));
   font-size: 12px;
   line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* Compact list header (phones): title and count, Unread | All, search, and one options menu. */

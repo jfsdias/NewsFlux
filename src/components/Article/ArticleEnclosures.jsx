@@ -38,18 +38,14 @@ const AttachmentPreview = ({ item, name, onError, onImagePreview, polyglot }) =>
 
 const AttachmentName = ({ item, name }) => {
   if (item.linkMode === "blocked") {
-    return (
-      <span className="article-enclosure-link is-blocked" title={name}>
-        {name}
-      </span>
-    )
+    return <span className="article-enclosure-link is-blocked">{name}</span>
   }
 
   const externalLinkProps =
     item.linkMode === "browser" ? { rel: "noopener noreferrer", target: "_blank" } : undefined
 
   return (
-    <a className="article-enclosure-link" href={item.url} title={name} {...externalLinkProps}>
+    <a className="article-enclosure-link" href={item.url} {...externalLinkProps}>
       {name}
     </a>
   )

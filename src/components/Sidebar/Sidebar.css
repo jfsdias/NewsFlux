@@ -725,6 +725,7 @@
   background: transparent;
   cursor: pointer;
   width: 100%;
+  height: auto;
   min-height: 40px;
   color: inherit;
   font: inherit;
@@ -741,16 +742,23 @@
   outline-offset: -2px;
 }
 
+/* The name wraps beside its icon; the row grows with it (40px on one line, as before). */
 .saved-view-link__label {
+  display: flex;
   flex: 1 1 auto;
+  gap: 8px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: 8px 0;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
+/* As tall as one line, so it stays beside the first one. */
 .saved-view-link__label .arco-icon {
-  margin-right: 8px;
+  flex: 0 0 auto;
+  margin-right: 0;
+  height: 24px;
 }
 
 /* The Sources heading opens the Sources page: all sources, search, health and actions. */
