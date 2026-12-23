@@ -25,7 +25,7 @@ import {
   verifyBuildProvenance,
   verifyServerProvenance,
 } from "./e2e-provenance.js"
-import { validateInventory } from "./e2e-stability.js"
+import { parseShard, validateInventory } from "./e2e-stability.js"
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 
@@ -102,6 +102,12 @@ const runVerifiedE2E = ({
   const serverProvenancePath = path.join(outputDirectory, SERVER_PROVENANCE_FILENAME)
   const summaryPath = path.join(outputDirectory, "summary.json")
   const problems = validateInventoryReporterBinding(config, reporterPath)
+  let shard = null
+  try {
+    shard = parseShard(baseEnv.E2E_SHARD)
+  } catch (error) {
+    problems.push(sanitizeE2EDiagnostic(error.message))
+  }
   const preflight = buildDirectoryProblem
     ? { valid: false, problems: [buildDirectoryProblem], sourceSnapshot: null, provenance: null }
     : verifyBuildProvenance({ cwd, buildDir: buildDirectory })
@@ -137,7 +143,8 @@ const runVerifiedE2E = ({
   if (problems.length === 0) {
     try {
       playwrightStarted = true
-      result = spawnImpl(command, args, {
+      const shardArgs = shard ? [`--shard=${shard.index}/${shard.total}`] : []
+      result = spawnImpl(command, [...args, ...shardArgs], {
         cwd,
         stdio: "inherit",
         env: {
@@ -214,7 +221,10 @@ const runVerifiedE2E = ({
   }
 
   if (inventory) {
-    const validation = validateInventory(inventory, expectedScenarios, { expectedRunId: runId })
+    const validation = validateInventory(inventory, expectedScenarios, {
+      expectedRunId: runId,
+      partial: shard !== null,
+    })
     problems.push(...validation.problems)
   }
 
@@ -248,8 +258,9 @@ const runVerifiedE2E = ({
   }
 
   const summary = {
-    version: 2,
+    version: 3,
     runId,
+    shard,
     exitCode,
     signal,
     verified: problems.length === 0,
@@ -284,6 +295,7 @@ const runVerifiedE2E = ({
   return {
     verified: problems.length === 0,
     runId,
+    shard,
     outputDirectory,
     inventoryPath,
     summaryPath,
