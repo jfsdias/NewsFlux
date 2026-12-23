@@ -35,14 +35,7 @@ const maxIdOf = (entries) => {
  * page of the run arrived. Failed unread ids keep the rows with the status they came with. Only
  * `panoramaRow`s are kept, never the article text.
  */
-export const loadPanoramaRows = async ({
-  cache,
-  api,
-  now,
-  isCurrent,
-  pageSize = 500,
-  maxPages = 5,
-}) => {
+const loadPanoramaRows = async ({ cache, api, now, isCurrent, pageSize = 500, maxPages = 5 }) => {
   const cachedRows = Array.isArray(cache?.rows) ? cache.rows : []
   const cachedMaxId = Number.isFinite(cache?.maxId) ? cache.maxId : null
   const publishedAfter = publishedAfterOf(now)
@@ -73,14 +66,14 @@ export const loadPanoramaRows = async ({
       return { rows: cachedRows, maxId: cachedMaxId, complete: false }
     }
     const { entries } = response
-    incoming.push(...entries.map(panoramaRow))
+    incoming.push(...entries.map((entry) => panoramaRow(entry)))
     const pageMaxId = maxIdOf(entries)
     if (pageMaxId !== null) {
       maxId = maxId === null ? pageMaxId : Math.max(maxId, pageMaxId)
     }
     if (entries.length > 0) {
       // Pages come newest id first, so the last entry holds the smallest id.
-      beforeEntryId = Number(entries[entries.length - 1].id)
+      beforeEntryId = Number(entries.at(-1).id)
     }
     if (entries.length < pageSize) {
       complete = true
@@ -111,3 +104,5 @@ export const loadPanoramaRows = async ({
   const merged = mergePanoramaRows(cachedRows, incoming, { now })
   return { rows: unreadIds === null ? merged : withUnreadIds(merged, unreadIds), maxId, complete }
 }
+
+export default loadPanoramaRows

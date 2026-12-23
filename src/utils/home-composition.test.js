@@ -398,3 +398,58 @@ test("a story arriving after the Essentials snapshot or on load-more is never sh
   // Essentials' own story groups stay those of the snapshot.
   assert.deepEqual(projectStoryGroups(index, snapshot.entries), [])
 })
+
+test("the panorama band claims its stories after Essentials: members leave the sections below and stay reachable", () => {
+  const copy = entry(7, { url: "https://example.com/2" }) // a copy of the story's representative
+  const entries = [...[1, 2, 3, 4, 5, 6].map((id) => entry(id)), copy]
+  const result = composeHomeSections({
+    projection: projection(
+      [2, 3],
+      [4, 5, 7],
+      [{ categoryId: 1, categoryTitle: "News", entryIds: [2, 6] }],
+    ),
+    entries,
+    groups: [],
+    duplicateOption: "url",
+    essentialsIds: [1],
+    panoramaStories: [{ id: 2, entryIds: [2, 5, 6, 999] }], // 999 is not loaded
+  })
+  const shown = new Set([...result.highlightIds, ...result.readerRecentIds])
+  for (const id of [2, 5, 6, 7]) {
+    assert.ok(!shown.has(id), `panorama member ${id} repeats below the band`)
+  }
+  assert.ok(shown.has(3) && shown.has(4))
+  // The story's loaded members and the hidden copy are listed under the story's id, so the band row
+  // can add them to its articles and nothing becomes unreachable.
+  assert.deepEqual((result.othersById.get(2) ?? []).map(({ id }) => id).toSorted(), [5, 6, 7])
+  // Highlights left short by the band are refilled by the existing rule.
+  assert.equal(result.highlightIds.length, 2)
+})
+
+test("without panorama stories the output is unchanged", () => {
+  const entries = [1, 2, 3, 4, 5, 6].map((id) => entry(id))
+  const args = {
+    projection: projection([1, 2, 3], [4, 5, 6]),
+    entries,
+    groups: [],
+    duplicateOption: "url",
+    essentialsIds: [1],
+  }
+  assert.deepEqual(composeHomeSections({ ...args, panoramaStories: [] }), composeHomeSections(args))
+})
+
+test("a story the Essentials already shows is not claimed by the band", () => {
+  const entries = [1, 2, 3, 4].map((id) => entry(id))
+  const result = composeHomeSections({
+    projection: projection([1, 2], [3, 4]),
+    entries,
+    groups: [],
+    duplicateOption: "url",
+    essentialsIds: [1],
+    panoramaStories: [{ id: 2, entryIds: [2] }],
+  })
+  // 1 stays with Essentials; 2 is claimed by the band and leaves Highlights; 3, 4 refill.
+  assert.deepEqual(result.highlightIds, [3, 4])
+  assert.deepEqual(result.latestIds, [])
+  assert.equal(result.othersById.size, 0) // the representative is the row's own entry
+})

@@ -54,7 +54,10 @@ test("another account, a broken value or no storage reads null", () => {
     { account: ACCOUNT, maxId: 42 }, // no rows
     { account: "", maxId: 42, rows: [] }, // no account
   ]) {
-    assert.equal(readPanoramaCache(ACCOUNT, memoryStorage({ [PANORAMA_CACHE_KEY]: JSON.stringify(bad) })), null)
+    assert.equal(
+      readPanoramaCache(ACCOUNT, memoryStorage({ [PANORAMA_CACHE_KEY]: JSON.stringify(bad) })),
+      null,
+    )
   }
 })
 
@@ -66,7 +69,11 @@ test("a row that fails validation is dropped, the rest survives", () => {
       rows: [row(41), { id: 43, title: 7, published_at: "2026-03-02T11:00:00Z", status: "unread" }],
     }),
   })
-  assert.deepEqual(readPanoramaCache(ACCOUNT, storage), { account: ACCOUNT, maxId: 42, rows: [row(41)] })
+  assert.deepEqual(readPanoramaCache(ACCOUNT, storage), {
+    account: ACCOUNT,
+    maxId: 42,
+    rows: [row(41)],
+  })
 })
 
 test("quota error on write is swallowed and the key is removed", () => {

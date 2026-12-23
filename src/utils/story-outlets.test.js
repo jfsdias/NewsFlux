@@ -6,7 +6,10 @@ import { countOutlets, outletOf } from "./story-outlets.js"
 
 test("outletOf reads the hostname whatever the scheme, port or path", () => {
   assert.equal(outletOf({ siteUrl: "https://example.test/world", feedId: 1 }), "example.test")
-  assert.equal(outletOf({ siteUrl: "http://example.test:8080/a/b?x=1", feedId: 2 }), "example.test")
+  assert.equal(
+    outletOf({ siteUrl: "https://example.test:8080/a/b?x=1", feedId: 2 }),
+    "example.test",
+  )
   assert.equal(outletOf({ siteUrl: "https://sub.example.test", feedId: 3 }), "sub.example.test")
 })
 
@@ -20,7 +23,7 @@ test("outletOf strips only a leading www", () => {
 test("outletOf falls back to the feed when the site is missing or invalid", () => {
   assert.equal(outletOf({ siteUrl: null, feedId: 7 }), "feed:7")
   assert.equal(outletOf({ siteUrl: "", feedId: 7 }), "feed:7")
-  assert.equal(outletOf({ siteUrl: "   ", feedId: 7 }), "feed:7")
+  assert.equal(outletOf({ siteUrl: " ".repeat(3), feedId: 7 }), "feed:7")
   assert.equal(outletOf({ siteUrl: "not a url", feedId: 7 }), "feed:7")
   assert.equal(outletOf({ siteUrl: "https://", feedId: 7 }), "feed:7")
   assert.equal(outletOf({ feedId: 7 }), "feed:7")

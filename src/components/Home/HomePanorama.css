@@ -1,0 +1,10 @@
+/* The panorama band reuses the Essentials look (HomeEssentials.css) and its columns, including the
+   open Duo's two columns with the gap over the crease. The only addition: without the number
+   column, the item is a single column and its separator starts at the card's padding. */
+.home-panorama-item {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.home-panorama-item + .home-panorama-item::before {
+  left: 16px;
+}

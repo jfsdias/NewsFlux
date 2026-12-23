@@ -408,7 +408,12 @@ export const getPanoramaEntries = async ({
   beforeEntryId = null,
   limit = 500,
 } = {}) => {
-  const { order, direction, limit: pageLimit, ...filters } = buildPanoramaEntriesRequest({
+  const {
+    order,
+    direction,
+    limit: pageLimit,
+    ...filters
+  } = buildPanoramaEntriesRequest({
     publishedAfter,
     afterEntryId,
     beforeEntryId,

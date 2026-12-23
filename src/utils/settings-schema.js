@@ -235,6 +235,9 @@ const SETTINGS_SCHEMA = {
     sanitize: sanitizeHomePages,
   },
   groupHomeStories: booleanSetting(true),
+  // The Home panorama band (NF-0906): stories three or more outlets published in the last 24 h.
+  // Keeps the last day's headlines on this device.
+  homePanorama: booleanSetting(true),
   homeQuietSourceDiversity: booleanSetting(false),
   // The immersive reader (full-bleed hero, image tint, side rail) is the default presentation;
   // off restores the classic reader with its top and bottom bars.

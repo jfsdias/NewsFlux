@@ -2,7 +2,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { HOME_STORY_WINDOW_MS } from "./home-story-window.js"
 import {
   mergePanoramaRows,
   PANORAMA_CANDIDATES,
@@ -15,6 +14,7 @@ import {
   selectPanoramaCandidates,
   withUnreadIds,
 } from "./home-panorama.js"
+import { HOME_STORY_WINDOW_MS } from "./home-story-window.js"
 
 // Invented headlines and sources only: this repository is public.
 const NOW = Date.parse("2026-03-02T12:00:00Z")
@@ -91,24 +91,25 @@ test("mergePanoramaRows: one row per id, incoming wins, newest first, tie higher
   assert.equal(updated.feed_id, 2)
 })
 
+const edgeRow = (id, date) => ({
+  id,
+  feed_id: 1,
+  title: story(9),
+  url: "https://x.invalid",
+  published_at: date,
+  status: "unread",
+})
+
 test("mergePanoramaRows: window edges, invalid rows and the row limit", () => {
-  const edge = (id, date) => ({
-    id,
-    feed_id: 1,
-    title: story(9),
-    url: "https://x.invalid",
-    published_at: date,
-    status: "unread",
-  })
   const merged = mergePanoramaRows(
     [
-      edge(0, new Date(NOW - PANORAMA_WINDOW_MS).toISOString()), // exactly now - window: kept
-      edge(1, new Date(NOW - PANORAMA_WINDOW_MS - 1).toISOString()), // one ms older: dropped
-      edge(2, new Date(NOW + 15 * 60_000).toISOString()), // exactly now + 15 min: kept
-      edge(3, new Date(NOW + 15 * 60_000 + 1).toISOString()), // one ms ahead: dropped
-      edge(4, "not a date"), // invalid date: dropped
-      { ...edge(5, at(1)), title: 42 }, // not a string title: dropped
-      { ...edge(6, at(1)), id: null }, // no id: dropped
+      edgeRow(0, new Date(NOW - PANORAMA_WINDOW_MS).toISOString()), // exactly now - window: kept
+      edgeRow(1, new Date(NOW - PANORAMA_WINDOW_MS - 1).toISOString()), // one ms older: dropped
+      edgeRow(2, new Date(NOW + 15 * 60_000).toISOString()), // exactly now + 15 min: kept
+      edgeRow(3, new Date(NOW + 15 * 60_000 + 1).toISOString()), // one ms ahead: dropped
+      edgeRow(4, "not a date"), // invalid date: dropped
+      { ...edgeRow(5, at(1)), title: 42 }, // not a string title: dropped
+      { ...edgeRow(6, at(1)), id: null }, // no id: dropped
     ],
     [],
     { now: NOW },
@@ -217,7 +218,11 @@ test("selectPanoramaCandidates: order is outlets, then newest member, then id", 
 test("selectPanoramaCandidates: one event in two groups keeps the first, never merges", () => {
   // Twelve outlets report one event: the matcher caps a group at ten, so the event forms two
   // groups whose members are headline-linked across.
-  const rows = storyRows(100, Array.from({ length: 12 }, (_, index) => index + 1), story(33))
+  const rows = storyRows(
+    100,
+    Array.from({ length: 12 }, (_, index) => index + 1),
+    story(33),
+  )
   const candidates = selectPanoramaCandidates(rows, { feedsById: feedsById(12), now: NOW })
   assert.equal(candidates.length, 1)
   assert.equal(candidates[0].entries.length, 10)
@@ -230,7 +235,10 @@ test("selectPanoramaCandidates: at most PANORAMA_CANDIDATES stories", () => {
   ).flat()
   const feeds = new Map()
   for (const entry of rows) {
-    feeds.set(String(entry.feed_id), { id: entry.feed_id, site_url: `https://s${entry.feed_id}.test` })
+    feeds.set(String(entry.feed_id), {
+      id: entry.feed_id,
+      site_url: `https://s${entry.feed_id}.test`,
+    })
   }
   const candidates = selectPanoramaCandidates(rows, { feedsById: feeds, now: NOW })
   assert.equal(candidates.length, PANORAMA_CANDIDATES)

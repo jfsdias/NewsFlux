@@ -1,7 +1,7 @@
-// eslint-disable-next-line import/extensions
-import { HOME_STORY_WINDOW_HOURS } from "./home-story-window.js"
-// eslint-disable-next-line import/extensions
+/* eslint-disable import/extensions -- Native Node ESM tests import these modules directly. */
 import { MAX_ENTRY_IDS_PER_PAGE } from "./constants.js"
+import { HOME_STORY_WINDOW_HOURS } from "./home-story-window.js"
+/* eslint-enable import/extensions */
 
 // The most read entries Home asks for as Essentials candidates (one request per Home snapshot).
 const HOME_RECENT_READ_LIMIT = 100
@@ -62,13 +62,17 @@ export const buildPanoramaEntriesRequest = ({
   direction: "desc",
   limit,
   globally_visible: !showHiddenFeeds,
-  ...(publishedAfter !== null && publishedAfter !== undefined && { published_after: publishedAfter }),
+  ...(publishedAfter !== null &&
+    publishedAfter !== undefined && { published_after: publishedAfter }),
   ...(afterEntryId !== null && afterEntryId !== undefined && { after_entry_id: afterEntryId }),
   ...(beforeEntryId !== null && beforeEntryId !== undefined && { before_entry_id: beforeEntryId }),
 })
 
 // The unread ids of the same window, one page (limit 10,000) is enough.
-export const buildPanoramaUnreadIdsRequest = ({ publishedAfter, limit = MAX_ENTRY_IDS_PER_PAGE }) => ({
+export const buildPanoramaUnreadIdsRequest = ({
+  publishedAfter,
+  limit = MAX_ENTRY_IDS_PER_PAGE,
+}) => ({
   status: "unread",
   published_after: publishedAfter,
   limit,

@@ -3,9 +3,9 @@ import { resetContent } from "@/store/contentState"
 import { commitIdentityData, resetData, setVerifiedServer } from "@/store/dataState"
 import { resetFeedIcons } from "@/store/feedIconsState"
 import { getAuthSessionKey } from "@/utils/auth"
+import { clearPanoramaCache } from "@/utils/home-panorama-cache"
 import { clearNotificationSaves } from "@/utils/notification-saves"
 import { clearOfflineData } from "@/utils/offline-reading"
-import { clearPanoramaCache } from "@/utils/home-panorama-cache"
 import { rememberStaleApiKey } from "@/utils/stale-api-keys"
 
 export const resetSessionData = () => {

@@ -136,8 +136,8 @@ test("panorama entry pages: id order, no status, visibility, seconds window, id 
   assert.deepEqual(
     buildPanoramaEntriesRequest({
       publishedAfter: 1_791_000_000,
-      afterEntryId: 9_876,
-      beforeEntryId: 8_000,
+      afterEntryId: 9876,
+      beforeEntryId: 8000,
       limit: 500,
       showHiddenFeeds: true,
     }),
@@ -147,8 +147,8 @@ test("panorama entry pages: id order, no status, visibility, seconds window, id 
       limit: 500,
       globally_visible: false,
       published_after: 1_791_000_000,
-      after_entry_id: 9_876,
-      before_entry_id: 8_000,
+      after_entry_id: 9876,
+      before_entry_id: 8000,
     },
   )
 })

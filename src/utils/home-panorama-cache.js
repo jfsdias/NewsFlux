@@ -57,7 +57,7 @@ export const readPanoramaCache = (account, storage = defaultStorage()) => {
   if (!isCacheValue(value) || value.account !== account) {
     return null
   }
-  const rows = value.rows.filter(isStoredRow)
+  const rows = value.rows.filter((row) => isStoredRow(row))
   return rows.length === value.rows.length ? value : { ...value, rows }
 }
 

@@ -6,8 +6,8 @@
 import { groupHomeStories, HEADLINE_LINK_THRESHOLD } from "./home-editorial-intelligence.js"
 import { isThinHeadline } from "./home-headline-substance.js"
 import { HOME_STORY_WINDOW_MS } from "./home-story-window.js"
-import { countOutlets } from "./story-outlets.js"
 import { headlineSignature, headlineSimilarity } from "./story-headline-match.js"
+import { countOutlets } from "./story-outlets.js"
 /* eslint-enable import/extensions */
 
 // One window for the band and the Home story stages alike; a row a few minutes in the future is
@@ -100,7 +100,7 @@ export const withUnreadIds = (rows, unreadIds) => {
 const createSignatureCache = () => {
   const cache = new Map()
   return (entry) => {
-    const key = entry?.id != null ? String(entry.id) : `title:${entry?.title ?? ""}`
+    const key = entry?.id == null ? `title:${entry?.title ?? ""}` : String(entry.id)
     let signature = cache.get(key)
     if (signature === undefined) {
       signature = headlineSignature(typeof entry?.title === "string" ? entry.title : "")
@@ -127,10 +127,7 @@ export const selectPanoramaCandidates = (rows, { feedsById, now }) => {
   const feedById = feedsById ?? new Map()
   const signatureOf = createSignatureCache()
   const live = (rows ?? []).filter(
-    (row) =>
-      isUsableRow(row) &&
-      inPanoramaWindow(row, now) &&
-      feedById.has(String(row.feed_id)),
+    (row) => isUsableRow(row) && inPanoramaWindow(row, now) && feedById.has(String(row.feed_id)),
   )
   const groups = groupHomeStories(live)
   const candidates = []

@@ -1,0 +1,176 @@
+import { useStore } from "@nanostores/react"
+import { useCallback, useId, useMemo, useRef } from "react"
+import { useHref, useLocation, useNavigate } from "react-router"
+
+import HomeCoverage from "./HomeCoverage"
+import SourceChip from "./HomeSourceChip"
+
+import { getEntry } from "@/apis"
+import useSourceNames from "@/hooks/useHomeSourceNames"
+import { settingsState } from "@/store/settingsState"
+import prepareEntry from "@/utils/entry-presentation"
+import { getEditorialTitle } from "@/utils/home-editorial-intelligence"
+import { buildEntryDetailPath, extractBasePath, getSafeExternalUrl } from "@/utils/url"
+
+import "./HomePanorama.css"
+
+const isModifiedActivation = (event) =>
+  event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+
+/**
+ * One panorama story: the representative's full headline (never ellipsized or clamped, 44 px
+ * target) and its coverage — the source chip, "N sources · M articles" and the disclosure with every
+ * article of the story and "Show separately". An article that is not loaded has no text: on tap it
+ * is fetched whole (`getEntry` + `prepareEntry`) and then opened the normal way; while waiting a
+ * second tap does nothing, and if the fetch fails the reader route shows its own error state.
+ */
+const PanoramaItem = ({ activation, others, polyglot, resolveSource, story }) => {
+  const representative = story.entries[0]
+  const { feed, name } = resolveSource(representative)
+  // Every article of the story, plus the copies composition hid under the story: nothing becomes
+  // unreachable. The representative comes first, then the rest.
+  const articles = useMemo(() => {
+    const seen = new Set()
+    const list = []
+    for (const member of [...story.entries, ...(others ?? [])]) {
+      const id = String(member?.id)
+      if (member != null && !seen.has(id)) {
+        seen.add(id)
+        list.push(member)
+      }
+    }
+    return list
+  }, [story.entries, others])
+  const rest = articles.slice(1)
+  const title = getEditorialTitle(representative, polyglot.t("article_card.untitled_article"))
+  return (
+    <li
+      className={`home-essentials-item home-panorama-item ${
+        representative.status === "read" ? "read" : "unread"
+      }`}
+    >
+      <div className="home-essentials-body">
+        <a {...activation.getPrimaryLinkProps(representative)} className="home-essentials-title">
+          {title}
+        </a>
+        {rest.length > 0 ? (
+          <HomeCoverage
+            articleActivation={activation}
+            entry={representative}
+            others={rest}
+            polyglot={polyglot}
+            reason={story.reason}
+            variant="essentials"
+          />
+        ) : (
+          <span className="home-essentials-sources home-essentials-sources-static">
+            <SourceChip feed={feed} name={name} />
+          </span>
+        )}
+      </div>
+    </li>
+  )
+}
+
+/**
+ * The Panorama band (NF-0906), right after Essentials: up to five stories that three or more outlets
+ * published in the last 24 hours, most outlets first. The band is a section of its own; with no
+ * story nothing is rendered — no heading, no placeholder. The list reuses the Essentials look and
+ * columns (including the open Duo's two columns over the crease), without the number column.
+ */
+const HomePanorama = ({ articleActivation, liveEntryById, othersById, polyglot, stories }) => {
+  const headingId = useId()
+  const resolveSource = useSourceNames()
+  const { openSourceOnCardClick } = useStore(settingsState, { keys: ["openSourceOnCardClick"] })
+  const location = useLocation()
+  const navigate = useNavigate()
+  const basePath = extractBasePath(location.pathname)
+  const baseHref = useHref(basePath).replace(/\/$/, "")
+  // While an unloaded article is being fetched, a second tap does nothing.
+  const pendingIdRef = useRef(null)
+
+  const openUnloaded = useCallback(
+    async (member) => {
+      if (pendingIdRef.current !== null) {
+        return
+      }
+      pendingIdRef.current = String(member.id)
+      try {
+        const prepared = prepareEntry(await getEntry(member.id))
+        articleActivation.openInReactFlux(prepared)
+      } catch {
+        // The article's own address in the app: the reader shows its own error state there.
+        navigate(buildEntryDetailPath(baseHref, member.id))
+      } finally {
+        pendingIdRef.current = null
+      }
+    },
+    [articleActivation, baseHref, navigate],
+  )
+
+  // The same activation as every other card, except that a tap on an article that is not loaded
+  // fetches it first. Modified clicks and "open source on tap" keep their normal behaviour.
+  const panoramaActivation = useMemo(
+    () => ({
+      ...articleActivation,
+      getPrimaryLinkProps: (member) => {
+        const props = articleActivation.getPrimaryLinkProps(member)
+        if (liveEntryById?.has(String(member.id))) {
+          return props
+        }
+        const opensSource = openSourceOnCardClick && getSafeExternalUrl(member.url) !== null
+        return {
+          ...props,
+          onClick: (event) => {
+            if (event.defaultPrevented) {
+              return
+            }
+            if (!opensSource && !isModifiedActivation(event)) {
+              event.preventDefault()
+              void openUnloaded(member)
+              return
+            }
+            props.onClick(event)
+          },
+        }
+      },
+    }),
+    [articleActivation, liveEntryById, openSourceOnCardClick, openUnloaded],
+  )
+
+  if (!stories || stories.length === 0) {
+    return null
+  }
+
+  return (
+    <section aria-labelledby={headingId} className="home-essentials home-panorama">
+      <div className="home-section-head">
+        <div>
+          <h2 className="home-section-heading" id={headingId}>
+            {polyglot.t("home_page.panorama_heading")}
+          </h2>
+          <span className="home-section-sub">{polyglot.t("home_page.panorama_sub")}</span>
+        </div>
+      </div>
+      <div className="home-essentials-card home-panorama-card">
+        <ol
+          aria-label={polyglot.t("home_page.panorama_heading")}
+          className="home-essentials-list home-panorama-list"
+        >
+          {stories.map((story) => (
+            <PanoramaItem
+              key={String(story.id)}
+              activation={panoramaActivation}
+              others={othersById?.get(story.id) ?? othersById?.get(String(story.id)) ?? []}
+              polyglot={polyglot}
+              resolveSource={resolveSource}
+              story={story}
+            />
+          ))}
+        </ol>
+      </div>
+    </section>
+  )
+}
+
+export default HomePanorama
