@@ -33,3 +33,11 @@ name those paths in their `paths:` filters.
    record new studies in a new directory.
 6. `archive/` is read-only history. Delete it only by an explicit decision, not as cleanup.
 7. Generated output (`test-results/`, `build/`, `__pycache__/`) is never committed.
+8. Component and hook tests live next to the source (`useThing.test.js` for a hook, kebab-case for
+   a component) and run in Node through the happy-dom harness (`scripts/support/dom-harness.js`),
+   asserting what a reader sees or what is sent, by role, name or text. A Playwright scenario is
+   for what only a real page shows — layout, scrolling, geometry, real browser APIs; the harness
+   has no layout, so anything geometric stays in `e2e/`.
+9. `pnpm types:check` type-checks every `src/` file via `tsconfig.types.json` and fails on errors
+   in any file not on `types-baseline.json` (a listed file that now checks cleanly is stale). A
+   file leaves the list by fixing its errors, then `node scripts/check-types.js --update`.
