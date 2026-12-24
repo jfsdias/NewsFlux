@@ -20,7 +20,7 @@ One copy per browser, in the IndexedDB database `newsflux-offline` (version 1) a
 
 - The copy belongs to one sign-in: server, key, user name and password, stored only as a SHA-256 digest. Every read and write checks it, and another sign-in erases the copy first.
 - Signing out erases it, and so does a server that no longer accepts the key. Changes still waiting are lost in both cases.
-- Miniflux answers each feed with its user name, password, cookie, proxy, webhook, Apprise and ntfy details. The app does not use them and the copy leaves them out (`private-fields.js`). Copies made before 2026-12-23 lose them at the next sync. Feed addresses are kept, and a private feed may have a key in its address.
+- Miniflux answers each feed with its user name, password, cookie, proxy, webhook, Apprise and ntfy details. The app does not use them and the copy leaves them out (`private-fields.js`). Copies made before 2026-12-23 lose them at the next sync. Feed addresses are kept, and a private feed may have a key, or a user name and password, in its address.
 - Nothing is encrypted. Whoever can open this browser's storage can also reach the sign-in kept next to it.
 
 ## When it changes
@@ -28,7 +28,7 @@ One copy per browser, in the IndexedDB database `newsflux-offline` (version 1) a
 - **Sync:** when the app is idle after opening, on returning to it 15 minutes or more after the last sync, on reconnecting and with **Sync now**. Waiting changes are sent first; if they cannot be, nothing is replaced. Articles that left the server's lists leave the copy.
 - **Changes made offline:** they show at once and adjust the unread counters. On sending, a change the server already has is dropped. If the article changed on the server since the copy was made, the server wins. A refused change is dropped; no connection, a rate limit or a server error keeps it for later.
 - **What needs the server:** bulk actions such as marking everything as read, because the copy is only a part of what the server holds.
-- **Turning it off:** waiting changes are sent and then the copy goes. Without the server the copy stays until they can be sent, on a later visit if need be, and the offline notice keeps counting them (OFFLINE-OFF-1).
+- **Turning it off:** waiting changes are sent, those of another open tab included, and then the copy goes, with anything an interrupted sync left behind. Without the server the copy stays until they can be sent, on a later visit if need be, and the offline notice keeps counting them (OFFLINE-OFF-1). A change the server always answers with an error holds the copy; only **Remove offline articles** ends that.
 - **Remove offline articles**, on the same page, erases the copy at once, waiting changes included, and its confirmation says so.
 
 The installed app asks the browser to keep the storage. Without that permission the browser may erase the copy when space runs low; Settings says which case applies. Losing it costs only the changes that were still waiting.

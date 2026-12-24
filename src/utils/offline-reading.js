@@ -141,10 +141,12 @@ export const clearOfflineData = async () => {
 
 // Offline reading is off. The copy may be from an earlier visit that nothing has read yet, so the
 // device is asked, not the state. With changes still to send it stays, and the next opening,
-// foregrounding or reconnection tries again.
+// foregrounding or reconnection tries again. The runtime publishes what is left; the screen may
+// still show stories of the copy, so `servedOffline` waits for the refresh.
 const retireOfflineCopy = async () => {
-  if (await readOffline((runtime) => runtime.retire())) {
-    resetOfflineState()
+  const result = await readOffline((runtime) => runtime.retire())
+  if (result?.answered) {
+    markServerReachable()
   }
 }
 
@@ -197,7 +199,10 @@ export const startOfflineReading = ({ ready, onReconnected }) => {
     reconnecting ??= (async () => {
       if (offlineState.get().pendingCount > 0) {
         const runtime = await loadOfflineRuntime()
-        await runtime.replay()
+        const { stopped } = await runtime.replay()
+        if (!stopped) {
+          markServerReachable()
+        }
       }
       await syncOfflineCopy()
       const { servedOffline, unreachable } = offlineState.get()

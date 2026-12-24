@@ -33,7 +33,8 @@ const calls = []
 const runtime = {
   result: undefined,
   queued: true,
-  retired: false,
+  retired: { retired: false, answered: false },
+  replayed: { sent: 1, conflicts: 0 },
   syncResult: { status: "synced", entryCount: 3 },
   syncError: null,
   readEntryList: async (url) => {
@@ -49,6 +50,13 @@ const runtime = {
   },
   clear: async () => {
     calls.push(["clear"])
+  },
+  replay: async () => {
+    calls.push(["replay"])
+    if (!runtime.replayed.stopped) {
+      setPendingEntryChanges(new Map())
+    }
+    return runtime.replayed
   },
   retire: async () => {
     calls.push(["retire"])
@@ -72,10 +80,18 @@ Object.defineProperty(globalThis, "navigator", {
 })
 Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: {} })
 Object.defineProperty(globalThis, "caches", { configurable: true, value: {} })
+const windowEvents = new EventTarget()
+globalThis.addEventListener = windowEvents.addEventListener.bind(windowEvents)
+globalThis.removeEventListener = windowEvents.removeEventListener.bind(windowEvents)
+globalThis.document = Object.assign(new EventTarget(), { visibilityState: "visible" })
 
-const { withOfflineFallback, withOfflineQueue, clearOfflineData, syncOfflineCopy } = await import(
-  new URL("offline-reading.js", import.meta.url)
-)
+const {
+  withOfflineFallback,
+  withOfflineQueue,
+  clearOfflineData,
+  startOfflineReading,
+  syncOfflineCopy,
+} = await import(new URL("offline-reading.js", import.meta.url))
 const { offlineState, resetOfflineState, setPendingEntryChanges } = await import(
   new URL("../store/offlineState.js", import.meta.url)
 )
@@ -87,7 +103,8 @@ beforeEach(() => {
   calls.length = 0
   runtime.result = undefined
   runtime.queued = true
-  runtime.retired = false
+  runtime.retired = { retired: false, answered: false }
+  runtime.replayed = { sent: 1, conflicts: 0 }
   runtime.syncResult = { status: "synced", entryCount: 3 }
   runtime.syncError = null
   globalThis.navigator.onLine = true
@@ -226,12 +243,61 @@ test("syncOfflineCopy reports skipped without a connection", async () => {
 
 test("with offline reading off, a copy left from before goes even if nothing read it yet", async () => {
   globalThis.__offlineSettings.offlineArticleLimit = 0
-  runtime.retired = true
+  runtime.retired = { retired: true, answered: true }
   offlineState.setKey("unreachable", true)
 
   assert.equal(await syncOfflineCopy(), "skipped")
   assert.deepEqual(calls, [["retire"]])
   assert.equal(offlineState.get().unreachable, false)
+})
+
+test("with offline reading off, a copy that went without the server proves nothing about it", async () => {
+  globalThis.__offlineSettings.offlineArticleLimit = 0
+  runtime.retired = { retired: true, answered: false }
+  offlineState.set({ ...offlineState.get(), unreachable: true, servedOffline: true })
+
+  assert.equal(await syncOfflineCopy(), "skipped")
+  assert.equal(offlineState.get().unreachable, true)
+  assert.equal(offlineState.get().servedOffline, true)
+})
+
+test("back online with offline reading off, stories shown from the copy are refreshed once", async () => {
+  globalThis.__offlineSettings.offlineArticleLimit = 0
+  let refreshes = 0
+  const { promise: refreshed, resolve: markRefreshed } = Promise.withResolvers()
+  const stop = startOfflineReading({
+    ready: new Promise(() => {}),
+    onReconnected: () => {
+      refreshes += 1
+      markRefreshed()
+    },
+  })
+  try {
+    offlineState.set({
+      ...offlineState.get(),
+      available: true,
+      servedOffline: true,
+      unreachable: true,
+    })
+    setPendingEntryChanges(new Map([[1, { status: "read" }]]))
+
+    // Still no server: the change waits and the screen stays as it is.
+    runtime.replayed = { sent: 0, conflicts: 0, stopped: true }
+    windowEvents.dispatchEvent(new Event("online"))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(refreshes, 0)
+    assert.equal(offlineState.get().servedOffline, true)
+
+    runtime.replayed = { sent: 1, conflicts: 0 }
+    runtime.retired = { retired: true, answered: false }
+    windowEvents.dispatchEvent(new Event("online"))
+    await refreshed
+    assert.equal(refreshes, 1)
+    assert.equal(offlineState.get().servedOffline, false)
+    assert.equal(offlineState.get().unreachable, false)
+  } finally {
+    stop()
+  }
 })
 
 test("with offline reading off, changes that could not be sent stay in sight", async () => {

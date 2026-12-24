@@ -119,17 +119,17 @@ const createImageCache = ({ bytes = 1000 } = {}) => {
 
 const setup = ({
   entries = [1, 2, 3].map((id) => makeEntry(id)),
+  imageCache = createImageCache(),
   limit = 200,
   quota,
   recentSnapshot,
+  server = createServer(entries),
+  store = createMemoryStore(),
   takeArrivals,
 } = {}) => {
-  const server = createServer(entries)
-  const imageCache = createImageCache()
   const published = { available: false, pending: new Map(), syncing: false }
   const session = { key: "https://example.com|token-a" }
   const settings = { offlineArticleLimit: limit, showHiddenFeeds: false }
-  const store = createMemoryStore()
   const runtime = createOfflineRuntime({
     openStore: async () => store,
     imageCache,
@@ -542,12 +542,12 @@ test("turning offline reading off sends the waiting changes before the copy goes
   settings.offlineArticleLimit = 0
 
   server.fail = networkError
-  assert.equal(await runtime.retire(), false)
+  assert.deepEqual(await runtime.retire(), { retired: false, answered: false })
   assert.equal(published.pending.size, 1)
   assert.equal(published.available, true)
 
   server.fail = null
-  assert.equal(await runtime.retire(), true)
+  assert.deepEqual(await runtime.retire(), { retired: true, answered: true })
   assert.deepEqual(server.puts, [{ entry_ids: [1], status: "read" }])
   assert.equal(published.pending.size, 0)
   assert.equal(published.available, false)
@@ -555,7 +555,7 @@ test("turning offline reading off sends the waiting changes before the copy goes
   assert.deepEqual(await store.getAll("entries"), [])
 
   server.gets.length = 0
-  assert.equal(await runtime.retire(), false)
+  assert.deepEqual(await runtime.retire(), { retired: false, answered: false })
   assert.deepEqual(server.gets, [])
 })
 
@@ -564,8 +564,42 @@ test("turning offline reading off without waiting changes needs no connection", 
   await runtime.sync()
 
   server.fail = networkError
-  assert.equal(await runtime.retire(), true)
+  assert.deepEqual(await runtime.retire(), { retired: true, answered: false })
   assert.equal(published.available, false)
+})
+
+test("turning offline reading off sends what another tab left waiting", async () => {
+  const first = setup()
+  const { imageCache, server, store } = first
+  await first.runtime.sync()
+  // Open before the change below, so it has read the storage once and saw nothing waiting.
+  assert.equal(await first.runtime.isAvailable(), true)
+  const second = setup({ imageCache, server, store })
+  await second.runtime.enqueueEntryUpdates([2], { starred: true })
+
+  server.fail = networkError
+  assert.deepEqual(await first.runtime.retire(), { retired: false, answered: false })
+  assert.equal(first.published.pending.size, 1)
+
+  server.fail = null
+  assert.deepEqual(await first.runtime.retire(), { retired: true, answered: true })
+  assert.deepEqual(server.puts, [{ entry_ids: [2], starred: true }])
+  assert.deepEqual(await store.getAll("actions"), [])
+})
+
+test("with offline reading off, what an interrupted sync or removal left goes too", async () => {
+  const { runtime, server, imageCache, store } = setup({ limit: 0 })
+  await store.write("entries", { put: [{ id: 1, entry: makeEntry(1) }] })
+  await store.write("images", {
+    put: [{ url: "https://img.example/1.jpg", aliases: [], bytes: 1 }],
+  })
+  imageCache.stored.add("https://img.example/1.jpg")
+
+  assert.deepEqual(await runtime.retire(), { retired: false, answered: false })
+  assert.deepEqual(await store.getAll("entries"), [])
+  assert.deepEqual(await store.getAll("images"), [])
+  assert.equal(imageCache.stored.size, 0)
+  assert.deepEqual(server.gets, [])
 })
 
 test("the setting at zero keeps no copy", async () => {

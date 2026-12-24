@@ -98,6 +98,12 @@ export const createOfflineRuntime = ({
     publishPending()
   }
 
+  const loadRecords = async (store) => {
+    const stored = await store.getAll("actions")
+    records = new Map(stored.map((record) => [record.entryId, record]))
+    publishPending()
+  }
+
   const wipe = async (store) => {
     generation += 1
     await store.clear()
@@ -126,10 +132,8 @@ export const createOfflineRuntime = ({
     }
 
     account = { sessionKey, key, meta: meta?.key === key ? meta : null }
-    const storedActions = await store.getAll("actions")
-    records = new Map(storedActions.map((record) => [record.entryId, record]))
+    await loadRecords(store)
     publish.setAvailable(Boolean(account.meta?.syncedAt))
-    publishPending()
     return account.meta
   }
 
@@ -578,18 +582,31 @@ export const createOfflineRuntime = ({
     })
 
   // Offline reading was turned off: changes made without a connection are sent first, then the copy
-  // goes. False when there is no copy, or while those changes still wait for the server.
+  // goes. `retired` is false when there was no copy, or while those changes still wait for the
+  // server; `answered` says that the server was asked and answered.
   const retire = () =>
     exclusive(async () => {
+      const store = await getStore()
       if (!(await isAvailable())) {
-        return false
+        if (account) {
+          // An interrupted sync, an interrupted removal or another tab may have left articles or
+          // images without the record that makes them a copy.
+          await wipe(store)
+        }
+        return { retired: false, answered: false }
       }
+      // Another tab writes to the same storage, and this one has only seen its own changes.
+      await loadRecords(store)
+      const answered = records.size > 0
       const { stopped } = await replayLocked()
-      if (stopped) {
-        return false
+      if (!stopped) {
+        await loadRecords(store)
       }
-      await wipe(await getStore())
-      return true
+      if (records.size > 0) {
+        return { retired: false, answered: answered && !stopped }
+      }
+      await wipe(store)
+      return { retired: true, answered }
     })
 
   const getSummary = () =>
