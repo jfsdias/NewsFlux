@@ -77,6 +77,8 @@ const expectNoSidewaysRoom = async (page) => {
 
 for (const { id, width, height, immersive } of [
   { id: "READER-MEDIA-1-420", width: 420, height: 912, immersive: true },
+  // Wider than the bottom bar goes: the rail is on the right, and the text column off the middle.
+  { id: "READER-MEDIA-1-540", width: 540, height: 900, immersive: true },
   { id: "READER-MEDIA-1-616", width: 616, height: 816, immersive: true },
   { id: "READER-MEDIA-1-420-classic", width: 420, height: 912, immersive: false },
 ]) {

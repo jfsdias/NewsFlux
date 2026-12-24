@@ -365,15 +365,17 @@
     max-width: 100%;
   }
 
-  /* From edge to edge of the reader, with the text column centred in it. Inside a list, a quote or a
-     table the photo keeps to its own column. */
+  /* From edge to edge of the reader. The text column is not always in its middle: beside the immersive
+     reader's rail it is off by --reader-column-shift. Inside a list, a quote or a table the photo
+     keeps to its own column. */
   .edge-to-edge .article-body .big-image:not(:is(li, dd, blockquote, td, th, details) *),
   .edge-to-edge
     .article-body
     .big-image:not(:is(li, dd, blockquote, td, th, details) *)
     ~ .image-overlay-button {
     border-radius: 0;
-    margin-inline: calc(50% - 50cqi);
+    margin-left: calc(50% - 50cqi - var(--reader-column-shift, 0px));
+    margin-right: calc(50% - 50cqi + var(--reader-column-shift, 0px));
     width: 100cqi;
     max-width: 100cqi;
   }

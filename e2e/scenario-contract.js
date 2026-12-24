@@ -674,6 +674,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "OFFLINE-WEAK-3-420", state: "PASSED" },
   { id: "OFFLINE-WEAK-4-420", state: "PASSED" },
   { id: "READER-MEDIA-1-420", state: "PASSED" },
+  { id: "READER-MEDIA-1-540", state: "PASSED" },
   { id: "READER-MEDIA-1-616", state: "PASSED" },
   { id: "READER-MEDIA-1-420-classic", state: "PASSED" },
   { id: "READER-MEDIA-2-420", state: "PASSED" },
