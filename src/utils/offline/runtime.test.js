@@ -363,7 +363,7 @@ test("changes made offline show at once, adjust counters and are sent on replay"
 
   const result = await runtime.replay()
 
-  assert.deepEqual(result, { sent: 3, conflicts: 0 })
+  assert.deepEqual(result, { sent: 3, conflicts: 0, answered: true })
   assert.deepEqual(server.puts, [
     { entry_ids: [1, 2], status: "read" },
     { entry_ids: [3], starred: true },
@@ -379,7 +379,7 @@ test("replaying again sends nothing: changes the server already has are settled"
   // Another device marked it read too, after the change made here.
   server.entries.set(1, { ...server.entries.get(1), status: "read", changed_at: minute(90) })
 
-  assert.deepEqual(await runtime.replay(), { sent: 0, conflicts: 0 })
+  assert.deepEqual(await runtime.replay(), { sent: 0, conflicts: 0, answered: true })
   assert.deepEqual(server.puts, [])
   assert.equal(published.pending.size, 0)
 })
@@ -393,7 +393,7 @@ test("a newer change on the server wins over the change made offline", async () 
 
   const result = await runtime.replay()
 
-  assert.deepEqual(result, { sent: 0, conflicts: 1 })
+  assert.deepEqual(result, { sent: 0, conflicts: 1, answered: true })
   assert.deepEqual(server.puts, [])
   assert.equal(published.pending.size, 0)
   const stored = await runtime.readEntry(2)
@@ -407,12 +407,17 @@ test("replay stops without a connection and keeps the changes for later", async 
   await runtime.enqueueEntryUpdates([1], { status: "read" })
 
   server.fail = networkError
-  assert.deepEqual(await runtime.replay(), { sent: 0, conflicts: 0, stopped: true })
+  assert.deepEqual(await runtime.replay(), {
+    sent: 0,
+    conflicts: 0,
+    stopped: true,
+    answered: false,
+  })
   assert.deepEqual(await runtime.sync(), { status: "skipped" })
   assert.equal(published.pending.size, 1)
 
   server.fail = null
-  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0 })
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
   assert.equal(published.pending.size, 0)
 })
 
@@ -424,8 +429,40 @@ test("a change the server refuses is dropped instead of retried forever", async 
     throw Object.assign(new Error("Request failed"), { status: 400 })
   }
 
-  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0 })
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
   assert.equal(published.pending.size, 0)
+})
+
+test("a new visit sends what an earlier one left waiting, before reading anything", async () => {
+  const earlier = setup()
+  const { imageCache, server, store } = earlier
+  await earlier.runtime.sync()
+  await earlier.runtime.enqueueEntryUpdates([1], { status: "read", starred: true })
+
+  const next = setup({ imageCache, server, store })
+  server.gets.length = 0
+  assert.deepEqual(await next.runtime.replay(), { sent: 2, conflicts: 0, answered: true })
+  assert.deepEqual(server.puts, [
+    { entry_ids: [1], status: "read" },
+    { entry_ids: [1], starred: true },
+  ])
+  assert.equal(server.gets.length, 1)
+
+  // Nothing waits now: the server is not asked, so nothing is said about it.
+  server.gets.length = 0
+  assert.deepEqual(await next.runtime.replay(), { sent: 0, conflicts: 0, answered: false })
+  assert.deepEqual(server.gets, [])
+})
+
+test("a tab open since before sends what another tab left waiting", async () => {
+  const first = setup()
+  const { imageCache, server, store } = first
+  await first.runtime.sync()
+  const second = setup({ imageCache, server, store })
+  await second.runtime.enqueueEntryUpdates([2], { starred: true })
+
+  assert.deepEqual(await first.runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await store.getAll("actions"), [])
 })
 
 test("a rate limit or server error keeps the change for later", async () => {
