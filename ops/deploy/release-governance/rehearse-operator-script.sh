@@ -176,7 +176,7 @@ move() {
 env_before="$(summary_env)"; image_before="$(summary_image)"; before="$(state)"
 move preflight-summary-addresses >"$work/addr.out" 2>&1 && [[ "$(state)" == "$before" ]] && ok SUMMARY_ADDRESSES_PREFLIGHT_READ_ONLY || { cat "$work/addr.out"; ko SUMMARY_ADDRESSES_PREFLIGHT_READ_ONLY; }
 move summary-addresses >"$work/addr.out" 2>&1 && ok SUMMARY_ADDRESSES || { cat "$work/addr.out"; ko SUMMARY_ADDRESSES; }
-diff <(printf '%s\n' "$env_before") <(summary_env) | sed -n 's/^> //p' >"$work/addr.env"
+comm -13 <(printf '%s\n' "$env_before") <(summary_env) >"$work/addr.env" # new or changed lines; diff would exit 1
 [[ "$(cat "$work/addr.env")" == "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=https://news.moved.test,https://news.rehearsal.test
 NEWSFLUX_AI_MINIFLUX_BASE_URL=https://miniflux.moved.test
 NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS=https://miniflux.rehearsal.test" && "$(summary_image)" == "$image_before" ]] \
