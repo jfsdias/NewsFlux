@@ -4,7 +4,8 @@ Routes: GET /healthz, GET /v1/profiles, POST /v1/rank, POST /v1/near-duplicates,
 /v1/affinity, POST /v1/triage-review. Ranking, near-duplicate detection and affinity authenticate
 the caller's existing Miniflux API key (the same gate as the reading-signals sidecar) and run
 through a bounded, per-account fair queue, because one inference request keeps the CPU busy for a
-long time. /v1/triage-review uses the same auth and Origin checks, but talks to the LiteLLM gateway
+long time. Near-duplicates and affinity only compare title vectors, so they have a queue of their
+own and do not need the ranking's place. /v1/triage-review uses the same auth and Origin checks, but talks to the LiteLLM gateway
 (concurrency 1, 30 s timeout) instead of the queue.
 
 Ranking runs on a similarity profile: the client may pass a `profile` id in the request body, but only
@@ -41,7 +42,7 @@ import socket
 import ssl
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -97,6 +98,10 @@ MAX_ENTRIES = 200
 MAX_REQUEST_BYTES = 256 * 1024
 # Socket timeout for every read of a request (headers and body): a client that drips bytes is dropped.
 REQUEST_READ_TIMEOUT_SECONDS = 15
+# The queue of the requests that only compare title vectors. One Home load sends up to three together, and the Reader waits
+# 1.5 seconds for each.
+TITLES_MAX_WAITING = 8
+TITLES_PER_ACCOUNT = 4
 _LOGGER = logging.getLogger("newsflux.story_ranker")
 
 
@@ -131,33 +136,34 @@ class ServerSettings:
 
 
 class InferenceGate:
-    """One inference slot, a short FIFO waiting room and at most one request per account.
+    """One inference slot, a short FIFO waiting room and at most `per_account` requests per account.
 
-    Callers never hold a lock while waiting: a full room, a repeated account or a wait that exceeds
+    Callers never hold a lock while waiting: a full room, an account with no place left or a wait that exceeds
     `wait_seconds` is refused at once so the HTTP layer can answer 429 with Retry-After.
     """
 
-    def __init__(self, *, max_waiting: int, wait_seconds: float) -> None:
+    def __init__(self, *, max_waiting: int, wait_seconds: float, per_account: int = 1) -> None:
         self._max_waiting = max_waiting
+        self._per_account = per_account
         self._wait_seconds = wait_seconds
         self._condition = threading.Condition()
         self._queue: deque[object] = deque()
-        self._accounts: set[str] = set()
+        self._accounts: Counter[str] = Counter()
         self._active = False
 
     def acquire(self, account: str) -> bool:
         with self._condition:
-            if account in self._accounts or len(self._queue) >= self._max_waiting:
+            if self._accounts[account] >= self._per_account or len(self._queue) >= self._max_waiting:
                 return False
             ticket = object()
             self._queue.append(ticket)
-            self._accounts.add(account)
+            self._accounts[account] += 1
             deadline = time.monotonic() + self._wait_seconds
             while self._active or self._queue[0] is not ticket:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     self._queue.remove(ticket)
-                    self._accounts.discard(account)
+                    self._accounts -= Counter({account: 1})
                     self._condition.notify_all()
                     return False
                 self._condition.wait(remaining)
@@ -168,7 +174,7 @@ class InferenceGate:
     def release(self, account: str) -> None:
         with self._condition:
             self._active = False
-            self._accounts.discard(account)
+            self._accounts -= Counter({account: 1})
             self._condition.notify_all()
 
     def acquire_idle(self) -> bool:
@@ -411,6 +417,10 @@ def make_handler(
     triage_reviewer: TriageReviewer | None = None,
     background: BackgroundRanker | None = None,
 ):
+    titles_gate = InferenceGate(
+        max_waiting=TITLES_MAX_WAITING, wait_seconds=settings.queue_wait_seconds, per_account=TITLES_PER_ACCOUNT
+    )
+
     class StoryRankerHandler(BaseHTTPRequestHandler):
         server_version = "NewsFluxStoryRanker/1"
         sys_version = ""
@@ -532,7 +542,8 @@ def make_handler(
             disconnected = partial = False
             started = time.monotonic()  # the wait for the slot counts: the proxy's 90 s do not stop meanwhile
             account = f"{principal.miniflux_base_url}\n{principal.user_id}"
-            if not gate.acquire(account):
+            queue = gate if self.path == "/v1/rank" else titles_gate
+            if not queue.acquire(account):
                 self._write_json(
                     HTTPStatus.TOO_MANY_REQUESTS,
                     {"error": "ranker_busy"},
@@ -626,7 +637,7 @@ def make_handler(
                 self._write_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "ranking_failed"})
                 return
             finally:
-                gate.release(account)
+                queue.release(account)
                 if warmed and (disconnected or partial):
                     background.nudge()
 
@@ -658,7 +669,7 @@ def make_handler(
             """POST /v1/affinity: per-candidate max title-embedding cosine to the reading history.
 
             Same auth and Origin checks as /v1/near-duplicates (done above), same profile
-            resolution, same inference gate, same embedder + LRU cache, no rerank, no LLM.
+            resolution, same queue, same embedder + LRU cache, no rerank, no LLM.
             Titles only: {candidates: [{id, title}], history: [{id?, title}]} — the history `id`
             is present only for real entry ids (starred entries); read-to-end titles carry no id.
             Shape violations answer 400 with a machine-readable reason_code. An inference failure
@@ -684,7 +695,7 @@ def make_handler(
                 return
 
             account = f"{principal.miniflux_base_url}\n{principal.user_id}"
-            if not gate.acquire(account):
+            if not titles_gate.acquire(account):
                 self._write_json(
                     HTTPStatus.TOO_MANY_REQUESTS,
                     {"error": "ranker_busy"},
@@ -720,7 +731,7 @@ def make_handler(
                 self._write_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "affinity_failed"})
                 return
             finally:
-                gate.release(account)
+                titles_gate.release(account)
 
             runtime.contract.settle()
             response = {

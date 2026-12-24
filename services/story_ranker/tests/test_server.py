@@ -757,6 +757,24 @@ class InferenceGateTests(unittest.TestCase):
         self.assertEqual(order, ["b", "c"])
         self.assertTrue(gate.acquire("a"), "a released account may queue again")
 
+    def test_more_places_for_one_account(self):
+        gate = InferenceGate(max_waiting=5, wait_seconds=5, per_account=2)
+        self.assertTrue(gate.acquire("a"))
+        answers: list[bool] = []
+        second = threading.Thread(target=lambda: answers.append(gate.acquire("a")))
+        second.start()
+        deadline = time.monotonic() + 5
+        while not gate.wanted() and time.monotonic() < deadline:
+            time.sleep(0.005)
+        self.assertFalse(gate.acquire("a"), "two places are taken")
+        gate.release("a")
+        second.join(5)
+        self.assertEqual(answers, [True])
+        gate.release("a")
+        for _ in range(3):
+            self.assertTrue(gate.acquire("a"), "every place was given back")
+            gate.release("a")
+
 
 if __name__ == "__main__":
     unittest.main()
