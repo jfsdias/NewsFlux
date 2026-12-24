@@ -189,20 +189,22 @@ const CategoryCard = ({
     <>
       <span className="sources-category-text">
         <span className="sources-category-name">{name}</span>
-        <span className="sources-category-meta">{meta}</span>
+        <span className="sources-category-details">
+          <span className="sources-category-meta">{meta}</span>
+          {!expanded && errors > 0 && (
+            <span className="source-pill source-pill--error">
+              <SourceStatusIcon status="error" />
+              {polyglot.t("sources.category_errors", { smart_count: errors })}
+            </span>
+          )}
+          {!expanded && stale > 0 && (
+            <span className="source-pill source-pill--stale">
+              <SourceStatusIcon status="stale" />
+              {polyglot.t("sources.category_stale", { smart_count: stale })}
+            </span>
+          )}
+        </span>
       </span>
-      {!expanded && errors > 0 && (
-        <span className="source-pill source-pill--error">
-          <SourceStatusIcon status="error" />
-          {polyglot.t("sources.category_errors", { smart_count: errors })}
-        </span>
-      )}
-      {!expanded && stale > 0 && (
-        <span className="source-pill source-pill--stale">
-          <SourceStatusIcon status="stale" />
-          {polyglot.t("sources.category_stale", { smart_count: stale })}
-        </span>
-      )}
       <CountBadge
         count={unread}
         max={SOURCES_BADGE_MAX}

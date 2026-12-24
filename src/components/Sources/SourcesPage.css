@@ -267,8 +267,16 @@ button.sources-category-toggle:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* The health pills share the line of the number of sources, and wrap there: beside the name they
+   left it no room on a phone. */
+.sources-category-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
 .sources-category-meta {
-  display: block;
   color: var(--nf-text-secondary);
   font: var(--nf-type-meta);
   font-variant-numeric: tabular-nums;

@@ -769,6 +769,48 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
 
   const UNREACHABLE =
     'Get "https://feed2.example.invalid/rss": dial tcp: lookup feed2.example.invalid: no such host'
+
+  // Narrow phones: the pills used to stand beside the name and left it 0 to 34 px.
+  for (const width of [360, 420]) {
+    test(`MOBILE-SOURCES-11-${width}: a closed category with an error and a stale source keeps its name whole`, async ({
+      mock,
+      openApp,
+    }) => {
+      await mock.inject(1000, { feed: 2 })
+      await mock.seedFeed(2, { state: "error", message: UNREACHABLE, count: 4 })
+      await mock.seedFeed(6, { state: "stale" })
+      const { page } = await openApp({
+        path: "/sources",
+        width,
+        height: 800,
+        touch: true,
+        settings: { showStatus: "all" },
+      })
+      const toggle = categoryToggle(page, "Mundo")
+      await expect(toggle).toHaveAttribute("aria-expanded", "false")
+      await expect(toggle.locator(".source-pill")).toHaveText(["1 error", "1 stale"])
+      await expect(toggle.locator(".count-badge")).toHaveText("999+")
+      const { lines, outside, room } = await toggle.evaluate((node) => {
+        const name = node.querySelector(".sources-category-name")
+        const range = document.createRange()
+        range.selectNodeContents(name)
+        const edge = node.getBoundingClientRect()
+        return {
+          lines: range.getClientRects().length,
+          outside: [...node.querySelectorAll(".source-pill, .count-badge")].filter((item) => {
+            const box = item.getBoundingClientRect()
+            return box.left < edge.left || box.right > edge.right || box.bottom > edge.bottom
+          }).length,
+          room: name.getBoundingClientRect().width,
+        }
+      })
+      expect(lines).toBe(1)
+      expect(room).toBeGreaterThan(120)
+      expect(outside).toBe(0)
+      expect(await hasHorizontalOverflow(page)).toBe(false)
+    })
+  }
+
   test("MOBILE-SOURCES-8: Needs attention explains a failing source and Retry reports its result", async ({
     mock,
     openApp,
