@@ -21,8 +21,9 @@ const PLAYLIST = `#EXTM3U
 part.m4s
 #EXT-X-ENDLIST
 `
-const STORY =
-  '<p>An invented story.</p><figure><img src="https://video.bsky.app/watch/invented/thumbnail.jpg"></figure>'
+const THUMBNAIL = "https://video.bsky.app/watch/invented/thumbnail.jpg"
+const STORY = `<p>An invented story.</p><figure><img src="${THUMBNAIL}"></figure>`
+const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#256"/></svg>`
 
 test("READER-VIDEO-1-420: a video that comes in parts plays to its end", async ({
   mock,
@@ -41,6 +42,7 @@ test("READER-VIDEO-1-420: a video that comes in parts plays to its end", async (
     route.fulfill({ json: { ...entry, content: STORY } }),
   )
   const files = {
+    "thumbnail.jpg": { contentType: "image/svg+xml", body: PICTURE },
     "playlist.m3u8": { contentType: "application/vnd.apple.mpegurl", body: PLAYLIST },
     "start.mp4": { contentType: "video/mp4", body: clip.subarray(0, DESCRIPTION_BYTES) },
     "part.m4s": { contentType: "video/mp4", body: clip.subarray(DESCRIPTION_BYTES) },
@@ -53,6 +55,10 @@ test("READER-VIDEO-1-420: a video that comes in parts plays to its end", async (
   })
   await page.goto("/all/entry/1")
 
+  // The opening shows the thumbnail, and the player is in the text all the same.
+  const opening = page.locator(".imm-hero__image")
+  await expect(opening).toHaveAttribute("src", THUMBNAIL)
+  await expect(opening).toHaveCSS("opacity", "1")
   const video = page.locator(".article-body video")
   await video.scrollIntoViewIfNeeded()
   const state = () =>
@@ -64,6 +70,8 @@ test("READER-VIDEO-1-420: a video that comes in parts plays to its end", async (
       videoWidth,
     }))
   await expect.poll(state).toMatchObject({ videoWidth: 64, error: null, ended: false })
+  // The app puts the parts together (hls.js); the browser is not given the address of the stream.
+  expect(await video.evaluate(({ currentSrc }) => currentSrc)).toMatch(/^blob:/)
   const { duration } = await state()
   expect(duration).toBeGreaterThan(2)
   expect(duration).toBeLessThan(3)

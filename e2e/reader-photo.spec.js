@@ -62,9 +62,20 @@ const openPhoto = async (page, name) => {
 
 const box = (locator) =>
   locator.evaluate((node) => {
-    const { left, right, top, bottom, width } = node.getBoundingClientRect()
-    return { left, right, top, bottom, width }
+    const { left, right, top, bottom, width, height } = node.getBoundingClientRect()
+    return { left, right, top, bottom, width, height }
   })
+
+// Where the photo is when it has stopped: the same place in two readings, some frames apart.
+const boxAtRest = async (page) => {
+  let last = null
+  await expect(async () => {
+    const before = last
+    last = await box(shownPhoto(page))
+    expect(last).toEqual(before)
+  }).toPass({ intervals: [150], timeout: 10_000 })
+  return last
+}
 
 // Two fingers are left out: what one finger does is the same code on every device.
 const swipeLeft = async (page) => {
@@ -94,12 +105,13 @@ for (const { width, height } of [
     const page = await openStory(openApp, { width, height })
     await openPhoto(page, "second")
     await expect(counter(page)).toHaveText("2 / 3")
-    await expect
-      .poll(async () => {
-        const { left, right, top, bottom } = await box(shownPhoto(page))
-        return left >= 0 && right <= width && top >= 0 && bottom <= height
-      })
-      .toBe(true)
+    const whole = await boxAtRest(page)
+    expect(whole.left).toBeGreaterThanOrEqual(0)
+    expect(whole.right).toBeLessThanOrEqual(width)
+    expect(whole.top).toBeGreaterThanOrEqual(0)
+    expect(whole.bottom).toBeLessThanOrEqual(height)
+    // Its own proportions: no side is cut.
+    expect(whole.width / whole.height).toBeCloseTo(1600 / 900, 1)
 
     await swipeLeft(page)
     await expect(counter(page)).toHaveText("3 / 3")
@@ -120,30 +132,29 @@ for (const { width, height } of [
   test(`READER-PHOTO-2-${width}: a photo grows and goes back to its size`, async ({ openApp }) => {
     const page = await openStory(openApp, { width, height })
     await openPhoto(page, "second")
-    const widthNow = async () => {
-      const { width: value } = await box(shownPhoto(page))
-      return Math.round(value)
-    }
-    await expect.poll(widthNow).toBeGreaterThan(width / 2)
-    const whole = await widthNow()
+    const whole = await boxAtRest(page)
     await expect(control(page, "Zoom out")).toBeDisabled()
     await control(page, "Zoom in").tap()
-    await expect.poll(widthNow).toBeGreaterThan(whole * 1.2)
+    await expect(control(page, "Zoom out")).toBeEnabled()
+    const enlarged = await boxAtRest(page)
+    expect(enlarged.width).toBeGreaterThan(whole.width * 1.2)
 
     // A finger moves the photo that is larger than the screen, not the next one in.
-    const before = await box(shownPhoto(page))
     await swipeLeft(page)
+    const moved = await boxAtRest(page)
+    expect(moved.width).toBeCloseTo(enlarged.width, 0)
+    expect(moved.left).toBeLessThan(enlarged.left - 50)
     await expect(counter(page)).toHaveText("2 / 3")
-    const after = await box(shownPhoto(page))
-    expect(after.left).toBeLessThan(before.left)
 
     const zoomOut = control(page, "Zoom out")
     await expect(async () => {
       if (await zoomOut.isEnabled()) {
         await zoomOut.tap()
       }
-      expect(await widthNow()).toBe(whole)
+      await expect(zoomOut).toBeDisabled({ timeout: 1000 })
     }).toPass({ timeout: 10_000 })
-    await expect(zoomOut).toBeDisabled()
+    const back = await boxAtRest(page)
+    expect(back.width).toBeCloseTo(whole.width, 0)
+    expect(back.left).toBeCloseTo(whole.left, 0)
   })
 }
