@@ -1,27 +1,119 @@
 import { Switch } from "@arco-design/web-react"
+import { useStore } from "@nanostores/react"
+import { useRef } from "react"
+import { flushSync } from "react-dom"
+
+import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
+import { listHomePreferences } from "@/utils/home-preferences"
 
 import "./HomeIntelligence.css"
 
-/**
- * Essentials preferences inside the Home tools sheet. State lives in HomeEssentials so the section
- * and these controls always agree; nothing here is persisted and no scores are shown.
- */
-const PreferenceButtons = ({ controls, kind, id, moreLabel, lessLabel }) => {
+const PREFERENCE_TEXTS = {
+  sources: {
+    picker: "home_intelligence.source",
+    choose: "home_intelligence.choose_source",
+    more: "home_intelligence.more",
+    less: "home_intelligence.less",
+  },
+  categories: {
+    picker: "home_intelligence.category",
+    choose: "home_intelligence.choose_category",
+    more: "home_intelligence.more_category",
+    less: "home_intelligence.less_category",
+  },
+}
+
+/** Pick a source (or a category), then say more or less; pressing the pressed one takes it back. */
+const PreferencePicker = ({ controls, kind, options, polyglot }) => {
+  const texts = PREFERENCE_TEXTS[kind]
+  const id = controls.picked[kind]
   const value = controls.preferences[kind][id] ?? 0
-  const set = (next) =>
-    controls.updatePreferences({
-      ...controls.preferences,
-      [kind]: { ...controls.preferences[kind], [id]: value === next ? 0 : next },
-    })
+  const choice = (wanted, text) => (
+    <button
+      aria-pressed={value === wanted}
+      type="button"
+      onClick={() => controls.setPreference(kind, id, value === wanted ? 0 : wanted)}
+    >
+      {polyglot.t(text)}
+    </button>
+  )
   return (
-    <div className="home-intelligence-actions">
-      <button aria-pressed={value === 1} type="button" onClick={() => set(1)}>
-        {moreLabel}
-      </button>
-      <button aria-pressed={value === -1} type="button" onClick={() => set(-1)}>
-        {lessLabel}
-      </button>
-    </div>
+    <>
+      <label>
+        {polyglot.t(texts.picker)}{" "}
+        <select value={id} onChange={(event) => controls.pick(kind, event.target.value)}>
+          <option value="">{polyglot.t(texts.choose)}</option>
+          {options.map(([optionId, name]) => (
+            <option key={optionId} value={optionId}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {id && (
+        <div className="home-intelligence-actions">
+          {choice(1, texts.more)}
+          {choice(-1, texts.less)}
+        </div>
+      )}
+    </>
+  )
+}
+
+/**
+ * Every choice kept on this device, so none works out of sight: one made weeks ago, or about a
+ * source that is not in today's sample, can be read and cleared here.
+ */
+const SavedPreferences = ({ controls, polyglot }) => {
+  const undoRef = useRef(/** @type {HTMLButtonElement | null} */ (null))
+  const saved = listHomePreferences(controls.preferences, {
+    sources: useStore(catalogFeedsState),
+    categories: useStore(catalogCategoriesState),
+  })
+  // The row leaves with the button that was pressed: focus goes on to Undo, which is on by then.
+  const clear = ({ kind, id }) => {
+    flushSync(() => controls.setPreference(kind, id, 0))
+    undoRef.current?.focus({ preventScroll: true })
+  }
+  return (
+    <>
+      {saved.length > 0 && (
+        <>
+          <h5 id="home-saved-preferences">{polyglot.t("home_intelligence.saved")}</h5>
+          <ul aria-labelledby="home-saved-preferences" className="home-saved-preferences">
+            {saved.map((choice) => (
+              <li key={`${choice.kind}-${choice.id}`}>
+                <div>
+                  <span>{choice.name}</span>
+                  <span className="home-saved-preference-wanted">
+                    {polyglot.t(
+                      PREFERENCE_TEXTS[choice.kind][choice.value === 1 ? "more" : "less"],
+                    )}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  aria-label={polyglot.t("home_intelligence.clear_saved_item", {
+                    name: choice.name,
+                  })}
+                  onClick={() => clear(choice)}
+                >
+                  {polyglot.t("home_intelligence.clear_saved")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <div className="home-intelligence-actions">
+        <button disabled={!controls.canReset} type="button" onClick={controls.reset}>
+          {polyglot.t("home_intelligence.reset")}
+        </button>
+        <button ref={undoRef} disabled={!controls.canUndo} type="button" onClick={controls.undo}>
+          {polyglot.t("home_intelligence.undo")}
+        </button>
+      </div>
+    </>
   )
 }
 
@@ -62,6 +154,10 @@ const SourceReview = ({ polyglot, rows }) => (
   </details>
 )
 
+/**
+ * Essentials controls inside the Home tools sheet. State lives in useHomeEssentialsModel so the
+ * section and these controls always agree; no scores are shown.
+ */
 const HomeIntelligence = ({
   categories,
   controls,
@@ -73,7 +169,6 @@ const HomeIntelligence = ({
   onToggleEnabled,
 }) => {
   const title = polyglot.t("home_intelligence.title")
-  const { activeCategoryId, activeFeedId } = controls
   return (
     <section aria-label={title} className="home-intelligence">
       <h3 className="home-tools-heading">{title}</h3>
@@ -92,12 +187,10 @@ const HomeIntelligence = ({
       </div>
       {enabled && (
         <>
-          <h4>{polyglot.t("home_intelligence.preferences")}</h4>
-          <p>{polyglot.t("home_intelligence.preferences_note")}</p>
           <label>
             {polyglot.t("home_intelligence.focus")}{" "}
             <select
-              value={activeFeedId}
+              value={controls.activeFeedId}
               onChange={(event) => controls.setFeedId(event.target.value)}
             >
               <option value="">{polyglot.t("home_intelligence.all_sources")}</option>
@@ -108,46 +201,22 @@ const HomeIntelligence = ({
               ))}
             </select>
           </label>
-          {activeFeedId && (
-            <PreferenceButtons
-              controls={controls}
-              id={activeFeedId}
-              kind="sources"
-              lessLabel={polyglot.t("home_intelligence.less")}
-              moreLabel={polyglot.t("home_intelligence.more")}
-            />
-          )}
-          <label>
-            {polyglot.t("home_intelligence.category")}{" "}
-            <select
-              value={activeCategoryId}
-              onChange={(event) => controls.setCategoryId(event.target.value)}
-            >
-              <option value="">{polyglot.t("home_intelligence.choose_category")}</option>
-              {categories.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {activeCategoryId && (
-            <PreferenceButtons
-              controls={controls}
-              id={activeCategoryId}
-              kind="categories"
-              lessLabel={polyglot.t("home_intelligence.less_category")}
-              moreLabel={polyglot.t("home_intelligence.more_category")}
-            />
-          )}
-          <div className="home-intelligence-actions">
-            <button type="button" onClick={controls.reset}>
-              {polyglot.t("home_intelligence.reset")}
-            </button>
-            <button disabled={!controls.canUndo} type="button" onClick={controls.undo}>
-              {polyglot.t("home_intelligence.undo")}
-            </button>
-          </div>
+          <p>{polyglot.t("home_intelligence.focus_note")}</p>
+          <h4>{polyglot.t("home_intelligence.preferences")}</h4>
+          <p>{polyglot.t("home_intelligence.preferences_note")}</p>
+          <PreferencePicker
+            controls={controls}
+            kind="sources"
+            options={sources}
+            polyglot={polyglot}
+          />
+          <PreferencePicker
+            controls={controls}
+            kind="categories"
+            options={categories}
+            polyglot={polyglot}
+          />
+          <SavedPreferences controls={controls} polyglot={polyglot} />
           <SourceReview polyglot={polyglot} rows={sourceReview} />
         </>
       )}

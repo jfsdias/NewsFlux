@@ -42,10 +42,10 @@
 
 ## Sprint 5 — NF-E05 Focus (P1)
 
-- [ ] **NF-0501 (S) — Preference/storage decision (HOLD until owner GO).** `IN_PROGRESS`: reversible category preferences were added with #301; the storage decision is not re-verified. Define more/less source/topic signals, reset/expiration, account boundaries, compare V1 starred-affinity. Verify contract and privacy. Depends: S4.
-- [ ] **NF-0502 (M) — Explicit source/topic preference.** `IN_PROGRESS`: partially delivered by #301. Add small visible controls, clear rationale and undo; apply only in Home/explicit Focus view. Verify control and stable chronological All/Unread. Depends: 0501.
+- [x] **NF-0501 (S) — Preference/storage decision.** `DONE`: owner GO on 2026-12-24. "More" and "Less" stay on the device, per account, until the reader changes them; nothing is sent. Contract, reset, account boundary and comparison with the V1 affinity: [Home preferences](../docs/HOME_PREFERENCES_STORAGE.md).
+- [x] **NF-0502 (M) — Explicit source/topic preference.** `DONE` (2026-12-24): a source picker of its own (it shared "Focus on source" and so hid every other source), the category picker of #301, the list "Saved choices" with a button to clear each one, Reset and Undo. Orders Essentials only; All and the other lists stay by time (NF-0502-2).
 - [x] **NF-0503 (M) — Quiet-source diversity.** `DONE`. Bound repetition, boost infrequent eligible sources deterministically; compare representative synthetic feeds against V1. Verify no hidden read mutations and no silent opaque ranking. Depends: 0502. Update 2026-12-20: delivered by #462 (merged; deployed 2026-12-20 at `0f44e78d`) — opt-in, default-off "Balance sources" caps repetition at 2 per source in the top 5, with "Why?" and Undo.
-- [ ] **Checkpoint S5:** `IN_PROGRESS`. Preference control transparent and reversible; no ML requirement.
+- [x] **Checkpoint S5:** `COMPLETED` (NF-0501..0503). Preference control transparent and reversible; no ML requirement.
 
 ## Sprint 6 — NF-E05 Briefing (P1)
 

@@ -2,7 +2,7 @@ import { expect, test } from "./support/fixtures.js"
 
 test.use({ essentials: true })
 
-test("NF-E05-1: Essentials preferences are reversible, show no numbers and are local to the session", async ({
+test("NF-E05-1: Essentials preferences are reversible, show no numbers and never leave the device", async ({
   openApp,
   mock,
 }) => {
@@ -17,7 +17,7 @@ test("NF-E05-1: Essentials preferences are reversible, show no numbers and are l
   await review.locator("summary").click()
   await expect(review.getByText(/Possible related coverage counts/)).toBeVisible()
   expect(await mock.mutations()).toEqual([])
-  const sources = panel.getByLabel("Focus on source")
+  const sources = panel.getByLabel("Source preference")
   await expect.poll(() => sources.locator("option").count()).toBeGreaterThan(1)
   const source = await sources.locator("option").nth(1).getAttribute("value")
   await sources.selectOption(source)
@@ -37,13 +37,13 @@ test("NF-E05-1: Essentials preferences are reversible, show no numbers and are l
   await panel.getByRole("button", { name: "Reset preferences" }).click()
   await expect(less).toHaveAttribute("aria-pressed", "false")
   expect(await mock.mutations()).toEqual([])
-  // Preferences are session-local: after a reload the sheet is closed and they are cleared.
+  // After a reload the sheet is closed and a reset stays a reset (what is kept: NF-0502-1).
   await page.reload()
   await expect(page.getByRole("dialog", { name: "Home tools" })).toHaveCount(0)
   await page.getByRole("button", { name: "Home tools" }).click()
   const reopened = page.getByRole("dialog", { name: "Home tools" })
   await expect(reopened.getByRole("switch", { name: "Show Essentials" })).toBeChecked()
-  await expect(reopened.getByRole("button", { name: "More from this source" })).toHaveCount(0)
+  await expect(reopened.getByRole("list", { name: "Saved choices" })).toHaveCount(0)
   expect(await mock.mutations()).toEqual([])
   expect(errors).toEqual([])
 })
