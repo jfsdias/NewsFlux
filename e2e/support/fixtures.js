@@ -117,7 +117,8 @@ const createMockClient = () => ({
 })
 
 // A scenario can end while the app still asks for something: a route that was reading that answer
-// would fail a scenario that has already passed. (A context the scenario closed has no routes.)
+// would fail a scenario that has already passed. A context or page the scenario closed itself may
+// refuse, and has nothing left to do.
 const closeApp = async (context) => {
   await Promise.allSettled(
     [context, ...context.pages()].map((owner) => owner.unrouteAll({ behavior: "ignoreErrors" })),
