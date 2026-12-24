@@ -515,6 +515,7 @@ test("the weekly library audit is read-only, pinned and fails on a serious notic
   assert.ok(workflow.on.pull_request.paths.includes("pnpm-lock.yaml"))
   assert.deepEqual(workflow.permissions, { contents: "read" })
   assert.equal(job.permissions, undefined)
+  assert.ok([job, ...stepsOf(job)].every((node) => node.if === undefined))
   assert.doesNotMatch(source, /secrets\.|continue-on-error|\|\| true/)
   assert.deepEqual(runCommands(job), ["pnpm audit --prod --audit-level high"])
   for (const step of stepsOf(job).filter((step) => step.uses)) {
