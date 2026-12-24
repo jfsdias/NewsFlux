@@ -15,11 +15,12 @@ import {
   isNetworkUnavailableError,
 } from "@/utils/safe-request-error"
 
+const COUNTERS_PATH = "/v1/feeds/counters"
 // Small server responses kept so the app can start and show sources offline.
 export const OFFLINE_SNAPSHOT_PATHS = [
   "/v1/feeds",
   "/v1/categories",
-  "/v1/feeds/counters",
+  COUNTERS_PATH,
   "/v1/me",
   "/v1/integrations/status",
 ]
@@ -161,6 +162,13 @@ export const createOfflineRuntime = ({
     return entries
   }
 
+  // These entries as the storage has them now, by ID: another tab may have changed some since this
+  // one loaded them, or removed them.
+  const readStored = async (store, ids) => {
+    const found = await Promise.all(ids.map((id) => store.get("entries", id)))
+    return new Map(found.filter(Boolean).map(({ id, entry }) => [id, entry]))
+  }
+
   const readMeta = async (key) => {
     const store = await getStore()
     const record = await store.get("meta", key)
@@ -172,9 +180,15 @@ export const createOfflineRuntime = ({
     return Boolean(meta?.syncedAt)
   }
 
+  // An entry from an answer that may be older than what the server took since.
+  const withTaken = (entry) => {
+    const taken = takenSinceSync.get(entry.id)
+    return taken ? withOwnChange(entry, taken) : entry
+  }
+
   // Adds these entries to the unread counters of the copy, or takes them out (`step` -1).
   const countUnread = async (store, changed, step) => {
-    const key = "response:/v1/feeds/counters"
+    const key = `response:${COUNTERS_PATH}`
     const counters = changed.length > 0 && (await readMeta(key))
     if (!counters) {
       return
@@ -200,6 +214,7 @@ export const createOfflineRuntime = ({
     const fresh = validateMinifluxEntryList(arrivals.response)
       .entries.filter((entry) => !stored.has(entry.id) && isKeepable(entry))
       .slice(0, getSettings().offlineArticleLimit)
+      .map((entry) => withTaken(entry))
     if (fresh.length === 0) {
       return
     }
@@ -263,7 +278,7 @@ export const createOfflineRuntime = ({
         return
       }
       const value = await readMeta(`response:${path}`)
-      if (value === undefined || path !== "/v1/feeds/counters") {
+      if (value === undefined || path !== COUNTERS_PATH) {
         return value
       }
 
@@ -321,8 +336,8 @@ export const createOfflineRuntime = ({
         return
       }
       const store = await getStore()
-      const stored = await loadEntries()
-      const kept = ids.map((id) => stored.get(id)).filter(Boolean)
+      const stored = await readStored(store, ids)
+      const kept = [...stored.values()]
       const { status } = updates
       await writeEntries(
         store,
@@ -347,10 +362,11 @@ export const createOfflineRuntime = ({
       // Lists on their way do not have this change: the sync ends, and the next one sends it first.
       listRequests?.abort()
       const store = await getStore()
-      const stored = await loadEntries()
+      const ids = [...new Set(entryIds.map(Number))]
+      const stored = await readStored(store, ids)
       const changed = new Map()
       const updatedEntries = []
-      for (const entryId of new Set(entryIds.map(Number))) {
+      for (const entryId of ids) {
         const entry = stored.get(entryId)
         changed.set(
           entryId,
@@ -418,7 +434,10 @@ export const createOfflineRuntime = ({
       // A server that cannot answer the query: every change is sent as it is.
       changedOnServer = new Map()
     }
-    const stored = await loadEntries()
+    const stored = await readStored(
+      store,
+      snapshot.map(({ entryId }) => entryId),
+    )
     const { sends, settled, conflicts } = planReplay(snapshot, (entryId) => {
       const entry = changedOnServer.get(entryId)
       const changedAt = stored.get(entryId)?.changed_here ? null : entry?.changed_at
@@ -441,17 +460,16 @@ export const createOfflineRuntime = ({
     await writeEntries(store, corrected)
     await resolve([...settled, ...conflicts])
 
-    // Noted before sending: the server may take one of these without the answer getting here.
-    const sending = new Set(sends.flatMap((send) => send.entries.map(({ entryId }) => entryId)))
-    await writeEntries(
-      store,
-      [...sending].filter((id) => stored.has(id)).map((id) => withOwnChange(stored.get(id))),
-    )
-
     let sent = 0
     for (const { field, value, entries: group } of sends) {
       for (let start = 0; start < group.length; start += REPLAY_BATCH_SIZE) {
         const batch = group.slice(start, start + REPLAY_BATCH_SIZE)
+        // Noted before sending: the server may take these without the answer getting here.
+        const kept = batch.map(({ entryId }) => stored.get(entryId)).filter(Boolean)
+        await writeEntries(
+          store,
+          kept.map((entry) => withOwnChange(entry)),
+        )
         try {
           await api.put("/v1/entries", {
             entry_ids: batch.map(({ entryId }) => entryId),
@@ -505,15 +523,19 @@ export const createOfflineRuntime = ({
       return null
     }
     listRequests = new AbortController()
+    const isCountCurrent = sent === 0 && takenSinceSync.size === 0
     takenSinceSync = new Map()
-    return { isCurrent, limit, sent, signal: listRequests.signal }
+    return { isCountCurrent, isCurrent, limit, sent, signal: listRequests.signal }
   }
 
-  const requestLists = async ({ limit, sent, signal }) => {
+  const requestLists = async ({ isCountCurrent, limit, sent, signal }) => {
     // The app has just loaded these on startup; when the replay sent nothing they are still the
-    // server's answer, so they are kept instead of being requested a second time.
-    const getSnapshot = (path) =>
-      (sent === 0 ? recentSnapshot(path) : undefined) ?? api.get(path, { signal })
+    // server's answer, so they are kept instead of being requested a second time. The counters
+    // also move with what was read here since.
+    const getSnapshot = (path) => {
+      const isRecent = path === COUNTERS_PATH ? isCountCurrent : sent === 0
+      return (isRecent ? recentSnapshot(path) : undefined) ?? api.get(path, { signal })
+    }
     try {
       const [snapshots, unread, starred] = await Promise.all([
         Promise.all(OFFLINE_SNAPSHOT_PATHS.map((path) => getSnapshot(path))),
@@ -539,10 +561,7 @@ export const createOfflineRuntime = ({
     const store = await getStore()
     // What the server took meanwhile may be missing from them.
     const nextEntries = new Map(
-      [...unread, ...starred].map((entry) => {
-        const taken = takenSinceSync.get(entry.id)
-        return [entry.id, taken ? withOwnChange(entry, taken) : entry]
-      }),
+      [...unread, ...starred].map((entry) => [entry.id, withTaken(entry)]),
     )
     const current = await loadEntries()
     const removed = [...current.keys()].filter((id) => !nextEntries.has(id))
