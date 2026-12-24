@@ -115,7 +115,13 @@ for (const [id, width, height] of [
     await page.reload()
     tools = await openTools(page)
     await expect(saved(tools).getByRole("listitem")).toHaveCount(1)
-    await tools.getByRole("button", { name: "Reset preferences" }).tap()
+    const reset = tools.getByRole("button", { name: "Reset preferences" })
+    await reset.tap()
+    await expect(saved(tools)).toHaveCount(0)
+    await expect(undo).toBeFocused()
+    await undo.tap()
+    await expect(saved(tools).getByRole("listitem")).toHaveCount(1)
+    await reset.tap()
     await expect(saved(tools)).toHaveCount(0)
     await page.reload()
     tools = await openTools(page)
@@ -138,8 +144,6 @@ test("NF-0502-2: a kept choice orders Essentials only, and is never sent", async
     touch: true,
     settings: SETTINGS,
   })
-  const bodies = []
-  page.on("request", (request) => bodies.push(`${request.url()} ${request.postData() ?? ""}`))
   const before = await listTitles(page)
 
   await page.goto("/")
@@ -147,8 +151,18 @@ test("NF-0502-2: a kept choice orders Essentials only, and is never sent", async
   const first = await lead(page).textContent()
   const chosen = ["Alfa Tech", "Theta Lab"].find((name) => !first.includes(name))
   let tools = await openTools(page)
+  await page.waitForLoadState("networkidle")
+  const requests = []
+  page.on("request", (request) => requests.push(`${request.method()} ${request.url()}`))
   await pick(tools, "Source preference", chosen, "More from this source")
   await expect(lead(page)).toContainText(chosen)
+  await tools.getByRole("button", { name: `Clear choice: ${chosen}` }).tap()
+  await expect(lead(page)).not.toContainText(chosen)
+  await tools.getByRole("button", { name: "Undo last change" }).tap()
+  await expect(lead(page)).toContainText(chosen)
+  await page.waitForLoadState("networkidle")
+  // Images of the stories may load again; the app itself asks for nothing.
+  expect(requests.filter((request) => !/^GET .*\/(?:img|icons?)\//u.test(request))).toEqual([])
   await page.reload()
   await expect(lead(page)).toContainText(chosen)
 
@@ -164,7 +178,6 @@ test("NF-0502-2: a kept choice orders Essentials only, and is never sent", async
 
   await page.goto("/all")
   expect(await listTitles(page)).toEqual(before)
-  expect(bodies.filter((body) => /preference/iu.test(body))).toEqual([])
   expect(await mock.mutations()).toEqual([])
   expect(errors).toEqual([])
 })
@@ -200,6 +213,20 @@ test("NF-0502-3: the choices of another account are neither shown nor touched", 
   await tools.getByRole("button", { name: "Reset preferences" }).tap()
   await expect(saved(tools)).toHaveCount(0)
   expect(await stored(page)).toEqual({ version: 1, accounts: [other] })
+
+  // Signing out keeps the choices on this device, each with its account.
+  await tools.getByRole("button", { name: "Undo last change" }).tap()
+  await expect(saved(tools).getByRole("listitem")).toHaveCount(1)
+  const kept = await stored(page)
+  expect(kept.accounts).toHaveLength(2)
+  await page.keyboard.press("Escape")
+  await expect(tools).toBeHidden()
+  await page.getByTestId("compact-nav-sources").tap()
+  await page.getByRole("button", { name: "User menu" }).tap()
+  await page.getByRole("menuitem", { name: "Logout" }).tap()
+  await page.getByRole("dialog", { name: "Confirm logout" }).getByRole("button").last().tap()
+  await expect(page).toHaveURL(/\/login/u)
+  expect(await stored(page)).toEqual(kept)
   expect(errors).toEqual([])
 })
 

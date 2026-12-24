@@ -70,9 +70,9 @@ const SavedPreferences = ({ controls, polyglot }) => {
     sources: useStore(catalogFeedsState),
     categories: useStore(catalogCategoriesState),
   })
-  // The row leaves with the button that was pressed: focus goes on to Undo, which is on by then.
-  const clear = ({ kind, id }) => {
-    flushSync(() => controls.setPreference(kind, id, 0))
+  // The pressed button leaves or turns off: focus goes on to Undo, which is on by then.
+  const thenUndo = (change) => {
+    flushSync(change)
     undoRef.current?.focus({ preventScroll: true })
   }
   return (
@@ -81,32 +81,36 @@ const SavedPreferences = ({ controls, polyglot }) => {
         <>
           <h5 id="home-saved-preferences">{polyglot.t("home_intelligence.saved")}</h5>
           <ul aria-labelledby="home-saved-preferences" className="home-saved-preferences">
-            {saved.map((choice) => (
-              <li key={`${choice.kind}-${choice.id}`}>
-                <div>
-                  <span>{choice.name}</span>
-                  <span className="home-saved-preference-wanted">
-                    {polyglot.t(
-                      PREFERENCE_TEXTS[choice.kind][choice.value === 1 ? "more" : "less"],
-                    )}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  aria-label={polyglot.t("home_intelligence.clear_saved_item", {
-                    name: choice.name,
-                  })}
-                  onClick={() => clear(choice)}
-                >
-                  {polyglot.t("home_intelligence.clear_saved")}
-                </button>
-              </li>
-            ))}
+            {saved.map(({ id, kind, name, value }) => {
+              const wantedId = `home-saved-${kind}-${id}`
+              return (
+                <li key={wantedId}>
+                  <div>
+                    <span>{name}</span>
+                    <span className="home-saved-preference-wanted" id={wantedId}>
+                      {polyglot.t(PREFERENCE_TEXTS[kind][value === 1 ? "more" : "less"])}
+                    </span>
+                  </div>
+                  <button
+                    aria-describedby={wantedId}
+                    aria-label={polyglot.t("home_intelligence.clear_saved_item", { name })}
+                    type="button"
+                    onClick={() => thenUndo(() => controls.setPreference(kind, id, 0))}
+                  >
+                    {polyglot.t("home_intelligence.clear_saved")}
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         </>
       )}
       <div className="home-intelligence-actions">
-        <button disabled={!controls.canReset} type="button" onClick={controls.reset}>
+        <button
+          disabled={!controls.canReset}
+          type="button"
+          onClick={() => thenUndo(controls.reset)}
+        >
           {polyglot.t("home_intelligence.reset")}
         </button>
         <button ref={undoRef} disabled={!controls.canUndo} type="button" onClick={controls.undo}>

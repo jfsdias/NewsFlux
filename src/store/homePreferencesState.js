@@ -14,8 +14,11 @@ const empty = { version: 1, accounts: [] }
 
 // Device-local, like Smart Views and mutes: never synchronized and never written to Miniflux. Kept
 // per account, because a source or category id means something else in another one.
-const homePreferencesState = persistentAtom("home-preferences-v1", empty, {
-  encode: (value) => JSON.stringify(sanitizeHomePreferenceStorage(value)),
+const STORE = "home-preferences-v1"
+/** @param {import("@/utils/home-preferences").HomePreferenceStorage} value */
+const encode = (value) => JSON.stringify(sanitizeHomePreferenceStorage(value))
+const homePreferencesState = persistentAtom(STORE, empty, {
+  encode,
   decode: (value) => {
     try {
       return sanitizeHomePreferenceStorage(JSON.parse(value))
@@ -41,8 +44,12 @@ export const saveCurrentHomePreferences = (preferences) => {
   if (!key) {
     return false
   }
+  const next = setHomePreferences(homePreferencesState.get(), key, preferences)
   try {
-    homePreferencesState.set(setHomePreferences(homePreferencesState.get(), key, preferences))
+    // Written here first: a write refused inside the store is tried again when it next mounts, and
+    // would throw there.
+    localStorage.setItem(STORE, encode(next))
+    homePreferencesState.set(next)
     return true
   } catch {
     return false

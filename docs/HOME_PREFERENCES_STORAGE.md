@@ -16,7 +16,7 @@ A choice about a source or category that no longer exists has no effect and is n
 
 ## What they do
 
-They order Essentials and nothing else: All, Today, Saved, source lists, subscriptions and read state stay as they are. In the score of a story (`home-story-score.js`) a choice weighs 3 and every other part at most 1.2, so what the reader asked for counts more than what is inferred: the sources they save stories from (the V1 affinity, weight 1) and learning from reading (0.7, opt-in).
+They order Essentials and nothing else: All, Today, Saved, source lists, subscriptions and read state stay as they are. In the score of a story (`home-story-score.js`) a choice weighs 3 and every other part at most 1.2, so what the reader asked for counts more than what is inferred: the sources they save stories from (the V1 affinity, weight 1) and learning from reading (0.7, opt-in). A source and its category add up, within the same limit: more of a source and less of its category leave that source as if nothing had been asked.
 
 Every kept choice is listed under "Saved choices" with its own button to clear it, whether or not the source has a story loaded: a choice made weeks ago must not work out of sight. "Focus on source" is a filter, not a preference: it shows one source and lasts until the reader leaves Home. The two used to share one picker, so asking for more of a source also hid all the others.
 

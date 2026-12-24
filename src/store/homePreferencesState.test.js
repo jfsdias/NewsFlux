@@ -25,21 +25,24 @@ registerHooks({
 })
 
 const NAME = "home-preferences-v1"
-const { setPersistentEngine } = await import("@nanostores/persistent")
 const engine = {}
 let full = false
-setPersistentEngine(
-  new Proxy(engine, {
-    set: (target, name, value) => {
-      if (full) {
-        throw new Error("QuotaExceededError")
-      }
-      target[name] = value
-      return true
-    },
+const write = (target, name, value) => {
+  if (full) {
+    throw new Error("QuotaExceededError")
+  }
+  target[name] = value
+  return true
+}
+// Like the browser's: written by name or by setItem, and both refuse when it is full.
+Object.defineProperty(globalThis, "localStorage", {
+  configurable: true,
+  value: new Proxy(engine, {
+    get: (target, name) =>
+      name === "setItem" ? (key, value) => write(target, key, value) : target[name],
+    set: write,
   }),
-  { addEventListener() {}, removeEventListener() {} },
-)
+})
 
 const { setAuth } = await import("@/store/authState")
 const { commitIdentityData, resetData } = await import("@/store/dataState")
@@ -54,6 +57,20 @@ const signIn = (userId) => {
   }
 }
 const more = (id) => ({ sources: { [id]: 1 }, categories: {} })
+
+test("a refused first choice is not tried again, and thrown, when Home opens later", (t) => {
+  // A store lets go a second after its last reader, and reads the storage again for the next one.
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  signIn(1)
+  full = true
+  assert.equal(saveCurrentHomePreferences(more(4)), false)
+  t.mock.timers.tick(1500)
+  const leave = currentHomePreferencesState.listen(() => {})
+  assert.deepEqual(currentHomePreferencesState.get(), { sources: {}, categories: {} })
+  leave()
+  full = false
+  assert.equal(engine[NAME], undefined)
+})
 
 test("choices stay with the account that made them", () => {
   signIn(1)

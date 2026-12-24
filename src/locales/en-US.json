@@ -1638,7 +1638,7 @@
     "balance_on": "Source balancing enabled",
     "balance_off": "Source balancing disabled",
     "tools_bridge_title": "How Home adapts to you",
-    "tools_bridge_note": "The more and less you choose here apply only to Essentials and are kept in this browser tab until you leave Home. Learning from reading is separate: with “Learn from my reading” on, the stories you open add to per-source totals that are sent to and kept on your server for your account; unsent totals wait on this device until they sync.",
+    "tools_bridge_note": "The more and less you choose here apply only to Essentials and stay on this device until you change them. Learning from reading is separate: with “Learn from my reading” on, the stories you open add to per-source totals that are sent to and kept on your server for your account; unsent totals wait on this device until they sync.",
     "tools_bridge_link": "See your reading in Settings → Offline & data → Your reading",
     "essentials_story_label": "Story %{number}",
     "essentials_view_briefing": "View briefing",
