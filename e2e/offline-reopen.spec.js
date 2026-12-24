@@ -12,6 +12,8 @@ import { heldIn } from "./support/offline.js"
  *  4. With nothing waiting, opening the app asks the server nothing more.
  *  5. A connection that goes while the copy is being refreshed does not hold a change back: it is
  *     on the device at once, and the app can be closed.
+ *  6. A story read with the server there and saved without it is saved: the app does not take its
+ *     own change for one made on another device.
  */
 
 const PHONE = { width: 420, height: 912, touch: true }
@@ -216,4 +218,31 @@ test("OFFLINE-REOPEN-5-420: a refresh that never answers does not hold a change 
   const { read, starred } = await mock.state()
   expect(read).toContain(entryId)
   expect(starred).toContain(entryId)
+})
+
+test("OFFLINE-REOPEN-6-420: a story read with the server and saved without it is saved", async ({
+  mock,
+  openApp,
+}) => {
+  const { context, page } = await openWithCopy(openApp)
+  const entryId = Number(await cards(page).nth(2).getAttribute("data-entry-id"))
+  await cards(page).nth(2).tap()
+  await expect.poll(() => mock.readIds()).toContain(entryId)
+
+  await context.route(`${mock.url}/**`, (route) => route.abort("connectionrefused"))
+  await page.getByTestId("reader-rail").getByRole("button", { name: /^Save/u }).tap()
+  await expect(page.locator(".offline-status")).toContainText("1 change to sync")
+  // The copy knows that it was read, too.
+  await page.goBack()
+  await expectReadAndSaved(page, entryId)
+  await expect.poll(() => heldIn(page, "actions")).toBe(1)
+
+  await context.unroute(`${mock.url}/**`)
+  await page.evaluate(() => globalThis.dispatchEvent(new Event("online")))
+  await expect.poll(() => heldIn(page, "actions")).toBe(0)
+  const { read, starred } = await mock.state()
+  expect(starred).toContain(entryId)
+  expect(read).toContain(entryId)
+  await expect(page.locator(".offline-status")).toHaveCount(0)
+  await expectReadAndSaved(page, entryId)
 })

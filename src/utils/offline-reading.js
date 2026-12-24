@@ -87,8 +87,10 @@ export const withOfflineFallback = async (request, read) => {
   }
 }
 
-const queueOffline = async (entryIds, updates) => {
-  const queued = await readOffline((runtime) => runtime.enqueueEntryUpdates(entryIds, updates))
+const queueOffline = async (entryIds, updates, options) => {
+  const queued = await readOffline((runtime) =>
+    runtime.enqueueEntryUpdates(entryIds, updates, options),
+  )
   if (queued) {
     markServerUnreachable()
   }
@@ -114,9 +116,16 @@ export const withOfflineQueue = async (send, entryIds, updates) => {
   try {
     const result = await send()
     markServerReachable()
+    if (canKeepOfflineCopy()) {
+      void readOffline((runtime) => runtime.keepTakenChange(entryIds, updates))
+    }
     return result
   } catch (error) {
-    if (isNetworkUnavailableError(error) && (await queueOffline(entryIds, updates))) {
+    // Without an answer nobody knows whether the server took it.
+    if (
+      isNetworkUnavailableError(error) &&
+      (await queueOffline(entryIds, updates, { mayBeTaken: true }))
+    ) {
       return
     }
     throw error

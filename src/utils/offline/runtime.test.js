@@ -804,3 +804,111 @@ test("concurrent sync requests share one run", async () => {
   assert.equal(first, second)
   assert.equal(server.gets.filter((requestPath) => requestPath === "/v1/feeds").length, 1)
 })
+
+// What the reader does with the server there: it takes the change and moves the entry's time.
+const changeOnline = async ({ runtime, server }, entryIds, updates) => {
+  await server.put("/v1/entries", { entry_ids: entryIds, ...updates })
+  server.puts.length = 0
+  await runtime.keepTakenChange(entryIds, updates)
+}
+
+test("a story read with the server there, then saved without it, is saved", async () => {
+  const app = setup()
+  await app.runtime.sync()
+  await changeOnline(app, [1], { status: "read" })
+  await app.runtime.enqueueEntryUpdates([1], { starred: true })
+
+  assert.deepEqual(await app.runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(app.server.puts, [{ entry_ids: [1], starred: true }])
+
+  // Once more, after what was sent from the device.
+  await app.runtime.enqueueEntryUpdates([1], { status: "unread" })
+  assert.deepEqual(await app.runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.equal(app.server.entries.get(1).status, "unread")
+})
+
+test("changes left half way by the connection are all sent afterwards", async () => {
+  const { runtime, server } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+  await runtime.enqueueEntryUpdates([1], { starred: true })
+  const { put } = server
+  server.put = async (requestPath, body) => {
+    if (body.starred) {
+      throw networkError()
+    }
+    return put(requestPath, body)
+  }
+  const stopped = await runtime.replay()
+  assert.equal(stopped.stopped, true)
+  assert.equal(server.entries.get(1).status, "read")
+
+  server.put = put
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.equal(server.entries.get(1).starred, true)
+})
+
+test("a change the server took without answering does not cost the next one", async () => {
+  const { runtime, server } = setup()
+  await runtime.sync()
+  await server.put("/v1/entries", { entry_ids: [1], status: "read" })
+  await runtime.enqueueEntryUpdates([1], { status: "read" }, { mayBeTaken: true })
+  await runtime.enqueueEntryUpdates([1], { starred: true })
+
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.equal(server.entries.get(1).starred, true)
+})
+
+test("after a sync, what another device changes since wins again", async () => {
+  const app = setup()
+  await app.runtime.sync()
+  await changeOnline(app, [1], { starred: true })
+  await app.runtime.sync()
+  await app.runtime.enqueueEntryUpdates([1], { status: "read" })
+  // The other device had read it and kept it unread.
+  app.server.entries.set(1, { ...app.server.entries.get(1), changed_at: minute(300) })
+
+  assert.deepEqual(await app.runtime.replay(), { sent: 0, conflicts: 1, answered: true })
+})
+
+test("the copy shows what was done with the server there, counters included", async () => {
+  const app = setup()
+  await app.runtime.sync()
+  await changeOnline(app, [1, 2, 99], { status: "read" })
+  // Said twice, counted once.
+  await changeOnline(app, [1], { status: "read" })
+
+  const { entries } = await app.runtime.readEntryList("/v1/entries?status=unread")
+  assert.deepEqual(
+    entries.map(({ id }) => id),
+    [3],
+  )
+  const counters = await app.runtime.readSnapshot("/v1/feeds/counters")
+  assert.deepEqual(counters.unreads, { 1: 1 })
+  await changeOnline(app, [2], { status: "unread" })
+  const later = await app.runtime.readSnapshot("/v1/feeds/counters")
+  assert.deepEqual(later.unreads, { 1: 2 })
+})
+
+test("lists asked for before a change was taken do not undo it in the copy", async () => {
+  const app = setup()
+  const { get } = app.server
+  const { promise: held, resolve: release } = Promise.withResolvers()
+  app.server.get = async (requestPath, options) => {
+    const answer = await get(requestPath, options)
+    await held
+    return answer
+  }
+  const syncing = app.runtime.sync()
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  await changeOnline(app, [1], { status: "read" })
+  release()
+  const synced = await syncing
+  assert.equal(synced.status, "synced")
+  const kept = await app.runtime.readEntry(1)
+  assert.equal(kept.status, "read")
+
+  app.server.get = get
+  await app.runtime.enqueueEntryUpdates([1], { starred: true })
+  assert.deepEqual(await app.runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+})
