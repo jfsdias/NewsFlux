@@ -123,9 +123,30 @@ export const setDuplicateSelectionMode = (selectionMode) => {
   }
 }
 
-// The feed counts arrive after the first stories: until then a list has no number to show, and "0
-// unread" over a full list would be wrong. The header leaves out a negative count.
+// The counts arrive after the first stories, or not at all: until then a list has no number to show,
+// and "0 unread" over a full list would be wrong. The header leaves out a negative count.
 const COUNT_PENDING = -1
+
+const isCountPending = ({ infoFrom, infoId }, { knownCounts, unreadInfo }, showStatus) => {
+  if (infoFrom === "starred") {
+    return !knownCounts[showStatus === "unread" ? "unreadStarredCount" : "starredCount"]
+  }
+  if (infoFrom === "history") {
+    return !knownCounts.historyCount
+  }
+  if (showStatus !== "unread") {
+    return false
+  }
+  if (infoFrom === "today") {
+    return !knownCounts.unreadTodayCount
+  }
+  if (infoFrom === "feed") {
+    return Boolean(infoId) && !knownCounts.unreadInfo && unreadInfo[infoId] === undefined
+  }
+  return (
+    (infoFrom === "all" || (infoFrom === "category" && Boolean(infoId))) && !knownCounts.unreadInfo
+  )
+}
 
 const serverCountState = computed(
   [contentState, dataState, unreadTotalState, settingsState, feedsState, visibleFeedsState],
@@ -137,15 +158,10 @@ const serverCountState = computed(
     if (hasArticleListFilters(content)) {
       return total
     }
-    const { unreadStarredCount, unreadTodayCount, historyCount, starredCount } = data
-    const readsFeedCounts =
-      ["starred", "history"].includes(infoFrom) ||
-      (showStatus === "unread" &&
-        (["all", "today"].includes(infoFrom) ||
-          (["feed", "category"].includes(infoFrom) && Boolean(content.infoId))))
-    if (readsFeedCounts && !data.loadState.counts.hasSnapshot) {
+    if (isCountPending(content, data, showStatus)) {
       return COUNT_PENDING
     }
+    const { unreadStarredCount, unreadTodayCount, historyCount, starredCount } = data
 
     if (infoFrom === "starred") {
       return showStatus === "unread" ? unreadStarredCount : starredCount

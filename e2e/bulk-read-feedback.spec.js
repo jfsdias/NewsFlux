@@ -190,7 +190,12 @@ test("BULK-01C-9: the Undo offer has a fixed place in the chrome and never lies 
     const isRail = viewport.width >= 600
     const railSelector = ".list-control-rail button:not(.nf-undo-slot)"
     const headerSelector = isRail ? railSelector : ".search-and-sort-bar button:not(.nf-undo-slot)"
-    const before = await boxesOf(page, headerSelector)
+    // The date button arrives in its own chunk: measured while it is being swapped in, it has no box.
+    let before = []
+    await expect(async () => {
+      before = await boxesOf(page, headerSelector)
+      expect(before.every(({ height }) => height > 0)).toBe(true)
+    }).toPass()
     await confirmFooterMarkAll(page)
     await expect(undoButton(page)).toBeVisible()
 

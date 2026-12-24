@@ -412,7 +412,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   }
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("WHOLE-NAME-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("OFFLINE-OFF-")).length, 1)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("VISUAL-CLOSE-")).length, 6)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("VISUAL-CLOSE-")).length, 7)
   for (const id of [
     "WHOLE-NAME-1-420",
     "WHOLE-NAME-2-420",

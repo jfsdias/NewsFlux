@@ -59,9 +59,8 @@ const {
   setActiveContent,
   setEntries,
 } = await import(pathToFileURL(path.join(sourceRoot, "store/contentState.js")).href)
-const { commitCatalogData, commitCountsData, resetData } = await import(
-  pathToFileURL(path.join(sourceRoot, "store/dataState.js")).href
-)
+const { commitCatalogData, commitCountsData, resetData, setHistoryCount, setUnreadInfo } =
+  await import(pathToFileURL(path.join(sourceRoot, "store/dataState.js")).href)
 const { settingsState } = await import(
   pathToFileURL(path.join(sourceRoot, "store/settingsState.js")).href
 )
@@ -287,6 +286,24 @@ test("a list has no unread count until the feed counts arrive, and then the real
     seen.feed = read(feed, "unread")
     seen.starred = read({ infoFrom: "starred", infoId: null }, "all")
     assert.deepEqual(seen, { all: 26, feed: 26, starred: 3 })
+
+    // One of the two requests failed: what did not come stays without a number.
+    resetData()
+    commitCatalogData({
+      categoriesData: [{ id: 1, title: "News" }],
+      feedsData: [{ id: 7, title: "Paper", category: { id: 1, title: "News" } }],
+    })
+    commitCountsData({ unreadTodayCount: 5 }, "counters failed")
+    assert.equal(read({ infoFrom: "today", infoId: null }, "unread"), 5)
+    assert.ok(read(all, "unread") < 0)
+    assert.ok(read({ infoFrom: "category", infoId: 1 }, "unread") < 0)
+    assert.ok(read({ infoFrom: "history", infoId: null }, "all") < 0)
+    // A list answered by the server brings its own total, zero included.
+    setHistoryCount(0)
+    assert.equal(read({ infoFrom: "history", infoId: null }, "all"), 0)
+    setUnreadInfo((previous) => ({ ...previous, 7: 9 }))
+    assert.equal(read(feed, "unread"), 9)
+    assert.ok(read(all, "unread") < 0)
 
     // A real zero is still a zero.
     commitCountsData({ unreadInfo: { 7: 0 }, starredCount: 0 })

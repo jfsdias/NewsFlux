@@ -21,6 +21,7 @@ const createDefaultValue = (sessionRevision = 0) => ({
   unreadTodayCount: 0,
   starredCount: 0,
   historyCount: 0,
+  knownCounts: {},
   feedsData: [],
   categoriesData: [],
   currentUser: null,
@@ -198,18 +199,32 @@ const incrementResourceRevision = (resourceRevisions, resource) => ({
   [resource]: resourceRevisions[resource] + 1,
 })
 
+const withKnownCounts = (knownCounts, fields) =>
+  fields.every((field) => knownCounts[field])
+    ? knownCounts
+    : { ...knownCounts, ...Object.fromEntries(fields.map((field) => [field, true])) }
+
 const createResourceFieldSetter = (fieldName, resource) => (updater) => {
   const currentState = dataState.get()
   const currentValue = currentState[fieldName]
   const nextValue = typeof updater === "function" ? updater(currentValue) : updater
+  // A total comes from the server; an updater only adjusts what is there.
+  const knownCounts =
+    resource === "counts" && typeof updater !== "function"
+      ? withKnownCounts(currentState.knownCounts, [fieldName])
+      : currentState.knownCounts
 
   if (Object.is(currentValue, nextValue)) {
+    if (knownCounts !== currentState.knownCounts) {
+      dataState.set({ ...currentState, knownCounts })
+    }
     return
   }
 
   dataState.set({
     ...currentState,
     [fieldName]: nextValue,
+    knownCounts,
     resourceRevisions: incrementResourceRevision(currentState.resourceRevisions, resource),
   })
 }
@@ -260,8 +275,16 @@ export const setDataResourceLoadState = (resource, loadStateChanges) => {
 export const commitCatalogData = ({ feedsData, categoriesData }) =>
   commitResourceData("catalog", { feedsData, categoriesData })
 
+// One of the two count requests may have failed: only the counts that came are known.
 export const commitCountsData = (countsData, error = null) =>
-  commitResourceData("counts", countsData, error)
+  commitResourceData(
+    "counts",
+    {
+      ...countsData,
+      knownCounts: withKnownCounts(dataState.get().knownCounts, Object.keys(countsData)),
+    },
+    error,
+  )
 
 export const commitIdentityData = (currentUser) => commitResourceData("identity", { currentUser })
 

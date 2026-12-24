@@ -142,14 +142,43 @@ for (const [id, width, height] of [
       scroller.scrollTop = scroller.scrollHeight
       const { boxShadow, clipPath } = getComputedStyle(node)
       const below = scroller.getBoundingClientRect().bottom - node.getBoundingClientRect().bottom
-      const bottom = clipPath.match(/-?[\d.]+(?=px)/gu)?.at(-1)
-      return { below, boxShadow, clipPath, reach: -Number(bottom) }
+      // inset(top right bottom left), where a missing bottom repeats the top.
+      const sides = clipPath.slice("inset(".length, -1).split(" ")
+      return { below, boxShadow, reach: -Number.parseFloat(sides[2] ?? sides[0]) }
     })
     expect(footer.boxShadow).not.toBe("none")
     expect(footer.reach).toBeGreaterThanOrEqual(footer.below)
     expect(errors).toEqual([])
   })
 }
+
+test("VISUAL-CLOSE-7-616: the image of the Home lead fills its card", async ({ mock, openApp }) => {
+  await mock.dataset("morning")
+  const { page, errors } = await openApp({
+    path: "/",
+    width: 616,
+    height: 816,
+    touch: true,
+    settings: { ...SETTINGS, showStatus: "all" },
+  })
+  const card = page.locator(".home-highlight-card:has(.grid-card-media)").first()
+  await expect(card).toBeVisible()
+  // Three lines of headline and more: taller than the image would be by itself.
+  await card.locator(".grid-card-title").evaluate((title) => {
+    title.append(" and a longer headline".repeat(8))
+  })
+  const heights = await card.evaluate((node) => {
+    const height = (selector) => node.querySelector(selector).getBoundingClientRect().height
+    return {
+      content: height(".grid-card-content"),
+      image: height(".grid-card-media img"),
+      media: height(".grid-card-media"),
+    }
+  })
+  expect(heights.media).toBeGreaterThan(heights.content - 2)
+  expect(heights.image).toBeGreaterThan(heights.content - 2)
+  expect(errors).toEqual([])
+})
 
 test("VISUAL-CLOSE-6-933: a medium story alone in its row keeps the image beside the text", async ({
   mock,

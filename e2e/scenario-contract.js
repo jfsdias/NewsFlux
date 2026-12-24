@@ -668,4 +668,5 @@ export const EXPECTED_SCENARIOS = [
   { id: "VISUAL-CLOSE-4-616", state: "PASSED" },
   { id: "VISUAL-CLOSE-5-933", state: "PASSED" },
   { id: "VISUAL-CLOSE-6-933", state: "PASSED" },
+  { id: "VISUAL-CLOSE-7-616", state: "PASSED" },
 ]
