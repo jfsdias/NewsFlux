@@ -88,12 +88,18 @@ export const isSameReaderStyle = (first, second) =>
 export const findReaderStyle = (settings) =>
   READER_STYLES.find((style) => isSameReaderStyle(style.settings, settings))?.key ?? null
 
+const isResizedStyle = (settings) =>
+  READER_STYLES.some((style) =>
+    isSameReaderStyle(style.settings, { ...settings, fontSize: style.settings.fontSize }),
+  )
+
 /**
- * The settings to save when a style is chosen. Choices made by hand would be gone after one tap, so
- * they are kept as the reader's own style, to go back to.
+ * The settings to save when a style, ready-made or the reader's own, is chosen. Choices made by hand
+ * would be gone after one tap, so they are kept as the reader's own style, to go back to. A
+ * ready-made style in another size does not take the place of an own style already kept.
  */
-export const chooseReaderStyle = (settings, style) => ({
-  ...style.settings,
-  readerOwnStyle:
-    findReaderStyle(settings) === null ? pickReaderStyle(settings) : settings.readerOwnStyle,
-})
+export const chooseReaderStyle = (settings, chosen) => {
+  const own = settings.readerOwnStyle
+  const isMadeByHand = own ? !isResizedStyle(settings) : findReaderStyle(settings) === null
+  return { ...chosen, readerOwnStyle: isMadeByHand ? pickReaderStyle(settings) : own }
+}

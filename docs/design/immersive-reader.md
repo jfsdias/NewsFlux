@@ -55,7 +55,8 @@ is found by comparing, so changing any choice leaves it.
 | Focus       | Black      | System           | 19 px | Relaxed     | Narrow |
 
 Choices made by hand are saved in `readerOwnStyle` when a style replaces them, and **Back to my own
-style** brings them back. `useReaderResizeAnchor` keeps the line being read in place when the text
+style** brings them back; two sets made by hand change places. A ready-made style in another size does not
+replace a set already saved. `useReaderResizeAnchor` keeps the line being read in place when the text
 reflows, again when a font that had to be fetched arrives.
 
 ## Layout

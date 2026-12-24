@@ -116,8 +116,9 @@ test("READER-STYLE-4-420: choices made by hand survive a style and come back in 
   await expect(sheet.locator('.reader-sheet__style[aria-pressed="true"]')).toHaveCount(0)
   await expect(back).toHaveCount(0)
 
-  // Trying one after another keeps the hand-made choices, not the style before.
+  // Trying one after another, in a larger size too, keeps the hand-made choices.
   await styleButton(sheet, "Night").tap()
+  await sheet.getByRole("button", { name: "Larger text" }).tap()
   await styleButton(sheet, "Compact").tap()
   await expect(styleButton(sheet, "Compact")).toHaveAttribute("aria-pressed", "true")
   expect(await reading(page)).toMatchObject({ page: "rgb(18, 18, 18)", size: 16 })
@@ -166,6 +167,11 @@ test("READER-STYLE-5-420: the line being read stays in place when a style reflow
     node.scrollTop += value
   }, distance)
   await expect.poll(async () => Math.abs(await wordTop())).toBeLessThan(4)
+  // Book's font arrives late, as over a slow network: the text reflows a second time.
+  await page.route(/\.woff2?(\?|$)/u, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    await route.continue()
+  })
   // The place is read once the scroll rests; the rail comes back on the way up.
   await page.waitForTimeout(300)
   await page.locator("[data-reader-text-trigger]").first().dispatchEvent("click")

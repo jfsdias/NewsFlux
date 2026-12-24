@@ -123,7 +123,7 @@ const TextChoices = ({ optimizedReading }) => {
                     theme?.background ?? appColors.getPropertyValue("--nf-surface-content"),
                   color: theme?.text ?? appColors.getPropertyValue("--nf-reader-text"),
                 }}
-                onClick={() => updateSettings(chooseReaderStyle(settings, style))}
+                onClick={() => updateSettings(chooseReaderStyle(settings, style.settings))}
               >
                 <span aria-hidden="true" className="reader-sheet__style-sample">
                   <b
@@ -149,7 +149,7 @@ const TextChoices = ({ optimizedReading }) => {
           <button
             className="reader-sheet__own-style"
             type="button"
-            onClick={() => updateSettings(readerOwnStyle)}
+            onClick={() => updateSettings(chooseReaderStyle(settings, readerOwnStyle))}
           >
             {polyglot.t("reader_chrome.style_own")}
           </button>

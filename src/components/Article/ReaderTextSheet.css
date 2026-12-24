@@ -236,6 +236,12 @@
   box-shadow: 0 0 0 1px var(--nf-separator-strong);
 }
 
+@media (forced-colors: active) {
+  .reader-sheet__style[aria-pressed="true"] {
+    border: 2px solid Highlight;
+  }
+}
+
 .reader-sheet__style[aria-pressed="true"] {
   box-shadow: 0 0 0 2px var(--nf-accent);
 }

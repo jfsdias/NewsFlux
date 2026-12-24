@@ -541,7 +541,7 @@ test("IMMERSIVE-4: the three wide-screen modes render at 951", async ({ mock, op
   }
 })
 
-test("IMMERSIVE-5: without an image the hero is a tinted gradient, never a flat block", async ({
+test("IMMERSIVE-5: without an image the hero glows in the feed's colour, never a flat block", async ({
   mock,
   openApp,
 }) => {

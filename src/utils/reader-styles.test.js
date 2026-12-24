@@ -75,16 +75,37 @@ test("a style of the reader's own is none of the ready-made ones", () => {
 })
 
 test("choosing a style keeps the choices made by hand, and only those", () => {
-  const first = chooseReaderStyle(
-    { ...OWN, readerOwnStyle: null, themeMode: "dark" },
-    styleNamed("night"),
-  )
-  assert.deepEqual(first, { ...styleNamed("night").settings, readerOwnStyle: OWN })
+  const night = styleNamed("night").settings
+  const compact = styleNamed("compact").settings
+  const first = chooseReaderStyle({ ...OWN, readerOwnStyle: null, themeMode: "dark" }, night)
+  assert.deepEqual(first, { ...night, readerOwnStyle: OWN })
   // The next style replaces a ready-made one: what was made by hand is still the same.
-  const second = chooseReaderStyle(first, styleNamed("compact"))
-  assert.deepEqual(second, { ...styleNamed("compact").settings, readerOwnStyle: OWN })
-  // From the defaults there is nothing to keep.
-  assert.equal(chooseReaderStyle(createDefaultSettings(), styleNamed("book")).readerOwnStyle, null)
+  assert.deepEqual(chooseReaderStyle(first, compact), { ...compact, readerOwnStyle: OWN })
+  // Nor does a ready-made style in another size take its place.
+  const larger = { ...first, fontSize: 1.4 }
+  assert.deepEqual(chooseReaderStyle(larger, compact), { ...compact, readerOwnStyle: OWN })
+  // From the defaults there is nothing to keep; a larger default is a choice worth keeping.
+  const defaults = createDefaultSettings()
+  assert.equal(chooseReaderStyle(defaults, night).readerOwnStyle, null)
+  assert.equal(
+    chooseReaderStyle({ ...defaults, fontSize: 1.4 }, night).readerOwnStyle.fontSize,
+    1.4,
+  )
+})
+
+test("going back to the reader's own style loses no other choice made by hand", () => {
+  const night = styleNamed("night").settings
+  // From a ready-made style there is nothing else to keep.
+  assert.deepEqual(chooseReaderStyle({ ...night, readerOwnStyle: OWN }, OWN), {
+    ...OWN,
+    readerOwnStyle: OWN,
+  })
+  // Two sets of choices made by hand change places.
+  const other = { ...night, fontFamily: "serif" }
+  assert.deepEqual(chooseReaderStyle({ ...other, readerOwnStyle: OWN }, OWN), {
+    ...OWN,
+    readerOwnStyle: other,
+  })
 })
 
 test("the reader's own style is stored whole or not at all", () => {
