@@ -33,7 +33,7 @@ const DiscoveryCandidateLabel = ({ candidate }) => {
 }
 
 /**
- * The "Subscribe to this feed?" / "Choose a feed" dialog shared by Add Feed and Discover's Follow.
+ * The "Subscribe to this source?" / "Choose a source" dialog shared by Add Feed and Discover's Follow.
  * `prompt` and the selection come from useFeedDiscoveryPrompt; `children` render under the
  * candidates (Discover puts its folder picker there).
  */
