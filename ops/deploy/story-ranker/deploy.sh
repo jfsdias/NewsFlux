@@ -9,7 +9,7 @@
 #     [STORY_RANKER_FORMER_MINIFLUX_BASE_URLS=https://<host Miniflux moved from>; devices that still send it keep working] \
 #     STORY_RANKER_ALLOWED_WEB_ORIGINS=https://<newsflux host> \
 #     [STORY_RANKER_MINIFLUX_KEY_FILE=<host path of a file with a Miniflux API key: owner 10001, mode 0400 or 0600>;
-#      with it the sidecar ranks that account's Home list by itself every 10 minutes, so that opening the app finds it
+#      with it the sidecar ranks that account's Home list by itself when it changes, so that opening the app finds it
 #      ready. Only when both models of the default profile run on this host. Unset: it ranks only when asked] \
 #     [STORY_RANKER_EMBEDDING_BACKEND=ollama|litellm; default ollama] \
 #     ollama:  OLLAMA_BASE_URL=http://<ollama host>:11434 \

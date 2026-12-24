@@ -194,6 +194,23 @@ class BackgroundTests(unittest.TestCase):
             self.assertEqual(self.work.cycle(), CHECK_SECONDS)
         self.assertEqual(sizes[1:], [(second[0]["id"], 100), (second[0]["id"], 150)])
 
+    def test_a_change_below_the_first_page_does_not_hold_back_the_longer_list(self):
+        reads, sizes = [entries(150 + more) for more in range(3)], []
+        self.work._home_list = lambda: reads.pop(0)
+        with patch.object(background, "rank_story_candidates", lambda rows, **_: sizes.append(len(rows))):
+            self.assertEqual(self.work.cycle(), CHECK_SECONDS)
+        self.assertEqual(sizes, [100, 150])
+
+    def test_after_a_nudge_the_same_list_is_ranked_again(self):
+        # The answer was cut short although the list was ready: some of its scores may have left the cache.
+        self.work.cycle()
+        self.model._cache.clear()
+        self.work.cycle()
+        self.assertEqual(self.scored(), 30)
+        self.work.nudge()
+        self.work.cycle()
+        self.assertEqual(self.scored(), 60)
+
     def test_it_waits_while_a_request_runs(self):
         self.assertTrue(self.http.gate.acquire("reader"))
         self.assertEqual(self.work.cycle(), RESUME_SECONDS)

@@ -102,6 +102,7 @@ class BackgroundRanker:
 
     def nudge(self) -> None:
         """A reader got less than the whole ranking: go on now instead of at the next turn."""
+        self._ready = None  # even if the list is the same: its scores may have left the cache
         self._wake.set()
 
     def run(self) -> None:
@@ -120,7 +121,7 @@ class BackgroundRanker:
             for size in sorted({min(size, len(entries)) for size in LIST_SIZES}):
                 if not self._rank(entries[:size], runtime):
                     return RESUME_SECONDS
-                if size < len(entries) and self._home_list() != entries:
+                if size < len(entries) and self._home_list()[:size] != entries[:size]:
                     return 0.0  # the first page is another one by now, and it goes before the longer list
         except Exception as error:
             # RuntimeError is how the adapters and the HTTP client report, with codes only. Any other text could hold
