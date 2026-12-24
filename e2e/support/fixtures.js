@@ -116,6 +116,15 @@ const createMockClient = () => ({
   },
 })
 
+// A scenario can end while the app still asks for something: a route that was reading that answer
+// would fail a scenario that has already passed. (A context the scenario closed has no routes.)
+const closeApp = async (context) => {
+  await Promise.allSettled(
+    [context, ...context.pages()].map((owner) => owner.unrouteAll({ behavior: "ignoreErrors" })),
+  )
+  await context.close()
+}
+
 export const test = base.extend({
   // Home shows each story once, so Essentials takes the newest stories out of Highlights and Recent.
   // Specs that assert Home cards by position run with Essentials off; specs about Essentials (or
@@ -228,6 +237,6 @@ export const test = base.extend({
     }
 
     await use(open)
-    await Promise.all(contexts.map((context) => context.close()))
+    await Promise.all(contexts.map((context) => closeApp(context)))
   },
 })

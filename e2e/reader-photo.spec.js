@@ -77,7 +77,9 @@ const boxAtRest = async (page) => {
   return last
 }
 
-// Two fingers are left out: what one finger does is the same code on every device.
+// Two fingers are left out: what one finger does is the same code on every device. Wait for the
+// photo to stop before a tap that follows: in CI (Chromium on Linux) one that came 50ms after the
+// finger left, sooner than a person could, never reached its button.
 const swipeLeft = async (page) => {
   const { width, height } = page.viewportSize()
   const client = await page.context().newCDPSession(page)
@@ -118,12 +120,15 @@ for (const { width, height } of [
     await expect(shownPhoto(page)).toHaveAttribute("src", /third/)
     // Nothing follows the last one.
     await expect(control(page, "Next image")).toBeDisabled()
+    await boxAtRest(page)
     await control(page, "Previous image").tap()
     await expect(counter(page)).toHaveText("2 / 3")
+    await boxAtRest(page)
     await control(page, "Next image").tap()
     await expect(counter(page)).toHaveText("3 / 3")
 
     // Closing leaves the reader at the photo that was open last.
+    await boxAtRest(page)
     await control(page, "Close").tap()
     await expect(viewer(page)).toHaveCount(0)
     await expect(inText(page, "third")).toBeInViewport({ ratio: 0.5 })
