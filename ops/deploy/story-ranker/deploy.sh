@@ -8,6 +8,9 @@
 #     STORY_RANKER_MINIFLUX_BASE_URL=https://<miniflux host> \
 #     [STORY_RANKER_FORMER_MINIFLUX_BASE_URLS=https://<host Miniflux moved from>; devices that still send it keep working] \
 #     STORY_RANKER_ALLOWED_WEB_ORIGINS=https://<newsflux host> \
+#     [STORY_RANKER_MINIFLUX_KEY_FILE=<host path of a file with a Miniflux API key: owner 10001, mode 0400 or 0600>;
+#      with it the sidecar ranks that account's Home list by itself every 10 minutes, so that opening the app finds it
+#      ready. Only when both models of the default profile run on this host. Unset: it ranks only when asked] \
 #     [STORY_RANKER_EMBEDDING_BACKEND=ollama|litellm; default ollama] \
 #     ollama:  OLLAMA_BASE_URL=http://<ollama host>:11434 \
 #              [STORY_RANKER_OLLAMA_NETWORK=<network from which Ollama is reachable; default: the egress network>] \
@@ -87,6 +90,7 @@ GATEWAY_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../services/story_ranker"
 PROFILES_PREFLIGHT_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)/profiles_preflight.py"
 PROFILES_FILE="$(dirname "$GATEWAY_PY")/profiles.json"
 KEY_IN_CONTAINER=/run/secrets/story-ranker-litellm-key
+MINIFLUX_KEY_FILE_ENV=STORY_RANKER_MINIFLUX_API_KEY_FILE # services/story_ranker/background.py
 # A profiles.json litellm spec names its key file through an api_key_file_env variable of the form
 # STORY_RANKER_<SECTION>_API_KEY_FILE. From it we derive the host-side variable
 # (STORY_RANKER_<SECTION>_KEY_FILE) and the fixed in-container secret path
@@ -147,6 +151,7 @@ EGRESS_NETWORK="${STORY_RANKER_EGRESS_NETWORK:-}"
 OLLAMA_NETWORK="${STORY_RANKER_OLLAMA_NETWORK:-$EGRESS_NETWORK}"
 MINIFLUX_URL="${STORY_RANKER_MINIFLUX_BASE_URL:-}"
 FORMER_URLS="${STORY_RANKER_FORMER_MINIFLUX_BASE_URLS:-}"
+MINIFLUX_KEY_FILE="${STORY_RANKER_MINIFLUX_KEY_FILE:-}" # empty: no ranking ahead of time
 ORIGINS="${STORY_RANKER_ALLOWED_WEB_ORIGINS:-}"
 OLLAMA_URL="${OLLAMA_BASE_URL:-}"
 BACKEND="${STORY_RANKER_EMBEDDING_BACKEND:-ollama}"
@@ -321,8 +326,9 @@ preflight() {
   fi
   if [[ "$NEEDS_LITELLM" == 1 ]]; then
     preflight_litellm
-    build_key_mounts
   fi
+  [[ -z "$MINIFLUX_KEY_FILE" ]] || check_key_file MINIFLUX "$MINIFLUX_KEY_FILE"
+  build_key_mounts
   if container_exists; then gate CURRENT_SIDECAR_IMAGE "$(docker inspect -f '{{.Image}}' "$CONTAINER")"
   else gate CURRENT_SIDECAR_IMAGE none; fi
   gate PREFLIGHT PASS
@@ -358,8 +364,35 @@ print("MODEL_MISSING")
   esac
 }
 
+# A key file the sidecar can read and nobody else can. Prints <section>_KEY_FILE=PRESENT, never the key.
+check_key_file() { # section host-path
+  local section="$1" key_file="$2" key_check
+  # A relative path, a space or a comma would fail only in start_sidecar, after the running sidecar was removed.
+  [[ -z "$key_file" || "$key_file" =~ ^/[A-Za-z0-9._/-]+$ ]] || die PREFLIGHT "${section}_KEY_FILE_PATH_INVALID"
+  [[ -f "$key_file" && ! -L "$key_file" ]] || die PREFLIGHT "${section}_KEY_FILE_MISSING"
+  key_check="$(python3 -I -c '
+import os, stat, sys
+info = os.lstat(sys.argv[1])
+if info.st_uid != int(sys.argv[2]):
+    print("NOT_OWNED")
+elif stat.S_IMODE(info.st_mode) & 0o077:
+    print("TOO_OPEN")
+elif not 0 < info.st_size <= 4097:
+    print("SIZE")
+else:
+    print("PASS")
+' "$key_file" "$SIDECAR_UID")" || die PREFLIGHT "${section}_KEY_FILE_MISSING"
+  case "$key_check" in
+    PASS) gate "${section}_KEY_FILE" PRESENT ;;
+    NOT_OWNED) die PREFLIGHT "${section}_KEY_FILE_OWNER_MUST_BE_$SIDECAR_UID" ;;
+    TOO_OPEN) die PREFLIGHT "${section}_KEY_FILE_PERMISSIONS_TOO_OPEN" ;;
+    *) die PREFLIGHT "${section}_KEY_FILE_SIZE_INVALID" ;;
+  esac
+}
+
 # Resolve every needed key file env (NEEDED_KEY_FILE_ENVS) to its host path; sets the globals
-# KEY_MOUNTS (env=path,... for the settings file) and FIRST_KEY_FILE (the legacy KEY_FILE line).
+# KEY_MOUNTS (env=path,... for the settings file, with the Miniflux key when given) and FIRST_KEY_FILE (the
+# legacy KEY_FILE line).
 build_key_mounts() {
   local env_name host_var host_path
   KEY_MOUNTS=""
@@ -372,7 +405,9 @@ build_key_mounts() {
     KEY_MOUNTS+="$env_name=$host_path"
     [[ -z "$FIRST_KEY_FILE" ]] && FIRST_KEY_FILE="$host_path"
   done
-  return 0
+  if [[ -n "$MINIFLUX_KEY_FILE" ]]; then
+    KEY_MOUNTS+="${KEY_MOUNTS:+,}$MINIFLUX_KEY_FILE_ENV=$MINIFLUX_KEY_FILE"
+  fi
 }
 
 # LiteLLM through the egress network (the Summary API's route to the gateway), once per needed key file.
@@ -393,7 +428,7 @@ preflight_litellm() {
 preflight_litellm_gateway() {
   local line="$1"
   local key_file_env embed_aliases rerank_aliases section host_var key_file container_path
-  local key_check summary probe_image output probe_code alias
+  local summary probe_image output probe_code alias
   key_file_env="$(gateway_field "$line" key_file_env)"
   embed_aliases="$(gateway_field "$line" embed_aliases)"
   rerank_aliases="$(gateway_field "$line" rerank_aliases)"
@@ -405,25 +440,7 @@ preflight_litellm_gateway() {
   host_var="$(key_file_host_var "$key_file_env")"
   key_file="${!host_var:-}"
   container_path="$(key_file_container_path "$key_file_env")"
-  [[ -f "$key_file" && ! -L "$key_file" ]] || die PREFLIGHT "${section}_KEY_FILE_MISSING"
-  key_check="$(python3 -I -c '
-import os, stat, sys
-info = os.lstat(sys.argv[1])
-if info.st_uid != int(sys.argv[2]):
-    print("NOT_OWNED")
-elif stat.S_IMODE(info.st_mode) & 0o077:
-    print("TOO_OPEN")
-elif not 0 < info.st_size <= 4097:
-    print("SIZE")
-else:
-    print("PASS")
-' "$key_file" "$SIDECAR_UID")" || die PREFLIGHT "${section}_KEY_FILE_MISSING"
-  case "$key_check" in
-    PASS) gate "${section}_KEY_FILE" PRESENT ;;
-    NOT_OWNED) die PREFLIGHT "${section}_KEY_FILE_OWNER_MUST_BE_$SIDECAR_UID" ;;
-    TOO_OPEN) die PREFLIGHT "${section}_KEY_FILE_PERMISSIONS_TOO_OPEN" ;;
-    *) die PREFLIGHT "${section}_KEY_FILE_SIZE_INVALID" ;;
-  esac
+  check_key_file "$section" "$key_file"
   probe_image="${STORY_RANKER_PROBE_IMAGE:-}"
   if [[ -z "$probe_image" ]]; then
     summary="$(docker ps -q --no-trunc --filter "label=com.docker.compose.service=$SUMMARY_SERVICE" 2>/dev/null || true)"
@@ -489,8 +506,8 @@ remove_sidecar() { # only ever the managed sidecar
 start_sidecar() { # gate image -> the sidecar runs that image with this release's settings
   local network key_file mounts pair env_name host_path
   local -a secret=()
-  # LiteLLM backend: every needed key file, read-only, at its fixed in-container path (KEY_MOUNTS from
-  # this release, or the single legacy KEY_FILE). Never copied, printed or put in the environment.
+  # Every needed key file, read-only, at its fixed in-container path (KEY_MOUNTS from this release, or the single
+  # legacy KEY_FILE). Never copied, printed or put in the environment.
   mounts="$(setting KEY_MOUNTS)"
   if [[ -n "$mounts" ]]; then
     for pair in ${mounts//,/ }; do
@@ -604,8 +621,8 @@ fi
   printf 'BACKEND=%s\n' "$BACKEND"
   if [[ "$NEEDS_LITELLM" == 1 ]]; then
     printf 'KEY_FILE=%s\n' "$FIRST_KEY_FILE"
-    printf 'KEY_MOUNTS=%s\n' "$KEY_MOUNTS"
   fi
+  [[ -z "$KEY_MOUNTS" ]] || printf 'KEY_MOUNTS=%s\n' "$KEY_MOUNTS"
 } >"$SETTINGS"
 {
   if [[ -n "$PROFILES" ]]; then
@@ -652,6 +669,7 @@ fi
   fi
   printf 'STORY_RANKER_RERANKER_THREADS=%s\n' "$RERANKER_THREADS"
   [[ -n "$RERANKER_DTYPE" ]] && printf 'STORY_RANKER_RERANKER_DTYPE=%s\n' "$RERANKER_DTYPE"
+  [[ -z "$MINIFLUX_KEY_FILE" ]] || printf '%s=%s\n' "$MINIFLUX_KEY_FILE_ENV" "$(key_file_container_path "$MINIFLUX_KEY_FILE_ENV")"
   printf 'NEWSFLUX_AI_MINIFLUX_BASE_URL=%s\n' "${MINIFLUX_URL%/}"
   printf 'NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS=%s\n' "$FORMER_URLS"
   printf 'NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=%s\n' "$ORIGINS"
@@ -691,6 +709,15 @@ else
     gate RERANKER_LITELLM_FROM_SIDECAR PASS
   fi
 fi
+if [[ -n "$MINIFLUX_KEY_FILE" ]]; then
+  # The error of the check is a code (services/story_ranker/background.py), never the key.
+  if ! background_error="$(docker exec "$CONTAINER" python -c 'from services.story_ranker.background import check; check()' 2>&1 >/dev/null)"; then
+    echo "$ROLLBACK_HINT"
+    background_code="$(sed -n 's/^RuntimeError: \([A-Z0-9_]\{1,64\}\)$/\1/p' <<<"$background_error" | head -n 1)"
+    die APPLY "BACKGROUND_NOT_VERIFIED_FROM_SIDECAR${background_code:+_$background_code}"
+  fi
+  gate BACKGROUND_FROM_SIDECAR PASS
+fi
 docker exec "$READER_CONTAINER" wget -qO- -T 5 "http://$ALIAS:8787/healthz" 2>/dev/null | grep '"status":"ok"' >/dev/null \
   || { echo "$ROLLBACK_HINT"; die APPLY READER_CANNOT_REACH_SIDECAR; }
 gate READER_REACHES_SIDECAR PASS
@@ -711,6 +738,7 @@ printf '%s\n' "$APPROVED_SHA" >"$STATE_ROOT/CURRENT"
   echo "RERANKER_RUNTIME=dtype=${RERANKER_DTYPE:-default} threads=$RERANKER_THREADS"
   if [[ -n "$PROFILES" ]]; then echo "PROFILES=$PROFILES DEFAULT_PROFILE=${DEFAULT_PROFILE:-auto} NEEDED_BACKENDS=$NEEDED_BACKENDS"; fi
   if [[ "$NEEDS_LITELLM" == 1 ]]; then echo "LITELLM_KEY_FILE_ENVS=$NEEDED_KEY_FILE_ENVS"; fi
+  echo "BACKGROUND_RANKING=$([[ -n "$MINIFLUX_KEY_FILE" ]] && echo on || echo off)"
   while IFS= read -r line; do echo "PROTECTED=$line"; done <<<"$protected_before"
 } >"$RELEASE_DIR/receipt.txt"
 cat "$RELEASE_DIR/receipt.txt"

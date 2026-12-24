@@ -54,6 +54,10 @@ FAKE_DOCKER = textwrap.dedent(r'''
       image) [[ "$last" == "${FAKE_MISSING_IMAGE:-}" ]] && exit 1; exit 0 ;;
       exec)
         if [[ "$2" == newsflux ]]; then echo '{"status":"ok","persistent_state":false}'; exit 0; fi
+        if [[ "$args" == *"story_ranker.background"* ]]; then
+          [[ -z "${FAKE_BACKGROUND_ERROR:-}" ]] && exit 0
+          printf 'Traceback (most recent call last):\n%s\n' "$FAKE_BACKGROUND_ERROR" >&2; exit 1
+        fi
         [[ -n "${FAKE_SIDECAR_OLLAMA_FAILS:-}" ]] && exit 1
         exit 0 ;;
       inspect)
@@ -159,7 +163,8 @@ class StoryRankerDeployScriptTests(SidecarIPCases, unittest.TestCase):
         for name in ("STORY_RANKER_OLLAMA_NETWORK", "STORY_RANKER_MEMORY", "STORY_RANKER_PIDS",
                      "STORY_RANKER_EMBEDDING_BACKEND", "STORY_RANKER_LITELLM_BASE_URL",
                      "STORY_RANKER_LITELLM_PRIVATE_DOCKER_PEER", "STORY_RANKER_EMBEDDING_MODEL_ALIAS",
-                     "STORY_RANKER_LITELLM_KEY_FILE", "STORY_RANKER_PROBE_IMAGE", "STORY_RANKER_KEY_FILE_UID"):
+                     "STORY_RANKER_LITELLM_KEY_FILE", "STORY_RANKER_PROBE_IMAGE", "STORY_RANKER_KEY_FILE_UID",
+                     "STORY_RANKER_MINIFLUX_KEY_FILE"):
             self.env.pop(name, None)
 
         self.setup_network("STORY_RANKER", "newsflux-story-ranker", "10.254.254.29")
@@ -760,6 +765,90 @@ class StoryRankerDeployScriptTests(SidecarIPCases, unittest.TestCase):
                 code, out = self.run_script("preflight", **env)
                 self.assertEqual("CODE=RERANKER_MEMORY_BELOW_4G\n" in out, blocked, out)
                 self.assertEqual(code != 0, blocked, out)
+
+    # --- ranking ahead of time (STORY_RANKER_MINIFLUX_KEY_FILE) -------------------------------------------
+
+    MINIFLUX_KEY_LINE = "STORY_RANKER_MINIFLUX_API_KEY_FILE=/run/secrets/story-ranker-miniflux-key"
+
+    def background_env(self, mode=0o400, **overrides):
+        key_file = self.root / "miniflux.key"
+        key_file.unlink(missing_ok=True)
+        key_file.write_text(KEY + "\n")
+        key_file.chmod(mode)
+        return {
+            "STORY_RANKER_PROFILES": "qwen-local", "STORY_RANKER_MINIFLUX_KEY_FILE": str(key_file),
+            "STORY_RANKER_KEY_FILE_UID": str(os.getuid()), **overrides,
+        }
+
+    def assert_miniflux_key_mounted(self):
+        create = next(c for c in self.docker_calls() if c.startswith("create "))
+        self.assertIn(f"--mount type=bind,src={self.root}/miniflux.key,"
+                      "dst=/run/secrets/story-ranker-miniflux-key,readonly", create)
+
+    def test_a_miniflux_key_turns_the_background_work_on(self):
+        code, out = self.run_script("apply", **self.background_env())
+        self.assertEqual(code, 0, out)
+        for line in ("MINIFLUX_KEY_FILE=PRESENT", "BACKGROUND_FROM_SIDECAR=PASS", "BACKGROUND_RANKING=on", "APPLY=PASS"):
+            self.assertIn(line + "\n", out)
+        self.assertIn(self.MINIFLUX_KEY_LINE, (self.release / "story-ranker.env").read_text().splitlines())
+        settings = (self.release / "story-ranker.settings").read_text().splitlines()
+        self.assertFalse(any(line.startswith("KEY_FILE=") for line in settings))
+        self.assert_miniflux_key_mounted()
+        for path in self.release.glob("*.*"):
+            if path.is_file():
+                self.assertNotIn(KEY, path.read_text(), path.name)
+        self.assertNotIn(KEY, out + self.log.read_text())
+        # Rollback recreates with the same mount; the image before this one ignores it.
+        self.log.unlink()
+        (self.release / "previous-image").write_text(OLD_IMAGE + "\n")
+        code, out = self.run_script("rollback")
+        self.assertEqual(code, 0, out)
+        self.assert_miniflux_key_mounted()
+
+    def test_without_a_miniflux_key_the_background_work_is_off(self):
+        code, out = self.run_script("apply", STORY_RANKER_PROFILES="qwen-local")
+        self.assertEqual(code, 0, out)
+        self.assertIn("BACKGROUND_RANKING=off\n", out)
+        self.assertNotIn("BACKGROUND_FROM_SIDECAR", out)
+        self.assertNotIn("MINIFLUX_API_KEY", (self.release / "story-ranker.env").read_text())
+        self.assertNotIn("KEY_MOUNTS", (self.release / "story-ranker.settings").read_text())
+
+    def test_the_miniflux_key_is_mounted_beside_the_litellm_key(self):
+        code, out = self.run_script("apply", **{**self.background_env(), **self.litellm_env(), "STORY_RANKER_PROFILES": ""})
+        self.assertEqual(code, 0, out)
+        settings = (self.release / "story-ranker.settings").read_text().splitlines()
+        self.assertIn(f"KEY_FILE={self.root}/story-ranker-litellm.key", settings)
+        self.assertIn(f"KEY_MOUNTS=STORY_RANKER_LITELLM_API_KEY_FILE={self.root}/story-ranker-litellm.key,"
+                      f"STORY_RANKER_MINIFLUX_API_KEY_FILE={self.root}/miniflux.key", settings)
+        self.assert_miniflux_key_mounted()
+        self.assertIn("dst=/run/secrets/story-ranker-litellm-key,readonly",
+                      next(c for c in self.docker_calls() if c.startswith("create ")))
+
+    def test_a_miniflux_key_the_sidecar_cannot_use_blocks_the_preflight(self):
+        for code_name, arrange in {
+            "MINIFLUX_KEY_FILE_MISSING": lambda: self.background_env(STORY_RANKER_MINIFLUX_KEY_FILE=str(self.root / "absent")),
+            "MINIFLUX_KEY_FILE_PATH_INVALID": lambda: self.background_env(STORY_RANKER_MINIFLUX_KEY_FILE="keys/miniflux.key"),
+            "MINIFLUX_KEY_FILE_PERMISSIONS_TOO_OPEN": lambda: self.background_env(mode=0o440),
+            "MINIFLUX_KEY_FILE_OWNER_MUST_BE_10001": lambda: self.background_env(STORY_RANKER_KEY_FILE_UID="10001"),
+        }.items():
+            with self.subTest(code_name):
+                code, out = self.run_script("preflight", **arrange())
+                self.assertNotEqual(code, 0)
+                self.assertIn(f"PREFLIGHT=BLOCKED\nCODE={code_name}\n", out)
+                self.assertEqual(self.writes(), [])
+
+    def test_a_home_list_the_sidecar_cannot_read_blocks_with_the_reason_and_the_rollback(self):
+        for error, suffix in (
+            ("RuntimeError: MINIFLUX_HTTP_401", "_MINIFLUX_HTTP_401"),
+            (f"FetchError: {KEY}", ""),
+        ):
+            with self.subTest(error):
+                code, out = self.run_script("apply", **self.background_env(FAKE_BACKGROUND_ERROR=error))
+                self.assertNotEqual(code, 0)
+                self.assertIn(f"CODE=BACKGROUND_NOT_VERIFIED_FROM_SIDECAR{suffix}\n", out)
+                self.assertIn("ROLLBACK=", out)
+                self.assertNotIn("APPLY=PASS", out)
+                self.assertNotIn(KEY, out)
 
     def test_apply_joins_a_separate_ollama_network(self):
         code, out = self.run_script("apply", STORY_RANKER_OLLAMA_NETWORK="llm_net")

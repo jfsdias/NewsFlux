@@ -69,6 +69,18 @@ class CacheTests(unittest.TestCase):
             model.score([a])
             self.assertEqual(model._model.pairs, [a, b, c, b, a])
 
+    def test_a_score_in_use_does_not_expire(self):
+        # The background work reads the current pairs every few minutes; only pairs nobody asks for run out.
+        model = adapter()
+        used, unused = ("a", "b"), ("b", "a")
+        with patch("services.story_ranker.adapters.time.monotonic", return_value=0) as clock:
+            model.score([used, unused])
+            clock.return_value = 21599
+            model.score([used])
+            clock.return_value = 21600
+            model.score([used, unused])
+        self.assertEqual(model._model.pairs, [used, unused, unused])
+
     def test_plain_socket_probe(self):
         left, right = socket.socketpair()
         with left, right:
@@ -210,7 +222,7 @@ class RequestTests(unittest.TestCase):
         self.assertEqual(ids, {(1, 2), (1, 3), (1, 4), (1, 5), (5, 6)})
 
     def test_timeout_with_nothing_scored(self):
-        with self.clock(0), patch.object(server, "_max_compute_seconds", lambda environ: 0):
+        with self.clock(0), patch.object(server, "_max_compute_seconds", lambda *_: 0):
             status, body, headers = self.request()
         self.assertEqual((status, body), (503, {"error": "ranking_timeout"}))
         self.assertEqual(headers["retry-after"], "7")

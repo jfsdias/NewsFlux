@@ -400,6 +400,39 @@ def get_installed_package_versions() -> dict[str, str | None]:
     return versions
 
 
+EMBEDDING_CACHE_TITLES = 4000  # title vectors kept in memory (float32, about 4 KiB each)
+
+
+class TitleVectorCache:
+    """The vectors of the titles seen last, at float32 precision whether they were kept or just computed, so the same
+    title always yields the same scores."""
+
+    def __init__(self, capacity: int) -> None:
+        self.capacity = capacity
+        self.vectors: OrderedDict[str, array] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def embed(
+        self, titles: Sequence[str], keys: Sequence[str], compute: Callable[[list[str]], Sequence[Sequence[float]]]
+    ) -> list[list[float]]:
+        """The vector of each title, in order; `compute` is called once, with the titles that are not kept."""
+        with self._lock:
+            known = {key: self.vectors[key] for key in keys if key in self.vectors}
+            for key in known:
+                self.vectors.move_to_end(key)
+        title_by_key = dict(zip(keys, titles, strict=True))
+        missing = [key for key in title_by_key if key not in known]
+        if missing:
+            vectors = compute([title_by_key[key] for key in missing])
+            fresh = {key: array("f", vector) for key, vector in zip(missing, vectors, strict=True)}
+            known.update(fresh)
+            with self._lock:
+                self.vectors.update(fresh)
+                while len(self.vectors) > self.capacity:
+                    self.vectors.popitem(last=False)
+        return [list(known[key]) for key in keys]
+
+
 class OllamaEmbedder:
     def __init__(self, base_url: str | None = None, timeout_seconds: float = 180.0):
         self.base_url = (
@@ -408,6 +441,7 @@ class OllamaEmbedder:
         self.timeout_seconds = timeout_seconds
         self._verified = False
         self._verified_digest: str | None = None
+        self._cache = TitleVectorCache(EMBEDDING_CACHE_TITLES)
 
     def _request(self, path: str, *, payload: dict | None = None) -> dict:
         data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -459,13 +493,16 @@ class OllamaEmbedder:
         }
 
     def embed(self, titles: Sequence[str]) -> list[list[float]]:
+        return self._cache.embed(titles, titles, self._embed)
+
+    def _embed(self, titles: list[str]) -> list[list[float]]:
         if not self._verified:
             self.verify_model()
         result = self._request(
             "/api/embed",
             payload={
                 "model": QWEN_EMBEDDING_MODEL,
-                "input": list(titles),
+                "input": titles,
                 "truncate": False,
             },
         )
@@ -483,7 +520,6 @@ class OllamaEmbedder:
 LITELLM_EMBEDDING_BATCH = 32  # titles per gateway request; measured p95 670 ms per batch of 32 on the Mac Mini
 LITELLM_EMBEDDING_BATCH_MAX = 64  # the Mac gateway's per-request input limit
 LITELLM_EMBEDDING_WORKERS_MAX = 8  # batches in flight at once; 1 (default) for gateways that serve one at a time
-LITELLM_EMBEDDING_CACHE_TITLES = 4000  # title vectors kept in memory (float32, about 4 KiB each)
 LITELLM_COOLDOWN_FIRST_SECONDS = 600  # after a failed call the gateway is not asked again for this long...
 LITELLM_COOLDOWN_MAX_SECONDS = 3600  # ...doubling on each further failure, up to an hour
 
@@ -539,7 +575,7 @@ class LiteLLMEmbedder:
         timeout_seconds: float = 180.0,
         client: GatewayClient | None = None,
         batch_size: int = LITELLM_EMBEDDING_BATCH,
-        cache_titles: int = LITELLM_EMBEDDING_CACHE_TITLES,
+        cache_titles: int = EMBEDDING_CACHE_TITLES,
         clock=time.monotonic,
         workers: int = 1,
         cache_namespace: str = "",
@@ -562,13 +598,11 @@ class LiteLLMEmbedder:
         self._client = client
         self._verified = False
         self.batch_size = batch_size
-        self.cache_titles = cache_titles
         self.workers = workers
         # Vector caches are per profile: the namespace (the profile id) is part of every cache key,
         # so two profiles never share a vector even if they were served by the same gateway.
         self.cache_namespace = cache_namespace
-        self._cache: OrderedDict[str, array] = OrderedDict()
-        self._cache_lock = threading.Lock()
+        self._cache = TitleVectorCache(cache_titles)
         self._cooldown = FailureCooldown(clock)
 
     def _cache_key(self, title: str) -> str:
@@ -678,33 +712,20 @@ class LiteLLMEmbedder:
 
     def embed(self, titles: Sequence[str]) -> list[list[float]]:
         """Vectors for `titles`, in order. Titles seen recently come from memory: Home re-ranks mostly the same
-        titles, and each one sent to the gateway is paid for. Every vector is returned at float32 precision, cached
-        or not, so the same title always yields the same scores."""
-        keys = [self._cache_key(title) for title in titles]
-        with self._cache_lock:
-            known = {key: self._cache[key] for key in keys if key in self._cache}
-            for key in known:
-                self._cache.move_to_end(key)
-        missing_keys = list(dict.fromkeys(key for key in keys if key not in known))
-        title_by_key = dict(zip(keys, titles, strict=True))
-        missing = [title_by_key[key] for key in missing_keys]
-        if missing:
-            self._cooldown.check("LiteLLM embedding")
-            try:
-                if not self._verified:
-                    self.verify_model()
-                vectors = self._embed(missing)
-            except RuntimeError:
-                self._cooldown.failure()
-                raise
-            self._cooldown.success()
-            fresh = {key: array("f", vector) for key, vector in zip(missing_keys, vectors)}
-            known.update(fresh)
-            with self._cache_lock:
-                self._cache.update(fresh)
-                while len(self._cache) > self.cache_titles:
-                    self._cache.popitem(last=False)
-        return [list(known[key]) for key in keys]
+        titles, and each one sent to the gateway is paid for."""
+        return self._cache.embed(titles, [self._cache_key(title) for title in titles], self._embed_missing)
+
+    def _embed_missing(self, titles: list[str]) -> list[list[float]]:
+        self._cooldown.check("LiteLLM embedding")
+        try:
+            if not self._verified:
+                self.verify_model()
+            vectors = self._embed(titles)
+        except RuntimeError:
+            self._cooldown.failure()
+            raise
+        self._cooldown.success()
+        return vectors
 
 
 def _spec_alias(spec: Mapping[str, object], default_env: str, values: Mapping[str, str]) -> tuple[str | None, str]:
@@ -911,9 +932,10 @@ class QwenReranker:
         return self.score_interruptible(pairs, None)
 
     def score_interruptible(
-        self, pairs: Sequence[tuple[str, str]], should_stop: Callable[[], bool] | None
+        self, pairs: Sequence[tuple[str, str]], should_stop: Callable[[int], bool] | None
     ) -> list[float]:
-        """The score of each pair, in order. Stopped early, RankingStopped carries the scores there are."""
+        """The score of each pair, in order. `should_stop` is asked before each batch, with the number of scores there are.
+        Stopped early, RankingStopped carries them."""
         result: list[float | None] = [None] * len(pairs)
         misses = []
         for index, pair in enumerate(pairs):
@@ -923,14 +945,16 @@ class QwenReranker:
                 key = hashlib.sha256(json.dumps(identity).encode()).digest()
                 with self._cache_lock:
                     hit = self._cache.get(key)
-                    if hit and hit[0] > time.monotonic():
+                    now = time.monotonic()
+                    if hit and hit[0] > now:
+                        self._cache[key] = (now + self._ttl, hit[1])
                         self._cache.move_to_end(key)
                         result[index] = hit[1]
                         continue
             misses.append((index, key))
 
         for start in range(0, len(misses), self.batch_size):
-            if should_stop and should_stop():
+            if should_stop and should_stop(len(pairs) - len(misses) + start):
                 raise RankingStopped(result)
             batch = misses[start:start + self.batch_size]
             scores = self._predict([pairs[index] for index, _ in batch])

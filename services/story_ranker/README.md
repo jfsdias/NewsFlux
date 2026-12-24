@@ -185,6 +185,7 @@ The Qwen reranker that runs in this container (the `qwen-local` profile) aims at
   the pairs scored so far, with `"partial": true`, and the log says `/v1/rank PARTIAL pairs=<n>`.
 - Scored pairs stay cached, so the next request goes on from there, and a later one pays only for new headlines. The Reader
   does not ask again because an answer is partial: it does when its headlines or the profile change, or on a reload.
+  [Ranking ahead of time](#ranking-ahead-of-time) is what finishes the rest.
 - The instruction at the start of every prompt (86 of about 137 tokens) is computed once, not once per pair.
 
 Two settings, passed on by `deploy.sh`, change how it runs; an invalid value is an error, never a guess.
@@ -231,13 +232,40 @@ The title embedding on Ollama was not measured. It counts against the limit, so 
 
 Each Qwen reranker keeps an in-memory LRU of directional pair scores.
 `STORY_RANKER_RERANK_CACHE_SIZE` defaults to 20000 pairs (0 disables caching).
-`STORY_RANKER_RERANK_CACHE_TTL_SECONDS` defaults to 21600 (6 hours from scoring).
+`STORY_RANKER_RERANK_CACHE_TTL_SECONDS` defaults to 21600 (6 hours from the last use).
 Entries contain a SHA-256 digest of the model, revision and ordered titles, a score
 and expiry metadata. Completed batches survive cancellation. Restarting clears them.
+The vectors of the last 4000 titles are kept the same way, so Ollama and LiteLLM embed only new titles.
 
-`STORY_RANKER_MAX_COMPUTE_SECONDS` defaults to 75 for POST /v1/rank after gate
-admission, because Nginx Proxy Manager closes a request that has sent nothing for 90 s (its default
+`STORY_RANKER_MAX_COMPUTE_SECONDS` defaults to 75 for POST /v1/rank, the wait for the
+inference slot included, because Nginx Proxy Manager closes a request that has sent nothing for 90 s (its default
 `proxy_read_timeout`). When it ends, the local reranker answers with the pairs it has (above); with none, and for a hosted
 reranker, the answer is HTTP 503 with `{"error":"ranking_timeout"}` and `Retry-After`. Checks occur before each
 Qwen batch, or between the two directions of a hosted reranker; a ranking that finishes is always answered. A missing or malformed value means 75. Ongoing inference can overrun the deadline. A detected
 plain-socket disconnect stops work without a response. TLS sockets skip this probe.
+
+### Ranking ahead of time
+
+With `STORY_RANKER_MINIFLUX_KEY_FILE` given to `deploy.sh`, the sidecar does not wait for the app to open. A thread
+(`background.py`) asks Miniflux for the unread list Home asks for, with that key, and ranks it: the first page of 100
+headlines, then all 200 a request may have. It does so every 10 minutes and drops the answer. What stays is in the two
+caches above, so a request from the app finds its pairs scored, and only new headlines cost anything.
+
+- **The app goes first.** The work starts only while no request holds or waits for the inference slot. When one arrives, it
+  stops after the running batch (8 inferences) and tries again 15 seconds later.
+- **Short answers.** After 15 seconds, a request is answered as soon as 125 pairs, half of the 250, have their scores, with
+  `"partial": true` if others are missing. With fewer (after a restart, or for a list that was not prepared) it goes on, for
+  75 seconds at most, as without this work. On a list nobody prepared, 75 seconds give fewer than 125. A partial answer, or a reader who left,
+  starts the next turn at once.
+- **Only on this host.** It runs only when the default profile uses Ollama and the local Qwen reranker. With a hosted or
+  remote default the log says `background ranking OFF`, and no model is called without a reader asking.
+- **One account.** The list is the one of the key's account. Other accounts are ranked when they ask, as before.
+- **The key** is mounted read-only at `/run/secrets/story-ranker-miniflux-key` and read again at every turn. It is used only
+  for that `GET /v1/entries`, never logged. The Web Push key file fits (same owner and mode). A container keeps the file it
+  was created with, so after replacing the file, apply again.
+
+The log has one line per turn: `background ranking READY entries=<n> seconds=<n>`, or `background ranking FAILED <reason>`
+(for example `MINIFLUX_HTTP_401`), after which the next turn comes as usual. The preflight checks the file
+(`MINIFLUX_KEY_FILE_PATH_INVALID`, `MINIFLUX_KEY_FILE_MISSING`, `MINIFLUX_KEY_FILE_OWNER_MUST_BE_10001`, `MINIFLUX_KEY_FILE_PERMISSIONS_TOO_OPEN`), and `apply`
+reads the list once from inside the sidecar (`BACKGROUND_FROM_SIDECAR=PASS`, or
+`BACKGROUND_NOT_VERIFIED_FROM_SIDECAR_<reason>`). To turn it off, apply again without the variable.

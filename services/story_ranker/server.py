@@ -65,6 +65,7 @@ from services.story_ranker.adapters import (
     reranker_dtype,
     reranker_threads,
 )
+from services.story_ranker.background import BackgroundRanker, build as build_background
 from services.story_ranker.core import (
     AffinityValidationError,
     RankingStopped,
@@ -168,6 +169,24 @@ class InferenceGate:
         with self._condition:
             self._active = False
             self._accounts.discard(account)
+            self._condition.notify_all()
+
+    def acquire_idle(self) -> bool:
+        """The slot for background work: only when no request has it or waits for it, and never by waiting."""
+        with self._condition:
+            if self._active or self._queue:
+                return False
+            self._active = True
+            return True
+
+    def wanted(self) -> bool:
+        """Whether a request waits for the slot; background work then stops at the next batch."""
+        with self._condition:
+            return bool(self._queue)
+
+    def release_idle(self) -> None:
+        with self._condition:
+            self._active = False
             self._condition.notify_all()
 
 
@@ -367,6 +386,11 @@ def _client_gone(connection: socket.socket) -> bool:
 # Nginx Proxy Manager, in front of the Reader, closes a request that has sent nothing for 90 s by default. The deadline is
 # checked before each batch, so the answer needs room for the batch that is running when it ends.
 MAX_COMPUTE_SECONDS = 75.0
+# With ranking ahead of time, a reader waits only this long once this many pairs have their scores: the background work
+# finishes the others. It is half of CANDIDATE_K, and more than MAX_COMPUTE_SECONDS gives on a list nobody prepared
+# (about 70 to 85).
+ANSWER_SECONDS = 15.0
+READY_PAIRS = 125
 
 
 def _max_compute_seconds(environ) -> float:
@@ -385,6 +409,7 @@ def make_handler(
     service: ProfileService,
     gate: InferenceGate,
     triage_reviewer: TriageReviewer | None = None,
+    background: BackgroundRanker | None = None,
 ):
     class StoryRankerHandler(BaseHTTPRequestHandler):
         server_version = "NewsFluxStoryRanker/1"
@@ -503,6 +528,9 @@ def make_handler(
                 )
                 return
 
+            warmed = background is not None and self.path == "/v1/rank" and profile.id == background.profile_id
+            disconnected = partial = False
+            started = time.monotonic()  # the wait for the slot counts: the proxy's 90 s do not stop meanwhile
             account = f"{principal.miniflux_base_url}\n{principal.user_id}"
             if not gate.acquire(account):
                 self._write_json(
@@ -523,13 +551,13 @@ def make_handler(
                     else near_duplicate_min_cosine(service.environ)
                 )
                 if self.path == "/v1/rank":
-                    deadline = time.monotonic() + _max_compute_seconds(service.environ)
-                    disconnected = partial = False
+                    limit = _max_compute_seconds(service.environ)
 
-                    def should_stop() -> bool:
+                    def should_stop(ready: int) -> bool:
                         nonlocal disconnected, partial
                         disconnected = _client_gone(self.connection)
-                        partial = time.monotonic() >= deadline
+                        waited = time.monotonic() - started
+                        partial = waited >= limit or (warmed and ready >= READY_PAIRS and waited >= ANSWER_SECONDS)
                         return disconnected or partial
 
                     candidates = rank_story_candidates(
@@ -599,6 +627,8 @@ def make_handler(
                 return
             finally:
                 gate.release(account)
+                if warmed and (disconnected or partial):
+                    background.nudge()
 
             runtime.contract.settle()
             if self.path == "/v1/rank":
@@ -785,7 +815,8 @@ def make_handler(
 def main() -> None:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(), format="%(message)s")
     settings = ServerSettings.from_env()
-    auth = MinifluxAuthService(AuthSettings.from_env())
+    auth_settings = AuthSettings.from_env()
+    auth = MinifluxAuthService(auth_settings)
     configure_deterministic_cpu_runtime(reranker_threads())
     reranker_dtype()  # an invalid value must stop the start, not every ranking
     # Profiles come from the versioned profiles.json; the active set and the default come from the
@@ -802,15 +833,19 @@ def main() -> None:
     except Exception:
         _LOGGER.exception("story ranker default profile could not be built at startup")
     gate = InferenceGate(max_waiting=settings.max_waiting, wait_seconds=settings.queue_wait_seconds)
+    background = build_background(service, gate, auth_settings.miniflux_base_url, os.environ)
     handler = make_handler(
         auth=auth,
         settings=settings,
         service=service,
         gate=gate,
         triage_reviewer=TriageReviewer(),
+        background=background,
     )
     server = ThreadingHTTPServer((settings.host, settings.port), handler)
     server.daemon_threads = True
+    if background is not None:
+        threading.Thread(target=background.run, name="background-ranking", daemon=True).start()
     print(f"NewsFlux story ranker listening on {settings.host}:{settings.port}", flush=True)
     server.serve_forever()
 
