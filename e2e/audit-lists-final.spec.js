@@ -84,7 +84,7 @@ test("LISTS-FINAL-1: error and empty-state copy wraps at word boundaries on a ph
   const alert = failed.page.locator(".article-list-state[role='alert']")
   await expect(alert).toBeVisible()
   await expect(alert).toContainText("Please try again.")
-  const lines = await alert.locator(".arco-typography").evaluate((node) => {
+  const lines = await alert.locator(".state-notice-title").evaluate((node) => {
     const range = document.createRange()
     range.selectNodeContents(node)
     return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size

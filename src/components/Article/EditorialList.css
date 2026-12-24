@@ -269,6 +269,11 @@
   }
 }
 
+/* The open book: rows start at the page's edge, not in a centered column, and so does the header. */
+.app[data-book-fold] .entry-list-layout-editorial :is(.list-hero, .list-title-row, .list-pill-bar) {
+  padding-inline-start: 16px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .editorial-module .grid-card-cover {
     transition: none;
@@ -292,6 +297,7 @@
 .editorial-medium-row .grid-card-content {
   flex-direction: row-reverse;
   align-items: center;
+  gap: 12px;
   padding: 12px 16px;
 }
 .editorial-medium-row .grid-card-media {

@@ -316,7 +316,6 @@ export const assignEditorialLayout = (
     rows.push({
       type,
       key: `entry-${entry.id}`,
-      width: activeWidth,
       entry,
       image,
       prominence: decisions.get(entry.id).prominence,

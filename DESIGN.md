@@ -309,6 +309,10 @@ system.
   ("Couldn't refresh. The server didn't answer. Try again in a minute.").
 - Empty states: state the fact calmly and offer one next step ("All caught up. Pull to refresh or
   open Saved."). Never shame, never fake cheer.
+- Every empty or failed page uses the same notice (`src/components/ui/StateNotice.jsx`): a disk with
+  an icon, what happened, what it means, and a pill of 44 px. The disk is grey for a failure and takes
+  the accent for "nothing here". Catch up keeps its own look.
+- A count that has not arrived is left out, never shown as 0.
 - No guilt counters in headings ("You have 412 unread!").
 - Never name the machinery: say "similar stories", not "embeddings"; "your reading", not "signals".
 - Every new string ships in both locales and is checked at 430 px in pt-BR.
@@ -327,3 +331,7 @@ A change to anything in this file is done when:
 
 2026-12-20, owner: documents approved; `editorial` becomes the default layout; the bottom bar
 shrinks to a pill on scroll; no family retints the grey ramps; Red stays. No rule is open.
+
+2026-12-23, lead: closing visual pass (DESIGN-CLOSE-00 to -02, results in the roadmap). A medium
+story alone in its row keeps the image beside the text at every width; only the cells of a pair put
+it above.

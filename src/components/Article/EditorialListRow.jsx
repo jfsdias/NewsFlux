@@ -124,18 +124,22 @@ const tintStyle = (entry) => {
   return { "--imm-glow": accent, "--imm-bg": tint }
 }
 
-function mediumModule(image, prominence, summaryLines, wide) {
+// `tile` puts the image above the text, for the half-width cells of a pair. A medium story on its own
+// row keeps the image beside the text at every width: above it, a wide pane would give the image the
+// whole row, larger than the lead's.
+function mediumModule(image, prominence, summaryLines, tile) {
   const text = image === EDITORIAL_IMAGE_CLASSES.NONE
   const base = text ? TILE_TEXT_ENTRY : TILE_MEDIA_ENTRY
   return {
     ...base,
     prominence,
     presentationClassName: classNames("editorial-module editorial-medium", {
-      "editorial-tile": wide && !text,
-      "editorial-medium-row": !wide || text,
+      "editorial-tile": tile && !text,
+      "editorial-medium-row": !tile || text,
     }),
     presenterProps: {
       ...base.presenterProps,
+      compactTime: true,
       deck: "never",
       excerptLines: text ? summaryLines : 0,
     },
@@ -233,7 +237,7 @@ const EditorialListRow = ({ renderEntry, row }) => {
       {renderEntry(
         row.entry,
         medium
-          ? mediumModule(row.image, row.prominence, summaryLines, row.width === "wide")
+          ? mediumModule(row.image, row.prominence, summaryLines, false)
           : (leadModule ?? SINGLE_ENTRY_MODULES[type]),
       )}
     </div>

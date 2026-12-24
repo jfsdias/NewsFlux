@@ -233,34 +233,6 @@
   width: 70%;
 }
 
-.discover-state {
-  margin: 24px 0 8px;
-  border-radius: 20px;
-  background-color: var(--nf-surface-elevated);
-  padding: 24px 20px;
-  text-align: center;
-}
-
-.discover-state-title {
-  margin: 0 0 6px;
-  color: var(--nf-text-primary);
-  font: var(--nf-type-card-title);
-}
-
-.discover-state-body {
-  margin: 0 auto;
-  max-width: 44ch;
-  color: var(--nf-text-secondary);
-  font: var(--nf-type-body);
-}
-
-.discover-page .discover-state-action.arco-btn {
-  margin-top: 16px;
-  border-radius: 22px;
-  min-height: var(--mobile-form-control-size, 44px);
-  padding-inline: 20px;
-}
-
 .discover-footnote {
   margin: 16px 4px 8px;
   color: var(--nf-text-tertiary);
@@ -343,7 +315,7 @@
 .app[data-book-fold] .discover-main {
   max-width: none;
 }
-.app[data-book-fold] .discover-main :is(.discover-state, .discover-stale, .discover-footnote) {
+.app[data-book-fold] .discover-main :is(.discover-stale, .discover-footnote) {
   max-width: calc(var(--discover-left) - 32px);
   margin-inline: 0;
 }
@@ -356,6 +328,14 @@
 .app[data-book-fold] .discover-row-source {
   white-space: normal;
   overflow-wrap: anywhere;
+}
+/* Each page of the open book is as narrow as a phone: Follow goes under the headline, as there. */
+.app[data-book-fold] .discover-row:has(.discover-row-actions) {
+  grid-template-columns: 36px minmax(0, 1fr);
+}
+.app[data-book-fold] .discover-row-actions {
+  grid-column: 2;
+  justify-self: end;
 }
 .app[data-book-fold] .discover-segment {
   min-height: 44px;

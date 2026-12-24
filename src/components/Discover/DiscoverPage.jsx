@@ -1,11 +1,12 @@
 import { Button } from "@arco-design/web-react"
-import { IconRefresh } from "@arco-design/web-react/icon"
+import { IconEmpty, IconExclamation, IconRefresh } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { useEffect, useMemo } from "react"
 import { Navigate, useSearchParams } from "react-router"
 
 import { FolderChips } from "@/components/MorningEdition/FolderChipRow"
+import StateNotice from "@/components/ui/StateNotice"
 import TimeLabel from "@/components/ui/TimeLabel"
 import useDateLabels from "@/hooks/useDateLabels"
 import useDiscoverAutoRefresh from "@/hooks/useDiscoverAutoRefresh"
@@ -95,14 +96,6 @@ const LoadingRows = ({ polyglot }) => (
   </div>
 )
 
-const StateMessage = ({ action = null, body, testId, title }) => (
-  <section className="discover-state" data-testid={testId}>
-    <h2 className="discover-state-title">{title}</h2>
-    <p className="discover-state-body">{body}</p>
-    {action}
-  </section>
-)
-
 const pickFrom = (value, allowed) => (allowed.includes(value) ? value : allowed[0])
 
 /**
@@ -188,27 +181,26 @@ const DiscoverHeadlines = ({ renderActions, hiddenHosts }) => {
   let body
   if (status === "error") {
     body = (
-      <StateMessage
+      <StateNotice
+        problem
+        actions={apiKeyMissing ? [] : [{ label: polyglot.t("discover.retry"), onClick: reload }]}
         body={polyglot.t(apiKeyMissing ? "discover.api_key_required" : "discover.error_body")}
+        icon={<IconExclamation />}
         testId="discover-error"
         title={polyglot.t("discover.error_title")}
-        action={
-          apiKeyMissing ? null : (
-            <Button className="discover-state-action" onClick={reload}>
-              {polyglot.t("discover.retry")}
-            </Button>
-          )
-        }
+        titleAs="h2"
       />
     )
   } else if (!data) {
     body = <LoadingRows polyglot={polyglot} />
   } else if (items.length === 0) {
     body = (
-      <StateMessage
+      <StateNotice
         body={polyglot.t("discover.empty_body")}
+        icon={<IconEmpty />}
         testId="discover-empty"
         title={polyglot.t("discover.empty_title")}
+        titleAs="h2"
       />
     )
   } else {

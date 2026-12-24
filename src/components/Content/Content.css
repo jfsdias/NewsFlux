@@ -30,14 +30,6 @@
   justify-content: center;
 }
 
-/* Touch screens: the load-error Retry and Back to list are 44px targets (the 32px Arco default is
-   mouse-sized). The buttons stay in flow, so the enlarged boxes cannot overlap. */
-@media (pointer: coarse) {
-  .article-load-error .arco-btn {
-    min-height: 44px;
-  }
-}
-
 .entry-col {
   display: flex;
   flex-direction: column;

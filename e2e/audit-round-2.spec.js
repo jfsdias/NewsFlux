@@ -303,11 +303,10 @@ for (const [name, viewport, layout, touch, canPull] of [
     })
     const state = page.locator(".article-list-state[role='status']")
     await expect(state).toBeVisible()
-    await expect(state.locator(".article-list-state-halo")).toBeVisible()
-    await expect(state.locator(".article-list-state-icon")).toHaveCount(0)
-    await expect(state.locator(".article-list-empty-message")).toHaveText("No unread stories")
+    await expect(state.locator(".state-notice-icon")).toBeVisible()
+    await expect(state.locator(".state-notice-title")).toHaveText("No unread stories")
     // "Pull down" only where pull-to-refresh exists (phone Column and Editorial rows).
-    await expect(state.locator(".article-list-state-hint")).toHaveText(
+    await expect(state.locator(".state-notice-body")).toHaveText(
       canPull
         ? "You're all caught up. Pull down to check for new stories."
         : "You're all caught up.",

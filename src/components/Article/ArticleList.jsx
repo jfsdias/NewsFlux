@@ -1,5 +1,10 @@
 import { Button, Divider, Typography } from "@arco-design/web-react"
-import { IconCheck, IconEmpty, IconExclamationCircle } from "@arco-design/web-react/icon"
+import {
+  IconCheck,
+  IconEmpty,
+  IconExclamation,
+  IconExclamationCircle,
+} from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import {
@@ -24,6 +29,7 @@ import LoadMoreSentinel from "./LoadMoreSentinel"
 import SkippedNotice from "@/components/SkippedNotice"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import FadeTransition from "@/components/ui/FadeTransition"
+import StateNotice from "@/components/ui/StateNotice"
 import useArticleCardActivation from "@/hooks/useArticleCardActivation"
 import useArticleListLayout from "@/hooks/useArticleListLayout"
 import useDateLabels from "@/hooks/useDateLabels"
@@ -86,7 +92,18 @@ const EMPTY_MESSAGE_KEYS = {
   "no-filter-results": "article_list.no_filter_results",
   "no-search-results": "article_list.no_search_results",
   "no-starred-articles": "article_list.no_starred_articles",
-  "no-unread-articles": "article_list.no_unread_articles",
+  "no-unread-articles": "article_list.no_unread_stories",
+}
+
+// What an empty list is for, or what to do next. A search or filter names its terms instead.
+const getEmptyHintKey = (reason, source, canPullToRefresh) => {
+  if (reason === "no-unread-articles") {
+    return canPullToRefresh ? "article_list.no_unread_hint" : "article_list.no_unread_hint_short"
+  }
+  if (reason === "no-starred-articles") {
+    return "article_list.no_starred_hint"
+  }
+  return reason === "no-articles" && source === "history" ? "article_list.no_history_hint" : null
 }
 
 const getEmptyStateSummary = ({ date, query, status }, polyglot, formatListDate) => {
@@ -240,14 +257,10 @@ const ArticleList = forwardRef(
       ? getEmptyStateSummary(emptyState.filters, polyglot, formatListDate)
       : null
     // The unread filter hid every article: one tap shows them all.
-    const showAllButton = (
-      <Button
-        className="article-list-state-action"
-        onClick={() => updateSettings({ showStatus: "all" })}
-      >
-        {polyglot.t("article_list.show_all")}
-      </Button>
-    )
+    const showAllAction = {
+      label: polyglot.t("article_list.show_all"),
+      onClick: () => updateSettings({ showStatus: "all" }),
+    }
     const EntryPresenter = ENTRY_PRESENTERS[articleListLayout] ?? ArticleRowCard
     const isCardLayout = articleListLayout === "card"
     const isGridLayout = isCardLayout || articleListLayout === "column"
@@ -387,6 +400,7 @@ const ArticleList = forwardRef(
     })
 
     const canPullToRefresh = isCompactRows && !selectionMode && Boolean(refreshArticleList)
+    const emptyHintKey = getEmptyHintKey(emptyState?.reason, listState.infoFrom, canPullToRefresh)
     const pullToRefresh = usePullToRefresh({
       enabled: canPullToRefresh,
       onRefresh: () => (isArticleListReady ? refreshArticleList() : undefined),
@@ -494,18 +508,19 @@ const ArticleList = forwardRef(
           loading={!hasCurrentSnapshot && (!isArticleListReady || isWaitingForCatalog)}
         />
         {showBlockingError && (
-          <div className="article-list-state" role="alert">
-            <IconExclamationCircle aria-hidden="true" className="article-list-state-icon" />
-            <Typography.Text>
-              {polyglot.t(listErrorMessage(articleListErrorCategory))}
-            </Typography.Text>
-            <Button type="primary" onClick={() => void retryArticleList()}>
-              {polyglot.t("actions.retry")}
-            </Button>
-          </div>
+          <StateNotice
+            problem
+            className="article-list-state"
+            icon={<IconExclamation />}
+            role="alert"
+            title={polyglot.t(listErrorMessage(articleListErrorCategory))}
+            actions={[
+              { label: polyglot.t("actions.retry"), onClick: () => void retryArticleList() },
+            ]}
+          />
         )}
         {showStaleRefreshError && (
-          <div className="article-list-state article-list-stale-state" role="status">
+          <div className="article-list-stale-state" role="status">
             <IconExclamationCircle aria-hidden="true" className="article-list-state-icon" />
             <Typography.Text>
               {polyglot.t("article_list.refresh_failed_showing_loaded")}
@@ -514,35 +529,16 @@ const ArticleList = forwardRef(
           </div>
         )}
         {canRenderResults && showEmptyState && !suppressEmptyState && (
-          <div className="article-list-state article-list-state-compact" role="status">
-            <div aria-hidden="true" className="article-list-state-halo">
-              {emptyState.reason === "no-unread-articles" ? <IconCheck /> : <IconEmpty />}
-            </div>
-            <div className="article-list-state-copy">
-              <Typography.Text className="article-list-empty-message">
-                {polyglot.t(
-                  emptyState.reason === "no-unread-articles"
-                    ? "article_list.no_unread_stories"
-                    : emptyMessageKey,
-                )}
-              </Typography.Text>
-              {emptyState.reason === "no-unread-articles" && (
-                <Typography.Text className="article-list-state-hint">
-                  {polyglot.t(
-                    canPullToRefresh
-                      ? "article_list.no_unread_hint"
-                      : "article_list.no_unread_hint_short",
-                  )}
-                </Typography.Text>
-              )}
-              {emptySummary && (
-                <Typography.Text className="article-list-state-summary">
-                  {emptySummary}
-                </Typography.Text>
-              )}
-            </div>
-            {emptyState.showAll && showAllButton}
-          </div>
+          <StateNotice
+            actions={emptyState.showAll ? [showAllAction] : []}
+            body={emptyHintKey && polyglot.t(emptyHintKey)}
+            className="article-list-state"
+            icon={emptyState.reason === "no-unread-articles" ? <IconCheck /> : <IconEmpty />}
+            role="status"
+            title={polyglot.t(emptyMessageKey)}
+          >
+            {emptySummary && <p className="article-list-state-summary">{emptySummary}</p>}
+          </StateNotice>
         )}
         {canRenderResults && filteredEntries.length > 0 && (
           <FadeTransition ref={setListElement} role="list" onKeyDown={handleListKeyDown}>

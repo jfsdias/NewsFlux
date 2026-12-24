@@ -85,49 +85,29 @@
   border-bottom-color: var(--nf-separator-subtle, var(--color-border-1));
 }
 
-.article-list-state {
+/* Results stay on screen: one line above them, not the page notice (StateNotice.jsx). */
+.article-list-stale-state {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 16px;
-  padding: 48px 16px;
+  gap: 8px;
+  padding: 8px 12px;
   color: var(--nf-text-secondary, var(--color-text-2));
   text-align: center;
 }
 
 .article-list-state-icon {
-  font-size: 48px;
   color: var(--nf-text-tertiary, var(--color-text-3));
-}
-
-.article-list-stale-state {
-  flex-direction: row;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  padding: 8px 12px;
-}
-
-.article-list-stale-state .article-list-state-icon {
   font-size: 16px;
 }
 
-.article-list-state-copy {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  max-width: 100%;
-  gap: 6px;
-}
-
-.article-list-empty-message {
-  color: var(--nf-text-secondary, var(--color-text-2));
-}
-
+/* The search and filters that left the list empty. */
 .article-list-state-summary {
   max-width: 100%;
+  margin: 6px 0 0;
   color: var(--nf-text-tertiary, var(--color-text-3));
-  font-size: 12px;
+  font: var(--nf-type-meta);
   overflow-wrap: anywhere;
 }
 
@@ -171,63 +151,9 @@
   margin: 0 0 0 16px;
 }
 
-.article-list-state-compact {
-  gap: 0;
-  padding: 72px 32px 0;
-}
-
-.article-list-state-halo {
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  margin-bottom: 16px;
-  border-radius: 50%;
-  background-color: var(--nf-accent-soft, var(--color-fill-2));
-  color: var(--nf-accent, rgb(var(--primary-6)));
-  font-size: 30px;
-}
-
-.article-list-state-compact .article-list-empty-message {
-  color: var(--nf-text-primary, var(--color-text-1));
-  font: var(--nf-type-card-title);
-}
-
-/* Every line of error and empty-state copy: wrap at word boundaries; split a word only when it
-   cannot fit on a line by itself (long unbroken strings such as URLs). */
-.article-list-state .arco-typography,
-.article-list-state-hint {
-  word-break: normal;
-  overflow-wrap: anywhere;
-  text-wrap: pretty;
-}
-
-.article-list-state-compact .article-list-state-hint {
-  max-width: 30ch;
-  color: var(--nf-text-secondary, var(--color-text-2));
-  font: var(--nf-type-body);
-}
-
-.article-list-state-compact .article-list-state-summary {
-  font: var(--nf-type-meta);
-}
-
-.article-list-state-action.arco-btn {
-  min-height: 44px;
-  margin-top: 20px;
-  border: 1px solid var(--nf-accent-border, transparent);
-  border-radius: 22px;
-  background-color: var(--nf-accent-surface, var(--color-fill-2));
-  padding: 0 16px;
-  color: var(--nf-accent-text, rgb(var(--primary-6)));
-  font: var(--nf-type-label);
-  font-weight: 600;
-}
-
-/* Touch screens: the error states' Retry is a 44px target too (the 32px Arco default is
-   mouse-sized). The buttons stay in flow, so the enlarged boxes cannot overlap. */
+/* Touch screens: Retry is a 44px target (the 32px Arco default is mouse-sized). */
 @media (pointer: coarse) {
-  .article-list-state > .arco-btn {
+  .article-list-stale-state .arco-btn {
     min-height: 44px;
   }
 }
@@ -342,10 +268,10 @@
 .article-repeated-toggle {
   color: var(--nf-text-secondary, var(--color-text-2));
 }
-.app[data-book-fold] .article-list-state {
+.app[data-book-fold] .article-list-stale-state {
   box-sizing: border-box;
   max-width: calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px) - 12px);
 }
-.app[data-book-fold] .article-list-state button {
+.app[data-book-fold] .article-list-stale-state button {
   min-height: 44px;
 }

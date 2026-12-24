@@ -123,6 +123,10 @@ export const setDuplicateSelectionMode = (selectionMode) => {
   }
 }
 
+// The feed counts arrive after the first stories: until then a list has no number to show, and "0
+// unread" over a full list would be wrong. The header leaves out a negative count.
+const COUNT_PENDING = -1
+
 const serverCountState = computed(
   [contentState, dataState, unreadTotalState, settingsState, feedsState, visibleFeedsState],
   (content, data, unreadTotal, settings, feeds, visibleFeeds) => {
@@ -134,6 +138,14 @@ const serverCountState = computed(
       return total
     }
     const { unreadStarredCount, unreadTodayCount, historyCount, starredCount } = data
+    const readsFeedCounts =
+      ["starred", "history"].includes(infoFrom) ||
+      (showStatus === "unread" &&
+        (["all", "today"].includes(infoFrom) ||
+          (["feed", "category"].includes(infoFrom) && Boolean(content.infoId))))
+    if (readsFeedCounts && !data.loadState.counts.hasSnapshot) {
+      return COUNT_PENDING
+    }
 
     if (infoFrom === "starred") {
       return showStatus === "unread" ? unreadStarredCount : starredCount
@@ -183,7 +195,7 @@ export const dynamicCountState = computed(
       showStatus === "unread"
         ? hidden.filter(({ entry }) => entry.status === "unread").length
         : hidden.length
-    return Math.max(0, count - hiddenCount)
+    return count === COUNT_PENDING ? COUNT_PENDING : Math.max(0, count - hiddenCount)
   },
 )
 

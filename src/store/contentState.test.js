@@ -54,10 +54,17 @@ const {
   clearArticleListSnapshot,
   commitArticleListSnapshot,
   contentState,
+  dynamicCountState,
   resetContent,
   setActiveContent,
   setEntries,
 } = await import(pathToFileURL(path.join(sourceRoot, "store/contentState.js")).href)
+const { commitCatalogData, commitCountsData, resetData } = await import(
+  pathToFileURL(path.join(sourceRoot, "store/dataState.js")).href
+)
+const { settingsState } = await import(
+  pathToFileURL(path.join(sourceRoot, "store/settingsState.js")).href
+)
 const { displayedContentVersion, mustSaveBeforeAi, patchEntries, storedContentVersion } =
   await import(pathToFileURL(path.join(sourceRoot, "utils/fetched-content.js")).href)
 
@@ -246,6 +253,47 @@ test("saved fetched content has no short version left to read", () => {
     assert.equal(storedContentVersion(contentState.get(), 7), null)
     assert.equal(contentState.get().activeContent.content, fetched.content)
   } finally {
+    resetContent()
+  }
+})
+
+test("a list has no unread count until the feed counts arrive, and then the real one", () => {
+  const settings = settingsState.get()
+  resetData()
+  resetContent()
+  const seen = {}
+  const read = (scope, showStatus) => {
+    settingsState.set({ ...settingsState.get(), showStatus })
+    contentState.set({ ...contentState.get(), ...scope, total: 40 })
+    return dynamicCountState.get()
+  }
+  const all = { infoFrom: "all", infoId: null }
+  const feed = { infoFrom: "feed", infoId: 7 }
+
+  try {
+    commitCatalogData({
+      categoriesData: [{ id: 1, title: "News" }],
+      feedsData: [{ id: 7, title: "Paper", category: { id: 1, title: "News" } }],
+    })
+    // Pending: a number would be a wrong one ("0 unread" over a full list).
+    assert.ok(read(all, "unread") < 0)
+    assert.ok(read(feed, "unread") < 0)
+    assert.ok(read({ infoFrom: "starred", infoId: null }, "all") < 0)
+    // The total of the list itself comes with the stories and never waits.
+    assert.equal(read(all, "all"), 40)
+
+    commitCountsData({ unreadInfo: { 7: 26 }, starredCount: 3 })
+    seen.all = read(all, "unread")
+    seen.feed = read(feed, "unread")
+    seen.starred = read({ infoFrom: "starred", infoId: null }, "all")
+    assert.deepEqual(seen, { all: 26, feed: 26, starred: 3 })
+
+    // A real zero is still a zero.
+    commitCountsData({ unreadInfo: { 7: 0 }, starredCount: 0 })
+    assert.equal(read(all, "unread"), 0)
+  } finally {
+    settingsState.set(settings)
+    resetData()
     resetContent()
   }
 })

@@ -963,6 +963,43 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
     expect(pageErrors(errors)).toEqual([])
   })
 
+  test("DUO-BOOK-14: [touch] the list header lines up with its stories and Discover gives the headline the row", async ({
+    openApp,
+  }) => {
+    const { page, errors } = await openApp({
+      path: "/all",
+      ...BOOK,
+      settings: { ...SETTINGS, articleListLayout: "editorial" },
+    })
+    await expect(cards(page).first()).toBeVisible()
+    const starts = await page.evaluate(() => {
+      const title = document.createTreeWalker(
+        document.querySelector(".list-title-line"),
+        NodeFilter.SHOW_TEXT,
+      )
+      const range = document.createRange()
+      range.selectNodeContents(title.nextNode())
+      return {
+        header: range.getBoundingClientRect().left,
+        story: document.querySelector(".grid-card-meta").getBoundingClientRect().left,
+      }
+    })
+    expect(Math.abs(starts.header - starts.story)).toBeLessThan(2)
+
+    await page.goto("/discover")
+    const row = page.locator(".discover-row:not(.discover-row--skeleton)").first()
+    await expect(row).toBeVisible()
+    const shape = await row.evaluate((node) => {
+      const rect = (selector) => node.querySelector(selector).getBoundingClientRect()
+      return {
+        actionsTop: rect(".discover-row-actions").top,
+        linkBottom: rect(".discover-row-link").bottom,
+      }
+    })
+    expect(shape.actionsTop).toBeGreaterThanOrEqual(shape.linkBottom)
+    expect(pageErrors(errors)).toEqual([])
+  })
+
   test("DUO-BOOK-7: [touch] the Settings sheet's own controls are 44px targets: Import, Export and the switch", async ({
     openApp,
   }) => {

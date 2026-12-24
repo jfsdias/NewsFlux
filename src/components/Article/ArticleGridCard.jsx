@@ -146,7 +146,10 @@ const getCoverCandidates = (entry) =>
 // candidate fails; "reserve" always keeps the frame (editorial leads and tiles never change
 // height); "none" never shows media.
 // `deck`: "setting" follows the card summary setting; "always" / "never" decide it for the caller.
+// `compactTime`: "30 min" instead of "30 minutes ago", for a narrow column: the long form pushes the
+// time under the source's name.
 const ArticleGridCard = ({
+  compactTime = false,
   deck = "setting",
   excerptLines,
   previewContent,
@@ -331,6 +334,7 @@ const ArticleGridCard = ({
           <div className="grid-card-meta-trailing">
             <TimeLabel
               className="grid-card-time"
+              compact={compactTime}
               detailed={showDetailedRelativeTime}
               value={entry.published_at}
             />

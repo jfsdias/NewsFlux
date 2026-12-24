@@ -2,6 +2,8 @@ import { Button, Dropdown, Skeleton } from "@arco-design/web-react"
 import {
   IconCheckCircle,
   IconCompass,
+  IconEmpty,
+  IconExclamation,
   IconMoreVertical,
   IconPlus,
   IconRight,
@@ -22,6 +24,7 @@ import SourceActionModals from "@/components/Sidebar/SourceActionModals"
 import { buildCategoryActionsMenu, buildFeedActionsMenu } from "@/components/Sidebar/SourceMenus"
 import CountBadge from "@/components/ui/CountBadge"
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import StateNotice from "@/components/ui/StateNotice"
 import useAppData from "@/hooks/useAppData"
 import useDiscoverAvailable from "@/hooks/useDiscoverAvailable"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -521,20 +524,31 @@ const SourcesPage = () => {
       <nav aria-label={polyglot.t("sources.title")} className="sources-body">
         <Skeleton animation loading={loading} text={{ rows: 6 }} />
         {failed && (
-          <div className="sources-state" role="alert">
-            <p>{polyglot.t("sidebar.load_error")}</p>
-            <Button onClick={() => refreshFeedData().catch(() => null)}>
-              {polyglot.t("actions.retry")}
-            </Button>
-          </div>
+          <StateNotice
+            problem
+            icon={<IconExclamation />}
+            role="alert"
+            title={polyglot.t("sidebar.load_error")}
+            actions={[
+              {
+                label: polyglot.t("actions.retry"),
+                onClick: () => refreshFeedData().catch(() => null),
+              },
+            ]}
+          />
         )}
         {empty && (
-          <div className="sources-state" role="status">
-            <p>{polyglot.t("sources.empty")}</p>
-            <Button type="primary" onClick={() => setAddFeedModalVisible(true)}>
-              {polyglot.t("sources.add_source")}
-            </Button>
-          </div>
+          <StateNotice
+            icon={<IconEmpty />}
+            role="status"
+            title={polyglot.t("sources.empty")}
+            actions={[
+              {
+                label: polyglot.t("sources.add_source"),
+                onClick: () => setAddFeedModalVisible(true),
+              },
+            ]}
+          />
         )}
         {catalog.hasSnapshot && !empty && (
           <div aria-busy={catalog.activity === "refreshing"}>
@@ -612,10 +626,12 @@ const SourcesPage = () => {
               />
             ))}
             {groups.length === 0 && (
-              <div className="sources-state" role="status">
-                <p>{polyglot.t("sources.no_match")}</p>
-                <Button onClick={clearFilters}>{polyglot.t("sources.clear_filters")}</Button>
-              </div>
+              <StateNotice
+                actions={[{ label: polyglot.t("sources.clear_filters"), onClick: clearFilters }]}
+                icon={<IconEmpty />}
+                role="status"
+                title={polyglot.t("sources.no_match")}
+              />
             )}
           </div>
         )}
