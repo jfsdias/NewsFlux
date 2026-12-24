@@ -195,7 +195,8 @@ test("BACK-CLOSES-7-420: Back closes a dialog opened from the story, and the sto
 // A link to a place of the same story is an entry the browser makes, with no number of the router.
 const withAnchor = (entry) => ({
   ...entry,
-  content: '<p><a href="#note">To the note</a></p><p>One line.</p><p id="note">The note.</p>',
+  content:
+    '<p id="text"><a href="#note">To the note</a></p><p id="note">Note. <a href="#text">Up</a></p>',
 })
 
 test("BACK-CLOSES-8-420: after a link inside the story, Back still closes first and leaves once", async ({
@@ -226,16 +227,21 @@ test("BACK-CLOSES-8-420: after a link inside the story, Back still closes first 
   })
   await page.getByRole("link", { name: "To the note" }).click()
   await expect(page).toHaveURL(/#/)
-  // The jump hid the bar of the reader; going up shows it.
-  await page.locator(".article-content .scroll-container").evaluate((node) => {
-    node.scrollTop = 0
-  })
-  await openMore(page)
-
-  await page.goBack()
-  await expect(more(page)).toHaveCount(0)
-  await page.waitForTimeout(400)
-  expect(page.url()).toBe(story)
+  const note = page.url()
+  await page.getByRole("link", { name: "Up", exact: true }).click()
+  await expect(page).not.toHaveURL(note)
+  // From one place of the story to the other, and from there to where the story opened.
+  for (const place of [note, story]) {
+    // The jump hid the bar of the reader; going up shows it.
+    await page.locator(".article-content .scroll-container").evaluate((node) => {
+      node.scrollTop = 0
+    })
+    await openMore(page)
+    await page.goBack()
+    await expect(more(page)).toHaveCount(0)
+    await page.waitForTimeout(400)
+    expect(page.url()).toBe(place)
+  }
   await expect(page.locator(".article-title")).toBeVisible()
   await page.goBack()
   await expect(page).toHaveURL(/\/category\/1$/)

@@ -27,6 +27,8 @@ const closeOver = (pathname) => {
 }
 
 const isSamePage = (a, b) => a.pathname === b.pathname && a.search === b.search
+// Every entry that the browser made has the router's default key: the place tells those apart.
+const isSameEntry = (a, b) => a.key === b.key && a.hash === b.hash
 
 // The router undoes a step by the numbers of the two entries. One that the browser made, for a link
 // to a place of the same page, has none: from there or to there it would count wrong, and leave the
@@ -45,7 +47,7 @@ const canUndo = ({ hash, key }) =>
 const backClosesLayer = ({ currentLocation, historyAction, nextLocation }) => {
   if (
     historyAction !== "POP" ||
-    currentLocation.key === nextLocation.key ||
+    isSameEntry(currentLocation, nextLocation) ||
     document.querySelector(LEAVING_PHOTO)
   ) {
     return false

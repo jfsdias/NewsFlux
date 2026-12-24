@@ -13,6 +13,7 @@ const PAGES = {
   story: { key: "story", pathname: "/all/entry/1", search: "", hash: "" },
   // The entry of a link inside the story is the browser's: the router gives it its default key.
   place: { key: "default", pathname: "/all/entry/1", search: "", hash: "#note" },
+  nextPlace: { key: "default", pathname: "/all/entry/1", search: "", hash: "#source" },
   list: { key: "list", pathname: "/all", search: "", hash: "" },
   home: { key: "default", pathname: "/", search: "", hash: "" },
 }
@@ -93,6 +94,9 @@ test("a photo that is already fading out does not take a second Back", () => {
 test("between two places of the story what is open closes, and the step stands", () => {
   assert.equal(backClosesLayer(step("POP", "place", "story")), false)
   assert.equal(closed, 1)
+  // After two links in a row both entries have the default key.
+  assert.equal(backClosesLayer(step("POP", "nextPlace", "place")), false)
+  assert.equal(closed, 2)
   assert.equal(isStepBeingUndone(), false)
 })
 
