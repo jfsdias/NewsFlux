@@ -35,7 +35,6 @@
 #     [STORY_RANKER_CPUS=2] [STORY_RANKER_MEMORY=4g] [STORY_RANKER_PIDS=256] \
 #     [STORY_RANKER_RERANKER_THREADS=1..64; threads of the local Qwen reranker. Default: the whole CPUs of STORY_RANKER_CPUS] \
 #     [STORY_RANKER_RERANKER_DTYPE=float32|bfloat16; default float32. bfloat16 only on a CPU with avx512_bf16 or amx_bf16] \
-#     [STORY_RANKER_RERANKER_CANDIDATES=1..250; pairs the local reranker scores per request, default 40] \
 #     bash deploy.sh preflight
 #   sudo -E APPROVED_SHA=<40-hex commit on main> <same variables> bash deploy.sh apply
 #   sudo -E APPROVED_SHA=<the applied commit> bash deploy.sh rollback
@@ -167,10 +166,9 @@ CPUS="${STORY_RANKER_CPUS:-2}"
 MEMORY="${STORY_RANKER_MEMORY:-4g}"
 PIDS="${STORY_RANKER_PIDS:-256}"
 # The local Qwen reranker (services/story_ranker/adapters.py has the defaults). Empty threads means the whole CPUs of
-# STORY_RANKER_CPUS, set by the preflight; the other two reach the sidecar only when they are given.
+# STORY_RANKER_CPUS, set by the preflight; the format reaches the sidecar only when it is given.
 RERANKER_DTYPE="${STORY_RANKER_RERANKER_DTYPE:-}"
 RERANKER_THREADS="${STORY_RANKER_RERANKER_THREADS:-}"
-RERANKER_CANDIDATES="${STORY_RANKER_RERANKER_CANDIDATES:-}"
 NETWORK_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$'
 HTTPS_HOST_RE='^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$'
 DOCKER_HTTP_RE='^http://[a-z0-9][a-z0-9_-]{0,62}:[0-9]{1,5}$' # a container on the egress network, by name
@@ -263,7 +261,6 @@ preflight() {
     RERANKER_THREADS="$(awk -v c="$CPUS" 'BEGIN { n = int(c); print (n < 1 ? 1 : n > 64 ? 64 : n) }')"
   fi
   [[ "$RERANKER_THREADS" =~ ^([1-9]|[1-5][0-9]|6[0-4])$ ]] || die PREFLIGHT RERANKER_THREADS_INVALID
-  [[ "$RERANKER_CANDIDATES" =~ ^([1-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|250)?$ ]] || die PREFLIGHT RERANKER_CANDIDATES_INVALID
   [[ -f "$GATEWAY_PY" ]] || die PREFLIGHT GATEWAY_HELPER_MISSING
   local network
   for network in "$READER_NETWORK" "$EGRESS_NETWORK" "$OLLAMA_NETWORK"; do
@@ -642,7 +639,6 @@ fi
   fi
   printf 'STORY_RANKER_RERANKER_THREADS=%s\n' "$RERANKER_THREADS"
   [[ -n "$RERANKER_DTYPE" ]] && printf 'STORY_RANKER_RERANKER_DTYPE=%s\n' "$RERANKER_DTYPE"
-  [[ -n "$RERANKER_CANDIDATES" ]] && printf 'STORY_RANKER_RERANKER_CANDIDATES=%s\n' "$RERANKER_CANDIDATES"
   printf 'NEWSFLUX_AI_MINIFLUX_BASE_URL=%s\n' "${MINIFLUX_URL%/}"
   printf 'NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=%s\n' "$ORIGINS"
   printf 'STORY_RANKER_TRUSTED_PROXY_IPS=%s\n' "$TRUSTED_IP"
@@ -698,7 +694,7 @@ printf '%s\n' "$APPROVED_SHA" >"$STATE_ROOT/CURRENT"
   else echo "LITELLM_EMBEDDING_ALIAS=$EMBEDDING_ALIAS dimension=1024"; fi
   if [[ "$RERANKER_BACKEND" == litellm ]]; then echo "RERANKER=litellm $RERANKER_ALIAS"
   else echo "RERANKER=qwen local CPU"; fi
-  echo "RERANKER_RUNTIME=dtype=${RERANKER_DTYPE:-default} threads=$RERANKER_THREADS candidates=${RERANKER_CANDIDATES:-default}"
+  echo "RERANKER_RUNTIME=dtype=${RERANKER_DTYPE:-default} threads=$RERANKER_THREADS"
   if [[ -n "$PROFILES" ]]; then echo "PROFILES=$PROFILES DEFAULT_PROFILE=${DEFAULT_PROFILE:-auto} NEEDED_BACKENDS=$NEEDED_BACKENDS"; fi
   if [[ "$NEEDS_LITELLM" == 1 ]]; then echo "LITELLM_KEY_FILE_ENVS=$NEEDED_KEY_FILE_ENVS"; fi
   while IFS= read -r line; do echo "PROTECTED=$line"; done <<<"$protected_before"

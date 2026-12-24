@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 import socket
@@ -7,7 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from services.story_ranker import core, server
-from services.story_ranker.adapters import QwenReranker, build_runtime_provenance_receipt
+from services.story_ranker.adapters import QwenReranker, SharedPromptEncoder, build_runtime_provenance_receipt
 from services.story_ranker.tests import test_server as fixtures
 
 
@@ -103,7 +104,7 @@ class LoadTests(unittest.TestCase):
             "sentence_transformers": types.SimpleNamespace(CrossEncoder=cross_encoder),
         }
         with patch.dict(sys.modules, fakes), patch.dict(os.environ, {"STORY_RANKER_OFFLINE": "0"}):
-            QwenReranker(environ=environ).score([("a", "b")])
+            QwenReranker(environ=environ)._load()
             calls["omp"], calls["openblas"] = os.environ["OMP_NUM_THREADS"], os.environ["OPENBLAS_NUM_THREADS"]
         return calls
 
@@ -120,17 +121,14 @@ class LoadTests(unittest.TestCase):
         for name, values in {
             "STORY_RANKER_RERANKER_DTYPE": ("float16", "auto", "FLOAT32"),
             "STORY_RANKER_RERANKER_THREADS": ("0", "-1", "two", "1.5", "65"),
-            "STORY_RANKER_RERANKER_CANDIDATES": ("0", "-1", "many", "251"),
         }.items():
             for value in values:
                 with self.subTest(name=name, value=value), self.assertRaisesRegex(ValueError, name):
                     QwenReranker(environ={name: value})
 
     def test_empty_settings_mean_the_defaults(self):
-        model = QwenReranker(environ={
-            "STORY_RANKER_RERANKER_DTYPE": "", "STORY_RANKER_RERANKER_THREADS": "", "STORY_RANKER_RERANKER_CANDIDATES": "",
-        })
-        self.assertEqual((model.dtype, model.threads, model.candidate_limit), ("float32", 1, 40))
+        model = QwenReranker(environ={"STORY_RANKER_RERANKER_DTYPE": "", "STORY_RANKER_RERANKER_THREADS": ""})
+        self.assertEqual((model.dtype, model.threads), ("float32", 1))
 
     def test_receipt_says_how_the_reranker_runs(self):
         model = QwenReranker(environ={"STORY_RANKER_RERANKER_THREADS": "2"}, hf_home="/nonexistent")
@@ -161,16 +159,122 @@ class RequestTests(unittest.TestCase):
         self.assertEqual(self.request()[0], 200)
         self.assertEqual(len(self.model._model.pairs), 30)
 
-    def test_local_reranker_scores_only_its_closest_candidates(self):
-        self.model.candidate_limit = 4
-        status, body, _ = self.request()
-        self.assertEqual((status, len(body["candidates"])), (200, 4))
-        self.assertEqual(len(self.model._model.pairs), 8)  # 4 candidates, both directions
+    def clock(self, limit):
+        """Time is over once `limit` directions were scored."""
+        return patch.object(server, "time", Mock(monotonic=lambda: 121 if len(self.model._model.pairs) >= limit else 0))
 
-    def test_timeout(self):
-        clock = Mock(monotonic=lambda: 121 if self.model._model.pairs else 0)
-        with patch.object(server, "time", clock):
+    def test_complete_answer_is_not_partial(self):
+        status, body, _ = self.request()
+        self.assertEqual((status, len(body["candidates"]), body["partial"]), (200, 15, False))
+
+    def test_time_over_answers_with_the_closest_pairs_already_scored(self):
+        with self.clock(8):
+            status, body, _ = self.request()
+        self.assertEqual((status, body["partial"]), (200, True))
+        # 8 directions are both sides of the 4 closest pairs (equal cosine here, so pair-key order).
+        scored = self.model._model.pairs
+        self.assertEqual(scored[:4], [("Story 1", "Story 2"), ("Story 2", "Story 1"), ("Story 1", "Story 3"), ("Story 3", "Story 1")])
+        self.assertEqual(len(scored), 8)
+        ids = {(row["entry_a_id"], row["entry_b_id"]) for row in body["candidates"]}
+        self.assertEqual(ids, {(1, 2), (1, 3), (1, 4), (1, 5)})
+        self.assertEqual([row["rank"] for row in body["candidates"]], [1, 2, 3, 4])
+
+    def test_next_request_continues_where_the_time_ended(self):
+        with self.clock(8):
+            self.request()
+        with self.clock(24):
+            _, body, _ = self.request()
+        self.assertEqual((len(body["candidates"]), body["partial"]), (12, True))
+        _, body, _ = self.request()
+        self.assertEqual((len(body["candidates"]), body["partial"]), (15, False))
+        self.assertEqual(len(self.model._model.pairs), 30)  # no direction was scored twice
+        fresh = self.model = self.http.service.default_runtime().reranker = adapter()
+        self.assertEqual(self.request()[1]["candidates"], body["candidates"])
+        self.assertEqual(len(fresh._model.pairs), 30)
+
+    def test_partial_answer_uses_cached_pairs_beyond_the_first_missing_one(self):
+        self.model.score([("Story 5", "Story 6"), ("Story 6", "Story 5")])
+        with self.clock(10):
+            _, body, _ = self.request()
+        ids = {(row["entry_a_id"], row["entry_b_id"]) for row in body["candidates"]}
+        self.assertEqual(ids, {(1, 2), (1, 3), (1, 4), (1, 5), (5, 6)})
+
+    def test_timeout_with_nothing_scored(self):
+        with self.clock(0), patch.object(server, "_max_compute_seconds", lambda environ: 0):
             status, body, headers = self.request()
         self.assertEqual((status, body), (503, {"error": "ranking_timeout"}))
         self.assertEqual(headers["retry-after"], "7")
-        self.assertEqual(len(self.model._model.pairs), 8)
+        self.assertEqual(self.model._model.pairs, [])
+
+
+@unittest.skipUnless(importlib.util.find_spec("torch") and importlib.util.find_spec("transformers"), "needs torch")
+class SharedPromptTests(unittest.TestCase):
+    """The shared start of the prompt is computed once, on a tiny random model of the real architecture."""
+
+    @classmethod
+    def setUpClass(cls):
+        import torch
+        from transformers import Qwen3Config, Qwen3ForCausalLM
+
+        torch.manual_seed(0)
+        cls.torch = torch
+        cls.lm = Qwen3ForCausalLM(Qwen3Config(
+            vocab_size=300, hidden_size=32, intermediate_size=64, num_hidden_layers=2, num_attention_heads=4,
+            num_key_value_heads=2, head_dim=8, max_position_embeddings=256,
+        )).eval()
+
+    def encoder(self, start="instruction: "):
+        torch, lm, calls = self.torch, self.lm, []
+
+        class CrossEncoder:
+            prompts = {"story_identity": start}
+            default_prompt_name = "story_identity"
+            tokenizer = types.SimpleNamespace(pad_token_id=0)
+            activation_fn = torch.nn.Identity()
+
+            def preprocess(self, pairs, prompt=None):
+                rows = [list(f"{prompt}{a} | {b} ?".encode()) for a, b in pairs]
+                width = max(map(len, rows))
+                return {
+                    "input_ids": torch.tensor([[0] * (width - len(row)) + row for row in rows]),
+                    "attention_mask": torch.tensor([[0] * (width - len(row)) + [1] * len(row) for row in rows]),
+                }
+
+            def __getitem__(self, index):
+                score = lambda f: {"scores": (f["causal_logits"][:, -1, 7] - f["causal_logits"][:, -1, 9]).unsqueeze(1)}
+                return (types.SimpleNamespace(model=lm), score)[index]
+
+            def predict(self, pairs, **kwargs):
+                calls.append(list(pairs))
+                with torch.inference_mode():
+                    logits = lm(**self.preprocess(pairs, prompt=start), logits_to_keep=1).logits
+                return self[1]({"causal_logits": logits})["scores"][:, 0].tolist()
+
+        return CrossEncoder(), calls
+
+    PAIRS = [("Chuva em Salvador", "Temporal atinge Salvador"), ("a", "b"), ("Eleição", "Resultado da eleição sai hoje"), ("b", "a")]
+
+    def test_same_scores_as_the_whole_prompt(self):
+        whole, calls = self.encoder()
+        shared = SharedPromptEncoder(whole)
+        expected = whole.predict(self.PAIRS)
+        calls.clear()
+        lengths = []
+        with patch.object(self.lm, "forward", wraps=self.lm.forward) as forward:
+            first, second = shared.predict(self.PAIRS), shared.predict(self.PAIRS)
+            lengths = [call.kwargs["input_ids"].shape for call in forward.call_args_list]
+        for got, want in zip(first, expected, strict=True):
+            self.assertAlmostEqual(got, want, places=4)
+        self.assertEqual(first, second)
+        self.assertEqual(calls, [])
+        start = len("instruction: ")
+        rest = max(len(f"{a} | {b} ?".encode()) for a, b in self.PAIRS)
+        self.assertEqual(lengths, [(1, start), (4, rest), (4, rest)])  # the start once, then only the rest
+
+    def test_pair_that_does_not_start_like_the_others_is_scored_whole(self):
+        whole, calls = self.encoder()
+        shared = SharedPromptEncoder(whole)
+        shared.predict([("a", "b")])
+        with patch.object(shared, "_start", [1, 2, 3]):
+            self.assertEqual(shared.predict(self.PAIRS), whole.predict(self.PAIRS))
+        self.assertEqual(calls, [self.PAIRS, self.PAIRS])

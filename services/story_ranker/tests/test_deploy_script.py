@@ -719,25 +719,23 @@ class StoryRankerDeployScriptTests(SidecarIPCases, unittest.TestCase):
                 self.assertEqual(code, 0, out)
                 env = (self.release / "story-ranker.env").read_text().splitlines()
                 self.assertIn(f"STORY_RANKER_RERANKER_THREADS={threads}", env)
-                self.assertFalse([line for line in env if "DTYPE" in line or "CANDIDATES" in line], env)
+                self.assertFalse([line for line in env if "DTYPE" in line], env)
 
     def test_apply_passes_the_local_reranker_settings_through(self):
-        settings = {"STORY_RANKER_RERANKER_DTYPE": "bfloat16", "STORY_RANKER_RERANKER_THREADS": "2",
-                    "STORY_RANKER_RERANKER_CANDIDATES": "60"}
+        settings = {"STORY_RANKER_RERANKER_DTYPE": "bfloat16", "STORY_RANKER_RERANKER_THREADS": "2"}
         code, out = self.run_script("apply", STORY_RANKER_PROFILES="qwen-local", **settings)
         self.assertEqual(code, 0, out)
         env = (self.release / "story-ranker.env").read_text().splitlines()
         for name, value in settings.items():
             self.assertIn(f"{name}={value}", env)
-        self.assertIn("RERANKER_RUNTIME=dtype=bfloat16 threads=2 candidates=60\n", out)
+        self.assertIn("RERANKER_RUNTIME=dtype=bfloat16 threads=2\n", out)
 
     def test_invalid_local_reranker_settings_block_the_preflight(self):
         for name, value, reason in (
             ("STORY_RANKER_RERANKER_DTYPE", "float16", "RERANKER_DTYPE_INVALID"),
             ("STORY_RANKER_RERANKER_THREADS", "0", "RERANKER_THREADS_INVALID"),
             ("STORY_RANKER_RERANKER_THREADS", "65", "RERANKER_THREADS_INVALID"),
-            ("STORY_RANKER_RERANKER_CANDIDATES", "251", "RERANKER_CANDIDATES_INVALID"),
-            ("STORY_RANKER_RERANKER_CANDIDATES", "x\nEVIL=1", "RERANKER_CANDIDATES_INVALID"),
+            ("STORY_RANKER_RERANKER_DTYPE", "float32\nEVIL=1", "RERANKER_DTYPE_INVALID"),
         ):
             with self.subTest(name=name, value=value):
                 code, out = self.run_script("preflight", **{name: value})

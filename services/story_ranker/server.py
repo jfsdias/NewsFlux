@@ -197,9 +197,7 @@ def _model_contract(
         "embedding_backend": provenance["embedding_backend"],
         "embedding_digest": provenance["embedding_digest"],
         "embedding_dimension": provenance["embedding_dimension"],
-        # The Reader accepts only the frozen K here; candidate_limit is how many of them were really scored.
         "candidate_k": CANDIDATE_K,
-        "candidate_limit": getattr(reranker, "candidate_limit", CANDIDATE_K),
         "pair_window_hours": PAIR_WINDOW_HOURS,
         **reranker_fields,
         "runtime_provenance": provenance,
@@ -520,22 +518,27 @@ def make_handler(
                 )
                 if self.path == "/v1/rank":
                     deadline = time.monotonic() + _max_compute_seconds(service.environ)
-                    disconnected = False
+                    disconnected = partial = False
 
                     def should_stop() -> bool:
-                        nonlocal disconnected
+                        nonlocal disconnected, partial
                         disconnected = _client_gone(self.connection)
-                        return disconnected or time.monotonic() >= deadline
+                        partial = time.monotonic() >= deadline
+                        return disconnected or partial
 
                     candidates = rank_story_candidates(
                         entries,
                         should_stop=should_stop,
                         embedder=runtime.embedder,
                         reranker=runtime.reranker,
-                        # The local reranker scores only the closest pairs that fit the compute limit.
-                        candidate_k=getattr(runtime.reranker, "candidate_limit", CANDIDATE_K),
+                        candidate_k=CANDIDATE_K,
                         window_hours=PAIR_WINDOW_HOURS,
                     )
+                    if disconnected:
+                        raise RankingStopped
+                    if partial:
+                        # The time ended first. What was scored stays cached, so the next request goes further.
+                        _LOGGER.info("/v1/rank PARTIAL pairs=%d", len(candidates))
                 else:
                     # Raw pairs are reported down to the review floor (0.85), so the client can
                     # send the [0.85, near_dup_min_cosine) band to the triage LLM review; the
@@ -598,6 +601,7 @@ def make_handler(
                     "model": runtime.contract.get(),
                     "profile": profile.id,
                     "thresholds": profile.thresholds,
+                    "partial": partial,
                     "persistent_state": False,
                 }
             else:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import hashlib
 import http.client
 import importlib.metadata
@@ -17,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
-from services.story_ranker.core import CANDIDATE_K, RankingStopped
+from services.story_ranker.core import RankingStopped
 from services.story_ranker.gateway import (
     GatewayClient,
     prompt_title,
@@ -71,10 +72,6 @@ QWEN_RERANKER_INSTRUCTION = (
 # the default everywhere. It costs memory: about 3.2 GB at the peak. Measurements: README, "Local reranking".
 RERANKER_DTYPES = ("float32", "bfloat16")
 RERANKER_THREADS_MAX = 64
-# Candidates the local reranker scores per request, out of the CANDIDATE_K closest title pairs. Each one costs two
-# inferences, so 250 would take about ten minutes on 2 CPUs; 40 took 95 s there, model load included, within the
-# 120 s of STORY_RANKER_MAX_COMPUTE_SECONDS.
-LOCAL_CANDIDATE_LIMIT = 40
 
 RERANKER_SNAPSHOT_MANIFEST_FILENAME = ".reranker_snapshot_manifest.json"
 REQUIRED_SNAPSHOT_FILES = ("config.json", "model.safetensors")
@@ -782,6 +779,66 @@ def build_embedder(environ: Mapping[str, str] | None = None):
     return build_embedder_for_spec(spec, values)
 
 
+class SharedPromptEncoder:
+    """A CrossEncoder over a causal language model that computes the start every prompt shares only once.
+
+    The system text and the instruction are about 86 of the 137 tokens of a pair, and always the same. Their
+    attention cache is kept and each batch runs only the tokens after it. The scores are those of
+    `CrossEncoder.predict`, up to float noise (0.00006 measured); a pair whose tokens do not begin with the shared
+    start is scored by `predict` itself.
+    """
+
+    def __init__(self, encoder):
+        self._encoder = encoder
+        self._start: list[int] = []
+        self._start_cache = None
+
+    def _token_rows(self, pairs: Sequence[tuple[str, str]]) -> list[list[int]]:
+        prompt = self._encoder.prompts[self._encoder.default_prompt_name]
+        features = self._encoder.preprocess(list(pairs), prompt=prompt)
+        return [
+            ids[mask.bool()].tolist()
+            for ids, mask in zip(features["input_ids"], features["attention_mask"], strict=True)
+        ]
+
+    def _compute_start(self) -> None:
+        import torch
+
+        # What two pairs with nothing in common still share.
+        left, right = self._token_rows([("0", "0"), ("a", "a")])
+        shared = next(index for index, (a, b) in enumerate(zip(left, right)) if a != b)
+        output = self._encoder[0].model(input_ids=torch.tensor([left[:shared]]), use_cache=True, logits_to_keep=1)
+        self._start, self._start_cache = left[:shared], output.past_key_values
+
+    def predict(self, pairs: Sequence[tuple[str, str]], **kwargs) -> list[float]:
+        import torch
+
+        with torch.inference_mode():
+            if self._start_cache is None:
+                self._compute_start()
+            size = len(self._start)
+            rows = self._token_rows(pairs)
+            if any(row[:size] != self._start for row in rows):
+                return self._encoder.predict(pairs, **kwargs)
+            rows = [row[size:] for row in rows]
+            # Left padding, as the model expects: the last position of every row is a real token.
+            gaps = [max(map(len, rows)) - len(row) for row in rows]
+            pad = self._encoder.tokenizer.pad_token_id
+            mask = torch.tensor([[1] * size + [0] * gap + [1] * len(row) for gap, row in zip(gaps, rows)])
+            cache = copy.deepcopy(self._start_cache)
+            cache.batch_repeat_interleave(len(rows))
+            output = self._encoder[0].model(
+                input_ids=torch.tensor([[pad] * gap + row for gap, row in zip(gaps, rows)]),
+                attention_mask=mask,
+                position_ids=(mask.cumsum(1) - 1)[:, size:],
+                past_key_values=cache,
+                use_cache=True,
+                logits_to_keep=1,
+            )
+            scores = self._encoder[1]({"causal_logits": output.logits})["scores"]
+            return self._encoder.activation_fn(scores).squeeze(-1).float().tolist()
+
+
 class QwenReranker:
     def __init__(
         self,
@@ -796,9 +853,6 @@ class QwenReranker:
         values = os.environ if environ is None else environ
         self.dtype = reranker_dtype(values)
         self.threads = reranker_threads(values)
-        self.candidate_limit = _bounded_int(
-            values, "STORY_RANKER_RERANKER_CANDIDATES", LOCAL_CANDIDATE_LIMIT, CANDIDATE_K
-        )
         self._capacity = max(0, int(values.get("STORY_RANKER_RERANK_CACHE_SIZE", "20000")))
         self._ttl = float(values.get("STORY_RANKER_RERANK_CACHE_TTL_SECONDS", "21600"))
         self._cache: OrderedDict[bytes, tuple[float, float]] = OrderedDict()
@@ -840,14 +894,16 @@ class QwenReranker:
                 self.verify_offline_snapshot()
             from sentence_transformers import CrossEncoder
 
-            self._model = CrossEncoder(
-                QWEN_RERANKER_MODEL,
-                revision=QWEN_RERANKER_REVISION,
-                device=self.device,
-                prompts={"story_identity": QWEN_RERANKER_INSTRUCTION},
-                default_prompt_name="story_identity",
-                local_files_only=offline_only,
-                model_kwargs={"dtype": self.dtype},
+            self._model = SharedPromptEncoder(
+                CrossEncoder(
+                    QWEN_RERANKER_MODEL,
+                    revision=QWEN_RERANKER_REVISION,
+                    device=self.device,
+                    prompts={"story_identity": QWEN_RERANKER_INSTRUCTION},
+                    default_prompt_name="story_identity",
+                    local_files_only=offline_only,
+                    model_kwargs={"dtype": self.dtype},
+                )
             )
         return self._model
 
@@ -857,7 +913,8 @@ class QwenReranker:
     def score_interruptible(
         self, pairs: Sequence[tuple[str, str]], should_stop: Callable[[], bool] | None
     ) -> list[float]:
-        result = [0.0] * len(pairs)
+        """The score of each pair, in order. Stopped early, RankingStopped carries the scores there are."""
+        result: list[float | None] = [None] * len(pairs)
         misses = []
         for index, pair in enumerate(pairs):
             key = b""
@@ -874,7 +931,7 @@ class QwenReranker:
 
         for start in range(0, len(misses), self.batch_size):
             if should_stop and should_stop():
-                raise RankingStopped
+                raise RankingStopped(result)
             batch = misses[start:start + self.batch_size]
             scores = self._predict([pairs[index] for index, _ in batch])
             if len(scores) != len(batch) or not all(map(math.isfinite, scores)):
