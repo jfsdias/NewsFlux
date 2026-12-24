@@ -321,7 +321,7 @@ test("HOME-ESS-4: 'Show Essentials' is on by default, remembered, and preference
   const switchControl = sheet.getByRole("switch", { name: "Show Essentials" })
   await expect(switchControl).toBeChecked()
 
-  const sources = sheet.getByLabel("Focus on source")
+  const sources = sheet.getByLabel("Source preference")
   await expect.poll(() => sources.locator("option").count()).toBeGreaterThan(1)
   await sources.selectOption({ index: 1 })
   const more = sheet.getByRole("button", { name: "More from this source" })

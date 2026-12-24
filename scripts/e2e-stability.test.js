@@ -249,6 +249,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("BAR-PICK-") &&
         !id.startsWith("NF-0907-") &&
         !id.startsWith("NF-0702-") &&
+        !id.startsWith("NF-0502-") &&
         !id.startsWith("LIST-DATE-") &&
         !id.startsWith("PANORAMA-SCOPE-") &&
         !id.startsWith("WHOLE-NAME-") &&
@@ -281,7 +282,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 135)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 136)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -413,6 +414,17 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     "NF-0702-1-951",
     "NF-0702-2",
     "NF-0702-3-416",
+  ]) {
+    assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
+  }
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0502-")).length, 6)
+  for (const id of [
+    "NF-0502-1-420",
+    "NF-0502-1-466",
+    "NF-0502-1-951",
+    "NF-0502-2",
+    "NF-0502-3",
+    "NF-0502-4",
   ]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }

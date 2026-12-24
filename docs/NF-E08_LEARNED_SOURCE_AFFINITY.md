@@ -45,7 +45,7 @@ What held: absolute opened items per source, and the bulk-cleared share as a noi
 | Open                | Reader opened for the entry                                                                                                                | Primary positive signal                                 |
 | Read to end         | Reader body scrolled to at least 85% with dwell at least 30% of the estimated reading time (reuses the reading-continuity scroll tracking) | Strong positive signal                                  |
 | Star                | Existing Miniflux star toggled on in NewsFlux                                                                                              | Explicit positive signal                                |
-| Explicit preference | Existing reversible Home category preferences (#301)                                                                                       | Overrides learned weight                                |
+| Explicit preference | More/Less of a source or category in Home tools, [kept on the device](./HOME_PREFERENCES_STORAGE.md) (NF-0502)                             | Overrides learned weight                                |
 | Unseen bulk read    | Marked read with no impression                                                                                                             | No signal. An unseen item says nothing about the source |
 
 Impressions reuse the `IntersectionObserver` pattern of `useReadOnScroll`; read depth reuses `useReaderContinuity`. The client aggregates locally and sends **per-source daily counters** only (see ADR 0002).
