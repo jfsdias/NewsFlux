@@ -20,6 +20,13 @@ export const storyCandidateRankingEndpoint = (
   endpoint = STORY_CANDIDATE_ENDPOINT,
 ) => (configured === "1" ? endpoint : null)
 
+// `status` tells the caller an answer that refuses the request from no answer at all.
+const httpError = (response) =>
+  Object.assign(
+    new Error(`Story candidate ranking failed with HTTP ${response?.status ?? "unknown"}`),
+    { status: response?.status },
+  )
+
 const emptyResponse = () =>
   normalizeStoryCandidateResponse({
     candidates: [],
@@ -93,9 +100,7 @@ export const getStoryCandidates = async (
           signal,
         })
         if (!fallbackResponse?.ok) {
-          throw new Error(
-            `Story candidate ranking failed with HTTP ${fallbackResponse?.status ?? "unknown"}`,
-          )
+          throw httpError(fallbackResponse)
         }
         return {
           ...normalizeStoryCandidateResponse(await fallbackResponse.json()),
@@ -103,7 +108,7 @@ export const getStoryCandidates = async (
         }
       }
     }
-    throw new Error(`Story candidate ranking failed with HTTP ${response?.status ?? "unknown"}`)
+    throw httpError(response)
   }
 
   return normalizeStoryCandidateResponse(await response.json())

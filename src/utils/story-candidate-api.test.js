@@ -74,10 +74,10 @@ test("posts only minimal article metadata to the same-origin rank endpoint", asy
 })
 
 test("throws on service failure so Home can fail open without changing its projection", async () => {
-  await assert.rejects(
-    () => getStoryCandidates(entries, { fetchImpl: unavailableFetch, auth }),
-    /503/,
-  )
+  await assert.rejects(() => getStoryCandidates(entries, { fetchImpl: unavailableFetch, auth }), {
+    message: /503/,
+    status: 503,
+  })
 })
 
 test("refuses to call the sidecar without the Miniflux credential", async () => {
@@ -237,7 +237,7 @@ test("a 400 PROFILE_UNAVAILABLE for the chosen profile falls back to the server 
         },
         auth,
       }),
-    /400/,
+    { message: /400/, status: 400 },
   )
   assert.equal(calls, 1)
 })
