@@ -223,6 +223,37 @@ class RoutesTest {
 }
 
 class AddressesTest {
+    /** One plain HTTP answer from this machine; gives the head of the request it got. */
+    private fun requestHead(method: String, body: String?): String =
+        java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress()).use { server ->
+            server.soTimeout = 5_000
+            val head = java.util.concurrent.FutureTask {
+                server.accept().use { socket ->
+                    val lines = generateSequence(socket.getInputStream().bufferedReader()::readLine)
+                        .takeWhile { it.isNotEmpty() }.toList()
+                    socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}".toByteArray())
+                    lines.joinToString("\n")
+                }
+            }
+            Thread(head).start()
+            val client = MinifluxClient { url ->
+                java.net.URL("http", "127.0.0.1", server.localPort, url.file).openConnection() as java.net.HttpURLConnection
+            }
+            assertEquals(200, client.request("https://news.example.org", "/api/x", method, emptyMap(), body, 5_000).status)
+            head.get()
+        }
+
+    @Test
+    fun serviceRequestKeepsItsMethod() {
+        // The page sends an empty body with GET too.
+        assertEquals("GET /api/x HTTP/1.1", requestHead("GET", "").lines().first())
+        assertEquals("GET /api/x HTTP/1.1", requestHead("GET", null).lines().first())
+        val post = requestHead("POST", "{}")
+        assertEquals("POST /api/x HTTP/1.1", post.lines().first())
+        assertTrue(post, post.contains("Content-Length: 2", ignoreCase = true))
+        assertEquals("DELETE /api/x HTTP/1.1", requestHead("DELETE", "").lines().first())
+    }
+
     @Test
     fun knowsPrivateAddresses() {
         fun private(text: String) = Addresses.isPrivate(java.net.InetAddress.getByName(text).address)
