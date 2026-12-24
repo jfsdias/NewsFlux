@@ -59,8 +59,14 @@ const {
   setActiveContent,
   setEntries,
 } = await import(pathToFileURL(path.join(sourceRoot, "store/contentState.js")).href)
-const { commitCatalogData, commitCountsData, resetData, setHistoryCount, setUnreadInfo } =
-  await import(pathToFileURL(path.join(sourceRoot, "store/dataState.js")).href)
+const {
+  adjustUnreadInfo,
+  commitCatalogData,
+  commitCountsData,
+  resetData,
+  setHistoryCount,
+  setUnreadInfo,
+} = await import(pathToFileURL(path.join(sourceRoot, "store/dataState.js")).href)
 const { settingsState } = await import(
   pathToFileURL(path.join(sourceRoot, "store/settingsState.js")).href
 )
@@ -267,13 +273,25 @@ test("a list has no unread count until the feed counts arrive, and then the real
     return dynamicCountState.get()
   }
   const all = { infoFrom: "all", infoId: null }
-  const feed = { infoFrom: "feed", infoId: 7 }
+  // The address gives the id as text.
+  const feed = { infoFrom: "feed", infoId: "7" }
+  const catalog = {
+    categoriesData: [{ id: 1, title: "News" }],
+    feedsData: [{ id: 7, title: "Paper", category: { id: 1, title: "News" } }],
+  }
 
   try {
-    commitCatalogData({
-      categoriesData: [{ id: 1, title: "News" }],
-      feedsData: [{ id: 7, title: "Paper", category: { id: 1, title: "News" } }],
-    })
+    commitCatalogData(catalog)
+    // A feed's list may answer before the sources: its own total is right without them.
+    resetData()
+    setUnreadInfo((previous) => ({ ...previous, 7: 40 }))
+    assert.equal(read(feed, "unread"), 40)
+    resetData()
+    commitCatalogData(catalog)
+    // Reading a story of a feed that has no count yet does not make it zero.
+    adjustUnreadInfo({ 7: -1 })
+    assert.ok(read(feed, "unread") < 0)
+
     // Pending: a number would be a wrong one ("0 unread" over a full list).
     assert.ok(read(all, "unread") < 0)
     assert.ok(read(feed, "unread") < 0)
@@ -286,13 +304,12 @@ test("a list has no unread count until the feed counts arrive, and then the real
     seen.feed = read(feed, "unread")
     seen.starred = read({ infoFrom: "starred", infoId: null }, "all")
     assert.deepEqual(seen, { all: 26, feed: 26, starred: 3 })
+    adjustUnreadInfo({ 7: -1, 8: 1 })
+    assert.equal(read(feed, "unread"), 25)
 
     // One of the two requests failed: what did not come stays without a number.
     resetData()
-    commitCatalogData({
-      categoriesData: [{ id: 1, title: "News" }],
-      feedsData: [{ id: 7, title: "Paper", category: { id: 1, title: "News" } }],
-    })
+    commitCatalogData(catalog)
     commitCountsData({ unreadTodayCount: 5 }, "counters failed")
     assert.equal(read({ infoFrom: "today", infoId: null }, "unread"), 5)
     assert.ok(read(all, "unread") < 0)

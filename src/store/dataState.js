@@ -310,6 +310,20 @@ export const setVerifiedServer = ({ authSessionKey, version }) => {
   })
 }
 export const setUnreadInfo = createResourceFieldSetter("unreadInfo", "counts")
+// Entries read or unread here change the counts by feed ID. A count the server has not answered yet
+// stays unknown: its answer will include them.
+export const adjustUnreadInfo = (changesByFeedId) => {
+  const { knownCounts } = dataState.get()
+  setUnreadInfo((previous) => {
+    const next = { ...previous }
+    for (const [feedId, change] of Object.entries(changesByFeedId)) {
+      if (knownCounts.unreadInfo || previous[feedId] !== undefined) {
+        next[feedId] = Math.max(0, (previous[feedId] ?? 0) + change)
+      }
+    }
+    return next
+  })
+}
 // The Unread list of "All" came back empty: no visible feed has anything unread, whatever the
 // per-feed counters (loaded before another client read the articles) still say.
 export const clearVisibleUnreadCounts = () => {

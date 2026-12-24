@@ -180,11 +180,9 @@ const serverCountState = computed(
           return unreadTodayCount
         }
         case "feed": {
+          // Not from the feed itself: its list may answer before the sources do.
           const id = content.infoId
-          if (id) {
-            return feeds.find((feed) => feed.id === Number(id))?.unreadCount ?? 0
-          }
-          return total
+          return id ? (data.unreadInfo[id] ?? 0) : total
         }
         case "category": {
           const id = content.infoId
