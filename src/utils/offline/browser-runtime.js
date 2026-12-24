@@ -2,6 +2,7 @@
 import { openIndexedDbStore } from "./database"
 import { createOfflineImageCache } from "./image-cache"
 import { createOfflineRuntime } from "./runtime"
+import { rememberWaitingChanges } from "./waiting-hint"
 
 import apiClient from "@/apis/ofetch"
 import { takeRecentSnapshot } from "@/apis/offline-snapshot"
@@ -50,7 +51,10 @@ const offlineRuntime = createOfflineRuntime({
   },
   publish: {
     setAvailable: setOfflineAvailable,
-    setPending: setPendingEntryChanges,
+    setPending: (changesByEntryId) => {
+      rememberWaitingChanges(changesByEntryId.size > 0)
+      setPendingEntryChanges(changesByEntryId)
+    },
     setSyncing: setOfflineSyncing,
   },
   recentSnapshot: (path) => takeRecentSnapshot(path),

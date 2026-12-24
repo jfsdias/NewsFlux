@@ -416,7 +416,15 @@ export const createOfflineRuntime = ({
     return { sent, conflicts: conflicts.length }
   }
 
-  const replay = () => exclusive(replayLocked)
+  // Sends what waits, changes left by an earlier visit or another tab included. `answered` says that
+  // the server was asked and answered.
+  const replay = () =>
+    exclusive(async () => {
+      await reactivate()
+      const hadChanges = records.size > 0
+      const result = await replayLocked()
+      return { ...result, answered: hadChanges && !result.stopped }
+    })
 
   const fetchEntries = async (filter, limit) => {
     const showHidden = getSettings().showHiddenFeeds

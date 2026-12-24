@@ -34,7 +34,8 @@ const runtime = {
   result: undefined,
   queued: true,
   retired: { retired: false, answered: false },
-  replayed: { sent: 1, conflicts: 0 },
+  replayed: { sent: 1, conflicts: 0, answered: true },
+  replayDelay: null,
   syncResult: { status: "synced", entryCount: 3 },
   syncError: null,
   readEntryList: async (url) => {
@@ -53,6 +54,7 @@ const runtime = {
   },
   replay: async () => {
     calls.push(["replay"])
+    await runtime.replayDelay
     if (!runtime.replayed.stopped) {
       setPendingEntryChanges(new Map())
     }
@@ -80,6 +82,15 @@ Object.defineProperty(globalThis, "navigator", {
 })
 Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: {} })
 Object.defineProperty(globalThis, "caches", { configurable: true, value: {} })
+const localStore = new Map()
+Object.defineProperty(globalThis, "localStorage", {
+  configurable: true,
+  value: {
+    getItem: (key) => localStore.get(key) ?? null,
+    setItem: (key, value) => localStore.set(key, value),
+    removeItem: (key) => localStore.delete(key),
+  },
+})
 const windowEvents = new EventTarget()
 globalThis.addEventListener = windowEvents.addEventListener.bind(windowEvents)
 globalThis.removeEventListener = windowEvents.removeEventListener.bind(windowEvents)
@@ -89,11 +100,16 @@ const {
   withOfflineFallback,
   withOfflineQueue,
   clearOfflineData,
+  sendChangesBeforeOpening,
   startOfflineReading,
   syncOfflineCopy,
 } = await import(new URL("offline-reading.js", import.meta.url))
 const { offlineState, resetOfflineState, setPendingEntryChanges } = await import(
   new URL("../store/offlineState.js", import.meta.url)
+)
+
+const { mayHaveWaitingChanges, rememberWaitingChanges } = await import(
+  new URL("offline/waiting-hint.js", import.meta.url)
 )
 
 const noConnection = () => Object.assign(new Error("Request failed"), { networkUnavailable: true })
@@ -104,7 +120,9 @@ beforeEach(() => {
   runtime.result = undefined
   runtime.queued = true
   runtime.retired = { retired: false, answered: false }
-  runtime.replayed = { sent: 1, conflicts: 0 }
+  runtime.replayed = { sent: 1, conflicts: 0, answered: true }
+  runtime.replayDelay = null
+  localStore.clear()
   runtime.syncResult = { status: "synced", entryCount: 3 }
   runtime.syncError = null
   globalThis.navigator.onLine = true
@@ -287,13 +305,13 @@ test(
       setPendingEntryChanges(new Map([[1, { status: "read" }]]))
 
       // Still no server: the change waits and the screen stays as it is.
-      runtime.replayed = { sent: 0, conflicts: 0, stopped: true }
+      runtime.replayed = { sent: 0, conflicts: 0, stopped: true, answered: false }
       windowEvents.dispatchEvent(new Event("online"))
       await new Promise((resolve) => setTimeout(resolve, 20))
       assert.equal(refreshes, 0)
       assert.equal(offlineState.get().servedOffline, true)
 
-      runtime.replayed = { sent: 1, conflicts: 0 }
+      runtime.replayed = { sent: 1, conflicts: 0, answered: true }
       runtime.retired = { retired: true, answered: false }
       windowEvents.dispatchEvent(new Event("online"))
       await refreshed
@@ -345,5 +363,133 @@ test("with the copy gone and nothing to send, the return of the connection refre
     assert.equal(refreshes, 1)
   } finally {
     stop()
+  }
+})
+
+test("on opening, nothing is loaded or awaited unless changes may be waiting", async () => {
+  assert.equal(mayHaveWaitingChanges(), false)
+  await sendChangesBeforeOpening()
+  assert.deepEqual(calls, [])
+
+  rememberWaitingChanges(true)
+  globalThis.navigator.onLine = false
+  await sendChangesBeforeOpening()
+  assert.deepEqual(calls, [])
+
+  globalThis.navigator.onLine = true
+  await sendChangesBeforeOpening()
+  assert.deepEqual(calls, [["replay"]])
+
+  rememberWaitingChanges(false)
+  await sendChangesBeforeOpening()
+  assert.deepEqual(calls, [["replay"]])
+})
+
+test("without browser storage the app opens as if nothing waited", async () => {
+  const { localStorage } = globalThis
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    get: () => {
+      throw new Error("Denied")
+    },
+  })
+  try {
+    rememberWaitingChanges(true)
+    assert.equal(mayHaveWaitingChanges(), false)
+  } finally {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: localStorage })
+  }
+})
+
+// Opens the app's offline side with its first requests already answered.
+const openReading = () => {
+  const steps = []
+  const { promise: synced, resolve: markSynced } = Promise.withResolvers()
+  const { sync } = runtime
+  runtime.sync = async () => {
+    steps.push("sync")
+    markSynced()
+    return sync()
+  }
+  const stop = startOfflineReading({
+    ready: Promise.resolve(),
+    onReconnected: async () => {
+      steps.push("refresh")
+    },
+  })
+  return {
+    steps,
+    synced,
+    stop: () => {
+      stop()
+      runtime.sync = sync
+    },
+  }
+}
+
+test("a change sent after the first lists refreshes the screen, then the copy", async () => {
+  const opened = openReading()
+  try {
+    await opened.synced
+    assert.deepEqual(opened.steps, ["refresh", "sync"])
+  } finally {
+    opened.stop()
+  }
+})
+
+test("a change that lost to a newer one on the server refreshes the screen too", async () => {
+  runtime.replayed = { sent: 0, conflicts: 1, answered: true }
+  const opened = openReading()
+  try {
+    await opened.synced
+    assert.deepEqual(opened.steps, ["refresh", "sync"])
+  } finally {
+    opened.stop()
+  }
+})
+
+test("with nothing waiting, opening the app refreshes only the copy", async () => {
+  runtime.replayed = { sent: 0, conflicts: 0, answered: false }
+  const opened = openReading()
+  try {
+    await opened.synced
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.deepEqual(opened.steps, ["sync"])
+  } finally {
+    opened.stop()
+  }
+})
+
+test("a server slow to take the changes does not hold the opening, and the screen catches up", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  rememberWaitingChanges(true)
+  const { promise: held, resolve: release } = Promise.withResolvers()
+  runtime.replayDelay = held
+  let isOpen = false
+  const opening = sendChangesBeforeOpening().then(() => {
+    isOpen = true
+    return null
+  })
+  while (calls.length === 0) {
+    await Promise.resolve()
+  }
+  t.mock.timers.tick(2999)
+  await Promise.resolve()
+  assert.equal(isOpen, false)
+  t.mock.timers.tick(1)
+  await opening
+  t.mock.timers.reset()
+
+  // The first replay takes the change late; the one made on opening finds nothing left.
+  release()
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  runtime.replayDelay = null
+  runtime.replayed = { sent: 0, conflicts: 0, answered: false }
+  const opened = openReading()
+  try {
+    await opened.synced
+    assert.deepEqual(opened.steps, ["refresh", "sync"])
+  } finally {
+    opened.stop()
   }
 })

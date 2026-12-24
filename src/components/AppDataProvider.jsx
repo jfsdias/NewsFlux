@@ -14,13 +14,14 @@ const SessionAppDataProvider = ({ children }) => {
   useEffect(() => {
     const stopOfflineReading = startOfflineReading({
       ready: coordinator.bootstrap(),
-      // Back online after showing saved articles: reload sources and counts, and the list unless
-      // an article is open (the list then refreshes on the next visit or pull to refresh).
-      onReconnected: () => {
-        void coordinator.actions.refreshFeedData().catch(() => null)
+      // Back online after showing saved articles, or changes from an earlier visit were sent only
+      // now: reload sources and counts, and the list unless an article is open (the list then
+      // refreshes on the next visit or pull to refresh).
+      onReconnected: async () => {
         if (!contentState.get().activeContent) {
           invalidateArticleList()
         }
+        await coordinator.actions.refreshFeedData().catch(() => null)
       },
     })
     return () => {

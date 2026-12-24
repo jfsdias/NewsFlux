@@ -20,7 +20,7 @@ import {
   checkMinifluxCompatibility,
   MINIMUM_MINIFLUX_VERSION,
 } from "@/utils/miniflux-compatibility"
-import { resumeOfflineSession } from "@/utils/offline-reading"
+import { resumeOfflineSession, sendChangesBeforeOpening } from "@/utils/offline-reading"
 import { isNetworkUnavailableError } from "@/utils/safe-request-error"
 import {
   clearSession,
@@ -267,6 +267,11 @@ const RouterProtect = () => {
         }
 
         if (result.status === "supported") {
+          // The server answers: what an earlier visit left waiting goes before the first lists.
+          await sendChangesBeforeOpening()
+          if (!isActive) {
+            return
+          }
           setVerifiedServer({ authSessionKey, version: result.version })
           return
         }

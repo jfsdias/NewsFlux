@@ -1,5 +1,6 @@
 import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { heldIn, offlineCopy } from "./support/offline.js"
 
 /*
  * OFFLINE-OFF — "Downloaded articles: Off" leaves nothing on the device and loses nothing the reader
@@ -7,36 +8,6 @@ import { expect, test } from "./support/fixtures.js"
  */
 
 const PHONE = { width: 420, height: 912, touch: true }
-
-// What the offline copy holds, or null before the app has created its database: opening it first
-// would leave an empty one the app could not upgrade.
-const offlineCopy = (page) =>
-  page.evaluate(async () => {
-    const databases = await indexedDB.databases()
-    if (!databases.some(({ name }) => name === "newsflux-offline")) {
-      return null
-    }
-    const database = await new Promise((resolve, reject) => {
-      const open = indexedDB.open("newsflux-offline")
-      open.addEventListener("success", () => resolve(open.result))
-      open.addEventListener("error", () => reject(open.error))
-    })
-    const count = (name) =>
-      new Promise((resolve) => {
-        const request = database.transaction(name).objectStore(name).count()
-        request.addEventListener("success", () => resolve(request.result))
-      })
-    const [meta, entries, actions] = await Promise.all(
-      ["meta", "entries", "actions"].map((name) => count(name)),
-    )
-    database.close()
-    return { meta, entries, actions }
-  })
-
-const heldIn = async (page, name) => {
-  const copy = await offlineCopy(page)
-  return copy?.[name] ?? 0
-}
 
 test("OFFLINE-OFF-1-420: turned off without the server, the waiting changes are sent before the copy goes", async ({
   mock,

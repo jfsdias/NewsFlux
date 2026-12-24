@@ -10,6 +10,7 @@ import {
 } from "@/store/offlineState"
 import { getSettings } from "@/store/settingsState"
 import scheduleWhenIdle from "@/utils/idle-callback"
+import { mayHaveWaitingChanges } from "@/utils/offline/waiting-hint"
 import { isNetworkUnavailableError } from "@/utils/safe-request-error"
 
 let runtimePromise = null
@@ -150,6 +151,42 @@ const retireOfflineCopy = async () => {
   }
 }
 
+// How long the app waits, on opening, for the server to take what an earlier visit left waiting.
+const SEND_BEFORE_OPENING_LIMIT_MS = 3000
+
+// Changes settled with the server after the app had already asked it for stories and counts.
+let settledAfterOpening = 0
+
+// A change that lost to a newer one on the server counts too: the screen may be showing it.
+const countSettled = ({ conflicts, sent }) => sent + conflicts
+
+/**
+ * Sends what an earlier visit could not, before the app asks for its first lists and counts, so
+ * they come with it. Resolves at once when nothing waits, and after a few seconds when the server
+ * is slow: the sending goes on, and startOfflineReading refreshes the screen after it.
+ */
+export const sendChangesBeforeOpening = async () => {
+  if (!mayHaveWaitingChanges() || isBrowserOffline()) {
+    return
+  }
+  let hasOpened = false
+  let timer = null
+  const sending = readOffline((runtime) => runtime.replay())
+    .then((result) => {
+      if (hasOpened && result) {
+        settledAfterOpening += countSettled(result)
+      }
+      return null
+    })
+    .catch(() => null)
+  const limit = new Promise((resolve) => {
+    timer = setTimeout(resolve, SEND_BEFORE_OPENING_LIMIT_MS)
+  })
+  await Promise.race([sending, limit])
+  hasOpened = true
+  clearTimeout(timer)
+}
+
 let lastSyncAt = 0
 
 /**
@@ -188,22 +225,39 @@ export const syncOfflineCopy = async () => {
 
 const FOREGROUND_SYNC_INTERVAL_MS = 15 * 60 * 1000
 
+// Whether this browser may hold a copy, or what is left of one that was turned off.
+const mayHoldOfflineCopy = () => canKeepOfflineCopy() || getSettings("offlineArticleLimit") <= 0
+
+const sendWaitingChanges = async () => {
+  const runtime = await loadOfflineRuntime()
+  const result = await runtime.replay()
+  if (result.answered) {
+    markServerReachable()
+  }
+  return countSettled(result)
+}
+
 // Keeps the offline copy fresh for the signed-in session and settles what happened offline.
 // `ready` resolves once the app's own startup requests are done; `onReconnected` refreshes what
-// the screen showed from the offline copy.
+// the screen showed from the offline copy, or without the changes sent since, and resolves when
+// the new counts are in.
 export const startOfflineReading = ({ ready, onReconnected }) => {
   let stopped = false
-  let reconnecting = null
+  let settling = null
   let cancelIdle = null
 
-  const reconnect = () => {
-    reconnecting ??= (async () => {
-      if (offlineState.get().pendingCount > 0) {
-        const runtime = await loadOfflineRuntime()
-        const { stopped } = await runtime.replay()
-        if (!stopped) {
-          markServerReachable()
-        }
+  // Sends what waits, refreshes the copy and then the screen, once. On opening the lists may have
+  // come before a change that an earlier visit left waiting: the screen goes first then, so that
+  // the copy is made from the new counts and nobody waits for the downloads.
+  const settle = ({ isOpening = false } = {}) => {
+    settling ??= (async () => {
+      const mayWait = offlineState.get().pendingCount > 0 || (isOpening && mayHoldOfflineCopy())
+      const settled = mayWait ? await sendWaitingChanges() : 0
+      const unseen = settledAfterOpening + (isOpening ? settled : 0)
+      if (unseen > 0 && !stopped) {
+        settledAfterOpening = 0
+        clearServedOffline()
+        await onReconnected()
       }
       await syncOfflineCopy()
       const { available, servedOffline, unreachable } = offlineState.get()
@@ -211,16 +265,16 @@ export const startOfflineReading = ({ ready, onReconnected }) => {
       const canRefresh = !unreachable || (!available && !isBrowserOffline())
       if (!stopped && canRefresh && servedOffline) {
         clearServedOffline()
-        onReconnected()
+        void onReconnected()
       }
     })()
       .catch(() => null)
       .finally(() => {
-        reconnecting = null
+        settling = null
       })
   }
 
-  const handleOnline = () => reconnect()
+  const handleOnline = () => settle()
   const handleOffline = () => {
     if (offlineState.get().available) {
       markServerUnreachable()
@@ -231,7 +285,7 @@ export const startOfflineReading = ({ ready, onReconnected }) => {
       return
     }
     if (offlineState.get().unreachable) {
-      reconnect()
+      settle()
     } else if (Date.now() - lastSyncAt > FOREGROUND_SYNC_INTERVAL_MS) {
       void syncOfflineCopy()
     }
@@ -239,7 +293,7 @@ export const startOfflineReading = ({ ready, onReconnected }) => {
   // A request answered by the server after an outage (for example, a pull to refresh).
   const unsubscribe = offlineState.listen((state, previous) => {
     if (previous.unreachable && !state.unreachable && (state.servedOffline || state.pendingCount)) {
-      reconnect()
+      settle()
     }
   })
 
@@ -248,9 +302,7 @@ export const startOfflineReading = ({ ready, onReconnected }) => {
   globalThis.document.addEventListener("visibilitychange", handleVisibilityChange)
   void ready.then(() => {
     if (!stopped) {
-      cancelIdle = scheduleWhenIdle(() =>
-        offlineState.get().unreachable ? reconnect() : void syncOfflineCopy(),
-      )
+      cancelIdle = scheduleWhenIdle(() => settle({ isOpening: true }))
     }
     return null
   })
