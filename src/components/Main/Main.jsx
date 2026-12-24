@@ -25,6 +25,7 @@ import useWindowClass from "@/hooks/useWindowClass"
 import { appTourRequestedState, startRequestedAppTour } from "@/store/appTourState"
 import bookFoldState from "@/store/bookFoldState"
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
+import backClosesLayer, { isStepBeingUndone } from "@/utils/back-closes-layer"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { discoverAndSubscribeFeed } from "@/utils/feed-discovery"
 import { getFeedSuggestions } from "@/utils/feed-suggestions"
@@ -91,8 +92,8 @@ const SettingsModal = () => {
   // - a reload starts with the sheet closed, so it takes the entry it left back off.
   // A redirect the app makes while the sheet is open (deleting the source on show sends Home)
   // replaces the sheet's entry with another page: it goes through and the sheet stays, but the
-  // entry is that page's now, not the sheet's. From then on the sheet has no entry: Close, Escape
-  // and a link only close it, and Back moves through the history as it would without the sheet.
+  // entry is that page's now, not the sheet's. From then on the sheet has no entry: Close, Escape,
+  // a link and Back only close it, as everywhere else in the app.
   const navigate = useNavigate()
   const sheetOpen = Boolean(bookPage && settingsModalVisible)
   // Set when a link replaces the sheet's entry, so closing the sheet does not step back past it
@@ -111,10 +112,28 @@ const SettingsModal = () => {
         (historyAction === "REPLACE" && isSamePage(currentLocation, nextLocation))),
     [sheetOpen],
   )
-  const blocker = useBlocker(shouldBlockForSheet)
+  // The router takes one blocker only, so this one also answers Back for everything else that opens
+  // over a page.
+  const layerClosedRef = useRef(false)
+  const shouldBlock = useCallback(
+    (step) => {
+      if (shouldBlockForSheet(step)) {
+        return true
+      }
+      layerClosedRef.current = backClosesLayer(step)
+      return layerClosedRef.current
+    },
+    [shouldBlockForSheet],
+  )
+  const blocker = useBlocker(shouldBlock)
 
   useEffect(() => {
     if (blocker.state !== "blocked") {
+      return
+    }
+    if (layerClosedRef.current) {
+      layerClosedRef.current = false
+      blocker.reset()
       return
     }
     if (sheetEntrylessRef.current) {
@@ -192,6 +211,9 @@ const SettingsModal = () => {
       // Forward onto an entry the sheet left behind (closed with Close or Escape) opens it again;
       // Back onto one (never left by the sheet itself) steps over it to the page it duplicates.
       const handleForward = () => {
+        if (isStepBeingUndone()) {
+          return
+        }
         const previousIndex = historyIndexRef.current
         const index = history.state?.idx
         historyIndexRef.current = index
@@ -217,7 +239,7 @@ const SettingsModal = () => {
     }
     let leftByBack = false
     const handlePopState = () => {
-      if (!isSettingsSheetEntry(history)) {
+      if (!isStepBeingUndone() && !isSettingsSheetEntry(history)) {
         leftByBack = true
         closeSettings()
       }

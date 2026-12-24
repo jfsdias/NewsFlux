@@ -7,6 +7,7 @@ import { updateEntriesStatusOptimistically } from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
 import { contentState, setActiveContent } from "@/store/contentState"
 import { settingsState } from "@/store/settingsState"
+import { isStepBeingUndone } from "@/utils/back-closes-layer"
 import openWithStoryTransition from "@/utils/story-transition"
 import handleUnavailableEntry from "@/utils/unavailable-entry"
 import { buildEntryDetailPath, extractBasePath, isEntryDetailPath } from "@/utils/url"
@@ -61,6 +62,9 @@ export const ContextProvider = ({ children }) => {
   // so nothing that follows the route closes the reader, and it would stay over the list.
   useEffect(() => {
     const closeSkippedEntry = () => {
+      if (isStepBeingUndone()) {
+        return
+      }
       scheduleAfterNextPaint(() => {
         const skippedEntryId = contentState.get().activeContent?.id
         if (skippedEntryId !== undefined && !isEntryDetailPath(globalThis.location.pathname)) {
