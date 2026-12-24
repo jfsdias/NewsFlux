@@ -8,6 +8,8 @@ export const OFFLINE_IMAGE_CACHE_NAME = "newsflux-offline-images-v1"
 export const OFFLINE_IMAGE_ALIAS_PREFIX = "https://newsflux-offline.invalid/alias?url="
 const MAX_IMAGES_PER_ENTRY = 6
 export const MAX_IMAGE_BYTES = 3 * 1024 * 1024
+// The browser alone would wait for minutes when nothing answers, and the sync with it.
+const IMAGE_LIMIT_MS = 30 * 1000
 
 const MAX_URL_LENGTH = 2048
 
@@ -90,19 +92,14 @@ export const createOfflineImageCache = ({ cacheStorage, fetchImpl }) => {
 
   // Only readable (CORS) responses are kept: their size is known, unlike opaque responses, which
   // browsers count as several megabytes each against the storage quota.
-  const download = async ({ url, aliases }) => {
-    let response
-    try {
-      response = await fetchImpl(url, {
-        cache: "force-cache",
-        credentials: "omit",
-        mode: "cors",
-        referrerPolicy: "no-referrer",
-      })
-    } catch {
-      return null
-    }
-
+  const fetchImage = async (url, signal) => {
+    const response = await fetchImpl(url, {
+      cache: "force-cache",
+      credentials: "omit",
+      mode: "cors",
+      referrerPolicy: "no-referrer",
+      signal,
+    })
     const type = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase()
     if (!response.ok || response.type === "opaque" || !type?.startsWith("image/")) {
       return null
@@ -110,11 +107,20 @@ export const createOfflineImageCache = ({ cacheStorage, fetchImpl }) => {
     if (Number(response.headers.get("content-length")) > MAX_IMAGE_BYTES) {
       return null
     }
-
     const blob = await response.blob()
-    if (blob.size === 0 || blob.size > MAX_IMAGE_BYTES) {
+    return blob.size === 0 || blob.size > MAX_IMAGE_BYTES ? null : { blob, type }
+  }
+
+  const download = async ({ url, aliases }) => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), IMAGE_LIMIT_MS)
+    // An image that cannot be had is left for the next sync.
+    const image = await fetchImage(url, controller.signal).catch(() => null)
+    clearTimeout(timer)
+    if (!image) {
       return null
     }
+    const { blob, type } = image
 
     const cache = await open()
     await cache.put(url, new Response(blob, { headers: { "Content-Type": type } }))

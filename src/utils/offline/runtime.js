@@ -1,20 +1,18 @@
 import {
   getPendingCounterDeltas,
   getPendingValues,
+  getValueInCopy,
   mergeEntryChange,
-  planReplay,
   resolveRecordField,
 } from "./action-queue"
 import { getGloballyHiddenFeedIds, parseEntryQuery, runEntryQuery } from "./entry-query"
 import createImageSync from "./image-sync"
 import { toKeptEntry, toKeptSnapshot } from "./private-fields"
+import createReplay from "./replay"
 import { createTakenChanges, withOwnChange } from "./taken-changes"
 
 import { validateMinifluxEntryList } from "@/utils/miniflux-response-validation"
-import {
-  createOfflineUnavailableError,
-  isNetworkUnavailableError,
-} from "@/utils/safe-request-error"
+import { createOfflineUnavailableError } from "@/utils/safe-request-error"
 
 const COUNTERS_PATH = "/v1/feeds/counters"
 // Small server responses kept so the app can start and show sources offline.
@@ -26,17 +24,6 @@ export const OFFLINE_SNAPSHOT_PATHS = [
   "/v1/integrations/status",
 ]
 const MAX_ENTRY_CONTENT_LENGTH = 1024 * 1024
-const REPLAY_BATCH_SIZE = 100
-// Larger offline gaps fall back to sending every queued change (each is idempotent).
-const CHANGED_SCAN_LIMIT = 500
-
-// No connection, rate limit, server error or expired session: queued changes wait for a later try.
-const shouldRetryLater = (error) => {
-  const status = error?.status
-  return (
-    isNetworkUnavailableError(error) || !status || status === 401 || status === 429 || status >= 500
-  )
-}
 
 const isKeepable = (entry) => (entry.content?.length ?? 0) <= MAX_ENTRY_CONTENT_LENGTH
 
@@ -176,16 +163,17 @@ export const createOfflineRuntime = ({
     return Boolean(meta?.syncedAt)
   }
 
-  // Adds these entries to the unread counters of the copy, or takes them out (`step` -1).
-  const countUnread = async (store, changed, step) => {
+  // Brings the unread counters of the copy up to date with these: { feedId, from, to }, by status.
+  const recount = async (store, moves) => {
+    const moved = moves.filter(({ feedId, from, to }) => feedId !== null && from !== to)
     const key = `response:${COUNTERS_PATH}`
-    const counters = changed.length > 0 && (await readMeta(key))
+    const counters = moved.length > 0 && (await readMeta(key))
     if (!counters) {
       return
     }
     const unreads = { ...counters.unreads }
-    for (const { feed_id: feedId } of changed) {
-      unreads[feedId] = Math.max(0, (unreads[feedId] ?? 0) + step)
+    for (const { feedId, to } of moved) {
+      unreads[feedId] = Math.max(0, (unreads[feedId] ?? 0) + (to === "unread" ? 1 : -1))
     }
     await store.write("meta", { put: [{ key, value: { ...counters, unreads } }] })
   }
@@ -216,10 +204,10 @@ export const createOfflineRuntime = ({
       unstoredArrivals = arrivals
       throw error
     }
-    await countUnread(
+    const unread = fresh.filter(({ status }) => status === "unread")
+    await recount(
       store,
-      fresh.filter(({ status }) => status === "unread"),
-      1,
+      unread.map(({ feed_id: feedId }) => ({ feedId, from: null, to: "unread" })),
     )
   }
 
@@ -314,35 +302,80 @@ export const createOfflineRuntime = ({
     publishPending()
   }
 
-  // Keeps a change that the server took: the copy shows it when the connection goes.
+  // What the server settled does not wait any more: { entryId, field, revision, value }, with the
+  // value it has now. The copy's counters take it.
+  const settleWaiting = async (store, settled) => {
+    const changed = new Map()
+    const moves = []
+    for (const { entryId, field, revision, value } of settled) {
+      const record = changed.has(entryId) ? changed.get(entryId) : records.get(entryId)
+      const next = resolveRecordField(record, field, revision)
+      if (next === record) {
+        continue
+      }
+      changed.set(entryId, next)
+      if (field === "status") {
+        const from = getValueInCopy(record.changes.status)
+        moves.push({ feedId: record.feedId, from, to: value })
+      }
+    }
+    if (changed.size > 0) {
+      await writeRecords(store, changed)
+      await recount(store, moves)
+    }
+  }
+
+  // For a change that the server answered: these entries, and what still waits for the same fields.
+  // Without those that this tab had saved and another one changed again: that later change waits.
+  const reactivateFor = async (entryIds, updates) => {
+    const known = records
+    await reactivate()
+    const isLatest = (id) =>
+      !known.has(id) || !records.has(id) || records.get(id).revision === known.get(id).revision
+    const ids = [...new Set(entryIds.map(Number))].filter((id) => isLatest(id))
+    const waiting = ids.flatMap((entryId) => {
+      const { changes = {}, revision } = records.get(entryId) ?? {}
+      return Object.keys(updates)
+        .filter((field) => changes[field])
+        .map((field) => ({ entryId, field, revision, inCopy: getValueInCopy(changes[field]) }))
+    })
+    return { ids, waiting }
+  }
+
+  // Keeps a change that the server took: it does not wait here any more, and the copy shows it when
+  // the connection goes.
   const keepTakenChange = (entryIds, updates) =>
     exclusive(async () => {
-      await activate()
-      const ids = [...new Set(entryIds.map(Number))]
+      const { ids, waiting } = await reactivateFor(entryIds, updates)
       takenChanges.note(ids, updates)
       if (!(await isAvailable())) {
         return
       }
       const store = await getStore()
       const stored = await readStored(store, ids)
-      const kept = [...stored.values()]
       const { status } = updates
+      const unsaved = [...stored.values()].filter(
+        ({ id }) => status && !records.get(id)?.changes.status,
+      )
+      await settleWaiting(
+        store,
+        waiting.map((change) => ({ ...change, value: updates[change.field] })),
+      )
       await writeEntries(
         store,
-        kept.map((entry) => withOwnChange(entry, updates)),
+        [...stored.values()].map((entry) => withOwnChange(entry, updates)),
       )
-      await countUnread(
+      await recount(
         store,
-        kept.filter((entry) => status && entry.status !== status),
-        status === "read" ? -1 : 1,
+        unsaved.map((entry) => ({ feedId: entry.feed_id, from: entry.status, to: status })),
       )
     })
 
-  // Saves a read, unread or star change made without a connection. False when there is no
-  // offline copy to hold it, so the caller reports the failure as before. `mayBeTaken`: it was
-  // sent, and only the answer is missing.
-  const enqueueEntryUpdates = (entryIds, updates, { mayBeTaken = false } = {}) =>
-    exclusive(async () => {
+  // Saves a read, unread or star change on the device until the server takes it. False when there is
+  // no offline copy to hold it. `mayBeTaken`: it is sent as well, or it was, without an answer yet.
+  const enqueueEntryUpdates = (entryIds, updates, { mayBeTaken = false } = {}) => {
+    const endInterruption = interrupt()
+    return exclusive(async () => {
       await reactivate()
       if (!(await isAvailable())) {
         return false
@@ -358,7 +391,13 @@ export const createOfflineRuntime = ({
         const entry = stored.get(entryId)
         changed.set(
           entryId,
-          mergeEntryChange(records.get(entryId), { entryId, updates, entry, now: now() }),
+          mergeEntryChange(records.get(entryId), {
+            entryId,
+            updates,
+            entry,
+            mayBeTaken,
+            now: now(),
+          }),
         )
         if (entry) {
           updatedEntries.push(mayBeTaken ? withOwnChange(entry, updates) : { ...entry, ...updates })
@@ -367,116 +406,47 @@ export const createOfflineRuntime = ({
       await writeRecords(store, changed)
       await writeEntries(store, updatedEntries)
       return true
-    })
+    }).finally(endInterruption)
+  }
 
-  // An online change replaces any offline change of the same field for those entries.
+  // Forgets what waits for these fields of these entries, as when the server refused it: the copy
+  // goes back to what it had.
   const discardChanges = (entryIds, updates) =>
     exclusive(async () => {
-      if (records.size === 0 || !(await activate())) {
+      if (records.size === 0) {
         return
       }
-      const changed = new Map()
-      for (const entryId of entryIds.map(Number)) {
-        let record = records.get(entryId)
-        for (const field of Object.keys(updates)) {
-          record = resolveRecordField(record, field, record?.revision)
-        }
-        if (record !== records.get(entryId)) {
-          changed.set(entryId, record)
+      const { ids, waiting } = await reactivateFor(entryIds, updates)
+      if (waiting.length === 0) {
+        return
+      }
+      const store = await getStore()
+      const stored = await readStored(store, ids)
+      for (const { entryId, field, inCopy } of waiting) {
+        if (stored.has(entryId)) {
+          stored.set(entryId, { ...stored.get(entryId), [field]: inCopy })
         }
       }
-      if (changed.size > 0) {
-        await writeRecords(await getStore(), changed)
-      }
+      await settleWaiting(
+        store,
+        waiting.map((change) => ({ ...change, value: change.inCopy })),
+      )
+      await writeEntries(store, [...stored.values()])
     })
 
-  // Entries the server changed after the oldest queued change was made: { id -> entry }. An entry
-  // that is not listed still has the state it had then.
-  const getEntriesChangedSince = async (snapshot) => {
-    const times = snapshot
-      .map(({ baseChangedAt }) => Date.parse(baseChangedAt))
-      .filter((time) => Number.isFinite(time))
-    if (times.length === 0) {
-      return new Map()
-    }
-    const since = Math.floor(Math.min(...times) / 1000)
-    const response = await api.get(
-      `/v1/entries?changed_after=${since}&order=changed_at&direction=desc&limit=${CHANGED_SCAN_LIMIT}`,
-    )
-    return new Map((response?.entries ?? []).map((entry) => [entry.id, entry]))
-  }
+  const { interrupt, send } = createReplay({
+    api,
+    readStored,
+    settleWaiting,
+    writeEntries,
+    writeRecords,
+  })
 
   const replayLocked = async () => {
     if (records.size === 0 || !(await activate())) {
       return { sent: 0, conflicts: 0 }
     }
-    const store = await getStore()
-    const snapshot = [...records.values()]
-    let changedOnServer
-    try {
-      changedOnServer = await getEntriesChangedSince(snapshot)
-    } catch (error) {
-      if (shouldRetryLater(error)) {
-        return { sent: 0, conflicts: 0, stopped: true }
-      }
-      // A server that cannot answer the query: every change is sent as it is.
-      changedOnServer = new Map()
-    }
-    const stored = await readStored(
-      store,
-      snapshot.map(({ entryId }) => entryId),
-    )
-    const { sends, settled, conflicts } = planReplay(snapshot, (entryId) => {
-      const entry = changedOnServer.get(entryId)
-      const changedAt = stored.get(entryId)?.changed_here ? null : entry?.changed_at
-      return entry && { status: entry.status, starred: entry.starred, changedAt }
-    })
-
-    const resolve = async (resolved) => {
-      const changed = new Map()
-      for (const { entryId, field, revision } of resolved) {
-        const current = changed.has(entryId) ? changed.get(entryId) : records.get(entryId)
-        changed.set(entryId, resolveRecordField(current, field, revision))
-      }
-      await writeRecords(store, changed)
-    }
-
-    // A conflict leaves the copy showing what the server has.
-    const corrected = conflicts
-      .filter(({ entryId }) => stored.has(entryId))
-      .map(({ entryId, field, value }) => ({ ...stored.get(entryId), [field]: value }))
-    await writeEntries(store, corrected)
-    await resolve([...settled, ...conflicts])
-
-    let sent = 0
-    for (const { field, value, entries: group } of sends) {
-      for (let start = 0; start < group.length; start += REPLAY_BATCH_SIZE) {
-        const batch = group.slice(start, start + REPLAY_BATCH_SIZE)
-        // Noted before sending: the server may take these without the answer getting here.
-        const kept = await readStored(
-          store,
-          batch.map(({ entryId }) => entryId),
-        )
-        await writeEntries(
-          store,
-          [...kept.values()].map((entry) => withOwnChange(entry)),
-        )
-        try {
-          await api.put("/v1/entries", {
-            entry_ids: batch.map(({ entryId }) => entryId),
-            [field]: value,
-          })
-        } catch (error) {
-          if (shouldRetryLater(error)) {
-            return { sent, conflicts: conflicts.length, stopped: true }
-          }
-          // The server refused these entries (for example, deleted); retrying would not help.
-        }
-        await resolve(batch.map(({ entryId, revision }) => ({ entryId, field, revision })))
-        sent += batch.length
-      }
-    }
-    return { sent, conflicts: conflicts.length }
+    return send(await getStore(), records)
   }
 
   // Sends what waits, changes left by an earlier visit or another tab included. `answered` says that

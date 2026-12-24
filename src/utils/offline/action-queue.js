@@ -15,12 +15,17 @@ const oppositeValue = (field, value) => {
 const isValidValue = (field, value) =>
   field === "status" ? value === "read" || value === "unread" : typeof value === "boolean"
 
-// Returns the next record, or null when every field is back to its base (nothing to send).
-export const mergeEntryChange = (record, { entryId, updates, entry, now }) => {
+// What the copy had before a change. Changes saved by earlier versions do not say.
+export const getValueInCopy = ({ base, inCopy = base }) => inCopy
+
+// Returns the next record, or null when every field is back to its base (nothing to send). Once a
+// record was sent, answered or not, the server may no longer hold the base: going back is sent too.
+export const mergeEntryChange = (record, { entryId, updates, entry, mayBeTaken = false, now }) => {
   const next = {
     entryId,
     feedId: record?.feedId ?? entry?.feed_id ?? entry?.feed?.id ?? null,
     baseChangedAt: record ? record.baseChangedAt : (entry?.changed_at ?? null),
+    isSent: mayBeTaken || (record?.isSent ?? false),
     changes: { ...record?.changes },
     revision: (record?.revision ?? 0) + 1,
     updatedAt: now,
@@ -33,16 +38,23 @@ export const mergeEntryChange = (record, { entryId, updates, entry, now }) => {
     const value = updates[field]
     // The UI only sends a change that differs from what it shows, so the opposite value is what
     // the server held when the field was first changed offline.
-    const base = next.changes[field]?.base ?? oppositeValue(field, value)
-    if (value === base) {
+    const waiting = next.changes[field]
+    const base = waiting?.base ?? oppositeValue(field, value)
+    // The copy, with its counters, can be older than what the reader sees.
+    const inCopy = waiting ? getValueInCopy(waiting) : (entry?.[field] ?? base)
+    if (value === base && value === inCopy && !record?.isSent) {
       delete next.changes[field]
     } else {
-      next.changes[field] = { value, base }
+      next.changes[field] = { value, base, inCopy }
     }
   }
 
   return Object.keys(next.changes).length > 0 ? next : null
 }
+
+// The records as they are when a request with them leaves, by entry ID.
+export const markSent = (records) =>
+  new Map(records.filter(Boolean).map((record) => [record.entryId, { ...record, isSent: true }]))
 
 export const getPendingValues = (record) =>
   Object.fromEntries(Object.entries(record.changes).map(([field, { value }]) => [field, value]))
@@ -64,7 +76,7 @@ export const planReplay = (records, serverState) => {
     for (const [field, { value }] of Object.entries(record.changes)) {
       const current = server?.[field]
       if (current === value) {
-        settled.push({ entryId: record.entryId, field, revision: record.revision })
+        settled.push({ entryId: record.entryId, field, value, revision: record.revision })
       } else if (current !== undefined && changedElsewhere(record, server)) {
         conflicts.push({
           entryId: record.entryId,
@@ -99,7 +111,7 @@ export const getPendingCounterDeltas = (records) => {
   const deltas = {}
   for (const { feedId, changes } of records) {
     const { status } = changes
-    if (!status || feedId === null) {
+    if (!status || status.value === getValueInCopy(status) || feedId === null) {
       continue
     }
     deltas[feedId] = (deltas[feedId] ?? 0) + (status.value === "read" ? -1 : 1)

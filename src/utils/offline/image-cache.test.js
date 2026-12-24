@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { setImmediate as nextTurn } from "node:timers/promises"
 
 import {
   collectEntryImages,
@@ -113,5 +114,42 @@ test("skips opaque, failed, non-image, empty and oversized responses", async () 
     const imageCache = createOfflineImageCache({ cacheStorage, fetchImpl: async () => respond() })
     assert.equal(await imageCache.download({ url: "https://example.com/a.jpg", aliases: [] }), null)
     assert.equal(cacheStorage.caches.size, 0)
+  }
+})
+
+const untilAborted = (signal) => {
+  const { promise, reject } = Promise.withResolvers()
+  signal.addEventListener("abort", () => reject(new Error("Aborted")))
+  return promise
+}
+
+test("an image that never answers is given up on, and so is one that stops half way", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const answers = [
+    (signal) => untilAborted(signal),
+    async (signal) => ({
+      ok: true,
+      type: "cors",
+      headers: new Headers({ "Content-Type": "image/png" }),
+      blob: () => untilAborted(signal),
+    }),
+  ]
+  for (const answer of answers) {
+    const imageCache = createOfflineImageCache({
+      cacheStorage: {},
+      fetchImpl: (url, { signal }) => answer(signal),
+    })
+    let result
+    void imageCache.download({ url: "https://img.example/a.png", aliases: [] }).then((value) => {
+      result = value
+      return null
+    })
+    await nextTurn()
+    t.mock.timers.tick(29_999)
+    await nextTurn()
+    assert.equal(result, undefined)
+    t.mock.timers.tick(1)
+    await nextTurn()
+    assert.equal(result, null)
   }
 })

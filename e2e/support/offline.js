@@ -1,3 +1,6 @@
+import { cards } from "./app.js"
+import { expect } from "./fixtures.js"
+
 // What the offline copy holds, or null before the app has created its database: opening it first
 // would leave an empty one the app could not upgrade.
 export const offlineCopy = (page) =>
@@ -26,4 +29,23 @@ export const offlineCopy = (page) =>
 export const heldIn = async (page, name) => {
   const copy = await offlineCopy(page)
   return copy?.[name] ?? 0
+}
+
+const PHONE = { width: 420, height: 912, touch: true }
+
+// An app with a copy on the device.
+export const openWithCopy = async (openApp) => {
+  const { context, page } = await openApp({
+    path: "/all",
+    ...PHONE,
+    // Read stories stay in the list, so it shows what the app holds about them.
+    settings: { showStatus: "all" },
+    // The offline copy is only kept under a controlling service worker.
+    serviceWorkers: "allow",
+  })
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await page.reload()
+  await expect(cards(page).first()).toBeVisible()
+  await expect.poll(() => heldIn(page, "entries")).toBeGreaterThan(0)
+  return { context, page }
 }

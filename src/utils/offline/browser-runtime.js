@@ -2,6 +2,7 @@
 import { openIndexedDbStore } from "./database"
 import { createOfflineImageCache } from "./image-cache"
 import { createOfflineRuntime } from "./runtime"
+import { requestWhileAnswering } from "./server-silence"
 import { rememberWaitingChanges } from "./waiting-hint"
 
 import apiClient from "@/apis/ofetch"
@@ -10,6 +11,7 @@ import { callNative } from "@/platform/bridge"
 import { authState } from "@/store/authState"
 import { dataState } from "@/store/dataState"
 import {
+  offlineState,
   setOfflineAvailable,
   setOfflineSyncing,
   setPendingEntryChanges,
@@ -17,6 +19,7 @@ import {
 import { settingsState } from "@/store/settingsState"
 import isValidAuth, { getAuthSessionKey } from "@/utils/auth"
 import { continuityFingerprint } from "@/utils/continuity-fingerprint"
+import { createSafeRequestError } from "@/utils/safe-request-error"
 
 const storageManager = globalThis.navigator?.storage
 
@@ -28,11 +31,20 @@ const offlineRuntime = createOfflineRuntime({
   openStore: () => openIndexedDbStore(globalThis.indexedDB),
   imageCache: createOfflineImageCache({
     cacheStorage: globalThis.caches,
-    fetchImpl: globalThis.fetch.bind(globalThis),
+    fetchImpl: async (url, options) => {
+      // With the server away there is most likely no connection: these wait for the next sync.
+      if (offlineState.get().unreachable) {
+        throw createSafeRequestError({ networkUnavailable: true })
+      }
+      return globalThis.fetch(url, options)
+    },
   }),
+  // Sending what waits holds the copy: with a server that is not there, it ends in seconds.
   api: {
-    get: (path, options) => apiClient.get(path, options),
-    put: (path, body) => apiClient.put(path, body),
+    get: (path, { signal } = {}) =>
+      requestWhileAnswering((ending) => apiClient.get(path, { signal: ending }), signal),
+    put: (path, body, { signal } = {}) =>
+      requestWhileAnswering((ending) => apiClient.put(path, body, { signal: ending }), signal),
   },
   getSessionKey: () => {
     const auth = authState.get()
