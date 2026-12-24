@@ -83,14 +83,14 @@ export const getEntry = async (entryId) => {
 
 const updateEntries = async (entryIds, updates, options) =>
   withOfflineQueue(
-    () =>
+    (signal) =>
       apiClient.put(
         "/v1/entries",
         {
           entry_ids: entryIds,
           ...updates,
         },
-        options,
+        { ...options, signal },
       ),
     entryIds,
     updates,

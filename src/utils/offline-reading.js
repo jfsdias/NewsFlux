@@ -10,6 +10,8 @@ import {
 } from "@/store/offlineState"
 import { getSettings } from "@/store/settingsState"
 import scheduleWhenIdle from "@/utils/idle-callback"
+import { isLeavingBefore, trackChange } from "@/utils/offline/change-tracking"
+import { isLeftUnanswered, isServerThere, noteSlowConnection } from "@/utils/offline/server-silence"
 import { mayHaveWaitingChanges } from "@/utils/offline/waiting-hint"
 import { isNetworkUnavailableError } from "@/utils/safe-request-error"
 
@@ -65,7 +67,53 @@ const serveOffline = async (read, networkError) => {
   return result
 }
 
-// A GET that falls back to the offline copy when the server cannot be reached.
+// How long the server still has to answer, once it is known to be away, before the copy does.
+const AWAY_LIMIT_MS = 1000
+
+const isWithoutAnswer = (request) =>
+  isLeftUnanswered(request, offlineState.get().unreachable ? { limit: AWAY_LIMIT_MS } : {})
+
+// The copy stood in for `request`; its answer still tells that the server is back, or only slow.
+const noticeLateAnswer = async (request, { wasAway }) => {
+  try {
+    await request
+  } catch {
+    return
+  }
+  if (!wasAway) {
+    noteSlowConnection()
+  }
+  markServerReachable()
+}
+
+// Stands in for a request that is left without an answer. Null when the server answers, or when
+// there is no copy and the app may as well go on waiting.
+const serveUnanswered = async (request, read) => {
+  const wasAway = offlineState.get().unreachable
+  if (!(await isWithoutAnswer(request))) {
+    return null
+  }
+  let result
+  try {
+    result = await readOffline(read)
+  } catch (error) {
+    // Not in the copy. The server may be back since it was last asked: only it can show this.
+    if (wasAway && !(await isLeftUnanswered(request))) {
+      return null
+    }
+    markServerUnreachable()
+    void noticeLateAnswer(request, { wasAway })
+    throw error
+  }
+  if (result === undefined) {
+    return null
+  }
+  markServerUnreachable({ servedOffline: true })
+  void noticeLateAnswer(request, { wasAway })
+  return { result }
+}
+
+// A GET that falls back to the offline copy when the server cannot be reached, or does not answer.
 export const withOfflineFallback = async (request, read) => {
   if (offlineState.get().available && isBrowserOffline()) {
     const result = await readOffline(read).catch(() => {})
@@ -75,8 +123,14 @@ export const withOfflineFallback = async (request, read) => {
     }
   }
 
+  const requested = request()
+  const served = canKeepOfflineCopy() ? await serveUnanswered(requested, read) : null
+  if (served) {
+    return served.result
+  }
+
   try {
-    const result = await request()
+    const result = await requested
     markServerReachable()
     return result
   } catch (error) {
@@ -87,48 +141,95 @@ export const withOfflineFallback = async (request, read) => {
   }
 }
 
-const queueOffline = async (entryIds, updates, options) => {
-  const queued = await readOffline((runtime) =>
-    runtime.enqueueEntryUpdates(entryIds, updates, options),
-  )
-  if (queued) {
-    markServerUnreachable()
+const saveOnDevice = async (entryIds, updates, options) =>
+  Boolean(await readOffline((runtime) => runtime.enqueueEntryUpdates(entryIds, updates, options)))
+
+const discardOnDevice = (entryIds, updates) =>
+  readOffline((runtime) => runtime.discardChanges(entryIds, updates))
+
+// Sends what waits on the device, as soon as startOfflineReading can.
+let sendWaitingSoon = () => {}
+
+// The server took the change, or refused it: it does not wait on the device any more.
+const settleOnDevice = async (entryIds, updates, { isSaved, isTaken }) => {
+  if (isTaken) {
+    await readOffline((runtime) => runtime.keepTakenChange(entryIds, updates))
+  } else if (isSaved) {
+    await discardOnDevice(entryIds, updates)
   }
-  return Boolean(queued)
+  if (isSaved && offlineState.get().pendingCount > 0) {
+    sendWaitingSoon()
+  }
 }
 
-// A read, unread or star change. Without a connection it is saved and applied as if it succeeded;
-// it is sent when the server is reachable again (see startOfflineReading).
-export const withOfflineQueue = async (send, entryIds, updates) => {
-  if (offlineState.get().pendingCount > 0) {
-    // This change supersedes a saved one. Waiting for the runtime also lets a replay in progress
-    // finish first, so the saved value can never reach the server after this one.
-    await readOffline((runtime) => runtime.discardChanges(entryIds, updates))
+// `isOnDevice`: it waits there already, in the place of an earlier one.
+const sendChange = async (send, change, updates, { isOnDevice }) => {
+  const controller = new AbortController()
+  const sending = send(controller.signal)
+  const canKeep = canKeepOfflineCopy()
+  // Without an answer nobody knows whether the server took it.
+  const keepForLater = async () => {
+    const isKept = await saveOnDevice(change.getCurrent(), updates, { mayBeTaken: true })
+    if (isKept) {
+      markServerUnreachable()
+    }
+    return isKept
   }
-  if (
-    offlineState.get().available &&
-    isBrowserOffline() &&
-    (await queueOffline(entryIds, updates))
-  ) {
-    return
+  let isSaved = isOnDevice
+  if (canKeep) {
+    const waiting = isLeftUnanswered(sending)
+    if (await isLeavingBefore(waiting)) {
+      isSaved = await saveOnDevice(change.getCurrent(), updates, { mayBeTaken: true })
+    }
+    if ((await waiting) && (await keepForLater())) {
+      // Sent from the device from now on: this request must not follow a later change.
+      controller.abort()
+      return
+    }
   }
 
   try {
-    const result = await send()
+    const result = await sending
     markServerReachable()
-    if (canKeepOfflineCopy()) {
-      void readOffline((runtime) => runtime.keepTakenChange(entryIds, updates))
-    }
+    void settleOnDevice(change.getCurrent(), updates, { isSaved, isTaken: canKeep })
     return result
   } catch (error) {
-    // Without an answer nobody knows whether the server took it.
-    if (
-      isNetworkUnavailableError(error) &&
-      (await queueOffline(entryIds, updates, { mayBeTaken: true }))
-    ) {
+    if (isNetworkUnavailableError(error) && (await keepForLater())) {
       return
     }
+    if (isSaved) {
+      // The reader is told that it failed: it must not be made later.
+      void settleOnDevice(change.getCurrent(), updates, { isSaved, isTaken: false })
+    }
     throw error
+  }
+}
+
+// A read, unread or star change. Without a connection, or without an answer, it is saved and
+// applied as if it succeeded; it is sent when the server is reachable again (see
+// startOfflineReading). `send` receives the signal that ends the request.
+export const withOfflineQueue = async (send, entryIds, updates) => {
+  const change = trackChange(entryIds, updates)
+  try {
+    const { available, pendingCount, unreachable } = offlineState.get()
+    const isAway = unreachable || isBrowserOffline()
+    // While others wait on the device this one goes there first, in the place of an earlier one of
+    // the same story: the older value can then neither get lost nor be sent after it.
+    const isOnDevice =
+      available &&
+      (isAway || pendingCount > 0) &&
+      (await saveOnDevice(entryIds, updates, { mayBeTaken: !isAway }))
+    if (isOnDevice && isAway) {
+      markServerUnreachable()
+      sendWaitingSoon()
+      return
+    }
+    if (!isOnDevice && pendingCount > 0) {
+      await discardOnDevice(entryIds, updates)
+    }
+    return await sendChange(send, change, updates, { isOnDevice })
+  } finally {
+    change.end()
   }
 }
 
@@ -142,6 +243,33 @@ export const resumeOfflineSession = async () => {
     markServerUnreachable({ servedOffline: true })
   }
   return version ?? null
+}
+
+// How long the check on opening may take before the app opens on the copy.
+const OPENING_LIMIT_MS = 5000
+
+/**
+ * The server check that the app makes before it opens. Without a connection, or without an answer
+ * for a few seconds, an account with saved articles opens on its copy: `{ status: "offline",
+ * version }`. The server was verified when that copy was made.
+ */
+export const checkServerOrOpenOffline = async (check) => {
+  const checking = check()
+  if (canKeepOfflineCopy() && (await isLeftUnanswered(checking, { limit: OPENING_LIMIT_MS }))) {
+    const version = await resumeOfflineSession()
+    if (version) {
+      return { status: "offline", version }
+    }
+  }
+  try {
+    return await checking
+  } catch (error) {
+    const version = isNetworkUnavailableError(error) ? await resumeOfflineSession() : null
+    if (version) {
+      return { status: "offline", version }
+    }
+    throw error
+  }
 }
 
 export const clearOfflineData = async () => {
@@ -217,14 +345,21 @@ export const syncOfflineCopy = async () => {
   if (!canKeepOfflineCopy()) {
     return "skipped"
   }
+  if (offlineState.get().unreachable) {
+    if (!(await isServerThere())) {
+      return "failed"
+    }
+    markServerReachable()
+  }
   lastSyncAt = Date.now()
   try {
     const runtime = await loadOfflineRuntime()
     const { status } = await runtime.sync()
     if (status === "synced") {
-      markServerReachable()
       return "synced"
     }
+    // A change made meanwhile ended it, or some could not be sent: the next foregrounding tries again.
+    lastSyncAt = 0
     return "skipped"
   } catch {
     // The copy stays as it was; the next opening, foregrounding or reconnection tries again.
@@ -243,8 +378,21 @@ const sendWaitingChanges = async () => {
   if (result.answered) {
     markServerReachable()
   }
-  return countSettled(result)
+  return { settled: countSettled(result), isStopped: Boolean(result.stopped) }
 }
+
+// How long after the server was last found away the app asks again by itself. Each time that
+// nothing came of it doubles the wait, up to a little over five minutes.
+const RETRY_MS = 20 * 1000
+const MAX_RETRY_DOUBLINGS = 4
+
+// Something on the screen or on the device still waits for the server.
+const isUnsettled = () => {
+  const { pendingCount, servedOffline, unreachable } = offlineState.get()
+  return unreachable || servedOffline || pendingCount > 0
+}
+
+const isOnScreen = () => globalThis.document.visibilityState === "visible"
 
 // Keeps the offline copy fresh for the signed-in session and settles what happened offline.
 // `ready` resolves once the app's own startup requests are done; `onReconnected` refreshes what
@@ -254,46 +402,96 @@ export const startOfflineReading = ({ ready, onReconnected }) => {
   let stopped = false
   let settling = null
   let cancelIdle = null
+  let retryTimer = null
+  let retryCount = 0
 
-  // Sends what waits, refreshes the copy and then the screen, once. On opening the lists may have
-  // come before a change that an earlier visit left waiting: the screen goes first then, so that
-  // the copy is made from the new counts and nobody waits for the downloads.
+  // Sends what waits, then refreshes the screen and then the copy, so that the copy is made from
+  // the new counts and nobody waits for the downloads. On opening, the lists may have come before a
+  // change that an earlier visit left waiting.
+  const settleNow = async ({ isOpening }) => {
+    if (offlineState.get().unreachable) {
+      if (isBrowserOffline() || !(await isServerThere())) {
+        return
+      }
+      markServerReachable()
+    }
+    const mayWait = offlineState.get().pendingCount > 0 || (isOpening && mayHoldOfflineCopy())
+    const { settled, isStopped } = mayWait
+      ? await sendWaitingChanges()
+      : { settled: 0, isStopped: false }
+    const hasUnseen = settledAfterOpening + (isOpening ? settled : 0) > 0
+    // Changes that the server does not take now show on top of its lists: these can come.
+    const { servedOffline, unreachable } = offlineState.get()
+    if (!stopped && (hasUnseen || (servedOffline && !unreachable))) {
+      settledAfterOpening = 0
+      clearServedOffline()
+      await onReconnected()
+    }
+    // Nothing is replaced while changes wait. The downloads can take long: nobody waits for them.
+    if (!isStopped) {
+      void syncOfflineCopy()
+    }
+  }
+
   const settle = ({ isOpening = false } = {}) => {
-    settling ??= (async () => {
-      const mayWait = offlineState.get().pendingCount > 0 || (isOpening && mayHoldOfflineCopy())
-      const settled = mayWait ? await sendWaitingChanges() : 0
-      const unseen = settledAfterOpening + (isOpening ? settled : 0)
-      if (unseen > 0 && !stopped) {
-        settledAfterOpening = 0
-        clearServedOffline()
-        await onReconnected()
-      }
-      await syncOfflineCopy()
-      const { available, servedOffline, unreachable } = offlineState.get()
-      // With the copy gone nothing above asked the server: the refresh finds out, once.
-      const canRefresh = !unreachable || (!available && !isBrowserOffline())
-      if (!stopped && canRefresh && servedOffline) {
-        clearServedOffline()
-        void onReconnected()
-      }
-    })()
+    if (stopped) {
+      return
+    }
+    settling ??= settleNow({ isOpening })
       .catch(() => null)
       .finally(() => {
         settling = null
+        planRetry()
       })
   }
 
-  const handleOnline = () => settle()
+  // The connection can come back without the browser saying so: a signal too weak to be used was
+  // never gone for it. While something waits and the app is on the screen, the server is asked again.
+  const planRetry = () => {
+    clearTimeout(retryTimer)
+    retryTimer = null
+    if (stopped) {
+      return
+    }
+    if (!isUnsettled()) {
+      retryCount = 0
+      return
+    }
+    const delay = RETRY_MS * 2 ** Math.min(retryCount, MAX_RETRY_DOUBLINGS)
+    retryCount += 1
+    retryTimer = setTimeout(() => {
+      retryTimer = null
+      if (!isUnsettled()) {
+        retryCount = 0
+      } else if (isOnScreen()) {
+        settle()
+      }
+    }, delay)
+  }
+
+  // For what a run on its way may have come too early for: a connection, or a change.
+  const settleAgain = async () => {
+    retryCount = 0
+    if (settling) {
+      await settling
+      if (!isUnsettled()) {
+        return
+      }
+    }
+    settle()
+  }
+  sendWaitingSoon = settleAgain
   const handleOffline = () => {
     if (offlineState.get().available) {
       markServerUnreachable()
     }
   }
   const handleVisibilityChange = () => {
-    if (globalThis.document.visibilityState !== "visible") {
+    if (!isOnScreen()) {
       return
     }
-    if (offlineState.get().unreachable) {
+    if (isUnsettled()) {
+      retryCount = 0
       settle()
     } else if (Date.now() - lastSyncAt > FOREGROUND_SYNC_INTERVAL_MS) {
       void syncOfflineCopy()
@@ -303,10 +501,12 @@ export const startOfflineReading = ({ ready, onReconnected }) => {
   const unsubscribe = offlineState.listen((state, previous) => {
     if (previous.unreachable && !state.unreachable && (state.servedOffline || state.pendingCount)) {
       settle()
+    } else if (!settling && !retryTimer && isUnsettled()) {
+      planRetry()
     }
   })
 
-  globalThis.addEventListener("online", handleOnline)
+  globalThis.addEventListener("online", settleAgain)
   globalThis.addEventListener("offline", handleOffline)
   globalThis.document.addEventListener("visibilitychange", handleVisibilityChange)
   void ready.then(() => {
@@ -319,8 +519,12 @@ export const startOfflineReading = ({ ready, onReconnected }) => {
   return () => {
     stopped = true
     cancelIdle?.()
+    clearTimeout(retryTimer)
+    if (sendWaitingSoon === settleAgain) {
+      sendWaitingSoon = () => {}
+    }
     unsubscribe()
-    globalThis.removeEventListener("online", handleOnline)
+    globalThis.removeEventListener("online", settleAgain)
     globalThis.removeEventListener("offline", handleOffline)
     globalThis.document.removeEventListener("visibilitychange", handleVisibilityChange)
   }

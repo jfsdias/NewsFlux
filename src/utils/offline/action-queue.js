@@ -15,12 +15,14 @@ const oppositeValue = (field, value) => {
 const isValidValue = (field, value) =>
   field === "status" ? value === "read" || value === "unread" : typeof value === "boolean"
 
-// Returns the next record, or null when every field is back to its base (nothing to send).
-export const mergeEntryChange = (record, { entryId, updates, entry, now }) => {
+// Returns the next record, or null when every field is back to its base (nothing to send). Once a
+// record was sent, answered or not, the server may no longer hold the base: going back is sent too.
+export const mergeEntryChange = (record, { entryId, updates, entry, mayBeTaken = false, now }) => {
   const next = {
     entryId,
     feedId: record?.feedId ?? entry?.feed_id ?? entry?.feed?.id ?? null,
     baseChangedAt: record ? record.baseChangedAt : (entry?.changed_at ?? null),
+    isSent: mayBeTaken || (record?.isSent ?? false),
     changes: { ...record?.changes },
     revision: (record?.revision ?? 0) + 1,
     updatedAt: now,
@@ -34,7 +36,7 @@ export const mergeEntryChange = (record, { entryId, updates, entry, now }) => {
     // The UI only sends a change that differs from what it shows, so the opposite value is what
     // the server held when the field was first changed offline.
     const base = next.changes[field]?.base ?? oppositeValue(field, value)
-    if (value === base) {
+    if (value === base && !record?.isSent) {
       delete next.changes[field]
     } else {
       next.changes[field] = { value, base }
@@ -43,6 +45,10 @@ export const mergeEntryChange = (record, { entryId, updates, entry, now }) => {
 
   return Object.keys(next.changes).length > 0 ? next : null
 }
+
+// The records as they are when a request with them leaves, by entry ID.
+export const markSent = (records) =>
+  new Map(records.filter(Boolean).map((record) => [record.entryId, { ...record, isSent: true }]))
 
 export const getPendingValues = (record) =>
   Object.fromEntries(Object.entries(record.changes).map(([field, { value }]) => [field, value]))
@@ -99,7 +105,7 @@ export const getPendingCounterDeltas = (records) => {
   const deltas = {}
   for (const { feedId, changes } of records) {
     const { status } = changes
-    if (!status || feedId === null) {
+    if (!status || status.value === status.base || feedId === null) {
       continue
     }
     deltas[feedId] = (deltas[feedId] ?? 0) + (status.value === "read" ? -1 : 1)

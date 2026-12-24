@@ -135,7 +135,7 @@ const setup = ({
     imageCache,
     api: {
       get: (requestPath, options) => server.get(requestPath, options),
-      put: (requestPath, body) => server.put(requestPath, body),
+      put: (requestPath, body, options) => server.put(requestPath, body, options),
     },
     getSessionKey: () => session.key,
     digest: async (value) => `digest:${value}`,
@@ -857,6 +857,97 @@ test("a change the server took without answering does not cost the next one", as
 
   assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
   assert.equal(server.entries.get(1).starred, true)
+})
+
+// The server leaves the next request of this kind without an answer until it is ended.
+const holdNext = (server, method, { isTaken = false } = {}) => {
+  const answer = server[method]
+  const { promise: asked, resolve: markAsked } = Promise.withResolvers()
+  server[method] = async (requestPath, ...rest) => {
+    server[method] = answer
+    if (isTaken) {
+      await answer(requestPath, ...rest)
+    }
+    const { signal } = rest.at(-1)
+    markAsked()
+    await new Promise((resolve) => signal.addEventListener("abort", resolve))
+    throw networkError()
+  }
+  return asked
+}
+
+for (const method of ["get", "put"]) {
+  test(`a change is on the device while an earlier one waits for an answer (${method})`, async () => {
+    const { published, runtime, server, store } = setup()
+    await runtime.sync()
+    await runtime.enqueueEntryUpdates([1], { status: "read" })
+    const asked = holdNext(server, method)
+    const replaying = runtime.replay()
+    await asked
+
+    assert.equal(await soon(runtime.enqueueEntryUpdates([2], { status: "read" })), true)
+    const kept = await store.getAll("actions")
+    assert.deepEqual(
+      kept.map(({ entryId }) => entryId),
+      [1, 2],
+    )
+    assert.deepEqual(await replaying, { sent: 0, conflicts: 0, stopped: true, answered: false })
+    assert.equal(published.pending.size, 2)
+
+    assert.deepEqual(await runtime.replay(), { sent: 2, conflicts: 0, answered: true })
+    assert.equal(published.pending.size, 0)
+  })
+}
+
+test("a change goes before a replay that has not asked the server yet", async () => {
+  const { runtime, server } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+  server.gets.length = 0
+  const replaying = runtime.replay()
+  const saving = runtime.enqueueEntryUpdates([2], { status: "read" })
+  assert.deepEqual(await replaying, { sent: 0, conflicts: 0, stopped: true, answered: false })
+  assert.equal(await saving, true)
+  assert.deepEqual(server.gets, [])
+  assert.deepEqual(await runtime.replay(), { sent: 2, conflicts: 0, answered: true })
+})
+
+test("a change taken without an answer is undone when the reader goes back", async () => {
+  const { published, runtime, server } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+  const asked = holdNext(server, "put", { isTaken: true })
+  const replaying = runtime.replay()
+  await asked
+  assert.equal(server.entries.get(1).status, "read")
+
+  await runtime.enqueueEntryUpdates([1], { status: "unread" })
+  await replaying
+  assert.equal(published.pending.size, 1)
+  const { unreads } = await runtime.readSnapshot("/v1/feeds/counters")
+  assert.deepEqual(unreads, { 1: 3 })
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.equal(server.entries.get(1).status, "unread")
+})
+
+test("a change that waited while it was sent is counted once when the server takes it", async () => {
+  const { published, runtime } = setup()
+  await runtime.sync()
+  const getUnread = async () => {
+    const { unreads } = await runtime.readSnapshot("/v1/feeds/counters")
+    return unreads[1]
+  }
+  await runtime.enqueueEntryUpdates([1], { status: "read" }, { mayBeTaken: true })
+  assert.equal(await getUnread(), 2)
+  await runtime.keepTakenChange([1], { status: "read" })
+  assert.equal(published.pending.size, 0)
+  assert.equal(await getUnread(), 2)
+
+  // An older value that still waited goes with it.
+  await runtime.enqueueEntryUpdates([2], { status: "read" })
+  await runtime.keepTakenChange([2], { status: "unread" })
+  assert.equal(published.pending.size, 0)
+  assert.equal(await getUnread(), 2)
 })
 
 test("after a sync, what another device changes since wins again", async () => {

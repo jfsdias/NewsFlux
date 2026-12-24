@@ -4,6 +4,7 @@ import { test } from "node:test"
 import {
   getPendingCounterDeltas,
   getPendingValues,
+  markSent,
   mergeEntryChange,
   planReplay,
   resolveRecordField,
@@ -25,6 +26,25 @@ test("a change records the value asked for and the value the server had", () => 
 test("changing a field back to the server value leaves nothing to send", () => {
   const read = change(undefined, { status: "read" })
   assert.equal(change(read, { status: "unread" }, 2), null)
+})
+
+test("once a change may have reached the server, going back is sent too", () => {
+  const waiting = change(undefined, { status: "read" })
+  const sentOnReplay = markSent([waiting, undefined]).get(7)
+  const sentAtOnce = mergeEntryChange(undefined, {
+    entryId: 7,
+    updates: { status: "read" },
+    entry,
+    mayBeTaken: true,
+    now: 1,
+  })
+  for (const sent of [sentOnReplay, sentAtOnce]) {
+    const back = change(sent, { status: "unread" }, 2)
+    assert.deepEqual(getPendingValues(back), { status: "unread" })
+    // The unread count is again what it was.
+    assert.deepEqual(getPendingCounterDeltas([sent]), { 3: -1 })
+    assert.deepEqual(getPendingCounterDeltas([back]), {})
+  }
 })
 
 test("later changes keep the first base and coalesce per field", () => {

@@ -1,6 +1,6 @@
 import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
-import { heldIn } from "./support/offline.js"
+import { heldIn, openWithCopy } from "./support/offline.js"
 
 /*
  * OFFLINE-REOPEN — a story read and saved without the server, in an app that was closed before it
@@ -15,8 +15,6 @@ import { heldIn } from "./support/offline.js"
  *  6. A story read with the server there and saved without it is saved: the app does not take its
  *     own change for one made on another device.
  */
-
-const PHONE = { width: 420, height: 912, touch: true }
 
 const card = (page, entryId) => page.locator(`a.article-entry[data-entry-id="${entryId}"]`)
 const unreadCount = (page) => page.getByText(/^\d[\d,]* unread$/u).first()
@@ -33,23 +31,6 @@ const expectReadAndSaved = async (page, entryId, options) => {
   const shell = page.locator(".article-entry-card-shell", { has: card(page, entryId) })
   await expect(shell.locator(".icon-starred")).toBeVisible(options)
   await expect(card(page, entryId)).toHaveClass(/\bread\b/u, options)
-}
-
-// An app with a copy on the device.
-const openWithCopy = async (openApp) => {
-  const { context, page } = await openApp({
-    path: "/all",
-    ...PHONE,
-    // Read stories stay in the list, so it shows what the app holds about them.
-    settings: { showStatus: "all" },
-    // The offline copy is only kept under a controlling service worker.
-    serviceWorkers: "allow",
-  })
-  await page.evaluate(() => navigator.serviceWorker.ready)
-  await page.reload()
-  await expect(cards(page).first()).toBeVisible()
-  await expect.poll(() => heldIn(page, "entries")).toBeGreaterThan(0)
-  return { context, page }
 }
 
 // Reads and saves a story while the server does not answer, and closes the app.
