@@ -208,12 +208,15 @@ class BackgroundTests(unittest.TestCase):
 
     def test_an_answer_cut_short_wakes_the_work_and_a_whole_one_does_not(self):
         self.serve()
-        clock = Mock(monotonic=lambda: background.ANSWER_SECONDS + 1 if self.scored() >= 8 else 0)
+        self.work.cycle()
+        clock = Mock(monotonic=lambda: background.ANSWER_SECONDS + 1 if self.scored() >= 38 else 0)
         with patch.object(server, "time", clock):
-            self.assertTrue(self.request()[1]["partial"])
+            status, body, _ = self.request(7)
+        # The 15 prepared pairs and the 4 of the new headline that were scored in time.
+        self.assertEqual((status, len(body["candidates"]), body["partial"]), (200, 19, True))
         self.assertTrue(self.work._wake.is_set())
         self.work._wake.clear()
-        self.assertFalse(self.request()[1]["partial"])
+        self.assertFalse(self.request(7)[1]["partial"])
         self.assertFalse(self.work._wake.is_set())
 
     def test_a_reader_that_left_wakes_the_work(self):
@@ -222,15 +225,72 @@ class BackgroundTests(unittest.TestCase):
             self.request()
         self.assertTrue(self.work._wake.wait(5))
 
-    def test_only_the_prepared_profile_answers_early(self):
-        self.assertEqual(server._max_compute_seconds({}, background.ANSWER_SECONDS), background.ANSWER_SECONDS)
-        self.assertEqual(server._max_compute_seconds({"STORY_RANKER_MAX_COMPUTE_SECONDS": "30"}, 15), 30.0)
-        self.assertLess(background.ANSWER_SECONDS, server.MAX_COMPUTE_SECONDS)
-        self.work.profile_id = "another"
+    def limits(self, ask):
+        """The compute limits that the requests made by `ask` got."""
+        limits, real = [], server._max_compute_seconds
+        with patch.object(server, "_max_compute_seconds", lambda *given: limits.append(real(*given)) or limits[-1]):
+            ask()
+        return limits
+
+    def test_only_a_prepared_list_is_answered_early(self):
         self.serve()
-        late = Mock(monotonic=lambda: background.ANSWER_SECONDS + 1 if self.scored() >= 8 else 0)
-        with patch.object(server, "time", late):
-            self.assertFalse(self.request()[1]["partial"])
+        self.assertEqual(self.limits(self.request), [server.MAX_COMPUTE_SECONDS], "before the first turn")
+        self.work.cycle()
+        self.assertEqual(self.limits(self.request), [background.ANSWER_SECONDS])
+        # 6 of 8 headlines are prepared, then 6 of 9.
+        self.assertEqual(self.limits(lambda: self.request(8)), [background.ANSWER_SECONDS])
+        self.assertEqual(self.limits(lambda: self.request(9)), [server.MAX_COMPUTE_SECONDS])
+        self.assertLess(background.ANSWER_SECONDS, server.MAX_COMPUTE_SECONDS)
+
+    def test_the_list_of_another_account_keeps_the_whole_time(self):
+        self.serve()
+        self.work.cycle()
+        others = [{**row, "id": row["id"] + 500} for row in entries(6)]
+        ask = lambda: self.http.request("POST", "/v1/rank", {"entries": others})  # noqa: E731
+        self.assertEqual(self.limits(ask), [server.MAX_COMPUTE_SECONDS])
+
+    def test_after_a_failed_turn_requests_keep_the_whole_time(self):
+        self.serve()
+        self.work.cycle()
+        self.work._home_list = Mock(side_effect=RuntimeError("MINIFLUX_HTTP_401"))
+        with self.assertLogs(background._LOGGER, "WARNING"):
+            self.work.cycle()
+        self.assertEqual(self.limits(self.request), [server.MAX_COMPUTE_SECONDS])
+
+    def test_another_profile_keeps_the_whole_time(self):
+        self.serve()
+        self.work.cycle()
+        self.work.profile_id = "another"
+        self.assertEqual(self.limits(self.request), [server.MAX_COMPUTE_SECONDS])
+
+    def test_the_environment_sets_the_limit_of_every_list(self):
+        self.assertEqual(server._max_compute_seconds({"STORY_RANKER_MAX_COMPUTE_SECONDS": "30"}, 15), 30.0)
+
+    def test_an_invalid_list_is_refused_as_before(self):
+        self.serve()
+        self.work.cycle()
+        for rows in (["row"], [{"id": [1]}], [{}]):
+            with self.subTest(rows):
+                self.assertEqual(self.http.request("POST", "/v1/rank", {"entries": rows})[0], 400)
+
+    def test_the_list_from_miniflux_prepares_what_the_reader_sends(self):
+        # Miniflux orders by date only; the reader sends src/utils/story-candidate-request.js order, titles trimmed.
+        rows = [miniflux_entry(number, 5 - number // 2) for number in (1, 3, 2, 5, 4, 6)]
+        http = Mock()
+        http.get.return_value = HTTPResponse(200, {}, json.dumps({"entries": rows}).encode(), "")
+        with patch.object(background, "read_private_key_file", lambda path: KEY):
+            self.work._home_list = HomeList(fixtures.BASE, "/run/secrets/key", http=http)
+            self.assertEqual(self.work.cycle(), PAUSE_SECONDS)
+        prepared = self.scored()
+        self.assertEqual(prepared, 30)
+        sent = sorted(rows, key=lambda row: (-core.normalize_entries([
+            {"id": row["id"], "feed_id": 1, "title": "x", "published_at": row["published_at"]}])[0]["published_ts"], row["id"]))
+        body = [{
+            "id": row["id"], "feed_id": row["feed"]["id"], "published_at": row["published_at"], "title": row["title"].strip(),
+        } for row in sent]
+        status, answer, _ = self.http.request("POST", "/v1/rank", {"entries": body})
+        self.assertEqual((status, len(answer["candidates"])), (200, 15))
+        self.assertEqual(self.scored(), prepared)
 
     def test_run_goes_on_after_a_nudge(self):
         turns = threading.Semaphore(0)
@@ -243,6 +303,19 @@ class BackgroundTests(unittest.TestCase):
 
 
 class BuildTests(unittest.TestCase):
+    def test_the_server_starts_the_work(self):
+        started = threading.Event()
+        with patch.object(server, "ThreadingHTTPServer"), patch("builtins.print"), \
+                patch.object(server, "build_background", return_value=Mock(run=started.set)) as build, \
+                patch.dict(os.environ, {
+                    "NEWSFLUX_AI_MINIFLUX_BASE_URL": fixtures.BASE, "OLLAMA_BASE_URL": "http://127.0.0.1:9",
+                    "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS": "https://news.example.test",
+                    "STORY_RANKER_TRUSTED_PROXY_IPS": "127.0.0.1", "STORY_RANKER_PROFILES": "qwen-local",
+                }):
+            server.main()
+            self.assertTrue(started.wait(5))
+        self.assertEqual(build.call_args.args[2], fixtures.BASE)
+
     def service(self, default):
         registry = ProfileRegistry(parse_profiles(fixtures.PROFILES_DOC), [default], default)
         return Mock(registry=registry)

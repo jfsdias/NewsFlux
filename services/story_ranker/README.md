@@ -242,7 +242,7 @@ admission, because Nginx Proxy Manager closes a request that has sent nothing fo
 `proxy_read_timeout`). When it ends, the local reranker answers with the pairs it has (above); with none, and for a hosted
 reranker, the answer is HTTP 503 with `{"error":"ranking_timeout"}` and `Retry-After`. Checks occur before each
 Qwen batch, or between the two directions of a hosted reranker; a ranking that finishes is always answered. A missing or malformed value means the default. With
-[ranking ahead of time](#ranking-ahead-of-time) the default is 15 for the profile it prepares. Ongoing inference can overrun the deadline. A detected
+[ranking ahead of time](#ranking-ahead-of-time) the default is 15 for a list it prepared. Ongoing inference can overrun the deadline. A detected
 plain-socket disconnect stops work without a response. TLS sockets skip this probe.
 
 ### Ranking ahead of time
@@ -254,10 +254,12 @@ caches above, so a request from the app finds its pairs scored, and only new hea
 
 - **The app goes first.** The work starts only while no request holds or waits for the inference slot. When one arrives, it
   stops after the running batch (8 inferences) and tries again 15 seconds later.
-- **Short answers.** A request for the prepared profile is answered after 15 seconds instead of 75, with
-  `"partial": true` if pairs are missing. A partial answer, or a reader who left, starts the next turn at once.
+- **Short answers for a prepared list.** When the last turn covered at least three quarters of the headlines sent, the
+  answer comes after 15 seconds instead of 75, with `"partial": true` if pairs are missing. Any other list keeps the 75:
+  after a restart or a failed turn, from another account, or with other filters in Home. A partial answer, or a reader who
+  left, starts the next turn at once.
 - **Only on this host.** It runs only when the default profile uses Ollama and the local Qwen reranker. With a hosted or
-  remote default the log says `background ranking OFF`, and nothing is called without a reader asking.
+  remote default the log says `background ranking OFF`, and no model is called without a reader asking.
 - **One account.** The list is the one of the key's account. Other accounts are ranked when they ask, as before.
 - **The key** is mounted read-only at `/run/secrets/story-ranker-miniflux-key` and read again at every turn. It is used only
   for that `GET /v1/entries`, never logged. The Web Push key file fits (same owner and mode). A container keeps the file it
@@ -265,6 +267,6 @@ caches above, so a request from the app finds its pairs scored, and only new hea
 
 The log has one line per turn: `background ranking READY entries=<n> seconds=<n>`, or `background ranking FAILED <reason>`
 (for example `MINIFLUX_HTTP_401`), after which the next turn comes as usual. The preflight checks the file
-(`MINIFLUX_KEY_FILE_MISSING`, `MINIFLUX_KEY_FILE_OWNER_MUST_BE_10001`, `MINIFLUX_KEY_FILE_PERMISSIONS_TOO_OPEN`), and `apply`
+(`MINIFLUX_KEY_FILE_PATH_INVALID`, `MINIFLUX_KEY_FILE_MISSING`, `MINIFLUX_KEY_FILE_OWNER_MUST_BE_10001`, `MINIFLUX_KEY_FILE_PERMISSIONS_TOO_OPEN`), and `apply`
 reads the list once from inside the sidecar (`BACKGROUND_FROM_SIDECAR=PASS`, or
 `BACKGROUND_NOT_VERIFIED_FROM_SIDECAR_<reason>`). To turn it off, apply again without the variable.

@@ -523,9 +523,7 @@ def make_handler(
                 )
                 return
 
-            # Pairs of the prepared profile are mostly ready, and the background work finishes the others: a short
-            # answer now is worth more than a whole one after the reader left.
-            prepared = background is not None and self.path == "/v1/rank" and profile.id == background.profile_id
+            warmed = background is not None and self.path == "/v1/rank" and profile.id == background.profile_id
             disconnected = partial = False
             account = f"{principal.miniflux_base_url}\n{principal.user_id}"
             if not gate.acquire(account):
@@ -547,8 +545,11 @@ def make_handler(
                     else near_duplicate_min_cosine(service.environ)
                 )
                 if self.path == "/v1/rank":
+                    # Most pairs of a prepared list are ready, and the background work finishes the others: a short
+                    # answer now is worth more than a whole one after the reader left.
                     deadline = time.monotonic() + _max_compute_seconds(
-                        service.environ, ANSWER_SECONDS if prepared else MAX_COMPUTE_SECONDS
+                        service.environ,
+                        ANSWER_SECONDS if warmed and background.prepared(entries) else MAX_COMPUTE_SECONDS,
                     )
 
                     def should_stop() -> bool:
@@ -624,7 +625,7 @@ def make_handler(
                 return
             finally:
                 gate.release(account)
-                if prepared and (disconnected or partial):
+                if warmed and (disconnected or partial):
                     background.nudge()
 
             runtime.contract.settle()

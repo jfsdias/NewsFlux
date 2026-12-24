@@ -32,8 +32,11 @@ HOME_PATH = "/v1/entries?status=unread&order=published_at&direction=desc&limit=2
 LIST_SIZES = (100, 200)
 PAUSE_SECONDS = 600.0
 RESUME_SECONDS = 15.0  # after giving the slot to a request, or finding it taken
-# How long a reader waits for pairs that are not ready yet; without this work it is server.MAX_COMPUTE_SECONDS.
+# How long a reader waits for the pairs that are not ready, when this share of the headlines sent is prepared; for any
+# other list it is server.MAX_COMPUTE_SECONDS. Three quarters of the headlines hold about half the pairs, more than that
+# longer time gives on a list that nobody prepared.
 ANSWER_SECONDS = 15.0
+PREPARED_SHARE = 0.75
 FETCH_TIMEOUT_SECONDS = 30.0
 MAX_LIST_BYTES = 16 * 1024 * 1024  # Miniflux sends the article bodies too; only four fields are kept
 _LOGGER = logging.getLogger("newsflux.story_ranker.background")
@@ -96,6 +99,15 @@ class BackgroundRanker:
         self._gate = gate
         self._home_list = home_list
         self._wake = threading.Event()
+        self._prepared: frozenset[int] = frozenset()
+
+    def prepared(self, entries: list) -> bool:
+        """Whether a request's `entries`, not validated yet, are mostly those of the last turn. Entry ids are unique in a
+        Miniflux server, so the list of another account is not."""
+        ready = self._prepared
+        ids = [entry.get("id") for entry in entries if isinstance(entry, dict)]
+        known = sum(isinstance(entry_id, int) and entry_id in ready for entry_id in ids)
+        return known > 0 and known >= PREPARED_SHARE * len(entries)
 
     def nudge(self) -> None:
         """A reader got less than the whole ranking: go on now instead of at the next turn."""
@@ -122,7 +134,9 @@ class BackgroundRanker:
                 error if isinstance(error, RuntimeError) else type(error).__name__
             )
             _LOGGER.warning("background ranking FAILED %s", reason)
+            self._prepared = frozenset()
             return PAUSE_SECONDS
+        self._prepared = frozenset(entry["id"] for entry in entries)
         _LOGGER.info("background ranking READY entries=%d seconds=%.0f", len(entries), time.monotonic() - started)
         return PAUSE_SECONDS
 

@@ -827,6 +827,7 @@ class StoryRankerDeployScriptTests(SidecarIPCases, unittest.TestCase):
     def test_a_miniflux_key_the_sidecar_cannot_use_blocks_the_preflight(self):
         for code_name, arrange in {
             "MINIFLUX_KEY_FILE_MISSING": lambda: self.background_env(STORY_RANKER_MINIFLUX_KEY_FILE=str(self.root / "absent")),
+            "MINIFLUX_KEY_FILE_PATH_INVALID": lambda: self.background_env(STORY_RANKER_MINIFLUX_KEY_FILE="keys/miniflux.key"),
             "MINIFLUX_KEY_FILE_PERMISSIONS_TOO_OPEN": lambda: self.background_env(mode=0o440),
             "MINIFLUX_KEY_FILE_OWNER_MUST_BE_10001": lambda: self.background_env(STORY_RANKER_KEY_FILE_UID="10001"),
         }.items():
