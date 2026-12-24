@@ -227,3 +227,40 @@ test("LIST-DATE-5-420: Today holds the whole day, both midnights included", asyn
   expect(searchParams.has("published_before")).toBe(false)
   await expect(chip(page)).toHaveText("Today")
 })
+
+test("LIST-DATE-6-884: a hint whose mouse left before it was drawn does not stay open", async ({
+  openApp,
+}) => {
+  const { page } = await openApp({ path: "/all" })
+  const button = page.getByRole("button", { name: "Select date" })
+  const hint = page.getByRole("tooltip").filter({ hasText: "Select date" })
+  await expect(cards(page).first()).toBeVisible()
+  // The calendar loads when the page is idle, and its button takes the place of the first one.
+  await page.waitForLoadState("networkidle")
+  await button.hover()
+  await expect(hint).toBeVisible()
+  await page.mouse.move(300, 20)
+  await expect(hint).toBeHidden()
+
+  // The mouse leaves after the hint's 200 ms and before React draws it.
+  await button.evaluate((element) => {
+    const move = (type) =>
+      element.dispatchEvent(new MouseEvent(type, { bubbles: true, relatedTarget: document.body }))
+    return new Promise((resolve) => {
+      const { setTimeout: schedule } = globalThis
+      globalThis.setTimeout = (callback, ms, ...args) =>
+        schedule(() => {
+          callback(...args)
+          if (ms === 200) {
+            move("mouseout")
+            resolve()
+          }
+        }, ms)
+      move("mouseover")
+      globalThis.setTimeout = schedule
+    })
+  })
+  // Longer than an ordinary hint takes to leave.
+  await page.waitForTimeout(700)
+  await expect(hint).toBeHidden({ timeout: 1 })
+})

@@ -406,6 +406,9 @@ for (const { suffix, details } of ENGINES) {
         const tooltip = page.locator(".arco-tooltip-content", { hasText: "Unread" })
         await expect(tooltip, `${label}: the Unread tooltip opens`).toBeVisible()
         await expect(errorPage, `${label}: no error page`).toHaveCount(0)
+        // It stays while the mouse does: one that closed as it opened is seen fading out.
+        await page.waitForTimeout(500)
+        await expect(tooltip, `${label}: the Unread tooltip stays`).toBeVisible({ timeout: 1 })
         // Off the filter, onto the empty middle of the list header, so the tooltip closes.
         await page.mouse.move(640, 400)
         await expect(tooltip, `${label}: the Unread tooltip closes`).toBeHidden()
