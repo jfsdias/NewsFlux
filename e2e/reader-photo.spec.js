@@ -54,8 +54,11 @@ const counter = (page) => viewer(page).locator(".yarl__counter")
 const shownPhoto = (page) => viewer(page).locator(".yarl__slide_current img")
 const inText = (page, name) => page.locator(`.article-body img[src$="/${name}.svg"]`)
 
+const tapPhoto = (page, name) =>
+  page.getByRole("button", { name: `Preview image: The ${name} photo` }).tap()
+
 const openPhoto = async (page, name) => {
-  await page.getByRole("button", { name: `Preview image: The ${name} photo` }).tap()
+  await tapPhoto(page, name)
   await expect(viewer(page)).toBeVisible()
   await expect(shownPhoto(page)).toBeVisible()
 }
@@ -158,6 +161,8 @@ for (const { width, height } of [
   })
 }
 
+const onPhotoEntry = (page) => page.evaluate(() => history.state?.nfPhotoViewer ?? false)
+
 const readerScroll = (page) =>
   page.locator(".article-content .scroll-container").evaluate(({ scrollTop }) => scrollTop)
 
@@ -178,7 +183,7 @@ test("READER-PHOTO-3-420: Back closes the photo and stays in the story", async (
   await openPhoto(page, "second")
   await control(page, "Close").tap()
   await expect(viewer(page)).toHaveCount(0)
-  await expect.poll(() => page.evaluate(() => history.state?.nfPhotoViewer ?? false)).toBe(false)
+  await expect.poll(() => onPhotoEntry(page)).toBe(false)
   expect(page.url()).toBe(story)
   await page.goBack()
   await expect(page).toHaveURL(/\/all$/)
@@ -194,18 +199,14 @@ test("READER-PHOTO-4-420: a reload with a photo open is the story, one step from
   await page.reload()
   await expect(inText(page, "second")).toBeAttached()
   await expect(viewer(page)).toHaveCount(0)
-  await expect.poll(() => page.evaluate(() => history.state?.nfPhotoViewer ?? false)).toBe(false)
+  await expect.poll(() => onPhotoEntry(page)).toBe(false)
   expect(page.url()).toBe(story)
   await page.goBack()
   await expect(page).toHaveURL(/\/all$/)
 })
 
-test("READER-PHOTO-5-420: Back before the viewer is ready leaves nothing to open later", async ({
-  openApp,
-}) => {
-  const page = await openStory(openApp, { width: 420, height: 912 })
-  const story = page.url()
-  // The code of the viewer comes with the first photo; here it takes its time.
+// The code of the viewer comes with the first photo; here it takes its time.
+const holdViewerCode = async (page) => {
   let release
   const held = new Promise((resolve) => {
     release = resolve
@@ -214,14 +215,24 @@ test("READER-PHOTO-5-420: Back before the viewer is ready leaves nothing to open
     await held
     await route.continue()
   })
-  const onPhotoEntry = () => page.evaluate(() => history.state?.nfPhotoViewer ?? false)
   const arrived = page.waitForResponse(/ArticleLightbox-.*\.js/)
-  await page.getByRole("button", { name: "Preview image: The second photo" }).tap()
-  await expect.poll(onPhotoEntry).toBe(true)
+  return async () => {
+    release()
+    await arrived
+  }
+}
+
+test("READER-PHOTO-5-420: Back before the viewer is ready leaves nothing to open later", async ({
+  openApp,
+}) => {
+  const page = await openStory(openApp, { width: 420, height: 912 })
+  const story = page.url()
+  const letCodeArrive = await holdViewerCode(page)
+  await tapPhoto(page, "second")
+  await expect.poll(() => onPhotoEntry(page)).toBe(true)
   await page.goBack()
-  await expect.poll(onPhotoEntry).toBe(false)
-  release()
-  await arrived
+  await expect.poll(() => onPhotoEntry(page)).toBe(false)
+  await letCodeArrive()
   // Longer than the viewer takes to open.
   await page.waitForTimeout(800)
   await expect(page.locator(".yarl__portal")).toHaveCount(0)
@@ -232,4 +243,24 @@ test("READER-PHOTO-5-420: Back before the viewer is ready leaves nothing to open
   await page.goBack()
   await expect(viewer(page)).toHaveCount(0)
   expect(page.url()).toBe(story)
+})
+
+test("READER-PHOTO-6-420: a photo tapped again before the viewer is ready still closes with Back", async ({
+  openApp,
+}) => {
+  const page = await openStory(openApp, { width: 420, height: 912 })
+  const story = page.url()
+  const letCodeArrive = await holdViewerCode(page)
+  await tapPhoto(page, "second")
+  await expect.poll(() => onPhotoEntry(page)).toBe(true)
+  await page.goBack()
+  await expect.poll(() => onPhotoEntry(page)).toBe(false)
+  await tapPhoto(page, "second")
+  await letCodeArrive()
+  await expect(viewer(page)).toBeVisible()
+  await page.goBack()
+  await expect(viewer(page)).toHaveCount(0)
+  expect(page.url()).toBe(story)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/all$/)
 })

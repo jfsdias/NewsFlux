@@ -16,12 +16,13 @@ const useReaderPhotoSlider = ({
     isPhotoSliderVisible,
     markPhotoSliderClosing,
     openPhotoSlider,
+    photoSliderSessionId,
     requestPhotoSliderClose,
     resetPhotoSlider,
     selectedIndex,
     setSelectedIndex,
   } = usePhotoSlider()
-  usePhotoSliderHistory({ isPhotoSliderVisible, requestPhotoSliderClose })
+  usePhotoSliderHistory({ isPhotoSliderVisible, photoSliderSessionId, requestPhotoSliderClose })
 
   const photoSliderSessionRef = useRef(null)
   const preparedPhotoSliderSessionRef = useRef(false)

@@ -11,7 +11,11 @@ const isOnPhotoEntry = () => Boolean(globalThis.history?.state?.[PHOTO_HISTORY_K
  * With the viewer closed nobody stays on that entry. Closing it in any other way, a reload with a
  * photo open and Forward all lead there, and one step back leaves it.
  */
-const usePhotoSliderHistory = ({ isPhotoSliderVisible, requestPhotoSliderClose }) => {
+const usePhotoSliderHistory = ({
+  isPhotoSliderVisible,
+  photoSliderSessionId,
+  requestPhotoSliderClose,
+}) => {
   useEffect(() => {
     const { history } = globalThis
     if (!history) {
@@ -34,7 +38,9 @@ const usePhotoSliderHistory = ({ isPhotoSliderVisible, requestPhotoSliderClose }
     followHistory()
     globalThis.addEventListener("popstate", followHistory)
     return () => globalThis.removeEventListener("popstate", followHistory)
-  }, [isPhotoSliderVisible, requestPhotoSliderClose])
+    // Every opening needs its entry, also one that starts before the last has finished closing: the
+    // viewer counts as visible all along then, and only the session tells them apart.
+  }, [isPhotoSliderVisible, photoSliderSessionId, requestPhotoSliderClose])
 }
 
 export default usePhotoSliderHistory
