@@ -52,7 +52,8 @@ FAKE_DOCKER = textwrap.dedent(r'''
           if [[ "$1" == -e ]]; then vars+=("$2"); shift 2; else shift; fi
         done
         shift 2 # container, python
-        cd "$FAKE_STUBS" && exec env "${vars[@]}" "$FAKE_PYTHON" "$@" ;;
+        # As in the container: the probe sees the service's own environment.
+        cd "$FAKE_STUBS" && exec env NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER=npm "${vars[@]}" "$FAKE_PYTHON" "$@" ;;
       inspect)
         case "$args" in
           *State.Health.Status*) echo healthy ;;
@@ -110,6 +111,8 @@ FAKE_RELEASE = textwrap.dedent('''
         print("PROMOTE=CANDIDATE")
     else:
         state = {"id": state["id"] + "-", "env": manifest["previous"]["env"]}
+        if os.environ.get("FAKE_ROLLBACK_BLOCKED"):
+            sys.exit(1)
         print("ROLLBACK=PREVIOUS")
     state_file.write_text(json.dumps(state))
 ''').lstrip()
@@ -126,10 +129,10 @@ def gateway_getter(base, peer, key):
         return {{"data": [{{"id": "model"}}]}}
     return get
 ''',
-    "services/article_intel_summary/litellm_adapter.py": f'''
-from types import SimpleNamespace
-def load_gateway_settings(*, read_key):
-    return SimpleNamespace(private_docker_peer="npm", virtual_key="{SECRET}")
+    "services/article_intel_summary/cost_authority.py": f'''
+def effective_virtual_key(values):
+    assert values["NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER"] == "npm"
+    return "{SECRET}"
 ''',
     "services/content_fallback/http_client.py": '''
 import os, socket
@@ -225,15 +228,27 @@ class SummaryAddressesTests(unittest.TestCase):
         self.assertNotIn("old.test", json.dumps(self.live()))
         self.assertEqual(self.live()["NEWSFLUX_AI_LITELLM_BASE_URL"], "https://litellm.new.test")
 
-        code, out = self.op("rollback-summary-addresses")
-        self.assertEqual(code, 0, out)
-        self.assertEqual(self.live(), MOVED)
+        # Undone one change at a time, the most recent first.
+        for expected in (MOVED, OLD):
+            code, out = self.op("rollback-summary-addresses")
+            self.assertEqual(code, 0, out)
+            self.assertEqual(self.live(), expected)
+        self.assertIn("CODE=NOTHING_TO_ROLL_BACK", self.op("rollback-summary-addresses")[1])
 
     def test_a_failed_recheck_restores_the_previous_addresses(self):
         code, out = self.op("summary-addresses", FAKE_IGNORES_FORMER="1", **MOVE)
         self.assertEqual(code, 1, out)
         self.assertIn("ROLLBACK=PREVIOUS", out)
         self.assertIn("CODE=LIVE_RECHECK_FAILED_ROLLED_BACK", out)
+        self.assertEqual(self.live(), OLD)
+        self.assertIn("CODE=NOTHING_TO_ROLL_BACK", self.op("rollback-summary-addresses")[1])
+
+    def test_an_interrupted_change_can_still_be_undone(self):
+        code, out = self.op("summary-addresses", FAKE_IGNORES_FORMER="1", FAKE_ROLLBACK_BLOCKED="1", **MOVE)
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.live(), MOVED)
+        code, out = self.op("rollback-summary-addresses")
+        self.assertEqual(code, 0, out)
         self.assertEqual(self.live(), OLD)
 
     def test_blockers_change_nothing(self):
@@ -242,6 +257,8 @@ class SummaryAddressesTests(unittest.TestCase):
             ({"FAKE_LITELLM_REFUSES": "https://litellm.new.test"}, "NEW_ADDRESS_DOES_NOT_ANSWER"),
             ({"FAKE_ORIGIN_ELSEWHERE": "https://news.new.test"}, "ORIGIN_DOES_NOT_REACH_SUMMARY"),
             ({"FAKE_REVISION": "0" * 40}, "SUMMARY_NOT_ON_APPROVED_SHA"),
+            ({"SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS": ""}, "ADDRESS_IN_USE_MISSING_FROM_FORMER_LIST"),
+            ({"SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS": "https://other.old.test"}, "ADDRESS_IN_USE_MISSING_FROM_FORMER_LIST"),
             ({"SUMMARY_SET_MINIFLUX_BASE_URL": "http://miniflux.new.test"}, "INPUT_INVALID"),
             ({"SUMMARY_SET_MINIFLUX_BASE_URL": ""}, "INPUT_INVALID"),
             ({"SUMMARY_SET_ALLOWED_WEB_ORIGINS": ""}, "INPUT_INVALID"),

@@ -13,16 +13,20 @@ Procedimento para quando um desses serviços passa a atender em outro nome (dom�
 
 O endereço novo já deve responder com certificado válido e com a mesma lista de acesso. O primeiro item de cada lista de origens é o endereço novo, porque as verificações públicas usam a primeira.
 
-| Ordem | Serviço               | Comando em `ops/deploy/`                                        | Variáveis que mudam                                                                                                                         |
-| ----- | --------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | Sinais de leitura     | `reading-signals/deploy.sh backup`, depois `apply`              | `READING_SIGNALS_MINIFLUX_BASE_URL`, `READING_SIGNALS_FORMER_MINIFLUX_BASE_URLS`, `READING_SIGNALS_ALLOWED_WEB_ORIGINS`                     |
-| 2     | Notificações          | `web-push/deploy.sh deploy`, depois `smoke`                     | as três de cima e `WEB_PUSH_VAPID_SUBJECT`, se o contato usa o nome antigo. As chaves VAPID não mudam                                       |
-| 3     | Ordenação             | `story-ranker/deploy.sh apply`                                  | `STORY_RANKER_MINIFLUX_BASE_URL`, `STORY_RANKER_FORMER_MINIFLUX_BASE_URLS`, `STORY_RANKER_ALLOWED_WEB_ORIGINS`                              |
-| 4     | Descobrir             | `discover/deploy.sh apply`                                      | `DISCOVER_MINIFLUX_BASE_URL`, `DISCOVER_FORMER_MINIFLUX_BASE_URLS`, `DISCOVER_ALLOWED_WEB_ORIGINS`                                          |
-| 5     | Resumos (imagem nova) | `release-governance/ai-functional-release.sh promote-summary`   | nenhuma                                                                                                                                     |
-| 6     | Resumos (endereços)   | `release-governance/ai-functional-release.sh summary-addresses` | `SUMMARY_SET_MINIFLUX_BASE_URL`, `SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS`, `SUMMARY_SET_ALLOWED_WEB_ORIGINS`, `SUMMARY_SET_LITELLM_BASE_URL` |
+Todos os comandos usam o mesmo `APPROVED_SHA`, o commit aprovado da `main`. Antes de começar, copiar o banco de cada serviço que guarda dados (sinais: `backup`; notificações: cópia do volume) e a configuração atual, e anotar onde ficaram.
 
-`preflight-summary-addresses` não altera nada. De dentro do Summary, com os clientes dele, prova que o Miniflux responde ele mesmo no nome novo (uma página de login na frente redireciona ou devolve HTML) e que o LiteLLM aceita a chave do serviço, e mostra o IP do outro lado. `summary-addresses` repete essas provas, aplica, confere cada origem com cada endereço do Miniflux e volta sozinho se algo falhar.
+| Ordem | Serviço               | Comando em `ops/deploy/`                                                                          | Variáveis que mudam                                                                                                                         |
+| ----- | --------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | Sinais de leitura     | `reading-signals/deploy.sh backup`, depois `apply`                                                | `READING_SIGNALS_MINIFLUX_BASE_URL`, `READING_SIGNALS_FORMER_MINIFLUX_BASE_URLS`, `READING_SIGNALS_ALLOWED_WEB_ORIGINS`                     |
+| 2     | Notificações          | `web-push/deploy.sh deploy`, depois `smoke`                                                       | as três de cima e `WEB_PUSH_VAPID_SUBJECT`, se o contato usa o nome antigo. As chaves VAPID não mudam                                       |
+| 3     | Ordenação             | `story-ranker/deploy.sh apply`                                                                    | `STORY_RANKER_MINIFLUX_BASE_URL`, `STORY_RANKER_FORMER_MINIFLUX_BASE_URLS`, `STORY_RANKER_ALLOWED_WEB_ORIGINS`                              |
+| 4     | Descobrir             | `discover/deploy.sh apply`                                                                        | `DISCOVER_MINIFLUX_BASE_URL`, `DISCOVER_FORMER_MINIFLUX_BASE_URLS`, `DISCOVER_ALLOWED_WEB_ORIGINS`                                          |
+| 5     | Resumos (imagem nova) | `release-governance/ai-functional-release.sh`: `prepare`, `preflight`, `build`, `promote-summary` | nenhuma                                                                                                                                     |
+| 6     | Resumos (endereços)   | `release-governance/ai-functional-release.sh summary-addresses`                                   | `SUMMARY_SET_MINIFLUX_BASE_URL`, `SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS`, `SUMMARY_SET_ALLOWED_WEB_ORIGINS`, `SUMMARY_SET_LITELLM_BASE_URL` |
+
+`preflight-summary-addresses` não altera nada. De dentro do Summary, com os clientes dele, prova que o Miniflux responde ele mesmo no nome novo (uma página de login na frente redireciona ou devolve HTML) e que o LiteLLM aceita a chave do serviço, e mostra o IP do outro lado. `summary-addresses` repete essas provas, aplica, confere cada origem com cada endereço do Miniflux e volta sozinho se algo falhar. Ele recusa a troca se o endereço do Miniflux em uso não estiver na lista `FORMER`.
+
+Depois do passo 6, `promote-summary` e `all` com o mesmo `APPROVED_SHA` param em `LIVE_STATE_DOES_NOT_MATCH_RELEASE` sem mudar nada: a mudança de endereço é uma versão posterior à deles.
 
 ## LiteLLM pela rede privada
 
@@ -30,8 +34,8 @@ Com `NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER=npm`, o Summary conecta em `https:/
 
 ## Voltar atrás
 
-- Sinais, notificações, ordenação e Descobrir: rodar o mesmo comando com os endereços invertidos (o antigo como atual, o novo em `FORMER`). Os dados voltam para a chave antiga. O `rollback` desses scripts serve para uma imagem com defeito: ele mantém os endereços novos, e uma imagem anterior a esta mudança não conhece a lista de endereços antigos.
-- Resumos: `rollback-summary-addresses`; se for o caso, depois `rollback-summary`.
+- Sinais, notificações, ordenação e Descobrir: rodar o mesmo comando com os endereços invertidos (o antigo como atual, o novo em `FORMER`). Os dados voltam para a chave antiga. O `rollback` desses scripts serve para uma imagem com defeito, não para isto: em sinais, ordenação e Descobrir ele mantém os endereços novos, e uma imagem anterior a esta mudança não conhece a lista de endereços antigos; em notificações ele para e remove o serviço (as inscrições ficam no volume).
+- Resumos: `rollback-summary-addresses`, que desfaz uma mudança por vez, da mais recente para a mais antiga; se for o caso, depois `rollback-summary`, que só anda quando todas foram desfeitas.
 
 ## Encerrar a transição
 

@@ -306,6 +306,22 @@ class StateAndRollbackTests(Workspace):
         self.assertEqual(docker.image, PREVIOUS)
         self.assertEqual(release.rollback(docker, manifest, POLICY, lock=lock), "ALREADY_APPLIED")
 
+    def test_promoting_a_superseded_release_changes_nothing(self):
+        """A configuration-only release (same image, one more file) went live after this one."""
+        docker = FakeDocker(self.chain())
+        manifest = self.plan(docker)
+        lock = str(self.dir / "r.lock")
+        with mock.patch.object(release, "_wait_ready", lambda d, m, image, timeout: d.service_container("newsflux", SERVICE)):
+            release.promote(docker, manifest, POLICY, lock=lock)
+            live = docker.config_files = (*docker.config_files, str(self.dir / "later.json"))
+            applied = len(docker.up_calls)
+            with self.assertRaises(release.GateError) as raised:
+                release.promote(docker, manifest, POLICY, lock=lock)
+        self.assertEqual(raised.exception.code, "LIVE_STATE_DOES_NOT_MATCH_RELEASE")
+        self.assertEqual((docker.config_files, docker.image, len(docker.up_calls)), (live, CANDIDATE, applied))
+        journal = [json.loads(line)["event"] for line in (self.release_dir / "journal.jsonl").read_text().splitlines()]
+        self.assertEqual(journal[-1], "promote_blocked")
+
     def test_second_promotion_does_not_grow_the_chain(self):
         files = self.chain()
         docker = FakeDocker(files)

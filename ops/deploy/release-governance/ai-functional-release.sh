@@ -643,7 +643,7 @@ PY
 policy_names() { python3 -I -B -c 'import json,sys; print(*next(iter(json.load(open(sys.argv[1]))["services"].values()))["environment"])' "$1"; }
 policy_value() { python3 -I -B -c 'import json,sys; print(next(iter(json.load(open(sys.argv[1]))["services"].values()))["environment"].get(sys.argv[2], ""))' "$1" "$2"; }
 
-# From inside the live Summary, with its own clients, key file and private peer: the new Miniflux address must be
+# From inside the live Summary, with its own clients, private peer and key (the one saved in the AI settings when there is one): the new Miniflux address must be
 # answered by Miniflux itself (a login page in front of it redirects or answers HTML), and the new LiteLLM address
 # must accept the service's key on the read-only model list. The key and the response bodies are never printed.
 summary_addresses_probe() { # miniflux litellm
@@ -651,7 +651,7 @@ summary_addresses_probe() { # miniflux litellm
 import json, os, socket, sys
 from urllib.parse import urlsplit
 from services.article_intel_summary.catalog import gateway_getter
-from services.article_intel_summary.litellm_adapter import load_gateway_settings
+from services.article_intel_summary.cost_authority import effective_virtual_key
 from services.content_fallback.http_client import PinnedHTTPClient
 
 def addresses(host):
@@ -673,11 +673,10 @@ def miniflux(base):
     return f"address={addresses(urlsplit(base).hostname)}"
 
 def litellm(base):
-    settings = load_gateway_settings(read_key=True)
-    if not gateway_getter(base, settings.private_docker_peer, settings.virtual_key)("/v1/models")["data"]:
+    peer = os.environ.get("NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER") or None
+    if not gateway_getter(base, peer, effective_virtual_key(os.environ))("/v1/models")["data"]:
         raise RuntimeError
-    host = settings.private_docker_peer or urlsplit(base).hostname
-    return f"peer={settings.private_docker_peer or 'none'} address={addresses(host)}"
+    return f"peer={peer or 'none'} address={addresses(peer or urlsplit(base).hostname)}"
 
 passed = [check(name, lambda: probe(base)) for name, probe, base in (
     ("SUMMARY_TO_MINIFLUX", miniflux, os.environ["PROBE_MINIFLUX"]), ("SUMMARY_TO_LITELLM", litellm, os.environ["PROBE_LITELLM"]),
@@ -686,11 +685,13 @@ sys.exit(0 if all(passed) else 1)
 PY
 }
 
-SUMMARY_ADDRESSES_LAST="$RELEASE_DIR/summary-addresses.last"
+# One release directory per line, the live one last. A line is written before its promotion, so an interrupted run
+# can always be undone, and removed when that change is undone.
+SUMMARY_ADDRESSES_UNDO="$RELEASE_DIR/summary-addresses.undo"
 
 preflight_summary_addresses() { # sets ADDRESSES_POLICY (a private temporary file) and ADDRESSES_CHANGES; writes nothing else
   require_source
-  local summary origin origins live expected name
+  local summary origin origins live expected name current former
   summary="$(summary_container)"
   [[ -n "$summary" && "$(wc -l <<<"$summary")" -eq 1 ]] || die SUMMARY_ADDRESSES SUMMARY_CONTAINER_NOT_UNIQUE
   [[ "$(docker inspect -f '{{.State.Health.Status}}' "$summary")" == healthy ]] || die SUMMARY_ADDRESSES SUMMARY_NOT_HEALTHY
@@ -698,6 +699,12 @@ preflight_summary_addresses() { # sets ADDRESSES_POLICY (a private temporary fil
   ADDRESSES_POLICY="$(mktemp)"
   trap 'rm -f "$ADDRESSES_POLICY"' EXIT
   summary_addresses_policy >"$ADDRESSES_POLICY" || die SUMMARY_ADDRESSES INPUT_INVALID
+  # Without the address in use today in the list, every device that still sends it would be refused.
+  current="$(container_env "$summary" NEWSFLUX_AI_MINIFLUX_BASE_URL)"
+  former="$(container_env "$summary" NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS)"
+  [[ -z "${SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS+set}" ]] || former="$SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS"
+  [[ ",${SUMMARY_SET_MINIFLUX_BASE_URL:-$current},$former," == *",${current%/},"* ]] \
+    || die SUMMARY_ADDRESSES ADDRESS_IN_USE_MISSING_FROM_FORMER_LIST
   summary_addresses_probe "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_MINIFLUX_BASE_URL)" \
     "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_LITELLM_BASE_URL)" || die SUMMARY_ADDRESSES NEW_ADDRESS_DOES_NOT_ANSWER
   # Every origin must already reach this Summary, which refuses a host it does not know yet with its own error.
@@ -751,19 +758,22 @@ summary_addresses() {
       --candidate-image "$(docker inspect -f '{{.Image}}' "$summary")" --approved-sha "$APPROVED_SHA" "${prot[@]}" \
       --release-dir "$dir" --extra-override "$policy"
   fi
+  grep -qxF "$dir" "$SUMMARY_ADDRESSES_UNDO" 2>/dev/null || printf '%s\n' "$dir" >>"$SUMMARY_ADDRESSES_UNDO"
   release_tool promote --manifest "$dir/manifest.json" --timeout 180
   if ! summary_addresses_recheck; then
-    release_tool rollback --manifest "$dir/manifest.json" --timeout 180
+    rollback_summary_addresses
     die SUMMARY_ADDRESSES LIVE_RECHECK_FAILED_ROLLED_BACK
   fi
-  printf '%s\n' "$dir" >"$SUMMARY_ADDRESSES_LAST"
   gate SUMMARY_ADDRESSES PASS
 }
 
-rollback_summary_addresses() {
+rollback_summary_addresses() { # one change per run, the most recent first
   require_source
-  [[ -s "$SUMMARY_ADDRESSES_LAST" ]] || die SUMMARY_ADDRESSES NOTHING_TO_ROLL_BACK
-  release_tool rollback --manifest "$(cat "$SUMMARY_ADDRESSES_LAST")/manifest.json" --timeout 180
+  [[ -s "$SUMMARY_ADDRESSES_UNDO" ]] || die SUMMARY_ADDRESSES NOTHING_TO_ROLL_BACK
+  release_tool rollback --manifest "$(tail -n 1 "$SUMMARY_ADDRESSES_UNDO")/manifest.json" --timeout 180
+  local rest
+  rest="$(sed '$d' "$SUMMARY_ADDRESSES_UNDO")"
+  printf '%s' "${rest:+$rest$'\n'}" >"$SUMMARY_ADDRESSES_UNDO"
 }
 
 # ---- Reader-only release ---------------------------------------------------------------------

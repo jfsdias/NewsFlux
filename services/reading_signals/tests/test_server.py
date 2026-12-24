@@ -11,10 +11,12 @@ import urllib.request
 from datetime import date
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 from services.article_intel_auth.auth import AuthenticatedPrincipal
 from services.article_intel_auth.errors import AuthError
 from services.article_intel_auth.origin import OriginPolicy
+from services.reading_signals import server as server_module
 from services.reading_signals.affinity import DailyCounts
 from services.reading_signals.server import ServerSettings, account_digest, make_handler
 from services.reading_signals.store import SignalStore
@@ -40,6 +42,26 @@ class FakeAuth:
         if api_key not in users:
             raise AuthError("unauthenticated", 401)
         return AuthenticatedPrincipal(miniflux_base_url=BASE, user_id=users[api_key], username="u", is_admin=False)
+
+
+class MainTests(unittest.TestCase):
+    def test_the_former_addresses_reach_the_handler(self) -> None:
+        env = {
+            "READING_SIGNALS_ENABLED": "true",
+            "NEWSFLUX_AI_MINIFLUX_BASE_URL": BASE,
+            "NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS": FORMER_BASE,
+            "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS": ORIGIN,
+            "READING_SIGNALS_TRUSTED_PROXY_IPS": "10.0.0.1",
+        }
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+            server_module.os.environ, {**env, "READING_SIGNALS_DB_PATH": str(Path(tmp) / "s.sqlite3")}, clear=True
+        ), mock.patch.object(server_module, "MaintenanceWorker"), mock.patch.object(
+            server_module, "ThreadingHTTPServer"
+        ), mock.patch.object(server_module.logging, "basicConfig"), mock.patch.object(
+            server_module, "make_handler"
+        ) as handler:
+            server_module.main()
+        self.assertEqual(handler.call_args.kwargs["former_miniflux_base_urls"], frozenset({FORMER_BASE}))
 
 
 class ServerTests(unittest.TestCase):
