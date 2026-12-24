@@ -194,8 +194,13 @@ test("OFFLINE-REOPEN-5-420: a refresh that never answers does not hold a change 
   await context.route(`${mock.url}/v1/entries`, (route) =>
     route.request().method() === "PUT" ? route.abort("connectionrefused") : route.fallback(),
   )
+  // The refresh ends with the change, so the next one does not wait for it either.
+  const dropped = page.waitForEvent("requestfailed", (request) =>
+    request.url().startsWith(refreshLists.replace("**", "")),
+  )
   await cards(page).nth(2).tap()
   await page.getByTestId("reader-rail").getByRole("button", { name: /^Save/u }).tap()
+  await dropped
   await expect(page.locator(".offline-status")).toContainText("1 change to sync")
   await expect.poll(() => heldIn(page, "actions")).toBe(1)
   await page.close()

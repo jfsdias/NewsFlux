@@ -561,7 +561,7 @@ export const createOfflineRuntime = ({
       return null
     }
 
-    // Every change was sent or settled before the lists were requested, and none was queued since.
+    // This tab's changes were sent or settled before the lists were requested; none came since.
     const store = await getStore()
     const nextEntries = new Map([...unread, ...starred].map((entry) => [entry.id, entry]))
     const current = await loadEntries()
