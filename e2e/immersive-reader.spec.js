@@ -32,7 +32,15 @@ const rail = (page) => page.getByTestId("reader-rail")
 const hero = (page) => page.getByTestId("immersive-hero")
 // Opens the first photo story from the list; returns the layers of each opening recorded so far.
 const openPhotoStory = async (page) => {
-  await page.locator('a.article-entry[data-entry-id="601"]').first().click()
+  const card = page.locator('a.article-entry[data-entry-id="601"]').first()
+  // A list ignores taps while it moves and for 150ms after (virtua): the click scrolls the card into
+  // view, so the list has to be there, and still, before it.
+  await card.scrollIntoViewIfNeeded()
+  await card.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  )
+  await expect(card).toHaveCSS("pointer-events", "auto")
+  await card.click()
   await expect(page).toHaveURL(/\/all\/entry\/601$/)
   await expect(page.locator(".imm-hero__image")).toHaveCSS("opacity", "1")
   await expect(page.locator("html")).not.toHaveAttribute("data-story-opening")

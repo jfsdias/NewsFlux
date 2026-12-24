@@ -135,6 +135,17 @@ test("the saved place is offered only for the same account, scope and snapshot",
   await withoutEntry.view.unmount()
 })
 
+test("a list left at its first story offers nothing, until newer stories push that story down", async () => {
+  await seed({ entryId: 100, offset: 32 })
+
+  const top = await mount()
+  assert.equal(result.canResume, false, "the first story is where the list opens anyway")
+  await top.view.unmount()
+
+  await mount({ entries: [{ id: 99 }, ...entries] })
+  assert.equal(result.canResume, true, "one story down: offered")
+})
+
 test("resume scrolls to the saved entry's index once", async () => {
   await seed({ entryId: 102, offset: 7 })
   const { view, calls } = await mount()

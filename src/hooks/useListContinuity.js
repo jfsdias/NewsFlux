@@ -159,5 +159,7 @@ export default function useListContinuity({
     })
     setCandidate(null)
   }, [candidate, index, suspendReadOnScroll, toVirtualIndex, virtualizerRef])
-  return { canResume: index >= 0, resume }
+  // A list opens at its first story: going back to that one is no offer, and the button would only
+  // push the list down.
+  return { canResume: index > 0, resume }
 }
