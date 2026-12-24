@@ -11,7 +11,9 @@ import java.net.URL
  * redirects; a redirect to another origin is refused and never carries the
  * credential. All calls block and must run off the main thread.
  */
-class MinifluxClient {
+class MinifluxClient(
+    private val connect: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
+) {
 
     companion object {
         const val MAX_BODY = 4 * 1024 * 1024
@@ -114,7 +116,7 @@ class MinifluxClient {
     ): HttpURLConnection {
         val url = URL(server.trimEnd('/') + path)
         check(url.protocol == "https") { "only https" }
-        val conn = (url.openConnection() as HttpURLConnection).apply {
+        val conn = connect(url).apply {
             requestMethod = method
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs
@@ -263,7 +265,9 @@ class MinifluxClient {
         val url = Addresses.serviceUrl(path, readerUrl)
             ?: throw IllegalArgumentException("path must stay on the reader origin under /api/")
         val origin = Addresses.origin(readerUrl)!!
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+        // The page sends an empty body with GET too, and HttpURLConnection turns a GET with a body into a POST.
+        val payload = body?.takeUnless { m == "GET" || m == "HEAD" }?.toByteArray(Charsets.UTF_8)
+        val conn = connect(URL(url)).apply {
             requestMethod = m
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = timeoutMs.coerceIn(1_000, MAX_TIMEOUT_MS)
@@ -276,17 +280,16 @@ class MinifluxClient {
             }
             // Origin is set after the caller's headers and cannot be overridden.
             setRequestProperty("Origin", origin)
-            if (body != null) {
+            if (payload != null) {
                 doOutput = true
                 val hasContentType = headers.keys.any { it.lowercase() == "content-type" }
                 if (!hasContentType) setRequestProperty("Content-Type", "text/plain;charset=utf-8")
             }
         }
         return try {
-            if (body != null) {
-                val bytes = body.toByteArray(Charsets.UTF_8)
-                check(bytes.size <= MAX_BODY) { "body too large" }
-                conn.outputStream.use { it.write(bytes) }
+            if (payload != null) {
+                check(payload.size <= MAX_BODY) { "body too large" }
+                conn.outputStream.use { it.write(payload) }
             }
             val status = conn.responseCode
             val text = readBody(conn, MAX_BODY)
