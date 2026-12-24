@@ -68,11 +68,9 @@ def mock_litellm(request):
         model_valid = False
     _gateway_checks.append({"authorized": authorized, "model_valid": model_valid})
     if not authorized or not model_valid:
-        _completed.set()
         return httpx.Response(401)
     if _mode == "delayed":
         _release.wait(timeout=12)
-    _completed.set()
     if _mode == "failure":
         return httpx.Response(503)
     output = {
@@ -108,6 +106,19 @@ adapter = LiteLLMInferenceAdapter(
     ),
     client=httpx.Client(transport=httpx.MockTransport(mock_litellm)),
 )
+_summarize = adapter.summarize
+
+
+def summarize_then_report(*args, **kwargs):
+    # The service takes one summary at a time and frees the place only after its accounting is on
+    # disk. "completed" must mean that, or the next test's request can still be refused with 503.
+    try:
+        return _summarize(*args, **kwargs)
+    finally:
+        _completed.set()
+
+
+adapter.summarize = summarize_then_report
 # Catalog: the synthetic gateway serves only the Mistral alias, so that is the
 # single available (and default) model; S5 is listed but not configured.
 router = ModelRouter(
