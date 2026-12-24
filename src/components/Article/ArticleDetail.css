@@ -1,6 +1,4 @@
 .article-body {
-  --image-margin: calc((var(--image-scale) - 100%) / -2);
-  --image-scale: calc((100 / var(--article-width)) * 100%);
   line-height: 1.8;
   margin: 0 auto;
   overflow-wrap: break-word;
@@ -37,6 +35,7 @@
 }
 
 .article-body iframe {
+  border: 0;
   max-width: 100%;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -358,14 +357,6 @@
 }
 
 @media screen and (max-width: 768px) {
-  .edge-to-edge .article-body .big-image {
-    border-radius: 0;
-    display: block;
-    margin: 10px var(--image-margin);
-    width: var(--image-scale);
-    max-width: var(--image-scale);
-  }
-
   .article-body .big-image {
     border-radius: var(--border-radius-medium);
     display: block;
@@ -374,19 +365,19 @@
     max-width: 100%;
   }
 
-  .article-body .image-overlay-button {
+  /* From edge to edge of the reader. The text column is not always in its middle: beside the immersive
+     reader's rail it is off by --reader-column-shift. Inside a list, a quote or a table the photo
+     keeps to its own column. */
+  .edge-to-edge .article-body .big-image:not(:is(li, dd, blockquote, td, th, details) *),
+  .edge-to-edge
+    .article-body
+    .big-image:not(:is(li, dd, blockquote, td, th, details) *)
+    ~ .image-overlay-button {
     border-radius: 0;
-    display: block;
-    margin: 0 var(--image-margin);
-    width: var(--image-scale);
-    max-width: var(--image-scale);
-  }
-
-  .article-body td .big-image,
-  .article-body td .image-overlay-button {
-    margin: 10px 0;
-    width: 100%;
-    max-width: 100%;
+    margin-left: calc(50% - 50cqi - var(--reader-column-shift, 0px));
+    margin-right: calc(50% - 50cqi + var(--reader-column-shift, 0px));
+    width: 100cqi;
+    max-width: 100cqi;
   }
 }
 
