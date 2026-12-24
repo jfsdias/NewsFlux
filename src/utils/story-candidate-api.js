@@ -20,12 +20,34 @@ export const storyCandidateRankingEndpoint = (
   endpoint = STORY_CANDIDATE_ENDPOINT,
 ) => (configured === "1" ? endpoint : null)
 
-// `status` tells the caller an answer that refuses the request from no answer at all.
-const httpError = (response) =>
-  Object.assign(
-    new Error(`Story candidate ranking failed with HTTP ${response?.status ?? "unknown"}`),
-    { status: response?.status },
+// `refused` marks a failure that the same list would meet again. Without it the ranker did not get to
+// answer: the connection was lost, a proxy did not hear from it (502, 504), or it says itself that
+// asking later helps (Retry-After, with a full queue or a ranking that needs more time).
+const refusal = (error) => Object.assign(error, { refused: true })
+
+const httpError = (response) => {
+  const error = new Error(
+    `Story candidate ranking failed with HTTP ${response?.status ?? "unknown"}`,
   )
+  const passes =
+    response?.status === 502 || response?.status === 504 || response?.headers?.has("retry-after")
+  return passes ? error : refusal(error)
+}
+
+const readCandidates = async (response) => {
+  let body
+  try {
+    body = await response.json()
+  } catch (error) {
+    // Not JSON is an answer; a body that broke off on the way is a lost connection.
+    throw error instanceof SyntaxError ? refusal(error) : error
+  }
+  try {
+    return normalizeStoryCandidateResponse(body)
+  } catch (error) {
+    throw refusal(error)
+  }
+}
 
 const emptyResponse = () =>
   normalizeStoryCandidateResponse({
@@ -103,7 +125,7 @@ export const getStoryCandidates = async (
           throw httpError(fallbackResponse)
         }
         return {
-          ...normalizeStoryCandidateResponse(await fallbackResponse.json()),
+          ...(await readCandidates(fallbackResponse)),
           profileFallback: true,
         }
       }
@@ -111,7 +133,7 @@ export const getStoryCandidates = async (
     throw httpError(response)
   }
 
-  return normalizeStoryCandidateResponse(await response.json())
+  return readCandidates(response)
 }
 
 /**

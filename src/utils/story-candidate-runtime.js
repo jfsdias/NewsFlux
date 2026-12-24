@@ -15,14 +15,11 @@ import {
 
 const noop = () => null
 
-// A request can end without the ranker's answer for a reason that passes: the phone drops the
-// connections of an app left in the background, the queue is full, the ranker restarts. The same
-// list is then asked for again after these waits, and no more until the reader comes back to the app.
+// A request can fail for a reason that passes: the phone drops the connections of an app left in the
+// background, the queue is full, the ranker restarts. Unless the error is a refusal (`refused`, see
+// story-candidate-api.js), the same list is asked for again after these waits, and then no more
+// until the reader comes back to the app.
 const RETRY_DELAYS_MS = [5000, 60_000]
-// Queue full, and the two answers of a proxy that did not hear from the ranker. Any other status is
-// the ranker's own answer, and it stands for as long as the list is the same.
-const UNANSWERED_STATUSES = new Set([429, 502, 504])
-const isUnanswered = (error) => error?.status === undefined || UNANSWERED_STATUSES.has(error.status)
 
 /** Calls `listener` when the app or tab is visible again and when the connection is back. */
 const listenForReturn = (listener) => {
@@ -202,7 +199,7 @@ const startHomeStoryCandidateRuntime = ({
           return null
         }
         generation = failed
-        unanswered = isUnanswered(error)
+        unanswered = error?.refused !== true
         completedRequestKey = unanswered ? null : nextGeneration.requestKey
         abortController = null
         onFailed({ requestKey: nextGeneration.requestKey, identityKey, sessionRevision, profile })
@@ -216,7 +213,7 @@ const startHomeStoryCandidateRuntime = ({
   const unsubscribe = contentStore.listen(refresh)
   const stopListeningForReturn = onReturn(() => {
     retries = 0
-    if (unanswered) {
+    if (unanswered && !retryDue) {
       scheduleRetry()
     }
   })

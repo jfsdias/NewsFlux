@@ -331,8 +331,8 @@ const startRetryRuntime = (t, answers) => {
       if (answer === "aborted") {
         throw new DOMException("Fetch is aborted", "AbortError")
       }
-      if (typeof answer === "number") {
-        throw Object.assign(new Error(`HTTP ${answer}`), { status: answer })
+      if (answer === "refused") {
+        throw Object.assign(new Error("HTTP 401"), { refused: true })
       }
       return { candidates: Object.freeze([]), model: Object.freeze({ candidateK: 250 }) }
     },
@@ -403,33 +403,20 @@ test("a request the browser aborted counts as one without an answer", async (t) 
   runtime.dispose()
 })
 
-for (const status of [429, 502, 504]) {
-  test(`HTTP ${status} is not the ranker's answer, so the request is made again`, async (t) => {
-    const { calls, transitions, runtime, wait } = startRetryRuntime(t, [status, "ok"])
-    await settle()
-    await wait(5000)
-    assert.equal(calls.length, 2)
-    assert.equal(transitions.at(-1), "ready")
-    runtime.dispose()
-  })
-}
+test("a refusal stands until the list changes", async (t) => {
+  const { store, calls, runtime, wait, goBackToHome } = startRetryRuntime(t, ["refused", "ok"])
+  await settle()
+  goBackToHome()
+  await wait(86_400_000)
+  store.set({ ...store.get() })
+  await settle()
+  assert.equal(calls.length, 1)
 
-for (const status of [400, 401, 403, 500, 503]) {
-  test(`HTTP ${status} stands until the list changes`, async (t) => {
-    const { store, calls, runtime, wait, goBackToHome } = startRetryRuntime(t, [status, "ok"])
-    await settle()
-    goBackToHome()
-    await wait(86_400_000)
-    store.set({ ...store.get() })
-    await settle()
-    assert.equal(calls.length, 1)
-
-    store.set({ ...store.get(), entries: [makeEntry(8), makeEntry(9)] })
-    await settle()
-    assert.equal(calls.length, 2)
-    runtime.dispose()
-  })
-}
+  store.set({ ...store.get(), entries: [makeEntry(8), makeEntry(9)] })
+  await settle()
+  assert.equal(calls.length, 2)
+  runtime.dispose()
+})
 
 test("coming back to the app asks again after the retries ran out", async (t) => {
   const { calls, transitions, runtime, wait, goBackToHome } = startRetryRuntime(t, [
@@ -467,12 +454,14 @@ test("coming back does not wait for the longer delay", async (t) => {
 })
 
 test("a retry waits for a list that is loading", async (t) => {
-  const { store, calls, runtime, wait } = startRetryRuntime(t, ["fail", "ok"])
+  const { store, calls, runtime, wait, goBackToHome } = startRetryRuntime(t, ["fail", "ok"])
   await settle()
   store.set({ ...store.get(), isArticleListReady: false })
   await wait(5000)
   assert.equal(calls.length, 1)
 
+  // Coming back meanwhile does not put it off.
+  goBackToHome()
   store.set({ ...store.get(), isArticleListReady: true })
   await settle()
   assert.equal(calls.length, 2)
