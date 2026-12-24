@@ -2107,6 +2107,8 @@ const createMockMiniflux = ({ port }) => {
         if (payload.entry_ids.includes(entry.id)) {
           entry.status = payload.status ?? entry.status
           entry.starred = typeof payload.starred === "boolean" ? payload.starred : entry.starred
+          // Miniflux moves this time with every change, whoever made it.
+          entry.changed_at = new Date().toISOString()
         }
       }
       response.writeHead(204, CORS_HEADERS)

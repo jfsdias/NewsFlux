@@ -6,8 +6,9 @@ import {
   resolveRecordField,
 } from "./action-queue"
 import { getGloballyHiddenFeedIds, parseEntryQuery, runEntryQuery } from "./entry-query"
-import { collectEntryImages } from "./image-cache"
+import createImageSync from "./image-sync"
 import { toKeptEntry, toKeptSnapshot } from "./private-fields"
+import { createTakenChanges, withOwnChange } from "./taken-changes"
 
 import { validateMinifluxEntryList } from "@/utils/miniflux-response-validation"
 import {
@@ -15,19 +16,16 @@ import {
   isNetworkUnavailableError,
 } from "@/utils/safe-request-error"
 
+const COUNTERS_PATH = "/v1/feeds/counters"
 // Small server responses kept so the app can start and show sources offline.
 export const OFFLINE_SNAPSHOT_PATHS = [
   "/v1/feeds",
   "/v1/categories",
-  "/v1/feeds/counters",
+  COUNTERS_PATH,
   "/v1/me",
   "/v1/integrations/status",
 ]
-const DEFAULT_IMAGE_BUDGET_BYTES = 80 * 1024 * 1024
-const FALLBACK_IMAGE_BUDGET_BYTES = 40 * 1024 * 1024
 const MAX_ENTRY_CONTENT_LENGTH = 1024 * 1024
-const MAX_IMAGE_DOWNLOADS_PER_SYNC = 400
-const IMAGE_DOWNLOAD_CONCURRENCY = 4
 const REPLAY_BATCH_SIZE = 100
 // Larger offline gaps fall back to sending every queued change (each is idempotent).
 const CHANGED_SCAN_LIMIT = 500
@@ -69,6 +67,8 @@ export const createOfflineRuntime = ({
   // Set while a sync waits for the server's lists; aborting it ends that sync.
   let listRequests = null
   let chain = Promise.resolve()
+  const takenChanges = createTakenChanges()
+  const syncImages = createImageSync({ imageCache, storage, now })
 
   // Operations run one at a time so a clear, a replay and a queued change never interleave.
   const exclusive = (operation) => {
@@ -96,6 +96,7 @@ export const createOfflineRuntime = ({
     account = null
     entries = null
     records = new Map()
+    takenChanges.clear()
     publish.setAvailable(false)
     publishPending()
   }
@@ -157,6 +158,13 @@ export const createOfflineRuntime = ({
     return entries
   }
 
+  // These entries as the storage has them now, by ID: another tab may have changed some since this
+  // one loaded them, or removed them.
+  const readStored = async (store, ids) => {
+    const found = await Promise.all(ids.map((id) => store.get("entries", id)))
+    return new Map(found.filter(Boolean).map(({ id, entry }) => [id, entry]))
+  }
+
   const readMeta = async (key) => {
     const store = await getStore()
     const record = await store.get("meta", key)
@@ -166,6 +174,20 @@ export const createOfflineRuntime = ({
   const isAvailable = async () => {
     const meta = await activate()
     return Boolean(meta?.syncedAt)
+  }
+
+  // Adds these entries to the unread counters of the copy, or takes them out (`step` -1).
+  const countUnread = async (store, changed, step) => {
+    const key = `response:${COUNTERS_PATH}`
+    const counters = changed.length > 0 && (await readMeta(key))
+    if (!counters) {
+      return
+    }
+    const unreads = { ...counters.unreads }
+    for (const { feed_id: feedId } of changed) {
+      unreads[feedId] = Math.max(0, (unreads[feedId] ?? 0) + step)
+    }
+    await store.write("meta", { put: [{ key, value: { ...counters, unreads } }] })
   }
 
   // Stories that reached the phone after the last sync join the copy, counted as unread, so they
@@ -182,6 +204,7 @@ export const createOfflineRuntime = ({
     const fresh = validateMinifluxEntryList(arrivals.response)
       .entries.filter((entry) => !stored.has(entry.id) && isKeepable(entry))
       .slice(0, getSettings().offlineArticleLimit)
+      .map((entry) => takenChanges.applyToOlder(entry))
     if (fresh.length === 0) {
       return
     }
@@ -193,15 +216,11 @@ export const createOfflineRuntime = ({
       unstoredArrivals = arrivals
       throw error
     }
-    const countersKey = "response:/v1/feeds/counters"
-    const counters = await readMeta(countersKey)
-    if (counters) {
-      const unreads = { ...counters.unreads }
-      for (const entry of fresh.filter(({ status }) => status === "unread")) {
-        unreads[entry.feed_id] = (unreads[entry.feed_id] ?? 0) + 1
-      }
-      await store.write("meta", { put: [{ key: countersKey, value: { ...counters, unreads } }] })
-    }
+    await countUnread(
+      store,
+      fresh.filter(({ status }) => status === "unread"),
+      1,
+    )
   }
 
   const prepareRead = async () => {
@@ -249,7 +268,7 @@ export const createOfflineRuntime = ({
         return
       }
       const value = await readMeta(`response:${path}`)
-      if (value === undefined || path !== "/v1/feeds/counters") {
+      if (value === undefined || path !== COUNTERS_PATH) {
         return value
       }
 
@@ -295,9 +314,34 @@ export const createOfflineRuntime = ({
     publishPending()
   }
 
+  // Keeps a change that the server took: the copy shows it when the connection goes.
+  const keepTakenChange = (entryIds, updates) =>
+    exclusive(async () => {
+      await activate()
+      const ids = [...new Set(entryIds.map(Number))]
+      takenChanges.note(ids, updates)
+      if (!(await isAvailable())) {
+        return
+      }
+      const store = await getStore()
+      const stored = await readStored(store, ids)
+      const kept = [...stored.values()]
+      const { status } = updates
+      await writeEntries(
+        store,
+        kept.map((entry) => withOwnChange(entry, updates)),
+      )
+      await countUnread(
+        store,
+        kept.filter((entry) => status && entry.status !== status),
+        status === "read" ? -1 : 1,
+      )
+    })
+
   // Saves a read, unread or star change made without a connection. False when there is no
-  // offline copy to hold it, so the caller reports the failure as before.
-  const enqueueEntryUpdates = (entryIds, updates) =>
+  // offline copy to hold it, so the caller reports the failure as before. `mayBeTaken`: it was
+  // sent, and only the answer is missing.
+  const enqueueEntryUpdates = (entryIds, updates, { mayBeTaken = false } = {}) =>
     exclusive(async () => {
       await reactivate()
       if (!(await isAvailable())) {
@@ -306,17 +350,18 @@ export const createOfflineRuntime = ({
       // Lists on their way do not have this change: the sync ends, and the next one sends it first.
       listRequests?.abort()
       const store = await getStore()
-      const stored = await loadEntries()
+      const ids = [...new Set(entryIds.map(Number))]
+      const stored = await readStored(store, ids)
       const changed = new Map()
       const updatedEntries = []
-      for (const entryId of new Set(entryIds.map(Number))) {
+      for (const entryId of ids) {
         const entry = stored.get(entryId)
         changed.set(
           entryId,
           mergeEntryChange(records.get(entryId), { entryId, updates, entry, now: now() }),
         )
         if (entry) {
-          updatedEntries.push({ ...entry, ...updates })
+          updatedEntries.push(mayBeTaken ? withOwnChange(entry, updates) : { ...entry, ...updates })
         }
       }
       await writeRecords(store, changed)
@@ -377,9 +422,14 @@ export const createOfflineRuntime = ({
       // A server that cannot answer the query: every change is sent as it is.
       changedOnServer = new Map()
     }
+    const stored = await readStored(
+      store,
+      snapshot.map(({ entryId }) => entryId),
+    )
     const { sends, settled, conflicts } = planReplay(snapshot, (entryId) => {
       const entry = changedOnServer.get(entryId)
-      return entry && { status: entry.status, starred: entry.starred, changedAt: entry.changed_at }
+      const changedAt = stored.get(entryId)?.changed_here ? null : entry?.changed_at
+      return entry && { status: entry.status, starred: entry.starred, changedAt }
     })
 
     const resolve = async (resolved) => {
@@ -392,7 +442,6 @@ export const createOfflineRuntime = ({
     }
 
     // A conflict leaves the copy showing what the server has.
-    const stored = await loadEntries()
     const corrected = conflicts
       .filter(({ entryId }) => stored.has(entryId))
       .map(({ entryId, field, value }) => ({ ...stored.get(entryId), [field]: value }))
@@ -403,6 +452,15 @@ export const createOfflineRuntime = ({
     for (const { field, value, entries: group } of sends) {
       for (let start = 0; start < group.length; start += REPLAY_BATCH_SIZE) {
         const batch = group.slice(start, start + REPLAY_BATCH_SIZE)
+        // Noted before sending: the server may take these without the answer getting here.
+        const kept = await readStored(
+          store,
+          batch.map(({ entryId }) => entryId),
+        )
+        await writeEntries(
+          store,
+          [...kept.values()].map((entry) => withOwnChange(entry)),
+        )
         try {
           await api.put("/v1/entries", {
             entry_ids: batch.map(({ entryId }) => entryId),
@@ -440,82 +498,6 @@ export const createOfflineRuntime = ({
     return validateMinifluxEntryList(response).entries.filter((entry) => isKeepable(entry))
   }
 
-  const getImageBudget = async (keptBytes) => {
-    const estimate = await storage.estimate().catch(() => null)
-    if (!estimate?.quota) {
-      return FALLBACK_IMAGE_BUDGET_BYTES
-    }
-    // Leave half of the remaining origin quota to everything else.
-    const free = Math.max(0, estimate.quota - (estimate.usage ?? 0))
-    return Math.min(DEFAULT_IMAGE_BUDGET_BYTES, keptBytes + free / 2)
-  }
-
-  const syncImages = async (store, orderedEntries, isCurrent) => {
-    const groups = new Map()
-    for (const entry of orderedEntries) {
-      for (const group of collectEntryImages(entry)) {
-        const existing = groups.get(group.url)
-        if (existing) {
-          existing.entryIds.push(entry.id)
-        } else {
-          groups.set(group.url, { ...group, entryIds: [entry.id] })
-        }
-      }
-    }
-
-    const storedImages = await store.getAll("images")
-    const stored = new Map(storedImages.map((record) => [record.url, record]))
-    const unused = [...stored.values()].filter(({ url }) => !groups.has(url))
-    await imageCache.remove(unused)
-    await store.write("images", { remove: unused.map(({ url }) => url) })
-
-    const keptBytes = [...stored.values()]
-      .filter(({ url }) => groups.has(url))
-      .reduce((total, { bytes }) => total + bytes, 0)
-    const budget = await getImageBudget(keptBytes)
-    const syncedAt = now()
-    const keep = []
-    const evict = []
-    let total = 0
-    let downloads = 0
-    const pending = [...groups.values()]
-
-    // Newest entries first: once the budget is reached, older images are dropped.
-    while (pending.length > 0 && isCurrent()) {
-      const batch = pending.splice(0, IMAGE_DOWNLOAD_CONCURRENCY)
-      const results = await Promise.all(
-        batch.map((group) => {
-          if (stored.has(group.url)) {
-            return stored.get(group.url)
-          }
-          if (total >= budget || downloads >= MAX_IMAGE_DOWNLOADS_PER_SYNC) {
-            return null
-          }
-          downloads += 1
-          return imageCache.download(group)
-        }),
-      )
-      for (const [index, result] of results.entries()) {
-        if (!result) {
-          continue
-        }
-        if (total + result.bytes > budget) {
-          evict.push(result)
-          continue
-        }
-        total += result.bytes
-        keep.push({ ...result, entryIds: batch[index].entryIds, lastUsedAt: syncedAt })
-      }
-    }
-
-    if (!isCurrent()) {
-      await imageCache.remove([...keep, ...evict].filter(({ url }) => !stored.has(url)))
-      return
-    }
-    await imageCache.remove(evict)
-    await store.write("images", { put: keep, remove: evict.map(({ url }) => url) })
-  }
-
   // Sends what waits. Null when there is no copy to refresh, or while those changes cannot be sent.
   const beginSync = async () => {
     const limit = getSettings().offlineArticleLimit
@@ -532,14 +514,18 @@ export const createOfflineRuntime = ({
       return null
     }
     listRequests = new AbortController()
+    takenChanges.listsAsked()
     return { isCurrent, limit, sent, signal: listRequests.signal }
   }
 
   const requestLists = async ({ limit, sent, signal }) => {
     // The app has just loaded these on startup; when the replay sent nothing they are still the
-    // server's answer, so they are kept instead of being requested a second time.
-    const getSnapshot = (path) =>
-      (sent === 0 ? recentSnapshot(path) : undefined) ?? api.get(path, { signal })
+    // server's answer, so they are kept instead of being requested a second time. The counters
+    // also move with what was read here since.
+    const getSnapshot = (path) => {
+      const isCurrent = sent === 0 && !(path === COUNTERS_PATH && takenChanges.hasAny())
+      return (isCurrent ? recentSnapshot(path) : undefined) ?? api.get(path, { signal })
+    }
     try {
       const [snapshots, unread, starred] = await Promise.all([
         Promise.all(OFFLINE_SNAPSHOT_PATHS.map((path) => getSnapshot(path))),
@@ -563,7 +549,10 @@ export const createOfflineRuntime = ({
 
     // This tab's changes were sent or settled before the lists were requested; none came since.
     const store = await getStore()
-    const nextEntries = new Map([...unread, ...starred].map((entry) => [entry.id, entry]))
+    // What the server took meanwhile may be missing from them.
+    const nextEntries = new Map(
+      [...unread, ...starred].map((entry) => [entry.id, takenChanges.applyToListed(entry)]),
+    )
     const current = await loadEntries()
     const removed = [...current.keys()].filter((id) => !nextEntries.has(id))
     await writeEntries(store, [...nextEntries.values()], removed)
@@ -583,6 +572,7 @@ export const createOfflineRuntime = ({
       ],
     })
     account.meta = meta
+    takenChanges.listsKept()
     publish.setAvailable(true)
     return { store, entries: [...nextEntries.values()], isCurrent }
   }
@@ -688,6 +678,7 @@ export const createOfflineRuntime = ({
     getServerVersionForResume,
     getSummary,
     isAvailable: () => exclusive(isAvailable),
+    keepTakenChange,
     readEntry,
     readEntryList,
     readSnapshot,

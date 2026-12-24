@@ -42,9 +42,12 @@ const runtime = {
     calls.push(["read", url])
     return runtime.result
   },
-  enqueueEntryUpdates: async (entryIds, updates) => {
-    calls.push(["enqueue", entryIds, updates])
+  enqueueEntryUpdates: async (entryIds, updates, options) => {
+    calls.push(["enqueue", entryIds, updates, ...(options ? [options] : [])])
     return runtime.queued
+  },
+  keepTakenChange: async (entryIds, updates) => {
+    calls.push(["taken", entryIds, updates])
   },
   discardChanges: async (entryIds, updates) => {
     calls.push(["discard", entryIds, updates])
@@ -180,8 +183,15 @@ test("a change made without a connection is saved and reported as done", async (
   )
 
   assert.equal(result, undefined)
-  assert.deepEqual(calls, [["enqueue", [1], { status: "read" }]])
+  // It was sent, and nobody knows whether it arrived.
+  assert.deepEqual(calls, [["enqueue", [1], { status: "read" }, { mayBeTaken: true }]])
   assert.equal(offlineState.get().unreachable, true)
+
+  calls.length = 0
+  offlineState.setKey("available", true)
+  globalThis.navigator.onLine = false
+  await withOfflineQueue(() => assert.fail("sent"), [1], { starred: true })
+  assert.deepEqual(calls, [["enqueue", [1], { starred: true }]])
 })
 
 test("a change that cannot be saved fails as before", async () => {
@@ -214,8 +224,14 @@ test("an online change first discards saved changes of the same entries", async 
 
   assert.deepEqual(
     calls.map(([name]) => name),
-    ["discard", "send"],
+    ["discard", "send", "taken"],
   )
+})
+
+test("with offline reading off, a change the server took is not kept", async () => {
+  globalThis.__offlineSettings.offlineArticleLimit = 0
+  await withOfflineQueue(async () => ({ ok: true }), [1], { status: "read" })
+  assert.deepEqual(calls, [])
 })
 
 test("clearing resets the visible state and the stored copy", async () => {
