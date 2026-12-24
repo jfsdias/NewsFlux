@@ -405,8 +405,14 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   for (const id of ["NF-0907-1", "NF-0907-2-420", "NF-0907-3", "NF-0907-4-951", "NF-0907-5"]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0702-")).length, 4)
-  for (const id of ["NF-0702-1-420", "NF-0702-1-466", "NF-0702-1-951", "NF-0702-2"]) {
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-0702-")).length, 5)
+  for (const id of [
+    "NF-0702-1-420",
+    "NF-0702-1-466",
+    "NF-0702-1-951",
+    "NF-0702-2",
+    "NF-0702-3-416",
+  ]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-DATE-")).length, 6)

@@ -1,11 +1,12 @@
 // NF-0702: how many of a source's stories of the last day another source also ran. Read from the
 // headline rows the Home panorama keeps on the device (home-panorama-cache.js) and matched by the
-// same rule as the Home stories, so nothing is requested, stored or sent. The match compares
-// headlines: a story another source told in quite other words is missed, so the number is a floor.
+// same rule as the Home stories, so nothing is requested, stored or sent. The number is close, not
+// exact: a story another source told in quite other words is missed, and now and then two stories
+// with alike headlines count as one.
 // Pure, no I/O; the hook is useSourceOverlap.js.
 /* eslint-disable import/extensions -- Native Node ESM tests import these modules directly. */
 import { groupHomeStories } from "./home-editorial-intelligence.js"
-import { livePanoramaRows, outletMember } from "./home-panorama.js"
+import { livePanoramaRows, outletMember, PANORAMA_ROW_LIMIT } from "./home-panorama.js"
 import { outletOf } from "./story-outlets.js"
 /* eslint-enable import/extensions */
 
@@ -14,8 +15,14 @@ const OVERLAP_MIN_STORIES = 3
 // The rows are as old as the last visit to Home. Past this their last day is not the reader's.
 export const OVERLAP_MAX_AGE_MS = 3 * 60 * 60_000
 
-/** The rows to compare: the last day's, or none when the newest one is too old to speak for it. */
+/**
+ * The rows to compare: the last day's, or none when they do not speak for it — the newest one is too
+ * old, or the day was so full that the device kept only its newest part.
+ */
 export const overlapRows = (rows, { feedsById, now }) => {
+  if ((rows?.length ?? 0) >= PANORAMA_ROW_LIMIT) {
+    return []
+  }
   const live = livePanoramaRows(rows, { feedsById, now })
   const isFresh = live.some((row) => Date.parse(row.published_at) >= now - OVERLAP_MAX_AGE_MS)
   return isFresh ? live : []

@@ -649,6 +649,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "NF-0702-1-466", state: "PASSED" },
   { id: "NF-0702-1-951", state: "PASSED" },
   { id: "NF-0702-2", state: "PASSED" },
+  { id: "NF-0702-3-416", state: "PASSED" },
   { id: "LIST-DATE-1-420", state: "PASSED" },
   { id: "LIST-DATE-2-420", state: "PASSED" },
   { id: "LIST-DATE-3-951", state: "PASSED" },

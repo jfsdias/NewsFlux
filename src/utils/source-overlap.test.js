@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 /* eslint-disable import/extensions */
+import { PANORAMA_ROW_LIMIT } from "./home-panorama.js"
 import {
   countSourceStories,
   measureSourceOverlap,
@@ -93,6 +94,17 @@ test("headlines from an old visit to Home say nothing about the last day", () =>
   assert.deepEqual(measure(rows, newest + OVERLAP_MAX_AGE_MS), { 1: { total: 3, repeated: 0 } })
   assert.deepEqual(measure(rows, newest + OVERLAP_MAX_AGE_MS + 1), {})
   assert.deepEqual(overlapRows(undefined, { feedsById, now: NOW }), [])
+})
+
+test("a day too full for the device says nothing: only its newest part was kept", () => {
+  const rows = [
+    row(1, HARBOR),
+    row(1, FERRY),
+    row(1, LIBRARY),
+    ...Array.from({ length: PANORAMA_ROW_LIMIT - 4 }, () => row(4, AURORA, 5)),
+  ]
+  assert.equal(overlapRows(rows, { feedsById, now: NOW }).length, PANORAMA_ROW_LIMIT - 1)
+  assert.deepEqual(overlapRows([...rows, row(4, AURORA)], { feedsById, now: NOW }), [])
 })
 
 test("the count alone keeps the place of exactly the sources that get a number", () => {

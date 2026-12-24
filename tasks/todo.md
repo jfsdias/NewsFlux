@@ -36,7 +36,7 @@
 ## Sprint 4 — NF-E05 Story Groups (P1)
 
 - [x] **NF-0401 (S) — Reuse-first Story research inventory.** `DONE`: the simplest deterministic match was kept and calibrated (#301, #370, #387, #392): headlines in common words and figures, within one day, on the device, no provider call.
-- [x] **NF-0402 (M) — Home visual related coverage.** `DONE` (#465, #508, #509): conservative groups, how many sources, every article listed, "Show separately", original read state kept. The owner reviewed real groups in the terminal (#506) and the last round returned `GATE=PASS` on 2026-12-22 (at most 1 mixed group in 25); this replaces the `HOME_HARD_NEGATIVE_GATE=FAIL_FOR_PROMOTION` of the synthetic drafts #350/#351.
+- [x] **NF-0402 (M) — Home visual related coverage.** `DONE` (#465, #508, #509): conservative groups, how many sources, every article listed, "Show separately", original read state kept. The owner reviewed real groups in the terminal (#506) and the last round returned `GATE=PASS` on 2026-12-22 (at most 1 mixed group in 25, of three or more outlets; pairs were counted and did not decide); this replaces the `HOME_HARD_NEGATIVE_GATE=FAIL_FOR_PROMOTION` of the synthetic drafts #350/#351.
 - [x] **NF-0403 (S) — Group UX quality.** `DONE`. Detail group provenance, keyboard/touch accessibility and false-match controls; verify baseline diversity and performance in Home. Draft #355 (an offline audit of Home before #465) closed as superseded. Depends: 0402. Update 2026-12-20: delivered by #465 (merged; deployed 2026-12-20 at `0f44e78d`) — honest "N sources · M articles" counts, full member list and session-only "Show separately" with Undo.
 - [x] **Checkpoint S4:** `COMPLETED` (NF-0401..0403). Deterministic, explainable, reversible visual grouping; no experimental ranker automatically enabled.
 
@@ -56,7 +56,7 @@
 ## Sprint 7 — NF-E06 Feed quality (P2)
 
 - [x] **NF-0701 (M) — Feed health review.** `COMPLETED` (feed health dashboard delivered by #305). Reuse existing health/discovery APIs; surface errors, stale/inactive feeds, update frequency when actually available; label unavailable. Verify provider data and no side effects. Depends: S6.
-- [x] **NF-0702 (M, conditional) — Feed relevance review.** `DONE` (2026-12-24): the "Rarely opened" filter of the Sources page (NF-0907) says for each source both what was opened and how many of its stories of the last day other sources also ran ("Last day: 9 of 12 also in others"). It reads the headlines Home already keeps on the device, by the match the owner approved (NF-0402); no request, nothing stored, nothing written to Miniflux, nothing suggested or removed. See [NF-E08](../docs/NF-E08_LEARNED_SOURCE_AFFINITY.md). Earlier and separate: #306 (source review in the loaded Home sample) and #456 (Feed Triage).
+- [x] **NF-0702 (M, conditional) — Feed relevance review.** `DONE` (2026-12-24): the "Rarely opened" filter of the Sources page (NF-0907) says for each source both what was opened and how many of its stories of the last day other sources also ran ("Last day: 9 of 12 also in others"). It reads the headlines Home already keeps on the device, by the match of the Home stories (NF-0402); no request, nothing stored, nothing written to Miniflux, nothing suggested or removed. See [NF-E08](../docs/NF-E08_LEARNED_SOURCE_AFFINITY.md). Earlier and separate: #306 (source review in the loaded Home sample) and #456 (Feed Triage).
 - [x] **Checkpoint S7:** `COMPLETED` (NF-0701, NF-0702). Actionable quality review; no silent subscription changes.
 
 ## Sprint 8+ — NF-E07 Advanced workflows (P2/P3; HOLD_ARCHITECTURE)
@@ -68,7 +68,7 @@ Each item requires its own evidence-driven decision, then separate vertical slic
 - [ ] **NF-0803:** `HOLD_ARCHITECTURE`. Explicit productivity handoff/export using existing systems; no outbound automation without approval. Verify selection and privacy.
 - [ ] **NF-0804:** `HOLD_ARCHITECTURE`. Newsletter/non-RSS inputs; assess existing components/reuse, lawful access, no new ingestion unless justified. Verify source health/consent.
 - [ ] **NF-0805:** `HOLD_ARCHITECTURE`. Notes/highlights and annotations; define authority/export/ownership before persistence.
-- [x] **NF-0806:** `DONE` as Listen in the reader (#379), with the voices of the device: no text leaves it and there is no cost.
+- [x] **NF-0806:** `DONE` as Listen in the reader (#379), with the voices the browser offers, at no cost. A voice may be a network one of the system or browser: the text of the story then goes to its maker.
 - [ ] **Checkpoint S8+:** `HOLD_ARCHITECTURE`. Prioritize one at a time after actual usage; discard or park low-value items.
 
 ## Sprint 9 — NF-E08 Learned source affinity (P2)

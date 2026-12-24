@@ -14,8 +14,8 @@ import { countSourceStories, measureSourceOverlap, overlapRows } from "@/utils/s
  * "Home panorama" and "Group stories" on (without them Home keeps no headlines). No request.
  *
  * Comparing a day of headlines takes a moment on a phone, so it waits until the browser is idle:
- * until then `repeated` is null and the caller keeps the line's place, so nothing moves later. A
- * second look keeps the last numbers while it compares again.
+ * until then `repeated` is null and the caller keeps the line's place, so nothing moves later. Every
+ * press counts again: the headlines may be newer, or too old by now.
  */
 const useSourceOverlap = (active) => {
   const { groupHomeStories, homePanorama } = useStore(settingsState, {
@@ -39,7 +39,7 @@ const useSourceOverlap = (active) => {
         return
       }
       const rows = overlapRows(readPanoramaCache(account)?.rows, { feedsById, now: Date.now() })
-      setOverlap((current) => current ?? countSourceStories(rows))
+      setOverlap(countSourceStories(rows))
       cancelIdle = scheduleWhenIdle(() => setOverlap(measureSourceOverlap(rows, { feedsById })))
     }
     void load()
