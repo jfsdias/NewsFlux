@@ -34,7 +34,8 @@ export const createPanoramaRunRegistry = ({
       if (!result?.complete) {
         return null
       }
-      writeCache({ account, maxId: result.maxId, rows: result.rows })
+      const { cutAt, maxId, rows } = result
+      writeCache({ account, maxId, rows, ...(cutAt && { cutAt }) })
       lastCompleteLoadAtByAccount.set(account, now())
       return result
     })

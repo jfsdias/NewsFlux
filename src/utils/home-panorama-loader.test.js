@@ -323,3 +323,25 @@ test("maxPages 0 asks only for the unread ids and keeps the cached maxId", async
   assert.equal(result.rows.find(({ id }) => id === 402).status, "unread")
   assert.equal(result.rows.find(({ id }) => id === 400).status, "read")
 })
+
+test("a day fuller than the pages says when it was cut, and the next loads keep saying it", async () => {
+  const load = (cache, entries, options) =>
+    loadPanoramaRows({
+      cache,
+      api: makeServer(entries),
+      now: NOW,
+      isCurrent: () => true,
+      pageSize: 10,
+      maxPages: 3,
+      ...options,
+    })
+  const whole = await load(null, dayEntries(29))
+  assert.equal(whole.cutAt, null)
+  // Also when a row dated in the future leaves fewer rows than were read.
+  const full = [...dayEntries(39), entry(40, 1, -60)]
+  const cut = await load(null, full)
+  assert.equal(cut.rows.length, 29)
+  assert.equal(cut.cutAt, NOW)
+  const later = await load({ ...cacheOf(cut.rows, 40), cutAt: NOW - 1000 }, full)
+  assert.equal(later.cutAt, NOW - 1000)
+})

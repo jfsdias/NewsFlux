@@ -145,6 +145,7 @@
     "meta_paused": "Paused",
     "meta_unchecked": "Not checked yet",
     "meta_rarely_opened": "Opened %{opened} of %{seen} recent stories",
+    "meta_overlap": "Last 24 h: %{repeated} of %{total} also in others",
     "rarely_opened_note": "You see stories from these sources but rarely open them. Nothing changes unless you change it.",
     "pill_error": "Error",
     "pill_paused": "Paused",

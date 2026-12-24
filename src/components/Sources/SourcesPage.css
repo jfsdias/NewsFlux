@@ -434,6 +434,18 @@ button.sources-category-chevron:focus-visible {
   -webkit-box-orient: vertical;
 }
 
+/* NF-0702: the second line of a rarely opened source; its place is kept while it is counted. */
+.sources-feed-overlap {
+  display: block;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.sources-feed-overlap.is-pending {
+  visibility: hidden;
+}
+
 .sources-feed > .sources-more {
   margin-right: 4px;
 }
