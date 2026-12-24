@@ -1,9 +1,8 @@
 # Immersive reader — implementation spec
 
 The immersive reader is the default way a story opens. The lead image runs edge to edge at the top,
-fades into a tinted opening band, and the title sits low over the faded part. The story tint
-appears only in that opening and in the footer band; the body sits on the reader theme's neutral
-surface (see DESIGN.md, Read mode). On a reader up to 520px wide (phones, one page of an open
+fades into the page, and the title sits low over the faded part. Opening, body and footer wear one
+palette, the reading theme's (see DESIGN.md, section 4). On a reader up to 520px wide (phones, one page of an open
 Duo) the actions sit in one glass bar at the bottom; on a wider one, in a side rail of round glass
 buttons. Either replaces the top and bottom bars. **Settings › Appearance › Immersive reader**
 turns it off and brings back the classic reader unchanged (top bar, compact thumb bar, the hero image
@@ -22,38 +21,43 @@ Dark theme is the primary target. All copy is time-neutral.
 No existing setting was renamed. The coach flag lives in its own localStorage key so that resetting
 the reading settings does not show the guide again; **Reader tour › Show again** clears it.
 
-## Tint and contrast
+## Palette and contrast
 
-`src/utils/immersive-reader.js` (`deriveReaderTint`) turns the card tint (`card-tint.js`, sampled once
-per entry and cover by `useCardTint`, cached) into a reading palette per polarity, in OKLCH:
+`.imm-stage` paints the reading theme's surface (`--nf-surface-content`, `#000` on Black) and nothing
+paints over it: the hero's fade ends in that colour (`--imm-bg`) and the footer has no background of its
+own. Text and muted text are the theme's (`--nf-text-primary`, `--nf-text-secondary`).
 
-- **Dark:** background lightness clamped to 0.17–0.235 (the sampled L shifted down by 0.05), chroma
-  ≤ 0.045; text `#ECE6DC`, muted `#B8B0A4`, link at L 0.83 in the image hue.
-- **Light:** background L 0.95–0.97, chroma ≤ 0.022; text `#1F1B16`, muted `#5C554C`, link at L 0.47.
-- The background steps darker (dark) or lighter (light) until text, muted and link are all ≥ 4.5:1;
-  if the link still fails, its chroma is reduced. Nothing ships below AA.
+The story's own colour (`card-tint.js`, sampled once per entry and cover by `useCardTint`, cached) stays
+in the links of the body and the footer. `resolveBodyLinkColor` keeps the story hue only when it passes
+4.5:1 against the theme's surface, else the theme's link colour (ink on Light/Dark/Black), never the
+accent. `useReaderTint` publishes one shade per reading theme (`--story-link-*`) and CSS picks it.
 
-Measured on sample tints (unit tests, WCAG 2 ratios text / muted / link):
+The e2e scenarios recompute the ratios from the colours the browser actually paints (headline, meta line,
+paragraph, links, footer), and compare painted pixels beside the end of the opening, the body and the
+footer in every reading theme (IMMERSIVE-11).
 
-| Sampled tint | Dark background | Dark ratios          | Light background | Light ratios        |
-| ------------ | --------------- | -------------------- | ---------------- | ------------------- |
-| `#3A2A1F`    | `#291A10`       | 13.54 / 7.83 / 9.79  | `#FBEBE1`        | 14.73 / 6.32 / 5.98 |
-| `#1E2B3C`    | `#121F2F`       | 13.40 / 7.75 / 9.81  | `#E5F0FE`        | 14.86 / 6.38 / 5.94 |
-| `#FFD400`    | `#251D02`       | 13.48 / 7.79 / 9.92  | —                | —                   |
-| `#000000`    | `#0F0F0F`       | 15.44 / 8.93 / 11.08 | —                | —                   |
-| `#FFFFFF`    | `#1E1E1E`       | 13.43 / 7.77 / 9.63  | `#F5F5F5`        | 15.70 / 6.74 / 6.50 |
+**No image:** the hero is a soft glow (two radial gradients in the feed's colour, `fallbackTint` by feed
+id, over the page), never a flat grey block, at a shorter height (`clamp(200px, 36vh, 320px)`).
 
-The e2e scenarios recompute the ratio from the colours the browser actually paints (paragraph, meta
-line and link against the stage background), at every covered size and theme.
+## Text sheet ("Aa")
 
-Both palettes are written as CSS variables (`--imm-*-dark`, `--imm-*-light`); CSS picks one from the
-app theme or the reader theme (dark / black / warm night vs light / sepia). The tint is painted
-only by `.imm-hero` and `.imm-footer`; `.imm-stage` and the body use `--nf-surface-content` (`#000`
-on Black). Body links follow `resolveBodyLinkColor`: the story hue only when it passes 4.5:1 against
-the body surface, else the theme's link colour (ink on Light/Dark/Black), never the accent.
+The sheet opens on the six styles and the size; **Customize** holds the rest. A style
+(`src/utils/reader-styles.js`) sets five settings together and has no state of its own: the one in use
+is found by comparing, so changing any choice leaves it.
 
-**No image:** the hero is a tinted gradient (two radial glows from the feed's colour over the tint,
-`fallbackTint` by feed id), never a flat grey block, at a shorter height (`clamp(200px, 36vh, 320px)`).
+| Style       | Theme      | Font             | Size  | Line height | Width  |
+| ----------- | ---------- | ---------------- | ----- | ----------- | ------ |
+| Standard    | Auto       | System           | 18 px | Default     | Medium |
+| Compact     | Auto       | System           | 16 px | Compact     | Medium |
+| Comfortable | Auto       | System           | 21 px | Relaxed     | Medium |
+| Book        | Sepia      | Source Serif Pro | 19 px | Relaxed     | Medium |
+| Night       | Warm night | Source Serif Pro | 19 px | Relaxed     | Medium |
+| Focus       | Black      | System           | 19 px | Relaxed     | Narrow |
+
+Choices made by hand are saved in `readerOwnStyle` when a style replaces them, and **Back to my own
+style** brings them back; two sets made by hand change places. A ready-made style in another size does not
+replace a set already saved. `useReaderResizeAnchor` keeps the line being read in place when the text
+reflows, again when a font that had to be fetched arrives.
 
 ## Layout
 
@@ -71,7 +75,7 @@ the body surface, else the theme's link colour (ink on Light/Dark/Black), never 
 
 `resolveWideScreenMode` applies the setting only when the reader is at least 820px wide:
 
-- **Fill** (default): the tint fills the whole width.
+- **Fill** (default): the page fills the whole width.
 - **Bars**: a 720px column centred on black.
 - **Blurred**: the same column over a blurred, darkened enlargement of the hero. Falls back to Fill
   without an image or with reduced transparency.
@@ -143,12 +147,12 @@ selection wins).
 
 ## Tests
 
-- Unit: `src/utils/immersive-reader.test.js` (contrast across tints and polarities, wide-mode rules,
-  rail order, pull, coach), `src/utils/reader-escape.test.js` (coach deferral).
-- E2E: `e2e/immersive-reader.spec.js`, `IMMERSIVE-1…10` (contract 61), on the invented `immersive`
+- Unit: `src/utils/immersive-reader.test.js` (link contrast, wide-mode rules, rail order, pull, coach),
+  `src/utils/reader-styles.test.js`, `src/utils/reader-escape.test.js` (coach deferral).
+- E2E: `e2e/immersive-reader.spec.js` (`IMMERSIVE-1…10`), `e2e/reader-story-tint.spec.js`
+  (`IMMERSIVE-11`, `12`) and `e2e/reader-styles.spec.js` (`READER-STYLE-1…5`), on the invented `immersive`
   dataset (photo-like heroes drawn by the mock server, two stories without images). Other specs start
   with the coach already seen (`readerCoach` fixture option).
 
-Mutation checks (each fails `immersive-reader.spec.js`): dropping the tint style fails IMMERSIVE-1
-(light); showing the coach mark on every open fails IMMERSIVE-2, 7, 9, 10 and the replay scenario;
+Mutation checks: a background on the footer or on the opening fails IMMERSIVE-11; showing the coach mark on every open fails IMMERSIVE-2, 7, 9, 10 and the replay scenario;
 letting the text column run under the rail (end padding 20px) fails IMMERSIVE-1 at 678.

@@ -1,3 +1,4 @@
+import { isSameColour, paintedColour } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 const parseRgb = (value) =>
@@ -55,7 +56,7 @@ for (const [theme, width, locale] of [
   ["warm-night", 430, "en-US"],
   ["light", 430, "en-US"],
 ]) {
-  test(`IMMERSIVE-11-${theme}-${width}: neutral body and tinted ends`, async ({
+  test(`IMMERSIVE-11-${theme}-${width}: one palette from the opening to the footer`, async ({
     openApp,
     mock,
   }) => {
@@ -79,51 +80,68 @@ for (const [theme, width, locale] of [
         expect(crossing).toEqual([])
       }
       await expect(page.locator(".article-content")).toHaveAttribute("data-tint-source", "image")
-      await expect(page.locator(".imm-hero__fade")).toHaveCSS("background-image", /linear-gradient/)
+      // The links wear the image's colour as soon as it is known, through a short transition.
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              getComputedStyle(document.querySelector(".article-body a")).color ===
+              getComputedStyle(document.querySelector(".article-end__original")).color,
+          ),
+        )
+        .toBe(true)
       const colors = await page.evaluate(() => {
-        const root = document
-        const css = (selector) => getComputedStyle(root.querySelector(selector))
-        const region = (selector, ...roles) => [
-          css(selector).backgroundColor,
-          ...roles.map((role) => css(role).color),
-        ]
+        const css = (selector) => getComputedStyle(document.querySelector(selector))
+        const probe = document.createElement("div")
+        probe.style.color = css(".article-container").getPropertyValue("--nf-surface-content")
+        document.body.append(probe)
+        const surface = getComputedStyle(probe).color
+        probe.remove()
         return {
-          surface: css(".article-container").getPropertyValue("--nf-surface-content").trim(),
-          body: region(".imm-stage", ".article-body p", ".article-body a"),
-          hero: region(".imm-hero", ".article-title", ".imm-hero .article-date"),
-          footer: region(
-            ".imm-footer",
+          surface,
+          page: css(".imm-stage").backgroundColor,
+          fade: css(".imm-hero__fade").backgroundImage,
+          title: css(".article-title").color,
+          primary: css(".article-end__done").color,
+          text: [
+            ".article-title",
+            ".imm-hero .article-date",
+            ".article-body p",
+            ".article-body a",
             ".article-end__done",
             ".article-end__from",
             ".article-end__original",
-          ),
-          tint: css(".article-content").getPropertyValue("--imm-bg").trim(),
+          ].map((selector) => css(selector).color),
         }
       })
-      await expect(page.locator(".imm-stage")).toHaveCSS(
-        "background-color",
-        theme === "black"
-          ? "rgb(0, 0, 0)"
-          : await page.evaluate((value) => {
-              const el = document.createElement("div")
-              el.style.color = value
-              return el.style.color
-            }, colors.surface),
-      )
-      expect(colors.hero[0]).toBe(colors.footer[0])
-      expect(colors.hero[0]).not.toBe(colors.body[0])
-      expect(colors.hero[0]).toBe(
-        await page.evaluate((value) => {
-          const el = document.createElement("div")
-          el.style.color = value
-          return el.style.color
-        }, colors.tint),
-      )
-      for (const name of ["body", "hero", "footer"]) {
-        const [bg, ...inks] = colors[name]
-        const ratios = inks.map((ink) => contrastRatio(ink, bg))
-        console.log(theme, name, ratios.map((x) => x.toFixed(2)).join("/"))
-        expect(Math.min(...ratios)).toBeGreaterThanOrEqual(4.5)
+      // The opening fades into the page, and the page is the reading theme's own surface.
+      expect(colors.page).toBe(theme === "black" ? "rgb(0, 0, 0)" : colors.surface)
+      expect(colors.fade).toContain(`${colors.page} 100%`)
+      expect(colors.title).toBe(colors.primary)
+      for (const ink of colors.text) {
+        expect(contrastRatio(ink, colors.page)).toBeGreaterThanOrEqual(4.5)
+      }
+      // As painted, beside the text: where the photo ends, the body and the footer. The floating bar
+      // casts a shadow on its way out, so each place is read until it rests.
+      for (const [selector, block, up] of [
+        [".imm-hero__media", "start", 1],
+        [".article-body p", "center", 8],
+        [".imm-footer", "end", 8],
+      ]) {
+        await expect(async () => {
+          const { bottom, left } = await page
+            .locator(selector)
+            .last()
+            .evaluate((node, where) => {
+              node.scrollIntoView({ block: where })
+              return {
+                bottom: node.getBoundingClientRect().bottom,
+                left: document.querySelector(".imm-stage").getBoundingClientRect().left,
+              }
+            }, block)
+          const painted = await paintedColour(page, left + 4, bottom - up)
+          expect(isSameColour(painted, parseRgb(colors.page)), `${selector} ${painted}`).toBe(true)
+        }).toPass({ timeout: 5000 })
       }
       await expect(page.locator(".article-body a").first()).toHaveCSS(
         "text-decoration-line",

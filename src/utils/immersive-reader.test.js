@@ -2,12 +2,10 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 const {
-  deriveReaderTint,
   resolveBodyLinkColor,
   fitReaderRail,
   getReaderBarRoom,
   isReaderBarLayout,
-  deriveReaderTints,
   PULL_TO_NEXT_THRESHOLD,
   READER_MIN_CONTRAST,
   resolvePullToNext,
@@ -19,76 +17,6 @@ const {
 const { contrastRatio, fallbackTint, hexToRgb, srgbToOklch } = await import(
   new URL("card-tint.js", import.meta.url)
 )
-
-// Card tints (Catch up), vivid image colours and edge cases.
-const SAMPLES = [
-  "#3A2A1F",
-  "#1E2B3C",
-  "#24331F",
-  "#402030",
-  "#000000",
-  "#FFFFFF",
-  "#FFD400",
-  "#00FFFF",
-  "#FF0000",
-  "#7A7A7A",
-  [224, 122, 79],
-  [112, 74, 140],
-  { l: 0.6, c: 0.3, h: 140 },
-  ...[1, 2, 3, 4, 5, 6].map((feedId) => fallbackTint(feedId).tint),
-]
-
-for (const polarity of ["dark", "light"]) {
-  test(`every ${polarity} reading tint keeps text, muted text and links at AA or better`, () => {
-    for (const sample of SAMPLES) {
-      const tint = deriveReaderTint(sample, polarity)
-      const background = hexToRgb(tint.background)
-      for (const [role, colour] of [
-        ["text", tint.text],
-        ["muted", tint.muted],
-        ["link", tint.link],
-      ]) {
-        const ratio = contrastRatio(background, hexToRgb(colour))
-        assert.ok(
-          ratio >= READER_MIN_CONTRAST,
-          `${polarity} ${JSON.stringify(sample)} ${role}: ${ratio.toFixed(2)}`,
-        )
-        assert.equal(Number(ratio.toFixed(6)), Number(tint.contrast[role].toFixed(6)))
-      }
-    }
-  })
-}
-
-test("the dark tint is a deep, muted tone of the image's hue", () => {
-  const tint = deriveReaderTint("#3A6EA5", "dark")
-  const oklch = srgbToOklch(hexToRgb(tint.background))
-  assert.ok(oklch.l >= 0.16 && oklch.l <= 0.24, `L ${oklch.l}`)
-  assert.ok(oklch.c <= 0.046, `C ${oklch.c}`)
-  const sourceHue = srgbToOklch(hexToRgb("#3A6EA5")).h
-  assert.ok(Math.abs(oklch.h - sourceHue) < 12, `hue ${oklch.h} vs ${sourceHue}`)
-  // Body text comfortably beyond AA on the darkest and the lightest dark tint.
-  assert.ok(tint.contrast.text >= 10, `text ${tint.contrast.text}`)
-})
-
-test("the light tint is a pale wash, never a grey block", () => {
-  const tint = deriveReaderTint("#3A6EA5", "light")
-  const oklch = srgbToOklch(hexToRgb(tint.background))
-  assert.ok(oklch.l >= 0.94, `L ${oklch.l}`)
-  assert.ok(oklch.c > 0.005, `C ${oklch.c}`)
-})
-
-test("a vivid, bright colour is clamped down rather than read on", () => {
-  const tint = deriveReaderTint("#FFD400", "dark")
-  const oklch = srgbToOklch(hexToRgb(tint.background))
-  assert.ok(oklch.l <= 0.24)
-  assert.ok(oklch.c <= 0.046)
-})
-
-test("both polarities come together for CSS to choose from", () => {
-  const tints = deriveReaderTints("#24331F")
-  assert.deepEqual(Object.keys(tints), ["dark", "light"])
-  assert.notEqual(tints.dark.background, tints.light.background)
-})
 
 test("wide-screen mode resolution", () => {
   const wide = WIDE_SCREEN_MIN_WIDTH

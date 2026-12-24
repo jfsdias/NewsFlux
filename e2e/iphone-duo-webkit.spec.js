@@ -1,7 +1,7 @@
 // eslint-disable-next-line import/no-relative-parent-imports -- exercise every layout offered by the product.
 import { ARTICLE_LIST_LAYOUT_OPTIONS } from "../src/utils/settings-options.js"
 
-import { cards, hitExtents } from "./support/app.js"
+import { cards, customizeText, hitExtents } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /*
@@ -337,14 +337,15 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
       const sheetBox = await boxOf(modal)
       expect.soft(sheetBox.left, name).toBeGreaterThan(483)
       if (action === "text") {
+        await customizeText(modal)
         const cutLabels = await modal
-          .locator(".reader-sheet__theme > span:last-child")
+          .locator(".reader-sheet__style > span:last-child, .reader-sheet__theme > span:last-child")
           .evaluateAll((labels) =>
             labels
               .filter((label) => label.scrollWidth > label.clientWidth + 1)
               .map((label) => label.textContent),
           )
-        expect.soft(cutLabels, "theme names in full").toEqual([])
+        expect.soft(cutLabels, "style and theme names in full").toEqual([])
       }
       await page.keyboard.press("Escape")
       await expect(modal).toBeHidden()

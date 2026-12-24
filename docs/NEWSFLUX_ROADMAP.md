@@ -631,7 +631,7 @@ Conditions such as BASELINE_AUDIT_REQUIRED, AFTER_DESIGN_00, DEVICE_REQUIRED and
 | READER-MEDIA-01A                                | **COMPLETED** | PR #70 merged as `2a858ede20e02c2c6532fa32bae4468cb64c30ea`; lazy media/player initialization is complete                                                                         |
 | READER-MEASURE-01                               | **COMPLETED** | PR #44 merged and promoted at `118ecb2c63f7df3583d0f2524b5cc8c62bd518c1`; bounded 40–58ch prose measure; width 75 visually unchanged; real-device gate not executed (nonblocking) |
 | READER-PROGRESS-01                              | **COMPLETED** | Stateless progress line (#379, `src/components/Article/ReadingProgress.jsx`); persisted reading position remains architecture-gated                                               |
-| READER-PRESETS-01                               | **PARTIAL**   | Typography, width and theme are together in the "Aa" sheet (`725f75f0`); named presets not built, owner decision                                                                  |
+| READER-PRESETS-01                               | **COMPLETED** | Six styles in the "Aa" sheet, own choices kept, the rest under Customize; one palette from opening to footer in the immersive reader (owner, 2026-12-24)                          |
 
 ### 3.5 Visual-cohesion packages
 

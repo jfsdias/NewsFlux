@@ -127,11 +127,6 @@ const ArticleDetail = forwardRef((_, ref) => {
     scrollMode: isBelowMedium || hasCoarsePointer,
     sessionRevision,
   })
-  useReaderResizeAnchor({
-    entryId: activeContent.id,
-    scrollMode: isBelowMedium || hasCoarsePointer,
-    scrollRef: scrollContainerRef,
-  })
   useReadingSignalReader({
     entry: activeContent,
     scrollRef: scrollContainerRef,
@@ -147,10 +142,17 @@ const ArticleDetail = forwardRef((_, ref) => {
     immersiveReader,
     lightboxSlideAnimation,
     markReadBy,
+    readerLineHeight,
     readerWideMode,
     showFeedIcon,
     titleAlignment,
   } = useStore(articleDetailSettingsState)
+  useReaderResizeAnchor({
+    entryId: activeContent.id,
+    scrollMode: isBelowMedium || hasCoarsePointer,
+    scrollRef: scrollContainerRef,
+    textLayout: [articleWidth, fontFamily, fontSize, readerLineHeight].join("|"),
+  })
   const immersive = immersiveReader
   const readerTint = useReaderTint(activeContent, { enabled: immersive })
   const articleRef = useRef(null)

@@ -2,10 +2,9 @@ import { useState } from "react"
 
 /**
  * The immersive reader's hero: the story's lead image edge to edge at the top of the reader (under
- * the status area and the floating Back button), fading through a long gradient into the reading
- * tint. The title block (children) sits low over the faded part. The hero's height is reserved by
- * CSS, so nothing moves when the image arrives; a missing or broken image leaves the tinted
- * gradient from the feed's colour.
+ * the status area and the floating Back button), fading through a long gradient into the page. The
+ * title block (children) sits low over the faded part. The hero's height is reserved by CSS, so
+ * nothing moves when the image arrives; a missing or broken image leaves a glow in the feed's colour.
  *
  * @param {{ alt?: string, children: import("react").ReactNode, src?: string | null }} props
  */

@@ -1,3 +1,4 @@
+import { customizeText } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 // The classic reader (Settings › Appearance › Immersive reader off): this spec covers its bars;
@@ -27,13 +28,15 @@ for (const width of [466, 884]) {
       route.fulfill({ json: { ...entry, content: body } }),
     )
     await page.goto("/all/entry/1")
-    const openSheet = () =>
-      page
+    const openSheet = async () => {
+      await page
         .getByRole("button", {
           name: width === 466 ? "Text" : "Text and reading options",
           exact: true,
         })
         .click()
+      await customizeText(page.getByRole("dialog", { name: "Text" }))
+    }
     const toggle = page.getByRole("switch", { name: "Optimized reading" })
     const article = page.locator(".article-body")
     // Feed markup prefixes ids (`feed-anchor-`) to prevent DOM clobbering, and drops data-* attributes.

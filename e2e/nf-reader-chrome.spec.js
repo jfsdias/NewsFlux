@@ -1,3 +1,4 @@
+import { customizeText } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 // The classic reader (Settings › Appearance › Immersive reader off): this spec covers its bars;
@@ -101,7 +102,10 @@ for (const { width, height, phone } of VIEWPORTS) {
       })
 
       await test.step("Aa sheet opens, toggles Optimized reading, closes with ESC and returns focus", async () => {
-        const openText = () => aa.click()
+        const openText = async () => {
+          await aa.click()
+          await customizeText(page.getByRole("dialog", { name: "Text" }))
+        }
         const textTrigger = aa
         await openText()
         const sheet = page.getByRole("dialog", { name: "Text" })
