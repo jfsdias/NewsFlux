@@ -17,7 +17,7 @@ globalThis.localStorage = {
 
 import { createServerAffinityStore } from "../utils/prominence/server-affinity.js"
 
-import { createPageSession } from "./useProminence.js"
+import { createPageSession, createTitleWindow } from "./useProminence.js"
 
 const createFakeClock = () => {
   let now = 0
@@ -238,4 +238,41 @@ test("session: lifecycle — replacing a scope mid-flight neither blocks nor orp
     "cosine 0.95 -> serverAffinity 1 from the cache, without any new request",
   )
   assert.equal(calls.length, 2, "the remount reuses the cache: no extra request")
+})
+
+test("window: who asks while it loads waits for the same request and finds the rows", async () => {
+  const answer = deferred()
+  const window = createTitleWindow()
+  const now = 1_000_000
+  let calls = 0
+  const fetchWindow = () => {
+    calls += 1
+    return answer.promise
+  }
+  void window.refresh(fetchWindow, now)
+  // The list was drawn again before the answer: its effect asks a second time.
+  let seen
+  const second = window.refresh(fetchWindow, now + 50).then(() => {
+    seen = window.read(now + 60)
+    return null
+  })
+  await tick()
+  assert.equal(seen, undefined, "the second caller does not go on without the window")
+  answer.resolve({ entries: [{ id: 7, feed_id: 2, title: "a harbour reopens" }] })
+  await second
+  assert.equal(calls, 1)
+  assert.deepEqual(
+    seen.map(({ id }) => id),
+    [7],
+  )
+})
+
+test("window: a failed request leaves the coverage neutral for everyone who waited", async () => {
+  const answer = deferred()
+  const window = createTitleWindow()
+  const first = window.refresh(() => answer.promise, 1000)
+  const second = window.refresh(() => answer.promise, 1010)
+  answer.reject(new Error("offline"))
+  await Promise.all([first, second])
+  assert.equal(window.read(1020), null)
 })
