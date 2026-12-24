@@ -31,6 +31,7 @@ import { polyglotState } from "@/hooks/useLanguage"
 import useModalToggle from "@/hooks/useModalToggle"
 import useReadingAffinity from "@/hooks/useReadingAffinity"
 import useSourceActions from "@/hooks/useSourceActions"
+import useSourceOverlap from "@/hooks/useSourceOverlap"
 import { setActiveContent } from "@/store/contentState"
 import {
   dataState,
@@ -80,6 +81,17 @@ const feedMeta = ({ health, polyglot, rarely }) => {
   }
 }
 
+// NF-0702: the second line under "Opened 3 of 60": how much of the source the others also ran. The
+// line keeps its place, unseen, while the headlines are compared.
+const FeedOverlap = ({ overlap: { repeated, total }, polyglot }) => (
+  <span
+    className={classNames("sources-feed-overlap", repeated === null && "is-pending")}
+    data-testid="source-overlap"
+  >
+    {polyglot.t("sources.meta_overlap", { repeated: repeated ?? total, total })}
+  </span>
+)
+
 const FilterChip = ({ count, label, pressed, statusIcon, testId, tone, onClick }) => (
   <button
     aria-pressed={pressed}
@@ -97,7 +109,7 @@ const FilterChip = ({ count, label, pressed, statusIcon, testId, tone, onClick }
   </button>
 )
 
-const FeedRow = ({ actions, feed, health, homeTarget, polyglot, rarely }) => {
+const FeedRow = ({ actions, feed, health, homeTarget, overlap, polyglot, rarely }) => {
   const feedTarget = createEntityHomeTarget("feed", feed.id)
   const isHomePage = isSameHomeTarget(homeTarget, feedTarget)
   const retrying = actions.retryingFeedIds?.has(String(feed.id)) ?? false
@@ -114,6 +126,7 @@ const FeedRow = ({ actions, feed, health, homeTarget, polyglot, rarely }) => {
         <span className="sources-feed-text">
           <span className="sources-feed-title">{feed.title}</span>
           <span className="sources-feed-meta">{feedMeta({ health, polyglot, rarely })}</span>
+          {rarely && overlap && <FeedOverlap overlap={overlap} polyglot={polyglot} />}
         </span>
         <CountBadge
           count={feed.unreadCount}
@@ -167,6 +180,7 @@ const CategoryCard = ({
   expanded,
   feeds,
   healthByFeed,
+  overlapByFeed,
   polyglot,
   rarelyOpened,
   totalFeeds,
@@ -293,6 +307,7 @@ const CategoryCard = ({
             feed={feed}
             health={healthByFeed.get(feed.id)}
             homeTarget={actions.homeTarget}
+            overlap={overlapByFeed?.get(String(feed.id)) ?? null}
             polyglot={polyglot}
             rarely={rarelyOpened?.get(String(feed.id)) ?? null}
           />
@@ -367,6 +382,7 @@ const SourcesPage = () => {
       ? SOURCE_HEALTH_FILTERS.ALL
       : requestedFilter
   const rarelyOnly = activeFilter === RARELY_OPENED_FILTER
+  const overlapByFeed = useSourceOverlap(rarelyOnly)
   // The health filter the list applies: "unread" and the rarely-opened filter are handled
   // separately, everything else is a health filter (All after the fallback above).
   const listHealthFilter =
@@ -623,6 +639,7 @@ const SourcesPage = () => {
                 expanded={isFiltering || expandedCategories.includes(`/category/${category.id}`)}
                 feeds={feeds}
                 healthByFeed={healthByFeed}
+                overlapByFeed={overlapByFeed}
                 polyglot={polyglot}
                 rarelyOpened={rarelyOnly ? rarelyOpened : null}
                 totalFeeds={totalFeeds}

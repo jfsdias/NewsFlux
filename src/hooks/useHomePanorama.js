@@ -4,8 +4,8 @@ import { useEffect, useRef, useSyncExternalStore } from "react"
 import { getPanoramaEntries, getUnreadEntryIdsSince } from "@/apis"
 import { getDataSessionRevision } from "@/store/dataState"
 import { homeIdentityState } from "@/store/homePageState"
+import resolvePanoramaAccount from "@/store/panoramaAccount"
 import { panoramaFeedsByIdState, panoramaScopeByFeedState } from "@/store/panoramaFeedsState"
-import { continuityFingerprint } from "@/utils/continuity-fingerprint"
 import {
   subscribeEntryStatusBatchEvents,
   subscribeEntryStatusMutationEvents,
@@ -24,20 +24,6 @@ const IDLE_FALLBACK_MS = 1500
 const EMPTY_ROWS = Object.freeze([])
 
 const PANORAMA_API = { getPanoramaEntries, getUnreadEntryIdsSince }
-
-// The account key of the cache, as resolveAccount in readingSignalsState.js computes it:
-// the continuity fingerprint of the Home identity key, remembered per key.
-const digestByIdentityKey = new Map()
-const resolvePanoramaAccount = async () => {
-  const key = getHomeIdentityKey(homeIdentityState.get())
-  if (!key) {
-    return null
-  }
-  if (!digestByIdentityKey.has(key)) {
-    digestByIdentityKey.set(key, await continuityFingerprint(key))
-  }
-  return digestByIdentityKey.get(key)
-}
 
 const scheduleWhenIdle = (callback) => {
   if (typeof globalThis.requestIdleCallback === "function") {

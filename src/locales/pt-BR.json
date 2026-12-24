@@ -145,6 +145,7 @@
     "meta_paused": "Pausada",
     "meta_unchecked": "Ainda não verificada",
     "meta_rarely_opened": "Abertas %{opened} de %{seen} histórias recentes",
+    "meta_overlap": "Último dia: %{repeated} de %{total} também em outras fontes",
     "rarely_opened_note": "Você vê histórias destas fontes, mas raramente as abre. Nada muda a menos que você mude.",
     "pill_error": "Erro",
     "pill_paused": "Pausada",

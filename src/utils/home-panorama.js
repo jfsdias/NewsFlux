@@ -49,6 +49,12 @@ const inPanoramaWindow = (row, now) => {
   return time >= now - PANORAMA_WINDOW_MS && time <= now + FUTURE_TOLERANCE_MS
 }
 
+/** The rows of the last 24 hours whose feed is in `feedsById` (not deleted, not hidden). */
+export const livePanoramaRows = (rows, { feedsById, now }) =>
+  (rows ?? []).filter(
+    (row) => isUsableRow(row) && inPanoramaWindow(row, now) && feedsById.has(String(row.feed_id)),
+  )
+
 /** The headline row of an entry: only these fields ever reach the device's storage. */
 export const panoramaRow = (entry) => ({
   id: entry?.id,
@@ -128,8 +134,8 @@ export const pickRepresentative = (members) => {
   return newestFirst.find((row) => !isThinHeadline(row.title)) ?? null
 }
 
-/** The outlet of a row, in the shape `countOutlets` and `storyScope` read. */
-const outletMember = (row, feedsById) => ({
+/** The outlet of a row, in the shape `outletOf`, `countOutlets` and `storyScope` read. */
+export const outletMember = (row, feedsById) => ({
   siteUrl: feedsById.get(String(row.feed_id))?.site_url,
   feedId: row.feed_id,
 })
@@ -145,10 +151,7 @@ const outletMember = (row, feedsById) => ({
  */
 export const groupPanoramaStories = (rows, { feedsById, now }) => {
   const feedById = feedsById ?? new Map()
-  const live = (rows ?? []).filter(
-    (row) => isUsableRow(row) && inPanoramaWindow(row, now) && feedById.has(String(row.feed_id)),
-  )
-  const groups = groupHomeStories(live)
+  const groups = groupHomeStories(livePanoramaRows(rows, { feedsById: feedById, now }))
   const stories = []
   for (const group of groups) {
     const members = group.entries
