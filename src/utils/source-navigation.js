@@ -121,11 +121,13 @@ export const getCurrentZeroUnreadSource = (
   )
 }
 
-// One visual rule for every navigation badge: the exact number up to a cap, then "<cap>+". Every
-// bar caps at 99, so a badge stays compact and inside its own tab/rail even on phone widths. The
-// accessible name always carries the exact count.
+// One visual rule for every unread badge: the exact number up to a cap, then "<cap>+". Every bar and
+// the sidebar cap at 99, so a badge stays compact and inside its own tab/rail even on phone widths.
+// The Sources page is where sources are compared, and its rows have the room: there the cap is 999.
+// The accessible name always carries the exact count.
 const NAVIGATION_BADGE_MAX = 99
 export const RAIL_NAVIGATION_BADGE_MAX = 99
+export const SOURCES_BADGE_MAX = 999
 
 export const formatNavigationBadge = (count, { max = NAVIGATION_BADGE_MAX } = {}) => {
   const numericCount = Math.trunc(Number(count))
