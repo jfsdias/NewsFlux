@@ -66,9 +66,11 @@ export const createOfflineRuntime = ({
   let entries = null
   let records = new Map()
   let unstoredArrivals = null
+  // Set while a sync waits for the server's lists; aborting it ends that sync.
+  let listRequests = null
   let chain = Promise.resolve()
 
-  // Operations run one at a time so a clear, a sync and a queued change never interleave.
+  // Operations run one at a time so a clear, a replay and a queued change never interleave.
   const exclusive = (operation) => {
     const result = chain.then(operation)
     chain = result.catch(() => null)
@@ -106,6 +108,7 @@ export const createOfflineRuntime = ({
 
   const wipe = async (store) => {
     generation += 1
+    listRequests?.abort()
     await store.clear()
     await imageCache.clear()
     reset()
@@ -300,6 +303,8 @@ export const createOfflineRuntime = ({
       if (!(await isAvailable())) {
         return false
       }
+      // Lists on their way do not have this change: the sync ends, and the next one sends it first.
+      listRequests?.abort()
       const store = await getStore()
       const stored = await loadEntries()
       const changed = new Map()
@@ -426,10 +431,11 @@ export const createOfflineRuntime = ({
       return { ...result, answered: hadChanges && !result.stopped }
     })
 
-  const fetchEntries = async (filter, limit) => {
+  const fetchEntries = async (filter, { limit, signal }) => {
     const showHidden = getSettings().showHiddenFeeds
     const response = await api.get(
       `/v1/entries?${filter}&limit=${limit}&globally_visible=${!showHidden}`,
+      { signal },
     )
     return validateMinifluxEntryList(response).entries.filter((entry) => isKeepable(entry))
   }
@@ -510,10 +516,8 @@ export const createOfflineRuntime = ({
     await store.write("images", { put: keep, remove: evict.map(({ url }) => url) })
   }
 
-  // Refreshes the copy: replays queued changes, then keeps the newest unread and the starred
-  // entries (up to the configured number each) and the sources. Images follow outside the lock,
-  // so reading and queuing changes never wait for downloads.
-  const syncEntries = async () => {
+  // Sends what waits. Null when there is no copy to refresh, or while those changes cannot be sent.
+  const beginSync = async () => {
     const limit = getSettings().offlineArticleLimit
     const sessionKey = getSessionKey()
     await activate()
@@ -523,25 +527,41 @@ export const createOfflineRuntime = ({
 
     const startGeneration = generation
     const isCurrent = () => generation === startGeneration && getSessionKey() === sessionKey
-    const replayResult = await replayLocked()
-    if (replayResult.stopped) {
+    const { sent, stopped } = await replayLocked()
+    if (stopped) {
       return null
     }
+    listRequests = new AbortController()
+    return { isCurrent, limit, sent, signal: listRequests.signal }
+  }
 
+  const requestLists = async ({ limit, sent, signal }) => {
     // The app has just loaded these on startup; when the replay sent nothing they are still the
     // server's answer, so they are kept instead of being requested a second time.
     const getSnapshot = (path) =>
-      (replayResult.sent === 0 ? recentSnapshot(path) : undefined) ?? api.get(path)
-    const [snapshots, unread, starred] = await Promise.all([
-      Promise.all(OFFLINE_SNAPSHOT_PATHS.map((path) => getSnapshot(path))),
-      fetchEntries("status=unread&order=published_at&direction=desc", limit),
-      fetchEntries("starred=true&order=changed_at&direction=desc", limit),
-    ])
-    if (!isCurrent()) {
+      (sent === 0 ? recentSnapshot(path) : undefined) ?? api.get(path, { signal })
+    try {
+      const [snapshots, unread, starred] = await Promise.all([
+        Promise.all(OFFLINE_SNAPSHOT_PATHS.map((path) => getSnapshot(path))),
+        fetchEntries("status=unread&order=published_at&direction=desc", { limit, signal }),
+        fetchEntries("starred=true&order=changed_at&direction=desc", { limit, signal }),
+      ])
+      return { snapshots, unread, starred }
+    } catch (error) {
+      if (signal.aborted) {
+        return null
+      }
+      throw error
+    }
+  }
+
+  const keepLists = async ({ isCurrent, signal }, { snapshots, unread, starred }) => {
+    await activate()
+    if (!account || signal.aborted || !isCurrent()) {
       return null
     }
 
-    // The replay above sent or settled every queued change, so the server lists are current.
+    // Every change was sent or settled before the lists were requested, and none was queued since.
     const store = await getStore()
     const nextEntries = new Map([...unread, ...starred].map((entry) => [entry.id, entry]))
     const current = await loadEntries()
@@ -567,10 +587,19 @@ export const createOfflineRuntime = ({
     return { store, entries: [...nextEntries.values()], isCurrent }
   }
 
+  // Refreshes the copy: replays queued changes, then keeps the newest unread and the starred
+  // entries (up to the configured number each) and the sources. Lists and images are requested
+  // outside the lock, so reading and queuing changes never wait for the server's answer.
+  const syncEntries = async () => {
+    const run = await exclusive(beginSync)
+    const lists = run && (await requestLists(run))
+    return lists && exclusive(() => keepLists(run, lists))
+  }
+
   const runSync = async () => {
     publish.setSyncing(true)
     try {
-      const synced = await exclusive(syncEntries)
+      const synced = await syncEntries()
       if (!synced) {
         return { status: "skipped" }
       }
