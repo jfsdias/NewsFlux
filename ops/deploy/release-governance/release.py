@@ -732,9 +732,12 @@ def promote(docker: Docker, manifest: dict, policy: set, *, lock: str, timeout: 
             result = _transition(docker, manifest, target="CANDIDATE", timeout=timeout)
         except GateError as error:
             identity = docker.service_container(manifest["project"], manifest["service"])
-            if identity.image_id == manifest["previous_image"] and list(identity.config_files) in (
+            # Raised only before the change: a later release of this service is live with the same image, for example a
+            # configuration-only one. Going back to this release's previous image would undo both.
+            superseded = error.code == "LIVE_STATE_DOES_NOT_MATCH_RELEASE" and identity.image_id == manifest["candidate_image"]
+            if superseded or (identity.image_id == manifest["previous_image"] and list(identity.config_files) in (
                 _base(manifest), _base(manifest) + [_rollback_override(manifest)]
-            ):
+            )):
                 # Blocked before any change (drift, concurrency, protected services): nothing to undo.
                 _safe_journal(manifest, "promote_blocked", code=error.code)
                 raise

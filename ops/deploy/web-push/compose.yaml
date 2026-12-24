@@ -21,6 +21,7 @@ services:
       WEB_PUSH_MINIFLUX_API_KEY_FILE: /run/secrets/miniflux_api_key
       WEB_PUSH_VAPID_SUBJECT: "${WEB_PUSH_VAPID_SUBJECT:?operator contact required}"
       WEB_PUSH_MINIFLUX_URL: "${READING_SIGNALS_MINIFLUX_BASE_URL:?HTTPS Miniflux URL required}"
+      NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS: "${READING_SIGNALS_FORMER_MINIFLUX_BASE_URLS:-}"
       NEWSFLUX_AI_ALLOWED_WEB_ORIGINS: "${READING_SIGNALS_ALLOWED_WEB_ORIGINS:?exact NewsFlux origin required}"
       WEB_PUSH_TRUSTED_PROXY_IPS: "${WEB_PUSH_TRUSTED_PROXY_IPS:?reverse proxy IP required}"
     secrets: [vapid_private_key.pem, miniflux_api_key]

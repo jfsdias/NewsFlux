@@ -40,6 +40,12 @@ class Store:
             return db.execute("SELECT endpoint,p256dh,auth FROM subscriptions WHERE account_digest=?",
                               (account,)).fetchall()
 
+    def adopt(self, former_accounts, account):
+        """Moves subscriptions stored under the digests the owner had at a former Miniflux address."""
+        with self.transaction() as db:
+            return sum(db.execute("UPDATE subscriptions SET account_digest=? WHERE account_digest=?",
+                                  (account, former)).rowcount for former in set(former_accounts) - {account})
+
     def delete(self, account, endpoint):
         with self.transaction() as db:
             db.execute("DELETE FROM subscriptions WHERE account_digest=? AND endpoint=?", (account, endpoint))

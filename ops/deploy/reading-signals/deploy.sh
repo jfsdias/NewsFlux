@@ -6,6 +6,7 @@
 #     READING_SIGNALS_READER_NETWORK=<private network shared by the Reader Caddy and the Summary API> \
 #     READING_SIGNALS_EGRESS_NETWORK=<network the Summary API uses to reach Miniflux> \
 #     READING_SIGNALS_MINIFLUX_BASE_URL=https://<miniflux host> \
+#     [READING_SIGNALS_FORMER_MINIFLUX_BASE_URLS=https://<host Miniflux moved from>] \
 #     READING_SIGNALS_ALLOWED_WEB_ORIGINS=https://<newsflux host> \
 #     bash deploy.sh preflight | apply | rollback | status | backup
 #
@@ -134,6 +135,7 @@ fi
 READER_NETWORK="${READING_SIGNALS_READER_NETWORK:-}"
 EGRESS_NETWORK="${READING_SIGNALS_EGRESS_NETWORK:-}"
 MINIFLUX_URL="${READING_SIGNALS_MINIFLUX_BASE_URL:-}"
+FORMER_URLS="${READING_SIGNALS_FORMER_MINIFLUX_BASE_URLS:-}"
 ORIGINS="${READING_SIGNALS_ALLOWED_WEB_ORIGINS:-}"
 NETWORK_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$'
 HTTPS_HOST_RE='^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$'
@@ -141,6 +143,10 @@ HTTPS_HOST_RE='^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$'
 [[ "$EGRESS_NETWORK" =~ $NETWORK_RE ]] || die PREFLIGHT EGRESS_NETWORK_INVALID
 [[ "$READER_NETWORK" != "$EGRESS_NETWORK" ]] || die PREFLIGHT NETWORKS_MUST_DIFFER
 [[ "${MINIFLUX_URL%/}" =~ $HTTPS_HOST_RE ]] || die PREFLIGHT MINIFLUX_URL_INVALID
+IFS=',' read -r -a former_list <<<"$FORMER_URLS"
+for former in ${former_list[@]+"${former_list[@]}"}; do
+  [[ "$former" =~ $HTTPS_HOST_RE ]] || die PREFLIGHT FORMER_MINIFLUX_URLS_INVALID
+done
 IFS=',' read -r -a origin_list <<<"$ORIGINS"
 (( ${#origin_list[@]} > 0 )) || die PREFLIGHT ORIGINS_INVALID
 for origin in "${origin_list[@]}"; do
@@ -197,6 +203,7 @@ fi
   printf 'READING_SIGNALS_ENABLED=true\n'
   printf 'READING_SIGNALS_TRUSTED_PROXY_IPS=%s\n' "$TRUSTED_IP"
   printf 'READING_SIGNALS_MINIFLUX_BASE_URL=%s\n' "${MINIFLUX_URL%/}"
+  printf 'READING_SIGNALS_FORMER_MINIFLUX_BASE_URLS=%s\n' "$FORMER_URLS"
   printf 'READING_SIGNALS_ALLOWED_WEB_ORIGINS=%s\n' "$ORIGINS"
   printf 'READING_SIGNALS_READER_NETWORK=%s\n' "$READER_NETWORK"
   printf 'READING_SIGNALS_READER_IP=%s\n' "$SIDECAR_IP"

@@ -209,6 +209,7 @@ class StoryRankerDeployScriptTests(SidecarIPCases, unittest.TestCase):
             "OLLAMA_TAGS_INVALID": {"FAKE_TAGS": "<html>"},
             "OLLAMA_BASE_URL_INVALID": {"OLLAMA_BASE_URL": "ollama:11434"},
             "MINIFLUX_URL_INVALID": {"STORY_RANKER_MINIFLUX_BASE_URL": "http://miniflux.example.test"},
+            "FORMER_MINIFLUX_URLS_INVALID": {"STORY_RANKER_FORMER_MINIFLUX_BASE_URLS": "former.example.test"},
             "ORIGINS_INVALID": {"STORY_RANKER_ALLOWED_WEB_ORIGINS": "https://news.example.test/path"},
             "NETWORKS_MUST_DIFFER": {"STORY_RANKER_EGRESS_NETWORK": "newsflux_pilot_summary_private"},
             "NETWORK_MISSING_ai_internal": {"FAKE_MISSING_NETWORK": "ai_internal"},
@@ -368,6 +369,7 @@ class StoryRankerDeployScriptTests(SidecarIPCases, unittest.TestCase):
             "STORY_RANKER_LITELLM_EMBED_WORKERS=1",
             "STORY_RANKER_RERANKER_BACKEND=qwen",
             "NEWSFLUX_AI_MINIFLUX_BASE_URL=https://miniflux.example.test",
+            "NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS=",
             "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=https://news.example.test",
             "STORY_RANKER_TRUSTED_PROXY_IPS=10.254.254.18",
         ])
@@ -682,6 +684,7 @@ class StoryRankerDeployScriptTests(SidecarIPCases, unittest.TestCase):
             "OLLAMA_BASE_URL=http://ollama.example.test:11434",
             "STORY_RANKER_RERANKER_BACKEND=qwen",
             "NEWSFLUX_AI_MINIFLUX_BASE_URL=https://miniflux.example.test",
+            "NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS=",
             "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=https://news.example.test",
             "STORY_RANKER_TRUSTED_PROXY_IPS=10.254.254.18",
         ])

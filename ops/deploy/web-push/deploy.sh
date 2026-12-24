@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Owner-run only. Export the four READING_SIGNALS network/URL/origin settings,
 # WEB_PUSH_VAPID_SUBJECT and APPROVED_SHA. Run secrets, preflight, deploy, smoke.
+# After Miniflux moved, also export READING_SIGNALS_FORMER_MINIFLUX_BASE_URLS: subscriptions made at the former
+# address follow the owner, and devices that still send it keep working.
 set +x
 set -euo pipefail
 umask 077
@@ -161,6 +163,7 @@ wait_healthy() {
 READER_NETWORK="${READING_SIGNALS_READER_NETWORK:-}"
 EGRESS_NETWORK="${READING_SIGNALS_EGRESS_NETWORK:-}"
 MINIFLUX_URL="${READING_SIGNALS_MINIFLUX_BASE_URL:-}"
+FORMER_URLS="${READING_SIGNALS_FORMER_MINIFLUX_BASE_URLS:-}"
 ORIGINS="${READING_SIGNALS_ALLOWED_WEB_ORIGINS:-}"
 NETWORK_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$'
 HTTPS_HOST_RE='^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$'
@@ -168,6 +171,10 @@ HTTPS_HOST_RE='^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$'
 [[ "$EGRESS_NETWORK" =~ $NETWORK_RE ]] || die PREFLIGHT EGRESS_NETWORK_INVALID
 [[ "$READER_NETWORK" != "$EGRESS_NETWORK" ]] || die PREFLIGHT NETWORKS_MUST_DIFFER
 [[ "${MINIFLUX_URL%/}" =~ $HTTPS_HOST_RE ]] || die PREFLIGHT MINIFLUX_URL_INVALID
+IFS=',' read -r -a former_list <<<"$FORMER_URLS"
+for former in ${former_list[@]+"${former_list[@]}"}; do
+  [[ "$former" =~ $HTTPS_HOST_RE ]] || die PREFLIGHT FORMER_MINIFLUX_URLS_INVALID
+done
 IFS=',' read -r -a origin_list <<<"$ORIGINS"
 (( ${#origin_list[@]} > 0 )) || die PREFLIGHT ORIGINS_INVALID
 for origin in "${origin_list[@]}"; do
@@ -211,7 +218,7 @@ gate BUILD PASS
 gate IMAGE "$IMAGE_ID"
 
 export WEB_PUSH_IMAGE="$IMAGE_ID" WEB_PUSH_READER_IP="$SIDECAR_IP" WEB_PUSH_TRUSTED_PROXY_IPS="$TRUSTED_IP"
-export READING_SIGNALS_MINIFLUX_BASE_URL="${MINIFLUX_URL%/}"
+export READING_SIGNALS_MINIFLUX_BASE_URL="${MINIFLUX_URL%/}" READING_SIGNALS_FORMER_MINIFLUX_BASE_URLS="$FORMER_URLS"
 check_sidecar_ip DEPLOY
 check_compose_ip DEPLOY
 compose up -d --no-build web-push >/dev/null || die DEPLOY COMPOSE_UP_FAILED

@@ -103,6 +103,7 @@ class DiscoverDeployScriptTests(SidecarIPCases, unittest.TestCase):
             "DISCOVER_READER_NETWORK": "newsflux_pilot_summary_private",
             "DISCOVER_EGRESS_NETWORK": "ai_internal",
             "DISCOVER_MINIFLUX_BASE_URL": "https://miniflux.example.test",
+            "DISCOVER_FORMER_MINIFLUX_BASE_URLS": "https://former.example.test",
             "DISCOVER_ALLOWED_WEB_ORIGINS": "https://news.example.test",
             "FAKE_LOG": str(self.log),
             "FAKE_RUNNING": str(self.running),
@@ -144,6 +145,7 @@ class DiscoverDeployScriptTests(SidecarIPCases, unittest.TestCase):
             "NEWS_NETWORK_INVALID": {"DISCOVER_NEWS_NETWORK": "-x"},
             "NETWORKS_MUST_DIFFER": {"DISCOVER_EGRESS_NETWORK": "newsflux_pilot_summary_private"},
             "MINIFLUX_URL_INVALID": {"DISCOVER_MINIFLUX_BASE_URL": "http://miniflux.example.test"},
+            "FORMER_MINIFLUX_URLS_INVALID": {"DISCOVER_FORMER_MINIFLUX_BASE_URLS": "https://former.example.test,http://b"},
             "ORIGINS_INVALID": {"DISCOVER_ALLOWED_WEB_ORIGINS": "https://news.example.test/path"},
             "CPUS_INVALID": {"DISCOVER_CPUS": "8"},
             "MEMORY_INVALID": {"DISCOVER_MEMORY": "lots"},
@@ -186,6 +188,7 @@ class DiscoverDeployScriptTests(SidecarIPCases, unittest.TestCase):
             self.assertEqual(stat.S_IMODE((self.release / name).stat().st_mode), 0o600, name)
         self.assertEqual((self.release / "discover.env").read_text().splitlines(), [
             "NEWSFLUX_AI_MINIFLUX_BASE_URL=https://miniflux.example.test",
+            "NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS=https://former.example.test",
             "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=https://news.example.test",
             "DISCOVER_TRUSTED_PROXY_IPS=10.254.254.18",
         ])

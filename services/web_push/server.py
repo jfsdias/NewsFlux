@@ -129,6 +129,8 @@ def main():
         raise ValueError
     owner = account_digest(url, uid)
     store = Store(env.get("WEB_PUSH_DB_PATH", "/data/web-push.sqlite3"))
+    moved = store.adopt([account_digest(former, uid) for former in settings.former_miniflux_base_urls], owner)
+    LOG.info("subscriptions adopted", extra={"count": moved})
     api = make_handler(store, MinifluxAuthService(settings), owner, proxies, sender)
     with ThreadingHTTPServer(("0.0.0.0", 8790), api) as server:
         threading.Thread(target=Poller(store, owner, client, sender).run, daemon=True).start()

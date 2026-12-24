@@ -12,7 +12,8 @@ Miniflux: it only reads `/v1/me` to authenticate the caller's Miniflux API key.
 - `server.py`: HTTP API (`/healthz`, `/v1/headlines?region=BR|WORLD&topic=<TOPIC>[&editions=US,PT]`).
 
 Environment: `NEWSFLUX_AI_MINIFLUX_BASE_URL`, `NEWSFLUX_AI_ALLOWED_WEB_ORIGINS`, `DISCOVER_TRUSTED_PROXY_IPS`;
-optional `DISCOVER_PORT` (8796) and `DISCOVER_CACHE_TTL_SECONDS` (1800).
+optional `NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS` (bases the same Miniflux had before it moved, still accepted
+from clients), `DISCOVER_PORT` (8796) and `DISCOVER_CACHE_TTL_SECONDS` (1800).
 
 Tests: `python -m unittest discover -s services/discover_headlines/tests -p 'test_*.py'`. They never contact
 the upstream; every fixture is invented. Deploy: `ops/deploy/discover/deploy.sh`.

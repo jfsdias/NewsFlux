@@ -201,7 +201,7 @@ class MinifluxAuthService:
             canonical = canonicalize_miniflux_base_url(claimed_base)
         except AuthConfigurationError:
             raise AuthError("miniflux_origin_not_authorized", 403) from None
-        if canonical != self.settings.miniflux_base_url:
+        if not self.settings.accepts_miniflux_base_url(canonical):
             raise AuthError("miniflux_origin_not_authorized", 403)
 
     @staticmethod

@@ -7,6 +7,7 @@
 #     DISCOVER_EGRESS_NETWORK=<network the Summary API uses to reach Miniflux> \
 #     [DISCOVER_NEWS_NETWORK=<network with outbound HTTPS to news.google.com; default: the egress network>] \
 #     DISCOVER_MINIFLUX_BASE_URL=https://<miniflux host> \
+#     [DISCOVER_FORMER_MINIFLUX_BASE_URLS=https://<host Miniflux moved from>; devices that still send it keep working] \
 #     DISCOVER_ALLOWED_WEB_ORIGINS=https://<newsflux host> \
 #     [DISCOVER_CPUS=0.5] [DISCOVER_MEMORY=256m] [DISCOVER_PIDS=64] \
 #     bash deploy.sh preflight
@@ -79,6 +80,7 @@ READER_NETWORK="${DISCOVER_READER_NETWORK:-}"
 EGRESS_NETWORK="${DISCOVER_EGRESS_NETWORK:-}"
 NEWS_NETWORK="${DISCOVER_NEWS_NETWORK:-$EGRESS_NETWORK}"
 MINIFLUX_URL="${DISCOVER_MINIFLUX_BASE_URL:-}"
+FORMER_URLS="${DISCOVER_FORMER_MINIFLUX_BASE_URLS:-}"
 ORIGINS="${DISCOVER_ALLOWED_WEB_ORIGINS:-}"
 # A stdlib HTTP server with an in-memory cache of at most 81 small feeds.
 CPUS="${DISCOVER_CPUS:-0.5}"
@@ -95,6 +97,11 @@ preflight() {
   [[ "$READER_NETWORK" != "$EGRESS_NETWORK" ]] || die PREFLIGHT NETWORKS_MUST_DIFFER
   [[ "$READER_NETWORK" != "$NEWS_NETWORK" ]] || die PREFLIGHT NETWORKS_MUST_DIFFER
   [[ "${MINIFLUX_URL%/}" =~ $HTTPS_HOST_RE ]] || die PREFLIGHT MINIFLUX_URL_INVALID
+  local former former_list
+  IFS=',' read -r -a former_list <<<"$FORMER_URLS"
+  for former in ${former_list[@]+"${former_list[@]}"}; do
+    [[ "$former" =~ $HTTPS_HOST_RE ]] || die PREFLIGHT FORMER_MINIFLUX_URLS_INVALID
+  done
   local origin origin_list
   IFS=',' read -r -a origin_list <<<"$ORIGINS"
   (( ${#origin_list[@]} > 0 )) || die PREFLIGHT ORIGINS_INVALID
@@ -252,6 +259,7 @@ fi
 } >"$SETTINGS"
 {
   printf 'NEWSFLUX_AI_MINIFLUX_BASE_URL=%s\n' "${MINIFLUX_URL%/}"
+  printf 'NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS=%s\n' "$FORMER_URLS"
   printf 'NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=%s\n' "$ORIGINS"
   printf 'DISCOVER_TRUSTED_PROXY_IPS=%s\n' "$TRUSTED_IP"
 } >"$CONTAINER_ENV"

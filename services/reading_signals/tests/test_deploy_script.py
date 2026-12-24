@@ -131,6 +131,7 @@ class DeployScriptTests(SidecarIPCases, unittest.TestCase):
             "READING_SIGNALS_ENABLED=true",
             "READING_SIGNALS_TRUSTED_PROXY_IPS=10.254.254.18",
             "READING_SIGNALS_MINIFLUX_BASE_URL=https://miniflux.example.test",
+            "READING_SIGNALS_FORMER_MINIFLUX_BASE_URLS=",
             "READING_SIGNALS_ALLOWED_WEB_ORIGINS=https://news.example.test",
             "READING_SIGNALS_READER_NETWORK=newsflux_pilot_summary_private",
             "READING_SIGNALS_READER_IP=10.254.254.30",
@@ -175,6 +176,7 @@ class DeployScriptTests(SidecarIPCases, unittest.TestCase):
         cases = {
             "APPROVED_SHA_INVALID": {"APPROVED_SHA": "main"},
             "MINIFLUX_URL_INVALID": {"READING_SIGNALS_MINIFLUX_BASE_URL": "http://miniflux.example.test"},
+            "FORMER_MINIFLUX_URLS_INVALID": {"READING_SIGNALS_FORMER_MINIFLUX_BASE_URLS": "former.example.test"},
             "ORIGINS_INVALID": {"READING_SIGNALS_ALLOWED_WEB_ORIGINS": "https://news.example.test/path"},
             "READER_NETWORK_INVALID": {"READING_SIGNALS_READER_NETWORK": "bad name"},
             "NETWORKS_MUST_DIFFER": {"READING_SIGNALS_EGRESS_NETWORK": "newsflux_pilot_summary_private"},
