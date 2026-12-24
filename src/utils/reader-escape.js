@@ -4,9 +4,13 @@ const READER_TRANSIENT_SELECTOR = ".article-content .arco-dropdown-popup-visible
 // the article).
 const READER_SHEET_SELECTOR = ".reader-sheet-wrap, .summary-sheet-wrap, .reader-coach-wrap"
 
+// Any other dialog opened from the story (mute the source, a confirmation) closes on its own Escape.
+const DIALOG_SELECTOR = '[role="dialog"]'
+
 const shouldDeferReaderEscape = (event, documentRef = globalThis.document) =>
   Boolean(
     event?.defaultPrevented ||
+    event?.target?.closest?.(DIALOG_SELECTOR) ||
     documentRef?.querySelector?.(READER_TRANSIENT_SELECTOR) ||
     documentRef?.querySelector?.(READER_SHEET_SELECTOR),
   )

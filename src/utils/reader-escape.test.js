@@ -54,3 +54,10 @@ test("reader Escape is deferred while the immersive reader's coach mark is open"
 
   assert.equal(shouldDeferReaderEscape({ defaultPrevented: false }, documentRef), true)
 })
+
+test("Escape in a dialog opened from the story closes the dialog only", () => {
+  const inside = { closest: (selector) => (selector === '[role="dialog"]' ? {} : null) }
+  const onPage = { closest: () => null }
+  assert.equal(shouldDeferReaderEscape({ target: inside }, createDocument()), true)
+  assert.equal(shouldDeferReaderEscape({ target: onPage }, createDocument()), false)
+})
