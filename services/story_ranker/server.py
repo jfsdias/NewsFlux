@@ -65,6 +65,7 @@ from services.story_ranker.adapters import (
     reranker_dtype,
     reranker_threads,
 )
+from services.story_ranker.background import ANSWER_SECONDS, BackgroundRanker, build as build_background
 from services.story_ranker.core import (
     AffinityValidationError,
     RankingStopped,
@@ -168,6 +169,24 @@ class InferenceGate:
         with self._condition:
             self._active = False
             self._accounts.discard(account)
+            self._condition.notify_all()
+
+    def acquire_idle(self) -> bool:
+        """The slot for background work: only when no request has it or waits for it, and never by waiting."""
+        with self._condition:
+            if self._active or self._queue:
+                return False
+            self._active = True
+            return True
+
+    def wanted(self) -> bool:
+        """Whether a request waits for the slot; background work then stops at the next batch."""
+        with self._condition:
+            return bool(self._queue)
+
+    def release_idle(self) -> None:
+        with self._condition:
+            self._active = False
             self._condition.notify_all()
 
 
@@ -369,13 +388,13 @@ def _client_gone(connection: socket.socket) -> bool:
 MAX_COMPUTE_SECONDS = 75.0
 
 
-def _max_compute_seconds(environ) -> float:
-    """STORY_RANKER_MAX_COMPUTE_SECONDS; a missing, malformed or non-positive value means MAX_COMPUTE_SECONDS."""
+def _max_compute_seconds(environ, default: float = MAX_COMPUTE_SECONDS) -> float:
+    """STORY_RANKER_MAX_COMPUTE_SECONDS; a missing, malformed or non-positive value means `default`."""
     try:
-        value = float(environ.get("STORY_RANKER_MAX_COMPUTE_SECONDS", MAX_COMPUTE_SECONDS))
+        value = float(environ.get("STORY_RANKER_MAX_COMPUTE_SECONDS", default))
     except (TypeError, ValueError):
-        return MAX_COMPUTE_SECONDS
-    return value if math.isfinite(value) and value > 0 else MAX_COMPUTE_SECONDS
+        return default
+    return value if math.isfinite(value) and value > 0 else default
 
 
 def make_handler(
@@ -385,6 +404,7 @@ def make_handler(
     service: ProfileService,
     gate: InferenceGate,
     triage_reviewer: TriageReviewer | None = None,
+    background: BackgroundRanker | None = None,
 ):
     class StoryRankerHandler(BaseHTTPRequestHandler):
         server_version = "NewsFluxStoryRanker/1"
@@ -503,6 +523,10 @@ def make_handler(
                 )
                 return
 
+            # Pairs of the prepared profile are mostly ready, and the background work finishes the others: a short
+            # answer now is worth more than a whole one after the reader left.
+            prepared = background is not None and self.path == "/v1/rank" and profile.id == background.profile_id
+            disconnected = partial = False
             account = f"{principal.miniflux_base_url}\n{principal.user_id}"
             if not gate.acquire(account):
                 self._write_json(
@@ -523,8 +547,9 @@ def make_handler(
                     else near_duplicate_min_cosine(service.environ)
                 )
                 if self.path == "/v1/rank":
-                    deadline = time.monotonic() + _max_compute_seconds(service.environ)
-                    disconnected = partial = False
+                    deadline = time.monotonic() + _max_compute_seconds(
+                        service.environ, ANSWER_SECONDS if prepared else MAX_COMPUTE_SECONDS
+                    )
 
                     def should_stop() -> bool:
                         nonlocal disconnected, partial
@@ -599,6 +624,8 @@ def make_handler(
                 return
             finally:
                 gate.release(account)
+                if prepared and (disconnected or partial):
+                    background.nudge()
 
             runtime.contract.settle()
             if self.path == "/v1/rank":
@@ -785,7 +812,8 @@ def make_handler(
 def main() -> None:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(), format="%(message)s")
     settings = ServerSettings.from_env()
-    auth = MinifluxAuthService(AuthSettings.from_env())
+    auth_settings = AuthSettings.from_env()
+    auth = MinifluxAuthService(auth_settings)
     configure_deterministic_cpu_runtime(reranker_threads())
     reranker_dtype()  # an invalid value must stop the start, not every ranking
     # Profiles come from the versioned profiles.json; the active set and the default come from the
@@ -802,15 +830,19 @@ def main() -> None:
     except Exception:
         _LOGGER.exception("story ranker default profile could not be built at startup")
     gate = InferenceGate(max_waiting=settings.max_waiting, wait_seconds=settings.queue_wait_seconds)
+    background = build_background(service, gate, auth_settings.miniflux_base_url, os.environ)
     handler = make_handler(
         auth=auth,
         settings=settings,
         service=service,
         gate=gate,
         triage_reviewer=TriageReviewer(),
+        background=background,
     )
     server = ThreadingHTTPServer((settings.host, settings.port), handler)
     server.daemon_threads = True
+    if background is not None:
+        threading.Thread(target=background.run, name="background-ranking", daemon=True).start()
     print(f"NewsFlux story ranker listening on {settings.host}:{settings.port}", flush=True)
     server.serve_forever()
 

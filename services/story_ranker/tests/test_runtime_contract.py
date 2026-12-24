@@ -205,6 +205,23 @@ class StoryRankerRuntimeContractTests(unittest.TestCase):
             invalid_embedder.verify_model()
         self.assertFalse(invalid_embedder.verification_receipt()["embedding_digest_verified"])
 
+    def test_ollama_computes_each_title_once(self):
+        class CountingEmbedder(OllamaEmbedder):
+            sent: list[list[str]] = []
+
+            def _request(self, path: str, *, payload: dict | None = None) -> dict:
+                if path == "/api/tags":
+                    return {"models": [{"name": QWEN_EMBEDDING_MODEL, "digest": QWEN_EMBEDDING_DIGEST}]}
+                self.sent.append(payload["input"])
+                return {"embeddings": [[float(len(title)) + 0.1] * 1024 for title in payload["input"]]}
+
+        embedder = CountingEmbedder(base_url="http://127.0.0.1:11434")
+        first = embedder.embed(["one", "three", "one"])
+        second = embedder.embed(["three", "seventh", "one"])
+        self.assertEqual(embedder.sent, [["one", "three"], ["seventh"]])
+        # Kept or just computed, a title has the same vector, so the same list keeps the same scores.
+        self.assertEqual((first[0], first[2], second[0]), (second[2], second[2], first[1]))
+
     def test_structured_runtime_provenance_receipt(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             hf_home = Path(tmp_dir)

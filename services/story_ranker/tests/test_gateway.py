@@ -257,7 +257,7 @@ class LiteLLMEmbedderTests(unittest.TestCase):
     def test_the_title_cache_is_bounded(self):
         embedder = self.embedder(FakeGateway(), cache_titles=3)
         embedder.embed([str(index) for index in range(5)])
-        self.assertEqual(len(embedder._cache), 3)
+        self.assertEqual(len(embedder._cache.vectors), 3)
 
     def test_the_cache_namespace_is_part_of_every_key_so_profiles_never_share_vectors(self):
         fake_a, fake_b = FakeGateway(), FakeGateway()
@@ -265,10 +265,10 @@ class LiteLLMEmbedderTests(unittest.TestCase):
         beta = self.embedder(fake_b, cache_namespace="beta-hosted")
         alpha.embed(["same title"])
         beta.embed(["same title"])
-        self.assertEqual(len(alpha._cache), 1)
-        self.assertEqual(len(beta._cache), 1)
-        self.assertNotEqual(next(iter(alpha._cache)), next(iter(beta._cache)))
-        self.assertIn("alpha-local", next(iter(alpha._cache)))
+        self.assertEqual(len(alpha._cache.vectors), 1)
+        self.assertEqual(len(beta._cache.vectors), 1)
+        self.assertNotEqual(next(iter(alpha._cache.vectors)), next(iter(beta._cache.vectors)))
+        self.assertIn("alpha-local", next(iter(alpha._cache.vectors)))
         # The same title under two profiles is sent to the gateway twice (once per profile).
         sent = lambda fake: sum(len(body["input"]) for _, path, _, body in fake.requests if path.endswith("/v1/embeddings"))
         self.assertEqual(sent(fake_a) - 1, 1)  # minus the model check
@@ -276,7 +276,7 @@ class LiteLLMEmbedderTests(unittest.TestCase):
         # Without a namespace the key is the plain title (legacy behavior).
         plain = self.embedder(FakeGateway())
         plain.embed(["same title"])
-        self.assertEqual(next(iter(plain._cache)), "same title")
+        self.assertEqual(next(iter(plain._cache.vectors)), "same title")
 
     def test_transport_errors_escaping_the_client_become_runtime_errors_and_cool_down(self):
         # URLError, socket.timeout and friends are OSError/http.client errors; when one escapes the
