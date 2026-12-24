@@ -1,6 +1,6 @@
 import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
-import { heldIn, offlineCopy } from "./support/offline.js"
+import { heldIn, offlineCopy, waitForCopy } from "./support/offline.js"
 
 /*
  * OFFLINE-OFF — "Downloaded articles: Off" leaves nothing on the device and loses nothing the reader
@@ -22,7 +22,7 @@ test("OFFLINE-OFF-1-420: turned off without the server, the waiting changes are 
   await page.evaluate(() => navigator.serviceWorker.ready)
   await page.reload()
   await expect(cards(page).first()).toBeVisible()
-  await expect.poll(() => heldIn(page, "entries")).toBeGreaterThan(0)
+  await waitForCopy(page)
 
   // The phone still has a network, but the server does not answer (a VPN that dropped, say).
   const entryId = Number(await cards(page).nth(2).getAttribute("data-entry-id"))

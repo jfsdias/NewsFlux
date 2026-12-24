@@ -207,7 +207,7 @@ All nine remain `OPEN`; the approved contract records boundaries without decidin
 - `MOBILE-SCROLL-FLICKER-01` — CLOSED on 2026-12-23 (causes and evidence in the roadmap). The optional PR6 glass expansion still needs its own decision.
 - `TABLET-HEADER-WIDTH-01` — CONFIRMED. The narrow header was observed without overflow at 768×1024, 884×1104, 900×1100 and 992×1104. Fix now: NO; target: PR4 MEDIUM-RAIL.
 - `DOCS-LINT-01` — OPEN; preserve unrelated documentation/superpowers formatting debt.
-- `HOME-HARNESS-STABILITY-01` — OPEN; deterministic baseline failures must remain separate from intermittent stability failures and are not part of NAV-VISUAL implementation.
+- `HOME-HARNESS-STABILITY-01` — closed on 2026-12-24 (page retired); until then, deterministic baseline failures must remain separate from intermittent stability failures and are not part of NAV-VISUAL implementation.
 
 `ABOUT-RUNTIME-REVISION-01` is resolved by PR #63 and `ABOUT-ACCESSIBLE-BRAND-01` is resolved by PR #65; neither is an open finding.
 

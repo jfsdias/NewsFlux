@@ -116,9 +116,11 @@ for (const { id, width, height, immersive } of [
     const player = body.locator("iframe")
     await player.scrollIntoViewIfNeeded()
     await bodyPhoto(page, "large").scrollIntoViewIfNeeded()
+    // The column is as wide as a paragraph: the body's own box also holds the side margins.
+    const paragraph = page.getByText("End of the story.")
     const wide = () =>
       body.evaluate((node) => {
-        const frame = node.getBoundingClientRect()
+        const frame = node.querySelector(":scope > p:last-of-type").getBoundingClientRect()
         const isHeld = (element) => {
           const scroller = element.parentElement.closest(".article-table-scroll, pre, .code-block")
           return Boolean(scroller) && scroller.getBoundingClientRect().right <= frame.right + 0.5
@@ -132,6 +134,8 @@ for (const { id, width, height, immersive } of [
           .map((element) => `${element.tagName}.${element.className}`)
       })
     await expect.poll(wide).toEqual([])
+    // Nor narrower: a large photo fills the column.
+    await expect.poll(() => span(bodyPhoto(page, "large"))).toEqual(await span(paragraph))
     await expectNoSidewaysRoom(page)
 
     const table = body.locator(".article-table-scroll")

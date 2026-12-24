@@ -74,7 +74,7 @@ Recorded in the candidate handoff and in `scripts/tests/phase2c-editorial-home.j
 
 Each case checks the frozen selection (entry IDs and order), Primary spanning Highlights, no horizontal overflow, card content staying inside its card, no truncated deck, no truncated headline (except the deliberately long case D Primary, which keeps its four-line clamp), a Primary headline at least 4 px larger than each Secondary headline, 4:3 Secondary thumbnails no wider than half their card, and the 16:9 Primary frame. The full Phase 2C/2D harness runs at all six viewports in light and dark.
 
-Run it with the dev server: open `/scripts/tests/phase2c-editorial-home.html`, choose a theme and select "Run HOME-VISUAL-01 Primary hierarchy cases" or "Run all scenarios at this viewport and theme".
+The page was retired on 2026-12-24 (now `archive/scripts/tests/phase2c-editorial-home.jsx`, not run any more; HOME-HARNESS-STABILITY-01 in the roadmap). Until then: with the dev server, open `/scripts/tests/phase2c-editorial-home.html`, choose a theme and select "Run HOME-VISUAL-01 Primary hierarchy cases" or "Run all scenarios at this viewport and theme".
 
 `REAL_DEVICE_GATE` remains pending: the perceptual gates in the harness (`EDITORIAL_HIERARCHY_CLEAR`, `PRIMARY_NOT_OVERSIZED`, `SECONDARIES_BALANCED`, `TEXT_ONLY_PRIMARY_FEELS_INTENTIONAL`, `OLED_SURFACE_SEPARATION`) need review on real devices, including an open foldable at 884 × 1104 and an OLED panel.
 
