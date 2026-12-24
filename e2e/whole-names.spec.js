@@ -1,3 +1,4 @@
+import { customizeText } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /*
@@ -150,6 +151,7 @@ test("WHOLE-NAME-2-420: an attachment's file name and the reader's font names wr
     await page.goto(`/all/entry/${podcast.id}`)
     await page.locator("[data-reader-text-trigger]").first().dispatchEvent("click")
     const sheet = page.getByRole("dialog")
+    await customizeText(sheet)
     await sheet.getByRole("button", { name: "More", exact: true }).click()
     for (const font of ["Source Sans Pro", "Source Serif Pro", "Sans-serif"]) {
       await expectWhole(sheet.locator(".reader-sheet__font span").getByText(font), font)

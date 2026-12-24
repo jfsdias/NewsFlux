@@ -50,12 +50,12 @@ thin hairlines so cards do not dissolve.
 The token names are the ones already in the code (`--nf-canvas`, `--nf-surface-*`, `--nf-text-*`,
 `--nf-separator-*`). New work uses these tokens and never a raw hex.
 
-| Role             | Rule                                                                           |
-| ---------------- | ------------------------------------------------------------------------------ |
-| Canvas, surfaces | Neutral. Never tinted by the accent, the source or the story (exception: 2.4). |
-| Primary ink      | Off-white in dark (not `#FFFFFF`) to avoid halation; ≥ 12:1 on its surface.    |
-| Secondary ink    | ≥ 5.5:1; metadata (source, time, reading time).                                |
-| Hairlines        | ≥ 3:1 only where they carry structure (Black theme cards, pane borders).       |
+| Role             | Rule                                                                        |
+| ---------------- | --------------------------------------------------------------------------- |
+| Canvas, surfaces | Neutral. Never tinted by the accent, the source or the story.               |
+| Primary ink      | Off-white in dark (not `#FFFFFF`) to avoid halation; ≥ 12:1 on its surface. |
+| Secondary ink    | ≥ 5.5:1; metadata (source, time, reading time).                             |
+| Hairlines        | ≥ 3:1 only where they carry structure (Black theme cards, pane borders).    |
 
 Small dark labels use at least 12px and reach 7:1 on content surfaces. Tertiary and muted
 measure 8.37:1 on canvas, 8.19:1 on content, 7.75:1 on elevated and 7.43:1 on raised.
@@ -103,7 +103,7 @@ It never fills cards or bars. This is a deliberate, owner-approved exception to 
 
 ### 2.4 Story colour (the reader)
 
-An opened story takes its colour from its own lead image [owner]. Details in section 4.
+An opened story takes the colour of its links from its own lead image [owner]. Details in section 4.
 
 ## 3. Typography
 
@@ -123,19 +123,22 @@ An opened story takes its colour from its own lead image [owner]. Details in sec
 - Text follows the size set in the phone, up to 200%. At that size a row wraps: a button goes to the next
   line, never off the screen or over a label, and a word is split only when it cannot fit on a line by
   itself [lead] (`e2e/large-text.spec.js`).
-- Personalisation lives in one sheet reachable in one tap from an open story: font, size, line
-  spacing, width, theme [lead].
+- Personalisation lives in one sheet ("Aa") reachable in one tap from an open story [lead]. It opens on
+  six ready-made styles [owner, 2026-12-24] and the size, short enough to see the story change behind
+  it (on a wide screen it takes the right half); **Customize** opens theme, font, line width, line
+  height and Optimized reading. A style is only a value for each of those settings
+  (`src/utils/reader-styles.js`); choices made by hand are kept when a style replaces them, one tap
+  away. The line being read stays in place when the text reflows.
 
 ## 4. Reading mode (an opened story)
 
-The immersive reader (`docs/design/immersive-reader.md`) is the default way a story opens. This
-section changes it in one place: where the story colour goes.
+The immersive reader (`docs/design/immersive-reader.md`) is the default way a story opens.
 
 ```
 ┌─────────────────────────┐
 │ [lead image, edge to    │  hero: image edge to edge, no bars
 │  edge, under status bar]│
-│░░░░░ story tint ░░░░░░░░│  image fades into the story tint
+│░░░░░░░░░░░░░░░░░░░░░░░░░│  image fades into the page
 │ SOURCE · 4 min          │
 │ Headline, large         │
 │ Dek                     │
@@ -144,24 +147,25 @@ section changes it in one place: where the story colour goes.
 │ neutral surface,        │  (dark or Black), book measure
 │ 60–70 characters        │
 │ …                       │
-│░░░░░ story tint ░░░░░░░░│  footer: the tint returns
+│                         │  footer: the same page
 │ [Done]        [Next ›]  │  thumb-reach end actions
 └─────────────────────────┘
 ```
 
-- **Story tint at the opening and the footer only** [owner]. The body sits on the theme's neutral
-  reading surface; `deriveReaderTint` keeps computing the tint, but it paints the hero fade and the
-  footer band, not the whole stage.
-- **Tint source:** the lead image; without one, the source tint (2.3, honouring its override and
-  "off"); with the source tint off, the existing feed-id fallback (`fallbackTint`) [lead]. The hero and
-  footer keep the existing contrast clamps (≥ 4.5:1 for text, muted text and links) against the tint.
-- **Body palette:** the reader theme's own neutral palette (dark, Black, light, sepia, warm night),
-  unchanged; body links take the story hue at the theme's link lightness and must pass 4.5:1 against
-  that neutral body surface, else they fall back to the theme's link colour. In Light, Dark and
+- **One palette from the opening to the footer** [owner, 2026-12-24]. Headline, body and footer sit on
+  the reading theme's own surface, in its own text colours; the photo fades into that surface. This
+  replaces the story tint that used to paint the opening and the footer: with the body neutral
+  between them, it read as a black block between two coloured ends.
+- **What keeps the story's colour:** the photo, the links (below) and, in a story without an image, a
+  soft glow at the top. Its source is the lead image; without one, the source tint (2.3, honouring its
+  override and "off"); with the source tint off, the feed-id fallback (`fallbackTint`) [lead].
+- **The palette** is the reader theme's own (dark, Black, light, sepia, warm night), unchanged; links
+  in the body and the footer take the story hue at the theme's link lightness and must pass 4.5:1
+  against that surface, else they fall back to the theme's link colour. In Light, Dark and
   Black that fallback is the body text colour (ink), never the accent; Sepia and Warm Night keep
   their fixed link colours. Every body link is underlined (1 px, offset about 0.15em, about 60%
   opacity), so a link never depends on colour alone [lead, 2026-12-21].
-- **Black theme:** the tint shows as a glow in the hero and footer; the body background stays `#000`.
+- **Black theme:** the page is `#000` from the end of the photo to the end of the footer.
 - **The app accent inside a story** shrinks to the progress line and the active control [lead].
   Links in the body follow the body-palette rule above, never the accent.
 - **Controls recede.** On a reader up to 520 px wide the actions are one glass bar at the bottom, in

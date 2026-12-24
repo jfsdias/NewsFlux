@@ -57,6 +57,16 @@
   }
 }
 
+/* Two halves (a fold open, a wide window): the sheet takes the one beside the buttons that open it. */
+@media (min-width: 900px) {
+  .arco-modal-wrapper.reader-sheet-wrap .arco-modal {
+    right: 16px;
+    left: auto;
+    width: min(520px, calc(50vw - 32px)) !important;
+    margin-left: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .arco-modal-wrapper.reader-sheet-wrap .arco-modal {
     animation: none !important;
@@ -104,7 +114,10 @@
 
 .reader-sheet-wrap
   :is(
+    .reader-sheet__customize,
     .reader-sheet__font,
+    .reader-sheet__own-style,
+    .reader-sheet__style,
     .reader-sheet__theme,
     .reader-sheet__step,
     .reader-sheet__switch
@@ -151,6 +164,7 @@
   font-weight: 600;
 }
 
+.reader-sheet__styles,
 .reader-sheet__themes {
   display: grid;
   grid-template-columns: repeat(
@@ -164,11 +178,11 @@
   display: flex;
   min-height: 48px;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   border: 1px solid transparent;
   border-radius: var(--nf-radius-control);
   background: var(--nf-surface-raised);
-  padding: 6px 10px;
+  padding: 6px;
   color: var(--nf-text-primary);
   text-align: start;
 }
@@ -193,19 +207,119 @@
 /* Mini page in the theme's own colours; the ring keeps Black and Light visible on any sheet colour. */
 .reader-sheet__swatch {
   display: inline-flex;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   flex: none;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--nf-separator-strong);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
 }
 
 .reader-sheet__swatch[data-auto] {
   background: linear-gradient(135deg, #fff 50%, #101317 50%);
+}
+
+/* A ready-made style is a small page of itself: its colours, its letters and its line spacing. */
+.reader-sheet__style {
+  display: flex;
+  min-height: 72px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: var(--nf-radius-control);
+  box-shadow: 0 0 0 1px var(--nf-separator-strong);
+}
+
+.reader-sheet__style[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--nf-accent);
+}
+
+.reader-sheet__style > span:last-child {
+  max-width: 100%;
+  font: var(--nf-type-meta);
+  overflow-wrap: break-word;
+}
+
+.reader-sheet__style[aria-pressed="true"] > span:last-child {
+  font-weight: 600;
+}
+
+.reader-sheet__style-sample {
+  display: flex;
+  height: 30px;
+  align-items: center;
+  gap: 8px;
+}
+
+.reader-sheet__style-sample b {
+  font-weight: 600;
+  line-height: 1;
+}
+
+.reader-sheet__style-lines {
+  display: grid;
+  width: 26px;
+  gap: 5px;
+}
+
+.reader-sheet__style[data-leading="compact"] .reader-sheet__style-lines {
+  gap: 3px;
+}
+
+.reader-sheet__style[data-leading="relaxed"] .reader-sheet__style-lines {
+  gap: 7px;
+}
+
+.reader-sheet__style-lines i {
+  height: 2px;
+  border-radius: 1px;
+  background: currentcolor;
+  opacity: 0.55;
+}
+
+.reader-sheet__style-lines i:last-child {
+  width: 60%;
+}
+
+.reader-sheet__own-style {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  border: 0;
+  border-radius: var(--nf-radius-control);
+  background: transparent;
+  color: var(--nf-accent-text);
+  font: var(--nf-type-label);
+}
+
+.reader-sheet__customize {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--nf-separator-subtle);
+  background: transparent;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-body);
+}
+
+.reader-sheet__customize svg {
+  color: var(--nf-text-secondary);
+  transition: transform var(--nf-motion-fast) ease;
+}
+
+.reader-sheet__customize[aria-expanded="true"] svg {
+  transform: rotate(180deg);
 }
 
 .reader-sheet__stepper {
@@ -363,6 +477,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .reader-sheet__customize svg,
   .reader-sheet__track,
   .reader-sheet__knob {
     transition: none;

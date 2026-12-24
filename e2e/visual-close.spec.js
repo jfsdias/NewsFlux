@@ -1,4 +1,4 @@
-import { cards } from "./support/app.js"
+import { cards, isSameColour, paintedColour } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /*
@@ -133,21 +133,20 @@ for (const [id, width, height] of [
     expect(doneBox.height).toBeGreaterThanOrEqual(44)
     expect(doneBox.height).toBeLessThan(60)
 
-    // The footer's colour is painted past its own box, down to the end of the scrolled page.
+    // Beside the footer and below it, down to the end of the scrolled page.
     const footer = await page.locator(".imm-footer").evaluate((node) => {
       let scroller = node.parentElement
       while (scroller && scroller.scrollHeight <= scroller.clientHeight + 1) {
         scroller = scroller.parentElement
       }
       scroller.scrollTop = scroller.scrollHeight
-      const { boxShadow, clipPath } = getComputedStyle(node)
-      const below = scroller.getBoundingClientRect().bottom - node.getBoundingClientRect().bottom
-      // inset(top right bottom left), where a missing bottom repeats the top.
-      const sides = clipPath.slice("inset(".length, -1).split(" ")
-      return { below, boxShadow, reach: -Number.parseFloat(sides[2] ?? sides[0]) }
+      const { bottom, left } = scroller.getBoundingClientRect()
+      const box = node.getBoundingClientRect()
+      return { end: bottom, left, middle: box.top + box.height / 2 }
     })
-    expect(footer.boxShadow).not.toBe("none")
-    expect(footer.reach).toBeGreaterThanOrEqual(footer.below)
+    const beside = await paintedColour(page, footer.left + 4, footer.middle)
+    const below = await paintedColour(page, footer.left + 4, footer.end - 8)
+    expect(isSameColour(beside, below), `${beside} / ${below}`).toBe(true)
     expect(errors).toEqual([])
   })
 }

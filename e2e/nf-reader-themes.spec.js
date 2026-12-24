@@ -1,3 +1,4 @@
+import { customizeText } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 // The classic reader (Settings › Appearance › Immersive reader off): this spec covers its bars;
@@ -22,8 +23,10 @@ const contrast = (first, second) => {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
-const openTextSheet = async (page) =>
-  page.getByRole("button", { name: "Text", exact: true }).click()
+const openTextSheet = async (page) => {
+  await page.getByRole("button", { name: "Text", exact: true }).click()
+  await customizeText(page.getByRole("dialog", { name: "Text" }))
+}
 
 const readerColours = (page) =>
   page.evaluate(() => ({
@@ -114,6 +117,7 @@ test("NF-RTHEME-2: Auto matches the app theme, Light and Sepia repaint the reade
   await page.getByRole("button", { name: "Text and reading options" }).click()
   const sheet = page.getByRole("dialog", { name: "Text" })
   await expect(sheet).toBeVisible()
+  await customizeText(sheet)
 
   await sheet.getByRole("button", { name: "Light", exact: true }).click()
   const light = await readerColours(page)
@@ -130,9 +134,10 @@ test("NF-RTHEME-2: Auto matches the app theme, Light and Sepia repaint the reade
       const style = getComputedStyle(element)
       return Number.parseFloat(style.lineHeight) / Number.parseFloat(style.fontSize)
     })
-  await sheet.getByRole("button", { name: "Relaxed", exact: true }).click()
+  const lineHeight = sheet.getByRole("group", { name: "Line height" })
+  await lineHeight.getByRole("button", { name: "Relaxed", exact: true }).click()
   await expect.poll(leading).toBeCloseTo(1.8, 1)
-  await sheet.getByRole("button", { name: "Compact", exact: true }).click()
+  await lineHeight.getByRole("button", { name: "Compact", exact: true }).click()
   await expect.poll(leading).toBeCloseTo(1.5, 1)
   expect(errors).toEqual([])
 })

@@ -1,3 +1,4 @@
+import { customizeText } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /*
@@ -119,16 +120,21 @@ test("LARGE-TEXT-3-420: Settings and the Aa sheet never split a word", async ({
     settings: { language: "pt-BR", markReadBy: "manually" },
   })
   await page.getByRole("button", { name: "Texto", exact: true }).click()
-  const names = page.locator(".reader-sheet__theme > span:last-child, .reader-sheet__font > span")
+  await customizeText(page.getByRole("dialog"))
+  const names = page.locator(
+    ":is(.reader-sheet__style, .reader-sheet__theme, .reader-sheet__font) > span:last-child",
+  )
   await expect(names.first()).toBeVisible()
-  // The normal size keeps its rows: three themes, four fonts.
+  // The normal size keeps its rows: three styles, three themes, four fonts.
   const columns = (selector) =>
     page
       .locator(selector)
       .first()
       .evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(" ").length)
+  expect(await columns(".reader-sheet__styles")).toBe(3)
   expect(await columns(".reader-sheet__themes")).toBe(3)
   expect(await columns(".reader-sheet__fonts")).toBe(4)
+  expect(await splitWords(names)).toEqual([])
   await enlarge(page)
   expect(await splitWords(names)).toEqual([])
   expect(errors).toEqual([])

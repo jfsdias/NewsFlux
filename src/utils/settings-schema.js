@@ -145,7 +145,34 @@ const sanitizeLanguage = (value, fallback) => {
   return fallback
 }
 
+// The settings a reading style is made of ("Aa" sheet), each with its own rule.
+const READER_STYLE_SCHEMA = {
+  articleWidth: numberSetting(69, MIN_ARTICLE_WIDTH, MAX_ARTICLE_WIDTH, { precision: 2 }),
+  fontFamily: enumSetting("system-ui", FONT_FAMILIES, FONT_FAMILY_MIGRATIONS),
+  fontSize: numberSetting(1.125, MIN_ARTICLE_FONT_SIZE, MAX_ARTICLE_FONT_SIZE, {
+    precision: 2,
+  }),
+  readerLineHeight: enumSetting("default", READER_LINE_HEIGHTS),
+  // Reader colour scheme; "auto" follows the app theme exactly.
+  readerTheme: enumSetting(READER_THEME_AUTO, READER_THEMES),
+}
+
+// The style made by hand that a ready-made one replaced, whole or not at all.
+const sanitizeReaderOwnStyle = (value, fallback) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return value === null ? null : fallback
+  }
+  const style = Object.fromEntries(
+    Object.entries(READER_STYLE_SCHEMA).map(([name, { sanitize }]) => [
+      name,
+      sanitize(value[name], null),
+    ]),
+  )
+  return Object.values(style).includes(null) ? fallback : style
+}
+
 const SETTINGS_SCHEMA = {
+  ...READER_STYLE_SCHEMA,
   // Discover (ADR 0004). Device-local like every setting here, so it travels in the settings backup.
   // Blocked sources are { host, name } pairs; the follow folder is a Miniflux category id.
   discoverAutoRefresh: booleanSetting(false),
@@ -198,7 +225,6 @@ const SETTINGS_SCHEMA = {
   appIconBadge: booleanSetting(false),
   articleListLayout: enumSetting("editorial", ARTICLE_LIST_LAYOUTS),
   articleListLayoutChosen: booleanSetting(false),
-  articleWidth: numberSetting(69, MIN_ARTICLE_WIDTH, MAX_ARTICLE_WIDTH, { precision: 2 }),
   checkForUpdates: booleanSetting(false),
   // Which destinations the compact bottom bar shows (DESIGN.md §6.1: at most 4, picked by the
   // owner in Settings). Decoding drops unknown keys and duplicates and falls back to the
@@ -226,10 +252,6 @@ const SETTINGS_SCHEMA = {
   // Opt-in, OFF by default: keep the LLM triage-review verdicts locally as distillation
   // candidates (localStorage only, never sent anywhere).
   triageReviewKeepCandidates: booleanSetting(false),
-  fontFamily: enumSetting("system-ui", FONT_FAMILIES, FONT_FAMILY_MIGRATIONS),
-  fontSize: numberSetting(1.125, MIN_ARTICLE_FONT_SIZE, MAX_ARTICLE_FONT_SIZE, {
-    precision: 2,
-  }),
   // Which round buttons stay in the list's control rail on wide windows; the others move to the
   // rail's More button. Decoding drops unknown keys and duplicates; a non-array gives the default;
   // an empty array is valid (only More stays). The rail renders in canonical order anyway.
@@ -275,9 +297,7 @@ const SETTINGS_SCHEMA = {
   pageSize: numberSetting(100, MIN_ENTRIES_PER_PAGE, MAX_ENTRIES_PER_PAGE, {
     integer: true,
   }),
-  readerLineHeight: enumSetting("default", READER_LINE_HEIGHTS),
-  // Reader colour scheme; "auto" follows the app theme exactly.
-  readerTheme: enumSetting(READER_THEME_AUTO, READER_THEMES),
+  readerOwnStyle: { defaultValue: null, sanitize: sanitizeReaderOwnStyle },
   // How the immersive reader uses a wide screen beside its text column.
   readerWideMode: enumSetting(DEFAULT_WIDE_SCREEN_MODE, WIDE_SCREEN_MODES),
   removeDuplicates: enumSetting("url", ["none", "hash", "title", "url"]),

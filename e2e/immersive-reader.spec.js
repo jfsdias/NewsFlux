@@ -6,8 +6,8 @@ import { expect, test } from "./support/fixtures.js"
 
 /*
  * IMMERSIVE — the immersive reader (docs/design/immersive-reader.md), the default presentation:
- * the lead image full bleed at the top, fading into the story tint above a neutral
- * reading surface, the title low over the faded part, a side
+ * the lead image full bleed at the top, fading into the reading surface, the title low over the
+ * faded part, one palette from the opening to the footer, a side
  * rail of round glass buttons (a bottom bar on a reader up to 520px wide) that hides while reading
  * down, three wide-screen modes, a gradient
  * when there is no image, a first-run coach mark, pull to the next story and a setting that brings
@@ -149,16 +149,15 @@ const bodyContrast = async (page) => {
       paragraphBackground: paragraph.backgroundColor,
       bodyBackground: body.backgroundColor,
       meta: meta.color,
-      heroBackground: getComputedStyle(document.querySelector(".imm-hero")).backgroundColor,
       link: link.color,
       articleBackground: article.backgroundColor,
-      tint: article.getPropertyValue("--imm-bg").trim(),
+      fadesInto: article.getPropertyValue("--imm-bg").trim(),
     }
   })
   return {
     ...colours,
     body: contrastRatio(colours.paragraph, colours.stageBackground),
-    meta: contrastRatio(colours.meta, colours.heroBackground),
+    meta: contrastRatio(colours.meta, colours.stageBackground),
     link: contrastRatio(colours.link, colours.stageBackground),
   }
 }
@@ -255,9 +254,9 @@ const expectImmersiveFrame = async (page, { bar = false, fold = false } = {}) =>
   // The body repeats no hero image.
   await expect(page.locator(".article-body img")).toHaveCount(0)
 
-  // The tint is behind the body: the stage paints it and the body itself is transparent.
+  // The stage paints the reading surface, which the image fades into; the body is transparent.
   const contrast = await bodyContrast(page)
-  expect(contrast.tint).toMatch(/^#[0-9A-F]{6}$/i)
+  expect(contrast.fadesInto).toMatch(/^#([0-9A-F]{3}){1,2}$/i)
   expect(contrast.stageBackground).not.toBe("rgba(0, 0, 0, 0)")
   expect(contrast.bodyBackground).toBe("rgba(0, 0, 0, 0)")
   expect(contrast.paragraphBackground).toBe("rgba(0, 0, 0, 0)")
@@ -518,7 +517,7 @@ test("IMMERSIVE-4: the three wide-screen modes render at 951", async ({ mock, op
       }
     })
     if (mode === "fill") {
-      // The tint fills the whole width; no grey or black side bars.
+      // The reading surface fills the whole width; no grey or black side bars.
       expect(geometry.stageWidth).toBeCloseTo(geometry.articleWidth, 0)
       expect(geometry.articleBackground).toBe(geometry.stageBackground)
       expect(geometry.backdropFilter).toBeNull()

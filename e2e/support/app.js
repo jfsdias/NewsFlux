@@ -153,3 +153,25 @@ export const hitExtents = async (locator) => {
   const count = await locator.count()
   return Promise.all(Array.from({ length: count }, (_, index) => hitExtent(locator.nth(index))))
 }
+
+/** The "Aa" sheet opens on the styles and the size; the other choices are one tap further. */
+export const customizeText = (sheet) =>
+  sheet.getByRole("button", { name: /^(Customize|Personalizar)$/ }).click()
+
+/** The colour painted at a point of the page, as [red, green, blue]. */
+export const paintedColour = async (page, x, y) => {
+  const pixels = await page.screenshot({
+    clip: { x: Math.round(x), y: Math.round(y), width: 4, height: 4 },
+  })
+  return page.evaluate(async (data) => {
+    const response = await fetch(`data:image/png;base64,${data}`)
+    const image = await createImageBitmap(await response.blob())
+    const context = new OffscreenCanvas(1, 1).getContext("2d")
+    context.drawImage(image, 0, 0)
+    return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)
+  }, pixels.toString("base64"))
+}
+
+/** The same colour to the eye: gradients are dithered by a level or two. */
+export const isSameColour = (first, second) =>
+  first.every((channel, index) => Math.abs(channel - second[index]) <= 3)
