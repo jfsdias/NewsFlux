@@ -121,6 +121,9 @@ class AuthSettings:
     allowed_web_origins: frozenset[str]
     admin_user_ids: frozenset[int]
     admin_allowlist_state: str
+    # Addresses this same Miniflux had before a move. Clients that still send one keep working; it is only ever
+    # compared with, never called: every request goes to miniflux_base_url.
+    former_miniflux_base_urls: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         canonical_base = canonicalize_miniflux_base_url(self.miniflux_base_url)
@@ -141,6 +144,14 @@ class AuthSettings:
         object.__setattr__(self, "miniflux_base_url", canonical_base)
         object.__setattr__(self, "allowed_web_origins", canonical_origins)
         object.__setattr__(self, "admin_user_ids", valid_ids)
+        object.__setattr__(
+            self,
+            "former_miniflux_base_urls",
+            frozenset(canonicalize_miniflux_base_url(url) for url in self.former_miniflux_base_urls) - {canonical_base},
+        )
+
+    def accepts_miniflux_base_url(self, canonical_base: str) -> bool:
+        return canonical_base == self.miniflux_base_url or canonical_base in self.former_miniflux_base_urls
 
     @classmethod
     def from_env(cls, environ: dict[str, str] | None = None) -> AuthSettings:
@@ -165,4 +176,9 @@ class AuthSettings:
             allowed_web_origins=origins,
             admin_user_ids=admin_ids,
             admin_allowlist_state=allowlist_state,
+            former_miniflux_base_urls=frozenset(
+                value.strip()
+                for value in values.get("NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS", "").split(",")
+                if value.strip()
+            ),
         )

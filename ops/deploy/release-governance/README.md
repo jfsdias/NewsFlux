@@ -91,6 +91,9 @@ candidate.override.json` with the candidate image; `PREVIOUS` is the previous im
   image, e.g. enabling S5; `--network-added` declares networks such an override adds. Undeclared network
   changes fail with `NETWORK_DRIFT` and roll back.
 
+`ai-functional-release.sh summary-addresses` uses it when Miniflux, LiteLLM or the web origin moves to another host:
+see [`docs/operations/2026-12-24-service-address-move.md`](../../../docs/operations/2026-12-24-service-address-move.md).
+
 `ai-functional-release.sh` separates `prepare` (creates the release dir and exact source) from
 `preflight` (strictly read-only, proven by the rehearsal), checks the public catalog fail-closed
 (exact status + Summary-API JSON error code through NPM → Caddy → Summary), proves Reader readiness with

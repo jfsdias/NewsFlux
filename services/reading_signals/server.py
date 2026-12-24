@@ -215,9 +215,29 @@ def _utc_today() -> date:
     return datetime.now(timezone.utc).date()
 
 
-def make_handler(*, store: SignalStore, auth, settings: ServerSettings, today: Callable[[], date] = _utc_today):
+def make_handler(
+    *,
+    store: SignalStore,
+    auth,
+    settings: ServerSettings,
+    today: Callable[[], date] = _utc_today,
+    former_miniflux_base_urls: frozenset[str] = frozenset(),
+):
     limiter = RateLimiter(settings.rate_limit_per_minute)
     verified_keys = VerifiedKeys()
+    adopted: set[str] = set()  # accounts whose rows from a former Miniflux address were already moved
+    adoption_lock = threading.Lock()
+
+    def account_of(principal) -> str:
+        account = account_digest(principal.miniflux_base_url, principal.user_id)
+        if former_miniflux_base_urls:
+            with adoption_lock:
+                if account not in adopted:
+                    former = [account_digest(url, principal.user_id) for url in former_miniflux_base_urls]
+                    moved = store.adopt(former, account)
+                    adopted.add(account)
+                    LOGGER.info("Rows of a former Miniflux address adopted", extra={"rows": moved})
+        return account
 
     class ReadingSignalsHandler(BaseHTTPRequestHandler):
         server_version = "NewsFluxReadingSignals/1"
@@ -321,7 +341,7 @@ def make_handler(*, store: SignalStore, auth, settings: ServerSettings, today: C
                 )
                 if digest := key_digest(self.headers.get("X-Miniflux-API-Key")):
                     verified_keys.add(digest)
-                status, body = action(account_digest(principal.miniflux_base_url, principal.user_id))
+                status, body = action(account_of(principal))
             except AuthError as exc:
                 # Only a definitive credential rejection revokes; a transient Miniflux failure (502) must not
                 # push the owner back onto the shared IP bucket.
@@ -425,11 +445,18 @@ def main() -> None:
     if os.environ.get("READING_SIGNALS_ENABLED", "false").strip().casefold() != "true":
         raise SystemExit("Reading signals are disabled. Set READING_SIGNALS_ENABLED=true to start the service.")
     settings = ServerSettings.from_env()
-    auth = MinifluxAuthService(AuthSettings.from_env())
+    auth_settings = AuthSettings.from_env()
+    auth = MinifluxAuthService(auth_settings)
     maintenance = MaintenanceSettings.from_env()
     store = SignalStore(settings.database_path, backup_dir=maintenance.resolved_backup_dir)
     MaintenanceWorker(store, maintenance, today=_utc_today).start()
-    server = ThreadingHTTPServer((settings.host, settings.port), make_handler(store=store, auth=auth, settings=settings))
+    handler_class = make_handler(
+        store=store,
+        auth=auth,
+        settings=settings,
+        former_miniflux_base_urls=auth_settings.former_miniflux_base_urls,
+    )
+    server = ThreadingHTTPServer((settings.host, settings.port), handler_class)
     server.daemon_threads = True
     LOGGER.info("NewsFlux reading signals listening", extra={"host": settings.host, "port": settings.port})
     server.serve_forever()

@@ -1,0 +1,263 @@
+"""Address change of the running Summary (ai-functional-release.sh summary-addresses).
+
+Runs the real operator script against a fake `docker`, a fake `curl` and a fake release.py that keep the state of one
+Summary container in files. The probe the script sends into the container runs for real, with stub client modules.
+No Docker daemon, network or host path is used.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SCRIPT = HERE / "ai-functional-release.sh"
+OLD = {
+    "NEWSFLUX_AI_MINIFLUX_BASE_URL": "https://miniflux.old.test",
+    "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS": "https://news.old.test",
+    "NEWSFLUX_AI_LITELLM_BASE_URL": "https://litellm.old.test",
+    "NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER": "npm",
+    "NEWSFLUX_AI_INFERENCE_ENABLED": "true",
+}
+MOVE = {
+    "SUMMARY_SET_MINIFLUX_BASE_URL": "https://miniflux.new.test",
+    "SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS": "https://miniflux.old.test",
+    "SUMMARY_SET_ALLOWED_WEB_ORIGINS": "https://news.new.test,https://news.old.test",
+    "SUMMARY_SET_LITELLM_BASE_URL": "https://litellm.new.test",
+}
+MOVED = {
+    **OLD,
+    "NEWSFLUX_AI_MINIFLUX_BASE_URL": "https://miniflux.new.test",
+    "NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS": "https://miniflux.old.test",
+    "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS": "https://news.new.test,https://news.old.test",
+    "NEWSFLUX_AI_LITELLM_BASE_URL": "https://litellm.new.test",
+}
+SECRET = "sk-synthetic-secret"
+
+FAKE_DOCKER = textwrap.dedent(r'''
+    #!/usr/bin/env bash
+    set -u
+    args="$*"
+    case "$1" in
+      ps) echo summary-cid; exit 0 ;;
+      image) echo "${FAKE_REVISION:-$APPROVED_SHA}"; exit 0 ;;
+      exec)
+        shift; vars=()
+        while [[ "$1" == -* ]]; do
+          if [[ "$1" == -e ]]; then vars+=("$2"); shift 2; else shift; fi
+        done
+        shift 2 # container, python
+        cd "$FAKE_STUBS" && exec env "${vars[@]}" "$FAKE_PYTHON" "$@" ;;
+      inspect)
+        case "$args" in
+          *State.Health.Status*) echo healthy ;;
+          *Config.Env*) python3 -c 'import json,sys; [print(f"{k}={v}") for k,v in json.load(open(sys.argv[1]))["env"].items()]' "$FAKE_STATE" ;;
+          *"{{.Id}}"*) python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$FAKE_STATE" ;;
+          *"{{.Image}}"*) echo sha256:summary ;;
+          *) exit 1 ;;
+        esac
+        exit 0 ;;
+    esac
+    exit 1
+''').lstrip()
+
+# The Summary's own rules: unknown host 400, unknown Miniflux address 403, then the missing key 401.
+FAKE_CURL = textwrap.dedent('''
+    #!/usr/bin/env python3
+    import json, os, sys
+    args = sys.argv[1:]
+    env = json.load(open(os.environ["FAKE_STATE"]))["env"]
+    headers = dict(args[i + 1].split(": ", 1) for i, a in enumerate(args) if a == "-H")
+    origin, server = headers["Origin"], headers.get("X-NewsFlux-Miniflux-Server")
+    assert args[-1] == origin + "/api/ai/v1/models"
+    accepted = [env["NEWSFLUX_AI_MINIFLUX_BASE_URL"], *env.get("NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS", "").split(",")]
+    if origin == os.environ.get("FAKE_ORIGIN_ELSEWHERE"):
+        status, code = 502, "BAD_GATEWAY"
+    elif origin not in env["NEWSFLUX_AI_ALLOWED_WEB_ORIGINS"].split(","):
+        status, code = 400, "HOST_NOT_AUTHORIZED"
+    elif server in accepted and not os.environ.get("FAKE_IGNORES_FORMER") or server == accepted[0]:
+        status, code = 401, "UNAUTHENTICATED"
+    else:
+        status, code = 403, "NOT_AUTHORIZED"
+    open(args[args.index("-o") + 1], "w").write(json.dumps({"schema_version": "1", "error": {"code": code}}))
+    print(status, end="")
+''').lstrip()
+
+FAKE_RELEASE = textwrap.dedent('''
+    import json, os, pathlib, sys
+    args = sys.argv[1:]
+    value = lambda name: args[args.index(name) + 1]
+    state_file = pathlib.Path(os.environ["FAKE_STATE"])
+    state = json.loads(state_file.read_text())
+    if "plan" in args:
+        folder = pathlib.Path(value("--release-dir"))
+        folder.mkdir(mode=0o700)
+        assert value("--candidate-image") == "sha256:summary" and value("--service") == "summary-api"
+        assert "miniflux" in args and "miniflux-db" in args
+        override = json.loads(pathlib.Path(value("--extra-override")).read_text())
+        (folder / "manifest.json").write_text(json.dumps({"previous": state, "override": override}))
+        print("PLAN=PASS")
+        sys.exit(0)
+    manifest = json.loads(pathlib.Path(value("--manifest")).read_text())
+    if "promote" in args:
+        environment = manifest["override"]["services"]["summary-api"]["environment"]
+        state = {"id": state["id"] + "+", "env": {**state["env"], **environment}}
+        print("PROMOTE=CANDIDATE")
+    else:
+        state = {"id": state["id"] + "-", "env": manifest["previous"]["env"]}
+        print("ROLLBACK=PREVIOUS")
+    state_file.write_text(json.dumps(state))
+''').lstrip()
+
+STUBS = {
+    "services/article_intel_summary/catalog.py": f'''
+def gateway_getter(base, peer, key):
+    assert (peer, key) == ("npm", "{SECRET}")
+    def get(path):
+        assert path == "/v1/models"
+        import os
+        if base == os.environ.get("FAKE_LITELLM_REFUSES"):
+            raise RuntimeError(f"HTTP_403 {{key}}")
+        return {{"data": [{{"id": "model"}}]}}
+    return get
+''',
+    "services/article_intel_summary/litellm_adapter.py": f'''
+from types import SimpleNamespace
+def load_gateway_settings(*, read_key):
+    return SimpleNamespace(private_docker_peer="npm", virtual_key="{SECRET}")
+''',
+    "services/content_fallback/http_client.py": '''
+import os, socket
+from types import SimpleNamespace
+socket.getaddrinfo = lambda host, port, type: [(2, 1, 6, "", ("10.0.0.7" if host == "npm" else "10.0.0.9", port))]
+class PinnedHTTPClient:
+    def get(self, url, **options):
+        assert options["max_redirects"] == 0 and "X-Auth-Token" not in options["headers"]
+        if url.startswith(os.environ.get("FAKE_LOGIN_PAGE", "none")):
+            return SimpleNamespace(status=200, body=b"<html>sign in</html>")
+        return SimpleNamespace(status=401, body=b'{"error_message":"Access Unauthorized"}')
+''',
+}
+
+
+def git(*args, cwd):
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+class SummaryAddressesTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        origin = root / "origin"
+        tools = origin / "ops/deploy/release-governance"
+        tools.mkdir(parents=True)
+        (tools / "policy.json").write_text((HERE / "policy.json").read_text())
+        (tools / "release.py").write_text(FAKE_RELEASE)
+        git("init", "-q", cwd=origin)
+        git("-c", "user.email=t@t", "-c", "user.name=t", "add", "-A", cwd=origin)
+        git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "source", cwd=origin)
+        sha = git("rev-parse", "HEAD", cwd=origin)
+        self.release_dir = root / "releases" / f"ai-functional-{sha[:12]}"
+        self.release_dir.mkdir(parents=True, mode=0o700)
+        git("clone", "-q", str(origin), str(self.release_dir / "source"), cwd=root)
+        bindir = root / "bin"
+        bindir.mkdir()
+        for name, text in (("docker", FAKE_DOCKER), ("curl", FAKE_CURL)):
+            (bindir / name).write_text(text)
+            (bindir / name).chmod(0o755)
+        stubs = root / "stubs"
+        for name, text in STUBS.items():
+            (stubs / name).parent.mkdir(parents=True, exist_ok=True)
+            (stubs / name).write_text(text)
+        self.state = root / "state.json"
+        self.state.write_text(json.dumps({"id": "container", "env": OLD}))
+        self.env = {
+            **{key: value for key, value in os.environ.items() if not key.startswith("SUMMARY_SET_")},
+            "PATH": f"{bindir}:{os.environ['PATH']}",
+            "APPROVED_SHA": sha,
+            "NEWSFLUX_RELEASE_ROOT": str(root / "releases"),
+            "NEWSFLUX_RELEASE_LOCK": str(root / "release.lock"),
+            "FAKE_STATE": str(self.state),
+            "FAKE_STUBS": str(stubs),
+            "FAKE_PYTHON": sys.executable,
+        }
+
+    def op(self, command, **env):
+        result = subprocess.run(["bash", str(SCRIPT), command], env={**self.env, **env}, capture_output=True, text=True, timeout=60)
+        output = result.stdout + result.stderr
+        self.assertNotIn(SECRET, output)
+        return result.returncode, output
+
+    def live(self):
+        return json.loads(self.state.read_text())["env"]
+
+    def test_preflight_proves_the_new_addresses_and_changes_nothing(self):
+        code, out = self.op("preflight-summary-addresses", **MOVE)
+        self.assertEqual(code, 0, out)
+        for line in ("SUMMARY_TO_MINIFLUX=PASS address=10.0.0.9", "SUMMARY_TO_LITELLM=PASS peer=npm address=10.0.0.7",
+                     "ORIGIN_REACHES_SUMMARY=news.new.test", "ORIGIN_REACHES_SUMMARY=news.old.test",
+                     "CHANGES=NEWSFLUX_AI_LITELLM_BASE_URL", "SUMMARY_ADDRESSES_PREFLIGHT=PASS"):
+            self.assertIn(line, out)
+        self.assertEqual(self.live(), OLD)
+        self.assertEqual([item.name for item in self.release_dir.iterdir()], ["source"])
+
+    def test_move_repeat_and_move_back(self):
+        code, out = self.op("summary-addresses", **MOVE)
+        self.assertEqual(code, 0, out)
+        self.assertIn("SUMMARY_ADDRESSES=PASS", out)
+        self.assertEqual(self.live(), MOVED)
+
+        code, out = self.op("summary-addresses", **MOVE)
+        self.assertEqual(code, 0, out)
+        self.assertIn("SUMMARY_ADDRESSES=ALREADY_APPLIED", out)
+        self.assertNotIn("PROMOTE", out)
+
+        # The end of the transition: only the new origin, no former address, everything else untouched.
+        code, out = self.op("summary-addresses", SUMMARY_SET_ALLOWED_WEB_ORIGINS="https://news.new.test",
+                            SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS="")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("old.test", json.dumps(self.live()))
+        self.assertEqual(self.live()["NEWSFLUX_AI_LITELLM_BASE_URL"], "https://litellm.new.test")
+
+        code, out = self.op("rollback-summary-addresses")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.live(), MOVED)
+
+    def test_a_failed_recheck_restores_the_previous_addresses(self):
+        code, out = self.op("summary-addresses", FAKE_IGNORES_FORMER="1", **MOVE)
+        self.assertEqual(code, 1, out)
+        self.assertIn("ROLLBACK=PREVIOUS", out)
+        self.assertIn("CODE=LIVE_RECHECK_FAILED_ROLLED_BACK", out)
+        self.assertEqual(self.live(), OLD)
+
+    def test_blockers_change_nothing(self):
+        cases = (
+            ({"FAKE_LOGIN_PAGE": "https://miniflux.new.test"}, "NEW_ADDRESS_DOES_NOT_ANSWER"),
+            ({"FAKE_LITELLM_REFUSES": "https://litellm.new.test"}, "NEW_ADDRESS_DOES_NOT_ANSWER"),
+            ({"FAKE_ORIGIN_ELSEWHERE": "https://news.new.test"}, "ORIGIN_DOES_NOT_REACH_SUMMARY"),
+            ({"FAKE_REVISION": "0" * 40}, "SUMMARY_NOT_ON_APPROVED_SHA"),
+            ({"SUMMARY_SET_MINIFLUX_BASE_URL": "http://miniflux.new.test"}, "INPUT_INVALID"),
+            ({"SUMMARY_SET_MINIFLUX_BASE_URL": ""}, "INPUT_INVALID"),
+            ({"SUMMARY_SET_ALLOWED_WEB_ORIGINS": ""}, "INPUT_INVALID"),
+            ({"SUMMARY_SET_ALLOWED_WEB_ORIGINS": "https://news.new.test, https://news.old.test"}, "INPUT_INVALID"),
+            ({"SUMMARY_SET_LITELLM_BASE_URL": 'https://litellm.new.test"}'}, "INPUT_INVALID"),
+        )
+        for change, reason in cases:
+            with self.subTest(change=change):
+                code, out = self.op("summary-addresses", **{**MOVE, **change})
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"CODE={reason}", out)
+                self.assertEqual(self.live(), OLD)
+        code, out = self.op("summary-addresses")
+        self.assertIn("CODE=INPUT_INVALID", out)
+        self.assertEqual(self.op("rollback-summary-addresses")[0], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

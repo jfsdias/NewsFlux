@@ -47,6 +47,14 @@ cat >"$work/summary.Caddyfile" <<'EOF'
 		header Content-Type application/json
 		respond `{"status":"ok"}` 200
 	}
+	@unknown_host {
+		path /api/ai/v1/models
+		not expression `{env.NEWSFLUX_AI_ALLOWED_WEB_ORIGINS}.contains({http.request.header.Origin})`
+	}
+	handle @unknown_host {
+		header Content-Type application/json
+		respond `{"schema_version":"1","request_id":null,"error":{"code":"HOST_NOT_AUTHORIZED","retryable":false}}` 400
+	}
 	@auth {
 		path /api/ai/v1/models
 		header X-NewsFlux-Miniflux-Server *
@@ -66,7 +74,9 @@ mk_image() { # tag revision kind [ai-flag wallhop-flag [norecovery]]
   local dir="$work/img-$1-$3-${4-1}-${5-true}-${6-}"; mkdir -p "$dir/assets"
   if [[ "$3" == summary ]]; then
     cp "$work/summary.Caddyfile" "$dir/Caddyfile"
-    printf 'FROM %s\nLABEL org.opencontainers.image.revision=%s\nCOPY Caddyfile /etc/caddy/Caddyfile\nHEALTHCHECK --interval=1s --timeout=2s --retries=3 CMD wget -qO- http://127.0.0.1:8788/healthz | grep -q ok\n' "$CADDY_IMAGE" "$2" >"$dir/Dockerfile"
+    # Stand-in for the Python probe of summary-addresses, which test_summary_addresses.py runs for real.
+    printf '#!/bin/sh\ncat >/dev/null\necho "PROBED=$PROBE_MINIFLUX $PROBE_LITELLM"\n' >"$dir/python"
+    printf 'FROM %s\nLABEL org.opencontainers.image.revision=%s\nCOPY Caddyfile /etc/caddy/Caddyfile\nCOPY --chmod=0755 python /usr/bin/python\nHEALTHCHECK --interval=1s --timeout=2s --retries=3 CMD wget -qO- http://127.0.0.1:8788/healthz | grep -q ok\n' "$CADDY_IMAGE" "$2" >"$dir/Dockerfile"
   else
     printf '<!doctype html><div id="root"></div><!-- %s -->\n' "$3" >"$dir/index.html"
     # Minified shapes of the three Reader build flags, as Vite emits them (Reader-only release reads these).
@@ -118,7 +128,7 @@ cat >"$work/npm.Caddyfile" <<'EOF'
 {
 	local_certs
 }
-news.rehearsal.test {
+news.rehearsal.test, news.moved.test {
 	tls internal
 	reverse_proxy newsflux:2000 {
 		header_up X-Forwarded-Proto https
@@ -134,7 +144,7 @@ reader_before="$(docker inspect -f '{{.Id}} {{.Image}} {{index .Config.Labels "c
 protected_before="$(docker inspect -f '{{.Id}} {{.Image}}' miniflux miniflux-db)"
 
 export APPROVED_SHA="$SHA" NEWSFLUX_REPO_URL="file://$work/origin.git" NEWSFLUX_RELEASE_ROOT="$work/releases" \
-  NEWSFLUX_RELEASE_LOCK="$work/release.lock" NEWSFLUX_PUBLIC_CURL_RESOLVE="news.rehearsal.test:443:$npm_ip" \
+  NEWSFLUX_RELEASE_LOCK="$work/release.lock" NEWSFLUX_PUBLIC_CURL_RESOLVE="*:443:$npm_ip" \
   NEWSFLUX_PUBLIC_CURL_CACERT="$work/ca.crt"
 op() { bash "$here/ai-functional-release.sh" "$@"; }
 state() { docker ps -a --no-trunc --format '{{.ID}} {{.Image}} {{.Status}}' | sed 's/Up [^)]*/Up/' | sort; find "$work/releases" -printf '%p %s %T@\n' | sort; sha256sum "$work/stack/Caddyfile"; }
@@ -155,6 +165,25 @@ op promote-reader >/dev/null && ok PROMOTE_READER || ko PROMOTE_READER
 op smoke >"$work/smoke.out" && ok SMOKE || { cat "$work/smoke.out"; ko SMOKE; }
 grep -q '^CATALOG_SMOKE=PASS$' "$work/smoke.out" && ok CATALOG_SMOKE || ko CATALOG_SMOKE
 [[ "$(docker inspect -f '{{.Id}} {{.Image}}' miniflux miniflux-db)" == "$protected_before" ]] && ok PROTECTED_UNCHANGED || ko PROTECTED_UNCHANGED
+
+# Addresses of the running Summary: same image, only the approved variables change, and the undo restores them.
+summary_env() { docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' newsflux-summary-api-1 | sort; }
+summary_image() { docker inspect -f '{{.Image}}' newsflux-summary-api-1; }
+move() {
+  SUMMARY_SET_MINIFLUX_BASE_URL=https://miniflux.moved.test SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS=https://miniflux.rehearsal.test \
+    SUMMARY_SET_ALLOWED_WEB_ORIGINS=https://news.moved.test,https://news.rehearsal.test op "$1"
+}
+env_before="$(summary_env)"; image_before="$(summary_image)"; before="$(state)"
+move preflight-summary-addresses >"$work/addr.out" 2>&1 && [[ "$(state)" == "$before" ]] && ok SUMMARY_ADDRESSES_PREFLIGHT_READ_ONLY || { cat "$work/addr.out"; ko SUMMARY_ADDRESSES_PREFLIGHT_READ_ONLY; }
+move summary-addresses >"$work/addr.out" 2>&1 && ok SUMMARY_ADDRESSES || { cat "$work/addr.out"; ko SUMMARY_ADDRESSES; }
+diff <(printf '%s\n' "$env_before") <(summary_env) | sed -n 's/^> //p' >"$work/addr.env"
+[[ "$(cat "$work/addr.env")" == "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=https://news.moved.test,https://news.rehearsal.test
+NEWSFLUX_AI_MINIFLUX_BASE_URL=https://miniflux.moved.test
+NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS=https://miniflux.rehearsal.test" && "$(summary_image)" == "$image_before" ]] \
+  && ok SUMMARY_ADDRESSES_ONLY_CHANGE || { cat "$work/addr.env"; ko SUMMARY_ADDRESSES_ONLY_CHANGE; }
+op smoke >"$work/addr.out" 2>&1 && ok SMOKE_AT_THE_NEW_ADDRESS || { cat "$work/addr.out"; ko SMOKE_AT_THE_NEW_ADDRESS; }
+op rollback-summary-addresses >"$work/addr.out" 2>&1 && [[ "$(summary_env)" == "$env_before" ]] && ok ROLLBACK_SUMMARY_ADDRESSES || { cat "$work/addr.out"; ko ROLLBACK_SUMMARY_ADDRESSES; }
+[[ "$(docker inspect -f '{{.Id}} {{.Image}}' miniflux miniflux-db)" == "$protected_before" ]] && ok PROTECTED_UNCHANGED_AFTER_ADDRESSES || ko PROTECTED_UNCHANGED_AFTER_ADDRESSES
 
 op rollback-reader >/dev/null && ok ROLLBACK_READER || ko ROLLBACK_READER
 op rollback-caddy >/dev/null && ok ROLLBACK_CADDY || ko ROLLBACK_CADDY

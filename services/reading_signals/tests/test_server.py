@@ -15,11 +15,13 @@ from pathlib import Path
 from services.article_intel_auth.auth import AuthenticatedPrincipal
 from services.article_intel_auth.errors import AuthError
 from services.article_intel_auth.origin import OriginPolicy
-from services.reading_signals.server import ServerSettings, make_handler
+from services.reading_signals.affinity import DailyCounts
+from services.reading_signals.server import ServerSettings, account_digest, make_handler
 from services.reading_signals.store import SignalStore
 
 ORIGIN = "https://newsflux.example"
 BASE = "https://miniflux.example"
+FORMER_BASE = "https://former.example"
 
 
 class FakeAuth:
@@ -50,6 +52,7 @@ class ServerTests(unittest.TestCase):
             auth=self.auth,
             settings=ServerSettings(trusted_proxy_ips=frozenset({"127.0.0.1"})),
             today=lambda: date(2026, 11, 28),
+            former_miniflux_base_urls=frozenset({FORMER_BASE}),
         )
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -133,8 +136,6 @@ class ServerTests(unittest.TestCase):
         # Without the stored state the same counts at 680 impressions would never have entered.
 
     def account(self):
-        from services.reading_signals.server import account_digest
-
         return account_digest(BASE, 1)
 
     def test_steady_state_requests_do_not_write_or_take_the_writer_lock(self) -> None:
@@ -229,6 +230,19 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.request("GET", "/v1/export", key="key-user-1")[1]["rows"], [])
         self.assertEqual(len(self.request("GET", "/v1/export", key="key-user-2")[1]["rows"]), 1)
 
+    def test_history_kept_under_a_former_address_follows_the_account_once(self) -> None:
+        counts = DailyCounts(1, date(2026, 11, 27), 5, 2, 1, 0)
+        former = account_digest(FORMER_BASE, 1)
+        self.store.add(former, [counts])
+        self.store.add(account_digest(FORMER_BASE, 2), [counts])
+        row = {"feed_id": 1, "day": "2026-11-27", "impressions": 3, "opens": 1, "read_to_end": 0, "stars": 0}
+        self.post_rows(row)
+        merged = {**row, "impressions": 8, "opens": 3, "read_to_end": 1}
+        self.assertEqual(self.request("GET", "/v1/export")[1]["rows"], [merged])
+        self.assertEqual(self.store.counts(former), [])
+        self.assertEqual(self.request("GET", "/v1/export")[1]["rows"], [merged])
+        self.assertEqual(len(self.store.counts(account_digest(FORMER_BASE, 2))), 1)  # moves when that user shows up
+
     def test_auth_failures(self) -> None:
         self.assertEqual(self.request("GET", "/v1/affinity", key="wrong")[0], 401)
         self.assertEqual(self.request("GET", "/v1/affinity", headers={"Origin": "https://evil.example"})[0], 403)
@@ -271,8 +285,6 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.request("DELETE", "/v1/signals")[0], 405)
 
     def _digest(self, user_id: int) -> str:
-        from services.reading_signals.server import account_digest
-
         return account_digest(BASE, user_id)
 
 

@@ -153,6 +153,18 @@ class Polling(Fixture):
         self.assertEqual(self.client.newest.call_count, 200)
 
 
+class Adoption(Fixture):
+    def test_subscriptions_follow_the_owner_to_a_new_address(self):
+        former = account_digest("https://former.example.org", 7)
+        stranger = account_digest("https://former.example.org", 9)
+        self.store.put(former, ENDPOINT, POINT, AUTH)
+        self.store.put(stranger, ENDPOINT + "2", POINT, AUTH)
+        self.assertEqual(self.store.adopt([former, OWNER], OWNER), 1)
+        self.assertEqual(self.store.subscriptions(OWNER), [(ENDPOINT, POINT, AUTH)])
+        self.assertEqual(len(self.store.subscriptions(stranger)), 1)
+        self.assertEqual(self.store.adopt([former], OWNER), 0)
+
+
 class API(Fixture):
     def setUp(self):
         super().setUp()

@@ -69,6 +69,24 @@ class AuthSettingsTests(unittest.TestCase):
         )
         self.assertEqual(settings.admin_user_ids, frozenset({7, 12}))
         self.assertEqual(settings.admin_allowlist_state, "configured")
+        self.assertEqual(settings.former_miniflux_base_urls, frozenset())
+
+    def test_former_miniflux_bases_are_canonical_and_never_repeat_the_current_one(self) -> None:
+        env = {
+            "NEWSFLUX_AI_MINIFLUX_BASE_URL": "https://miniflux.example",
+            "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS": "https://newsflux.example",
+        }
+        for raw, expected in (
+            ("", set()),
+            (" , ", set()),
+            ("https://Former.example:443/, https://miniflux.example/", {"https://former.example"}),
+        ):
+            with self.subTest(raw=raw):
+                settings = AuthSettings.from_env({**env, "NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS": raw})
+                self.assertEqual(settings.former_miniflux_base_urls, frozenset(expected))
+        for raw in ("http://former.example", "former.example", "https://user:pass@former.example"):
+            with self.subTest(raw=raw), self.assertRaises(AuthConfigurationError):
+                AuthSettings.from_env({**env, "NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS": raw})
 
     def test_invalid_admin_allowlist_does_not_enable_any_admin_user(self) -> None:
         settings = AuthSettings.from_env(

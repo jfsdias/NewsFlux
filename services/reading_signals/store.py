@@ -6,7 +6,7 @@ import sqlite3
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -296,6 +296,49 @@ class SignalStore:
             conn.execute("DELETE FROM affinity_states WHERE account_digest = ?", (account,))
         self._invalidate(account)
         return deleted
+
+    def adopt(self, former_accounts: Iterable[str], account: str) -> int:
+        """Moves everything stored under the digests the account had before into its current one.
+
+        The digest includes the Miniflux address, so moving Miniflux to another address changes it. Counters of the
+        same source and day are added; a state already stored for the current digest wins. Returns the rows moved.
+        """
+        former = sorted(set(former_accounts) - {account})
+        tables = ("signals", "processed_batches", "affinity_states")
+        marks = ",".join("?" * len(former))
+        with closing(sqlite3.connect(self._path, timeout=10)) as conn:
+            if not any(
+                conn.execute(f"SELECT 1 FROM {table} WHERE account_digest IN ({marks}) LIMIT 1", former).fetchone()
+                for table in tables
+            ):
+                return 0  # nothing to move: the writer lock is never taken
+        fields = ", ".join(COUNT_FIELDS)
+        updates = ", ".join(f"{field} = {_CAP.format(field)}" for field in COUNT_FIELDS)
+        moved = 0
+        with self._lock, self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            for digest in former:
+                conn.execute(
+                    f"INSERT INTO signals (account_digest, feed_id, day, {fields}) "
+                    f"SELECT ?, feed_id, day, {fields} FROM signals WHERE account_digest = ? "
+                    f"ON CONFLICT (account_digest, feed_id, day) DO UPDATE SET {updates}",
+                    (account, digest),
+                )
+                conn.execute(
+                    "INSERT OR IGNORE INTO processed_batches (account_digest, batch_id, created_at) "
+                    "SELECT ?, batch_id, created_at FROM processed_batches WHERE account_digest = ?",
+                    (account, digest),
+                )
+                conn.execute(
+                    "INSERT OR IGNORE INTO affinity_states (account_digest, feed_id, state, updated_at) "
+                    "SELECT ?, feed_id, state, updated_at FROM affinity_states WHERE account_digest = ?",
+                    (account, digest),
+                )
+                for table in tables:
+                    moved += conn.execute(f"DELETE FROM {table} WHERE account_digest = ?", (digest,)).rowcount
+        for digest in (account, *former):
+            self._invalidate(digest)
+        return moved
 
     def purge_unsubscribed(self, account: str, subscribed_feed_ids: set[int]) -> int:
         with closing(sqlite3.connect(self._path, timeout=10)) as conn:
