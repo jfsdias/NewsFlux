@@ -62,6 +62,7 @@ from services.story_ranker.adapters import (
     build_reranker_for_spec,
     build_runtime_provenance_receipt,
     configure_deterministic_cpu_runtime,
+    reranker_threads,
 )
 from services.story_ranker.core import (
     AffinityValidationError,
@@ -196,7 +197,9 @@ def _model_contract(
         "embedding_backend": provenance["embedding_backend"],
         "embedding_digest": provenance["embedding_digest"],
         "embedding_dimension": provenance["embedding_dimension"],
+        # The Reader accepts only the frozen K here; candidate_limit is how many of them were really scored.
         "candidate_k": CANDIDATE_K,
+        "candidate_limit": getattr(reranker, "candidate_limit", CANDIDATE_K),
         "pair_window_hours": PAIR_WINDOW_HOURS,
         **reranker_fields,
         "runtime_provenance": provenance,
@@ -529,7 +532,8 @@ def make_handler(
                         should_stop=should_stop,
                         embedder=runtime.embedder,
                         reranker=runtime.reranker,
-                        candidate_k=CANDIDATE_K,
+                        # The local reranker scores only the closest pairs that fit the compute limit.
+                        candidate_k=getattr(runtime.reranker, "candidate_limit", CANDIDATE_K),
                         window_hours=PAIR_WINDOW_HOURS,
                     )
                 else:
@@ -772,7 +776,7 @@ def main() -> None:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(), format="%(message)s")
     settings = ServerSettings.from_env()
     auth = MinifluxAuthService(AuthSettings.from_env())
-    configure_deterministic_cpu_runtime()
+    configure_deterministic_cpu_runtime(reranker_threads())
     # Profiles come from the versioned profiles.json; the active set and the default come from the
     # environment (STORY_RANKER_PROFILES / STORY_RANKER_DEFAULT_PROFILE) and default to exactly the
     # behavior the legacy backend variables describe.

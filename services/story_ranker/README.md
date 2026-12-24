@@ -13,7 +13,7 @@ It does **not** decide whether two entries are the same story, cluster entries, 
 - embedding dimension: 1024
 - pair scope: cross-feed only
 - pair window: 24 hours (aligned with the Home story window in `src/utils/home-story-window.js`; R3C used 168 hours, and pairs further apart than 24 hours can never become one Home story)
-- embedding candidate K: 250
+- embedding candidate K: 250 (the local reranker scores only the closest 40 of them by default; see [Local reranking](#local-reranking-and-request-lifetime))
 - reranker: `Qwen/Qwen3-Reranker-0.6B`
 - reranker revision: `e61197ed45024b0ed8a2d74b80b4d909f1255473`
 - scoring: mean of raw A->B and B->A logits
@@ -22,7 +22,7 @@ The service refuses an Ollama embedding model whose digest does not match the fr
 
 ## Embedding backend
 
-The reranker runs in this container by default (Qwen3-Reranker-0.6B, CPU, within `STORY_RANKER_CPUS` / `STORY_RANKER_MEMORY`). On a host whose CPU cannot score 250 pairs in time, `STORY_RANKER_RERANKER_BACKEND=litellm` sends the pairs to a chat model behind the same LiteLLM gateway and key as the embeddings (`STORY_RANKER_RERANKER_MODEL_ALIAS`, for example a small hosted model). It asks for the probability that both headlines report the same event, in batches of 50 pairs with up to 4 requests at once, and returns its logit, so the Reader's threshold (mean logit 2.125, p ≈ 0.89) keeps its meaning. A→B and B→A share one answer, and scored pairs are cached in memory (20,000 pairs, lost on restart), so a Home reload pays only for new pairs. The model contract then reports `reranker_backend: litellm`, the alias and no revision. Cap spending on the LiteLLM key (`max_budget`); when the gateway refuses, ranking fails open. The embedding model that picks the Top-250 candidates runs on one of two backends, chosen with `STORY_RANKER_EMBEDDING_BACKEND`:
+The reranker runs in this container by default (Qwen3-Reranker-0.6B, CPU, within `STORY_RANKER_CPUS` / `STORY_RANKER_MEMORY`). No CPU-only host measured so far scores 250 pairs in time, so the local reranker takes the 40 closest pairs by default ([Local reranking](#local-reranking-and-request-lifetime)). To score all 250, `STORY_RANKER_RERANKER_BACKEND=litellm` sends the pairs to a chat model behind the same LiteLLM gateway and key as the embeddings (`STORY_RANKER_RERANKER_MODEL_ALIAS`, for example a small hosted model). It asks for the probability that both headlines report the same event, in batches of 50 pairs with up to 4 requests at once, and returns its logit, so the Reader's threshold (mean logit 2.125, p ≈ 0.89) keeps its meaning. A→B and B→A share one answer, and scored pairs are cached in memory (20,000 pairs, lost on restart), so a Home reload pays only for new pairs. The model contract then reports `reranker_backend: litellm`, the alias and no revision. Cap spending on the LiteLLM key (`max_budget`); when the gateway refuses, ranking fails open. The embedding model that picks the Top-250 candidates runs on one of two backends, chosen with `STORY_RANKER_EMBEDDING_BACKEND`:
 
 | Backend            | Where the embedding runs                                                                                                       | Provenance checked by the service                                                                                                                                | Settings                                                                                                                                                                                                                             |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -116,7 +116,7 @@ Fail-soft, never a 500: no key file / no gateway → `{available: false, reason_
 
 ## Operating it (OMV host, root)
 
-`ops/deploy/story-ranker/deploy.sh` is the owner-run path; it builds the image from an approved commit and runs one container, `newsflux-story-ranker`, with the network alias `story-ranker` on the private network the Reader Caddy shares with the Summary API, plus the egress network used for Miniflux key checks (and, if different, the network from which Ollama is reachable). It has no volume and a read-only root filesystem, runs as `10001:10001` with all capabilities dropped, and is limited to `STORY_RANKER_CPUS` (default `2`), `STORY_RANKER_MEMORY` (default `4g`, no swap) and `STORY_RANKER_PIDS` (default `256`); override them per host. The only trusted proxy is the Reader's fixed IP on the private network. It never changes Miniflux, its database, NPM, WallHop or the NewsFlux containers.
+`ops/deploy/story-ranker/deploy.sh` is the owner-run path; it builds the image from an approved commit and runs one container, `newsflux-story-ranker`, with the network alias `story-ranker` on the private network the Reader Caddy shares with the Summary API, plus the egress network used for Miniflux key checks (and, if different, the network from which Ollama is reachable). It has no volume and a read-only root filesystem, runs as `10001:10001` with all capabilities dropped, and is limited to `STORY_RANKER_CPUS` (default `2`), `STORY_RANKER_MEMORY` (default `4g`, no swap) and `STORY_RANKER_PIDS` (default `256`); override them per host. The local reranker uses one thread per whole CPU of `STORY_RANKER_CPUS`, and needs the `4g`: about 3.2 GB at its peak in float32. `STORY_RANKER_RERANKER_DTYPE`, `STORY_RANKER_RERANKER_THREADS` and `STORY_RANKER_RERANKER_CANDIDATES` override how it runs; the preflight refuses an invalid value (`RERANKER_DTYPE_INVALID`, `RERANKER_THREADS_INVALID`, `RERANKER_CANDIDATES_INVALID`) and the receipt records them as `RERANKER_RUNTIME`. The only trusted proxy is the Reader's fixed IP on the private network. It never changes Miniflux, its database, NPM, WallHop or the NewsFlux containers.
 
 | Command     | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -153,6 +153,8 @@ LiteLLM codes: `LITELLM_BASE_URL_INVALID`, `LITELLM_PEER_INVALID`, `LITELLM_MODE
 
 Rolling back the sidecar alone is safe too: the client fails open and Home keeps its projection. A rollback recreates the previous image with this release's settings; after a switch between backends, an image from before the LiteLLM backend ignores the LiteLLM settings and its ranking fails until it is applied again (Home fails open).
 
+To undo only the local reranker's float32 runtime, `deploy.sh rollback` is enough: the previous image ignores its settings. To keep the image and get the old behavior, apply again with `STORY_RANKER_RERANKER_DTYPE=bfloat16 STORY_RANKER_RERANKER_THREADS=1 STORY_RANKER_RERANKER_CANDIDATES=250`; on a CPU without native bfloat16 that is the setting that never answers in time.
+
 ## How Home uses the ranking
 
 With ranking built in (`READER_STORY_RANKING=1`) and the "Group stories" setting on, Home's Recent section groups the entries the ranker pairs as one story into one row with the existing "+N more" list (`src/utils/story-identity/ranker-score-provider.js`, clustered by the conservative P3 engine in the story worker). A ranked pair is used only when both entries are on Home, from different feeds and at most 24 h apart, the local headline matcher has no "never link" veto for them (opposite outcomes, a negation in one only, swapped winner and loser, different names, numbers or qualifiers; `headlineConflict` in `src/utils/story-headline-match.js`), and:
@@ -175,6 +177,42 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s services/story_ranker/
 R3C validated this component as a candidate ranker, not an auto-merge rule. Corpus-wide recall was not measured. The Reader's use above was authorized by the owner as a separate stage; it keeps the sidecar's answer a ranking and puts the decision, with the local vetoes, in the Reader. The thresholds come from the R3C holdout only; a labelled set of ranker scores from this deployment would be needed to tune them further.
 
 ### Local reranking and request lifetime
+
+These settings apply only to the Qwen reranker that runs in this container (the `qwen-local` profile). `deploy.sh`
+passes them on; an invalid value is an error, never a guess.
+
+| Setting                            | Default                                                | Meaning                                                                                                                              |
+| ---------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `STORY_RANKER_RERANKER_DTYPE`      | `float32`                                              | `bfloat16` is the checkpoint's own format; use it only on a CPU with `avx512_bf16` or `amx_bf16`.                                    |
+| `STORY_RANKER_RERANKER_THREADS`    | `1`; with `deploy.sh`, the whole CPUs of the limit (2) | CPU threads, 1 to 64. More threads than the container's CPUs only make it slower.                                                    |
+| `STORY_RANKER_RERANKER_CANDIDATES` | `40`                                                   | Closest title pairs scored per request, 1 to 250. Reported as `model.candidate_limit`; `model.candidate_k` stays 250 for the Reader. |
+
+Measured on 2026-12-24 on the production host (Ryzen 5 7430U, AVX2 only), with the pinned packages and this code,
+outside Docker, at the lowest priority and next to the host's normal load. One pair costs two inferences (A→B, B→A).
+
+| Format and threads | Per inference | 40 pairs  | 250 pairs |
+| ------------------ | ------------- | --------- | --------- |
+| bfloat16, 1 thread | 11.8 s        | ~16 min   | ~98 min   |
+| float32, 1 thread  | 1.9 s         | ~2.6 min  | ~16 min   |
+| float32, 2 threads | 1.3 s         | 95 s (\*) | ~11 min   |
+| float32, 4 threads | 0.8 s         | ~64 s     | ~7 min    |
+
+(\*) Measured as one run of 80 inferences, model load (6 s) included; the other totals are multiplied out. The title
+embedding on Ollama comes on top and was not measured.
+
+- **Memory:** 3.2 GB at the peak in float32 (weights 2.4 GB), plus file pages the kernel can reclaim; the highest
+  resident size seen was 3.75 GiB, while loading. Keep `STORY_RANKER_MEMORY` at `4g` or more.
+- **Order:** the same request gives bit-identical scores, also across 1, 2 and 4 threads. Scoring a pair next to other
+  pairs moves its score by about 0.00002, so only pairs that close to each other could swap between different requests.
+- **What the limit costs:** of the 45 R3C pairs at or above 2.125, the 40 closest pairs keep 23, and 8 of the top 10
+  (60 pairs: 31 and 9; 100 pairs: 40 and 9). Raise it together with the CPUs, for example
+  `STORY_RANKER_CPUS=4` with 60 (about 100 s by the figures above).
+- **Calibration in float32:** the thresholds stay as they are. Against the stored R3C reference (250 pairs, bfloat16-era scores), the
+  top 10 and the top 50 hold the same pairs, Spearman is 0.9998 and no mean score moves more than 0.19. One pair sitting
+  exactly on 2.125 falls below it (44 pairs instead of 45), and ranks 19 and 21, one 1/32 step apart, trade places. So
+  the top 20 matches in 19 of 20, one short of the 100 % that Policy C of `docs/STORY01_LINUX_CPU_RUNTIME_CONTRACT.md`
+  asks for; the Reader uses only the top 10 and the 2.125 cut. On the 60 golden pairs P@10 is 100 % and P@20 is 95 %; the
+  8 pairs closest to the cut get the same decision in both formats. `profiles.json` was not recalibrated.
 
 Each Qwen reranker keeps an in-memory LRU of directional pair scores.
 `STORY_RANKER_RERANK_CACHE_SIZE` defaults to 20000 pairs (0 disables caching).

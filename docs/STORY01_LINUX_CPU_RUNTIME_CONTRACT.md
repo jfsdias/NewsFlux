@@ -70,6 +70,7 @@ To eliminate container-rebuild drift and within-CPU non-determinism, `services/s
 3. **Deterministic CPU Thread & Kernel Configuration (`configure_deterministic_cpu_runtime`):**
    - Pins `PYTHONHASHSEED=0`, `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1`, `VECLIB_MAXIMUM_THREADS=1`, `NUMEXPR_NUM_THREADS=1`, `TOKENIZERS_PARALLELISM=false`.
    - Calls `torch.manual_seed(0)`, `torch.set_num_threads(1)`, and `torch.use_deterministic_algorithms(True, warn_only=True)`.
+   - Amended on 2026-12-24: `STORY_RANKER_RERANKER_THREADS` replaces the `1` of `OMP_NUM_THREADS`, `MKL_NUM_THREADS` and `set_num_threads`, and the reranker loads in float32 instead of the checkpoint's bfloat16 (`STORY_RANKER_RERANKER_DTYPE`). In float32 the 1/16 and 1/32 logit steps of section 1 do not apply. The receipt reports both as `reranker_threads` and `reranker_dtype`. Measurements: `services/story_ranker/README.md`, "Local reranking and request lifetime".
 4. **Offline Model Snapshot & Revision Verification (`verify_offline_reranker_snapshot`):**
    - At Docker build time, `write_reranker_snapshot_manifest` computes SHA-256 digests over every file in the downloaded `Qwen/Qwen3-Reranker-0.6B` snapshot (`e61197ed45024b0ed8a2d74b80b4d909f1255473`) and writes `.reranker_snapshot_manifest.json`.
    - At runtime (with `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `STORY_RANKER_OFFLINE=1`), `QwenReranker` verifies the snapshot directory, `refs/main` revision, required weight/tokenizer files, and SHA-256 file hashes before loading `CrossEncoder`.

@@ -1,10 +1,13 @@
 import json
+import os
 import socket
+import sys
+import types
 import unittest
 from unittest.mock import Mock, patch
 
 from services.story_ranker import core, server
-from services.story_ranker.adapters import QwenReranker
+from services.story_ranker.adapters import QwenReranker, build_runtime_provenance_receipt
 from services.story_ranker.tests import test_server as fixtures
 
 
@@ -82,6 +85,59 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(server._max_compute_seconds({"STORY_RANKER_MAX_COMPUTE_SECONDS": "30"}), 30.0)
 
 
+class LoadTests(unittest.TestCase):
+    """How the reranker is loaded, with stand-ins for the two heavy libraries (the tests run without torch)."""
+
+    def load(self, **environ):
+        calls = {}
+
+        def cross_encoder(name, **kwargs):
+            calls["model_kwargs"] = kwargs.get("model_kwargs")
+            return Encoder()
+
+        fakes = {
+            "torch": types.SimpleNamespace(
+                manual_seed=lambda seed: None,
+                set_num_threads=lambda count: calls.update(threads=count),
+            ),
+            "sentence_transformers": types.SimpleNamespace(CrossEncoder=cross_encoder),
+        }
+        with patch.dict(sys.modules, fakes), patch.dict(os.environ, {"STORY_RANKER_OFFLINE": "0"}):
+            QwenReranker(environ=environ).score([("a", "b")])
+            calls["omp"], calls["openblas"] = os.environ["OMP_NUM_THREADS"], os.environ["OPENBLAS_NUM_THREADS"]
+        return calls
+
+    def test_default_is_float32_on_one_thread(self):
+        self.assertEqual(
+            self.load(), {"model_kwargs": {"dtype": "float32"}, "threads": 1, "omp": "1", "openblas": "1"}
+        )
+
+    def test_dtype_and_threads_come_from_the_environment(self):
+        calls = self.load(STORY_RANKER_RERANKER_DTYPE="bfloat16", STORY_RANKER_RERANKER_THREADS="4")
+        self.assertEqual(calls, {"model_kwargs": {"dtype": "bfloat16"}, "threads": 4, "omp": "4", "openblas": "1"})
+
+    def test_invalid_settings_are_refused(self):
+        for name, values in {
+            "STORY_RANKER_RERANKER_DTYPE": ("float16", "auto", "FLOAT32"),
+            "STORY_RANKER_RERANKER_THREADS": ("0", "-1", "two", "1.5", "65"),
+            "STORY_RANKER_RERANKER_CANDIDATES": ("0", "-1", "many", "251"),
+        }.items():
+            for value in values:
+                with self.subTest(name=name, value=value), self.assertRaisesRegex(ValueError, name):
+                    QwenReranker(environ={name: value})
+
+    def test_empty_settings_mean_the_defaults(self):
+        model = QwenReranker(environ={
+            "STORY_RANKER_RERANKER_DTYPE": "", "STORY_RANKER_RERANKER_THREADS": "", "STORY_RANKER_RERANKER_CANDIDATES": "",
+        })
+        self.assertEqual((model.dtype, model.threads, model.candidate_limit), ("float32", 1, 40))
+
+    def test_receipt_says_how_the_reranker_runs(self):
+        model = QwenReranker(environ={"STORY_RANKER_RERANKER_THREADS": "2"}, hf_home="/nonexistent")
+        receipt = build_runtime_provenance_receipt(reranker=model)
+        self.assertEqual((receipt["reranker_dtype"], receipt["reranker_threads"]), ("float32", 2))
+
+
 class RequestTests(unittest.TestCase):
     def setUp(self):
         self.http = fixtures.ServerTests()
@@ -104,6 +160,12 @@ class RequestTests(unittest.TestCase):
         self.assertEqual(len(self.model._model.pairs), 8)
         self.assertEqual(self.request()[0], 200)
         self.assertEqual(len(self.model._model.pairs), 30)
+
+    def test_local_reranker_scores_only_its_closest_candidates(self):
+        self.model.candidate_limit = 4
+        status, body, _ = self.request()
+        self.assertEqual((status, len(body["candidates"])), (200, 4))
+        self.assertEqual(len(self.model._model.pairs), 8)  # 4 candidates, both directions
 
     def test_timeout(self):
         clock = Mock(monotonic=lambda: 121 if self.model._model.pairs else 0)
