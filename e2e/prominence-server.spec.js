@@ -17,9 +17,9 @@ import { expect, test } from "./support/fixtures.js"
  * never re-lays out), so the scenarios re-seal the list with an in-app navigation (away and back:
  * the per-session record-id cache then serves the pairs synchronously) and assert the lead.
  *
- * Build convention (same as feed-triage.spec.js): every scenario passes in BOTH builds — the CI e2e
- * job builds with VITE_DISCOVER=1 only, so VITE_STORY_CANDIDATE_RANKING is off there. In the
- * unflagged build the endpoint is not wired: zero near-duplicates requests and the phase-1 layout.
+ * Build convention (same as feed-triage.spec.js): every scenario passes in BOTH builds, and CI runs
+ * both. Without VITE_STORY_CANDIDATE_RANKING the endpoint is not wired: zero near-duplicates
+ * requests and the phase-1 layout.
  */
 
 const RANKING_BUILD = process.env.VITE_STORY_CANDIDATE_RANKING === "1"
