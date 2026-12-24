@@ -50,7 +50,7 @@ import {
   matchesSourceHealthFilter,
   SOURCE_HEALTH_FILTERS,
 } from "@/utils/source-health"
-import { getVisibleFeedSearchMatches } from "@/utils/source-navigation"
+import { getVisibleFeedSearchMatches, SOURCES_BADGE_MAX } from "@/utils/source-navigation"
 
 import "./SourcesPage.css"
 
@@ -117,6 +117,7 @@ const FeedRow = ({ actions, feed, health, homeTarget, polyglot, rarely }) => {
         </span>
         <CountBadge
           count={feed.unreadCount}
+          max={SOURCES_BADGE_MAX}
           srLabel={polyglot.t("sources.unread_count", { smart_count: feed.unreadCount })}
         />
       </Link>
@@ -204,6 +205,7 @@ const CategoryCard = ({
       )}
       <CountBadge
         count={unread}
+        max={SOURCES_BADGE_MAX}
         srLabel={polyglot.t("sources.unread_count", { smart_count: unread })}
       />
     </>

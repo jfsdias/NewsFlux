@@ -706,11 +706,12 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
     { id: "951", width: 951, height: 669, touch: true },
   ]
   for (const { id, ...viewport } of BADGE_VIEWPORTS) {
-    test(`MOBILE-SOURCES-7-${id}: unread badges cap at 99+, name the exact count and never overflow`, async ({
+    test(`MOBILE-SOURCES-7-${id}: unread badges are exact up to 999, name the exact count and never overflow`, async ({
       mock,
       openApp,
     }, testInfo) => {
       await mock.inject(100, { feed: 1 })
+      await mock.inject(1000, { feed: 2 })
       const { unreads } = await mock.json("/v1/feeds/counters")
       const { page } = await openApp({
         path: "/sources",
@@ -723,19 +724,26 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
         await expect(categoryToggle(page, name)).toHaveAttribute("aria-expanded", "true")
       }
 
-      // 99+ on the feed and on its category; the exact count stays in the accessible name.
+      // Over 99 the number is still exact, on the feed and on its category.
       const technology = sourcesCategory(page, "Tecnologia")
       const alpha = technology.locator("li.sources-feed").filter({ hasText: "Alfa Tech" })
-      await expect(alpha.locator(".count-badge")).toHaveText("99+")
+      expect(unreads[1]).toBeGreaterThan(99)
+      await expect(alpha.locator(".count-badge")).toHaveText(String(unreads[1]))
       await expect(alpha.getByRole("link", { name: /Alfa Tech/ })).toContainText(
         `${unreads[1]} unread`,
       )
-      await expect(technology.locator(".sources-category-toggle .count-badge")).toHaveText("99+")
+      await expect(technology.locator(".sources-category-toggle .count-badge")).toHaveText(
+        /^[1-9]\d\d$/,
+      )
       await expect(technology.locator(".sources-category-meta")).toHaveText("2 sources")
 
-      // Feeds under the cap show their exact number, with no "· N unread" left in the meta line.
+      // From 1000 on it is 999+, the exact count stays in the accessible name, and the meta line has
+      // no "· N unread" left.
       const beta = sourcesCategory(page, "Mundo").locator("li.sources-feed").first()
-      await expect(beta.locator(".count-badge")).toHaveText(String(unreads[2]))
+      await expect(beta.locator(".count-badge")).toHaveText("999+")
+      await expect(beta.getByRole("link", { name: /Beta Mundo/ })).toContainText(
+        `${unreads[2]} unread`,
+      )
       await expect(page.locator(".sources-feed-meta").filter({ hasText: "unread" })).toHaveCount(0)
 
       // Every badge sits inside its card, left of the actions button, with no horizontal overflow.
@@ -754,6 +762,7 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
       expect(layout.filter(({ badge }) => badge).length).toBeGreaterThan(8)
       expect(layout.filter(({ clear }) => !clear)).toEqual([])
       expect(await hasHorizontalOverflow(page)).toBe(false)
+      await technology.evaluate((node) => node.scrollIntoView({ block: "center" }))
       await page.screenshot({ path: testInfo.outputPath(`sources-badges-${id}.png`) })
     })
   }
