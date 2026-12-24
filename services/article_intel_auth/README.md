@@ -12,11 +12,12 @@ Current login/logout and API calls remain in the browser. The existing `src/apis
 
 Set these values only in the future AI backend's protected runtime configuration. The module contains no credential environment variable and accepts no global Miniflux token.
 
-| Name                                  | Requirement                                                                                                                                                                                  |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEWSFLUX_AI_MINIFLUX_BASE_URL`       | One operator-configured `https://` API base; may include a simple reverse-proxy path prefix. No credentials, query, fragment, encoded path or dot segments.                                  |
-| `NEWSFLUX_AI_ALLOWED_WEB_ORIGINS`     | Comma-separated exact HTTPS NewsFlux browser origins, including scheme and optional non-default port; no paths, wildcards or credentials.                                                    |
-| `NEWSFLUX_AI_MINIFLUX_ADMIN_USER_IDS` | Optional comma-separated positive Miniflux numeric user IDs. Missing, empty or malformed input results in no authorized admins. The allowlist is scoped to the one configured Miniflux base. |
+| Name                                    | Requirement                                                                                                                                                                                     |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEWSFLUX_AI_MINIFLUX_BASE_URL`         | One operator-configured `https://` API base; may include a simple reverse-proxy path prefix. No credentials, query, fragment, encoded path or dot segments.                                     |
+| `NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS` | Optional comma-separated `https://` bases the same Miniflux had before it moved. A client that still sends one is accepted; the module never calls them. Remove it when every client has moved. |
+| `NEWSFLUX_AI_ALLOWED_WEB_ORIGINS`       | Comma-separated exact HTTPS NewsFlux browser origins, including scheme and optional non-default port; no paths, wildcards or credentials.                                                       |
+| `NEWSFLUX_AI_MINIFLUX_ADMIN_USER_IDS`   | Optional comma-separated positive Miniflux numeric user IDs. Missing, empty or malformed input results in no authorized admins. The allowlist is scoped to the one configured Miniflux base.    |
 
 Example with synthetic values only:
 

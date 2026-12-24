@@ -60,6 +60,7 @@ The service listens on port `8787` and exposes:
 `POST /v1/rank` is CPU-heavy, so it is gated like the reading-signals sidecar. The caller must send its own Miniflux API key (`X-Miniflux-API-Key`) and the Miniflux server (`X-NewsFlux-Miniflux-Server`); the service validates them with Miniflux through `services/article_intel_auth`, requires an allowed web `Origin`, and treats the request as HTTPS only when it comes from a trusted proxy IP that sent `X-Forwarded-Proto: https`. Required environment:
 
 - `NEWSFLUX_AI_MINIFLUX_BASE_URL`: the HTTPS Miniflux API base.
+- `NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS` (optional): bases the same Miniflux had before it moved, still accepted from clients.
 - `NEWSFLUX_AI_ALLOWED_WEB_ORIGINS`: the exact NewsFlux web origin(s).
 - `STORY_RANKER_TRUSTED_PROXY_IPS`: the reverse proxy IP(s) allowed to vouch for HTTPS.
 

@@ -5,13 +5,14 @@ import unittest
 from http.client import HTTPConnection
 from pathlib import Path
 from http.server import ThreadingHTTPServer
-from unittest.mock import MagicMock, Mock
+from unittest.mock import MagicMock, Mock, patch
 
-from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 
 from services.article_intel_auth.auth import MinifluxAuthService
 from services.article_intel_auth.config import AuthSettings
+from services.web_push import server as server_module
 from services.web_push.poller import Miniflux, Poller, notification
 from services.web_push.push import Sender, audience, compact, decode, encode, encrypt, subscription_keys
 from services.web_push.server import TEST, account_digest, make_handler
@@ -87,6 +88,32 @@ class Fixture(unittest.TestCase):
         self.now = 0
 
 
+class Start(unittest.TestCase):
+    """The former addresses go from the deploy settings to the stored subscriptions."""
+
+    def test_compose_passes_the_former_addresses(self):
+        compose = (Path(__file__).resolve().parents[3] / "ops/deploy/web-push/compose.yaml").read_text()
+        self.assertIn('NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS: "${READING_SIGNALS_FORMER_MINIFLUX_BASE_URLS:-}"', compose)
+
+    def test_main_adopts_the_subscriptions_of_the_former_address(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "vapid").write_bytes(ec.generate_private_key(ec.SECP256R1()).private_bytes(
+                serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+            (root / "token").write_text("synthetic")
+            Store(root / "db").put(account_digest("https://former.example.org", 7), ENDPOINT, POINT, AUTH)
+            env = {"WEB_PUSH_MINIFLUX_URL": BASE, "NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS": "https://former.example.org",
+                   "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS": ORIGIN, "WEB_PUSH_TRUSTED_PROXY_IPS": "10.0.0.1",
+                   "WEB_PUSH_VAPID_PRIVATE_KEY_FILE": str(root / "vapid"), "WEB_PUSH_VAPID_SUBJECT": "mailto:push@example.org",
+                   "WEB_PUSH_MINIFLUX_API_KEY_FILE": str(root / "token"), "WEB_PUSH_DB_PATH": str(root / "db")}
+            with patch.dict(server_module.os.environ, env, clear=True), \
+                    patch.object(server_module.Miniflux, "get", return_value={"id": 7}), \
+                    patch.object(server_module, "ThreadingHTTPServer", return_value=MagicMock()), \
+                    patch.object(server_module, "Poller"), patch.object(server_module.logging, "basicConfig"):
+                server_module.main()
+            self.assertEqual([row[0] for row in Store(root / "db").subscriptions(OWNER)], [ENDPOINT])
+
+
 class Polling(Fixture):
     def setUp(self):
         super().setUp()
@@ -151,6 +178,18 @@ class Polling(Fixture):
         self.client.newest.reset_mock()
         self.poll.cycle()
         self.assertEqual(self.client.newest.call_count, 200)
+
+
+class Adoption(Fixture):
+    def test_subscriptions_follow_the_owner_to_a_new_address(self):
+        former = account_digest("https://former.example.org", 7)
+        stranger = account_digest("https://former.example.org", 9)
+        self.store.put(former, ENDPOINT, POINT, AUTH)
+        self.store.put(stranger, ENDPOINT + "2", POINT, AUTH)
+        self.assertEqual(self.store.adopt([former, OWNER], OWNER), 1)
+        self.assertEqual(self.store.subscriptions(OWNER), [(ENDPOINT, POINT, AUTH)])
+        self.assertEqual(len(self.store.subscriptions(stranger)), 1)
+        self.assertEqual(self.store.adopt([former], OWNER), 0)
 
 
 class API(Fixture):

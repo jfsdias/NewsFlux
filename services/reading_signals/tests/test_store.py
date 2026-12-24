@@ -7,7 +7,7 @@ import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from services.reading_signals.payload import PayloadError, parse_signals_payload
+from services.reading_signals.payload import MAX_COUNT, PayloadError, parse_signals_payload
 from services.reading_signals.store import RETENTION_DAYS, SignalStore
 
 TODAY = date(2026, 11, 28)
@@ -89,6 +89,34 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(self.store.reset(ACCOUNT), 1)
         self.assertEqual(self.store.export(ACCOUNT)["rows"], [])
         self.assertEqual(self.store.export(OTHER)["rows"][0]["impressions"], 7)
+
+    def test_adopt_moves_a_former_digest_without_losing_or_repeating_anything(self) -> None:
+        batch = parse_signals_payload(payload(row(impressions=2)), today=TODAY)
+        self.store.add(OTHER, batch, "batch-0001")
+        self.add(OTHER, row(feed_id=2, opens=4))
+        self.add(ACCOUNT, row(impressions=3, stars=1))
+        self.store.save_states(OTHER, {1: "low", 2: "high"}, {})
+        self.store.save_states(ACCOUNT, {1: "medium"}, {})
+        self.assertEqual(len(self.store.counts(ACCOUNT)), 1)  # cached: the move must invalidate it
+
+        self.assertEqual(self.store.adopt([OTHER, ACCOUNT], ACCOUNT), 5)
+
+        self.assertEqual(self.store.export(ACCOUNT)["rows"], [row(impressions=5, stars=1), row(feed_id=2, opens=4)])
+        self.assertEqual(self.store.states(ACCOUNT), {1: "medium", 2: "high"})
+        self.assertFalse(self.store.add(ACCOUNT, batch, "batch-0001"))  # a retry after the move is not counted again
+        self.assertEqual((self.store.counts(OTHER), self.store.states(OTHER)), ([], {}))
+        self.assertEqual(self.store.adopt([OTHER], ACCOUNT), 0)
+
+    def test_adopt_can_be_undone_and_keeps_the_counter_limit(self) -> None:
+        self.add(ACCOUNT, row(impressions=2))
+        self.store.adopt([ACCOUNT], OTHER)
+        self.store.adopt([OTHER], ACCOUNT)
+        self.assertEqual(self.store.export(ACCOUNT)["rows"], [row(impressions=2)])
+        with closing(sqlite3.connect(self.path)) as conn, conn:
+            conn.execute("UPDATE signals SET impressions = ?", (MAX_COUNT * 10,))
+        self.add(OTHER, row(impressions=9))
+        self.store.adopt([OTHER], ACCOUNT)
+        self.assertEqual(self.store.export(ACCOUNT)["rows"][0]["impressions"], MAX_COUNT * 10)
 
     def test_orphan_feeds_are_purged(self) -> None:
         self.add(ACCOUNT, row(feed_id=1, impressions=2), row(feed_id=2, impressions=2))

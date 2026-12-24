@@ -27,6 +27,15 @@
 #   sudo -E bash ai-functional-release.sh s5-preflight     # read-only LiteLLM key/model/price/budget/logging gates
 #   sudo -E bash ai-functional-release.sh enable-s5        # only after s5-preflight PASS (re-run internally)
 #
+# Addresses of the running Summary (Miniflux, LiteLLM or the web origin moved to another host). Configuration only:
+# the image stays. Set only what changes; the first web origin is the one the public checks use.
+#   export SUMMARY_SET_MINIFLUX_BASE_URL=https://<host>  SUMMARY_SET_LITELLM_BASE_URL=https://<host> \
+#          SUMMARY_SET_ALLOWED_WEB_ORIGINS=https://<new host>[,https://<former host>] \
+#          SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS=[https://<former host>]   # empty = no longer accepted
+#   sudo -E bash ai-functional-release.sh preflight-summary-addresses   # read-only: proves the new addresses answer
+#   sudo -E bash ai-functional-release.sh summary-addresses             # same checks, change, re-check or roll back
+#   sudo -E bash ai-functional-release.sh rollback-summary-addresses    # undoes the last summary-addresses
+#
 # D1 mode (LiteLLM governs models and cost; D1-R7-02). Explicit, never inferred:
 #   export RELEASE_MODE=d1 D1_COST_AUTHORITY=gateway_budget_enforced|explicit_unlimited \
 #          D1_EVIDENCE_FILE=/root/newsflux-d1.XXXXXXXX/evidence.json D1_EVIDENCE_SHA256=<64 hex, from the ledger> \
@@ -393,11 +402,11 @@ rollback_caddy() {
 
 # Fail-closed public catalog check: the request must traverse NPM -> Caddy -> Summary API and be
 # refused by the Summary API's own authentication (JSON, schema_version 1, exact code).
-catalog_probe() { # expected_status expected_code [send_miniflux_header]
-  local summary origin miniflux host body status resolve=()
+catalog_probe() { # expected_status expected_code [send_miniflux_header [origin [miniflux]]]; both default to the live ones
+  local summary origin="${4:-}" miniflux="${5:-}" host body status resolve=()
   summary="$(summary_container)"
-  origin="$(container_env "$summary" NEWSFLUX_AI_ALLOWED_WEB_ORIGINS | cut -d, -f1)"
-  miniflux="$(container_env "$summary" NEWSFLUX_AI_MINIFLUX_BASE_URL)"
+  [[ -n "$origin" ]] || origin="$(container_env "$summary" NEWSFLUX_AI_ALLOWED_WEB_ORIGINS | cut -d, -f1)"
+  [[ -n "$miniflux" ]] || miniflux="$(container_env "$summary" NEWSFLUX_AI_MINIFLUX_BASE_URL)"
   host="${origin#https://}"; host="${host%%/*}"
   [[ "$origin" == https://* && -n "$host" ]] || die CATALOG_SMOKE PUBLIC_ORIGIN_UNKNOWN
   [[ -n "$PUBLIC_CURL_RESOLVE" ]] && resolve=(--resolve "$PUBLIC_CURL_RESOLVE")
@@ -602,6 +611,175 @@ JSON
   catalog_probe 401 UNAUTHENTICATED with-server
   gate S5_ENABLED PASS
   echo "NEXT=in the Reader: Settings shows S5 available; open one public article and click 'Summarize with AI' once."
+}
+
+# ---- Addresses of the running Summary --------------------------------------------------------
+# The key, the private Docker peer and every other setting stay as they are. Prints variable names and hosts only.
+summary_addresses_policy() { # -> compose override (JSON) with the variables the operator set
+  python3 -I -B - "$SUMMARY_SERVICE" <<'PY'
+import json, os, re, sys
+HOST = re.compile(r"https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?")
+environment = {}
+for source, name, many, may_be_empty in (
+    ("SUMMARY_SET_MINIFLUX_BASE_URL", "NEWSFLUX_AI_MINIFLUX_BASE_URL", False, False),
+    ("SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS", "NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS", True, True),
+    ("SUMMARY_SET_ALLOWED_WEB_ORIGINS", "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS", True, False),
+    ("SUMMARY_SET_LITELLM_BASE_URL", "NEWSFLUX_AI_LITELLM_BASE_URL", False, False),
+):
+    value = os.environ.get(source)
+    if value is None or (value == "" and may_be_empty):
+        if value is not None:
+            environment[name] = ""
+        continue
+    if not all(HOST.fullmatch(item) for item in (value.split(",") if many else [value])):
+        sys.exit(1)
+    environment[name] = value
+if not environment:
+    sys.exit(1)
+print(json.dumps({"services": {sys.argv[1]: {"environment": environment}}}, indent=2, sort_keys=True))
+PY
+}
+
+policy_names() { python3 -I -B -c 'import json,sys; print(*next(iter(json.load(open(sys.argv[1]))["services"].values()))["environment"])' "$1"; }
+policy_value() { python3 -I -B -c 'import json,sys; print(next(iter(json.load(open(sys.argv[1]))["services"].values()))["environment"].get(sys.argv[2], ""))' "$1" "$2"; }
+
+# From inside the live Summary, with its own clients, private peer and key (the one saved in the AI settings when there is one): the new Miniflux address must be
+# answered by Miniflux itself (a login page in front of it redirects or answers HTML), and the new LiteLLM address
+# must accept the service's key on the read-only model list. The key and the response bodies are never printed.
+summary_addresses_probe() { # miniflux litellm
+  docker exec -i -e PROBE_MINIFLUX="$1" -e PROBE_LITELLM="$2" "$(summary_container)" python -B - <<'PY'
+import json, os, socket, sys
+from urllib.parse import urlsplit
+from services.article_intel_summary.catalog import gateway_getter
+from services.article_intel_summary.cost_authority import effective_virtual_key
+from services.content_fallback.http_client import PinnedHTTPClient
+
+def addresses(host):
+    return ",".join(sorted({answer[4][0] for answer in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)}))
+
+def check(name, action):
+    try:
+        print(f"{name}=PASS {action()}")
+        return True
+    except Exception as error:  # the class only: a message could carry a URL or a header
+        print(f"{name}=FAIL {type(error).__name__}")
+        return False
+
+def miniflux(base):
+    response = PinnedHTTPClient().get(f"{base}/v1/me", headers={"Accept": "application/json"}, timeout=10,
+                                      max_bytes=65536, max_redirects=0, same_origin=base, allow_private_origin=True)
+    if response.status != 401 or "error_message" not in json.loads(response.body):
+        raise RuntimeError
+    return f"address={addresses(urlsplit(base).hostname)}"
+
+def litellm(base):
+    peer = os.environ.get("NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER") or None
+    if not gateway_getter(base, peer, effective_virtual_key(os.environ))("/v1/models")["data"]:
+        raise RuntimeError
+    return f"peer={peer or 'none'} address={addresses(peer or urlsplit(base).hostname)}"
+
+passed = [check(name, lambda: probe(base)) for name, probe, base in (
+    ("SUMMARY_TO_MINIFLUX", miniflux, os.environ["PROBE_MINIFLUX"]), ("SUMMARY_TO_LITELLM", litellm, os.environ["PROBE_LITELLM"]),
+) if base]
+sys.exit(0 if all(passed) else 1)
+PY
+}
+
+# One release directory per line, the live one last. A line is written before its promotion, so an interrupted run
+# can always be undone, and removed when that change is undone.
+SUMMARY_ADDRESSES_UNDO="$RELEASE_DIR/summary-addresses.undo"
+undo_without() { [[ ! -f "$SUMMARY_ADDRESSES_UNDO" ]] || grep -vxF "$1" "$SUMMARY_ADDRESSES_UNDO" || true; }
+undo_add() { { undo_without "$1"; printf '%s\n' "$1"; } >"$SUMMARY_ADDRESSES_UNDO.new"; mv "$SUMMARY_ADDRESSES_UNDO.new" "$SUMMARY_ADDRESSES_UNDO"; }
+undo_drop() { undo_without "$1" >"$SUMMARY_ADDRESSES_UNDO.new"; mv "$SUMMARY_ADDRESSES_UNDO.new" "$SUMMARY_ADDRESSES_UNDO"; }
+
+preflight_summary_addresses() { # sets ADDRESSES_POLICY (a private temporary file) and ADDRESSES_CHANGES; writes nothing else
+  require_source
+  local summary origin origins live expected name current former
+  summary="$(summary_container)"
+  [[ -n "$summary" && "$(wc -l <<<"$summary")" -eq 1 ]] || die SUMMARY_ADDRESSES SUMMARY_CONTAINER_NOT_UNIQUE
+  [[ "$(docker inspect -f '{{.State.Health.Status}}' "$summary")" == healthy ]] || die SUMMARY_ADDRESSES SUMMARY_NOT_HEALTHY
+  [[ "$(image_revision "$(docker inspect -f '{{.Image}}' "$summary")")" == "$APPROVED_SHA" ]] || die SUMMARY_ADDRESSES SUMMARY_NOT_ON_APPROVED_SHA
+  ADDRESSES_POLICY="$(mktemp)"
+  trap 'rm -f "$ADDRESSES_POLICY"' EXIT
+  summary_addresses_policy >"$ADDRESSES_POLICY" || die SUMMARY_ADDRESSES INPUT_INVALID
+  # Without the address in use today in the list, every device that still sends it would be refused.
+  current="$(container_env "$summary" NEWSFLUX_AI_MINIFLUX_BASE_URL)"
+  former="$(container_env "$summary" NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS)"
+  [[ -z "${SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS+set}" ]] || former="$SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS"
+  [[ ",${SUMMARY_SET_MINIFLUX_BASE_URL:-${current%/}},$former," == *",${current%/},"* ]] \
+    || die SUMMARY_ADDRESSES ADDRESS_IN_USE_MISSING_FROM_FORMER_LIST
+  summary_addresses_probe "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_MINIFLUX_BASE_URL)" \
+    "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_LITELLM_BASE_URL)" || die SUMMARY_ADDRESSES NEW_ADDRESS_DOES_NOT_ANSWER
+  # Every origin must already reach this Summary, which refuses a host it does not know yet with its own error.
+  live=",$(container_env "$summary" NEWSFLUX_AI_ALLOWED_WEB_ORIGINS),"
+  IFS=',' read -r -a origins <<<"$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_ALLOWED_WEB_ORIGINS)"
+  for origin in ${origins[@]+"${origins[@]}"}; do
+    if [[ "$live" == *",$origin,"* ]]; then expected=(403 NOT_AUTHORIZED); else expected=(400 HOST_NOT_AUTHORIZED); fi
+    ( catalog_probe "${expected[@]}" "" "$origin" ) || die SUMMARY_ADDRESSES ORIGIN_DOES_NOT_REACH_SUMMARY
+    gate ORIGIN_REACHES_SUMMARY "${origin#https://}"
+  done
+  ADDRESSES_CHANGES=0
+  for name in $(policy_names "$ADDRESSES_POLICY"); do
+    [[ "$(container_env "$summary" "$name")" != "$(policy_value "$ADDRESSES_POLICY" "$name")" ]] || continue
+    ADDRESSES_CHANGES=$((ADDRESSES_CHANGES + 1))
+    gate CHANGES "$name"
+  done
+  gate SUMMARY_ADDRESSES_PREFLIGHT PASS
+}
+
+# Every origin with every Miniflux address a device may still send is refused for the missing key only.
+summary_addresses_recheck() {
+  local summary origin base origins bases former
+  summary="$(summary_container)"
+  summary_addresses_probe "$(container_env "$summary" NEWSFLUX_AI_MINIFLUX_BASE_URL)" \
+    "$(container_env "$summary" NEWSFLUX_AI_LITELLM_BASE_URL)" || return 1
+  IFS=',' read -r -a origins <<<"$(container_env "$summary" NEWSFLUX_AI_ALLOWED_WEB_ORIGINS)"
+  bases=("$(container_env "$summary" NEWSFLUX_AI_MINIFLUX_BASE_URL)")
+  former="$(container_env "$summary" NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS)"
+  [[ -z "$former" ]] || IFS=',' read -r -a bases <<<"${bases[0]},$former"
+  for origin in "${origins[@]}"; do
+    for base in "${bases[@]}"; do ( catalog_probe 401 UNAUTHENTICATED with-server "$origin" "$base" ) || return 1; done
+  done
+}
+
+summary_addresses() {
+  preflight_summary_addresses
+  local summary dir policy
+  if [[ "$ADDRESSES_CHANGES" == 0 ]]; then
+    summary_addresses_recheck || die SUMMARY_ADDRESSES LIVE_RECHECK_FAILED
+    gate SUMMARY_ADDRESSES ALREADY_APPLIED
+    return
+  fi
+  summary="$(summary_container)"
+  # The previous container is part of the name, so changing the addresses back is a new release, never a stale one.
+  dir="$RELEASE_DIR/summary-addresses-$({ cat "$ADDRESSES_POLICY"; docker inspect -f '{{.Id}}' "$summary"; } | sha256sum | cut -c1-12)"
+  policy="$dir.policy.json"
+  if [[ ! -f "$dir/manifest.json" ]]; then
+    install -m 0444 "$ADDRESSES_POLICY" "$policy"
+    mapfile -t prot < <(protected_args)
+    release_tool plan --project "$PROJECT" --service "$SUMMARY_SERVICE" \
+      --candidate-image "$(docker inspect -f '{{.Image}}' "$summary")" --approved-sha "$APPROVED_SHA" "${prot[@]}" \
+      --release-dir "$dir" --extra-override "$policy"
+  fi
+  undo_add "$dir"
+  if ! release_tool promote --manifest "$dir/manifest.json" --timeout 180; then
+    [[ "$(summary_container)" != "$summary" ]] || undo_drop "$dir" # blocked before any change
+    die SUMMARY_ADDRESSES PROMOTE_FAILED
+  fi
+  if ! summary_addresses_recheck; then
+    rollback_summary_addresses
+    die SUMMARY_ADDRESSES LIVE_RECHECK_FAILED_ROLLED_BACK
+  fi
+  gate SUMMARY_ADDRESSES PASS
+}
+
+rollback_summary_addresses() { # one change per run, the most recent first
+  require_source
+  [[ -s "$SUMMARY_ADDRESSES_UNDO" ]] || die SUMMARY_ADDRESSES NOTHING_TO_ROLL_BACK
+  local dir
+  dir="$(tail -n 1 "$SUMMARY_ADDRESSES_UNDO")"
+  release_tool rollback --manifest "$dir/manifest.json" --timeout 180
+  undo_drop "$dir"
 }
 
 # ---- Reader-only release ---------------------------------------------------------------------
@@ -839,6 +1017,9 @@ case "${1:-}" in
   disable-s5) require_source
     if [[ "$RELEASE_MODE" == d1 ]]; then release_tool rollback --manifest "$D1_DIR/manifest.json"
     else release_tool rollback --manifest "$RELEASE_DIR/s5-enable/manifest.json"; fi ;;
+  preflight-summary-addresses) preflight_summary_addresses ;;
+  summary-addresses) summary_addresses ;;
+  rollback-summary-addresses) rollback_summary_addresses ;;
   rollback-summary) require_source; release_tool rollback --manifest "$RELEASE_DIR/$SUMMARY_SERVICE/manifest.json" ;;
   rollback-reader) require_source; release_tool rollback --manifest "$RELEASE_DIR/$(reader_service)/manifest.json" ;;
   rollback-caddy) rollback_caddy ;;

@@ -6,6 +6,7 @@
 #     STORY_RANKER_READER_NETWORK=<private network shared by the Reader Caddy and the Summary API> \
 #     STORY_RANKER_EGRESS_NETWORK=<network the Summary API uses to reach Miniflux> \
 #     STORY_RANKER_MINIFLUX_BASE_URL=https://<miniflux host> \
+#     [STORY_RANKER_FORMER_MINIFLUX_BASE_URLS=https://<host Miniflux moved from>; devices that still send it keep working] \
 #     STORY_RANKER_ALLOWED_WEB_ORIGINS=https://<newsflux host> \
 #     [STORY_RANKER_EMBEDDING_BACKEND=ollama|litellm; default ollama] \
 #     ollama:  OLLAMA_BASE_URL=http://<ollama host>:11434 \
@@ -145,6 +146,7 @@ READER_NETWORK="${STORY_RANKER_READER_NETWORK:-}"
 EGRESS_NETWORK="${STORY_RANKER_EGRESS_NETWORK:-}"
 OLLAMA_NETWORK="${STORY_RANKER_OLLAMA_NETWORK:-$EGRESS_NETWORK}"
 MINIFLUX_URL="${STORY_RANKER_MINIFLUX_BASE_URL:-}"
+FORMER_URLS="${STORY_RANKER_FORMER_MINIFLUX_BASE_URLS:-}"
 ORIGINS="${STORY_RANKER_ALLOWED_WEB_ORIGINS:-}"
 OLLAMA_URL="${OLLAMA_BASE_URL:-}"
 BACKEND="${STORY_RANKER_EMBEDDING_BACKEND:-ollama}"
@@ -231,6 +233,11 @@ preflight() {
   [[ "$EGRESS_NETWORK" =~ $NETWORK_RE ]] || die PREFLIGHT EGRESS_NETWORK_INVALID
   [[ "$READER_NETWORK" != "$EGRESS_NETWORK" ]] || die PREFLIGHT NETWORKS_MUST_DIFFER
   [[ "${MINIFLUX_URL%/}" =~ $HTTPS_HOST_RE ]] || die PREFLIGHT MINIFLUX_URL_INVALID
+  local former former_list
+  IFS=',' read -r -a former_list <<<"$FORMER_URLS"
+  for former in ${former_list[@]+"${former_list[@]}"}; do
+    [[ "$former" =~ $HTTPS_HOST_RE ]] || die PREFLIGHT FORMER_MINIFLUX_URLS_INVALID
+  done
   if [[ "$NEEDS_OLLAMA" == 1 ]]; then
     [[ "$OLLAMA_NETWORK" != "$READER_NETWORK" ]] || die PREFLIGHT NETWORKS_MUST_DIFFER
     [[ "$OLLAMA_NETWORK" =~ $NETWORK_RE ]] || die PREFLIGHT OLLAMA_NETWORK_INVALID
@@ -646,6 +653,7 @@ fi
   printf 'STORY_RANKER_RERANKER_THREADS=%s\n' "$RERANKER_THREADS"
   [[ -n "$RERANKER_DTYPE" ]] && printf 'STORY_RANKER_RERANKER_DTYPE=%s\n' "$RERANKER_DTYPE"
   printf 'NEWSFLUX_AI_MINIFLUX_BASE_URL=%s\n' "${MINIFLUX_URL%/}"
+  printf 'NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS=%s\n' "$FORMER_URLS"
   printf 'NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=%s\n' "$ORIGINS"
   printf 'STORY_RANKER_TRUSTED_PROXY_IPS=%s\n' "$TRUSTED_IP"
 } >"$CONTAINER_ENV"

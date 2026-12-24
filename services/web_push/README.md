@@ -10,6 +10,8 @@ drops cursor and cooldown state. Rejoining starts at the latest entry.
 ## Configuration
 
 - `WEB_PUSH_MINIFLUX_URL` is the canonical HTTPS base URL claimed by the browser.
+- `NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS` optionally lists the base URLs the same Miniflux had
+  before it moved. Subscriptions made under one are moved to the current one at startup.
 - `WEB_PUSH_MINIFLUX_API_KEY_FILE` points to the dedicated read-only token.
 - `WEB_PUSH_VAPID_PRIVATE_KEY_FILE` points to the unencrypted P-256 PKCS#8 PEM.
 - `WEB_PUSH_VAPID_SUBJECT` is the operator's mailto: or HTTPS contact URI.

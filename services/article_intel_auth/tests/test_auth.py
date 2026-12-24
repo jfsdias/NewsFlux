@@ -249,6 +249,28 @@ class MinifluxAuthTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, "miniflux_origin_not_authorized")
         self.assertEqual(http.calls, [])
 
+    def test_a_former_miniflux_base_is_accepted_but_only_the_current_one_is_called(self) -> None:
+        former = "https://former.example"
+        http = FakeHTTP(lambda url, _headers: response(me(), url=url))
+        settings = AuthSettings(
+            miniflux_base_url=TRUSTED_MINIFLUX,
+            allowed_web_origins=frozenset({TRUSTED_WEB_ORIGIN}),
+            admin_user_ids=frozenset(),
+            admin_allowlist_state="missing",
+            former_miniflux_base_urls=frozenset({former}),
+        )
+        verifier = MinifluxAuthService(settings, http=http)
+        args = {"api_key": USER_KEY, "request_origin": TRUSTED_WEB_ORIGIN, "request_is_secure": True}
+        for claimed_base in (former, f"{former}/", TRUSTED_MINIFLUX):
+            with self.subTest(claimed_base=claimed_base):
+                principal = verifier.authenticate(claimed_miniflux_base_url=claimed_base, **args)
+                self.assertEqual(principal.miniflux_base_url, TRUSTED_MINIFLUX)
+        self.assertEqual({call["url"] for call in http.calls}, {f"{TRUSTED_MINIFLUX}/v1/me"})
+        with self.assertRaises(AuthError) as caught:
+            verifier.authenticate(claimed_miniflux_base_url="https://other.example", **args)
+        self.assertEqual(caught.exception.code, "miniflux_origin_not_authorized")
+        self.assertEqual(len(http.calls), 3)
+
     def test_untrusted_web_origin_is_rejected_before_token_is_sent(self) -> None:
         http = FakeHTTP(lambda url, _headers: response(me(), url=url))
         verifier = service(http)
