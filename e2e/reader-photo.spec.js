@@ -256,6 +256,7 @@ test("READER-PHOTO-6-420: a photo tapped again before the viewer is ready still 
   await page.goBack()
   await expect.poll(() => onPhotoEntry(page)).toBe(false)
   await tapPhoto(page, "second")
+  await expect.poll(() => onPhotoEntry(page)).toBe(true)
   await letCodeArrive()
   await expect(viewer(page)).toBeVisible()
   await page.goBack()
