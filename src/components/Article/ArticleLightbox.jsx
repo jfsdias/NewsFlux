@@ -40,11 +40,20 @@ const ArticleLightbox = ({
   useEffect(() => {
     if (!closeRequested) {
       closeRequestHandledRef.current = false
-    } else if (!closeRequestHandledRef.current && controllerRef.current) {
-      closeRequestHandledRef.current = true
-      controllerRef.current.close()
+      return
     }
-  }, [closeRequested])
+    if (closeRequestHandledRef.current) {
+      return
+    }
+    closeRequestHandledRef.current = true
+    if (controllerRef.current) {
+      controllerRef.current.close()
+    } else {
+      // Asked before the viewer was on the screen (its code loads with the first photo): there is
+      // nothing to animate, and it must not open afterwards.
+      onClose()
+    }
+  }, [closeRequested, onClose])
 
   return (
     <Lightbox
