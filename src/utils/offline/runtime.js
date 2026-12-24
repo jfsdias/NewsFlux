@@ -8,6 +8,7 @@ import {
 import { getGloballyHiddenFeedIds, parseEntryQuery, runEntryQuery } from "./entry-query"
 import createImageSync from "./image-sync"
 import { toKeptEntry, toKeptSnapshot } from "./private-fields"
+import { createTakenChanges, withOwnChange } from "./taken-changes"
 
 import { validateMinifluxEntryList } from "@/utils/miniflux-response-validation"
 import {
@@ -36,10 +37,6 @@ const shouldRetryLater = (error) => {
     isNetworkUnavailableError(error) || !status || status === 401 || status === 429 || status >= 500
   )
 }
-
-// The app's own changes move the server's time of an entry too, so from the first one on that time
-// says nothing about other devices. The next sync brings a time that does.
-const withOwnChange = (entry, updates) => ({ ...entry, ...updates, changed_here: true })
 
 const isKeepable = (entry) => (entry.content?.length ?? 0) <= MAX_ENTRY_CONTENT_LENGTH
 
@@ -70,8 +67,7 @@ export const createOfflineRuntime = ({
   // Set while a sync waits for the server's lists; aborting it ends that sync.
   let listRequests = null
   let chain = Promise.resolve()
-  // Changes the server took since the lists of the last sync were asked for, by entry ID.
-  let takenSinceSync = new Map()
+  const takenChanges = createTakenChanges()
   const syncImages = createImageSync({ imageCache, storage, now })
 
   // Operations run one at a time so a clear, a replay and a queued change never interleave.
@@ -100,7 +96,7 @@ export const createOfflineRuntime = ({
     account = null
     entries = null
     records = new Map()
-    takenSinceSync = new Map()
+    takenChanges.clear()
     publish.setAvailable(false)
     publishPending()
   }
@@ -180,12 +176,6 @@ export const createOfflineRuntime = ({
     return Boolean(meta?.syncedAt)
   }
 
-  // An entry from an answer that may be older than what the server took since.
-  const withTaken = (entry) => {
-    const taken = takenSinceSync.get(entry.id)
-    return taken ? withOwnChange(entry, taken) : entry
-  }
-
   // Adds these entries to the unread counters of the copy, or takes them out (`step` -1).
   const countUnread = async (store, changed, step) => {
     const key = `response:${COUNTERS_PATH}`
@@ -214,7 +204,7 @@ export const createOfflineRuntime = ({
     const fresh = validateMinifluxEntryList(arrivals.response)
       .entries.filter((entry) => !stored.has(entry.id) && isKeepable(entry))
       .slice(0, getSettings().offlineArticleLimit)
-      .map((entry) => withTaken(entry))
+      .map((entry) => takenChanges.applyToOlder(entry))
     if (fresh.length === 0) {
       return
     }
@@ -329,9 +319,7 @@ export const createOfflineRuntime = ({
     exclusive(async () => {
       await activate()
       const ids = [...new Set(entryIds.map(Number))]
-      for (const id of ids) {
-        takenSinceSync.set(id, { ...takenSinceSync.get(id), ...updates })
-      }
+      takenChanges.note(ids, updates)
       if (!(await isAvailable())) {
         return
       }
@@ -465,10 +453,13 @@ export const createOfflineRuntime = ({
       for (let start = 0; start < group.length; start += REPLAY_BATCH_SIZE) {
         const batch = group.slice(start, start + REPLAY_BATCH_SIZE)
         // Noted before sending: the server may take these without the answer getting here.
-        const kept = batch.map(({ entryId }) => stored.get(entryId)).filter(Boolean)
+        const kept = await readStored(
+          store,
+          batch.map(({ entryId }) => entryId),
+        )
         await writeEntries(
           store,
-          kept.map((entry) => withOwnChange(entry)),
+          [...kept.values()].map((entry) => withOwnChange(entry)),
         )
         try {
           await api.put("/v1/entries", {
@@ -523,18 +514,17 @@ export const createOfflineRuntime = ({
       return null
     }
     listRequests = new AbortController()
-    const isCountCurrent = sent === 0 && takenSinceSync.size === 0
-    takenSinceSync = new Map()
-    return { isCountCurrent, isCurrent, limit, sent, signal: listRequests.signal }
+    takenChanges.listsAsked()
+    return { isCurrent, limit, sent, signal: listRequests.signal }
   }
 
-  const requestLists = async ({ isCountCurrent, limit, sent, signal }) => {
+  const requestLists = async ({ limit, sent, signal }) => {
     // The app has just loaded these on startup; when the replay sent nothing they are still the
     // server's answer, so they are kept instead of being requested a second time. The counters
     // also move with what was read here since.
     const getSnapshot = (path) => {
-      const isRecent = path === COUNTERS_PATH ? isCountCurrent : sent === 0
-      return (isRecent ? recentSnapshot(path) : undefined) ?? api.get(path, { signal })
+      const isCurrent = sent === 0 && !(path === COUNTERS_PATH && takenChanges.hasAny())
+      return (isCurrent ? recentSnapshot(path) : undefined) ?? api.get(path, { signal })
     }
     try {
       const [snapshots, unread, starred] = await Promise.all([
@@ -561,7 +551,7 @@ export const createOfflineRuntime = ({
     const store = await getStore()
     // What the server took meanwhile may be missing from them.
     const nextEntries = new Map(
-      [...unread, ...starred].map((entry) => [entry.id, withTaken(entry)]),
+      [...unread, ...starred].map((entry) => [entry.id, takenChanges.applyToListed(entry)]),
     )
     const current = await loadEntries()
     const removed = [...current.keys()].filter((id) => !nextEntries.has(id))
@@ -582,6 +572,7 @@ export const createOfflineRuntime = ({
       ],
     })
     account.meta = meta
+    takenChanges.listsKept()
     publish.setAvailable(true)
     return { store, entries: [...nextEntries.values()], isCurrent }
   }
