@@ -23,6 +23,7 @@ from services.story_ranker.adapters import (
     QWEN_EMBEDDING_DIGEST,
     LiteLLMEmbedder,
     OllamaEmbedder,
+    TitleVectorCache,
     build_embedder,
 )
 from services.story_ranker.gateway import GatewayClient, GatewayError, decide_backend, probe_litellm
@@ -253,6 +254,30 @@ class LiteLLMEmbedderTests(unittest.TestCase):
         self.assertEqual(second[0], first[1])
         self.assertEqual(second[2], first[0])
         self.assertEqual(len(second[1]), 1024)
+
+    def test_two_requests_at_once_compute_a_title_once(self):
+        # The ranking and the title comparisons of one Home load arrive together, with the same titles.
+        cache, computed = TitleVectorCache(10), []
+
+        def compute(titles):
+            computed.extend(titles)
+            time.sleep(0.05)
+            return [[1.0] for _ in titles]
+
+        answers = []
+        threads = [
+            threading.Thread(target=lambda titles=titles: answers.append(cache.embed(titles, titles, compute)))
+            for titles in (["one", "two"], ["two", "one"], ["one", "two"])
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(5)
+        self.assertEqual(answers, [[[1.0], [1.0]]] * 3)
+        self.assertEqual(sorted(computed), ["one", "two"])
+        with self.assertRaises(RuntimeError):
+            cache.embed(["three"], ["three"], mock.Mock(side_effect=RuntimeError("down")))
+        self.assertEqual(cache.embed(["three"], ["three"], compute), [[1.0]], "a failure does not block the next")
 
     def test_the_title_cache_is_bounded(self):
         embedder = self.embedder(FakeGateway(), cache_titles=3)

@@ -131,14 +131,13 @@ def _validate_vectors(vectors: Sequence[Sequence[float]], expected_count: int) -
 
 
 def _norm(vector: Sequence[float]) -> float:
-    return math.sqrt(sum(value * value for value in vector))
+    return math.sqrt(math.sumprod(vector, vector))
 
 
 def _cosine(left: Sequence[float], right: Sequence[float], left_norm: float, right_norm: float) -> float:
     # Norms are computed once per entry by the caller (same arithmetic, so the same float result);
     # recomputing them for every pair tripled the cost of the O(n^2) pair loop.
-    dot = sum(a * b for a, b in zip(left, right, strict=True))
-    return max(-1.0, min(1.0, dot / (left_norm * right_norm)))
+    return max(-1.0, min(1.0, math.sumprod(left, right) / (left_norm * right_norm)))
 
 
 def _finite_scores(scores: Sequence[float], expected_count: int) -> list[float]:

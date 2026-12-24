@@ -64,7 +64,7 @@ The service listens on port `8787` and exposes:
 - `NEWSFLUX_AI_ALLOWED_WEB_ORIGINS`: the exact NewsFlux web origin(s).
 - `STORY_RANKER_TRUSTED_PROXY_IPS`: the reverse proxy IP(s) allowed to vouch for HTTPS.
 
-Limits: bodies over 256 KiB or without `Content-Length` are refused before authentication; each socket read times out after 15 s; one request ranks at a time, at most `STORY_RANKER_MAX_WAITING` (default 2) wait for up to `STORY_RANKER_QUEUE_WAIT_SECONDS` (default 20), and one account holds at most one place. Everything else gets `429` with `Retry-After` (`STORY_RANKER_RETRY_AFTER_SECONDS`, default 10) instead of holding a connection. The image runs as the non-root user `10001` and has a `HEALTHCHECK` on `/healthz`.
+Limits: bodies over 256 KiB or without `Content-Length` are refused before authentication; each socket read times out after 15 s; one request ranks at a time, at most `STORY_RANKER_MAX_WAITING` (default 2) wait for up to `STORY_RANKER_QUEUE_WAIT_SECONDS` (default 20), and one account holds at most one place. `/v1/near-duplicates` and `/v1/affinity` only compare title vectors: they have a queue of their own (8 wait, 4 per account) and do not need the ranking's place. Titles whose vectors are not in memory are computed by one request at a time, a ranking's included. Everything else gets `429` with `Retry-After` (`STORY_RANKER_RETRY_AFTER_SECONDS`, default 10) instead of holding a connection. The image runs as the non-root user `10001` and has a `HEALTHCHECK` on `/healthz`.
 
 `POST /v1/rank` accepts at most 200 entries containing only:
 
@@ -255,7 +255,8 @@ It reads the list every minute and ranks it when it changed, or after 10 minutes
 hour apart by default, so the headlines arrive together: a first page that changed again goes before the longer list.
 
 - **The app goes first.** The work starts only while no request holds or waits for the inference slot. When one arrives, it
-  stops after the running batch (8 inferences) and tries again 15 seconds later.
+  stops after the running batch (8 inferences) and tries again 15 seconds later. Near-duplicates and affinity requests do
+  not use that slot: they run beside it.
 - **Short answers.** After 15 seconds, a request is answered as soon as 125 pairs, half of the 250, have their scores, with
   `"partial": true` if others are missing. With fewer (after a restart, or for a list that was not prepared) it goes on, for
   75 seconds at most, as without this work. On a list nobody prepared, 75 seconds give fewer than 125. A partial answer, or a reader who left,
