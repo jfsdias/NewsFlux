@@ -11,7 +11,7 @@ Before this change `pnpm knip` exited 1 with 56 unused files, 38 unused exports 
 
 - **Entries:** `scripts/tests/**/*.{js,jsx}` (browser harness pages and real-browser gates) and `scripts/*.js` (tooling), in addition to the entries knip detects itself (Vite, ESLint, `node --test`).
 - **Ignored:** `research/**` (Story-01B/02 research tooling, not part of the product bundle).
-- **Ignored unresolved:** imports that start with `/src/`, which are browser-served URLs used by `scripts/tests/pwa-chunk-recovery-focus.js`, not Node module paths.
+- **Ignored unresolved:** imports that start with `/src/`, which are browser-served URLs used by `scripts/tests/pwa-chunk-recovery-focus.js`, not Node module paths. (Dropped on 2026-12-24, when that page went to `archive/`.)
 
 ## Result
 
@@ -58,4 +58,4 @@ After `node scripts/check-knip-baseline.js --update`, run `prettier --write knip
 
 ## Known limitation: code used only by harnesses
 
-Because the browser harness files are now entries, knip counts them as users. `src/components/ui/FeedIcon.jsx` is imported by the harness `scripts/tests/nnw01-p-feed-icon-network.jsx` and by the product file `src/components/MorningEdition/LeadStory.jsx`, so knip no longer treats it as unused. Before `LeadStory.jsx` imported it, a production-only analysis (`knip --production` with the product entries) reported it together with `src/utils/feed-icon.js`; revalidate before any cleanup. Treat both as cleanup candidates, but do not delete them without confirming the harness is still wanted.
+Because the browser harness files are now entries, knip counts them as users. `src/components/ui/FeedIcon.jsx` was imported by the harness `scripts/tests/nnw01-p-feed-icon-network.jsx` (in `archive/` since 2026-12-24) and is by the product file `src/components/MorningEdition/LeadStory.jsx`, so knip no longer treats it as unused. Before `LeadStory.jsx` imported it, a production-only analysis (`knip --production` with the product entries) reported it together with `src/utils/feed-icon.js`; revalidate before any cleanup. Treat both as cleanup candidates, but do not delete them without confirming the harness is still wanted.

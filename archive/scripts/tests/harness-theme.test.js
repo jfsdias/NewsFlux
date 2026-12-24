@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import applyHarnessTheme from "./tests/harness-theme.js"
+import applyHarnessTheme from "./harness-theme.js"
 
 const createDocument = (canvas) => {
   const attributes = new Map()
