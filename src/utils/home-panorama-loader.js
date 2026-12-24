@@ -4,6 +4,7 @@
 /* eslint-disable import/extensions -- Native Node ESM tests import these modules directly. */
 import {
   mergePanoramaRows,
+  PANORAMA_ROW_LIMIT,
   PANORAMA_WINDOW_MS,
   panoramaRow,
   withUnreadIds,
@@ -30,8 +31,9 @@ const maxIdOf = (entries) => {
  * and before the previous page's smallest" an empty range), `beforeEntryId` the smallest id of the
  * previous page — one request at a time, stopping at a page shorter than `pageSize` or at
  * `maxPages`: a fuller day keeps its newest entries, and the run is complete all the same, or every
- * later load would fetch the whole day again. Returns `{ rows, loadedAt, maxId, complete }`, or null
- * when `isCurrent()` turned false (the result is discarded).
+ * later load would fetch the whole day again. `cutAt` says when that last happened, for whoever counts
+ * the whole day. Returns `{ rows, loadedAt, maxId, cutAt, complete }`, or null when `isCurrent()`
+ * turned false (the result is discarded).
  *
  * A failed or offline answer throws nothing: the cached rows come back with `complete: false` and
  * the cached `maxId`, so nothing is skipped the next time; `maxId` only moves forward when every
@@ -47,6 +49,7 @@ const loadPanoramaRows = async ({ cache, api, now, isCurrent, pageSize = 500, ma
   let maxId = cachedMaxId
   let beforeEntryId = null
   const complete = maxPages > 0
+  let isCut = complete
   for (let page = 0; page < maxPages; page += 1) {
     if (!isCurrent()) {
       return null
@@ -79,6 +82,7 @@ const loadPanoramaRows = async ({ cache, api, now, isCurrent, pageSize = 500, ma
       beforeEntryId = Number(entries.at(-1).id)
     }
     if (entries.length < pageSize) {
+      isCut = false
       break
     }
   }
@@ -110,6 +114,7 @@ const loadPanoramaRows = async ({ cache, api, now, isCurrent, pageSize = 500, ma
     // again, so every known event still applies to them.
     loadedAt: unreadIds === null ? 0 : now,
     maxId,
+    cutAt: isCut || merged.length >= PANORAMA_ROW_LIMIT ? now : (cache?.cutAt ?? null),
     complete,
   }
 }

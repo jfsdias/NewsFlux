@@ -32,7 +32,8 @@ const isCacheValue = (value) =>
   Array.isArray(value.rows)
 
 /**
- * The cached `{ account, maxId, rows }` for `account`, or null for another account, a broken
+ * The cached `{ account, maxId, rows }` for `account` (with `cutAt`, when a day was too full to keep
+ * whole), or null for another account, a broken
  * value or no storage. Invalid rows are dropped; anything else broken discards the whole value.
  */
 export const readPanoramaCache = (account, storage = defaultStorage()) => {
