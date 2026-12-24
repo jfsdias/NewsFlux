@@ -99,3 +99,44 @@ test("polyglot with locale pt-BR pluralises 0 as plural (only 1 is singular)", (
   assert.equal(ptPolyglot.t("feed_table.health_disabled", { smart_count: 1 }), "Desativada")
   assert.equal(ptPolyglot.t("feed_table.health_disabled", { smart_count: 2 }), "Desativadas")
 })
+
+// The thing a reader follows is a "source" ("fonte") on every screen. "Feed" is only the technical
+// address, or what is missing when a website has none.
+const FEED_ADDRESS_KEYS = [
+  "discover.no_feed_body",
+  "discover.no_feed_title",
+  "feed_table.modal_edit_feed_feed_url_label",
+  "feed_table.modal_edit_feed_feed_url_placeholder",
+  "feed_table.modal_edit_feed_submit_error",
+  "main.add_feed_modal_feed_url_label",
+  "main.add_feed_modal_feed_url_placeholder",
+  "main.add_feed_url_empty",
+  "search.type_feed_url",
+  "source_recommendations.copy_instructions",
+  "source_recommendations.copy_url",
+  "source_recommendations.scope",
+  "sources.attention.error.gone",
+  "sources.attention.error.invalid_feed",
+]
+
+for (const locale of ["en-US", "pt-BR"]) {
+  test(`${locale} says "feed" only for the technical address, never for a source`, () => {
+    const strings = JSON.parse(
+      readFileSync(new URL(`../locales/${locale}.json`, import.meta.url), "utf8"),
+    )
+    const found = []
+    const visit = (node, path) => {
+      for (const [key, value] of Object.entries(node)) {
+        const keyPath = path ? `${path}.${key}` : key
+        if (typeof value === "object") {
+          visit(value, keyPath)
+        } else if (/\bfeeds?\b/iu.test(value.replaceAll(/%\{\w+\}/gu, ""))) {
+          found.push(keyPath)
+        }
+      }
+    }
+    visit(strings, "")
+
+    assert.deepEqual(found.toSorted(), FEED_ADDRESS_KEYS)
+  })
+}

@@ -319,6 +319,8 @@ system.
 - A count that has not arrived is left out, never shown as 0.
 - No guilt counters in headings ("You have 412 unread!").
 - Never name the machinery: say "similar stories", not "embeddings"; "your reading", not "signals".
+- What the reader follows is a **source** ("fonte") on every screen [owner, 2026-12-24]. "Feed" is only
+  the technical address ("Feed URL"), or what a website lacks ("No feed found").
 - Every new string ships in both locales and is checked at 430 px in pt-BR.
 
 ## 9. Quality gate

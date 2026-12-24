@@ -109,11 +109,11 @@ test("discovery trigger is focused before the child modal opens", () => {
 
   assert.ok(triggerRef, "Add Feed keeps a ref to the discovery trigger")
   assert.equal(triggerRef.init?.callee?.name, "useRef")
-  assert.ok(triggerButton, "the Find feeds from website button exists")
+  assert.ok(triggerButton, "the Find sources on website button exists")
   assert.equal(
     getAttribute(triggerButton, "ref")?.value?.expression?.name,
     "discoveryTriggerRef",
-    "the trigger ref is attached to Find feeds from website",
+    "the trigger ref is attached to Find sources on website",
   )
   assert.equal(
     getAttribute(triggerButton, "disabled")?.value?.expression?.name,

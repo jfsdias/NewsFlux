@@ -73,7 +73,7 @@ const openOfflineDataSettings = async (page, options) => {
 
 // The toggles that moved out of the old Reading tab into Reading & gestures (all off by
 // default), plus the feed-triage toggles that ship on the same panel (also off by default; the
-// "Feed triage" master switch is on by default, so it is not an off switch), so both panels get
+// "Story triage" master switch is on by default, so it is not an off switch), so both panels get
 // the same off-switch validation.
 const READING_GESTURES_OFF_TOGGLES = [
   "Mark articles as read when scrolled off screen",

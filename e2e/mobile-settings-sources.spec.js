@@ -472,7 +472,7 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
       const science = sourcesCategory(page, "Ciência")
       const toggle = categoryToggle(page, "Ciência")
       await expect(toggle).toHaveAttribute("aria-expanded", "false")
-      await expect(science.locator(".sources-category-meta")).toHaveText("2 feeds")
+      await expect(science.locator(".sources-category-meta")).toHaveText("2 sources")
       await expect(science.locator(".sources-category-toggle .count-badge")).toHaveText(/^\d+$/)
       await expect(toggle).toContainText(/\d+ unread/)
       const [chevron, name, cardBox] = await Promise.all([
@@ -731,7 +731,7 @@ test.describe("MOBILE-SOURCES compact Sources page", () => {
         `${unreads[1]} unread`,
       )
       await expect(technology.locator(".sources-category-toggle .count-badge")).toHaveText("99+")
-      await expect(technology.locator(".sources-category-meta")).toHaveText("2 feeds")
+      await expect(technology.locator(".sources-category-meta")).toHaveText("2 sources")
 
       // Feeds under the cap show their exact number, with no "· N unread" left in the meta line.
       const beta = sourcesCategory(page, "Mundo").locator("li.sources-feed").first()
