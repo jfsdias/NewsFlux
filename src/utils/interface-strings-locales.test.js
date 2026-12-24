@@ -108,6 +108,7 @@ const FEED_ADDRESS_KEYS = [
   "feed_table.modal_edit_feed_feed_url_label",
   "feed_table.modal_edit_feed_feed_url_placeholder",
   "feed_table.modal_edit_feed_submit_error",
+  "main.add_feed_discover_no_results",
   "main.add_feed_modal_feed_url_label",
   "main.add_feed_modal_feed_url_placeholder",
   "main.add_feed_url_empty",

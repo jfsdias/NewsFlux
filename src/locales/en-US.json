@@ -1001,7 +1001,7 @@
     "add_feed_modal_feed_url_label": "Website or feed URL",
     "add_feed_modal_feed_url_placeholder": "Enter a website or feed URL",
     "add_feed_discover_button": "Find sources on website",
-    "add_feed_discover_no_results": "No sources were found on this website. Nothing was added.",
+    "add_feed_discover_no_results": "No feed was found on this website. Nothing was added.",
     "add_feed_discover_error": "Could not find sources on this website",
     "add_feed_discover_single_title": "Subscribe to this source?",
     "add_feed_discover_single_description": "Miniflux found this source. Confirm to subscribe.",

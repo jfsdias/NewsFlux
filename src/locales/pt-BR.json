@@ -1001,7 +1001,7 @@
     "add_feed_modal_feed_url_label": "URL do site ou do feed",
     "add_feed_modal_feed_url_placeholder": "Informe a URL de um site ou de um feed",
     "add_feed_discover_button": "Procurar fontes no site",
-    "add_feed_discover_no_results": "Nenhuma fonte foi encontrada neste site. Nada foi adicionado.",
+    "add_feed_discover_no_results": "Nenhum feed foi encontrado neste site. Nada foi adicionado.",
     "add_feed_discover_error": "Não foi possível procurar fontes neste site",
     "add_feed_discover_single_title": "Assinar esta fonte?",
     "add_feed_discover_single_description": "O Miniflux encontrou esta fonte. Confirme para assinar.",
