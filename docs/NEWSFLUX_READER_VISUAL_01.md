@@ -58,8 +58,8 @@ READER-MEASURE-01 completed in PR #44 (feature head `1d280c0132a3f1d0d6fae49aeb1
 
 ## Pending and incidental findings (not fixed here)
 
-- **Edge-to-edge phone images (pre-existing):** at ≤ 768 px the image scale is computed from the `--article-width` number (for example 133%) while the phone frame is a fixed 90%. With "Edge-to-edge images" on, images can be cropped. The transparent zoom overlay (`.image-overlay-button`) also gets that oversized width even with the setting off; the reader clips it (`overflow-x: hidden`), so nothing visible scrolls, but the scroll container reports hidden overflow (37 px on `2f75fe3`, 39 px now at 390 px).
-- **Iframes (pre-existing):** `width: 100%` plus the browser's default 2 px border makes embeds 4 px wider than the frame.
+- **Edge-to-edge phone images (fixed on 2026-12-24, READER-MEDIA-WIDTH-01):** at ≤ 768 px the image scale is computed from the `--article-width` number (for example 133%) while the phone frame is a fixed 90%. With "Edge-to-edge images" on, images can be cropped. The transparent zoom overlay (`.image-overlay-button`) also gets that oversized width even with the setting off; the reader clips it (`overflow-x: hidden`), so nothing visible scrolls, but the scroll container reports hidden overflow (37 px on `2f75fe3`, 39 px now at 390 px).
+- **Iframes (fixed on 2026-12-24, READER-MEDIA-WIDTH-01):** `width: 100%` plus the browser's default 2 px border makes embeds 4 px wider than the frame.
 - **Article width 50:** the implemented 40ch floor replaces the earlier unbounded 75% proposal. The automated gate passed; physical-device comfort review remains part of the nonblocking real-device follow-up.
 - **Phone:** the Article width setting still has no effect at ≤ 768 px (fixed 90% frame, existing JS).
 - **Feeds that wrap text in `div`/`section` without block elements** keep the frame width for that text.

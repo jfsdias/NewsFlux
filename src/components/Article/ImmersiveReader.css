@@ -64,6 +64,8 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   --imm-rail-gutter: 76px;
   --imm-pad-start: 20px;
   --imm-pad-end: var(--imm-rail-gutter);
+  /* How far the column's middle is from the reader's, for what goes from edge to edge (ArticleDetail.css). */
+  --reader-column-shift: calc((var(--imm-pad-start) - var(--imm-pad-end)) / 2);
   position: relative;
   min-height: 100%;
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 32px);

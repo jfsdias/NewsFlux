@@ -254,6 +254,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("OFFLINE-OFF-") &&
         !id.startsWith("OFFLINE-REOPEN-") &&
         !id.startsWith("OFFLINE-WEAK-") &&
+        !id.startsWith("READER-MEDIA-") &&
         !id.startsWith("VISUAL-CLOSE-") &&
         !id.startsWith("OWNER-MARK-") &&
         !id.startsWith("READER-FIT-") &&
@@ -275,7 +276,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 127)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 128)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -418,6 +419,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("OFFLINE-OFF-")).length, 1)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("OFFLINE-REOPEN-")).length, 6)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("OFFLINE-WEAK-")).length, 4)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-MEDIA-")).length, 8)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-STYLE-")).length, 5)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("VISUAL-CLOSE-")).length, 7)
   for (const id of [
