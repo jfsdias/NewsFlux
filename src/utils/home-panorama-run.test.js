@@ -98,3 +98,13 @@ test("another account has its own run and its own clock", async () => {
   assert.equal(registry.lastCompleteLoadAt("b"), NOW)
   assert.equal(registry.lastCompleteLoadAt("c"), Number.NEGATIVE_INFINITY)
 })
+
+test("the stored value says when a day was too full to keep whole", async () => {
+  const written = []
+  const registry = createPanoramaRunRegistry({
+    load: makeLoad({ result: { rows, maxId: 9, cutAt: NOW, complete: true }, calls: [] }),
+    writeCache: (value) => written.push(value),
+  })
+  await registry.start({ account: "a", cache: null, api: {}, context: "s1:i1" })
+  assert.deepEqual(written, [{ account: "a", maxId: 9, rows, cutAt: NOW }])
+})

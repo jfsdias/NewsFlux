@@ -6,7 +6,7 @@
 // Pure, no I/O; the hook is useSourceOverlap.js.
 /* eslint-disable import/extensions -- Native Node ESM tests import these modules directly. */
 import { groupHomeStories } from "./home-editorial-intelligence.js"
-import { livePanoramaRows, outletMember, PANORAMA_ROW_LIMIT } from "./home-panorama.js"
+import { livePanoramaRows, outletMember, PANORAMA_WINDOW_MS } from "./home-panorama.js"
 import { outletOf } from "./story-outlets.js"
 /* eslint-enable import/extensions */
 
@@ -16,11 +16,12 @@ const OVERLAP_MIN_STORIES = 3
 export const OVERLAP_MAX_AGE_MS = 3 * 60 * 60_000
 
 /**
- * The rows to compare: the last day's, or none when they do not speak for it — the newest one is too
- * old, or the day was so full that the device kept only its newest part.
+ * The rows of the stored value to compare: the last day's, or none when they do not speak for it — the
+ * newest one is too old, or the day was so full that the device kept only its newest part.
  */
-export const overlapRows = (rows, { feedsById, now }) => {
-  if ((rows?.length ?? 0) >= PANORAMA_ROW_LIMIT) {
+export const overlapRows = (cache, { feedsById, now }) => {
+  const { cutAt = null, rows } = cache ?? {}
+  if (cutAt !== null && now - cutAt < PANORAMA_WINDOW_MS) {
     return []
   }
   const live = livePanoramaRows(rows, { feedsById, now })
@@ -30,9 +31,10 @@ export const overlapRows = (rows, { feedsById, now }) => {
 
 /**
  * Feed id -> `{ total, repeated: null }` for every source with enough stories: the cheap half,
- * enough to keep the place of the line while the headlines are compared.
+ * enough to keep the place of the line while the headlines are compared. A source of `known` (the
+ * last answer) with the same total keeps its number meanwhile, so nothing blinks.
  */
-export const countSourceStories = (rows) => {
+export const countSourceStories = (rows, known = null) => {
   const totals = new Map()
   for (const row of rows) {
     const key = String(row.feed_id)
@@ -41,7 +43,10 @@ export const countSourceStories = (rows) => {
   return new Map(
     [...totals]
       .filter(([, total]) => total >= OVERLAP_MIN_STORIES)
-      .map(([key, total]) => [key, { total, repeated: null }]),
+      .map(([key, total]) => {
+        const last = known?.get(key)
+        return [key, last?.total === total ? last : { total, repeated: null }]
+      }),
   )
 }
 

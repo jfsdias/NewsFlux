@@ -182,10 +182,10 @@ Recorded from the owner's answers on 2026-12-20. Each approved item is authoriza
 - **MERGED NF-0402 Home visual related coverage + NF-0403 Group UX quality:** #465 (squash ef70ac93). Story groups show honest counts "N sources · M articles" (or "N copies" for one source), counting distinct feeds; disclosure explains provenance and lists every member; "Show separately" is session-only, with Undo; matcher and ranker unchanged; no Miniflux writes. E2E NF-0402-COVERAGE-DUO-CLOSED and NF-0403-* (5).
 - Contract: v95 (scenario contract on `main`).
 - Deploy: reader-only deploy of `0f44e78de45f4493e5c372f20151a485ca5f416b` by the owner on 2026-12-20 (`PREFLIGHT_READER`, `BUILD_READER`, `PROMOTE_READER`, `SMOKE_READER` = PASS; `READER_FLAG_CHANGES=none`; Miniflux, database and summary service unchanged).
+- Closed since: NF-0402 real-corpus validation. The owner reviewed real groups, `GATE=PASS` on 2026-12-22 (at most 1 mixed group in 25, of three or more outlets). Relevance review: NF-0702, 2026-12-24.
 - Open:
-  - NF-0402 real-corpus validation: the owner reviewed real groups, `GATE=PASS` on 2026-12-22 (at most 1 mixed group in 25, of three or more outlets).
   - Physical-device QA on iPhone Duo and Z Fold 8 pending.
-  - "Para você": approved to start with local signals (B6, 2026-12-20); the NF-0905 14-day validation gate still applies. Relevance review remains gated on an owner decision.
+  - "Para você": approved to start with local signals (B6, 2026-12-20); the NF-0905 14-day validation gate still applies.
   - Flaky test: FEED-TRIAGE-15 (from #456) failed once in CI on #465 with 12 unexpected mark-read mutations during scroll; passed on rerun and 8/8 locally. Cause: the scroll-read batch (50 ms) could land after the resume snapshot. The test waits for the batch since #493.
 
 ---
@@ -311,10 +311,10 @@ Owner endorsed the Red Team / RSS benchmark audit and requested its conversion i
 | 5             | NF-E05 Focus                       | P1                  | Explicit reversible preference signals and quiet-source diversity                                           | COMPLETED: reversible category preferences (#301); opt-in quiet-source balance (#462, `src/utils/home-source-diversity.js`)                                                      |
 | 6             | NF-E05 Briefing                    | P1                  | Deterministic Essential of Today; optional authorized IA, never required                                    | COMPLETED: deterministic briefing sheet (#464, `src/utils/home-deterministic-briefing.js`); optional on-tap AI (#383), never required                                            |
 | 7             | NF-E06 Feed quality                | P2                  | Provider-backed quality and health diagnostics                                                              | COMPLETED: feed health (#305), loaded-sample source review (#306), Feed Triage (#456) and the relevance review (NF-0702, 2026-12-24)                                             |
-| 9             | NF-E08 Learned source affinity     | P2                  | Opt-in exposure/open/read-depth signals, per-source affinity on Home only, panorama band, suggestions       | IN_PROGRESS: NF-0901 and NF-0902 COMPLETED (#325, #326); NF-0903 client live (#327); sidecar production wiring in review; NF-0906 band, split by the reader's folder marks       |
+| 9             | NF-E08 Learned source affinity     | P2                  | Opt-in exposure/open/read-depth signals, per-source affinity on Home only, panorama band, suggestions       | IN_PROGRESS: NF-0901 to NF-0904, NF-0906 and NF-0907 COMPLETED; NF-0905 (weighting) waits for the owner's decision                                                               |
 | 8+            | NF-E07 Advanced workflows          | P2/P3 / conditional | Offline, rules, integrations, newsletters, annotations and TTS after evidence and architecture decisions    | Reading offline (#369) and Listen (#379) DONE; the other items HOLD_ARCHITECTURE                                                                                                 |
 
-**Next recommended gate:** Sprint 0 and Sprint 1 are COMPLETED. Next: NF-0301 Smart View polish (PLANNED) and the candidates from the 2026-11-26 review listed below, each as a separate scoped PR. No merge, production promotion or new implementation is implied by this roadmap update. Physical-device smoke remains an EVIDENCE_GAP.
+**Next:** the open items and their gates are in [tasks/todo.md](../tasks/todo.md). No merge, production promotion or new implementation is implied by this roadmap. Physical-device smoke remains an EVIDENCE_GAP.
 
 **Invariants:** Miniflux authority; chronological All/Unread; no implicit read mutations; explicit, explainable Home personalization; reuse-first; scoped PRs; independent upstream, design and function lanes; no new persistent state without architecture approval; WallHop A/B independent HOLD and protected NPM111/PR188. Suggested one-week relative timeboxes, with no calendar commitment. Advance on material criteria, avoiding non-blocking review loops.
 

@@ -56,7 +56,7 @@
 ## Sprint 7 — NF-E06 Feed quality (P2)
 
 - [x] **NF-0701 (M) — Feed health review.** `COMPLETED` (feed health dashboard delivered by #305). Reuse existing health/discovery APIs; surface errors, stale/inactive feeds, update frequency when actually available; label unavailable. Verify provider data and no side effects. Depends: S6.
-- [x] **NF-0702 (M, conditional) — Feed relevance review.** `DONE` (2026-12-24): the "Rarely opened" filter of the Sources page (NF-0907) says for each source both what was opened and how many of its stories of the last day other sources also ran ("Last day: 9 of 12 also in others"). It reads the headlines Home already keeps on the device, by the match of the Home stories (NF-0402); no request, nothing stored, nothing written to Miniflux, nothing suggested or removed. See [NF-E08](../docs/NF-E08_LEARNED_SOURCE_AFFINITY.md). Earlier and separate: #306 (source review in the loaded Home sample) and #456 (Feed Triage).
+- [x] **NF-0702 (M, conditional) — Feed relevance review.** `DONE` (2026-12-24): the "Rarely opened" filter of the Sources page (NF-0907) says for each source both what was opened and how many of its stories of the last day other sources also ran ("Last 24 h: 9 of 12 also in others"). It reads the headlines Home already keeps on the device, by the match of the Home stories (NF-0402); no request, nothing stored, nothing written to Miniflux, nothing suggested or removed. See [NF-E08](../docs/NF-E08_LEARNED_SOURCE_AFFINITY.md). Earlier and separate: #306 (source review in the loaded Home sample) and #456 (Feed Triage).
 - [x] **Checkpoint S7:** `COMPLETED` (NF-0701, NF-0702). Actionable quality review; no silent subscription changes.
 
 ## Sprint 8+ — NF-E07 Advanced workflows (P2/P3; HOLD_ARCHITECTURE)

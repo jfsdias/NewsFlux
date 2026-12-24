@@ -18,7 +18,7 @@ const FERRY = "Ferry fleet adds a third night crossing after the terminal reopen
 const AURORA = "Mountain observatory records the longest aurora in forty winters"
 const LIBRARY = "Village library lends garden tools beside the poetry shelves"
 const BAKERS = "Bakers revive a forgotten rye recipe from an attic notebook"
-const OVERLAP = /^Last day: (\d+) of (\d+) also in others$/u
+const OVERLAP = /^Last 24 h: (\d+) of (\d+) also in others$/u
 
 const rarely = (feedId, impressions, opens) => ({
   feed_id: feedId,
@@ -138,7 +138,7 @@ for (const [id, width, height] of [
     const [, repeated, total] = OVERLAP.exec(await gama.textContent())
     expect(Number(repeated)).toBe(2)
     expect(Number(total)).toBeGreaterThanOrEqual(2)
-    await expect(overlapOf(page, "Theta Lab")).toHaveText(/^Last day: 0 of /u)
+    await expect(overlapOf(page, "Theta Lab")).toHaveText(/^Last 24 h: 0 of /u)
     await expectOneLine(gama)
     await expect(row(page, "Gama Econ").locator(".sources-feed-meta")).toHaveText(
       "Opened 3 of 60 recent stories",
@@ -198,6 +198,7 @@ test("NF-0702-2: when the headlines cannot speak for the last day the line is no
   for (const value of [
     { account: "another-account", maxId, rows },
     { account, maxId, rows: hoursLater(4) },
+    { account, maxId, rows, cutAt: Date.now() - 3_600_000 },
   ]) {
     await pressWith(JSON.stringify(value))
     await page.waitForTimeout(700)
