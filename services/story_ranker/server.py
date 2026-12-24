@@ -65,7 +65,7 @@ from services.story_ranker.adapters import (
     reranker_dtype,
     reranker_threads,
 )
-from services.story_ranker.background import ANSWER_SECONDS, BackgroundRanker, build as build_background
+from services.story_ranker.background import BackgroundRanker, build as build_background
 from services.story_ranker.core import (
     AffinityValidationError,
     RankingStopped,
@@ -386,15 +386,20 @@ def _client_gone(connection: socket.socket) -> bool:
 # Nginx Proxy Manager, in front of the Reader, closes a request that has sent nothing for 90 s by default. The deadline is
 # checked before each batch, so the answer needs room for the batch that is running when it ends.
 MAX_COMPUTE_SECONDS = 75.0
+# With ranking ahead of time, a reader waits only this long once this many pairs have their scores: the background work
+# finishes the others. It is half of CANDIDATE_K, and more than MAX_COMPUTE_SECONDS gives on a list nobody prepared
+# (about 70 to 85).
+ANSWER_SECONDS = 15.0
+READY_PAIRS = 125
 
 
-def _max_compute_seconds(environ, default: float = MAX_COMPUTE_SECONDS) -> float:
-    """STORY_RANKER_MAX_COMPUTE_SECONDS; a missing, malformed or non-positive value means `default`."""
+def _max_compute_seconds(environ) -> float:
+    """STORY_RANKER_MAX_COMPUTE_SECONDS; a missing, malformed or non-positive value means MAX_COMPUTE_SECONDS."""
     try:
-        value = float(environ.get("STORY_RANKER_MAX_COMPUTE_SECONDS", default))
+        value = float(environ.get("STORY_RANKER_MAX_COMPUTE_SECONDS", MAX_COMPUTE_SECONDS))
     except (TypeError, ValueError):
-        return default
-    return value if math.isfinite(value) and value > 0 else default
+        return MAX_COMPUTE_SECONDS
+    return value if math.isfinite(value) and value > 0 else MAX_COMPUTE_SECONDS
 
 
 def make_handler(
@@ -545,17 +550,14 @@ def make_handler(
                     else near_duplicate_min_cosine(service.environ)
                 )
                 if self.path == "/v1/rank":
-                    # Most pairs of a prepared list are ready, and the background work finishes the others: a short
-                    # answer now is worth more than a whole one after the reader left.
-                    deadline = time.monotonic() + _max_compute_seconds(
-                        service.environ,
-                        ANSWER_SECONDS if warmed and background.prepared(entries) else MAX_COMPUTE_SECONDS,
-                    )
+                    started = time.monotonic()
+                    limit = _max_compute_seconds(service.environ)
 
-                    def should_stop() -> bool:
+                    def should_stop(ready: int) -> bool:
                         nonlocal disconnected, partial
                         disconnected = _client_gone(self.connection)
-                        partial = time.monotonic() >= deadline
+                        waited = time.monotonic() - started
+                        partial = waited >= limit or (warmed and ready >= READY_PAIRS and waited >= ANSWER_SECONDS)
                         return disconnected or partial
 
                     candidates = rank_story_candidates(

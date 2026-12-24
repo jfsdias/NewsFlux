@@ -367,7 +367,7 @@ print("MODEL_MISSING")
 # A key file the sidecar can read and nobody else can. Prints <section>_KEY_FILE=PRESENT, never the key.
 check_key_file() { # section host-path
   local section="$1" key_file="$2" key_check
-  # Docker would refuse any other path only after the running sidecar was removed (start_sidecar).
+  # A relative path, a space or a comma would fail only in start_sidecar, after the running sidecar was removed.
   [[ -z "$key_file" || "$key_file" =~ ^/[A-Za-z0-9._/-]+$ ]] || die PREFLIGHT "${section}_KEY_FILE_PATH_INVALID"
   [[ -f "$key_file" && ! -L "$key_file" ]] || die PREFLIGHT "${section}_KEY_FILE_MISSING"
   key_check="$(python3 -I -c '

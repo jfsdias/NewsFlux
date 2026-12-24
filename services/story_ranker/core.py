@@ -281,12 +281,13 @@ def rank_story_candidates(
     *,
     embedder: Embedder,
     reranker: Reranker,
-    should_stop: Callable[[], bool] | None = None,
+    should_stop: Callable[[int], bool] | None = None,
     candidate_k: int = CANDIDATE_K,
     window_hours: int = PAIR_WINDOW_HOURS,
 ) -> list[dict]:
     """The closest cross-feed pairs, best reranker score first.
 
+    `should_stop` is asked before each step, with the number of pairs that have their scores.
     When `should_stop` ends an interruptible reranker early, the answer ranks the pairs that were scored in both
     directions; the closest pairs go first, so those are the ones it has. With none, RankingStopped is raised.
     """
@@ -348,7 +349,7 @@ def rank_story_candidates(
     ba_pairs = [(right, left) for left, right in ab_pairs]
 
     def score_direction(pairs):
-        if should_stop and should_stop():
+        if should_stop and should_stop(0):
             raise RankingStopped
         return _finite_scores(reranker.score(pairs), len(candidates))
 
@@ -357,7 +358,7 @@ def rank_story_candidates(
         # Both directions of a pair side by side, so that an early stop leaves whole pairs.
         both = [pair for directions in zip(ab_pairs, ba_pairs) for pair in directions]
         try:
-            scores = interruptible(both, should_stop)
+            scores = interruptible(both, lambda ready: should_stop(ready // 2))
         except RankingStopped as stopped:
             scores = stopped.scores
             scored = [None not in scores[index:index + 2] for index in range(0, len(scores), 2)]

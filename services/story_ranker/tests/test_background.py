@@ -209,11 +209,7 @@ class BackgroundTests(unittest.TestCase):
     def test_an_answer_cut_short_wakes_the_work_and_a_whole_one_does_not(self):
         self.serve()
         self.work.cycle()
-        clock = Mock(monotonic=lambda: background.ANSWER_SECONDS + 1 if self.scored() >= 38 else 0)
-        with patch.object(server, "time", clock):
-            status, body, _ = self.request(7)
-        # The 15 prepared pairs and the 4 of the new headline that were scored in time.
-        self.assertEqual((status, len(body["candidates"]), body["partial"]), (200, 19, True))
+        self.assertEqual(self.ask_after(server.ANSWER_SECONDS, entries(7)), (15, True))
         self.assertTrue(self.work._wake.is_set())
         self.work._wake.clear()
         self.assertFalse(self.request(7)[1]["partial"])
@@ -225,46 +221,50 @@ class BackgroundTests(unittest.TestCase):
             self.request()
         self.assertTrue(self.work._wake.wait(5))
 
-    def limits(self, ask):
-        """The compute limits that the requests made by `ask` got."""
-        limits, real = [], server._max_compute_seconds
-        with patch.object(server, "_max_compute_seconds", lambda *given: limits.append(real(*given)) or limits[-1]):
-            ask()
-        return limits
+    def ask_after(self, seconds, rows, ready_pairs=15):
+        """The answer to a request that has waited `seconds` when its pairs are scored: pairs, and whether some miss."""
+        embedder = self.http.service.default_runtime().embedder
+        embed, waited = embedder.embed, [0]
 
-    def test_only_a_prepared_list_is_answered_early(self):
-        self.serve()
-        self.assertEqual(self.limits(self.request), [server.MAX_COMPUTE_SECONDS], "before the first turn")
-        self.work.cycle()
-        self.assertEqual(self.limits(self.request), [background.ANSWER_SECONDS])
-        # 6 of 8 headlines are prepared, then 6 of 9.
-        self.assertEqual(self.limits(lambda: self.request(8)), [background.ANSWER_SECONDS])
-        self.assertEqual(self.limits(lambda: self.request(9)), [server.MAX_COMPUTE_SECONDS])
-        self.assertLess(background.ANSWER_SECONDS, server.MAX_COMPUTE_SECONDS)
+        def slow_embed(titles):
+            waited.append(seconds)
+            return embed(titles)
 
-    def test_the_list_of_another_account_keeps_the_whole_time(self):
+        with patch.object(server, "time", Mock(monotonic=lambda: waited[-1])), \
+                patch.object(server, "READY_PAIRS", ready_pairs), patch.object(embedder, "embed", slow_embed):
+            status, body, _ = self.http.request("POST", "/v1/rank", {"entries": rows})
+        self.assertEqual(status, 200)
+        return len(body["candidates"]), body["partial"]
+
+    def test_with_enough_pairs_ready_the_answer_comes_early(self):
         self.serve()
         self.work.cycle()
-        others = [{**row, "id": row["id"] + 500} for row in entries(6)]
-        ask = lambda: self.http.request("POST", "/v1/rank", {"entries": others})  # noqa: E731
-        self.assertEqual(self.limits(ask), [server.MAX_COMPUTE_SECONDS])
+        self.assertEqual(self.ask_after(server.ANSWER_SECONDS, entries(7)), (15, True))
+        self.assertEqual(self.scored(), 30, "nothing more was scored")
+        self.assertEqual(self.ask_after(server.ANSWER_SECONDS - 1, entries(7)), (21, False))
 
-    def test_after_a_failed_turn_requests_keep_the_whole_time(self):
+    def test_with_too_few_pairs_ready_the_request_goes_on(self):
         self.serve()
         self.work.cycle()
-        self.work._home_list = Mock(side_effect=RuntimeError("MINIFLUX_HTTP_401"))
-        with self.assertLogs(background._LOGGER, "WARNING"):
-            self.work.cycle()
-        self.assertEqual(self.limits(self.request), [server.MAX_COMPUTE_SECONDS])
+        # 15 pairs are ready; 4 more come with each batch.
+        self.assertEqual(self.ask_after(server.ANSWER_SECONDS, entries(8), ready_pairs=22), (23, True))
+        self.assertEqual(self.ask_after(server.ANSWER_SECONDS, entries(8), ready_pairs=29), (28, False))
+        others = [{**row, "title": f"Other {row['id']}"} for row in entries(9)]
+        self.assertEqual(self.ask_after(server.ANSWER_SECONDS, others), (16, True), "the list of another account")
 
-    def test_another_profile_keeps_the_whole_time(self):
+    def test_the_longest_time_does_not_change(self):
         self.serve()
         self.work.cycle()
+        self.assertEqual(self.ask_after(server.MAX_COMPUTE_SECONDS, entries(8), ready_pairs=29), (15, True))
+        self.assertLess(server.ANSWER_SECONDS, server.MAX_COMPUTE_SECONDS)
+        self.assertEqual(server.READY_PAIRS * 2, server.CANDIDATE_K)
+
+    def test_without_the_work_or_with_another_profile_nothing_is_answered_early(self):
+        self.work.cycle()
+        self.assertEqual(self.ask_after(server.ANSWER_SECONDS, entries(7)), (21, False))
+        self.serve()
         self.work.profile_id = "another"
-        self.assertEqual(self.limits(self.request), [server.MAX_COMPUTE_SECONDS])
-
-    def test_the_environment_sets_the_limit_of_every_list(self):
-        self.assertEqual(server._max_compute_seconds({"STORY_RANKER_MAX_COMPUTE_SECONDS": "30"}, 15), 30.0)
+        self.assertEqual(self.ask_after(server.ANSWER_SECONDS, entries(8)), (28, False))
 
     def test_an_invalid_list_is_refused_as_before(self):
         self.serve()

@@ -241,8 +241,7 @@ The vectors of the last 4000 titles are kept the same way, so Ollama and LiteLLM
 admission, because Nginx Proxy Manager closes a request that has sent nothing for 90 s (its default
 `proxy_read_timeout`). When it ends, the local reranker answers with the pairs it has (above); with none, and for a hosted
 reranker, the answer is HTTP 503 with `{"error":"ranking_timeout"}` and `Retry-After`. Checks occur before each
-Qwen batch, or between the two directions of a hosted reranker; a ranking that finishes is always answered. A missing or malformed value means the default. With
-[ranking ahead of time](#ranking-ahead-of-time) the default is 15 for a list it prepared. Ongoing inference can overrun the deadline. A detected
+Qwen batch, or between the two directions of a hosted reranker; a ranking that finishes is always answered. A missing or malformed value means 75. Ongoing inference can overrun the deadline. A detected
 plain-socket disconnect stops work without a response. TLS sockets skip this probe.
 
 ### Ranking ahead of time
@@ -254,10 +253,10 @@ caches above, so a request from the app finds its pairs scored, and only new hea
 
 - **The app goes first.** The work starts only while no request holds or waits for the inference slot. When one arrives, it
   stops after the running batch (8 inferences) and tries again 15 seconds later.
-- **Short answers for a prepared list.** When the last turn covered at least three quarters of the headlines sent, the
-  answer comes after 15 seconds instead of 75, with `"partial": true` if pairs are missing. Any other list keeps the 75:
-  after a restart or a failed turn, from another account, or with other filters in Home. A partial answer, or a reader who
-  left, starts the next turn at once.
+- **Short answers.** After 15 seconds, a request is answered as soon as 125 pairs, half of the 250, have their scores, with
+  `"partial": true` if others are missing. With fewer (after a restart, or for a list that was not prepared) it goes on, for
+  75 seconds at most, as without this work. On a list nobody prepared, 75 seconds give fewer than 125. A partial answer, or a reader who left,
+  starts the next turn at once.
 - **Only on this host.** It runs only when the default profile uses Ollama and the local Qwen reranker. With a hosted or
   remote default the log says `background ranking OFF`, and no model is called without a reader asking.
 - **One account.** The list is the one of the key's account. Other accounts are ranked when they ask, as before.

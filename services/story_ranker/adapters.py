@@ -932,9 +932,10 @@ class QwenReranker:
         return self.score_interruptible(pairs, None)
 
     def score_interruptible(
-        self, pairs: Sequence[tuple[str, str]], should_stop: Callable[[], bool] | None
+        self, pairs: Sequence[tuple[str, str]], should_stop: Callable[[int], bool] | None
     ) -> list[float]:
-        """The score of each pair, in order. Stopped early, RankingStopped carries the scores there are."""
+        """The score of each pair, in order. `should_stop` is asked before each batch, with the number of scores there are.
+        Stopped early, RankingStopped carries them."""
         result: list[float | None] = [None] * len(pairs)
         misses = []
         for index, pair in enumerate(pairs):
@@ -953,7 +954,7 @@ class QwenReranker:
             misses.append((index, key))
 
         for start in range(0, len(misses), self.batch_size):
-            if should_stop and should_stop():
+            if should_stop and should_stop(len(pairs) - len(misses) + start):
                 raise RankingStopped(result)
             batch = misses[start:start + self.batch_size]
             scores = self._predict([pairs[index] for index, _ in batch])
