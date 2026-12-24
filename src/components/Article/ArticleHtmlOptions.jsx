@@ -19,9 +19,14 @@ const renderCodeBlock = (preElement) => {
   )
 }
 
+// Bluesky's feeds bring a video as its thumbnail; the player takes its place in the text.
+const isBskyVideo = (node) => /video\.bsky\.app.*thumbnail\.jpg$/.test(node.attribs?.src)
+
 // The immersive hero already shows the lead image; the body does not repeat it.
 const isHeroImage = (node, heroSource) => Boolean(heroSource) && node.attribs?.src === heroSource
 const HIDDEN_HERO_IMAGE = <></>
+// The hero only shows a video's thumbnail: the player still has its place in the body.
+const isRepeatedHero = (node, heroSource) => isHeroImage(node, heroSource) && !isBskyVideo(node)
 
 const handleLinkWithImage = (node, getImageIndex, togglePhotoSlider, heroSource) => {
   const imgNodes = node.children.filter((child) => child.type === "tag" && child.name === "img")
@@ -65,8 +70,7 @@ const handleLinkWithImage = (node, getImageIndex, togglePhotoSlider, heroSource)
 }
 
 const handleBskyVideo = (node) => {
-  const isBskyVideo = /video\.bsky\.app.*thumbnail\.jpg$/.test(node.attribs.src)
-  if (isBskyVideo) {
+  if (isBskyVideo(node)) {
     const thumbnailUrl = node.attribs.src
     const playlistUrl = thumbnailUrl.replace("thumbnail.jpg", "playlist.m3u8")
 
@@ -85,12 +89,12 @@ const getOptimizedImageProps = (node) => {
 }
 
 const handleImage = (node, getImageIndex, togglePhotoSlider, heroSource) => {
-  if (isHeroImage(node, heroSource)) {
-    return HIDDEN_HERO_IMAGE
-  }
   const bskyVideoPlayer = handleBskyVideo(node)
   if (bskyVideoPlayer) {
     return bskyVideoPlayer
+  }
+  if (isHeroImage(node, heroSource)) {
+    return HIDDEN_HERO_IMAGE
   }
 
   const index = getImageIndex(node.attribs.src)
@@ -187,7 +191,11 @@ const handleFigure = (node, getImageIndex, togglePhotoSlider, options, heroSourc
   const hasImages = node.children.some((child) => child.name === "img")
   const images = node.children.filter((child) => child.name === "img")
   const hasCaption = node.children.some((child) => child.name === "figcaption")
-  if (images.length > 0 && !hasCaption && images.every((image) => isHeroImage(image, heroSource))) {
+  if (
+    images.length > 0 &&
+    !hasCaption &&
+    images.every((image) => isRepeatedHero(image, heroSource))
+  ) {
     return HIDDEN_HERO_IMAGE
   }
 
@@ -212,7 +220,7 @@ const handleFigure = (node, getImageIndex, togglePhotoSlider, options, heroSourc
   if (hasImages) {
     // The lead image lives in the immersive hero; a caption it leaves behind is kept (not hidden)
     // as the hero's credit line, styled apart from a figure caption.
-    const isLiftedHero = images.every((image) => isHeroImage(image, heroSource))
+    const isLiftedHero = images.every((image) => isRepeatedHero(image, heroSource))
     return (
       <figure className={isLiftedHero ? "article-hero-credit" : undefined}>
         {node.children.map((child, index) => {
