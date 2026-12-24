@@ -1,6 +1,23 @@
 /** Small page helpers shared by the scenarios. */
 
+import { expect } from "@playwright/test"
+
 export const cards = (page) => page.locator("a.article-entry")
+
+/**
+ * Leaves the list of feed 1 for History and comes back with Back: a new visit, which lays the list
+ * out again with what the server has answered since. The address changes before the list does, and
+ * going back in that instant leaves the first list where it was; so its stories must be gone first.
+ * History takes no part in prominence, so the detour scores nothing.
+ */
+export const revisitFeedOne = async (page) => {
+  await page.locator('nav a[href="/history"]').click()
+  await expect(page).toHaveURL(/\/history$/)
+  await expect(cards(page)).toHaveCount(0)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/feed\/1$/)
+  await expect(cards(page).first()).toBeVisible()
+}
 
 export const entryIds = (page) =>
   page.evaluate(() =>

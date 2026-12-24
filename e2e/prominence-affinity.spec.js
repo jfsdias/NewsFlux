@@ -1,6 +1,6 @@
 import process from "node:process"
 
-import { cards } from "./support/app.js"
+import { cards, revisitFeedOne } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /**
@@ -100,18 +100,6 @@ const openFeedOne = async (openApp, { learning = true } = {}) => {
   return app
 }
 
-// Re-seals the list with in-app navigations (to /history and back via history): coming back is a
-// new scope that seals the page again, and the per-session affinity cache then serves the
-// already-answered scores synchronously. (/history is excluded from prominence, so the detour
-// scores nothing and adds no stars — the sent history, and with it the cache key, is unchanged.)
-const reseal = async (page) => {
-  await page.locator('nav a[href="/history"]').click()
-  await expect(page).toHaveURL(/\/history$/)
-  await page.goBack()
-  await expect(page).toHaveURL(/\/feed\/1$/)
-  await expect(cards(page).first()).toBeVisible()
-}
-
 // Waits until the app sent its affinity request (a faulted stand-in still receives the request
 // even when it never answers), then lets the response land in the client's cache.
 const waitForAffinityRequest = async (mock) => {
@@ -154,7 +142,7 @@ test.describe("Prominence server affinity (PROMINENCE-AFF)", () => {
       // read-to-end history rows carry no id key at all (an explicit null is rejected by the server)
       expect("id" in readRow).toBe(false)
     }
-    await reseal(page)
+    await revisitFeedOne(page)
 
     await expect(lead(page)).toBeVisible()
     if (RANKING_BUILD) {
@@ -192,7 +180,7 @@ test.describe("Prominence server affinity (PROMINENCE-AFF)", () => {
     if (RANKING_BUILD) {
       await waitForAffinityRequest(mock)
     }
-    await reseal(page)
+    await revisitFeedOne(page)
     await expect(lead(page)).toBeVisible()
     await expect.poll(() => leadEntryId(page)).toBe(String(Y_ID))
 
@@ -240,7 +228,7 @@ test.describe("Prominence server affinity (PROMINENCE-AFF)", () => {
       const hits = await mock.requests()
       expect(hits.some((hit) => hit.includes("v1/affinity"))).toBe(false)
     }
-    await reseal(page)
+    await revisitFeedOne(page)
     await expect(lead(page)).toBeVisible()
     await expect.poll(() => leadEntryId(page)).toBe(String(Y_ID))
     expect(errors).toEqual([])
@@ -258,7 +246,7 @@ test.describe("Prominence server affinity (PROMINENCE-AFF)", () => {
     await page.waitForTimeout(2000)
     if (RANKING_BUILD) {
       await waitForAffinityRequest(mock)
-      await reseal(page)
+      await revisitFeedOne(page)
       // Flagged build: the affinity request carries X as a candidate and is marked, and X leads
       // once cached.
       const requests = await mock.affinityRequests()
@@ -268,7 +256,7 @@ test.describe("Prominence server affinity (PROMINENCE-AFF)", () => {
       await expect(lead(page)).toBeVisible()
       await expect.poll(() => leadEntryId(page)).toBe(String(X_ID))
     } else {
-      await reseal(page)
+      await revisitFeedOne(page)
       // Unflagged build: endpoint null means phase 1 only — zero requests, ever.
       const hits = await mock.requests()
       expect(hits.some((hit) => hit.includes("v1/affinity"))).toBe(false)
