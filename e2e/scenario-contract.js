@@ -686,6 +686,8 @@ export const EXPECTED_SCENARIOS = [
   { id: "READER-PHOTO-1-951", state: "PASSED" },
   { id: "READER-PHOTO-2-420", state: "PASSED" },
   { id: "READER-PHOTO-2-951", state: "PASSED" },
+  { id: "READER-PHOTO-3-420", state: "PASSED" },
+  { id: "READER-PHOTO-4-420", state: "PASSED" },
   { id: "READER-STYLE-1-420", state: "PASSED" },
   { id: "READER-STYLE-2-416", state: "PASSED" },
   { id: "READER-STYLE-3-951", state: "PASSED" },

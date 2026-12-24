@@ -157,3 +157,45 @@ for (const { width, height } of [
     expect(back.left).toBeCloseTo(whole.left, 0)
   })
 }
+
+const readerScroll = (page) =>
+  page.locator(".article-content .scroll-container").evaluate(({ scrollTop }) => scrollTop)
+
+test("READER-PHOTO-3-420: Back closes the photo and stays in the story", async ({ openApp }) => {
+  const page = await openStory(openApp, { width: 420, height: 912 })
+  const story = page.url()
+  await inText(page, "second").scrollIntoViewIfNeeded()
+  await openPhoto(page, "second")
+  const place = await readerScroll(page)
+
+  await page.goBack()
+  await expect(viewer(page)).toHaveCount(0)
+  expect(page.url()).toBe(story)
+  expect(await readerScroll(page)).toBe(place)
+  await expect(inText(page, "second")).toBeInViewport({ ratio: 0.5 })
+
+  // Closed with its own button, the photo leaves nothing behind: Back goes to the list.
+  await openPhoto(page, "second")
+  await control(page, "Close").tap()
+  await expect(viewer(page)).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => history.state?.nfPhotoViewer ?? false)).toBe(false)
+  expect(page.url()).toBe(story)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/all$/)
+  await expect(cards(page).first()).toBeVisible()
+})
+
+test("READER-PHOTO-4-420: a reload with a photo open is the story, one step from the list", async ({
+  openApp,
+}) => {
+  const page = await openStory(openApp, { width: 420, height: 912 })
+  const story = page.url()
+  await openPhoto(page, "second")
+  await page.reload()
+  await expect(inText(page, "second")).toBeAttached()
+  await expect(viewer(page)).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => history.state?.nfPhotoViewer ?? false)).toBe(false)
+  expect(page.url()).toBe(story)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/all$/)
+})

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import usePhotoSlider from "@/hooks/usePhotoSlider"
+import usePhotoSliderHistory from "@/hooks/usePhotoSliderHistory"
 import returnToArticleImage from "@/utils/article-image-return"
 
 const useReaderPhotoSlider = ({
@@ -15,10 +16,12 @@ const useReaderPhotoSlider = ({
     isPhotoSliderVisible,
     markPhotoSliderClosing,
     openPhotoSlider,
+    requestPhotoSliderClose,
     resetPhotoSlider,
     selectedIndex,
     setSelectedIndex,
   } = usePhotoSlider()
+  usePhotoSliderHistory({ isPhotoSliderVisible, requestPhotoSliderClose })
 
   const photoSliderSessionRef = useRef(null)
   const preparedPhotoSliderSessionRef = useRef(false)
