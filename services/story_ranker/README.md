@@ -237,8 +237,8 @@ Entries contain a SHA-256 digest of the model, revision and ordered titles, a sc
 and expiry metadata. Completed batches survive cancellation. Restarting clears them.
 The vectors of the last 4000 titles are kept the same way, so Ollama and LiteLLM embed only new titles.
 
-`STORY_RANKER_MAX_COMPUTE_SECONDS` defaults to 75 for POST /v1/rank after gate
-admission, because Nginx Proxy Manager closes a request that has sent nothing for 90 s (its default
+`STORY_RANKER_MAX_COMPUTE_SECONDS` defaults to 75 for POST /v1/rank, the wait for the
+inference slot included, because Nginx Proxy Manager closes a request that has sent nothing for 90 s (its default
 `proxy_read_timeout`). When it ends, the local reranker answers with the pairs it has (above); with none, and for a hosted
 reranker, the answer is HTTP 503 with `{"error":"ranking_timeout"}` and `Retry-After`. Checks occur before each
 Qwen batch, or between the two directions of a hosted reranker; a ranking that finishes is always answered. A missing or malformed value means 75. Ongoing inference can overrun the deadline. A detected

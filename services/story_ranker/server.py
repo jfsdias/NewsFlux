@@ -530,6 +530,7 @@ def make_handler(
 
             warmed = background is not None and self.path == "/v1/rank" and profile.id == background.profile_id
             disconnected = partial = False
+            started = time.monotonic()  # the wait for the slot counts: the proxy's 90 s do not stop meanwhile
             account = f"{principal.miniflux_base_url}\n{principal.user_id}"
             if not gate.acquire(account):
                 self._write_json(
@@ -550,7 +551,6 @@ def make_handler(
                     else near_duplicate_min_cosine(service.environ)
                 )
                 if self.path == "/v1/rank":
-                    started = time.monotonic()
                     limit = _max_compute_seconds(service.environ)
 
                     def should_stop(ready: int) -> bool:

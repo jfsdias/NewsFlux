@@ -259,6 +259,16 @@ class BackgroundTests(unittest.TestCase):
         self.assertLess(server.ANSWER_SECONDS, server.MAX_COMPUTE_SECONDS)
         self.assertEqual(server.READY_PAIRS * 2, server.CANDIDATE_K)
 
+    def test_the_wait_for_the_slot_counts_too(self):
+        # The proxy in front counts from the request, not from the moment the background work gives the slot back.
+        self.serve()
+        self.work.cycle()
+        waited = [0]
+        with patch.object(server, "time", Mock(monotonic=lambda: waited[-1])), \
+                patch.object(self.http.gate, "acquire", lambda account: waited.append(server.MAX_COMPUTE_SECONDS) or True):
+            status, body, _ = self.request(8)
+        self.assertEqual((status, len(body["candidates"]), body["partial"]), (200, 15, True))
+
     def test_without_the_work_or_with_another_profile_nothing_is_answered_early(self):
         self.work.cycle()
         self.assertEqual(self.ask_after(server.ANSWER_SECONDS, entries(7)), (21, False))
