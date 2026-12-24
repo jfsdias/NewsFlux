@@ -64,7 +64,7 @@ The service listens on port `8787` and exposes:
 - `NEWSFLUX_AI_ALLOWED_WEB_ORIGINS`: the exact NewsFlux web origin(s).
 - `STORY_RANKER_TRUSTED_PROXY_IPS`: the reverse proxy IP(s) allowed to vouch for HTTPS.
 
-Limits: bodies over 256 KiB or without `Content-Length` are refused before authentication; each socket read times out after 15 s; one request ranks at a time, at most `STORY_RANKER_MAX_WAITING` (default 2) wait for up to `STORY_RANKER_QUEUE_WAIT_SECONDS` (default 20), and one account holds at most one place. Everything else gets `429` with `Retry-After` (`STORY_RANKER_RETRY_AFTER_SECONDS`, default 10) instead of holding a connection. The image runs as the non-root user `10001` and has a `HEALTHCHECK` on `/healthz`.
+Limits: bodies over 256 KiB or without `Content-Length` are refused before authentication; each socket read times out after 15 s; one request ranks at a time, at most `STORY_RANKER_MAX_WAITING` (default 2) wait for up to `STORY_RANKER_QUEUE_WAIT_SECONDS` (default 20), and one account holds at most one place. `/v1/near-duplicates` and `/v1/affinity` only compare title vectors: they have a queue of their own (8 wait, 4 per account) and never wait for a ranking. Everything else gets `429` with `Retry-After` (`STORY_RANKER_RETRY_AFTER_SECONDS`, default 10) instead of holding a connection. The image runs as the non-root user `10001` and has a `HEALTHCHECK` on `/healthz`.
 
 `POST /v1/rank` accepts at most 200 entries containing only:
 

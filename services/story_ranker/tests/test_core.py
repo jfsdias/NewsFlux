@@ -137,7 +137,7 @@ def legacy_cosine(left, right):
 
 
 class CachedNormTests(unittest.TestCase):
-    def test_cached_norms_give_bit_identical_scores_and_ranking(self):
+    def test_cached_norms_and_sumprod_give_the_same_scores_and_ranking(self):
         generator = random.Random(20261207)
         titles = [f"title {index}" for index in range(40)]
         vectors = {title: [generator.gauss(0, 1) for _ in range(64)] for title in titles}
@@ -176,4 +176,5 @@ class CachedNormTests(unittest.TestCase):
         for item in ranked:
             left = by_id[item["entry_a_id"]]["title"]
             right = by_id[item["entry_b_id"]]["title"]
-            self.assertEqual(item["qwen_score"], legacy_cosine(vectors[left], vectors[right]))
+            # Only the last digit may differ: math.sumprod rounds once, at the end.
+            self.assertAlmostEqual(item["qwen_score"], legacy_cosine(vectors[left], vectors[right]), places=14)

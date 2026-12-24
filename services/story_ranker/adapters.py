@@ -16,7 +16,7 @@ import urllib.request
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Callable, Mapping, Sequence
+from typing import Callable, Iterable, Mapping, Sequence
 
 from services.story_ranker.core import RankingStopped
 from services.story_ranker.gateway import (
@@ -411,25 +411,34 @@ class TitleVectorCache:
         self.capacity = capacity
         self.vectors: OrderedDict[str, array] = OrderedDict()
         self._lock = threading.Lock()
+        self._computing = threading.Lock()
+
+    def _kept(self, keys: Iterable[str]) -> dict[str, array]:
+        with self._lock:
+            kept = {key: self.vectors[key] for key in keys if key in self.vectors}
+            for key in kept:
+                self.vectors.move_to_end(key)
+        return kept
 
     def embed(
         self, titles: Sequence[str], keys: Sequence[str], compute: Callable[[list[str]], Sequence[Sequence[float]]]
     ) -> list[list[float]]:
         """The vector of each title, in order; `compute` is called once, with the titles that are not kept."""
-        with self._lock:
-            known = {key: self.vectors[key] for key in keys if key in self.vectors}
-            for key in known:
-                self.vectors.move_to_end(key)
         title_by_key = dict(zip(keys, titles, strict=True))
-        missing = [key for key in title_by_key if key not in known]
-        if missing:
-            vectors = compute([title_by_key[key] for key in missing])
-            fresh = {key: array("f", vector) for key, vector in zip(missing, vectors, strict=True)}
-            known.update(fresh)
-            with self._lock:
-                self.vectors.update(fresh)
-                while len(self.vectors) > self.capacity:
-                    self.vectors.popitem(last=False)
+        known = self._kept(title_by_key)
+        if len(known) < len(title_by_key):
+            # One at a time: the requests of one Home load bring the same titles, and the second finds them kept.
+            with self._computing:
+                known.update(self._kept(key for key in title_by_key if key not in known))
+                missing = [key for key in title_by_key if key not in known]
+                if missing:
+                    vectors = compute([title_by_key[key] for key in missing])
+                    fresh = {key: array("f", vector) for key, vector in zip(missing, vectors, strict=True)}
+                    known.update(fresh)
+                    with self._lock:
+                        self.vectors.update(fresh)
+                        while len(self.vectors) > self.capacity:
+                            self.vectors.popitem(last=False)
         return [list(known[key]) for key in keys]
 
 

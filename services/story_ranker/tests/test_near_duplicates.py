@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -236,7 +237,7 @@ class NearDuplicatesEndpointTests(unittest.TestCase):
         self.settings = ServerSettings(
             trusted_proxy_ips=frozenset({"127.0.0.1"}),
             max_waiting=1,
-            queue_wait_seconds=0.3,
+            queue_wait_seconds=5,
             retry_after_seconds=7,
         )
         self.gate = InferenceGate(max_waiting=1, wait_seconds=0.3)
@@ -293,6 +294,32 @@ class NearDuplicatesEndpointTests(unittest.TestCase):
         self.assertFalse(body["persistent_state"])
         self.assertIn("model", body)
         self.assertEqual(headers["cache-control"], "no-store")
+
+    TITLE_REQUESTS = (
+        ("/v1/near-duplicates", {"entries": [entry(1, "Same story A"), entry(2, "Same story B")]}),
+        ("/v1/affinity", {"candidates": [{"id": 1, "title": "Same story A"}], "history": [{"id": 2, "title": "Same story B"}]}),
+    )
+
+    def test_comparing_titles_does_not_wait_for_a_ranking(self):
+        # Home asks for the ranking and for these at the same moment, and a ranking can take more than a minute.
+        self.assertTrue(self.gate.acquire(f"{BASE}\n1"))
+        for path, body in self.TITLE_REQUESTS:
+            with self.subTest(path):
+                self.assertEqual(self.request("POST", path, body)[0], 200)
+
+    def test_title_requests_of_one_account_at_the_same_moment_are_all_answered(self):
+        embed = self.embedder.embed
+        self.embedder.embed = lambda titles: time.sleep(0.05) or embed(titles)
+        answers = []
+        threads = [
+            threading.Thread(target=lambda path=path, body=body: answers.append(self.request("POST", path, body)[0]))
+            for path, body in (*self.TITLE_REQUESTS, self.TITLE_REQUESTS[0])
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10)
+        self.assertEqual(answers, [200, 200, 200])
 
     def test_near_duplicates_uses_the_active_profiles_threshold(self):
         # cosine(Same story A, Same story C) ~ 0.9799: above the default 0.92, below strict 0.99.
