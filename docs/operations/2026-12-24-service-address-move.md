@@ -35,7 +35,7 @@ Com `NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER=npm`, o Summary conecta em `https:/
 ## Voltar atrás
 
 - Sinais, notificações, ordenação e Descobrir: rodar o mesmo comando com os endereços invertidos (o antigo como atual, o novo em `FORMER`). Os dados voltam para a chave antiga. O `rollback` desses scripts serve para uma imagem com defeito, não para isto: em sinais, ordenação e Descobrir ele mantém os endereços novos, e uma imagem anterior a esta mudança não conhece a lista de endereços antigos; em notificações ele para e remove o serviço (as inscrições ficam no volume).
-- Resumos: `rollback-summary-addresses`, que desfaz uma mudança por vez, da mais recente para a mais antiga; se for o caso, depois `rollback-summary`, que só anda quando todas foram desfeitas.
+- Resumos: `rollback-summary-addresses`, que desfaz uma mudança por vez, da mais recente para a mais antiga; se for o caso, depois `rollback-summary`, que só anda quando todas foram desfeitas. Se o Miniflux tiver sido recriado nesse meio tempo, o `rollback` para em `PROTECTED_SERVICE_DRIFT`: nesse caso, rodar `summary-addresses` de novo com os endereços invertidos.
 
 ## Encerrar a transição
 

@@ -44,7 +44,7 @@ FAKE_DOCKER = textwrap.dedent(r'''
     set -u
     args="$*"
     case "$1" in
-      ps) echo summary-cid; exit 0 ;;
+      ps) python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$FAKE_STATE"; exit 0 ;;
       image) echo "${FAKE_REVISION:-$APPROVED_SHA}"; exit 0 ;;
       exec)
         shift; vars=()
@@ -106,13 +106,17 @@ FAKE_RELEASE = textwrap.dedent('''
         sys.exit(0)
     manifest = json.loads(pathlib.Path(value("--manifest")).read_text())
     if "promote" in args:
+        if os.environ.get("FAKE_LOCK_BUSY"):
+            sys.exit(1)
         environment = manifest["override"]["services"]["summary-api"]["environment"]
         state = {"id": state["id"] + "+", "env": {**state["env"], **environment}}
         print("PROMOTE=CANDIDATE")
     else:
-        state = {"id": state["id"] + "-", "env": manifest["previous"]["env"]}
-        if os.environ.get("FAKE_ROLLBACK_BLOCKED"):
+        environment = manifest["override"]["services"]["summary-api"]["environment"]
+        live = state["env"] == {**manifest["previous"]["env"], **environment}
+        if os.environ.get("FAKE_ROLLBACK_BLOCKED") or not live:
             sys.exit(1)
+        state = {"id": state["id"] + "-", "env": manifest["previous"]["env"]}
         print("ROLLBACK=PREVIOUS")
     state_file.write_text(json.dumps(state))
 ''').lstrip()
@@ -250,6 +254,23 @@ class SummaryAddressesTests(unittest.TestCase):
         code, out = self.op("rollback-summary-addresses")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.live(), OLD)
+
+    def test_a_blocked_attempt_never_becomes_the_change_to_undo(self):
+        other = {"SUMMARY_SET_ALLOWED_WEB_ORIGINS": MOVE["SUMMARY_SET_ALLOWED_WEB_ORIGINS"]}
+        for change in (MOVE, other):
+            code, out = self.op("summary-addresses", FAKE_LOCK_BUSY="1", **change)
+            self.assertIn("CODE=PROMOTE_FAILED", out)
+            self.assertEqual((code, self.live()), (1, OLD))
+        self.assertIn("CODE=NOTHING_TO_ROLL_BACK", self.op("rollback-summary-addresses")[1])
+        code, out = self.op("summary-addresses", FAKE_IGNORES_FORMER="1", **MOVE)
+        self.assertIn("CODE=LIVE_RECHECK_FAILED_ROLLED_BACK", out)
+        self.assertEqual(self.live(), OLD)
+
+    def test_a_trailing_slash_in_the_live_address_is_the_same_address(self):
+        slash = {**OLD, "NEWSFLUX_AI_MINIFLUX_BASE_URL": "https://miniflux.old.test/"}
+        self.state.write_text(json.dumps({"id": "container", "env": slash}))
+        code, out = self.op("preflight-summary-addresses", SUMMARY_SET_LITELLM_BASE_URL="https://litellm.new.test")
+        self.assertEqual(code, 0, out)
 
     def test_blockers_change_nothing(self):
         cases = (

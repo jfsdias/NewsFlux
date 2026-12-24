@@ -688,6 +688,9 @@ PY
 # One release directory per line, the live one last. A line is written before its promotion, so an interrupted run
 # can always be undone, and removed when that change is undone.
 SUMMARY_ADDRESSES_UNDO="$RELEASE_DIR/summary-addresses.undo"
+undo_without() { [[ ! -f "$SUMMARY_ADDRESSES_UNDO" ]] || grep -vxF "$1" "$SUMMARY_ADDRESSES_UNDO" || true; }
+undo_add() { { undo_without "$1"; printf '%s\n' "$1"; } >"$SUMMARY_ADDRESSES_UNDO.new"; mv "$SUMMARY_ADDRESSES_UNDO.new" "$SUMMARY_ADDRESSES_UNDO"; }
+undo_drop() { undo_without "$1" >"$SUMMARY_ADDRESSES_UNDO.new"; mv "$SUMMARY_ADDRESSES_UNDO.new" "$SUMMARY_ADDRESSES_UNDO"; }
 
 preflight_summary_addresses() { # sets ADDRESSES_POLICY (a private temporary file) and ADDRESSES_CHANGES; writes nothing else
   require_source
@@ -703,7 +706,7 @@ preflight_summary_addresses() { # sets ADDRESSES_POLICY (a private temporary fil
   current="$(container_env "$summary" NEWSFLUX_AI_MINIFLUX_BASE_URL)"
   former="$(container_env "$summary" NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS)"
   [[ -z "${SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS+set}" ]] || former="$SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS"
-  [[ ",${SUMMARY_SET_MINIFLUX_BASE_URL:-$current},$former," == *",${current%/},"* ]] \
+  [[ ",${SUMMARY_SET_MINIFLUX_BASE_URL:-${current%/}},$former," == *",${current%/},"* ]] \
     || die SUMMARY_ADDRESSES ADDRESS_IN_USE_MISSING_FROM_FORMER_LIST
   summary_addresses_probe "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_MINIFLUX_BASE_URL)" \
     "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_LITELLM_BASE_URL)" || die SUMMARY_ADDRESSES NEW_ADDRESS_DOES_NOT_ANSWER
@@ -758,8 +761,11 @@ summary_addresses() {
       --candidate-image "$(docker inspect -f '{{.Image}}' "$summary")" --approved-sha "$APPROVED_SHA" "${prot[@]}" \
       --release-dir "$dir" --extra-override "$policy"
   fi
-  grep -qxF "$dir" "$SUMMARY_ADDRESSES_UNDO" 2>/dev/null || printf '%s\n' "$dir" >>"$SUMMARY_ADDRESSES_UNDO"
-  release_tool promote --manifest "$dir/manifest.json" --timeout 180
+  undo_add "$dir"
+  if ! release_tool promote --manifest "$dir/manifest.json" --timeout 180; then
+    [[ "$(summary_container)" != "$summary" ]] || undo_drop "$dir" # blocked before any change
+    die SUMMARY_ADDRESSES PROMOTE_FAILED
+  fi
   if ! summary_addresses_recheck; then
     rollback_summary_addresses
     die SUMMARY_ADDRESSES LIVE_RECHECK_FAILED_ROLLED_BACK
@@ -770,10 +776,10 @@ summary_addresses() {
 rollback_summary_addresses() { # one change per run, the most recent first
   require_source
   [[ -s "$SUMMARY_ADDRESSES_UNDO" ]] || die SUMMARY_ADDRESSES NOTHING_TO_ROLL_BACK
-  release_tool rollback --manifest "$(tail -n 1 "$SUMMARY_ADDRESSES_UNDO")/manifest.json" --timeout 180
-  local rest
-  rest="$(sed '$d' "$SUMMARY_ADDRESSES_UNDO")"
-  printf '%s' "${rest:+$rest$'\n'}" >"$SUMMARY_ADDRESSES_UNDO"
+  local dir
+  dir="$(tail -n 1 "$SUMMARY_ADDRESSES_UNDO")"
+  release_tool rollback --manifest "$dir/manifest.json" --timeout 180
+  undo_drop "$dir"
 }
 
 # ---- Reader-only release ---------------------------------------------------------------------
