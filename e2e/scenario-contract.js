@@ -116,6 +116,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "BACK-CLOSES-5-420", state: "PASSED" },
   { id: "BACK-CLOSES-6-1600", state: "PASSED" },
   { id: "BACK-CLOSES-7-420", state: "PASSED" },
+  { id: "BACK-CLOSES-8-420", state: "PASSED" },
   { id: "BULK-01C-1", state: "PASSED" },
   { id: "BULK-01C-2", state: "PASSED" },
   { id: "BULK-01C-3", state: "PASSED" },

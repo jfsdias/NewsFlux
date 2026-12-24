@@ -9,10 +9,17 @@ const { default: backClosesLayer, isStepBeingUndone } = await dom.load(
   "/src/utils/back-closes-layer.js",
 )
 
+const PAGES = {
+  story: { key: "story", pathname: "/all/entry/1", search: "", hash: "" },
+  // The entry of a link inside the story is the browser's: the router gives it its default key.
+  place: { key: "default", pathname: "/all/entry/1", search: "", hash: "#note" },
+  list: { key: "list", pathname: "/all", search: "", hash: "" },
+  home: { key: "default", pathname: "/", search: "", hash: "" },
+}
 const step = (historyAction, from = "story", to = "list") => ({
-  currentLocation: { key: from, pathname: "/all/entry/1" },
+  currentLocation: PAGES[from],
   historyAction,
-  nextLocation: { key: to },
+  nextLocation: PAGES[to],
 })
 let closed
 const countClosing = () => {
@@ -70,10 +77,8 @@ test("beside an open story the list keeps its selection, and the reader hears no
   assert.equal(backClosesLayer(step("POP")), false)
   assert.deepEqual(heard, [])
   // In the list alone the selection hears it and closes.
-  const list = step("POP", "list", "home")
-  list.currentLocation.pathname = "/all"
   document.addEventListener("keydown", (event) => event.preventDefault(), { once: true })
-  assert.equal(backClosesLayer(list), true)
+  assert.equal(backClosesLayer(step("POP", "list", "home")), true)
   assert.deepEqual(heard, ["Escape"])
   document.removeEventListener("keydown", listen)
 })
@@ -83,4 +88,17 @@ test("a photo that is already fading out does not take a second Back", () => {
   assert.equal(backClosesLayer(step("POP")), false)
   document.querySelector(".yarl__portal").classList.add("yarl__portal_open")
   assert.equal(backClosesLayer(step("POP")), true)
+})
+
+test("between two places of the story what is open closes, and the step stands", () => {
+  assert.equal(backClosesLayer(step("POP", "place", "story")), false)
+  assert.equal(closed, 1)
+  assert.equal(isStepBeingUndone(), false)
+})
+
+test("from an entry the router did not number the step is never undone", () => {
+  assert.equal(backClosesLayer(step("POP", "place", "list")), false)
+  assert.equal(closed, 0)
+  // The first page of the visit has the same key and a number.
+  assert.equal(backClosesLayer(step("POP", "home", "list")), true)
 })

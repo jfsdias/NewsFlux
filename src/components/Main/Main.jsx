@@ -92,8 +92,8 @@ const SettingsModal = () => {
   // - a reload starts with the sheet closed, so it takes the entry it left back off.
   // A redirect the app makes while the sheet is open (deleting the source on show sends Home)
   // replaces the sheet's entry with another page: it goes through and the sheet stays, but the
-  // entry is that page's now, not the sheet's. From then on the sheet has no entry: Close, Escape
-  // and a link only close it, and Back moves through the history as it would without the sheet.
+  // entry is that page's now, not the sheet's. From then on the sheet has no entry: Close, Escape,
+  // a link and Back only close it, as everywhere else in the app.
   const navigate = useNavigate()
   const sheetOpen = Boolean(bookPage && settingsModalVisible)
   // Set when a link replaces the sheet's entry, so closing the sheet does not step back past it
@@ -239,7 +239,7 @@ const SettingsModal = () => {
     }
     let leftByBack = false
     const handlePopState = () => {
-      if (!isSettingsSheetEntry(history)) {
+      if (!isStepBeingUndone() && !isSettingsSheetEntry(history)) {
         leftByBack = true
         closeSettings()
       }

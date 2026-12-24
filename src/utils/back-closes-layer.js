@@ -26,23 +26,36 @@ const closeOver = (pathname) => {
   }
 }
 
+const isSamePage = (a, b) => a.pathname === b.pathname && a.search === b.search
+
+// The router undoes a step by the numbers of the two entries. One that the browser made, for a link
+// to a place of the same page, has none: from there or to there it would count wrong, and leave the
+// page or load the app again.
+const canUndo = ({ hash, key }) =>
+  Number.isInteger(globalThis.history.state?.idx) && !(key === "default" && hash)
+
 /**
  * Back (Android's gesture, the iPhone's edge swipe, a browser's button) closes what is open over the
  * page before it leaves the page. For the router's blocker: true when something closed, and then the
  * router undoes the step. Only steps in the history are answered; links and actions go on as always.
  *
- * Two kinds of step are left alone. The full-screen photo and the Settings sheet of the open book
- * have an entry of their own, which keeps the page's key: a step from one of those is theirs. And the
- * router can only undo a step to an entry it numbered.
+ * The full-screen photo and the Settings sheet of the open book have an entry of their own, which
+ * keeps the page's key: a step from one of those is theirs.
  */
 const backClosesLayer = ({ currentLocation, historyAction, nextLocation }) => {
   if (
     historyAction !== "POP" ||
     currentLocation.key === nextLocation.key ||
-    !Number.isInteger(globalThis.history.state?.idx) ||
-    document.querySelector(LEAVING_PHOTO) ||
-    !closeOver(currentLocation.pathname)
+    document.querySelector(LEAVING_PHOTO)
   ) {
+    return false
+  }
+  if (isSamePage(currentLocation, nextLocation)) {
+    // From one place of the story to another: the page stays anyway, with nothing to undo.
+    closeOver(currentLocation.pathname)
+    return false
+  }
+  if (!canUndo(currentLocation) || !closeOver(currentLocation.pathname)) {
     return false
   }
   undoing = true

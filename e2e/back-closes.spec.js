@@ -191,3 +191,56 @@ test("BACK-CLOSES-7-420: Back closes a dialog opened from the story, and the sto
   await expect(page).toHaveURL(/\/category\/1$/)
   expect(errors).toEqual([])
 })
+
+// A link to a place of the same story is an entry the browser makes, with no number of the router.
+const withAnchor = (entry) => ({
+  ...entry,
+  content: '<p><a href="#note">To the note</a></p><p>One line.</p><p id="note">The note.</p>',
+})
+
+test("BACK-CLOSES-8-420: after a link inside the story, Back still closes first and leaves once", async ({
+  openApp,
+}) => {
+  const { page, errors } = await openList(openApp, { width: 420, height: 912 })
+  await page.context().route(
+    ({ pathname }) => /\/v1\/(?:categories\/\d+\/|feeds\/\d+\/)?entries(?:\/\d+)?$/.test(pathname),
+    async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.fallback()
+        return
+      }
+      const response = await route.fetch()
+      const body = await response.json()
+      const json = body.entries
+        ? { ...body, entries: body.entries.map((entry) => withAnchor(entry)) }
+        : withAnchor(body)
+      await route.fulfill({ response, json })
+    },
+  )
+  await page.reload()
+  await cards(page).nth(1).click()
+  await expect(page).toHaveURL(/\/category\/1\/entry\/\d+$/)
+  const story = page.url()
+  await page.evaluate(() => {
+    globalThis.sameDocument = true
+  })
+  await page.getByRole("link", { name: "To the note" }).click()
+  await expect(page).toHaveURL(/#/)
+  // The jump hid the bar of the reader; going up shows it.
+  await page.locator(".article-content .scroll-container").evaluate((node) => {
+    node.scrollTop = 0
+  })
+  await openMore(page)
+
+  await page.goBack()
+  await expect(more(page)).toHaveCount(0)
+  await page.waitForTimeout(400)
+  expect(page.url()).toBe(story)
+  await expect(page.locator(".article-title")).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(/\/category\/1$/)
+  await expect(page.locator(".article-title")).toHaveCount(0)
+  await expect(cards(page).first()).toBeVisible()
+  expect(await page.evaluate(() => globalThis.sameDocument)).toBe(true)
+  expect(errors).toEqual([])
+})
