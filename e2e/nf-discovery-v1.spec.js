@@ -86,7 +86,7 @@ test("NF-DISCOVERY-3-1: explicit confirmation", async ({ openApp }) => {
   await expect(page.locator("a.article-entry").first()).toBeVisible()
   let dialog = await openAddFeed(page, 1440)
   const initialFeedGets = feedGets
-  const toggle = dialog.getByRole("button", { name: "Browse suggested feeds" })
+  const toggle = dialog.getByRole("button", { name: "Browse suggested sources" })
   await expect(toggle).toHaveAttribute("aria-expanded", "false")
   await toggle.click()
   await expect(dialog.getByRole("button", { name: "Hacker News" })).toHaveCount(0)
@@ -127,11 +127,11 @@ test("NF-DISCOVERY-3-1: explicit confirmation", async ({ openApp }) => {
   await dialog.getByRole("button", { name: /close/i }).click()
   dialog = await openAddFeed(page, 1440)
   await expect(dialog.getByPlaceholder("Enter a website or feed URL")).toHaveValue("")
-  await expect(dialog.getByRole("button", { name: "Browse suggested feeds" })).toHaveAttribute(
+  await expect(dialog.getByRole("button", { name: "Browse suggested sources" })).toHaveAttribute(
     "aria-expanded",
     "false",
   )
-  await dialog.getByRole("button", { name: "Browse suggested feeds" }).click()
+  await dialog.getByRole("button", { name: "Browse suggested sources" }).click()
   await expect(dialog.getByLabel("Topic")).toHaveValue("")
   await expect(dialog.getByLabel("Language")).toHaveValue("")
   await dialog.getByLabel("Topic").selectOption("tech")
@@ -160,7 +160,7 @@ for (const width of [466, 884]) {
       })
       await expect(page.locator("a.article-entry").first()).toBeVisible()
       const dialog = await openAddFeed(page, width)
-      await dialog.getByRole("button", { name: "Browse suggested feeds" }).click()
+      await dialog.getByRole("button", { name: "Browse suggested sources" }).click()
       await dialog.getByLabel("Topic").selectOption("brazil")
       await dialog.getByLabel("Language").selectOption("pt")
       await expectFooterInViewport(dialog)

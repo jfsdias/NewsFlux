@@ -383,7 +383,7 @@ test("DISCOVER-10: Follow discovers the feed, subscribes into the chosen folder 
   await page.screenshot({ path: `${SHOTS}/follow-row-466.png` })
 
   await button.click()
-  const dialog = page.getByRole("dialog", { name: "Subscribe to this feed?" })
+  const dialog = page.getByRole("dialog", { name: "Subscribe to this source?" })
   await expect(dialog).toContainText("Main feed")
   const folder = dialog.getByRole("combobox", { name: "Folder" })
   await expect(folder).toContainText("Ciência")
@@ -410,7 +410,7 @@ test("DISCOVER-10: Follow discovers the feed, subscribes into the chosen folder 
   // The folder is remembered for the next source.
   await followButton(page, "Daily Lantern").click()
   await expect(
-    page.getByRole("dialog", { name: "Subscribe to this feed?" }).getByRole("combobox", {
+    page.getByRole("dialog", { name: "Subscribe to this source?" }).getByRole("combobox", {
       name: "Folder",
     }),
   ).toContainText("Economia")
@@ -418,8 +418,8 @@ test("DISCOVER-10: Follow discovers the feed, subscribes into the chosen folder 
   await expect(page.getByRole("dialog")).toHaveCount(0)
   expect(await followPosts(mock)).toHaveLength(1)
 
-  // "View feed" opens the new feed.
-  await page.getByRole("button", { name: "View feed" }).click()
+  // "Go to source" opens the new feed.
+  await page.getByRole("button", { name: "Go to source" }).click()
   await expect(page).toHaveURL(/\/feed\/1000$/)
 })
 
@@ -432,7 +432,7 @@ test("DISCOVER-11: several feeds are offered, none preselected, and the chosen o
   await expect(rows(page).first()).toBeVisible()
 
   await followButton(page, "Daily Lantern").click()
-  const dialog = page.getByRole("dialog", { name: "Choose a feed" })
+  const dialog = page.getByRole("dialog", { name: "Choose a source" })
   const confirm = dialog.getByRole("button", { name: "Follow", exact: true })
   await expect(confirm).toBeDisabled()
   await dialog.getByText("Everything", { exact: true }).click()
@@ -469,7 +469,7 @@ test("DISCOVER-12: when no feed is found nothing is added and Open site is offer
   // A discovery failure says so and adds nothing either.
   await mock.follow("error")
   await followButton(page, "Harbour Courier").click()
-  await expect(page.getByText("Could not discover feeds from this website")).toBeVisible()
+  await expect(page.getByText("Could not find sources on this website")).toBeVisible()
   expect(await followPosts(mock)).toEqual([])
 })
 
