@@ -139,6 +139,17 @@ export const clearOfflineData = async () => {
   await readOffline((runtime) => runtime.clear())
 }
 
+// Offline reading is off. The copy may be from an earlier visit that nothing has read yet, so the
+// device is asked, not the state. With changes still to send it stays, and the next opening,
+// foregrounding or reconnection tries again. The runtime publishes what is left; the screen may
+// still show stories of the copy, so `servedOffline` waits for the refresh.
+const retireOfflineCopy = async () => {
+  const result = await readOffline((runtime) => runtime.retire())
+  if (result?.answered) {
+    markServerReachable()
+  }
+}
+
 let lastSyncAt = 0
 
 /**
@@ -153,9 +164,8 @@ export const syncOfflineCopy = async () => {
     return "skipped"
   }
   if (getSettings("offlineArticleLimit") <= 0) {
-    if (offlineState.get().available) {
-      await clearOfflineData()
-    }
+    lastSyncAt = Date.now()
+    await retireOfflineCopy()
     return "skipped"
   }
   if (!canKeepOfflineCopy()) {
@@ -190,11 +200,16 @@ export const startOfflineReading = ({ ready, onReconnected }) => {
     reconnecting ??= (async () => {
       if (offlineState.get().pendingCount > 0) {
         const runtime = await loadOfflineRuntime()
-        await runtime.replay()
+        const { stopped } = await runtime.replay()
+        if (!stopped) {
+          markServerReachable()
+        }
       }
       await syncOfflineCopy()
-      const { servedOffline, unreachable } = offlineState.get()
-      if (!stopped && !unreachable && servedOffline) {
+      const { available, servedOffline, unreachable } = offlineState.get()
+      // With the copy gone nothing above asked the server: the refresh finds out, once.
+      const canRefresh = !unreachable || (!available && !isBrowserOffline())
+      if (!stopped && canRefresh && servedOffline) {
         clearServedOffline()
         onReconnected()
       }

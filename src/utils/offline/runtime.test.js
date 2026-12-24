@@ -119,17 +119,17 @@ const createImageCache = ({ bytes = 1000 } = {}) => {
 
 const setup = ({
   entries = [1, 2, 3].map((id) => makeEntry(id)),
+  imageCache = createImageCache(),
   limit = 200,
   quota,
   recentSnapshot,
+  server = createServer(entries),
+  store = createMemoryStore(),
   takeArrivals,
 } = {}) => {
-  const server = createServer(entries)
-  const imageCache = createImageCache()
   const published = { available: false, pending: new Map(), syncing: false }
   const session = { key: "https://example.com|token-a" }
   const settings = { offlineArticleLimit: limit, showHiddenFeeds: false }
-  const store = createMemoryStore()
   const runtime = createOfflineRuntime({
     openStore: async () => store,
     imageCache,
@@ -498,6 +498,161 @@ test("clearing removes entries, queued changes and images", async () => {
   assert.equal(await runtime.isAvailable(), false)
   assert.equal(published.pending.size, 0)
   assert.equal(imageCache.stored.size, 0)
+})
+
+test("the copy leaves out the sign-in details and private addresses of each feed", async () => {
+  const secrets = {
+    apprise_service_urls: "secret-apprise",
+    cookie: "secret-cookie",
+    ntfy_topic: "secret-topic",
+    password: "secret-password",
+    proxy_url: "secret-proxy",
+    username: "secret-username",
+    webhook_url: "secret-webhook",
+  }
+  const { runtime, server, store } = setup({
+    entries: [makeEntry(1, { feed: { ...feed, ...secrets } })],
+    recentSnapshot: (path) => (path === "/v1/feeds" ? answer : undefined),
+    takeArrivals: async () => ({
+      receivedAt: 2000,
+      response: { total: 1, entries: [makeEntry(2, { feed: { ...feed, ...secrets } })] },
+    }),
+  })
+  const answer = [{ ...feed, ...secrets }]
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+
+  const list = await runtime.readEntryList("/v1/entries")
+  assert.deepEqual(
+    list.entries.map((entry) => entry.feed),
+    [feed, feed],
+  )
+  assert.deepEqual(await runtime.readSnapshot("/v1/feeds"), [feed])
+  const kept = await Promise.all(["meta", "entries", "actions"].map((name) => store.getAll(name)))
+  assert.doesNotMatch(JSON.stringify(kept), /secret-/)
+  // What the app is showing keeps the server's answer.
+  assert.equal(answer[0].password, "secret-password")
+  assert.equal(server.entries.get(1).feed.cookie, "secret-cookie")
+})
+
+test("turning offline reading off sends the waiting changes before the copy goes", async () => {
+  const { runtime, server, imageCache, published, settings, store } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+  settings.offlineArticleLimit = 0
+
+  server.fail = networkError
+  assert.deepEqual(await runtime.retire(), { retired: false, answered: false })
+  assert.equal(published.pending.size, 1)
+  assert.equal(published.available, true)
+
+  server.fail = null
+  assert.deepEqual(await runtime.retire(), { retired: true, answered: true })
+  assert.deepEqual(server.puts, [{ entry_ids: [1], status: "read" }])
+  assert.equal(published.pending.size, 0)
+  assert.equal(published.available, false)
+  assert.equal(imageCache.stored.size, 0)
+  assert.deepEqual(await store.getAll("entries"), [])
+
+  server.gets.length = 0
+  assert.deepEqual(await runtime.retire(), { retired: false, answered: false })
+  assert.deepEqual(server.gets, [])
+})
+
+test("turning offline reading off without waiting changes needs no connection", async () => {
+  const { runtime, server, published } = setup()
+  await runtime.sync()
+
+  server.fail = networkError
+  assert.deepEqual(await runtime.retire(), { retired: true, answered: false })
+  assert.equal(published.available, false)
+})
+
+test("turning offline reading off sends what another tab left waiting", async () => {
+  const first = setup()
+  const { imageCache, server, store } = first
+  await first.runtime.sync()
+  // Open before the change below, so it has read the storage once and saw nothing waiting.
+  assert.equal(await first.runtime.isAvailable(), true)
+  const second = setup({ imageCache, server, store })
+  await second.runtime.enqueueEntryUpdates([2], { starred: true })
+
+  server.fail = networkError
+  assert.deepEqual(await first.runtime.retire(), { retired: false, answered: false })
+  assert.equal(first.published.pending.size, 1)
+
+  server.fail = null
+  assert.deepEqual(await first.runtime.retire(), { retired: true, answered: true })
+  assert.deepEqual(server.puts, [{ entry_ids: [2], starred: true }])
+  assert.deepEqual(await store.getAll("actions"), [])
+})
+
+test("a tab that saw no copy yet does not erase what another tab left waiting", async () => {
+  const early = setup()
+  const { imageCache, server, store } = early
+  assert.equal(await early.runtime.isAvailable(), false)
+  const other = setup({ imageCache, server, store })
+  await other.runtime.sync()
+  await other.runtime.enqueueEntryUpdates([2], { starred: true })
+
+  server.fail = networkError
+  assert.deepEqual(await early.runtime.retire(), { retired: false, answered: false })
+  const kept = await store.getAll("actions")
+  assert.equal(kept.length, 1)
+
+  server.fail = null
+  assert.deepEqual(await early.runtime.retire(), { retired: true, answered: true })
+  assert.deepEqual(server.puts, [{ entry_ids: [2], starred: true }])
+})
+
+test("a change another tab makes while the waiting ones are sent keeps the copy", async () => {
+  const { imageCache, runtime, server, store } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+  const other = setup({ imageCache, server, store })
+  const { put } = server
+  server.put = async (...request) => {
+    await put(...request)
+    server.put = put
+    await other.runtime.enqueueEntryUpdates([3], { starred: true })
+  }
+
+  assert.deepEqual(await runtime.retire(), { retired: false, answered: true })
+  const kept = await store.getAll("actions")
+  assert.deepEqual(
+    kept.map(({ entryId }) => entryId),
+    [3],
+  )
+  assert.deepEqual(await runtime.retire(), { retired: true, answered: true })
+  assert.deepEqual(server.puts, [
+    { entry_ids: [1], status: "read" },
+    { entry_ids: [3], starred: true },
+  ])
+})
+
+test("a change is refused once another tab has removed the copy", async () => {
+  const { imageCache, runtime, server, store } = setup()
+  await runtime.sync()
+  const other = setup({ imageCache, server, store })
+  assert.deepEqual(await other.runtime.retire(), { retired: true, answered: false })
+
+  assert.equal(await runtime.enqueueEntryUpdates([1], { status: "read" }), false)
+  assert.deepEqual(await store.getAll("actions"), [])
+})
+
+test("with offline reading off, what an interrupted sync or removal left goes too", async () => {
+  const { runtime, server, imageCache, store } = setup({ limit: 0 })
+  await store.write("entries", { put: [{ id: 1, entry: makeEntry(1) }] })
+  await store.write("images", {
+    put: [{ url: "https://img.example/1.jpg", aliases: [], bytes: 1 }],
+  })
+  imageCache.stored.add("https://img.example/1.jpg")
+
+  assert.deepEqual(await runtime.retire(), { retired: false, answered: false })
+  assert.deepEqual(await store.getAll("entries"), [])
+  assert.deepEqual(await store.getAll("images"), [])
+  assert.equal(imageCache.stored.size, 0)
+  assert.deepEqual(server.gets, [])
 })
 
 test("the setting at zero keeps no copy", async () => {

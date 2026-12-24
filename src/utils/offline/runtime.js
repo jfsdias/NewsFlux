@@ -7,6 +7,7 @@ import {
 } from "./action-queue"
 import { getGloballyHiddenFeedIds, parseEntryQuery, runEntryQuery } from "./entry-query"
 import { collectEntryImages } from "./image-cache"
+import { toKeptEntry, toKeptSnapshot } from "./private-fields"
 
 import { validateMinifluxEntryList } from "@/utils/miniflux-response-validation"
 import {
@@ -97,6 +98,12 @@ export const createOfflineRuntime = ({
     publishPending()
   }
 
+  const loadRecords = async (store) => {
+    const stored = await store.getAll("actions")
+    records = new Map(stored.map((record) => [record.entryId, record]))
+    publishPending()
+  }
+
   const wipe = async (store) => {
     generation += 1
     await store.clear()
@@ -125,11 +132,17 @@ export const createOfflineRuntime = ({
     }
 
     account = { sessionKey, key, meta: meta?.key === key ? meta : null }
-    const storedActions = await store.getAll("actions")
-    records = new Map(storedActions.map((record) => [record.entryId, record]))
+    await loadRecords(store)
     publish.setAvailable(Boolean(account.meta?.syncedAt))
-    publishPending()
     return account.meta
+  }
+
+  // Every tab shares the storage, and `account` and `records` are only what this one last saw of it.
+  // What decides on a waiting change reads them again: another tab may have added one, made the copy
+  // or removed it.
+  const reactivate = () => {
+    account = null
+    return activate()
   }
 
   const loadEntries = async () => {
@@ -247,7 +260,8 @@ export const createOfflineRuntime = ({
       return { ...value, unreads }
     })
 
-  const writeEntries = async (store, nextEntries, removedIds = []) => {
+  const writeEntries = async (store, newEntries, removedIds = []) => {
+    const nextEntries = newEntries.map((entry) => toKeptEntry(entry))
     await store.write("entries", {
       put: nextEntries.map((entry) => ({ id: entry.id, entry, savedAt: now() })),
       remove: removedIds,
@@ -282,6 +296,7 @@ export const createOfflineRuntime = ({
   // offline copy to hold it, so the caller reports the failure as before.
   const enqueueEntryUpdates = (entryIds, updates) =>
     exclusive(async () => {
+      await reactivate()
       if (!(await isAvailable())) {
         return false
       }
@@ -535,7 +550,7 @@ export const createOfflineRuntime = ({
         { key: "account", value: meta },
         ...OFFLINE_SNAPSHOT_PATHS.map((path, index) => ({
           key: `response:${path}`,
-          value: snapshots[index],
+          value: toKeptSnapshot(path, snapshots[index]),
         })),
       ],
     })
@@ -575,6 +590,34 @@ export const createOfflineRuntime = ({
       await wipe(await getStore())
     })
 
+  // Offline reading was turned off: changes made without a connection are sent first, then the copy
+  // goes. `retired` is false when there was no copy, or while those changes still wait for the
+  // server; `answered` says that the server was asked and answered.
+  const retire = () =>
+    exclusive(async () => {
+      const store = await getStore()
+      await reactivate()
+      if (!(await isAvailable())) {
+        if (account) {
+          // An interrupted sync, an interrupted removal or another tab may have left articles or
+          // images without the record that makes them a copy.
+          await wipe(store)
+        }
+        return { retired: false, answered: false }
+      }
+      const answered = records.size > 0
+      const { stopped } = await replayLocked()
+      if (!stopped) {
+        // What another tab added while these were being sent waits for the next time.
+        await loadRecords(store)
+      }
+      if (records.size > 0) {
+        return { retired: false, answered: answered && !stopped }
+      }
+      await wipe(store)
+      return { retired: true, answered }
+    })
+
   const getSummary = () =>
     exclusive(async () => {
       const meta = await activate()
@@ -612,6 +655,7 @@ export const createOfflineRuntime = ({
     readEntryList,
     readSnapshot,
     replay,
+    retire,
     sync,
   }
 }
