@@ -248,8 +248,11 @@ plain-socket disconnect stops work without a response. TLS sockets skip this pro
 
 With `STORY_RANKER_MINIFLUX_KEY_FILE` given to `deploy.sh`, the sidecar does not wait for the app to open. A thread
 (`background.py`) asks Miniflux for the unread list Home asks for, with that key, and ranks it: the first page of 100
-headlines, then all 200 a request may have. It does so every 10 minutes and drops the answer. What stays is in the two
-caches above, so a request from the app finds its pairs scored, and only new headlines cost anything.
+headlines, then all 200 a request may have. The answer is dropped. What stays is in the two caches above, so a request
+from the app finds its pairs scored, and only new headlines cost anything.
+
+It reads the list every minute and ranks it when it changed, or after 10 minutes. Miniflux fetches the feeds in rounds, an
+hour apart by default, so the headlines arrive together: a first page that changed again goes before the longer list.
 
 - **The app goes first.** The work starts only while no request holds or waits for the inference slot. When one arrives, it
   stops after the running batch (8 inferences) and tries again 15 seconds later.
@@ -264,8 +267,8 @@ caches above, so a request from the app finds its pairs scored, and only new hea
   for that `GET /v1/entries`, never logged. The Web Push key file fits (same owner and mode). A container keeps the file it
   was created with, so after replacing the file, apply again.
 
-The log has one line per turn: `background ranking READY entries=<n> seconds=<n>`, or `background ranking FAILED <reason>`
-(for example `MINIFLUX_HTTP_401`), after which the next turn comes as usual. The preflight checks the file
+The log has one line per ranked list: `background ranking READY entries=<n> seconds=<n>`, or `background ranking FAILED <reason>`
+(for example `MINIFLUX_HTTP_401`), after which the next turn comes in 10 minutes. The preflight checks the file
 (`MINIFLUX_KEY_FILE_PATH_INVALID`, `MINIFLUX_KEY_FILE_MISSING`, `MINIFLUX_KEY_FILE_OWNER_MUST_BE_10001`, `MINIFLUX_KEY_FILE_PERMISSIONS_TOO_OPEN`), and `apply`
 reads the list once from inside the sidecar (`BACKGROUND_FROM_SIDECAR=PASS`, or
 `BACKGROUND_NOT_VERIFIED_FROM_SIDECAR_<reason>`). To turn it off, apply again without the variable.
