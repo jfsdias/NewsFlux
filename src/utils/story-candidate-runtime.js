@@ -15,6 +15,27 @@ import {
 
 const noop = () => null
 
+// A request can fail for a reason that passes: the phone drops the connections of an app left in the
+// background, the queue is full, the ranker restarts. Unless the error is a refusal (`refused`, see
+// story-candidate-api.js), the same list is asked for again after these waits, and then no more
+// until the reader comes back to the app.
+const RETRY_DELAYS_MS = [5000, 60_000]
+
+/** Calls `listener` when the app or tab is visible again and when the connection is back. */
+const listenForReturn = (listener) => {
+  const handleVisibilityChange = () => {
+    if (document.visibilityState !== "hidden") {
+      listener()
+    }
+  }
+  globalThis.document?.addEventListener("visibilitychange", handleVisibilityChange)
+  globalThis.addEventListener?.("online", listener)
+  return () => {
+    globalThis.document?.removeEventListener("visibilitychange", handleVisibilityChange)
+    globalThis.removeEventListener?.("online", listener)
+  }
+}
+
 const generationContext = (current) => ({
   generationId: current.generationId,
   requestKey: current.requestKey,
@@ -57,6 +78,7 @@ const startHomeStoryCandidateRuntime = ({
   onReady = noop,
   onFailed = noop,
   onDispose = noop,
+  onReturn = listenForReturn,
 }) => {
   const windowSize = validPageSize(pageSize)
   let disposed = false
@@ -64,6 +86,27 @@ const startHomeStoryCandidateRuntime = ({
   let generationSequence = 0
   let completedRequestKey = null
   let abortController = null
+  let unanswered = false
+  let retries = 0
+  let retryTimer = null
+  let retryDue = false
+
+  const cancelRetry = () => {
+    clearTimeout(retryTimer)
+    retryTimer = null
+    retryDue = false
+  }
+
+  const scheduleRetry = () => {
+    cancelRetry()
+    if (retries < RETRY_DELAYS_MS.length) {
+      retryTimer = setTimeout(() => {
+        retryDue = true
+        refresh()
+      }, RETRY_DELAYS_MS[retries])
+      retries += 1
+    }
+  }
 
   const invalidatePending = () => {
     if (generation?.status === "pending") {
@@ -91,13 +134,16 @@ const startHomeStoryCandidateRuntime = ({
     }
     const windowIds = new Set(request.entries.map((entry) => entry.id))
     const windowEntries = content.entries.filter((entry) => windowIds.has(Number(entry?.id)))
-    if (
-      request.requestKey === completedRequestKey ||
-      generation?.requestKey === request.requestKey
-    ) {
+    const sameList = generation?.requestKey === request.requestKey
+    if (request.requestKey === completedRequestKey || (sameList && !retryDue)) {
       return
     }
 
+    if (!sameList) {
+      retries = 0
+    }
+    unanswered = false
+    cancelRetry()
     invalidatePending()
     const nextGeneration = createStoryCandidateGeneration({
       generationId: `story-${sessionRevision}-${++generationSequence}`,
@@ -144,11 +190,8 @@ const startHomeStoryCandidateRuntime = ({
         return null
       })
       .catch((error) => {
-        if (
-          disposed ||
-          error?.name === "AbortError" ||
-          generation?.generationId !== nextGeneration.generationId
-        ) {
+        // Our own aborts come with a new generation or the disposal; any other is a lost request.
+        if (disposed || generation?.generationId !== nextGeneration.generationId) {
           return null
         }
         const failed = failStoryCandidateGeneration(generation, generationContext(nextGeneration))
@@ -156,14 +199,24 @@ const startHomeStoryCandidateRuntime = ({
           return null
         }
         generation = failed
-        completedRequestKey = nextGeneration.requestKey
+        unanswered = error?.refused !== true
+        completedRequestKey = unanswered ? null : nextGeneration.requestKey
         abortController = null
         onFailed({ requestKey: nextGeneration.requestKey, identityKey, sessionRevision, profile })
+        if (unanswered) {
+          scheduleRetry()
+        }
         return null
       })
   }
 
   const unsubscribe = contentStore.listen(refresh)
+  const stopListeningForReturn = onReturn(() => {
+    retries = 0
+    if (unanswered && !retryDue) {
+      scheduleRetry()
+    }
+  })
   queueMicrotask(() => refresh())
 
   return {
@@ -173,6 +226,8 @@ const startHomeStoryCandidateRuntime = ({
       }
       disposed = true
       unsubscribe()
+      stopListeningForReturn()
+      cancelRetry()
       invalidatePending()
       onDispose()
     },

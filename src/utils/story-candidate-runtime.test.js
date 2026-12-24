@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { setImmediate } from "node:timers"
 
 // Node's direct test runner requires the extension; Vite resolves the same module.
 const { default: startHomeStoryCandidateRuntime } = await import(
@@ -300,4 +301,195 @@ test("a different profile produces a different request key, so candidates are re
   await flush()
   second.dispose()
   assert.deepEqual(seen, ["qwen-local", null])
+})
+
+// setImmediate stays real while a test controls setTimeout.
+const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+const startRetryRuntime = (t, answers) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const store = makeStore({
+    infoFrom: "home",
+    isArticleListReady: true,
+    articleListError: null,
+    total: 2,
+    entries: [makeEntry(1), makeEntry(2)],
+  })
+  const calls = []
+  const transitions = []
+  let returnToHome = null
+  const runtime = startHomeStoryCandidateRuntime({
+    contentStore: store,
+    identityKey: "identity",
+    sessionRevision: 1,
+    getCandidates: async (entries) => {
+      calls.push(entries.map((entry) => entry.id))
+      const answer = answers[calls.length - 1] ?? "fail"
+      if (answer === "fail") {
+        throw new TypeError("Load failed")
+      }
+      if (answer === "aborted") {
+        throw new DOMException("Fetch is aborted", "AbortError")
+      }
+      if (answer === "refused") {
+        throw Object.assign(new Error("HTTP 401"), { refused: true })
+      }
+      return { candidates: Object.freeze([]), model: Object.freeze({ candidateK: 250 }) }
+    },
+    onPending: () => transitions.push("pending"),
+    onReady: () => transitions.push("ready"),
+    onFailed: () => transitions.push("failed"),
+    onReturn: (listener) => {
+      returnToHome = listener
+      return () => {
+        returnToHome = null
+      }
+    },
+  })
+  const wait = async (ms) => {
+    t.mock.timers.tick(ms)
+    await settle()
+  }
+  return { store, calls, transitions, runtime, wait, goBackToHome: () => returnToHome?.() }
+}
+
+test("a request without an answer is made again for the same list, twice at most", async (t) => {
+  const { store, calls, runtime, wait } = startRetryRuntime(t, [])
+  await settle()
+  assert.equal(calls.length, 1)
+
+  // The same list loaded again does not hurry the retry.
+  store.set({ ...store.get(), entries: [makeEntry(1), makeEntry(2)] })
+  await wait(4999)
+  assert.equal(calls.length, 1)
+  await wait(1)
+  assert.equal(calls.length, 2)
+
+  await wait(59_999)
+  assert.equal(calls.length, 2)
+  await wait(1)
+  assert.equal(calls.length, 3)
+
+  await wait(86_400_000)
+  store.set({ ...store.get() })
+  await settle()
+  assert.equal(calls.length, 3)
+  runtime.dispose()
+})
+
+test("an answer ends the retries", async (t) => {
+  const { store, calls, transitions, runtime, wait, goBackToHome } = startRetryRuntime(t, [
+    "fail",
+    "ok",
+  ])
+  await settle()
+  await wait(5000)
+  assert.deepEqual(transitions, ["pending", "failed", "pending", "ready"])
+
+  goBackToHome()
+  await wait(86_400_000)
+  store.set({ ...store.get() })
+  await settle()
+  assert.equal(calls.length, 2)
+  runtime.dispose()
+})
+
+test("a request the browser aborted counts as one without an answer", async (t) => {
+  const { calls, transitions, runtime, wait } = startRetryRuntime(t, ["aborted", "ok"])
+  await settle()
+  await wait(5000)
+  assert.equal(calls.length, 2)
+  assert.deepEqual(transitions, ["pending", "failed", "pending", "ready"])
+  runtime.dispose()
+})
+
+test("a refusal stands until the list changes", async (t) => {
+  const { store, calls, runtime, wait, goBackToHome } = startRetryRuntime(t, ["refused", "ok"])
+  await settle()
+  goBackToHome()
+  await wait(86_400_000)
+  store.set({ ...store.get() })
+  await settle()
+  assert.equal(calls.length, 1)
+
+  store.set({ ...store.get(), entries: [makeEntry(8), makeEntry(9)] })
+  await settle()
+  assert.equal(calls.length, 2)
+  runtime.dispose()
+})
+
+test("coming back to the app asks again after the retries ran out", async (t) => {
+  const { calls, transitions, runtime, wait, goBackToHome } = startRetryRuntime(t, [
+    "fail",
+    "fail",
+    "fail",
+    "ok",
+  ])
+  await settle()
+  await wait(5000)
+  await wait(60_000)
+  assert.equal(calls.length, 3)
+
+  // Events of one return arrive in bursts; they make one request.
+  goBackToHome()
+  goBackToHome()
+  await wait(5000)
+  assert.equal(calls.length, 4)
+  assert.equal(transitions.at(-1), "ready")
+  runtime.dispose()
+})
+
+test("coming back does not wait for the longer delay", async (t) => {
+  const { calls, runtime, wait, goBackToHome } = startRetryRuntime(t, ["fail", "fail", "ok"])
+  await settle()
+  await wait(5000)
+  assert.equal(calls.length, 2)
+
+  goBackToHome()
+  await wait(5000)
+  assert.equal(calls.length, 3)
+  await wait(60_000)
+  assert.equal(calls.length, 3)
+  runtime.dispose()
+})
+
+test("a retry waits for a list that is loading", async (t) => {
+  const { store, calls, runtime, wait, goBackToHome } = startRetryRuntime(t, ["fail", "ok"])
+  await settle()
+  store.set({ ...store.get(), isArticleListReady: false })
+  await wait(5000)
+  assert.equal(calls.length, 1)
+
+  // Coming back meanwhile does not put it off.
+  goBackToHome()
+  store.set({ ...store.get(), isArticleListReady: true })
+  await settle()
+  assert.equal(calls.length, 2)
+  runtime.dispose()
+})
+
+test("a new list replaces the retry of the old one and has its own retries", async (t) => {
+  const { store, calls, runtime, wait } = startRetryRuntime(t, ["fail", "fail"])
+  await settle()
+  await wait(5000)
+  store.set({ ...store.get(), entries: [makeEntry(8), makeEntry(9)] })
+  await settle()
+  const first = [1, 2]
+  const second = [8, 9]
+  assert.deepEqual(calls, [first, first, second])
+
+  await wait(5000)
+  assert.deepEqual(calls, [first, first, second, second])
+  await wait(60_000)
+  assert.deepEqual(calls, [first, first, second, second, second])
+  runtime.dispose()
+})
+
+test("closing Home cancels the retry and stops listening for returns", async (t) => {
+  const { calls, runtime, wait, goBackToHome } = startRetryRuntime(t, [])
+  await settle()
+  runtime.dispose()
+  goBackToHome()
+  await wait(86_400_000)
+  assert.equal(calls.length, 1)
 })

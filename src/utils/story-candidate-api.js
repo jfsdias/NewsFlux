@@ -20,6 +20,35 @@ export const storyCandidateRankingEndpoint = (
   endpoint = STORY_CANDIDATE_ENDPOINT,
 ) => (configured === "1" ? endpoint : null)
 
+// `refused` marks a failure that the same list would meet again. Without it the ranker did not get to
+// answer: the connection was lost, a proxy did not hear from it (502, 504), there were too many
+// requests (429), or it says itself that a later one helps (Retry-After).
+const PASSING_STATUSES = new Set([429, 502, 504])
+const refusal = (error) => Object.assign(error, { refused: true })
+
+const httpError = (response) => {
+  const error = new Error(
+    `Story candidate ranking failed with HTTP ${response?.status ?? "unknown"}`,
+  )
+  const passes = PASSING_STATUSES.has(response?.status) || response?.headers?.has("retry-after")
+  return passes ? error : refusal(error)
+}
+
+const readCandidates = async (response) => {
+  let body
+  try {
+    body = await response.json()
+  } catch (error) {
+    // Not JSON is an answer; a body that broke off on the way is a lost connection.
+    throw error instanceof SyntaxError ? refusal(error) : error
+  }
+  try {
+    return normalizeStoryCandidateResponse(body)
+  } catch (error) {
+    throw refusal(error)
+  }
+}
+
 const emptyResponse = () =>
   normalizeStoryCandidateResponse({
     candidates: [],
@@ -93,20 +122,18 @@ export const getStoryCandidates = async (
           signal,
         })
         if (!fallbackResponse?.ok) {
-          throw new Error(
-            `Story candidate ranking failed with HTTP ${fallbackResponse?.status ?? "unknown"}`,
-          )
+          throw httpError(fallbackResponse)
         }
         return {
-          ...normalizeStoryCandidateResponse(await fallbackResponse.json()),
+          ...(await readCandidates(fallbackResponse)),
           profileFallback: true,
         }
       }
     }
-    throw new Error(`Story candidate ranking failed with HTTP ${response?.status ?? "unknown"}`)
+    throw httpError(response)
   }
 
-  return normalizeStoryCandidateResponse(await response.json())
+  return readCandidates(response)
 }
 
 /**

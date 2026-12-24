@@ -74,10 +74,57 @@ test("posts only minimal article metadata to the same-origin rank endpoint", asy
 })
 
 test("throws on service failure so Home can fail open without changing its projection", async () => {
-  await assert.rejects(
-    () => getStoryCandidates(entries, { fetchImpl: unavailableFetch, auth }),
-    /503/,
-  )
+  await assert.rejects(() => getStoryCandidates(entries, { fetchImpl: unavailableFetch, auth }), {
+    message: /503/,
+    refused: true,
+  })
+})
+
+const answer =
+  (status, headers = {}) =>
+  async () =>
+    new Response("{}", { status, headers })
+
+const rejection = async (fetchImpl) => {
+  try {
+    await getStoryCandidates(entries, { fetchImpl, auth })
+  } catch (error) {
+    return error
+  }
+  return assert.fail("the request should fail")
+}
+
+test("tells a refusal from a request that may be answered later", async () => {
+  for (const status of [400, 401, 403, 500, 503]) {
+    const error = await rejection(answer(status))
+    assert.equal(error.refused, true, `HTTP ${status}`)
+  }
+  for (const fetchImpl of [
+    answer(502),
+    answer(504),
+    answer(429),
+    answer(503, { "retry-after": "5" }),
+    async () => {
+      throw new TypeError("Load failed")
+    },
+    // The headers arrived, the body did not.
+    async () => ({
+      ok: true,
+      json: async () => {
+        throw new TypeError("network error")
+      },
+    }),
+  ]) {
+    const error = await rejection(fetchImpl)
+    assert.equal(error.refused, undefined, error.message)
+  }
+})
+
+test("an answer the app cannot use is a refusal", async () => {
+  for (const body of ["<!doctype html>", "{}", '{"candidates":[],"model":{"candidate_k":1}}']) {
+    const error = await rejection(async () => new Response(body))
+    assert.equal(error.refused, true, body)
+  }
 })
 
 test("refuses to call the sidecar without the Miniflux credential", async () => {
@@ -237,7 +284,7 @@ test("a 400 PROFILE_UNAVAILABLE for the chosen profile falls back to the server 
         },
         auth,
       }),
-    /400/,
+    { message: /400/, refused: true },
   )
   assert.equal(calls, 1)
 })
