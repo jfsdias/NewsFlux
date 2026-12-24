@@ -3,6 +3,7 @@ import process from "node:process"
 
 import { cards } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
+import { waitForCopy } from "./support/offline.js"
 
 /*
  * READER-FIT — what floats over the reader on the phone apps' screens. The end of a story stays
@@ -86,6 +87,7 @@ for (const { width, height, rail } of SIZES) {
     })
 
     await test.step("the offline notice covers nothing at the end of the story", async () => {
+      await waitForCopy(page)
       await page.context().setOffline(true)
       await buttons.getByRole("button", { name: /^Save/u }).click()
       const notice = page.locator(".offline-status")

@@ -31,6 +31,10 @@ export const heldIn = async (page, name) => {
   return copy?.[name] ?? 0
 }
 
+// The copy is there once its own record is, written after the articles: a change made without a
+// connection before that has nowhere to wait.
+export const waitForCopy = (page) => expect.poll(() => heldIn(page, "meta")).toBeGreaterThan(0)
+
 const PHONE = { width: 420, height: 912, touch: true }
 
 // An app with a copy on the device.
@@ -46,6 +50,6 @@ export const openWithCopy = async (openApp) => {
   await page.evaluate(() => navigator.serviceWorker.ready)
   await page.reload()
   await expect(cards(page).first()).toBeVisible()
-  await expect.poll(() => heldIn(page, "entries")).toBeGreaterThan(0)
+  await waitForCopy(page)
   return { context, page }
 }
