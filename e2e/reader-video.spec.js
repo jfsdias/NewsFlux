@@ -1,0 +1,73 @@
+import { readFile } from "node:fs/promises"
+import path from "node:path"
+
+import { expect, test } from "./support/fixtures.js"
+
+/*
+ * READER-VIDEO — a video that comes in parts (HLS), as the ones of Bluesky do: the feed only has its
+ * thumbnail, and the reader puts the player there.
+ *
+ * The clip has no sound and two plain colours: its first bytes describe it, the others are the video.
+ */
+
+const CLIP = path.join(import.meta.dirname, "support", "stream.mp4")
+const DESCRIPTION_BYTES = 731
+const PLAYLIST = `#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-TARGETDURATION:3
+#EXT-X-PLAYLIST-TYPE:VOD
+#EXT-X-MAP:URI="start.mp4"
+#EXTINF:2.5,
+part.m4s
+#EXT-X-ENDLIST
+`
+const STORY =
+  '<p>An invented story.</p><figure><img src="https://video.bsky.app/watch/invented/thumbnail.jpg"></figure>'
+
+test("READER-VIDEO-1-420: a video that comes in parts plays to its end", async ({
+  mock,
+  openApp,
+}) => {
+  const clip = await readFile(CLIP)
+  const { context, page } = await openApp({
+    path: null,
+    width: 420,
+    height: 912,
+    touch: true,
+    settings: { markReadBy: "manually" },
+  })
+  const entry = await mock.json("/v1/entries/1")
+  await context.route(`${mock.url}/v1/entries/1`, (route) =>
+    route.fulfill({ json: { ...entry, content: STORY } }),
+  )
+  const files = {
+    "playlist.m3u8": { contentType: "application/vnd.apple.mpegurl", body: PLAYLIST },
+    "start.mp4": { contentType: "video/mp4", body: clip.subarray(0, DESCRIPTION_BYTES) },
+    "part.m4s": { contentType: "video/mp4", body: clip.subarray(DESCRIPTION_BYTES) },
+  }
+  await context.route("https://video.bsky.app/**", async (route) => {
+    const file = files[new URL(route.request().url()).pathname.split("/").at(-1)]
+    await (file
+      ? route.fulfill({ ...file, headers: { "access-control-allow-origin": "*" } })
+      : route.abort())
+  })
+  await page.goto("/all/entry/1")
+
+  const video = page.locator(".article-body video")
+  await video.scrollIntoViewIfNeeded()
+  const state = () =>
+    video.evaluate(({ currentTime, duration, ended, error, videoWidth }) => ({
+      currentTime,
+      duration,
+      ended,
+      error: error?.message ?? null,
+      videoWidth,
+    }))
+  await expect.poll(state).toMatchObject({ videoWidth: 64, error: null, ended: false })
+  const { duration } = await state()
+  expect(duration).toBeGreaterThan(2)
+  expect(duration).toBeLessThan(3)
+
+  await page.locator(".article-body .plyr__control--overlaid").tap()
+  await expect.poll(state).toMatchObject({ ended: true, error: null })
+})
