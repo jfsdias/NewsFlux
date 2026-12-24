@@ -930,24 +930,86 @@ test("a change taken without an answer is undone when the reader goes back", asy
   assert.equal(server.entries.get(1).status, "unread")
 })
 
+// What the copy says of a story, and how many it counts as unread.
+const readCopy = async (runtime, id = 1) => {
+  const { starred, status } = await runtime.readEntry(id)
+  const { unreads } = await runtime.readSnapshot("/v1/feeds/counters")
+  return { starred, status, unread: unreads[1] }
+}
+
 test("a change that waited while it was sent is counted once when the server takes it", async () => {
   const { published, runtime } = setup()
   await runtime.sync()
-  const getUnread = async () => {
-    const { unreads } = await runtime.readSnapshot("/v1/feeds/counters")
-    return unreads[1]
-  }
   await runtime.enqueueEntryUpdates([1], { status: "read" }, { mayBeTaken: true })
-  assert.equal(await getUnread(), 2)
+  assert.deepEqual(await readCopy(runtime), { starred: false, status: "read", unread: 2 })
   await runtime.keepTakenChange([1], { status: "read" })
   assert.equal(published.pending.size, 0)
-  assert.equal(await getUnread(), 2)
+  assert.deepEqual(await readCopy(runtime), { starred: false, status: "read", unread: 2 })
 
   // An older value that still waited goes with it.
   await runtime.enqueueEntryUpdates([2], { status: "read" })
   await runtime.keepTakenChange([2], { status: "unread" })
   assert.equal(published.pending.size, 0)
-  assert.equal(await getUnread(), 2)
+  assert.deepEqual(await readCopy(runtime, 2), { starred: false, status: "unread", unread: 2 })
+})
+
+test("a change the server refused leaves the copy as it was", async () => {
+  const { published, runtime } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" }, { mayBeTaken: true })
+  await runtime.discardChanges([1], { status: "read" })
+  await runtime.enqueueEntryUpdates([1], { starred: true }, { mayBeTaken: true })
+  await runtime.discardChanges([1], { starred: true })
+  assert.equal(published.pending.size, 0)
+  assert.deepEqual(await readCopy(runtime), { starred: false, status: "unread", unread: 3 })
+
+  await runtime.keepTakenChange([1], { status: "read" })
+  assert.deepEqual(await readCopy(runtime), { starred: false, status: "read", unread: 2 })
+})
+
+test("a story read, unread and read again on a weak signal is counted once", async () => {
+  const { runtime } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+  // Sent, and left without an answer; then the last one is answered.
+  await runtime.enqueueEntryUpdates([1], { status: "unread" }, { mayBeTaken: true })
+  await runtime.enqueueEntryUpdates([1], { status: "unread" }, { mayBeTaken: true })
+  assert.deepEqual(await readCopy(runtime), { starred: false, status: "unread", unread: 3 })
+  await runtime.keepTakenChange([1], { status: "read" })
+  assert.deepEqual(await readCopy(runtime), { starred: false, status: "read", unread: 2 })
+})
+
+test("changes sent from the device stay counted without a sync after them", async () => {
+  const { runtime, server } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1, 2], { status: "read" })
+  await server.put("/v1/entries", { entry_ids: [2], status: "read" })
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await readCopy(runtime), { starred: false, status: "read", unread: 1 })
+  await runtime.keepTakenChange([1], { status: "unread" })
+  assert.deepEqual(await readCopy(runtime), { starred: false, status: "unread", unread: 2 })
+})
+
+test("an answer in one tab leaves a later change of another tab waiting", async () => {
+  const first = setup()
+  await first.runtime.sync()
+  const second = setup({ server: first.server, store: first.store })
+  await first.runtime.enqueueEntryUpdates([1, 2], { status: "read" }, { mayBeTaken: true })
+  await second.runtime.enqueueEntryUpdates([1], { status: "unread" })
+  await first.server.put("/v1/entries", { entry_ids: [1, 2], status: "read" })
+  await first.runtime.keepTakenChange([1, 2], { status: "read" })
+  assert.deepEqual([...first.published.pending], [[1, { status: "unread" }]])
+
+  assert.deepEqual(await second.runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.equal(first.server.entries.get(1).status, "unread")
+  assert.equal(first.server.entries.get(2).status, "read")
+
+  // What this tab did not know of was there before its change, which replaces it.
+  await second.runtime.enqueueEntryUpdates([3], { status: "read" })
+  await first.server.put("/v1/entries", { entry_ids: [3], status: "unread" })
+  await first.runtime.keepTakenChange([3], { status: "unread" })
+  assert.deepEqual(await second.runtime.replay(), { sent: 0, conflicts: 0, answered: false })
+  assert.equal(first.server.entries.get(3).status, "unread")
 })
 
 test("after a sync, what another device changes since wins again", async () => {

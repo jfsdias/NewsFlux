@@ -1,6 +1,7 @@
 import {
   getPendingCounterDeltas,
   getPendingValues,
+  getValueInCopy,
   mergeEntryChange,
   resolveRecordField,
 } from "./action-queue"
@@ -162,16 +163,17 @@ export const createOfflineRuntime = ({
     return Boolean(meta?.syncedAt)
   }
 
-  // Adds these entries to the unread counters of the copy, or takes them out (`step` -1).
-  const countUnread = async (store, changed, step) => {
+  // Brings the unread counters of the copy up to date with these: { feedId, from, to }, by status.
+  const recount = async (store, moves) => {
+    const moved = moves.filter(({ feedId, from, to }) => feedId !== null && from !== to)
     const key = `response:${COUNTERS_PATH}`
-    const counters = changed.length > 0 && (await readMeta(key))
+    const counters = moved.length > 0 && (await readMeta(key))
     if (!counters) {
       return
     }
     const unreads = { ...counters.unreads }
-    for (const { feed_id: feedId } of changed) {
-      unreads[feedId] = Math.max(0, (unreads[feedId] ?? 0) + step)
+    for (const { feedId, to } of moved) {
+      unreads[feedId] = Math.max(0, (unreads[feedId] ?? 0) + (to === "unread" ? 1 : -1))
     }
     await store.write("meta", { put: [{ key, value: { ...counters, unreads } }] })
   }
@@ -202,10 +204,10 @@ export const createOfflineRuntime = ({
       unstoredArrivals = arrivals
       throw error
     }
-    await countUnread(
+    const unread = fresh.filter(({ status }) => status === "unread")
+    await recount(
       store,
-      fresh.filter(({ status }) => status === "unread"),
-      1,
+      unread.map(({ feed_id: feedId }) => ({ feedId, from: null, to: "unread" })),
     )
   }
 
@@ -300,29 +302,51 @@ export const createOfflineRuntime = ({
     publishPending()
   }
 
-  // These fields of these entries do not wait any more.
-  const dropWaiting = async (entryIds, updates) => {
+  // What the server settled does not wait any more: { entryId, field, revision, value }, with the
+  // value it has now. The copy's counters take it.
+  const settleWaiting = async (store, settled) => {
     const changed = new Map()
-    for (const entryId of entryIds) {
-      let record = records.get(entryId)
-      for (const field of Object.keys(updates)) {
-        record = resolveRecordField(record, field, record?.revision)
+    const moves = []
+    for (const { entryId, field, revision, value } of settled) {
+      const record = changed.has(entryId) ? changed.get(entryId) : records.get(entryId)
+      const next = resolveRecordField(record, field, revision)
+      if (next === record) {
+        continue
       }
-      if (record !== records.get(entryId)) {
-        changed.set(entryId, record)
+      changed.set(entryId, next)
+      if (field === "status") {
+        const from = getValueInCopy(record.changes.status)
+        moves.push({ feedId: record.feedId, from, to: value })
       }
     }
     if (changed.size > 0) {
-      await writeRecords(await getStore(), changed)
+      await writeRecords(store, changed)
+      await recount(store, moves)
     }
+  }
+
+  // For a change that the server answered: these entries, and what still waits for the same fields.
+  // Without those that this tab had saved and another one changed again: that later change waits.
+  const reactivateFor = async (entryIds, updates) => {
+    const known = records
+    await reactivate()
+    const isLatest = (id) =>
+      !known.has(id) || !records.has(id) || records.get(id).revision === known.get(id).revision
+    const ids = [...new Set(entryIds.map(Number))].filter((id) => isLatest(id))
+    const waiting = ids.flatMap((entryId) => {
+      const { changes = {}, revision } = records.get(entryId) ?? {}
+      return Object.keys(updates)
+        .filter((field) => changes[field])
+        .map((field) => ({ entryId, field, revision, inCopy: getValueInCopy(changes[field]) }))
+    })
+    return { ids, waiting }
   }
 
   // Keeps a change that the server took: it does not wait here any more, and the copy shows it when
   // the connection goes.
   const keepTakenChange = (entryIds, updates) =>
     exclusive(async () => {
-      await activate()
-      const ids = [...new Set(entryIds.map(Number))]
+      const { ids, waiting } = await reactivateFor(entryIds, updates)
       takenChanges.note(ids, updates)
       if (!(await isAvailable())) {
         return
@@ -330,21 +354,21 @@ export const createOfflineRuntime = ({
       const store = await getStore()
       const stored = await readStored(store, ids)
       const { status } = updates
-      // What waited is not in the counters yet: they still have the value from before it.
-      const recounted = ids.flatMap((id) => {
-        const { changes, feedId } = records.get(id) ?? {}
-        const entry = stored.get(id)
-        const counted = changes?.status?.base ?? entry?.status
-        return status && counted && counted !== status
-          ? [{ feed_id: entry?.feed_id ?? feedId }]
-          : []
-      })
-      await dropWaiting(ids, updates)
+      const unsaved = [...stored.values()].filter(
+        ({ id }) => status && !records.get(id)?.changes.status,
+      )
+      await settleWaiting(
+        store,
+        waiting.map((change) => ({ ...change, value: updates[change.field] })),
+      )
       await writeEntries(
         store,
         [...stored.values()].map((entry) => withOwnChange(entry, updates)),
       )
-      await countUnread(store, recounted, status === "read" ? -1 : 1)
+      await recount(
+        store,
+        unsaved.map((entry) => ({ feedId: entry.feed_id, from: entry.status, to: status })),
+      )
     })
 
   // Saves a read, unread or star change on the device until the server takes it. False when there is
@@ -385,15 +409,38 @@ export const createOfflineRuntime = ({
     }).finally(endInterruption)
   }
 
-  // An online change replaces any offline change of the same field for those entries.
+  // Forgets what waits for these fields of these entries, as when the server refused it: the copy
+  // goes back to what it had.
   const discardChanges = (entryIds, updates) =>
     exclusive(async () => {
-      if (records.size > 0 && (await activate())) {
-        await dropWaiting(entryIds.map(Number), updates)
+      if (records.size === 0) {
+        return
       }
+      const { ids, waiting } = await reactivateFor(entryIds, updates)
+      if (waiting.length === 0) {
+        return
+      }
+      const store = await getStore()
+      const stored = await readStored(store, ids)
+      for (const { entryId, field, inCopy } of waiting) {
+        if (stored.has(entryId)) {
+          stored.set(entryId, { ...stored.get(entryId), [field]: inCopy })
+        }
+      }
+      await settleWaiting(
+        store,
+        waiting.map((change) => ({ ...change, value: change.inCopy })),
+      )
+      await writeEntries(store, [...stored.values()])
     })
 
-  const { interrupt, send } = createReplay({ api, readStored, writeEntries, writeRecords })
+  const { interrupt, send } = createReplay({
+    api,
+    readStored,
+    settleWaiting,
+    writeEntries,
+    writeRecords,
+  })
 
   const replayLocked = async () => {
     if (records.size === 0 || !(await activate())) {

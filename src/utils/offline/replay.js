@@ -1,4 +1,4 @@
-import { markSent, planReplay, resolveRecordField } from "./action-queue"
+import { markSent, planReplay } from "./action-queue"
 import { withOwnChange } from "./taken-changes"
 
 import { isNetworkUnavailableError } from "@/utils/safe-request-error"
@@ -20,7 +20,7 @@ const shouldRetryLater = (error) => {
  * calls `interrupt()` instead of waiting for the server's answer: what is left goes the next time.
  * It calls the returned function once it is on the device.
  */
-const createReplay = ({ api, readStored, writeEntries, writeRecords }) => {
+const createReplay = ({ api, readStored, settleWaiting, writeEntries, writeRecords }) => {
   /** @type {AbortController | null} */
   let requests = null
   let interruptions = 0
@@ -78,21 +78,12 @@ const createReplay = ({ api, readStored, writeEntries, writeRecords }) => {
       return entry && { status: entry.status, starred: entry.starred, changedAt }
     })
 
-    const resolve = async (resolved) => {
-      const changed = new Map()
-      for (const { entryId, field, revision } of resolved) {
-        const current = changed.has(entryId) ? changed.get(entryId) : records.get(entryId)
-        changed.set(entryId, resolveRecordField(current, field, revision))
-      }
-      await writeRecords(store, changed)
-    }
-
     // A conflict leaves the copy showing what the server has.
     const corrected = conflicts
       .filter(({ entryId }) => stored.has(entryId))
       .map(({ entryId, field, value }) => ({ ...stored.get(entryId), [field]: value }))
     await writeEntries(store, corrected)
-    await resolve([...settled, ...conflicts])
+    await settleWaiting(store, [...settled, ...conflicts])
 
     let sent = 0
     for (const { field, value, entries: group } of sends) {
@@ -117,7 +108,10 @@ const createReplay = ({ api, readStored, writeEntries, writeRecords }) => {
           }
           // The server refused these entries (for example, deleted); retrying would not help.
         }
-        await resolve(batch.map(({ entryId, revision }) => ({ entryId, field, revision })))
+        await settleWaiting(
+          store,
+          batch.map(({ entryId, revision }) => ({ entryId, field, value, revision })),
+        )
         sent += batch.length
       }
     }

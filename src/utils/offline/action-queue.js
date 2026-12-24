@@ -15,6 +15,9 @@ const oppositeValue = (field, value) => {
 const isValidValue = (field, value) =>
   field === "status" ? value === "read" || value === "unread" : typeof value === "boolean"
 
+// What the copy had before a change. Changes saved by earlier versions do not say.
+export const getValueInCopy = ({ base, inCopy = base }) => inCopy
+
 // Returns the next record, or null when every field is back to its base (nothing to send). Once a
 // record was sent, answered or not, the server may no longer hold the base: going back is sent too.
 export const mergeEntryChange = (record, { entryId, updates, entry, mayBeTaken = false, now }) => {
@@ -35,11 +38,14 @@ export const mergeEntryChange = (record, { entryId, updates, entry, mayBeTaken =
     const value = updates[field]
     // The UI only sends a change that differs from what it shows, so the opposite value is what
     // the server held when the field was first changed offline.
-    const base = next.changes[field]?.base ?? oppositeValue(field, value)
-    if (value === base && !record?.isSent) {
+    const waiting = next.changes[field]
+    const base = waiting?.base ?? oppositeValue(field, value)
+    // The copy, with its counters, can be older than what the reader sees.
+    const inCopy = waiting ? getValueInCopy(waiting) : (entry?.[field] ?? base)
+    if (value === base && value === inCopy && !record?.isSent) {
       delete next.changes[field]
     } else {
-      next.changes[field] = { value, base }
+      next.changes[field] = { value, base, inCopy }
     }
   }
 
@@ -70,7 +76,7 @@ export const planReplay = (records, serverState) => {
     for (const [field, { value }] of Object.entries(record.changes)) {
       const current = server?.[field]
       if (current === value) {
-        settled.push({ entryId: record.entryId, field, revision: record.revision })
+        settled.push({ entryId: record.entryId, field, value, revision: record.revision })
       } else if (current !== undefined && changedElsewhere(record, server)) {
         conflicts.push({
           entryId: record.entryId,
@@ -105,7 +111,7 @@ export const getPendingCounterDeltas = (records) => {
   const deltas = {}
   for (const { feedId, changes } of records) {
     const { status } = changes
-    if (!status || status.value === status.base || feedId === null) {
+    if (!status || status.value === getValueInCopy(status) || feedId === null) {
       continue
     }
     deltas[feedId] = (deltas[feedId] ?? 0) + (status.value === "read" ? -1 : 1)
