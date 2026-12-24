@@ -5,10 +5,10 @@ import test from "node:test"
 /* eslint-disable import/extensions -- Node's direct unit runner requires the extension */
 import { getAttentionItems, getFeedFailureCount, getOpenableSiteUrl } from "./source-attention.js"
 import { getSourceHealth } from "./source-health.js"
-import { formatNavigationBadge, RAIL_NAVIGATION_BADGE_MAX } from "./source-navigation.js"
+import { formatNavigationBadge, SOURCES_BADGE_MAX } from "./source-navigation.js"
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8")
-const badge = (count) => formatNavigationBadge(count, { max: RAIL_NAVIGATION_BADGE_MAX })
+const badge = (count) => formatNavigationBadge(count, { max: SOURCES_BADGE_MAX })
 const lookup = (locale, key) => {
   let node = locale
   for (const part of key.split(".")) {
@@ -90,24 +90,29 @@ test("only http and https site addresses can be opened", () => {
   }
 })
 
-test("the unread badge shows the exact count up to 99, then 99+, and nothing at zero", () => {
+test("a source shows its exact count up to 999, then 999+, and nothing at zero", () => {
   assert.equal(badge(0), null)
   assert.equal(badge(1), "1")
-  assert.equal(badge(99), "99")
-  assert.equal(badge(100), "99+")
-  assert.equal(badge(12_345), "99+")
+  assert.equal(badge(100), "100")
+  assert.equal(badge(999), "999")
+  assert.equal(badge(1000), "999+")
+  assert.equal(badge(12_345), "999+")
 })
 
-test("every Sources and sidebar count goes through the shared CountBadge with the 99 cap", () => {
+test("every Sources and sidebar count is the shared CountBadge: 99 in the sidebar, 999 in Sources", () => {
   const badge = read("../components/ui/CountBadge.jsx")
-  assert.match(badge, /RAIL_NAVIGATION_BADGE_MAX/)
+  assert.match(badge, /max = RAIL_NAVIGATION_BADGE_MAX/)
   assert.match(badge, /srLabel/)
-  assert.match(
-    read("../components/Sources/SourcesPage.jsx"),
-    /<CountBadge[\s\S]*?sources\.unread_count/,
-  )
+  const sources = read("../components/Sources/SourcesPage.jsx")
+  const counts = sources.match(/<CountBadge[\s\S]*?\/>/g) ?? []
+  assert.equal(counts.length, 2)
+  for (const count of counts) {
+    assert.match(count, /max=\{SOURCES_BADGE_MAX\}/)
+    assert.match(count, /sources\.unread_count/)
+  }
   const sidebar = read("../components/Sidebar/Sidebar.jsx")
   assert.equal((sidebar.match(/<CountBadge/g) ?? []).length, 3)
+  assert.doesNotMatch(sidebar, /SOURCES_BADGE_MAX/)
   assert.doesNotMatch(read("../components/Sources/SourcesPage.jsx"), /· \$\{[^}]*\} unread/)
 })
 
