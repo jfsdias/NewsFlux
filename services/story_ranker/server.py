@@ -363,13 +363,18 @@ def _client_gone(connection: socket.socket) -> bool:
         return False
 
 
+# Nginx Proxy Manager, in front of the Reader, closes a request that has sent nothing for 90 s by default. The deadline is
+# checked before each batch, so the answer needs room for the batch that is running when it ends.
+MAX_COMPUTE_SECONDS = 75.0
+
+
 def _max_compute_seconds(environ) -> float:
-    """STORY_RANKER_MAX_COMPUTE_SECONDS; a missing, malformed or non-positive value means 120."""
+    """STORY_RANKER_MAX_COMPUTE_SECONDS; a missing, malformed or non-positive value means MAX_COMPUTE_SECONDS."""
     try:
-        value = float(environ.get("STORY_RANKER_MAX_COMPUTE_SECONDS", "120"))
+        value = float(environ.get("STORY_RANKER_MAX_COMPUTE_SECONDS", MAX_COMPUTE_SECONDS))
     except (TypeError, ValueError):
-        return 120.0
-    return value if math.isfinite(value) and value > 0 else 120.0
+        return MAX_COMPUTE_SECONDS
+    return value if math.isfinite(value) and value > 0 else MAX_COMPUTE_SECONDS
 
 
 def make_handler(

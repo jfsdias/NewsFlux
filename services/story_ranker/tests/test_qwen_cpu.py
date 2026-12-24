@@ -79,10 +79,12 @@ class CacheTests(unittest.TestCase):
             right.close()
             self.assertTrue(server._client_gone(left))
 
-    def test_max_compute_seconds_falls_back_to_120(self):
+    def test_max_compute_seconds_default_answers_before_the_proxy_gives_up(self):
+        # Nginx Proxy Manager closes a request that has sent nothing for 90 s; a batch of 8 may start just before the end.
+        default = server._max_compute_seconds({})
+        self.assertEqual(default, 75.0)
         for raw in ("abc", "0", "-5", "nan", "inf"):
-            self.assertEqual(server._max_compute_seconds({"STORY_RANKER_MAX_COMPUTE_SECONDS": raw}), 120.0)
-        self.assertEqual(server._max_compute_seconds({}), 120.0)
+            self.assertEqual(server._max_compute_seconds({"STORY_RANKER_MAX_COMPUTE_SECONDS": raw}), default)
         self.assertEqual(server._max_compute_seconds({"STORY_RANKER_MAX_COMPUTE_SECONDS": "30"}), 30.0)
 
 

@@ -22,7 +22,7 @@ The service refuses an Ollama embedding model whose digest does not match the fr
 
 ## Embedding backend
 
-The reranker runs in this container by default (Qwen3-Reranker-0.6B, CPU, within `STORY_RANKER_CPUS` / `STORY_RANKER_MEMORY`). On a CPU it needs about two requests to score 250 new pairs, and answers with the closest ones meanwhile ([Local reranking](#local-reranking-and-request-lifetime)). To score them all at once, `STORY_RANKER_RERANKER_BACKEND=litellm` sends the pairs to a chat model behind the same LiteLLM gateway and key as the embeddings (`STORY_RANKER_RERANKER_MODEL_ALIAS`, for example a small hosted model). It asks for the probability that both headlines report the same event, in batches of 50 pairs with up to 4 requests at once, and returns its logit, so the Reader's threshold (mean logit 2.125, p ≈ 0.89) keeps its meaning. A→B and B→A share one answer, and scored pairs are cached in memory (20,000 pairs, lost on restart), so a Home reload pays only for new pairs. The model contract then reports `reranker_backend: litellm`, the alias and no revision. Cap spending on the LiteLLM key (`max_budget`); when the gateway refuses, ranking fails open. The embedding model that picks the Top-250 candidates runs on one of two backends, chosen with `STORY_RANKER_EMBEDDING_BACKEND`:
+The reranker runs in this container by default (Qwen3-Reranker-0.6B, CPU, within `STORY_RANKER_CPUS` / `STORY_RANKER_MEMORY`). On a CPU it needs three or four requests to score 250 new pairs, and answers with the closest ones meanwhile ([Local reranking](#local-reranking-and-request-lifetime)). To score them all at once, `STORY_RANKER_RERANKER_BACKEND=litellm` sends the pairs to a chat model behind the same LiteLLM gateway and key as the embeddings (`STORY_RANKER_RERANKER_MODEL_ALIAS`, for example a small hosted model). It asks for the probability that both headlines report the same event, in batches of 50 pairs with up to 4 requests at once, and returns its logit, so the Reader's threshold (mean logit 2.125, p ≈ 0.89) keeps its meaning. A→B and B→A share one answer, and scored pairs are cached in memory (20,000 pairs, lost on restart), so a Home reload pays only for new pairs. The model contract then reports `reranker_backend: litellm`, the alias and no revision. Cap spending on the LiteLLM key (`max_budget`); when the gateway refuses, ranking fails open. The embedding model that picks the Top-250 candidates runs on one of two backends, chosen with `STORY_RANKER_EMBEDDING_BACKEND`:
 
 | Backend            | Where the embedding runs                                                                                                       | Provenance checked by the service                                                                                                                                | Settings                                                                                                                                                                                                                             |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -182,7 +182,8 @@ The Qwen reranker that runs in this container (the `qwen-local` profile) aims at
 
 - The closest pairs go first, both directions together. When `STORY_RANKER_MAX_COMPUTE_SECONDS` ends, the answer ranks
   the pairs scored so far, with `"partial": true`, and the log says `/v1/rank PARTIAL pairs=<n>`.
-- Scored pairs stay cached, so the next request goes on from there, and a later one pays only for new headlines.
+- Scored pairs stay cached, so the next request goes on from there, and a later one pays only for new headlines. The Reader
+  does not ask again because an answer is partial: it does when its headlines or the profile change, or on a reload.
 - The instruction at the start of every prompt (86 of about 137 tokens) is computed once, not once per pair.
 
 Two settings, passed on by `deploy.sh`, change how it runs; an invalid value is an error, never a guess.
@@ -201,11 +202,14 @@ outside Docker, at the lowest priority and next to the host's normal load. One p
 | float32, 2 threads                                         | 1.2 to 1.3 s  |
 | float32, 2 threads, shared instruction computed once (now) | 0.45 s        |
 
-| Consecutive requests over the same 250 pairs | Time      | Pairs in the answer |
-| -------------------------------------------- | --------- | ------------------- |
-| First, model load included                   | 123 s     | 124                 |
-| Second                                       | 110 s     | 250                 |
-| Third                                        | under 1 s | 250                 |
+| Consecutive requests, with a limit of 120 s | Time      | Pairs in the answer |
+| ------------------------------------------- | --------- | ------------------- |
+| First, model load included                  | 123 s     | 124                 |
+| Second                                      | 110 s     | 250                 |
+| Third                                       | under 1 s | 250                 |
+
+That is about 15 s to load the model and 0.9 s per pair. With the default limit of 75 s it gives about 69 pairs in the
+first answer and 86 more in each one after it (calculated, not measured).
 
 The title embedding on Ollama comes on top and was not measured.
 
@@ -213,8 +217,9 @@ The title embedding on Ollama comes on top and was not measured.
   loading, part of it file pages the kernel can reclaim. Keep `STORY_RANKER_MEMORY` at `4g` or more.
 - **Order:** the same request gives bit-identical scores, also across 1, 2 and 4 threads. Scoring a pair next to other
   pairs moves its score by up to 0.00006, so only pairs that close to each other could swap between different requests.
-- **What a partial answer misses:** in the R3C holdout the 120 closest pairs hold 9 of the top 10 and 39 of the 44 pairs
-  above 2.125; the next request brings the rest.
+- **What a partial answer misses:** in the R3C holdout the 69 closest pairs hold 9 of the top 10 and 33 of the 44 pairs
+  above 2.125 (120 pairs: 9 and 39; 155 pairs: 10 and 43). Ranks count only the scored pairs, so the Reader's top 10 may
+  let in a pair from just below it: rank 11 with 69 pairs, rank 15 with 40.
 - **Calibration in float32:** the thresholds stay as they are. Against the stored R3C reference (250 pairs,
   bfloat16-era scores), the top 10 and the top 50 hold the same pairs, Spearman is 0.9998 and no mean score moves more
   than 0.19. One pair sitting exactly on 2.125 falls below it (44 pairs instead of 45), and ranks 19 and 21, one 1/32
@@ -229,8 +234,9 @@ Each Qwen reranker keeps an in-memory LRU of directional pair scores.
 Entries contain a SHA-256 digest of the model, revision and ordered titles, a score
 and expiry metadata. Completed batches survive cancellation. Restarting clears them.
 
-`STORY_RANKER_MAX_COMPUTE_SECONDS` defaults to 120 for POST /v1/rank after gate
-admission. When it ends, the local reranker answers with the pairs it has (above); with none, and for a hosted
+`STORY_RANKER_MAX_COMPUTE_SECONDS` defaults to 75 for POST /v1/rank after gate
+admission, because Nginx Proxy Manager closes a request that has sent nothing for 90 s (its default
+`proxy_read_timeout`). When it ends, the local reranker answers with the pairs it has (above); with none, and for a hosted
 reranker, the answer is HTTP 503 with `{"error":"ranking_timeout"}` and `Retry-After`. Checks occur before each
-Qwen batch, or between the two directions of a hosted reranker; a ranking that finishes is always answered. A missing or malformed value means 120. Ongoing inference can overrun the deadline. A detected
+Qwen batch, or between the two directions of a hosted reranker; a ranking that finishes is always answered. A missing or malformed value means 75. Ongoing inference can overrun the deadline. A detected
 plain-socket disconnect stops work without a response. TLS sockets skip this probe.
