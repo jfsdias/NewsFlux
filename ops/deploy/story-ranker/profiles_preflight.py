@@ -16,6 +16,7 @@ Ollama and every LiteLLM key at once:
     ACTIVE_PROFILES=id1,id2
     NEEDED_BACKENDS=litellm,ollama
     NEEDED_LITELLM_RERANKER=0|1
+    NEEDED_LOCAL_RERANKER=0|1
     NEEDED_LITELLM_KEY_FILE_ENVS=STORY_RANKER_LITELLM_API_KEY_FILE,STORY_RANKER_HOMEBRAIN_API_KEY_FILE
     LITELLM_GATEWAY=key_file_env=...|embed_aliases=a,b|rerank_aliases=a,b|alias_envs=ENV=value,...
 
@@ -125,6 +126,7 @@ def main(argv: list[str]) -> int:
 
     backends: set[str] = set()
     litellm_reranker = 0
+    local_reranker = 0
     gateways: dict[str, dict] = {}  # key_file_env -> {"embed": [], "rerank": [], "alias_envs": []}
     for profile_id in active:
         raw = known[profile_id]
@@ -135,6 +137,8 @@ def main(argv: list[str]) -> int:
         if isinstance(reranker_raw, dict) and reranker_raw.get("backend") == "litellm":
             backends.add("litellm")
             litellm_reranker = 1
+        if isinstance(reranker_raw, dict) and reranker_raw.get("backend") == "qwen":
+            local_reranker = 1
         embedding = litellm_spec(embedding_raw, profile_id, "embedding")
         reranker = litellm_spec(reranker_raw, profile_id, "reranker")
         for spec in (embedding, reranker):
@@ -148,6 +152,7 @@ def main(argv: list[str]) -> int:
     print("ACTIVE_PROFILES=" + ",".join(active))
     print("NEEDED_BACKENDS=" + ",".join(sorted(backends)))
     print(f"NEEDED_LITELLM_RERANKER={litellm_reranker}")
+    print(f"NEEDED_LOCAL_RERANKER={local_reranker}")
     if gateways:
         key_file_envs = list(gateways)
         print("NEEDED_LITELLM_KEY_FILE_ENVS=" + ",".join(key_file_envs))

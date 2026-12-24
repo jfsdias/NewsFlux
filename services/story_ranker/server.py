@@ -62,6 +62,7 @@ from services.story_ranker.adapters import (
     build_reranker_for_spec,
     build_runtime_provenance_receipt,
     configure_deterministic_cpu_runtime,
+    reranker_dtype,
     reranker_threads,
 )
 from services.story_ranker.core import (
@@ -786,6 +787,7 @@ def main() -> None:
     settings = ServerSettings.from_env()
     auth = MinifluxAuthService(AuthSettings.from_env())
     configure_deterministic_cpu_runtime(reranker_threads())
+    reranker_dtype()  # an invalid value must stop the start, not every ranking
     # Profiles come from the versioned profiles.json; the active set and the default come from the
     # environment (STORY_RANKER_PROFILES / STORY_RANKER_DEFAULT_PROFILE) and default to exactly the
     # behavior the legacy backend variables describe.

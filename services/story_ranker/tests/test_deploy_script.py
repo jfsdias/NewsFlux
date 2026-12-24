@@ -742,6 +742,22 @@ class StoryRankerDeployScriptTests(SidecarIPCases, unittest.TestCase):
                 self.assertNotEqual(code, 0, out)
                 self.assertIn(f"CODE={reason}\n", out)
 
+    def test_preflight_refuses_less_memory_than_the_local_reranker_needs_in_float32(self):
+        low = {"STORY_RANKER_MEMORY": "3g"}
+        hosted = self.homebrain_env(STORY_RANKER_PROFILES="homebrain-local", STORY_RANKER_DEFAULT_PROFILE="homebrain-local")
+        for name, env, blocked in (
+            ("server default", low, True),
+            ("qwen-local profile", {**low, "STORY_RANKER_PROFILES": "qwen-local"}, True),
+            ("just below 4 GB", {"STORY_RANKER_MEMORY": "4095m"}, True),
+            ("exactly 4 GB", {"STORY_RANKER_MEMORY": "4096m"}, False),
+            ("bfloat16 weights are half as big", {**low, "STORY_RANKER_RERANKER_DTYPE": "bfloat16"}, False),
+            ("no profile reranks locally", {**hosted, **low}, False),
+        ):
+            with self.subTest(name):
+                code, out = self.run_script("preflight", **env)
+                self.assertEqual("CODE=RERANKER_MEMORY_BELOW_4G\n" in out, blocked, out)
+                self.assertEqual(code != 0, blocked, out)
+
     def test_apply_joins_a_separate_ollama_network(self):
         code, out = self.run_script("apply", STORY_RANKER_OLLAMA_NETWORK="llm_net")
         self.assertEqual(code, 0, out)

@@ -115,6 +115,14 @@ class LoadTests(unittest.TestCase):
             self.load(), {"model_kwargs": {"dtype": "float32"}, "threads": 1, "omp": "1", "openblas": "1"}
         )
 
+    def test_an_invalid_format_stops_the_server_from_starting(self):
+        with patch.dict(os.environ, {"STORY_RANKER_RERANKER_DTYPE": "float16"}), \
+                patch.object(server.ServerSettings, "from_env"), patch.object(server, "AuthSettings"), \
+                patch.object(server, "MinifluxAuthService"), patch.object(server, "configure_deterministic_cpu_runtime"), \
+                patch.object(server.ProfileRegistry, "from_env", side_effect=AssertionError("went on to start")), \
+                self.assertRaisesRegex(ValueError, "STORY_RANKER_RERANKER_DTYPE"):
+            server.main()
+
     def test_dtype_and_threads_come_from_the_environment(self):
         calls = self.load(STORY_RANKER_RERANKER_DTYPE="bfloat16", STORY_RANKER_RERANKER_THREADS="4")
         self.assertEqual(calls, {"model_kwargs": {"dtype": "bfloat16"}, "threads": 4, "omp": "4", "openblas": "1"})
