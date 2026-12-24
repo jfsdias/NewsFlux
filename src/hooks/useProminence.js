@@ -39,30 +39,36 @@ const ttl = 600_000
 export function createTitleWindow() {
   let requested = -Infinity
   let rows = null
-  return {
-    read: (now) => (now - requested < ttl ? rows : null),
-    async refresh(fetchWindow, now) {
-      if (now - requested < ttl) {
+  let loading = null
+  const load = async (fetchWindow, now) => {
+    try {
+      const response = await fetchWindow()
+      if (response.offline || requested !== now) {
         return
       }
-      requested = now
-      rows = null
-      try {
-        const response = await fetchWindow()
-        if (response.offline || requested !== now) {
-          return
-        }
-        rows = response.entries.map(({ id, feed_id, title, url, status, published_at }) => ({
-          id,
-          feed_id,
-          title,
-          url,
-          status,
-          published_at,
-        }))
-      } catch {
-        // A missing window leaves the coverage terms neutral.
+      rows = response.entries.map(({ id, feed_id, title, url, status, published_at }) => ({
+        id,
+        feed_id,
+        title,
+        url,
+        status,
+        published_at,
+      }))
+    } catch {
+      // A missing window leaves the coverage terms neutral.
+    }
+  }
+  return {
+    read: (now) => (now - requested < ttl ? rows : null),
+    // Whoever asks while the window loads waits for that same request: a list drawn again in the
+    // meantime would otherwise go on with its own stories only, and nobody would ask again.
+    refresh(fetchWindow, now) {
+      if (now - requested >= ttl) {
+        requested = now
+        rows = null
+        loading = load(fetchWindow, now)
       }
+      return loading
     },
   }
 }

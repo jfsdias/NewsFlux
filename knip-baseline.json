@@ -1,6 +1,5 @@
 {
   "accepted": [
-    "exports|src/hooks/useProminence.js|createTitleWindow",
     "exports|src/hooks/useProminence.js|prominenceForPage"
   ]
 }

@@ -1,10 +1,10 @@
 import process from "node:process"
 
-import { cards } from "./support/app.js"
+import { cards, revisitFeedOne } from "./support/app.js"
 import { expect, test } from "./support/fixtures.js"
 
 /**
- * PROMINENCE-SRV-1..4 — phase 2a: the story ranker's cross-feed title-embedding pairs reinforce
+ * PROMINENCE-SRV-1..5 — phase 2a: the story ranker's cross-feed title-embedding pairs reinforce
  * coverage/readElsewhere on top of the phase-1 cross-feed window (POST
  * /api/story-candidates/v1/near-duplicates, same flag as feed triage's L2).
  *
@@ -83,26 +83,13 @@ const seedPartners = async (mock) => {
   return ids
 }
 
-const openFeedOne = async (openApp) => {
+const openFeedOne = async (openApp, { beforeOpen } = {}) => {
   const app = await openApp({ path: null, width: 1280, height: 900, settings: SETTINGS })
   await craftFeedOne(app.page)
+  await beforeOpen?.(app.page)
   await app.page.goto("/feed/1")
   await expect(cards(app.page).first()).toBeVisible()
   return app
-}
-
-// Re-seals the list with in-app navigations (to /starred and back via history): coming back is a
-// new scope that seals the page again, and the per-session record-id cache serves the
-// already-answered pairs synchronously. (/starred is empty here, so the detour scores nothing and
-// cannot skew the source statistics; /all would.)
-const reseal = async (page) => {
-  // /starred is empty in this dataset: visiting it scores nothing (no source-statistics pollution),
-  // and coming back re-seals /feed/1 as a new scope with the pairs cache already warm.
-  await page.locator('nav a[href="/starred"]').click()
-  await expect(page).toHaveURL(/\/starred$/)
-  await page.goBack()
-  await expect(page).toHaveURL(/\/feed\/1$/)
-  await expect(cards(page).first()).toBeVisible()
 }
 
 // Waits until the app sent its near-duplicates request (a faulted stand-in still receives the
@@ -135,7 +122,7 @@ test.describe("Prominence server pairs (PROMINENCE-SRV)", () => {
     if (RANKING_BUILD) {
       await waitForPairsRequest(mock)
     }
-    await reseal(page)
+    await revisitFeedOne(page)
 
     await expect(lead(page)).toBeVisible()
     if (RANKING_BUILD) {
@@ -168,7 +155,7 @@ test.describe("Prominence server pairs (PROMINENCE-SRV)", () => {
     if (RANKING_BUILD) {
       await waitForPairsRequest(mock)
     }
-    await reseal(page)
+    await revisitFeedOne(page)
     await expect(lead(page)).toBeVisible()
     await expect.poll(() => leadEntryId(page)).toBe(String(Y_ID))
 
@@ -194,7 +181,7 @@ test.describe("Prominence server pairs (PROMINENCE-SRV)", () => {
     if (RANKING_BUILD) {
       await waitForPairsRequest(mock)
     }
-    await reseal(page)
+    await revisitFeedOne(page)
     await expect(lead(page)).toBeVisible()
     await expect.poll(() => leadEntryId(page)).toBe(String(Y_ID))
 
@@ -217,7 +204,7 @@ test.describe("Prominence server pairs (PROMINENCE-SRV)", () => {
     await page.waitForTimeout(2000)
     if (RANKING_BUILD) {
       await waitForPairsRequest(mock)
-      await reseal(page)
+      await revisitFeedOne(page)
       // Flagged build: the pairs request carries X and the partners, and X leads once cached.
       const requests = await mock.nearDupRequests()
       expect(requests.length).toBeGreaterThanOrEqual(1)
@@ -226,7 +213,7 @@ test.describe("Prominence server pairs (PROMINENCE-SRV)", () => {
       await expect(lead(page)).toBeVisible()
       await expect.poll(() => leadEntryId(page)).toBe(String(X_ID))
     } else {
-      await reseal(page)
+      await revisitFeedOne(page)
       // Unflagged build: endpoint null means phase 1 only — zero requests, ever.
       const hits = await mock.requests()
       expect(hits.some((hit) => hit.includes("near-duplicates"))).toBe(false)
@@ -237,5 +224,34 @@ test.describe("Prominence server pairs (PROMINENCE-SRV)", () => {
     }
     expect(errors).toEqual([])
     expect(await mock.mutations()).toEqual([])
+  })
+
+  test("PROMINENCE-SRV-5: a list drawn again while the other sources load still asks with them", async ({
+    openApp,
+    mock,
+  }) => {
+    const partners = await seedPartners(mock)
+    const [p2, p3, p4] = partners
+    await mock.nearDupPairs(`${X_ID}:${p2}:0.93,${X_ID}:${p3}:0.9,${X_ID}:${p4}:0.88`)
+    const { page, errors } = await openFeedOne(openApp, {
+      beforeOpen: (target) =>
+        // The window of the last days of every source, on a slow connection.
+        target.route(/\/v1\/entries\?order=published_at&.*published_after=/, async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, 800))
+          await route.continue()
+        }),
+    })
+    await expect.poll(() => leadEntryId(page)).toBe(String(Y_ID))
+    if (RANKING_BUILD) {
+      await waitForPairsRequest(mock)
+      const [first] = await mock.nearDupRequests()
+      expect(first.ids).toEqual(expect.arrayContaining([X_ID, ...partners]))
+    } else {
+      await page.waitForTimeout(1200)
+      expect(await mock.nearDupRequests()).toEqual([])
+    }
+    await revisitFeedOne(page)
+    await expect.poll(() => leadEntryId(page)).toBe(String(RANKING_BUILD ? X_ID : Y_ID))
+    expect(errors).toEqual([])
   })
 })
