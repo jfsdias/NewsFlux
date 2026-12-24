@@ -321,6 +321,14 @@ class NearDuplicatesEndpointTests(unittest.TestCase):
             thread.join(10)
         self.assertEqual(answers, [200, 200, 200])
 
+    def test_a_refused_body_gives_its_place_back(self):
+        for path, good in self.TITLE_REQUESTS:
+            bad = {name: [{}] for name in good}
+            answers = [self.request("POST", path, bad)[0] for _ in range(ranker_server.TITLES_PER_ACCOUNT + 1)]
+            with self.subTest(path):
+                self.assertEqual(set(answers), {400})
+                self.assertEqual(self.request("POST", path, good)[0], 200)
+
     def test_near_duplicates_uses_the_active_profiles_threshold(self):
         # cosine(Same story A, Same story C) ~ 0.9799: above the default 0.92, below strict 0.99.
         # Raw pairs are reported down to the 0.85 review floor either way; the echoed

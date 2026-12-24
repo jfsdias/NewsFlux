@@ -5,7 +5,7 @@ Routes: GET /healthz, GET /v1/profiles, POST /v1/rank, POST /v1/near-duplicates,
 the caller's existing Miniflux API key (the same gate as the reading-signals sidecar) and run
 through a bounded, per-account fair queue, because one inference request keeps the CPU busy for a
 long time. Near-duplicates and affinity only compare title vectors, so they have a queue of their
-own and never wait for a ranking. /v1/triage-review uses the same auth and Origin checks, but talks to the LiteLLM gateway
+own and do not need the ranking's place. /v1/triage-review uses the same auth and Origin checks, but talks to the LiteLLM gateway
 (concurrency 1, 30 s timeout) instead of the queue.
 
 Ranking runs on a similarity profile: the client may pass a `profile` id in the request body, but only
