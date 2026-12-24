@@ -77,9 +77,10 @@ const boxAtRest = async (page) => {
   return last
 }
 
-// Two fingers are left out: what one finger does is the same code on every device. Wait for the
-// photo to stop before a tap that follows: in CI (Chromium on Linux) one that came 50ms after the
-// finger left, sooner than a person could, never reached its button.
+// Two fingers are left out: what one finger does is the same code on every device. The finger stops
+// before it leaves: after a flick over an area that does not scroll (touch-action), Chromium on Linux
+// takes the next tap, for up to a second or so, as the one that stops a scroll, and no click comes.
+// It does the same on a page with only a button.
 const swipeLeft = async (page) => {
   const { width, height } = page.viewportSize()
   const client = await page.context().newCDPSession(page)
@@ -93,6 +94,7 @@ const swipeLeft = async (page) => {
     })
     await page.waitForTimeout(16)
   }
+  await page.waitForTimeout(150)
   await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
   await client.detach()
 }
@@ -120,15 +122,12 @@ for (const { width, height } of [
     await expect(shownPhoto(page)).toHaveAttribute("src", /third/)
     // Nothing follows the last one.
     await expect(control(page, "Next image")).toBeDisabled()
-    await boxAtRest(page)
     await control(page, "Previous image").tap()
     await expect(counter(page)).toHaveText("2 / 3")
-    await boxAtRest(page)
     await control(page, "Next image").tap()
     await expect(counter(page)).toHaveText("3 / 3")
 
     // Closing leaves the reader at the photo that was open last.
-    await boxAtRest(page)
     await control(page, "Close").tap()
     await expect(viewer(page)).toHaveCount(0)
     await expect(inText(page, "third")).toBeInViewport({ ratio: 0.5 })
@@ -151,13 +150,8 @@ for (const { width, height } of [
     expect(moved.left).toBeLessThan(enlarged.left - 50)
     await expect(counter(page)).toHaveText("2 / 3")
 
-    const zoomOut = control(page, "Zoom out")
-    await expect(async () => {
-      if (await zoomOut.isEnabled()) {
-        await zoomOut.tap()
-      }
-      await expect(zoomOut).toBeDisabled({ timeout: 1000 })
-    }).toPass({ timeout: 10_000 })
+    await control(page, "Zoom out").tap()
+    await expect(control(page, "Zoom out")).toBeDisabled()
     const back = await boxAtRest(page)
     expect(back.width).toBeCloseTo(whole.width, 0)
     expect(back.left).toBeCloseTo(whole.left, 0)
