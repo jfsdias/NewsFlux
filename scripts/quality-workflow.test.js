@@ -15,6 +15,7 @@ import validatePackageScripts from "./package-script-contract.js"
 
 const WORKFLOW_PATH = new URL("../.github/workflows/quality.yaml", import.meta.url)
 const E2E_WORKFLOW_PATH = new URL("../.github/workflows/e2e.yaml", import.meta.url)
+const LIBRARY_AUDIT_PATH = new URL("../.github/workflows/library-audit.yaml", import.meta.url)
 const PACKAGE_PATH = new URL("../package.json", import.meta.url)
 const PINNED_ACTION = /^[\w.-]+\/[\w.-]+@[\da-f]{40}$/
 const SUPPORTED_NODE_VERSIONS = ["22", "24"]
@@ -504,3 +505,20 @@ for (const [file, read] of WORKFLOW_FILES) {
     }
   })
 }
+
+test("the weekly library audit is read-only, pinned and fails on a serious notice", () => {
+  const source = readFileSync(LIBRARY_AUDIT_PATH, "utf8")
+  const workflow = parse(source)
+  const job = workflow.jobs.audit
+
+  assert.equal(workflow.on.schedule.length, 1)
+  assert.ok(workflow.on.pull_request.paths.includes("pnpm-lock.yaml"))
+  assert.deepEqual(workflow.permissions, { contents: "read" })
+  assert.equal(job.permissions, undefined)
+  assert.ok([job, ...stepsOf(job)].every((node) => node.if === undefined))
+  assert.doesNotMatch(source, /secrets\.|continue-on-error|\|\| true/)
+  assert.deepEqual(runCommands(job), ["pnpm audit --prod --audit-level high"])
+  for (const step of stepsOf(job).filter((step) => step.uses)) {
+    assert.match(step.uses, PINNED_ACTION)
+  }
+})
