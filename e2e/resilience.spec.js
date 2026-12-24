@@ -18,7 +18,7 @@ const serverFailures = [
     "F12-1",
     "500",
     "an HTTP 500 from /v1/entries",
-    "The server could not load these articles. Please try again.",
+    "The server could not load these stories. Please try again.",
   ],
   [
     "F12-2",
@@ -149,7 +149,7 @@ test.describe("F12 Miniflux failures", () => {
     await context.route(`${mock.url}/**`, (route) => route.abort("connectionfailed"))
     await page.getByRole("button", { name: "Refresh" }).first().click()
     await expect(staleNotice(page)).toContainText(
-      "Could not refresh. Showing the articles already loaded.",
+      "Could not refresh. Showing the stories already loaded.",
     )
     expect(await entryIds(page)).toEqual(loadedIds)
     expect(await page.getByRole("alert").count()).toBe(0)
@@ -213,7 +213,7 @@ test.describe("F12 Miniflux failures", () => {
 
     releaseRefresh()
     await expect(staleNotice(page)).toContainText(
-      "Could not refresh. Showing the articles already loaded.",
+      "Could not refresh. Showing the stories already loaded.",
     )
     expect(await cards(page).count()).toBe(loadedCount)
     expect(await entryIds(page)).toEqual(loadedIds)
@@ -223,7 +223,7 @@ test.describe("F12 Miniflux failures", () => {
 
     await refreshButton.click()
     await expect(staleNotice(page)).toContainText(
-      "Could not refresh. Showing the articles already loaded.",
+      "Could not refresh. Showing the stories already loaded.",
     )
     expect(await entryIds(page), "malformed HTTP 200 keeps the committed list").toEqual(loadedIds)
     expect(await mock.mutations()).toHaveLength(mutationCount)

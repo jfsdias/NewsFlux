@@ -61,12 +61,12 @@ test.describe("F07 Search", () => {
     await response.finished()
     await expect.poll(() => entryIds(page)).toEqual([2])
     await expect(cards(page)).toHaveCount(1)
-    await expect(page.getByText("No matching articles")).not.toBeVisible()
+    await expect(page.getByText("No matching stories")).not.toBeVisible()
     await context.unrouteAll()
 
     expect(await mock.mutations()).toEqual([])
     await search("zzzzqqq")
-    await expect(page.getByText("No matching articles")).toBeVisible()
+    await expect(page.getByText("No matching stories")).toBeVisible()
   })
 })
 

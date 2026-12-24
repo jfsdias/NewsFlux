@@ -506,11 +506,10 @@ body:not([arco-theme="dark"]) .imm-backdrop__image {
   padding-bottom: 24px;
 }
 
-.article-end__nav--immersive {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
+/* One under the other at every width: Done beside the Next card would be stretched to its height, a
+   box of up to 190px on the open Fold. */
+.article-end__nav.article-end__nav--immersive {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .article-end__next-card {
@@ -681,7 +680,8 @@ body:not([arco-theme="dark"]) .imm-backdrop__image {
 .imm-stage .imm-footer {
   padding-block: 16px;
   box-shadow: 0 0 0 100vmax var(--imm-bg);
-  clip-path: inset(0 -100vmax);
+  /* Down to the end of the page too: the stage's own padding would leave a strip of another colour. */
+  clip-path: inset(0 -100vmax -100vmax);
 }
 .imm-footer .article-end__original {
   color: var(--imm-link);

@@ -11,8 +11,8 @@ import { isAppBadgeAvailable, showAppBadge } from "@/utils/app-badge"
  */
 const useAppBadge = () => {
   const { appIconBadge } = useStore(settingsState, { keys: ["appIconBadge"] })
-  const { loadState } = useStore(dataState, { keys: ["loadState"] })
-  const hasCounts = loadState.counts.hasSnapshot
+  const { knownCounts } = useStore(dataState, { keys: ["knownCounts"] })
+  const hasCounts = Boolean(knownCounts.unreadInfo)
   const unreadTotal = useStore(unreadTotalState)
   const active = appIconBadge && isAppBadgeAvailable()
 

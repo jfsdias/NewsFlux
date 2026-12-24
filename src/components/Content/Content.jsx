@@ -1,5 +1,4 @@
-import { Button } from "@arco-design/web-react"
-import { IconLeft, IconRight } from "@arco-design/web-react/icon"
+import { IconExclamation, IconLeft, IconRight } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { AnimatePresence } from "framer-motion"
@@ -15,6 +14,7 @@ import SearchAndSortBar from "@/components/Article/SearchAndSortBar"
 import MutedNotice from "@/components/Mutes/MutedNotice"
 import MuteSourceDialog from "@/components/Mutes/MuteSourceDialog"
 import FadeTransition from "@/components/ui/FadeTransition"
+import StateNotice from "@/components/ui/StateNotice"
 import UndoSlot from "@/components/ui/UndoSlot"
 import ReaderCommandsContext from "@/contexts/reader-commands-context"
 import useAppData from "@/hooks/useAppData"
@@ -594,23 +594,27 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
             {...readerSurfaceProps}
           >
             {currentEntryLoadError ? (
-              <div className="article-list-state article-load-error" role="alert">
-                <h1>{polyglot.t(`content.${getEntryLoadErrorKey(currentEntryLoadError)}`)}</h1>
-                <div className="article-list-state-copy">
-                  <Button
-                    type="primary"
-                    onClick={() => {
+              <StateNotice
+                problem
+                className="article-load-error"
+                icon={<IconExclamation />}
+                role="alert"
+                title={polyglot.t(`content.${getEntryLoadErrorKey(currentEntryLoadError)}`)}
+                titleAs="h1"
+                actions={[
+                  {
+                    label: polyglot.t("actions.retry"),
+                    onClick: () => {
                       setEntryLoadError(null)
                       void fetchSingleEntry(entryId)
-                    }}
-                  >
-                    {polyglot.t("actions.retry")}
-                  </Button>
-                  <Button onClick={() => navigate(extractBasePath(location.pathname))}>
-                    {polyglot.t("content.back_to_list")}
-                  </Button>
-                </div>
-              </div>
+                    },
+                  },
+                  {
+                    label: polyglot.t("content.back_to_list"),
+                    onClick: () => navigate(extractBasePath(location.pathname)),
+                  },
+                ]}
+              />
             ) : isArticleLoading ? (
               <div style={{ flex: 1 }} />
             ) : (

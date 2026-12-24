@@ -1,6 +1,8 @@
 import { Button } from "@arco-design/web-react"
+import { IconCheck, IconExclamation } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 
+import StateNotice from "@/components/ui/StateNotice"
 import { polyglotState } from "@/hooks/useLanguage"
 import { contentState } from "@/store/contentState"
 import { homeEssentialsEnabledState } from "@/store/homeEssentialsState"
@@ -140,18 +142,19 @@ const HomeStates = ({ initialError, isZeroUnread, refreshError, retryArticleList
   })
   if (initialError) {
     return (
-      <div className="home-state-error home-state-initial-error" role="alert">
-        <p>{polyglot.t(listErrorMessage(articleListErrorCategory))}</p>
-        <Button type="primary" onClick={() => void retryArticleList?.()}>
-          {polyglot.t("actions.retry")}
-        </Button>
-      </div>
+      <StateNotice
+        problem
+        actions={[{ label: polyglot.t("actions.retry"), onClick: () => void retryArticleList?.() }]}
+        icon={<IconExclamation />}
+        role="alert"
+        title={polyglot.t(listErrorMessage(articleListErrorCategory))}
+      />
     )
   }
 
   if (refreshError) {
     return (
-      <div className="home-state-error home-state-refresh-error" role="alert">
+      <div className="home-state-refresh-error" role="alert">
         <span>{polyglot.t(listErrorMessage(articleListErrorCategory))}</span>
         <Button size="small" onClick={() => void retryArticleList?.()}>
           {polyglot.t("actions.retry")}
@@ -162,14 +165,13 @@ const HomeStates = ({ initialError, isZeroUnread, refreshError, retryArticleList
 
   if (isZeroUnread) {
     return (
-      <div className="home-state-zero-unread" role="status">
-        <p className="home-state-zero-unread-title">
-          {polyglot.t("article_list.no_unread_stories")}
-        </p>
-        <p className="home-state-zero-unread-hint">
-          {polyglot.t("article_list.no_unread_hint_short")}
-        </p>
-      </div>
+      <StateNotice
+        body={polyglot.t("article_list.no_unread_hint_short")}
+        className="home-state-zero-unread"
+        icon={<IconCheck />}
+        role="status"
+        title={polyglot.t("article_list.no_unread_stories")}
+      />
     )
   }
 

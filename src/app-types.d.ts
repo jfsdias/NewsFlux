@@ -106,6 +106,8 @@ export interface DataState {
   unreadTodayCount: number
   starredCount: number
   historyCount: number
+  /** The counts above that the server has answered; the others are still their starting zero. */
+  knownCounts: Record<string, true>
   feedsData: Feed[]
   categoriesData: Category[]
   currentUser: User | null

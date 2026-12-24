@@ -252,6 +252,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("PANORAMA-SCOPE-") &&
         !id.startsWith("WHOLE-NAME-") &&
         !id.startsWith("OFFLINE-OFF-") &&
+        !id.startsWith("VISUAL-CLOSE-") &&
         !id.startsWith("OWNER-MARK-") &&
         !id.startsWith("READER-FIT-") &&
         !id.startsWith("CLOCK-BAND-") &&
@@ -271,7 +272,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 120)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 121)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -327,7 +328,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-SETTINGS-")).length, 7)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MOBILE-SOURCES-")).length, 13)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("WIDE-SPLIT-")).length, 6)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-BOOK-")).length, 16)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-BOOK-")).length, 17)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-SPLIT-")).length, 3)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("WIDE-SOURCES-")).length, 1)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("NF-MUTE-")).length, 2)
@@ -411,6 +412,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   }
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("WHOLE-NAME-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("OFFLINE-OFF-")).length, 1)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("VISUAL-CLOSE-")).length, 7)
   for (const id of [
     "WHOLE-NAME-1-420",
     "WHOLE-NAME-2-420",

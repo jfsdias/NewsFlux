@@ -3714,7 +3714,7 @@ const Harness = () => {
         assert(
           document
             .querySelector(".home-state-zero-unread")
-            ?.textContent.includes(englishPhrases.article_list.no_unread_articles),
+            ?.textContent.includes(englishPhrases.article_list.no_unread_stories),
           "Global zero state did not use the existing localized no-unread message",
         )
 

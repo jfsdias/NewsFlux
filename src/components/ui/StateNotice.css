@@ -1,0 +1,72 @@
+/* Empty and failed pages (StateNotice.jsx): one look on every screen. */
+.state-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 72px 32px 24px;
+  text-align: center;
+}
+
+.state-notice-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 16px;
+  border-radius: 50%;
+  background-color: var(--nf-accent-soft, var(--color-fill-2));
+  color: var(--nf-accent, rgb(var(--primary-6)));
+  font-size: 30px;
+}
+
+.state-notice-problem .state-notice-icon {
+  background-color: var(--nf-surface-raised, var(--color-fill-2));
+  color: var(--nf-text-secondary, var(--color-text-2));
+}
+
+/* Copy wraps at word boundaries; a word is split only when it cannot fit on a line by itself (long
+   unbroken strings such as URLs). */
+.state-notice :is(.state-notice-title, .state-notice-body) {
+  max-width: 34ch;
+  margin: 0;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.state-notice .state-notice-title {
+  color: var(--nf-text-primary, var(--color-text-1));
+  font: var(--nf-type-card-title);
+}
+
+.state-notice .state-notice-body {
+  margin-top: 6px;
+  color: var(--nf-text-secondary, var(--color-text-2));
+  font: var(--nf-type-body);
+}
+
+.state-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.state-notice-action.arco-btn {
+  min-height: 44px;
+  border: 1px solid var(--nf-accent-border, transparent);
+  border-radius: 22px;
+  background-color: var(--nf-accent-surface, var(--color-fill-2));
+  padding: 0 20px;
+  color: var(--nf-accent-text, rgb(var(--primary-6)));
+  font: var(--nf-type-label);
+  font-weight: 600;
+}
+
+/* The open book: the notice stays on the left page, clear of the crease. */
+.app[data-book-fold] .state-notice {
+  max-width: calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px) - 12px);
+}

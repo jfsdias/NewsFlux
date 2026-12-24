@@ -388,7 +388,7 @@ test("MOBILE-LIST-7: loading shows row skeletons and a failed refresh keeps the 
   await openOptionsMenu(page)
   await page.getByRole("menuitem", { name: /^Refresh/ }).click()
   await expect(
-    page.getByText("Could not refresh. Showing the articles already loaded."),
+    page.getByText("Could not refresh. Showing the stories already loaded."),
   ).toBeVisible()
   await expect(cards(page).first()).toBeVisible()
   await mock.fault("entries", "ok")

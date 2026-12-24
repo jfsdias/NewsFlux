@@ -494,22 +494,6 @@ button.sources-category-chevron:focus-visible {
 }
 
 /* ---------- states ---------- */
-.sources-state {
-  margin: 0 16px 12px;
-  border: 1px solid var(--nf-card-border);
-  border-radius: var(--nf-radius-row);
-  background-color: var(--nf-surface-card);
-  box-shadow: var(--nf-card-shadow);
-  padding: 24px 16px;
-  color: var(--nf-text-secondary);
-  text-align: center;
-}
-
-.sources-state p {
-  margin: 0 0 16px;
-  font: var(--nf-type-body);
-}
-
 .sources-body > .arco-skeleton {
   padding: 0 16px;
 }
@@ -816,10 +800,6 @@ button.sources-category-chevron:focus-visible {
 }
 .app[data-book-fold] .sources-body {
   max-width: none;
-}
-.app[data-book-fold] .sources-body > .sources-state {
-  max-width: var(--sources-left);
-  margin-inline: 0;
 }
 .app[data-book-fold] .sources-body > [aria-busy] {
   display: grid;

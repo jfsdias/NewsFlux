@@ -123,6 +123,31 @@ export const setDuplicateSelectionMode = (selectionMode) => {
   }
 }
 
+// The counts arrive after the first stories, or not at all: until then a list has no number to show,
+// and "0 unread" over a full list would be wrong. The header leaves out a negative count.
+const COUNT_PENDING = -1
+
+const isCountPending = ({ infoFrom, infoId }, { knownCounts, unreadInfo }, showStatus) => {
+  if (infoFrom === "starred") {
+    return !knownCounts[showStatus === "unread" ? "unreadStarredCount" : "starredCount"]
+  }
+  if (infoFrom === "history") {
+    return !knownCounts.historyCount
+  }
+  if (showStatus !== "unread") {
+    return false
+  }
+  if (infoFrom === "today") {
+    return !knownCounts.unreadTodayCount
+  }
+  if (infoFrom === "feed") {
+    return Boolean(infoId) && !knownCounts.unreadInfo && unreadInfo[infoId] === undefined
+  }
+  return (
+    (infoFrom === "all" || (infoFrom === "category" && Boolean(infoId))) && !knownCounts.unreadInfo
+  )
+}
+
 const serverCountState = computed(
   [contentState, dataState, unreadTotalState, settingsState, feedsState, visibleFeedsState],
   (content, data, unreadTotal, settings, feeds, visibleFeeds) => {
@@ -132,6 +157,9 @@ const serverCountState = computed(
     // Search and non-"today" date filters use query totals, not unfiltered sidebar counts.
     if (hasArticleListFilters(content)) {
       return total
+    }
+    if (isCountPending(content, data, showStatus)) {
+      return COUNT_PENDING
     }
     const { unreadStarredCount, unreadTodayCount, historyCount, starredCount } = data
 
@@ -152,11 +180,9 @@ const serverCountState = computed(
           return unreadTodayCount
         }
         case "feed": {
+          // Not from the feed itself: its list may answer before the sources do.
           const id = content.infoId
-          if (id) {
-            return feeds.find((feed) => feed.id === Number(id))?.unreadCount ?? 0
-          }
-          return total
+          return id ? (data.unreadInfo[id] ?? 0) : total
         }
         case "category": {
           const id = content.infoId
@@ -183,7 +209,7 @@ export const dynamicCountState = computed(
       showStatus === "unread"
         ? hidden.filter(({ entry }) => entry.status === "unread").length
         : hidden.length
-    return Math.max(0, count - hiddenCount)
+    return count === COUNT_PENDING ? COUNT_PENDING : Math.max(0, count - hiddenCount)
   },
 )
 

@@ -1,12 +1,12 @@
-import { Button, Result } from "@arco-design/web-react"
+import { IconExclamation } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useEffect } from "react"
 import { useNavigate, useRouteError } from "react-router"
 
+import StateNotice from "@/components/ui/StateNotice"
 import { polyglotState } from "@/hooks/useLanguage"
 import hideSpinner from "@/utils/loading"
 import { getSafeRequestErrorDetails } from "@/utils/safe-request-error"
-import "./ErrorPage.css"
 
 const ErrorPage = () => {
   const navigate = useNavigate()
@@ -23,14 +23,6 @@ const ErrorPage = () => {
           : errorDetails.status !== null && errorDetails.status >= 500
             ? "server"
             : "generic"
-  const resultStatus =
-    pageKey === "not_found"
-      ? "404"
-      : pageKey === "forbidden"
-        ? "403"
-        : pageKey === "server"
-          ? "500"
-          : "error"
   const recoveryPath = pageKey === "authentication" ? "/login" : "/"
   const recoveryLabel = pageKey === "authentication" ? "error_page.sign_in" : "error_page.back_home"
 
@@ -43,20 +35,19 @@ const ErrorPage = () => {
   }, [])
 
   return (
-    <div id="error-page" style={{ top: "30%", position: "relative" }}>
-      <Result
-        status={resultStatus}
-        subTitle={polyglot?.t(`error_page.${pageKey}_description`) ?? "Return home and try again."}
-        extra={[
-          <Button key="back" type="primary" onClick={() => navigate(recoveryPath)}>
-            {polyglot?.t(recoveryLabel) ?? "Back to Home"}
-          </Button>,
+    <div id="error-page" style={{ top: "15%", position: "relative" }}>
+      <StateNotice
+        problem
+        body={polyglot?.t(`error_page.${pageKey}_description`) ?? "Return home and try again."}
+        icon={<IconExclamation />}
+        title={polyglot?.t(`error_page.${pageKey}_title`) ?? "Page could not be opened"}
+        titleAs="h1"
+        actions={[
+          {
+            label: polyglot?.t(recoveryLabel) ?? "Back to Home",
+            onClick: () => navigate(recoveryPath),
+          },
         ]}
-        title={
-          <h1 style={{ color: "inherit", font: "inherit", margin: 0 }}>
-            {polyglot?.t(`error_page.${pageKey}_title`) ?? "Page could not be opened"}
-          </h1>
-        }
       />
     </div>
   )

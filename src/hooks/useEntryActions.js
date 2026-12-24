@@ -22,9 +22,9 @@ import {
   setEntries,
 } from "@/store/contentState"
 import {
+  adjustUnreadInfo,
   setHistoryCount,
   setStarredCount,
-  setUnreadInfo,
   setUnreadStarredCount,
   setUnreadTodayCount,
 } from "@/store/dataState"
@@ -173,13 +173,7 @@ const handleEntriesStatusUpdate = (entries, newStatus) => {
 
     setUnreadStarredCount((prev) => Math.max(0, prev + unreadStarredCountChange))
     setUnreadTodayCount((prev) => Math.max(0, prev + unreadTodayCountChange))
-    setUnreadInfo((prev) => {
-      const updatedInfo = { ...prev }
-      for (const [feedId, change] of Object.entries(feedCountChanges)) {
-        updatedInfo[feedId] = Math.max(0, (updatedInfo[feedId] ?? 0) + change)
-      }
-      return updatedInfo
-    })
+    adjustUnreadInfo(feedCountChanges)
 
     if (hasActiveEntry && activeContent?.status !== newStatus) {
       setActiveContent({ ...activeContent, status: newStatus })

@@ -21,6 +21,7 @@ const createDefaultValue = (sessionRevision = 0) => ({
   unreadTodayCount: 0,
   starredCount: 0,
   historyCount: 0,
+  knownCounts: {},
   feedsData: [],
   categoriesData: [],
   currentUser: null,
@@ -198,18 +199,32 @@ const incrementResourceRevision = (resourceRevisions, resource) => ({
   [resource]: resourceRevisions[resource] + 1,
 })
 
+const withKnownCounts = (knownCounts, fields) =>
+  fields.every((field) => knownCounts[field])
+    ? knownCounts
+    : { ...knownCounts, ...Object.fromEntries(fields.map((field) => [field, true])) }
+
 const createResourceFieldSetter = (fieldName, resource) => (updater) => {
   const currentState = dataState.get()
   const currentValue = currentState[fieldName]
   const nextValue = typeof updater === "function" ? updater(currentValue) : updater
+  // A total comes from the server; an updater only adjusts what is there.
+  const knownCounts =
+    resource === "counts" && typeof updater !== "function"
+      ? withKnownCounts(currentState.knownCounts, [fieldName])
+      : currentState.knownCounts
 
   if (Object.is(currentValue, nextValue)) {
+    if (knownCounts !== currentState.knownCounts) {
+      dataState.set({ ...currentState, knownCounts })
+    }
     return
   }
 
   dataState.set({
     ...currentState,
     [fieldName]: nextValue,
+    knownCounts,
     resourceRevisions: incrementResourceRevision(currentState.resourceRevisions, resource),
   })
 }
@@ -260,8 +275,16 @@ export const setDataResourceLoadState = (resource, loadStateChanges) => {
 export const commitCatalogData = ({ feedsData, categoriesData }) =>
   commitResourceData("catalog", { feedsData, categoriesData })
 
+// One of the two count requests may have failed: only the counts that came are known.
 export const commitCountsData = (countsData, error = null) =>
-  commitResourceData("counts", countsData, error)
+  commitResourceData(
+    "counts",
+    {
+      ...countsData,
+      knownCounts: withKnownCounts(dataState.get().knownCounts, Object.keys(countsData)),
+    },
+    error,
+  )
 
 export const commitIdentityData = (currentUser) => commitResourceData("identity", { currentUser })
 
@@ -287,6 +310,20 @@ export const setVerifiedServer = ({ authSessionKey, version }) => {
   })
 }
 export const setUnreadInfo = createResourceFieldSetter("unreadInfo", "counts")
+// Entries read or unread here change the counts by feed ID. A count the server has not answered yet
+// stays unknown: its answer will include them.
+export const adjustUnreadInfo = (changesByFeedId) => {
+  const { knownCounts } = dataState.get()
+  setUnreadInfo((previous) => {
+    const next = { ...previous }
+    for (const [feedId, change] of Object.entries(changesByFeedId)) {
+      if (knownCounts.unreadInfo || previous[feedId] !== undefined) {
+        next[feedId] = Math.max(0, (previous[feedId] ?? 0) + change)
+      }
+    }
+    return next
+  })
+}
 // The Unread list of "All" came back empty: no visible feed has anything unread, whatever the
 // per-feed counters (loaded before another client read the articles) still say.
 export const clearVisibleUnreadCounts = () => {
