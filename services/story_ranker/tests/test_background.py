@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from services.content_fallback.http_client import FetchError, HTTPResponse
 from services.story_ranker import background, core, server
-from services.story_ranker.background import PAUSE_SECONDS, RESUME_SECONDS, BackgroundRanker, HomeList
+from services.story_ranker.background import CHECK_SECONDS, PAUSE_SECONDS, RESUME_SECONDS, BackgroundRanker, HomeList
 from services.story_ranker.profiles import ProfileRegistry, parse_profiles
 from services.story_ranker.server import InferenceGate
 from services.story_ranker.tests import test_server as fixtures
@@ -139,7 +139,7 @@ class BackgroundTests(unittest.TestCase):
         return len(self.model._model.pairs)
 
     def test_a_request_after_the_work_scores_nothing(self):
-        self.assertEqual(self.work.cycle(), PAUSE_SECONDS)
+        self.assertEqual(self.work.cycle(), CHECK_SECONDS)
         self.assertEqual(self.scored(), 30)
         status, body, _ = self.request()
         self.assertEqual((status, len(body["candidates"]), body["partial"]), (200, 15, False))
@@ -157,8 +157,59 @@ class BackgroundTests(unittest.TestCase):
         self.assertEqual(self.scored(), 8)
         self.assertTrue(self.http.gate.acquire_idle(), "the slot is free again")
         self.http.gate.release_idle()
-        self.assertEqual(self.work.cycle(), PAUSE_SECONDS)
+        self.assertEqual(self.work.cycle(), CHECK_SECONDS)
         self.assertEqual(self.scored(), 30)
+
+    def test_the_same_list_is_not_ranked_again_until_the_pause_ends(self):
+        # The scores expire hours after their last use, so an unchanged list is still gone through now and then.
+        clock, turns = [1000.0], []
+        with patch.object(background, "time", Mock(monotonic=lambda: clock[0])), \
+                patch.object(background, "rank_story_candidates", lambda rows, **_: turns.append(len(rows))):
+            for seconds, expected in ((0, [6]), (CHECK_SECONDS, []), (PAUSE_SECONDS, [6]), (CHECK_SECONDS, [])):
+                with self.subTest(seconds):
+                    turns.clear()
+                    clock[0] += seconds
+                    self.assertEqual(self.work.cycle(), CHECK_SECONDS)
+                    self.assertEqual(turns, expected)
+            self.home = entries(7)
+            self.work.cycle()
+            self.assertEqual(turns, [7], "a new headline does not wait")
+
+    def test_a_turn_that_did_not_end_is_not_taken_as_done(self):
+        with patch.object(self.http.gate, "wanted", lambda: True):
+            self.assertEqual(self.work.cycle(), RESUME_SECONDS)
+        with patch.object(self.model._model, "predict", side_effect=FetchError("down")), \
+                self.assertLogs(background._LOGGER, "WARNING"):
+            self.work.cycle()
+        self.assertEqual(self.work.cycle(), CHECK_SECONDS)
+        self.assertEqual(self.scored(), 30)
+
+    def test_headlines_that_arrive_during_the_first_page_come_before_the_longer_list(self):
+        first, second = entries(150), entries(160)[10:]
+        lists, sizes = [first, second, second, second], []
+        self.work._home_list = lambda: lists.pop(0)
+        with patch.object(background, "rank_story_candidates", lambda rows, **_: sizes.append((rows[0]["id"], len(rows)))):
+            self.assertEqual(self.work.cycle(), 0)
+            self.assertEqual(sizes, [(first[0]["id"], 100)])
+            self.assertEqual(self.work.cycle(), CHECK_SECONDS)
+        self.assertEqual(sizes[1:], [(second[0]["id"], 100), (second[0]["id"], 150)])
+
+    def test_a_change_below_the_first_page_does_not_hold_back_the_longer_list(self):
+        reads, sizes = [entries(150 + more) for more in range(3)], []
+        self.work._home_list = lambda: reads.pop(0)
+        with patch.object(background, "rank_story_candidates", lambda rows, **_: sizes.append(len(rows))):
+            self.assertEqual(self.work.cycle(), CHECK_SECONDS)
+        self.assertEqual(sizes, [100, 150])
+
+    def test_after_a_nudge_the_same_list_is_ranked_again(self):
+        # The answer was cut short although the list was ready: some of its scores may have left the cache.
+        self.work.cycle()
+        self.model._cache.clear()
+        self.work.cycle()
+        self.assertEqual(self.scored(), 30)
+        self.work.nudge()
+        self.work.cycle()
+        self.assertEqual(self.scored(), 60)
 
     def test_it_waits_while_a_request_runs(self):
         self.assertTrue(self.http.gate.acquire("reader"))
@@ -290,7 +341,7 @@ class BackgroundTests(unittest.TestCase):
         http.get.return_value = HTTPResponse(200, {}, json.dumps({"entries": rows}).encode(), "")
         with patch.object(background, "read_private_key_file", lambda path: KEY):
             self.work._home_list = HomeList(fixtures.BASE, "/run/secrets/key", http=http)
-            self.assertEqual(self.work.cycle(), PAUSE_SECONDS)
+            self.assertEqual(self.work.cycle(), CHECK_SECONDS)
         prepared = self.scored()
         self.assertEqual(prepared, 30)
         sent = sorted(rows, key=lambda row: (-core.normalize_entries([

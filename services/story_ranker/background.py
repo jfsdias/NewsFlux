@@ -30,7 +30,10 @@ HOME_PATH = "/v1/entries?status=unread&order=published_at&direction=desc&limit=2
 # A reader sends whole Home pages, 200 entries at most. The candidates are the closest pairs of the list sent, so the
 # first page (100 by default) has pairs that the longer list leaves out: both are prepared, the first page first.
 LIST_SIZES = (100, 200)
-PAUSE_SECONDS = 600.0
+# Miniflux fetches the feeds in rounds, an hour apart by default: the list stays the same for a long time, then changes
+# at once. Reading it costs little next to ranking it, so that is done often and the ranking only when it changed.
+CHECK_SECONDS = 60.0
+PAUSE_SECONDS = 600.0  # after a failure; also when an unchanged list is ranked again, long before its scores expire
 RESUME_SECONDS = 15.0  # after giving the slot to a request, or finding it taken
 FETCH_TIMEOUT_SECONDS = 30.0
 MAX_LIST_BYTES = 16 * 1024 * 1024  # Miniflux sends the article bodies too; only four fields are kept
@@ -94,9 +97,12 @@ class BackgroundRanker:
         self._gate = gate
         self._home_list = home_list
         self._wake = threading.Event()
+        self._ready: list[dict] | None = None  # the list ranked to the end, and until when that is enough
+        self._ready_until = 0.0
 
     def nudge(self) -> None:
         """A reader got less than the whole ranking: go on now instead of at the next turn."""
+        self._ready = None  # even if the list is the same: its scores may have left the cache
         self._wake.set()
 
     def run(self) -> None:
@@ -110,9 +116,13 @@ class BackgroundRanker:
         try:
             _, runtime = self._service.resolve(self.profile_id)
             entries = self._home_list()
+            if entries == self._ready and started < self._ready_until:
+                return CHECK_SECONDS
             for size in sorted({min(size, len(entries)) for size in LIST_SIZES}):
                 if not self._rank(entries[:size], runtime):
                     return RESUME_SECONDS
+                if size < len(entries) and self._home_list()[:size] != entries[:size]:
+                    return 0.0  # the first page is another one by now, and it goes before the longer list
         except Exception as error:
             # RuntimeError is how the adapters and the HTTP client report, with codes only. Any other text could hold
             # a title. The profile stays available: readers judge it by their own requests.
@@ -121,8 +131,9 @@ class BackgroundRanker:
             )
             _LOGGER.warning("background ranking FAILED %s", reason)
             return PAUSE_SECONDS
+        self._ready, self._ready_until = entries, started + PAUSE_SECONDS
         _LOGGER.info("background ranking READY entries=%d seconds=%.0f", len(entries), time.monotonic() - started)
-        return PAUSE_SECONDS
+        return CHECK_SECONDS
 
     def _rank(self, entries: list[dict], runtime) -> bool:
         """Whether the list was ranked to the end; False when a request has or wants the slot."""
