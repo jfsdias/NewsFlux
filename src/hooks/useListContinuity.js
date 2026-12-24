@@ -159,5 +159,7 @@ export default function useListContinuity({
     })
     setCandidate(null)
   }, [candidate, index, suspendReadOnScroll, toVirtualIndex, virtualizerRef])
-  return { canResume: index >= 0, resume }
+  // A list opens at its first story: a place still on that one is less than half a screen away, not
+  // worth a button that pushes the list down.
+  return { canResume: index > 0, resume }
 }
