@@ -56,11 +56,12 @@ test("READER-VIDEO-1-420: a video that comes in parts plays to its end", async (
   await page.goto("/all/entry/1")
 
   // The opening shows the thumbnail, and the player is in the text all the same.
-  const opening = page.locator(".imm-hero__image")
-  await expect(opening).toHaveAttribute("src", THUMBNAIL)
-  await expect(opening).toHaveCSS("opacity", "1")
+  await expect(page.getByTestId("immersive-hero")).toHaveAttribute("data-image", "loaded")
+  await expect(page.locator(".imm-hero__image")).toHaveAttribute("src", THUMBNAIL)
   const video = page.locator(".article-body video")
   await video.scrollIntoViewIfNeeded()
+  // The app puts the parts together (hls.js): the address of the stream, there from the start, goes.
+  await expect.poll(() => video.evaluate(({ currentSrc }) => currentSrc)).toMatch(/^blob:/)
   const state = () =>
     video.evaluate(({ currentTime, duration, ended, error, videoWidth }) => ({
       currentTime,
@@ -70,8 +71,6 @@ test("READER-VIDEO-1-420: a video that comes in parts plays to its end", async (
       videoWidth,
     }))
   await expect.poll(state).toMatchObject({ videoWidth: 64, error: null, ended: false })
-  // The app puts the parts together (hls.js); the browser is not given the address of the stream.
-  expect(await video.evaluate(({ currentSrc }) => currentSrc)).toMatch(/^blob:/)
   const { duration } = await state()
   expect(duration).toBeGreaterThan(2)
   expect(duration).toBeLessThan(3)
