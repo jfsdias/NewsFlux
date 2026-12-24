@@ -199,3 +199,37 @@ test("READER-PHOTO-4-420: a reload with a photo open is the story, one step from
   await page.goBack()
   await expect(page).toHaveURL(/\/all$/)
 })
+
+test("READER-PHOTO-5-420: Back before the viewer is ready leaves nothing to open later", async ({
+  openApp,
+}) => {
+  const page = await openStory(openApp, { width: 420, height: 912 })
+  const story = page.url()
+  // The code of the viewer comes with the first photo; here it takes its time.
+  let release
+  const held = new Promise((resolve) => {
+    release = resolve
+  })
+  await page.route("**/ArticleLightbox-*.js", async (route) => {
+    await held
+    await route.continue()
+  })
+  const onPhotoEntry = () => page.evaluate(() => history.state?.nfPhotoViewer ?? false)
+  const arrived = page.waitForResponse(/ArticleLightbox-.*\.js/)
+  await page.getByRole("button", { name: "Preview image: The second photo" }).tap()
+  await expect.poll(onPhotoEntry).toBe(true)
+  await page.goBack()
+  await expect.poll(onPhotoEntry).toBe(false)
+  release()
+  await arrived
+  // Longer than the viewer takes to open.
+  await page.waitForTimeout(800)
+  await expect(page.locator(".yarl__portal")).toHaveCount(0)
+  expect(page.url()).toBe(story)
+
+  // The next photo opens and closes as always.
+  await openPhoto(page, "second")
+  await page.goBack()
+  await expect(viewer(page)).toHaveCount(0)
+  expect(page.url()).toBe(story)
+})
