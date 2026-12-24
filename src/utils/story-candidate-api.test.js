@@ -102,7 +102,7 @@ test("tells a refusal from a request that may be answered later", async () => {
   for (const fetchImpl of [
     answer(502),
     answer(504),
-    answer(429, { "retry-after": "5" }),
+    answer(429),
     answer(503, { "retry-after": "5" }),
     async () => {
       throw new TypeError("Load failed")

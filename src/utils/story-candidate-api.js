@@ -21,16 +21,16 @@ export const storyCandidateRankingEndpoint = (
 ) => (configured === "1" ? endpoint : null)
 
 // `refused` marks a failure that the same list would meet again. Without it the ranker did not get to
-// answer: the connection was lost, a proxy did not hear from it (502, 504), or it says itself that
-// asking later helps (Retry-After, with a full queue or a ranking that needs more time).
+// answer: the connection was lost, a proxy did not hear from it (502, 504), there were too many
+// requests (429), or it says itself that a later one helps (Retry-After).
+const PASSING_STATUSES = new Set([429, 502, 504])
 const refusal = (error) => Object.assign(error, { refused: true })
 
 const httpError = (response) => {
   const error = new Error(
     `Story candidate ranking failed with HTTP ${response?.status ?? "unknown"}`,
   )
-  const passes =
-    response?.status === 502 || response?.status === 504 || response?.headers?.has("retry-after")
+  const passes = PASSING_STATUSES.has(response?.status) || response?.headers?.has("retry-after")
   return passes ? error : refusal(error)
 }
 
