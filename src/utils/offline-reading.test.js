@@ -261,44 +261,50 @@ test("with offline reading off, a copy that went without the server proves nothi
   assert.equal(offlineState.get().servedOffline, true)
 })
 
-test("back online with offline reading off, stories shown from the copy are refreshed once", async () => {
-  globalThis.__offlineSettings.offlineArticleLimit = 0
-  let refreshes = 0
-  const { promise: refreshed, resolve: markRefreshed } = Promise.withResolvers()
-  const stop = startOfflineReading({
-    ready: new Promise(() => {}),
-    onReconnected: () => {
-      refreshes += 1
-      markRefreshed()
-    },
-  })
-  try {
-    offlineState.set({
-      ...offlineState.get(),
-      available: true,
-      servedOffline: true,
-      unreachable: true,
+test(
+  "back online with offline reading off, stories shown from the copy are refreshed once",
+  {
+    timeout: 5000,
+  },
+  async () => {
+    globalThis.__offlineSettings.offlineArticleLimit = 0
+    let refreshes = 0
+    const { promise: refreshed, resolve: markRefreshed } = Promise.withResolvers()
+    const stop = startOfflineReading({
+      ready: new Promise(() => {}),
+      onReconnected: () => {
+        refreshes += 1
+        markRefreshed()
+      },
     })
-    setPendingEntryChanges(new Map([[1, { status: "read" }]]))
+    try {
+      offlineState.set({
+        ...offlineState.get(),
+        available: true,
+        servedOffline: true,
+        unreachable: true,
+      })
+      setPendingEntryChanges(new Map([[1, { status: "read" }]]))
 
-    // Still no server: the change waits and the screen stays as it is.
-    runtime.replayed = { sent: 0, conflicts: 0, stopped: true }
-    windowEvents.dispatchEvent(new Event("online"))
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    assert.equal(refreshes, 0)
-    assert.equal(offlineState.get().servedOffline, true)
+      // Still no server: the change waits and the screen stays as it is.
+      runtime.replayed = { sent: 0, conflicts: 0, stopped: true }
+      windowEvents.dispatchEvent(new Event("online"))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      assert.equal(refreshes, 0)
+      assert.equal(offlineState.get().servedOffline, true)
 
-    runtime.replayed = { sent: 1, conflicts: 0 }
-    runtime.retired = { retired: true, answered: false }
-    windowEvents.dispatchEvent(new Event("online"))
-    await refreshed
-    assert.equal(refreshes, 1)
-    assert.equal(offlineState.get().servedOffline, false)
-    assert.equal(offlineState.get().unreachable, false)
-  } finally {
-    stop()
-  }
-})
+      runtime.replayed = { sent: 1, conflicts: 0 }
+      runtime.retired = { retired: true, answered: false }
+      windowEvents.dispatchEvent(new Event("online"))
+      await refreshed
+      assert.equal(refreshes, 1)
+      assert.equal(offlineState.get().servedOffline, false)
+      assert.equal(offlineState.get().unreachable, false)
+    } finally {
+      stop()
+    }
+  },
+)
 
 test("with offline reading off, changes that could not be sent stay in sight", async () => {
   globalThis.__offlineSettings.offlineArticleLimit = 0
@@ -309,4 +315,35 @@ test("with offline reading off, changes that could not be sent stay in sight", a
   assert.deepEqual(calls, [["retire"]])
   assert.equal(offlineState.get().pendingCount, 1)
   assert.equal(offlineState.get().available, true)
+})
+
+test("with the copy gone and nothing to send, the return of the connection refreshes the screen once", async () => {
+  globalThis.__offlineSettings.offlineArticleLimit = 0
+  runtime.retired = { retired: true, answered: false }
+  let refreshes = 0
+  const stop = startOfflineReading({
+    ready: new Promise(() => {}),
+    onReconnected: () => {
+      refreshes += 1
+    },
+  })
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+  try {
+    offlineState.set({ ...offlineState.get(), servedOffline: true, unreachable: true })
+    globalThis.navigator.onLine = false
+    globalThis.document.dispatchEvent(new Event("visibilitychange"))
+    await settle()
+    assert.equal(refreshes, 0)
+
+    globalThis.navigator.onLine = true
+    windowEvents.dispatchEvent(new Event("online"))
+    await settle()
+    assert.equal(refreshes, 1)
+    // The refresh failed: the next return does not repeat it by itself.
+    globalThis.document.dispatchEvent(new Event("visibilitychange"))
+    await settle()
+    assert.equal(refreshes, 1)
+  } finally {
+    stop()
+  }
 })

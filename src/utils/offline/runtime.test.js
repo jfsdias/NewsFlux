@@ -587,6 +587,59 @@ test("turning offline reading off sends what another tab left waiting", async ()
   assert.deepEqual(await store.getAll("actions"), [])
 })
 
+test("a tab that saw no copy yet does not erase what another tab left waiting", async () => {
+  const early = setup()
+  const { imageCache, server, store } = early
+  assert.equal(await early.runtime.isAvailable(), false)
+  const other = setup({ imageCache, server, store })
+  await other.runtime.sync()
+  await other.runtime.enqueueEntryUpdates([2], { starred: true })
+
+  server.fail = networkError
+  assert.deepEqual(await early.runtime.retire(), { retired: false, answered: false })
+  const kept = await store.getAll("actions")
+  assert.equal(kept.length, 1)
+
+  server.fail = null
+  assert.deepEqual(await early.runtime.retire(), { retired: true, answered: true })
+  assert.deepEqual(server.puts, [{ entry_ids: [2], starred: true }])
+})
+
+test("a change another tab makes while the waiting ones are sent keeps the copy", async () => {
+  const { imageCache, runtime, server, store } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+  const other = setup({ imageCache, server, store })
+  const { put } = server
+  server.put = async (...request) => {
+    await put(...request)
+    server.put = put
+    await other.runtime.enqueueEntryUpdates([3], { starred: true })
+  }
+
+  assert.deepEqual(await runtime.retire(), { retired: false, answered: true })
+  const kept = await store.getAll("actions")
+  assert.deepEqual(
+    kept.map(({ entryId }) => entryId),
+    [3],
+  )
+  assert.deepEqual(await runtime.retire(), { retired: true, answered: true })
+  assert.deepEqual(server.puts, [
+    { entry_ids: [1], status: "read" },
+    { entry_ids: [3], starred: true },
+  ])
+})
+
+test("a change is refused once another tab has removed the copy", async () => {
+  const { imageCache, runtime, server, store } = setup()
+  await runtime.sync()
+  const other = setup({ imageCache, server, store })
+  assert.deepEqual(await other.runtime.retire(), { retired: true, answered: false })
+
+  assert.equal(await runtime.enqueueEntryUpdates([1], { status: "read" }), false)
+  assert.deepEqual(await store.getAll("actions"), [])
+})
+
 test("with offline reading off, what an interrupted sync or removal left goes too", async () => {
   const { runtime, server, imageCache, store } = setup({ limit: 0 })
   await store.write("entries", { put: [{ id: 1, entry: makeEntry(1) }] })

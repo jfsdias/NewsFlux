@@ -137,6 +137,14 @@ export const createOfflineRuntime = ({
     return account.meta
   }
 
+  // Every tab shares the storage, and `account` and `records` are only what this one last saw of it.
+  // What decides on a waiting change reads them again: another tab may have added one, made the copy
+  // or removed it.
+  const reactivate = () => {
+    account = null
+    return activate()
+  }
+
   const loadEntries = async () => {
     if (!entries) {
       const store = await getStore()
@@ -288,6 +296,7 @@ export const createOfflineRuntime = ({
   // offline copy to hold it, so the caller reports the failure as before.
   const enqueueEntryUpdates = (entryIds, updates) =>
     exclusive(async () => {
+      await reactivate()
       if (!(await isAvailable())) {
         return false
       }
@@ -587,6 +596,7 @@ export const createOfflineRuntime = ({
   const retire = () =>
     exclusive(async () => {
       const store = await getStore()
+      await reactivate()
       if (!(await isAvailable())) {
         if (account) {
           // An interrupted sync, an interrupted removal or another tab may have left articles or
@@ -595,11 +605,10 @@ export const createOfflineRuntime = ({
         }
         return { retired: false, answered: false }
       }
-      // Another tab writes to the same storage, and this one has only seen its own changes.
-      await loadRecords(store)
       const answered = records.size > 0
       const { stopped } = await replayLocked()
       if (!stopped) {
+        // What another tab added while these were being sent waits for the next time.
         await loadRecords(store)
       }
       if (records.size > 0) {

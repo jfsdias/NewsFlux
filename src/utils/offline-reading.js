@@ -164,6 +164,7 @@ export const syncOfflineCopy = async () => {
     return "skipped"
   }
   if (getSettings("offlineArticleLimit") <= 0) {
+    lastSyncAt = Date.now()
     await retireOfflineCopy()
     return "skipped"
   }
@@ -205,8 +206,10 @@ export const startOfflineReading = ({ ready, onReconnected }) => {
         }
       }
       await syncOfflineCopy()
-      const { servedOffline, unreachable } = offlineState.get()
-      if (!stopped && !unreachable && servedOffline) {
+      const { available, servedOffline, unreachable } = offlineState.get()
+      // With the copy gone nothing above asked the server: the refresh finds out, once.
+      const canRefresh = !unreachable || (!available && !isBrowserOffline())
+      if (!stopped && canRefresh && servedOffline) {
         clearServedOffline()
         onReconnected()
       }
