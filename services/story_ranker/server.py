@@ -62,6 +62,8 @@ from services.story_ranker.adapters import (
     build_reranker_for_spec,
     build_runtime_provenance_receipt,
     configure_deterministic_cpu_runtime,
+    reranker_dtype,
+    reranker_threads,
 )
 from services.story_ranker.core import (
     AffinityValidationError,
@@ -362,13 +364,18 @@ def _client_gone(connection: socket.socket) -> bool:
         return False
 
 
+# Nginx Proxy Manager, in front of the Reader, closes a request that has sent nothing for 90 s by default. The deadline is
+# checked before each batch, so the answer needs room for the batch that is running when it ends.
+MAX_COMPUTE_SECONDS = 75.0
+
+
 def _max_compute_seconds(environ) -> float:
-    """STORY_RANKER_MAX_COMPUTE_SECONDS; a missing, malformed or non-positive value means 120."""
+    """STORY_RANKER_MAX_COMPUTE_SECONDS; a missing, malformed or non-positive value means MAX_COMPUTE_SECONDS."""
     try:
-        value = float(environ.get("STORY_RANKER_MAX_COMPUTE_SECONDS", "120"))
+        value = float(environ.get("STORY_RANKER_MAX_COMPUTE_SECONDS", MAX_COMPUTE_SECONDS))
     except (TypeError, ValueError):
-        return 120.0
-    return value if math.isfinite(value) and value > 0 else 120.0
+        return MAX_COMPUTE_SECONDS
+    return value if math.isfinite(value) and value > 0 else MAX_COMPUTE_SECONDS
 
 
 def make_handler(
@@ -517,12 +524,13 @@ def make_handler(
                 )
                 if self.path == "/v1/rank":
                     deadline = time.monotonic() + _max_compute_seconds(service.environ)
-                    disconnected = False
+                    disconnected = partial = False
 
                     def should_stop() -> bool:
-                        nonlocal disconnected
+                        nonlocal disconnected, partial
                         disconnected = _client_gone(self.connection)
-                        return disconnected or time.monotonic() >= deadline
+                        partial = time.monotonic() >= deadline
+                        return disconnected or partial
 
                     candidates = rank_story_candidates(
                         entries,
@@ -532,6 +540,11 @@ def make_handler(
                         candidate_k=CANDIDATE_K,
                         window_hours=PAIR_WINDOW_HOURS,
                     )
+                    if disconnected:
+                        raise RankingStopped
+                    if partial:
+                        # The time ended first. What was scored stays cached, so the next request goes further.
+                        _LOGGER.info("/v1/rank PARTIAL pairs=%d", len(candidates))
                 else:
                     # Raw pairs are reported down to the review floor (0.85), so the client can
                     # send the [0.85, near_dup_min_cosine) band to the triage LLM review; the
@@ -594,6 +607,7 @@ def make_handler(
                     "model": runtime.contract.get(),
                     "profile": profile.id,
                     "thresholds": profile.thresholds,
+                    "partial": partial,
                     "persistent_state": False,
                 }
             else:
@@ -772,7 +786,8 @@ def main() -> None:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO").upper(), format="%(message)s")
     settings = ServerSettings.from_env()
     auth = MinifluxAuthService(AuthSettings.from_env())
-    configure_deterministic_cpu_runtime()
+    configure_deterministic_cpu_runtime(reranker_threads())
+    reranker_dtype()  # an invalid value must stop the start, not every ranking
     # Profiles come from the versioned profiles.json; the active set and the default come from the
     # environment (STORY_RANKER_PROFILES / STORY_RANKER_DEFAULT_PROFILE) and default to exactly the
     # behavior the legacy backend variables describe.

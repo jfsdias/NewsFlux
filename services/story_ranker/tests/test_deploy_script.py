@@ -368,6 +368,7 @@ class StoryRankerDeployScriptTests(SidecarIPCases, unittest.TestCase):
             "STORY_RANKER_LITELLM_API_KEY_FILE=/run/secrets/story-ranker-litellm-key",
             "STORY_RANKER_LITELLM_EMBED_WORKERS=1",
             "STORY_RANKER_RERANKER_BACKEND=qwen",
+            "STORY_RANKER_RERANKER_THREADS=1",
             "NEWSFLUX_AI_MINIFLUX_BASE_URL=https://miniflux.example.test",
             "NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS=",
             "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=https://news.example.test",
@@ -683,6 +684,7 @@ class StoryRankerDeployScriptTests(SidecarIPCases, unittest.TestCase):
         self.assertEqual((self.release / "story-ranker.env").read_text().splitlines(), [
             "OLLAMA_BASE_URL=http://ollama.example.test:11434",
             "STORY_RANKER_RERANKER_BACKEND=qwen",
+            "STORY_RANKER_RERANKER_THREADS=1",
             "NEWSFLUX_AI_MINIFLUX_BASE_URL=https://miniflux.example.test",
             "NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS=",
             "NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=https://news.example.test",
@@ -712,6 +714,52 @@ class StoryRankerDeployScriptTests(SidecarIPCases, unittest.TestCase):
                 self.assertTrue(call.startswith("inspect "), call)
             if call.startswith(("create", "start", "rm", "network connect")):
                 self.assertIn(CONTAINER, call)
+
+    def test_apply_runs_the_local_reranker_on_the_whole_cpus_of_the_limit(self):
+        for cpus, threads in (("1", "1"), ("0.5", "1"), ("3.5", "3")):
+            with self.subTest(cpus=cpus):
+                code, out = self.run_script("apply", STORY_RANKER_CPUS=cpus)
+                self.assertEqual(code, 0, out)
+                env = (self.release / "story-ranker.env").read_text().splitlines()
+                self.assertIn(f"STORY_RANKER_RERANKER_THREADS={threads}", env)
+                self.assertFalse([line for line in env if "DTYPE" in line], env)
+
+    def test_apply_passes_the_local_reranker_settings_through(self):
+        settings = {"STORY_RANKER_RERANKER_DTYPE": "bfloat16", "STORY_RANKER_RERANKER_THREADS": "2"}
+        code, out = self.run_script("apply", STORY_RANKER_PROFILES="qwen-local", **settings)
+        self.assertEqual(code, 0, out)
+        env = (self.release / "story-ranker.env").read_text().splitlines()
+        for name, value in settings.items():
+            self.assertIn(f"{name}={value}", env)
+        self.assertIn("RERANKER_RUNTIME=dtype=bfloat16 threads=2\n", out)
+
+    def test_invalid_local_reranker_settings_block_the_preflight(self):
+        for name, value, reason in (
+            ("STORY_RANKER_RERANKER_DTYPE", "float16", "RERANKER_DTYPE_INVALID"),
+            ("STORY_RANKER_RERANKER_THREADS", "0", "RERANKER_THREADS_INVALID"),
+            ("STORY_RANKER_RERANKER_THREADS", "65", "RERANKER_THREADS_INVALID"),
+            ("STORY_RANKER_RERANKER_DTYPE", "float32\nEVIL=1", "RERANKER_DTYPE_INVALID"),
+        ):
+            with self.subTest(name=name, value=value):
+                code, out = self.run_script("preflight", **{name: value})
+                self.assertNotEqual(code, 0, out)
+                self.assertIn(f"CODE={reason}\n", out)
+
+    def test_preflight_refuses_less_memory_than_the_local_reranker_needs_in_float32(self):
+        low = {"STORY_RANKER_MEMORY": "3g"}
+        hosted = self.homebrain_env(STORY_RANKER_PROFILES="homebrain-local", STORY_RANKER_DEFAULT_PROFILE="homebrain-local")
+        for name, env, blocked in (
+            ("server default", low, True),
+            ("qwen-local profile", {**low, "STORY_RANKER_PROFILES": "qwen-local"}, True),
+            ("just below 4 GB", {"STORY_RANKER_MEMORY": "4095m"}, True),
+            ("exactly 4 GB", {"STORY_RANKER_MEMORY": "4096m"}, False),
+            ("bfloat16 weights are half as big", {**low, "STORY_RANKER_RERANKER_DTYPE": "bfloat16"}, False),
+            ("no profile reranks locally", {**hosted, **low}, False),
+        ):
+            with self.subTest(name):
+                code, out = self.run_script("preflight", **env)
+                self.assertEqual("CODE=RERANKER_MEMORY_BELOW_4G\n" in out, blocked, out)
+                self.assertEqual(code != 0, blocked, out)
 
     def test_apply_joins_a_separate_ollama_network(self):
         code, out = self.run_script("apply", STORY_RANKER_OLLAMA_NETWORK="llm_net")

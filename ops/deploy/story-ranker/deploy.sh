@@ -33,7 +33,9 @@
 #      deploy wires them all: the Ollama network AND the egress network with the LiteLLM key file] \
 #     [STORY_RANKER_DEFAULT_PROFILE=<profile id>; default: the active profile matching the backend
 #      variables above, so a deployment that sets nothing behaves exactly as before] \
-#     [STORY_RANKER_CPUS=2] [STORY_RANKER_MEMORY=4g] [STORY_RANKER_PIDS=256] \
+#     [STORY_RANKER_CPUS=2] [STORY_RANKER_MEMORY=4g; the least the local Qwen reranker takes in float32] [STORY_RANKER_PIDS=256] \
+#     [STORY_RANKER_RERANKER_THREADS=1..64; threads of the local Qwen reranker. Default: the whole CPUs of STORY_RANKER_CPUS] \
+#     [STORY_RANKER_RERANKER_DTYPE=float32|bfloat16; default float32. bfloat16 only on a CPU with avx512_bf16 or amx_bf16] \
 #     bash deploy.sh preflight
 #   sudo -E APPROVED_SHA=<40-hex commit on main> <same variables> bash deploy.sh apply
 #   sudo -E APPROVED_SHA=<the applied commit> bash deploy.sh rollback
@@ -165,6 +167,10 @@ DEFAULT_PROFILE="${STORY_RANKER_DEFAULT_PROFILE:-}"
 CPUS="${STORY_RANKER_CPUS:-2}"
 MEMORY="${STORY_RANKER_MEMORY:-4g}"
 PIDS="${STORY_RANKER_PIDS:-256}"
+# The local Qwen reranker (services/story_ranker/adapters.py has the defaults). Empty threads means the whole CPUs of
+# STORY_RANKER_CPUS, set by the preflight; the format reaches the sidecar only when it is given.
+RERANKER_DTYPE="${STORY_RANKER_RERANKER_DTYPE:-}"
+RERANKER_THREADS="${STORY_RANKER_RERANKER_THREADS:-}"
 NETWORK_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$'
 HTTPS_HOST_RE='^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$'
 DOCKER_HTTP_RE='^http://[a-z0-9][a-z0-9_-]{0,62}:[0-9]{1,5}$' # a container on the egress network, by name
@@ -187,7 +193,7 @@ preflight() {
   # validated against profiles.json first — unknown/duplicate ids or a default outside the active set
   # block here, before any container change. (Globals, not local: apply reuses them after preflight.)
   local profile_gates profile_code
-  NEEDS_OLLAMA=0 NEEDS_LITELLM=0 NEEDED_LITELLM_RERANKER=0 NEEDED_BACKENDS=""
+  NEEDS_OLLAMA=0 NEEDS_LITELLM=0 NEEDED_LITELLM_RERANKER=0 NEEDED_LOCAL_RERANKER=0 NEEDED_BACKENDS=""
   NEEDED_KEY_FILE_ENVS=""
   LITELLM_GATEWAYS=() # global: apply reuses the parsed gateway lines
   if [[ -n "$PROFILES" ]]; then
@@ -199,6 +205,7 @@ preflight() {
     printf '%s\n' "$profile_gates"
     NEEDED_BACKENDS="$(sed -n 's/^NEEDED_BACKENDS=//p' <<<"$profile_gates")"
     NEEDED_LITELLM_RERANKER="$(sed -n 's/^NEEDED_LITELLM_RERANKER=//p' <<<"$profile_gates")"
+    NEEDED_LOCAL_RERANKER="$(sed -n 's/^NEEDED_LOCAL_RERANKER=//p' <<<"$profile_gates")"
     NEEDED_KEY_FILE_ENVS="$(sed -n 's/^NEEDED_LITELLM_KEY_FILE_ENVS=//p' <<<"$profile_gates")"
     mapfile -t LITELLM_GATEWAYS < <(sed -n 's/^LITELLM_GATEWAY=//p' <<<"$profile_gates")
     case ",$NEEDED_BACKENDS," in *",ollama,"*) NEEDS_OLLAMA=1 ;; esac
@@ -208,6 +215,7 @@ preflight() {
     [[ "$BACKEND" == ollama ]] && NEEDS_OLLAMA=1
     [[ "$BACKEND" == litellm ]] && NEEDS_LITELLM=1
     [[ "$RERANKER_BACKEND" == litellm ]] && NEEDED_LITELLM_RERANKER=1
+    [[ "$RERANKER_BACKEND" == qwen ]] && NEEDED_LOCAL_RERANKER=1
     [[ "$NEEDS_LITELLM" == 1 ]] && NEEDED_KEY_FILE_ENVS="STORY_RANKER_LITELLM_API_KEY_FILE"
   fi
   if [[ "$RERANKER_BACKEND" == litellm || "$NEEDED_LITELLM_RERANKER" == 1 ]]; then
@@ -257,6 +265,15 @@ preflight() {
   awk -v c="$CPUS" 'BEGIN { exit !(c > 0) }' || die PREFLIGHT CPUS_INVALID
   [[ "$MEMORY" =~ ^[1-9][0-9]*[mMgG]$ ]] || die PREFLIGHT MEMORY_INVALID
   [[ "$PIDS" =~ ^[1-9][0-9]*$ ]] || die PREFLIGHT PIDS_INVALID
+  [[ "$RERANKER_DTYPE" =~ ^(float32|bfloat16)?$ ]] || die PREFLIGHT RERANKER_DTYPE_INVALID
+  # Nothing else would notice: the model loads at the first ranking, long after the health check.
+  if [[ "$NEEDED_LOCAL_RERANKER" == 1 && "$RERANKER_DTYPE" != bfloat16 ]]; then
+    (( $(memory_mb "$MEMORY") >= 4096 )) || die PREFLIGHT RERANKER_MEMORY_BELOW_4G
+  fi
+  if [[ -z "$RERANKER_THREADS" ]]; then
+    RERANKER_THREADS="$(awk -v c="$CPUS" 'BEGIN { n = int(c); print (n < 1 ? 1 : n > 64 ? 64 : n) }')"
+  fi
+  [[ "$RERANKER_THREADS" =~ ^([1-9]|[1-5][0-9]|6[0-4])$ ]] || die PREFLIGHT RERANKER_THREADS_INVALID
   [[ -f "$GATEWAY_PY" ]] || die PREFLIGHT GATEWAY_HELPER_MISSING
   local network
   for network in "$READER_NETWORK" "$EGRESS_NETWORK" "$OLLAMA_NETWORK"; do
@@ -633,6 +650,8 @@ fi
     printf 'STORY_RANKER_RERANKER_BACKEND=%s\n' "$RERANKER_BACKEND"
     if [[ "$RERANKER_BACKEND" == litellm ]]; then printf 'STORY_RANKER_RERANKER_MODEL_ALIAS=%s\n' "$RERANKER_ALIAS"; fi
   fi
+  printf 'STORY_RANKER_RERANKER_THREADS=%s\n' "$RERANKER_THREADS"
+  [[ -n "$RERANKER_DTYPE" ]] && printf 'STORY_RANKER_RERANKER_DTYPE=%s\n' "$RERANKER_DTYPE"
   printf 'NEWSFLUX_AI_MINIFLUX_BASE_URL=%s\n' "${MINIFLUX_URL%/}"
   printf 'NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS=%s\n' "$FORMER_URLS"
   printf 'NEWSFLUX_AI_ALLOWED_WEB_ORIGINS=%s\n' "$ORIGINS"
@@ -689,6 +708,7 @@ printf '%s\n' "$APPROVED_SHA" >"$STATE_ROOT/CURRENT"
   else echo "LITELLM_EMBEDDING_ALIAS=$EMBEDDING_ALIAS dimension=1024"; fi
   if [[ "$RERANKER_BACKEND" == litellm ]]; then echo "RERANKER=litellm $RERANKER_ALIAS"
   else echo "RERANKER=qwen local CPU"; fi
+  echo "RERANKER_RUNTIME=dtype=${RERANKER_DTYPE:-default} threads=$RERANKER_THREADS"
   if [[ -n "$PROFILES" ]]; then echo "PROFILES=$PROFILES DEFAULT_PROFILE=${DEFAULT_PROFILE:-auto} NEEDED_BACKENDS=$NEEDED_BACKENDS"; fi
   if [[ "$NEEDS_LITELLM" == 1 ]]; then echo "LITELLM_KEY_FILE_ENVS=$NEEDED_KEY_FILE_ENVS"; fi
   while IFS= read -r line; do echo "PROTECTED=$line"; done <<<"$protected_before"

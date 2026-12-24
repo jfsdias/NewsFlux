@@ -151,7 +151,11 @@ def _finite_scores(scores: Sequence[float], expected_count: int) -> list[float]:
 
 
 class RankingStopped(Exception):
-    """Cooperative stop requested by the caller."""
+    """Cooperative stop requested by the caller. `scores` has one item per requested pair, None where not scored."""
+
+    def __init__(self, scores: Sequence[float | None] = ()) -> None:
+        super().__init__()
+        self.scores = list(scores)
 
 
 class AffinityValidationError(ValueError):
@@ -281,6 +285,11 @@ def rank_story_candidates(
     candidate_k: int = CANDIDATE_K,
     window_hours: int = PAIR_WINDOW_HOURS,
 ) -> list[dict]:
+    """The closest cross-feed pairs, best reranker score first.
+
+    When `should_stop` ends an interruptible reranker early, the answer ranks the pairs that were scored in both
+    directions; the closest pairs go first, so those are the ones it has. With none, RankingStopped is raised.
+    """
     if candidate_k <= 0:
         raise ValueError("candidate_k must be positive")
     if window_hours <= 0:
@@ -341,12 +350,26 @@ def rank_story_candidates(
     def score_direction(pairs):
         if should_stop and should_stop():
             raise RankingStopped
-        interruptible = getattr(reranker, "score_interruptible", None)
-        scores = interruptible(pairs, should_stop) if should_stop and interruptible else reranker.score(pairs)
-        return _finite_scores(scores, len(candidates))
+        return _finite_scores(reranker.score(pairs), len(candidates))
 
-    scores_ab = score_direction(ab_pairs)
-    scores_ba = score_direction(ba_pairs)
+    interruptible = getattr(reranker, "score_interruptible", None) if should_stop else None
+    if interruptible:
+        # Both directions of a pair side by side, so that an early stop leaves whole pairs.
+        both = [pair for directions in zip(ab_pairs, ba_pairs) for pair in directions]
+        try:
+            scores = interruptible(both, should_stop)
+        except RankingStopped as stopped:
+            scores = stopped.scores
+            scored = [None not in scores[index:index + 2] for index in range(0, len(scores), 2)]
+            if not any(scored):
+                raise
+            candidates = [candidate for candidate, done in zip(candidates, scored, strict=True) if done]
+            scores = [score for index, score in enumerate(scores) if scored[index // 2]]
+        scores = _finite_scores(scores, 2 * len(candidates))
+        scores_ab, scores_ba = scores[::2], scores[1::2]
+    else:
+        scores_ab = score_direction(ab_pairs)
+        scores_ba = score_direction(ba_pairs)
     for candidate, score_ab, score_ba in zip(candidates, scores_ab, scores_ba, strict=True):
         candidate["reranker_score"] = (score_ab + score_ba) / 2.0
 
