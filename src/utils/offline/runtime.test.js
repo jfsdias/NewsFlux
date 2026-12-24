@@ -134,7 +134,7 @@ const setup = ({
     openStore: async () => store,
     imageCache,
     api: {
-      get: (requestPath) => server.get(requestPath),
+      get: (requestPath, options) => server.get(requestPath, options),
       put: (requestPath, body) => server.put(requestPath, body),
     },
     getSessionKey: () => session.key,
@@ -704,6 +704,97 @@ test("the saved server version lets the app resume offline", async () => {
   assert.equal(await runtime.getServerVersionForResume(), null)
   await runtime.sync()
   assert.equal(await runtime.getServerVersionForResume(), "2.2.10")
+})
+
+// Holds the server's article lists back. `asked` resolves once a sync waits for them, `release`
+// lets them answer; by default they end early when the sync drops them, as a browser request does.
+const holdLists = (server, { heedsSignal = true } = {}) => {
+  const { get } = server
+  const asked = Promise.withResolvers()
+  const held = Promise.withResolvers()
+  server.get = async (requestPath, { signal } = {}) => {
+    if (!requestPath.startsWith("/v1/entries?")) {
+      return get(requestPath)
+    }
+    const answer = await get(requestPath)
+    asked.resolve()
+    const dropped = Promise.withResolvers()
+    if (heedsSignal) {
+      signal?.addEventListener("abort", () => dropped.reject(networkError()))
+    }
+    await Promise.race([held.promise, dropped.promise])
+    return answer
+  }
+  return {
+    asked: asked.promise,
+    release: () => {
+      server.get = get
+      held.resolve()
+    },
+  }
+}
+
+// Fails instead of waiting for ever when the runtime is held by a request without an answer.
+const soon = (promise) => {
+  const limit = Promise.withResolvers()
+  const timer = setTimeout(() => limit.reject(new Error("still waiting")), 500)
+  return Promise.race([promise, limit.promise]).finally(() => clearTimeout(timer))
+}
+
+test("a sync whose lists never answer holds neither a change nor an article of the copy", async () => {
+  const { published, runtime, server, store } = setup()
+  await runtime.sync()
+  const lists = holdLists(server)
+  const syncing = runtime.sync()
+  await lists.asked
+
+  const article = await soon(runtime.readEntry(2))
+  assert.equal(article.title, "Story 2")
+  assert.equal(await soon(runtime.enqueueEntryUpdates([1], { status: "read" })), true)
+  const kept = await store.getAll("actions")
+  assert.deepEqual(
+    kept.map(({ entryId }) => entryId),
+    [1],
+  )
+  assert.equal(published.pending.size, 1)
+
+  // The sync ends there, without waiting: the next one sends the change before it asks again.
+  assert.deepEqual(await soon(syncing), { status: "skipped" })
+  assert.equal(published.syncing, false)
+  lists.release()
+  assert.deepEqual(await runtime.sync(), { status: "synced", entryCount: 2 })
+  assert.deepEqual(server.puts, [{ entry_ids: [1], status: "read" }])
+  assert.equal(published.pending.size, 0)
+})
+
+test("lists requested before a change was queued never replace it", async () => {
+  const { runtime, server } = setup()
+  await runtime.sync()
+  const lists = holdLists(server, { heedsSignal: false })
+  const syncing = runtime.sync()
+  await lists.asked
+
+  assert.equal(await soon(runtime.enqueueEntryUpdates([1], { status: "read" })), true)
+  lists.release()
+  // Sent before the old lists are looked at: nothing waits any more, and they are still old.
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.deepEqual(await syncing, { status: "skipped" })
+  const { status } = await runtime.readEntry(1)
+  assert.equal(status, "read")
+})
+
+test("removing the copy ends a sync whose lists never answer, and nothing comes back", async () => {
+  const { published, runtime, server, store } = setup()
+  await runtime.sync()
+  const lists = holdLists(server)
+  const syncing = runtime.sync()
+  await lists.asked
+
+  await soon(runtime.clear())
+  assert.deepEqual(await soon(syncing), { status: "skipped" })
+  assert.deepEqual(await store.getAll("entries"), [])
+  assert.deepEqual(await store.getAll("meta"), [])
+  assert.equal(published.available, false)
 })
 
 test("concurrent sync requests share one run", async () => {

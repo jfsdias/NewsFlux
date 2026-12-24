@@ -274,7 +274,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 123)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 125)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -398,13 +398,14 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   for (const id of ["NF-0907-1", "NF-0907-2-420", "NF-0907-3", "NF-0907-4-951", "NF-0907-5"]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-DATE-")).length, 5)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-DATE-")).length, 6)
   for (const id of [
     "LIST-DATE-1-420",
     "LIST-DATE-2-420",
     "LIST-DATE-3-951",
     "LIST-DATE-4-420",
     "LIST-DATE-5-420",
+    "LIST-DATE-6-884",
   ]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
@@ -414,7 +415,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   }
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("WHOLE-NAME-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("OFFLINE-OFF-")).length, 1)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("OFFLINE-REOPEN-")).length, 4)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("OFFLINE-REOPEN-")).length, 5)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-STYLE-")).length, 5)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("VISUAL-CLOSE-")).length, 7)
   for (const id of [

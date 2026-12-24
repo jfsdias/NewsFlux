@@ -31,7 +31,7 @@ const offlineRuntime = createOfflineRuntime({
     fetchImpl: globalThis.fetch.bind(globalThis),
   }),
   api: {
-    get: (path) => apiClient.get(path),
+    get: (path, options) => apiClient.get(path, options),
     put: (path, body) => apiClient.put(path, body),
   },
   getSessionKey: () => {

@@ -27,7 +27,7 @@ Outside the copy, `localStorage` has `nf-offline-waiting-v1` while changes wait 
 
 ## When it changes
 
-- **Sync:** when the app is idle after opening, on returning to it 15 minutes or more after the last sync, on reconnecting and with **Sync now**. Waiting changes are sent first; if they cannot be, nothing is replaced. Articles that left the server's lists leave the copy.
+- **Sync:** when the app is idle after opening, on returning to it 15 minutes or more after the last sync, on reconnecting and with **Sync now**. Waiting changes are sent first; if they cannot be, nothing is replaced. Articles that left the server's lists leave the copy. While the lists are on their way the copy can be read and changes can be saved; a change saved then in the same tab ends that sync, because those lists do not have it, and the next one sends it first (OFFLINE-REOPEN-5).
 - **Changes made offline:** they show at once and adjust the unread counters. On sending, a change the server already has is dropped. If the article changed on the server since the copy was made, the server wins. A refused change is dropped; no connection, a rate limit or a server error keeps it for later.
 - **Opening the app again:** changes that an earlier visit left waiting are sent before the first lists and counts are asked for, so these already have them. A server that takes more than 3 seconds does not hold the opening: the lists show the waiting changes on top of its answer, and the screen is refreshed once they are sent (OFFLINE-REOPEN-1 to -4).
 - **What needs the server:** bulk actions such as marking everything as read, because the copy is only a part of what the server holds.

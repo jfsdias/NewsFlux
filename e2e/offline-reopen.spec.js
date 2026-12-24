@@ -10,6 +10,8 @@ import { heldIn } from "./support/offline.js"
  *  2. A server slow to take it does not hold the opening, and the screen catches up afterwards.
  *  3. So does one that nothing said was waiting (a copy made by an earlier version).
  *  4. With nothing waiting, opening the app asks the server nothing more.
+ *  5. A connection that goes while the copy is being refreshed does not hold a change back: it is
+ *     on the device at once, and the app can be closed.
  */
 
 const PHONE = { width: 420, height: 912, touch: true }
@@ -168,4 +170,50 @@ test("OFFLINE-REOPEN-4-420: with nothing waiting, the app opens without asking f
   const lists = asked.filter((request) => request.startsWith("GET /v1/entries?"))
   expect(lists.length).toBe(new Set(lists).size)
   expect(await page.evaluate(() => localStorage.getItem("nf-offline-waiting-v1"))).toBe(null)
+})
+
+test("OFFLINE-REOPEN-5-420: a refresh that never answers does not hold a change back", async ({
+  mock,
+  openApp,
+}) => {
+  const { context, page } = await openWithCopy(openApp)
+  // The refresh of the copy asks for these; the lists on the screen come in another order.
+  const refreshLists = `${mock.url}/v1/entries?status=unread&order=published_at**`
+  const { promise: asked, resolve: markAsked } = Promise.withResolvers()
+  const { promise: held, resolve: release } = Promise.withResolvers()
+  await context.route(refreshLists, async (route) => {
+    markAsked()
+    await held
+    await route.abort("connectionrefused").catch(() => null)
+  })
+  await page.reload()
+  await expect(cards(page).first()).toBeVisible()
+  await asked
+
+  const entryId = Number(await cards(page).nth(2).getAttribute("data-entry-id"))
+  await context.route(`${mock.url}/v1/entries`, (route) =>
+    route.request().method() === "PUT" ? route.abort("connectionrefused") : route.fallback(),
+  )
+  // The refresh ends with the change, so the next one does not wait for it either.
+  const dropped = page.waitForEvent("requestfailed", (request) =>
+    request.url().startsWith(refreshLists.replace("**", "")),
+  )
+  await cards(page).nth(2).tap()
+  await page.getByTestId("reader-rail").getByRole("button", { name: /^Save/u }).tap()
+  await dropped
+  await expect(page.locator(".offline-status")).toContainText("1 change to sync")
+  await expect.poll(() => heldIn(page, "actions")).toBe(1)
+  await page.close()
+  release()
+  await context.unroute(refreshLists)
+  await context.unroute(`${mock.url}/v1/entries`)
+
+  const reopened = await context.newPage()
+  await reopened.goto("/all")
+  await expect(cards(reopened).first()).toBeVisible()
+  await expectReadAndSaved(reopened, entryId, { timeout: 1 })
+  await expect.poll(() => heldIn(reopened, "actions")).toBe(0)
+  const { read, starred } = await mock.state()
+  expect(read).toContain(entryId)
+  expect(starred).toContain(entryId)
 })
