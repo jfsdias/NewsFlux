@@ -33,6 +33,9 @@ export const overlapRows = (cache, { feedsById, now }) => {
  * Feed id -> `{ total, repeated: null }` for every source with enough stories: the cheap half,
  * enough to keep the place of the line while the headlines are compared. A source of `known` (the
  * last answer) with the same total keeps its number meanwhile, so nothing blinks.
+ * @param {any[]} rows
+ * @param {Map<string, { total: number, repeated: number | null }> | null} [known]
+ * @returns {Map<string, { total: number, repeated: number | null }>}
  */
 export const countSourceStories = (rows, known = null) => {
   const totals = new Map()
@@ -45,7 +48,7 @@ export const countSourceStories = (rows, known = null) => {
       .filter(([, total]) => total >= OVERLAP_MIN_STORIES)
       .map(([key, total]) => {
         const last = known?.get(key)
-        return [key, last?.total === total ? last : { total, repeated: null }]
+        return [key, last && last.total === total ? last : { total, repeated: null }]
       }),
   )
 }
