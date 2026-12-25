@@ -121,6 +121,11 @@
   color: var(--nf-text-secondary, var(--color-text-2));
 }
 
+/* It waits below the screen: turning there, it had a list at rest drawn 60 times a second. */
+.load-more-container[aria-busy="false"] .arco-icon-loading {
+  animation: none;
+}
+
 @media screen and (max-width: 768px) {
   .entry-list {
     width: calc(100% - 20px);

@@ -365,6 +365,7 @@ const Appearance = () => {
             title={polyglot.t("appearance.reader_tour_label")}
           >
             <Button
+              className="settings-touch-target"
               data-testid="setting-reader-tour"
               size="small"
               onClick={() => {

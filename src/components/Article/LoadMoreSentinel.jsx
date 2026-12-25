@@ -96,7 +96,7 @@ const LoadMoreSentinel = ({ getEntries, screensAhead = 0, scrollRootRef }) => {
   return (
     isArticleListReady &&
     loadMoreVisible && (
-      <div ref={setLoadMoreRef} className="load-more-container">
+      <div ref={setLoadMoreRef} aria-busy={loadingMore} className="load-more-container">
         {loadMoreError ? (
           <Button size="small" onClick={() => void requestLoadMore()}>
             {polyglot.t("actions.retry")}
