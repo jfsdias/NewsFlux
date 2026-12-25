@@ -35,7 +35,7 @@ const OWN_TAP =
  * Highlights and notes in the open story: the buttons for a selected passage, the marks, a tap on
  * one, and the story's list (asked for by the More menus).
  */
-const ReaderHighlights = ({ entry, scrollMode, scrollRef }) => {
+const ReaderHighlights = ({ entry, pending = false, scrollMode, scrollRef }) => {
   const { polyglot } = useStore(polyglotState)
   const reducedMotion = useStore(prefersReducedMotionState)
   const accountHighlights = useStore(accountHighlightsState)
@@ -57,10 +57,11 @@ const ReaderHighlights = ({ entry, scrollMode, scrollRef }) => {
     () => getScroller()?.querySelector(".article-body") ?? null,
     [getScroller],
   )
-  const { findAt, foundIds, getRange } = useStoryHighlights({
+  const { findAt, foundIds, getRange, isSearched } = useStoryHighlights({
     entryId: entry.id,
     getBody,
     highlights,
+    pending,
     scrollMode,
   })
   const { clear, hold, isSelected, letGo, rangeRef } = useSelectedPassage({
@@ -112,13 +113,25 @@ const ReaderHighlights = ({ entry, scrollMode, scrollRef }) => {
   const arrivedRef = useRef(null)
   const releaseRef = useRef(/** @type {(() => void) | null} */ (null))
   useEffect(() => {
-    const range = wantedId && arrivedRef.current !== wantedId ? getRange(wantedId) : null
+    if (!wantedId || arrivedRef.current === wantedId || !isSearched) {
+      return
+    }
+    const range = getRange(wantedId)
     const scroller = getScroller()
     const body = getBody()
-    if (!range || !scroller || !body) {
+    if (!scroller || !body) {
       return
     }
     arrivedRef.current = wantedId
+    // Asked for once: a reload, or coming back to this story, opens it where it was left.
+    navigate(`${location.pathname}${location.search}`, {
+      replace: true,
+      state: { ...location.state, highlightId: undefined },
+    })
+    if (!range) {
+      Message.info(polyglot.t("highlights.not_on_screen"))
+      return
+    }
     // A highlight starts in the text: see findHighlightRange.
     const node = /** @type {Text} */ (range.startContainer)
     const text = getTextPosition(body, { node, offset: range.startOffset })
@@ -129,7 +142,7 @@ const ReaderHighlights = ({ entry, scrollMode, scrollRef }) => {
         gap: scroller.clientHeight * PASSAGE_GAP,
       })
     }
-  }, [foundIds, getBody, getRange, getScroller, wantedId])
+  }, [foundIds, getBody, getRange, getScroller, isSearched, location, navigate, polyglot, wantedId])
   useEffect(() => () => releaseRef.current?.(), [entry.id])
 
   const goTo = (id) => {

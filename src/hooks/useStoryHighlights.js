@@ -31,14 +31,18 @@ const clearLayers = () => {
  *   entryId: number,
  *   getBody: () => Element | null,
  *   highlights: import("@/utils/highlights").Highlight[],
+ *   pending?: boolean,
  *   scrollMode: boolean,
  * }} params
- *   `scrollMode` is the kind of scroller, which is built again when it changes.
+ *   `scrollMode` is the kind of scroller, which is built again when it changes. While `pending`
+ *   the text of the story is on its way and nothing is looked for.
  */
-const useStoryHighlights = ({ entryId, getBody, highlights, scrollMode }) => {
+const useStoryHighlights = ({ entryId, getBody, highlights, pending = false, scrollMode }) => {
   /** @type {import("react").RefObject<Map<string, Range>>} */
   const rangesRef = useRef(new Map())
   const [foundIds, setFoundIds] = useState(NONE)
+  // The story whose text has been searched at least once: what is not found by then is not in it.
+  const [searchedEntryId, setSearchedEntryId] = useState(/** @type {number | null} */ (null))
 
   useEffect(
     () => () => {
@@ -50,7 +54,7 @@ const useStoryHighlights = ({ entryId, getBody, highlights, scrollMode }) => {
   )
 
   useEffect(() => {
-    const body = getBody()
+    const body = pending ? null : getBody()
     if (!body) {
       return
     }
@@ -80,6 +84,7 @@ const useStoryHighlights = ({ entryId, getBody, highlights, scrollMode }) => {
           ? previous
           : [...ranges.keys()],
       )
+      setSearchedEntryId(entryId)
     }
     // After the frame: Safari does not paint a mark set on text it has not laid out yet.
     const schedule = () => {
@@ -97,7 +102,7 @@ const useStoryHighlights = ({ entryId, getBody, highlights, scrollMode }) => {
       cancelAnimationFrame(frame)
       clearTimeout(timer)
     }
-  }, [entryId, getBody, highlights, scrollMode])
+  }, [entryId, getBody, highlights, pending, scrollMode])
 
   const getRange = useCallback((id) => rangesRef.current.get(id) ?? null, [])
 
@@ -113,7 +118,7 @@ const useStoryHighlights = ({ entryId, getBody, highlights, scrollMode }) => {
     return first?.[0] ?? null
   }, [])
 
-  return { findAt, foundIds, getRange }
+  return { findAt, foundIds, getRange, isSearched: searchedEntryId === entryId }
 }
 
 export default useStoryHighlights

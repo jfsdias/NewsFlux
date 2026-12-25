@@ -1,4 +1,4 @@
-import { exportHighlights, importHighlights } from "@/store/highlightsState"
+import { exportHighlights, importHighlights, keepHighlights } from "@/store/highlightsState"
 import { hotkeysState, replaceHotkeys } from "@/store/hotkeysState"
 import { muteState, replaceMutes } from "@/store/muteState"
 import { replaceSettings, settingsState, withoutViewOverrides } from "@/store/settingsState"
@@ -180,6 +180,7 @@ export const applySettingsBackup = (snapshot) => {
   const previousSnapshot = getCurrentSnapshot()
 
   // Added to the ones here, never in their place, and first: when they do not fit nothing changes.
+  const putHighlightsBack = keepHighlights()
   const highlightsStatus = importHighlights(snapshot.highlights)
   if (highlightsStatus !== "saved") {
     throw highlightsStatus === "full"
@@ -191,6 +192,7 @@ export const applySettingsBackup = (snapshot) => {
     replaceSnapshot(sanitizedSnapshot)
   } catch (error) {
     try {
+      putHighlightsBack()
       replaceSnapshot(previousSnapshot)
     } catch (rollbackError) {
       throw new AggregateError([error, rollbackError], "Failed to import or restore settings")

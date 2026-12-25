@@ -1517,6 +1517,7 @@
     "full": "There is no more room for highlights on this device. Export them, then delete some.",
     "save_failed": "This device did not save the change.",
     "note_failed": "This device did not save the note. Copy its text before you close.",
+    "note_full": "There is no more room on this device for this note. Copy its text before you close.",
     "not_on_screen": "Not in the text on screen",
     "see_all": "See all highlights",
     "export": "Export",

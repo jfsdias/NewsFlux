@@ -525,17 +525,16 @@ const ArticleDetail = forwardRef((_, ref) => {
           )}
         </FadeTransition>
       </AdaptiveScrollArea>
-      {!isArticleBodyPending && (
-        <ContentErrorBoundary label="highlights" resetKey={activeContent.id}>
-          <Suspense fallback={null}>
-            <ReaderHighlights
-              entry={activeContent}
-              scrollMode={isBelowMedium || hasCoarsePointer}
-              scrollRef={scrollContainerRef}
-            />
-          </Suspense>
-        </ContentErrorBoundary>
-      )}
+      <ContentErrorBoundary label="highlights" resetKey={activeContent.id}>
+        <Suspense fallback={null}>
+          <ReaderHighlights
+            entry={activeContent}
+            pending={isArticleBodyPending}
+            scrollMode={isBelowMedium || hasCoarsePointer}
+            scrollRef={scrollContainerRef}
+          />
+        </Suspense>
+      </ContentErrorBoundary>
       <HoldRipple
         hint={polyglot.t("morning_edition.hold_hint")}
         hold={hold}

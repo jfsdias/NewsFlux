@@ -29,7 +29,8 @@ const readStored = () => {
   try {
     record = raw ? JSON.parse(raw) : null
   } catch {
-    // Nobody can read it.
+    // Nobody can read it. It is set aside before the next change writes over it.
+    globalThis.localStorage.setItem(`${HIGHLIGHTS_KEY}-unreadable`, raw ?? "")
   }
   return record && record.version !== HIGHLIGHTS_VERSION
     ? null
@@ -130,15 +131,30 @@ export const addHighlight = (entry, passage) => {
   return status === "saved" ? { highlight, status } : { status }
 }
 
-/** @returns {HighlightStatus} */
-export const saveHighlightNote = (id, note) =>
-  commit((highlights) =>
+/**
+ * Writes the note of a highlight that was opened. The highlight is the one that was opened, with its
+ * account: the session may have ended while the note was typed. A highlight that is no longer
+ * stored (deleted in another tab) is a failure, so the text is not reported as kept.
+ *
+ * @param {Pick<Highlight, "id" | "account">} opened
+ * @param {string} note
+ * @returns {HighlightStatus}
+ */
+export const saveHighlightNote = ({ account, id }, note) => {
+  let found = false
+  const status = commit((highlights) =>
     sanitizeHighlights(
-      highlights.map((highlight) =>
-        isMine(id)(highlight) ? { ...highlight, note, updatedAt: Date.now() } : highlight,
-      ),
+      highlights.map((highlight) => {
+        if (highlight.id !== id || highlight.account !== account) {
+          return highlight
+        }
+        found = true
+        return { ...highlight, note, updatedAt: Date.now() }
+      }),
     ),
   )
+  return status === "saved" && !found ? "failed" : status
+}
 
 /** The highlight that was deleted, for Undo; null when the browser refused. */
 export const removeHighlight = (id) => {
@@ -150,6 +166,19 @@ export const removeHighlight = (id) => {
 /** @returns {HighlightStatus} */
 export const restoreHighlight = (highlight) =>
   commit((highlights) => mergeHighlights(highlights, [highlight]))
+
+/** What is stored now, to put back if an import that added to it fails further on. */
+export const keepHighlights = () => {
+  const raw = globalThis.localStorage.getItem(HIGHLIGHTS_KEY)
+  return () => {
+    if (raw === null) {
+      globalThis.localStorage.removeItem(HIGHLIGHTS_KEY)
+    } else {
+      globalThis.localStorage.setItem(HIGHLIGHTS_KEY, raw)
+    }
+    reloadHighlights()
+  }
+}
 
 /** For the settings backup, which belongs to no account. */
 export const exportHighlights = () =>

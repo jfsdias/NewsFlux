@@ -1517,6 +1517,7 @@
     "full": "Não há mais espaço para destaques neste dispositivo. Exporte e, em seguida, exclua alguns.",
     "save_failed": "Este dispositivo não salvou a mudança.",
     "note_failed": "Este dispositivo não salvou a nota. Copie o texto antes de fechar.",
+    "note_full": "Não há mais espaço neste dispositivo para esta nota. Copie o texto antes de fechar.",
     "not_on_screen": "Fora do texto na tela",
     "see_all": "Ver todos os destaques",
     "export": "Exportar",

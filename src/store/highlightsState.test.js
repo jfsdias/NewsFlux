@@ -81,16 +81,16 @@ test("the same passage twice is one highlight", () => {
 test("a note is written, changed and taken away", () => {
   const { highlight } = add()
 
-  assert.equal(saveHighlightNote(highlight.id, "Check the numbers "), "saved")
+  assert.equal(saveHighlightNote(highlight, "Check the numbers "), "saved")
   assert.equal(read()[0].note, "Check the numbers")
   assert.ok(read()[0].updatedAt >= highlight.updatedAt)
-  assert.equal(saveHighlightNote(highlight.id, "  "), "saved")
+  assert.equal(saveHighlightNote(highlight, "  "), "saved")
   assert.equal(read()[0].note, "")
 })
 
 test("deleting can be undone", () => {
   const { highlight } = add()
-  saveHighlightNote(highlight.id, "Mine")
+  saveHighlightNote(highlight, "Mine")
 
   const removed = removeHighlight(highlight.id)
   assert.equal(removed.note, "Mine")
@@ -105,7 +105,7 @@ test("a change the device refuses is told, and nothing is shown as saved", () =>
   refuse = true
 
   assert.equal(add({ quote: "another", position: 90 }).status, "failed")
-  assert.equal(saveHighlightNote(highlight.id, "Lost?"), "failed")
+  assert.equal(saveHighlightNote(highlight, "Lost?"), "failed")
   assert.equal(removeHighlight(highlight.id), null)
   assert.deepEqual(accountHighlightsState.get(), [highlight])
 })
@@ -140,12 +140,36 @@ test("the list may not take the room of the rest of the app", () => {
   let status = "saved"
   for (let index = 0; index < 20 && status === "saved"; index += 1) {
     const added = add({ quote: `more ${index}`, position: 1000 + index })
-    status = added.status === "saved" ? saveHighlightNote(added.highlight.id, note) : added.status
+    status = added.status === "saved" ? saveHighlightNote(added.highlight, note) : added.status
   }
   assert.equal(status, "full")
   assert.ok(stored.get(KEY).length <= MAX_HIGHLIGHTS_SIZE)
   // Less is always accepted.
-  assert.equal(saveHighlightNote("h0", ""), "saved")
+  assert.equal(saveHighlightNote({ ...highlight, id: "h0" }, ""), "saved")
+})
+
+test("a note for a highlight that another tab deleted is not reported as kept", () => {
+  const { highlight } = add()
+  stored.set(KEY, JSON.stringify({ version: 1, highlights: [] }))
+
+  assert.equal(saveHighlightNote(highlight, "Typed after it was gone"), "failed")
+  assert.deepEqual(read(), [])
+})
+
+test("a note typed while the session ended is still written to its highlight", () => {
+  const { highlight } = add()
+  clearSession()
+
+  assert.equal(saveHighlightNote(highlight, "Almost lost"), "saved")
+  assert.equal(read()[0].note, "Almost lost")
+})
+
+test("a record nobody can read is set aside, not lost, when the next highlight is written", () => {
+  stored.set(KEY, "{ not json")
+  reloadHighlights()
+
+  assert.equal(add().status, "saved")
+  assert.equal(stored.get(`${KEY}-unreadable`), "{ not json")
 })
 
 test("what another tab wrote is kept", () => {
@@ -198,7 +222,7 @@ test("a backup is added to this account's highlights", () => {
 
 test("the settings backup carries them without the account, and adds them back", () => {
   const { highlight } = add()
-  saveHighlightNote(highlight.id, "Check the numbers")
+  saveHighlightNote(highlight, "Check the numbers")
   const backup = buildSettingsBackup()
   assert.equal(backup.includes("1:reader"), false)
 

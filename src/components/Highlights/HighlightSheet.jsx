@@ -68,7 +68,7 @@ const HighlightSheet = ({
     if (deletedRef.current || noteRef.current === savedRef.current) {
       return true
     }
-    const status = saveHighlightNote(highlight.id, noteRef.current)
+    const status = saveHighlightNote(highlight, noteRef.current)
     if (status !== "saved") {
       setProblem(status)
       return false
@@ -76,7 +76,7 @@ const HighlightSheet = ({
     savedRef.current = noteRef.current
     setProblem(null)
     return true
-  }, [highlight.id])
+  }, [highlight])
 
   // Leaving the app, or the page under the sheet, in the middle of a sentence.
   useEffect(() => {
@@ -177,7 +177,7 @@ const HighlightSheet = ({
       />
       {problem && (
         <p className="highlight-sheet__problem" role="alert">
-          {polyglot.t(problem === "full" ? "highlights.full" : "highlights.note_failed")}
+          {polyglot.t(problem === "full" ? "highlights.note_full" : "highlights.note_failed")}
         </p>
       )}
       <div className="highlight-sheet__actions">

@@ -99,14 +99,11 @@ const markPoint = (page, layer) =>
     return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
   }, layer)
 
-const isMarkTopOnScreen = (page) =>
+// Where the first mark starts, as a share of the window's height; -1 with no mark.
+const markTopShare = (page) =>
   page.evaluate(() => {
     const [range] = CSS.highlights.get("nf-highlight") ?? []
-    if (!range) {
-      return false
-    }
-    const { top } = range.getBoundingClientRect()
-    return top >= 0 && top < innerHeight
+    return range ? range.getBoundingClientRect().top / innerHeight : -1
   })
 
 const record = (overrides) => ({
@@ -307,7 +304,8 @@ test("HIGHLIGHT-5: the highlights page groups by story, shows a passage in it an
   mock,
   openApp,
 }) => {
-  const { page, errors } = await open(openApp, mock, { path: "/highlights" })
+  // A short window: the second paragraph starts below it.
+  const { page, errors } = await open(openApp, mock, { path: "/highlights", height: 560 })
   await expect(page.getByRole("heading", { name: "No highlights yet" })).toBeVisible()
   await page.goto("/sources")
   await expect(page.locator(".sources-category").first()).toBeVisible()
@@ -315,7 +313,7 @@ test("HIGHLIGHT-5: the highlights page groups by story, shows a passage in it an
 
   await page.goto("/catch-up/entry/501")
   await expectStory(page)
-  const quote = await highlight(page, FIRST)
+  const quote = await highlight(page, SECOND)
 
   await page.goto("/sources")
   await expect(page.getByTestId("sources-highlights")).toBeVisible()
@@ -330,11 +328,30 @@ test("HIGHLIGHT-5: the highlights page groups by story, shows a passage in it an
   await sheet(page).getByRole("button", { name: "Show in story" }).tap()
   await expect(page).toHaveURL(/\/entry\/501$/)
   await expectStory(page)
-  await expect.poll(() => isMarkTopOnScreen(page)).toBe(true)
+  // The story is brought to the passage, a third of the way down, not left at its top.
+  await expect.poll(() => markTopShare(page)).toBeGreaterThan(0.15)
+  await expect.poll(() => markTopShare(page)).toBeLessThan(0.5)
+  // Asked for once: the entry in the history no longer names the passage.
+  await expect.poll(() => page.evaluate(() => history.state?.usr?.highlightId ?? null)).toBeNull()
 
   await page.goBack()
   await expect(page).toHaveURL(/\/highlights$/)
   await expect(highlightsPage(page)).toBeVisible()
+
+  // A passage that is not in the text on screen: the story opens and says so.
+  await page.evaluate(
+    (gone) => {
+      const stored = JSON.parse(localStorage.getItem("highlights-v1"))
+      stored.highlights = [{ ...stored.highlights[0], ...gone }]
+      localStorage.setItem("highlights-v1", JSON.stringify(stored))
+    },
+    { quote: "a sentence the story never had", prefix: "", suffix: "" },
+  )
+  await page.reload()
+  await highlightsPage(page).getByRole("button", { name: "a sentence the story never had" }).tap()
+  await sheet(page).getByRole("button", { name: "Show in story" }).tap()
+  await expectStory(page)
+  await expect(page.getByText("Not in the text on screen")).toBeVisible()
   expect(errors).toEqual([])
 })
 

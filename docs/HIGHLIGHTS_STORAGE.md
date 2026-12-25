@@ -31,6 +31,10 @@ the list from one to another.
   for the whole record. A full list refuses the new highlight and says so. It never drops an old one.
 - **A write the browser refuses** (no room, private mode) is reported, and nothing is shown as saved.
 - **A record of another version** is never overwritten.
+- **A record nobody can read** (damaged text) is copied to `highlights-v1-unreadable` before the next
+  change writes a new one.
+- **A note for a highlight that is gone** (deleted in another tab while the note was typed) is
+  reported as not saved, and the sheet stays open so the text can be copied.
 - **Several tabs.** Every change reads the record again first, and a tab reloads the list when another
   tab changes it.
 - **Finding the passage again.** The story's text is read with runs of spaces as one space and blocks
@@ -44,7 +48,8 @@ the list from one to another.
   writes a Markdown file with passages and notes, by story.
 - **Backup.** The settings backup has `data.highlights`, without `account`. Importing a backup adds
   its highlights to the signed-in account; for the same `id` the newer `updatedAt` wins. If the result
-  does not fit, the import stops with an error and changes nothing.
+  does not fit, the import stops with an error and changes nothing. If the settings that come after
+  them fail to apply, the highlights are put back as they were.
 - **Deleted stories.** A highlight outlives its story on the server: the list still shows the passage,
   the note and the link to the original.
 
