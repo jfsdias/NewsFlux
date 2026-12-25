@@ -76,7 +76,12 @@
   }
 }
 
-/* The name of a source is never cut. */
+/* The name of a source is never cut: the field and the rows of its list grow with it. */
+.mute-add-form__source.arco-select-single.arco-select-size-default .arco-select-view {
+  padding-block: 4px;
+  height: auto;
+}
+
 .mute-add-form__source .arco-select-view-value,
 .mute-source-select-popup .arco-select-option {
   height: auto;
@@ -86,9 +91,7 @@
 }
 
 .mute-source-select-popup .arco-select-option {
-  display: flex;
-  align-items: center;
-  padding-block: 6px;
+  padding-block: 8px;
 }
 
 .mute-add-form__hint,
@@ -179,6 +182,10 @@
 
   .mute-add-form__input {
     min-height: 44px;
+  }
+
+  .mute-source-select-popup .arco-select-option {
+    padding-block: 11px;
   }
 
   .mute-picker .arco-radio-button {

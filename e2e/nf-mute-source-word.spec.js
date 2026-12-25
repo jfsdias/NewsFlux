@@ -15,7 +15,8 @@ const DESKTOP = { width: 1440, height: 900 }
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 const MENU_ITEM = "Mute source or word…"
 const HEADLINE = "Zeppelin sighting over the bay"
-const LONG_NAME = "Alpha Tech, the weekly journal of extraordinarily long publication names"
+const LONG_NAME =
+  "Alpha Tech, the weekly journal of extraordinarily long publication names and of the people who write them"
 const NOTICE = /^\d+ articles? hidden by mutes$/
 
 const storedMutes = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("mutes-v1")))
@@ -200,12 +201,21 @@ test.describe("NF-MUTE mute a source or a word", () => {
     await settings.getByRole("combobox", { name: "Mute in" }).tap()
     await page.getByRole("option", { name: LONG_NAME }).tap()
     await expect(preview).toHaveText(/^Would hide 2 of \d+ recent articles$/)
-    // The name of the source is whole, not cut to one line.
+    // The name of the source is whole, inside its field.
     const name = settings.locator(".mute-add-form__source .arco-select-view-value")
     await expect(name).toHaveText(LONG_NAME)
-    expect(await name.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(
-      0,
-    )
+    const spill = await name.evaluate((node) => {
+      const field = node.closest(".arco-select-view").getBoundingClientRect()
+      const text = document.createRange()
+      text.selectNodeContents(node)
+      const box = text.getBoundingClientRect()
+      return {
+        cut: node.scrollWidth > node.clientWidth,
+        above: box.top < field.top,
+        below: box.bottom > field.bottom,
+      }
+    })
+    expect(spill).toEqual({ cut: false, above: false, below: false })
 
     await settings.getByRole("button", { name: "Mute", exact: true }).tap()
     const active = settings.getByRole("list", { name: "Active mutes" })

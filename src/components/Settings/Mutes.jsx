@@ -34,10 +34,11 @@ const Mutes = () => {
   const feeds = useStore(catalogFeedsState)
   const scope = useStore(muteScopeState)
   const [text, setText] = useState("")
-  const [feedId, setFeedId] = useState(ALL_SOURCES)
+  // The source itself, not its id: were it to leave the catalog meanwhile, the word would still be
+  // muted in that source only, never in all of them.
+  const [feed, setFeed] = useState(null)
   const [duration, setDuration] = useState(DEFAULT_MUTE_DURATION)
   const term = parseMuteTerm(text)
-  const feed = feeds.find(({ id }) => id === feedId)
 
   const handleAdd = () => {
     if (!term) {
@@ -79,11 +80,14 @@ const Mutes = () => {
             className="mute-add-form__source"
             disabled={!scope}
             triggerProps={{ className: "mute-source-select-popup" }}
+            renderFormat={() => feed?.title ?? polyglot.t("mutes.where_all")}
             value={feed?.id ?? ALL_SOURCES}
+            // Every row is there: the windowed list of Arco takes them all for the same height.
+            virtualListProps={{ threshold: null }}
             filterOption={(inputValue, option) =>
               includesIgnoreCase(option.props.children, inputValue)
             }
-            onChange={setFeedId}
+            onChange={(feedId) => setFeed(feeds.find(({ id }) => id === feedId) ?? null)}
           >
             <Select.Option value={ALL_SOURCES}>{polyglot.t("mutes.where_all")}</Select.Option>
             {feeds.map(({ id, title }) => (
