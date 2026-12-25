@@ -211,6 +211,7 @@ const ArticleIntelligence = () => {
     { aiSummaryModel, aiSummaryFallbackEnabled, aiSummaryFallbackModel },
     catalog,
   )
+  const operatorFallback = catalog?.models.find((model) => model.id === fallbackPreference.modelId)
   const closeLabel = (name) =>
     polyglot.t("actions.close_dialog", { name: polyglot.t(`article_intelligence.${name}`) })
   const withTexts = (option) => ({
@@ -334,6 +335,14 @@ const ArticleIntelligence = () => {
                 checked={aiSummaryFallbackEnabled}
                 onChange={(value) => updateSettings({ aiSummaryFallbackEnabled: value })}
               />
+              {fallbackPreference.state === "operator" && (
+                <Typography.Text className="ai-preference-status" type="secondary">
+                  {polyglot.t("article_intelligence.fallback_operator", {
+                    model: operatorFallback.label,
+                    provider: operatorFallback.provider,
+                  })}
+                </Typography.Text>
+              )}
               {aiSummaryFallbackEnabled && (
                 <>
                   <ModelPicker

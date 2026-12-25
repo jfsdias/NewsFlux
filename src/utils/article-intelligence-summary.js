@@ -581,8 +581,16 @@ const validateModelCatalogV2 = (payload) => {
   ) {
     return null
   }
+  // The operator's backup for "Automatic". Absent on an older server; one that cannot run is no backup.
+  const fallback = models.find((model) => model.id === payload.default_fallback_model_id)
   return {
     default_model_id: payload.default_model_id,
+    default_fallback_model_id:
+      payload.default_model_id !== null &&
+      fallback?.available &&
+      fallback.id !== payload.default_model_id
+        ? fallback.id
+        : null,
     discoveryStatus: payload.discovery.status,
     // Absent on a server from before "en" and "es": see serverSummaryLanguages.
     summaryLanguages: Array.isArray(payload.summary_languages)

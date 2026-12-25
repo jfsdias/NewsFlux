@@ -719,6 +719,7 @@
     "preference_saved_missing": "%{model} (saved, no longer offered)",
     "preference_inert": "Your choice stays saved but does not run, and no other model is used instead.",
     "fallback_same_as_primary": "The saved fallback is the same as the main model, so it will not be used.",
+    "fallback_operator": "Automatic already has one: if the main model is unavailable, %{model} is asked instead and the article text is sent to %{provider}. Turn this on to choose another model, or none.",
     "fallback_waiting_for_primary": "The fallback can only be used once the main model is available.",
     "preference_note": "Saving a model preference does not approve a model, turn on summaries, or allow sending articles to a provider or paid use. The server checks every request.",
     "litellm_error_migration_required": "This server still uses the legacy model settings. Run the model policy migration first.",

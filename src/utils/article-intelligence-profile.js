@@ -140,12 +140,29 @@ export const resolveSummaryModel = (preference, catalog) => {
 
 export const SUMMARY_FALLBACK_NONE = "none"
 
-// Primary + optional fallback. The fallback is sent only when explicitly enabled, well-formed
-// and different from the primary; consent for paid / cross-provider fallback is explicit and
-// off by default. A saved fallback is never swapped for another model on the client: the server
+// "Automatic" is the operator's pair: the default model and, when the server has one, its backup.
+// The reader's own fallback setting, once on, replaces the backup ("No fallback" included).
+export const operatorFallbackModelId = (settings = {}, catalog) =>
+  settings.aiSummaryModel === SUMMARY_MODEL_AUTO && settings.aiSummaryFallbackEnabled !== true
+    ? (catalog?.default_fallback_model_id ?? null)
+    : null
+
+// Primary + optional fallback. The reader's own fallback is sent only when explicitly enabled,
+// well-formed and different from the primary; consent for paid / cross-provider fallback is explicit
+// and off by default. A saved fallback is never swapped for another model on the client: the server
 // revalidates it against the current catalog at the moment of the (single) secondary attempt.
 export const resolveSummaryRouting = (settings = {}, catalog) => {
   const primary = resolveSummaryModel(settings.aiSummaryModel, catalog)
+  const operatorFallback = operatorFallbackModelId(settings, catalog)
+  if (primary.modelId && operatorFallback) {
+    // Following the operator's choice includes the provider it names (Settings says which one),
+    // never a paid one the reader did not allow.
+    return {
+      ...primary,
+      fallbackModelId: operatorFallback,
+      consent: { paid: settings.aiSummaryFallbackAllowPaid === true, cross_provider: true },
+    }
+  }
   const fallback = settings.aiSummaryFallbackModel
   const fallbackModelId =
     primary.modelId &&
