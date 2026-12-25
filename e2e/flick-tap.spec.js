@@ -85,8 +85,10 @@ test("FLICK-TAP-4-420: a row cancels every move of a real swipe, though it rende
   await expect(row).toBeVisible()
   await page.evaluate(() => {
     globalThis.nfMoves = []
-    globalThis.addEventListener("touchmove", (event) =>
-      globalThis.nfMoves.push(event.defaultPrevented), {passive: true},
+    globalThis.addEventListener(
+      "touchmove",
+      (event) => globalThis.nfMoves.push(event.defaultPrevented),
+      { passive: true },
     )
   })
   const { x, y, width, height } = await row.boundingBox()
