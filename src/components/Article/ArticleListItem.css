@@ -178,6 +178,16 @@
     grid-area: meta;
     gap: 4px;
   }
+
+  /* The list's header names the source: the time starts the line in its place. */
+  .list-entry-content-no-source .list-entry-meta {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .list-entry-content-no-source .list-entry-star {
+    order: 1;
+  }
 }
 
 @container article-list (max-width: 36rem) {

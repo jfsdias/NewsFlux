@@ -707,6 +707,11 @@
   min-width: 0;
 }
 
+/* Sizes the letters of a source without an icon to the 28px mark. */
+.list-header-favicon {
+  font-size: 1.25rem;
+}
+
 /* Never cut: the name wraps inside .list-title-text (ListChrome.css). */
 .list-header-name {
   min-width: 0;

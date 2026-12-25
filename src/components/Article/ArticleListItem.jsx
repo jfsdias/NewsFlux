@@ -1,5 +1,6 @@
 import { IconClockCircle, IconStarFill } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
+import classNames from "classnames"
 import { memo } from "react"
 
 import FeedSourceMark from "@/components/ui/FeedSourceMark"
@@ -32,7 +33,9 @@ const ArticleListItem = ({
   const listSummary = getListSummary(previewContent)
 
   return (
-    <div className="list-entry-content">
+    <div
+      className={classNames("list-entry-content", { "list-entry-content-no-source": hideSource })}
+    >
       <div className="list-entry-source" hidden={hideSource}>
         {showFeedIcon && <FeedSourceMark className="list-entry-feed-icon" feed={feed} size={20} />}
         <span className="list-entry-source-title" id={sourceDescriptionId}>

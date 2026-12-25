@@ -50,6 +50,22 @@ const withoutPhotos = (context) =>
     await route.fulfill({ response, json: body })
   })
 
+/** One story hidden by a muted word, and one that arrives broken and is left out. */
+const withNotices = async (context) => {
+  await context.addInitScript(() => {
+    const mute = { id: "w1", kind: "word", term: "bridge", createdAt: Date.now(), expiresAt: null }
+    localStorage.setItem("mutes-v1", JSON.stringify([mute]))
+  })
+  await context.route(/\/v1\/(feeds\/\d+\/)?entries(\?|$)/, async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    if (body.entries?.length > 2) {
+      body.entries.at(-1).id = "broken"
+    }
+    await route.fulfill({ response, json: body })
+  })
+}
+
 const boxOf = (page, selector) =>
   page
     .locator(selector)
@@ -98,7 +114,8 @@ for (const phone of PHONES) {
     expect(next.top).toBeLessThan(phone.height - 90)
 
     // One photo, one name: the header has the icon and the name, the stories no longer repeat them.
-    await expect(page.locator(".list-header-favicon")).toBeVisible()
+    const icon = await boxOf(page, ".list-header-favicon")
+    expect([icon.right - icon.left, icon.bottom - icon.top]).toEqual([28, 28])
     await expect(page.locator(`${COVER} img`)).toHaveCount(1)
     const names = page.locator(".entry-list").getByText("Morning Lantern", { exact: true })
     await expect(names.first()).toBeHidden()
@@ -240,7 +257,8 @@ for (const { themeMode, photo } of [
     mock,
     openApp,
   }) => {
-    const { page } = await openList({ mock, openApp }, "/feed/21", AIR, { themeMode })
+    // With both notices the list can show: one muted story, and one the server failed to send.
+    const { page } = await openList({ mock, openApp }, "/feed/21", AIR, { themeMode }, withNotices)
     await expect(column(page)).toHaveAttribute("data-list-cover", "over")
     await page.addStyleTag({
       content: `${COVER} .grid-card-media { background: ${photo} !important; }
@@ -251,6 +269,9 @@ for (const { themeMode, photo } of [
       [".list-title-text", 3],
       [".list-header-count", 4.5],
       [".list-header-updated", 4.5],
+      [".muted-notice__text", 4.5],
+      [".muted-notice__action", 4.5],
+      [".skipped-notice", 4.5],
       [`${COVER} .grid-card-time`, 4.5],
       [`${COVER} .grid-card-title`, 4.5],
       [`${COVER} .grid-card-summary[data-natural-lines]`, 4.5],

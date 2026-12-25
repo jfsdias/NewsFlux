@@ -8,6 +8,7 @@ const SkippedNotice = () => {
   const { polyglot } = useStore(polyglotState)
   return hasSkipped ? (
     <span
+      className="skipped-notice"
       role="status"
       style={{
         display: "block",

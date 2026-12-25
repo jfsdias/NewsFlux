@@ -70,6 +70,8 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   - **Header.** Over the photo it has no glass, only a veil of the surface's own colour, dense enough
     for 4.5:1 on the counts over any photo in every theme. It turns back to glass when the headline
     reaches it, with the search open and while selecting (`useListCoverEdge.js`, `ListCover.css`).
+  - **Notices over it** (stories hidden by mutes, stories that failed to load, an open view) bring
+    their own surface: small text with links never leans on the photo.
   - **Photo that fails.** The frame keeps its size and shows the source's glow; nothing moves.
 - **Source named once (COMPACT, one source).** The favicon (28px) stands beside the name in the
   header, and the stories drop their icon and name, in every appearance. The time starts the line in

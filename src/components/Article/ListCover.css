@@ -85,12 +85,32 @@
   color: var(--nf-text-secondary);
 }
 
-/* What the list shows between its header and the first story stays above the photo, on its own
-   surface. */
-.entry-col[data-list-cover] .entry-list > :is(.list-resume-button, .article-list-stale-state) {
+/* What the list shows between its header and the first story stays above the photo. */
+.entry-col[data-list-cover]
+  .entry-list
+  > :is(.list-resume-button, .article-list-stale-state, .skipped-notice) {
   position: relative;
   z-index: 1;
+}
+
+/* Notices, there and in the header itself, are small text with links: they bring their own surface
+   instead of leaning on the photo. */
+.entry-col[data-list-cover]
+  :is(
+    .list-resume-button,
+    .article-list-stale-state,
+    .skipped-notice,
+    .muted-notice,
+    .active-smart-view
+  ) {
   background-color: var(--nf-surface-elevated);
+}
+
+.entry-col[data-list-cover] :is(.skipped-notice, .muted-notice, .active-smart-view) {
+  margin: 6px 12px 8px;
+  border: 0;
+  border-radius: var(--nf-radius-card);
+  padding: 6px 12px;
 }
 
 /* ---------- the header over the photo (useListCoverEdge) ----------
