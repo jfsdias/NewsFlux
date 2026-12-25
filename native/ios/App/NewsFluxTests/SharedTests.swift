@@ -225,6 +225,10 @@ final class SharedTests: XCTestCase {
     func testPicturesAreFoundByTheAddressThePageAsksFor() async {
         let asked = Log()
         let pictures = store.pictures
+        // As the background refresh reads it from the story.
+        let cut = SafeAddress.image("https://example.org/a.jpg?c=1|2")
+        await pictures.keep([cut], allowed: { true }) { _ in self.picture("cut") }
+        XCTAssertEqual(pictures.kept("https://example.org/a.jpg?c=1|2"), picture("cut"))
         await pictures.keep(["https://Example.org/Fotos/ação.jpg?x=É"], allowed: { true }) { address in
             asked.add(address)
             return .init(type: "image/jpeg", data: Data("a".utf8))

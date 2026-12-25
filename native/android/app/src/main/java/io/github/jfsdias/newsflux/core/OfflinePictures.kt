@@ -69,7 +69,7 @@ class OfflinePictures(
      * there. Once they are not [allowed] any more, not even the one on its way stays.
      */
     fun keep(addresses: List<String>, maxTotal: Long = MAX_TOTAL, allowed: () -> Boolean, mayGoOn: () -> Boolean) {
-        val wanted = addresses.filter { it.isNotEmpty() }.map(::asThePageAsks).distinct()
+        val wanted = addresses.filter { it.isNotEmpty() }.map(::spelled).distinct()
         val names = wanted.map { file(it).name }.toSet()
         folder.listFiles()?.forEach { if (it.name !in names) it.delete() }
         var total = folder.listFiles()?.sumOf { it.length() } ?: 0
@@ -87,8 +87,8 @@ class OfflinePictures(
         }
     }
 
-    /** The page asks with the host in small letters and all but ASCII percent-encoded. */
-    private fun asThePageAsks(address: String): String {
+    /** One spelling for the site's and the page's: the host in small letters, all but ASCII percent-encoded. */
+    private fun spelled(address: String): String {
         val plain = try {
             URI(address).toASCIIString()
         } catch (_: Exception) {
@@ -112,7 +112,7 @@ class OfflinePictures(
     }
 
     private fun file(address: String): File {
-        val digest = MessageDigest.getInstance("SHA-256").digest(address.toByteArray())
+        val digest = MessageDigest.getInstance("SHA-256").digest(spelled(address).toByteArray())
         return File(folder, digest.joinToString("") { "%02x".format(it) })
     }
 

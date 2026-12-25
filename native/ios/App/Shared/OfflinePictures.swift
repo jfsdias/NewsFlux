@@ -83,7 +83,7 @@ struct OfflinePictures: Sendable {
         load: @escaping @Sendable (String) async -> Picture? = { await Self.load($0, free: true) }
     ) async {
         var seen = Set<String>()
-        let wanted = addresses.filter { !$0.isEmpty }.map(Self.asThePageAsks).filter { seen.insert($0).inserted }
+        let wanted = addresses.filter { !$0.isEmpty }.map(Self.spelled).filter { seen.insert($0).inserted }
         let names = Set(wanted.map { file($0).lastPathComponent })
         var total = 0
         for file in files() {
@@ -112,8 +112,9 @@ struct OfflinePictures: Sendable {
         }
     }
 
-    /// The page asks with the host in small letters and all but ASCII percent-encoded.
-    private static func asThePageAsks(_ address: String) -> String {
+    /// One spelling for the site's and the page's: the host in small letters, and percent-encoded where
+    /// `URL` wants it, which is in more places than the page does it.
+    private static func spelled(_ address: String) -> String {
         let plain = URL(string: address)?.absoluteString ?? address
         guard let host = plain.range(of: "://"), let path = plain[host.upperBound...].firstIndex(of: "/") else { return plain }
         return plain[..<path].lowercased() + plain[path...]
@@ -137,6 +138,6 @@ struct OfflinePictures: Sendable {
     }
 
     private func file(_ address: String) -> URL {
-        folder.appendingPathComponent(SHA256.hash(data: Data(address.utf8)).map { String(format: "%02x", $0) }.joined())
+        folder.appendingPathComponent(SHA256.hash(data: Data(Self.spelled(address).utf8)).map { String(format: "%02x", $0) }.joined())
     }
 }
