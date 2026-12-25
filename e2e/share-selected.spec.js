@@ -172,8 +172,14 @@ test("SHARE-SELECTED-3-951: stories already read can be sent from their list, an
   openApp,
 }) => {
   await mock.inject(2, { title: "Read before", age: 0, status: "read" })
-  const { errors, page } = await openSelection(openApp, { path: "/history", ...DUO_OPEN })
-  await rows(page).nth(0).tap()
+  // Without the menus of the rows, which must not take the checkboxes with them.
+  const settings = { enableContextMenu: false }
+  const { errors, page } = await openSelection(openApp, { path: "/history", settings, ...DUO_OPEN })
+  await expect(page.locator("input[data-bulk-entry-checkbox]").first()).toBeEnabled()
+  await rows(page)
+    .first()
+    .locator("xpath=..")
+    .tap({ position: { x: 8, y: 6 } })
   await expect(bar(page).getByText("1 selected")).toBeVisible()
   await expect(bar(page).getByRole("button", { name: "Mark as read", exact: true })).toBeDisabled()
   const story = await storyAt(page, 0)

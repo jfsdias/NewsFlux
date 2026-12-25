@@ -18,7 +18,7 @@ import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 
-import ArticleSelectionShell from "./ArticleSelectionShell"
+import ArticleSelectionCheckbox from "./ArticleSelectionCheckbox"
 import ReaderActionSheet from "./ReaderActionSheet"
 
 import useEntryActions from "@/hooks/useEntryActions"
@@ -658,16 +658,21 @@ const ArticleEntry = ({
         }
       >
         {selectionMode ? (
-          <ArticleSelectionShell
-            disabled={selectionDisabled}
-            entryId={entry.id}
-            label={selectionCheckboxLabel}
-            selected={bulkSelected}
-            onCheckboxFocus={onSelectionCheckboxFocus}
-            onToggle={onToggleSelection}
+          <div
+            className={classNames("article-entry-shell article-entry-shell-selection-mode", {
+              "bulk-selection-selected": bulkSelected,
+            })}
           >
+            <ArticleSelectionCheckbox
+              checked={bulkSelected}
+              disabled={selectionDisabled}
+              entryId={entry.id}
+              label={selectionCheckboxLabel}
+              onFocus={onSelectionCheckboxFocus}
+              onToggle={onToggleSelection}
+            />
             {articleLink}
-          </ArticleSelectionShell>
+          </div>
         ) : isEditorialCard ? (
           <div
             {...swipeProps}
