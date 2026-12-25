@@ -13,8 +13,11 @@ import com.getcapacitor.BridgeActivity
 import io.github.jfsdias.newsflux.bridge.BridgeEvents
 import io.github.jfsdias.newsflux.bridge.NewsFluxNative
 import io.github.jfsdias.newsflux.core.Posture
+import io.github.jfsdias.newsflux.core.Store
 import io.github.jfsdias.newsflux.fold.FoldTracker
+import io.github.jfsdias.newsflux.notify.RefreshWorker
 import java.net.CookieHandler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.getcapacitor.JSObject
 
@@ -37,6 +40,14 @@ class MainActivity : BridgeActivity() {
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         observeFold()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // What a widget changed while the server was out of reach goes before anything chosen from now on.
+        lifecycleScope.launch(Dispatchers.IO) {
+            if (!Store.of(this@MainActivity).getQueue().isEmpty()) RefreshWorker.sendChanges(applicationContext)
+        }
     }
 
     override fun onStop() {

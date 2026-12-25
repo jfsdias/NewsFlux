@@ -1,4 +1,5 @@
 import Capacitor
+import LinkPresentation
 import os
 import UIKit
 
@@ -214,8 +215,13 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     // MARK: System
 
     @objc func share(_ call: CAPPluginCall) {
+        let title = call.getString("title") ?? ""
         guard let items = SafeAddress.shared(url: call.getString("url") ?? "", text: call.getString("text") ?? "")
         else { return invalid(call) }
+        // For a link the sheet shows the page itself. A text alone would show only its first line.
+        if !title.isEmpty, items.count == 1, let text = items[0] as? String {
+            return present(call, [TitledText(title: title, text: text)])
+        }
         present(call, items)
     }
 
@@ -452,4 +458,29 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
 
     private func invalid(_ call: CAPPluginCall) { fail(call, "INVALID_ARGUMENT") }
     private func fail(_ call: CAPPluginCall, _ code: String) { call.reject(code, code) }
+}
+
+/// Text for another app, with the name the share sheet shows above it and Mail uses as the subject.
+final class TitledText: NSObject, UIActivityItemSource {
+    let title: String
+    let text: String
+
+    init(title: String, text: String) {
+        self.title = title
+        self.text = text
+    }
+
+    func activityViewControllerPlaceholderItem(_ sheet: UIActivityViewController) -> Any { text }
+
+    func activityViewController(_ sheet: UIActivityViewController, itemForActivityType type: UIActivity.ActivityType?) -> Any? { text }
+
+    func activityViewController(_ sheet: UIActivityViewController, subjectForActivityType type: UIActivity.ActivityType?) -> String { title }
+
+    func activityViewControllerLinkMetadata(_ sheet: UIActivityViewController) -> LPLinkMetadata? {
+        let about = LPLinkMetadata()
+        about.title = title
+        // Without a picture the sheet draws an empty square. Xcode puts the icon in the app under this name.
+        about.imageProvider = UIImage(named: "AppIcon60x60").map(NSItemProvider.init(object:))
+        return about
+    }
 }

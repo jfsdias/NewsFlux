@@ -27,8 +27,13 @@ class Refresher(private val context: Context, limitMs: Long = LIMIT_MS) {
         data class Ok(val newStories: List<Story>, val entries: List<Story>, val complete: Boolean) : Outcome()
     }
 
-    /** Sends the queued changes. Returns false when stopped (auth) or no session. */
-    fun flushQueue(): Boolean {
+    /**
+     * Sends the queued changes. Returns false when stopped (auth) or no session.
+     * One at a time: an older value may not reach the server after a newer one.
+     */
+    fun flushQueue(): Boolean = synchronized(SENDING) { sendQueue() }
+
+    private fun sendQueue(): Boolean {
         val session = creds.load() ?: return false
         if (store.isAuthInvalid()) return false
         val queue = store.getQueue()
@@ -88,6 +93,8 @@ class Refresher(private val context: Context, limitMs: Long = LIMIT_MS) {
         val session = creds.load() ?: return Outcome.NoSession
         if (store.isAuthInvalid()) return Outcome.AuthStopped
         if (!flushQueue()) return Outcome.AuthStopped
+        val waiting = store.getQueue().toList()
+        val before = store.getSnapshot()
         val fetched = try {
             client.fetchUnread(session.server, session.token, maxOf(leftMs(), 1_000))
         } catch (_: Exception) {
@@ -105,13 +112,13 @@ class Refresher(private val context: Context, limitMs: Long = LIMIT_MS) {
         if (store.isKeepArticles()) store.keepArticlesBody(body)
         val newStories = store.newIdsAmong(entries.map { it.id })
             .mapNotNull { id -> entries.firstOrNull { it.id == id } }
-        val merged = Merge.mergeSnapshot(store.getSnapshot(), total, entries, now)
-        store.publish(merged)
+        store.publishAnswer(before, waiting) { Merge.mergeSnapshot(it, total, entries, now) }
         store.markSeen(entries.map { it.id })
         return Outcome.Ok(newStories, entries, entries.size >= total)
     }
 
     companion object {
         const val LIMIT_MS = 25_000L
+        private val SENDING = Any()
     }
 }

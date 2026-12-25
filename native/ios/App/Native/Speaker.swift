@@ -96,6 +96,8 @@ final class Speaker: NSObject {
     }
 
     func pause() {
+        // Paused by hand, or without headphones any more: the end of a call does not start it again.
+        resumeAfterInterruption = false
         guard status == .playing else { return }
         status = .paused
         interruptOpening()
@@ -288,8 +290,9 @@ final class Speaker: NSObject {
             rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
         Task { @MainActor in
             if kind == .began {
-                resumeAfterInterruption = status == .playing
+                let playing = status == .playing
                 pause()
+                resumeAfterInterruption = playing
             } else if kind == .ended {
                 if resumeAfterInterruption, options.contains(.shouldResume) { resume() }
                 resumeAfterInterruption = false

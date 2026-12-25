@@ -34,6 +34,37 @@ final class SharedTests: XCTestCase {
         XCTAssertEqual(store.publish(snapshot([1, 2])).story(1)?.read, true)
     }
 
+    func testAChoiceMadeAndSentWhileTheServerAnsweredStays() {
+        let before = store.publish(snapshot([1, 2, 3]))
+        store.change(StoryChange(id: 1, read: true))
+        store.change(StoryChange(id: 2, starred: true))
+        store.sent(store.read(.queue) ?? [])
+        // The answer was made before the two choices.
+        let answer = [story(1), story(2), story(3)]
+        let next = store.publishAnswer(since: before, waiting: []) { Refresher.merge($0, total: 3, unread: answer) }
+        XCTAssertEqual(next.unread, 2)
+        XCTAssertEqual(next.story(1)?.read, true)
+        XCTAssertEqual(next.story(2)?.starred, true)
+        XCTAssertEqual(store.snapshot, next)
+        // Asked again after that, the server's answer is the newer one.
+        let later = store.publishAnswer(since: next, waiting: []) { Refresher.merge($0, total: 3, unread: answer) }
+        XCTAssertEqual(later.unread, 3)
+        XCTAssertEqual(later.story(1)?.read, false)
+    }
+
+    func testAChoiceWaitingAtTheQuestionAndSentMeanwhileStays() {
+        store.publish(snapshot([1, 2, 3]))
+        store.change(StoryChange(id: 1, read: true))
+        let waiting: [StoryChange] = store.read(.queue) ?? []
+        let before = store.snapshot
+        store.sent(waiting)
+        let next = store.publishAnswer(since: before, waiting: waiting) {
+            Refresher.merge($0, total: 3, unread: [story(1), story(2), story(3)])
+        }
+        XCTAssertEqual(next.unread, 2)
+        XCTAssertEqual(next.story(1)?.read, true)
+    }
+
     func testQueueKeepsTheLatestValueAndItsLimit() {
         let merged = SharedStore.merge(
             [StoryChange(id: 1, read: true, starred: true)], [StoryChange(id: 1, starred: false)])
@@ -100,6 +131,20 @@ final class SharedTests: XCTestCase {
         // The server has not received the change yet: it must not bring the story back.
         let next = await load(start + 60) { _, _, _ in (3, [self.story(1), self.story(2)]) }
         XCTAssertEqual(next?.unread.map(\.id), [2])
+        XCTAssertEqual(next?.total, 2)
+    }
+
+    func testAChoiceMadeAndSentWhileTheSourceAnsweredStays() async {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        _ = await load(start) { _, _, _ in (3, [self.story(1), self.story(2)]) }
+        let next = await load(start + 60) { _, _, _ in
+            self.store.change(StoryChange(id: 1, read: true))
+            self.store.change(StoryChange(id: 2, starred: true))
+            self.store.sent(self.store.read(.queue) ?? [])
+            return (3, [self.story(1), self.story(2)])
+        }
+        XCTAssertEqual(next?.unread.map(\.id), [2])
+        XCTAssertEqual(next?.unread.first?.starred, true)
         XCTAssertEqual(next?.total, 2)
     }
 
@@ -375,8 +420,10 @@ final class SharedTests: XCTestCase {
         XCTAssertEqual(launch("feed:https://example.org/feed?a=1&b=2")?.route, wanted)
         XCTAssertEqual(launch("newsflux://subscribe?url=https%3A%2F%2Fexample.org%2Ffeed%3Fa%3D1%26b%3D2")?.route, wanted)
         XCTAssertEqual(launch("newsflux://subscribe?url=javascript:alert(1)"), .home)
-        for item in [Launch.home, .catchUp, .starred, .listen, .search, .story(5)] {
-            XCTAssertEqual(Launch(url: item.link), item)
+        let shared = Launch.subscribe("https://example.org/feed?a=1&b=2#top")
+        XCTAssertNotNil(shared)
+        for item in [Launch.home, .catchUp, .starred, .listen, .search, .story(5), .source(7), .story(5, in: 7), shared] {
+            XCTAssertEqual(item.flatMap { Launch(url: $0.link) }, item)
         }
     }
 

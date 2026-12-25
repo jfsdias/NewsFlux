@@ -36,16 +36,34 @@ object DigestScheduler {
         return best
     }
 
+    /** How late the system may still bring a digest. */
+    private const val LATE_MS = 90 * 60 * 1000L
+
+    /** A digest that is due and has not come yet stays; moving on to the next time would skip it. */
+    fun at(due: Long?, delay: Long, now: Long): Long = due?.takeIf { it in (now - LATE_MS)..now } ?: (now + delay)
+
     /** The next digest. The system may move it a few minutes, but not to the end of the night's sleep. */
     fun scheduleAll(context: Context) {
-        val settings = Store.of(context).getSettings()
-        val alarms = context.getSystemService(AlarmManager::class.java)
+        val store = Store.of(context)
+        val settings = store.getSettings()
         val delay = if (settings.enabled && settings.digest) nextDelayMs(settings.digestTimes) else null
-        if (delay == null) return alarms.cancel(alarm(context))
-        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delay, alarm(context))
+        if (delay == null) return cancel(context)
+        val at = at(store.getDigestDue(), delay, System.currentTimeMillis())
+        store.setDigestDue(at)
+        context.getSystemService(AlarmManager::class.java)
+            .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(context))
     }
 
-    fun cancel(context: Context) = context.getSystemService(AlarmManager::class.java).cancel(alarm(context))
+    /** Other times were chosen: what was waiting no longer counts. */
+    fun reschedule(context: Context) {
+        Store.of(context).setDigestDue(null)
+        scheduleAll(context)
+    }
+
+    fun cancel(context: Context) {
+        Store.of(context).setDigestDue(null)
+        context.getSystemService(AlarmManager::class.java).cancel(alarm(context))
+    }
 
     private fun alarm(context: Context): PendingIntent = PendingIntent.getBroadcast(
         context, 0, Intent(context, DigestReceiver::class.java),
@@ -59,6 +77,7 @@ class DigestReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                Store.of(app).setDigestDue(null)
                 // Newer stories when the network answers in time; the ones already here otherwise.
                 val refresh = CoroutineScope(Dispatchers.IO).launch {
                     runCatching {

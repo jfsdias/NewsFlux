@@ -91,6 +91,78 @@ final class JourneyTests: XCTestCase {
         shoot("5-subscribe")
     }
 
+    /// Puts the open list in selection and takes its first [count] stories.
+    private func selectStories(_ count: Int) {
+        let options = page("More list options")
+        XCTAssertTrue(appears(options, within: 60), "The list did not open")
+        options.tap()
+        let select = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == 'Select'")).firstMatch
+        XCTAssertTrue(appears(select, within: 20), "Select is missing from the list options")
+        select.tap()
+        // The system calls a page's checkbox a switch.
+        let rows = app.webViews.switches
+        XCTAssertTrue(appears(rows.firstMatch, within: 20), "The stories did not become selectable")
+        for row in 0..<count { rows.element(boundBy: row).tap() }
+    }
+
+    /// Two stories go to another app at once: the system sheet opens with the text, and Copy takes it.
+    func testShareSeveralStories() {
+        signIn()
+        open("newsflux://open/feed/\(environment["NF_FEED"] ?? "1")")
+        selectStories(2)
+        shoot("30-two-selected")
+        app.webViews.buttons["Share"].firstMatch.tap()
+        let copy = app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Copy', 'Copiar'}")).firstMatch
+        XCTAssertTrue(appears(copy, within: 30), "The share sheet did not open")
+        sleep(1)
+        shoot("31-share-sheet")
+        copy.tap()
+        sleep(2)
+        shoot("32-after-share")
+        XCTAssertTrue(page("Cancel").exists, "The selection was lost")
+    }
+
+    /// A page shared to NewsFlux ends where its feeds are chosen, with the address already there.
+    func testFollowASharedPage() {
+        signIn()
+        open("newsflux://open/feed/\(environment["NF_FEED"] ?? "1")")
+        selectStories(1)
+        app.webViews.buttons["Share"].firstMatch.tap()
+        let reader = app.cells.matching(NSPredicate(format: "label == 'NewsFlux'")).firstMatch
+        XCTAssertTrue(appears(reader, within: 30), "NewsFlux is not in the share sheet")
+        sleep(2)
+        reader.tap()
+        let find = app.buttons["Find feeds"].firstMatch
+        XCTAssertTrue(appears(find, within: 30), "The share screen did not open")
+        shoot("33-share-to-newsflux")
+        find.tap()
+        sleep(6)
+        shoot("34-follow")
+        let address = app.webViews.textFields.matching(NSPredicate(format: "value CONTAINS 'example.invalid'")).firstMatch
+        XCTAssertTrue(address.exists, "The shared address did not arrive")
+    }
+
+    /// Closed by the system with a story open, the app goes where a link says, not back to that story.
+    func testALinkWinsOverTheStoryLeftOpen() {
+        signIn()
+        open("newsflux://open/entry/\(environment["NF_ENTRY"] ?? "14")")
+        sleep(5)
+        let skip = app.webViews.buttons["Skip"].firstMatch
+        if appears(skip, within: 6) { skip.tap() }
+        shoot("35-story")
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        app.terminate()
+        open("newsflux://open/feed/\(environment["NF_FEED"] ?? "1")")
+        // Opened by the system, the app speaks the phone's language.
+        let options = app.webViews.descendants(matching: .any)
+            .matching(NSPredicate(format: "label IN {'More list options', 'Mais opções da lista'}")).firstMatch
+        XCTAssertTrue(appears(options, within: 60), "The link did not open its list")
+        sleep(4)
+        shoot("36-from-the-link")
+        XCTAssertTrue(options.exists, "The story left open came back over the link")
+    }
+
     /// A system button by its name in English or Portuguese.
     private func system(_ names: String...) -> XCUIElement {
         let labels = names.map { NSPredicate(format: "label CONTAINS[c] %@", $0) }

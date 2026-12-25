@@ -24,7 +24,8 @@ enum SourceStories {
             let answer = try await fetch(session, source, seconds)
             guard account() == session else { return nil }
             return store.keep(
-                SourceAnswer(source: source, fetched: now, total: answer.total, stories: answer.stories), waiting: waiting)
+                SourceAnswer(source: source, fetched: now, total: answer.total, stories: answer.stories),
+                waiting: waiting, since: kept)
         } catch ServerError.rejected {
             guard account() == session else { return nil }
             return store.keep(SourceAnswer(source: source, fetched: now, total: 0, gone: true, stories: []), waiting: [])

@@ -57,12 +57,13 @@ struct Launch: Codable, Hashable, Sendable {
 
     var link: URL {
         let path = switch (route, action) {
-        case (_, "listen"): "listen"
-        case (_, "search"): "search"
-        case ("/", _), ("", _): "home"
-        default: String(route.dropFirst())
+        case (_, "listen"): "open/listen"
+        case (_, "search"): "open/search"
+        case ("/", _), ("", _): "open/home"
+        case _ where route.hasPrefix("/subscribe?"): String(route.dropFirst())
+        default: "open" + route
         }
-        return URL(string: "newsflux://open/\(path)") ?? URL(string: "newsflux://open/home")!
+        return URL(string: "newsflux://\(path)") ?? URL(string: "newsflux://open/home")!
     }
 
     private static func link(_ url: URL) -> Launch {

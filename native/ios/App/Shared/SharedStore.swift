@@ -81,8 +81,22 @@ final class SharedStore: @unchecked Sendable {
     @discardableResult
     func publish(_ snapshot: Snapshot) -> Snapshot {
         exclusively {
-            let waiting: [StoryChange] = read(.queue) ?? []
-            let next = snapshot.trimmed.applying(waiting)
+            let next = snapshot.trimmed.applying(read(.queue) ?? [])
+            write(.snapshot, next)
+            return next
+        }
+    }
+
+    /// Stores what the server answered to a question asked when `before` was the snapshot and `waiting`
+    /// the queue: that queue, and what was read or saved since, are newer than the answer, even when sent.
+    func publishAnswer(
+        since before: Snapshot?, waiting: [StoryChange], _ merge: (Snapshot?) -> Snapshot
+    ) -> Snapshot {
+        exclusively {
+            let current = snapshot
+            let since = Self.merge(waiting, current?.changes(since: before) ?? [])
+            let changes = Self.merge(since, read(.queue) ?? [])
+            let next = merge(current).trimmed.applying(changes)
             write(.snapshot, next)
             return next
         }
@@ -160,12 +174,15 @@ final class SharedStore: @unchecked Sendable {
         read(.answers, as: [SourceAnswer].self)?.first { $0.source == source }
     }
 
-    /// Keeps an answer, newest first; what waited to be sent while the server answered wins.
+    /// Keeps an answer, newest first; what waited to be sent when the server was asked, and what was
+    /// read or saved in the answer kept `before` it, win.
     @discardableResult
-    func keep(_ answer: SourceAnswer, waiting: [StoryChange]) -> SourceAnswer {
+    func keep(_ answer: SourceAnswer, waiting: [StoryChange], since before: SourceAnswer? = nil) -> SourceAnswer {
         exclusively {
-            let next = answer.applying(waiting + (read(.queue) ?? []))
-            let others = (read(.answers, as: [SourceAnswer].self) ?? []).filter { $0.source != answer.source }
+            let kept = read(.answers, as: [SourceAnswer].self) ?? []
+            let changes = kept.first { $0.source == answer.source }?.changes(since: before) ?? []
+            let next = answer.applying(waiting + changes + (read(.queue) ?? []))
+            let others = kept.filter { $0.source != answer.source }
             write(.answers, Array(([next] + others).prefix(Self.maxAnswers)))
             return next
         }

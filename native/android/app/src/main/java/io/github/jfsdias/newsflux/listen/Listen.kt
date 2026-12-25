@@ -15,7 +15,9 @@ import io.github.jfsdias.newsflux.core.SpeechItems
 import io.github.jfsdias.newsflux.core.SpeechNav
 import io.github.jfsdias.newsflux.core.SpeechState
 import io.github.jfsdias.newsflux.core.Store
+import io.github.jfsdias.newsflux.core.Story
 import io.github.jfsdias.newsflux.tile.ListenTileService
+import org.json.JSONObject
 
 /** The one door to the player. Every function may be called from any thread. */
 @OptIn(UnstableApi::class)
@@ -67,8 +69,11 @@ object Listen {
         return start(context, SpeechItems.fromSnapshot(snapshot))
     }
 
-    fun story(context: Context, id: Long): Boolean {
-        val story = Store.of(context).getSnapshot()?.story(id) ?: return false
+    /** [kept] is the story as its notification had it, for when newer ones took its place. */
+    fun story(context: Context, id: Long, kept: String? = null): Boolean {
+        val story = Store.of(context).getSnapshot()?.story(id)
+            ?: runCatching { Story.fromJson(JSONObject(kept.orEmpty())) }.getOrNull()
+            ?: return false
         return start(context, listOf(SpeechItems.item(story, "")))
     }
 

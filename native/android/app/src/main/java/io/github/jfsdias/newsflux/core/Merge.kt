@@ -80,6 +80,16 @@ object Merge {
         return copy
     }
 
+    /** What was read or saved between two states of the same stories, also when it was sent meanwhile. */
+    fun changesBetween(before: Snapshot?, after: Snapshot?): List<Change> {
+        if (before == null || after == null) return emptyList()
+        return (after.essentials + after.latest).distinctBy { it.id }.mapNotNull { now ->
+            val then = before.story(now.id) ?: return@mapNotNull null
+            Change(now.id, now.read.takeIf { it != then.read }, now.starred.takeIf { it != then.starred })
+                .takeIf { it.read != null || it.starred != null }
+        }
+    }
+
     fun applyChange(snapshot: Snapshot, ids: Set<Long>, read: Boolean?, starred: Boolean?): Snapshot =
         applyChanges(snapshot, ids.map { Change(it, read, starred) })
 }
