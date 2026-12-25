@@ -1,0 +1,115 @@
+name: Native tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "native/**"
+      - ".github/workflows/native-tests.yaml"
+  # On main too: only its caches serve every pull request.
+  push:
+    branches: [main]
+    paths:
+      - "native/**"
+      - ".github/workflows/native-tests.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: native/package-lock.json
+
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          # Not app/build.gradle: a new version number would empty the cache.
+          cache-dependency-path: |
+            native/android/build.gradle
+            native/android/variables.gradle
+            native/android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Install the Android SDK packages
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+
+      # The tests are of the phone's own code: an empty page stands in for the reader.
+      - name: Generate the Capacitor project files
+        working-directory: native
+        run: |
+          npm ci --ignore-scripts
+          mkdir -p www && touch www/index.html
+          npx cap sync android
+
+      - name: Run the unit tests
+        working-directory: native/android
+        # The public library servers turn shared runners away now and then: ask again, with longer waits.
+        run: >-
+          ./gradlew :app:testDebugUnitTest --console=plain
+          -Dorg.gradle.internal.repository.max.retries=7
+          -Dorg.gradle.internal.repository.initial.backoff=1000
+
+      - name: Fail when no test ran
+        run: |
+          count=$(cat native/android/app/build/test-results/testDebugUnitTest/*.xml | grep -c "<testcase")
+          echo "$count tests"
+          test "$count" -gt 0
+
+  # The app needs Xcode 27, whose runner rarely comes and hangs with a simulator
+  # (actions/runner-images#15553). These tests build only the code in Shared, so Xcode 26 will do.
+  # The Apple silicon runners are short in number: jobs were dropped after a quarter of an hour.
+  iphone:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: native/package-lock.json
+
+      - name: Generate the Capacitor project files
+        working-directory: native
+        run: |
+          npm ci --ignore-scripts
+          mkdir -p www && touch www/index.html
+          npx cap sync ios
+
+      - name: Run the unit tests
+        run: >-
+          xcodebuild test -quiet
+          -project native/ios/App/App.xcodeproj -scheme NewsFluxTests
+          -destination "platform=iOS Simulator,name=iPhone Air"
+          -resultBundlePath "$RUNNER_TEMP/iphone.xcresult"
+
+      - name: Fail when no test ran
+        run: |
+          count=$(xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/iphone.xcresult" --compact | jq .passedTests)
+          echo "$count tests"
+          test "$count" -gt 0
