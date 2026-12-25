@@ -473,7 +473,7 @@ class LiteLLMAdapterTests(unittest.TestCase):
             (401, json.dumps([refused]), None),
             (401, "not json", None),
             (401, json.dumps({"error": {"message": refused, "padding": "x" * 20_000}}), None),
-            (403, json.dumps({"error": {"message": "litellm.APIError: OpenrouterException - flagged by moderation"}}), None),
+            (403, json.dumps({"error": {"message": refused}}), None),
             (503, json.dumps({"error": {"message": refused}}), None),
         )
         for index, (status, body, account) in enumerate(cases):

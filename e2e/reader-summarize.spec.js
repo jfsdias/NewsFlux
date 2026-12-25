@@ -489,7 +489,7 @@ test("READER-SUMMARIZE-7: a model whose account has no credit says so, and leads
   mock,
   openApp,
 }) => {
-  const { page } = await openReader(openApp, mock, COMPACT, {
+  const { page, summaryRequests } = await openReader(openApp, mock, COMPACT, {
     theme: "dark",
     answer: true,
     noCredit: true,
@@ -503,8 +503,19 @@ test("READER-SUMMARIZE-7: a model whose account has no credit says so, and leads
   }
   await button.click()
   await expect(sheet(page)).toContainText("has no credit or active plan at its provider")
-  await expect(sheet(page)).not.toContainText("took too long")
+  // Asking the same model again cannot help, so the sheet does not offer it.
+  await expect(sheet(page).getByRole("button", { name: "Try again" })).toHaveCount(0)
   await shoot(page, "summary-sheet-no-credit-466-dark")
   await sheet(page).getByRole("button", { name: "Choose a model" }).click()
-  await expect(page.getByRole("dialog", { name: "Settings" })).toContainText("AI model")
+  const settings = page.getByRole("dialog", { name: "Settings" })
+  await expect(settings).toContainText("AI model")
+  // Back in the story, Summarize asks again: the choice made in Settings is not a dead end.
+  await page.keyboard.press("Escape")
+  await expect(settings.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(settings).toBeHidden()
+  const asked = () => summaryRequests.filter((path) => path.endsWith("/summary")).length
+  expect(asked()).toBe(1)
+  await button.click()
+  await expect.poll(asked).toBe(2)
 })

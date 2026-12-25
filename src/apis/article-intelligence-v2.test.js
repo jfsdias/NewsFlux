@@ -750,16 +750,17 @@ const askWithBackup = () =>
     profile: buildSummaryProfile({}),
   })
 
+const answerWithReason = (reason, provenance, { status = 200, changes = {} } = {}) => {
+  fetchImplementation = async (_url, options) =>
+    Response.json(v3Response(JSON.parse(options.body).request_id, provenance, changes), {
+      status,
+      headers: reason ? { "X-NewsFlux-Account-Failure": reason } : {},
+    })
+  return askWithBackup()
+}
+
 test("the account that stopped the main model is told apart from a passing failure", async () => {
   installFetchDispatcher()
-  const answer = (reason, provenance, { status = 200, changes = {} } = {}) => {
-    fetchImplementation = async (_url, options) =>
-      Response.json(v3Response(JSON.parse(options.body).request_id, provenance, changes), {
-        status,
-        headers: reason ? { "X-NewsFlux-Account-Failure": reason } : {},
-      })
-    return askWithBackup()
-  }
   const reason = "PRIMARY_UPSTREAM_UNAVAILABLE"
   const byBackup = {
     effective_model_id: "free-b",
@@ -792,18 +793,22 @@ test("the account that stopped the main model is told apart from a passing failu
       [null, undefined],
       ["toString", undefined],
     ]) {
-      const answered = await answer(header, byBackup)
+      const answered = await answerWithReason(header, byBackup)
       assert.deepEqual([answered.kind, answered.accountFailure], ["summary", accountFailure])
     }
 
-    assert.deepEqual(await answer("NO_CREDIT", nobody, empty), {
+    assert.deepEqual(await answerWithReason("NO_CREDIT", nobody, empty), {
       kind: "error",
       error: { code: "MODEL_NO_CREDIT", retryable: false },
     })
-    const passing = await answer(null, nobody, empty)
+    const passing = await answerWithReason(null, nobody, empty)
     assert.deepEqual([passing.kind, passing.summary?.status], ["summary", "unavailable"])
     // A document that does not match the request is still refused, whatever the header says.
-    const forged = await answer("NO_CREDIT", { ...nobody, requested_model_id: "x" }, empty)
+    const forged = await answerWithReason(
+      "NO_CREDIT",
+      { ...nobody, requested_model_id: "x" },
+      empty,
+    )
     assert.equal(forged.kind, "invalid")
   } finally {
     fetchImplementation = null

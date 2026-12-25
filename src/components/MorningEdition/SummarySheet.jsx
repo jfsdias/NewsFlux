@@ -16,7 +16,8 @@ import getEntryDisplayTitle from "@/utils/entry-display-title"
 import "./morning-edition.css"
 import "./SummarySheet.css"
 
-const MODEL_FAILURE_CODES = new Set(["SUMMARY_BUSY", "MODEL_NO_CREDIT", "MODEL_KEY_REFUSED"])
+// The model's account at its provider is the reason: only another model can answer.
+const ACCOUNT_FAILURE_CODES = new Set(["MODEL_NO_CREDIT", "MODEL_KEY_REFUSED"])
 
 /**
  * The summary of one story in a bottom sheet (a dialog): the reader's one summary surface, and
@@ -30,10 +31,12 @@ const SummaryView = ({ articleSummary, entry, inReader, onClose, onLater, onRead
   const isLoading = status === "loading"
   const needsSetup = isNative && !canSummarize
   // No answer from the server's model: ask again or choose another one.
+  const accountFailed = ACCOUNT_FAILURE_CODES.has(articleSummary.errorCode)
   const needsModel =
     ["model_unavailable", "unavailable"].includes(status) ||
-    MODEL_FAILURE_CODES.has(articleSummary.errorCode)
-  const canRetry = status === "error" || needsModel
+    articleSummary.errorCode === "SUMMARY_BUSY" ||
+    accountFailed
+  const canRetry = (status === "error" || needsModel) && !accountFailed
   const canWriteAgain = status === "complete" && articleSummary.provenance === "device"
   const source = entry.feed?.title
 
