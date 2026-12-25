@@ -2424,6 +2424,14 @@ CRITICAL_SECURITY_FINDING_PROVEN=NO
 
 No security behavior, Caddy configuration or Reader parsing was changed here. A future security-hardening review must define the content trust boundary, browser policy compatibility and test corpus before implementation.
 
+**Update (2026-12-24).** The three open lines above are done and were not marked: both Caddyfiles send a Content-Security-Policy (scripts only from the app itself, frames only of two video players), the reader keeps a video frame only with a `sandbox`, and the HTML of a story goes through the app's own sanitizer (`src/utils/article-html-sanitizer.js`). What was missing was proof that the policy lets the app work: the browser scenarios ran without those headers, so a photo, a video or a request that the policy refuses passed the tests and failed only on the live site, in silence. They now run under the headers read from the live Caddyfile, and a scenario fails by name when something is refused (SECURITY-HEADERS-1 checks that the headers do arrive). First run, over the whole suite: nothing of the app was refused; the only refusals came from a helper of the tests. Not seen by this: what a worker is refused, and addresses that no scenario uses.
+
+CSP_STATUS=COMPLETED
+IFRAME_SANDBOX_STATUS=COMPLETED
+CLIENT_SANITIZATION_STATUS=COMPLETED
+
+Left for the next change of the policy, which needs the owner: `cdn.jsdelivr.net` is there only for the optional LXGW WenKai font of the reader, and could go if that font went or came with the app.
+
 ### DESIGN-CLOSE completion and ordered queues
 
 DESIGN-CLOSE-00 is the first visual activity and is a read-only audit. No token harmonization, empty-state redesign, or visual polish package is approved before concrete current-base findings exist. Global token changes are not presumed low risk.
@@ -2457,17 +2465,17 @@ Seen and left alone: the time of the Home lead wraps at 616px; the Discover "Bra
 
 #### DEFERRED_ROADMAP_QUEUE — Priority 3
 
-| Item                                                                      | Status            | Decision / next gate                                                                                                                                 |
-| ------------------------------------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| HOME-VISUAL-02                                                            | HOLD_PRODUCT      | Editorial category/edition composition needs explicit owner decision and findings; HOME-VISUAL-01 itself remains completed.                          |
-| Story identity production, Story-02 ranking and Draft PRs #134–#140       | HOLD_PRODUCT      | Research/runtime code remains experimental or disabled. Preserve the Story product, privacy and acceptance gates; no activation.                     |
-| Saved / Bookmarks / Later / Boards / Tags / Smart folders                 | HOLD_ARCHITECTURE | No approved source-of-truth, persistence, export or sync architecture.                                                                               |
-| PWA expansion (push, background sync, share target, offline account data) | HOLD_ARCHITECTURE | Separate storage, lifecycle and privacy decision required.                                                                                           |
-| SECURITY_HEADERS_01 hardening beyond baseline headers                     | PLANNED           | CSP, iframe sandbox and full-content sanitization need a scoped threat model and compatibility/security tests; after visual and upstream priorities. |
-| Podcast/self-hosted audio                                                 | BACKLOG           | No implementation commitment.                                                                                                                        |
-| Personalization V2 / ML expansion                                         | HOLD_ARCHITECTURE | Do not broaden ranking or add persistent signals without product and privacy authorization.                                                          |
-| Docker publishing identity                                                | BACKLOG           | Separate architecture decision before changing registry, identity, credentials or release topology.                                                  |
-| PWA installability/device follow-up                                       | EVIDENCE_GAP      | Preserve the current runtime; collect physical-device evidence without treating it as a release/deploy gate for this docs task.                      |
+| Item                                                                      | Status            | Decision / next gate                                                                                                                             |
+| ------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| HOME-VISUAL-02                                                            | HOLD_PRODUCT      | Editorial category/edition composition needs explicit owner decision and findings; HOME-VISUAL-01 itself remains completed.                      |
+| Story identity production, Story-02 ranking and Draft PRs #134–#140       | HOLD_PRODUCT      | Research/runtime code remains experimental or disabled. Preserve the Story product, privacy and acceptance gates; no activation.                 |
+| Saved / Bookmarks / Later / Boards / Tags / Smart folders                 | HOLD_ARCHITECTURE | No approved source-of-truth, persistence, export or sync architecture.                                                                           |
+| PWA expansion (push, background sync, share target, offline account data) | HOLD_ARCHITECTURE | Separate storage, lifecycle and privacy decision required.                                                                                       |
+| SECURITY_HEADERS_01 hardening beyond baseline headers                     | COMPLETED         | CSP, iframe sandbox and sanitizer are in place, and since 2026-12-24 the browser scenarios run under the live headers (see "Security baseline"). |
+| Podcast/self-hosted audio                                                 | BACKLOG           | No implementation commitment.                                                                                                                    |
+| Personalization V2 / ML expansion                                         | HOLD_ARCHITECTURE | Do not broaden ranking or add persistent signals without product and privacy authorization.                                                      |
+| Docker publishing identity                                                | BACKLOG           | Separate architecture decision before changing registry, identity, credentials or release topology.                                              |
+| PWA installability/device follow-up                                       | EVIDENCE_GAP      | Preserve the current runtime; collect physical-device evidence without treating it as a release/deploy gate for this docs task.                  |
 
 ### Ordering and governance recorded on 2026-11-06
 
