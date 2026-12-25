@@ -832,7 +832,7 @@ class SummaryTextTest {
         assertEquals("- one\n- two", SummaryText.tidy("1. one\n2) two"))
         assertEquals("", SummaryText.tidy("**\n# \n- "))
         // Some answers mark a point twice; a dash inside the sentence stays.
-        assertEquals("- One\n- Two - and more", SummaryText.tidy("• - One\n- 2. Two - and more\n• -"))
+        assertEquals("- One\n- 3. Oktober - and more", SummaryText.tidy("• - One\n- 3. Oktober - and more\n• -"))
     }
 
     @Test

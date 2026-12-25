@@ -18,6 +18,7 @@ import httpx
 
 from services.article_intel_summary.budget import BudgetBlocked, BudgetLedger, LedgerOwner, UsageLedgerError
 from services.article_intel_summary.inference import (
+    DEFAULT_INFERENCE_TIMEOUT_SECONDS,
     InferenceResult,
     InferenceUnavailable,
     PROMPT_VERSION,
@@ -233,6 +234,12 @@ def load_gateway_settings(environ: Mapping[str, str] | None = None, *, read_key:
         else None
     )
     return LiteLLMSettings(**shared, virtual_key=virtual_key)
+
+
+def configured_timeout_seconds() -> float:
+    """The operator's time for each model call, also when only catalog models (no legacy default) are in use."""
+    seconds = load_gateway_settings(read_key=False).timeout_seconds
+    return seconds if 0 < seconds <= MAX_TIMEOUT_SECONDS else DEFAULT_INFERENCE_TIMEOUT_SECONDS
 
 
 def load_litellm_settings(environ: Mapping[str, str] | None = None) -> LiteLLMSettings:

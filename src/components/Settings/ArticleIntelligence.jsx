@@ -323,7 +323,7 @@ const ArticleIntelligence = () => {
             </SettingItem>
           </>
         )}
-        {catalog && !otherEngine && (
+        {catalog && (
           <SettingItem
             description={polyglot.t("article_intelligence.fallback_description")}
             title={polyglot.t("article_intelligence.fallback_label")}

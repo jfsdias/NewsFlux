@@ -269,6 +269,15 @@ class SummaryAddressesTests(unittest.TestCase):
                 self.assertIn(f"CODE={reason}", out)
                 self.assertEqual((code, self.live()), (1, OLD))
 
+    def test_a_limit_that_would_switch_off_the_free_legacy_model_is_refused(self):
+        for authority, value, expected in (("", "26", 1), ("", "25", 0), ("litellm_key", "40", 0)):
+            env = {**OLD, "NEWSFLUX_AI_LITELLM_MODEL_CHOICE": "s5-free", "NEWSFLUX_AI_MODEL_AUTHORITY": authority}
+            self.state.write_text(json.dumps({"id": "container", "env": env}))
+            with self.subTest(authority=authority, value=value):
+                code, out = self.op("preflight-summary-addresses", SUMMARY_SET_INFERENCE_TIMEOUT_SECONDS=value)
+                self.assertEqual(code, expected, out)
+                self.assertEqual("CODE=S5_FREE_ACCEPTS_AT_MOST_25_SECONDS" in out, expected == 1, out)
+
     def test_a_failed_recheck_restores_the_previous_addresses(self):
         code, out = self.op("summary-addresses", FAKE_IGNORES_FORMER="1", **MOVE)
         self.assertEqual(code, 1, out)

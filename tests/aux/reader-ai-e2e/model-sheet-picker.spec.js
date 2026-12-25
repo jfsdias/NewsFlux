@@ -81,8 +81,8 @@ test("MODEL_SHEET choosing a server model, even the one already saved, makes the
 }, testInfo) => {
   const page = await openSettings(browser, "catalog=d1&primary=gw-d1000000001&engine=shortcut")
   await expect(page.getByText(/^Not in use: summaries come from/)).toBeVisible()
-  // The server's fallback does not apply either.
-  await expect(page.getByRole("switch", { name: "Fallback model" })).toHaveCount(0)
+  // The summary sheet can still ask the server, so its fallback and consents stay in sight.
+  await expect(page.getByRole("switch", { name: "Fallback model" })).toBeVisible()
   await page.getByText(/^Not in use/).scrollIntoViewIfNeeded()
   await page.screenshot({ path: testInfo.outputPath("model-not-in-use-duo.png") })
 
@@ -92,7 +92,6 @@ test("MODEL_SHEET choosing a server model, even the one already saved, makes the
     .tap()
   await expect(page.getByText(/^Not in use/)).toHaveCount(0)
   await expect(page.locator(".arco-message")).toContainText("NewsFlux server")
-  await expect(page.getByRole("switch", { name: "Fallback model" })).toBeVisible()
   expect(await setting(page, "aiSummaryEngine")).toBe("server")
   expect(await setting(page, "aiSummaryModel")).toBe("gw-d1000000001")
   await page.context().close()

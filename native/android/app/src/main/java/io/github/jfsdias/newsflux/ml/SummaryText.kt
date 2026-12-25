@@ -90,7 +90,7 @@ object SummaryText {
                 var l = line.replace("**", "").trim()
                 l = Regex("^#+\\s*").replace(l, "")
                 // Some answers carry two marks, as in "• - a point".
-                Regex("^(?:(?:[-*•–]|\\d{1,2}[.)])(?:\\s+|$))+").replace(l, "- ")
+                Regex("^(?:\\d{1,2}[.)](?:\\s+|$)|(?:[-*•–](?:\\s+|$))+)").replace(l, "- ")
             }
             .filter { it.isNotEmpty() && it != "- " }
             .joinToString("\n")

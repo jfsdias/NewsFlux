@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -36,6 +37,17 @@ class SummaryHTTPTests(unittest.TestCase):
             with patch('services.article_intel_summary.app.create_configured_inference_adapter', return_value=adapter):
                 app = create_app(auth_service=self.client.app.state.auth_service)
             self.assertEqual(app.state.summary_service.timeout_seconds, 25)
+
+    def test_the_configured_time_limit_applies_without_a_legacy_default_model(self) -> None:
+        # Production: the gateway key decides the models, the legacy adapter is off, and 15 s was used whatever was set.
+        name = "NEWSFLUX_AI_INFERENCE_TIMEOUT_SECONDS"
+        for value, seconds in (("40", 40), ("0", 15), ("46", 15), ("x", 15), (None, 15)):
+            with self.subTest(value=value), patch.dict("os.environ", {} if value is None else {name: value}):
+                if value is None:
+                    os.environ.pop(name, None)
+                app = create_app(auth_service=self.client.app.state.auth_service)
+                self.assertNotIsInstance(app.state.summary_service.adapter, LiteLLMInferenceAdapter)
+                self.assertEqual(app.state.summary_service.timeout_seconds, seconds)
 
     def test_health_endpoint_is_local_liveness_only(self) -> None:
         response = self.client.get("/healthz")

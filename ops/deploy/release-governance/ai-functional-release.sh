@@ -726,6 +726,12 @@ preflight_summary_addresses() { # sets ADDRESSES_POLICY (a private temporary fil
   ADDRESSES_POLICY="$(mktemp)"
   trap 'rm -f "$ADDRESSES_POLICY"' EXIT
   summary_addresses_policy >"$ADDRESSES_POLICY" || die SUMMARY_ADDRESSES INPUT_INVALID
+  # The free legacy model is switched off by a longer limit (LiteLLMSettings.is_ready).
+  if [[ "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_INFERENCE_TIMEOUT_SECONDS)" -gt 25 ]] \
+    && [[ "$(container_env "$summary" NEWSFLUX_AI_MODEL_AUTHORITY)" != litellm_key ]] \
+    && [[ "$(container_env "$summary" NEWSFLUX_AI_LITELLM_MODEL_CHOICE)" == s5-free ]]; then
+    die SUMMARY_ADDRESSES S5_FREE_ACCEPTS_AT_MOST_25_SECONDS
+  fi
   # Without the address in use today in the list, every device that still sends it would be refused.
   current="$(container_env "$summary" NEWSFLUX_AI_MINIFLUX_BASE_URL)"
   former="$(container_env "$summary" NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS)"

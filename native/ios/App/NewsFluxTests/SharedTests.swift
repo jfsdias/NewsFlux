@@ -515,7 +515,7 @@ final class SharedTests: XCTestCase {
             "Summary\nThe main point.\n- One\n- Two\n- Three\n2026 was long.")
         XCTAssertEqual(SummaryText.tidy(" \n- "), "")
         // Some answers mark a point twice; a dash inside the sentence stays.
-        XCTAssertEqual(SummaryText.tidy("• - One\n- 2. Two - and more\n• -"), "- One\n- Two - and more")
+        XCTAssertEqual(SummaryText.tidy("• - One\n- 3. Oktober - and more\n• -"), "- One\n- 3. Oktober - and more")
     }
 
     func testALongStoryIsReadInPartsWithoutLosingWords() {

@@ -178,7 +178,7 @@ class PrimaryFallbackTests(unittest.TestCase):
         for fallback, attempts, outcome in ((None, 1, "NOT_CONFIGURED"), ("free-b", 2, "FAILED")):
             with self.subTest(fallback=fallback), mock.patch.object(SummaryService, "MIN_FALLBACK_SECONDS", 0.05):
                 a, b = slow("a"), slow("b")
-                client, _ = client_for(router(("free-a", a, {}), ("free-b", b, {})), timeout_seconds=0.3)
+                client, _ = client_for(router(("free-a", a, {}), ("free-b", b, {})), timeout_seconds=1)
                 response = post(client, v3(fallback=fallback))
                 self.assertEqual(response.status_code, 503, response.text)
                 document = response.json()

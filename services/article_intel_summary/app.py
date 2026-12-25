@@ -20,6 +20,7 @@ from services.article_intel_summary.litellm_adapter import (
     LiteLLMInferenceAdapter,
     S5MistralFallbackAdapter,
     TransientLiteLLMFailure,
+    configured_timeout_seconds,
     create_configured_inference_adapter,
 )
 from services.article_intel_summary.catalog import ModelNotAvailable, create_model_router
@@ -84,7 +85,7 @@ def create_app(
         if isinstance(primary, LiteLLMInferenceAdapter):
             summary_service = SummaryService(adapter, timeout_seconds=primary.settings.timeout_seconds, router=router)
         else:
-            summary_service = SummaryService(adapter, router=router)
+            summary_service = SummaryService(adapter, timeout_seconds=configured_timeout_seconds(), router=router)
     origins = frozenset(auth_service.settings.allowed_web_origins)
     supervisor = Supervisor(limit=max_in_flight)
     task_service = AiTaskService(summary_service)
