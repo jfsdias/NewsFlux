@@ -214,9 +214,9 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     // MARK: System
 
     @objc func share(_ call: CAPPluginCall) {
-        guard let url = SafeAddress.web(call.getString("url") ?? "") else { return invalid(call) }
-        let text = call.getString("text") ?? ""
-        present(call, text.isEmpty ? [url] : [text, url])
+        guard let items = SafeAddress.shared(url: call.getString("url") ?? "", text: call.getString("text") ?? "")
+        else { return invalid(call) }
+        present(call, items)
     }
 
     @objc func saveFile(_ call: CAPPluginCall) {
