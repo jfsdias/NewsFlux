@@ -143,6 +143,39 @@ class KeyAuthorityCatalogTests(unittest.TestCase):
         self.assertEqual(list(models)[:3], ["chat-29", "chat-0", "chat-1"])
         self.assertTrue(set(chat) <= set(models))
 
+    def test_the_operator_backup_is_announced_only_when_it_could_be_used(self) -> None:
+        def named(alias, provider, **info):
+            row = model_info(alias, provider=provider, **info)
+            row["litellm_params"] = {"model": f"{provider}/{alias}"}   # hosted providers expose no address
+            return row
+
+        names = ("main", "backup", "embed", "unknown")
+        infos = [named("main", "mistral"), named("backup", "openrouter"), named("embed", "openrouter", mode="embedding"),
+                 named("unknown", "openai")]                           # a generic dialect without an address proves nothing
+        gateway = FakeGateway(listed=names, infos=infos)
+        ids = {name: discovered_model_id(name) for name in (*names, "gone")}
+
+        def announced(default, fallback):
+            document, _ = self.models(self.router(gateway, NEWSFLUX_AI_DEFAULT_MODEL_ID=default,
+                                                  NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID=fallback))
+            return document["default_fallback_model_id"]
+
+        self.assertEqual(announced(ids["main"], ids["backup"]), ids["backup"])
+        for refused in ("main", "embed", "unknown", "gone"):
+            self.assertIsNone(announced(ids["main"], ids[refused]), refused)
+        self.assertIsNone(announced(ids["main"], ""))
+        self.assertIsNone(announced(None, ids["backup"]))              # nothing to back up
+        self.assertIsNone(announced(ids["gone"], ids["backup"]))
+
+    def test_a_long_listing_keeps_the_operator_backup(self) -> None:
+        chat = [f"chat-{n}" for n in range(40)]
+        gateway = FakeGateway(listed=chat, infos=[model_info(a) for a in chat])
+        document, models = self.models(self.router(
+            gateway, NEWSFLUX_AI_DEFAULT_MODEL_ID=discovered_model_id("chat-38"),
+            NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID=discovered_model_id("chat-39")))
+        self.assertEqual(list(models)[:3], ["chat-38", "chat-39", "chat-0"])
+        self.assertEqual(document["default_fallback_model_id"], discovered_model_id("chat-39"))
+
     def test_a_short_listing_keeps_the_order_of_the_key(self) -> None:
         gateway = FakeGateway(listed=("embed-1", "acme-7b"), infos=[model_info("embed-1", mode="embedding"), model_info("acme-7b")])
         self.assertEqual(list(self.models(self.router(gateway))[1]), ["embed-1", "acme-7b"])

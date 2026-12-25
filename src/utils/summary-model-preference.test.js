@@ -67,6 +67,29 @@ test("a preference for a model no longer in the catalog is preserved, never exec
   assert.equal(routing.fallbackModelId, null)
 })
 
+test("Automatic with the operator's backup says so until the reader's own fallback is on", () => {
+  const served = { ...live, default_fallback_model_id: "mistral-small" }
+  const auto = { aiSummaryModel: "auto", aiSummaryFallbackEnabled: false }
+  assert.deepEqual(describeFallbackPreference(auto, served), {
+    state: "operator",
+    modelId: "mistral-small",
+    reason: null,
+  })
+  assert.equal(describeFallbackPreference(auto, live).state, "off")
+  assert.equal(describeFallbackPreference(auto, null).state, "off")
+  assert.equal(
+    describeFallbackPreference({ ...auto, aiSummaryModel: "s5-free" }, served).state,
+    "off",
+  )
+  assert.equal(
+    describeFallbackPreference(
+      { ...auto, aiSummaryFallbackEnabled: true, aiSummaryFallbackModel: "none" },
+      served,
+    ).state,
+    "none",
+  )
+})
+
 test("fallback states: off, none, same as primary, missing, unavailable, waiting, eligible", () => {
   const base = { aiSummaryModel: "s5-free", aiSummaryFallbackEnabled: true }
   assert.equal(

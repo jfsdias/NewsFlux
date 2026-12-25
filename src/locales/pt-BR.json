@@ -719,6 +719,7 @@
     "preference_saved_missing": "%{model} (salvo, não mais oferecido)",
     "preference_inert": "Sua escolha continua salva, mas não executa, e nenhum outro modelo é usado no lugar.",
     "fallback_same_as_primary": "A contingência salva é igual ao modelo principal, então não será usada.",
+    "fallback_operator": "O automático já tem uma: se o modelo principal estiver indisponível, %{model} é consultado no lugar e o texto do artigo é enviado para %{provider}. Ative para escolher outro modelo, ou nenhum.",
     "fallback_waiting_for_primary": "A contingência só pode ser usada quando o modelo principal estiver disponível.",
     "preference_note": "Salvar uma preferência de modelo não aprova um modelo, não ativa resumos e não permite enviar artigos a um provedor ou uso pago. O servidor verifica cada requisição.",
     "litellm_error_migration_required": "Este servidor ainda usa os ajustes legados de modelo. Execute primeiro a migração da política de modelos.",

@@ -108,6 +108,24 @@ test("SUMMARY_PREFERENCE primary equal to the saved fallback: warned, never used
   await expect(fallbackOptions.getByRole("option", { name: /^Mistral Small/ })).toHaveCount(0)
 })
 
+test("SUMMARY_PREFERENCE Automatic names the server's backup until the reader chooses another", async ({
+  page,
+}) => {
+  const notice = page.getByText(/if the main model is unavailable, mistral-small-latest is asked/)
+  const backup = "gw-d1000000003"
+  await page.goto(`${HARNESS}?catalog=d1&primary=auto&operator_fallback=${backup}`)
+  await expect(notice).toBeVisible()
+  await expect(notice).toContainText("sent to mistral")
+  // Turning the setting on replaces the server's backup, "No fallback" included.
+  await page.getByRole("switch", { name: "Fallback model" }).click()
+  await expect(fallbackPicker(page)).toHaveValue("No fallback")
+  await expect(notice).toHaveCount(0)
+  // A model of the reader's own choice never gets the server's backup, and none is announced.
+  await page.goto(`${HARNESS}?catalog=d1&primary=gw-d1000000001&operator_fallback=${backup}`)
+  await expect(primaryPicker(page)).toHaveValue("gpt-4o")
+  await expect(notice).toHaveCount(0)
+})
+
 test("SUMMARY_PREFERENCE available fallback behind an unavailable primary waits", async ({
   page,
 }) => {

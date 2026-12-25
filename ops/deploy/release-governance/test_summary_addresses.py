@@ -131,14 +131,24 @@ def gateway_getter(base, peer, key):
         if base == os.environ.get("FAKE_LITELLM_REFUSES"):
             raise RuntimeError(f"HTTP_403 {{key}}")
         if path == "/model/info":
-            return {{"data": [{{"model_name": "model", "model_info": {{"mode": "chat"}}}},
-                              {{"model_name": "embedder", "model_info": {{"mode": "embedding"}}}}]}}
+            return MODELS
         assert path == "/v1/models"
-        return {{"data": [{{"id": "model"}}, {{"id": "embedder"}}]}}
+        return {{"data": [{{"id": name}} for name in MODELS]}}
     return get
 
+from types import SimpleNamespace as Model
+MODELS = {{
+    "model": Model(mode="chat", provider_identity="mistral"),
+    "embedder": Model(mode="embedding", provider_identity="mistral"),
+    "backup": Model(mode="chat", provider_identity="openrouter"),
+    "unknown": Model(mode="chat", provider_identity=None),
+}}
+
+def _parse_model_info(document):
+    return document
+
 def discovered_model_id(alias):
-    return {{"model": "gw-00000000000a", "embedder": "gw-00000000000b"}}[alias]
+    return "gw-00000000000" + "abde"[list(MODELS).index(alias)]
 ''',
     "services/article_intel_summary/cost_authority.py": f'''
 def effective_virtual_key(values):
@@ -263,11 +273,38 @@ class SummaryAddressesTests(unittest.TestCase):
             ("SUMMARY_SET_DEFAULT_MODEL_ID", "a/model:free", "INPUT_INVALID"),
             ("SUMMARY_SET_DEFAULT_MODEL_ID", "gw-00000000000c", "NEW_ADDRESS_OR_MODEL_DOES_NOT_ANSWER"),
             ("SUMMARY_SET_DEFAULT_MODEL_ID", "gw-00000000000b", "NEW_ADDRESS_OR_MODEL_DOES_NOT_ANSWER"),
+            ("SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID", "b/model:free", "INPUT_INVALID"),
+            # A backup without a default model to back up.
+            ("SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID", "gw-00000000000d", "NEW_ADDRESS_OR_MODEL_DOES_NOT_ANSWER"),
         ):
             with self.subTest(name=name, value=value):
                 code, out = self.op("summary-addresses", **{name: value})
                 self.assertIn(f"CODE={reason}", out)
                 self.assertEqual((code, self.live()), (1, OLD))
+
+    def test_the_backup_of_the_default_model_is_set_checked_and_removed(self):
+        default = {"SUMMARY_SET_DEFAULT_MODEL_ID": "gw-00000000000a"}
+        for refused in ("gw-00000000000a", "gw-00000000000b", "gw-00000000000c", "gw-00000000000e"):
+            with self.subTest(refused=refused):  # the same model, an embedder, not listed, provider unknown
+                code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID=refused, **default)
+                self.assertIn("SUMMARY_FALLBACK_MODEL=FAIL", out)
+                self.assertEqual((code, self.live()), (1, OLD))
+
+        code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID="gw-00000000000d", **default)
+        self.assertEqual(code, 0, out)
+        self.assertIn("SUMMARY_FALLBACK_MODEL=PASS mode=chat providers=known", out)
+        expected = {**OLD, "NEWSFLUX_AI_DEFAULT_MODEL_ID": "gw-00000000000a",
+                    "NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID": "gw-00000000000d"}
+        self.assertEqual(self.live(), expected)
+
+        # A new default that the running backup cannot back up is refused until the backup is named too.
+        code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_MODEL_ID="gw-00000000000d")
+        self.assertIn("SUMMARY_FALLBACK_MODEL=FAIL", out)
+        self.assertEqual((code, self.live()), (1, expected))
+
+        code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID="")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.live(), {**expected, "NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID": ""})
 
     def test_a_limit_that_would_switch_off_the_free_legacy_model_is_refused(self):
         for authority, value, expected in (("", "26", 1), ("", "25", 0), ("litellm_key", "40", 0)):
