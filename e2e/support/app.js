@@ -181,8 +181,9 @@ export const paintedColour = async (page, x, y) => {
     clip: { x: Math.round(x), y: Math.round(y), width: 4, height: 4 },
   })
   return page.evaluate(async (data) => {
-    const response = await fetch(`data:image/png;base64,${data}`)
-    const image = await createImageBitmap(await response.blob())
+    // Not fetch: the security policy lets the page ask for no data: address.
+    const bytes = Uint8Array.from(atob(data), (character) => character.codePointAt(0))
+    const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }))
     const context = new OffscreenCanvas(1, 1).getContext("2d")
     context.drawImage(image, 0, 0)
     return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3)

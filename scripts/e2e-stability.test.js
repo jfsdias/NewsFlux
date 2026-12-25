@@ -260,6 +260,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("READER-PHOTO-") &&
         !id.startsWith("BACK-CLOSES-") &&
         !id.startsWith("READER-VIDEO-") &&
+        !id.startsWith("SECURITY-HEADERS-") &&
         !id.startsWith("VISUAL-CLOSE-") &&
         !id.startsWith("OWNER-MARK-") &&
         !id.startsWith("READER-FIT-") &&
@@ -282,7 +283,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 137)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 138)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -452,6 +453,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("BACK-CLOSES-")).length, 10)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-STYLE-")).length, 5)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-VIDEO-")).length, 2)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("SECURITY-HEADERS-")).length, 2)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("VISUAL-CLOSE-")).length, 7)
   for (const id of [
     "WHOLE-NAME-1-420",
