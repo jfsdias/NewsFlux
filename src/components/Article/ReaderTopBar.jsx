@@ -6,6 +6,7 @@ import {
   IconCopy,
   IconExport,
   IconEyeInvisible,
+  IconHighlight,
   IconLaunch,
   IconLeft,
   IconMessage,
@@ -27,6 +28,7 @@ import ArticleTOCPanel from "./ArticleTOC"
 
 import CustomTooltip from "@/components/ui/CustomTooltip"
 import { openLinkLabel } from "@/platform/runtime"
+import { openHighlightsList } from "@/store/highlightsState"
 import { requestMuteSource } from "@/store/muteState"
 import { shouldShowTopNavigation } from "@/utils/reader-action-bar"
 
@@ -62,6 +64,7 @@ const ReaderTopBar = ({
   handleViewComments,
   hasHeadings,
   hasIntegrations,
+  highlightCount,
   isBelowMedium,
   isBrowsingRightToLeft,
   isOriginalContentFetchDisabled,
@@ -307,6 +310,15 @@ const ReaderTopBar = ({
               )}
 
               <Divider style={{ margin: "4px 0" }} />
+
+              {highlightCount > 0 && (
+                <Menu.Item key="highlights" onClick={() => openHighlightsList(activeContent.id)}>
+                  {menuItem(
+                    polyglot.t("highlights.count", { smart_count: highlightCount }),
+                    IconHighlight,
+                  )}
+                </Menu.Item>
+              )}
 
               <Menu.Item key="toggle-status" onClick={() => handleToggleStatus(activeContent)}>
                 {menuItem(actionLabels.status, isUnread ? IconRecord : IconMinusCircle)}

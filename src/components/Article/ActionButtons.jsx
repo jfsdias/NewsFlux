@@ -34,9 +34,11 @@ import {
   isOriginalContentLoadingState,
 } from "@/store/contentState"
 import { dataState } from "@/store/dataState"
+import { accountHighlightsState } from "@/store/highlightsState"
 import { markReaderCoachSeen, readerCoachSeenState } from "@/store/readerCoachState"
 import { settingsState } from "@/store/settingsState"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
+import { getHighlightsOfEntry } from "@/utils/highlights"
 import {
   fitReaderRail,
   getReaderBarRoom,
@@ -70,6 +72,10 @@ const ActionButtons = ({
   const { hasIntegrations } = useStore(dataState, { keys: ["hasIntegrations"] })
   const { polyglot } = useStore(polyglotState)
   const headings = useStore(articleHeadingsState)
+  const highlightCount = getHighlightsOfEntry(
+    useStore(accountHighlightsState),
+    activeContent,
+  ).length
 
   const { contentBrowsingDirection, enableSwipeGesture } = useStore(settingsState, {
     keys: ["contentBrowsingDirection", "enableSwipeGesture"],
@@ -225,6 +231,7 @@ const ActionButtons = ({
     handleViewComments,
     hasHeadings,
     hasIntegrations,
+    highlightCount,
     immersive,
     isBrowsingRightToLeft,
     isMoreSheetVisible,
@@ -411,6 +418,7 @@ const ActionButtons = ({
         handleViewComments={handleViewComments}
         hasHeadings={hasHeadings}
         hasIntegrations={hasIntegrations}
+        highlightCount={highlightCount}
         isBelowMedium={isBelowMedium}
         isBrowsingRightToLeft={isBrowsingRightToLeft}
         isOriginalContentFetchDisabled={isOriginalContentFetchDisabled}

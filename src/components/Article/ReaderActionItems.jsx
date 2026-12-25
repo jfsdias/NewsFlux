@@ -7,6 +7,7 @@ import {
   IconCopy,
   IconExport,
   IconEyeInvisible,
+  IconHighlight,
   IconLaunch,
   IconLeft,
   IconLoading,
@@ -26,6 +27,7 @@ import {
 } from "@arco-design/web-react/icon"
 
 import { openLinkLabel } from "@/platform/runtime"
+import { openHighlightsList } from "@/store/highlightsState"
 import { requestMuteSource } from "@/store/muteState"
 import { resolveReaderBarOrder, resolveReaderNavigationItems } from "@/utils/reader-action-bar"
 
@@ -138,6 +140,7 @@ export const buildReaderSheetGroups = ({
   handleViewComments,
   hasHeadings,
   hasIntegrations,
+  highlightCount,
   immersive,
   isOriginalContentFetchDisabled,
   isOriginalContentLoading,
@@ -271,6 +274,16 @@ export const buildReaderSheetGroups = ({
       key: "organize",
       label: polyglot.t("reader_chrome.group_organize"),
       items: [
+        ...(highlightCount > 0
+          ? [
+              {
+                Icon: IconHighlight,
+                key: "highlights",
+                label: polyglot.t("highlights.count", { smart_count: highlightCount }),
+                onClick: () => openHighlightsList(activeContent.id),
+              },
+            ]
+          : []),
         {
           Icon: isUnread ? IconRecord : IconMinusCircle,
           key: "toggle-status",

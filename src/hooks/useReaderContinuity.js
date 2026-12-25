@@ -6,66 +6,27 @@ import {
   saveReadingContinuity,
 } from "@/store/readingContinuityState"
 import { continuityFingerprint } from "@/utils/continuity-fingerprint"
+import holdReadingLine, {
+  isReaderInteraction,
+  READER_INTERACTIONS,
+} from "@/utils/hold-reading-line"
 import {
   canCaptureReaderScroll,
   clampReaderPosition,
   findReaderPosition,
 } from "@/utils/reader-position"
-import { findReadingLine, getReadingLineScrollTop } from "@/utils/text-position"
+import { findReadingLine } from "@/utils/text-position"
 
-const INTERACTIONS = ["wheel", "touchstart", "touchmove", "pointerdown", "pointermove", "keydown"]
 // Leaving before the scroll rests, while the article is still on screen: a tap on a control, or the
 // app going to the background. The other ways out are covered when the effect ends.
 const LEAVING = ["click", "pagehide", "visibilitychange"]
 const PASSIVE = { passive: true }
-const PASSIVE_CAPTURE = { capture: true, passive: true }
 
 // The position is written once the scroll rests: finding the line and storing it must not land on
 // scroll frames.
 const SCROLL_REST_MS = 120
 
 const getArticleBody = (node) => node.querySelector(".article-body")
-
-const isInteraction = (event) =>
-  event.isTrusted && (event.type !== "pointermove" || event.buttons > 0)
-
-/**
- * Puts the saved line back and keeps it there while the article above it grows (photos take no
- * room until they load), until the reader touches anything.
- *
- * @returns {(() => void) | null} Stops keeping it; null when the article has no such line.
- */
-const holdReadingLine = (node, line) => {
-  const body = getArticleBody(node)
-  const place = () => {
-    const top = getReadingLineScrollTop(node, body, line)
-    if (top === null) {
-      return false
-    }
-    node.scrollTop = top
-    return true
-  }
-  if (!place()) {
-    return null
-  }
-  const observer = typeof ResizeObserver === "function" ? new ResizeObserver(place) : null
-  const release = () => {
-    observer?.disconnect()
-    for (const event of INTERACTIONS) {
-      globalThis.removeEventListener(event, handleInteraction, PASSIVE_CAPTURE)
-    }
-  }
-  const handleInteraction = (event) => {
-    if (isInteraction(event)) {
-      release()
-    }
-  }
-  observer?.observe(body)
-  for (const event of INTERACTIONS) {
-    globalThis.addEventListener(event, handleInteraction, PASSIVE_CAPTURE)
-  }
-  return release
-}
 
 // Reader content is hashed locally; only the digest and the bounded place in the text are persisted.
 export default function useReaderContinuity({
@@ -76,6 +37,8 @@ export default function useReaderContinuity({
   scrollRef,
   scrollMode,
   sessionRevision,
+  // False when the story opens at a place of its own, such as a highlight.
+  restore: wantsRestore = true,
 }) {
   const restoredArticleRef = useRef(null)
   useEffect(() => {
@@ -103,7 +66,7 @@ export default function useReaderContinuity({
     let timer
     let restTimer
     const markInteraction = (event) => {
-      if (!isInteraction(event)) {
+      if (!isReaderInteraction(event)) {
         return
       }
       interrupted = true
@@ -137,7 +100,7 @@ export default function useReaderContinuity({
         restTimer = globalThis.setTimeout(save, SCROLL_REST_MS)
       }
     }
-    for (const event of INTERACTIONS) {
+    for (const event of READER_INTERACTIONS) {
       node.addEventListener(event, markInteraction, PASSIVE)
     }
     node.addEventListener("scroll", handleScroll, PASSIVE)
@@ -152,7 +115,7 @@ export default function useReaderContinuity({
         account = accountHash
         scope = contentHash
         const articleKey = JSON.stringify([account, entryId])
-        const shouldRestore = restoredArticleRef.current !== articleKey
+        const shouldRestore = wantsRestore && restoredArticleRef.current !== articleKey
         restoredArticleRef.current = articleKey
         const restore = () => {
           if (!active) {
@@ -162,7 +125,7 @@ export default function useReaderContinuity({
             ? findReaderPosition(readingContinuityState.get().records, account, entryId, scope)
             : null
           if (!interrupted && position !== null) {
-            release = position.line && holdReadingLine(node, position.line)
+            release = position.line && holdReadingLine(node, getArticleBody(node), position.line)
             if (!release) {
               node.scrollTop = clampReaderPosition(
                 position.offset,
@@ -199,7 +162,7 @@ export default function useReaderContinuity({
       }
       release?.()
       node.removeEventListener("scroll", handleScroll)
-      for (const event of INTERACTIONS) {
+      for (const event of READER_INTERACTIONS) {
         node.removeEventListener(event, markInteraction)
       }
       for (const event of LEAVING) {
@@ -211,5 +174,5 @@ export default function useReaderContinuity({
       globalThis.clearTimeout(timer)
       globalThis.clearTimeout(restTimer)
     }
-  }, [identityKey, entryId, content, pending, scrollRef, scrollMode, sessionRevision])
+  }, [identityKey, entryId, content, pending, scrollRef, scrollMode, sessionRevision, wantsRestore])
 }
