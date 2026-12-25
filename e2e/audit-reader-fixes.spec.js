@@ -152,23 +152,16 @@ const metaLineReport = (metaLine) =>
     const row = root.querySelector(".article-meta-row")
     const items = [...(row?.children ?? [])].map((item) => {
       const chars = charRects(item, true)
-      const name = item.querySelector(".article-source-name")
       const text = item.querySelector(".article-meta-text")
-      const textStyle = getComputedStyle(text ?? name ?? item)
+      const textStyle = getComputedStyle(text ?? item)
       const rect = item.getBoundingClientRect()
       return {
-        kind: item.classList.contains("article-source") ? "source" : "meta",
+        kind: "meta",
         text: item.textContent.replaceAll("·", "").trim(),
         top: rect.top,
         textTop: chars.length > 0 ? Math.min(...chars.map((char) => char.top)) : null,
         charCount: chars.length,
         clippedChars: chars.filter((char) => !within(char)).length,
-        nameStyle: name
-          ? {
-              textOverflow: getComputedStyle(name).textOverflow,
-              overflowWrap: getComputedStyle(name).overflowWrap,
-            }
-          : null,
         textStyle: {
           textOverflow: textStyle.textOverflow,
           overflowWrap: textStyle.overflowWrap,
@@ -244,13 +237,13 @@ for (const [appTheme, readerTheme] of [
     }
 
     // The category chip is reader content: its colours come from the reader theme as well.
-    const tag = page.locator(".article-meta .arco-tag").first()
-    await expect(tag).toBeVisible()
-    const chip = await tag.evaluate((element) => {
+    const folder = page.getByTestId("reader-folder-chip")
+    await expect(folder).toBeVisible()
+    const chip = await folder.evaluate((element) => {
       const style = getComputedStyle(element)
       return { background: style.backgroundColor, border: style.borderTopColor, text: style.color }
     })
-    expect(chip.text).toBe(expectedText)
+    expect(chip.text).toBe(await readerToken(page, "color", "--nf-text-secondary"))
     expect(chip.background).toBe(await readerToken(page, "backgroundColor", "--nf-surface-raised"))
     expect(chip.border).toBe(await readerToken(page, "backgroundColor", "--nf-separator-strong"))
     expect(
@@ -391,22 +384,35 @@ test("AUDIT-READER-9: at a 475px reader pane the meta line wraps with every item
   await renameSources(page)
   await page.goto(ENTRY)
   const metaLine = page.locator(".article-meta-line").first()
-  await expect(metaLine).toContainText(LONG_SOURCE)
   await expect(metaLine).toContainText("minutes read")
 
+  // The long source name is in its chip, above the meta line: it wraps there, whole.
+  const source = page.getByTestId("reader-source-chip")
+  await expect(source).toContainText(LONG_SOURCE)
+  const name = await source.locator(".article-source-name").evaluate((node) => {
+    const style = getComputedStyle(node)
+    const box = node.getBoundingClientRect()
+    return {
+      textOverflow: style.textOverflow,
+      overflowWrap: style.overflowWrap,
+      cut: node.scrollWidth - node.clientWidth,
+      height: box.height,
+      right: box.right,
+    }
+  })
+  expect(name.textOverflow, "a source name is never ellipsized").not.toBe("ellipsis")
+  expect(name.overflowWrap).toBe("anywhere")
+  expect(name.cut).toBeLessThanOrEqual(0)
+  expect(name.height, "the name wrapped at 475px").toBeGreaterThan(30)
+  expect(name.right).toBeLessThanOrEqual(DUO_PANE.width)
+
   const report = await metaLineReport(metaLine)
-  expect(report.items.length, "source + author + date + read time").toBe(4)
+  expect(report.items.length, "author + date + read time").toBe(3)
   // (a) Every item is fully visible inside the meta box: no character of any item is clipped.
   for (const item of report.items) {
     expect(item.charCount, `${item.kind} item has characters`).toBeGreaterThan(0)
     expect(item.clippedChars, `${item.kind} item "${item.text}" is clipped`).toBe(0)
   }
-  const source = report.items.find((item) => item.kind === "source")
-  expect(source.text.length, "the source name is long").toBeGreaterThanOrEqual(30)
-  expect(source.nameStyle.textOverflow, "a source name is never ellipsized").not.toBe("ellipsis")
-  expect(source.nameStyle.overflowWrap).toBe("anywhere")
-  // The line wrapped instead of clipping the tail away.
-  expect(report.lines.length, "the meta line wrapped at 475px").toBeGreaterThanOrEqual(2)
   // Every item carries a leading separator, the first item included.
   expect(report.separators.length).toBe(report.items.length)
   // (b) Every separator inside the visible meta box has an item before AND after it on the same
@@ -425,7 +431,7 @@ test("AUDIT-READER-9: at a 475px reader pane the meta line wraps with every item
     settings: { themeMode: "dark", immersiveReader: false },
   })
   const wideReport = await metaLineReport(wide.page.locator(".article-meta-line").first())
-  expect(wideReport.items.length, "source + author + date + read time").toBe(4)
+  expect(wideReport.items.length, "author + date + read time").toBe(3)
   expect(wideReport.lines.length, "all items sit on one line at 951px").toBe(1)
   const tops = wideReport.items.map((item) => item.textTop)
   expect(Math.max(...tops) - Math.min(...tops), "one line, same text top").toBeLessThanOrEqual(2)
@@ -459,7 +465,7 @@ test("AUDIT-READER-9: at a 475px reader pane the meta line wraps with every item
     const metaLine = page.locator(".article-meta-line").first()
     await expect(metaLine).toContainText(LONG_AUTHOR_120.slice(0, 30))
     const report = await metaLineReport(metaLine)
-    expect(report.items.length, `source + author + date + read time at ${width}px`).toBe(4)
+    expect(report.items.length, `author + date + read time at ${width}px`).toBe(3)
     expect(
       report.items.some((item) => item.text === LONG_AUTHOR_120),
       "the 120-character author is a meta item",
@@ -481,14 +487,14 @@ test("AUDIT-READER-9: at a 475px reader pane the meta line wraps with every item
 })
 
 for (const direction of ["ltr", "rtl"]) {
-  test(`AUDIT-READER-10-${direction}: the source link's focus ring is inset and fully inside the meta line's clip box`, async ({
+  test(`AUDIT-READER-10-${direction}: the source chip's focus ring is drawn whole`, async ({
     openApp,
   }) => {
     const { page, errors } = await openReader(openApp, {
       ...PHONE,
       settings: { immersiveReader: true },
     })
-    const link = page.locator(".imm-hero .article-meta-line .article-source-link").first()
+    const link = page.locator(".imm-hero .article-source-link").first()
     await expect(link).toBeVisible()
     if (direction === "rtl") {
       // There is no RTL fixture: flip the article container itself.
@@ -513,8 +519,7 @@ for (const direction of ["ltr", "rtl"]) {
         top: rect.top - grow,
         bottom: rect.bottom + grow,
       }
-      // Every clipping ancestor must contain the whole outline rect; the meta line is the
-      // innermost one (the immersive hero sets overflow-x: clip on it).
+      // Every clipping ancestor must contain the whole outline rect.
       const clips = []
       for (let node = element.parentElement; node; node = node.parentElement) {
         const { overflowX, overflowY } = getComputedStyle(node)
@@ -530,7 +535,7 @@ for (const direction of ["ltr", "rtl"]) {
           })
         }
       }
-      // The ring colour the meta line's own rule draws: the focus-ring token.
+      // The ring colour the chip's own rule draws: the focus-ring token.
       const probe = document.createElement("div")
       probe.style.outline = "2px solid var(--nf-focus-ring, rgb(var(--primary-6)))"
       document.querySelector(".article-container").append(probe)
@@ -549,9 +554,9 @@ for (const direction of ["ltr", "rtl"]) {
     expect(report.focusVisible, ":focus-visible matches after one Tab plus focus()").toBe(true)
     expect(report.outlineStyle).toBe("solid")
     expect(report.outlineWidth).toBe("2px")
-    expect(report.outlineOffset).toBe("-2px")
+    expect(report.outlineOffset).toBe("2px")
     expect(report.outlineColor).toBe(report.ringColour)
-    expect(report.clips.length, "the meta line is a clipping ancestor").toBeGreaterThan(0)
+    expect(report.clips.length, "the hero clips around the chip").toBeGreaterThan(0)
     for (const clip of report.clips) {
       expect(
         clip.inside,
@@ -729,9 +734,8 @@ for (const immersiveReader of [false, true]) {
       }
       return found
     })
-    // Source, author, date and reading time: the classic row holds all three separators, the
-    // immersive one wraps its last item at this width.
-    expect(gaps.length).toBeGreaterThanOrEqual(immersiveReader ? 2 : 3)
+    // Author, date and reading time: both separators between them.
+    expect(gaps.length).toBeGreaterThanOrEqual(2)
     for (const { after, before } of gaps) {
       expect(Math.abs(before - after), JSON.stringify(gaps)).toBeLessThanOrEqual(1)
     }
@@ -790,7 +794,7 @@ test("AUDIT-READER-8: the source link keeps a 44px hit area in the immersive her
     ...PHONE,
     settings: { immersiveReader: true },
   })
-  // The phone, and the open iPhone Duo, whose lower tag has a target that reaches further up.
+  // The phone, and the open iPhone Duo.
   for (const viewport of [null, { width: 951, height: 669 }]) {
     if (viewport) {
       await page.setViewportSize(viewport)
@@ -810,14 +814,16 @@ test("AUDIT-READER-8: the source link keeps a 44px hit area in the immersive her
         const other = document.querySelector(selector).getBoundingClientRect()
         return [other.left + other.width / 2, other.top + other.height / 2]
       }
-      const tag = centreOf(".imm-hero .article-meta .arco-tag")
+      const folder = centreOf('.imm-hero [data-testid="reader-folder-chip"]')
       const back = centreOf('button[aria-label="Back to list"]')
       return {
         above: hit(x, y - 20),
         below: hit(x, y + 20),
         farAbove: hit(x, y - 30),
         farBelow: hit(x, y + 30),
-        tagIsLink: hit(...tag),
+        folderIsLink: hit(...folder),
+        metaIsLink: hit(...centreOf(".imm-hero .article-meta-line")),
+        titleIsLink: hit(...centreOf(".imm-hero .article-title")),
         backIsLink: hit(...back),
         height: box.height,
       }
@@ -827,7 +833,9 @@ test("AUDIT-READER-8: the source link keeps a 44px hit area in the immersive her
     expect(probe.below).toBe(true)
     expect(probe.farAbove).toBe(false)
     expect(probe.farBelow).toBe(false)
-    expect(probe.tagIsLink).toBe(false)
+    expect(probe.folderIsLink).toBe(false)
+    expect(probe.metaIsLink).toBe(false)
+    expect(probe.titleIsLink).toBe(false)
     expect(probe.backIsLink).toBe(false)
   }
   expect(errors).toEqual([])
