@@ -274,7 +274,8 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("READER-TRACKING-") &&
         !id.startsWith("LARGE-TEXT-") &&
         !id.startsWith("HIGHLIGHT-") &&
-        !id.startsWith("READER-CHIPS-"),
+        !id.startsWith("READER-CHIPS-") &&
+        !id.startsWith("FLICK-TAP-"),
     ).length,
     69,
   )
@@ -288,7 +289,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 143)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 144)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -357,6 +358,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MORNING-DESK-")).length, 8)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HIGHLIGHT-")).length, 13)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-CHIPS-")).length, 10)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FLICK-TAP-")).length, 3)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-HOLD-")).length, 17)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-SUMMARIZE-")).length, 8)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("CATCH-UP-")).length, 1)
@@ -456,7 +458,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("OFFLINE-REOPEN-")).length, 6)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("OFFLINE-WEAK-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-MEDIA-")).length, 8)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-PHOTO-")).length, 8)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-PHOTO-")).length, 9)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("BACK-CLOSES-")).length, 10)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-STYLE-")).length, 5)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-VIDEO-")).length, 2)
