@@ -20,7 +20,7 @@
 
 ## Sprint 2 — NF-E02 Smart Views MVP (P1)
 
-- [ ] **NF-0201 (S) — Storage/query decision (HOLD until owner GO).** `IN_PROGRESS`: a storage design document exists in `docs/SMART_VIEWS_STORAGE.md`; the owner GO is not re-verified here. Reuse existing search/filter/query representation; assess account isolation, local storage lifecycle, export/reset and no cross-device sync initially. Document supported predicates and unsupported provider search semantics. Verify architecture readback. Depends: S1.
+- [x] **NF-0201 (S) — Storage/query decision.** `DONE`: the decision is `docs/SMART_VIEWS_STORAGE.md` (on the device, per account, no copy of articles, no sync between devices), and NF-0202, NF-0203 and later the mutes and the Home preferences were built on it. This line had stayed behind. Depends: S1.
 - [x] **NF-0202 (M) — Save/open explicit query.** `COMPLETED` (MVP delivered by #302). Named query re-runs against Miniflux with existing filters/sort; no cached article replica. Verify same results as manual query, empty/offline/error states and account isolation. Files: search controls, query model, selected view route. Depends: 0201.
 - [x] **NF-0203 (M) — Manage saved views.** `COMPLETED` (MVP delivered by #302). Rename/delete/reorder explicitly, sensible empty state; never mutate article status. Verify persistence, settings reset, keyboard/touch and isolation. Depends: 0202.
 - [x] **Checkpoint S2:** `COMPLETED`. Create → open → edit/delete usable view, no Miniflux state duplication.
@@ -50,8 +50,8 @@
 ## Sprint 6 — NF-E05 Briefing (P1)
 
 - [x] **NF-0601 (M) — Deterministic Essential of Today.** `DONE`: #301 diversified the briefing; #464 delivers the Essential-of-Today acceptance (verified by e2e NF-0601-*; physical-device QA pending). Home-only explicit briefing with bounded recency, categories, diverse sources and grouped coverage; clear original links, no generated claims. Verify works with model unavailable. Depends: S4–S5. Update 2026-12-20: delivered by #464 (merged; deployed 2026-12-20 at `0f44e78d`) — read-only "View briefing" sheet over the Essentials selection, no setting, model calls or writes.
-- [ ] **NF-0602 (M) — Optional on-demand intelligence.** `PLANNED`: gated. Reuse Summary/LiteLLM, consent and existing budget/provider gates; optional summary with clear provenance, no automatic digest inference or external transfer. Verify disabled/error pathways and authorized synthetic cases. Depends: 0601 + S0 operational qualification + separate GO.
-- [ ] **Checkpoint S6:** `PLANNED`. Briefing useful without IA; optional IA independently gated and failure nonblocking.
+- [x] **NF-0602 (M) — Optional on-demand intelligence.** `DONE`: "Brief me" under the Essentials (#383). Nothing is sent before the tap; the server gets story IDs and reads the titles and short excerpts itself; each point cites the stories it came from, and the panel says which model wrote it. Not shown while AI is off (AI-TAP-1). Verified on 2026-12-25 with a synthetic server (`tests/aux/reader-ai-e2e/ai-tasks.spec.js`): models list down, server busy, no network, an answer out of the contract, nothing to say, and the chosen model off with another one on (no other is asked) are each said in the panel, and the briefing can be asked for again, while the Essentials stay as they were; a story can be read while the briefing is written. Depends: 0601.
+- [x] **Checkpoint S6:** `COMPLETED` (NF-0601, NF-0602). Briefing useful without IA; optional IA independently gated and failure nonblocking.
 
 ## Sprint 7 — NF-E06 Feed quality (P2)
 
