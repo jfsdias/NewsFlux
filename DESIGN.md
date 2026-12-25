@@ -168,6 +168,12 @@ The immersive reader (`docs/design/immersive-reader.md`) is the default way a st
 - **Black theme:** the page is `#000` from the end of the photo to the end of the footer.
 - **The app accent inside a story** shrinks to the progress line and the active control [lead].
   Links in the body follow the body-palette rule above, never the accent.
+- **Source and folder chips** [owner, 2026-12-25]. Under the headline, a wrapping row with the
+  source (its mark and name) and the folder, each a link to its list with a trailing chevron; then
+  the muted line of author, date and reading time. Chips are neutral in every reading theme (raised
+  surface, hairline, secondary text), never tinted, with 44 px targets, and a long name wraps inside
+  its chip. In the classic reader too. In a story across both pages of an open book, the chips and
+  the meta line keep to the first page.
 - **Controls recede.** On a reader up to 520 px wide the actions are one glass bar at the bottom, in
   thumb reach, and the text keeps equal margins; on a wider one they are a side rail [owner,
   2026-12-21]. The rail or bar fades out after about 32 px of downward scroll and returns
@@ -175,10 +181,15 @@ The immersive reader (`docs/design/immersive-reader.md`) is the default way a st
   flickering]. At the end of the story it stays hidden: the footer carries the end actions.
   Reduced motion: no slide, a plain fade. The reading sheet ("Aa") is a top-level rail button, not
   inside More, in both the immersive and the classic reader. Rail order: Next, Save, Status, Fetch,
-  Summarize, Text (Aa), Share or Open, More. When a rail segment cannot fit every action at 44 px
+  Summarize, Text (Aa), Share or Open, More. The bottom bar has the same actions with Save at its
+  trailing end, a pill with the star and "Save" or "Saved" [owner, 2026-12-25]; it is a round button
+  only where the label would push out Next, Text or More. When a rail segment cannot fit every action at 44 px
   (the Duo below the hinge, 327 px for eight actions), actions fold into More from the lowest
   priority up: Share or Open first, then Fetch, then Summarize. Next, Text and More never fold
   [lead, 2026-12-21: one column, not two, to keep the text measure].
+- **Fade behind the bar** [owner, 2026-12-25]. With the bottom bar, the text fades into the reading
+  theme's surface over the last 96 px of the story's pane (plus the safe area). It comes and goes
+  with the bar, never takes a tap, and is off in forced colours and print.
 - **End of story:** "Done" (goes back) and "Next" (the next item as displayed in the list it came
   from, with its headline when that entry is already loaded; without it, a plain "Next" with no
   headline, since nothing is prefetched; hidden only when there is no next item) sit in the footer
