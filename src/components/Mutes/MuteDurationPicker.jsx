@@ -15,7 +15,7 @@ const MuteDurationPicker = ({ value, onChange }) => {
   return (
     <Radio.Group
       aria-label={polyglot.t("mutes.duration_label")}
-      className="mute-duration-picker"
+      className="mute-picker"
       type="button"
       value={value}
       onChange={onChange}

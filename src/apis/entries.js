@@ -455,6 +455,22 @@ export const getProminenceWindow = () =>
     ),
   )
 
+// The latest articles of one source, or of every source, read or not: what the preview of a muted
+// word looks at. Miniflux's own search follows another rule, so the words are matched here.
+export const getMutePreviewEntries = (feedId) =>
+  getValidatedEntryList(
+    buildEntriesUrl(
+      {
+        baseUrl: feedId ? `/v1/feeds/${feedId}/entries` : "/v1/entries",
+        orderField: "published_at",
+        direction: "desc",
+        limit: 50,
+      },
+      { ...(feedId ? {} : getEntryVisibilityParams()), filterDate: null },
+      false,
+    ),
+  )
+
 export const getAllEntries = async (status = null, filterParams = {}) => {
   const orderBy = getSettings("orderBy")
   const pageSize = getSettings("pageSize")

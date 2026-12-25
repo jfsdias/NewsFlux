@@ -64,7 +64,7 @@
 Each item requires its own evidence-driven decision, then separate vertical slices and PRs; no default new service.
 
 - [x] **NF-0801:** `DONE` for reading offline (#369, corrected by #530, #532, #538, #540, #541): articles and images kept on the device, removed on sign-out, and changes made offline sent when the network is back. Never content of another account.
-- [ ] **NF-0802:** `HOLD_ARCHITECTURE`. Reversible scoped rules/automation, preview + explicit action, Miniflux-backed where possible. Verify no silent Mark Read or delete.
+- [x] **NF-0802:** `DONE` (2026-12-25, chosen by the owner): a word or phrase can be muted in one source only, from a story ("Mute source or word…") or in Settings, and the reader sees what it would hide before turning it on. It is a mute like the others: on the device, for a time or until undone, view only. Nothing is marked read, deleted or written to Miniflux. Permanent rules stay the block and keep rules of Miniflux, already editable per source; rules that act on stories by themselves (mark read, delete) are not built.
 - [x] **NF-0803:** `DONE` (2026-12-25, chosen by the owner): the selection of a list has "Share", which hands the titles and links of the chosen stories to another app through the share sheet of the system, or to the clipboard where there is none. NewsFlux sends nothing by itself, keeps nothing and talks to no new service. Stories already read can be selected too, also in History.
 - [ ] **NF-0804:** `HOLD_ARCHITECTURE`. Newsletter/non-RSS inputs; assess existing components/reuse, lawful access, no new ingestion unless justified. Verify source health/consent.
 - [ ] **NF-0805:** `HOLD_ARCHITECTURE`. Notes/highlights and annotations; define authority/export/ownership before persistence.

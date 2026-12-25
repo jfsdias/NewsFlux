@@ -217,11 +217,11 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
 
 ### 5.3 Item actions
 
-| Tier         | Where              | Actions                                                                               |
-| ------------ | ------------------ | ------------------------------------------------------------------------------------- |
-| Frequent     | Swipe on the card  | Mark read / unread, save                                                              |
-| Secondary    | Long press, or `⋯` | Share, open original, mute source, "Why is this large?", mark as clickbait/propaganda |
-| Many at once | Multi-select bar   | Share, mark read, **mark as clickbait/propaganda**, **not clickbait** [owner]         |
+| Tier         | Where              | Actions                                                                                       |
+| ------------ | ------------------ | --------------------------------------------------------------------------------------------- |
+| Frequent     | Swipe on the card  | Mark read / unread, save                                                                      |
+| Secondary    | Long press, or `⋯` | Share, open original, mute source or word, "Why is this large?", mark as clickbait/propaganda |
+| Many at once | Multi-select bar   | Share, mark read, **mark as clickbait/propaganda**, **not clickbait** [owner]                 |
 
 While selecting, a tap anywhere on a row selects it; nothing opens. Read stories can be selected too,
 and "Mark as read" acts on the unread ones. A selected row has the accent tint over its whole width

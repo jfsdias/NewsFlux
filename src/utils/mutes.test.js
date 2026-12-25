@@ -6,6 +6,7 @@ import { test } from "node:test"
 import {
   addMute,
   getActiveMutes,
+  getEntriesMatchingTerm,
   getMuteRemaining,
   getNextMuteExpiry,
   MUTE_DURATIONS,
@@ -132,6 +133,96 @@ test("source mutes apply to one feed in the current account only", () => {
   )
   assert.equal(partitionMutedEntries(entries, mutes, { now: NOW, scope: "b" }).visible, entries)
   assert.equal(partitionMutedEntries(entries, mutes, { now: NOW, scope: null }).visible, entries)
+})
+
+const sourceWord = (term, feedId, mutes = [], duration = MUTE_DURATIONS.WEEK) =>
+  addMute(
+    mutes,
+    { kind: MUTE_KINDS.SOURCE_WORD, term, feedId, scope: "a", title: "Alpha Tech", duration },
+    NOW,
+  )
+const visibleIds = (entries, mutes, scope = "a") =>
+  partitionMutedEntries(entries, mutes, { now: NOW, scope }).visible.map(({ id }) => id)
+
+test("a word muted in one source leaves the other sources and the other accounts alone", () => {
+  const entries = [
+    entry(1, "Storm warning", 7),
+    entry(2, "Calm day", 7),
+    entry(3, "Storm warning", 8),
+    entry(4, "Garden tips", 7, "<p>Beware the storm</p>"),
+  ]
+  const mutes = sourceWord("Storm", 7)
+  assert.deepEqual(visibleIds(entries, mutes), [2, 3])
+  assert.deepEqual(visibleIds(entries, mutes, "b"), [1, 2, 3, 4])
+  assert.deepEqual(visibleIds(entries, mutes, null), [1, 2, 3, 4])
+  // The Home band keeps the id of the source only.
+  assert.deepEqual(visibleIds([{ id: 5, title: "Storm warning", feed_id: 7 }], mutes), [])
+})
+
+test("the same word in another source, everywhere, or the whole source are other mutes", () => {
+  const [inSeven] = sourceWord("storm", 7)
+  const other = sourceWord("storm", 8, [inSeven])
+  const everywhere = word("storm", MUTE_DURATIONS.WEEK, other)
+  const source = addMute(
+    everywhere,
+    { kind: MUTE_KINDS.SOURCE, feedId: 7, scope: "a", title: "Alpha Tech", duration: "week" },
+    NOW,
+  )
+  assert.equal(source.length, 4)
+  const extended = sourceWord("STORM", 7, source, MUTE_DURATIONS.FOREVER)
+  assert.equal(extended.length, 4)
+  assert.equal(extended.at(-1).expiresAt, null)
+})
+
+test("a word in one source needs both the word and the source", () => {
+  const [good] = sourceWord("storm", 7)
+  assert.deepEqual(sanitizeMutes([good]), [good])
+  assert.deepEqual(sourceWord("  ", 7), [])
+  assert.deepEqual(
+    sanitizeMutes([
+      { ...good, term: undefined },
+      { ...good, feedId: "seven" },
+      { ...good, scope: "" },
+      { ...good, kind: "of-a-later-version" },
+    ]),
+    [],
+  )
+})
+
+test("each kind keeps only its own fields", () => {
+  const [good] = sourceWord("storm", 7)
+  const kept = (kind) => Object.keys(sanitizeMutes([{ ...good, kind, extra: 1 }])[0])
+  assert.deepEqual(kept("word"), ["id", "kind", "term", "createdAt", "expiresAt"])
+  assert.deepEqual(kept("source"), [
+    "id",
+    "kind",
+    "feedId",
+    "scope",
+    "title",
+    "createdAt",
+    "expiresAt",
+  ])
+})
+
+test("the preview lists what the mute would hide, by the same rule", () => {
+  const entries = [
+    entry(1, "Storm warning", 7),
+    entry(2, "Brainstorming", 7),
+    entry(3, "Garden tips", 7, "<p>Beware the STORM</p>"),
+  ]
+  const term = parseMuteTerm('"Storm"')
+  const matching = getEntriesMatchingTerm(entries, term)
+  assert.deepEqual(
+    matching.map(({ id }) => id),
+    [1, 3],
+  )
+  assert.deepEqual(
+    matching,
+    partitionMutedEntries(entries, sourceWord("storm", 7), { now: NOW, scope: "a" }).hidden.map(
+      (hidden) => hidden.entry,
+    ),
+  )
+  assert.deepEqual(getEntriesMatchingTerm(entries, ""), [])
 })
 
 test("removeMute unmutes by id", () => {

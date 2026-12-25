@@ -104,7 +104,7 @@ Summarize violet.
   thresholds); focus inside keeps it shown.
 - **More** opens the existing grouped action sheet with a new first group, **Go** (Previous, Back),
   so every action of the classic bars is reachable: text options, contents, fetch original, open in
-  browser, copy link, mute source, status, translate and listen when available.
+  browser, copy link, mute source or word, status, translate and listen when available.
 - Back stays at the top-start corner. Escape handling (`reader-escape.js`) also defers to the coach
   mark.
 

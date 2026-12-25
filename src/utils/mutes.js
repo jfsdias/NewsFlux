@@ -1,8 +1,15 @@
-// Device-local mutes: a keyword/phrase or a source hidden from the app's lists and Home for a
-// while. Pure helpers only; the store lives in `store/muteState.js`. Entries are hidden in the
-// client and are never marked read or changed on the server (Miniflux block rules stay separate).
+// Device-local mutes: a keyword/phrase, a source, or a keyword/phrase in one source only, hidden
+// from the app's lists and Home for a while. Pure helpers only; the store lives in
+// `store/muteState.js`. Entries are hidden in the client and are never marked read or changed on the
+// server (Miniflux block rules stay separate).
 
-export const MUTE_KINDS = Object.freeze({ WORD: "word", SOURCE: "source" })
+// A word in one source is a kind of its own, not a word with a source beside it: a version that does
+// not know it (an older phone app reading a backup) drops it, instead of muting the word everywhere.
+export const MUTE_KINDS = Object.freeze({
+  WORD: "word",
+  SOURCE: "source",
+  SOURCE_WORD: "source-word",
+})
 export const MUTE_DURATIONS = Object.freeze({ DAY: "day", WEEK: "week", FOREVER: "forever" })
 export const DEFAULT_MUTE_DURATION = MUTE_DURATIONS.WEEK
 
@@ -86,7 +93,12 @@ export const getNextMuteExpiry = (mutes, now) => {
 const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value)
 
 const sanitizeMute = (value) => {
-  if (!isRecord(value) || typeof value.id !== "string" || !value.id) {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== "string" ||
+    !value.id ||
+    !Object.values(MUTE_KINDS).includes(value.kind)
+  ) {
     return null
   }
   const expiresAt = value.expiresAt === null ? null : Number(value.expiresAt)
@@ -94,29 +106,27 @@ const sanitizeMute = (value) => {
     return null
   }
   const createdAt = Number.isFinite(Number(value.createdAt)) ? Number(value.createdAt) : 0
-  if (value.kind === MUTE_KINDS.WORD) {
-    const term = typeof value.term === "string" ? parseMuteTerm(value.term) : ""
-    return term ? { id: value.id, kind: MUTE_KINDS.WORD, term, createdAt, expiresAt } : null
+  const mute = { id: value.id, kind: value.kind }
+  if (value.kind !== MUTE_KINDS.SOURCE) {
+    mute.term = typeof value.term === "string" ? parseMuteTerm(value.term) : ""
+    if (!mute.term) {
+      return null
+    }
   }
-  const feedId = Number(value.feedId)
-  if (
-    value.kind !== MUTE_KINDS.SOURCE ||
-    !Number.isSafeInteger(feedId) ||
-    feedId <= 0 ||
-    typeof value.scope !== "string" ||
-    !value.scope
-  ) {
-    return null
+  if (value.kind !== MUTE_KINDS.WORD) {
+    mute.feedId = Number(value.feedId)
+    mute.scope = value.scope
+    mute.title = typeof value.title === "string" ? value.title.slice(0, MAX_TITLE_LENGTH) : ""
+    if (
+      !Number.isSafeInteger(mute.feedId) ||
+      mute.feedId <= 0 ||
+      typeof mute.scope !== "string" ||
+      !mute.scope
+    ) {
+      return null
+    }
   }
-  return {
-    id: value.id,
-    kind: MUTE_KINDS.SOURCE,
-    feedId,
-    scope: value.scope,
-    title: typeof value.title === "string" ? value.title.slice(0, MAX_TITLE_LENGTH) : "",
-    createdAt,
-    expiresAt,
-  }
+  return { ...mute, createdAt, expiresAt }
 }
 
 export const sanitizeMutes = (value) =>
@@ -128,27 +138,15 @@ export const sanitizeMutes = (value) =>
     : []
 
 const sameTarget = (left, right) =>
-  left.kind === right.kind &&
-  (left.kind === MUTE_KINDS.WORD
-    ? left.term === right.term
-    : left.feedId === right.feedId && left.scope === right.scope)
+  ["kind", "term", "feedId", "scope"].every((field) => left[field] === right[field])
 
 const getExpiry = (duration, now) =>
   duration === MUTE_DURATIONS.FOREVER ? null : now + (DURATION_MS[duration] ?? DURATION_MS.week)
 
 // Adding the same word or source again replaces the previous mute (so it can be extended).
 export const addMute = (mutes, input, now) => {
-  const base =
-    input.kind === MUTE_KINDS.WORD
-      ? { kind: MUTE_KINDS.WORD, term: parseMuteTerm(input.term) }
-      : {
-          kind: MUTE_KINDS.SOURCE,
-          feedId: Number(input.feedId),
-          scope: input.scope,
-          title: String(input.title ?? "").slice(0, MAX_TITLE_LENGTH),
-        }
   const mute = sanitizeMute({
-    ...base,
+    ...input,
     id: `mute-${now}-${mutes.length}-${Math.random().toString(36).slice(2, 8)}`,
     createdAt: now,
     expiresAt: getExpiry(input.duration, now),
@@ -162,9 +160,13 @@ export const addMute = (mutes, input, now) => {
 export const removeMute = (mutes, id) => mutes.filter((mute) => mute.id !== id)
 
 const muteMatchesEntry = (mute, entry, scope) =>
-  mute.kind === MUTE_KINDS.SOURCE
-    ? mute.scope === scope && Number(entry.feed?.id ?? entry.feed_id) === mute.feedId
-    : normalizedTextMatchesTerm(getEntryText(entry), mute.term)
+  (mute.kind === MUTE_KINDS.WORD ||
+    (mute.scope === scope && Number(entry.feed?.id ?? entry.feed_id) === mute.feedId)) &&
+  (mute.kind === MUTE_KINDS.SOURCE || normalizedTextMatchesTerm(getEntryText(entry), mute.term))
+
+// The entries a word would hide, for the preview shown before it is muted.
+export const getEntriesMatchingTerm = (entries, term) =>
+  entries.filter((entry) => normalizedTextMatchesTerm(getEntryText(entry), term))
 
 /** @type {readonly import("@/app-types").Entry[]} */
 const NO_HIDDEN = Object.freeze([])
@@ -187,6 +189,17 @@ export const partitionMutedEntries = (entries, mutes, { now, scope }) => {
     }
   }
   return hidden.length === 0 ? { visible: entries, hidden: NO_HIDDEN } : { visible, hidden }
+}
+
+// "storm", "Alpha Tech" or "storm in Alpha Tech".
+export const getMuteName = (mute, polyglot) => {
+  if (mute.kind === MUTE_KINDS.WORD) {
+    return mute.term
+  }
+  const source = mute.title || polyglot.t("mutes.source_unknown")
+  return mute.kind === MUTE_KINDS.SOURCE
+    ? source
+    : polyglot.t("mutes.word_in_source", { term: mute.term, source })
 }
 
 // { unit: "forever" } | { unit: "minutes" | "hours" | "days", count }
