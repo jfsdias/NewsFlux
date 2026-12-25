@@ -509,7 +509,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
 
   const Heading = isDesktop ? "h2" : "h1"
   const isDesk = Boolean(deskMode) && !activeContent && (isReading || status === "loading")
-  const isSpread = Boolean(spread) && !isDesk
+  const isSpread = Boolean(spread) && !isDesk && !activeContent
 
   const toggleDesk = useCallback(() => {
     pendingFocusRef.current = prefersDesk ? "toggle" : "next"
