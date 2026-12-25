@@ -7,6 +7,7 @@ import { useLocation, useNavigate, useParams } from "react-router"
 import { useSwipeable } from "react-swipeable"
 
 import FooterPanel from "./FooterPanel"
+import SplitScrollKeeper from "./SplitScrollKeeper"
 
 import { getEntry } from "@/apis"
 import ArticleList from "@/components/Article/ArticleList"
@@ -29,7 +30,9 @@ import useListHeaderInset, { LIST_HEADER_INSET_PROPERTY } from "@/hooks/useListH
 import useMarkSelectedOwnerMarks from "@/hooks/useMarkSelectedOwnerMarks"
 import useMarkSelectedRead from "@/hooks/useMarkSelectedRead"
 import useReaderNavigation from "@/hooks/useReaderNavigation"
+import useReaderPanes from "@/hooks/useReaderPanes"
 import useReaderSurface from "@/hooks/useReaderSurface"
+import useRevealOpenStory from "@/hooks/useRevealOpenStory"
 import useScreenWidth, { hasCoarsePointerState, isShortWindowState } from "@/hooks/useScreenWidth"
 import useShareSelected from "@/hooks/useShareSelected"
 import useSidewaysTouchClaim from "@/hooks/useSidewaysTouchClaim"
@@ -47,7 +50,6 @@ import {
   isFullWidthArticleListLayoutState,
 } from "@/store/settingsState"
 import { activeSmartViewState } from "@/store/smartViewsState"
-import { readerDockedState, splitViewState } from "@/store/splitViewState"
 import createArticleListRequestKey from "@/utils/article-list-request-key"
 import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
 import prepareEntry from "@/utils/entry-presentation"
@@ -87,9 +89,17 @@ const getEntryLoadErrorKey = (category) => ENTRY_LOAD_ERROR_KEYS[category] ?? "r
  * @param {{ from: string, id?: string | number | null }} props.info
  * @param {(status: string, starred: boolean, filterParams: object) => Promise<unknown>} props.getEntries
  * @param {import("react").ComponentType} [props.listContent] what stands in for the article list
+ * @param {"book" | "never"} [props.listContentSplit] when `listContent` may share the window with
+ *   the reader (see useReaderPanes)
  * @param {string | number} [props.entryIdOverride]
  */
-const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }) => {
+const Content = ({
+  info,
+  getEntries,
+  listContent: ListContent,
+  listContentSplit,
+  entryIdOverride,
+}) => {
   const { from: source, id: sourceId } = info
   const navigate = useNavigate()
   const location = useLocation()
@@ -398,50 +408,32 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
   }, [entryId, fetchSingleEntry, restoreEntryListFocus, source, sourceId])
 
   const isDetailLayerActive = Boolean(activeContent || currentEntryLoadError)
-  // Wide windows show the reader beside the list. Home keeps one pane: its strips and highlights
-  // need the full width.
-  const isReaderDocked = useStore(splitViewState) && !ListContent
+  const { isReaderDocked, isSplit } = useReaderPanes({
+    isOpen: isDetailLayerActive,
+    split: listContentSplit ?? (ListContent ? "never" : "always"),
+  })
   const isListCovered = isDetailLayerActive && !isReaderDocked
-  const isEntryColFullWidth = isReaderDocked
+  const isEntryColFullWidth = isSplit
     ? !isDetailLayerActive
     : isFullWidthLayout || !isDetailLayerActive
+  const getListScroller = useCallback(
+    () => entryListRef.current?.getScrollElement?.() ?? null,
+    [entryListRef],
+  )
 
-  useLayoutEffect(() => {
-    readerDockedState.set(isReaderDocked)
-    return () => readerDockedState.set(false)
-  }, [isReaderDocked])
-
-  // Moving through articles (j/k, swipes) keeps the open one visible in the docked list.
   const activeEntryId = activeContent?.id
-  useEffect(() => {
-    if (!isReaderDocked || activeEntryId === undefined) {
-      return
-    }
-    const scroller = entryListRef.current?.getScrollElement()
-    const row = [...(scroller?.querySelectorAll("[data-entry-id]") ?? [])].find(
-      (element) => Number(element.dataset.entryId) === activeEntryId,
-    )
-    if (!scroller || !row) {
-      return
-    }
-    const rowBox = row.getBoundingClientRect()
-    const scrollerBox = scroller.getBoundingClientRect()
-    // The glass list header overlays the top of a touch list; a row must clear it.
-    const headerInset =
-      Number.parseFloat(getComputedStyle(scroller).getPropertyValue(LIST_HEADER_INSET_PROPERTY)) ||
-      0
-    if (rowBox.top < scrollerBox.top + headerInset) {
-      scroller.scrollTop += rowBox.top - scrollerBox.top - headerInset
-    } else if (rowBox.bottom > scrollerBox.bottom) {
-      scroller.scrollTop += rowBox.bottom - scrollerBox.bottom
-    }
-  }, [activeEntryId, entryListRef, isReaderDocked])
+  useRevealOpenStory({
+    entryId: activeEntryId,
+    getScroller: getListScroller,
+    isReaderDocked,
+    keepsOpened: Boolean(ListContent),
+  })
 
   const railHeader = isRailLayout ? (
     <>
       <SearchAndSortBar
         railMode
-        fullWidth={isEntryColFullWidth || isReaderDocked}
+        fullWidth={isEntryColFullWidth || isSplit}
         markAllAction={markAllAction}
         railTarget={railTop}
         selectedCount={selection.selectedCount}
@@ -480,13 +472,21 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
           className={classNames("entry-col", {
             "entry-col--header-overlay": isListHeaderOverlay,
             "entry-col-full-width": isEntryColFullWidth,
-            "entry-col-split": isReaderDocked && isDetailLayerActive,
+            "entry-col-split": isSplit && isDetailLayerActive,
+            "entry-col-covered": isSplit && isListCovered,
             "entry-col--rail": isRailLayout,
           })}
           style={{
             opacity: isBelowMedium && isArticleLoading ? 0 : 1,
           }}
         >
+          {ListContent && (
+            <SplitScrollKeeper
+              getScroller={getListScroller}
+              isSplit={isSplit && isDetailLayerActive}
+              storyId={activeEntryId}
+            />
+          )}
           {ListContent ? (
             <ListContent
               cardsRef={cardsRef}
@@ -509,7 +509,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
                   })}
                 >
                   <SearchAndSortBar
-                    fullWidth={isEntryColFullWidth || isReaderDocked}
+                    fullWidth={isEntryColFullWidth || isSplit}
                     markAllAction={markAllAction}
                     selectedCount={selection.selectedCount}
                     selectedUnreadCount={selection.selectedUnreadCount}

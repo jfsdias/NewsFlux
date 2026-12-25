@@ -500,6 +500,56 @@
   padding-block: 12px 16px;
 }
 
+/* A story open beside Home (useReaderPanes): Home has one page, and lays out like a phone's. */
+.app[data-book-fold][data-window-class="MEDIUM"] .entry-col-split .home-editorial-content {
+  --home-gutter: 16px;
+  --home-fold-col: 100%;
+  --home-fold-gap: 0px;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .entry-col-split
+  :is(
+    .home-rows,
+    .home-rows.home-tiles,
+    .home-essentials-list,
+    .home-highlights,
+    .home-highlight-secondaries
+  ) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"] .entry-col-split .home-header {
+  padding-inline-start: 16px;
+}
+
+/* These hang over the gutter elsewhere, which here would reach the crease. */
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .entry-col-split
+  :is(.home-section-actions, .home-see-all, .home-briefing-hide) {
+  margin-right: 0;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"] .entry-col-split .home-row {
+  grid-column: auto;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .entry-col-split
+  .home-recent
+  .home-row:has(> .editorial-item-lead) {
+  grid-row: auto;
+}
+
+.app[data-book-fold][data-window-class="MEDIUM"]
+  .entry-col-split
+  .home-recent
+  .editorial-lead
+  .grid-card-media {
+  flex: none;
+  max-height: none;
+}
+
 /* Home keeps its stories when a refresh fails: one line, with a Retry a thumb can hit. */
 .home-state-refresh-error {
   display: flex;

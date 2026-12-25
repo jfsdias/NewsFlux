@@ -200,6 +200,11 @@ The immersive reader (`docs/design/immersive-reader.md`) is the default way a st
   when opened full screen.
 - **Fold:** on the Duo open, list and story sit on opposite sides of the hinge; on a horizontal fold,
   the headline stays above the hinge (as today).
+- **Full screen on the open book** [owner, 2026-12-25]. In landscape a story opens split, from Home as
+  well as from a list. A button in the reader's top trailing corner (Full screen / Split view) gives
+  the story both pages until it is closed; the next one opens split again. Held upright, where there
+  is no fold, the story opens full screen and there is no button. The list keeps its place through
+  all of it, and closing the story returns to the place it was opened from.
 
 ### Highlights and notes
 
@@ -320,8 +325,9 @@ Every reading-comfort control is reachable within two taps from an open story.
 | 600 to 819 px                                             | One column at reading measure; the story opens full screen                                                                                                    |
 | Fold open (about 884 × 1104), 820 px and up               | Two panes: list on the left, story or detail on the right, full height; with no story selected the right pane shows the source header and an empty-state line |
 | Desktop (1280 px and up)                                  | The existing sidebar plus two panes                                                                                                                           |
-| Duo open (951 × 669, hinge at x ≈ 475.5)                  | One pane per side; nothing interactive or textual in [467, 483]                                                                                               |
+| Duo open (951 × 669, hinge at x ≈ 475.5)                  | One pane per side; nothing interactive or textual in [467, 483], except the text of a story the reader chose to put in full screen                            |
 
+Home beside a story is one page wide and lays out like a phone's: one column, 16 px gutters.
 Sheets open in the pane that called them. The reader's wide modes (`readerWideMode`) apply inside its pane. Verification: Playwright at 430×932, 951×669, 884×1104
 and 1280×800, in en-US and pt-BR (pt-BR has the longest labels).
 

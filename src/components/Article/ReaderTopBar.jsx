@@ -6,6 +6,8 @@ import {
   IconCopy,
   IconExport,
   IconEyeInvisible,
+  IconFullscreen,
+  IconFullscreenExit,
   IconHighlight,
   IconLaunch,
   IconLeft,
@@ -52,6 +54,7 @@ const ReaderTopBar = ({
   dropdownVisible,
   enableSwipeGesture,
   exitDetailView,
+  fullScreen,
   handleCopyLink,
   handleFetchOriginalContent,
   handleListen,
@@ -199,6 +202,25 @@ const ReaderTopBar = ({
 
   const endButtons = (
     <>
+      {fullScreen.isOffered && (
+        <CustomTooltip mini content={fullScreen.label}>
+          <Button
+            aria-label={fullScreen.label}
+            className="reader-bar__button"
+            data-action="full-screen"
+            shape="circle"
+            type="text"
+            icon={
+              fullScreen.isFullScreen ? (
+                <IconFullscreenExit aria-hidden="true" />
+              ) : (
+                <IconFullscreen aria-hidden="true" />
+              )
+            }
+            onClick={fullScreen.onToggle}
+          />
+        </CustomTooltip>
+      )}
       {summary.available && (
         <CustomTooltip mini content={actionLabels.summarize}>
           <Button

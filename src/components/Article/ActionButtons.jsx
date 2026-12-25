@@ -1,4 +1,4 @@
-import { IconLeft } from "@arco-design/web-react/icon"
+import { IconFullscreen, IconFullscreenExit, IconLeft } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import { useRef, useState } from "react"
 
@@ -27,6 +27,7 @@ import useEntryActions from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
 import useReaderChromeVisibility from "@/hooks/useReaderChromeVisibility"
 import useReaderCommands from "@/hooks/useReaderCommands"
+import useReaderFullScreen from "@/hooks/useReaderFullScreen"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import useWindowClass from "@/hooks/useWindowClass"
 import { canShareLinks, shareLink } from "@/platform/bridge"
@@ -137,6 +138,7 @@ const ActionButtons = ({
     navigateToPreviousArticle,
   } = useReaderCommands()
 
+  const fullScreen = useReaderFullScreen()
   const { isBelowMedium } = useScreenWidth()
   const { windowClass } = useWindowClass()
   const showActionBar = shouldShowReaderActionBar(windowClass)
@@ -379,6 +381,23 @@ const ActionButtons = ({
               <IconLeft aria-hidden="true" />
             </button>
           </CustomTooltip>
+          {fullScreen.isOffered && (
+            <CustomTooltip mini content={fullScreen.label} position="left">
+              <button
+                aria-label={fullScreen.label}
+                className="imm-chrome__full-screen nf-round-glass"
+                data-action="full-screen"
+                type="button"
+                onClick={fullScreen.onToggle}
+              >
+                {fullScreen.isFullScreen ? (
+                  <IconFullscreenExit aria-hidden="true" />
+                ) : (
+                  <IconFullscreen aria-hidden="true" />
+                )}
+              </button>
+            </CustomTooltip>
+          )}
           {/* First, so the bar paints over it. */}
           {isBarLayout && <div aria-hidden="true" className="reader-bar-fade" />}
           {isBarLayout && <ReaderSavePillShape ref={pillShapeRef} labels={pillLabels} />}
@@ -426,6 +445,7 @@ const ActionButtons = ({
         dropdownVisible={dropdownVisible}
         enableSwipeGesture={enableSwipeGesture}
         exitDetailView={exitDetailView}
+        fullScreen={fullScreen}
         handleCopyLink={handleCopyLink}
         handleFetchOriginalContent={handleFetchOriginalContent}
         handleListen={handleListen}
