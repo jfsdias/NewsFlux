@@ -52,8 +52,8 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
         val network = applicationContext.getSystemService(ConnectivityManager::class.java)
         val deadline = System.nanoTime() + PICTURES_LIMIT_MS * 1_000_000
         if (!store.isKeepArticles()) return
-        store.offlinePictures()?.keep(stories.map { it.image }) {
-            !isStopped && System.nanoTime() < deadline && store.isKeepArticles() && !network.isActiveNetworkMetered
+        store.offlinePictures()?.keep(stories.map { it.image }, allowed = store::isKeepArticles) {
+            !isStopped && System.nanoTime() < deadline && !network.isActiveNetworkMetered
         }
     }
 

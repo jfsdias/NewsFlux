@@ -37,7 +37,7 @@ const offlineRuntime = createOfflineRuntime({
       if (offlineState.get().unreachable) {
         throw createSafeRequestError({ networkUnavailable: true })
       }
-      return nativeBridge() ? phonePicture(url) : globalThis.fetch(url, options)
+      return nativeBridge() ? phonePicture(url, options) : globalThis.fetch(url, options)
     },
   }),
   // Sending what waits holds the copy: with a server that is not there, it ends in seconds.

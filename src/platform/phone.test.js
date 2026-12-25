@@ -286,3 +286,12 @@ test("the phone reads a picture that the page may not", async (t) => {
     { url, kept: true },
   ])
 })
+
+test("a picture the phone does not answer for does not hold the sync", async (t) => {
+  t.after(() => connectBridge(null))
+  connectBridge({ fetchImage: () => new Promise(() => {}) })
+  const controller = new AbortController()
+  const picture = phonePicture("https://site.invalid/a.png", { signal: controller.signal })
+  controller.abort()
+  await assert.rejects(picture, TypeError)
+})

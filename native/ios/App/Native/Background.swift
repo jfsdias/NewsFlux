@@ -48,9 +48,7 @@ enum Background {
     private static func keepPictures(_ stories: [Story], until deadline: Date) async {
         let store = SharedStore.shared
         let work = Task {
-            await store.pictures.keep(stories.map(\.image)) {
-                !Task.isCancelled && store.read(.keep, as: Bool.self) == true
-            }
+            await store.pictures.keep(stories.map(\.image), allowed: { store.read(.keep, as: Bool.self) == true })
         }
         let limit = Task {
             try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))

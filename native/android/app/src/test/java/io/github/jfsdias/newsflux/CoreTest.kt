@@ -900,14 +900,14 @@ class OfflinePicturesTest {
     @Test
     fun keepsTheNewestAndDownloadsEachOnce() {
         val pictures = pictures()
-        pictures.keep(listOf(a("2"), "", a("1"), a("2"))) { true }
+        pictures.keep(listOf(a("2"), "", a("1"), a("2")), allowed = { true }) { true }
         assertEquals(listOf(a("2"), a("1")), asked)
         assertEquals("image/jpeg /1", pictures.text("1"))
         // Looking at it does not take it away.
         assertEquals("image/jpeg /1", pictures.text("1"))
         pictures.handedOver(a("2"))
         assertNull(pictures.text("2"))
-        pictures.keep(listOf(a("3"), a("2"))) { true }
+        pictures.keep(listOf(a("3"), a("2")), allowed = { true }) { true }
         assertEquals(listOf(a("2"), a("1"), a("3")), asked)
         assertNull(pictures.text("1"))
         assertEquals("image/jpeg /3", pictures.text("3"))
@@ -915,15 +915,27 @@ class OfflinePicturesTest {
 
     @Test
     fun stopsWhenToldOrFull() {
-        pictures().keep(listOf(a("1"))) { false }
+        pictures().keep(listOf(a("1")), allowed = { true }) { false }
         assertEquals(0, asked.size)
         val folder = java.nio.file.Files.createTempDirectory("nf-pictures").toFile()
-        // The connection changed while the site answered: that picture is not kept.
-        pictures(folder).keep(listOf(a("1"), a("2"))) { asked.isEmpty() }
+        // The reader signed out while the site answered: that picture is not kept.
+        pictures(folder).keep(listOf(a("1"), a("2")), allowed = { asked.isEmpty() }) { true }
         assertEquals(listOf(a("1")), asked)
         assertEquals(0, folder.listFiles()!!.size)
-        pictures(folder).keep(listOf(a("1"), a("2")), maxTotal = 2) { true }
+        // The time ran out meanwhile: that one is kept, the next one waits.
+        pictures(folder).keep(listOf(a("1"), a("2")), allowed = { true }) { asked.size < 2 }
+        assertEquals(listOf(a("1"), a("1")), asked)
+        assertEquals("image/jpeg /1", pictures(folder).text("1"))
+        pictures(folder).keep(listOf(a("3"), a("4")), maxTotal = 2, allowed = { true }) { true }
         assertEquals(1, folder.listFiles()!!.size)
+    }
+
+    @Test
+    fun findsThemByTheAddressThePageAsksFor() {
+        val pictures = pictures()
+        pictures.keep(listOf("https://Example.org/Fotos/ação.jpg?x=É"), allowed = { true }) { true }
+        assertEquals(listOf("https://example.org/Fotos/a%C3%A7%C3%A3o.jpg?x=%C3%89"), asked)
+        assertTrue(pictures.kept("https://example.org/Fotos/a%C3%A7%C3%A3o.jpg?x=%C3%89") != null)
     }
 
     @Test

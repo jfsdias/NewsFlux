@@ -15,7 +15,15 @@ struct OfflinePictures: Sendable {
     static let maxBytes = 3 * 1024 * 1024
     private static let lineBreak = UInt8(ascii: "\n")
 
-    /// Pictures carry no credential, so unlike the server calls they may follow a redirect.
+    /// Pictures carry no credential, so unlike the server calls they may follow a redirect, though
+    /// never to a plain address, not even at home.
+    private final class SecureRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest
+        ) async -> URLRequest? { request.url?.scheme?.lowercased() == "https" ? request : nil }
+    }
+
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
@@ -34,7 +42,7 @@ struct OfflinePictures: Sendable {
         var request = URLRequest(url: url, timeoutInterval: 10)
         request.allowsExpensiveNetworkAccess = !free
         request.allowsConstrainedNetworkAccess = !free
-        guard let (bytes, response) = try? await session.bytes(for: request) else { return nil }
+        guard let (bytes, response) = try? await session.bytes(for: request, delegate: SecureRedirects()) else { return nil }
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
               let type = http.mimeType?.lowercased(), type.hasPrefix("image/"),
               http.expectedContentLength <= Int64(maxBytes)
@@ -66,15 +74,16 @@ struct OfflinePictures: Sendable {
     /// The reader has it now.
     func handedOver(_ address: String) { write(address, Data()) }
 
-    /// Keeps the pictures of the newest stories, in this order, and lets go of all others. Those that
-    /// do not fit in `maxTotal`, or come after `mayGoOn` says no, are left for the next refresh.
+    /// Keeps the pictures of the newest stories, in this order, and lets go of all others. Once past
+    /// `maxTotal` or cancelled it asks for no more: the next refresh goes on from there. Once they are
+    /// not `allowed` any more, not even those on their way stay.
     func keep(
         _ addresses: [String], maxTotal: Int = 40 * 1024 * 1024, atOnce: Int = 4,
-        mayGoOn: @Sendable () -> Bool,
+        allowed: @Sendable () -> Bool,
         load: @escaping @Sendable (String) async -> Picture? = { await Self.load($0, free: true) }
     ) async {
         var seen = Set<String>()
-        let wanted = addresses.filter { !$0.isEmpty && seen.insert($0).inserted }
+        let wanted = addresses.filter { !$0.isEmpty }.map(Self.asThePageAsks).filter { seen.insert($0).inserted }
         let names = Set(wanted.map { file($0).lastPathComponent })
         var total = 0
         for file in files() {
@@ -85,20 +94,29 @@ struct OfflinePictures: Sendable {
             }
         }
         var missing = wanted.filter { !FileManager.default.fileExists(atPath: file($0).path) }[...]
-        while !missing.isEmpty, total < maxTotal, mayGoOn() {
-            let batch = missing.prefix(atOnce)
-            missing = missing.dropFirst(atOnce)
-            let pictures = await withTaskGroup(of: (String, Picture?).self) { group in
-                for address in batch { group.addTask { (address, await load(address)) } }
-                return await group.reduce(into: [String: Picture]()) { $0[$1.0] = $1.1 }
+        await withTaskGroup(of: (String, Picture?).self) { group in
+            func askForNext() {
+                guard total < maxTotal, !Task.isCancelled, allowed(), let address = missing.popFirst() else { return }
+                group.addTask { (address, await load(address)) }
             }
-            // The reader may have signed out, or in elsewhere, while the sites answered.
-            guard mayGoOn() else { return }
-            for (address, picture) in pictures {
-                write(address, Data(picture.type.utf8) + [Self.lineBreak] + picture.data)
-                total += picture.data.count
+            for _ in 0..<atOnce { askForNext() }
+            for await (address, picture) in group {
+                if let picture {
+                    write(address, Data(picture.type.utf8) + [Self.lineBreak] + picture.data)
+                    total += picture.data.count
+                    // Signing out first forbids them, then deletes them: this one may have come in between.
+                    if !allowed() { try? FileManager.default.removeItem(at: file(address)) }
+                }
+                askForNext()
             }
         }
+    }
+
+    /// The page asks with the host in small letters and all but ASCII percent-encoded.
+    private static func asThePageAsks(_ address: String) -> String {
+        let plain = URL(string: address)?.absoluteString ?? address
+        guard let host = plain.range(of: "://"), let path = plain[host.upperBound...].firstIndex(of: "/") else { return plain }
+        return plain[..<path].lowercased() + plain[path...]
     }
 
     func clear() { try? FileManager.default.removeItem(at: folder) }

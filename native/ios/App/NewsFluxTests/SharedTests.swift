@@ -142,19 +142,27 @@ final class SharedTests: XCTestCase {
 
     private func picture(_ text: String) -> OfflinePictures.Picture { .init(type: "image/jpeg", data: Data(text.utf8)) }
 
-    func testPicturesAreOnlyPicturesOfAReasonableSize() async {
+    func testPicturesAreOnlyPicturesOfAReasonableSize() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [Site.self]
         let session = URLSession(configuration: configuration)
-        func load(_ place: String) async -> OfflinePictures.Picture? {
-            await OfflinePictures.load(place.contains("://") ? place : "https://example.org/" + place, session: session)
-        }
-        let good = await load("200/image/jpeg/5")
+        let site = "https://example.org/"
+        func load(_ address: String) async -> OfflinePictures.Picture? { await OfflinePictures.load(address, session: session) }
+        let good = await load(site + "200/image/jpeg/5")
         XCTAssertEqual(good, .init(type: "image/jpeg", data: Data(count: 5)))
-        for bad in ["200/text/html/5", "404/image/jpeg/5", "200/image/jpeg/0", "200/image/jpeg/4000000", "http://example.org/200/image/jpeg/5", "file:///etc/hosts"] {
+        for bad in ["200/text/html/5", "404/image/jpeg/5", "200/image/jpeg/0", "200/image/jpeg/4000000"].map({ site + $0 })
+            + ["http://example.org/200/image/jpeg/5", "file:///etc/hosts"] {
             let picture = await load(bad)
             XCTAssertNil(picture, bad)
         }
+        let moved = await load(site + "302/text/html/0?" + site + "200/image/jpeg/5")
+        XCTAssertEqual(moved, good)
+        // A refused redirect ends with no picture. This site then says nothing more, so it is cut short.
+        let refused = Task { await OfflinePictures.load(site + "302/text/html/0?http://example.org/200/image/jpeg/5", session: session) }
+        try await Task.sleep(for: .seconds(1))
+        refused.cancel()
+        let plain = await refused.value
+        XCTAssertNil(plain)
     }
 
     func testNewestPicturesAreKeptAndDownloadedOnce() async {
@@ -164,7 +172,7 @@ final class SharedTests: XCTestCase {
             asked.add(address)
             return address == "gone" ? nil : .init(type: "image/jpeg", data: Data(address.utf8))
         }
-        await pictures.keep(["b", "", "a", "b", "gone"], mayGoOn: { true }, load: load)
+        await pictures.keep(["b", "", "a", "b", "gone"], allowed: { true }, load: load)
         XCTAssertEqual(asked.take(), ["a", "b", "gone"])
         XCTAssertEqual(pictures.kept("a"), picture("a"))
         // Looking at it does not take it away.
@@ -172,7 +180,7 @@ final class SharedTests: XCTestCase {
         XCTAssertNil(pictures.kept("gone"))
         pictures.handedOver("b")
         XCTAssertNil(pictures.kept("b"))
-        await pictures.keep(["c", "b"], mayGoOn: { true }, load: load)
+        await pictures.keep(["c", "b"], allowed: { true }, load: load)
         XCTAssertEqual(asked.take(), ["c"])
         XCTAssertNil(pictures.kept("a"))
         XCTAssertEqual(pictures.kept("c"), picture("c"))
@@ -185,16 +193,45 @@ final class SharedTests: XCTestCase {
             asked.add(address)
             return .init(type: "image/jpeg", data: Data(address.utf8))
         }
-        await pictures.keep(["a"], mayGoOn: { false }, load: load)
+        await pictures.keep(["a"], allowed: { false }, load: load)
         XCTAssertEqual(asked.take(), [])
         // The reader signed out while the site answered: that picture is not kept.
-        await pictures.keep(["a", "b"], atOnce: 1, mayGoOn: { asked.isEmpty }, load: load)
+        await pictures.keep(["a", "b"], atOnce: 1, allowed: { asked.isEmpty }, load: load)
         XCTAssertEqual(asked.take(), ["a"])
         XCTAssertNil(pictures.kept("a"))
-        await pictures.keep(["a", "b"], maxTotal: 1, atOnce: 1, mayGoOn: { true }, load: load)
+        await pictures.keep(["a", "b"], maxTotal: 1, atOnce: 1, allowed: { true }, load: load)
         XCTAssertEqual(asked.take(), ["a"])
         store.clearAccount(includingSettings: false)
         XCTAssertNil(pictures.kept("a"))
+    }
+
+    func testASlowPictureHoldsNoOtherBack() async throws {
+        let pictures = store.pictures
+        let work = Task {
+            await pictures.keep(["slow", "a", "b"], atOnce: 2, allowed: { true }) { address in
+                if address == "slow", (try? await Task.sleep(for: .seconds(60))) == nil { return nil }
+                return .init(type: "image/jpeg", data: Data(address.utf8))
+            }
+        }
+        for _ in 0..<500 where pictures.kept("b") == nil { try await Task.sleep(for: .milliseconds(10)) }
+        // The time runs out: what arrived stays.
+        work.cancel()
+        await work.value
+        XCTAssertEqual(pictures.kept("a"), picture("a"))
+        XCTAssertEqual(pictures.kept("b"), picture("b"))
+        XCTAssertNil(pictures.kept("slow"))
+    }
+
+    func testPicturesAreFoundByTheAddressThePageAsksFor() async {
+        let asked = Log()
+        let pictures = store.pictures
+        await pictures.keep(["https://Example.org/Fotos/ação.jpg?x=É"], allowed: { true }) { address in
+            asked.add(address)
+            return .init(type: "image/jpeg", data: Data("a".utf8))
+        }
+        let address = "https://example.org/Fotos/a%C3%A7%C3%A3o.jpg?x=%C3%89"
+        XCTAssertEqual(asked.take(), [address])
+        XCTAssertEqual(pictures.kept(address), picture("a"))
     }
 
     // MARK: Saved stories in the phone's search
@@ -437,7 +474,7 @@ private final class Log: @unchecked Sendable {
     }
 }
 
-/// Answers `/status/type/subtype/size` with that, without a network.
+/// Answers `/status/type/subtype/size` with that, and a 302 with a redirect to its query, without a network.
 private final class Site: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -446,6 +483,9 @@ private final class Site: URLProtocol {
         let parts = url.path.split(separator: "/").map(String.init)
         let answer = HTTPURLResponse(
             url: url, statusCode: Int(parts[0])!, httpVersion: nil, headerFields: ["Content-Type": parts[1] + "/" + parts[2]])!
+        if let next = url.query.flatMap(URL.init(string:)) {
+            return client.urlProtocol(self, wasRedirectedTo: URLRequest(url: next), redirectResponse: answer)
+        }
         client.urlProtocol(self, didReceive: answer, cacheStoragePolicy: .notAllowed)
         client.urlProtocol(self, didLoad: Data(count: Int(parts[3])!))
         client.urlProtocolDidFinishLoading(self)

@@ -3,6 +3,7 @@ package io.github.jfsdias.newsflux.core
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 
@@ -63,30 +64,46 @@ class OfflinePictures(
     fun handedOver(address: String) = write(address, ByteArray(0))
 
     /**
-     * Keeps the pictures of the newest stories, in this order, and lets go of all others. Those that
-     * do not fit in [maxTotal], or come after [mayGoOn] says no, are left for the next refresh.
+     * Keeps the pictures of the newest stories, in this order, and lets go of all others. It stops
+     * at the first one past [maxTotal] or after [mayGoOn] says no: the next refresh goes on from
+     * there. Once they are not [allowed] any more, not even the one on its way stays.
      */
-    fun keep(addresses: List<String>, maxTotal: Long = MAX_TOTAL, mayGoOn: () -> Boolean) {
-        val wanted = addresses.filter { it.isNotEmpty() }.distinct()
+    fun keep(addresses: List<String>, maxTotal: Long = MAX_TOTAL, allowed: () -> Boolean, mayGoOn: () -> Boolean) {
+        val wanted = addresses.filter { it.isNotEmpty() }.map(::asThePageAsks).distinct()
         val names = wanted.map { file(it).name }.toSet()
         folder.listFiles()?.forEach { if (it.name !in names) it.delete() }
         var total = folder.listFiles()?.sumOf { it.length() } ?: 0
         for (address in wanted) {
             if (file(address).exists()) continue
-            if (total >= maxTotal || !mayGoOn()) return
+            if (total >= maxTotal || !allowed() || !mayGoOn()) return
             val picture = load(address, STEP_MS) ?: continue
-            // The reader may have signed out, or in elsewhere, while the site answered.
-            if (!mayGoOn()) return
             write(address, picture.type.toByteArray() + LINE_BREAK + picture.bytes)
+            // Signing out first forbids them, then deletes them: this one may have come in between.
+            if (!allowed()) {
+                file(address).delete()
+                return
+            }
             total += picture.bytes.size
         }
+    }
+
+    /** The page asks with the host in small letters and all but ASCII percent-encoded. */
+    private fun asThePageAsks(address: String): String {
+        val plain = try {
+            URI(address).toASCIIString()
+        } catch (_: Exception) {
+            address
+        }
+        val path = plain.indexOf('/', "https://".length).let { if (it < 0) plain.length else it }
+        return plain.take(path).lowercase() + plain.drop(path)
     }
 
     private fun write(address: String, bytes: ByteArray) {
         try {
             folder.mkdirs()
-            // A file cut short by the system must never pass for a picture.
-            val part = File(folder, "${file(address).name}.part")
+            // A file cut short by the system must never pass for a picture, nor one half written by
+            // another refresh.
+            val part = File.createTempFile("picture", null, folder)
             part.writeBytes(bytes)
             part.renameTo(file(address))
         } catch (_: Exception) {
