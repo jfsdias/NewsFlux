@@ -14,11 +14,12 @@ enum Background {
             schedule()
             let work = Task {
                 let deadline = Date(timeIntervalSinceNow: 25)
-                let done = await refresh(seconds: 25)
-                // Saved comes last, and only with time to spare.
+                let result = await refresh(seconds: 25)
+                // Saved comes after it, and only with time to spare.
                 let left = deadline.timeIntervalSinceNow
-                if done, left > 8 { await Hub.shared.indexSaved(every: savedInterval, seconds: left - 5) }
-                task.setTaskCompleted(success: done && !Task.isCancelled)
+                if result != nil, left > 8 { await Hub.shared.indexSaved(every: savedInterval, seconds: left - 5) }
+                if let result { await keepPictures(result.stories, until: deadline) }
+                task.setTaskCompleted(success: result != nil && !Task.isCancelled)
             }
             task.expirationHandler = { work.cancel() }
         }
@@ -43,13 +44,27 @@ enum Background {
         }
     }
 
+    /// The pictures of the kept stories, one for each, in the time that is left.
+    private static func keepPictures(_ stories: [Story], until deadline: Date) async {
+        let store = SharedStore.shared
+        let work = Task {
+            await store.pictures.keep(stories.map(\.image), allowed: { store.read(.keep, as: Bool.self) == true })
+        }
+        let limit = Task {
+            try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
+            work.cancel()
+        }
+        await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        limit.cancel()
+    }
+
     @discardableResult
-    static func refresh(seconds: TimeInterval) async -> Bool {
-        guard let result = await Refresher.run(seconds: seconds) else { return false }
+    static func refresh(seconds: TimeInterval) async -> RefreshResult? {
+        guard let result = await Refresher.run(seconds: seconds) else { return nil }
         WidgetCenter.shared.reloadAllTimelines()
         await Hub.shared.reflect(result.snapshot)
         await Notifier.announce(result)
-        return true
+        return result
     }
 }
 

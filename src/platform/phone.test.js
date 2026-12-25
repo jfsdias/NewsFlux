@@ -5,8 +5,10 @@ import test from "node:test"
 
 import { readWindowSegments, setNativeFold } from "../utils/book-fold.js" // eslint-disable-line import/no-relative-parent-imports
 
+import { connectBridge } from "./bridge.js"
 import { describePlace, placeToResume } from "./last-place.js"
 import { safeLaunchAction, safeLaunchRoute } from "./launch.js"
+import phonePicture from "./pictures.js"
 import { openedSource, quickSources, withOpened } from "./recent-sources.js"
 import { gatedFetch } from "./runtime.js"
 import { buildSnapshot, patchSnapshot } from "./snapshot.js"
@@ -256,4 +258,40 @@ test("on the iPhone the app itself, not Capacitor, answers for notifications", (
   const file = new URL("../../native/capacitor.config.json", import.meta.url)
   const { ios } = JSON.parse(readFileSync(file, "utf8"))
   assert.equal(ios.handleApplicationNotifications, false)
+})
+
+test("the phone reads a picture that the page may not", async (t) => {
+  const asked = []
+  t.after(() => connectBridge(null))
+  connectBridge({
+    fetchImage: async (options) => {
+      asked.push(options)
+      if (options.kept) {
+        throw new Error("UNAVAILABLE")
+      }
+      return { type: "image/png", data: btoa("\u0089PNG\u00FF") }
+    },
+  })
+  const url = "https://site.invalid/a.png"
+  const response = await phonePicture(url)
+  assert.equal(response.ok, true)
+  assert.equal(response.headers.get("content-type"), "image/png")
+  assert.deepEqual(
+    [...new Uint8Array(await response.arrayBuffer())],
+    [0x89, 0x50, 0x4e, 0x47, 0xff],
+  )
+  await assert.rejects(phonePicture(url, { kept: true }), TypeError)
+  assert.deepEqual(asked, [
+    { url, kept: false },
+    { url, kept: true },
+  ])
+})
+
+test("a picture the phone does not answer for does not hold the sync", async (t) => {
+  t.after(() => connectBridge(null))
+  connectBridge({ fetchImage: () => new Promise(() => {}) })
+  const controller = new AbortController()
+  const picture = phonePicture("https://site.invalid/a.png", { signal: controller.signal })
+  controller.abort()
+  await assert.rejects(picture, TypeError)
 })

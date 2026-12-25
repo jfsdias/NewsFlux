@@ -14,6 +14,7 @@ import io.github.jfsdias.newsflux.bridge.BridgeEvents
 import io.github.jfsdias.newsflux.bridge.NewsFluxNative
 import io.github.jfsdias.newsflux.core.Posture
 import io.github.jfsdias.newsflux.fold.FoldTracker
+import java.net.CookieHandler
 import kotlinx.coroutines.launch
 import com.getcapacitor.JSObject
 
@@ -28,6 +29,8 @@ class MainActivity : BridgeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(NewsFluxNative::class.java)
         super.onCreate(savedInstanceState)
+        // Capacitor lends the cookies of the page to every connection the app makes. None of them uses any.
+        CookieHandler.setDefault(null)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes.layoutInDisplayCutoutMode =
