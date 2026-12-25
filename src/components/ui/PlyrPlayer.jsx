@@ -1,9 +1,12 @@
 import { useStore } from "@nanostores/react"
 import { useEffect, useRef, useState } from "react"
 
+import addPlayerIcons from "./player-icons"
+
 import { saveEnclosureProgression } from "@/apis"
 import { authState } from "@/store/authState"
 import { importWhileMounted } from "@/utils/near-viewport-activation"
+
 import "plyr/dist/plyr.css"
 import "./PlyrPlayer.css"
 
@@ -163,9 +166,14 @@ const PlyrPlayer = ({
         }
 
         const { default: Plyr } = plyrModule
+        addPlayerIcons()
         const player = new Plyr(mediaElement, {
           controls: DEFAULT_CONTROLS,
-          loadSprite: true,
+          // Nothing from Plyr's own site: the icons are in the page, and a player that closes is
+          // left without an address instead of with the site's blank video.
+          loadSprite: false,
+          iconUrl: "",
+          blankVideo: "",
           ...plyrOptions,
         })
         playerRef.current = player
