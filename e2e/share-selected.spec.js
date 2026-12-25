@@ -181,6 +181,11 @@ test("SHARE-SELECTED-3-951: stories already read can be sent from their list, an
   await expect
     .poll(() => shared(page))
     .toEqual([{ title: story.title, url: await linkOf(mock, story.id) }])
+  // The marks act on a read story too.
+  await bar(page).getByTestId("selection-mark-clickbait").tap()
+  await expect(
+    page.locator(`[data-testid="clickbait-badge"][data-entry-id="${story.id}"]`),
+  ).toBeVisible()
   expect(await mock.mutations()).toEqual([])
   expect(errors).toEqual([])
 })
@@ -227,35 +232,44 @@ test("SHARE-SELECTED-5-420: while selecting a story is no link, and holding it o
   await expect(row).not.toHaveAttribute("href")
   await row.tap()
   await expect(bar(page).getByText("1 selected")).toBeVisible()
+  // The strip above the checkbox belongs to the row as well.
+  const strip = { position: { x: 8, y: 6 } }
+  await row.locator("xpath=..").tap(strip)
+  await expect(bar(page).getByText("0 selected")).toBeVisible()
+  await row.locator("xpath=..").tap(strip)
+  await expect(bar(page).getByText("1 selected")).toBeVisible()
   expect(page.context().pages()).toHaveLength(1)
 
-  await rows(page)
-    .nth(1)
-    .evaluate((held) => {
-      const { x, y } = held.getBoundingClientRect()
-      const finger = {
-        bubbles: true,
-        clientX: x + 60,
-        clientY: y + 30,
-        isPrimary: true,
-        pointerId: 1,
-        pointerType: "touch",
-      }
-      held.dispatchEvent(new PointerEvent("pointerdown", finger))
-    })
-  await expect(page.locator(".mobile-action-menu").filter({ visible: true })).toBeVisible()
-  await rows(page)
-    .nth(1)
-    .evaluate((held) => {
-      held.dispatchEvent(
-        new PointerEvent("pointerup", {
-          bubbles: true,
-          isPrimary: true,
-          pointerId: 1,
-          pointerType: "touch",
-        }),
-      )
-      held.click()
-    })
+  const held = rows(page).nth(1)
+  const box = await held.boundingBox()
+  const finger = {
+    clientX: box.x + 60,
+    clientY: box.y + 30,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "touch",
+  }
+  await held.dispatchEvent("pointerdown", finger)
+  const menu = page.locator(".mobile-action-menu").filter({ visible: true })
+  await expect(menu).toBeVisible()
+  await held.dispatchEvent("pointerup", finger)
+  await held.dispatchEvent("click")
+  await expect(menu).toBeVisible()
   await expect(bar(page).getByText("1 selected")).toBeVisible()
+})
+
+test("SHARE-SELECTED-6-1440: the menu of a row opens beside the pointer while selecting", async ({
+  openApp,
+}) => {
+  const { errors, page } = await openSelection(openApp, { width: 1440, height: 900 })
+  // Beside the story, on the strip of a row whose menu was never open.
+  const shell = rows(page).nth(1).locator("xpath=..")
+  const box = await shell.boundingBox()
+  await shell.click({ button: "right", position: { x: 10, y: 10 } })
+  const menu = page.locator(".mobile-action-menu").filter({ visible: true })
+  await expect(menu).toBeVisible()
+  const place = await menu.boundingBox()
+  expect(Math.abs(place.x - box.x)).toBeLessThan(80)
+  expect(Math.abs(place.y - box.y)).toBeLessThan(80)
+  expect(errors).toEqual([])
 })

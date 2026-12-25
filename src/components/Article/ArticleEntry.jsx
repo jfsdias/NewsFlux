@@ -438,9 +438,9 @@ const ArticleEntry = ({
     focusFirstMenuItem()
   }
   // While selecting, the story is no link: a tap anywhere on it is a tap on its checkbox, and there
-  // is no address that the browser or the phone app could open.
+  // is no address that the browser or the phone app could open. The list's keys still reach it.
   const linkProps = selectionMode
-    ? { onClick: () => onToggleSelection?.(entry.id) }
+    ? { tabIndex: -1, onClick: () => onToggleSelection?.(entry.id) }
     : { ...primaryLinkProps, "aria-label": accessibleLabel }
   const articleLink = (
     <a
