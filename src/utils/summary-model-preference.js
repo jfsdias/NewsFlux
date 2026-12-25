@@ -6,6 +6,7 @@
  */
 import {
   isSummaryModelId,
+  operatorFallbackModelId,
   SUMMARY_FALLBACK_NONE,
   SUMMARY_MODEL_AUTO,
 } from "./article-intelligence-profile.js" // eslint-disable-line import/extensions -- Node ESM tests require the explicit extension.
@@ -34,7 +35,8 @@ export const describePrimaryPreference = (preference, catalog) => {
 
 export const describeFallbackPreference = (settings = {}, catalog) => {
   if (settings.aiSummaryFallbackEnabled !== true) {
-    return { state: "off", modelId: null, reason: null }
+    const modelId = operatorFallbackModelId(settings, catalog)
+    return { state: modelId ? "operator" : "off", modelId, reason: null }
   }
   const fallback = settings.aiSummaryFallbackModel
   if ([undefined, null, SUMMARY_FALLBACK_NONE].includes(fallback)) {

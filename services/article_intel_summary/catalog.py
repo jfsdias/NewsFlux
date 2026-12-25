@@ -655,6 +655,7 @@ class _State:
     default_model_id: str | None
     discovery_status: str
     policy_status: str
+    default_fallback_model_id: str | None = None
 
 
 class ModelRouter:
@@ -690,6 +691,8 @@ class ModelRouter:
         document = {
             "schema_version": CATALOG_SCHEMA_VERSION,
             "default_model_id": state.default_model_id,
+            # The operator's backup for "Automatic": the Reader asks for it, the server still decides at the attempt.
+            "default_fallback_model_id": state.default_fallback_model_id,
             "profile_version": PROFILE_VERSION,
             "default_profile": DEFAULT_PROFILE,
             # Capability signal: the summary languages this server accepts. A server without the
@@ -856,14 +859,16 @@ def create_model_router(
         if (active_values.get("NEWSFLUX_AI_MODEL_AUTHORITY") or "").strip() == KEY_AUTHORITY:
             # D1 successor: the virtual key's own listing is the catalog; no NewsFlux allowlist is consulted.
             live_default = active_values.get("NEWSFLUX_AI_DEFAULT_MODEL_ID") or requested_default
+            live_fallback = active_values.get("NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID") or None
             if snapshot.status == "OK":
-                for alias in _shown_aliases(snapshot, live_default):
+                for alias in _shown_aliases(snapshot, {live_default, live_fallback}):
                     entry, adapter = _evaluate_key_model(alias, snapshot, active_gateway, active_values, adapter_for_settings)
                     entries[entry.model_id] = entry
                     if adapter is not None:
                         adapters[entry.model_id] = adapter
             default = live_default if live_default in adapters else None
-            return _State(entries, adapters, default, snapshot.status, "KEY_AUTHORITY")
+            fallback = live_fallback if _can_back_up(entries, default, live_fallback) else None
+            return _State(entries, adapters, default, snapshot.status, "KEY_AUTHORITY", fallback)
         approved_aliases = set()
         for item in active_policy:
             entry, adapter = _evaluate(item, active_status, snapshot, active_gateway, active_values, adapter_for_settings)
@@ -983,13 +988,26 @@ KEY_AUTHORITY = "litellm_key"
 GATEWAY_GOVERNED_PRICING = {"status": "gateway_governed", "input_usd_per_million": None, "output_usd_per_million": None}
 
 
-def _shown_aliases(snapshot: DiscoverySnapshot, default_model_id: str | None) -> tuple[str, ...]:
-    """What the catalog has room for: a key with more models never hides the default or the chat ones behind the others."""
+def _can_back_up(entries: Mapping[str, CatalogEntry], default_id: str | None, fallback_id: str | None) -> bool:
+    """The operator's backup is only announced when an attempt with it could pass the fallback decision."""
+    primary, fallback = entries.get(default_id or ""), entries.get(fallback_id or "")
+    return bool(
+        primary is not None
+        and fallback is not None
+        and fallback_id != default_id
+        and fallback.available
+        and primary.provider_identity
+        and fallback.provider_identity
+    )
+
+
+def _shown_aliases(snapshot: DiscoverySnapshot, operator_ids: set[str | None]) -> tuple[str, ...]:
+    """What the catalog has room for: a key with more models never hides the operator's or the chat ones behind the others."""
     if len(snapshot.listed) <= MAX_CATALOG_MODELS:
         return snapshot.listed
 
     def rank(alias: str) -> int:
-        if discovered_model_id(alias) == default_model_id:
+        if discovered_model_id(alias) in operator_ids:
             return 0
         model = (snapshot.info or {}).get(alias)
         return 1 if model is not None and model.mode == "chat" else 2

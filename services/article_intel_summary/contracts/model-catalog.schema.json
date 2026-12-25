@@ -18,6 +18,9 @@
     "default_model_id": {
       "anyOf": [{ "$ref": "#/$defs/modelId" }, { "type": "null" }]
     },
+    "default_fallback_model_id": {
+      "anyOf": [{ "$ref": "#/$defs/modelId" }, { "type": "null" }]
+    },
     "profile_version": { "const": "summary-profile-v1" },
     "default_profile": { "type": "object" },
     "summary_languages": {

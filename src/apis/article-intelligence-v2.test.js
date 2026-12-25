@@ -599,6 +599,75 @@ test("routing: fallback only when enabled, well-formed and distinct; consent is 
   )
 })
 
+test("routing: Automatic follows the operator's default and backup, a chosen model does not", () => {
+  const catalog = {
+    default_model_id: "free-a",
+    default_fallback_model_id: "free-b",
+    models: ["free-a", "free-b", "free-c"].map((id) => ({ id, label: id, available: true })),
+  }
+  const auto = { aiSummaryModel: "auto", aiSummaryFallbackEnabled: false }
+  const automatic = resolveSummaryRouting(auto, catalog)
+  assert.equal(automatic.modelId, "free-a")
+  assert.equal(automatic.fallbackModelId, "free-b")
+  assert.deepEqual(automatic.consent, { paid: false, cross_provider: true })
+  // A model the reader chose, a server without a backup, or a default that is gone: no backup.
+  const without = [
+    [{ ...auto, aiSummaryModel: "free-c" }, catalog],
+    [auto, { ...catalog, default_fallback_model_id: null }],
+    [auto, { ...catalog, default_model_id: null }],
+  ]
+  for (const [settings, served] of without) {
+    const routing = resolveSummaryRouting(settings, served)
+    assert.equal(routing.fallbackModelId, null)
+    assert.equal(routing.consent.cross_provider, false)
+  }
+  // The reader's own setting, once on, replaces it: another model, or none.
+  const own = { ...auto, aiSummaryFallbackEnabled: true }
+  const chosen = resolveSummaryRouting({ ...own, aiSummaryFallbackModel: "free-c" }, catalog)
+  assert.equal(chosen.fallbackModelId, "free-c")
+  assert.deepEqual(chosen.consent, { paid: false, cross_provider: false })
+  assert.equal(
+    resolveSummaryRouting({ ...own, aiSummaryFallbackModel: "none" }, catalog).fallbackModelId,
+    null,
+  )
+})
+
+const servedFallback = async (changes) => {
+  fetchImplementation = async () => Response.json(catalogV2(changes))
+  const { default_fallback_model_id: fallback } = await fetchModelCatalog()
+  return fallback
+}
+
+test("v2 catalog: a backup that cannot run is dropped, never the catalog", async () => {
+  installFetchDispatcher()
+  const second = dynamicModel({ id: "gw-bbbbbbbbbbbb", label: "backup" })
+  const blocked = {
+    ...second,
+    status: "UNVERIFIED",
+    available: false,
+    unavailable_reason: "COMPATIBILITY_UNVERIFIED",
+  }
+  const { id } = second
+  const models = [dynamicModel(), second]
+  try {
+    assert.equal(await servedFallback({ models, default_fallback_model_id: id }), id)
+    assert.equal(await servedFallback({ models }), null) // an older server
+    assert.equal(await servedFallback({ models, default_fallback_model_id: null }), null)
+    assert.equal(await servedFallback({ models, default_fallback_model_id: "gone" }), null)
+    assert.equal(await servedFallback({ models, default_fallback_model_id: "acme-7b" }), null)
+    assert.equal(
+      await servedFallback({ models: [dynamicModel(), blocked], default_fallback_model_id: id }),
+      null,
+    )
+    assert.equal(
+      await servedFallback({ models, default_model_id: null, default_fallback_model_id: id }),
+      null,
+    )
+  } finally {
+    fetchImplementation = null
+  }
+})
+
 test("fallback settings are sanitized and default to off", () => {
   const defaults = sanitizeSettings({})
   assert.equal(defaults.aiSummaryFallbackEnabled, false)

@@ -176,6 +176,10 @@ if (params.get("catalog") === "d1-same-label") {
     entry.label === "kimi-k2" ? { ...catalog.models[1], id: "gw-d1-same-label" } : entry,
   )
 }
+// ?operator_fallback=<id>: the server names a backup for "Automatic" (its default model).
+if (params.get("operator_fallback")) {
+  catalog.default_fallback_model_id = params.get("operator_fallback")
+}
 // ?languages=new: the catalog lists the summary languages the server accepts (en, es included);
 // default: an older server, whose catalog has no such list. ?summary_language=<id> sets the choice.
 if (params.get("languages") === "new") {
