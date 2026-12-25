@@ -1,0 +1,207 @@
+import { expect, test } from "./support/fixtures.js"
+
+/*
+ * SETTINGS-PANES: under the desktop width Settings fills the window. Up to 819px one pane shows the
+ * list or the open page; from 820px up, and on any open book, the list stays beside the page.
+ * The iPhone Duo's pages are in DUO-BOOK-3 (WebKit).
+ */
+
+const FOLD_UPRIGHT = { width: 704, height: 933 }
+const FOLD_SIDEWAYS = { width: 933, height: 704 }
+
+const openSettings = async (openApp, size, options = {}) => {
+  const app = await openApp({ path: "/settings", ...size, touch: true, ...options })
+  const dialog = app.page.getByRole("dialog", { name: "Settings" })
+  await expect(dialog.locator(".settings-compact")).toBeVisible()
+  // The opening animation settles before anything is measured.
+  await expect
+    .poll(() => dialog.evaluate((node) => Math.round(node.getBoundingClientRect().width)))
+    .toBe(size.width)
+  return { ...app, dialog, view: dialog.locator(".settings-compact") }
+}
+
+const row = (dialog, key) => dialog.locator(`button[data-settings-tab-key="${key}"]`)
+
+/** What sticks out sideways: scrollers wider than they show, and controls past the window. */
+const sidewaysOverflow = (dialog) =>
+  dialog.evaluate((node) => [
+    ...[...node.querySelectorAll(".settings-compact-scroll, .setting-section-items")]
+      .filter((element) => element.scrollWidth > element.clientWidth + 1)
+      .map((element) => element.className),
+    ...[...node.querySelectorAll("button, input, h1, h2")]
+      .filter((element) => element.getClientRects().length > 0)
+      .filter((element) => !element.closest(".arco-table-content-inner, .arco-table"))
+      .filter((element) => element.getBoundingClientRect().right > innerWidth + 1)
+      .map((element) => element.textContent),
+  ])
+
+test("SETTINGS-PANES-704: on the upright Fold the list opens one page at a time, on the whole screen", async ({
+  openApp,
+}) => {
+  const { page, dialog, errors, view } = await openSettings(openApp, FOLD_UPRIGHT)
+  expect(await dialog.boundingBox()).toEqual({ x: 0, y: 0, ...FOLD_UPRIGHT })
+  await expect(page.getByRole("tab")).toHaveCount(0)
+  await expect(view).toHaveAttribute("data-settings-page", "list")
+
+  await row(dialog, "appearance").tap()
+  await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible()
+  await expect(row(dialog, "general")).toHaveCount(0)
+  expect(await sidewaysOverflow(dialog)).toEqual([])
+
+  // Back (Escape) goes to the list first and closes Settings only from there.
+  await page.keyboard.press("Escape")
+  await expect(view).toHaveAttribute("data-settings-page", "list")
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+  expect(errors).toEqual([])
+})
+
+test("SETTINGS-PANES-933: on the Fold on its side the list stays beside every page", async ({
+  openApp,
+}) => {
+  const { page, dialog, errors } = await openSettings(openApp, FOLD_SIDEWAYS, {
+    provisionedApiKey: true,
+  })
+  expect(await dialog.boundingBox()).toEqual({ x: 0, y: 0, ...FOLD_SIDEWAYS })
+  // The second pane is never empty.
+  await expect(dialog.getByRole("tabpanel", { name: "General", exact: true })).toBeVisible()
+
+  const rows = dialog.getByRole("tab")
+  const count = await rows.count()
+  expect(count).toBeGreaterThanOrEqual(8)
+  for (let index = 0; index < count; index += 1) {
+    const name = await rows.nth(index).textContent()
+    await rows.nth(index).tap()
+    await expect(dialog.getByRole("heading", { name, exact: true, level: 2 })).toBeVisible()
+    await expect(dialog.getByRole("tab", { selected: true })).toHaveText(name)
+    const panel = await dialog.getByRole("tabpanel", { name, exact: true }).boundingBox()
+    const list = await rows.nth(index).boundingBox()
+    expect(panel.x, name).toBeGreaterThanOrEqual(list.x + list.width)
+    expect(await sidewaysOverflow(dialog), name).toEqual([])
+  }
+
+  // A page opens at its top, wherever the last one was left.
+  await row(dialog, "appearance").tap()
+  const scroller = dialog.locator(".settings-compact-pane--page .settings-compact-scroll")
+  await scroller.evaluate((node) => (node.scrollTop = 600))
+  expect(await scroller.evaluate((node) => node.scrollTop)).toBeGreaterThan(300)
+  await row(dialog, "reading").tap()
+  await expect(dialog.getByRole("tabpanel", { name: "Reading & gestures" })).toBeVisible()
+  await expect.poll(() => scroller.evaluate((node) => node.scrollTop)).toBe(0)
+
+  // Nothing to step back to: Escape closes Settings at once.
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+  expect(errors).toEqual([])
+})
+
+test("SETTINGS-PANES-turn: turning the Fold keeps the open page, or goes to the list where it has none", async ({
+  openApp,
+}) => {
+  const { page, dialog, errors, view } = await openSettings(openApp, FOLD_SIDEWAYS)
+  await row(dialog, "appearance").tap()
+  await expect(view).toHaveAttribute("data-settings-page", "appearance")
+
+  await page.setViewportSize(FOLD_UPRIGHT)
+  await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeVisible()
+  await page.setViewportSize(FOLD_SIDEWAYS)
+  await expect(dialog.getByRole("tab", { selected: true })).toHaveText("Appearance")
+
+  // The table of sources is only for wide windows; the upright one has the Sources page.
+  await row(dialog, "feeds").tap()
+  await expect(dialog.getByRole("tabpanel", { name: "Sources", exact: true })).toBeVisible()
+  await page.setViewportSize(FOLD_UPRIGHT)
+  await expect(view).toHaveAttribute("data-settings-page", "list")
+
+  // Never chosen, the first category is only what the second pane shows: upright starts on the list.
+  await page.setViewportSize(FOLD_SIDEWAYS)
+  await expect(dialog.getByRole("tab", { selected: true })).toHaveText("General")
+  await page.setViewportSize(FOLD_UPRIGHT)
+  await expect(view).toHaveAttribute("data-settings-page", "list")
+  expect(errors).toEqual([])
+})
+
+test("SETTINGS-PANES-search: a result opens beside the results, which stay", async ({
+  openApp,
+}) => {
+  const { dialog, errors } = await openSettings(openApp, FOLD_SIDEWAYS, {
+    settings: { themeMode: "dark" },
+  })
+  const search = dialog.getByRole("searchbox", { name: "Search settings" })
+  const result = (name) =>
+    dialog.locator(".settings-compact-search-row").filter({ hasText: name }).first()
+  const control = (title) =>
+    dialog.locator(".setting-row").filter({ hasText: title }).getByRole("switch")
+
+  await search.fill("black")
+  await result("Pure black").tap()
+  await expect(dialog.getByRole("heading", { name: "Appearance", level: 2 })).toBeVisible()
+  await expect(control("Pure black")).toBeFocused()
+  await expect(search).toHaveValue("black")
+
+  // Another setting of the page already open.
+  await search.fill("compact sidebar")
+  await result("Compact sidebar groups").tap()
+  await expect(control("Compact sidebar groups")).toBeFocused()
+
+  await dialog.getByRole("button", { name: "Clear settings search" }).tap()
+  await expect(dialog.getByRole("tab", { selected: true })).toHaveText("Appearance")
+  expect(errors).toEqual([])
+})
+
+test("SETTINGS-PANES-insets: both panes keep clear of the clock, the camera and the gesture line", async ({
+  openApp,
+}) => {
+  const { page, dialog } = await openSettings(openApp, FOLD_SIDEWAYS)
+  const insets = { top: 42, bottom: 48, left: 40, right: 32 }
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets })
+  await row(dialog, "appearance").tap()
+
+  const close = await dialog.getByRole("button", { name: "Close Settings" }).boundingBox()
+  const title = await dialog.getByRole("heading", { name: "Appearance", level: 2 }).boundingBox()
+  const first = await row(dialog, "general").boundingBox()
+  const panel = await dialog.locator(".setting-section-items").first().boundingBox()
+  expect(close.y).toBeGreaterThanOrEqual(insets.top)
+  expect(close.x).toBeGreaterThanOrEqual(insets.left)
+  expect(title.y).toBeGreaterThanOrEqual(insets.top)
+  expect(first.x).toBeGreaterThanOrEqual(insets.left)
+  expect(panel.x + panel.width).toBeLessThanOrEqual(FOLD_SIDEWAYS.width - insets.right)
+
+  // The last setting scrolls clear of the gesture line.
+  const scroller = dialog.locator(".settings-compact-pane--page .settings-compact-scroll")
+  await scroller.evaluate((node) => (node.scrollTop = node.scrollHeight))
+  const last = await dialog.locator(".setting-section-items").last().boundingBox()
+  expect(last.y + last.height).toBeLessThanOrEqual(FOLD_SIDEWAYS.height - insets.bottom)
+})
+
+test("SETTINGS-PANES-half-open: a Fold held as a book gives each page its own pane", async ({
+  openApp,
+}) => {
+  const size = { width: 616, height: 816 }
+  const { page, errors } = await openApp({ path: null, ...size, touch: true })
+  await page.addInitScript(() => {
+    Object.defineProperty(globalThis, "viewport", {
+      configurable: true,
+      value: {
+        segments: [new DOMRect(0, 0, 300, innerHeight), new DOMRect(316, 0, 300, innerHeight)],
+      },
+    })
+  })
+  await page.goto("/settings")
+  const dialog = page.getByRole("dialog", { name: "Settings" })
+  await expect(dialog.getByRole("tabpanel", { name: "General", exact: true })).toBeVisible()
+  await expect
+    .poll(() => dialog.evaluate((node) => Math.round(node.getBoundingClientRect().width)))
+    .toBe(size.width)
+  for (const key of ["general", "reading", "appearance"]) {
+    await row(dialog, key).tap()
+    await expect(dialog.locator(`[data-settings-panel-key="${key}"]`)).toBeVisible()
+    const list = await row(dialog, key).boundingBox()
+    const panel = await dialog.getByRole("tabpanel").boundingBox()
+    expect(list.x + list.width, key).toBeLessThanOrEqual(300)
+    expect(panel.x, key).toBeGreaterThanOrEqual(316)
+    expect(await sidewaysOverflow(dialog), key).toEqual([])
+  }
+  expect(errors).toEqual([])
+})

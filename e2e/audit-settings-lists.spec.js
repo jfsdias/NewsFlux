@@ -48,8 +48,9 @@ const routeUnhealthyFeeds = (page, mockUrl) =>
 test("AUDIT-SET-S1: the wide Settings scroller fades out and the last row scrolls clear of the edge", async ({
   openApp,
 }) => {
-  const { page } = await openApp({ path: "/", ...WIDE })
-  await openSettings(page, "Appearance")
+  // The dialog with tabs starts at the desktop width; under it Settings fills the window.
+  const { page } = await openApp({ path: "/settings", width: 1024, height: 768 })
+  await page.getByRole("tab", { name: "Appearance", exact: true }).click()
   const result = await page.evaluate(async () => {
     const root = document.querySelector(".settings-tabs-scroll")
     const scroller = [root, ...root.querySelectorAll("*")].find((node) => {

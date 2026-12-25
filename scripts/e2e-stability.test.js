@@ -237,6 +237,7 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("AUDIT-R2-") &&
         !id.startsWith("FULL-HEADLINES-") &&
         !id.startsWith("SETTINGS-TABS-") &&
+        !id.startsWith("SETTINGS-PANES-") &&
         !id.startsWith("LIST-ROOM-") &&
         !id.startsWith("LIST-META-") &&
         !id.startsWith("SIM-PROFILE-") &&
@@ -292,7 +293,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 148)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 149)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -387,6 +388,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("SIM-PROFILE-")).length, 12)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FULL-HEADLINES-")).length, 25)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("SETTINGS-TABS-")).length, 1)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("SETTINGS-PANES-")).length, 6)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-META-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUO-NAV-")).length, 18)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FEED-TRIAGE-")).length, 15)

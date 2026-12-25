@@ -79,14 +79,16 @@ test("LARGE-TEXT-1-420: Home and Sources keep names whole and every button on th
   expect(errors).toEqual([])
 })
 
-test("LARGE-TEXT-2-951: the Settings tabs stand apart on the open Duo", async ({ openApp }) => {
+test("LARGE-TEXT-2-951: the Settings categories stand apart on the open Duo", async ({
+  openApp,
+}) => {
   const { page, errors } = await openApp({
     path: "/settings",
     width: 951,
     height: 669,
     touch: true,
   })
-  const titles = page.locator(".settings-modal .custom-tab-title")
+  const titles = page.locator(".settings-modal .settings-compact-nav-label")
   await expect(titles.first()).toBeVisible()
   await enlarge(page)
   const all = await titles.all()

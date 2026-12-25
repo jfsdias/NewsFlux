@@ -10,7 +10,7 @@ import TAB_CONTENT from "./SettingsTabContent"
 import AdaptiveScrollArea from "@/components/ui/AdaptiveScrollArea"
 import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
-import useWindowClass from "@/hooks/useWindowClass"
+import useSettingsPanes from "@/hooks/useSettingsPanes"
 import { authState } from "@/store/authState"
 import { isAiSummariesTabAvailable } from "@/utils/ai-summaries-tab"
 import { isDiscoverBuildEnabled } from "@/utils/discover-api"
@@ -41,10 +41,10 @@ const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, on
   const { polyglot } = useStore(polyglotState)
   const auth = useStore(authState)
   const { isBelowMedium } = useScreenWidth()
-  const { isCompact } = useWindowClass()
+  const { bookPage, isPaged, isTwoPane } = useSettingsPanes()
   // The AI & Summaries tab exists only with the AI build and a provisioned key.
   const aiSummariesAvailable = isAiSummariesTabAvailable(auth)
-  // Without a controller (compactPage undefined) the compact layout opens the page of the active
+  // Without a controller (compactPage undefined) the paged layout opens the page of the active
   // tab and keeps its own state, so hosts that only pass activeTab still reach every tab.
   const [localPage, setLocalPage] = useState(() =>
     resolveSettingsTab(activeTab, isBelowMedium, aiSummariesAvailable),
@@ -132,9 +132,12 @@ const SettingsTabs = ({ activeTab, compactPage, onClose, onCompactPageChange, on
     }
   }
 
-  if (isCompact) {
+  if (isPaged) {
     return (
       <SettingsCompact
+        bookFold={bookPage}
+        isBelowMedium={isBelowMedium}
+        isTwoPane={isTwoPane}
         page={isCompactControlled ? compactPage : localPage}
         onClose={onClose}
         onPageChange={isCompactControlled ? onCompactPageChange : setLocalPage}

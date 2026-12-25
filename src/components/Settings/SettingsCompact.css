@@ -1,19 +1,13 @@
-/* Settings on compact widths (R6, R1): full screen on the canvas, a list of categories and one
-   subpage per category. Everything is scoped to .settings-compact / .settings-modal--compact so
-   the desktop tabs keep their layout. */
-
-.settings-modal-wrapper--compact.settings-modal-wrapper {
-  padding: 0;
-}
+/* Settings under the desktop width (R6, R1): full screen on the canvas, a list of categories and one
+   page per category, in the list's place or beside it. Everything is scoped to .settings-compact /
+   .settings-modal--compact so the desktop tabs keep their layout. */
 
 .settings-modal--compact.settings-modal {
-  border-radius: 0;
   background-color: var(--nf-canvas);
   box-shadow: none;
 }
 
 .settings-modal--compact .arco-modal-content {
-  padding: 0;
   background-color: var(--nf-canvas);
 }
 
@@ -76,6 +70,65 @@
     calc(16px + env(safe-area-inset-left, 0px));
   color: var(--nf-text-primary);
   font: var(--nf-type-title-xl);
+}
+
+/* ---------- two panes: the list and, beside it, the open page ---------- */
+.settings-compact--two-pane {
+  display: grid;
+  grid-template-columns: var(--settings-list-width, clamp(280px, 34%, 340px)) minmax(0, 1fr);
+  column-gap: var(--settings-fold-gap, 0px);
+}
+
+.settings-compact-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.settings-compact-pane--page {
+  border-left: 1px solid var(--nf-separator-subtle);
+}
+
+/* The bar of the second pane carries its title; the window's edge is on its other side. */
+.settings-compact-pane--page > .settings-compact-bar {
+  padding-right: calc(16px + env(safe-area-inset-right, 0px));
+  padding-left: 16px;
+}
+
+.settings-compact-pane--list .settings-compact-title {
+  padding-right: 16px;
+}
+
+.settings-compact-pane--page .settings-compact-panel {
+  padding-top: 8px;
+  padding-left: 16px;
+}
+
+.settings-compact-page-title {
+  margin: 0;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-title-l);
+}
+
+.settings-compact-title:focus-visible,
+.settings-compact-page-title:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: 2px;
+}
+
+.settings-compact-pane--list :is(.settings-compact-search-wrap, .settings-compact-list) {
+  margin-left: calc(16px + env(safe-area-inset-left, 0px));
+}
+
+.settings-compact-nav-row[aria-selected="true"] {
+  background-color: var(--nf-accent-soft);
+  font-weight: 700;
+}
+
+.settings-compact-nav-row[aria-selected="true"] .settings-compact-nav-icon {
+  background-color: var(--nf-accent);
+  color: var(--nf-on-accent, #fff);
 }
 
 /* ---------- compact search ---------- */
@@ -302,6 +355,52 @@
   .settings-compact .setting-row > .setting-control:has(> .input-select) {
     flex: none;
     width: min(9.25rem, calc(100% - 132px));
+  }
+}
+
+/* From 600px up there is room for the longest value, a font's name. */
+@media (min-width: 600px) {
+  .settings-compact .setting-row > .setting-control:has(> .input-select) {
+    width: min(11.5rem, calc(100% - 132px));
+  }
+
+  .settings-compact .setting-control > .input-select {
+    margin-left: 0;
+    width: 100%;
+    max-width: none;
+  }
+}
+
+/* A picker of several rows goes under its title, on the whole width. */
+.settings-compact .setting-row:has(> .setting-control > .bottom-bar-picker) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.settings-compact .setting-row > .setting-control:has(> .bottom-bar-picker) {
+  width: 100%;
+  max-width: none;
+}
+
+.settings-compact .bottom-bar-picker {
+  max-width: none;
+}
+
+/* The theme colours stay on one line: beside their title they need more than the Duo's page has. */
+.settings-compact-panel {
+  container-type: inline-size;
+}
+
+@container (max-width: 500px) {
+  .settings-compact .setting-row:has(> .setting-control > .theme-color-options) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .settings-compact .setting-row > .setting-control:has(> .theme-color-options) {
+    max-width: none;
   }
 }
 

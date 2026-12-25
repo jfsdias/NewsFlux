@@ -155,9 +155,9 @@ export default [
     },
   },
   {
-    files: ["src/utils/settings-search.js"],
+    files: ["src/utils/settings-search-catalog.js"],
     rules: {
-      "max-lines": ["error", { max: 911 }],
+      "max-lines": ["error", { max: 777 }],
     },
   },
   {

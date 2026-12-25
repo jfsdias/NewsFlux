@@ -324,6 +324,11 @@ Three groups, in this order [lead]:
 
 Every reading-comfort control is reachable within two taps from an open story.
 
+Under the desktop width Settings fills the window [lead, 2026-12-25]. Up to 819 px (phones, the Fold
+upright) the list of categories opens one page at a time. From 820 px up (the Fold on its side) the
+list stays beside the open page, and on an open book each has a page of its own, clear of the crease.
+The selected category shows by its fill and its weight. The desktop keeps the dialog with tabs.
+
 ## 7. Fold and screen geometry
 
 | Screen                                                    | Layout                                                                                                                                                        |
