@@ -8,8 +8,13 @@ import "yet-another-react-lightbox/plugins/counter.css"
 import "yet-another-react-lightbox/styles.css"
 
 import { polyglotState } from "@/hooks/useLanguage"
+import { claimSidewaysTouches } from "@/utils/sideways-touch"
 
 const lightboxPlugins = [Counter, Fullscreen, Zoom]
+
+// The viewer handles every direction itself (`touch-action: none`); its buttons keep their taps.
+const canClaimViewerTouch = (target) =>
+  Boolean(target.closest?.(".yarl__container")) && !target.closest("button")
 
 const ArticleLightbox = ({
   animation,
@@ -54,6 +59,16 @@ const ArticleLightbox = ({
       onClose()
     }
   }, [closeRequested, onClose])
+
+  // A tap on Previous or Next right after a flick between photos is a tap (see
+  // `claimSidewaysTouches`). The viewer lives in a portal of its own, so the page is listened to
+  // while it is open: nothing behind it scrolls meanwhile.
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    return claimSidewaysTouches(document, { canClaim: canClaimViewerTouch, everyDirection: true })
+  }, [open])
 
   return (
     <Lightbox

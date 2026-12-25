@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react"
 
+import useSidewaysTouchClaim from "@/hooks/useSidewaysTouchClaim"
 import { haptic } from "@/platform/bridge"
 import {
   canStartSwipe,
@@ -9,6 +10,9 @@ import {
   resolveArmedSwipeAction,
   resolveSwipeAxis,
 } from "@/utils/entry-swipe"
+
+// The same touches a swipe may start from: the screen edges stay with the system.
+const canClaimTouch = (_target, touch) => canStartSwipe(touch, globalThis.innerWidth)
 
 const IDLE = { action: null, offset: 0 }
 // Samples kept for the release speed: a few frames are enough.
@@ -29,6 +33,8 @@ const useEntrySwipe = ({ enabled, onCommit, swapped = false }) => {
   const gestureRef = useRef(null)
   const suppressClickRef = useRef(false)
   const [swipe, setSwipe] = useState(IDLE)
+  // A tap right after a flick over the row is a tap (see `claimSidewaysTouches`).
+  const claimRef = useSidewaysTouchClaim({ canClaim: canClaimTouch, enabled })
 
   const reset = useCallback(() => {
     gestureRef.current = null
@@ -162,6 +168,7 @@ const useEntrySwipe = ({ enabled, onCommit, swapped = false }) => {
           onPointerDown: handlePointerDown,
           onPointerMove: handlePointerMove,
           onPointerUp: handlePointerUp,
+          ref: claimRef,
         }
       : {},
   }

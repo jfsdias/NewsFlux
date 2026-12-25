@@ -17,7 +17,9 @@ import SkippedNotice from "@/components/SkippedNotice"
 import useDeskPosture from "@/hooks/useDeskPosture"
 import useEntryActions, { updateEntriesStatusOptimistically } from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
+import useMeasuredSize from "@/hooks/useMeasuredSize"
 import { prefersReducedMotionState } from "@/hooks/useScreenWidth"
+import useSidewaysTouchClaim from "@/hooks/useSidewaysTouchClaim"
 import useWindowClass from "@/hooks/useWindowClass"
 import { contentState, filteredEntriesState } from "@/store/contentState"
 import { unreadTotalState, visibleCategoriesState } from "@/store/dataState"
@@ -41,6 +43,7 @@ import {
   mergeSessionIds,
   selectTurnMarkIds,
 } from "@/utils/magazine-pages"
+import { isInHorizontalScrollable } from "@/utils/sideways-touch"
 
 import "./morning-edition.css"
 
@@ -65,29 +68,8 @@ const keyToAction = (event, contentBrowsingDirection) => {
   return resolveTurnKeyAction(key, contentBrowsingDirection)
 }
 
-/** The page area's size, kept in step with resizes and rotations. */
-const useMeasuredSize = () => {
-  const [node, setNode] = useState(null)
-  const [size, setSize] = useState({ width: 0, height: 0 })
-  useLayoutEffect(() => {
-    if (!node) {
-      return
-    }
-    const update = () => {
-      const { width, height } = node.getBoundingClientRect()
-      setSize((current) =>
-        Math.abs(current.width - width) < 0.5 && Math.abs(current.height - height) < 0.5
-          ? current
-          : { width, height },
-      )
-    }
-    update()
-    const observer = new ResizeObserver(update)
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [node])
-  return [setNode, size]
-}
+// Anything on a page that scrolls sideways by itself keeps its own touches.
+const canClaimStageTouch = (target) => !isInHorizontalScrollable(target)
 
 /**
  * Catch up as a magazine: this session's unread stories, oldest first, grouped by folder into
@@ -441,6 +423,9 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
 
   // Swipe the page like the arrow pointing the same way: right to left turns forward in LTR
   // browsing, left to right in RTL browsing (the app's swipes swap the same way).
+  // A tap right after a flick that turns the page is a tap (see `claimSidewaysTouches`).
+  const stageClaimRef = useSidewaysTouchClaim({ canClaim: canClaimStageTouch, ref: stageRef })
+  const rightStageClaimRef = useSidewaysTouchClaim({ canClaim: canClaimStageTouch })
   const swipeHandlers = {
     onClickCapture: (event) => {
       if (swallowClickRef.current) {
@@ -586,7 +571,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   const turnKey = `${index}:${turn.count}`
   const turnDirection = prefersReducedMotion ? "fade" : turn.direction
   const stage = (
-    <div ref={stageRef} className="mag-stage" {...swipeHandlers}>
+    <div ref={stageClaimRef} className="mag-stage" {...swipeHandlers}>
       <div key={turnKey} className="mag-turn" data-turn={turnDirection}>
         {stageContent}
       </div>
@@ -790,7 +775,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
           {footerCentre(index)}
         </nav>
         <div aria-hidden="true" className="mag-spread-hinge" />
-        <div className="mag-stage mag-stage--right" {...swipeHandlers}>
+        <div ref={rightStageClaimRef} className="mag-stage mag-stage--right" {...swipeHandlers}>
           <div key={turnKey} className="mag-turn" data-turn={turnDirection}>
             {rightContent}
           </div>

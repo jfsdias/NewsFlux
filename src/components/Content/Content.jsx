@@ -32,6 +32,7 @@ import useReaderNavigation from "@/hooks/useReaderNavigation"
 import useReaderSurface from "@/hooks/useReaderSurface"
 import useScreenWidth, { hasCoarsePointerState, isShortWindowState } from "@/hooks/useScreenWidth"
 import useShareSelected from "@/hooks/useShareSelected"
+import useSidewaysTouchClaim from "@/hooks/useSidewaysTouchClaim"
 import useWindowClass from "@/hooks/useWindowClass"
 import {
   contentState,
@@ -52,6 +53,7 @@ import { isRightToLeftBrowsing } from "@/utils/content-browsing-direction"
 import prepareEntry from "@/utils/entry-presentation"
 import { isRailWindowClass } from "@/utils/list-views"
 import { getRequestErrorCategory, getSafeRequestErrorDetails } from "@/utils/safe-request-error"
+import { isInHorizontalScrollable } from "@/utils/sideways-touch"
 import { extractBasePath } from "@/utils/url"
 
 import "./Content.css"
@@ -63,20 +65,11 @@ const ContentHotkeyRegistration = ({ handleRefreshArticleList }) => {
   return null
 }
 
-const isInHorizontalScrollable = (element) => {
-  let el = element
-  while (el && el !== document.body) {
-    const { overflowX } = globalThis.getComputedStyle(el)
-    if ((overflowX === "auto" || overflowX === "scroll") && el.scrollWidth > el.clientWidth) {
-      return true
-    }
-    el = el.parentElement
-  }
-  return false
-}
-
 const shouldIgnoreSwipe = (element) =>
   isInHorizontalScrollable(element) || Boolean(element?.closest?.(".plyr, audio, video"))
+
+// What scrolls sideways by itself (a table, a code block) and the players keep their own touches.
+const canClaimReaderTouch = (target) => !shouldIgnoreSwipe(target)
 
 const ENTRY_LOAD_ERROR_KEYS = {
   forbidden: "access_denied",
@@ -365,6 +358,13 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
       : undefined,
   })
 
+  // A tap right after a flick to the next story is a tap (see `claimSidewaysTouches`).
+  const readerRef = useSidewaysTouchClaim({
+    canClaim: canClaimReaderTouch,
+    enabled: enableSwipeGesture,
+    ref: handlers.ref,
+  })
+
   useEffect(() => {
     if (source === "category") {
       refreshFeedData().catch((error) => {
@@ -598,6 +598,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
             })}
             {...handlers}
             {...readerSurfaceProps}
+            ref={readerRef}
           >
             {currentEntryLoadError ? (
               <StateNotice
