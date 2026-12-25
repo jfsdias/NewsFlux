@@ -268,6 +268,12 @@ test("SHARE-SELECTED-6-1440: the menu of a row opens beside the pointer while se
   openApp,
 }) => {
   const { errors, page } = await openSelection(openApp, { width: 1440, height: 900 })
+  // The story under the pointer shows the tint of the selection, not a fill of its own.
+  const chosen = rows(page).first()
+  await expect(chosen).toHaveClass(/grid-card-wrapper/)
+  await chosen.click()
+  await expect(chosen).toHaveCSS("background-image", "none")
+  await expect(chosen).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
   // Beside the story, on the strip of a row whose menu was never open.
   const shell = rows(page).nth(1).locator("xpath=..")
   const box = await shell.boundingBox()

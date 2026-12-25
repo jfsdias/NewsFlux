@@ -322,7 +322,8 @@
 }
 
 /* The selected tint is the row's only fill, whatever the pointer does. */
-.article-entry-shell-selection-mode > .article-entry:is(:hover, :active) {
+.article-entry-shell-selection-mode
+  > .article-entry:is(.card-wrapper, .list-entry-wrapper, .editorial-module):is(:hover, :active) {
   background: none;
 }
 
