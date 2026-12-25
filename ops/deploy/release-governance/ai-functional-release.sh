@@ -698,32 +698,28 @@ def litellm(base):
         raise RuntimeError
     return f"peer={peer or 'none'} address={addresses(peer or urlsplit(base).hostname)}"
 
-def chat_model(model_id):
+def chat_models():
+    """Read once: a gateway that does not answer is reported as such, never as a refused model."""
     base = os.environ["PROBE_LITELLM"] or os.environ["NEWSFLUX_AI_LITELLM_BASE_URL"]
     get = gateway_getter(base, os.environ.get("NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER") or None, effective_virtual_key(os.environ))
-    alias = next(item["id"] for item in get("/v1/models")["data"] if discovered_model_id(item["id"]) == model_id)
-    model = _parse_model_info(get("/model/info"))[alias]
-    if model.mode != "chat":
-        raise RuntimeError
-    return model
+    listed, info = [item["id"] for item in get("/v1/models")["data"]], _parse_model_info(get("/model/info"))
+    return {discovered_model_id(alias): info[alias] for alias in listed if alias in info and info[alias].mode == "chat"}
 
 def default_model(model_id):
-    chat_model(model_id)
+    if model_id not in chat_models():
+        raise RuntimeError
     return "mode=chat"
 
 def fallback_model(model_ids):
-    primary_id = os.environ["PROBE_DEFAULT_MODEL"] or os.environ.get("NEWSFLUX_AI_DEFAULT_MODEL_ID")
+    primary_id = os.environ["PROBE_DEFAULT_MODEL"] or os.environ.get("NEWSFLUX_AI_DEFAULT_MODEL_ID") or "NONE"
     backups = model_ids.split(",")
-    refused = []
-    for item in (primary_id, *backups):
-        try:
-            usable = bool(chat_model(item).provider_identity)
-        except Exception:
-            usable = False
-        if not usable or (item == primary_id and primary_id in backups):
-            refused.append(item)
+    known = {model_id for model_id, model in chat_models().items() if model.provider_identity}
+    refused = [item for item in backups if item not in known or item == primary_id]
+    if primary_id not in known:
+        print(f"SUMMARY_DEFAULT_MODEL_REFUSED={primary_id}")
     if refused:
-        print("SUMMARY_FALLBACK_MODEL_REFUSED=" + ",".join(item or "NO_DEFAULT_MODEL" for item in dict.fromkeys(refused)))
+        print(f"SUMMARY_FALLBACK_MODEL_REFUSED={','.join(refused)}")
+    if refused or primary_id not in known:
         raise RuntimeError
     return f"mode=chat providers=known models={len(backups)}"
 

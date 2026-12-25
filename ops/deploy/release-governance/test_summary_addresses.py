@@ -52,7 +52,7 @@ FAKE_DOCKER = textwrap.dedent(r'''
           if [[ "$1" == -e ]]; then vars+=("$2"); shift 2; else shift; fi
         done
         shift 2 # container, python
-        # As in the container: the probe sees the service's own environment, with the default model in use.
+        # As in the container: the probe sees what it needs of the service's own environment, the default model included.
         default="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["env"].get("NEWSFLUX_AI_DEFAULT_MODEL_ID", ""))' "$FAKE_STATE")"
         cd "$FAKE_STUBS" && exec env NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER=npm \
           NEWSFLUX_AI_LITELLM_BASE_URL=https://litellm.old.test NEWSFLUX_AI_DEFAULT_MODEL_ID="$default" "${vars[@]}" "$FAKE_PYTHON" "$@" ;;
@@ -132,6 +132,8 @@ def gateway_getter(base, peer, key):
         if base == os.environ.get("FAKE_LITELLM_REFUSES"):
             raise RuntimeError(f"HTTP_403 {{key}}")
         if path == "/model/info":
+            if os.environ.get("FAKE_MODEL_INFO_TIMES_OUT"):
+                raise TimeoutError
             return MODELS
         assert path == "/v1/models"
         return {{"data": [{{"id": name}} for name in MODELS]}}
@@ -339,8 +341,25 @@ class SummaryAddressesTests(unittest.TestCase):
 
         # The running list is also checked when only the default changes.
         code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_MODEL_ID=spare)
-        self.assertIn("SUMMARY_FALLBACK_MODEL=FAIL", out)
+        self.assertIn(f"SUMMARY_FALLBACK_MODEL_REFUSED={spare}\nSUMMARY_FALLBACK_MODEL=FAIL", out)
         self.assertEqual(code, 1)
+
+    def test_a_refusal_tells_the_backup_from_the_default_and_from_a_silent_gateway(self):
+        backup = {"SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID": "gw-00000000000d"}
+        for running, named in ((None, "NONE"), ("gw-00000000000c", "gw-00000000000c"), ("gw-00000000000e", "gw-00000000000e")):
+            env = {**OLD, "NEWSFLUX_AI_DEFAULT_MODEL_ID": running} if running else OLD
+            self.state.write_text(json.dumps({"id": "container", "env": env}))
+            with self.subTest(running=running):
+                code, out = self.op("preflight-summary-addresses", **backup)
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"SUMMARY_DEFAULT_MODEL_REFUSED={named}\nSUMMARY_FALLBACK_MODEL=FAIL", out)
+                self.assertNotIn("SUMMARY_FALLBACK_MODEL_REFUSED", out)
+        with self.subTest("the gateway does not answer"):
+            code, out = self.op("preflight-summary-addresses", SUMMARY_SET_DEFAULT_MODEL_ID="gw-00000000000a",
+                                FAKE_MODEL_INFO_TIMES_OUT="1", **backup)
+            self.assertEqual(code, 1, out)
+            self.assertIn("SUMMARY_FALLBACK_MODEL=FAIL TimeoutError", out)
+            self.assertNotIn("REFUSED", out)
 
     def test_a_limit_that_would_switch_off_the_free_legacy_model_is_refused(self):
         for authority, value, expected in (("", "26", 1), ("", "25", 0), ("litellm_key", "40", 0)):
