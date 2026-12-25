@@ -297,6 +297,11 @@ class SummaryAddressesTests(unittest.TestCase):
                     "NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID": "gw-00000000000d"}
         self.assertEqual(self.live(), expected)
 
+        # A new default that the running backup cannot back up is refused until the backup is named too.
+        code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_MODEL_ID="gw-00000000000d")
+        self.assertIn("SUMMARY_FALLBACK_MODEL=FAIL", out)
+        self.assertEqual((code, self.live()), (1, expected))
+
         code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID="")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.live(), {**expected, "NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID": ""})

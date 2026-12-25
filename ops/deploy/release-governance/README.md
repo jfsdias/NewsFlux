@@ -95,9 +95,11 @@ candidate.override.json` with the candidate image; `PREVIOUS` is the previous im
 see [`docs/operations/2026-12-24-service-address-move.md`](../../../docs/operations/2026-12-24-service-address-move.md).
 The same step sets the time each model call may take (`SUMMARY_SET_INFERENCE_TIMEOUT_SECONDS`, 5 to 45) and the model
 behind "Automatic" (`SUMMARY_SET_DEFAULT_MODEL_ID`, refused unless the service's key can use it for chat) with its
-backup (`SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID`, tried once when that model is unavailable; empty for none). To choose
-them, `python -m services.article_intel_summary.compare_models <name prefix>...` inside the Summary container makes each
-of the key's models summarize the same invented article.
+backup (`SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID`, tried once when that model is unavailable; empty for none). A new
+default is refused when the backup already running cannot back it up: name the new backup, or an empty one, with it. With
+a backup, the default gets about two thirds of the request's time. To choose them,
+`python -m services.article_intel_summary.compare_models <name prefix>...` inside the Summary container makes each of
+the key's models summarize the same invented article.
 
 `ai-functional-release.sh` separates `prepare` (creates the release dir and exact source) from
 `preflight` (strictly read-only, proven by the rehearsal), checks the public catalog fail-closed

@@ -733,7 +733,7 @@ undo_drop() { undo_without "$1" >"$SUMMARY_ADDRESSES_UNDO.new"; mv "$SUMMARY_ADD
 
 preflight_summary_addresses() { # sets ADDRESSES_POLICY (a private temporary file) and ADDRESSES_CHANGES; writes nothing else
   require_source
-  local summary origin origins live expected name current former
+  local summary origin origins live expected name current former backup
   summary="$(summary_container)"
   [[ -n "$summary" && "$(wc -l <<<"$summary")" -eq 1 ]] || die SUMMARY_ADDRESSES SUMMARY_CONTAINER_NOT_UNIQUE
   [[ "$(docker inspect -f '{{.State.Health.Status}}' "$summary")" == healthy ]] || die SUMMARY_ADDRESSES SUMMARY_NOT_HEALTHY
@@ -753,10 +753,13 @@ preflight_summary_addresses() { # sets ADDRESSES_POLICY (a private temporary fil
   [[ -z "${SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS+set}" ]] || former="$SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS"
   [[ ",${SUMMARY_SET_MINIFLUX_BASE_URL:-${current%/}},$former," == *",${current%/},"* ]] \
     || die SUMMARY_ADDRESSES ADDRESS_IN_USE_MISSING_FROM_FORMER_LIST
+  # A new default is also checked against the backup already running, which the catalog would silently stop announcing.
+  backup="$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID)"
+  [[ -z "${SUMMARY_SET_DEFAULT_MODEL_ID+set}" || -n "${SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID+set}" ]] \
+    || backup="$(container_env "$summary" NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID)"
   summary_addresses_probe "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_MINIFLUX_BASE_URL)" \
     "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_LITELLM_BASE_URL)" \
-    "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_DEFAULT_MODEL_ID)" \
-    "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID)" || die SUMMARY_ADDRESSES NEW_ADDRESS_OR_MODEL_DOES_NOT_ANSWER
+    "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_DEFAULT_MODEL_ID)" "$backup" || die SUMMARY_ADDRESSES NEW_ADDRESS_OR_MODEL_DOES_NOT_ANSWER
   # Every origin must already reach this Summary, which refuses a host it does not know yet with its own error.
   live=",$(container_env "$summary" NEWSFLUX_AI_ALLOWED_WEB_ORIGINS),"
   IFS=',' read -r -a origins <<<"$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_ALLOWED_WEB_ORIGINS)"
