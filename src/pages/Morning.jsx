@@ -23,6 +23,7 @@ const Morning = () => {
       getEntries={getEntries}
       info={{ from: "morning", id: "" }}
       listContent={MorningEdition}
+      listContentSplit="book"
     />
   )
 }

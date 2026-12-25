@@ -401,6 +401,16 @@ body[arco-theme="dark"] {
   content: "";
 }
 
+/* The story open on the other page of the book: a frame over the photo too, on the hit area. */
+.mag-story--open .mag-story-link::after {
+  border: 2px solid var(--me-accent);
+  border-radius: 18px;
+}
+
+.mag-lead.mag-story--open .mag-story-link::after {
+  border-radius: 24px;
+}
+
 .mag-eyebrow {
   min-width: 0;
   margin: 0;
@@ -1112,6 +1122,18 @@ body[arco-theme="dark"] {
       calc(env(viewport-segment-left 1 0, 0px) - env(viewport-segment-right 0 0, 0px))
       minmax(0, 1fr);
   }
+}
+
+/* A story open beside Catch up: one page of the book, next to the navigation rail. */
+.morning-edition--beside {
+  padding-inline: 16px;
+}
+
+/* The chips run to the edge elsewhere, which here is the crease. */
+.morning-edition--beside .morning-chips {
+  margin-inline: 0;
+  padding-inline: 0;
+  scroll-padding-inline: 0;
 }
 
 .morning-edition--spread > * {

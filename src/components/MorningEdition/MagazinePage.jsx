@@ -6,14 +6,15 @@ const THUMB_KINDS = new Set(["wide", "portrait"])
 
 /**
  * One magazine page: the lead and its secondary stories, laid out by `layout.kind` (see
- * utils/magazine-layout). Row heights are minimums. Long headlines can extend the page.
+ * utils/magazine-layout). `openId` is the story open beside the page. Row heights are minimums. Long headlines can extend the page.
  */
-const MagazinePage = ({ entryOf, handlers, label, layout, page, polyglot, side }) => {
+const MagazinePage = ({ entryOf, handlers, label, layout, openId, page, polyglot, side }) => {
   const lead = entryOf(page.leadId)
   const secondaries = page.secondaryIds.map((id) => entryOf(id)).filter(Boolean)
   const storyProps = (entry) => ({
     entry,
-    isRead: entry.status === "read",
+    isOpen: entry.id === openId,
+    isRead: entry.status === "read" && entry.id !== openId,
     polyglot,
     onOpen: handlers.open,
     onSummarize: handlers.summarize,
