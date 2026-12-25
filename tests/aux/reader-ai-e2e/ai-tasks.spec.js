@@ -69,6 +69,35 @@ const COLD_START = { timeout: 30_000 }
 const json = (route, status, body) =>
   route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) })
 
+const BRIEFING_HTTP = { partial: 200, insufficient: 422, unavailable: 503 }
+
+// The server's answer to a briefing; each point cites the first of the stories it was asked about.
+const answerBriefing =
+  (status, points = []) =>
+  (route) => {
+    const request = route.request().postDataJSON()
+    const [first] = request.entry_ids
+    return json(route, BRIEFING_HTTP[status], {
+      schema_version: "4",
+      task: "briefing",
+      request_id: request.request_id,
+      entry_id: first,
+      entry_ids: request.entry_ids,
+      status,
+      language: request.language,
+      bullets: points.map((text) => ({ text, entry_ids: [first] })),
+      limitations: [],
+      provenance: provenance(request, "essentials-briefing-v1-litellm"),
+    })
+  }
+
+const refuse = (code, status) => (route) =>
+  json(route, status, {
+    schema_version: "1",
+    request_id: route.request().postDataJSON().request_id,
+    error: { code, retryable: true },
+  })
+
 const block = (id, kind, text, extra = {}) => ({
   id,
   kind,
@@ -152,6 +181,138 @@ test("AI_TASKS_BRIEFING: Brief me runs only on tap and cites the Essentials it u
   await cite.click()
   await expect(page).toHaveURL(new RegExp(`/entry/${body.entry_ids[0]}$`, "u"))
   expect(await mock.mutations()).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("AI_TASKS_BRIEFING_FAILS: whatever goes wrong is said in the panel, can be asked again, and the Essentials stay as they are", async ({
+  openApp,
+  mock,
+}) => {
+  test.slow()
+  const { page, errors } = await openApp({
+    path: "/",
+    ...COMPACT,
+    provisionedApiKey: true,
+    settings: { markReadBy: "manually" },
+  })
+  const catalogs = {
+    down: (route) => json(route, 503, {}),
+    "without the model": (route) =>
+      json(route, 200, {
+        ...catalog,
+        models: [
+          { ...catalog.models[0], available: false, unavailable_reason: "RUNTIME_UNAVAILABLE" },
+          { ...catalog.models[0], id: "mistral-small", label: "Another" },
+        ],
+      }),
+    up: (route) => json(route, 200, catalog),
+  }
+  let answerCatalog = catalogs.up
+  let answerSummary = answerBriefing("partial", ["Synthetic briefing point one."])
+  let asked = 0
+  await page.route("**/api/ai/v1/models", (route) => answerCatalog(route))
+  await page.route("**/api/ai/v1/entries/*/summary", (route) => {
+    asked += 1
+    return answerSummary(route)
+  })
+
+  const stories = page.locator("li.home-essentials-item")
+  await expect(stories.first()).toBeVisible(COLD_START)
+  // Without the icons: they load at their own time.
+  const titles = stories.locator(".home-essentials-title")
+  const before = await titles.allTextContents()
+  expect(before.length).toBeGreaterThan(1)
+  const panel = page.getByRole("region", { name: "AI briefing" })
+  const retry = panel.getByRole("button", { name: "Try again" })
+  const start = page.getByRole("button", { name: "Brief me" })
+
+  await test.step("the list of models cannot be read", async () => {
+    answerCatalog = catalogs.down
+    await start.click()
+    await expect(panel.getByRole("status")).toContainText("CATALOG_UNAVAILABLE")
+    expect(asked).toBe(0)
+  })
+
+  await test.step("the server is busy, then has no network, then answers nonsense", async () => {
+    answerCatalog = catalogs.up
+    answerSummary = refuse("SUMMARY_BUSY", 429)
+    await retry.click()
+    await expect(panel.getByRole("status")).toContainText("is busy. Try again in a moment.")
+    answerSummary = (route) => route.abort()
+    await retry.click()
+    await expect(panel.getByRole("status")).toContainText("NETWORK")
+    answerSummary = (route) => json(route, 200, { bullets: ["Not from the contract."] })
+    await retry.click()
+    await expect(panel.getByRole("status")).toContainText("INVALID_RESPONSE")
+    await expect(page.getByText("Not from the contract.")).toHaveCount(0)
+    expect(asked).toBe(3)
+  })
+
+  await test.step("the model has nothing to give", async () => {
+    answerSummary = answerBriefing("unavailable")
+    await retry.click()
+    await expect(panel.getByRole("status")).toHaveText("A briefing is not available right now.")
+    answerSummary = answerBriefing("insufficient")
+    await retry.click()
+    await expect(panel.getByRole("status")).toHaveText(
+      "There is not enough text in these stories for a briefing.",
+    )
+  })
+
+  await test.step("the chosen model is off and another is not: said so, and no other is asked", async () => {
+    await panel.getByRole("button", { name: "Hide" }).click()
+    answerCatalog = catalogs["without the model"]
+    asked = 0
+    await start.click()
+    await expect(panel.getByRole("status")).toContainText("No other model was used.")
+    expect(asked).toBe(0)
+  })
+
+  await test.step("nothing else on Home changed, and it works again when the server does", async () => {
+    expect(await titles.allTextContents()).toEqual(before)
+    await panel.getByRole("button", { name: "Hide" }).click()
+    answerCatalog = catalogs.up
+    answerSummary = answerBriefing("partial", ["Synthetic briefing point one."])
+    await start.click()
+    await expect(panel.getByText("Synthetic briefing point one.")).toBeVisible()
+  })
+  expect(await mock.mutations()).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test("AI_TASKS_BRIEFING_WAIT: a story can be read while the briefing is written, and it is there on the way back", async ({
+  openApp,
+}) => {
+  const { page, errors } = await openApp({
+    path: "/",
+    ...COMPACT,
+    provisionedApiKey: true,
+    settings: { markReadBy: "manually" },
+  })
+  await routeCatalog(page)
+  let release
+  const held = new Promise((resolve) => {
+    release = resolve
+  })
+  let asked = 0
+  await page.route("**/api/ai/v1/entries/*/summary", async (route) => {
+    asked += 1
+    await held
+    await answerBriefing("partial", ["Synthetic briefing point one."])(route)
+  })
+  const start = page.getByRole("button", { name: "Brief me" })
+  await expect(start).toBeVisible(COLD_START)
+  await start.click()
+  const panel = page.getByRole("region", { name: "AI briefing" })
+  await expect(panel.getByRole("status")).toHaveText("Writing the briefing…")
+
+  await page.locator("li.home-essentials-item a").first().click()
+  await expect(page).toHaveURL(/\/entry\/\d+$/u)
+  await expect(page.locator(".article-body")).toBeVisible()
+  release()
+  await page.goBack()
+  await expect(panel.getByText("Synthetic briefing point one.")).toBeVisible()
+  expect(asked).toBe(1)
   expect(errors).toEqual([])
 })
 
