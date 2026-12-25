@@ -52,12 +52,18 @@ const isRead = async (mock, entryId) => {
 // returned function lifts it.
 const touchDrag = async (page, { from, to, steps = 10, stepMs = 16, release = true }) => {
   const client = await page.context().newCDPSession(page)
+  // A flick (no wait between its moves) carries its own times, 10ms apart: on a busy machine each
+  // move takes two frames to deliver, and the app would measure a slow drag.
+  const startedAt = Date.now() / 1000
+  const timeOf = (step) => (stepMs > 0 ? {} : { timestamp: startedAt + step * 0.01 })
   await client.send("Input.dispatchTouchEvent", {
+    ...timeOf(0),
     type: "touchStart",
     touchPoints: [{ id: 1, x: from.x, y: from.y }],
   })
   for (let step = 1; step <= steps; step += 1) {
     await client.send("Input.dispatchTouchEvent", {
+      ...timeOf(step),
       type: "touchMove",
       touchPoints: [
         {
@@ -72,7 +78,11 @@ const touchDrag = async (page, { from, to, steps = 10, stepMs = 16, release = tr
     }
   }
   const end = async () => {
-    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    await client.send("Input.dispatchTouchEvent", {
+      ...timeOf(steps + 1),
+      type: "touchEnd",
+      touchPoints: [],
+    })
     await client.detach()
   }
   if (release) {
