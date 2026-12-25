@@ -307,21 +307,18 @@ body:not([arco-theme="dark"]) .imm-chrome {
   flex: 0 0 auto;
   align-items: center;
   gap: 4px;
-  padding-inline: 9px 11px;
+  /* With these, 'Saved' and 'Salvar' leave room for seven 44px buttons on a 420px phone. */
+  padding-inline: 8px;
   font: var(--nf-type-label);
   font-weight: 600;
   white-space: nowrap;
 }
 
-.reader-pill .reader-rail__icon {
-  width: 20px;
-  height: 20px;
-}
-
+.reader-pill .reader-rail__icon,
 .reader-pill .reader-rail__icon .arco-icon,
 .reader-pill .reader-rail__icon svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
 }
 
 .reader-pill__label {
@@ -383,8 +380,9 @@ body:not([arco-theme="dark"]) .imm-chrome {
   background: linear-gradient(
     to top,
     var(--nf-surface-content) 0,
-    var(--nf-surface-content) calc(env(safe-area-inset-bottom, 0px) + 12px),
-    color-mix(in srgb, var(--nf-surface-content) 78%, transparent) 55%,
+    var(--nf-surface-content) calc(env(safe-area-inset-bottom, 0px) + 30px),
+    color-mix(in srgb, var(--nf-surface-content) 85%, transparent)
+      calc(env(safe-area-inset-bottom, 0px) + 62px),
     transparent 100%
   );
   pointer-events: none;
