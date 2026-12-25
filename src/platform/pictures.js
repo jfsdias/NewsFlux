@@ -2,7 +2,8 @@ import { callNative } from "./bridge.js" // eslint-disable-line import/extension
 
 // Not every phone has the first one yet.
 const toBytes = (text) =>
-  Uint8Array.fromBase64?.(text) ?? Uint8Array.from(atob(text), (char) => char.codePointAt(0))
+  Uint8Array.fromBase64?.(text) ??
+  Uint8Array.from(atob(text), (char) => Number(char.codePointAt(0)))
 
 const ended = (signal) =>
   new Promise((resolve) => {
@@ -12,6 +13,8 @@ const ended = (signal) =>
 /**
  * A picture as the phone reads it. A page may only read the pictures of sites that allow it, and
  * many news sites do not. `kept`: only one that the phone kept while the app was closed.
+ * @param {string} url
+ * @param {{ kept?: boolean, signal?: AbortSignal }} [options]
  */
 const phonePicture = async (url, { kept = false, signal } = {}) => {
   const picture = await Promise.race([callNative("fetchImage", { url, kept }), ended(signal)])
