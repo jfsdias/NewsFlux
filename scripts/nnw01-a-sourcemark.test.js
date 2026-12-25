@@ -52,7 +52,7 @@ const feed = (overrides = {}) => ({
 })
 
 test("SourceMark renders a provider icon as a decorative contained square at supported scales", () => {
-  for (const size of [16, 20, 24]) {
+  for (const size of [16, 20, 24, 28]) {
     const markup = render({ feed: feed(), providerIconUrl: "data:image/png;base64,AA==", size })
     assert.match(markup, /aria-hidden="true"/)
     assert.match(markup, /alt=""/)
