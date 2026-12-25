@@ -35,7 +35,11 @@ const PanoramaFolders = () => {
 
   return (
     <SettingItem description={polyglot.t("settings.panorama_folders_description")} title={title}>
-      <Button aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <Button
+        aria-haspopup="dialog"
+        className="settings-touch-target"
+        onClick={() => setOpen(true)}
+      >
         {marked > 0
           ? polyglot.t("settings.panorama_folders_chosen", { smart_count: marked })
           : polyglot.t("settings.panorama_folders_choose")}

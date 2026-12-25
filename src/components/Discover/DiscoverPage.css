@@ -69,6 +69,7 @@
 }
 
 .discover-segment {
+  position: relative;
   min-width: 96px;
   min-height: 38px;
   border: 0;
@@ -79,6 +80,13 @@
   font: var(--nf-type-label);
   font-weight: 600;
   cursor: pointer;
+}
+
+/* The touch area takes the frame of the pill in: 44px. */
+.discover-segment::after {
+  position: absolute;
+  inset: -3px 0;
+  content: "";
 }
 
 .discover-segment--active {

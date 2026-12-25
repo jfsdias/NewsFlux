@@ -250,6 +250,25 @@ button.home-essentials-sources {
   margin-top: 10px;
 }
 
+/* A 44px touch area around the switch without changing how it looks, as in Settings. */
+@media screen and (max-width: 768px), (pointer: coarse) {
+  .home-intelligence-switch .arco-switch {
+    margin-inline: 2px;
+    overflow: visible;
+    touch-action: manipulation;
+  }
+
+  .home-intelligence-switch .arco-switch::before {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--mobile-form-control-size);
+    height: var(--mobile-form-control-size);
+    content: "";
+    transform: translate(-50%, -50%);
+  }
+}
+
 .home-intelligence-actions {
   display: flex;
   flex-wrap: wrap;
