@@ -42,7 +42,6 @@ import {
   snapshotOwnerMarks,
 } from "@/store/ownerMarksState"
 import { articleEntryInteractionSettingsState, settingsState } from "@/store/settingsState"
-import { claimSelectionClick } from "@/utils/article-selection"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 import {
   getSwipeDirectionAction,
@@ -257,7 +256,7 @@ const ArticleEntry = ({
       : polyglot.t("article_card.card_quick_actions_tooltip")
   const selectionCheckboxLabel = polyglot.t(
     bulkSelected ? "article_selection.deselect_article" : "article_selection.select_article",
-    { title: displayTitle },
+    { title: accessibleLabel },
   )
   const menuOpenAction = opensSourceOnCardClick
     ? {
@@ -438,23 +437,19 @@ const ArticleEntry = ({
     openContextMenu(event.currentTarget, event.currentTarget)
     focusFirstMenuItem()
   }
-  // While selecting, the whole row is the target, as the row's checkbox.
-  const handleLinkClick = (event) => {
-    if (selectionMode && claimSelectionClick(event)) {
-      onToggleSelection?.(entry.id)
-    } else {
-      primaryLinkProps.onClick?.(event)
-    }
-  }
+  // While selecting, the story is no link: a tap anywhere on it is a tap on its checkbox, and there
+  // is no address that the browser or the phone app could open.
+  const linkProps = selectionMode
+    ? { onClick: () => onToggleSelection?.(entry.id) }
+    : { ...primaryLinkProps, "aria-label": accessibleLabel }
   const articleLink = (
     <a
-      {...primaryLinkProps}
+      {...linkProps}
       ref={entryRef}
       {...longPressProps}
       aria-current={isSelected ? "true" : undefined}
       aria-describedby={describedBy}
       aria-keyshortcuts={enableContextMenu ? "Shift+F10" : undefined}
-      aria-label={selectionMode ? selectionCheckboxLabel : accessibleLabel}
       data-entry-id={entry.id}
       className={classNames(
         "article-entry",
@@ -462,7 +457,6 @@ const ArticleEntry = ({
         presentationClassName,
         entryStateClassNames,
       )}
-      onClick={handleLinkClick}
       onKeyDown={handleLinkKeyDown}
     >
       {!isEditorialCard && (

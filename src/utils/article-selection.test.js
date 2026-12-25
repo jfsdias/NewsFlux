@@ -3,7 +3,6 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import {
-  claimSelectionClick,
   createArticleSelectionScopeKey,
   getSelectableArticleIds,
   getSelectedArticles,
@@ -125,25 +124,4 @@ test("a refresh removes the stories that left the list and keeps the ones that b
   ]
 
   assert.deepEqual(reconcileArticleSelection(selected, refreshedEntries), new Set([1, 2]))
-})
-
-const click = (init) => {
-  const event = { defaultPrevented: false, ...init }
-  event.preventDefault = () => {
-    event.defaultPrevented = true
-  }
-  return event
-}
-
-test("a plain click selects; a click with a modifier, or one already handled, is left alone", () => {
-  const plain = click()
-  assert.equal(claimSelectionClick(plain), true)
-  assert.equal(plain.defaultPrevented, true)
-  for (const key of ["altKey", "ctrlKey", "metaKey", "shiftKey"]) {
-    const modified = click({ [key]: true })
-    assert.equal(claimSelectionClick(modified), false)
-    assert.equal(modified.defaultPrevented, false)
-  }
-  // The end of a long press: the menu is open, the row stays as it was.
-  assert.equal(claimSelectionClick(click({ defaultPrevented: true })), false)
 })

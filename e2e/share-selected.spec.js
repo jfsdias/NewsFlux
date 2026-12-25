@@ -37,21 +37,44 @@ const copied = (page) => page.evaluate(() => globalThis.copied)
 const bar = (page) => page.locator(".article-selection-controls").filter({ visible: true })
 const rows = (page) => page.locator(".article-entry-shell-selection-mode > a")
 
-const openSelection = async (openApp, { path = "/all", settings, sheet = "", ...device }) => {
+const LABELS = {
+  "en-US": {
+    options: "More list options",
+    select: "Select",
+    bar: ["Cancel", "Share", "Mark as read", "Mark as clickbait/propaganda", "Not clickbait"],
+  },
+  "pt-BR": {
+    options: "Mais opções da lista",
+    select: "Selecionar",
+    bar: [
+      "Cancelar",
+      "Enviar",
+      "Marcar como lido",
+      "Marcar como clickbait/propaganda",
+      "Não é clickbait",
+    ],
+  },
+}
+
+const openSelection = async (
+  openApp,
+  { path = "/all", language = "en-US", settings, sheet = "", ...device },
+) => {
+  const labels = LABELS[language]
   const app = await openApp({
     path,
     ...device,
-    settings: { markReadBy: "manually", showStatus: "all", ...settings },
+    settings: { markReadBy: "manually", showStatus: "all", language, ...settings },
   })
   const { page } = app
   await expect(page.locator("[data-entry-id]").first()).toBeVisible()
   await installSheet(page, sheet)
-  const inRail = page.getByRole("button", { name: "Select", exact: true })
+  const inRail = page.getByRole("button", { name: labels.select, exact: true })
   if (await inRail.count()) {
     await inRail.click()
   } else {
-    await page.getByRole("button", { name: "More list options" }).click()
-    await page.getByRole("menuitem", { name: "Select", exact: true }).click()
+    await page.getByRole("button", { name: labels.options }).click()
+    await page.getByRole("menuitem", { name: labels.select, exact: true }).click()
   }
   await expect(rows(page).first()).toBeVisible()
   return app
@@ -162,7 +185,7 @@ test("SHARE-SELECTED-3-951: stories already read can be sent from their list, an
   expect(errors).toEqual([])
 })
 
-for (const device of [AIR, { width: 416, height: 657, touch: true }, DUO_OPEN]) {
+for (const device of [AIR, { width: 416, height: 657, touch: true, language: "pt-BR" }, DUO_OPEN]) {
   test(`SHARE-SELECTED-4-${device.width}: every button of the selection answers in 44px, inside the window and off the fold`, async ({
     openApp,
   }) => {
@@ -176,13 +199,7 @@ for (const device of [AIR, { width: 416, height: 657, touch: true }, DUO_OPEN]) 
           return { name: button.ariaLabel || button.textContent.trim(), x, y, width, height }
         }),
       )
-    expect(boxes.map(({ name }) => name)).toEqual([
-      "Cancel",
-      "Share",
-      "Mark as read",
-      "Mark as clickbait/propaganda",
-      "Not clickbait",
-    ])
+    expect(boxes.map(({ name }) => name)).toEqual(LABELS[device.language ?? "en-US"].bar)
     for (const { name, x, width, height } of boxes) {
       expect(Math.min(width, height), name).toBeGreaterThanOrEqual(44)
       expect(x, name).toBeGreaterThanOrEqual(0)
@@ -197,3 +214,48 @@ for (const device of [AIR, { width: 416, height: 657, touch: true }, DUO_OPEN]) 
     expect(lines).toBe(device.width === DUO_OPEN.width ? 1 : 2)
   })
 }
+
+test("SHARE-SELECTED-5-420: while selecting a story is no link, and holding it opens its menu without selecting it", async ({
+  openApp,
+}) => {
+  // With this setting the row is a link to the source, which the phone app opens by itself.
+  const { page } = await openSelection(openApp, {
+    ...AIR,
+    settings: { openSourceOnCardClick: true },
+  })
+  const row = rows(page).first()
+  await expect(row).not.toHaveAttribute("href")
+  await row.tap()
+  await expect(bar(page).getByText("1 selected")).toBeVisible()
+  expect(page.context().pages()).toHaveLength(1)
+
+  await rows(page)
+    .nth(1)
+    .evaluate((held) => {
+      const { x, y } = held.getBoundingClientRect()
+      const finger = {
+        bubbles: true,
+        clientX: x + 60,
+        clientY: y + 30,
+        isPrimary: true,
+        pointerId: 1,
+        pointerType: "touch",
+      }
+      held.dispatchEvent(new PointerEvent("pointerdown", finger))
+    })
+  await expect(page.locator(".mobile-action-menu").filter({ visible: true })).toBeVisible()
+  await rows(page)
+    .nth(1)
+    .evaluate((held) => {
+      held.dispatchEvent(
+        new PointerEvent("pointerup", {
+          bubbles: true,
+          isPrimary: true,
+          pointerId: 1,
+          pointerType: "touch",
+        }),
+      )
+      held.click()
+    })
+  await expect(bar(page).getByText("1 selected")).toBeVisible()
+})

@@ -733,6 +733,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "SHARE-SELECTED-4-420", state: "PASSED" },
   { id: "SHARE-SELECTED-4-416", state: "PASSED" },
   { id: "SHARE-SELECTED-4-951", state: "PASSED" },
+  { id: "SHARE-SELECTED-5-420", state: "PASSED" },
   { id: "VISUAL-CLOSE-1-420", state: "PASSED" },
   { id: "VISUAL-CLOSE-2-420", state: "PASSED" },
   { id: "VISUAL-CLOSE-3-420", state: "PASSED" },

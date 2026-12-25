@@ -62,17 +62,3 @@ export const toggleArticleSelection = (selectedIds, entryId, selectableIds) => {
   }
   return nextSelectedIds
 }
-
-/**
- * While selecting, a click on a story selects it instead of opening it. With a modifier it still
- * opens in a new tab.
- *
- * @returns {boolean} True when the click was taken for the selection.
- */
-export const claimSelectionClick = (event) => {
-  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-    return false
-  }
-  event.preventDefault()
-  return true
-}

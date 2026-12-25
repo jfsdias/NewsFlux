@@ -1,6 +1,9 @@
 import classNames from "classnames"
 
-/** A row of the list while selecting: the checkbox, and the story beside it. */
+/**
+ * A row of the list while selecting: the checkbox, and the story beside it. The rest of the props go
+ * to the element, because the menu of the row opens through them.
+ */
 const ArticleSelectionShell = ({
   children,
   disabled,
@@ -9,9 +12,12 @@ const ArticleSelectionShell = ({
   selected,
   onCheckboxFocus,
   onToggle,
+  className,
+  ...rowProps
 }) => (
   <div
-    className={classNames("article-entry-shell article-entry-shell-selection-mode", {
+    {...rowProps}
+    className={classNames("article-entry-shell article-entry-shell-selection-mode", className, {
       "bulk-selection-selected": selected,
     })}
   >

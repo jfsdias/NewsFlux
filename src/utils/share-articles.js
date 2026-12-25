@@ -8,10 +8,10 @@ const oneLine = (title) => (typeof title === "string" ? title.replaceAll(/\s+/g,
  * text with a title and a link each.
  *
  * @param {{ title?: string, url?: string }[]} articles In the order they are sent.
- * @param {string} severalTitle The subject when there is more than one ("3 stories").
+ * @param {(count: number) => string} titleOf The subject for several stories ("3 stories").
  * @returns {{ title: string, url?: string, text?: string } | null}
  */
-const buildShareContent = (articles, severalTitle) => {
+const buildShareContent = (articles, titleOf) => {
   const seenUrls = new Set()
   const items = []
   for (const article of articles) {
@@ -32,7 +32,7 @@ const buildShareContent = (articles, severalTitle) => {
     return { title: items[0].title, url: items[0].url }
   }
   return {
-    title: items.length === 1 ? items[0].title : severalTitle,
+    title: items.length === 1 ? items[0].title : titleOf(items.length),
     text: items.map(({ title, url }) => [title, url].filter(Boolean).join("\n")).join("\n\n"),
   }
 }

@@ -23,10 +23,9 @@ const useShareSelected = (selection) => {
     if (openRef.current || !isSelectionMode || scopeKey !== getCurrentScopeKey()) {
       return
     }
-    const articles = getSelectedArticles(selectedIds, contentState.get().entries)
     const content = buildShareContent(
-      articles,
-      polyglot.t("article_list.header_count_stories", { smart_count: articles.length }),
+      getSelectedArticles(selectedIds, contentState.get().entries),
+      (count) => polyglot.t("article_list.header_count_stories", { smart_count: count }),
     )
     if (!content) {
       return

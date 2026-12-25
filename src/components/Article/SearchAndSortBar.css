@@ -477,7 +477,12 @@
     font-size: 0.8125rem;
   }
 
+  .article-selection-main {
+    gap: 6px;
+  }
+
   .article-selection-controls .arco-btn {
+    padding-inline: 8px;
     font-size: 0.8125rem;
   }
 
