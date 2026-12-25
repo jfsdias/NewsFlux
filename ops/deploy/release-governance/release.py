@@ -64,6 +64,8 @@ class GateError(RuntimeError):
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
+        # Set by _transition when the gate refused before the service was touched.
+        self.before_change = False
 
 
 def require(condition: object, code: str) -> None:
@@ -663,12 +665,16 @@ def _apply(docker: Docker, manifest: dict, identity: ContainerIdentity, target: 
 
 def _transition(docker: Docker, manifest: dict, *, target: str, timeout: float) -> str:
     identity = docker.service_container(manifest["project"], manifest["service"])
-    state = _state(manifest, identity)
-    _check_configuration(manifest, identity)
-    _check_protected(docker, manifest)
-    if state == target:
-        return "ALREADY_APPLIED"
-    _check_shape(manifest, identity)
+    try:
+        state = _state(manifest, identity)
+        _check_configuration(manifest, identity)
+        _check_protected(docker, manifest)
+        if state == target:
+            return "ALREADY_APPLIED"
+        _check_shape(manifest, identity)
+    except GateError as error:
+        error.before_change = True
+        raise
     _apply(docker, manifest, identity, target, timeout)
     _check_shape(manifest, docker.service_container(manifest["project"], manifest["service"]))
     _check_protected(docker, manifest)
@@ -735,7 +741,10 @@ def promote(docker: Docker, manifest: dict, policy: set, *, lock: str, timeout: 
             # Raised only before the change: a later release of this service is live with the same image, for example a
             # configuration-only one. Going back to this release's previous image would undo both.
             superseded = error.code == "LIVE_STATE_DOES_NOT_MATCH_RELEASE" and identity.image_id == manifest["candidate_image"]
-            if superseded or (identity.image_id == manifest["previous_image"] and list(identity.config_files) in (
+            # This release is live and this call refused before touching it, for example because another release
+            # has since replaced a protected service. Going back to the previous image would undo a healthy release.
+            already_live = error.before_change and identity.image_id == manifest["candidate_image"]
+            if superseded or already_live or (identity.image_id == manifest["previous_image"] and list(identity.config_files) in (
                 _base(manifest), _base(manifest) + [_rollback_override(manifest)]
             )):
                 # Blocked before any change (drift, concurrency, protected services): nothing to undo.
