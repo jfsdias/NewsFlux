@@ -193,6 +193,10 @@ export const applySettingsBackup = (snapshot) => {
   } catch (error) {
     try {
       putHighlightsBack()
+    } catch (highlightsError) {
+      console.error("The highlights were not put back:", highlightsError)
+    }
+    try {
       replaceSnapshot(previousSnapshot)
     } catch (rollbackError) {
       throw new AggregateError([error, rollbackError], "Failed to import or restore settings")
