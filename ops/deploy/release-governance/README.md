@@ -64,6 +64,17 @@ sudo python3 ops/deploy/release-governance/release.py rollback --manifest <relea
   real-Compose second-promotion test in `test_release_docker.py`.
 - **Drift**: Compose/env file hashes, working directory, networks, mounts, published ports and the identity
   (container ID, image ID, config hash) of every `--protected` container are checked before and after.
+- **A release that is already live is never undone by a refused re-run.** Promoting the same manifest again is
+  `ALREADY_APPLIED` when nothing moved. When a check refuses before the service is touched (for example
+  `PROTECTED_SERVICE_DRIFT` because a later release replaced the Summary service, or `CONFIGURATION_DRIFT`) and the
+  candidate image is the one running and ready, `promote` journals `promote_blocked` and returns that code: no
+  forensic capture, no return to the previous image. Ready is the rule of a promotion (healthcheck `healthy` when
+  one exists, three consecutive readiness probes when one is defined, never neither) within 15 seconds. The
+  automatic rollback is kept for a failure after the change started, and for a candidate that is up but not ready
+  (an earlier `promote` died half-way).
+  A manifest is planned once per release directory, so to release the Reader again after another service changed,
+  use a new approved SHA (a new release directory) and do not repeat the Reader steps of the old one.
+  Tests: `test_promote_already_live.py`.
 - **Concurrency**: a host-wide non-blocking `flock` (`/run/lock/newsflux-release.lock`); a second operation fails
   with `CONCURRENT_RELEASE_BLOCKED`.
 - **Journal**: `<release-dir>/journal.jsonl` (append-only, fsync'd) plus the read-only `manifest.json`.
