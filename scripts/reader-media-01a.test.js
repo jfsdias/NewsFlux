@@ -73,6 +73,20 @@ test("HLS.js and Safari native-HLS fallback remain present and unchanged in beha
   assert.match(player, /hls\.attachMedia\(mediaElement\)/)
 })
 
+// The app carries the drawings of the player's buttons, so that Plyr does not ask its site for them.
+test("the player's icons are the ones of the installed Plyr, and nothing comes from its site", () => {
+  const player = readSource("src/components/ui/PlyrPlayer.jsx")
+
+  assert.equal(
+    readSource("src/components/ui/player-icons.svg"),
+    readSource("node_modules/plyr/dist/plyr.svg"),
+    "after an update of plyr, copy node_modules/plyr/dist/plyr.svg over player-icons.svg",
+  )
+  assert.match(player, /loadSprite: false/)
+  assert.match(player, /iconUrl: ""/)
+  assert.match(player, /blankVideo: ""/)
+})
+
 test("inline audio stays native and iframes reach the reader only through the sanitizer", () => {
   const article = readSource("src/components/Article/ArticleDetail.jsx")
   const htmlOptions = readSource("src/components/Article/ArticleHtmlOptions.jsx")
