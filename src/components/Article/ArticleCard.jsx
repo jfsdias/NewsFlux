@@ -69,6 +69,7 @@ const ArticleCard = ({
   displayTitle,
   entry,
   feed,
+  hideSource = false,
   metaBadge,
   previewContent,
   quickActions,
@@ -109,13 +110,19 @@ const ArticleCard = ({
         })}
       >
         <div className="card-compact-meta">
-          {showFeedIcon && <FeedSourceMark className="feed-icon-compact" feed={feed} size={16} />}
-          <span className="card-source-title" id={sourceDescriptionId}>
+          {showFeedIcon && !hideSource && (
+            <FeedSourceMark className="feed-icon-compact" feed={feed} size={16} />
+          )}
+          <span className="card-source-title" hidden={hideSource} id={sourceDescriptionId}>
             {sourceName}
           </span>
           {metaBadge && <> {metaBadge}</>}
-          {"\u00A0"}
-          <span aria-hidden="true">·</span>{" "}
+          {!hideSource && (
+            <>
+              {"\u00A0"}
+              <span aria-hidden="true">·</span>{" "}
+            </>
+          )}
           {entry.starred && <IconStarFill aria-hidden="true" className="icon-starred" />}
           <TimeLabel
             compact

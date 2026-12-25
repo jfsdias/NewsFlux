@@ -231,6 +231,12 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
   card's size, never its position in a source's feed.
 - The same rules apply to Home and to a single source's feed [owner]. In a source's feed the cards
   do not repeat the source (item 3, F3.1).
+- **On phones, the list of one source or one folder opens on its first story's photo** [owner,
+  2026-12-25], as an opened story does: from the top edge of the screen, behind the clock and the
+  header, fading into the page under the headline. It stays a list, never one story at a time, and
+  the photo is shown once. A source's favicon stands beside its name in the header. Without a large
+  first photo nothing takes its place: no enlarged icon, no source colour. Details in
+  `docs/design/list-views.md` ("Cover").
 - **Editorial becomes the default layout** [owner, 2026-12-20: the default changes from
   `column` to `editorial`; `column` and `card` stay as choices].
 - Text-only sources show two excerpt lines by default, per-source configurable [owner, item 3].
@@ -374,3 +380,6 @@ shrinks to a pill on scroll; no family retints the grey ramps; Red stays. No rul
 2026-12-23, lead: closing visual pass (DESIGN-CLOSE-00 to -02, results in the roadmap). A medium
 story alone in its row keeps the image beside the text at every width; only the cells of a pair put
 it above.
+
+2026-12-25, owner: a cover for the lists of one source and one folder on phones (section 5.1), chosen
+from before and after pictures.

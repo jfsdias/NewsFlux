@@ -20,6 +20,7 @@ const ArticleListItem = ({
   displayTitle,
   entry,
   feed,
+  hideSource = false,
   metaBadge,
   previewContent,
   sourceDescriptionId,
@@ -32,7 +33,7 @@ const ArticleListItem = ({
 
   return (
     <div className="list-entry-content">
-      <div className="list-entry-source">
+      <div className="list-entry-source" hidden={hideSource}>
         {showFeedIcon && <FeedSourceMark className="list-entry-feed-icon" feed={feed} size={20} />}
         <span className="list-entry-source-title" id={sourceDescriptionId}>
           {sourceName}

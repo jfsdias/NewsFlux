@@ -35,6 +35,7 @@ import useArticleListLayout from "@/hooks/useArticleListLayout"
 import useDateLabels from "@/hooks/useDateLabels"
 import { polyglotState } from "@/hooks/useLanguage"
 import useListContinuity from "@/hooks/useListContinuity"
+import useListCoverEdge from "@/hooks/useListCoverEdge"
 import { LIST_HEADER_INSET_PROPERTY } from "@/hooks/useListHeaderInset"
 import useListStartMargin from "@/hooks/useListStartMargin"
 import usePullToRefresh from "@/hooks/usePullToRefresh"
@@ -63,6 +64,7 @@ import {
 import createArticleListSnapshotIdentity from "@/utils/article-list-snapshot-identity"
 import getDuplicateToggleLabel from "@/utils/duplicate-toggle-label"
 import { getHomeIdentityKey } from "@/utils/home-page"
+import pickListCover from "@/utils/list-cover"
 import listErrorMessage from "@/utils/list-error-message"
 
 import "./ArticleList.css"
@@ -399,6 +401,14 @@ const ArticleList = forwardRef(
       scrollRootRevision,
     })
 
+    // Phones: the first story's photo opens the list of one source or folder, behind the header.
+    const coverKey = isEditorialLayout
+      ? pickListCover({ ...listState, isCompact, isFoldPaired, rows: virtualItems })
+      : null
+    useListCoverEdge({ coverKey, listElement, scrollRootRef: cardsRef, scrollRootRevision })
+    // There the header, which stays on screen, names the one source of every story.
+    const hideSource = isCompact && listState.infoFrom === "feed"
+
     const canPullToRefresh = isCompactRows && !selectionMode && Boolean(refreshArticleList)
     const emptyHintKey = getEmptyHintKey(emptyState?.reason, listState.infoFrom, canPullToRefresh)
     const pullToRefresh = usePullToRefresh({
@@ -443,6 +453,7 @@ const ArticleList = forwardRef(
           articleActivation={articleActivation}
           bulkSelected={selectedEntryIds.has(entry.id)}
           entry={entry}
+          hideSource={hideSource}
           layout={articleListLayout}
           observeRead={observeRead}
           presenter={EntryPresenter}
@@ -462,6 +473,7 @@ const ArticleList = forwardRef(
           articleActivation={articleActivation}
           bulkSelected={selectedEntryIds.has(entry.id)}
           entry={entry}
+          hideSource={hideSource}
           observeRead={observeRead}
           selectionDisabled={selectionBusy}
           selectionMode={selectionMode}
@@ -583,8 +595,11 @@ const ArticleList = forwardRef(
                   return (
                     <EditorialListRow
                       key={item.key}
+                      coverOffset={startMargin}
+                      coverSection={item.key === coverKey ? virtualItems[0] : null}
                       renderEntry={renderEditorialEntry}
                       row={item}
+                      underCover={coverKey !== null && index === 0}
                     />
                   )
                 }
@@ -606,6 +621,7 @@ const ArticleList = forwardRef(
                             articleActivation={articleActivation}
                             bulkSelected={selectedEntryIds.has(entry.id)}
                             entry={entry}
+                            hideSource={hideSource}
                             layout={articleListLayout}
                             observeRead={observeRead}
                             presentationClassName={GRID_SHELL_CLASS_NAMES[articleListLayout]}

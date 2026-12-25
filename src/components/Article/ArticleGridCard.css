@@ -100,6 +100,16 @@
   height: 20px;
 }
 
+/* The list's header names the source: the time starts the line in its place. */
+.grid-card-meta-no-source .grid-card-meta-trailing {
+  flex: 1;
+  justify-content: space-between;
+}
+
+.grid-card-meta-no-source .grid-card-source:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
 .grid-card-time {
   flex: 0 0 auto;
   white-space: nowrap;

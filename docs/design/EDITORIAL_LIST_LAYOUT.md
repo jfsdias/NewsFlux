@@ -38,6 +38,10 @@ default). A grouped item keeps its "Show N duplicates" control under whatever mo
 Home/Essentials keeps "+N sources" from #370; it is not reused here because Home's grouping
 reorders items, which would break list stability.
 
+Phones, list of one source or one folder: the first story shown carries the list's cover when its
+image is strong, whatever module it was given (`list-views.md`, "Cover"). Its module is not
+reassigned, so nothing else in the block changes.
+
 No module shows an empty image placeholder. "Usable" and "strong" are decided before render, so an
 item never changes module because an image loaded.
 

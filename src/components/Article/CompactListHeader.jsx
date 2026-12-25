@@ -10,6 +10,7 @@ import ListOptionsMenu from "./ListOptionsMenu.jsx"
 import { CompactSearchPanel } from "./ListSearch.jsx"
 import ListTitlePicker from "./ListTitlePicker.jsx"
 
+import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import UndoSlot from "@/components/ui/UndoSlot"
 import useDateLabels from "@/hooks/useDateLabels"
 import { setActiveContent } from "@/store/contentState"
@@ -23,6 +24,7 @@ const CompactListHeader = ({
   compactTitleWraps,
   count,
   entryListRef,
+  feed,
   filterDate,
   filterString,
   getCountLabel,
@@ -51,6 +53,7 @@ const CompactListHeader = ({
   selectionTriggerRef,
   setCalendarVisible,
   showDateFilter,
+  showFeedIcon,
   sortLabel,
   title,
   toggleOrderDirection,
@@ -102,6 +105,9 @@ const CompactListHeader = ({
         <>
           {/* The source's name owns the title row; its count sits with "Updated …" below. */}
           <div className="list-header-row">
+            {showFeedIcon && infoFrom === "feed" && feed && (
+              <FeedSourceMark className="list-header-favicon" feed={feed} size={28} />
+            )}
             <div ref={compactTitleRef} className="list-header-title">
               <ListTitlePicker
                 current={{ from: infoFrom, id }}

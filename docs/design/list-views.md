@@ -57,6 +57,23 @@ List and Editorial appearances only take the shared chrome; their rows are descr
   then round 44px glass Search and More buttons 8px apart; pills and "Updated" on the second row,
   which folds away on scroll as before. Everything else stays in More, with "Mark all as read"
   right after Refresh (not in History). Nothing floats over the stories but the bottom bar.
+- **Cover (COMPACT, one source or one folder, Editorial).** The photo of the first story shown
+  opens the list: it reaches the top edge of the screen, behind the clock and the header, and fades
+  into the page under its own headline, as an opened story does. It aims at 44% of the screen's
+  height and leaves 72 to 160px of photo clear between the header and the headline. It is not
+  repeated in the list, and it is still the story: a tap, a swipe and the opening transition work on
+  it. The first day's heading stays for assistive tech only.
+  - **When there is none.** The first story has no large photo (`strong`, see
+    EDITORIAL_LIST_LAYOUT.md) or was already read when the list was laid out; a search; every other
+    list (All, Today, Saved, History). The list then opens as before: no enlarged icon and no source
+    colour in its place. A later story's photo is never promoted (`src/utils/list-cover.js`).
+  - **Header.** Over the photo it has no glass, only a veil of the surface's own colour, dense enough
+    for 4.5:1 on the counts over any photo in every theme. It turns back to glass when the headline
+    reaches it, with the search open and while selecting (`useListCoverEdge.js`, `ListCover.css`).
+  - **Photo that fails.** The frame keeps its size and shows the source's glow; nothing moves.
+- **Source named once (COMPACT, one source).** The favicon (28px) stands beside the name in the
+  header, and the stories drop their icon and name, in every appearance. The time starts the line in
+  their place. The name still describes each story to assistive tech. In folders both stay.
 - **Date filter.** The calendar's foot offers four periods, Today, 3, 7 and 30 days, then Clear. A
   period counts whole days with today included, as the day sections do. In force, the filter is
   named by a removable pill ("Last 7 days ×", or "Dec 20" for one day): beside the status pills in
