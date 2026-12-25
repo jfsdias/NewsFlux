@@ -226,7 +226,7 @@ test("source description remains when icons are disabled and selection mode stay
   assert.doesNotMatch(markup, /class="source-mark(?:\s|")/)
   assert.match(markup, />Current catalog source</)
   assert.ok(sourceId && describedBy?.split(" ").includes(sourceId))
-  assert.match(link ?? "", /aria-label="Fixture article"/)
+  assert.match(link ?? "", /aria-label="Select Fixture article"/)
   assert.match(markup, /aria-label="Select Fixture article"[^>]*type="checkbox"/)
   assert.doesNotMatch(
     markup.match(/<input\b[^>]*type="checkbox"[^>]*>/)?.[0] ?? "",

@@ -321,6 +321,26 @@
   height: 100%;
 }
 
+/* The selected tint is the row's only fill, whatever the pointer does. */
+.article-entry-shell-selection-mode > .article-entry:is(:hover, :active) {
+  background: none;
+}
+
+/* A card keeps its corners beside the checkbox. */
+.article-entry-shell-selection-mode > .grid-card-wrapper:not(.editorial-module) {
+  border-radius: var(--nf-radius-card, 12px);
+  overflow: hidden;
+}
+
+/* Wide rows and tiles have no inset of their own, and the tint would touch their text. */
+@media (min-width: 600px) {
+  .article-entry-shell-selection-mode
+    > .article-entry:is(.card-wrapper:not(.editorial-brief), .editorial-tile) {
+    box-sizing: border-box;
+    padding: 10px 12px 10px 0;
+  }
+}
+
 .article-selection-checkbox-target {
   display: grid;
   grid-column: 1;
@@ -364,9 +384,10 @@ body[arco-theme="dark"] .article-selection-checkbox {
   outline-offset: 1px;
 }
 
-.article-entry.bulk-selection-selected {
-  outline: 2px solid var(--nf-accent, rgb(var(--primary-6)));
-  outline-offset: -2px;
+/* The tint goes over the checkbox too: the whole row is the target. The check is the other cue. */
+.article-entry-shell-selection-mode.bulk-selection-selected {
+  border-radius: var(--nf-radius-card, 12px);
+  background-color: color-mix(in srgb, var(--nf-accent, rgb(var(--primary-6))) 16%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

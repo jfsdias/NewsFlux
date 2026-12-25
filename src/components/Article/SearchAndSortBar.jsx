@@ -54,6 +54,7 @@ const SearchAndSortBar = ({
   selectionAvailable = false,
   selectionMode = false,
   selectedCount = 0,
+  selectedUnreadCount = 0,
   selectionBusy = false,
   selectionTriggerRef,
   onEnterSelectionMode,
@@ -64,6 +65,7 @@ const SearchAndSortBar = ({
   onMarkSelectedClickbait,
   onMarkSelectedNotClickbait,
   onRefresh,
+  onShareSelected,
 }) => {
   const {
     activeContent,
@@ -288,6 +290,7 @@ const SearchAndSortBar = ({
         searchModalVisible={searchModalVisible}
         searchPanelId={searchPanelId}
         selectedCount={selectedCount}
+        selectedUnreadCount={selectedUnreadCount}
         selectionAvailable={selectionAvailable}
         selectionBusy={selectionBusy}
         selectionMode={selectionMode}
@@ -305,6 +308,7 @@ const SearchAndSortBar = ({
         onMarkSelectedNotClickbait={onMarkSelectedNotClickbait}
         onMarkSelectedRead={onMarkSelectedRead}
         onRefresh={onRefresh}
+        onShareSelected={onShareSelected}
       />
     )
   }
@@ -340,6 +344,7 @@ const SearchAndSortBar = ({
         searchLabel={searchLabel}
         searchModalVisible={searchModalVisible}
         selectedCount={selectedCount}
+        selectedUnreadCount={selectedUnreadCount}
         selectionAvailable={selectionAvailable}
         selectionBusy={selectionBusy}
         selectionMode={selectionMode}
@@ -356,6 +361,7 @@ const SearchAndSortBar = ({
         onMarkSelectedNotClickbait={onMarkSelectedNotClickbait}
         onMarkSelectedRead={onMarkSelectedRead}
         onRefresh={onRefresh}
+        onShareSelected={onShareSelected}
       />
     )
   }
@@ -397,11 +403,13 @@ const SearchAndSortBar = ({
           mode={selectionMode}
           selectTriggerRef={selectionTriggerRef}
           selectedCount={selectedCount}
+          selectedUnreadCount={selectedUnreadCount}
           onCancel={onCancelSelection}
           onEnter={onEnterSelectionMode}
           onMarkAsRead={onMarkSelectedRead}
           onMarkClickbait={onMarkSelectedClickbait}
           onMarkNotClickbait={onMarkSelectedNotClickbait}
+          onShare={onShareSelected}
         />
         {!selectionMode && (
           <>

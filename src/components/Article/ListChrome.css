@@ -423,12 +423,6 @@ body[arco-theme="dark"]
   }
 }
 
-.list-pill-bar .article-selection-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 /* ---------- folder and feed hero ---------- */
 .list-hero {
   position: relative;

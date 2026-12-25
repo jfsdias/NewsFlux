@@ -1,4 +1,4 @@
-const SELECTABLE_SOURCES = new Set(["all", "today", "starred", "feed", "category"])
+const SELECTABLE_SOURCES = new Set(["all", "today", "starred", "feed", "category", "history"])
 const ID_SCOPED_SOURCES = new Set(["feed", "category"])
 
 const normalizeDate = (value) => {
@@ -32,20 +32,25 @@ export const createArticleSelectionScopeKey = ({
     sessionRevision: sessionRevision ?? 0,
   })
 
-export const getEligibleArticleSelectionIds = (entries = []) =>
-  new Set(
-    entries
-      .filter((entry) => entry?.status === "unread" && entry.id !== undefined && entry.id !== null)
-      .map((entry) => entry.id),
-  )
+export const getSelectableArticleIds = (entries = []) =>
+  new Set(entries.map((entry) => entry?.id).filter((id) => id !== undefined && id !== null))
+
+/** The selected stories, in the order of the list. */
+export const getSelectedArticles = (selectedIds, entries = []) =>
+  entries.filter((entry) => selectedIds.has(entry?.id))
+
+export const getSelectedUnreadIds = (selectedIds, entries) =>
+  getSelectedArticles(selectedIds, entries)
+    .filter((entry) => entry.status === "unread")
+    .map((entry) => entry.id)
 
 export const reconcileArticleSelection = (selectedIds, loadedFilteredEntries) => {
-  const eligibleIds = getEligibleArticleSelectionIds(loadedFilteredEntries)
-  return new Set([...selectedIds].filter((entryId) => eligibleIds.has(entryId)))
+  const selectableIds = getSelectableArticleIds(loadedFilteredEntries)
+  return new Set([...selectedIds].filter((entryId) => selectableIds.has(entryId)))
 }
 
-export const toggleArticleSelection = (selectedIds, entryId, eligibleIds) => {
-  if (!eligibleIds.has(entryId)) {
+export const toggleArticleSelection = (selectedIds, entryId, selectableIds) => {
+  if (!selectableIds.has(entryId)) {
     return new Set(selectedIds)
   }
 
@@ -56,4 +61,18 @@ export const toggleArticleSelection = (selectedIds, entryId, eligibleIds) => {
     nextSelectedIds.add(entryId)
   }
   return nextSelectedIds
+}
+
+/**
+ * While selecting, a click on a story selects it instead of opening it. With a modifier it still
+ * opens in a new tab.
+ *
+ * @returns {boolean} True when the click was taken for the selection.
+ */
+export const claimSelectionClick = (event) => {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+    return false
+  }
+  event.preventDefault()
+  return true
 }

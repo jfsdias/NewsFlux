@@ -44,6 +44,7 @@ const CompactListHeader = ({
   searchModalVisible,
   searchPanelId,
   selectedCount,
+  selectedUnreadCount,
   selectionAvailable,
   selectionBusy,
   selectionMode,
@@ -61,6 +62,7 @@ const CompactListHeader = ({
   onMarkSelectedNotClickbait,
   onMarkSelectedRead,
   onRefresh,
+  onShareSelected,
 }) => {
   // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: measured, and not worth its size (roadmap, 2026-12-23).
   "use no memo"
@@ -87,11 +89,13 @@ const CompactListHeader = ({
             mode={selectionMode}
             selectTriggerRef={selectionTriggerRef}
             selectedCount={selectedCount}
+            selectedUnreadCount={selectedUnreadCount}
             onCancel={onCancelSelection}
             onEnter={onEnterSelectionMode}
             onMarkAsRead={onMarkSelectedRead}
             onMarkClickbait={onMarkSelectedClickbait}
             onMarkNotClickbait={onMarkSelectedNotClickbait}
+            onShare={onShareSelected}
           />
         </div>
       ) : (

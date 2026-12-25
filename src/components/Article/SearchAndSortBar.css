@@ -62,28 +62,6 @@
   display: none;
 }
 
-.article-selection-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  row-gap: 4px;
-  white-space: nowrap;
-}
-
-.article-selection-count {
-  color: var(--nf-text-secondary, var(--color-text-2));
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
-.article-selection-mark-read.arco-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-}
-
 .article-selection-trigger.arco-btn {
   min-height: 36px;
 }
@@ -224,20 +202,6 @@
     margin: 0 var(--mobile-navigation-spacing);
   }
 
-  .article-selection-controls {
-    gap: var(--mobile-edge-spacing);
-  }
-
-  .article-selection-count {
-    font-size: var(--mobile-navigation-font-size);
-  }
-
-  .article-selection-mark-read.arco-btn {
-    min-height: var(--mobile-navigation-control-size);
-    padding-inline: 8px;
-    font-size: 12px;
-  }
-
   .search-and-sort-bar .article-selection-trigger.arco-btn {
     position: relative;
   }
@@ -247,10 +211,6 @@
     inset: -5px 0;
     content: "";
     pointer-events: auto;
-  }
-
-  .article-selection-controls > .arco-btn {
-    min-height: var(--mobile-navigation-control-size);
   }
 
   .search-and-sort-bar .arco-btn-shape-circle {
@@ -396,21 +356,13 @@
     pointer-events: auto;
   }
 
-  .search-and-sort-bar .article-selection-trigger.arco-btn,
-  .search-and-sort-bar .article-selection-controls > .arco-btn {
+  .search-and-sort-bar .article-selection-trigger.arco-btn {
     position: relative;
   }
 
   .search-and-sort-bar .article-selection-trigger.arco-btn::after {
     position: absolute;
     inset: -5px 0;
-    content: "";
-    pointer-events: auto;
-  }
-
-  .search-and-sort-bar .article-selection-controls > .arco-btn::after {
-    position: absolute;
-    inset: -7px 0;
     content: "";
     pointer-events: auto;
   }
@@ -424,10 +376,6 @@
  */
 @media (min-width: 769px) {
   .app[data-touch-ui] .search-and-sort-bar .button-group {
-    gap: 8px;
-  }
-
-  .app[data-touch-ui] .article-selection-controls {
     gap: 8px;
   }
 
@@ -448,14 +396,12 @@
     height: var(--mobile-navigation-icon-size);
   }
 
-  .app[data-touch-ui] .search-and-sort-bar .article-selection-controls > .arco-btn,
   .app[data-touch-ui] .search-and-sort-bar .article-selection-trigger.arco-btn {
     min-height: var(--mobile-navigation-control-size);
   }
 
   .app[data-touch-ui] .search-and-sort-bar .arco-btn-shape-circle::after,
-  .app[data-touch-ui] .search-and-sort-bar .article-selection-trigger.arco-btn::after,
-  .app[data-touch-ui] .search-and-sort-bar .article-selection-controls > .arco-btn::after {
+  .app[data-touch-ui] .search-and-sort-bar .article-selection-trigger.arco-btn::after {
     content: none;
   }
 }
@@ -466,30 +412,78 @@
   }
 }
 
+/*
+ * The bar of a selection: leave, count and the two actions of every day in one group, the two marks
+ * in another. The second group goes to a row of its own where both do not fit.
+ */
 .article-selection-controls {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  row-gap: 4px;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.article-selection-main,
+.article-selection-marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
 }
 
 .article-selection-count {
-  flex: 0 1 auto;
-  min-width: 0;
   color: var(--nf-text-primary, var(--color-text-1));
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .article-selection-controls .arco-btn {
+  display: inline-flex;
   flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding-inline: 10px;
+  font-size: 0.875rem;
   white-space: nowrap;
+}
+
+/* The gap already separates the icon from its text. */
+.article-selection-controls .arco-btn > .arco-icon + span {
+  margin-inline-start: 0;
+}
+
+.article-selection-controls .article-selection-cancel.arco-btn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+
+@media screen and (max-width: 480px) {
+  .article-selection-main,
+  .article-selection-marks {
+    flex: 1 1 100%;
+  }
+
+  .article-selection-count {
+    flex: 1 1 auto;
+    font-size: 0.8125rem;
+  }
+
+  .article-selection-controls .arco-btn {
+    font-size: 0.8125rem;
+  }
+
+  .article-selection-marks .arco-btn {
+    flex: 1 1 auto;
+  }
 }
 
 .article-selection-trigger {
@@ -504,22 +498,6 @@
   flex: 1 1 auto;
   justify-content: flex-end;
   min-width: 0;
-}
-
-@media screen and (max-width: 768px) {
-  .article-selection-controls {
-    gap: var(--mobile-edge-spacing);
-  }
-
-  .article-selection-count {
-    font-size: 0.8125rem;
-  }
-
-  .article-selection-controls .arco-btn {
-    min-height: var(--mobile-navigation-control-size);
-    padding-inline: 8px;
-    font-size: 0.8125rem;
-  }
 }
 
 @media (pointer: coarse) {

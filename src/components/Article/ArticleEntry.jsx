@@ -18,6 +18,7 @@ import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 
+import ArticleSelectionShell from "./ArticleSelectionShell"
 import ReaderActionSheet from "./ReaderActionSheet"
 
 import useEntryActions from "@/hooks/useEntryActions"
@@ -41,6 +42,7 @@ import {
   snapshotOwnerMarks,
 } from "@/store/ownerMarksState"
 import { articleEntryInteractionSettingsState, settingsState } from "@/store/settingsState"
+import { claimSelectionClick } from "@/utils/article-selection"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 import {
   getSwipeDirectionAction,
@@ -371,7 +373,6 @@ const ArticleEntry = ({
   }
   const swipeStyle = isSwiping ? { "--entry-swipe-offset": `${swipeOffset}px` } : undefined
   const entryStateClassNames = {
-    "bulk-selection-selected": bulkSelected,
     "context-menu-enabled": enableContextMenu,
     read: !isUnread,
     selected: isSelected,
@@ -406,17 +407,19 @@ const ArticleEntry = ({
       undo: () => restoreOwnerMarks(before),
     })
   }
+  const focusFirstMenuItem = () =>
+    globalThis.requestAnimationFrame?.(() => {
+      document
+        .querySelector(`#${CSS.escape(contextMenuId)}`)
+        ?.querySelector('[role="menuitem"]:not([aria-disabled="true"])')
+        ?.focus({ preventScroll: true })
+    })
   const handleOpenCardActions = (event) => {
     event.preventDefault()
     event.stopPropagation()
     openContextMenu(event.currentTarget, event.currentTarget)
     if (event.detail === 0) {
-      globalThis.requestAnimationFrame?.(() => {
-        document
-          .querySelector(`#${CSS.escape(contextMenuId)}`)
-          ?.querySelector('[role="menuitem"]:not([aria-disabled="true"])')
-          ?.focus({ preventScroll: true })
-      })
+      focusFirstMenuItem()
     }
   }
   // Keyboard: Shift+F10 or the context-menu key on a focused row opens its actions, as a right
@@ -433,12 +436,15 @@ const ArticleEntry = ({
     event.preventDefault()
     event.stopPropagation()
     openContextMenu(event.currentTarget, event.currentTarget)
-    globalThis.requestAnimationFrame?.(() => {
-      document
-        .querySelector(`#${CSS.escape(contextMenuId)}`)
-        ?.querySelector('[role="menuitem"]:not([aria-disabled="true"])')
-        ?.focus({ preventScroll: true })
-    })
+    focusFirstMenuItem()
+  }
+  // While selecting, the whole row is the target, as the row's checkbox.
+  const handleLinkClick = (event) => {
+    if (selectionMode && claimSelectionClick(event)) {
+      onToggleSelection?.(entry.id)
+    } else {
+      primaryLinkProps.onClick?.(event)
+    }
   }
   const articleLink = (
     <a
@@ -448,7 +454,7 @@ const ArticleEntry = ({
       aria-current={isSelected ? "true" : undefined}
       aria-describedby={describedBy}
       aria-keyshortcuts={enableContextMenu ? "Shift+F10" : undefined}
-      aria-label={accessibleLabel}
+      aria-label={selectionMode ? selectionCheckboxLabel : accessibleLabel}
       data-entry-id={entry.id}
       className={classNames(
         "article-entry",
@@ -456,6 +462,7 @@ const ArticleEntry = ({
         presentationClassName,
         entryStateClassNames,
       )}
+      onClick={handleLinkClick}
       onKeyDown={handleLinkKeyDown}
     >
       {!isEditorialCard && (
@@ -657,24 +664,16 @@ const ArticleEntry = ({
         }
       >
         {selectionMode ? (
-          <div className="article-entry-shell article-entry-shell-selection-mode">
-            <label className="article-selection-checkbox-target">
-              <input
-                data-bulk-entry-checkbox
-                aria-label={selectionCheckboxLabel}
-                checked={bulkSelected}
-                className="article-selection-checkbox"
-                data-bulk-entry-id={entry.id}
-                disabled={!isUnread || selectionDisabled}
-                type="checkbox"
-                onChange={() => onToggleSelection?.(entry.id)}
-                onClick={(event) => event.stopPropagation()}
-                onFocus={() => onSelectionCheckboxFocus?.(entry.id)}
-              />
-              <span className="a11y-visually-hidden">{selectionCheckboxLabel}</span>
-            </label>
+          <ArticleSelectionShell
+            disabled={selectionDisabled}
+            entryId={entry.id}
+            label={selectionCheckboxLabel}
+            selected={bulkSelected}
+            onCheckboxFocus={onSelectionCheckboxFocus}
+            onToggle={onToggleSelection}
+          >
             {articleLink}
-          </div>
+          </ArticleSelectionShell>
         ) : isEditorialCard ? (
           <div
             {...swipeProps}

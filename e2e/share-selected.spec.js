@@ -1,0 +1,199 @@
+import { expect, test } from "./support/fixtures.js"
+
+/*
+ * SHARE-SELECTED — several stories go to another app at once, through the system share sheet.
+ * NewsFlux sends nothing itself: the sheet, or the clipboard, is where its part ends.
+ */
+
+const AIR = { width: 420, height: 912, touch: true }
+const DUO_OPEN = { width: 951, height: 669, touch: true }
+const FOLD_BAND = { from: 460, to: 491 }
+
+// The share sheet of the phone: keeps what it was given, and ends as the scenario says.
+const installSheet = (page, outcome) =>
+  page.evaluate((errorName) => {
+    globalThis.shared = []
+    globalThis.copied = []
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value:
+        errorName === "none"
+          ? undefined
+          : async (data) => {
+              globalThis.shared.push(data)
+              if (errorName) {
+                throw new DOMException("Sheet", errorName)
+              }
+            },
+    })
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text) => globalThis.copied.push(text) },
+    })
+  }, outcome)
+
+const shared = (page) => page.evaluate(() => globalThis.shared)
+const copied = (page) => page.evaluate(() => globalThis.copied)
+const bar = (page) => page.locator(".article-selection-controls").filter({ visible: true })
+const rows = (page) => page.locator(".article-entry-shell-selection-mode > a")
+
+const openSelection = async (openApp, { path = "/all", settings, sheet = "", ...device }) => {
+  const app = await openApp({
+    path,
+    ...device,
+    settings: { markReadBy: "manually", showStatus: "all", ...settings },
+  })
+  const { page } = app
+  await expect(page.locator("[data-entry-id]").first()).toBeVisible()
+  await installSheet(page, sheet)
+  const inRail = page.getByRole("button", { name: "Select", exact: true })
+  if (await inRail.count()) {
+    await inRail.click()
+  } else {
+    await page.getByRole("button", { name: "More list options" }).click()
+    await page.getByRole("menuitem", { name: "Select", exact: true }).click()
+  }
+  await expect(rows(page).first()).toBeVisible()
+  return app
+}
+
+// Read in the app, by the position of the row: what the text must say, and in which order.
+const storyAt = (page, index) =>
+  rows(page)
+    .nth(index)
+    .evaluate((row) => ({
+      id: Number(row.dataset.entryId),
+      title: row.querySelector(".article-entry-title").textContent.trim(),
+    }))
+
+const linkOf = async (mock, id) => {
+  const { url } = await mock.json(`/v1/entries/${id}`)
+  return url
+}
+
+test("SHARE-SELECTED-1-420: the stories tapped go to the share sheet in the order of the list, read ones too", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.inject(1, { title: "Already read", age: 0, status: "read" })
+  const { errors, page } = await openSelection(openApp, AIR)
+
+  // A tap anywhere on the row selects it and never opens the story.
+  await rows(page).nth(2).tap()
+  await rows(page).nth(0).tap()
+  await rows(page).nth(1).tap()
+  await expect(bar(page).getByText("3 selected")).toBeVisible()
+  await expect(page).toHaveURL(/\/all$/)
+  await rows(page).nth(1).tap()
+  await expect(bar(page).getByText("2 selected")).toBeVisible()
+
+  const first = await storyAt(page, 0)
+  const last = await storyAt(page, 2)
+  expect(first.title).toContain("Already read")
+  await bar(page).getByRole("button", { name: "Share", exact: true }).tap()
+  await expect
+    .poll(() => shared(page))
+    .toEqual([
+      {
+        title: "2 stories",
+        text: `${first.title}\n${await linkOf(mock, first.id)}\n\n${last.title}\n${await linkOf(mock, last.id)}`,
+      },
+    ])
+  expect(await copied(page)).toEqual([])
+  expect(await mock.mutations()).toEqual([])
+
+  // The selection is still there for the next step, which acts on the unread story only.
+  await expect(bar(page).getByText("2 selected")).toBeVisible()
+  await bar(page).getByRole("button", { name: "Mark as read", exact: true }).tap()
+  await expect
+    .poll(() => mock.mutations())
+    .toEqual([{ entryIds: [last.id], status: "read", outcome: "applied" }])
+  await expect(bar(page)).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test("SHARE-SELECTED-2-420: a closed sheet changes nothing; without a sheet the links are copied", async ({
+  openApp,
+}) => {
+  const closed = await openSelection(openApp, { ...AIR, sheet: "AbortError" })
+  await rows(closed.page).nth(0).tap()
+  await rows(closed.page).nth(1).tap()
+  await bar(closed.page).getByRole("button", { name: "Share", exact: true }).tap()
+  await expect.poll(() => shared(closed.page)).toHaveLength(1)
+  await expect(bar(closed.page).getByText("2 selected")).toBeVisible()
+  await expect(closed.page.getByText("Links copied")).toHaveCount(0)
+  expect(await copied(closed.page)).toEqual([])
+  expect(closed.errors).toEqual([])
+
+  // The sheet refuses to open: what it was given goes to the clipboard, and the reader is told.
+  const refused = await openSelection(openApp, { ...AIR, sheet: "NotAllowedError" })
+  await rows(refused.page).nth(0).tap()
+  await rows(refused.page).nth(1).tap()
+  await bar(refused.page).getByRole("button", { name: "Share", exact: true }).tap()
+  await expect(refused.page.getByText("Links copied")).toBeVisible()
+  const [given] = await shared(refused.page)
+  expect(await copied(refused.page)).toEqual([given.text])
+
+  // No sheet at all: the button says what it does.
+  const none = await openSelection(openApp, { ...AIR, sheet: "none" })
+  await rows(none.page).nth(0).tap()
+  await expect(bar(none.page).getByRole("button", { name: "Share", exact: true })).toHaveCount(0)
+  await bar(none.page).getByRole("button", { name: "Copy links", exact: true }).tap()
+  await expect(none.page.getByText("Links copied")).toBeVisible()
+  expect(await copied(none.page)).toHaveLength(1)
+  expect(none.errors).toEqual([])
+})
+
+test("SHARE-SELECTED-3-951: stories already read can be sent from their list, and one story goes as a link", async ({
+  mock,
+  openApp,
+}) => {
+  await mock.inject(2, { title: "Read before", age: 0, status: "read" })
+  const { errors, page } = await openSelection(openApp, { path: "/history", ...DUO_OPEN })
+  await rows(page).nth(0).tap()
+  await expect(bar(page).getByText("1 selected")).toBeVisible()
+  await expect(bar(page).getByRole("button", { name: "Mark as read", exact: true })).toBeDisabled()
+  const story = await storyAt(page, 0)
+  await bar(page).getByRole("button", { name: "Share", exact: true }).tap()
+  await expect
+    .poll(() => shared(page))
+    .toEqual([{ title: story.title, url: await linkOf(mock, story.id) }])
+  expect(await mock.mutations()).toEqual([])
+  expect(errors).toEqual([])
+})
+
+for (const device of [AIR, { width: 416, height: 657, touch: true }, DUO_OPEN]) {
+  test(`SHARE-SELECTED-4-${device.width}: every button of the selection answers in 44px, inside the window and off the fold`, async ({
+    openApp,
+  }) => {
+    const { page } = await openSelection(openApp, device)
+    await rows(page).nth(0).tap()
+    const boxes = await bar(page)
+      .getByRole("button")
+      .evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const { x, y, width, height } = button.getBoundingClientRect()
+          return { name: button.ariaLabel || button.textContent.trim(), x, y, width, height }
+        }),
+      )
+    expect(boxes.map(({ name }) => name)).toEqual([
+      "Cancel",
+      "Share",
+      "Mark as read",
+      "Mark as clickbait/propaganda",
+      "Not clickbait",
+    ])
+    for (const { name, x, width, height } of boxes) {
+      expect(Math.min(width, height), name).toBeGreaterThanOrEqual(44)
+      expect(x, name).toBeGreaterThanOrEqual(0)
+      expect(x + width, name).toBeLessThanOrEqual(device.width)
+      if (device.width === DUO_OPEN.width) {
+        expect(x + width <= FOLD_BAND.from || x >= FOLD_BAND.to, `${name} is off the fold`).toBe(
+          true,
+        )
+      }
+    }
+    const lines = new Set(boxes.map(({ y }) => Math.round(y))).size
+    expect(lines).toBe(device.width === DUO_OPEN.width ? 1 : 2)
+  })
+}

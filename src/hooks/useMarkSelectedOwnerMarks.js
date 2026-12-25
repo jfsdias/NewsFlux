@@ -9,7 +9,7 @@ import {
   setOwnerMark,
   snapshotOwnerMarks,
 } from "@/store/ownerMarksState"
-import { getEligibleArticleSelectionIds } from "@/utils/article-selection"
+import { getSelectedArticles } from "@/utils/article-selection"
 import { showOwnerMarkToast } from "@/utils/owner-mark-feedback"
 
 /**
@@ -32,13 +32,10 @@ const useMarkSelectedOwnerMarks = (selection) => {
       if (!selection.isSelectionMode || content.activeContent || selection.scopeKey !== scopeKey) {
         return { status: "stale" }
       }
-      const eligibleIds = getEligibleArticleSelectionIds(content.entries)
-      const targets = [...selection.selectedIds]
-        .filter((entryId) => eligibleIds.has(entryId))
-        .map((entryId) => {
-          const entry = content.entries.find((item) => item.id === entryId)
-          return { id: entryId, feedId: entry?.feed?.id ?? entry?.feed_id ?? null }
-        })
+      const targets = getSelectedArticles(selection.selectedIds, content.entries).map((entry) => ({
+        id: entry.id,
+        feedId: entry.feed?.id ?? entry.feed_id ?? null,
+      }))
       if (targets.length === 0) {
         return { status: "empty" }
       }
