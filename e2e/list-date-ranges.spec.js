@@ -291,8 +291,7 @@ test("LIST-DATE-7-884: a hint never holds the button it covers", async ({ openAp
   await page.waitForTimeout(300)
   await expect(hint).toBeVisible()
 
-  // The mouse arrives, through the page, before the hint has left.
-  await page.mouse.move(634, 555)
+  // From one button straight to the other: the mouse is on the hint before the hint can leave.
   await page.mouse.move(centre.x, centre.y)
   await page.mouse.click(centre.x, centre.y)
   await expect(page.getByRole("dialog")).toBeVisible()
