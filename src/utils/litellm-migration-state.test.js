@@ -62,6 +62,8 @@ test("the panel is hidden when no migration is pending", () => {
     status({ migration_required: false, policy_source: "managed", managed: true }),
     status({ migration_required: false, policy_source: "environment" }),
     { status_error: true },
+    // The gateway key is the authority: no policy is read, so there is nothing to migrate.
+    status({ model_authority: "litellm_key" }),
   ]) {
     assert.equal(migrationActions(current, null, false).visible, false)
   }

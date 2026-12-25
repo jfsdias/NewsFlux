@@ -2,7 +2,7 @@ import { PhoneAiDownload, PhoneAiStatus } from "@/components/Settings/PhoneAiSta
 import { openSettingsTab } from "@/hooks/useModalToggle"
 import { SETTINGS_TAB_KEYS } from "@/utils/settings-navigation"
 
-/** Phone app: closes the sheet and opens the page that decides how summaries are written. */
+/** Closes the sheet and opens the page that decides how summaries are written. */
 export const SummarySettingsButton = ({ label, onLeave }) => (
   <button
     className="summary-sheet__engine"

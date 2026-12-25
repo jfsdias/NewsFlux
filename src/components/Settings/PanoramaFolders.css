@@ -25,12 +25,7 @@
   font: var(--nf-type-meta);
 }
 
-/* The open book: the dialog keeps to the right page, clear of the crease, so its rows stack. */
-body:has(.app[data-book-fold]) .arco-modal.panorama-folders-modal {
-  left: calc(var(--nf-fold-right) / 2);
-  width: calc(100vw - var(--nf-fold-right) - 32px);
-}
-
+/* The open book: on its one page (HomePagePicker.css) the rows stack. */
 body:has(.app[data-book-fold]) .panorama-folders-modal .setting-row {
   align-items: stretch;
   flex-direction: column;

@@ -47,12 +47,32 @@ class SummaryService:
         timeout_seconds: float = DEFAULT_INFERENCE_TIMEOUT_SECONDS,
         router=None,
     ) -> None:
-        if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or not 0 < timeout_seconds <= 30:
-            raise ValueError("summary inference timeout must be between 0 and 30 seconds")
+        if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or not 0 < timeout_seconds <= 45:
+            raise ValueError("summary inference timeout must be between 0 and 45 seconds")
         self.adapter = adapter
         self.resolver = resolver or ContentSnapshotResolver()
-        self.timeout_seconds = float(timeout_seconds)
+        self.timeout_seconds = float(timeout_seconds)  # for each model call
         self.router = router
+
+    # The least time worth asking a model for when the request already spent part of its own.
+    MIN_WINDOW_SECONDS = 5.0
+
+    def begin_model_calls(self, deadline, reserve_seconds, *, calls: int = 1) -> float:
+        """Open the time window of the model calls and return the seconds they may use together.
+
+        The window ends a little after that. A slow model then ends as its own TIMEOUT, which tells the
+        reader to choose another model; the end of the window (SUMMARY_BUSY) is only for a stuck worker.
+        """
+        wanted = self.timeout_seconds * calls
+        if deadline is None:
+            return wanted
+        margin = min(1.0, self.timeout_seconds * 0.1)
+        granted = deadline.begin_inference(
+            wanted + margin,
+            reserve_seconds=reserve_seconds,
+            minimum=min(self.timeout_seconds, self.MIN_WINDOW_SECONDS) + margin,
+        )
+        return granted - margin
 
     def summarize(self, entry: AuthorizedEntry, *, request_id: str, deadline=None, revalidation_reserve_seconds=0) -> SummaryOutcome:
         snapshot = self.resolver.resolve(entry)
@@ -78,15 +98,14 @@ class SummaryService:
             )
 
         model_input = build_model_input(snapshot)
-        if deadline is not None:
-            deadline.begin_inference(self.timeout_seconds, reserve_seconds=revalidation_reserve_seconds)
+        seconds = self.begin_model_calls(deadline, revalidation_reserve_seconds)
         try:
             from services.article_intel_summary.litellm_adapter import LiteLLMInferenceAdapter, S5MistralFallbackAdapter
 
             if isinstance(self.adapter, (LiteLLMInferenceAdapter, S5MistralFallbackAdapter)):
-                inference = self.adapter.summarize(model_input, timeout_seconds=self.timeout_seconds, deadline=deadline)
+                inference = self.adapter.summarize(model_input, timeout_seconds=seconds, deadline=deadline)
             else:
-                inference = self.adapter.summarize(model_input, timeout_seconds=self.timeout_seconds)
+                inference = self.adapter.summarize(model_input, timeout_seconds=seconds)
         except (InferenceUnavailable, TimeoutError):
             return self._unavailable(snapshot, request_id)
         except Exception:
@@ -154,8 +173,15 @@ class SummaryService:
         deadline=None,
         revalidation_reserve_seconds=0,
     ) -> SummaryOutcome:
-        """Summarize with one explicitly selected catalog model; never substitutes another model."""
+        """Summarize with one explicitly selected catalog model; never substitutes another model.
+
+        This response has no field for why a model gave no answer, so a slow or rate-limited one is
+        raised (TransientLiteLLMFailure) for the route to answer SUMMARY_BUSY, which says so.
+        """
+        import time
+
         from services.article_intel_summary.catalog import ModelNotAvailable
+        from services.article_intel_summary.litellm_adapter import TransientLiteLLMFailure
 
         if self.router is None:
             raise ModelNotAvailable("MODEL_NOT_AVAILABLE")
@@ -173,15 +199,16 @@ class SummaryService:
             return SummaryOutcome(payload=payload, http_status=422)
 
         model_input = build_model_input(snapshot, profile)
-        if deadline is not None:
-            deadline.begin_inference(self.timeout_seconds, reserve_seconds=revalidation_reserve_seconds)
+        seconds = self.begin_model_calls(deadline, revalidation_reserve_seconds)
+        started = time.monotonic()
         try:
             # Exactly one adapter call: the selected model. No secondary model is attempted.
-            if hasattr(adapter, "settings"):
-                inference = adapter.summarize(model_input, timeout_seconds=self.timeout_seconds, deadline=deadline)
-            else:
-                inference = adapter.summarize(model_input, timeout_seconds=self.timeout_seconds)
-        except Exception:
+            inference = self._call(adapter, model_input, seconds, deadline)
+        except Exception as failure:  # noqa: BLE001 - the class name or its closed kind is logged, never the text
+            kind = failure.kind if isinstance(failure, TransientLiteLLMFailure) else type(failure).__name__
+            _logger.warning("SUMMARY_UNAVAILABLE reason=%s attempts=1 seconds=%.1f", kind, time.monotonic() - started)
+            if kind in ("TIMEOUT", "RATE_LIMITED"):
+                raise
             payload = self._v2_payload(
                 snapshot, request_id=request_id, status="unavailable", model_id=model_id, profile=profile,
                 output=None, limitations=["No model result is available; no summary was generated."],
@@ -290,10 +317,14 @@ class SummaryService:
             return SummaryOutcome(payload=payload, http_status=422)
 
         model_input = build_model_input(snapshot, profile)
+        # Each model gets the full time per call. When the request cannot hold both, the primary gets
+        # the larger share and the fallback still gets a useful one.
+        seconds = self.begin_model_calls(deadline, revalidation_reserve_seconds, calls=2 if fallback_model_id else 1)
         started = time.monotonic()
-        primary_timeout = self.timeout_seconds * (self.PRIMARY_SHARE_WITH_FALLBACK if fallback_model_id else 1.0)
-        if deadline is not None:
-            deadline.begin_inference(self.timeout_seconds, reserve_seconds=revalidation_reserve_seconds)
+        ends_at = started + seconds
+        primary_timeout = seconds
+        if fallback_model_id:
+            primary_timeout = min(self.timeout_seconds, seconds * self.PRIMARY_SHARE_WITH_FALLBACK)
         inference = None
         try:
             trace["attempts"] = 1
@@ -311,8 +342,9 @@ class SummaryService:
                 # Outside any exception handler: a stale session/content raised by `revalidate`
                 # must abort the request, never be mistaken for a model failure.
                 trace["reason"] = f"PRIMARY_{primary_failure.kind}"
+                _logger.warning("%s seconds=%.1f", trace["reason"], time.monotonic() - started)
                 decide = lambda: self._fallback_decision(  # noqa: E731
-                    trace, primary_model_id, fallback_model_id, consent_paid, consent_cross_provider, started,
+                    trace, primary_model_id, fallback_model_id, consent_paid, consent_cross_provider, ends_at,
                     deadline, identities,
                 )
                 fallback = decide()
@@ -321,22 +353,24 @@ class SummaryService:
                     # Model, price, consent and provider identity again, immediately before the attempt.
                     fallback = decide()
                 if fallback is not None:
-                    remaining = self.timeout_seconds - (time.monotonic() - started)
+                    remaining = min(self.timeout_seconds, ends_at - time.monotonic())
                     if deadline is not None:
                         remaining = min(remaining, deadline.remaining())
                     trace["attempts"] = 2
                     try:
                         inference = self._call(fallback, model_input, remaining, deadline)
                         trace["effective"], trace["used"], trace["outcome"] = fallback_model_id, True, "USED"
-                    except Exception:  # noqa: BLE001 - the fallback result is final, no third attempt
+                    except Exception as failure:  # noqa: BLE001 - the fallback result is final, no third attempt
                         trace["outcome"] = "FAILED"
+                        _logger.warning("FALLBACK_FAILED_%s", getattr(failure, "kind", type(failure).__name__))
         finally:
             if deadline is not None:
                 deadline.end_inference()
 
         if inference is None:
             _logger.warning(
-                "SUMMARY_UNAVAILABLE reason=%s outcome=%s attempts=%s", trace["reason"], trace["outcome"], trace["attempts"]
+                "SUMMARY_UNAVAILABLE reason=%s outcome=%s attempts=%s seconds=%.1f",
+                trace["reason"], trace["outcome"], trace["attempts"], time.monotonic() - started,
             )
             payload = self._v3_payload(
                 snapshot, request_id=request_id, status="unavailable", profile=profile, output=None,
@@ -387,7 +421,7 @@ class SummaryService:
             return adapter.summarize(model_input, timeout_seconds=timeout_seconds, deadline=deadline)
         return adapter.summarize(model_input, timeout_seconds=timeout_seconds)
 
-    def _fallback_decision(self, trace, primary_id, fallback_id, consent_paid, consent_cross, started, deadline, identities):
+    def _fallback_decision(self, trace, primary_id, fallback_id, consent_paid, consent_cross, ends_at, deadline, identities):
         """Return the fallback adapter, or None with trace['outcome'] explaining why.
 
         Everything is read from ONE current catalog state at the moment of the attempt. A paid
@@ -403,7 +437,7 @@ class SummaryService:
         if not fallback_id:
             trace["outcome"] = "NOT_CONFIGURED"
             return None
-        remaining = self.timeout_seconds - (time.monotonic() - started)
+        remaining = ends_at - time.monotonic()
         if deadline is not None:
             try:
                 remaining = min(remaining, deadline.remaining())

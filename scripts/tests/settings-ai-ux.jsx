@@ -166,6 +166,10 @@ if (params.get("catalog")?.startsWith("d1")) {
   )
   catalog.default_model_id = catalog.models[0].id
 }
+// ?catalog=d1-no-default: the operator's default is not one of the key's models.
+if (params.get("catalog") === "d1-no-default") {
+  catalog.default_model_id = null
+}
 // ?catalog=d1-same-label: two distinct entries (different IDs) that share one name.
 if (params.get("catalog") === "d1-same-label") {
   catalog.models = catalog.models.map((entry) =>
@@ -176,6 +180,10 @@ if (params.get("catalog") === "d1-same-label") {
 // default: an older server, whose catalog has no such list. ?summary_language=<id> sets the choice.
 if (params.get("languages") === "new") {
   catalog.summary_languages = ["pt-BR", "original", "en", "es"]
+}
+// ?engine=shortcut: summaries are made by a Shortcut, not by the server (needs an iPhone's user agent).
+if (params.get("engine")) {
+  updateSettings({ aiSummaryEngine: params.get("engine") })
 }
 // ?fallback=<id> starts with that fallback enabled; default: fallback off.
 // ?primary=<id> sets the saved primary (default S5); it may name a model not in the catalog.

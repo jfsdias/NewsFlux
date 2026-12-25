@@ -6,6 +6,7 @@ import {
   buildFallbackModelOptions,
   buildPrimaryModelOptions,
   filterModelOptions,
+  touchModelRows,
 } from "./summary-model-options.js" // eslint-disable-line import/extensions -- Node ESM tests require the explicit extension.
 
 // A D1 (key authority) catalog as the Summary API serves it: one gw-<hash> entry per alias the
@@ -220,4 +221,37 @@ test("a v1 catalog with a repeated model ID is refused like v2", () => {
   }
   assert.ok(validateModelCatalog(v1Payload([legacy])))
   assert.equal(validateModelCatalog(v1Payload([legacy, { ...legacy }])), null)
+})
+
+// As the settings page does before it shows them.
+const withTexts = (options, description) =>
+  options.map((option) => ({
+    ...option,
+    label: option.model && option.type === "model" ? option.model.label : "Automatic",
+    description: option.type === "model" ? description : undefined,
+  }))
+
+test("touch rows: the model's own name is the title, its maker goes under it", () => {
+  const rows = touchModelRows(withTexts(buildPrimaryModelOptions(d1, "auto")))
+  assert.equal(rows.length, d1.models.length + 1)
+  const nemotron = rows.find((row) => row.label === "nvidia/nemotron-3-ultra-550b-a55b:free")
+  assert.equal(nemotron.name, "nemotron-3-ultra-550b-a55b:free")
+  assert.equal(nemotron.detail, "nvidia")
+  const mini = rows.find((row) => row.label === "gpt-4o-mini")
+  assert.deepEqual([mini.name, mini.detail], ["gpt-4o-mini", "openai"])
+})
+
+test("touch rows: what cannot run is last, with the reason; Automatic keeps its own text", () => {
+  const rows = touchModelRows(withTexts(buildPrimaryModelOptions(d1, "auto"), "the reason"))
+  assert.deepEqual([rows[0].name, rows[0].detail], ["Automatic", null])
+  assert.deepEqual([rows.at(-1).name, rows.at(-1).detail], ["kimi-k2", "the reason"])
+})
+
+test("touch rows: two models with the same name show their ids", () => {
+  const twins = validateModelCatalog(
+    d1Payload([d1Entry(["acme/twin", "a"], 0), d1Entry(["acme/twin", "b"], 1)]),
+  )
+  const rows = touchModelRows(withTexts(buildPrimaryModelOptions(twins, "auto")))
+  const details = rows.filter((row) => row.type === "model").map((row) => row.detail)
+  assert.deepEqual(details, ["acme · gw-000000000000", "acme · gw-000000000001"])
 })

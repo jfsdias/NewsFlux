@@ -8,7 +8,9 @@ SESSION_REVALIDATED_BEFORE_FALLBACK, SAME_BUDGET_LEDGER, VERIFIABLE_PROVENANCE, 
 from __future__ import annotations
 
 import copy
+import time
 import unittest
+from unittest import mock
 
 from services.article_intel_auth.auth import AuthSettings, MinifluxAuthService
 from services.article_intel_summary.app import create_app
@@ -73,7 +75,7 @@ def router(*specs, default=None):
     return ModelRouter(entries, adapters, default)
 
 
-def client_for(model_router):
+def client_for(model_router, timeout_seconds=15.0):
     settings = AuthSettings(
         miniflux_base_url=MINIFLUX_BASE,
         allowed_web_origins=frozenset({WEB_ORIGIN}),
@@ -82,7 +84,7 @@ def client_for(model_router):
     )
     miniflux = FakeMinifluxHTTP()
     auth = MinifluxAuthService(settings, http=miniflux)
-    service = SummaryService(Adapter("legacy"), router=model_router)
+    service = SummaryService(Adapter("legacy"), timeout_seconds=timeout_seconds, router=model_router)
     return SyncASGIClient(create_app(auth_service=auth, summary_service=service)), miniflux
 
 
@@ -97,6 +99,10 @@ def v3(primary="free-a", fallback="free-b", *, paid=False, cross=False, **change
     }
     document.update(changes)
     return document
+
+
+def v2(model_id):
+    return {"schema_version": "2", "request_id": REQUEST_ID, "model_id": model_id, "profile": copy.deepcopy(DEFAULT_PROFILE)}
 
 
 def post(client, body):
@@ -144,8 +150,42 @@ class PrimaryFallbackTests(unittest.TestCase):
             self.assertEqual(provenance["effective_model_id"], "free-b")
             self.assertEqual(provenance["effective_model_alias"], "alias-b")
             self.assertEqual(provenance["attempts"], 2)
-            # the primary had only part of the time; the fallback the rest, never more than the total
-            self.assertLess(a.timeouts[0], 15)
+            # each model had its full time for one call
+            self.assertEqual(a.timeouts[0], 15)
+            self.assertAlmostEqual(b.timeouts[0], 15, delta=0.5)
+
+    def test_a_long_limit_is_shared_inside_the_request(self) -> None:
+        a, b = Adapter("a", error=TransientLiteLLMFailure("t", kind="TIMEOUT")), Adapter("b")
+        client, _ = client_for(router(("free-a", a, {}), ("free-b", b, {})), timeout_seconds=40)
+        self.assertEqual(post(client, v3()).status_code, 200)
+        # 55 s for the request, 10 s of them for the check after the answer.
+        self.assertTrue(25 < a.timeouts[0] < 40, a.timeouts)
+        self.assertGreater(b.timeouts[0], 14)
+        self.assertLess(a.timeouts[0] + 14, 45)
+
+        alone = Adapter("a")
+        client, _ = client_for(router(("free-a", alone, {})), timeout_seconds=40)
+        self.assertEqual(post(client, v3(fallback=None)).status_code, 200)
+        self.assertEqual(alone.timeouts, [40])
+
+    def test_a_model_that_uses_all_its_time_is_reported_as_slow_not_as_a_busy_server(self) -> None:
+        # Production, 25/12: 65 % of the time for the primary, the rest for the fallback, then SUMMARY_BUSY.
+        def slow(name):
+            adapter = Adapter(name, error=TransientLiteLLMFailure("t", kind="TIMEOUT"))
+            adapter.on_call = lambda: time.sleep(adapter.timeouts[-1])
+            return adapter
+
+        for fallback, attempts, outcome in ((None, 1, "NOT_CONFIGURED"), ("free-b", 2, "FAILED")):
+            with self.subTest(fallback=fallback), mock.patch.object(SummaryService, "MIN_FALLBACK_SECONDS", 0.05):
+                a, b = slow("a"), slow("b")
+                client, _ = client_for(router(("free-a", a, {}), ("free-b", b, {})), timeout_seconds=0.3)
+                response = post(client, v3(fallback=fallback))
+                self.assertEqual(response.status_code, 503, response.text)
+                document = response.json()
+                self.assertEqual(document["status"], "unavailable")
+                provenance = document["provenance"]
+                self.assertEqual(provenance["fallback_reason"], "PRIMARY_TIMEOUT")
+                self.assertEqual((provenance["fallback_outcome"], provenance["attempts"]), (outcome, attempts))
 
     def test_fallback_failure_is_final_no_third_attempt(self) -> None:
         a = Adapter("a", error=TransientLiteLLMFailure("t", kind="TIMEOUT"))
@@ -188,6 +228,18 @@ class PrimaryFallbackTests(unittest.TestCase):
         self.assertEqual(provenance["fallback_outcome"], "NOT_CONFIGURED")
         self.assertIsNone(provenance["fallback_model_id"])
         self.assertEqual(a.timeouts[0], 15)  # the whole budget goes to the only attempt
+
+    def test_a_single_model_that_is_slow_or_refused_says_so_in_the_older_contract(self) -> None:
+        for kind, status, retryable in (("TIMEOUT", 504, False), ("RATE_LIMITED", 429, True)):
+            a = Adapter("a", error=TransientLiteLLMFailure("t", kind=kind))
+            client, _ = client_for(router(("free-a", a, {})))
+            response = post(client, v2("free-a"))
+            self.assertEqual(response.status_code, status, response.text)
+            self.assertEqual(response.json()["error"], {"code": "SUMMARY_BUSY", "retryable": retryable})
+        for error in (TransientLiteLLMFailure("t", kind="UPSTREAM_UNAVAILABLE"), InferenceUnavailable("policy")):
+            client, _ = client_for(router(("free-a", Adapter("a", error=error), {})))
+            response = post(client, v2("free-a"))
+            self.assertEqual((response.status_code, response.json()["status"]), (503, "unavailable"))
 
     def test_paid_fallback_needs_explicit_consent(self) -> None:
         for consent, expected_calls, outcome in ((False, 0, "PAID_NOT_CONSENTED"), (True, 1, "USED")):
@@ -277,11 +329,9 @@ class PrimaryFallbackTests(unittest.TestCase):
         a = Adapter("a", error=TransientLiteLLMFailure("t", kind="TIMEOUT"))
         b = Adapter("b")
         client, _ = client_for(router(("free-a", a, {}), ("free-b", b, {})))
-        body = {"schema_version": "2", "request_id": REQUEST_ID, "model_id": "free-a", "profile": copy.deepcopy(DEFAULT_PROFILE)}
-        response = post(client, body)
-        self.assertEqual(response.status_code, 503)
-        self.assertEqual(b.calls, 0)
-        self.assertFalse(response.json()["provenance"]["fallback_used"])
+        response = post(client, v2("free-a"))
+        self.assertEqual(response.status_code, 504)
+        self.assertEqual((a.calls, b.calls), (1, 0))
 
 
 class AdapterTransientClassificationTests(unittest.TestCase):

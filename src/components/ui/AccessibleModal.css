@@ -5,7 +5,7 @@
 .arco-modal .arco-modal-close-icon:has(.accessible-modal-close-button) {
   display: inline-flex;
   top: 2px;
-  right: 2px;
+  right: calc(2px + var(--sheet-inset-end, 0px));
   width: var(--mobile-form-control-size);
   height: var(--mobile-form-control-size);
   font-size: var(--mobile-form-icon-size);

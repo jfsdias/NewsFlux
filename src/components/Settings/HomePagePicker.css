@@ -51,6 +51,11 @@
   cursor: pointer;
 }
 
+.home-page-target:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .home-page-target:hover,
 .home-page-target:focus-visible,
 .home-page-category-toggle:hover,
@@ -246,6 +251,12 @@
   .home-page-category-row {
     grid-template-columns: minmax(0, 1fr) var(--mobile-form-control-size);
   }
+}
+
+/* The open book: the dialog keeps to the right page, clear of the crease. */
+body:has(.app[data-book-fold]) .arco-modal.home-page-picker-modal {
+  left: calc(var(--nf-fold-right) / 2);
+  width: calc(100vw - var(--nf-fold-right) - 32px);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,10 +1,19 @@
-import { Button, Checkbox, Radio, Select, Switch, Typography } from "@arco-design/web-react"
+import {
+  Button,
+  Checkbox,
+  Message,
+  Radio,
+  Select,
+  Switch,
+  Typography,
+} from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 import { useEffect, useRef, useState } from "react"
 
 import LiteLlmAdminSettings from "./LiteLlmAdminSettings"
 import LiteLlmPolicyMigration from "./LiteLlmPolicyMigration"
 import ModelCombobox from "./ModelCombobox"
+import ModelSheetPicker from "./ModelSheetPicker"
 import ReaderAddress from "./ReaderAddress"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
@@ -13,9 +22,11 @@ import SummaryEngineSetting from "./SummaryEngineSetting"
 
 import { fetchModelCatalog } from "@/apis/article-intelligence"
 import { polyglotState } from "@/hooks/useLanguage"
+import { hasCoarsePointerState } from "@/hooks/useScreenWidth"
 import useServerAiReady from "@/hooks/useServerAiReady"
 import { isNative } from "@/platform/runtime"
 import { authState } from "@/store/authState"
+import { deviceIntelligenceState } from "@/store/nativeAppState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { isAiSummariesTabAvailable } from "@/utils/ai-summaries-tab"
 import {
@@ -29,6 +40,12 @@ import {
   SUMMARY_SECTIONS,
 } from "@/utils/article-intelligence-profile"
 import { getAuthSessionKey } from "@/utils/auth"
+import { canRunShortcuts } from "@/utils/shortcut-launch"
+import {
+  SUMMARY_ENGINE_DEVICE,
+  SUMMARY_ENGINE_SERVER,
+  SUMMARY_ENGINE_SHORTCUT,
+} from "@/utils/shortcut-summary"
 import { buildFallbackModelOptions, buildPrimaryModelOptions } from "@/utils/summary-model-options"
 import {
   describeFallbackPreference,
@@ -72,7 +89,9 @@ const availabilityLine = (polyglot, model) =>
 const optionLabel = (polyglot, option) => {
   switch (option.type) {
     case "auto": {
-      return polyglot.t("article_intelligence.model_auto", { model: option.model?.label ?? "—" })
+      return option.model
+        ? polyglot.t("article_intelligence.model_auto", { model: option.model.label })
+        : polyglot.t("article_intelligence.model_auto_none")
     }
     case "none": {
       return polyglot.t("article_intelligence.fallback_none")
@@ -117,7 +136,10 @@ const ArticleIntelligence = () => {
   const { polyglot } = useStore(polyglotState)
   const auth = useStore(authState)
   const authSessionKey = getAuthSessionKey(auth)
+  const ModelPicker = useStore(hasCoarsePointerState) ? ModelSheetPicker : ModelCombobox
+  const { name: deviceName, summarize: deviceReady } = useStore(deviceIntelligenceState)
   const {
+    aiSummaryEngine,
     aiSummaryFallbackAllowCrossProvider,
     aiSummaryFallbackAllowPaid,
     aiSummaryFallbackEnabled,
@@ -129,6 +151,7 @@ const ArticleIntelligence = () => {
     aiSummarySections,
   } = useStore(settingsState, {
     keys: [
+      "aiSummaryEngine",
       "aiSummaryFallbackAllowCrossProvider",
       "aiSummaryFallbackAllowPaid",
       "aiSummaryFallbackEnabled",
@@ -188,6 +211,8 @@ const ArticleIntelligence = () => {
     { aiSummaryModel, aiSummaryFallbackEnabled, aiSummaryFallbackModel },
     catalog,
   )
+  const closeLabel = (name) =>
+    polyglot.t("actions.close_dialog", { name: polyglot.t(`article_intelligence.${name}`) })
   const withTexts = (option) => ({
     ...option,
     label: optionLabel(polyglot, option),
@@ -222,24 +247,25 @@ const ArticleIntelligence = () => {
       />
     ) : null
   const adminKey = `${authSessionKey}:${adminGeneration}`
+  // What makes the summaries when it is not the server: the server's model is then not in use.
+  let otherEngine = null
+  if (isNative) {
+    if (aiSummaryEngine === SUMMARY_ENGINE_DEVICE && deviceReady) {
+      otherEngine = polyglot.t("article_intelligence.engine_device", { name: deviceName })
+    }
+  } else if (aiSummaryEngine === SUMMARY_ENGINE_SHORTCUT && canRunShortcuts()) {
+    otherEngine = polyglot.t("article_intelligence.engine_shortcut")
+  }
+  // Choosing a server model is choosing the server: it would have no effect otherwise.
+  const chooseModel = (value) => {
+    updateSettings({ aiSummaryModel: value, aiSummaryEngine: SUMMARY_ENGINE_SERVER })
+    if (otherEngine) {
+      Message.success(polyglot.t("article_intelligence.engine_now_server"))
+    }
+  }
 
   return (
     <>
-      {serverReady && (
-        <>
-          <LiteLlmPolicyMigration
-            key={`migration:${adminKey}`}
-            onMigrated={() => {
-              setAdminGeneration((count) => count + 1)
-              setReloadCount((count) => count + 1)
-            }}
-          />
-          <LiteLlmAdminSettings
-            key={adminKey}
-            onPolicyChanged={() => setReloadCount((count) => count + 1)}
-          />
-        </>
-      )}
       <SettingSection title={polyglot.t("article_intelligence.settings_section")}>
         <SummaryEngineSetting />
         {isNative && !serverReady && <ReaderAddress polyglot={polyglot} />}
@@ -266,15 +292,26 @@ const ArticleIntelligence = () => {
                 </div>
               )}
               {catalog && (
-                <ModelCombobox
+                <ModelPicker
+                  closeLabel={closeLabel("model_label")}
                   details={primaryDetails}
                   label={polyglot.t("article_intelligence.model_label")}
                   noResults={polyglot.t("article_intelligence.model_search_no_results")}
                   options={primaryOptions}
                   placeholder={polyglot.t("article_intelligence.litellm_search")}
                   value={aiSummaryModel}
-                  onChange={(value) => updateSettings({ aiSummaryModel: value })}
+                  onChange={chooseModel}
                 />
+              )}
+              {catalog && otherEngine && (
+                <Typography.Text className="ai-preference-status" type="secondary">
+                  {polyglot.t("article_intelligence.model_not_in_use", { name: otherEngine })}
+                </Typography.Text>
+              )}
+              {catalog && !otherEngine && aiSummaryModel === SUMMARY_MODEL_AUTO && !primaryId && (
+                <Typography.Text className="ai-preference-status" role="status" type="warning">
+                  {polyglot.t("article_intelligence.model_auto_missing")}
+                </Typography.Text>
               )}
               {(primaryPreference.state === "saved_unavailable" ||
                 primaryPreference.state === "saved_missing") && (
@@ -286,7 +323,7 @@ const ArticleIntelligence = () => {
             </SettingItem>
           </>
         )}
-        {catalog && (
+        {catalog && !otherEngine && (
           <SettingItem
             description={polyglot.t("article_intelligence.fallback_description")}
             title={polyglot.t("article_intelligence.fallback_label")}
@@ -299,7 +336,8 @@ const ArticleIntelligence = () => {
               />
               {aiSummaryFallbackEnabled && (
                 <>
-                  <ModelCombobox
+                  <ModelPicker
+                    closeLabel={closeLabel("fallback_label")}
                     details={fallbackDetails}
                     label={polyglot.t("article_intelligence.fallback_label")}
                     noResults={polyglot.t("article_intelligence.model_search_no_results")}
@@ -487,6 +525,22 @@ const ArticleIntelligence = () => {
             )}
         </SettingItem>
       </SettingSection>
+      {/* The server's administration comes after what every reader chooses. */}
+      {serverReady && (
+        <>
+          <LiteLlmPolicyMigration
+            key={`migration:${adminKey}`}
+            onMigrated={() => {
+              setAdminGeneration((count) => count + 1)
+              setReloadCount((count) => count + 1)
+            }}
+          />
+          <LiteLlmAdminSettings
+            key={adminKey}
+            onPolicyChanged={() => setReloadCount((count) => count + 1)}
+          />
+        </>
+      )}
     </>
   )
 }

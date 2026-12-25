@@ -93,6 +93,8 @@ candidate.override.json` with the candidate image; `PREVIOUS` is the previous im
 
 `ai-functional-release.sh summary-addresses` uses it when Miniflux, LiteLLM or the web origin moves to another host:
 see [`docs/operations/2026-12-24-service-address-move.md`](../../../docs/operations/2026-12-24-service-address-move.md).
+The same step sets the time each model call may take (`SUMMARY_SET_INFERENCE_TIMEOUT_SECONDS`, 5 to 45) and the model
+behind "Automatic" (`SUMMARY_SET_DEFAULT_MODEL_ID`, refused unless the service's key can use it for chat).
 
 `ai-functional-release.sh` separates `prepare` (creates the release dir and exact source) from
 `preflight` (strictly read-only, proven by the rehearsal), checks the public catalog fail-closed

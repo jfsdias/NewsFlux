@@ -10,6 +10,9 @@
   max-width: 100%;
   max-height: calc(100dvh - 48px);
   margin: 0;
+  /* Beside the camera and the clock where they are at the side (closed iPhone Duo). */
+  padding-inline: env(safe-area-inset-left, 0px) var(--sheet-inset-end);
+  --sheet-inset-end: env(safe-area-inset-right, 0px);
   overflow: auto;
   border-radius: 16px 16px 0 0;
   background: var(--nf-surface-elevated);
@@ -48,22 +51,26 @@
 
 @media (min-width: 600px) {
   .arco-modal-wrapper.reader-sheet-wrap .arco-modal {
-    right: auto;
+    right: env(safe-area-inset-right, 0px);
     bottom: 16px;
-    left: 50%;
-    width: 520px !important;
-    margin-left: -260px;
+    left: env(safe-area-inset-left, 0px);
+    width: min(
+      520px,
+      100% - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)
+    ) !important;
+    margin-inline: auto;
+    padding-inline: 0;
     border-radius: var(--nf-radius-surface);
+    --sheet-inset-end: 0px;
   }
 }
 
 /* Two halves (a fold open, a wide window): the sheet takes the one beside the buttons that open it. */
 @media (min-width: 900px) {
   .arco-modal-wrapper.reader-sheet-wrap .arco-modal {
-    right: 16px;
+    right: calc(16px + env(safe-area-inset-right, 0px));
     left: auto;
-    width: min(520px, calc(50vw - 32px)) !important;
-    margin-left: 0;
+    width: min(520px, 50vw - 32px - env(safe-area-inset-right, 0px)) !important;
   }
 }
 
