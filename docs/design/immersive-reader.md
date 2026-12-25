@@ -36,6 +36,13 @@ The e2e scenarios recompute the ratios from the colours the browser actually pai
 paragraph, links, footer), and compare painted pixels beside the end of the opening, the body and the
 footer in every reading theme (IMMERSIVE-11).
 
+## Highlights and notes
+
+A mark is drawn with the CSS Custom Highlight API: layer `nf-highlight` for a passage, and
+`nf-highlight-note` for a passage with a note. The story's HTML is not changed. WebKit only paints a
+highlight set after the text's first layout, so the set is applied after a frame. The rules and the
+storage are in [HIGHLIGHTS_STORAGE](../HIGHLIGHTS_STORAGE.md); the code is in `src/components/Highlights/`.
+
 **No image:** the hero is a soft glow (two radial gradients in the feed's colour, `fallbackTint` by feed
 id, over the page), never a flat grey block, at a shorter height (`clamp(200px, 36vh, 320px)`).
 
@@ -153,6 +160,7 @@ selection wins).
   (`IMMERSIVE-11`, `12`) and `e2e/reader-styles.spec.js` (`READER-STYLE-1…5`), on the invented `immersive`
   dataset (photo-like heroes drawn by the mock server, two stories without images). Other specs start
   with the coach already seen (`readerCoach` fixture option).
+- E2E, highlights: `e2e/highlights.spec.js` (`HIGHLIGHT-1…10`).
 
 Mutation checks: a background on the footer or on the opening fails IMMERSIVE-11; showing the coach mark on every open fails IMMERSIVE-2, 7, 9, 10 and the replay scenario;
 letting the text column run under the rail (end padding 20px) fails IMMERSIVE-1 at 678.

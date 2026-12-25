@@ -72,6 +72,7 @@ import "./ReaderStyles.css"
 import "./littlefoot.css"
 
 const ArticleLightbox = lazy(() => import("./ArticleLightbox"))
+const ReaderHighlights = lazy(() => import("@/components/Highlights/ReaderHighlights"))
 const SummarySheet = lazy(() => import("@/components/MorningEdition/SummarySheet"))
 const EMPTY_ATTACHMENTS = { items: [], primaryMedia: null }
 
@@ -123,6 +124,7 @@ const ArticleDetail = forwardRef((_, ref) => {
     entryId: activeContent.id,
     content: activeContentHtml,
     pending: isArticleBodyPending,
+    restore: !location.state?.highlightId,
     scrollRef: scrollContainerRef,
     scrollMode: isBelowMedium || hasCoarsePointer,
     sessionRevision,
@@ -523,6 +525,16 @@ const ArticleDetail = forwardRef((_, ref) => {
           )}
         </FadeTransition>
       </AdaptiveScrollArea>
+      <ContentErrorBoundary label="highlights" resetKey={activeContent.id}>
+        <Suspense fallback={null}>
+          <ReaderHighlights
+            entry={activeContent}
+            pending={isArticleBodyPending}
+            scrollMode={isBelowMedium || hasCoarsePointer}
+            scrollRef={scrollContainerRef}
+          />
+        </Suspense>
+      </ContentErrorBoundary>
       <HoldRipple
         hint={polyglot.t("morning_edition.hold_hint")}
         hold={hold}

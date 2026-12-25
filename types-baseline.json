@@ -33,7 +33,6 @@
   "src/components/Article/ListOptionsMenu.jsx",
   "src/components/Article/ListSearch.jsx",
   "src/components/Article/ReaderActionBar.jsx",
-  "src/components/Article/ReaderActionSheet.jsx",
   "src/components/Article/ReaderCoachMark.jsx",
   "src/components/Article/ReaderRail.jsx",
   "src/components/Article/ReaderTextSheet.jsx",

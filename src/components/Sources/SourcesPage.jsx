@@ -4,6 +4,7 @@ import {
   IconCompass,
   IconEmpty,
   IconExclamation,
+  IconHighlight,
   IconMoreVertical,
   IconPlus,
   IconRight,
@@ -39,6 +40,7 @@ import {
   visibleCategoriesState,
   visibleFeedsState,
 } from "@/store/dataState"
+import { accountHighlightsState } from "@/store/highlightsState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { expandedCategoriesState, setExpandedCategories } from "@/store/sidebarState"
 import sourceHealthByFeedIdState from "@/store/sourceHealthState"
@@ -335,6 +337,7 @@ const SourcesPage = () => {
   const { setAddFeedModalVisible } = useModalToggle()
   const { refreshFeedData } = useAppData()
   const discoverAvailable = useDiscoverAvailable()
+  const hasHighlights = useStore(accountHighlightsState).length > 0
   const actions = useSourceActions({ containerSelector: ".sources-page" })
 
   const [query, setQuery] = useState("")
@@ -617,6 +620,22 @@ const SourcesPage = () => {
                           <IconCompass />
                         </span>
                         <span className="sources-view-label">{polyglot.t("sidebar.discover")}</span>
+                        <IconRight aria-hidden="true" className="sources-view-chevron" />
+                      </Link>
+                    </li>
+                  )}
+                  {hasHighlights && (
+                    <li>
+                      <Link
+                        className="sources-view-link"
+                        data-testid="sources-highlights"
+                        to="/highlights"
+                        onClick={() => setActiveContent(null)}
+                      >
+                        <span aria-hidden="true" className="sources-view-icon">
+                          <IconHighlight />
+                        </span>
+                        <span className="sources-view-label">{polyglot.t("highlights.title")}</span>
                         <IconRight aria-hidden="true" className="sources-view-chevron" />
                       </Link>
                     </li>

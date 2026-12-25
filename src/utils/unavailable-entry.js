@@ -8,13 +8,15 @@ const handleUnavailableEntry = ({
   clearActiveContent,
   navigate,
   notify,
+  // The page the story was opened from, when it is not the list it belongs to.
+  returnTo = null,
 }) => {
   if (!isCurrentRequest() || error?.status !== 404 || !isEntryDetailPath(pathname)) {
     return false
   }
 
   clearActiveContent()
-  navigate(extractBasePath(pathname), { replace: true })
+  navigate(returnTo ?? extractBasePath(pathname), { replace: true })
   notify()
   return true
 }
