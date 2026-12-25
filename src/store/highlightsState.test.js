@@ -15,7 +15,7 @@ Object.defineProperty(globalThis, "localStorage", {
     getItem: (key) => stored.get(key) ?? null,
     removeItem: (key) => stored.delete(key),
     setItem: (key, value) => {
-      if (refuse) {
+      if (refuse === true || refuse === key) {
         throw new Error("QuotaExceededError")
       }
       stored.set(key, String(value))
@@ -170,6 +170,16 @@ test("a record nobody can read is set aside, not lost, when the next highlight i
 
   assert.equal(add().status, "saved")
   assert.equal(stored.get(`${KEY}-unreadable`), "{ not json")
+})
+
+test("with no room to set it aside, an unreadable record is left alone and the change refused", () => {
+  stored.set(KEY, "{ not json")
+  reloadHighlights()
+  refuse = `${KEY}-unreadable`
+
+  assert.equal(add().status, "failed")
+  assert.equal(stored.get(KEY), "{ not json")
+  assert.deepEqual(highlightsState.get(), [])
 })
 
 test("what another tab wrote is kept", () => {

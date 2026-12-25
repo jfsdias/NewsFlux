@@ -32,7 +32,8 @@ the list from one to another.
 - **A write the browser refuses** (no room, private mode) is reported, and nothing is shown as saved.
 - **A record of another version** is never overwritten.
 - **A record nobody can read** (damaged text) is copied to `highlights-v1-unreadable` before the next
-  change writes a new one.
+  change writes a new one. With no room for the copy, the record is left alone and the change is
+  reported as not saved.
 - **A note for a highlight that is gone** (deleted in another tab while the note was typed) is
   reported as not saved, and the sheet stays open so the text can be copied.
 - **Several tabs.** Every change reads the record again first, and a tab reloads the list when another

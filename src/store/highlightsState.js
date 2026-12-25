@@ -30,11 +30,11 @@ const readStored = () => {
     record = raw ? JSON.parse(raw) : null
   } catch {
     // Nobody can read it. It is set aside before the next change writes over it; with no room
-    // for the copy, highlights go on working all the same.
+    // for the copy it is left alone, and a change is refused instead of written over it.
     try {
       globalThis.localStorage.setItem(`${HIGHLIGHTS_KEY}-unreadable`, raw ?? "")
     } catch {
-      // No room.
+      return null
     }
   }
   return record && record.version !== HIGHLIGHTS_VERSION
