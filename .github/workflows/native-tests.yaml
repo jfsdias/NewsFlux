@@ -6,6 +6,12 @@ on:
     paths:
       - "native/**"
       - ".github/workflows/native-tests.yaml"
+  # On main too: only its caches serve every pull request.
+  push:
+    branches: [main]
+    paths:
+      - "native/**"
+      - ".github/workflows/native-tests.yaml"
   workflow_dispatch:
 
 permissions:
@@ -63,6 +69,12 @@ jobs:
           -Dorg.gradle.internal.repository.max.retries=7
           -Dorg.gradle.internal.repository.initial.backoff=1000
 
+      - name: Fail when no test ran
+        run: |
+          count=$(cat native/android/app/build/test-results/testDebugUnitTest/*.xml | grep -c "<testcase")
+          echo "$count tests"
+          test "$count" -gt 0
+
   # The app needs Xcode 27, whose runner rarely comes and hangs with a simulator
   # (actions/runner-images#15553). These tests build only the code in Shared, so Xcode 26 will do.
   # The Apple silicon runners are short in number: jobs were dropped after a quarter of an hour.
@@ -96,6 +108,8 @@ jobs:
           -destination "platform=iOS Simulator,name=iPhone Air"
           -resultBundlePath "$RUNNER_TEMP/iphone.xcresult"
 
-      - name: Count the tests
-        if: always()
-        run: xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/iphone.xcresult" --compact | head -c 600
+      - name: Fail when no test ran
+        run: |
+          count=$(xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/iphone.xcresult" --compact | jq .passedTests)
+          echo "$count tests"
+          test "$count" -gt 0
