@@ -72,12 +72,22 @@ object SourceStories {
         return answer.copy(total = total.coerceAtLeast(0), stories = stories)
     }
 
-    /** The changes still in the queue win over a fresh answer of the server. */
-    private fun withQueue(store: Store, sourceId: Long, answer: SourceAnswer): SourceAnswer {
-        val queue = store.getQueue().toList()
-        if (queue.isEmpty()) return answer
+    /** What was read or saved between two states of the same kept answer, also when it was sent meanwhile. */
+    fun changesBetween(before: SourceAnswer?, after: SourceAnswer?): List<Change> {
+        if (before == null || after == null || before.fetchedAt != after.fetchedAt) return emptyList()
+        val left = after.stories.associateBy { it.id }
+        return before.stories.mapNotNull { then ->
+            val now = left[then.id] ?: return@mapNotNull Change(then.id, read = true)
+            Change(then.id, starred = now.starred).takeIf { now.starred != then.starred }
+        }
+    }
+
+    /** The changes waiting at the question or made [since], and the ones still in the queue, win over the server's answer. */
+    private fun withChanges(store: Store, sourceId: Long, answer: SourceAnswer, since: List<Change>): SourceAnswer {
+        val changes = ChangeQueue.merge(since, store.getQueue().toList())
+        if (changes.isEmpty()) return answer
         val snap = store.getSnapshot()
-        return queue.fold(answer) { a, c ->
+        return changes.fold(answer) { a, c ->
             applyChange(a, c, a.stories.any { it.id == c.id } || belongs(snap, sourceId, c.id))
         }
     }
@@ -115,6 +125,7 @@ object SourceStories {
             if (kept != null && fresh(kept, now())) return@withLock kept
             val current = session() ?: return@withLock kept
             if (store.isAuthInvalid()) return@withLock kept
+            val waiting = store.getQueue().toList()
             val answer = try {
                 fetch(current, sourceId)
             } catch (_: Exception) {
@@ -126,7 +137,8 @@ object SourceStories {
             when (answer) {
                 is MinifluxClient.FeedAnswer.Ok -> {
                     val fresh = SourceAnswer(now(), answer.total.coerceAtLeast(0), false, answer.stories.take(MAX_STORIES))
-                    val stored = withQueue(store, sourceId, fresh)
+                    val since = ChangeQueue.merge(waiting, changesBetween(kept, kept(store, sourceId)))
+                    val stored = withChanges(store, sourceId, fresh, since)
                     store.saveSourceAnswer(sourceId, stored)
                     stored
                 }

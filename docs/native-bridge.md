@@ -110,7 +110,7 @@ type Intelligence = {
 | `speechSkip`                                | `{ blocks }` or `{ items }`                                            | Moves by paragraphs or stories, positive or negative, clamped.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `speechSetRate`                             | `{ rate }`                                                             | 0.5 to 2, 1 is normal. Restarts the current chunk.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `speechState`                               | none                                                                   | `SpeechState`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `share`                                     | `{ title, url, text }`                                                 | System share sheet. `{ completed: boolean }`. `url` may be empty when `text` is not, as for the links of several stories. The iPhone rejects any other `url` that is not a web address with `INVALID_ARGUMENT`. Android checks neither and always answers `completed: true`.                                                                                                                                                                                                                                                                         |
+| `share`                                     | `{ title, url, text }`                                                 | System share sheet. `{ completed: boolean }`. `url` may be empty when `text` is not, as for the links of several stories. The iPhone rejects any other `url` that is not a web address with `INVALID_ARGUMENT`. Android checks neither and always answers `completed: true`. With a text alone, `title` is the name above it in the sheet, and the subject in Mail.                                                                                                                                                                                  |
 | `saveFile`                                  | `{ name, type, text }`                                                 | Hands a text file (settings backup, OPML) to the system share/save sheet from a temporary file that is deleted later. `{ completed: boolean }`. `name` is a plain file name without a path.                                                                                                                                                                                                                                                                                                                                                          |
 | `haptic`                                    | `{ kind }`                                                             | `selection`, `light`, `success` or `warning`. Respects the system setting.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `keepAwake`                                 | `{ on }`                                                               | Keeps the screen on while true; the app clears it in background.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -154,6 +154,9 @@ templates; the reader checks them again. `action` is "" or `listen` (read the Es
 Links: `newsflux://open/catch-up`, `newsflux://open/starred`, `newsflux://open/entry/<id>`,
 `newsflux://open/feed/<id>`, `newsflux://open/feed/<id>/entry/<id>`, `newsflux://open/listen`, `newsflux://subscribe?url=<encoded>`, and `feed:` / `feeds:` addresses.
 Unknown links open Home. Nothing in a link can change data without a tap in the app.
+
+A launch wins over the story the reader would open again by itself, whether it comes by the event or
+by `takeLaunch`.
 
 ## Summaries by the phone
 
@@ -259,13 +262,18 @@ Mark read and star: `PUT {server}/v1/entries` with `{ "entry_ids": [id], "status
 once; a failed request stays in a queue of at most 200, latest value per story and field wins, and
 is sent on the next refresh, next app start or when the network returns.
 
+An answer of the server may be older than a choice sent while it was on its way: the queue as it was
+when the question was asked, and what changed since then in the snapshot or in the kept answer of the
+source, win over the answer, even when already sent.
+
 ## Notifications
 
 - New stories: only entries with an id never seen before, from `feedIds`, at most 3 single
   notifications per refresh; the others share one with their titles. Enabling refreshes at once and only
   records what exists.
 - Digest: at each time, "Stories to catch up on", the unread count and up to 3 Essentials titles;
-  opens `/catch-up`. Uses the newest saved snapshot, refreshed first when the system allows.
+  opens `/catch-up`. Uses the newest saved snapshot, refreshed first when the system allows. On
+  Android a refresh that comes first does not move a digest already due to the next time.
 - Actions: Save, Mark as read, Listen. Tap opens `/entry/<id>`.
 - Tapping or acting removes the notification; a story read elsewhere loses its notification on the
   next refresh.

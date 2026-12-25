@@ -60,6 +60,7 @@ class Store(
         private const val K_AUTH_BAD = "auth_invalid"
         private const val K_NOTIF_ASKED = "notif_asked"
         private const val K_LAST_CHECK = "last_check"
+        private const val K_DIGEST_DUE = "digest_due"
         private const val K_SOURCES = "sources"
         private const val K_QUICK_SOURCES = "quick_sources"
         private const val K_ICON_MENU = "icon_menu"
@@ -92,9 +93,25 @@ class Store(
      * to be sent win. Returns what was actually stored.
      */
     fun publish(snapshot: Snapshot): Snapshot = synchronized(LOCK) {
-        val next = Merge.applyChanges(snapshot, getQueue().toList())
+        store(snapshot, getQueue().toList())
+    }
+
+    /**
+     * Stores what the server answered to a question asked when [before] was the
+     * snapshot and [waiting] the queue: that queue, and what was read or saved
+     * since then, are newer than the answer, even when already sent.
+     */
+    fun publishAnswer(before: Snapshot?, waiting: List<Change>, merge: (Snapshot?) -> Snapshot): Snapshot = synchronized(LOCK) {
+        val current = getSnapshot()
+        val since = ChangeQueue.merge(waiting, Merge.changesBetween(before, current))
+        store(merge(current), ChangeQueue.merge(since, getQueue().toList()))
+    }
+
+    // Called with LOCK held.
+    private fun store(snapshot: Snapshot, changes: List<Change>): Snapshot {
+        val next = Merge.applyChanges(snapshot, changes)
         kv.put(K_SNAPSHOT, next.toJson().toString())
-        next
+        return next
     }
 
     fun clearSnapshot() = synchronized(LOCK) { kv.put(K_SNAPSHOT, null) }
@@ -347,6 +364,10 @@ class Store(
     fun isAuthInvalid(): Boolean = kv.get(K_AUTH_BAD) == "1"
     fun setNotifAsked(v: Boolean) = synchronized(LOCK) { kv.put(K_NOTIF_ASKED, if (v) "1" else null) }
     fun isNotifAsked(): Boolean = kv.get(K_NOTIF_ASKED) == "1"
+
+    /** When the digest that is waiting should come, in milliseconds; null when none is. */
+    fun getDigestDue(): Long? = kv.get(K_DIGEST_DUE)?.toLongOrNull()
+    fun setDigestDue(at: Long?) = synchronized(LOCK) { kv.put(K_DIGEST_DUE, at?.toString()) }
 
     /** When the server last answered a refresh made by the phone itself, or "". */
     fun getLastCheck(): String = kv.get(K_LAST_CHECK) ?: ""

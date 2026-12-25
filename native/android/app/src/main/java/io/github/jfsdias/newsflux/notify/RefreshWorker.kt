@@ -78,7 +78,10 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
                 .enqueueUniquePeriodicWork(UNIQUE, androidx.work.ExistingPeriodicWorkPolicy.UPDATE, req)
         }
 
-        /** Sends what was read or saved outside the reader. */
+        /**
+         * Sends what was read or saved outside the reader. A new choice, or opening the app, does not wait
+         * for the pause after an earlier failure, which can be of hours.
+         */
         fun sendChanges(context: Context) {
             val request = androidx.work.OneTimeWorkRequestBuilder<ChangesWorker>()
                 .setConstraints(
@@ -90,7 +93,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
                 request.setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             }
             androidx.work.WorkManager.getInstance(context)
-                .enqueueUniqueWork("newsflux_changes", androidx.work.ExistingWorkPolicy.APPEND_OR_REPLACE, request.build())
+                .enqueueUniqueWork("newsflux_changes", androidx.work.ExistingWorkPolicy.REPLACE, request.build())
         }
 
         fun enqueueNow(context: Context) {
