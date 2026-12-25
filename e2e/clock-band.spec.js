@@ -181,3 +181,51 @@ test("CLOCK-BAND-reader-theme: the band wears the reading theme, in both readers
   expect(band).toBe(story)
   expect(band).not.toBe("rgb(255, 255, 255)")
 })
+
+test("CLOCK-BAND-reader-933: on a wide screen the bands keep to the story's column", async ({
+  mock,
+  openApp,
+}) => {
+  const page = await openStory({ mock, openApp }, SIZES[3], {
+    readerTheme: "sepia",
+    readerWideMode: "blurred",
+  })
+  await expect(page.getByTestId("immersive-backdrop")).toBeAttached()
+  await scrollStory(page, 400)
+  await expect(page.locator(EDGE)).toHaveCSS("opacity", "1")
+  const [story, ...bands] = await page.evaluate(() =>
+    [".imm-stage", ".reader-edge--top", ".reader-edge--bottom"].map((selector) => {
+      const { left, right } = document.querySelector(selector).getBoundingClientRect()
+      return { left, right }
+    }),
+  )
+  expect(story.left).toBeGreaterThan(0)
+  expect(bands).toEqual([story, story])
+})
+
+test("CLOCK-BAND-reader-style: the band waits for the headline after the reader's style changes", async ({
+  mock,
+  openApp,
+}) => {
+  const page = await openStory({ mock, openApp }, SIZES[1])
+  const setImmersive = (immersiveReader) =>
+    page.evaluate(
+      (value) => {
+        const newValue = JSON.stringify({ ...JSON.parse(localStorage.settings), ...value })
+        localStorage.setItem("settings", newValue)
+        dispatchEvent(new StorageEvent("storage", { key: "settings", newValue }))
+      },
+      { immersiveReader },
+    )
+  const immersive = page.locator(".article-content--immersive")
+  await setImmersive(false)
+  await expect(immersive).toHaveCount(0)
+  await setImmersive(true)
+  await expect(immersive).toHaveCount(1)
+  await scrollStory(page, 0)
+  await scrollStory(page, 30)
+  await page.waitForTimeout(300)
+  await expect(page.locator(EDGE)).toHaveCSS("opacity", "0")
+  await scrollStory(page, 400)
+  await expect(page.locator(EDGE)).toHaveCSS("opacity", "1")
+})

@@ -687,6 +687,8 @@ export const EXPECTED_SCENARIOS = [
   { id: "CLOCK-BAND-reader-420", state: "PASSED" },
   { id: "CLOCK-BAND-reader-475", state: "PASSED" },
   { id: "CLOCK-BAND-reader-704", state: "PASSED" },
+  { id: "CLOCK-BAND-reader-933", state: "PASSED" },
+  { id: "CLOCK-BAND-reader-style", state: "PASSED" },
   { id: "CLOCK-BAND-reader-theme", state: "PASSED" },
   { id: "HOME-SKEL-1-420", state: "PASSED" },
   { id: "HOME-SKEL-2-951", state: "PASSED" },

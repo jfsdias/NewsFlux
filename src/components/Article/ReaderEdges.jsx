@@ -15,13 +15,15 @@ const ReaderEdgesBase = ({ articleId, scrollRef }) => {
   useEffect(() => {
     const top = topRef.current
     const scrollElement = scrollRef.current?.getScrollElement?.()
-    const header = scrollElement?.querySelector(".article-header")
-    if (!top || !scrollElement || !header) {
+    if (!top || !scrollElement) {
       return
     }
     const update = () => {
-      const reached = header.getBoundingClientRect().top < top.getBoundingClientRect().bottom
-      top.dataset.over = String(scrollElement.scrollTop > 0 && reached)
+      // Looked up each time: changing the reader's style replaces the headline.
+      const headline = scrollElement.querySelector(".article-header")
+      const reached =
+        headline && headline.getBoundingClientRect().top < top.getBoundingClientRect().bottom
+      top.dataset.over = String(scrollElement.scrollTop > 0 && Boolean(reached))
     }
     update()
     scrollElement.addEventListener("scroll", update, { passive: true })

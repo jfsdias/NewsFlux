@@ -7,6 +7,12 @@
   background-color: var(--nf-surface-content);
 }
 
+/* Bars and Blurred: the story is a column (ImmersiveReader.css) and its sides reach the edges. */
+.article-content:is([data-wide-mode="bars"], [data-wide-mode="blurred"]) > .reader-edge {
+  max-width: 720px;
+  margin-inline: auto;
+}
+
 /* The last lines soften before the band. Not part of it: a finger there still reaches the text. */
 .reader-edge::after {
   position: absolute;
