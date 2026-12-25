@@ -272,7 +272,8 @@ test("contract preserves the 69 baseline identities and unique reviewed addition
         !id.startsWith("HOME-SKEL-") &&
         !id.startsWith("HOME-RANK-RETRY-") &&
         !id.startsWith("READER-TRACKING-") &&
-        !id.startsWith("LARGE-TEXT-"),
+        !id.startsWith("LARGE-TEXT-") &&
+        !id.startsWith("HIGHLIGHT-"),
     ).length,
     69,
   )
@@ -286,7 +287,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     states[state] = (states[state] ?? 0) + 1
   }
 
-  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 141)
+  assert.equal(E2E_SCENARIO_CONTRACT_VERSION, 142)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("RESILIENT-")).length, 3)
   assert.equal(
     EXPECTED_SCENARIOS.filter(
@@ -351,8 +352,9 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("AI-TAP-")).length, 1)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("DUP-GRID-")).length, 1)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MORNING-")).length, 8)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MAGAZINE-")).length, 18)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MAGAZINE-")).length, 19)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MORNING-DESK-")).length, 8)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HIGHLIGHT-")).length, 13)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-HOLD-")).length, 17)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-SUMMARIZE-")).length, 7)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("CATCH-UP-")).length, 1)
@@ -909,6 +911,9 @@ test("the frozen scenario inventory exactly matches discovered Playwright test i
         .toSorted(),
       [
         "CARD-QUICK-ACTIONS-01-18",
+        "HIGHLIGHT-9",
+        "HIGHLIGHT-10",
+        "MAGAZINE-SPREAD-STORY",
         ...[390, 951, 467, 1280].map((width) => `FULL-HEADLINES-${width}-catch-up-webkit`),
         ...["844x390", "390x844", "1280x800"].flatMap((size) =>
           ["drag", "keys"].flatMap((kind) =>
