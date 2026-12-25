@@ -41,15 +41,28 @@ final class SharedTests: XCTestCase {
         store.sent(store.read(.queue) ?? [])
         // The answer was made before the two choices.
         let answer = [story(1), story(2), story(3)]
-        let next = store.publishAnswer(since: before) { Refresher.merge($0, total: 3, unread: answer) }
+        let next = store.publishAnswer(since: before, waiting: []) { Refresher.merge($0, total: 3, unread: answer) }
         XCTAssertEqual(next.unread, 2)
         XCTAssertEqual(next.story(1)?.read, true)
         XCTAssertEqual(next.story(2)?.starred, true)
         XCTAssertEqual(store.snapshot, next)
         // Asked again after that, the server's answer is the newer one.
-        let later = store.publishAnswer(since: next) { Refresher.merge($0, total: 3, unread: answer) }
+        let later = store.publishAnswer(since: next, waiting: []) { Refresher.merge($0, total: 3, unread: answer) }
         XCTAssertEqual(later.unread, 3)
         XCTAssertEqual(later.story(1)?.read, false)
+    }
+
+    func testAChoiceWaitingAtTheQuestionAndSentMeanwhileStays() {
+        store.publish(snapshot([1, 2, 3]))
+        store.change(StoryChange(id: 1, read: true))
+        let waiting: [StoryChange] = store.read(.queue) ?? []
+        let before = store.snapshot
+        store.sent(waiting)
+        let next = store.publishAnswer(since: before, waiting: waiting) {
+            Refresher.merge($0, total: 3, unread: [story(1), story(2), story(3)])
+        }
+        XCTAssertEqual(next.unread, 2)
+        XCTAssertEqual(next.story(1)?.read, true)
     }
 
     func testQueueKeepsTheLatestValueAndItsLimit() {

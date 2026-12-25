@@ -82,7 +82,7 @@ object SourceStories {
         }
     }
 
-    /** The changes made since the question, and the ones still in the queue, win over the server's answer. */
+    /** The changes waiting at the question or made [since], and the ones still in the queue, win over the server's answer. */
     private fun withChanges(store: Store, sourceId: Long, answer: SourceAnswer, since: List<Change>): SourceAnswer {
         val changes = ChangeQueue.merge(since, store.getQueue().toList())
         if (changes.isEmpty()) return answer
@@ -125,6 +125,7 @@ object SourceStories {
             if (kept != null && fresh(kept, now())) return@withLock kept
             val current = session() ?: return@withLock kept
             if (store.isAuthInvalid()) return@withLock kept
+            val waiting = store.getQueue().toList()
             val answer = try {
                 fetch(current, sourceId)
             } catch (_: Exception) {
@@ -136,7 +137,8 @@ object SourceStories {
             when (answer) {
                 is MinifluxClient.FeedAnswer.Ok -> {
                     val fresh = SourceAnswer(now(), answer.total.coerceAtLeast(0), false, answer.stories.take(MAX_STORIES))
-                    val stored = withChanges(store, sourceId, fresh, changesBetween(kept, kept(store, sourceId)))
+                    val since = ChangeQueue.merge(waiting, changesBetween(kept, kept(store, sourceId)))
+                    val stored = withChanges(store, sourceId, fresh, since)
                     store.saveSourceAnswer(sourceId, stored)
                     stored
                 }

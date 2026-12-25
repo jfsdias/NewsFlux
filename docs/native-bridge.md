@@ -262,9 +262,9 @@ Mark read and star: `PUT {server}/v1/entries` with `{ "entry_ids": [id], "status
 once; a failed request stays in a queue of at most 200, latest value per story and field wins, and
 is sent on the next refresh, next app start or when the network returns.
 
-An answer of the server may be older than a choice made while it was on its way: what changed in the
-snapshot, or in the kept answer of a source, since the question was asked wins over the answer, even
-when it has already been sent.
+An answer of the server may be older than a choice sent while it was on its way: the queue as it was
+when the question was asked, and what changed since then in the snapshot or in the kept answer of the
+source, win over the answer, even when already sent.
 
 ## Notifications
 

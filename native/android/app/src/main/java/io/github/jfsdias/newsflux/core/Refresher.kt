@@ -93,6 +93,7 @@ class Refresher(private val context: Context, limitMs: Long = LIMIT_MS) {
         val session = creds.load() ?: return Outcome.NoSession
         if (store.isAuthInvalid()) return Outcome.AuthStopped
         if (!flushQueue()) return Outcome.AuthStopped
+        val waiting = store.getQueue().toList()
         val before = store.getSnapshot()
         val fetched = try {
             client.fetchUnread(session.server, session.token, maxOf(leftMs(), 1_000))
@@ -111,7 +112,7 @@ class Refresher(private val context: Context, limitMs: Long = LIMIT_MS) {
         if (store.isKeepArticles()) store.keepArticlesBody(body)
         val newStories = store.newIdsAmong(entries.map { it.id })
             .mapNotNull { id -> entries.firstOrNull { it.id == id } }
-        store.publishAnswer(before) { Merge.mergeSnapshot(it, total, entries, now) }
+        store.publishAnswer(before, waiting) { Merge.mergeSnapshot(it, total, entries, now) }
         store.markSeen(entries.map { it.id })
         return Outcome.Ok(newStories, entries, entries.size >= total)
     }

@@ -90,14 +90,27 @@ class StoreTest {
         store.change(Change(2, starred = true))
         store.sent(store.getQueue().toList())
         // The answer was made before the two choices.
-        val next = store.publishAnswer(before) { Merge.mergeSnapshot(it, 3, listOf(story(1), story(2), story(3)), "now") }
+        val next = store.publishAnswer(before, emptyList()) { Merge.mergeSnapshot(it, 3, listOf(story(1), story(2), story(3)), "now") }
         assertEquals(2, next.unread)
         assertEquals(true, next.story(1)?.read)
         assertEquals(true, next.story(2)?.starred)
         // Asked again after that, the server's answer is the newer one.
-        val later = store.publishAnswer(next) { Merge.mergeSnapshot(it, 3, listOf(story(1), story(2), story(3)), "now") }
+        val later = store.publishAnswer(next, emptyList()) { Merge.mergeSnapshot(it, 3, listOf(story(1), story(2), story(3)), "now") }
         assertEquals(3, later.unread)
         assertEquals(false, later.story(1)?.read)
+    }
+
+    @Test
+    fun aChoiceWaitingAtTheQuestionAndSentMeanwhileStays() {
+        val store = newStore()
+        store.publish(snapshot(listOf(1, 2, 3)))
+        store.change(Change(1, read = true))
+        val waiting = store.getQueue().toList()
+        val before = store.getSnapshot()
+        store.sent(waiting)
+        val next = store.publishAnswer(before, waiting) { Merge.mergeSnapshot(it, 3, listOf(story(1), story(2), story(3)), "now") }
+        assertEquals(2, next.unread)
+        assertEquals(true, next.story(1)?.read)
     }
 
     @Test
@@ -637,18 +650,19 @@ class SourceStoriesTest {
     }
 
     @Test
-    fun aChoiceMadeAndSentWhileTheSourceAnsweredStays() = runBlocking {
+    fun aChoiceSentWhileTheSourceAnsweredStays() = runBlocking {
         val store = Store(MemoryKv())
         val now = 60_000L
-        store.publish(snapshot(listOf(1, 2, 3))) // the test stories are of feed 7
-        store.saveSourceAnswer(7, SourceAnswer(now - 60_000, 3, false, listOf(story(1), story(2), story(3))))
+        store.publish(snapshot(listOf(1, 2, 3, 4))) // the test stories are of feed 7
+        store.saveSourceAnswer(7, SourceAnswer(now - 60_000, 4, false, listOf(story(1), story(2), story(3), story(4))))
+        store.change(Change(4, read = true)) // waiting when the server is asked
         val result = SourceStories.load(
             store, 7, session = { session }, now = { now },
             fetch = { _, _ ->
                 store.change(Change(1, read = true))
                 store.change(Change(2, starred = true))
                 store.sent(store.getQueue().toList())
-                MinifluxClient.FeedAnswer.Ok(3, listOf(story(1), story(2), story(3)))
+                MinifluxClient.FeedAnswer.Ok(4, listOf(story(1), story(2), story(3), story(4)))
             },
         )
         assertEquals(2, result?.total)

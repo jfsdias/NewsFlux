@@ -98,12 +98,12 @@ class Store(
 
     /**
      * Stores what the server answered to a question asked when [before] was the
-     * snapshot: what was read or saved since then is newer than the answer, even
-     * when it has already been sent.
+     * snapshot and [waiting] the queue: that queue, and what was read or saved
+     * since then, are newer than the answer, even when already sent.
      */
-    fun publishAnswer(before: Snapshot?, merge: (Snapshot?) -> Snapshot): Snapshot = synchronized(LOCK) {
+    fun publishAnswer(before: Snapshot?, waiting: List<Change>, merge: (Snapshot?) -> Snapshot): Snapshot = synchronized(LOCK) {
         val current = getSnapshot()
-        val since = Merge.changesBetween(before, current)
+        val since = ChangeQueue.merge(waiting, Merge.changesBetween(before, current))
         store(merge(current), ChangeQueue.merge(since, getQueue().toList()))
     }
 

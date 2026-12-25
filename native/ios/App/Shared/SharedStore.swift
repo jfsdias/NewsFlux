@@ -87,12 +87,15 @@ final class SharedStore: @unchecked Sendable {
         }
     }
 
-    /// Stores what the server answered to a question asked when `before` was the snapshot: what was
-    /// read or saved since then is newer than the answer, even when it has already been sent.
-    func publishAnswer(since before: Snapshot?, _ merge: (Snapshot?) -> Snapshot) -> Snapshot {
+    /// Stores what the server answered to a question asked when `before` was the snapshot and `waiting`
+    /// the queue: that queue, and what was read or saved since, are newer than the answer, even when sent.
+    func publishAnswer(
+        since before: Snapshot?, waiting: [StoryChange], _ merge: (Snapshot?) -> Snapshot
+    ) -> Snapshot {
         exclusively {
             let current = snapshot
-            let changes = Self.merge(current?.changes(since: before) ?? [], read(.queue) ?? [])
+            let since = Self.merge(waiting, current?.changes(since: before) ?? [])
+            let changes = Self.merge(since, read(.queue) ?? [])
             let next = merge(current).trimmed.applying(changes)
             write(.snapshot, next)
             return next

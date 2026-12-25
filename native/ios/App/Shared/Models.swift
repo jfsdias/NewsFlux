@@ -92,10 +92,9 @@ struct SourceAnswer: Codable, Hashable, Sendable {
 
     var unread: [Story] { stories.filter { !$0.read } }
 
-    /// What was read or saved in this same answer since `before`, also when it was sent meanwhile.
+    /// What was read or saved since `before`, also when it was sent meanwhile.
     func changes(since before: SourceAnswer?) -> [StoryChange] {
-        guard let before, before.fetched == fetched else { return [] }
-        return StoryChange.between(before.stories, stories)
+        before.map { StoryChange.between($0.stories, stories) } ?? []
     }
 
     func applying(_ changes: [StoryChange]) -> SourceAnswer {
