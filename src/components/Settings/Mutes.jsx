@@ -1,4 +1,4 @@
-import { Button, Input, Message, Typography } from "@arco-design/web-react"
+import { Button, Input, Message, Select, Typography } from "@arco-design/web-react"
 import { useStore } from "@nanostores/react"
 import { useState } from "react"
 
@@ -7,29 +7,48 @@ import SettingSection from "./SettingSection"
 
 import MuteDurationPicker from "@/components/Mutes/MuteDurationPicker"
 import MuteList from "@/components/Mutes/MuteList"
+import MutePreview from "@/components/Mutes/MutePreview"
 import { polyglotState } from "@/hooks/useLanguage"
-import { activeMutesState, addMuteRule, muteClockState, unmute } from "@/store/muteState"
-import { DEFAULT_MUTE_DURATION, getActiveMutes, MUTE_KINDS, parseMuteTerm } from "@/utils/mutes"
+import { catalogFeedsState } from "@/store/dataState"
+import {
+  activeMutesState,
+  addMuteRule,
+  muteClockState,
+  muteScopeState,
+  unmute,
+} from "@/store/muteState"
+import includesIgnoreCase from "@/utils/filter"
+import { DEFAULT_MUTE_DURATION, getMuteName, MUTE_KINDS, parseMuteTerm } from "@/utils/mutes"
 
 import "@/components/Mutes/Mutes.css"
 
-// Settings > Reading > Mutes: add a word or phrase, see the active mutes with their remaining
-// time and unmute. Sources are muted from the entry and reader menus.
+// No feed has this id.
+const ALL_SOURCES = 0
+
+// Settings > Reading > Mutes: add a word or phrase, for every source or one, see the active mutes
+// with their remaining time and unmute. Whole sources are muted from the entry and reader menus.
 const Mutes = () => {
   const { polyglot } = useStore(polyglotState)
   const active = useStore(activeMutesState)
   const now = useStore(muteClockState)
-  const [term, setTerm] = useState("")
+  const feeds = useStore(catalogFeedsState)
+  const scope = useStore(muteScopeState)
+  const [text, setText] = useState("")
+  const [feedId, setFeedId] = useState(ALL_SOURCES)
   const [duration, setDuration] = useState(DEFAULT_MUTE_DURATION)
-  const canAdd = parseMuteTerm(term) !== ""
+  const term = parseMuteTerm(text)
+  const feed = feeds.find(({ id }) => id === feedId)
 
   const handleAdd = () => {
-    if (!canAdd) {
+    if (!term) {
       return
     }
-    addMuteRule({ kind: MUTE_KINDS.WORD, term, duration })
-    Message.success(polyglot.t("mutes.added", { name: parseMuteTerm(term) }))
-    setTerm("")
+    const mute = feed
+      ? { kind: MUTE_KINDS.SOURCE_WORD, term, feedId: feed.id, scope, title: feed.title }
+      : { kind: MUTE_KINDS.WORD, term }
+    addMuteRule({ ...mute, duration })
+    Message.success(polyglot.t("mutes.added", { name: getMuteName(mute, polyglot) }))
+    setText("")
   }
 
   return (
@@ -50,14 +69,34 @@ const Mutes = () => {
             className="mute-add-form__input"
             maxLength={80}
             placeholder={polyglot.t("mutes.word_placeholder")}
-            value={term}
-            onChange={setTerm}
+            value={text}
+            onChange={setText}
             onPressEnter={handleAdd}
           />
+          <Select
+            showSearch
+            aria-label={polyglot.t("mutes.where_label")}
+            className="mute-add-form__source"
+            disabled={!scope}
+            triggerProps={{ className: "mute-source-select-popup" }}
+            value={feed?.id ?? ALL_SOURCES}
+            filterOption={(inputValue, option) =>
+              includesIgnoreCase(option.props.children, inputValue)
+            }
+            onChange={setFeedId}
+          >
+            <Select.Option value={ALL_SOURCES}>{polyglot.t("mutes.where_all")}</Select.Option>
+            {feeds.map(({ id, title }) => (
+              <Select.Option key={id} value={id}>
+                {title}
+              </Select.Option>
+            ))}
+          </Select>
           <MuteDurationPicker value={duration} onChange={setDuration} />
+          <MutePreview feedId={feed?.id} term={term} />
           <Button
             className="mute-add-form__submit"
-            disabled={!canAdd}
+            disabled={!term}
             htmlType="submit"
             type="primary"
           >

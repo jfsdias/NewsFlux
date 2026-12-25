@@ -65,11 +65,30 @@
   flex-direction: column;
   gap: 12px;
   align-items: flex-start;
+  /* One width, so the preview does not push the text beside it when it comes. */
+  width: 360px;
   max-width: 100%;
 }
 
-.mute-add-form__input {
-  max-width: 360px;
+@media (min-width: 769px) {
+  .setting-row:has(.mute-add-form) {
+    align-items: flex-start;
+  }
+}
+
+/* The name of a source is never cut. */
+.mute-add-form__source .arco-select-view-value,
+.mute-source-select-popup .arco-select-option {
+  height: auto;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.mute-source-select-popup .arco-select-option {
+  display: flex;
+  align-items: center;
+  padding-block: 6px;
 }
 
 .mute-add-form__hint,
@@ -78,9 +97,43 @@
   margin-top: 8px;
 }
 
-.mute-duration-picker {
+.mute-picker {
   display: flex;
   flex-wrap: wrap;
+}
+
+/* Header and buttons stay in view on a short screen: only the text between them scrolls. Arco's
+   focus lock wraps the three. */
+.mute-dialog > [data-focus-lock-disabled] {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 16px);
+  max-height: calc(
+    100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
+}
+
+.mute-dialog .arco-modal-header,
+.mute-dialog .arco-modal-footer {
+  flex: 0 0 auto;
+}
+
+/* The title has the name of the source: a long one takes more lines. */
+.mute-dialog .arco-modal-header {
+  padding-block: 10px;
+  height: auto;
+  min-height: 48px;
+}
+
+.mute-dialog .arco-modal-content {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.mute-dialog__what,
+.mute-dialog__word {
+  margin-bottom: 12px;
 }
 
 .mute-dialog__description {
@@ -101,12 +154,25 @@
   overflow-wrap: anywhere;
 }
 
+.mute-preview {
+  color: var(--color-text-2);
+}
+
+.mute-dialog .mute-preview {
+  margin-top: 16px;
+}
+
+.mute-preview__status {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
 @media (pointer: coarse) {
   .muted-notice__action,
   .mute-list__unmute,
   .mute-add-form__submit,
   .mute-dialog__button,
-  .mute-duration-picker .arco-radio-button {
+  .mute-picker .arco-radio-button {
     min-width: 44px;
     min-height: 44px;
   }
@@ -115,7 +181,7 @@
     min-height: 44px;
   }
 
-  .mute-duration-picker .arco-radio-button {
+  .mute-picker .arco-radio-button {
     display: inline-flex;
     align-items: center;
   }

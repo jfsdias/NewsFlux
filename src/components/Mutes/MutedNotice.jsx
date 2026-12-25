@@ -9,7 +9,7 @@ import AccessibleModal from "@/components/ui/AccessibleModal"
 import { polyglotState } from "@/hooks/useLanguage"
 import { mutedProjectionState } from "@/store/contentState"
 import { muteClockState, muteState, pruneExpiredMutes, unmute } from "@/store/muteState"
-import { getNextMuteExpiry, MUTE_KINDS } from "@/utils/mutes"
+import { getMuteName, getNextMuteExpiry } from "@/utils/mutes"
 
 import "./Mutes.css"
 
@@ -67,14 +67,7 @@ const MutedNotice = () => {
 
   const handleUnmute = (mute) => {
     unmute(mute.id)
-    Message.info(
-      polyglot.t("mutes.removed", {
-        name:
-          mute.kind === MUTE_KINDS.WORD
-            ? mute.term
-            : mute.title || polyglot.t("mutes.source_unknown"),
-      }),
-    )
+    Message.info(polyglot.t("mutes.removed", { name: getMuteName(mute, polyglot) }))
   }
 
   return (
