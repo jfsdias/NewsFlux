@@ -36,7 +36,11 @@ test("only the Miniflux stand-in is let in, where any https address already is",
 test("a header block that cannot be read whole stops the run", () => {
   const policy = `Content-Security-Policy "default-src 'self'"`
 
-  assert.throws(() => readCaddyHeaders(":2000\n"), /no site-wide header block/u)
+  assert.throws(() => readCaddyHeaders(":2000\n"), /one site-wide header block/u)
+  assert.throws(
+    () => readCaddyHeaders(`${site([policy])}header X-Frame-Options DENY\n`),
+    /one site-wide header block/u,
+  )
   assert.throws(() => readCaddyHeaders(site(["X-Frame-Options DENY"])), /no Content-Security/u)
   assert.throws(() => readCaddyHeaders(site([policy, "-Server"])), /Unknown line/u)
   assert.throws(

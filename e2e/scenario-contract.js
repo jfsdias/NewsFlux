@@ -722,6 +722,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "READER-VIDEO-1-420", state: "PASSED" },
   { id: "READER-VIDEO-2-420", state: "PASSED" },
   { id: "SECURITY-HEADERS-1", state: "PASSED" },
+  { id: "SECURITY-HEADERS-2", state: "PASSED" },
   { id: "VISUAL-CLOSE-1-420", state: "PASSED" },
   { id: "VISUAL-CLOSE-2-420", state: "PASSED" },
   { id: "VISUAL-CLOSE-3-420", state: "PASSED" },

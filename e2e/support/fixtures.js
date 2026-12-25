@@ -208,7 +208,8 @@ export const test = base.extend({
         storageState,
       })
       contexts.push(context)
-      blockedByPolicy.push(await watchSecurityPolicy(context))
+      const blocked = await watchSecurityPolicy(context)
+      blockedByPolicy.push(blocked)
       await context.addInitScript((shown) => {
         if (localStorage.getItem("home-essentials-enabled") === null) {
           localStorage.setItem("home-essentials-enabled", shown ? "1" : "0")
@@ -255,7 +256,7 @@ export const test = base.extend({
       if (path) {
         await page.goto(path)
       }
-      return { context, page, errors }
+      return { context, page, errors, blocked }
     }
 
     await use(open)

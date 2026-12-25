@@ -13,8 +13,8 @@ const PLACEHOLDER = /\{\$[A-Z_]+:([^{}]*)\}/gu
  */
 export const readCaddyHeaders = (caddyfile) => {
   const block = /^header \{\n([\s\S]*?)^\}/mu.exec(caddyfile)?.[1]
-  if (!block) {
-    throw new Error("The Caddyfile has no site-wide header block")
+  if (!block || caddyfile.match(/^header\b/gmu).length !== 1) {
+    throw new Error("The Caddyfile must have one site-wide header block, and nothing beside it")
   }
 
   const headers = {}
