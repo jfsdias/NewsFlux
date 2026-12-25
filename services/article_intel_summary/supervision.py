@@ -30,12 +30,16 @@ class Deadline:
             except RuntimeError:
                 pass
 
-    def begin_inference(self, timeout: float, *, reserve_seconds: float = 0):
-        if self.remaining() < timeout + reserve_seconds:
+    def begin_inference(self, timeout: float, *, reserve_seconds: float = 0, minimum: float | None = None) -> float:
+        """Start the model's share of the request and return its length: `timeout`, or what is left
+        after the reserve when that is shorter but not below `minimum` (default: no less than `timeout`)."""
+        granted = min(timeout, self.remaining() - reserve_seconds)
+        if granted < (timeout if minimum is None else min(minimum, timeout)):
             raise OperationDeadline()
         with self._lock:
-            self._inference_end = time.monotonic() + timeout
+            self._inference_end = time.monotonic() + granted
         self._notify()
+        return granted
 
     def end_inference(self):
         with self._lock:

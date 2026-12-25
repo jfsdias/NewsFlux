@@ -81,6 +81,29 @@
   transform: translate(-50%, -30%) rotate(-135deg);
 }
 
+/* Touch: the field is a button that opens the list in its own page (ModelSheetPicker). */
+.ai-model-sheet-button {
+  color: var(--color-text-1);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--mobile-form-font-size);
+  gap: 8px;
+  min-height: var(--mobile-form-control-size);
+  padding: 8px 12px;
+  text-align: start;
+}
+
+.ai-model-sheet-button__value {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ai-model-sheet-button .arco-icon {
+  color: var(--color-text-2);
+  flex: none;
+}
+
 .ai-model-combobox__listbox {
   background: var(--color-bg-popup);
   border: 1px solid var(--color-border-2);

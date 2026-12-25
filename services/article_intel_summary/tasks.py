@@ -686,9 +686,7 @@ class AiTaskService:
         return self.router.adapter_for(model_id)
 
     def _infer(self, adapter, model_input, deadline, reserve):
-        timeout = self.summary_service.timeout_seconds
-        if deadline is not None:
-            deadline.begin_inference(timeout, reserve_seconds=reserve)
+        timeout = self.summary_service.begin_model_calls(deadline, reserve)
         try:
             if hasattr(adapter, "settings"):
                 return adapter.summarize(model_input, timeout_seconds=timeout, deadline=deadline)

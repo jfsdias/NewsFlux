@@ -53,7 +53,8 @@ FAKE_DOCKER = textwrap.dedent(r'''
         done
         shift 2 # container, python
         # As in the container: the probe sees the service's own environment.
-        cd "$FAKE_STUBS" && exec env NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER=npm "${vars[@]}" "$FAKE_PYTHON" "$@" ;;
+        cd "$FAKE_STUBS" && exec env NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER=npm \
+          NEWSFLUX_AI_LITELLM_BASE_URL=https://litellm.old.test "${vars[@]}" "$FAKE_PYTHON" "$@" ;;
       inspect)
         case "$args" in
           *State.Health.Status*) echo healthy ;;
@@ -126,12 +127,18 @@ STUBS = {
 def gateway_getter(base, peer, key):
     assert (peer, key) == ("npm", "{SECRET}")
     def get(path):
-        assert path == "/v1/models"
         import os
         if base == os.environ.get("FAKE_LITELLM_REFUSES"):
             raise RuntimeError(f"HTTP_403 {{key}}")
-        return {{"data": [{{"id": "model"}}]}}
+        if path == "/model/info":
+            return {{"data": [{{"model_name": "model", "model_info": {{"mode": "chat"}}}},
+                              {{"model_name": "embedder", "model_info": {{"mode": "embedding"}}}}]}}
+        assert path == "/v1/models"
+        return {{"data": [{{"id": "model"}}, {{"id": "embedder"}}]}}
     return get
+
+def discovered_model_id(alias):
+    return {{"model": "gw-00000000000a", "embedder": "gw-00000000000b"}}[alias]
 ''',
     "services/article_intel_summary/cost_authority.py": f'''
 def effective_virtual_key(values):
@@ -239,6 +246,38 @@ class SummaryAddressesTests(unittest.TestCase):
             self.assertEqual(self.live(), expected)
         self.assertIn("CODE=NOTHING_TO_ROLL_BACK", self.op("rollback-summary-addresses")[1])
 
+    def test_the_time_limit_and_the_default_model_change_the_same_way(self):
+        change = {"SUMMARY_SET_INFERENCE_TIMEOUT_SECONDS": "40", "SUMMARY_SET_DEFAULT_MODEL_ID": "gw-00000000000a"}
+        code, out = self.op("summary-addresses", **change)
+        self.assertEqual(code, 0, out)
+        self.assertIn("SUMMARY_DEFAULT_MODEL=PASS mode=chat", out)
+        self.assertEqual(self.live(), {**OLD, "NEWSFLUX_AI_INFERENCE_TIMEOUT_SECONDS": "40",
+                                       "NEWSFLUX_AI_DEFAULT_MODEL_ID": "gw-00000000000a"})
+        code, out = self.op("rollback-summary-addresses")
+        self.assertEqual((code, self.live()), (0, OLD), out)
+
+        for name, value, reason in (
+            ("SUMMARY_SET_INFERENCE_TIMEOUT_SECONDS", "4", "INPUT_INVALID"),
+            ("SUMMARY_SET_INFERENCE_TIMEOUT_SECONDS", "46", "INPUT_INVALID"),
+            ("SUMMARY_SET_INFERENCE_TIMEOUT_SECONDS", "", "INPUT_INVALID"),
+            ("SUMMARY_SET_DEFAULT_MODEL_ID", "a/model:free", "INPUT_INVALID"),
+            ("SUMMARY_SET_DEFAULT_MODEL_ID", "gw-00000000000c", "NEW_ADDRESS_OR_MODEL_DOES_NOT_ANSWER"),
+            ("SUMMARY_SET_DEFAULT_MODEL_ID", "gw-00000000000b", "NEW_ADDRESS_OR_MODEL_DOES_NOT_ANSWER"),
+        ):
+            with self.subTest(name=name, value=value):
+                code, out = self.op("summary-addresses", **{name: value})
+                self.assertIn(f"CODE={reason}", out)
+                self.assertEqual((code, self.live()), (1, OLD))
+
+    def test_a_limit_that_would_switch_off_the_free_legacy_model_is_refused(self):
+        for authority, value, expected in (("", "26", 1), ("", "25", 0), ("litellm_key", "40", 0)):
+            env = {**OLD, "NEWSFLUX_AI_LITELLM_MODEL_CHOICE": "s5-free", "NEWSFLUX_AI_MODEL_AUTHORITY": authority}
+            self.state.write_text(json.dumps({"id": "container", "env": env}))
+            with self.subTest(authority=authority, value=value):
+                code, out = self.op("preflight-summary-addresses", SUMMARY_SET_INFERENCE_TIMEOUT_SECONDS=value)
+                self.assertEqual(code, expected, out)
+                self.assertEqual("CODE=S5_FREE_ACCEPTS_AT_MOST_25_SECONDS" in out, expected == 1, out)
+
     def test_a_failed_recheck_restores_the_previous_addresses(self):
         code, out = self.op("summary-addresses", FAKE_IGNORES_FORMER="1", **MOVE)
         self.assertEqual(code, 1, out)
@@ -274,8 +313,8 @@ class SummaryAddressesTests(unittest.TestCase):
 
     def test_blockers_change_nothing(self):
         cases = (
-            ({"FAKE_LOGIN_PAGE": "https://miniflux.new.test"}, "NEW_ADDRESS_DOES_NOT_ANSWER"),
-            ({"FAKE_LITELLM_REFUSES": "https://litellm.new.test"}, "NEW_ADDRESS_DOES_NOT_ANSWER"),
+            ({"FAKE_LOGIN_PAGE": "https://miniflux.new.test"}, "NEW_ADDRESS_OR_MODEL_DOES_NOT_ANSWER"),
+            ({"FAKE_LITELLM_REFUSES": "https://litellm.new.test"}, "NEW_ADDRESS_OR_MODEL_DOES_NOT_ANSWER"),
             ({"FAKE_ORIGIN_ELSEWHERE": "https://news.new.test"}, "ORIGIN_DOES_NOT_REACH_SUMMARY"),
             ({"FAKE_REVISION": "0" * 40}, "SUMMARY_NOT_ON_APPROVED_SHA"),
             ({"SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS": ""}, "ADDRESS_IN_USE_MISSING_FROM_FORMER_LIST"),

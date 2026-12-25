@@ -87,3 +87,28 @@ export const filterModelOptions = (options, query) => {
         .includes(needle),
   )
 }
+
+const cannotRun = (row) => row.type === "model" && !row.model.available
+
+/**
+ * Rows of the touch picker. A gateway name is "maker/model": the model is what tells rows apart, so
+ * it is the title and the maker goes under it. What cannot run comes last, with its reason (the
+ * description the caller wrote); "Available" on every other row would say nothing.
+ */
+export const touchModelRows = (options) => {
+  const rows = options.map((option) => {
+    if (option.type !== "model") {
+      return { ...option, name: option.label, detail: option.description ?? null }
+    }
+    const cut = option.label.lastIndexOf("/")
+    const maker = cut > 0 ? option.label.slice(0, cut) : option.model.provider
+    return {
+      ...option,
+      name: option.label.slice(cut + 1) || option.label,
+      detail: option.model.available
+        ? `${maker}${option.sameLabel ? ` · ${option.value}` : ""}`
+        : option.description,
+    }
+  })
+  return [...rows.filter((row) => !cannotRun(row)), ...rows.filter((row) => cannotRun(row))]
+}

@@ -1012,16 +1012,18 @@ class LegacyMigrationTests(LegacyFixture, unittest.TestCase):
         def run():
             barrier.wait()
             try:
-                results.append(self.store().migrate_legacy_policy("bootstrap", token, "MIGRATE-LEGACY-POLICY")["revision"])
-            except ManagedSettingsError as error:
-                results.append(error.code)
+                self.store().migrate_legacy_policy("bootstrap", token, "MIGRATE-LEGACY-POLICY")
+                results.append("committed")
+            except ManagedSettingsError:
+                # A conflict, or unavailable while the other one is between its two writes: refused either way.
+                results.append("refused")
 
         threads = [threading.Thread(target=run) for _ in range(2)]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join()
-        self.assertEqual(sorted(r == "CONFIG_CONFLICT" for r in results), [False, True])
+        self.assertEqual(sorted(results), ["committed", "refused"])
 
     def test_settings_write_failure_during_migration_leaves_bootstrap_authoritative(self):
         store = self.store()

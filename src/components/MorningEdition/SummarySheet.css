@@ -10,6 +10,9 @@
   max-width: 100%;
   max-height: calc(100dvh - 32px);
   margin: 0;
+  /* Beside the camera and the clock where they are at the side (closed iPhone Duo). */
+  padding-inline: env(safe-area-inset-left, 0px) var(--sheet-inset-end);
+  --sheet-inset-end: env(safe-area-inset-right, 0px);
   overflow: auto;
   border-radius: var(--me-radius-sheet) var(--me-radius-sheet) 0 0;
   background: var(--nf-surface-elevated);
@@ -168,12 +171,17 @@
 
 @media (min-width: 600px) {
   .arco-modal-wrapper.summary-sheet-wrap .arco-modal {
-    right: auto;
+    right: env(safe-area-inset-right, 0px);
     bottom: 16px;
-    left: 50%;
-    width: 560px !important;
-    margin-left: -280px;
+    left: env(safe-area-inset-left, 0px);
+    width: min(
+      560px,
+      100% - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)
+    ) !important;
+    margin-inline: auto;
+    padding-inline: 0;
     border-radius: var(--me-radius-sheet);
+    --sheet-inset-end: 0px;
   }
 }
 
@@ -195,7 +203,7 @@ body:has(.app[data-book-fold]) .arco-modal-wrapper.summary-sheet-wrap .arco-moda
 
 body:has(.app[data-book-fold]) .arco-modal-wrapper.summary-sheet-wrap--right .arco-modal {
   left: calc(var(--nf-fold-right) + 16px);
-  max-width: calc(100vw - var(--nf-fold-right) - 32px);
+  max-width: calc(100vw - var(--nf-fold-right) - 32px - env(safe-area-inset-right, 0px));
 }
 
 body:has(.app[data-book-fold]):has(.imm-chrome:not(.imm-chrome--bar))

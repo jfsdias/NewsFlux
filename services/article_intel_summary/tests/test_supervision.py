@@ -13,12 +13,19 @@ class SupervisorTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(OperationDeadline):
             deadline.begin_inference(0.8, reserve_seconds=0.3)
 
+    async def test_inference_takes_what_is_left_down_to_the_minimum(self):
+        self.assertEqual(Deadline(10).begin_inference(4, reserve_seconds=3, minimum=2), 4)
+        self.assertAlmostEqual(Deadline(10).begin_inference(9, reserve_seconds=3, minimum=2), 7, delta=0.2)
+        with self.assertRaises(OperationDeadline):
+            Deadline(10).begin_inference(9, reserve_seconds=9, minimum=2)
+
     async def test_inference_phase_expiry_is_observed_by_worker(self):
         deadline = Deadline(1)
         deadline.begin_inference(0.001)
         await asyncio.sleep(0.01)
         with self.assertRaises(OperationDeadline):
             deadline.remaining()
+
     async def test_expired_http_wait_retains_capacity_until_worker_finishes(self):
         supervisor = Supervisor(limit=1)
         started, release, finished = threading.Event(), threading.Event(), threading.Event()

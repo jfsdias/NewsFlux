@@ -97,7 +97,8 @@ enum SummaryText {
             .map { line in
                 var line = line.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces)
                 line = line.replacing(#/^#+\s*/#, with: "")
-                return line.replacing(#/^(?:[-*•–]|\d{1,2}[.)])(?:\s+|$)/#, with: "- ")
+                // Some answers carry two marks, as in "• - a point".
+                return line.replacing(#/^(?:\d{1,2}[.)](?:\s+|$)|(?:[-*•–](?:\s+|$))+)/#, with: "- ")
             }
             .filter { !$0.isEmpty && $0 != "- " }
             .joined(separator: "\n")

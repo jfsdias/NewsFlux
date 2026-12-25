@@ -27,7 +27,11 @@ const SummaryView = ({ articleSummary, entry, inReader, onClose, onLater, onRead
   const { canSummarize, otherEngine, status, summarize } = articleSummary
   const isLoading = status === "loading"
   const needsSetup = isNative && !canSummarize
-  const canRetry = status === "error" || status === "model_unavailable"
+  // No answer from the server's model: ask again or choose another one.
+  const needsModel =
+    ["model_unavailable", "unavailable"].includes(status) ||
+    articleSummary.errorCode === "SUMMARY_BUSY"
+  const canRetry = status === "error" || needsModel
   const canWriteAgain = status === "complete" && articleSummary.provenance === "device"
   const source = entry.feed?.title
 
@@ -85,7 +89,7 @@ const SummaryView = ({ articleSummary, entry, inReader, onClose, onLater, onRead
               </div>
             )}
             <ArticleSummaryStates articleSummary={articleSummary} polyglot={polyglot} />
-            {(canWriteAgain || otherEngine) && (
+            {(canWriteAgain || otherEngine || needsModel) && (
               <div className="summary-sheet__engines">
                 {canWriteAgain && (
                   <button
@@ -105,9 +109,13 @@ const SummaryView = ({ articleSummary, entry, inReader, onClose, onLater, onRead
                     {polyglot.t(`article_intelligence.use_${otherEngine}`)}
                   </button>
                 )}
-                {canWriteAgain && (
+                {(canWriteAgain || needsModel) && (
                   <SummarySettingsButton
-                    label={polyglot.t("article_intelligence.device_priorities")}
+                    label={polyglot.t(
+                      needsModel
+                        ? "article_intelligence.choose_model"
+                        : "article_intelligence.device_priorities",
+                    )}
                     onLeave={onClose}
                   />
                 )}

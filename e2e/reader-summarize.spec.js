@@ -113,7 +113,14 @@ const openReader = async (
   openApp,
   mock,
   viewport,
-  { provisionedApiKey = true, theme, immersive = false, answer = false, settings = {} } = {},
+  {
+    provisionedApiKey = true,
+    theme,
+    immersive = false,
+    answer = false,
+    slow = false,
+    settings = {},
+  } = {},
 ) => {
   await mock.dataset("morning")
   const opened = await openApp({
@@ -140,6 +147,17 @@ const openReader = async (
         status: 200,
         contentType: "application/json",
         body: JSON.stringify(catalog),
+      })
+    }
+    if (slow && path.endsWith("/summary")) {
+      return route.fulfill({
+        status: 504,
+        contentType: "application/json",
+        body: JSON.stringify({
+          schema_version: "1",
+          request_id: JSON.parse(route.request().postData()).request_id,
+          error: { code: "SUMMARY_BUSY", retryable: false },
+        }),
       })
     }
     if (answer && path.endsWith("/summary")) {
@@ -420,4 +438,34 @@ test("READER-SUMMARIZE-5: one tap on the rail's Summarize sends and the sheet sh
   await expect(sheet(page)).toContainText(SUMMARY_TEXT)
   expect(summaryRequests.filter((path) => path.endsWith("/summary"))).toHaveLength(1)
   expect(errors).toEqual([])
+})
+
+test("READER-SUMMARIZE-6: a slow model says so and offers another try or another model", async ({
+  mock,
+  openApp,
+}) => {
+  const { page, summaryRequests } = await openReader(openApp, mock, COMPACT, {
+    theme: "dark",
+    answer: true,
+    slow: true,
+  })
+  const button = page
+    .getByTestId("reader-action-bar")
+    .getByRole("button", { name: "Summarize", exact: true })
+  if (!AI_BUILD) {
+    await expect(button).toHaveCount(0)
+    return
+  }
+  await button.click()
+  await expect(sheet(page)).toContainText("The model took too long or the server is busy.")
+  const asked = () => summaryRequests.filter((path) => path.endsWith("/summary")).length
+  expect(asked()).toBe(1)
+  await sheet(page).getByRole("button", { name: "Try again" }).click()
+  await expect.poll(asked).toBe(2)
+  const choose = sheet(page).getByRole("button", { name: "Choose a model" })
+  await expectTarget(choose)
+  await shoot(page, "summary-sheet-slow-466-dark")
+  await choose.click()
+  await expect(sheet(page)).toBeHidden()
+  await expect(page.getByRole("dialog", { name: "Settings" })).toContainText("AI model")
 })

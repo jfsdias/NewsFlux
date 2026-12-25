@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import { filterModelOptions } from "@/utils/summary-model-options"
 
 /**
- * Searchable model picker: WAI-ARIA editable combobox with a list popup (input + listbox,
+ * Searchable model picker for a mouse (ModelSheetPicker is the touch one): WAI-ARIA editable combobox with a list popup (input + listbox,
  * aria-activedescendant). The list opens in the page flow, under the field, so the settings
  * modal's scroll area never clips it. Disabled options stay listed and announced, but cannot be
  * chosen.
@@ -67,9 +67,7 @@ const ModelCombobox = ({ details, label, noResults, onChange, options, placehold
     if (!option || option.disabled) {
       return
     }
-    if (option.value !== value) {
-      onChange(option.value)
-    }
+    onChange(option.value)
     closeList()
   }
 
