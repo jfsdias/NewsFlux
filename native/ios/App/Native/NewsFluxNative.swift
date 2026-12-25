@@ -9,7 +9,7 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     let jsName = "NewsFluxNative"
     let pluginMethods: [CAPPluginMethod] = [
         "setSession", "clearSession", "publishSnapshot", "getSnapshot", "publishSources", "setQuickSources", "keepArticles", "takeArticles",
-        "request", "speechStart", "speechPause",
+        "fetchImage", "request", "speechStart", "speechPause",
         "speechResume", "speechStop", "speechSkip", "speechSetRate", "speechState", "share", "saveFile", "haptic",
         "keepAwake", "setReading", "setAppearance", "notificationStatus", "requestNotifications", "setNotifications",
         "testNotification", "openNotificationSettings", "intelligence", "summarize", "cancelSummary", "setSummaryStyle",
@@ -109,7 +109,10 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     @objc func keepArticles(_ call: CAPPluginCall) {
         guard let on = call.getBool("on") else { return invalid(call) }
         SharedStore.shared.save(.keep, on)
-        if !on { SharedStore.shared.remove(.articles) }
+        if !on {
+            SharedStore.shared.remove(.articles)
+            SharedStore.shared.pictures.clear()
+        }
         call.resolve()
     }
 
@@ -119,6 +122,21 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
             "receivedAt": kept?.received.formatted(.iso8601) ?? "",
             "body": kept.map { String(decoding: $0.body, as: UTF8.self) } ?? "",
         ])
+    }
+
+    /// A picture of a story for the offline copy: the one the refresh kept, else from its site. With
+    /// `kept` only the first, and it stays kept.
+    @objc func fetchImage(_ call: CAPPluginCall) {
+        guard let url = call.getString("url") else { return invalid(call) }
+        let onlyKept = call.getBool("kept") ?? false
+        Task {
+            let store = SharedStore.shared
+            var picture = store.pictures.kept(url)
+            if picture == nil, !onlyKept { picture = await OfflinePictures.load(url) }
+            guard let picture else { return self.fail(call, "UNAVAILABLE") }
+            if !onlyKept, store.read(.keep, as: Bool.self) == true { store.pictures.handedOver(url) }
+            call.resolve(["type": picture.type, "data": picture.data.base64EncodedString()])
+        }
     }
 
     @objc func request(_ call: CAPPluginCall) {

@@ -6,9 +6,12 @@ import process from "node:process"
 // eslint-disable-next-line import/no-relative-parent-imports -- the E2E server must independently verify the exact shared build helper before serving.
 import { writeServerProvenance } from "#scripts/e2e-provenance.js"
 
+import { appSecurityHeaders } from "./security-headers.js"
+
 /**
- * Serves the production build the way the repository Caddyfile does: SPA fallback for navigation
- * paths, a real 404 for missing build assets, and no CORS headers. `vite preview` is not used: it
+ * Serves the production build the way the live Caddyfile does: SPA fallback for navigation paths, a
+ * real 404 for missing build assets, no CORS headers, and its security headers on every answer, so
+ * a scenario fails when the policy would block something. `vite preview` is not used: it
  * answers with `Vary: Origin`, and with it the offline reload scenario (F13-1) failed because the
  * service worker's cached assets were not served. The repository Caddyfile sends no such header, so
  * the PWA scenarios would otherwise test the preview server instead of the application.
@@ -57,6 +60,12 @@ const provenanceHeaders = provenanceRequired
     }
   : {}
 
+const apiPort = Number(process.env.E2E_API_PORT ?? 8081)
+const siteHeaders = {
+  ...appSecurityHeaders(`http://127.0.0.1:${apiPort}`),
+  ...provenanceHeaders,
+}
+
 const resolveFile = (pathname) => {
   const candidate = path.join(root, decodeURIComponent(pathname))
   if (!candidate.startsWith(root)) {
@@ -69,7 +78,6 @@ const resolveFile = (pathname) => {
   return path.extname(pathname) ? null : path.join(root, "index.html")
 }
 
-const apiPort = Number(process.env.E2E_API_PORT ?? 8081)
 const DISCOVER_HEADLINES_PATH = "/api/discover/v1/headlines"
 const STORY_RANK_PATH = "/api/story-candidates/v1/rank"
 const STORY_PROFILES_PATH = "/api/story-candidates/v1/profiles"
@@ -86,7 +94,7 @@ const proxyDiscover = (request, response, pathname) => {
     request.method !== "GET" ||
     !request.headers["x-miniflux-api-key"]
   ) {
-    response.writeHead(403, provenanceHeaders)
+    response.writeHead(403, siteHeaders)
     response.end()
     return
   }
@@ -101,13 +109,13 @@ const proxyDiscover = (request, response, pathname) => {
     (upstreamResponse) => {
       response.writeHead(upstreamResponse.statusCode ?? 502, {
         "Content-Type": upstreamResponse.headers["content-type"] ?? "application/json",
-        ...provenanceHeaders,
+        ...siteHeaders,
       })
       upstreamResponse.pipe(response)
     },
   )
   upstream.on("error", () => {
-    response.writeHead(502, provenanceHeaders)
+    response.writeHead(502, siteHeaders)
     response.end()
   })
   upstream.end()
@@ -124,7 +132,7 @@ const proxyStoryCandidates = (request, response, pathname) => {
     (pathname === STORY_TRIAGE_REVIEW_PATH && request.method === "POST") ||
     (pathname === STORY_PROFILES_PATH && request.method === "GET")
   if (!allowed || !request.headers["x-miniflux-api-key"]) {
-    response.writeHead(403, provenanceHeaders)
+    response.writeHead(403, siteHeaders)
     response.end()
     return
   }
@@ -152,13 +160,13 @@ const proxyStoryCandidates = (request, response, pathname) => {
     (upstreamResponse) => {
       response.writeHead(upstreamResponse.statusCode ?? 502, {
         "Content-Type": upstreamResponse.headers["content-type"] ?? "application/json",
-        ...provenanceHeaders,
+        ...siteHeaders,
       })
       upstreamResponse.pipe(response)
     },
   )
   upstream.on("error", () => {
-    response.writeHead(502, provenanceHeaders)
+    response.writeHead(502, siteHeaders)
     response.end()
   })
   request.on("error", () => upstream.destroy()) // aborted client: drop the upstream call
@@ -178,16 +186,15 @@ createServer((request, response) => {
   const file = resolveFile(pathname)
 
   if (!file) {
-    response.writeHead(404, provenanceHeaders)
+    response.writeHead(404, siteHeaders)
     response.end()
     return
   }
 
-  const headers = {
+  response.writeHead(200, {
     "Content-Type": MIME_TYPES[path.extname(file)] ?? "application/octet-stream",
-    "X-Content-Type-Options": "nosniff",
-  }
-  response.writeHead(200, { ...headers, ...provenanceHeaders })
+    ...siteHeaders,
+  })
   createReadStream(file).pipe(response)
 }).listen(port, "127.0.0.1", () => {
   console.log(`Serving ${root} on http://127.0.0.1:${port}`)

@@ -4,6 +4,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core"
 
 import { closeTopLayer, leaveLastBackToSystem } from "./back"
 import { callNative, connectBridge, onNative } from "./bridge"
+import phonePicture from "./pictures"
 import { externalLink, gatedFetch, goBack, isNative } from "./runtime"
 import startNativeSync from "./sync"
 
@@ -55,7 +56,8 @@ if (native) {
 }
 
 // A bundled reader has no Workbox route. Recover failed images from the same
-// direct and responsive-image alias entries used by the web reader.
+// direct and responsive-image alias entries used by the web reader, or from what the phone kept
+// while the app was closed.
 document.addEventListener(
   "error",
   (event) => {
@@ -78,10 +80,9 @@ document.addEventListener(
 )
 
 async function recoverImage(image, url) {
-  const response = await offlineImageFallbackPlugin.handlerDidError({ request: { url } })
-  if (!response) {
-    throw new Error("Image unavailable offline")
-  }
+  const response =
+    (await offlineImageFallbackPlugin.handlerDidError({ request: { url } })) ??
+    (await phonePicture(image.src, { kept: true }))
   const blob = await response.blob()
   if (!image.isConnected || (image.currentSrc || image.src) !== url) {
     return

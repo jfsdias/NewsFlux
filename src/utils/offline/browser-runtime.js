@@ -7,7 +7,8 @@ import { rememberWaitingChanges } from "./waiting-hint"
 
 import apiClient from "@/apis/ofetch"
 import { takeRecentSnapshot } from "@/apis/offline-snapshot"
-import { callNative } from "@/platform/bridge"
+import { callNative, nativeBridge } from "@/platform/bridge"
+import phonePicture from "@/platform/pictures"
 import { authState } from "@/store/authState"
 import { dataState } from "@/store/dataState"
 import {
@@ -36,7 +37,7 @@ const offlineRuntime = createOfflineRuntime({
       if (offlineState.get().unreachable) {
         throw createSafeRequestError({ networkUnavailable: true })
       }
-      return globalThis.fetch(url, options)
+      return nativeBridge() ? phonePicture(url, options) : globalThis.fetch(url, options)
     },
   }),
   // Sending what waits holds the copy: with a server that is not there, it ends in seconds.
