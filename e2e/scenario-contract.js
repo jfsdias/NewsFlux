@@ -683,6 +683,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "LIST-COVER-420", state: "PASSED" },
   { id: "LIST-COVER-475", state: "PASSED" },
   { id: "LIST-COVER-466", state: "PASSED" },
+  { id: "LIST-COVER-jump", state: "PASSED" },
   { id: "LIST-COVER-folder", state: "PASSED" },
   { id: "LIST-COVER-no-photo", state: "PASSED" },
   { id: "LIST-COVER-failed", state: "PASSED" },

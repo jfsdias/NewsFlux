@@ -40,9 +40,13 @@ export default function useListCoverEdge({
     const observer = new ResizeObserver(update)
     observer.observe(scroller)
     observer.observe(listElement)
+    // After a jump to the top the cover mounts later than the scroll event.
+    const rows = new MutationObserver(update)
+    rows.observe(listElement.firstElementChild ?? listElement, { childList: true })
     return () => {
       scroller.removeEventListener("scroll", update)
       observer.disconnect()
+      rows.disconnect()
       delete column.dataset.listCover
     }
   }, [coverKey, listElement, scrollRootRef, scrollRootRevision])

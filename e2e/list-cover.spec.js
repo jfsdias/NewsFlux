@@ -144,6 +144,38 @@ for (const phone of PHONES) {
   })
 }
 
+/** The same stories six times over, so that the list is many screens long. */
+const manyStories = (context) =>
+  context.route(/\/v1\/(feeds\/\d+\/)?entries(\?|$)/, async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    const entries = Array.from({ length: 6 }, (_, copy) =>
+      (body.entries ?? []).map((entry) => ({
+        ...entry,
+        id: entry.id + copy * 10_000,
+        hash: `${entry.hash}-${copy}`,
+        title: `${entry.title} ${copy + 1}`,
+        url: `${entry.url}?copy=${copy}`,
+      })),
+    ).flat()
+    await route.fulfill({ response, json: { ...body, entries, total: entries.length } })
+  })
+
+test("LIST-COVER-jump: a jump from far below to the top opens the photo again", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openList({ mock, openApp }, "/feed/21", AIR, {}, manyStories)
+  await expect(column(page)).toHaveAttribute("data-list-cover", "over")
+  await scrollTo(page, 2800)
+  await expect(page.locator(COVER)).toHaveCount(0)
+  await expect(column(page)).toHaveAttribute("data-list-cover", "past")
+  await scrollTo(page, 0)
+  await expect(page.locator(COVER)).toHaveCount(1)
+  await expect(column(page)).toHaveAttribute("data-list-cover", "over")
+  await expect.poll(() => headerGlass(page)).toBe(false)
+})
+
 test("LIST-COVER-folder: a folder has a cover and its stories keep their source", async ({
   mock,
   openApp,
