@@ -293,6 +293,20 @@ final class SharedTests: XCTestCase {
         XCTAssertEqual(store.read(.status, as: SharedStore.Status.self)?.refused, true)
     }
 
+    func testWhatGoesToTheShareSheet() {
+        let page = "https://news.example.org/a"
+        func shared(_ url: String, _ text: String) -> [String]? {
+            SafeAddress.shared(url: url, text: text)?.map { ($0 as? URL)?.absoluteString ?? "text: \($0)" }
+        }
+        XCTAssertEqual(shared(page, ""), [page])
+        XCTAssertEqual(shared(page, "Look"), ["text: Look", page])
+        XCTAssertEqual(shared("", "One\n\(page)"), ["text: One\n\(page)"])
+        XCTAssertNil(shared("", ""))
+        for bad in ["file:///etc/hosts", "news.example.org", "javascript:alert(1)"] {
+            XCTAssertNil(shared(bad, "Look"), bad)
+        }
+    }
+
     func testSourceLinks() {
         XCTAssertEqual(Launch(url: URL(string: "newsflux://open/feed/12")!), .source(12))
         XCTAssertEqual(Launch(url: URL(string: "newsflux://open/feed/12/entry/3")!), .story(3, in: 12))
