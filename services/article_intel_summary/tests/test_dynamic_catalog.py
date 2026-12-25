@@ -17,6 +17,7 @@ import httpx
 
 from services.article_intel_summary.catalog import (
     MAX_CATALOG_MODELS,
+    MAX_DISCOVERY_RESPONSE_BYTES,
     GatewayDiscovery,
     ModelNotAvailable,
     create_model_router,
@@ -496,7 +497,8 @@ class GatewayGetterTests(unittest.TestCase):
         self.assertEqual(seen[0].headers["authorization"], f"Bearer {KEY}")
         self.assertEqual(seen[0].url.path, "/v1/models")
 
-        big = httpx.Client(transport=self.transport(lambda r: httpx.Response(200, content=b"[" + b"0," * 200_000 + b"0]")))
+        body = b"[" + b"0," * (MAX_DISCOVERY_RESPONSE_BYTES // 2) + b"0]"
+        big = httpx.Client(transport=self.transport(lambda r: httpx.Response(200, content=body)))
         with self.assertRaises(RuntimeError):
             gateway_getter("https://litellm.example", None, KEY, client=big)("/v1/models")
         redirect = httpx.Client(transport=self.transport(lambda r: httpx.Response(302, headers={"location": "https://evil.example/"})))
