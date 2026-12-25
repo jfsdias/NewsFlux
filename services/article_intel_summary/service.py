@@ -210,7 +210,10 @@ class SummaryService:
             inference = self._call(adapter, model_input, seconds, deadline)
         except Exception as failure:  # noqa: BLE001 - the class name or its closed kind is logged, never the text
             kind = failure.kind if isinstance(failure, TransientLiteLLMFailure) else type(failure).__name__
-            _logger.warning("SUMMARY_UNAVAILABLE reason=%s attempts=1 seconds=%.1f", kind, time.monotonic() - started)
+            account = getattr(failure, "account", None)
+            _logger.warning(
+                "SUMMARY_UNAVAILABLE reason=%s account=%s attempts=1 seconds=%.1f", kind, account, time.monotonic() - started,
+            )
             if kind in ("TIMEOUT", "RATE_LIMITED"):
                 raise
             payload = self._v2_payload(
@@ -219,7 +222,7 @@ class SummaryService:
                 provider_id=None, effective_model_id=None, prompt_version=None,
             )
             validate_summary_v2(payload, allowed_paragraph_ids=allowed)
-            return SummaryOutcome(payload=payload, http_status=503, account_failure=getattr(failure, "account", None))
+            return SummaryOutcome(payload=payload, http_status=503, account_failure=account)
         finally:
             if deadline is not None:
                 deadline.end_inference()
@@ -436,6 +439,10 @@ class SummaryService:
                     revalidate()
                     # Model, price, consent and provider identity again, immediately before the attempt.
                     fallback = decide()
+                # The account is named as the final reason only when another try cannot help. A fallback
+                # that ran out of time, or failed for a reason of its own, may still answer the next one.
+                if trace["outcome"] == "DEADLINE":
+                    trace["account"] = None
                 if fallback is not None:
                     remaining = min(self.timeout_seconds, ends_at - time.monotonic())
                     if deadline is not None:
@@ -446,6 +453,8 @@ class SummaryService:
                         trace["effective"], trace["used"], trace["outcome"] = fallback_model_id, True, "USED"
                     except Exception as failure:  # noqa: BLE001 - the fallback result is final, no third attempt
                         trace["outcome"] = "FAILED"
+                        if getattr(failure, "account", None) is None:
+                            trace["account"] = None
                         _logger.warning("FALLBACK_FAILED_%s", getattr(failure, "kind", type(failure).__name__))
         finally:
             if deadline is not None:

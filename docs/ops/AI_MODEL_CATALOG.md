@@ -224,7 +224,9 @@ carries the header `X-NewsFlux-Account-Failure`: `NO_CREDIT` (402) or `KEY_REFUS
 provider). It is a header because v2 to v4 are closed documents: an installed app refuses a document
 with a value it does not know, and would lose a good answer. An older page ignores the header; a newer
 page without it says what it said before. The Reader then says that trying again will not help and
-offers another model, or, when the fallback answered, names the reason.
+offers another model, or, when the fallback answered, names the reason. For that same reason a request
+without an answer does not carry it when the fallback ran out of time or failed for a reason of its
+own: the next try may reach it. The service log names the account in every case.
 
 The Reader cross-checks every field against its own request. It rejects responses where:
 

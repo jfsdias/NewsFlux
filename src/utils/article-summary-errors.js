@@ -19,6 +19,10 @@ const MESSAGE_BY_CODE = {
   NETWORK: "error_network",
   CATALOG_UNAVAILABLE: "error_catalog",
 }
+// The model's account at its provider is the reason: only another model can answer.
+const ACCOUNT_FAILURE_CODES = new Set(["MODEL_NO_CREDIT", "MODEL_KEY_REFUSED"])
+export const isAccountFailure = (code) => ACCOUNT_FAILURE_CODES.has(code)
+
 // The phone's own AI (docs/native-bridge.md).
 const DEVICE_MESSAGE_BY_CODE = {
   DEVICE_SAME_LANGUAGE: "error_same_language",

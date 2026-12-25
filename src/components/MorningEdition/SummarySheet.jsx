@@ -10,14 +10,12 @@ import { polyglotState } from "@/hooks/useLanguage"
 import { isNative } from "@/platform/runtime"
 import { dataState } from "@/store/dataState"
 import { startsSummaryOnOpen } from "@/utils/article-summary-consent"
+import { isAccountFailure } from "@/utils/article-summary-errors"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 
 // The sheet's tokens (--me-*) live there; the reader opens it without the Morning view loaded.
 import "./morning-edition.css"
 import "./SummarySheet.css"
-
-// The model's account at its provider is the reason: only another model can answer.
-const ACCOUNT_FAILURE_CODES = new Set(["MODEL_NO_CREDIT", "MODEL_KEY_REFUSED"])
 
 /**
  * The summary of one story in a bottom sheet (a dialog): the reader's one summary surface, and
@@ -31,7 +29,7 @@ const SummaryView = ({ articleSummary, entry, inReader, onClose, onLater, onRead
   const isLoading = status === "loading"
   const needsSetup = isNative && !canSummarize
   // No answer from the server's model: ask again or choose another one.
-  const accountFailed = ACCOUNT_FAILURE_CODES.has(articleSummary.errorCode)
+  const accountFailed = isAccountFailure(articleSummary.errorCode)
   const needsModel =
     ["model_unavailable", "unavailable"].includes(status) ||
     articleSummary.errorCode === "SUMMARY_BUSY" ||

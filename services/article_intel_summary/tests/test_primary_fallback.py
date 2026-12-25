@@ -18,7 +18,7 @@ from services.article_intel_summary.catalog import CatalogEntry, ModelRouter
 from services.article_intel_summary.inference import InferenceResult, InferenceUnavailable
 from services.article_intel_summary.litellm_adapter import TransientLiteLLMFailure
 from services.article_intel_summary.profiles import DEFAULT_PROFILE
-from services.article_intel_summary.service import SummaryService
+from services.article_intel_summary.service import ModelOutputInvalid, SummaryService
 from services.article_intel_summary.tests.support import (
     ENTRY_ID,
     MINIFLUX_BASE,
@@ -261,6 +261,41 @@ class PrimaryFallbackTests(unittest.TestCase):
         for adapter in (Adapter("a"), Adapter("a", error=TransientLiteLLMFailure("t"))):
             client, _ = client_for(router(("free-a", adapter, {})))
             self.assertNotIn(header, post(client, v3(fallback=None)).headers)
+
+    def test_the_account_is_final_only_when_another_try_could_not_reach_the_fallback(self) -> None:
+        """Naming it takes "Try again" away, so a fallback that may answer next time keeps it unnamed."""
+        header = "x-newsflux-account-failure"
+        refused = TransientLiteLLMFailure("t", account="NO_CREDIT")
+        cases = (
+            (TransientLiteLLMFailure("t", kind="TIMEOUT"), None),
+            (TransientLiteLLMFailure("t", kind="RATE_LIMITED"), None),
+            (TransientLiteLLMFailure("t"), None),
+            (ModelOutputInvalid("MODEL_OUTPUT_INVALID_JSON"), None),
+            (TransientLiteLLMFailure("t", account="KEY_REFUSED"), "NO_CREDIT"),
+        )
+        for error, named in cases:
+            with self.subTest(error=repr(error), named=named):
+                b = Adapter("b", error=error)
+                client, _ = client_for(router(("free-a", Adapter("a", error=refused), {}), ("free-b", b, {})))
+                response = post(client, v3())
+                self.assertEqual((response.status_code, b.calls), (503, 1), response.text)
+                self.assertEqual(response.headers.get(header), named)
+        with self.subTest("no time left for the fallback"):
+            b = Adapter("b")
+            client, _ = client_for(router(("free-a", Adapter("a", error=refused), {}), ("free-b", b, {})))
+            with mock.patch.object(SummaryService, "MIN_FALLBACK_SECONDS", 10_000.0):
+                response = post(client, v3())
+            self.assertEqual((response.status_code, b.calls), (503, 0), response.text)
+            self.assertEqual(response.json()["provenance"]["fallback_outcome"], "DEADLINE")
+            self.assertNotIn(header, response.headers)
+        with self.subTest("the fallback was not allowed"):
+            b = Adapter("b")
+            client, _ = client_for(
+                router(("free-a", Adapter("a", error=refused), {}), ("paid-b", b, {"paid": True}))
+            )
+            response = post(client, v3(fallback="paid-b", paid=False))
+            self.assertEqual((response.status_code, b.calls), (503, 0), response.text)
+            self.assertEqual(response.headers.get(header), "NO_CREDIT")
 
     def test_paid_fallback_needs_explicit_consent(self) -> None:
         for consent, expected_calls, outcome in ((False, 0, "PAID_NOT_CONSENTED"), (True, 1, "USED")):
