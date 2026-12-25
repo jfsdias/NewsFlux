@@ -35,7 +35,9 @@
 #   The same steps change how the Summary uses the gateway's models:
 #   export SUMMARY_SET_INFERENCE_TIMEOUT_SECONDS=5..45   # for each model call
 #          SUMMARY_SET_DEFAULT_MODEL_ID=gw-<12 hex>      # "Automatic"; must be a chat model of the service's key
-#          SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID=[gw-<12 hex>]   # tried once when that one is unavailable; empty = none
+#          SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID=[gw-<12 hex>[,gw-<12 hex>...]]   # up to 5, best first: the first one
+#                                                        # the gateway still offers is tried once when that one is
+#                                                        # unavailable; empty = none
 #   sudo -E bash ai-functional-release.sh preflight-summary-addresses   # read-only: proves the new addresses answer
 #   sudo -E bash ai-functional-release.sh summary-addresses             # same checks, change, re-check or roll back
 #   sudo -E bash ai-functional-release.sh rollback-summary-addresses    # undoes the last summary-addresses
@@ -641,12 +643,12 @@ for source, name, many, may_be_empty in (
 for source, name, accepted in (
     ("SUMMARY_SET_INFERENCE_TIMEOUT_SECONDS", "NEWSFLUX_AI_INFERENCE_TIMEOUT_SECONDS", r"[5-9]|[1-3][0-9]|4[0-5]"),
     ("SUMMARY_SET_DEFAULT_MODEL_ID", "NEWSFLUX_AI_DEFAULT_MODEL_ID", r"gw-[0-9a-f]{12}"),
-    ("SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID", "NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID", r"(gw-[0-9a-f]{12})?"),
+    ("SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID", "NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID", r"(gw-[0-9a-f]{12}(,gw-[0-9a-f]{12}){0,4})?"),
 ):
     value = os.environ.get(source)
     if value is None:
         continue
-    if not re.fullmatch(accepted, value):
+    if not re.fullmatch(accepted, value) or len(set(value.split(","))) != len(value.split(",")):
         sys.exit(1)
     environment[name] = value
 if not environment:
@@ -661,9 +663,9 @@ policy_value() { python3 -I -B -c 'import json,sys; print(next(iter(json.load(op
 # From inside the live Summary, with its own clients, private peer and key (the one saved in the AI settings when there is one): the new Miniflux address must be
 # answered by Miniflux itself (a login page in front of it redirects or answers HTML), and the new LiteLLM address
 # must accept the service's key on the read-only model list. The key and the response bodies are never printed.
-# A new default model must be one the key can use for chat; so must its backup, and the providers of both must be known,
+# A new default model must be one the key can use for chat; so must each of its backups, and their providers must be known,
 # or the Summary would refuse the backup at the moment it is needed.
-summary_addresses_probe() { # miniflux litellm [default model] [its backup]
+summary_addresses_probe() { # miniflux litellm [default model] [its backups, separated by commas]
   docker exec -i -e PROBE_MINIFLUX="$1" -e PROBE_LITELLM="$2" -e PROBE_DEFAULT_MODEL="${3:-}" -e PROBE_FALLBACK_MODEL="${4:-}" \
     "$(summary_container)" python -B - <<'PY'
 import json, os, socket, sys
@@ -709,11 +711,12 @@ def default_model(model_id):
     chat_model(model_id)
     return "mode=chat"
 
-def fallback_model(model_id):
+def fallback_model(model_ids):
     primary_id = os.environ["PROBE_DEFAULT_MODEL"] or os.environ.get("NEWSFLUX_AI_DEFAULT_MODEL_ID")
-    if model_id == primary_id or not all(chat_model(item).provider_identity for item in (primary_id, model_id)):
+    backups = model_ids.split(",")
+    if primary_id in backups or not all(chat_model(item).provider_identity for item in (primary_id, *backups)):
         raise RuntimeError
-    return "mode=chat providers=known"
+    return f"mode=chat providers=known models={len(backups)}"
 
 passed = [check(name, lambda: probe(value)) for name, probe, value in (
     ("SUMMARY_TO_MINIFLUX", miniflux, os.environ["PROBE_MINIFLUX"]), ("SUMMARY_TO_LITELLM", litellm, os.environ["PROBE_LITELLM"]),

@@ -142,13 +142,14 @@ MODELS = {{
     "embedder": Model(mode="embedding", provider_identity="mistral"),
     "backup": Model(mode="chat", provider_identity="openrouter"),
     "unknown": Model(mode="chat", provider_identity=None),
+    "spare": Model(mode="chat", provider_identity="nvidia"),
 }}
 
 def _parse_model_info(document):
     return document
 
 def discovered_model_id(alias):
-    return "gw-00000000000" + "abde"[list(MODELS).index(alias)]
+    return "gw-00000000000" + "abdef"[list(MODELS).index(alias)]
 ''',
     "services/article_intel_summary/cost_authority.py": f'''
 def effective_virtual_key(values):
@@ -305,6 +306,34 @@ class SummaryAddressesTests(unittest.TestCase):
         code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID="")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.live(), {**expected, "NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID": ""})
+
+    def test_more_than_one_backup_is_checked_one_by_one(self):
+        default = {"SUMMARY_SET_DEFAULT_MODEL_ID": "gw-00000000000a"}
+        good, spare = "gw-00000000000d", "gw-00000000000f"
+        for refused, reason in (
+            # One that cannot back up refuses the whole list, wherever it stands: the default, an embedder, not
+            # listed, provider unknown.
+            *((f"{good},gw-00000000000{end}", "NEW_ADDRESS_OR_MODEL_DOES_NOT_ANSWER") for end in "abce"),
+            (f"gw-00000000000c,{good}", "NEW_ADDRESS_OR_MODEL_DOES_NOT_ANSWER"),
+            (f"{good},{good}", "INPUT_INVALID"),
+            (f"{good},", "INPUT_INVALID"),
+            (f"{good}, {spare}", "INPUT_INVALID"),
+            (",".join(f"gw-00000000000{end}" for end in "123456"), "INPUT_INVALID"),
+        ):
+            with self.subTest(refused=refused):
+                code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID=refused, **default)
+                self.assertIn(f"CODE={reason}", out)
+                self.assertEqual((code, self.live()), (1, OLD))
+
+        code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID=f"{good},{spare}", **default)
+        self.assertEqual(code, 0, out)
+        self.assertIn("SUMMARY_FALLBACK_MODEL=PASS mode=chat providers=known models=2", out)
+        self.assertEqual(self.live()["NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID"], f"{good},{spare}")
+
+        # The running list is also checked when only the default changes.
+        code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_MODEL_ID=spare)
+        self.assertIn("SUMMARY_FALLBACK_MODEL=FAIL", out)
+        self.assertEqual(code, 1)
 
     def test_a_limit_that_would_switch_off_the_free_legacy_model_is_refused(self):
         for authority, value, expected in (("", "26", 1), ("", "25", 0), ("litellm_key", "40", 0)):

@@ -277,9 +277,13 @@ class PrimaryFallbackTests(unittest.TestCase):
             with self.subTest(error=repr(error), named=named):
                 b = Adapter("b", error=error)
                 client, _ = client_for(router(("free-a", Adapter("a", error=refused), {}), ("free-b", b, {})))
-                response = post(client, v3())
+                with self.assertLogs("services.article_intel_summary.service", "WARNING") as logged:
+                    response = post(client, v3())
                 self.assertEqual((response.status_code, b.calls), (503, 1), response.text)
                 self.assertEqual(response.headers.get(header), named)
+                # The log tells which of the two accounts was refused; the header only names the first.
+                kind = getattr(error, "kind", type(error).__name__)
+                self.assertIn(f"FALLBACK_FAILED_{kind} account={getattr(error, 'account', None)}", "\n".join(logged.output))
         with self.subTest("no time left for the fallback"):
             b = Adapter("b")
             client, _ = client_for(router(("free-a", Adapter("a", error=refused), {}), ("free-b", b, {})))
