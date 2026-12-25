@@ -741,6 +741,75 @@ test("fallback settings are sanitized and default to off", () => {
   )
 })
 
+const askWithBackup = () =>
+  requestArticleSummary({
+    entryId: 42,
+    modelId: "free-a",
+    fallbackModelId: "free-b",
+    consent: { paid: false, cross_provider: false },
+    profile: buildSummaryProfile({}),
+  })
+
+test("the account that stopped the main model is told apart from a passing failure", async () => {
+  installFetchDispatcher()
+  const answer = (reason, provenance, { status = 200, changes = {} } = {}) => {
+    fetchImplementation = async (_url, options) =>
+      Response.json(v3Response(JSON.parse(options.body).request_id, provenance, changes), {
+        status,
+        headers: reason ? { "X-NewsFlux-Account-Failure": reason } : {},
+      })
+    return askWithBackup()
+  }
+  const reason = "PRIMARY_UPSTREAM_UNAVAILABLE"
+  const byBackup = {
+    effective_model_id: "free-b",
+    effective_model_alias: "alias-b",
+    fallback_used: true,
+    fallback_reason: reason,
+    fallback_outcome: "USED",
+    attempts: 2,
+  }
+  const nobody = {
+    effective_model_id: null,
+    effective_model_alias: null,
+    provider_id: null,
+    prompt_version: null,
+    pricing_class: null,
+    fallback_reason: reason,
+    fallback_outcome: "FAILED",
+    attempts: 2,
+  }
+  const empty = {
+    status: 503,
+    changes: { status: "unavailable", summary: "", summary_paragraph_ids: [], key_points: [] },
+  }
+  try {
+    // Without the header (an older server), or with a reason this page does not know, the answer is
+    // shown as before.
+    for (const [header, accountFailure] of [
+      ["NO_CREDIT", "MODEL_NO_CREDIT"],
+      ["KEY_REFUSED", "MODEL_KEY_REFUSED"],
+      [null, undefined],
+      ["toString", undefined],
+    ]) {
+      const answered = await answer(header, byBackup)
+      assert.deepEqual([answered.kind, answered.accountFailure], ["summary", accountFailure])
+    }
+
+    assert.deepEqual(await answer("NO_CREDIT", nobody, empty), {
+      kind: "error",
+      error: { code: "MODEL_NO_CREDIT", retryable: false },
+    })
+    const passing = await answer(null, nobody, empty)
+    assert.deepEqual([passing.kind, passing.summary?.status], ["summary", "unavailable"])
+    // A document that does not match the request is still refused, whatever the header says.
+    const forged = await answer("NO_CREDIT", { ...nobody, requested_model_id: "x" }, empty)
+    assert.equal(forged.kind, "invalid")
+  } finally {
+    fetchImplementation = null
+  }
+})
+
 test("v3 request carries primary, fallback and consent only; provenance is cross-checked", async () => {
   installFetchDispatcher()
   const profile = buildSummaryProfile({})

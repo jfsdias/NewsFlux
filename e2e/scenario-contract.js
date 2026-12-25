@@ -368,6 +368,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "READER-SUMMARIZE-4-immersive", state: "PASSED" },
   { id: "READER-SUMMARIZE-5", state: "PASSED" },
   { id: "READER-SUMMARIZE-6", state: "PASSED" },
+  { id: "READER-SUMMARIZE-7", state: "PASSED" },
   { id: "CATCH-UP-REDIRECT-1", state: "PASSED" },
   { id: "MODERN-LIST-1-951-dark", state: "PASSED" },
   { id: "MODERN-LIST-1-951-light", state: "PASSED" },

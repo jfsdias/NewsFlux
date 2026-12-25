@@ -21,6 +21,24 @@ const SUMMARY_STATUSES = new Set(["complete", "partial", "insufficient", "unavai
 const CONTENT_SCOPES = new Set(["full", "partial", "unknown"])
 const MAX_RESPONSE_BYTES = 32 * 1024
 
+// Why the selected model could not answer when its provider's account is the reason. The server says
+// it in a header, beside the closed documents; an unknown or missing value changes nothing.
+const ACCOUNT_FAILURE_HEADER = "X-NewsFlux-Account-Failure"
+const ACCOUNT_FAILURE_CODES = {
+  NO_CREDIT: "MODEL_NO_CREDIT",
+  KEY_REFUSED: "MODEL_KEY_REFUSED",
+}
+
+export const accountFailureCode = (response) => {
+  const reason = response.headers.get(ACCOUNT_FAILURE_HEADER)
+  return reason && Object.hasOwn(ACCOUNT_FAILURE_CODES, reason)
+    ? ACCOUNT_FAILURE_CODES[reason]
+    : null
+}
+
+// No model answered and the account is why: an error with its own name. Asking again cannot help.
+export const accountFailureError = (code) => ({ kind: "error", error: { code, retryable: false } })
+
 export const buildArticleSummaryPath = (entryId) => {
   const numericId = Number(entryId)
   if (!Number.isSafeInteger(numericId) || numericId <= 0) {
@@ -345,15 +363,24 @@ export const parseArticleSummaryResponse = async (response, options) => {
   } catch {
     return { kind: "invalid" }
   }
+  const accountFailure = accountFailureCode(response)
   if (response.ok) {
     const summary = validateArticleSummaryResponse(payload, options)
-    return summary ? { kind: "summary", summary } : { kind: "invalid" }
+    if (!summary) {
+      return { kind: "invalid" }
+    }
+    return accountFailure
+      ? { kind: "summary", summary, accountFailure }
+      : { kind: "summary", summary }
   }
   if (
     (response.status === 422 && payload?.status === "insufficient") ||
     (response.status === 503 && payload?.status === "unavailable")
   ) {
     const summary = validateArticleSummaryResponse(payload, options)
+    if (summary && accountFailure) {
+      return accountFailureError(accountFailure)
+    }
     return summary ? { kind: "summary", summary } : { kind: "invalid" }
   }
   const error = validateArticleSummaryError(payload, options)

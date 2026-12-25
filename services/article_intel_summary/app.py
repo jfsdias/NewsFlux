@@ -40,6 +40,7 @@ from services.article_intel_summary.admin_settings import ManagedSettingsStore, 
 
 MAX_REQUEST_BODY_BYTES = 8 * 1024
 MAX_IN_FLIGHT_SUMMARIES = 2
+ACCOUNT_FAILURE_HEADER = "X-NewsFlux-Account-Failure"
 _LOG = logging.getLogger(__name__)
 _ENTRY_ID_RE = re.compile(r"^[1-9][0-9]{0,18}$")
 _REQUEST_ID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
@@ -383,6 +384,8 @@ def create_app(
                 raise _ApiError("SUMMARY_BUSY", 504 if slow else 429, request_id, retryable=not slow) from None
 
             response = JSONResponse(outcome.payload, status_code=outcome.http_status)
+            if outcome.account_failure is not None:
+                response.headers[ACCOUNT_FAILURE_HEADER] = outcome.account_failure
             return _add_security_headers(response, auth_service, canonical_origin)
         except _ApiError as exc:
             return _error_response(exc, auth_service, canonical_origin=origin if _is_allowed_origin(auth_service, origin) else None)

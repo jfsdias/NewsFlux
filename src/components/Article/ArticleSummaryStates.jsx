@@ -96,6 +96,7 @@ const ArticleSummaryStates = ({ articleSummary, polyglot }) => (
             />
           )}
           <ArticleSummaryResult
+            accountFailure={articleSummary.accountFailure}
             modelLabel={articleSummary.modelLabel}
             modelLabels={articleSummary.modelLabels}
             polyglot={polyglot}

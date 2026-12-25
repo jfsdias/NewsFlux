@@ -2,7 +2,11 @@
 // existing summary route. Pure and node-testable. The Reader sends closed identifiers only (entry
 // IDs, a catalog model, a language, a chunk number); the server reads the article text itself from
 // the authorized Miniflux snapshot, so no article text, prompt or URL ever leaves the browser.
-import { validateArticleSummaryError } from "./article-intelligence-summary.js" // eslint-disable-line import/extensions -- Node ESM tests require the explicit extension.
+import {
+  accountFailureCode,
+  accountFailureError,
+  validateArticleSummaryError,
+} from "./article-intelligence-summary.js" // eslint-disable-line import/extensions -- Node ESM tests require the explicit extension.
 
 export const MIN_BRIEFING_ENTRIES = 2
 export const MAX_BRIEFING_ENTRIES = 8
@@ -226,6 +230,10 @@ export const parseTaskResponse = async (response, validate, options) => {
     (response.status === 503 && payload?.status === "unavailable")
   ) {
     const result = validate(payload, options)
+    const accountFailure = result && !response.ok && accountFailureCode(response)
+    if (accountFailure) {
+      return accountFailureError(accountFailure)
+    }
     return result ? { kind: "result", result } : { kind: "invalid" }
   }
   const error = validateArticleSummaryError(payload, options)

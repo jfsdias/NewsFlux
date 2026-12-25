@@ -36,6 +36,10 @@ MAX_MODEL_OUTPUT_NODES = 4096
 class SummaryOutcome:
     payload: dict[str, object]
     http_status: int
+    # Why the selected model could not answer, when its provider's account is the reason
+    # (ACCOUNT_FAILURES). It travels in a header: the documents are closed, and installed apps refuse
+    # a document with a value they do not know.
+    account_failure: str | None = None
 
 
 class SummaryService:
@@ -215,7 +219,7 @@ class SummaryService:
                 provider_id=None, effective_model_id=None, prompt_version=None,
             )
             validate_summary_v2(payload, allowed_paragraph_ids=allowed)
-            return SummaryOutcome(payload=payload, http_status=503)
+            return SummaryOutcome(payload=payload, http_status=503, account_failure=getattr(failure, "account", None))
         finally:
             if deadline is not None:
                 deadline.end_inference()
@@ -274,8 +278,9 @@ class SummaryService:
     ) -> SummaryOutcome:
         """Primary model, then at most ONE fallback attempt, only after a transient primary failure.
 
-        Never falls back on authentication/authorization, budget, policy, invalid output, stale
-        session, cancellation or deadline. The fallback is revalidated against the current catalog
+        A provider that refuses the gateway's own account (no credit, key refused) counts as one: it
+        processed nothing. Never falls back on the reader's authentication/authorization, budget,
+        policy, invalid output, stale session, cancellation or deadline. The fallback is revalidated against the current catalog
         and the caller's explicit consent (paid / cross-provider) at the moment of the attempt, and
         the session/content is revalidated (``revalidate``) before it. Both attempts use the same
         budget ledger through their adapters; nothing is retried silently.
@@ -321,7 +326,7 @@ class SummaryService:
                 provider_id=None, prompt_version=None, trace=trace,
             )
             validate_summary_v3(payload, allowed_paragraph_ids=allowed)
-            return SummaryOutcome(payload=payload, http_status=503)
+            return SummaryOutcome(payload=payload, http_status=503, account_failure=trace["account"])
 
         if not isinstance(inference, InferenceResult) or not isinstance(inference.output, dict):
             _invalid_output("MODEL_OUTPUT_INVALID_FIELD_TYPE")
@@ -356,7 +361,7 @@ class SummaryService:
             )
         except ValidationError as error:
             _invalid_output(_validation_code(error))
-        return SummaryOutcome(payload=payload, http_status=200)
+        return SummaryOutcome(payload=payload, http_status=200, account_failure=trace["account"])
 
     @staticmethod
     def new_trace(primary_model_id, fallback_model_id) -> dict[str, object]:
@@ -367,6 +372,7 @@ class SummaryService:
             "alias": None,
             "used": False,
             "reason": None,
+            "account": None,
             "outcome": "NOT_NEEDED",
             "attempts": 0,
             "pricing": None,
@@ -417,7 +423,10 @@ class SummaryService:
                 # Outside any exception handler: a stale session/content raised by `revalidate`
                 # must abort the request, never be mistaken for a model failure.
                 trace["reason"] = f"PRIMARY_{primary_failure.kind}"
-                _logger.warning("%s seconds=%.1f", trace["reason"], time.monotonic() - started)
+                trace["account"] = primary_failure.account
+                _logger.warning(
+                    "%s account=%s seconds=%.1f", trace["reason"], trace["account"], time.monotonic() - started,
+                )
                 decide = lambda: self._fallback_decision(  # noqa: E731
                     trace, primary_model_id, fallback_model_id, consent_paid, consent_cross_provider, ends_at,
                     deadline, identities,

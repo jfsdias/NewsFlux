@@ -119,6 +119,7 @@ const openReader = async (
     immersive = false,
     answer = false,
     slow = false,
+    noCredit = false,
     settings = {},
   } = {},
 ) => {
@@ -157,6 +158,20 @@ const openReader = async (
           schema_version: "1",
           request_id: JSON.parse(route.request().postData()).request_id,
           error: { code: "SUMMARY_BUSY", retryable: false },
+        }),
+      })
+    }
+    if (noCredit && path.endsWith("/summary")) {
+      return route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        headers: { "X-NewsFlux-Account-Failure": "NO_CREDIT" },
+        body: JSON.stringify({
+          ...summaryAnswer(path, JSON.parse(route.request().postData())),
+          status: "unavailable",
+          summary: "",
+          summary_paragraph_ids: [],
+          key_points: [],
         }),
       })
     }
@@ -467,5 +482,29 @@ test("READER-SUMMARIZE-6: a slow model says so and offers another try or another
   await shoot(page, "summary-sheet-slow-466-dark")
   await choose.click()
   await expect(sheet(page)).toBeHidden()
+  await expect(page.getByRole("dialog", { name: "Settings" })).toContainText("AI model")
+})
+
+test("READER-SUMMARIZE-7: a model whose account has no credit says so, and leads to another model", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openReader(openApp, mock, COMPACT, {
+    theme: "dark",
+    answer: true,
+    noCredit: true,
+  })
+  const button = page
+    .getByTestId("reader-action-bar")
+    .getByRole("button", { name: "Summarize", exact: true })
+  if (!AI_BUILD) {
+    await expect(button).toHaveCount(0)
+    return
+  }
+  await button.click()
+  await expect(sheet(page)).toContainText("has no credit or active plan at its provider")
+  await expect(sheet(page)).not.toContainText("took too long")
+  await shoot(page, "summary-sheet-no-credit-466-dark")
+  await sheet(page).getByRole("button", { name: "Choose a model" }).click()
   await expect(page.getByRole("dialog", { name: "Settings" })).toContainText("AI model")
 })

@@ -16,6 +16,8 @@ import getEntryDisplayTitle from "@/utils/entry-display-title"
 import "./morning-edition.css"
 import "./SummarySheet.css"
 
+const MODEL_FAILURE_CODES = new Set(["SUMMARY_BUSY", "MODEL_NO_CREDIT", "MODEL_KEY_REFUSED"])
+
 /**
  * The summary of one story in a bottom sheet (a dialog): the reader's one summary surface, and
  * Morning Edition's. It runs the reader's summary path (useArticleSummary: model routing, cache
@@ -30,7 +32,7 @@ const SummaryView = ({ articleSummary, entry, inReader, onClose, onLater, onRead
   // No answer from the server's model: ask again or choose another one.
   const needsModel =
     ["model_unavailable", "unavailable"].includes(status) ||
-    articleSummary.errorCode === "SUMMARY_BUSY"
+    MODEL_FAILURE_CODES.has(articleSummary.errorCode)
   const canRetry = status === "error" || needsModel
   const canWriteAgain = status === "complete" && articleSummary.provenance === "device"
   const source = entry.feed?.title

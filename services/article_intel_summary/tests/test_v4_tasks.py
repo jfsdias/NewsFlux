@@ -648,6 +648,16 @@ class TaskBackupTests(unittest.TestCase):
             self.assertIs(response.json()["provenance"]["fallback_used"], False)
             self.assertEqual((len(primary.calls), len(backup.calls)), (1, 1))
 
+    def test_a_task_names_the_account_that_stopped_its_model(self) -> None:
+        for build, output in self.TASKS:
+            refused = TransientLiteLLMFailure("synthetic", account="NO_CREDIT")
+            for backup, status in ((TaskAdapter(output), 200), (TaskAdapter(error=failed("RATE_LIMITED")), 503)):
+                with self.subTest(task=build()["task"], status=status):
+                    client, _ = backup_client(TaskAdapter(error=refused), backup)
+                    response = post(client, with_backup(build()))
+                    self.assertEqual(response.status_code, status, response.text)
+                    self.assertEqual(response.headers["x-newsflux-account-failure"], "NO_CREDIT")
+
     def test_no_backup_attempt_without_the_right_to_make_it(self) -> None:
         transient = failed("UPSTREAM_UNAVAILABLE")
         cases = {

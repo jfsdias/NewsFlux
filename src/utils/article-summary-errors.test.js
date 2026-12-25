@@ -25,6 +25,8 @@ test("every message key and the code line exist in every locale", async () => {
   const codes = [
     "NOT_AUTHORIZED",
     "SUMMARY_BUSY",
+    "MODEL_NO_CREDIT",
+    "MODEL_KEY_REFUSED",
     "STALE_SNAPSHOT",
     "MODEL_OUTPUT_INVALID",
     "ENTRY_NOT_ACCESSIBLE",
@@ -57,6 +59,8 @@ test("the on-tap AI tasks reuse the causes with their own wording, in the locale
   for (const code of [
     "NOT_AUTHORIZED",
     "SUMMARY_BUSY",
+    "MODEL_NO_CREDIT",
+    "MODEL_KEY_REFUSED",
     "STALE_SNAPSHOT",
     "MODEL_OUTPUT_INVALID",
     "ENTRY_NOT_ACCESSIBLE",

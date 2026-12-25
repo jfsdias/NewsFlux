@@ -241,6 +241,27 @@ class PrimaryFallbackTests(unittest.TestCase):
             response = post(client, v2("free-a"))
             self.assertEqual((response.status_code, response.json()["status"]), (503, "unavailable"))
 
+    def test_the_account_is_named_beside_the_document_that_installed_apps_accept(self) -> None:
+        header = "x-newsflux-account-failure"
+        for account in ("NO_CREDIT", "KEY_REFUSED"):
+            refused = TransientLiteLLMFailure("t", account=account)
+            with self.subTest(account=account):
+                b = Adapter("b")
+                client, _ = client_for(router(("free-a", Adapter("a", error=refused), {}), ("free-b", b, {})))
+                answered = post(client, v3())
+                self.assertEqual((answered.status_code, b.calls), (200, 1), answered.text)
+                self.assertEqual(answered.headers[header], account)
+                # The closed document keeps a reason that every installed app knows.
+                self.assertEqual(answered.json()["provenance"]["fallback_reason"], "PRIMARY_UPSTREAM_UNAVAILABLE")
+                for body in (v3(fallback=None), v2("free-a")):
+                    client, _ = client_for(router(("free-a", Adapter("a", error=refused), {})))
+                    alone = post(client, body)
+                    self.assertEqual((alone.status_code, alone.json()["status"]), (503, "unavailable"))
+                    self.assertEqual(alone.headers[header], account)
+        for adapter in (Adapter("a"), Adapter("a", error=TransientLiteLLMFailure("t"))):
+            client, _ = client_for(router(("free-a", adapter, {})))
+            self.assertNotIn(header, post(client, v3(fallback=None)).headers)
+
     def test_paid_fallback_needs_explicit_consent(self) -> None:
         for consent, expected_calls, outcome in ((False, 0, "PAID_NOT_CONSENTED"), (True, 1, "USED")):
             a, b = Adapter("a", error=TransientLiteLLMFailure("t", kind="TIMEOUT")), Adapter("b")
@@ -340,6 +361,8 @@ class AdapterTransientClassificationTests(unittest.TestCase):
         self.assertEqual(TransientLiteLLMFailure("x", kind="TIMEOUT").kind, "TIMEOUT")
         with self.assertRaises(ValueError):
             TransientLiteLLMFailure("x", kind="ANYTHING")
+        with self.assertRaises(ValueError):
+            TransientLiteLLMFailure("x", account="ANYTHING")
 
 
 if __name__ == "__main__":

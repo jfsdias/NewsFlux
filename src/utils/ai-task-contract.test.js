@@ -238,6 +238,19 @@ test("responses are parsed like summaries: task documents for 200/422/503, error
     translationOptions,
   )
   assert.deepEqual(busy, { kind: "error", error: { code: "SUMMARY_BUSY", retryable: true } })
+  const refused = response(translation({ status: "unavailable", blocks: [] }), 503)
+  refused.headers.set("X-NewsFlux-Account-Failure", "KEY_REFUSED")
+  assert.deepEqual(
+    await parseTaskResponse(refused, validateTranslationResponse, translationOptions),
+    { kind: "error", error: { code: "MODEL_KEY_REFUSED", retryable: false } },
+  )
+  // The backup answered: the reason never turns a good answer into an error.
+  const answered = response(translation(), 200)
+  answered.headers.set("X-NewsFlux-Account-Failure", "KEY_REFUSED")
+  assert.equal(
+    (await parseTaskResponse(answered, validateTranslationResponse, translationOptions)).kind,
+    "result",
+  )
   const wrongStatus = await parseTaskResponse(
     response(translation({ status: "unavailable", blocks: [] }), 422),
     validateTranslationResponse,

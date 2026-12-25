@@ -16,6 +16,7 @@ from services.article_intel_summary.litellm_adapter import (
     MODEL_CHOICE_MISTRAL_SMALL,
     LiteLLMInferenceAdapter,
     LiteLLMSettings,
+    TransientLiteLLMFailure,
     create_configured_inference_adapter,
     dispatch_requested,
     load_gateway_settings,
@@ -459,6 +460,34 @@ class LiteLLMAdapterTests(unittest.TestCase):
             with self.subTest(status=status), self.assertRaises(InferenceUnavailable) as caught:
                 adapter.summarize(input_fixture(), timeout_seconds=12)
             self.assertEqual(getattr(caught.exception, "kind", None), kind)
+
+    def test_an_account_the_provider_refuses_is_told_apart_from_our_own_key(self) -> None:
+        # Bodies as LiteLLM sends them; only the first two are about the gateway's account at the provider.
+        refused = "litellm.AuthenticationError: AuthenticationError: OpenrouterException - No cookie auth credentials found"
+        cases = (
+            (402, json.dumps({"error": {"message": "litellm.APIError: MistralException - You need a subscription"}}), "NO_CREDIT"),
+            (401, json.dumps({"error": {"message": refused, "type": "authentication_error", "code": "401"}}), "KEY_REFUSED"),
+            (401, json.dumps({"error": {"message": "Authentication Error, Invalid proxy server token passed"}}), None),
+            (401, json.dumps({"error": {"message": f"quoted: {refused}"}}), None),
+            (401, json.dumps({"error": refused}), None),
+            (401, json.dumps([refused]), None),
+            (401, "not json", None),
+            (401, json.dumps({"error": {"message": refused, "padding": "x" * 20_000}}), None),
+            (403, json.dumps({"error": {"message": "litellm.APIError: OpenrouterException - flagged by moderation"}}), None),
+            (503, json.dumps({"error": {"message": refused}}), None),
+        )
+        for index, (status, body, account) in enumerate(cases):
+            adapter = self.make_adapter(
+                handler=lambda _request, status=status, body=body: httpx.Response(status, text=body),
+                usage_database_path=str(Path(self.tempdir.name) / f"account-{index}.sqlite3"),
+            )
+            with (self.subTest(status=status, body=body[:80]), self.assertRaises(InferenceUnavailable) as caught,
+                  self.assertLogs("services.article_intel_summary.litellm_adapter", "WARNING") as logs):
+                adapter.summarize(input_fixture(), timeout_seconds=12)
+            self.assertEqual(getattr(caught.exception, "account", None), account)
+            # Our own refused key never sends the article to a second model.
+            self.assertIs(isinstance(caught.exception, TransientLiteLLMFailure), account is not None or status == 503)
+            self.assertNotIn("Openrouter", str(caught.exception) + "".join(logs.output))
 
     def test_http_timeout_is_not_retried_and_unknown_cost_is_reserved(self) -> None:
         def timeout(_request: httpx.Request) -> httpx.Response:

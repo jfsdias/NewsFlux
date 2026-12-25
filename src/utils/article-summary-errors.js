@@ -6,6 +6,8 @@ const MESSAGE_BY_CODE = {
   HTTPS_REQUIRED: "error_session",
   UNAUTHENTICATED: "error_session",
   SUMMARY_BUSY: "error_busy",
+  MODEL_NO_CREDIT: "error_no_credit",
+  MODEL_KEY_REFUSED: "error_key_refused",
   STALE_SNAPSHOT: "error_stale",
   MODEL_OUTPUT_INVALID: "error_model_output",
   ENTRY_NOT_ACCESSIBLE: "error_entry",
