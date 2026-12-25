@@ -5,8 +5,8 @@ import { useCallback, useState } from "react"
  * past the last page. Anchoring on a story keeps the place when pages are cut again.
  *
  * Beside an open story (the open book) Catch up has one page, and it is the page of that story,
- * until the reader turns it. Closing the story without having turned returns to the place it was
- * opened from.
+ * until the reader turns it; another story, or this one come back to, is followed again.
+ * Closing it without having turned returns to the place it was opened from.
  *
  * @template Anchor
  * @param {{ isBesideStory: boolean, openId?: number }} params
@@ -15,7 +15,7 @@ const useCatchUpPlace = ({ isBesideStory, openId }) => {
   const [anchor, setAnchor] = useState(/** @type {Anchor | null} */ (null))
   // The story that was open when the page was last turned beside it.
   const [turnedAtId, setTurnedAtId] = useState(/** @type {number | null} */ (null))
-  if (openId === undefined && turnedAtId !== null) {
+  if (turnedAtId !== null && turnedAtId !== openId) {
     setTurnedAtId(null)
   }
 

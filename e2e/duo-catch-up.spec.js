@@ -111,6 +111,7 @@ test("DUO-CATCH-2: [touch] beside a story Catch up still turns, undoes and opens
       return ids.toSorted((a, b) => a - b)
     })
     .toEqual(left.toSorted((a, b) => a - b))
+  expect(await inBand(page, ".entry-col, .article-container", BAND)).toEqual([])
   await page.locator(".morning-edition").getByRole("button", { name: "Undo" }).tap()
   await expect(pages(page)).toHaveAttribute("aria-label", firstLabel)
 
@@ -149,6 +150,18 @@ test("DUO-CATCH-3: [touch] the page follows the story when the reader moves to a
     await expect(link(page, id)).toHaveAttribute("aria-current", "true")
     await expect(link(page, id)).toBeVisible()
   }
+
+  // Turned beside a story, left and come back to: the page follows it again.
+  const id = page.url().split("/").at(-1)
+  const label = await labelOf(pages(page))
+  await turn(page, "Next page").tap()
+  await expect(pages(page)).not.toHaveAttribute("aria-label", label)
+  await page.keyboard.press("j")
+  await expect(page).not.toHaveURL(new RegExp(`/entry/${id}$`))
+  await page.keyboard.press("k")
+  await expect(page).toHaveURL(new RegExp(`/entry/${id}$`))
+  await expect(pages(page)).toHaveAttribute("aria-label", label)
+  await expect(link(page, id)).toHaveAttribute("aria-current", "true")
 })
 
 test("DUO-CATCH-4: [touch] held upright a story opens full size, and turning the Duo splits it", async ({
@@ -176,11 +189,17 @@ test("DUO-CATCH-5: [touch] a summary asked for beside a story opens on Catch up'
   const [first] = await idsOf(pages(page).nth(0))
   await link(page, first).tap()
   await expectSplit(page)
-  await turn(page, "Next page").tap()
-  await pages(page)
-    .getByRole("button", { name: /summarize/i })
-    .tap()
+  const summarize = pages(page).getByRole("button", { name: /summarize/i })
   const sheet = page.locator(".summary-sheet-wrap .arco-modal:visible")
+  // Of the story already open: "Read the article" uncovers Catch up, the story is beside it.
+  await summarize.tap()
+  await expect(sheet).toBeVisible()
+  await sheet.getByRole("button", { name: "Read the article" }).tap()
+  await expect(sheet).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`/catch-up/entry/${first}$`))
+
+  await turn(page, "Next page").tap()
+  await summarize.tap()
   await expect(sheet).toBeVisible()
   await page.waitForTimeout(400)
   const { right } = await box(sheet)

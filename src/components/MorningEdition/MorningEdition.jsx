@@ -371,6 +371,7 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
 
   const open = useCallback(
     (entry) => {
+      setSheetEntryId(null)
       if (isCovered || entry.id === openId) {
         return
       }
@@ -380,7 +381,6 @@ const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArti
           Message.error(polyglot.t("actions.mark_as_read_error")),
         )
       }
-      setSheetEntryId(null)
       handleEntryClick({ ...fresh, status: "read" })
     },
     [entryOf, handleEntryClick, isCovered, openId, polyglot],
