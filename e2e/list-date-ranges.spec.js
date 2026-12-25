@@ -264,3 +264,37 @@ test("LIST-DATE-6-884: a hint whose mouse left before it was drawn does not stay
   await page.waitForTimeout(700)
   await expect(hint).toBeHidden({ timeout: 1 })
 })
+
+test("LIST-DATE-7-884: a hint never holds the button it covers", async ({ openApp }) => {
+  const { page } = await openApp({ path: "/all" })
+  const button = page.getByRole("button", { name: "Select date" })
+  const search = page.getByRole("button", { name: "Search", exact: true }).first()
+  const hint = page.getByRole("tooltip").filter({ hasText: "Select date" })
+  await expect(cards(page).first()).toBeVisible()
+  await page.waitForLoadState("networkidle")
+  const { x, y, width, height } = await search.boundingBox()
+  const centre = { x: x + width / 2, y: y + height / 2 }
+  await button.hover()
+  // Drawn and settled over the next button, or the test proves nothing.
+  await expect
+    .poll(async () => {
+      const box = await hint.boundingBox()
+      return Boolean(
+        box &&
+        centre.x > box.x &&
+        centre.x < box.x + box.width &&
+        centre.y > box.y &&
+        centre.y < box.y + box.height,
+      )
+    })
+    .toBe(true)
+  await page.waitForTimeout(300)
+  await expect(hint).toBeVisible()
+
+  // The mouse arrives, through the page, before the hint has left.
+  await page.mouse.move(634, 555)
+  await page.mouse.move(centre.x, centre.y)
+  await page.mouse.click(centre.x, centre.y)
+  await expect(page.getByRole("dialog")).toBeVisible()
+  await expect(hint).toBeHidden()
+})
