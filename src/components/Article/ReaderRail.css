@@ -295,6 +295,111 @@ body:not([arco-theme="dark"]) .imm-chrome {
   backdrop-filter: none;
 }
 
+/*
+ * Save, at the trailing end of the bar: a pill with the star and its label. Its room is the longer
+ * label's (the other one is laid out, unseen), and ReaderSavePillShape has the same box, which
+ * fitReaderRail reads. With it the buttons need no gap: space-between spreads what is left.
+ */
+.reader-pill {
+  display: inline-flex;
+  box-sizing: border-box;
+  height: 44px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  /* With these, 'Saved' and 'Salvar' leave room for seven 44px buttons on a 420px phone. */
+  padding-inline: 8px;
+  font: var(--nf-type-label);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.reader-pill .reader-rail__icon,
+.reader-pill .reader-rail__icon .arco-icon,
+.reader-pill .reader-rail__icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.reader-pill__label {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.reader-pill__label > span,
+.reader-pill__label::before,
+.reader-pill__label::after {
+  grid-area: 1 / 1;
+}
+
+.reader-pill__label[data-other]::after {
+  visibility: hidden;
+  content: attr(data-other);
+}
+
+.reader-pill__label[data-shape]::before {
+  content: attr(data-shape);
+}
+
+.reader-pill--shape {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+}
+
+.imm-chrome.imm-chrome--bar .reader-rail:has(.reader-rail__button--pill) {
+  gap: 0;
+}
+
+.imm-chrome.imm-chrome--bar
+  .reader-rail
+  .reader-rail__button.reader-rail__button--pill.nf-round-glass {
+  width: auto;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--imm-glass-ink) 12%, transparent);
+}
+
+.imm-chrome.imm-chrome--bar
+  .reader-rail
+  .reader-rail__button--pill[data-tone="later"]
+  .reader-rail__icon {
+  background-color: transparent;
+}
+
+/*
+ * The text fades out behind the bar, into the reading theme's own surface. It covers the reader's
+ * pane only and comes and goes with the bar.
+ */
+.reader-bar-fade {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: calc(env(safe-area-inset-bottom, 0px) + 96px);
+  background: linear-gradient(
+    to top,
+    var(--nf-surface-content) 0,
+    var(--nf-surface-content) calc(env(safe-area-inset-bottom, 0px) + 30px),
+    color-mix(in srgb, var(--nf-surface-content) 85%, transparent)
+      calc(env(safe-area-inset-bottom, 0px) + 62px),
+    transparent 100%
+  );
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+/* Focus inside the bar keeps the bar, and so its fade. */
+.imm-chrome--hidden:not(:has(.reader-rail:focus-within)) .reader-bar-fade {
+  opacity: 0;
+}
+
+@media (forced-colors: active), print {
+  .reader-bar-fade {
+    display: none;
+  }
+}
+
 /* It leaves through the bottom edge, whatever the text direction. */
 .imm-chrome.imm-chrome--bar .reader-rail.reader-rail--hidden:not(:focus-within) {
   transform: translateY(calc(100% + env(safe-area-inset-bottom, 0px) + 18px));

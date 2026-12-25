@@ -87,11 +87,11 @@ test("Reader uses the catalog feed first and the embedded feed only as fallback"
 })
 
 test("Reader source block uses the shared decorative 16px mark and the existing icon preference", async () => {
-  const article = await readSource("src/components/Article/ReaderArticleHeader.jsx")
+  const article = await readSource("src/components/Article/ReaderArticleChips.jsx")
   const settings = await readSource("src/store/settingsState.js")
   assert.match(article, /FeedSourceMark/)
   assert.match(article, /showFeedIcon\s*&&\s*\(?\s*<FeedSourceMark[^>]*size=\{16\}/s)
-  assert.match(article, /className="article-source-link"/)
+  assert.match(article, /className="article-chip article-source-link"/)
   assert.match(settings, /articleDetailSettingsState[\s\S]*?showFeedIcon/)
 })
 

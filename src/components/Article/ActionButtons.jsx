@@ -13,6 +13,7 @@ import {
 import ReaderActionSheet from "./ReaderActionSheet"
 import ReaderCoachMark from "./ReaderCoachMark"
 import ReaderRail from "./ReaderRail"
+import ReaderSavePillShape from "./ReaderSavePillShape"
 import ReaderSpeechPlayer from "./ReaderSpeechPlayer"
 import ReaderTextSheet from "./ReaderTextSheet"
 import ReaderTopBar from "./ReaderTopBar.jsx"
@@ -21,6 +22,7 @@ import CustomTooltip from "@/components/ui/CustomTooltip"
 import useArticleSpeech, { SPEECH_STATUS } from "@/hooks/useArticleSpeech"
 import useDeskPosture from "@/hooks/useDeskPosture"
 import useDesktopSidebar from "@/hooks/useDesktopSidebar"
+import useElementWidth from "@/hooks/useElementWidth"
 import useEntryActions from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
 import useReaderChromeVisibility from "@/hooks/useReaderChromeVisibility"
@@ -260,9 +262,16 @@ const ActionButtons = ({
   const barWidth = readerWidth || width
   const isBarLayout =
     immersive && !fold && isReaderBarLayout({ readerWidth: barWidth, windowHeight: height })
-  const { visible, overflow } = fitReaderRail(
-    resolveReaderRailOrder({ canShare, canSummarize: summary.available }),
+  // The labelled Save pill of the bar, measured: its width depends on the language and the font.
+  const [pillShapeRef, pillWidth] = useElementWidth()
+  const pillLabels = {
+    saved: polyglot.t("reader_chrome.later_saved"),
+    unsaved: polyglot.t("reader_chrome.later"),
+  }
+  const { visible, overflow, pill } = fitReaderRail(
+    resolveReaderRailOrder({ bar: isBarLayout, canShare, canSummarize: summary.available }),
     isBarLayout ? getReaderBarRoom(barWidth) : (fold?.bottomHeight ?? height),
+    { bar: isBarLayout, pillWidth },
   )
   applyReaderRailOverflow({ actionLabels, immersive, overflow, railItemsByKey, sheetGroups })
   const sheets = (
@@ -312,7 +321,15 @@ const ActionButtons = ({
   )
 
   if (immersive) {
-    const railItems = visible.map((key) => railItemsByKey[key])
+    const railItems = visible.map((key) =>
+      pill && key === "star"
+        ? {
+            ...railItemsByKey.star,
+            text: isStarred ? pillLabels.saved : pillLabels.unsaved,
+            otherText: isStarred ? pillLabels.unsaved : pillLabels.saved,
+          }
+        : railItemsByKey[key],
+    )
     const coachLabel = (key) => {
       if (key === "text") {
         return textAction.label
@@ -362,6 +379,9 @@ const ActionButtons = ({
               <IconLeft aria-hidden="true" />
             </button>
           </CustomTooltip>
+          {/* First, so the bar paints over it. */}
+          {isBarLayout && <div aria-hidden="true" className="reader-bar-fade" />}
+          {isBarLayout && <ReaderSavePillShape ref={pillShapeRef} labels={pillLabels} />}
           <ReaderRail
             isVisible={isVisible}
             items={railItems}

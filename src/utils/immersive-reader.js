@@ -46,21 +46,26 @@ export const resolveWideScreenMode = ({
 /**
  * The side rail, top to bottom: Next, Later (star), Read/unread, Fetch original content, Summarize
  * when this article can be summarized, Text, Share (or Open original where the system share sheet is
- * missing) and More last. Back stays its own button in the top corner; Previous and the rest
- * live in More.
+ * missing) and More last. The bottom bar holds the same, but Save (the star) sits at its trailing
+ * end. Back stays its own button in the top corner; Previous and the rest live in More.
  *
- * @param {{ canSummarize?: boolean, canShare?: boolean }} params
+ * @param {{ bar?: boolean, canSummarize?: boolean, canShare?: boolean }} params
  * @returns {Array<"next" | "star" | "status" | "fetch" | "summarize" | "text" | "share" | "open" | "more">}
  */
-export const resolveReaderRailOrder = ({ canShare = false, canSummarize = false } = {}) => [
+export const resolveReaderRailOrder = ({
+  bar = false,
+  canShare = false,
+  canSummarize = false,
+} = {}) => [
   "next",
-  "star",
+  ...(bar ? [] : ["star"]),
   "status",
   "fetch",
   ...(canSummarize ? ["summarize"] : []),
   "text",
   canShare ? "share" : "open",
   "more",
+  ...(bar ? ["star"] : []),
 ]
 
 /** How far past the end (px) a pull must travel before letting go opens the next story. */
@@ -114,10 +119,36 @@ export const isReaderBarLayout = ({ readerWidth, windowHeight }) =>
 
 export const getReaderBarRoom = (readerWidth) => readerWidth - READER_BAR_CHROME
 
-// At minimum density a slot uses 44px and a 2px gap, with 3px at either edge.
-export const fitReaderRail = (order, length) => {
-  const capacity = Math.max(3, Math.floor((length - 4) / 46))
-  const priority = ["star", "status", "summarize", "fetch", "share", "open"]
-  const overflow = priority.filter((key) => order.includes(key)).slice(capacity - 3)
+// Kept in this order while there is room; Next, Text and More never fold, nor does Save in the bar.
+const FOLDABLE = ["star", "status", "summarize", "fetch", "share", "open"]
+
+const splitRail = (order, foldable, room) => {
+  const overflow = foldable.filter((key) => order.includes(key)).slice(Math.max(0, room))
   return { visible: order.filter((key) => !overflow.includes(key)), overflow }
+}
+
+/**
+ * Which actions stay on the rail or bar of this length, and which fold into More.
+ *
+ * At minimum density a slot uses 44px and a 2px gap, with 3px at either edge. In the bar, `pillWidth`
+ * (the width of the labelled Save button) makes Save a pill: the other buttons then need 44px each
+ * and no gap. When the pill would not fit beside Next, Text and More, Save is a round button.
+ *
+ * @param {string[]} order
+ * @param {number} length
+ * @param {{ bar?: boolean, pillWidth?: number }} [options]
+ * @returns {{ visible: string[], overflow: string[], pill: boolean }}
+ */
+export const fitReaderRail = (order, length, { bar = false, pillWidth = 0 } = {}) => {
+  const slots = Math.max(3, Math.floor((length - 4) / 46))
+  if (!bar) {
+    return { ...splitRail(order, FOLDABLE, slots - 3), pill: false }
+  }
+  const foldable = FOLDABLE.filter((key) => key !== "star")
+  // The bar's content is 6px narrower than its length (see above); Next, Text and More come first.
+  const beside = Math.floor((length - 6 - pillWidth) / 44)
+  if (pillWidth > 0 && order.includes("star") && beside >= 3) {
+    return { ...splitRail(order, foldable, beside - 3), pill: true }
+  }
+  return { ...splitRail(order, foldable, slots - 4), pill: false }
 }

@@ -1,7 +1,7 @@
-import { Tag, Typography } from "@arco-design/web-react"
-import { Link } from "react-router"
+import { Typography } from "@arco-design/web-react"
 
-import FeedSourceMark from "@/components/ui/FeedSourceMark"
+import ReaderArticleChips from "./ReaderArticleChips"
+
 import useDateLabels from "@/hooks/useDateLabels"
 
 const ReaderArticleHeader = ({
@@ -13,7 +13,6 @@ const ReaderArticleHeader = ({
   displayTitle,
   fontFamily,
   immersive,
-  navigate,
   readerSourceIdentity,
   resolvedFeed,
   responsiveMaxWidth,
@@ -65,61 +64,24 @@ const ReaderArticleHeader = ({
             displayTitle
           )}
         </Typography.Title>
-        <div className="article-meta-line">
-          <div className="article-meta-row">
-            {readerSourceIdentity.displayName && (
-              <div className="article-source">
-                {metaSeparator}
-                {sourceFeedPath ? (
-                  <Link className="article-source-link" to={sourceFeedPath}>
-                    {showFeedIcon && <FeedSourceMark feed={resolvedFeed} size={16} />}
-                    <span className="article-source-copy">
-                      <span className="article-source-name">
-                        {readerSourceIdentity.displayName}
-                      </span>
-                      {readerSourceIdentity.secondaryHostname && (
-                        <span className="article-source-host">
-                          {readerSourceIdentity.secondaryHostname}
-                        </span>
-                      )}
-                    </span>
-                  </Link>
-                ) : (
-                  <div className="article-source-link article-source-link--static">
-                    {showFeedIcon && <FeedSourceMark feed={resolvedFeed} size={16} />}
-                    <span className="article-source-copy">
-                      <span className="article-source-name">
-                        {readerSourceIdentity.displayName}
-                      </span>
-                      {readerSourceIdentity.secondaryHostname && (
-                        <span className="article-source-host">
-                          {readerSourceIdentity.secondaryHostname}
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-            {metaParts.map((part) => (
-              <span key={part} className="article-date">
-                {metaSeparator}
-                <span className="article-meta-text">{part}</span>
-              </span>
-            ))}
-          </div>
-        </div>
-        {categoryId && categoryTitle && (
-          <div className="article-meta">
-            <Typography.Text>
-              <Tag
-                size="small"
-                style={{ cursor: "pointer" }}
-                onClick={() => navigate(`/category/${categoryId}`)}
-              >
-                {categoryTitle}
-              </Tag>
-            </Typography.Text>
+        <ReaderArticleChips
+          categoryId={categoryId}
+          categoryTitle={categoryTitle}
+          readerSourceIdentity={readerSourceIdentity}
+          resolvedFeed={resolvedFeed}
+          showFeedIcon={showFeedIcon}
+          sourceFeedPath={sourceFeedPath}
+        />
+        {metaParts.length > 0 && (
+          <div className="article-meta-line">
+            <div className="article-meta-row">
+              {metaParts.map((part) => (
+                <span key={part} className="article-date">
+                  {metaSeparator}
+                  <span className="article-meta-text">{part}</span>
+                </span>
+              ))}
+            </div>
           </div>
         )}
         {articleDoi && (

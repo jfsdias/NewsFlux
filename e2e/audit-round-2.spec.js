@@ -102,7 +102,7 @@ for (const alignment of ["left", "center"]) {
             covered.push(`${y}:${hit.className}`)
           }
         }
-        const meta = document.querySelector(".imm-hero .article-meta").getBoundingClientRect()
+        const meta = document.querySelector(".imm-hero .article-meta-line").getBoundingClientRect()
         const nextBlock = element.closest("figure").nextElementSibling?.getBoundingClientRect()
         return {
           clippedBy,

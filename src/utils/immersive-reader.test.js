@@ -179,3 +179,59 @@ test("the bottom bar folds actions into More by its width, never below 44px each
   }
   assert.equal(fitReaderRail(order, getReaderBarRoom(416)).visible.length, 8)
 })
+
+test("the bottom bar ends with Save, the side rail keeps it after Next", () => {
+  assert.deepEqual(resolveReaderRailOrder({ bar: true, canShare: true, canSummarize: true }), [
+    "next",
+    "status",
+    "fetch",
+    "summarize",
+    "text",
+    "share",
+    "more",
+    "star",
+  ])
+  assert.deepEqual(resolveReaderRailOrder({ bar: true }), [
+    "next",
+    "status",
+    "fetch",
+    "text",
+    "open",
+    "more",
+    "star",
+  ])
+})
+
+test("the labelled Save pill keeps every button 44px, folding Share, Fetch, then Summarize", () => {
+  const order = resolveReaderRailOrder({ bar: true, canShare: true, canSummarize: true })
+  const fit = (width, pillWidth) =>
+    fitReaderRail(order, getReaderBarRoom(width), { bar: true, pillWidth })
+  // iPhone Air: seven 44px buttons and a 75px pill in a bar with 390px of content.
+  assert.deepEqual(fit(420, 75), { visible: order, overflow: [], pill: true })
+  assert.deepEqual(fit(420, 82).overflow, [])
+  assert.deepEqual(fit(420, 83).overflow, ["share"])
+  assert.deepEqual(fit(390, 75).overflow, ["share"])
+  assert.deepEqual(fit(360, 75).overflow, ["fetch", "share"])
+  assert.deepEqual(fit(320, 75).overflow, ["summarize", "fetch", "share"])
+  for (const width of [320, 360, 390, 416, 420, 466, 475, 520]) {
+    for (const pillWidth of [72, 84, 110]) {
+      const { pill, visible } = fit(width, pillWidth)
+      assert.ok(pill, `${width}/${pillWidth}`)
+      // The bar's content is its width less the insets, padding and border (30px).
+      assert.ok((visible.length - 1) * 44 + pillWidth <= width - 30, `${width}/${pillWidth}`)
+      for (const key of ["next", "text", "more", "star"]) {
+        assert.ok(visible.includes(key), `${width}/${pillWidth}: ${key}`)
+      }
+    }
+  }
+})
+
+test("Save is a round button where its label would push out a button that never folds", () => {
+  const order = resolveReaderRailOrder({ bar: true, canShare: true, canSummarize: true })
+  const narrow = fitReaderRail(order, getReaderBarRoom(240), { bar: true, pillWidth: 90 })
+  assert.equal(narrow.pill, false)
+  assert.equal(narrow.visible.at(-1), "star")
+  assert.deepEqual(narrow.visible, ["next", "text", "more", "star"])
+  // Unmeasured, it is round too.
+  assert.equal(fitReaderRail(order, getReaderBarRoom(420), { bar: true }).pill, false)
+})

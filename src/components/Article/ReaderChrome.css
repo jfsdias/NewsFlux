@@ -34,11 +34,7 @@
   margin-block: -7px;
 }
 
-.article-meta-line .article-source-link {
-  text-decoration: none;
-}
-
-/* One left-aligned meta line (source · author · date · read time) on every width, whatever the
+/* One left-aligned meta line (author · date · read time) on every width, whatever the
    Title alignment setting says. The line is the clip box: it wraps instead of clipping items
    away, and hides the leading separator of whichever item opens a visual line. */
 .article-meta-line {
@@ -66,7 +62,6 @@
   margin-inline-start: calc(-1 * var(--article-meta-separator-width));
 }
 
-.article-meta-row .article-source,
 .article-meta-row .article-date {
   display: inline-flex;
   min-width: 0;
@@ -89,30 +84,6 @@
   overflow-wrap: anywhere;
 }
 
-.article-meta-line .article-source-link {
-  gap: 6px;
-  max-width: 100%;
-  /* The global "a" rule gives links 0.25rem side margins; they would put extra space before the
-     first separator and inset the source from the title's left edge. */
-  margin: 0;
-}
-
-.article-meta-line .article-source-copy {
-  min-width: 0;
-}
-
-.article-meta-line .article-source-name {
-  /* A source name is never ellipsized: one longer than the whole line breaks instead. */
-  overflow-wrap: anywhere;
-  white-space: normal;
-  color: var(--nf-text-secondary);
-  font-weight: 600;
-}
-
-.article-meta-line .article-source-host {
-  display: none;
-}
-
 .article-meta-line .article-date {
   color: var(--nf-text-tertiary);
 }
@@ -127,35 +98,97 @@
   text-align: center;
 }
 
-/* The meta line is the clip box, and the row hangs one separator width into its clipped zone, so
-   the first item starts at the box edge: an outward focus ring would be cut off there (the
-   immersive hero clips with overflow-x: clip). Links and buttons inside the meta line therefore
-   draw the same ring inset — same colour and width tokens, only the offset moves inside the box.
-   A negative offset insets on every side, so the ring is fully visible in LTR and in RTL. */
-.article-meta-line :is(a, button):focus-visible {
-  outline: 2px solid var(--nf-focus-ring, rgb(var(--primary-6)));
-  outline-offset: -2px;
+/* ---------- source and folder chips ---------- */
+.article-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 10px 8px;
+  margin: 16px 0 12px;
+  text-align: start;
 }
 
-.article-content .article-meta {
-  margin-top: 4px;
-}
-
-/* The category tag keeps its look; a pseudo-element gives it a 44px hit area. */
-.article-content .article-meta .arco-tag {
+/* Neutral in every reading theme: the theme's raised surface, hairline and secondary text, never
+   a tint or the accent. */
+.article-content .article-chips .article-chip {
   position: relative;
-  margin-inline: 0;
-  /* Reader tokens, so the chip follows the reader theme and not the app theme: text on the raised
-     surface is at least 4.5:1, and the strong separator outlines the chip against the page. */
+  display: inline-flex;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  /* The global "a" rule gives links side margins. */
+  margin: 0;
+  padding: 6px 10px 6px 12px;
   border: 1px solid var(--nf-separator-strong);
+  border-radius: 18px;
   background-color: var(--nf-surface-raised);
-  color: var(--nf-text-primary);
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-label);
+  font-weight: 600;
+  text-align: start;
+  text-decoration: none;
+  text-shadow: none;
 }
 
-.article-content .article-meta .arco-tag::after {
+.article-content .article-chips .article-source-link--static {
+  padding-inline-end: 14px;
+}
+
+/* A 46px target around the 36px chip (the inset counts from inside the border): rows 10px apart
+   touch and never overlap. */
+.article-chip::after {
   position: absolute;
-  inset: calc((100% - 44px) / 2) -6px;
+  inset: -6px -1px;
   content: "";
+}
+
+.article-content .article-chips a.article-chip:focus-visible {
+  outline: 2px solid var(--nf-focus-ring, rgb(var(--primary-6)));
+  outline-offset: 2px;
+}
+
+.article-content .article-chips .article-chip .arco-icon {
+  flex: none;
+}
+
+.article-content .article-chips .article-chip .article-chip__chevron {
+  color: var(--nf-text-tertiary);
+}
+
+[dir="rtl"] .article-content .article-chips .article-chip .article-chip__chevron {
+  transform: scaleX(-1);
+}
+
+/* A name is never ellipsized or clipped: it wraps inside its chip. */
+.article-chips .article-source-copy,
+.article-chips .article-chip__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.article-content .article-chips .article-source-name {
+  color: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.article-chips .article-source-host {
+  display: none;
+}
+
+.article-content .article-header .article-chips + .article-meta-line {
+  margin-top: 0;
+}
+
+/* A story across both pages of an open book: the column is centred on the crease, so the chips and
+   the meta line keep to its first page. The docked reader (one page) is narrower than this. */
+@container reader (min-width: 600px) {
+  .app[data-book-fold] .article-content .article-header :is(.article-chips, .article-meta-line) {
+    max-width: calc(50% - var(--reader-column-shift, 0px) - 10px);
+  }
 }
 
 /* ---------- end of article ---------- */

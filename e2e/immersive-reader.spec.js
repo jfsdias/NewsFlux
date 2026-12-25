@@ -183,8 +183,8 @@ const railOverlapsText = (page, { bar = false } = {}) =>
     const texts = [
       ...document.querySelectorAll(
         isBar
-          ? ".imm-hero .article-title, .imm-hero .article-meta-line"
-          : ".imm-hero .article-title, .imm-hero .article-meta-line, .article-body p, .article-body h2, .article-body blockquote",
+          ? ".imm-hero .article-title, .imm-hero .article-chips, .imm-hero .article-meta-line"
+          : ".imm-hero .article-title, .imm-hero .article-chips, .imm-hero .article-meta-line, .article-body p, .article-body h2, .article-body blockquote",
       ),
     ]
     const hits = []
@@ -298,11 +298,20 @@ const expectImmersiveFrame = async (page, { bar = false, fold = false } = {}) =>
     await expect(rail(page).getByRole("button", { name })).toBeVisible()
   }
   for (const box of await buttons.evaluateAll((nodes) =>
-    nodes.map((node) => node.getBoundingClientRect().toJSON()),
+    nodes.map((node) => ({
+      ...node.getBoundingClientRect().toJSON(),
+      pill: node.classList.contains("reader-rail__button--pill"),
+    })),
   )) {
     expect(box.width).toBeGreaterThanOrEqual(MIN_TARGET)
     expect(box.height).toBeGreaterThanOrEqual(MIN_TARGET)
-    expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(1)
+    // Every button is round, but the bottom bar's labelled Save, which is a pill.
+    if (box.pill) {
+      expect(bar).toBe(true)
+      expect(box.width).toBeGreaterThan(box.height)
+    } else {
+      expect(Math.abs(box.width - box.height)).toBeLessThanOrEqual(1)
+    }
     if (fold) {
       expect(box.top).toBeGreaterThanOrEqual(HINGE.bottom)
       expect(box.bottom).toBeLessThanOrEqual(669)
@@ -341,11 +350,11 @@ for (const [name, options] of [
     openApp,
   }) => {
     const { page, errors, cdp } = await openReader(openApp, mock, options)
-    // The publisher link in the hero's meta line is a text row (its box is under 44px), but its
+    // The publisher chip under the headline is under 44px tall, but its
     // pseudo-element gives it a 44px touch target: elementFromPoint resolves to the link
     // across that whole height. (Measured before the fold posture opens its More sheet, which
     // would cover the link.)
-    const publisher = page.locator(".imm-hero .article-meta-line .article-source-link")
+    const publisher = page.locator(".imm-hero .article-source-link")
     const publisherArea = await hitExtent(publisher)
     expect(publisherArea.box.height).toBeLessThan(MIN_TARGET)
     expect(publisherArea.hit.height).toBeGreaterThanOrEqual(MIN_TARGET)

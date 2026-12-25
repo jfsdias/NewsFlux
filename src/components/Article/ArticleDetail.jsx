@@ -360,7 +360,6 @@ const ArticleDetail = forwardRef((_, ref) => {
       displayTitle={displayTitle}
       fontFamily={fontFamily}
       immersive={immersive}
-      navigate={navigate}
       readerSourceIdentity={readerSourceIdentity}
       resolvedFeed={resolvedFeed}
       responsiveMaxWidth={responsiveMaxWidth}

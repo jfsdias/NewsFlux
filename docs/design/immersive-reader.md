@@ -70,8 +70,10 @@ reflows, again when a font that had to be fetched arrives.
 
 - Hero height `clamp(240px, 58vh, 560px)`, reserved before the image loads (no layout shift). On a
   horizontal fold it is the top segment's height; the title stays above the hinge, the rail below.
-- Title 2.375rem / 750 (2.5rem when the reader is ≥ 720px wide, 1.75rem under 600px); source and
-  author in a small muted line that wraps on narrow screens.
+- Title 2.375rem / 750 (2.5rem when the reader is ≥ 720px wide, 1.75rem under 600px).
+- Under the title, the source and folder chips (`ReaderArticleChips`) [owner, 2026-12-25]: links to
+  their lists, neutral theme colours, 36px with a 46px target, names wrap. Then author, date and
+  reading time in a small muted line. In the classic reader too.
 - Text column about 60–70 characters (`--article-width` × font size). Beside the rail, the trailing
   gutter (`76px`, `66px` under 520px in a short window) keeps the buttons clear of every line of
   text. With the bottom bar both sides are 18px: about 14% more text width on a 420px phone.
@@ -114,6 +116,13 @@ Summarize violet.
   browser, copy link, mute source or word, status, translate and listen when available.
 - Back stays at the top-start corner. Escape handling (`reader-escape.js`) also defers to the coach
   mark.
+
+**Save pill and fade** [owner, 2026-12-25]. In the bottom bar Save is last, a pill labelled "Save" or
+"Saved" (the side rail keeps it after Next, round). `ReaderSavePillShape` measures the pill, with room
+for the longer label, and `fitReaderRail` folds Share or Open, Fetch, Summarize and Status, in that
+order, to keep every button 44px; Save is round only where the label would push out Next, Text or
+More. Behind the bar, `.reader-bar-fade` fades the text into `--nf-surface-content` over 96px plus the
+safe area; it follows the bar and takes no taps.
 
 ## Pull to next
 
