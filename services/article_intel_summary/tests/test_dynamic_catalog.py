@@ -505,6 +505,12 @@ class GatewayGetterTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             gateway_getter("https://litellm.example", None, KEY, client=redirect)("/v1/models")
 
+    def test_the_details_of_a_long_gateway_are_accepted(self) -> None:
+        details = {"data": [{"model_name": f"model-{n}", "model_info": {"notes": "x" * 6_000}} for n in range(50)]}
+        self.assertGreater(len(json.dumps(details)), 256 * 1024)
+        client = httpx.Client(transport=self.transport(lambda r: httpx.Response(200, json=details)))
+        self.assertEqual(gateway_getter("https://litellm.example", None, KEY, client=client)("/model/info"), details)
+
     def test_http_gateway_is_refused(self) -> None:
         with self.assertRaises(ValueError):
             gateway_getter("http://litellm.example", None, KEY)
