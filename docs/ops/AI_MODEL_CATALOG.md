@@ -151,10 +151,11 @@ categories, read and starred.
    gateway retries and gateway fallbacks are disabled per request (`num_retries: 0`,
    `disable_fallbacks: true`, `x-litellm-num-retries: 0`).
 2. **Transient failures only.** The fallback runs only after the primary failed with
-   `TIMEOUT`, `RATE_LIMITED` (HTTP 429) or `UPSTREAM_UNAVAILABLE` (HTTP 500/502/503/504, and 402: the
-   provider's account has no credit left).
-3. **No fallback for anything else.** Authentication, authorization, budget/rate refusal,
-   policy, invalid or ungrounded output, stale session or content, cancellation and deadline
+   `TIMEOUT`, `RATE_LIMITED` (HTTP 429) or `UPSTREAM_UNAVAILABLE` (HTTP 500/502/503/504). A provider
+   that refuses the gateway's account counts as `UPSTREAM_UNAVAILABLE`, because it processed nothing:
+   402 (no credit or active plan), and 401 when the gateway's text says the provider refused its key.
+3. **No fallback for anything else.** The reader's or NewsFlux's own authentication (a 401 about the
+   NewsFlux key itself), authorization, budget/rate refusal, policy, invalid or ungrounded output, stale session or content, cancellation and deadline
    never trigger a fallback.
 4. **Revalidated at the moment of the attempt:**
    - **Model:** the fallback must be `AVAILABLE` in the current catalog (approved, discovered,
@@ -217,6 +218,15 @@ consent, so that fallback stays blocked (safe default). Give different providers
 | `fallback_outcome`                                            | `NOT_NEEDED`, `NOT_CONFIGURED`, `NOT_ELIGIBLE`, `NOT_AVAILABLE`, `PAID_NOT_CONSENTED`, `CROSS_PROVIDER_NOT_CONSENTED`, `PROVIDER_UNVERIFIED`, `DEADLINE`, `USED`, `FAILED` |
 | `attempts`                                                    | 0–2                                                                                                                                                                        |
 | `pricing_class`                                               | `free` / `paid` of the effective model                                                                                                                                     |
+
+**Why the account could not answer.** When the main model's account is the reason, the response also
+carries the header `X-NewsFlux-Account-Failure`: `NO_CREDIT` (402) or `KEY_REFUSED` (401 from the
+provider). It is a header because v2 to v4 are closed documents: an installed app refuses a document
+with a value it does not know, and would lose a good answer. An older page ignores the header; a newer
+page without it says what it said before. The Reader then says that trying again will not help and
+offers another model, or, when the fallback answered, names the reason. For that same reason a request
+without an answer does not carry it when the fallback ran out of time or failed for a reason of its
+own: the next try may reach it. The service log names the account in every case.
 
 The Reader cross-checks every field against its own request. It rejects responses where:
 

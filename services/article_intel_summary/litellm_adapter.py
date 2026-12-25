@@ -50,20 +50,51 @@ TRANSIENT_GATEWAY_STATUSES = frozenset({402, 429, 500, 502, 503, 504})
 
 
 TRANSIENT_KINDS = frozenset({"TIMEOUT", "RATE_LIMITED", "UPSTREAM_UNAVAILABLE"})
+# The gateway's account at the provider, not the provider, is why there is no answer: trying the same
+# model again cannot help until someone settles it.
+ACCOUNT_FAILURES = frozenset({"NO_CREDIT", "KEY_REFUSED"})
+MAX_GATEWAY_REFUSAL_BYTES = 16 * 1024
 
 
 class TransientLiteLLMFailure(InferenceUnavailable):
     """A safe signal permitting one explicit, budget-controlled secondary model attempt.
 
     ``kind`` is a closed classification (TIMEOUT, RATE_LIMITED, UPSTREAM_UNAVAILABLE); it never
-    carries gateway text, which may contain credentials or article data.
+    carries gateway text, which may contain credentials or article data. ``account`` is one of
+    ACCOUNT_FAILURES when the account, not the moment, is the reason.
     """
 
-    def __init__(self, message: str = "LiteLLM gateway is temporarily unavailable", *, kind: str = "UPSTREAM_UNAVAILABLE") -> None:
+    def __init__(
+        self, message: str = "LiteLLM gateway is temporarily unavailable", *, kind: str = "UPSTREAM_UNAVAILABLE",
+        account: str | None = None,
+    ) -> None:
         if kind not in TRANSIENT_KINDS:
             raise ValueError("unknown transient failure kind")
+        if account is not None and account not in ACCOUNT_FAILURES:
+            raise ValueError("unknown account failure")
         super().__init__(message)
         self.kind = kind
+        self.account = account
+
+
+def _provider_refused_key(response: httpx.Response) -> bool:
+    """Whether a 401 is the provider refusing the gateway's key for it, not the gateway refusing ours.
+
+    LiteLLM names its provider exceptions ("litellm.AuthenticationError: …"); its own refusal reads
+    "Authentication Error, …". The text is only compared, never kept or logged. Unreadable means no.
+    """
+    body = bytearray()
+    try:
+        for chunk in response.iter_bytes():
+            body.extend(chunk)
+            if len(body) > MAX_GATEWAY_REFUSAL_BYTES:
+                return False
+        message = json.loads(body.decode("utf-8"))["error"]["message"]
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, RecursionError):
+        return False
+    return isinstance(message, str) and message.startswith("litellm.AuthenticationError:")
+
+
 _URL_RE = re.compile(
     r"(?i)(?:"
     r"\b(?:[a-z][a-z0-9+.-]{0,31}://|www\.)[^\s<>{}\[\]]+"
@@ -526,6 +557,12 @@ class LiteLLMInferenceAdapter:
                     raise TransientLiteLLMFailure(
                         "LiteLLM gateway is temporarily unavailable",
                         kind="RATE_LIMITED" if response.status_code == 429 else "UPSTREAM_UNAVAILABLE",
+                        account="NO_CREDIT" if response.status_code == 402 else None,
+                    ) from None
+                if response.status_code == 401 and _provider_refused_key(response):
+                    # Nothing was processed, as with 402: another model can answer.
+                    raise TransientLiteLLMFailure(
+                        "The provider refused the gateway's key", account="KEY_REFUSED",
                     ) from None
                 raise InferenceUnavailable("LiteLLM gateway returned a non-success status") from None
             body = bytearray()

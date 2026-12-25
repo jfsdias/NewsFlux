@@ -28,15 +28,18 @@ const FALLBACK_NOT_USED_OUTCOMES = new Set([
 ])
 
 // v3 only: say plainly when the fallback answered (and why), or why it was not used.
-const FallbackNotice = ({ provenance, modelLabels, polyglot }) => {
+const FallbackNotice = ({ accountFailure, provenance, modelLabels, polyglot }) => {
   const label = (id) => modelLabels?.[id] ?? id
   if (provenance.fallback_used) {
     return (
       <p className="article-intelligence-summary__meta" role="status">
-        {polyglot.t(`article_intelligence.fallback_used_${provenance.fallback_reason}`, {
-          primary: label(provenance.primary_model_id),
-          fallback: label(provenance.fallback_model_id),
-        })}
+        {polyglot.t(
+          `article_intelligence.fallback_used_${accountFailure ?? provenance.fallback_reason}`,
+          {
+            primary: label(provenance.primary_model_id),
+            fallback: label(provenance.fallback_model_id),
+          },
+        )}
       </p>
     )
   }
@@ -52,7 +55,7 @@ const FallbackNotice = ({ provenance, modelLabels, polyglot }) => {
   return null
 }
 
-const ArticleSummaryResult = ({ summary, modelLabel, modelLabels, polyglot }) => {
+const ArticleSummaryResult = ({ accountFailure, summary, modelLabel, modelLabels, polyglot }) => {
   const isV3 = summary.schema_version === "3"
   const isV2 = summary.schema_version === "2" || isV3
   const sections = isV2
@@ -108,7 +111,12 @@ const ArticleSummaryResult = ({ summary, modelLabel, modelLabels, polyglot }) =>
         })}
       </p>
       {isV3 && (
-        <FallbackNotice modelLabels={modelLabels} polyglot={polyglot} provenance={provenance} />
+        <FallbackNotice
+          accountFailure={accountFailure}
+          modelLabels={modelLabels}
+          polyglot={polyglot}
+          provenance={provenance}
+        />
       )}
     </div>
   )

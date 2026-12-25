@@ -10,6 +10,7 @@ import { polyglotState } from "@/hooks/useLanguage"
 import { isNative } from "@/platform/runtime"
 import { dataState } from "@/store/dataState"
 import { startsSummaryOnOpen } from "@/utils/article-summary-consent"
+import { isAccountFailure } from "@/utils/article-summary-errors"
 import getEntryDisplayTitle from "@/utils/entry-display-title"
 
 // The sheet's tokens (--me-*) live there; the reader opens it without the Morning view loaded.
@@ -28,10 +29,12 @@ const SummaryView = ({ articleSummary, entry, inReader, onClose, onLater, onRead
   const isLoading = status === "loading"
   const needsSetup = isNative && !canSummarize
   // No answer from the server's model: ask again or choose another one.
+  const accountFailed = isAccountFailure(articleSummary.errorCode)
   const needsModel =
     ["model_unavailable", "unavailable"].includes(status) ||
-    articleSummary.errorCode === "SUMMARY_BUSY"
-  const canRetry = status === "error" || needsModel
+    articleSummary.errorCode === "SUMMARY_BUSY" ||
+    accountFailed
+  const canRetry = (status === "error" || needsModel) && !accountFailed
   const canWriteAgain = status === "complete" && articleSummary.provenance === "device"
   const source = entry.feed?.title
 

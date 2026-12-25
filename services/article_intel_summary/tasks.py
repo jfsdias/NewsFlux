@@ -641,6 +641,7 @@ def parse_translation_output(output: object, sources: list[tuple[TranslationBloc
 class TaskOutcome:
     payload: dict[str, object]
     http_status: int
+    account_failure: str | None = None  # as in SummaryOutcome
 
 
 @dataclass(frozen=True)
@@ -703,7 +704,7 @@ class AiTaskService:
         return self.summary_service.provider_identities(model_id, backup.model_id if backup else None)
 
     def _infer(self, adapter, model_input, *, model_id, backup: TaskBackup | None, identities, deadline, reserve, revalidate):
-        """(result or None, whether the backup answered)."""
+        """(result or None, whether the backup answered, why the selected model's account could not)."""
         trace = self.summary_service.new_trace(model_id, backup.model_id if backup else None)
         inference = self.summary_service.infer_with_fallback(
             trace, adapter, model_input, identities=identities,
@@ -713,7 +714,7 @@ class AiTaskService:
         )
         if inference is None:
             _logger.warning("TASK_UNAVAILABLE reason=%s outcome=%s attempts=%s", trace["reason"], trace["outcome"], trace["attempts"])
-        return inference, bool(trace["used"])
+        return inference, bool(trace["used"]), trace["account"]
 
     @staticmethod
     def _checked_output(inference: InferenceResult | None):
@@ -777,7 +778,7 @@ class AiTaskService:
 
         ids = tuple(article["id"] for article in articles)
         model_input = build_task_input(TASK_BRIEFING, language, {"articles": articles}, ids)
-        inference, fallback_used = self._infer(
+        inference, fallback_used, account_failure = self._infer(
             adapter, model_input, model_id=model_id, backup=backup, identities=identities, deadline=deadline,
             reserve=reserve_seconds, revalidate=revalidate and (lambda: revalidate(fingerprint)),
         )
@@ -785,7 +786,7 @@ class AiTaskService:
         if output is None:
             document = payload("unavailable", [], ["No model result is available; no briefing was generated."])
             validate_task_response(document)
-            return TaskOutcome(document, 503)
+            return TaskOutcome(document, 503, account_failure)
         try:
             bullets = parse_briefing_output(output, ids)
         except TaskOutputInvalid as error:
@@ -803,7 +804,7 @@ class AiTaskService:
             validate_task_response(document)
         except ValidationError:
             raise ModelOutputInvalid("MODEL_OUTPUT_VALIDATION_UNKNOWN") from None
-        return TaskOutcome(document, 200)
+        return TaskOutcome(document, 200, account_failure)
 
     # -- translation ----------------------------------------------------------------------------
 
@@ -884,7 +885,7 @@ class AiTaskService:
         ids = tuple(block.id for block, _sent in sources)
         data = {"blocks": [{"id": block.id, "text": sent} for block, sent in sources]}
         model_input = build_task_input(TASK_TRANSLATE, target_language, data, ids)
-        inference, fallback_used = self._infer(
+        inference, fallback_used, account_failure = self._infer(
             adapter, model_input, model_id=model_id, backup=backup, identities=identities, deadline=deadline,
             reserve=reserve_seconds, revalidate=revalidate and (lambda: revalidate(snapshot.content_fingerprint)),
         )
@@ -892,7 +893,7 @@ class AiTaskService:
         if output is None:
             document = payload("unavailable", [], ["No model result is available; this part was not translated."])
             validate_task_response(document)
-            return TaskOutcome(document, 503)
+            return TaskOutcome(document, 503, account_failure)
         try:
             translated = parse_translation_output(output, sources)
         except TaskOutputInvalid as error:
@@ -915,4 +916,4 @@ class AiTaskService:
             validate_task_response(document)
         except ValidationError:
             raise ModelOutputInvalid("MODEL_OUTPUT_LENGTH_EXCEEDED") from None
-        return TaskOutcome(document, 200)
+        return TaskOutcome(document, 200, account_failure)

@@ -342,12 +342,12 @@ test("AI_TASKS_TRANSLATE: Translate shows the article in place, keeps code, retr
   await expect(page.getByRole("heading", { name: "Subtítulo" })).toBeVisible(COLD_START)
   await routeCatalog(page)
   const requests = []
-  let failSecond = true
+  let refusals = 0
   await page.route("**/api/ai/v1/entries/1/summary", async (route) => {
     const request = JSON.parse(route.request().postData() ?? "{}")
     requests.push(request)
-    if (request.chunk_index === 1 && failSecond) {
-      failSecond = false
+    if (request.chunk_index === 1 && refusals === 0) {
+      refusals += 1
       await json(route, 429, {
         schema_version: "1",
         request_id: request.request_id,
@@ -366,6 +366,15 @@ test("AI_TASKS_TRANSLATE: Translate shows the article in place, keeps code, retr
       chunk_count: 2,
       limitations: [],
       provenance: provenance(request, "article-translation-v1-litellm"),
+    }
+    if (request.chunk_index === 1 && refusals === 1) {
+      refusals += 1
+      await route.fulfill({
+        status: 503,
+        headers: { "X-NewsFlux-Account-Failure": "NO_CREDIT" },
+        json: { ...base, status: "unavailable", blocks: [] },
+      })
+      return
     }
     await json(route, 200, {
       ...base,
@@ -391,10 +400,15 @@ test("AI_TASKS_TRANSLATE: Translate shows the article in place, keeps code, retr
   await expect(page.getByRole("heading", { name: "Subtítulo" })).toHaveCount(0)
   await expect(banner.getByText(/part of the article could not be translated/u)).toBeVisible()
   await expect(page.getByText(/The rest of the article is not translated yet/u)).toBeVisible()
+  await expect(banner).not.toContainText("has no credit")
+  // The model's account runs out half way: the banner says so, and that another model is needed.
+  await banner.getByRole("button", { name: "Try again" }).click()
+  await expect(banner).toContainText("has no credit or active plan")
+  await expect(banner.getByText(/part of the article could not be translated/u)).toBeVisible()
   await banner.getByRole("button", { name: "Try again" }).click()
   await expect(banner.getByText("Translated by AI", { exact: true })).toBeVisible()
   await expect(page.locator(".article-body pre code")).toHaveText("const x = 1")
-  expect(requests.map((request) => request.chunk_index)).toEqual([0, 1, 1])
+  expect(requests.map((request) => request.chunk_index)).toEqual([0, 1, 1, 1])
   for (const request of requests) {
     expect(Object.keys(request).toSorted()).toEqual([
       "chunk_index",
@@ -415,7 +429,7 @@ test("AI_TASKS_TRANSLATE: Translate shows the article in place, keeps code, retr
   await openRailMore(page, bar)
   await sheet.getByRole("button", { name: "Translate with AI" }).click()
   await expect(page.getByRole("heading", { name: "Synthetic translated subtitle" })).toBeVisible()
-  expect(requests).toHaveLength(3)
+  expect(requests).toHaveLength(4)
   expect(await mock.mutations()).toEqual([])
   expect(errors).toEqual([])
 })
@@ -521,6 +535,68 @@ test("AI_TASKS_TRANSLATE_BACKUP: when the main model is down its backup translat
     ["gw-backup", "gw-main"],
   ])
   expect(requests[0].fallback_consent).toEqual({ paid: false, cross_provider: true })
+  expect(errors).toEqual([])
+})
+
+test("AI_SUMMARY_BACKUP_REASON: the note under a summary says why the main model did not write it", async ({
+  openApp,
+}) => {
+  const { page, errors } = await openApp({
+    path: "/all/entry/1",
+    ...COMPACT,
+    provisionedApiKey: true,
+    settings: { markReadBy: "manually" },
+  })
+  await expect(page.getByRole("heading", { name: "Subtítulo" })).toBeVisible(COLD_START)
+  await page.route("**/api/ai/v1/models", (route) => json(route, 200, catalogWithBackup))
+  await page.route("**/api/ai/v1/entries/1/summary", (route) => {
+    const request = route.request().postDataJSON()
+    expect([request.primary_model_id, request.fallback_model_id]).toEqual(["gw-main", "gw-backup"])
+    return route.fulfill({
+      headers: { "X-NewsFlux-Account-Failure": "KEY_REFUSED" },
+      json: {
+        schema_version: "3",
+        request_id: request.request_id,
+        entry_id: 1,
+        status: "partial",
+        content_scope: "partial",
+        summary: "Synthetic summary of the backup.",
+        summary_paragraph_ids: ["p1"],
+        key_points: [{ text: "Synthetic point.", paragraph_ids: ["p1"] }],
+        facts: [],
+        implications: [],
+        action_points: [],
+        open_questions: [],
+        limitations: [],
+        profile: request.profile,
+        provenance: {
+          content_origin: "ORIGINAL_MINIFLUX",
+          content_fingerprint: "b".repeat(64),
+          provider_id: "litellm",
+          requested_model_id: "gw-main",
+          primary_model_id: "gw-main",
+          fallback_model_id: "gw-backup",
+          effective_model_id: "gw-backup",
+          effective_model_alias: "synthetic-backup",
+          fallback_used: true,
+          // What an installed app knows; the header names the real reason.
+          fallback_reason: "PRIMARY_UPSTREAM_UNAVAILABLE",
+          fallback_outcome: "USED",
+          attempts: 2,
+          pricing_class: "free",
+          prompt_version: "editorial-summary-v2-profile-litellm",
+          profile_version: "summary-profile-v1",
+        },
+      },
+    })
+  })
+  await page.getByTestId("reader-rail").getByRole("button", { name: "Summarize" }).click()
+  const summary = page.getByRole("dialog", { name: "Summary" })
+  await expect(summary).toContainText("Synthetic summary of the backup.")
+  await expect(summary).toContainText(
+    "The provider of Main model refused the server's key; the fallback model Backup model answered",
+  )
+  await expect(summary).not.toContainText("temporarily unavailable")
   expect(errors).toEqual([])
 })
 

@@ -387,6 +387,7 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
             modelLabel: selection.entry.label,
             // Labels for verifiable primary/fallback provenance (catalog IDs -> display labels).
             modelLabels: Object.fromEntries(catalog.models.map((model) => [model.id, model.label])),
+            accountFailure: result.accountFailure ?? null,
           }
           storeCachedSummary(keyFor(request.contentVersion), finished)
           setState({
@@ -530,6 +531,8 @@ const useArticleSummary = ({ activeContent, routeEntryId, sessionRevision }) => 
     unavailableReason: view?.summary?.provenance?.fallback_reason ?? null,
     modelLabels: view?.modelLabels ?? null,
     modelLabel: view?.modelLabel ?? null,
+    // The main model's account is why the fallback answered (closed codes), when known.
+    accountFailure: view?.accountFailure ?? null,
     // The summary was made from the feed's short version, not the full text on screen.
     fromShortVersion:
       view?.contentVersion !== undefined &&

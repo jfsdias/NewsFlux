@@ -25,6 +25,8 @@ test("every message key and the code line exist in every locale", async () => {
   const codes = [
     "NOT_AUTHORIZED",
     "SUMMARY_BUSY",
+    "MODEL_NO_CREDIT",
+    "MODEL_KEY_REFUSED",
     "STALE_SNAPSHOT",
     "MODEL_OUTPUT_INVALID",
     "ENTRY_NOT_ACCESSIBLE",
@@ -49,6 +51,11 @@ test("every message key and the code line exist in every locale", async () => {
       assert.ok(text.article_intelligence?.[key]?.trim(), `${locale} is missing ${key}`)
     }
     assert.ok(text.article_intelligence.error_code.includes("%{code}"), locale)
+    for (const code of ["MODEL_NO_CREDIT", "MODEL_KEY_REFUSED"]) {
+      const notice = text.article_intelligence[`fallback_used_${code}`]
+      assert.ok(notice?.includes("%{primary}") && notice.includes("%{fallback}"), locale)
+      assert.ok(text.ai_tasks?.[aiTaskErrorMessageKey(code).split(".", 2)[1]], locale)
+    }
   }
 })
 
@@ -57,6 +64,8 @@ test("the on-tap AI tasks reuse the causes with their own wording, in the locale
   for (const code of [
     "NOT_AUTHORIZED",
     "SUMMARY_BUSY",
+    "MODEL_NO_CREDIT",
+    "MODEL_KEY_REFUSED",
     "STALE_SNAPSHOT",
     "MODEL_OUTPUT_INVALID",
     "ENTRY_NOT_ACCESSIBLE",
