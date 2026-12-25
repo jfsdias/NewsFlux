@@ -194,6 +194,60 @@ test("model resolution never substitutes an unavailable stored choice", () => {
   assert.equal(resolveSummaryModel("auto", null).reason, "catalog_unavailable")
 })
 
+const gatewayId = (n) => `gw-${String(n).padStart(12, "0")}`
+
+const longPayload = (count) => ({
+  schema_version: "2",
+  default_model_id: gatewayId(0),
+  discovery: { status: "OK" },
+  policy: { status: "KEY_AUTHORITY" },
+  models: Array.from({ length: count }, (_, n) => ({
+    id: gatewayId(n),
+    label: `provider/${"model-with-a-long-name-".repeat(2)}${n}`,
+    provider: "openai_compatible",
+    status: "AVAILABLE",
+    available: true,
+    unavailable_reason: null,
+    requires_paid_authorization: false,
+    checks: {
+      discovered: true,
+      compatible: true,
+      operator_approved: true,
+      pricing_verified: false,
+      paid_authorized: false,
+      transfer_authorized: true,
+    },
+    pricing: {
+      status: "gateway_governed",
+      input_usd_per_million: null,
+      output_usd_per_million: null,
+    },
+    limits: {
+      max_input_tokens: 131_072,
+      max_output_tokens: 32_768,
+      requests_per_minute: 10,
+      timeout_seconds: 60,
+    },
+    notices: ["ARTICLE_SENT_TO_MODEL_PROVIDER"],
+  })),
+})
+
+test("a catalog as long as the contract allows is read, and a longer answer is not", async () => {
+  try {
+    const payload = longPayload(32)
+    assert.ok(JSON.stringify(payload).length > 16 * 1024)
+    fetchImplementation = async () => Response.json(payload)
+    const catalog = await fetchModelCatalog()
+    assert.equal(catalog.models.length, 32)
+    fetchImplementation = async () => Response.json(longPayload(33))
+    await assert.rejects(fetchModelCatalog())
+    fetchImplementation = async () => Response.json({ ...payload, padding: "x".repeat(64 * 1024) })
+    await assert.rejects(fetchModelCatalog())
+  } finally {
+    fetchImplementation = null
+  }
+})
+
 test("catalog is fetched same-origin with Miniflux identity and strictly validated", async () => {
   try {
     let request

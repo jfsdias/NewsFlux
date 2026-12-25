@@ -97,7 +97,7 @@ How discovery requests are made:
 - **Routes and method:** only `GET /v1/models` and `GET /model/info`, both inside `llm_api_routes`.
   The virtual key's `allowed_routes` are not widened. A real LiteLLM confirmed both return 200 for
   a key restricted to `["llm_api_routes"]` (`rehearse-s5-key-gate.sh`).
-- **Connection:** HTTPS gateway only; no redirects; no retries; 5 s timeout; 256 KiB response cap.
+- **Connection:** HTTPS gateway only; no redirects; no retries; 5 s timeout; 1 MiB response cap.
   Responses are strictly parsed, and a malformed listing fails closed (`GATEWAY_UNAVAILABLE`).
 - **Run-time revalidation:** the catalog is rebuilt from the cached discovery for each catalog
   request and each summary request.
@@ -247,6 +247,9 @@ Contract: `docs/ops/NEWSFLUX_D1_LITELLM_AUTHORITY_CONTRACT.md` (#273). Not enabl
 | `NEWSFLUX_AI_LITELLM_COST_AUTHORITY`                 | `gateway_budget_enforced` or `explicit_unlimited`; anything else is unknown                                                                                          |
 | `NEWSFLUX_AI_LITELLM_COST_AUTHORITY_EVIDENCE_FILE`   | `/run/newsflux-d1/evidence.json`: evidence (schema v3) from one root capture on the OMV, bind-mounted **read-only**, root 0644                                       |
 | `NEWSFLUX_AI_LITELLM_COST_AUTHORITY_EVIDENCE_SHA256` | the evidence digest recorded in the private ledger at capture time; no pin or another digest is `UNPROVEN`                                                           |
+
+The catalog holds at most 32 models. When the key lists more, the default comes first, then the chat
+models, then the rest.
 
 ### Cost-authority evidence (D1-R7-01)
 

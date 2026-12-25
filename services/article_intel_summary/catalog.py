@@ -74,7 +74,7 @@ DEFAULT_DISCOVERY_TTL_SECONDS = 300
 MAX_DISCOVERY_TTL_SECONDS = 3600
 DISCOVERY_FAILURE_TTL_SECONDS = 30
 DISCOVERY_TIMEOUT_SECONDS = 5.0
-MAX_DISCOVERY_RESPONSE_BYTES = 256 * 1024
+MAX_DISCOVERY_RESPONSE_BYTES = 1024 * 1024  # /model/info repeats each model's prices and abilities: about 6 KiB
 LEGACY_IDS = (MODEL_CHOICE_S5_FREE, MODEL_CHOICE_MISTRAL_SMALL)
 LEGACY_LABELS = {MODEL_CHOICE_S5_FREE: "S5", MODEL_CHOICE_MISTRAL_SMALL: "Mistral Small"}
 _PROVIDER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}")
@@ -855,13 +855,13 @@ def create_model_router(
         adapters: dict[str, object] = {}
         if (active_values.get("NEWSFLUX_AI_MODEL_AUTHORITY") or "").strip() == KEY_AUTHORITY:
             # D1 successor: the virtual key's own listing is the catalog; no NewsFlux allowlist is consulted.
+            live_default = active_values.get("NEWSFLUX_AI_DEFAULT_MODEL_ID") or requested_default
             if snapshot.status == "OK":
-                for alias in snapshot.listed[:MAX_CATALOG_MODELS]:
+                for alias in _shown_aliases(snapshot, live_default):
                     entry, adapter = _evaluate_key_model(alias, snapshot, active_gateway, active_values, adapter_for_settings)
                     entries[entry.model_id] = entry
                     if adapter is not None:
                         adapters[entry.model_id] = adapter
-            live_default = active_values.get("NEWSFLUX_AI_DEFAULT_MODEL_ID") or requested_default
             default = live_default if live_default in adapters else None
             return _State(entries, adapters, default, snapshot.status, "KEY_AUTHORITY")
         approved_aliases = set()
@@ -981,6 +981,20 @@ def _evaluate(item: PolicyModel, policy_status: str, snapshot: DiscoverySnapshot
 
 KEY_AUTHORITY = "litellm_key"
 GATEWAY_GOVERNED_PRICING = {"status": "gateway_governed", "input_usd_per_million": None, "output_usd_per_million": None}
+
+
+def _shown_aliases(snapshot: DiscoverySnapshot, default_model_id: str | None) -> tuple[str, ...]:
+    """What the catalog has room for: a key with more models never hides the default or the chat ones behind the others."""
+    if len(snapshot.listed) <= MAX_CATALOG_MODELS:
+        return snapshot.listed
+
+    def rank(alias: str) -> int:
+        if discovered_model_id(alias) == default_model_id:
+            return 0
+        model = (snapshot.info or {}).get(alias)
+        return 1 if model is not None and model.mode == "chat" else 2
+
+    return tuple(sorted(snapshot.listed, key=rank)[:MAX_CATALOG_MODELS])
 
 
 def _evaluate_key_model(alias: str, snapshot: DiscoverySnapshot, gateway: LiteLLMSettings, values, adapter_for_settings):
