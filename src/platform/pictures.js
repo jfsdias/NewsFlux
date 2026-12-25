@@ -1,0 +1,19 @@
+import { callNative } from "./bridge.js" // eslint-disable-line import/extensions -- also run by Node tests
+
+// Not every phone has the first one yet.
+const toBytes = (text) =>
+  Uint8Array.fromBase64?.(text) ?? Uint8Array.from(atob(text), (char) => char.codePointAt(0))
+
+/**
+ * A picture as the phone reads it. A page may only read the pictures of sites that allow it, and
+ * many news sites do not. `kept`: only one that the phone kept while the app was closed.
+ */
+const phonePicture = async (url, { kept = false } = {}) => {
+  const picture = await callNative("fetchImage", { url, kept })
+  if (!picture) {
+    throw new TypeError("Load failed")
+  }
+  return new Response(toBytes(picture.data), { headers: { "Content-Type": picture.type } })
+}
+
+export default phonePicture

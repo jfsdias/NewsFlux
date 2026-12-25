@@ -9,6 +9,7 @@ import io.github.jfsdias.newsflux.core.KeyValueStore
 import io.github.jfsdias.newsflux.core.MenuEntry
 import io.github.jfsdias.newsflux.core.Merge
 import io.github.jfsdias.newsflux.core.MinifluxClient
+import io.github.jfsdias.newsflux.core.OfflinePictures
 import io.github.jfsdias.newsflux.core.NotificationSettings
 import io.github.jfsdias.newsflux.core.Routes
 import io.github.jfsdias.newsflux.core.Snapshot
@@ -851,6 +852,91 @@ class KeptArticlesTest {
         store.clearAll()
         assertNull(store.takeKeptArticles())
         assertFalse(java.io.File(dir, "articles.json").exists())
+    }
+}
+
+class OfflinePicturesTest {
+    private class Site(
+        url: java.net.URL, private val body: ByteArray, private val type: String, private val status: Int, private val declared: Long,
+    ) : java.net.HttpURLConnection(url) {
+        override fun connect() = Unit
+        override fun disconnect() = Unit
+        override fun usingProxy() = false
+        override fun getResponseCode() = status
+        override fun getContentType() = type
+        override fun getContentLengthLong() = declared
+        override fun getInputStream() = body.inputStream()
+    }
+
+    private val asked = ArrayList<String>()
+
+    private fun pictures(
+        folder: java.io.File = java.nio.file.Files.createTempDirectory("nf-pictures").toFile(),
+        type: String = "image/jpeg", status: Int = 200, size: Int? = null, declared: Long = -1,
+    ) = OfflinePictures(folder) { url ->
+        asked.add(url.toString())
+        Site(url, size?.let { ByteArray(it) } ?: url.path.toByteArray(), type, status, declared)
+    }
+
+    private fun a(name: String) = "https://example.org/$name"
+    private fun OfflinePictures.text(name: String) = kept(a(name))?.let { "${it.type} ${String(it.bytes)}" }
+
+    @Test
+    fun takesOnlyPicturesOfAReasonableSize() {
+        val picture = pictures(type = "Image/JPEG; charset=binary").load(a("1"))!!
+        assertEquals("image/jpeg", picture.type)
+        assertEquals("/1", String(picture.bytes))
+        assertNull(pictures(type = "text/html").load(a("1")))
+        assertNull(pictures(status = 404).load(a("1")))
+        assertNull(pictures(size = 0).load(a("1")))
+        assertNull(pictures(declared = 4_000_000).load(a("1")))
+        assertNull(pictures(size = 4_000_000).load(a("1")))
+        assertEquals(6, asked.size)
+        assertNull(pictures().load("http://example.org/1"))
+        assertNull(pictures().load("file:///etc/hosts"))
+        assertEquals(6, asked.size)
+    }
+
+    @Test
+    fun keepsTheNewestAndDownloadsEachOnce() {
+        val pictures = pictures()
+        pictures.keep(listOf(a("2"), "", a("1"), a("2"))) { true }
+        assertEquals(listOf(a("2"), a("1")), asked)
+        assertEquals("image/jpeg /1", pictures.text("1"))
+        // Looking at it does not take it away.
+        assertEquals("image/jpeg /1", pictures.text("1"))
+        pictures.handedOver(a("2"))
+        assertNull(pictures.text("2"))
+        pictures.keep(listOf(a("3"), a("2"))) { true }
+        assertEquals(listOf(a("2"), a("1"), a("3")), asked)
+        assertNull(pictures.text("1"))
+        assertEquals("image/jpeg /3", pictures.text("3"))
+    }
+
+    @Test
+    fun stopsWhenToldOrFull() {
+        pictures().keep(listOf(a("1"))) { false }
+        assertEquals(0, asked.size)
+        val folder = java.nio.file.Files.createTempDirectory("nf-pictures").toFile()
+        // The connection changed while the site answered: that picture is not kept.
+        pictures(folder).keep(listOf(a("1"), a("2"))) { asked.isEmpty() }
+        assertEquals(listOf(a("1")), asked)
+        assertEquals(0, folder.listFiles()!!.size)
+        pictures(folder).keep(listOf(a("1"), a("2")), maxTotal = 2) { true }
+        assertEquals(1, folder.listFiles()!!.size)
+    }
+
+    @Test
+    fun goesWithTheKeptArticles() {
+        val dir = java.nio.file.Files.createTempDirectory("nf-pictures").toFile()
+        val store = Store(MemoryKv(), noBackupDir = dir)
+        for (forget in listOf({ store.setKeepArticles(false) }, { store.clearAccount(includingSettings = false) }, { store.clearAll() })) {
+            store.setKeepArticles(true)
+            store.offlinePictures()!!.handedOver(a("1"))
+            assertEquals(1, java.io.File(dir, "article-pictures").listFiles()!!.size)
+            forget()
+            assertFalse(java.io.File(dir, "article-pictures").exists())
+        }
     }
 }
 

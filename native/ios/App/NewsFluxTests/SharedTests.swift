@@ -138,6 +138,65 @@ final class SharedTests: XCTestCase {
         XCTAssertNil(store.takeArticles())
     }
 
+    // MARK: Pictures for reading without internet
+
+    private func picture(_ text: String) -> OfflinePictures.Picture { .init(type: "image/jpeg", data: Data(text.utf8)) }
+
+    func testPicturesAreOnlyPicturesOfAReasonableSize() async {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [Site.self]
+        let session = URLSession(configuration: configuration)
+        func load(_ place: String) async -> OfflinePictures.Picture? {
+            await OfflinePictures.load(place.contains("://") ? place : "https://example.org/" + place, session: session)
+        }
+        let good = await load("200/image/jpeg/5")
+        XCTAssertEqual(good, .init(type: "image/jpeg", data: Data(count: 5)))
+        for bad in ["200/text/html/5", "404/image/jpeg/5", "200/image/jpeg/0", "200/image/jpeg/4000000", "http://example.org/200/image/jpeg/5", "file:///etc/hosts"] {
+            let picture = await load(bad)
+            XCTAssertNil(picture, bad)
+        }
+    }
+
+    func testNewestPicturesAreKeptAndDownloadedOnce() async {
+        let asked = Log()
+        let pictures = store.pictures
+        let load: @Sendable (String) async -> OfflinePictures.Picture? = { address in
+            asked.add(address)
+            return address == "gone" ? nil : .init(type: "image/jpeg", data: Data(address.utf8))
+        }
+        await pictures.keep(["b", "", "a", "b", "gone"], mayGoOn: { true }, load: load)
+        XCTAssertEqual(asked.take(), ["a", "b", "gone"])
+        XCTAssertEqual(pictures.kept("a"), picture("a"))
+        // Looking at it does not take it away.
+        XCTAssertEqual(pictures.kept("a"), picture("a"))
+        XCTAssertNil(pictures.kept("gone"))
+        pictures.handedOver("b")
+        XCTAssertNil(pictures.kept("b"))
+        await pictures.keep(["c", "b"], mayGoOn: { true }, load: load)
+        XCTAssertEqual(asked.take(), ["c"])
+        XCTAssertNil(pictures.kept("a"))
+        XCTAssertEqual(pictures.kept("c"), picture("c"))
+    }
+
+    func testPicturesStopWhenToldOrFull() async {
+        let asked = Log()
+        let pictures = store.pictures
+        let load: @Sendable (String) async -> OfflinePictures.Picture? = { address in
+            asked.add(address)
+            return .init(type: "image/jpeg", data: Data(address.utf8))
+        }
+        await pictures.keep(["a"], mayGoOn: { false }, load: load)
+        XCTAssertEqual(asked.take(), [])
+        // The reader signed out while the site answered: that picture is not kept.
+        await pictures.keep(["a", "b"], atOnce: 1, mayGoOn: { asked.isEmpty }, load: load)
+        XCTAssertEqual(asked.take(), ["a"])
+        XCTAssertNil(pictures.kept("a"))
+        await pictures.keep(["a", "b"], maxTotal: 1, atOnce: 1, mayGoOn: { true }, load: load)
+        XCTAssertEqual(asked.take(), ["a"])
+        store.clearAccount(includingSettings: false)
+        XCTAssertNil(pictures.kept("a"))
+    }
+
     // MARK: Saved stories in the phone's search
 
     func testAStoryLeavesTheSearchOnlyWhenNeitherSetHoldsIt() {
@@ -362,4 +421,34 @@ final class SharedTests: XCTestCase {
         XCTAssertTrue(parts.allSatisfy { $0.count <= 1_000 })
         XCTAssertEqual(parts.joined(separator: " "), text)
     }
+}
+
+/// What was asked for, from several tasks at once.
+private final class Log: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [String] = []
+    var isEmpty: Bool { lock.withLock { items.isEmpty } }
+    func add(_ item: String) { lock.withLock { items.append(item) } }
+    func take() -> [String] {
+        lock.withLock {
+            defer { items = [] }
+            return items.sorted()
+        }
+    }
+}
+
+/// Answers `/status/type/subtype/size` with that, without a network.
+private final class Site: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        guard let url = request.url, let client else { return }
+        let parts = url.path.split(separator: "/").map(String.init)
+        let answer = HTTPURLResponse(
+            url: url, statusCode: Int(parts[0])!, httpVersion: nil, headerFields: ["Content-Type": parts[1] + "/" + parts[2]])!
+        client.urlProtocol(self, didReceive: answer, cacheStoragePolicy: .notAllowed)
+        client.urlProtocol(self, didLoad: Data(count: Int(parts[3])!))
+        client.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }
