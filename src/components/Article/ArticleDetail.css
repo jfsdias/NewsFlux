@@ -108,13 +108,6 @@
   padding-top: 20px;
 }
 
-.article-meta .arco-typography {
-  color: var(--color-text-2);
-  font-size: 0.875rem;
-  line-height: 2 !important;
-}
-
-.article-meta,
 .article-source {
   font-size: 0.875rem;
   line-height: 1.5;
@@ -156,7 +149,6 @@
   font-size: 0.8125rem;
 }
 
-.article-meta,
 .article-source,
 .article-date,
 .article-header .arco-divider {
@@ -179,12 +171,7 @@
   line-height: 1.5;
 }
 
-.article-meta .arco-tag {
-  font-size: 0.875rem;
-}
-
 .article-title,
-.article-meta,
 .article-date {
   margin: 0 auto;
 }
@@ -450,11 +437,6 @@
 }
 
 @media screen and (max-width: 768px) {
-  .article-meta .arco-tag {
-    height: 32px;
-    line-height: 30px;
-  }
-
   .article-lightbox {
     --yarl__button_padding: var(--mobile-edge-spacing);
     --yarl__counter_line_height: var(--mobile-edge-icon-size);

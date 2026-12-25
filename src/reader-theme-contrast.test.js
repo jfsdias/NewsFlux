@@ -122,10 +122,10 @@ for (const name of THEME_NAMES) {
     }
   })
 
-  test(`reader theme ${name}: the category chip is readable and outlined against the page`, () => {
-    // ReaderChrome.css paints the chip with text-primary on surface-raised and a separator-strong border.
+  test(`reader theme ${name}: the chips are readable and outlined against the page`, () => {
+    // ReaderChrome.css paints the chips with text-secondary on surface-raised and a separator-strong border.
     const chip = rgbOf(theme["--nf-surface-raised"])
-    assert.ok(ratio(rgbOf(theme["--nf-text-primary"]), chip) >= 4.5, `${name} chip text`)
+    assert.ok(ratio(rgbOf(theme["--nf-text-secondary"]), chip) >= 4.5, `${name} chip text`)
     assert.ok(
       ratio(rgbOf(theme["--nf-separator-strong"]), rgbOf(theme["--nf-surface-content"])) >= 3,
       `${name} chip outline against the page`,
@@ -216,10 +216,11 @@ test("links in every accent family reach 4.5:1 on content in each reader theme",
   }
 })
 
-test("the category chip takes reader tokens", () => {
+test("the source and folder chips take reader tokens", () => {
   const chrome = read("components/Article/ReaderChrome.css")
-  const rule = chrome.match(/\.article-content \.article-meta \.arco-tag \{[^}]*\}/u)?.[0] ?? ""
-  assert.match(rule, /color: var\(--nf-text-primary\)/u)
+  const rule =
+    chrome.match(/\.article-content \.article-chips \.article-chip \{[^}]*\}/u)?.[0] ?? ""
+  assert.match(rule, /color: var\(--nf-text-secondary\)/u)
   assert.match(rule, /background-color: var\(--nf-surface-raised\)/u)
   assert.match(rule, /border: 1px solid var\(--nf-separator-strong\)/u)
 })

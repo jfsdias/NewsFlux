@@ -289,50 +289,15 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
 }
 
 .article-content--immersive .imm-hero .article-meta-line,
-.article-content--immersive .imm-hero .article-meta-line .article-source-name,
 .article-content--immersive .imm-hero .article-meta-line .article-date {
   color: var(--imm-muted);
 }
 
-.article-content--immersive .imm-hero .article-meta-line .article-source-name {
-  font-weight: 600;
-}
-
-/* The source and author line wraps rather than clipping: the base .article-meta-row wraps between
-   items and this clip box hides the leading separator of whichever item opens a line. Only the
-   inline axis clips (clip, not hidden, keeps the other axis visible), so the source link's
-   pseudo-element target below keeps its full height. */
+/* The meta line wraps rather than clipping: the base .article-meta-row wraps between items and
+   this clip box hides the leading separator of whichever item opens a line. */
 .article-content--immersive .imm-hero .article-meta-line {
   overflow-x: clip;
   overflow-y: visible;
-  /* The source row used to be 44px tall and gave the title about 22px; now it is a text row, and
-     this margin (which collapses with the title's own 10px) keeps that room. */
-  margin-top: 22px;
-}
-
-/* Wrapped rows share one gap: the source row is as tall as the others, and its 44px touch target
-   comes from a pseudo-element instead of a tall box. */
-.article-content--immersive .imm-hero .article-meta-line .article-source-link {
-  position: relative;
-  min-height: 0;
-}
-
-.article-content--immersive .imm-hero .article-meta-line .article-source-link::after {
-  position: absolute;
-  inset: -14px -4px;
-  content: "";
-}
-
-/* The same room as above the source row: closer, the tags' 44px targets would take part of the
-   source link's. */
-.article-content--immersive .imm-hero .article-meta {
-  margin-top: 22px;
-}
-
-.article-content--immersive .imm-hero .article-meta .arco-tag {
-  border: 1px solid color-mix(in srgb, var(--imm-text) 18%, transparent);
-  background-color: color-mix(in srgb, var(--imm-text) 8%, transparent);
-  color: var(--imm-text);
 }
 
 /* ---------- the column ---------- */
@@ -445,10 +410,10 @@ body[arco-theme="dark"] .article-content.article-content--immersive,
   }
 }
 
-/* A story too short to scroll keeps the bar: its end actions stay above it (with the stage's own
-   32px, 72px over the bar's 64px). */
+/* A story too short to scroll keeps the bar: its end actions stay above it and its fade (with the
+   stage's own 32px, 96px: the fade's height). */
 .article-content--immersive:has(.imm-chrome--bar) .imm-stage .article-end {
-  padding-bottom: 40px;
+  padding-bottom: 64px;
 }
 
 /* ---------- wide screens: Fill (default), Bars, Blurred ---------- */
