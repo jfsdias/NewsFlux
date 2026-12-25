@@ -7,7 +7,8 @@ import { dataState } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
 import {
   createArticleSelectionScopeKey,
-  getEligibleArticleSelectionIds,
+  getSelectableArticleIds,
+  getSelectedUnreadIds,
   isArticleSelectionAvailable,
   reconcileArticleSelection,
   toggleArticleSelection,
@@ -31,11 +32,9 @@ const getSelectionCheckboxes = (entryListRef) => [
 ]
 
 const focusFirstSelectionControl = (entryListRef) => {
-  const firstEligibleCheckbox = getSelectionCheckboxes(entryListRef).find(
-    (checkbox) => !checkbox.disabled,
-  )
-  if (firstEligibleCheckbox) {
-    focusWithoutScroll(firstEligibleCheckbox)
+  const firstCheckbox = getSelectionCheckboxes(entryListRef).find((checkbox) => !checkbox.disabled)
+  if (firstCheckbox) {
+    focusWithoutScroll(firstCheckbox)
     return
   }
 
@@ -83,7 +82,7 @@ const useArticleSelection = ({ from, id, homeMode = false }) => {
 
   const scopeKey = createArticleSelectionScopeKey(scopeInput)
   const isAvailable = isArticleSelectionAvailable({ from, homeMode })
-  const eligibleIds = useMemo(() => getEligibleArticleSelectionIds(entries), [entries])
+  const selectableIds = useMemo(() => getSelectableArticleIds(entries), [entries])
   const [selection, setSelection] = useState(() => ({
     scopeKey,
     mode: false,
@@ -91,6 +90,10 @@ const useArticleSelection = ({ from, id, homeMode = false }) => {
   }))
   const isSelectionMode = isAvailable && selection.scopeKey === scopeKey && selection.mode
   const selectedIds = isSelectionMode ? selection.selectedIds : EMPTY_SELECTION
+  const selectedUnreadCount = useMemo(
+    () => getSelectedUnreadIds(selectedIds, entries).length,
+    [entries, selectedIds],
+  )
 
   const getCurrentScopeKey = useCallback(
     () => createArticleSelectionScopeKey(scopeInputRef.current),
@@ -143,13 +146,13 @@ const useArticleSelection = ({ from, id, homeMode = false }) => {
     })
 
     const focusedCheckbox = lastFocusedCheckboxRef.current
-    if (focusedCheckbox?.scopeKey === scopeKey && !eligibleIds.has(focusedCheckbox.entryId)) {
+    if (focusedCheckbox?.scopeKey === scopeKey && !selectableIds.has(focusedCheckbox.entryId)) {
       lastFocusedCheckboxRef.current = null
       if (!contentState.get().activeContent) {
         scheduleFocus(() => focusFirstSelectionControl(entryListRef))
       }
     }
-  }, [eligibleIds, entries, entryListRef, isSelectionMode, scopeKey])
+  }, [entries, entryListRef, isSelectionMode, scopeKey, selectableIds])
 
   const enterSelectionMode = useCallback(() => {
     if (!isArticleSelectionAvailable(scopeInputRef.current) || selectionLockedRef.current) {
@@ -200,14 +203,14 @@ const useArticleSelection = ({ from, id, homeMode = false }) => {
       }
       const currentScopeKey = getCurrentScopeKey()
       const currentEntries = contentState.get().entries
-      const currentEligibleIds = getEligibleArticleSelectionIds(currentEntries)
+      const currentSelectableIds = getSelectableArticleIds(currentEntries)
       setSelection((current) => {
         if (current.scopeKey !== currentScopeKey || !current.mode) {
           return current
         }
         return {
           ...current,
-          selectedIds: toggleArticleSelection(current.selectedIds, entryId, currentEligibleIds),
+          selectedIds: toggleArticleSelection(current.selectedIds, entryId, currentSelectableIds),
         }
       })
     },
@@ -259,6 +262,7 @@ const useArticleSelection = ({ from, id, homeMode = false }) => {
       scopeKey,
       selectedCount: selectedIds.size,
       selectedIds,
+      selectedUnreadCount,
       selectionLockedRef,
       selectionTriggerRef,
       setSelectionLocked,
@@ -274,6 +278,7 @@ const useArticleSelection = ({ from, id, homeMode = false }) => {
       removeAcknowledgedIds,
       scopeKey,
       selectedIds,
+      selectedUnreadCount,
       setSelectionLocked,
       toggleEntry,
     ],

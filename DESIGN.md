@@ -221,7 +221,11 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
 | ------------ | ------------------ | ------------------------------------------------------------------------------------- |
 | Frequent     | Swipe on the card  | Mark read / unread, save                                                              |
 | Secondary    | Long press, or `⋯` | Share, open original, mute source, "Why is this large?", mark as clickbait/propaganda |
-| Many at once | Multi-select bar   | Mark read, save, **mark as clickbait/propaganda**, **not clickbait** [owner]          |
+| Many at once | Multi-select bar   | Share, mark read, **mark as clickbait/propaganda**, **not clickbait** [owner]         |
+
+While selecting, a tap anywhere on a row selects it; nothing opens. Read stories can be selected too,
+and "Mark as read" acts on the unread ones. A selected row has the accent tint over its whole width
+and its check. Leave and count come first in the bar, then the actions; every button is 44 px high.
 
 Every reversible action commits at once and offers **Undo** for about 4 seconds; no
 confirm dialog [lead]. The Undo offer has a fixed place in the chrome and never lies over a

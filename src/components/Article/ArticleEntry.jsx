@@ -18,6 +18,7 @@ import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 
+import ArticleSelectionCheckbox from "./ArticleSelectionCheckbox"
 import ReaderActionSheet from "./ReaderActionSheet"
 
 import useEntryActions from "@/hooks/useEntryActions"
@@ -255,7 +256,7 @@ const ArticleEntry = ({
       : polyglot.t("article_card.card_quick_actions_tooltip")
   const selectionCheckboxLabel = polyglot.t(
     bulkSelected ? "article_selection.deselect_article" : "article_selection.select_article",
-    { title: displayTitle },
+    { title: accessibleLabel },
   )
   const menuOpenAction = opensSourceOnCardClick
     ? {
@@ -371,7 +372,6 @@ const ArticleEntry = ({
   }
   const swipeStyle = isSwiping ? { "--entry-swipe-offset": `${swipeOffset}px` } : undefined
   const entryStateClassNames = {
-    "bulk-selection-selected": bulkSelected,
     "context-menu-enabled": enableContextMenu,
     read: !isUnread,
     selected: isSelected,
@@ -406,17 +406,19 @@ const ArticleEntry = ({
       undo: () => restoreOwnerMarks(before),
     })
   }
+  const focusFirstMenuItem = () =>
+    globalThis.requestAnimationFrame?.(() => {
+      document
+        .querySelector(`#${CSS.escape(contextMenuId)}`)
+        ?.querySelector('[role="menuitem"]:not([aria-disabled="true"])')
+        ?.focus({ preventScroll: true })
+    })
   const handleOpenCardActions = (event) => {
     event.preventDefault()
     event.stopPropagation()
     openContextMenu(event.currentTarget, event.currentTarget)
     if (event.detail === 0) {
-      globalThis.requestAnimationFrame?.(() => {
-        document
-          .querySelector(`#${CSS.escape(contextMenuId)}`)
-          ?.querySelector('[role="menuitem"]:not([aria-disabled="true"])')
-          ?.focus({ preventScroll: true })
-      })
+      focusFirstMenuItem()
     }
   }
   // Keyboard: Shift+F10 or the context-menu key on a focused row opens its actions, as a right
@@ -433,22 +435,21 @@ const ArticleEntry = ({
     event.preventDefault()
     event.stopPropagation()
     openContextMenu(event.currentTarget, event.currentTarget)
-    globalThis.requestAnimationFrame?.(() => {
-      document
-        .querySelector(`#${CSS.escape(contextMenuId)}`)
-        ?.querySelector('[role="menuitem"]:not([aria-disabled="true"])')
-        ?.focus({ preventScroll: true })
-    })
+    focusFirstMenuItem()
   }
+  // While selecting, the story is no link: a tap anywhere on it is a tap on its checkbox, and there
+  // is no address that the browser or the phone app could open. The list's keys still reach it.
+  const linkProps = selectionMode
+    ? { tabIndex: -1, onClick: () => onToggleSelection?.(entry.id) }
+    : { ...primaryLinkProps, "aria-label": accessibleLabel }
   const articleLink = (
     <a
-      {...primaryLinkProps}
+      {...linkProps}
       ref={entryRef}
       {...longPressProps}
       aria-current={isSelected ? "true" : undefined}
       aria-describedby={describedBy}
       aria-keyshortcuts={enableContextMenu ? "Shift+F10" : undefined}
-      aria-label={accessibleLabel}
       data-entry-id={entry.id}
       className={classNames(
         "article-entry",
@@ -657,22 +658,19 @@ const ArticleEntry = ({
         }
       >
         {selectionMode ? (
-          <div className="article-entry-shell article-entry-shell-selection-mode">
-            <label className="article-selection-checkbox-target">
-              <input
-                data-bulk-entry-checkbox
-                aria-label={selectionCheckboxLabel}
-                checked={bulkSelected}
-                className="article-selection-checkbox"
-                data-bulk-entry-id={entry.id}
-                disabled={!isUnread || selectionDisabled}
-                type="checkbox"
-                onChange={() => onToggleSelection?.(entry.id)}
-                onClick={(event) => event.stopPropagation()}
-                onFocus={() => onSelectionCheckboxFocus?.(entry.id)}
-              />
-              <span className="a11y-visually-hidden">{selectionCheckboxLabel}</span>
-            </label>
+          <div
+            className={classNames("article-entry-shell article-entry-shell-selection-mode", {
+              "bulk-selection-selected": bulkSelected,
+            })}
+          >
+            <ArticleSelectionCheckbox
+              checked={bulkSelected}
+              disabled={selectionDisabled}
+              entryId={entry.id}
+              label={selectionCheckboxLabel}
+              onFocus={onSelectionCheckboxFocus}
+              onToggle={onToggleSelection}
+            />
             {articleLink}
           </div>
         ) : isEditorialCard ? (

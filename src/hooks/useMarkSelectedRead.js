@@ -18,7 +18,7 @@ import {
 } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
 import { hasArticleListFilters } from "@/utils/article-list-filters"
-import { getEligibleArticleSelectionIds } from "@/utils/article-selection"
+import { getSelectedUnreadIds } from "@/utils/article-selection"
 import { createBulkReadFeedback, getBulkReadScopeLabel } from "@/utils/bulk-read-feedback"
 import { runEntryMutation } from "@/utils/entry-mutation-state"
 import {
@@ -164,8 +164,7 @@ const useMarkSelectedRead = (selection) => {
       return { status: "stale" }
     }
 
-    const eligibleIds = getEligibleArticleSelectionIds(content.entries)
-    const entryIds = [...selection.selectedIds].filter((entryId) => eligibleIds.has(entryId))
+    const entryIds = getSelectedUnreadIds(selection.selectedIds, content.entries)
     if (entryIds.length === 0) {
       return { status: "empty" }
     }

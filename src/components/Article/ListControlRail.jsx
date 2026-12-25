@@ -59,6 +59,7 @@ const ListControlRail = ({
   searchLabel,
   searchModalVisible,
   selectedCount,
+  selectedUnreadCount,
   selectionAvailable,
   selectionBusy,
   selectionMode,
@@ -75,6 +76,7 @@ const ListControlRail = ({
   onMarkSelectedNotClickbait,
   onMarkSelectedRead,
   onRefresh,
+  onShareSelected,
 }) => {
   // eslint-disable-next-line react-compiler/react-compiler -- Not compiled before the split either: measured, and not worth its size (roadmap, 2026-12-23).
   "use no memo"
@@ -261,11 +263,13 @@ const ListControlRail = ({
             mode={selectionMode}
             selectTriggerRef={selectionTriggerRef}
             selectedCount={selectedCount}
+            selectedUnreadCount={selectedUnreadCount}
             onCancel={onCancelSelection}
             onEnter={onEnterSelectionMode}
             onMarkAsRead={onMarkSelectedRead}
             onMarkClickbait={onMarkSelectedClickbait}
             onMarkNotClickbait={onMarkSelectedNotClickbait}
+            onShare={onShareSelected}
           />
         ) : (
           <>

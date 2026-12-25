@@ -137,7 +137,6 @@
   "src/hooks/useLoadMore.js",
   "src/hooks/useLongPressContextMenu.js",
   "src/hooks/useMarkRelativeRead.js",
-  "src/hooks/useMarkSelectedOwnerMarks.js",
   "src/hooks/useMarkSelectedRead.js",
   "src/hooks/useProminence.js",
   "src/hooks/usePullToNext.js",

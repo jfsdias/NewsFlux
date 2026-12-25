@@ -46,13 +46,18 @@ export const haptic = (kind) => {
 export const canShareLinks = () =>
   plugin !== null || typeof globalThis.navigator?.share === "function"
 
-/** Opens the system share sheet. Closing it is not an error. */
-export const shareLink = async ({ title, url }) => {
+/**
+ * Opens the system share sheet with one link, or with a text that holds several. Closing it is not
+ * an error; a sheet that cannot open is.
+ *
+ * @param {{ title?: string, url?: string, text?: string }} content A `url`, or a `text`.
+ */
+export const shareLink = async ({ title, url, text }) => {
   if (plugin) {
-    await plugin.share({ title: title ?? "", url, text: "" })
+    await plugin.share({ title: title ?? "", url: url ?? "", text: text ?? "" })
     return
   }
-  const data = { title, url }
+  const data = { title, ...(url ? { url } : { text }) }
   if (navigator.canShare && !navigator.canShare(data)) {
     throw new Error("This content cannot be shared")
   }

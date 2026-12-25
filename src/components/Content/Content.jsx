@@ -31,6 +31,7 @@ import useMarkSelectedRead from "@/hooks/useMarkSelectedRead"
 import useReaderNavigation from "@/hooks/useReaderNavigation"
 import useReaderSurface from "@/hooks/useReaderSurface"
 import useScreenWidth, { hasCoarsePointerState, isShortWindowState } from "@/hooks/useScreenWidth"
+import useShareSelected from "@/hooks/useShareSelected"
 import useWindowClass from "@/hooks/useWindowClass"
 import {
   contentState,
@@ -216,6 +217,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
   })
   const { isBusy: isMarkingSelectedRead, markSelectedRead } = useMarkSelectedRead(selection)
   const { isBusy: isApplyingOwnerMarks, applySelectedMarks } = useMarkSelectedOwnerMarks(selection)
+  const shareSelected = useShareSelected(selection)
   const selectionBusy = isMarkingSelectedRead || isApplyingOwnerMarks
   const handleMarkSelectedClickbait = useCallback(
     () => applySelectedMarks("clickbait"),
@@ -443,6 +445,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
         markAllAction={markAllAction}
         railTarget={railTop}
         selectedCount={selection.selectedCount}
+        selectedUnreadCount={selection.selectedUnreadCount}
         selectionAvailable={selection.isAvailable}
         selectionBusy={selectionBusy}
         selectionMode={selection.isSelectionMode}
@@ -454,6 +457,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
         onMarkSelectedNotClickbait={handleMarkSelectedNotClickbait}
         onMarkSelectedRead={markSelectedRead}
         onRefresh={fetchArticleListWithRelatedData}
+        onShareSelected={shareSelected}
       />
       <MutedNotice />
     </>
@@ -508,6 +512,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
                     fullWidth={isEntryColFullWidth || isReaderDocked}
                     markAllAction={markAllAction}
                     selectedCount={selection.selectedCount}
+                    selectedUnreadCount={selection.selectedUnreadCount}
                     selectionAvailable={selection.isAvailable}
                     selectionBusy={selectionBusy}
                     selectionMode={selection.isSelectionMode}
@@ -519,6 +524,7 @@ const Content = ({ info, getEntries, listContent: ListContent, entryIdOverride }
                     onMarkSelectedNotClickbait={handleMarkSelectedNotClickbait}
                     onMarkSelectedRead={markSelectedRead}
                     onRefresh={fetchArticleListWithRelatedData}
+                    onShareSelected={shareSelected}
                   />
                   <MutedNotice />
                 </div>

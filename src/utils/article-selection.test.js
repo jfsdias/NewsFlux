@@ -4,7 +4,9 @@ import test from "node:test"
 
 import {
   createArticleSelectionScopeKey,
-  getEligibleArticleSelectionIds,
+  getSelectableArticleIds,
+  getSelectedArticles,
+  getSelectedUnreadIds,
   isArticleSelectionAvailable,
   reconcileArticleSelection,
   toggleArticleSelection,
@@ -27,9 +29,10 @@ const entries = [
   { id: 3, status: "read" },
 ]
 
-test("HOME_SCOPE and HISTORY_SCOPE are unavailable", () => {
+test("every list of stories can be selected from, Home cannot", () => {
   assert.equal(isArticleSelectionAvailable({ from: "home" }), false)
-  assert.equal(isArticleSelectionAvailable({ from: "history" }), false)
+  assert.equal(isArticleSelectionAvailable({ from: "all", homeMode: true }), false)
+  assert.equal(isArticleSelectionAvailable({ from: "history" }), true)
   assert.equal(isArticleSelectionAvailable({ from: "all" }), true)
 })
 
@@ -58,13 +61,26 @@ test("sort and pagination changes do not change selection scope identity", () =>
   assert.equal(createArticleSelectionScopeKey({ ...scope, offset: 100 }), base)
 })
 
-test("only loaded unread article IDs are eligible", () => {
-  assert.deepEqual(getEligibleArticleSelectionIds(entries), new Set([1, 2]))
-  assert.equal(getEligibleArticleSelectionIds([{ id: 4, status: "read" }]).has(4), false)
+test("every loaded story can be selected, read or unread", () => {
+  assert.deepEqual(getSelectableArticleIds(entries), new Set([1, 2, 3]))
+  assert.deepEqual(getSelectableArticleIds([{ status: "read" }, null]), new Set())
+})
+
+test("marking as read acts on the unread stories of the selection only", () => {
+  assert.deepEqual(getSelectedUnreadIds(new Set([3, 2]), entries), [2])
+  assert.deepEqual(getSelectedUnreadIds(new Set([3]), entries), [])
+  assert.deepEqual(getSelectedUnreadIds(new Set([999]), entries), [])
+})
+
+test("the selected stories come in the order of the list, not of the taps", () => {
+  assert.deepEqual(
+    getSelectedArticles(new Set([3, 1, 999]), entries).map(({ id }) => id),
+    [1, 3],
+  )
 })
 
 test("selection can select one, multiple, and unselect one without touching other IDs", () => {
-  const eligible = getEligibleArticleSelectionIds(entries)
+  const eligible = getSelectableArticleIds(entries)
   let selected = new Set()
   selected = toggleArticleSelection(selected, 1, eligible)
   assert.deepEqual(selected, new Set([1]))
@@ -74,9 +90,8 @@ test("selection can select one, multiple, and unselect one without touching othe
   assert.deepEqual(selected, new Set([2]))
 })
 
-test("read entries and unknown IDs cannot be added to selection", () => {
-  const eligible = getEligibleArticleSelectionIds(entries)
-  assert.deepEqual(toggleArticleSelection(new Set(), 3, eligible), new Set())
+test("a story that is not loaded cannot be added to the selection", () => {
+  const eligible = getSelectableArticleIds(entries)
   assert.deepEqual(toggleArticleSelection(new Set(), 999, eligible), new Set())
 })
 
@@ -100,13 +115,13 @@ test("load more preserves existing selection and leaves new IDs unselected", () 
   assert.equal(reconcileArticleSelection(selected, appendedEntries).has(4), false)
 })
 
-test("refresh removes entries that disappeared or became read", () => {
-  const selected = new Set([1, 2])
+test("a refresh removes the stories that left the list and keeps the ones that became read", () => {
+  const selected = new Set([1, 2, 3])
   const refreshedEntries = [
     { id: 1, status: "unread" },
     { id: 2, status: "read" },
     { id: 4, status: "unread" },
   ]
 
-  assert.deepEqual(reconcileArticleSelection(selected, refreshedEntries), new Set([1]))
+  assert.deepEqual(reconcileArticleSelection(selected, refreshedEntries), new Set([1, 2]))
 })

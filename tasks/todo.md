@@ -65,7 +65,7 @@ Each item requires its own evidence-driven decision, then separate vertical slic
 
 - [x] **NF-0801:** `DONE` for reading offline (#369, corrected by #530, #532, #538, #540, #541): articles and images kept on the device, removed on sign-out, and changes made offline sent when the network is back. Never content of another account.
 - [ ] **NF-0802:** `HOLD_ARCHITECTURE`. Reversible scoped rules/automation, preview + explicit action, Miniflux-backed where possible. Verify no silent Mark Read or delete.
-- [ ] **NF-0803:** `HOLD_ARCHITECTURE`. Explicit productivity handoff/export using existing systems; no outbound automation without approval. Verify selection and privacy.
+- [x] **NF-0803:** `DONE` (2026-12-25, chosen by the owner): the selection of a list has "Share", which hands the titles and links of the chosen stories to another app through the share sheet of the system, or to the clipboard where there is none. NewsFlux sends nothing by itself, keeps nothing and talks to no new service. Stories already read can be selected too, also in History.
 - [ ] **NF-0804:** `HOLD_ARCHITECTURE`. Newsletter/non-RSS inputs; assess existing components/reuse, lawful access, no new ingestion unless justified. Verify source health/consent.
 - [ ] **NF-0805:** `HOLD_ARCHITECTURE`. Notes/highlights and annotations; define authority/export/ownership before persistence.
 - [x] **NF-0806:** `DONE` as Listen in the reader (#379), with the voices the browser offers, at no cost. A voice may be a network one of the system or browser: the text of the story then goes to its maker.
