@@ -18,6 +18,14 @@ enum SafeAddress {
         return parts.url
     }
 
+    /// What goes to the share sheet: an address, words (the links of several stories) or both. Nil
+    /// without either, and for an address that is not one, whatever the words.
+    static func shared(url: String, text: String) -> [Any]? {
+        guard !url.isEmpty else { return text.isEmpty ? nil : [text] }
+        guard let url = web(url) else { return nil }
+        return text.isEmpty ? [url] : [text, url]
+    }
+
     static func image(_ text: String) -> String {
         guard let url = web(text), url.scheme?.lowercased() == "https" else { return "" }
         return url.absoluteString
