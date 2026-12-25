@@ -124,6 +124,11 @@ order, to keep every button 44px; Save is round only where the label would push 
 More. Behind the bar, `.reader-bar-fade` fades the text into `--nf-surface-content` over 96px plus the
 safe area; it follows the bar and takes no taps.
 
+**Clock and system buttons.** `ReaderEdges` lays a band of `--nf-surface-content` over the top safe
+area once the headline reaches it (never at rest: the photo starts at the edge), with a 28px fade
+below, and one over the bottom safe area when that is taller than 36px (Android's three buttons, not a
+gesture line). Both readers have them; in the classic one the glass bar replaces the top band.
+
 ## Pull to next
 
 At the end of a story a soft card reads **Next: _title_** with its thumbnail. Pulling up past the end

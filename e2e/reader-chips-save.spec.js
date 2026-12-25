@@ -246,8 +246,13 @@ test("READER-CHIPS-4: a tap on the pill saves the story and changes its label", 
   await expect(save).toHaveAccessibleName("Remove from Saved")
   await expect(save).toHaveAttribute("aria-pressed", "true")
   // The room is the longer label's, so nothing moves under the finger.
-  const after = await save.boundingBox()
-  expect(after.width).toBeCloseTo(before.width, 0)
+  // Polled: for an instant the pill is still a little smaller, pressed by the finger.
+  await expect
+    .poll(async () => {
+      const after = await save.boundingBox()
+      return Math.abs(after.width - before.width)
+    })
+    .toBeLessThan(0.5)
   await expect(save.locator(".arco-icon")).toHaveCSS("color", "rgb(255, 200, 87)")
   expect(errors).toEqual([])
 })

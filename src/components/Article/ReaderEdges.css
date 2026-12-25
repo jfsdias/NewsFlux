@@ -1,0 +1,70 @@
+/* Under the reading controls (z-index 4), over the story. */
+.reader-edge {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 3;
+  background-color: var(--nf-surface-content);
+}
+
+/* The last lines soften before the band. Not part of it: a finger there still reaches the text. */
+.reader-edge::after {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: min(12px, 100%);
+  content: "";
+  pointer-events: none;
+}
+
+.reader-edge--top {
+  top: 0;
+  height: env(safe-area-inset-top, 0px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+/* Longer than the one below: it also meets the end of the photo, which must not look cut. */
+.reader-edge--top::after {
+  top: 100%;
+  height: min(28px, 100%);
+  background: linear-gradient(to bottom, var(--nf-surface-content), transparent);
+}
+
+.reader-edge--top[data-over="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* The classic reader's top bar is glass up to the edge: while it shows, it is the band. */
+.article-content:has(.action-buttons.nf-glass-bar:is(:not(.chrome-hidden), :focus-within))
+  > .reader-edge--top {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Android's three buttons (48px) need the band; a gesture line (24px, 34px on iPhone) is meant to
+   lie over the page, so anything up to 36px gets none. */
+.reader-edge--bottom {
+  --system-buttons: env(safe-area-inset-bottom, 0px);
+  bottom: 0;
+  height: clamp(0px, (var(--system-buttons) - 36px) * 100, var(--system-buttons));
+}
+
+.reader-edge--bottom::after {
+  bottom: 100%;
+  background: linear-gradient(to top, var(--nf-surface-content), transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-edge--top {
+    transition: none;
+  }
+}
+
+@media print {
+  .reader-edge {
+    display: none;
+  }
+}

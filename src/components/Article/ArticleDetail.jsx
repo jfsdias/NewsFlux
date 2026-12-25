@@ -28,6 +28,7 @@ import {
 import EnclosurePlayer from "./EnclosurePlayer"
 import ImmersiveHero from "./ImmersiveHero"
 import ReaderArticleHeader from "./ReaderArticleHeader.jsx"
+import ReaderEdges from "./ReaderEdges"
 import ReadingProgress from "./ReadingProgress"
 
 import HoldRipple from "@/components/MorningEdition/HoldRipple"
@@ -418,6 +419,7 @@ const ArticleDetail = forwardRef((_, ref) => {
         pending={isArticleBodyPending}
         scrollRef={scrollContainerRef}
       />
+      <ReaderEdges articleId={activeContent.id} scrollRef={scrollContainerRef} />
       {wideMode === "blurred" && coverSource && (
         <div aria-hidden="true" className="imm-backdrop" data-testid="immersive-backdrop">
           <img alt="" className="imm-backdrop__image" decoding="async" src={coverSource} />
