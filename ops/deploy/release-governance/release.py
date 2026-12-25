@@ -538,6 +538,16 @@ def _wait_ready(docker: Docker, manifest: dict, image: str, timeout: float) -> C
         time.sleep(1)
 
 
+def _serving(docker: Docker, manifest: dict, identity: ContainerIdentity) -> bool:
+    """One look, no waiting: running, not failing its healthcheck, and the readiness probe (when defined) passes.
+
+    As in `_wait_ready`, a container with neither a healthcheck nor a probe is never taken as ready."""
+    probe = manifest.get("ready_probe")
+    if not identity.running or identity.health not in (None, "healthy") or (identity.health is None and not probe):
+        return False
+    return not probe or docker.exec_probe(identity.container_id, probe)
+
+
 _SECRET_PATTERNS = (
     re.compile(r"(?i)(authorization|x-auth-token|x-miniflux-api-key|api[_-]?key|token|secret|password)\s*[:=]\s*\S+"),
     re.compile(r"(?i)bearer\s+[A-Za-z0-9._~+/=-]+"),
@@ -664,8 +674,8 @@ def _apply(docker: Docker, manifest: dict, identity: ContainerIdentity, target: 
 
 
 def _transition(docker: Docker, manifest: dict, *, target: str, timeout: float) -> str:
-    identity = docker.service_container(manifest["project"], manifest["service"])
     try:
+        identity = docker.service_container(manifest["project"], manifest["service"])
         state = _state(manifest, identity)
         _check_configuration(manifest, identity)
         _check_protected(docker, manifest)
@@ -741,9 +751,12 @@ def promote(docker: Docker, manifest: dict, policy: set, *, lock: str, timeout: 
             # Raised only before the change: a later release of this service is live with the same image, for example a
             # configuration-only one. Going back to this release's previous image would undo both.
             superseded = error.code == "LIVE_STATE_DOES_NOT_MATCH_RELEASE" and identity.image_id == manifest["candidate_image"]
-            # This release is live and this call refused before touching it, for example because another release
-            # has since replaced a protected service. Going back to the previous image would undo a healthy release.
-            already_live = error.before_change and identity.image_id == manifest["candidate_image"]
+            # This release is live and serving, and this call refused before touching it, for example because another
+            # release has since replaced a protected service. Going back to the previous image would undo a healthy
+            # release. A candidate that is not serving (an earlier promote died half-way) still goes back.
+            already_live = (
+                error.before_change and identity.image_id == manifest["candidate_image"] and _serving(docker, manifest, identity)
+            )
             if superseded or already_live or (identity.image_id == manifest["previous_image"] and list(identity.config_files) in (
                 _base(manifest), _base(manifest) + [_rollback_override(manifest)]
             )):

@@ -26,16 +26,27 @@ REPLACED = {"container_id": "summary-2", "image_id": "sha256:" + "2" * 64, "conf
 class FakeDocker:
     """The released service's image, and the protected service's identity at each look."""
 
-    def __init__(self, image: str, protected: list[dict]) -> None:
+    def __init__(self, image: str, protected: list[dict], *, health: str | None = "healthy", probe_passes: bool = True) -> None:
         self.image = image
         self.protected = protected
+        self.health = health
+        self.probe_passes = probe_passes
+        self.failing_lookups = 0
+        self.probes = 0
 
     def service_container(self, project, service):
+        if self.failing_lookups:
+            self.failing_lookups -= 1
+            raise release.GateError("DOCKER_COMMAND_FAILED")
         return release.ContainerIdentity(
             container_id=f"reader-{self.image[7:9]}", name="newsflux", project=project, service=service,
             image_id=self.image, config_hash="x", config_files=("/c/1.yaml",), working_dir="/c",
-            env_files=(), networks=("n",), mounts=(), published_ports=0, health="healthy", running=True,
+            env_files=(), networks=("n",), mounts=(), published_ports=0, health=self.health, running=True,
         )
+
+    def exec_probe(self, container_id, argv):
+        self.probes += 1
+        return self.probe_passes
 
     def container_by_name(self, name):
         fingerprint = self.protected.pop(0) if len(self.protected) > 1 else self.protected[0]
@@ -70,6 +81,7 @@ class PromoteAlreadyLiveTests(unittest.TestCase):
             mock.patch.object(release, "_check_configuration", self.configuration),
             mock.patch.object(release, "_check_shape", lambda *_a, **_k: None),
             mock.patch.object(release, "_apply", side_effect=apply),
+            mock.patch.object(release, "_capture_failure", lambda *_a: {}),
         ]
         for patch in patches:
             patch.start()
@@ -101,6 +113,38 @@ class PromoteAlreadyLiveTests(unittest.TestCase):
         self.assertEqual(self.applied, [])
         self.assertEqual(docker.image, CANDIDATE)
         self.assertEqual(self.journal(), ["promote_started", "promote_blocked"])
+
+    def test_a_failed_first_look_at_the_service_blocks_and_keeps_the_live_release(self) -> None:
+        docker = FakeDocker(CANDIDATE, [RECORDED])
+        docker.failing_lookups = 1
+        code = self.promote(docker)
+        self.assertEqual(code, "DOCKER_COMMAND_FAILED")
+        self.assertEqual(self.applied, [])
+        self.assertEqual(self.journal(), ["promote_started", "promote_blocked"])
+
+    def test_a_live_release_without_a_healthcheck_is_kept_when_its_probe_passes(self) -> None:
+        self.manifest["ready_probe"] = ["probe"]
+        docker = FakeDocker(CANDIDATE, [REPLACED], health=None)
+        code = self.promote(docker)
+        self.assertEqual(code, "PROTECTED_SERVICE_DRIFT")
+        self.assertEqual((self.applied, docker.probes), ([], 1))
+
+    def test_a_candidate_that_is_not_serving_still_goes_back(self) -> None:
+        # An earlier promote died half-way: the candidate image is up but not ready. Refusing here would leave it up.
+        cases = {
+            "unhealthy": FakeDocker(CANDIDATE, [REPLACED], health="unhealthy"),
+            "probe fails": FakeDocker(CANDIDATE, [REPLACED], health=None, probe_passes=False),
+            "readiness undefined": FakeDocker(CANDIDATE, [REPLACED], health=None),
+        }
+        for name, docker in cases.items():
+            with self.subTest(name):
+                self.applied.clear()
+                self.manifest["ready_probe"] = ["probe"] if name == "probe fails" else None
+                code = self.promote(docker)
+                self.assertEqual(self.applied, ["PREVIOUS"])
+                self.assertEqual(docker.image, PREVIOUS)
+                # The protected service is still the replaced one, so the tool cannot call the rollback clean.
+                self.assertEqual(code, "ROLLBACK_FAILED:PROTECTED_SERVICE_DRIFT:AFTER:PROTECTED_SERVICE_DRIFT")
 
     def test_a_protected_service_replaced_during_the_change_is_still_rolled_back(self) -> None:
         # Same before the change, different right after it, same again once rolled back.
