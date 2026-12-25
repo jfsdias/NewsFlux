@@ -91,6 +91,33 @@ final class JourneyTests: XCTestCase {
         shoot("5-subscribe")
     }
 
+    /// Two stories go to another app at once: the system sheet opens with the text, and Copy takes it.
+    func testShareSeveralStories() {
+        signIn()
+        open("newsflux://open/feed/\(environment["NF_FEED"] ?? "1")")
+        let options = page("More list options")
+        XCTAssertTrue(appears(options, within: 60), "The list did not open")
+        options.tap()
+        let select = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == 'Select'")).firstMatch
+        XCTAssertTrue(appears(select, within: 20), "Select is missing from the list options")
+        select.tap()
+        // The system calls a page's checkbox a switch.
+        let rows = app.webViews.switches
+        XCTAssertTrue(appears(rows.firstMatch, within: 20), "The stories did not become selectable")
+        rows.element(boundBy: 0).tap()
+        rows.element(boundBy: 1).tap()
+        shoot("30-two-selected")
+        app.webViews.buttons["Share"].firstMatch.tap()
+        let copy = app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Copy', 'Copiar'}")).firstMatch
+        XCTAssertTrue(appears(copy, within: 30), "The share sheet did not open")
+        sleep(1)
+        shoot("31-share-sheet")
+        copy.tap()
+        sleep(2)
+        shoot("32-after-share")
+        XCTAssertTrue(page("Cancel").exists, "The selection was lost")
+    }
+
     /// A system button by its name in English or Portuguese.
     private func system(_ names: String...) -> XCUIElement {
         let labels = names.map { NSPredicate(format: "label CONTAINS[c] %@", $0) }

@@ -489,6 +489,8 @@ class NewsFluxNative : Plugin() {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, title)
+            // The name the sheet shows above the text.
+            if (title.isNotEmpty()) putExtra(Intent.EXTRA_TITLE, title)
             putExtra(Intent.EXTRA_TEXT, listOf(text, url).filter { it.isNotEmpty() }.joinToString("\n"))
         }
         val chooser = Intent.createChooser(intent, title.ifEmpty { "Share" })
