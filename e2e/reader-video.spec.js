@@ -120,8 +120,10 @@ test("READER-VIDEO-2-420: the player draws its buttons with no other site", asyn
     )
     .toEqual({ some: true, empty: 0 })
 
+  // A player that closes lets go of its video by asking for another address: wait for that answer.
+  const video = await player.locator("video").elementHandle()
   await page.getByRole("button", { name: "Back to list" }).tap()
   await expect(player).toHaveCount(0)
-  await page.waitForLoadState("networkidle")
+  await expect.poll(() => video.evaluate(({ error }) => error?.code)).toBe(4)
   expect([...asked]).toEqual([VIDEO])
 })
