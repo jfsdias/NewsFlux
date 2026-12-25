@@ -17,6 +17,7 @@ import getEntryDisplayTitle from "@/utils/entry-display-title"
  */
 const SecondaryStory = ({
   entry,
+  isOpen,
   isRead,
   onOpen,
   onSummarize,
@@ -43,6 +44,7 @@ const SecondaryStory = ({
       data-tint-source={tint.source}
       className={classNames("mag-story mag-secondary", {
         "mag-secondary--thumb": hasThumb,
+        "mag-story--open": isOpen,
         "mag-story--read": isRead,
       })}
       style={{
@@ -65,7 +67,7 @@ const SecondaryStory = ({
         </div>
       )}
       <h3 className="mag-headline mag-secondary-headline" id={`mag-title-${entry.id}`}>
-        <StoryLink entry={entry} title={title} onOpen={onOpen} />
+        <StoryLink entry={entry} isOpen={isOpen} title={title} onOpen={onOpen} />
       </h3>
       <StoryEyebrow entry={entry} isRead={isRead} polyglot={polyglot} />
       <StarToggle entry={entry} polyglot={polyglot} onToggle={onToggleStar} />

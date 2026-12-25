@@ -1,6 +1,7 @@
 import { Message } from "@arco-design/web-react"
 import { IconLeft, IconRight, IconThunderbolt } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
+import classNames from "classnames"
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { useNavigate } from "react-router"
@@ -14,6 +15,7 @@ import SummarySheet from "./SummarySheet"
 import UndoToast from "./UndoToast"
 
 import SkippedNotice from "@/components/SkippedNotice"
+import useCatchUpPlace from "@/hooks/useCatchUpPlace"
 import useDeskPosture from "@/hooks/useDeskPosture"
 import useEntryActions, { updateEntriesStatusOptimistically } from "@/hooks/useEntryActions"
 import { polyglotState } from "@/hooks/useLanguage"
@@ -49,8 +51,7 @@ import "./morning-edition.css"
 
 const EDITABLE_TARGET = "input, select, textarea, [contenteditable]:not([contenteditable='false'])"
 const ALL_SECTIONS = "all"
-// Where the reader is: the first page (null), the page holding a story ({ id }), or past the
-// last page (END, the caught-up page). Anchoring on a story keeps the place when pages are re-cut.
+// The place past the last page, the caught-up page (see useCatchUpPlace).
 const END = "end"
 const SWIPE_TURN_PX = 64
 
@@ -77,8 +78,9 @@ const canClaimStageTouch = (target) => !isInHorizontalScrollable(target)
  * read (starred stories stay unread), with Undo; turning back marks nothing.
  * Rendered by Content as its list (see pages/Morning), so opening a story uses the app's reader and
  * every status change goes through the same entry mutations as the lists.
+ * On the open book it is a two-page spread, and one page beside an open story (`isBesideReader`).
  */
-const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
+const MorningEdition = ({ handleEntryClick, isBesideReader, isCovered, retryArticleList }) => {
   const { polyglot } = useStore(polyglotState)
   const navigate = useNavigate()
   const { isDesktop } = useWindowClass()
@@ -112,7 +114,11 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   const { handleToggleStarred } = useEntryActions()
 
   const [sessionIds, setSessionIds] = useState(null)
-  const [anchor, setAnchor] = useState(null)
+  const openId = activeContent?.id
+  const { anchor, followedId, setPlace } = useCatchUpPlace({
+    isBesideStory: isBesideReader,
+    openId,
+  })
   const [turn, setTurn] = useState({ direction: "none", count: 0 })
   const [undoTurn, setUndoTurn] = useState(null)
   const [toast, setToast] = useState(null)
@@ -167,8 +173,8 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   }
 
   // Desk mode: on a real horizontal fold, or by the remembered toggle in landscape. The open book
-  // (a vertical fold) shows two pages as a spread instead.
-  const spread = posture.spread ?? null
+  // (a vertical fold) shows two pages as a spread instead, or one beside an open story.
+  const spread = isBesideReader ? null : (posture.spread ?? null)
   const deskMode = resolveDeskMode({ ...posture, preferred: prefersDesk })
   const showDeskToggle = canOfferDeskToggle(posture)
 
@@ -179,11 +185,11 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
         height: stageSize.height,
         posture: {
           desk: Boolean(deskMode),
-          portrait: posture.height > posture.width,
+          portrait: isBesideReader || posture.height > posture.width,
           spread: spread ? { hingeWidth: spread.hingeWidth } : null,
         },
       }),
-    [deskMode, posture.height, posture.width, spread, stageSize],
+    [deskMode, isBesideReader, posture.height, posture.width, spread, stageSize],
   )
   const { pagesPerView } = layout
 
@@ -219,8 +225,11 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
     [categoryById, entryOf, pages, polyglot],
   )
 
+  const followedIndex = followedId === undefined ? -1 : findPageOf(pages, followedId)
   let index = 0
-  if (anchor === END) {
+  if (followedIndex !== -1) {
+    index = followedIndex
+  } else if (anchor === END) {
     index = pages.length
   } else if (anchor) {
     index = Math.max(0, findPageOf(pages, anchor.id))
@@ -283,15 +292,15 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
 
   const goTo = useCallback(
     (pageIndex, direction) => {
-      setAnchor(anchorFor(pageIndex))
+      setPlace(anchorFor(pageIndex))
       setTurn((current) => ({ direction, count: current.count + 1 }))
       setSheetEntryId(null)
     },
-    [anchorFor],
+    [anchorFor, setPlace],
   )
 
   const next = useCallback(() => {
-    if (!isReading || activeContent) {
+    if (!isReading || isCovered) {
       return
     }
     const target = Math.min(pages.length, index + pagesPerView)
@@ -321,12 +330,12 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
     setToast({ key, message })
     announceArrival(target, `${message}.`)
   }, [
-    activeContent,
     anchorFor,
     announceArrival,
     entryOf,
     goTo,
     index,
+    isCovered,
     isReading,
     pages,
     pagesPerView,
@@ -334,16 +343,16 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   ])
 
   const previous = useCallback(() => {
-    if (activeContent || index === 0 || pages.length === 0) {
+    if (isCovered || index === 0 || pages.length === 0) {
       return
     }
     const target = Math.max(0, index - pagesPerView)
     goTo(target, "back")
     announceArrival(target)
-  }, [activeContent, announceArrival, goTo, index, pages.length, pagesPerView])
+  }, [announceArrival, goTo, index, isCovered, pages.length, pagesPerView])
 
   const undo = useCallback(() => {
-    if (!undoTurn || activeContent) {
+    if (!undoTurn || isCovered) {
       return
     }
     const restore = undoTurn.ids
@@ -352,17 +361,17 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
     updateEntriesStatusOptimistically(restore, "unread", () =>
       Message.error(polyglot.t("actions.mark_as_unread_error")),
     )
-    setAnchor(undoTurn.anchor)
+    setPlace(undoTurn.anchor)
     setTurn((current) => ({ direction: "back", count: current.count + 1 }))
     setUndoTurn(null)
     setToast(null)
     const restored = polyglot.t("morning_edition.restored", { smart_count: undoTurn.ids.length })
     announceArrival(Math.max(0, findPageOf(pages, undoTurn.anchor.id)), `${restored}.`)
-  }, [activeContent, announceArrival, entryOf, pages, polyglot, undoTurn])
+  }, [announceArrival, entryOf, isCovered, pages, polyglot, setPlace, undoTurn])
 
   const open = useCallback(
     (entry) => {
-      if (activeContent) {
+      if (isCovered || entry.id === openId) {
         return
       }
       const fresh = entryOf(entry.id) ?? entry
@@ -374,7 +383,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
       setSheetEntryId(null)
       handleEntryClick({ ...fresh, status: "read" })
     },
-    [activeContent, entryOf, handleEntryClick, polyglot],
+    [entryOf, handleEntryClick, isCovered, openId, polyglot],
   )
 
   const toggleStar = useCallback(
@@ -493,8 +502,9 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   )
 
   const Heading = isDesktop ? "h2" : "h1"
-  const isDesk = Boolean(deskMode) && !activeContent && (isReading || status === "loading")
-  const isSpread = Boolean(spread) && !isDesk && !activeContent
+  const isDesk =
+    Boolean(deskMode) && !isBesideReader && !isCovered && (isReading || status === "loading")
+  const isSpread = Boolean(spread) && !isDesk && !isCovered
 
   const toggleDesk = useCallback(() => {
     pendingFocusRef.current = prefersDesk ? "toggle" : "next"
@@ -531,6 +541,7 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
       handlers={storyHandlers}
       label={pageLabel(pageIndex)}
       layout={layout}
+      openId={isBesideReader ? openId : undefined}
       page={pages[pageIndex]}
       polyglot={polyglot}
       side={side}
@@ -569,7 +580,8 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   }
 
   const turnKey = `${index}:${turn.count}`
-  const turnDirection = prefersReducedMotion ? "fade" : turn.direction
+  const chosenTurn = prefersReducedMotion ? "fade" : turn.direction
+  const turnDirection = followedIndex === -1 ? chosenTurn : "none"
   const stage = (
     <div ref={stageClaimRef} className="mag-stage" {...swipeHandlers}>
       <div key={turnKey} className="mag-turn" data-turn={turnDirection}>
@@ -795,7 +807,10 @@ const MorningEdition = ({ handleEntryClick, retryArticleList }) => {
   }
 
   return (
-    <section aria-labelledby="morning-edition-title" className="morning-edition">
+    <section
+      aria-labelledby="morning-edition-title"
+      className={classNames("morning-edition", { "morning-edition--beside": isBesideReader })}
+    >
       <header className="morning-header">
         <div className="morning-heading">
           {title}

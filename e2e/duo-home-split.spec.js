@@ -1,3 +1,17 @@
+import {
+  box,
+  expectFullSize,
+  expectSplit,
+  fullScreen,
+  home,
+  inBand,
+  IPHONE_UA,
+  LANDSCAPE,
+  PORTRAIT,
+  reader,
+  RESIZE_LOOP,
+  splitView,
+} from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
 
 /*
@@ -9,20 +23,8 @@ import { expect, test } from "./support/fixtures.js"
 
 test.use({ browserName: "webkit", launchOptions: {} })
 
-const FOLD = 951 / 2
-const IPHONE_UA =
-  "Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1"
-const LANDSCAPE = { width: 951, height: 669 }
-const PORTRAIT = { width: 669, height: 951 }
-const RESIZE_LOOP = "ResizeObserver loop completed with undelivered notifications."
-
-const reader = (page) => page.locator(".article-container")
-const home = (page) => page.locator(".entry-col")
 const scroller = (page) => page.locator(".home-editorial-scroll")
 const story = (page, id) => page.locator(`.home-editorial a[data-entry-id="${id}"]`).first()
-const fullScreen = (page) => reader(page).getByRole("button", { name: "Full screen" })
-const splitView = (page) => reader(page).getByRole("button", { name: "Split view" })
-const box = (locator) => locator.evaluate((node) => node.getBoundingClientRect().toJSON())
 const scrollTop = (page) => scroller(page).evaluate((node) => Math.round(node.scrollTop))
 
 const openHome = async ({ mock, openApp }, viewport = LANDSCAPE, settings = {}) => {
@@ -46,22 +48,6 @@ const storiesInView = (page) =>
       .filter(({ box: { bottom, height, top } }) => height > 0 && top > 120 && bottom < innerHeight)
       .map(({ box: { left, top }, id }) => ({ id, left, top })),
   )
-
-const expectSplit = async (page) => {
-  await expect(reader(page)).toHaveClass(/article-container-docked/)
-  await expect(home(page)).not.toHaveAttribute("inert", /.*/)
-  const left = await box(home(page))
-  const right = await box(reader(page))
-  expect(Math.abs(left.right - FOLD)).toBeLessThanOrEqual(1)
-  expect(Math.abs(right.left - FOLD)).toBeLessThanOrEqual(1)
-  expect(right.right).toBe(LANDSCAPE.width)
-}
-
-const expectFullSize = async (page, { width, height }) => {
-  await expect(reader(page)).toHaveClass(/article-container-full-size/)
-  await expect(home(page)).toHaveAttribute("inert", /.*/)
-  expect(await box(reader(page))).toMatchObject({ left: 0, top: 0, width, height })
-}
 
 test("DUO-HOME-1: [touch] a story opens beside Home, Full screen gives it both pages, and Home keeps its place", async ({
   mock,
@@ -194,43 +180,6 @@ test("DUO-HOME-4: [touch] a source's list has the button too, in the classic rea
     await page.close()
   }
 })
-
-/** Texts and controls on show that enter the band, once cut to what their clipping ancestors show. */
-const inBand = (page, selector, [from, to], { controlsOnly = false } = {}) =>
-  page.locator(selector).evaluateAll(
-    (roots, band) => {
-      const found = []
-      for (const node of roots.flatMap((root) => [...root.querySelectorAll("*")])) {
-        // The headline and the links of the text are text.
-        const isControl =
-          node.matches("a[href], button, input, [role=button]") &&
-          !(band.controlsOnly && node.matches("h1 a, .article-body a"))
-        const hasText = [...node.childNodes].some(
-          (child) => child.nodeType === 3 && child.data.trim(),
-        )
-        const isOff = node.closest(
-          "[inert], [aria-hidden=true], .a11y-visually-hidden, .visually-hidden",
-        )
-        if ((!isControl && (band.controlsOnly || !hasText)) || isOff) {
-          continue
-        }
-        let { left, right, top, bottom, width, height } = node.getBoundingClientRect()
-        for (let clip = node.parentElement; clip; clip = clip.parentElement) {
-          if (getComputedStyle(clip).overflowX !== "visible") {
-            const box = clip.getBoundingClientRect()
-            left = Math.max(left, box.left)
-            right = Math.min(right, box.right)
-          }
-        }
-        const isShown = width > 0 && height > 0 && right > left && bottom > 0 && top < innerHeight
-        if (isShown && left < band.to && right > band.from) {
-          found.push(`${node.tagName}.${node.className} ${Math.round(left)}-${Math.round(right)}`)
-        }
-      }
-      return found
-    },
-    { controlsOnly, from, to },
-  )
 
 const setSegments = (page, widths) =>
   page.addInitScript(([left, hinge, right]) => {

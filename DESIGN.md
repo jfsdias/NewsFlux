@@ -200,8 +200,9 @@ The immersive reader (`docs/design/immersive-reader.md`) is the default way a st
   when opened full screen.
 - **Fold:** on the Duo open, list and story sit on opposite sides of the hinge; on a horizontal fold,
   the headline stays above the hinge (as today).
-- **Full screen on the open book** [owner, 2026-12-25]. In landscape a story opens split, from Home as
-  well as from a list. A button in the reader's top trailing corner (Full screen / Split view) gives
+- **Full screen on the open book** [owner, 2026-12-25]. In landscape a story opens split, from Home and
+  Catch up as well as from a list. Catch up, a two-page spread, keeps one page beside the story: the
+  page of that story, which still turns. A button in the reader's top trailing corner (Full screen / Split view) gives
   the story both pages until it is closed; the next one opens split again. Held upright, where there
   is no fold, the story opens full screen and there is no button. The list keeps its place through
   all of it, and closing the story returns to the place it was opened from.
