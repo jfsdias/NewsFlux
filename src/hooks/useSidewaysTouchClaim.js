@@ -29,7 +29,7 @@ const useSidewaysTouchClaim = ({ canClaim, enabled = true, ref: outerRef } = {})
     canClaimRef.current = canClaim
   }, [canClaim])
 
-  const releaseRef = useRef(null)
+  const releaseRef = useRef(/** @type {(() => void) | null} */ (null))
   return useCallback(
     (node) => {
       releaseRef.current?.()
