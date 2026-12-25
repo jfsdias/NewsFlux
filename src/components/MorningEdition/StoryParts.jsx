@@ -25,8 +25,9 @@ export const StoryEyebrow = ({ entry, isRead, polyglot }) => {
  * The headline is the story's link: the reader's own route, opened in place (onOpen). Its hit area
  * stretches over the whole story (CSS), so a tap anywhere on it opens it.
  */
-export const StoryLink = ({ entry, onOpen, title }) => (
+export const StoryLink = ({ entry, isOpen, onOpen, title }) => (
   <a
+    aria-current={isOpen || undefined}
     className="mag-story-link"
     draggable={false}
     href={`/catch-up/entry/${entry.id}`}

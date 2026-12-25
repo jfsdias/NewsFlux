@@ -30,14 +30,15 @@ Dark theme is the primary target. All copy is time-neutral.
   tag; a refresh only appends.
 - Headlines wrap in full. The wide lead uses `line-height: 1.2` because `1.14` caused 2px of vertical overflow in the 1280×800 Chromium regression test.
 
-| Posture (window)                     | Composition                                          | Stories per page |
-| ------------------------------------ | ---------------------------------------------------- | ---------------- |
-| Inner landscape 951×669              | `wide`: lead with image beside, tinted card, 4 cards | 5                |
-| Outer landscape 678×466              | `short`: smaller lead, 3 cards                       | 4                |
-| Outer portrait 466×678               | `portrait`: lead with image on top, 3 compact rows   | 4                |
-| Inner portrait 669×951               | `portrait`, up to 6 rows                             | up to 7          |
-| Book (vertical fold), each segment   | spread of two `portrait` pages, nothing in the hinge | 5 per page       |
-| Desk (horizontal fold or the toggle) | `band`: the lead and the cards in one row on top     | 4 (inner)        |
+| Posture (window)                     | Composition                                             | Stories per page |
+| ------------------------------------ | ------------------------------------------------------- | ---------------- |
+| Inner landscape 951×669              | `wide`: lead with image beside, tinted card, 4 cards    | 5                |
+| Outer landscape 678×466              | `short`: smaller lead, 3 cards                          | 4                |
+| Outer portrait 466×678               | `portrait`: lead with image on top, 3 compact rows      | 4                |
+| Inner portrait 669×951               | `portrait`, up to 6 rows                                | up to 7          |
+| Book (vertical fold), each segment   | spread of two `portrait` pages, nothing in the hinge    | 5 per page       |
+| Book, beside an open story           | one `portrait` page on the left, the page of that story | 5 per page       |
+| Desk (horizontal fold or the toggle) | `band`: the lead and the cards in one row on top        | 4 (inner)        |
 
 ### Turning
 

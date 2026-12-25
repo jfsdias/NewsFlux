@@ -25,7 +25,7 @@ const tintStyle = (tint) => ({
  * image (useCardTint), the source and age, the serif headline, a short excerpt, the read time and
  * the Later star. Tap opens the story; a hold opens its summary.
  */
-const LeadStory = ({ entry, isRead, onOpen, onSummarize, onToggleStar, polyglot }) => {
+const LeadStory = ({ entry, isOpen, isRead, onOpen, onSummarize, onToggleStar, polyglot }) => {
   const tint = useCardTint(entry)
   const { generateReadingTime } = useDateLabels()
   const [imageFailed, setImageFailed] = useState(false)
@@ -49,6 +49,7 @@ const LeadStory = ({ entry, isRead, onOpen, onSummarize, onToggleStar, polyglot 
       style={tintStyle(tint)}
       className={classNames("mag-story mag-lead", {
         "mag-lead--text-only": !hasImage,
+        "mag-story--open": isOpen,
         "mag-story--read": isRead,
       })}
       {...hold}
@@ -78,7 +79,7 @@ const LeadStory = ({ entry, isRead, onOpen, onSummarize, onToggleStar, polyglot 
         )}
         <StoryEyebrow entry={entry} isRead={isRead} polyglot={polyglot} />
         <h3 className="mag-headline mag-lead-headline" id={`mag-title-${entry.id}`}>
-          <StoryLink entry={entry} title={title} onOpen={onOpen} />
+          <StoryLink entry={entry} isOpen={isOpen} title={title} onOpen={onOpen} />
         </h3>
         {excerpt && <p className="mag-lead-excerpt">{excerpt}</p>}
         <div className="mag-lead-meta">
