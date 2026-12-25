@@ -4,7 +4,7 @@ import { expect, test } from "./support/fixtures.js"
 /*
  * READER-STRIP — the iPhone Duo keeps a strip on the right for its clock (84px, folded and open).
  * The story paints under it, like the rest of the screen; its text and controls stay out of it, and
- * unfolding keeps both the place and the controls.
+ * unfolding keeps both the place and the controls. The sheets the story opens keep theirs out too.
  */
 
 const STRIP = 84
@@ -47,6 +47,20 @@ const edges = (page) =>
     }
   })
 
+// The right edge of what can be read or tapped in the sheet on top.
+const sheetEdge = (page) =>
+  page.evaluate(() =>
+    Math.max(
+      ...[...document.querySelectorAll(".arco-modal")]
+        .at(-1)
+        .querySelectorAll("button, h2, p, input")
+        .values()
+        .map((el) => el.getBoundingClientRect())
+        .filter((box) => box.width > 0)
+        .map((box) => box.right),
+    ),
+  )
+
 for (const [id, viewport] of [
   ["closed", CLOSED],
   ["open", OPEN],
@@ -72,6 +86,14 @@ for (const [id, viewport] of [
     expect(box.controls).toBeGreaterThan(free - 24)
     if (id === "open") {
       expect(box.column).toBeLessThanOrEqual(box.rail)
+    }
+    for (const name of ["Text", "More actions"]) {
+      await page.getByTestId("reader-rail").getByRole("button", { name, exact: true }).click()
+      const close = page.locator(".arco-modal .accessible-modal-close-button")
+      await expect(close).toBeInViewport({ ratio: 1 })
+      expect(await sheetEdge(page)).toBeLessThanOrEqual(free)
+      await close.click()
+      await expect(close).toHaveCount(0)
     }
   })
 }

@@ -16,7 +16,13 @@ from jsonschema.exceptions import ValidationError
 from services.article_intel_auth.auth import AuthError, AuthSettings, MinifluxAuthService
 from services.article_intel_auth.config import AuthConfigurationError, canonicalize_web_origin
 from services.article_intel_summary.contracts import validate_error, validate_request
-from services.article_intel_summary.litellm_adapter import LiteLLMInferenceAdapter, S5MistralFallbackAdapter, create_configured_inference_adapter
+from services.article_intel_summary.litellm_adapter import (
+    LiteLLMInferenceAdapter,
+    S5MistralFallbackAdapter,
+    TransientLiteLLMFailure,
+    configured_timeout_seconds,
+    create_configured_inference_adapter,
+)
 from services.article_intel_summary.catalog import ModelNotAvailable, create_model_router
 from services.article_intel_summary.profiles import ProfileInvalid, parse_profile
 from services.article_intel_summary.service import ModelOutputInvalid, SummaryService
@@ -56,7 +62,8 @@ def create_app(
     auth_service: MinifluxAuthService | None = None,
     summary_service: SummaryService | None = None,
     settings: AuthSettings | None = None,
-    request_timeout_seconds: float = 60.0,
+    # Below the 60 s a reverse proxy usually waits: the reader gets this service's answer, not the proxy's.
+    request_timeout_seconds: float = 55.0,
     max_in_flight: int = MAX_IN_FLIGHT_SUMMARIES,
     revalidation_reserve_seconds: float = 10.0,
     admin_store: ManagedSettingsStore | None = None,
@@ -78,7 +85,7 @@ def create_app(
         if isinstance(primary, LiteLLMInferenceAdapter):
             summary_service = SummaryService(adapter, timeout_seconds=primary.settings.timeout_seconds, router=router)
         else:
-            summary_service = SummaryService(adapter, router=router)
+            summary_service = SummaryService(adapter, timeout_seconds=configured_timeout_seconds(), router=router)
     origins = frozenset(auth_service.settings.allowed_web_origins)
     supervisor = Supervisor(limit=max_in_flight)
     task_service = AiTaskService(summary_service)
@@ -354,6 +361,10 @@ def create_app(
                 raise _ApiError("SUMMARY_BUSY", 429, request_id, retryable=True) from None
             except OperationDeadline:
                 raise _ApiError("SUMMARY_BUSY", 504, request_id) from None
+            except TransientLiteLLMFailure as failure:
+                # v2 only: its model was too slow (504) or its provider is refusing for now (429).
+                slow = failure.kind == "TIMEOUT"
+                raise _ApiError("SUMMARY_BUSY", 504 if slow else 429, request_id, retryable=not slow) from None
 
             response = JSONResponse(outcome.payload, status_code=outcome.http_status)
             return _add_security_headers(response, auth_service, canonical_origin)

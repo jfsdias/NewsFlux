@@ -32,6 +32,9 @@
 #   export SUMMARY_SET_MINIFLUX_BASE_URL=https://<host>  SUMMARY_SET_LITELLM_BASE_URL=https://<host> \
 #          SUMMARY_SET_ALLOWED_WEB_ORIGINS=https://<new host>[,https://<former host>] \
 #          SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS=[https://<former host>]   # empty = no longer accepted
+#   The same steps change how the Summary uses the gateway's models:
+#   export SUMMARY_SET_INFERENCE_TIMEOUT_SECONDS=5..45   # for each model call
+#          SUMMARY_SET_DEFAULT_MODEL_ID=gw-<12 hex>      # "Automatic"; must be a chat model of the service's key
 #   sudo -E bash ai-functional-release.sh preflight-summary-addresses   # read-only: proves the new addresses answer
 #   sudo -E bash ai-functional-release.sh summary-addresses             # same checks, change, re-check or roll back
 #   sudo -E bash ai-functional-release.sh rollback-summary-addresses    # undoes the last summary-addresses
@@ -634,6 +637,16 @@ for source, name, many, may_be_empty in (
     if not all(HOST.fullmatch(item) for item in (value.split(",") if many else [value])):
         sys.exit(1)
     environment[name] = value
+for source, name, accepted in (
+    ("SUMMARY_SET_INFERENCE_TIMEOUT_SECONDS", "NEWSFLUX_AI_INFERENCE_TIMEOUT_SECONDS", r"[5-9]|[1-3][0-9]|4[0-5]"),
+    ("SUMMARY_SET_DEFAULT_MODEL_ID", "NEWSFLUX_AI_DEFAULT_MODEL_ID", r"gw-[0-9a-f]{12}"),
+):
+    value = os.environ.get(source)
+    if value is None:
+        continue
+    if not re.fullmatch(accepted, value):
+        sys.exit(1)
+    environment[name] = value
 if not environment:
     sys.exit(1)
 print(json.dumps({"services": {sys.argv[1]: {"environment": environment}}}, indent=2, sort_keys=True))
@@ -646,11 +659,12 @@ policy_value() { python3 -I -B -c 'import json,sys; print(next(iter(json.load(op
 # From inside the live Summary, with its own clients, private peer and key (the one saved in the AI settings when there is one): the new Miniflux address must be
 # answered by Miniflux itself (a login page in front of it redirects or answers HTML), and the new LiteLLM address
 # must accept the service's key on the read-only model list. The key and the response bodies are never printed.
-summary_addresses_probe() { # miniflux litellm
-  docker exec -i -e PROBE_MINIFLUX="$1" -e PROBE_LITELLM="$2" "$(summary_container)" python -B - <<'PY'
+# A new default model must be one the key can use for chat.
+summary_addresses_probe() { # miniflux litellm [default model]
+  docker exec -i -e PROBE_MINIFLUX="$1" -e PROBE_LITELLM="$2" -e PROBE_DEFAULT_MODEL="${3:-}" "$(summary_container)" python -B - <<'PY'
 import json, os, socket, sys
 from urllib.parse import urlsplit
-from services.article_intel_summary.catalog import gateway_getter
+from services.article_intel_summary.catalog import discovered_model_id, gateway_getter
 from services.article_intel_summary.cost_authority import effective_virtual_key
 from services.content_fallback.http_client import PinnedHTTPClient
 
@@ -678,9 +692,19 @@ def litellm(base):
         raise RuntimeError
     return f"peer={peer or 'none'} address={addresses(peer or urlsplit(base).hostname)}"
 
-passed = [check(name, lambda: probe(base)) for name, probe, base in (
+def default_model(model_id):
+    base = os.environ["PROBE_LITELLM"] or os.environ["NEWSFLUX_AI_LITELLM_BASE_URL"]
+    get = gateway_getter(base, os.environ.get("NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER") or None, effective_virtual_key(os.environ))
+    alias = next(item["id"] for item in get("/v1/models")["data"] if discovered_model_id(item["id"]) == model_id)
+    modes = {(item.get("model_info") or {}).get("mode") for item in get("/model/info")["data"] if item.get("model_name") == alias}
+    if modes != {"chat"}:
+        raise RuntimeError
+    return "mode=chat"
+
+passed = [check(name, lambda: probe(value)) for name, probe, value in (
     ("SUMMARY_TO_MINIFLUX", miniflux, os.environ["PROBE_MINIFLUX"]), ("SUMMARY_TO_LITELLM", litellm, os.environ["PROBE_LITELLM"]),
-) if base]
+    ("SUMMARY_DEFAULT_MODEL", default_model, os.environ["PROBE_DEFAULT_MODEL"]),
+) if value]
 sys.exit(0 if all(passed) else 1)
 PY
 }
@@ -702,6 +726,12 @@ preflight_summary_addresses() { # sets ADDRESSES_POLICY (a private temporary fil
   ADDRESSES_POLICY="$(mktemp)"
   trap 'rm -f "$ADDRESSES_POLICY"' EXIT
   summary_addresses_policy >"$ADDRESSES_POLICY" || die SUMMARY_ADDRESSES INPUT_INVALID
+  # The free legacy model is switched off by a longer limit (LiteLLMSettings.is_ready).
+  if [[ "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_INFERENCE_TIMEOUT_SECONDS)" -gt 25 ]] \
+    && [[ "$(container_env "$summary" NEWSFLUX_AI_MODEL_AUTHORITY)" != litellm_key ]] \
+    && [[ "$(container_env "$summary" NEWSFLUX_AI_LITELLM_MODEL_CHOICE)" == s5-free ]]; then
+    die SUMMARY_ADDRESSES S5_FREE_ACCEPTS_AT_MOST_25_SECONDS
+  fi
   # Without the address in use today in the list, every device that still sends it would be refused.
   current="$(container_env "$summary" NEWSFLUX_AI_MINIFLUX_BASE_URL)"
   former="$(container_env "$summary" NEWSFLUX_AI_MINIFLUX_FORMER_BASE_URLS)"
@@ -709,7 +739,8 @@ preflight_summary_addresses() { # sets ADDRESSES_POLICY (a private temporary fil
   [[ ",${SUMMARY_SET_MINIFLUX_BASE_URL:-${current%/}},$former," == *",${current%/},"* ]] \
     || die SUMMARY_ADDRESSES ADDRESS_IN_USE_MISSING_FROM_FORMER_LIST
   summary_addresses_probe "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_MINIFLUX_BASE_URL)" \
-    "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_LITELLM_BASE_URL)" || die SUMMARY_ADDRESSES NEW_ADDRESS_DOES_NOT_ANSWER
+    "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_LITELLM_BASE_URL)" \
+    "$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_DEFAULT_MODEL_ID)" || die SUMMARY_ADDRESSES NEW_ADDRESS_OR_MODEL_DOES_NOT_ANSWER
   # Every origin must already reach this Summary, which refuses a host it does not know yet with its own error.
   live=",$(container_env "$summary" NEWSFLUX_AI_ALLOWED_WEB_ORIGINS),"
   IFS=',' read -r -a origins <<<"$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_ALLOWED_WEB_ORIGINS)"

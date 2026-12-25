@@ -99,7 +99,9 @@ test("loading is announced; a safe error remains recoverable with the original b
   await openReader(page, "retry", { width: 884, height: 1104 })
   await summaryButton(page).click()
   await expect(
-    page.getByText("The summary took too long or the server is busy. Try again in a moment."),
+    page.getByText(
+      "The model took too long or the server is busy. Try again, or choose a faster model.",
+    ),
   ).toBeVisible()
   await expect(page.getByText("(code: SUMMARY_BUSY)")).toBeVisible()
   await sheet(page).getByRole("button", { name: "Try again" }).click()

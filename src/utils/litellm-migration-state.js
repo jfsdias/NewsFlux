@@ -1,5 +1,5 @@
 /** Pure, secret-free view logic for the explicit LEGACY -> MANAGED policy migration panel. */
-import { priceLabelKey } from "./litellm-admin-state.js" // eslint-disable-line import/extensions -- Node ESM tests require the explicit extension.
+import { isKeyAuthority, priceLabelKey } from "./litellm-admin-state.js" // eslint-disable-line import/extensions -- Node ESM tests require the explicit extension.
 
 const BLOCKERS = new Set([
   "not_discovered",
@@ -16,7 +16,10 @@ const CONSENTS = { external: "migration_consent_external", paid: "migration_cons
  * verified gateway, and an explicit confirmation. The server re-checks all of it.
  */
 export const migrationActions = (status, preview, confirmed, { busy = false } = {}) => {
-  const visible = Boolean(status && !status.status_error && status.migration_required === true)
+  // With the gateway key as the authority no policy is read, so there is nothing to migrate.
+  const visible = Boolean(
+    status && !status.status_error && status.migration_required === true && !isKeyAuthority(status),
+  )
   if (!visible) {
     return { visible: false, canPreview: false, canMigrate: false, blocker: null }
   }

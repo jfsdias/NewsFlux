@@ -831,6 +831,8 @@ class SummaryTextTest {
         // A numbered list and dashes become "- ", markdown is removed, empty lines go.
         assertEquals("- one\n- two", SummaryText.tidy("1. one\n2) two"))
         assertEquals("", SummaryText.tidy("**\n# \n- "))
+        // Some answers mark a point twice; a dash inside the sentence stays.
+        assertEquals("- One\n- 3. Oktober - and more", SummaryText.tidy("• - One\n- 3. Oktober - and more\n• -"))
     }
 
     @Test

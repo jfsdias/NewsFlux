@@ -61,6 +61,8 @@
 }
 
 .home-sheet-wrapper.home-briefing-sheet-wrapper--book-page .home-sheet {
+  /* The wrapper's padding already leaves the camera's strip out. */
+  --sheet-inset-end: 0px;
   position: relative;
   inset: auto;
   top: 0;
