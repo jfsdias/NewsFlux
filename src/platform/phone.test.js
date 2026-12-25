@@ -6,7 +6,7 @@ import test from "node:test"
 import { readWindowSegments, setNativeFold } from "../utils/book-fold.js" // eslint-disable-line import/no-relative-parent-imports
 
 import { connectBridge } from "./bridge.js"
-import { describePlace, placeToResume } from "./last-place.js"
+import { describePlace, placeToResume, resumePlace } from "./last-place.js"
 import { safeLaunchAction, safeLaunchRoute } from "./launch.js"
 import phonePicture from "./pictures.js"
 import { openedSource, quickSources, withOpened } from "./recent-sources.js"
@@ -88,6 +88,22 @@ test("a story left open a moment ago opens again over its list", () => {
   for (const stored of ["", "null", "{}", "nonsense", '{"route":"/entry/1"}']) {
     assert.equal(placeToResume(stored, now), null)
   }
+})
+
+test("a launch wins over the story left open, whenever it arrives", async () => {
+  const place = { list: "/feed/7", route: "/feed/7/entry/42" }
+  const run = async (overruledFrom) => {
+    const opened = []
+    await resumePlace(place, {
+      navigate: async (to) => opened.push(to),
+      overruled: () => opened.length >= overruledFrom,
+    })
+    return opened
+  }
+  assert.deepEqual(await run(Infinity), ["/feed/7", "/feed/7/entry/42"])
+  assert.deepEqual(await run(0), [])
+  assert.deepEqual(await run(1), ["/feed/7"])
+  await resumePlace(null, { navigate: assert.fail, overruled: () => false })
 })
 
 test("the icon's menu offers the sources opened last that the reader still has", () => {

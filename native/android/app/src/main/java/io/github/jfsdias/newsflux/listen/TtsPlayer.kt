@@ -176,7 +176,11 @@ class TtsPlayer(
     }
 
     private fun hold(keepFocus: Boolean = false) {
-        if (!playing) return
+        if (!playing) {
+            // Paused by hand, or without headphones, during a call: do not go on by itself after it.
+            if (!keepFocus) leaveFocus()
+            return
+        }
         playing = false
         quiet()
         silence.stop()

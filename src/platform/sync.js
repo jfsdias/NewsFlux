@@ -8,7 +8,7 @@ import {
   refreshDeviceIntelligence,
 } from "./device-intelligence"
 import { publishedSnapshot, rememberSnapshot } from "./home-stories"
-import { describePlace, placeToResume } from "./last-place"
+import { describePlace, placeToResume, resumePlace } from "./last-place"
 import { safeLaunchAction, safeLaunchRoute } from "./launch"
 import { openedSource, quickSources, withOpened } from "./recent-sources"
 import { patchSnapshot } from "./snapshot"
@@ -381,18 +381,28 @@ const syncLastPlace = () => {
   authState.listen(() => lastPlaceState.set(""))
 }
 
-// A widget, link or notification says where to go; without one, go on with the story left open.
-const openAtStart = async (launch) => {
-  if (launch?.route || launch?.action) {
-    await openLaunch(launch)
-    return
+// A widget, link or notification says where to go; without one, go on with the story left open. Both
+// phones may answer by the event before `takeLaunch`, which is then empty.
+const syncLaunches = () => {
+  let sentElsewhere = false
+  onNative("launch", (launch) => {
+    sentElsewhere = true
+    void openLaunch(launch)
+  })
+  const openAtStart = async (launch) => {
+    if (launch?.route || launch?.action) {
+      await openLaunch(launch)
+      return
+    }
+    // Any other address means that only the page was loaded again, and it is already in its place.
+    if (router.state.location.pathname === "/" && isValidAuth(authState.get())) {
+      await resumePlace(placeToResume(lastPlaceState.get(), Date.now()), {
+        navigate: (...args) => router.navigate(...args),
+        overruled: () => sentElsewhere,
+      })
+    }
   }
-  const place = placeToResume(lastPlaceState.get(), Date.now())
-  // Any other address means that only the page was loaded again, and it is already in its place.
-  if (place && router.state.location.pathname === "/" && isValidAuth(authState.get())) {
-    await router.navigate(place.list, { replace: true })
-    await router.navigate(place.route)
-  }
+  void callNative("takeLaunch").then(openAtStart)
 }
 
 const startNativeSync = () => {
@@ -408,7 +418,6 @@ const startNativeSync = () => {
   syncSummaryStyle()
   syncSystemBars()
   onNative("storiesChanged", applyOutsideChanges)
-  onNative("launch", (launch) => void openLaunch(launch))
   onNative("speechState", (state) => {
     const previous = nativeSpeechState.get().status
     nativeSpeechState.set(state)
@@ -416,7 +425,7 @@ const startNativeSync = () => {
       haptic("light")
     }
   })
-  void callNative("takeLaunch").then(openAtStart)
+  syncLaunches()
   void callNative("speechState").then((state) => state && nativeSpeechState.set(state))
   void callNative("addableItems").then((result) => addableItemsState.set(result?.kinds ?? []))
   onNative("intelligenceChanged", applyDeviceIntelligence)

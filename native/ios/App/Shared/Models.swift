@@ -48,6 +48,11 @@ struct Snapshot: Codable, Hashable, Sendable {
         return copy
     }
 
+    /// What was read or saved since `before`, also when it was sent meanwhile.
+    func changes(since before: Snapshot?) -> [StoryChange] {
+        before.map { StoryChange.between($0.stories, stories) } ?? []
+    }
+
     /// The same snapshot with one change applied, keeping the unread count honest.
     func applying(_ changes: [StoryChange]) -> Snapshot {
         var copy = self
@@ -87,6 +92,12 @@ struct SourceAnswer: Codable, Hashable, Sendable {
 
     var unread: [Story] { stories.filter { !$0.read } }
 
+    /// What was read or saved in this same answer since `before`, also when it was sent meanwhile.
+    func changes(since before: SourceAnswer?) -> [StoryChange] {
+        guard let before, before.fetched == fetched else { return [] }
+        return StoryChange.between(before.stories, stories)
+    }
+
     func applying(_ changes: [StoryChange]) -> SourceAnswer {
         var copy = self
         for change in changes {
@@ -105,6 +116,16 @@ struct StoryChange: Codable, Hashable, Sendable {
     var id: Int
     var read: Bool?
     var starred: Bool?
+
+    static func between(_ before: [Story], _ after: [Story]) -> [StoryChange] {
+        let old = Dictionary(before.map { ($0.id, $0) }) { first, _ in first }
+        return after.compactMap { now in
+            guard let then = old[now.id], then.read != now.read || then.starred != now.starred else { return nil }
+            return StoryChange(
+                id: now.id, read: then.read == now.read ? nil : now.read,
+                starred: then.starred == now.starred ? nil : now.starred)
+        }
+    }
 }
 
 struct NotificationSettings: Codable, Hashable, Sendable {

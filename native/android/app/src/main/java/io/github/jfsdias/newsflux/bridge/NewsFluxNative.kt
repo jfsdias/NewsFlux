@@ -640,11 +640,13 @@ class NewsFluxNative : Plugin() {
             }
         }
         executor.execute {
+            val before = store().getSettings()
             store().saveSettings(settings)
             val ctx = requireContext()
             if (settings.enabled) {
                 RefreshWorker.enqueuePeriodic(ctx)
-                DigestScheduler.scheduleAll(ctx)
+                if (settings.digest == before.digest && settings.digestTimes == before.digestTimes) DigestScheduler.scheduleAll(ctx)
+                else DigestScheduler.reschedule(ctx)
                 Notifier(ctx).ensureChannels()
             } else {
                 DigestScheduler.cancel(ctx)

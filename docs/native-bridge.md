@@ -155,6 +155,9 @@ Links: `newsflux://open/catch-up`, `newsflux://open/starred`, `newsflux://open/e
 `newsflux://open/feed/<id>`, `newsflux://open/feed/<id>/entry/<id>`, `newsflux://open/listen`, `newsflux://subscribe?url=<encoded>`, and `feed:` / `feeds:` addresses.
 Unknown links open Home. Nothing in a link can change data without a tap in the app.
 
+A launch wins over the story the reader would open again by itself, whether it comes by the event or
+by `takeLaunch`.
+
 ## Summaries by the phone
 
 The phone's own model (Foundation Models; Gemini Nano through the ML Kit Prompt API) writes them. The
@@ -259,13 +262,18 @@ Mark read and star: `PUT {server}/v1/entries` with `{ "entry_ids": [id], "status
 once; a failed request stays in a queue of at most 200, latest value per story and field wins, and
 is sent on the next refresh, next app start or when the network returns.
 
+An answer of the server may be older than a choice made while it was on its way: what changed in the
+snapshot, or in the kept answer of a source, since the question was asked wins over the answer, even
+when it has already been sent.
+
 ## Notifications
 
 - New stories: only entries with an id never seen before, from `feedIds`, at most 3 single
   notifications per refresh; the others share one with their titles. Enabling refreshes at once and only
   records what exists.
 - Digest: at each time, "Stories to catch up on", the unread count and up to 3 Essentials titles;
-  opens `/catch-up`. Uses the newest saved snapshot, refreshed first when the system allows.
+  opens `/catch-up`. Uses the newest saved snapshot, refreshed first when the system allows. On
+  Android a refresh that comes first does not move a digest already due to the next time.
 - Actions: Save, Mark as read, Listen. Tap opens `/entry/<id>`.
 - Tapping or acting removes the notification; a story read elsewhere loses its notification on the
   next refresh.

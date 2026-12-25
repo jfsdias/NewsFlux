@@ -34,6 +34,7 @@ class Notifier(private val context: Context) {
         const val EXTRA_ENTRY_ID = "nf_entry_id"
         const val EXTRA_NOTIF_ID = "nf_notif_id"
         const val EXTRA_ACT = "nf_act"
+        const val EXTRA_STORY = "nf_story"
         const val ACT_SAVE = "save"
         const val ACT_READ = "read"
         const val ACT_LISTEN = "listen"
@@ -77,29 +78,18 @@ class Notifier(private val context: Context) {
         )
     }
 
-    private fun actionIntent(entryId: Long, act: String, notifId: Int): PendingIntent {
+    /** One per button and notification: the system tells them apart by the action and the number. */
+    private fun actionIntent(act: String, notifId: Int, story: Story? = null): PendingIntent {
         val intent = Intent(context, NotifActionReceiver::class.java).apply {
-            action = "io.github.jfsdias.newsflux.NOTIF_ACTION"
-            putExtra(EXTRA_ENTRY_ID, entryId)
+            action = "io.github.jfsdias.newsflux.NOTIF_ACTION.$act"
             putExtra(EXTRA_ACT, act)
             putExtra(EXTRA_NOTIF_ID, notifId)
+            if (story != null) putExtra(EXTRA_ENTRY_ID, story.id)
+            // It may be read long after newer stories took its place in the snapshot.
+            if (story != null && act == ACT_LISTEN) putExtra(EXTRA_STORY, story.toJson().toString())
         }
         return PendingIntent.getBroadcast(
-            context, notifId * 31 + act.hashCode(),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-    }
-
-    private fun deleteIntent(notifId: Int): PendingIntent {
-        val intent = Intent(context, NotifActionReceiver::class.java).apply {
-            action = "io.github.jfsdias.newsflux.NOTIF_ACTION"
-            putExtra(EXTRA_ACT, ACT_DISMISS)
-            putExtra(EXTRA_NOTIF_ID, notifId)
-        }
-        return PendingIntent.getBroadcast(
-            context, notifId * 57 + 1, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            context, notifId, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
 
@@ -114,13 +104,13 @@ class Notifier(private val context: Context) {
             .setContentText(story.source)
             .setStyle(NotificationCompat.BigTextStyle().bigText(story.excerpt.take(300)))
             .setContentIntent(contentIntent("/entry/${story.id}", "", story.id, notifId))
-            .setDeleteIntent(deleteIntent(notifId))
+            .setDeleteIntent(actionIntent(ACT_DISMISS, notifId))
             .setAutoCancel(true)
             .setGroup(GROUP_NEW)
             .setLargeIcon(Pictures.load(story.image, PICTURE_SIDE))
-            .addAction(0, "Save", actionIntent(story.id, ACT_SAVE, notifId))
-            .addAction(0, "Mark as read", actionIntent(story.id, ACT_READ, notifId))
-            .addAction(0, "Listen", actionIntent(story.id, ACT_LISTEN, notifId))
+            .addAction(0, "Save", actionIntent(ACT_SAVE, notifId, story))
+            .addAction(0, "Mark as read", actionIntent(ACT_READ, notifId, story))
+            .addAction(0, "Listen", actionIntent(ACT_LISTEN, notifId, story))
         return b.build()
     }
 

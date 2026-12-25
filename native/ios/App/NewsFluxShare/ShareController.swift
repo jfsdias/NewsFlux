@@ -42,19 +42,22 @@ final class ShareController: UIViewController {
 
     private func openReader() {
         guard let launch = model.address.flatMap(Launch.subscribe) else { return }
-        // Kept for the next time the app opens, in case the system does not open it from here.
-        Outside.open(launch)
-        guard let url = URL(string: "newsflux://open/home") else { return }
         var responder: UIResponder? = self
         while let current = responder {
             if let application = current as? UIApplication {
-                application.open(url, options: [:]) { [weak self] opened in
-                    if opened { self?.extensionContext?.completeRequest(returningItems: nil) } else { self?.model.waiting = true }
+                application.open(launch.link, options: [:]) { [weak self] opened in
+                    if opened { self?.extensionContext?.completeRequest(returningItems: nil) } else { self?.leave(launch) }
                 }
                 return
             }
             responder = current.next
         }
+        leave(launch)
+    }
+
+    /// The system did not open the app from here: the address waits for the next time it opens.
+    private func leave(_ launch: Launch) {
+        Outside.open(launch)
         model.waiting = true
     }
 }

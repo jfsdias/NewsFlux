@@ -33,6 +33,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import io.github.jfsdias.newsflux.notify.DigestScheduler
 import io.github.jfsdias.newsflux.notify.Notifier
 import io.github.jfsdias.newsflux.notify.Pictures
 import org.junit.Test
@@ -78,6 +79,25 @@ class StoreTest {
         val store = newStore()
         store.change(Change(1, read = true))
         assertEquals(true, store.publish(snapshot(listOf(1, 2))).story(1)?.read)
+    }
+
+    @Test
+    fun aChoiceMadeAndSentWhileTheServerAnsweredStays() {
+        val store = newStore()
+        store.publish(snapshot(listOf(1, 2, 3)))
+        val before = store.getSnapshot()
+        store.change(Change(1, read = true))
+        store.change(Change(2, starred = true))
+        store.sent(store.getQueue().toList())
+        // The answer was made before the two choices.
+        val next = store.publishAnswer(before) { Merge.mergeSnapshot(it, 3, listOf(story(1), story(2), story(3)), "now") }
+        assertEquals(2, next.unread)
+        assertEquals(true, next.story(1)?.read)
+        assertEquals(true, next.story(2)?.starred)
+        // Asked again after that, the server's answer is the newer one.
+        val later = store.publishAnswer(next) { Merge.mergeSnapshot(it, 3, listOf(story(1), story(2), story(3)), "now") }
+        assertEquals(3, later.unread)
+        assertEquals(false, later.story(1)?.read)
     }
 
     @Test
@@ -379,6 +399,18 @@ class TimesTest {
         val settings = NotificationSettings(false, true, emptyList(), true, listOf("18:30", "07:00", "25:00", "7:00", "12:00", "20:00"))
         assertEquals(listOf(7 to 0, 12 to 0, 18 to 30), settings.times)
     }
+
+    @Test
+    fun aDigestThatIsDueStaysUntilItComes() {
+        val now = 100_000_000L
+        val hour = 3_600_000L
+        assertEquals(now + hour, DigestScheduler.at(null, hour, now))
+        // Still to come: the same moment, or the new one when the times changed.
+        assertEquals(now + hour, DigestScheduler.at(now + hour, hour, now))
+        assertEquals(now - 60_000, DigestScheduler.at(now - 60_000, 24 * hour, now))
+        // Too late to be this morning's digest any more.
+        assertEquals(now + hour, DigestScheduler.at(now - 2 * hour, hour, now))
+    }
 }
 
 class NotificationsTest {
@@ -602,6 +634,26 @@ class SourceStoriesTest {
         )
         assertEquals(0, fetched)
         assertEquals(result, again)
+    }
+
+    @Test
+    fun aChoiceMadeAndSentWhileTheSourceAnsweredStays() = runBlocking {
+        val store = Store(MemoryKv())
+        val now = 60_000L
+        store.publish(snapshot(listOf(1, 2, 3))) // the test stories are of feed 7
+        store.saveSourceAnswer(7, SourceAnswer(now - 60_000, 3, false, listOf(story(1), story(2), story(3))))
+        val result = SourceStories.load(
+            store, 7, session = { session }, now = { now },
+            fetch = { _, _ ->
+                store.change(Change(1, read = true))
+                store.change(Change(2, starred = true))
+                store.sent(store.getQueue().toList())
+                MinifluxClient.FeedAnswer.Ok(3, listOf(story(1), story(2), story(3)))
+            },
+        )
+        assertEquals(2, result?.total)
+        assertEquals(listOf(2L, 3L), result?.stories?.map { it.id })
+        assertEquals(true, result?.stories?.first()?.starred)
     }
 
     @Test

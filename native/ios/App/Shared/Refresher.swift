@@ -16,13 +16,14 @@ enum Refresher {
         let client = MinifluxClient(session: session)
         do {
             try await sendWaiting(client, store: store, until: deadline)
+            let before = store.snapshot
             let answer = try await client.unread(timeout: max(1, deadline.timeIntervalSinceNow))
             // The reader may have signed out, or in elsewhere, while the server answered.
             guard account() == session, !Task.isCancelled else { return nil }
             store.update(.status, SharedStore.Status()) { $0.checkedAt = Dates.now() }
             store.keepArticles(answer.body)
-            let next = merge(store.snapshot, total: answer.total, unread: answer.stories)
-            return RefreshResult(snapshot: store.publish(next), stories: answer.stories)
+            let next = store.publishAnswer(since: before) { merge($0, total: answer.total, unread: answer.stories) }
+            return RefreshResult(snapshot: next, stories: answer.stories)
         } catch ServerError.refused {
             // The answer to an account that is gone says nothing about the one signed in now.
             if account() == session { store.update(.status, SharedStore.Status()) { $0.refused = true } }

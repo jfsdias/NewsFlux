@@ -50,7 +50,7 @@ xcodebuild -project ios/App/App.xcodeproj -scheme App -destination 'platform=iOS
 
 With `-scheme NewsFluxTests` only the unit tests run, without building the app: that is what the **Native tests** workflow does, with the Android ones, whenever something here changes.
 
-The journey test needs a synthetic server over HTTPS that the simulator trusts, and is skipped without one. Start `e2e/support/start-mock-server.js`, put any local TLS proxy in front of it, add its root certificate with `xcrun simctl keychain booted add-root-cert`, and set `TEST_RUNNER_NF_SERVER=https://127.0.0.1:8443`. `TEST_RUNNER_NF_SHOTS=<folder>` saves screenshots. `testShareSeveralStories` opens a source with at least two unread stories: `TEST_RUNNER_NF_FEED=<id>`, 1 without it.
+The journey test needs a synthetic server over HTTPS that the simulator trusts, and is skipped without one. Start `e2e/support/start-mock-server.js`, put any local TLS proxy in front of it, add its root certificate with `xcrun simctl keychain booted add-root-cert`, and set `TEST_RUNNER_NF_SERVER=https://127.0.0.1:8443`. `TEST_RUNNER_NF_SHOTS=<folder>` saves screenshots. `testShareSeveralStories` opens a source with at least two unread stories: `TEST_RUNNER_NF_FEED=<id>`, 1 without it. `testFollowASharedPage` and `testALinkWinsOverTheStoryLeftOpen` use the same source; the second one also opens a story, `TEST_RUNNER_NF_ENTRY=<id>`, 14 without it.
 
 `testFold` folds, half-opens and turns an iPhone Duo simulator and compares the page with the screen. On some simulator runtimes the notification service never answers, so the permission alert does not appear and `testNotification` is skipped: check notifications on a phone, with **Send test notification** in Settings, General.
 

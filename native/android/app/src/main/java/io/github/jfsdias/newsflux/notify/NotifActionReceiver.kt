@@ -16,7 +16,7 @@ class NotifActionReceiver : BroadcastReceiver() {
         val id = intent.getLongExtra(Notifier.EXTRA_ENTRY_ID, 0)
         if (id <= 0) return
         when (intent.getStringExtra(Notifier.EXTRA_ACT)) {
-            Notifier.ACT_LISTEN -> Listen.story(context, id)
+            Notifier.ACT_LISTEN -> Listen.story(context, id, intent.getStringExtra(Notifier.EXTRA_STORY))
             Notifier.ACT_READ -> later { Outside.change(context, id, read = true) }
             Notifier.ACT_SAVE -> later { Outside.change(context, id, starred = true) }
         }
