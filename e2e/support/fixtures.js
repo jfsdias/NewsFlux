@@ -1,6 +1,6 @@
 import process from "node:process"
 
-import { test as base } from "@playwright/test"
+import { expect, test as base } from "@playwright/test"
 
 import { lateEveningTimeZone } from "./app.js"
 
@@ -18,6 +18,25 @@ const seedAuth = ({ server, apiKeyId = null }) => {
     "auth",
     JSON.stringify({ server, token: "e2e-token", apiKeyId, username: "", password: "" }),
   )
+}
+
+// The test server sends the live site's security headers. What they block fails in silence for the
+// reader (a photo or a video that never comes), so it fails the scenario by name.
+const watchSecurityPolicy = async (context) => {
+  const blocked = []
+  await context.exposeBinding("__e2ePolicyBlocked", (_source, violation) => {
+    blocked.push(violation)
+  })
+  await context.addInitScript(() => {
+    // A video player inside a frame has a policy of its own.
+    if (globalThis !== globalThis.top) {
+      return
+    }
+    globalThis.addEventListener("securitypolicyviolation", (event) => {
+      globalThis.__e2ePolicyBlocked(`${event.effectiveDirective} blocked ${event.blockedURI}`)
+    })
+  })
+  return blocked
 }
 
 const createMockClient = () => ({
@@ -149,6 +168,7 @@ export const test = base.extend({
 
   openApp: async ({ appTour, browser, baseURL, essentials, mock, readerCoach }, use) => {
     const contexts = []
+    const blockedByPolicy = []
 
     const open = async ({
       path = "/",
@@ -188,6 +208,7 @@ export const test = base.extend({
         storageState,
       })
       contexts.push(context)
+      blockedByPolicy.push(await watchSecurityPolicy(context))
       await context.addInitScript((shown) => {
         if (localStorage.getItem("home-essentials-enabled") === null) {
           localStorage.setItem("home-essentials-enabled", shown ? "1" : "0")
@@ -239,5 +260,6 @@ export const test = base.extend({
 
     await use(open)
     await Promise.all(contexts.map((context) => closeApp(context)))
+    expect(blockedByPolicy.flat(), "blocked by the security policy of the live site").toEqual([])
   },
 })
