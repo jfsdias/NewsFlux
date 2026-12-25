@@ -24,6 +24,7 @@ const ArticleTileCard = ({
   displayTitle,
   entry,
   feed,
+  hideSource = false,
   previewContent,
   quickActions,
   metaBadge,
@@ -70,11 +71,13 @@ const ArticleTileCard = ({
         {showCardSummary && previewContent && <p className="tile-card-excerpt">{previewContent}</p>}
         <div className="tile-card-meta">
           {metaBadge}
-          {showFeedIcon && <FeedSourceMark className="tile-card-favicon" feed={feed} size={16} />}
-          <span className="tile-card-source" id={sourceDescriptionId}>
+          {showFeedIcon && !hideSource && (
+            <FeedSourceMark className="tile-card-favicon" feed={feed} size={16} />
+          )}
+          <span className="tile-card-source" hidden={hideSource} id={sourceDescriptionId}>
             {sourceName}
           </span>
-          <span aria-hidden="true" className="row-card-divider" />
+          {!hideSource && <span aria-hidden="true" className="row-card-divider" />}
           <TimeLabel
             compact
             className="tile-card-time"

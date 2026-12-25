@@ -26,6 +26,7 @@ const ArticleRowCard = ({
   displayTitle,
   entry,
   feed,
+  hideSource = false,
   previewContent,
   quickActions,
   metaBadge,
@@ -66,11 +67,13 @@ const ArticleRowCard = ({
         )}
         <div className="row-card-meta">
           {metaBadge}
-          {showFeedIcon && <FeedSourceMark className="row-card-favicon" feed={feed} size={16} />}
-          <span className="row-card-source" id={sourceDescriptionId}>
+          {showFeedIcon && !hideSource && (
+            <FeedSourceMark className="row-card-favicon" feed={feed} size={16} />
+          )}
+          <span className="row-card-source" hidden={hideSource} id={sourceDescriptionId}>
             {sourceName}
           </span>
-          <span aria-hidden="true" className="row-card-divider" />
+          {!hideSource && <span aria-hidden="true" className="row-card-divider" />}
           <TimeLabel
             compact
             className="row-card-time"

@@ -21,7 +21,7 @@ test("Settings selector uses the approved 16px SourceMark size", async () => {
 
   assert.match(picker, /<FeedSourceMark\b(?=[^>]*\bsize=\{16\})[^>]*>/s)
   const sourceMark = await readSource("src/components/ui/SourceMark.jsx")
-  assert.match(sourceMark, /new Set\(\[16, 20, 24\]\)/)
+  assert.match(sourceMark, /new Set\(\[16, 20, 24, 28\]\)/)
 })
 
 test("showFeedIcon off keeps the existing decorative local RSS target icon", async () => {

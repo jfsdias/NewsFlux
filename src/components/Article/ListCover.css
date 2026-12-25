@@ -1,0 +1,176 @@
+/* A phone's list of one source or one folder opens on its first story's photo (list-cover.js). The
+   photo reaches the top edge of the screen, behind the clock and the list's header, and fades into
+   the page under the headline, as an opened story does. It stays inside the story's own row, so a
+   tap, a swipe and the opening transition work as on any other story, and scrolling takes it away.
+
+   --list-cover-offset (EditorialListRow) is the height above the rows: the header and any notice. */
+.editorial-item-cover {
+  /* How much of the headline's block lies on the photo's faded end. */
+  --list-cover-overlap: 118px;
+  /* Photo left clear between the header and the headline: the whole photo aims at 44% of the screen. */
+  --list-cover-clear: clamp(
+    72px,
+    calc(44svh - var(--list-cover-offset, 0px) - var(--list-cover-overlap)),
+    160px
+  );
+}
+
+.editorial-lead.editorial-cover .grid-card-content {
+  padding-top: var(--list-cover-clear);
+}
+
+/* The photo leaves its row upwards, so nothing around it may clip it: a row is as wide as the
+   screen, and the list clips what a swipe pushes off its side. */
+.article-entry-card-shell.editorial-module.editorial-cover.grid-card-wrapper,
+.article-entry-shell-selection-mode > .article-entry.editorial-module.editorial-cover {
+  overflow: visible;
+}
+
+/* While selecting, the story sits beside a checkbox: the photo still spans the whole row. */
+.article-entry-shell-selection-mode > .article-entry.editorial-module.editorial-cover {
+  position: static;
+}
+
+.article-entry-shell-selection-mode:has(> .editorial-cover) > .article-selection-checkbox-target {
+  z-index: 1;
+}
+
+/* The tint of a selected story goes over the photo, which would hide it, up to the header (the rows
+   start 6px under it). */
+.article-entry-shell-selection-mode.bulk-selection-selected:has(> .editorial-cover) {
+  background-color: transparent;
+}
+
+.article-entry-shell-selection-mode.bulk-selection-selected:has(> .editorial-cover)::after {
+  position: absolute;
+  inset: -6px 0 0;
+  background-color: color-mix(in srgb, var(--nf-accent) 16%, transparent);
+  content: "";
+  pointer-events: none;
+}
+
+.editorial-module.editorial-cover .grid-card-media {
+  position: absolute;
+  inset: calc(-1 * var(--list-cover-offset, 0px)) 0 auto;
+  height: calc(var(--list-cover-offset, 0px) + var(--list-cover-clear) + var(--list-cover-overlap));
+  aspect-ratio: auto;
+  border-radius: 0;
+  pointer-events: none;
+}
+
+.editorial-cover .grid-card-cover {
+  object-fit: cover;
+}
+
+/* The surface's own colour, already dense where the text starts: it reads over any photo. */
+.editorial-cover .grid-card-media::after {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(
+    to top,
+    var(--nf-surface-content) 0,
+    color-mix(in srgb, var(--nf-surface-content) 96%, transparent) 64px,
+    color-mix(in srgb, var(--nf-surface-content) 84%, transparent) var(--list-cover-overlap),
+    color-mix(in srgb, var(--nf-surface-content) 40%, transparent) 156px,
+    transparent 204px
+  );
+  content: "";
+}
+
+.editorial-cover .grid-card-copy {
+  position: relative;
+}
+
+.editorial-cover .grid-card-meta {
+  color: var(--nf-text-secondary);
+}
+
+/* What the list shows between its header and the first story stays above the photo. */
+.entry-col[data-list-cover]
+  .entry-list
+  > :is(.list-resume-button, .article-list-stale-state, .skipped-notice) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Notices, there and in the header itself, are small text with links: they bring their own surface
+   instead of leaning on the photo. */
+.entry-col[data-list-cover]
+  :is(
+    .list-resume-button,
+    .article-list-stale-state,
+    .skipped-notice,
+    .muted-notice,
+    .active-smart-view
+  ) {
+  background-color: var(--nf-surface-elevated);
+}
+
+.entry-col[data-list-cover] :is(.skipped-notice, .muted-notice, .active-smart-view) {
+  margin: 6px 12px 8px;
+  border: 0;
+  border-radius: var(--nf-radius-card);
+  padding: 6px 12px;
+}
+
+/* ---------- the header over the photo (useListCoverEdge) ----------
+   No glass until the headline reaches it: the photo shows through a veil of the surface's colour.
+   It is dense down to the counts, the smallest text there, which keep 4.5:1 even over a white photo
+   (dark theme) or a black one (light). An open search or a selection brings the glass back at
+   once. */
+.entry-col[data-list-cover] > .list-header-overlay::after {
+  position: absolute;
+  inset: 0 0 -60px;
+  z-index: -1;
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--nf-surface-content) 66%, transparent) 0,
+    color-mix(in srgb, var(--nf-surface-content) 64%, transparent) calc(100% - 68px),
+    color-mix(in srgb, var(--nf-surface-content) 28%, transparent) calc(100% - 28px),
+    transparent 100%
+  );
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--nf-motion-fast, 180ms) ease;
+}
+
+.entry-col[data-list-cover="over"]
+  > .list-header-overlay:not(:has(.list-search-panel, .list-header-selection)) {
+  border-color: transparent;
+  background-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.entry-col[data-list-cover="over"]
+  > .list-header-overlay:not(:has(.list-search-panel, .list-header-selection))::before {
+  content: none;
+}
+
+.entry-col[data-list-cover="over"]
+  > .list-header-overlay:not(:has(.list-search-panel, .list-header-selection))::after {
+  opacity: 1;
+}
+
+.entry-col[data-list-cover="over"] .list-header-status .list-header-meta {
+  color: var(--nf-text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entry-col[data-list-cover] > .list-header-overlay::after {
+    transition: none;
+  }
+}
+
+/* Whoever asks for less transparency keeps the solid header; the photo starts under it. */
+@media (prefers-reduced-transparency: reduce) {
+  .entry-col[data-list-cover="over"]
+    > .list-header-overlay:not(:has(.list-search-panel, .list-header-selection)) {
+    background-color: var(--nf-glass-fill-solid);
+  }
+
+  .entry-col[data-list-cover] > .list-header-overlay::after {
+    display: none;
+  }
+}

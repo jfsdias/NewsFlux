@@ -19,6 +19,7 @@ import {
 } from "@/utils/editorial-layout"
 
 import "./EditorialList.css"
+import "./ListCover.css"
 
 const SECTION_LABEL_KEYS = {
   today: "article_list.section_today",
@@ -70,18 +71,21 @@ const SINGLE_ENTRY_MODULES = {
   [EDITORIAL_MODULES.ROW]: ROW_ENTRY,
 }
 
-const EditorialSection = ({ dayKey }) => {
+const useDayLabel = (dayKey) => {
   const { polyglot } = useStore(polyglotState)
   const { formatSectionDate } = useDateLabels()
   const kind = getEditorialDayKind(dayKey, new Date(useStore(currentDayState)))
-  const label = kind === "date" ? formatSectionDate(dayKey) : polyglot.t(SECTION_LABEL_KEYS[kind])
-
-  return (
-    <div className="editorial-section" data-editorial-module="section" role="listitem">
-      <h2 className="editorial-section-title">{label}</h2>
-    </div>
-  )
+  return kind === "date" ? formatSectionDate(dayKey) : polyglot.t(SECTION_LABEL_KEYS[kind])
 }
+
+const EditorialSection = ({ dayKey }) => (
+  <div className="editorial-section" data-editorial-module="section" role="listitem">
+    <h2 className="editorial-section-title">{useDayLabel(dayKey)}</h2>
+  </div>
+)
+
+// The photo stands where the first day's heading was: assistive tech still finds it, in the cover.
+const CoverSection = ({ dayKey }) => <h2 className="a11y-visually-hidden">{useDayLabel(dayKey)}</h2>
 
 // One virtualized row of the editorial list. `renderEntry(entry, moduleProps)` renders the
 // ArticleEntry with the list's own props (activation, selection, read-on-scroll).
@@ -146,11 +150,21 @@ function mediumModule(image, prominence, summaryLines, tile) {
   }
 }
 
-const EditorialListRow = ({ renderEntry, row }) => {
+// `coverSection`: this story's photo opens the list, from the top edge of the screen down to its
+// headline (ListCover.css), over this row, the first day's heading. `coverOffset` is how far below
+// that edge the rows start. `underCover`: the row of that heading itself, left empty.
+const EditorialListRow = ({
+  coverOffset = 0,
+  coverSection,
+  renderEntry,
+  row,
+  underCover = false,
+}) => {
+  const cover = Boolean(coverSection)
   const { summaryLines } = useStore(articleCardSettingsState)
   const [, rerender] = useReducer((count) => count + 1, 0)
   const { sessionRevision } = useStore(dataState, { keys: ["sessionRevision"] })
-  const leadId = row.type === EDITORIAL_MODULES.LEAD ? row.entry.id : null
+  const leadId = cover || row.type === EDITORIAL_MODULES.LEAD ? row.entry.id : null
   const isFailedLead =
     leadId !== null &&
     failedLeadCoversSessionRevision === sessionRevision &&
@@ -180,6 +194,9 @@ const EditorialListRow = ({ renderEntry, row }) => {
         ? null
         : Object.freeze({
             ...LEAD_ENTRY,
+            presentationClassName: classNames(LEAD_ENTRY.presentationClassName, {
+              "editorial-cover": cover,
+            }),
             prominence: row.prominence,
             presenterProps: Object.freeze({
               ...LEAD_ENTRY.presenterProps,
@@ -191,11 +208,11 @@ const EditorialListRow = ({ renderEntry, row }) => {
               },
             }),
           }),
-    [leadId, textLead, isFailedLead, row.prominence],
+    [cover, leadId, textLead, isFailedLead, row.prominence],
   )
 
   if (row.type === EDITORIAL_MODULES.SECTION) {
-    return <EditorialSection dayKey={row.dayKey} />
+    return underCover ? <div role="presentation" /> : <EditorialSection dayKey={row.dayKey} />
   }
 
   if (row.type === EDITORIAL_MODULES.PAIR) {
@@ -225,15 +242,21 @@ const EditorialListRow = ({ renderEntry, row }) => {
   }
 
   const { type } = row
-  const medium = type === EDITORIAL_MODULES.MEDIUM
+  const medium = !cover && type === EDITORIAL_MODULES.MEDIUM
 
   return (
     <div
-      className={`editorial-item editorial-item-${type}`}
       data-editorial-module={type}
       role="listitem"
-      style={leadId !== null || medium ? tintStyle(row.entry) : undefined}
+      className={classNames("editorial-item", `editorial-item-${type}`, {
+        "editorial-item-cover": cover,
+      })}
+      style={{
+        ...(leadId !== null || medium ? tintStyle(row.entry) : {}),
+        ...(cover ? { "--list-cover-offset": `${coverOffset}px` } : {}),
+      }}
     >
+      {cover && <CoverSection dayKey={coverSection.dayKey} />}
       {renderEntry(
         row.entry,
         medium

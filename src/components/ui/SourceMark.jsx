@@ -9,7 +9,7 @@ import {
 
 import "./SourceMark.css"
 
-const SIZES = new Set([16, 20, 24])
+const SIZES = new Set([16, 20, 24, 28])
 
 const RssGlyph = () => (
   <svg

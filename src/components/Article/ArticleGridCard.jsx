@@ -156,6 +156,7 @@ const ArticleGridCard = ({
   displayTitle,
   entry,
   feed,
+  hideSource = false,
   media = "auto",
   metaBadge,
   onCoverFailed,
@@ -321,13 +322,13 @@ const ArticleGridCard = ({
       )}
 
       <div ref={gridCardCopyRef} className="grid-card-copy">
-        <div className="grid-card-meta">
+        <div className={classNames("grid-card-meta", { "grid-card-meta-no-source": hideSource })}>
           <div className="grid-card-source">
-            {showFeedIcon && (
+            {showFeedIcon && !hideSource && (
               <FeedSourceMark className="grid-card-feed-icon" feed={feed} size={20} />
             )}
             {metaBadge}
-            <span className="grid-card-source-title" id={sourceDescriptionId}>
+            <span className="grid-card-source-title" hidden={hideSource} id={sourceDescriptionId}>
               {sourceName}
             </span>
           </div>

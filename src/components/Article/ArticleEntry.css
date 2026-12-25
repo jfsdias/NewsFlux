@@ -42,6 +42,13 @@
   pointer-events: none;
 }
 
+/* A source named by the list's header is not repeated in each story; it still describes the story to
+   assistive tech (aria-describedby), which hidden text can do. */
+.article-entry [hidden],
+.article-entry-card-content [hidden] {
+  display: none;
+}
+
 /* ---------- touch swipe on rows (useEntrySwipe) ---------- */
 /* Vertical panning stays with the browser, so the list always scrolls; a horizontal drag is ours. */
 .article-entry-card-shell.entry-swipe-enabled {

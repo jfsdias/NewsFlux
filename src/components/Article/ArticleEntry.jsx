@@ -130,6 +130,7 @@ const ArticleEntry = ({
   // Extra presenter props (the editorial list decides media and deck per module).
   presenterProps,
   prominence,
+  hideSource = false,
   selectionMode = false,
   bulkSelected = false,
   compactRow = false,
@@ -442,6 +443,18 @@ const ArticleEntry = ({
   const linkProps = selectionMode
     ? { tabIndex: -1, onClick: () => onToggleSelection?.(entry.id) }
     : { ...primaryLinkProps, "aria-label": accessibleLabel }
+  const storyProps = {
+    ...presenterProps,
+    displayTitle,
+    entry,
+    feed: sourceFeed,
+    // The list's header already names the source of every story.
+    hideSource,
+    metaBadge: clickbaitBadge,
+    previewContent,
+    sourceDescriptionId,
+    sourceName,
+  }
   const articleLink = (
     <a
       {...linkProps}
@@ -459,18 +472,7 @@ const ArticleEntry = ({
       )}
       onKeyDown={handleLinkKeyDown}
     >
-      {!isEditorialCard && (
-        <Presenter
-          {...presenterProps}
-          displayTitle={displayTitle}
-          entry={entry}
-          feed={sourceFeed}
-          metaBadge={clickbaitBadge}
-          previewContent={previewContent}
-          sourceDescriptionId={sourceDescriptionId}
-          sourceName={sourceName}
-        />
-      )}
+      {!isEditorialCard && <Presenter {...storyProps} />}
     </a>
   )
   const cardQuickActions = isEditorialCard ? (
@@ -691,16 +693,9 @@ const ArticleEntry = ({
             {articleLink}
             <div className="article-entry-card-content">
               <Presenter
-                {...presenterProps}
+                {...storyProps}
                 compactRow={isCompactRow}
-                displayTitle={displayTitle}
-                entry={entry}
-                feed={sourceFeed}
-                metaBadge={clickbaitBadge}
-                previewContent={previewContent}
                 quickActions={cardQuickActions}
-                sourceDescriptionId={sourceDescriptionId}
-                sourceName={sourceName}
               />
             </div>
           </div>

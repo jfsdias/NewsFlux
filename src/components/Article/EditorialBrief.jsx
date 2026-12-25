@@ -11,6 +11,7 @@ const EditorialBrief = ({
   displayTitle,
   entry,
   feed,
+  hideSource = false,
   metaBadge,
   quickActions,
   sourceDescriptionId,
@@ -21,12 +22,14 @@ const EditorialBrief = ({
   return (
     <div className="editorial-brief-content">
       <div className="editorial-brief-meta">
-        {showFeedIcon && <FeedSourceMark className="editorial-brief-icon" feed={feed} size={16} />}
-        <span className="editorial-brief-source" id={sourceDescriptionId}>
+        {showFeedIcon && !hideSource && (
+          <FeedSourceMark className="editorial-brief-icon" feed={feed} size={16} />
+        )}
+        <span className="editorial-brief-source" hidden={hideSource} id={sourceDescriptionId}>
           {sourceName}
         </span>
         {metaBadge}
-        <span aria-hidden="true">·</span>
+        {!hideSource && <span aria-hidden="true">·</span>}
         {entry.starred && <IconStarFill aria-hidden="true" className="icon-starred" />}
         <TimeLabel
           compact
