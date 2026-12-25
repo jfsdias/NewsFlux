@@ -157,6 +157,10 @@
   color: var(--nf-text-tertiary);
 }
 
+[dir="rtl"] .article-content .article-chips .article-chip .article-chip__chevron {
+  transform: scaleX(-1);
+}
+
 /* A name is never ellipsized or clipped: it wraps inside its chip. */
 .article-chips .article-source-copy,
 .article-chips .article-chip__name {

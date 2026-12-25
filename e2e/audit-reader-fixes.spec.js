@@ -482,6 +482,14 @@ test("AUDIT-READER-9: at a 475px reader pane the meta line wraps with every item
         `${item.kind} item "${item.text.slice(0, 24)}..." is ellipsized at ${width}px`,
       ).not.toBe("ellipsis")
     }
+    // Wrapped as it is, no visual line starts or ends with a visible "·".
+    expect(report.separators.length).toBe(report.items.length)
+    const shown = report.separators.filter((separator) => separator.inside)
+    expect(shown.length, `a separator is visible at ${width}px`).toBeGreaterThanOrEqual(1)
+    for (const separator of shown) {
+      expect(separator.preceding, `a "·" starts a line at ${width}px`).toBe(true)
+      expect(separator.following, `a "·" ends a line at ${width}px`).toBe(true)
+    }
     expect(errors).toEqual([])
   }
 })

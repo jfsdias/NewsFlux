@@ -108,11 +108,6 @@
   padding-top: 20px;
 }
 
-.article-source {
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-
 .article-source-link {
   display: inline-flex;
   align-items: center;
@@ -149,7 +144,6 @@
   font-size: 0.8125rem;
 }
 
-.article-source,
 .article-date,
 .article-header .arco-divider {
   font-family:
