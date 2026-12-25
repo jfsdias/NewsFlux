@@ -36,8 +36,8 @@
 #   export SUMMARY_SET_INFERENCE_TIMEOUT_SECONDS=5..45   # for each model call
 #          SUMMARY_SET_DEFAULT_MODEL_ID=gw-<12 hex>      # "Automatic"; must be a chat model of the service's key
 #          SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID=[gw-<12 hex>[,gw-<12 hex>...]]   # up to 5, best first: the first one
-#                                                        # the gateway still offers is tried once when that one is
-#                                                        # unavailable; empty = none
+#                                                        # that can be used is tried once when that one is unavailable;
+#                                                        # empty = none
 #   sudo -E bash ai-functional-release.sh preflight-summary-addresses   # read-only: proves the new addresses answer
 #   sudo -E bash ai-functional-release.sh summary-addresses             # same checks, change, re-check or roll back
 #   sudo -E bash ai-functional-release.sh rollback-summary-addresses    # undoes the last summary-addresses
@@ -714,7 +714,16 @@ def default_model(model_id):
 def fallback_model(model_ids):
     primary_id = os.environ["PROBE_DEFAULT_MODEL"] or os.environ.get("NEWSFLUX_AI_DEFAULT_MODEL_ID")
     backups = model_ids.split(",")
-    if primary_id in backups or not all(chat_model(item).provider_identity for item in (primary_id, *backups)):
+    refused = []
+    for item in (primary_id, *backups):
+        try:
+            usable = bool(chat_model(item).provider_identity)
+        except Exception:
+            usable = False
+        if not usable or (item == primary_id and primary_id in backups):
+            refused.append(item)
+    if refused:
+        print("SUMMARY_FALLBACK_MODEL_REFUSED=" + ",".join(item or "NO_DEFAULT_MODEL" for item in dict.fromkeys(refused)))
         raise RuntimeError
     return f"mode=chat providers=known models={len(backups)}"
 
@@ -756,7 +765,7 @@ preflight_summary_addresses() { # sets ADDRESSES_POLICY (a private temporary fil
   [[ -z "${SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS+set}" ]] || former="$SUMMARY_SET_FORMER_MINIFLUX_BASE_URLS"
   [[ ",${SUMMARY_SET_MINIFLUX_BASE_URL:-${current%/}},$former," == *",${current%/},"* ]] \
     || die SUMMARY_ADDRESSES ADDRESS_IN_USE_MISSING_FROM_FORMER_LIST
-  # A new default is also checked against the backup already running, which the catalog would silently stop announcing.
+  # A new default is also checked against the backups already running, which the catalog would silently stop announcing.
   backup="$(policy_value "$ADDRESSES_POLICY" NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID)"
   [[ -z "${SUMMARY_SET_DEFAULT_MODEL_ID+set}" || -n "${SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID+set}" ]] \
     || backup="$(container_env "$summary" NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID)"

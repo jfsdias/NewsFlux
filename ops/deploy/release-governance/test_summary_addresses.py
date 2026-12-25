@@ -52,9 +52,10 @@ FAKE_DOCKER = textwrap.dedent(r'''
           if [[ "$1" == -e ]]; then vars+=("$2"); shift 2; else shift; fi
         done
         shift 2 # container, python
-        # As in the container: the probe sees the service's own environment.
+        # As in the container: the probe sees the service's own environment, with the default model in use.
+        default="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["env"].get("NEWSFLUX_AI_DEFAULT_MODEL_ID", ""))' "$FAKE_STATE")"
         cd "$FAKE_STUBS" && exec env NEWSFLUX_AI_LITELLM_PRIVATE_DOCKER_PEER=npm \
-          NEWSFLUX_AI_LITELLM_BASE_URL=https://litellm.old.test "${vars[@]}" "$FAKE_PYTHON" "$@" ;;
+          NEWSFLUX_AI_LITELLM_BASE_URL=https://litellm.old.test NEWSFLUX_AI_DEFAULT_MODEL_ID="$default" "${vars[@]}" "$FAKE_PYTHON" "$@" ;;
       inspect)
         case "$args" in
           *State.Health.Status*) echo healthy ;;
@@ -143,13 +144,14 @@ MODELS = {{
     "backup": Model(mode="chat", provider_identity="openrouter"),
     "unknown": Model(mode="chat", provider_identity=None),
     "spare": Model(mode="chat", provider_identity="nvidia"),
+    **{{f"extra-{{n}}": Model(mode="chat", provider_identity="nvidia") for n in (1, 2, 3)}},
 }}
 
 def _parse_model_info(document):
     return document
 
 def discovered_model_id(alias):
-    return "gw-00000000000" + "abdef"[list(MODELS).index(alias)]
+    return "gw-00000000000" + "abdef123"[list(MODELS).index(alias)]
 ''',
     "services/article_intel_summary/cost_authority.py": f'''
 def effective_virtual_key(values):
@@ -313,22 +315,27 @@ class SummaryAddressesTests(unittest.TestCase):
         for refused, reason in (
             # One that cannot back up refuses the whole list, wherever it stands: the default, an embedder, not
             # listed, provider unknown.
-            *((f"{good},gw-00000000000{end}", "NEW_ADDRESS_OR_MODEL_DOES_NOT_ANSWER") for end in "abce"),
-            (f"gw-00000000000c,{good}", "NEW_ADDRESS_OR_MODEL_DOES_NOT_ANSWER"),
-            (f"{good},{good}", "INPUT_INVALID"),
-            (f"{good},", "INPUT_INVALID"),
-            (f"{good}, {spare}", "INPUT_INVALID"),
-            (",".join(f"gw-00000000000{end}" for end in "123456"), "INPUT_INVALID"),
+            *((f"{good},gw-00000000000{end}", f"SUMMARY_FALLBACK_MODEL_REFUSED=gw-00000000000{end}\n") for end in "abce"),
+            (f"gw-00000000000c,{good}", "SUMMARY_FALLBACK_MODEL_REFUSED=gw-00000000000c\n"),
+            (f"{good},{good}", "CODE=INPUT_INVALID"),
+            (f"{good},", "CODE=INPUT_INVALID"),
+            (f"{good}, {spare}", "CODE=INPUT_INVALID"),
+            (",".join(f"gw-00000000000{end}" for end in "df1234"), "CODE=INPUT_INVALID"),
         ):
             with self.subTest(refused=refused):
                 code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID=refused, **default)
-                self.assertIn(f"CODE={reason}", out)
+                self.assertIn(reason, out)
                 self.assertEqual((code, self.live()), (1, OLD))
 
         code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID=f"{good},{spare}", **default)
         self.assertEqual(code, 0, out)
         self.assertIn("SUMMARY_FALLBACK_MODEL=PASS mode=chat providers=known models=2", out)
         self.assertEqual(self.live()["NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID"], f"{good},{spare}")
+
+        # Only the backups change: they are checked against the default already running.
+        five = ",".join(f"gw-00000000000{end}" for end in "df123")
+        code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_FALLBACK_MODEL_ID=five)
+        self.assertEqual((code, self.live()["NEWSFLUX_AI_DEFAULT_FALLBACK_MODEL_ID"]), (0, five), out)
 
         # The running list is also checked when only the default changes.
         code, out = self.op("summary-addresses", SUMMARY_SET_DEFAULT_MODEL_ID=spare)
