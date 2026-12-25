@@ -436,16 +436,29 @@ class LiteLLMAdapterTests(unittest.TestCase):
         self.assertNotIn("private.example", body["messages"][1]["content"])
 
     def test_non_success_statuses_are_sanitized_and_never_retried(self) -> None:
-        for status in (302, 307, 400, 401, 403, 429, 500, 502, 503, 504):
+        for status in (302, 307, 400, 401, 402, 403, 429, 500, 502, 503, 504):
             self.requests.clear()
             adapter = self.make_adapter(
                 handler=lambda _request, status=status: httpx.Response(status, text="secret provider body"),
                 usage_database_path=str(Path(self.tempdir.name) / f"status-{status}.sqlite3"),
             )
-            with self.subTest(status=status), self.assertRaises(InferenceUnavailable) as caught:
+            with (self.subTest(status=status), self.assertRaises(InferenceUnavailable) as caught,
+                  self.assertLogs("services.article_intel_summary.litellm_adapter", "WARNING") as logs):
                 adapter.summarize(input_fixture(), timeout_seconds=12)
             self.assertEqual(len(self.requests), 1)
             self.assertNotIn("secret provider body", str(caught.exception))
+            self.assertEqual([record.getMessage() for record in logs.records], [f"GATEWAY_REFUSED status={status}"])
+
+    def test_only_a_provider_that_cannot_answer_now_lets_the_backup_try(self) -> None:
+        kinds = {402: "UPSTREAM_UNAVAILABLE", 429: "RATE_LIMITED", 503: "UPSTREAM_UNAVAILABLE", 400: None, 401: None, 403: None}
+        for status, kind in kinds.items():
+            adapter = self.make_adapter(
+                handler=lambda _request, status=status: httpx.Response(status, text="secret provider body"),
+                usage_database_path=str(Path(self.tempdir.name) / f"kind-{status}.sqlite3"),
+            )
+            with self.subTest(status=status), self.assertRaises(InferenceUnavailable) as caught:
+                adapter.summarize(input_fixture(), timeout_seconds=12)
+            self.assertEqual(getattr(caught.exception, "kind", None), kind)
 
     def test_http_timeout_is_not_retried_and_unknown_cost_is_reserved(self) -> None:
         def timeout(_request: httpx.Request) -> httpx.Response:

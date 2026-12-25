@@ -146,7 +146,8 @@ categories, read and starred.
    gateway retries and gateway fallbacks are disabled per request (`num_retries: 0`,
    `disable_fallbacks: true`, `x-litellm-num-retries: 0`).
 2. **Transient failures only.** The fallback runs only after the primary failed with
-   `TIMEOUT`, `RATE_LIMITED` (HTTP 429) or `UPSTREAM_UNAVAILABLE` (HTTP 500/502/503/504).
+   `TIMEOUT`, `RATE_LIMITED` (HTTP 429) or `UPSTREAM_UNAVAILABLE` (HTTP 500/502/503/504, and 402: the
+   provider's account has no credit left).
 3. **No fallback for anything else.** Authentication, authorization, budget/rate refusal,
    policy, invalid or ungrounded output, stale session or content, cancellation and deadline
    never trigger a fallback.

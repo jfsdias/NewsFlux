@@ -45,7 +45,8 @@ MAX_REQUESTS_PER_MINUTE_SETTING = 600
 MAX_TOKENS_PER_MINUTE_SETTING = 1_000_000
 MAX_TIMEOUT_SECONDS = 45.0
 MAX_IN_FLIGHT_REQUESTS = 1
-TRANSIENT_GATEWAY_STATUSES = frozenset({429, 500, 502, 503, 504})
+# 402: the provider's account has no credit left. Nothing was processed, and only another model can answer.
+TRANSIENT_GATEWAY_STATUSES = frozenset({402, 429, 500, 502, 503, 504})
 
 
 TRANSIENT_KINDS = frozenset({"TIMEOUT", "RATE_LIMITED", "UPSTREAM_UNAVAILABLE"})
@@ -520,6 +521,7 @@ class LiteLLMInferenceAdapter:
         response = self.client.send(request, stream=True, follow_redirects=False)
         try:
             if response.status_code != 200:
+                _logger.warning("GATEWAY_REFUSED status=%d", response.status_code)
                 if response.status_code in TRANSIENT_GATEWAY_STATUSES:
                     raise TransientLiteLLMFailure(
                         "LiteLLM gateway is temporarily unavailable",
