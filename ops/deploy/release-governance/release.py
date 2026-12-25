@@ -538,14 +538,19 @@ def _wait_ready(docker: Docker, manifest: dict, image: str, timeout: float) -> C
         time.sleep(1)
 
 
-def _serving(docker: Docker, manifest: dict, identity: ContainerIdentity) -> bool:
-    """One look, no waiting: running, not failing its healthcheck, and the readiness probe (when defined) passes.
+ALREADY_LIVE_READY_SECONDS = 15
 
-    As in `_wait_ready`, a container with neither a healthcheck nor a probe is never taken as ready."""
-    probe = manifest.get("ready_probe")
-    if not identity.running or identity.health not in (None, "healthy") or (identity.health is None and not probe):
+
+def _serving(docker: Docker, manifest: dict) -> bool:
+    """The candidate is ready by the same rule as a promotion (`_wait_ready`), within a short wait.
+
+    A healthcheck still starting or one failed probe gets that wait; a failing healthcheck, a probe that keeps
+    failing or hangs, and a container with neither a healthcheck nor a probe are not serving."""
+    try:
+        _wait_ready(docker, manifest, manifest["candidate_image"], ALREADY_LIVE_READY_SECONDS)
+    except (GateError, OSError, subprocess.SubprocessError):
         return False
-    return not probe or docker.exec_probe(identity.container_id, probe)
+    return True
 
 
 _SECRET_PATTERNS = (
@@ -755,7 +760,7 @@ def promote(docker: Docker, manifest: dict, policy: set, *, lock: str, timeout: 
             # release has since replaced a protected service. Going back to the previous image would undo a healthy
             # release. A candidate that is not serving (an earlier promote died half-way) still goes back.
             already_live = (
-                error.before_change and identity.image_id == manifest["candidate_image"] and _serving(docker, manifest, identity)
+                error.before_change and identity.image_id == manifest["candidate_image"] and _serving(docker, manifest)
             )
             if superseded or already_live or (identity.image_id == manifest["previous_image"] and list(identity.config_files) in (
                 _base(manifest), _base(manifest) + [_rollback_override(manifest)]

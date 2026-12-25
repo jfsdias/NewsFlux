@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,11 +27,11 @@ REPLACED = {"container_id": "summary-2", "image_id": "sha256:" + "2" * 64, "conf
 class FakeDocker:
     """The released service's image, and the protected service's identity at each look."""
 
-    def __init__(self, image: str, protected: list[dict], *, health: str | None = "healthy", probe_passes: bool = True) -> None:
+    def __init__(self, image: str, protected: list[dict], *, health: str | None = "healthy", probe=True) -> None:
         self.image = image
         self.protected = protected
         self.health = health
-        self.probe_passes = probe_passes
+        self.probe = probe   # True / False, a list of answers in order (the last one repeats), or an exception
         self.failing_lookups = 0
         self.probes = 0
 
@@ -46,7 +47,11 @@ class FakeDocker:
 
     def exec_probe(self, container_id, argv):
         self.probes += 1
-        return self.probe_passes
+        if isinstance(self.probe, BaseException):
+            raise self.probe
+        if isinstance(self.probe, list):
+            return self.probe.pop(0) if len(self.probe) > 1 else self.probe[0]
+        return self.probe
 
     def container_by_name(self, name):
         fingerprint = self.protected.pop(0) if len(self.protected) > 1 else self.protected[0]
@@ -70,6 +75,7 @@ class PromoteAlreadyLiveTests(unittest.TestCase):
         }
         self.applied: list[str] = []
         self.configuration = mock.Mock()
+        clock = [0.0]   # readiness waits run on this clock, so no test sleeps
 
         def apply(docker, _manifest, _identity, target, _timeout):
             self.applied.append(target)
@@ -82,6 +88,8 @@ class PromoteAlreadyLiveTests(unittest.TestCase):
             mock.patch.object(release, "_check_shape", lambda *_a, **_k: None),
             mock.patch.object(release, "_apply", side_effect=apply),
             mock.patch.object(release, "_capture_failure", lambda *_a: {}),
+            mock.patch.object(release.time, "monotonic", lambda: clock[0]),
+            mock.patch.object(release.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)),
         ]
         for patch in patches:
             patch.start()
@@ -127,24 +135,54 @@ class PromoteAlreadyLiveTests(unittest.TestCase):
         docker = FakeDocker(CANDIDATE, [REPLACED], health=None)
         code = self.promote(docker)
         self.assertEqual(code, "PROTECTED_SERVICE_DRIFT")
-        self.assertEqual((self.applied, docker.probes), ([], 1))
+        self.assertEqual((self.applied, docker.probes), ([], release.READY_CONSECUTIVE_PROBES))
+
+    def test_one_failed_probe_or_a_healthcheck_still_starting_does_not_undo_the_live_release(self) -> None:
+        self.manifest["ready_probe"] = ["probe"]
+        docker = FakeDocker(CANDIDATE, [REPLACED], health=None, probe=[False, True])
+        self.assertEqual(self.promote(docker), "PROTECTED_SERVICE_DRIFT")
+        self.assertEqual(self.applied, [])
+
+        starting = FakeDocker(CANDIDATE, [REPLACED], health="starting")
+        lookups = [0]
+        original = starting.service_container
+
+        def becomes_healthy(project, service):
+            lookups[0] += 1
+            starting.health = "healthy" if lookups[0] > 4 else "starting"
+            return original(project, service)
+
+        starting.service_container = becomes_healthy
+        self.assertEqual(self.promote(starting), "PROTECTED_SERVICE_DRIFT")
+        self.assertEqual(self.applied, [])
 
     def test_a_candidate_that_is_not_serving_still_goes_back(self) -> None:
         # An earlier promote died half-way: the candidate image is up but not ready. Refusing here would leave it up.
         cases = {
-            "unhealthy": FakeDocker(CANDIDATE, [REPLACED], health="unhealthy"),
-            "probe fails": FakeDocker(CANDIDATE, [REPLACED], health=None, probe_passes=False),
-            "readiness undefined": FakeDocker(CANDIDATE, [REPLACED], health=None),
+            "unhealthy": (FakeDocker(CANDIDATE, [REPLACED], health="unhealthy"), None),
+            "never healthy": (FakeDocker(CANDIDATE, [REPLACED], health="starting"), None),
+            "probe keeps failing": (FakeDocker(CANDIDATE, [REPLACED], health=None, probe=False), ["probe"]),
+            "probe hangs": (FakeDocker(CANDIDATE, [REPLACED], health=None, probe=subprocess.TimeoutExpired("docker", 300)), ["probe"]),
+            "readiness undefined": (FakeDocker(CANDIDATE, [REPLACED], health=None), None),
         }
-        for name, docker in cases.items():
+        for name, (docker, probe) in cases.items():
             with self.subTest(name):
                 self.applied.clear()
-                self.manifest["ready_probe"] = ["probe"] if name == "probe fails" else None
+                self.manifest["ready_probe"] = probe
                 code = self.promote(docker)
                 self.assertEqual(self.applied, ["PREVIOUS"])
                 self.assertEqual(docker.image, PREVIOUS)
                 # The protected service is still the replaced one, so the tool cannot call the rollback clean.
                 self.assertEqual(code, "ROLLBACK_FAILED:PROTECTED_SERVICE_DRIFT:AFTER:PROTECTED_SERVICE_DRIFT")
+
+    def test_a_later_release_with_the_same_image_is_never_undone_even_when_not_serving(self) -> None:
+        # The live state belongs to another release of this service: this manifest has no say over it.
+        self.configuration.side_effect = release.GateError("LIVE_STATE_DOES_NOT_MATCH_RELEASE")
+        docker = FakeDocker(CANDIDATE, [RECORDED], health="unhealthy")
+        code = self.promote(docker)
+        self.assertEqual(code, "LIVE_STATE_DOES_NOT_MATCH_RELEASE")
+        self.assertEqual(self.applied, [])
+        self.assertEqual(self.journal(), ["promote_started", "promote_blocked"])
 
     def test_a_protected_service_replaced_during_the_change_is_still_rolled_back(self) -> None:
         # Same before the change, different right after it, same again once rolled back.
