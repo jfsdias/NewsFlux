@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test, { mock } from "node:test"
 
-import { claimSidewaysTouches, isSidewaysMove } from "./sideways-touch.js" // eslint-disable-line import/extensions
+import { claimSidewaysTouches, dropsTapAfterFlick, isSidewaysMove } from "./sideways-touch.js" // eslint-disable-line import/extensions
 
 // A bare EventTarget stands in for the element: the helper only listens and reads `touches`.
 const fire = (element, type, points, { cancelable = true } = {}) => {
@@ -95,4 +95,10 @@ test("nothing is cancelled after the listeners are removed", () => {
   release()
   fire(element, "touchstart", [[200, 100]])
   assert.equal(cancelled(element, [[150, 100]]), false)
+})
+
+test("only Chromium, which has userAgentData, is taken as losing the tap", () => {
+  assert.equal(dropsTapAfterFlick({ userAgentData: { mobile: true } }), true)
+  assert.equal(dropsTapAfterFlick({ userAgent: "iPhone" }), false)
+  assert.equal(dropsTapAfterFlick(null), false)
 })

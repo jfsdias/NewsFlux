@@ -8,7 +8,7 @@ import "yet-another-react-lightbox/plugins/counter.css"
 import "yet-another-react-lightbox/styles.css"
 
 import { polyglotState } from "@/hooks/useLanguage"
-import { claimSidewaysTouches } from "@/utils/sideways-touch"
+import { claimSidewaysTouches, dropsTapAfterFlick } from "@/utils/sideways-touch"
 
 const lightboxPlugins = [Counter, Fullscreen, Zoom]
 
@@ -64,7 +64,7 @@ const ArticleLightbox = ({
   // `claimSidewaysTouches`). The viewer lives in a portal of its own, so the page is listened to
   // while it is open: nothing behind it scrolls meanwhile.
   useEffect(() => {
-    if (!open) {
+    if (!open || !dropsTapAfterFlick()) {
       return
     }
     return claimSidewaysTouches(document, { canClaim: canClaimViewerTouch, everyDirection: true })

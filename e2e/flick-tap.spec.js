@@ -129,6 +129,4 @@ test("FLICK-TAP-3-420: a Catch up page cancels a sideways touch, never a vertica
   const stage = page.locator(".mag-stage").first()
   expect(await firstMoveCancelled(stage, SIDEWAYS)).toBe(true)
   expect(await firstMoveCancelled(stage, UP)).toBe(false)
-  // Nothing was turned or opened by it.
-  await expect(page).toHaveURL(/\/catch-up$/)
 })

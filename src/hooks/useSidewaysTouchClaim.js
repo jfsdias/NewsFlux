@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react"
 
-import { claimSidewaysTouches } from "@/utils/sideways-touch"
+import { claimSidewaysTouches, dropsTapAfterFlick } from "@/utils/sideways-touch"
 
 const setRef = (ref, node) => {
   if (typeof ref === "function") {
@@ -14,6 +14,10 @@ const setRef = (ref, node) => {
  * A ref for an element that handles sideways drags itself (`touch-action: pan-y` or `none`): the
  * tap right after a flick over it is a tap again (see `claimSidewaysTouches`).
  *
+ * It answers `null` itself instead of returning a cleanup: Arco's Trigger wraps the ref of a list
+ * row in a new function on every render and ignores what the ref returns, so a cleanup would never
+ * run and each render would add its own listeners.
+ *
  * @param {object} [options]
  * @param {(target: EventTarget, touch: Touch) => boolean} [options.canClaim]
  * @param {boolean} [options.enabled]
@@ -25,19 +29,17 @@ const useSidewaysTouchClaim = ({ canClaim, enabled = true, ref: outerRef } = {})
     canClaimRef.current = canClaim
   }, [canClaim])
 
+  const releaseRef = useRef(null)
   return useCallback(
     (node) => {
-      setRef(outerRef, node)
-      const release =
-        node && enabled
+      releaseRef.current?.()
+      releaseRef.current =
+        node && enabled && dropsTapAfterFlick()
           ? claimSidewaysTouches(node, {
               canClaim: (target, touch) => canClaimRef.current?.(target, touch) ?? true,
             })
           : null
-      return () => {
-        release?.()
-        setRef(outerRef, null)
-      }
+      setRef(outerRef, node)
     },
     [enabled, outerRef],
   )

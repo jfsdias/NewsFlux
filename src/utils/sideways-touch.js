@@ -5,6 +5,17 @@
 // causes it. Cancelling the touch's moves keeps the browser from starting that fling, but only from
 // the very first move: once one is let through, the rest can no longer be cancelled.
 
+/**
+ * Whether this browser is one that loses that tap: Chromium, which alone has `userAgentData`. The
+ * others keep their touches as they are: WebKit reports moves of a pixel or two, and cancelling the
+ * first one because it happened to be sideways would stop the page from scrolling for that touch.
+ * Chromium on a phone reports the first move only once the finger is past its own touch slop.
+ *
+ * @param {object} [navigator] - Stands in for the browser's own in tests.
+ */
+export const dropsTapAfterFlick = (navigator = globalThis.navigator) =>
+  Boolean(navigator && "userAgentData" in navigator)
+
 /** Whether an element, or one of its ancestors up to the page, scrolls sideways by itself. */
 export const isInHorizontalScrollable = (element) => {
   let el = element
