@@ -50,7 +50,11 @@ PARAGRAPHS = (
 )
 FACTS = ("março", "4,80", r"\b38\b", r"\b62\b", r"\b21\b", "15 de janeiro", "80 mil", "propostas|desclassificad")
 # Of a refused call only these words are reported, never the answer itself.
-CLUES = ("api_key", "reasoning", "No endpoints", "data policy", "per-day", "per-min", "quota", "capacity", "monthly")
+CLUES = ("api_key", "reasoning", "No endpoints", "data policy", "per-day", "per-min", "quota", "capacity", "monthly",
+         "credit", "Payment", "subscription", "User not found", "No auth credentials", "No deployments available",
+         "OpenrouterException", "MistralException", "Virtual Key")
+# Why a listed model is not offered, when the cause is in the gateway's own configuration.
+NOT_USABLE_HINTS = {"COMPATIBILITY_UNVERIFIED": "(the gateway does not state its mode: set model_info.mode to chat there)"}
 
 _notes = threading.local()
 
@@ -124,7 +128,7 @@ def compare(prefixes, *, environ=None, discovery_getter=None, out=print) -> int:
             chosen = [entry for entry in entries if entry.label.startswith(tuple(prefixes))]
             for entry in chosen:
                 if not entry.available:
-                    out(f"NOT_USABLE {entry.label} {entry.unavailable_reason}")
+                    out(f"NOT_USABLE {entry.label} {entry.unavailable_reason} {NOT_USABLE_HINTS.get(entry.unavailable_reason, '')}".rstrip())
             # "maker/~model-latest" only repeats a model that is listed under its own name.
             usable = [entry for entry in chosen if entry.available and "/~" not in entry.label]
             rounds = []

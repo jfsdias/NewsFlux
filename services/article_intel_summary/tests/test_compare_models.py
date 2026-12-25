@@ -30,6 +30,8 @@ def gateway_answer(_client, request, **_kwargs):
     model = json.loads(request.content)["model"]
     if model.endswith("limited"):
         return httpx.Response(429, text=f"free-models-per-day for {KEY} at upstream.internal", request=request)
+    if model.endswith("unpaid"):
+        return httpx.Response(402, text="MistralException - no active subscription for org 1234", request=request)
     content = "not json" if model.endswith("prose") else json.dumps(ANSWER)
     return httpx.Response(200, request=request, json={
         "model": model,
@@ -43,8 +45,10 @@ class CompareModelsTests(unittest.TestCase):
     write_evidence = key_authority.KeyAuthorityCatalogTests.write_evidence
 
     def compare(self, *prefixes):
-        names = ("or-free/a/good", "or-free/a/limited", "or-free/a/prose", "or-free/~a/latest", "or-free/a/embed", "local-7b")
-        infos = [model_info(name, mode="embedding" if name.endswith("embed") else "chat") for name in names]
+        names = ("or-free/a/good", "or-free/a/limited", "or-free/a/prose", "or-free/~a/latest", "or-free/a/embed", "or-free/a/unstated",
+                 "or-free/a/unpaid", "local-7b")
+        modes = {"or-free/a/embed": "embedding", "or-free/a/unstated": None}
+        infos = [model_info(name, mode=modes.get(name, "chat")) for name in names]
         lines = []
         with mock.patch.object(httpx.Client, "send", gateway_answer):
             answered = compare_models.compare(
@@ -60,7 +64,9 @@ class CompareModelsTests(unittest.TestCase):
         self.assertIn("• O programa custa R$ 62 milhões por ano.", text)
         self.assertRegex(text, r"== or-free/a/limited \S+ FAILED=0s FAILED=0s\n   reason: HTTP_429 per-day RATE_LIMITED")
         self.assertRegex(text, r"== or-free/a/prose \S+ FAILED=0s FAILED=0s\n   reason: \S+")
-        self.assertIn("NOT_USABLE or-free/a/embed NOT_COMPATIBLE", text)
+        self.assertRegex(text, r"== or-free/a/unpaid .*\n   reason: HTTP_402 subscription,MistralException UPSTREAM_UNAVAILABLE")
+        self.assertIn("NOT_USABLE or-free/a/embed NOT_COMPATIBLE\n", text)
+        self.assertRegex(text, r"NOT_USABLE or-free/a/unstated COMPATIBILITY_UNVERIFIED \(.*model_info.mode")
         self.assertNotIn("latest", text)
         self.assertNotIn("local-7b", text)
 
