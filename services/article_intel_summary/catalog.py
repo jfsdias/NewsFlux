@@ -698,6 +698,8 @@ class ModelRouter:
             # Capability signal: the summary languages this server accepts. A server without the
             # field only accepts pt-BR and original.
             "summary_languages": list(LANGUAGES),
+            # Capability signal: translation and the briefing (v4) accept a backup model too.
+            "task_fallback": True,
             "discovery": {"status": state.discovery_status},
             "policy": {"status": state.policy_status},
             "models": [entry.to_document() for entry in list(state.entries.values())[:MAX_CATALOG_MODELS]],

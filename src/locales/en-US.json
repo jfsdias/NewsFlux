@@ -711,7 +711,7 @@
     "price_gateway_only": "Price published by the gateway only: US$ %{input} / %{output} per million tokens (not approved)",
     "price_mismatch": "Price could not be confirmed (operator and gateway differ)",
     "fallback_label": "Fallback model",
-    "fallback_description": "Optional. Used at most once, only if the main model is temporarily unavailable (timeout, rate limit, gateway error). Never used for refused, invalid or paid requests you have not allowed.",
+    "fallback_description": "Optional, for summaries, the Home briefing and translations. Asked at most once per request, only if the main model is temporarily unavailable (timeout, rate limit, gateway error). Never used for refused, invalid or paid requests you have not allowed.",
     "fallback_none": "No fallback",
     "fallback_allow_paid": "Allow a paid fallback (counts against the AI budget)",
     "fallback_allow_cross_provider": "Allow a fallback from another provider (%{primary} → %{fallback}); the article text would then be sent to that provider",

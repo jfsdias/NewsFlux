@@ -4,16 +4,14 @@
 // that shapes the summary, so a changed article or changed preferences never reuse
 // an old result.
 
+import { MODEL_SETTING_KEYS } from "./article-intelligence-profile.js" // eslint-disable-line import/extensions -- Node ESM tests require the explicit extension.
+
 const MAX_ENTRIES = 50
 const CACHEABLE_STATUSES = new Set(["complete", "partial"])
 const cache = new Map()
 
 export const SUMMARY_SETTING_KEYS = [
-  "aiSummaryModel",
-  "aiSummaryFallbackEnabled",
-  "aiSummaryFallbackModel",
-  "aiSummaryFallbackAllowPaid",
-  "aiSummaryFallbackAllowCrossProvider",
+  ...MODEL_SETTING_KEYS,
   "aiSummaryLength",
   "aiSummaryFocus",
   "aiSummarySections",

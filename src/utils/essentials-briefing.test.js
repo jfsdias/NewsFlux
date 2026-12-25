@@ -45,6 +45,8 @@ test("the snapshot key changes with the stories, their versions, the session and
     { ...base, entries: selectBriefingEntries([item(1, 1, "new"), item(2, 2)]) },
     { ...base, settings: { aiSummaryModel: "auto", aiSummaryLanguage: "original" } },
     { ...base, settings: { aiSummaryModel: "s5-free", aiSummaryLanguage: "pt-BR" } },
+    { ...base, settings: { ...base.settings, aiSummaryFallbackEnabled: true } },
+    { ...base, settings: { ...base.settings, aiSummaryFallbackModel: "other" } },
   ]) {
     assert.notEqual(briefingSnapshotKey(changed), key)
   }

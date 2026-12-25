@@ -419,3 +419,160 @@ test("AI_TASKS_TRANSLATE: Translate shows the article in place, keeps code, retr
   expect(await mock.mutations()).toEqual([])
   expect(errors).toEqual([])
 })
+
+// "Automatic" on the server: a main model and its backup.
+const serverModel = (id, label, provider) => ({
+  id,
+  label,
+  provider,
+  status: "AVAILABLE",
+  available: true,
+  unavailable_reason: null,
+  requires_paid_authorization: false,
+  checks: {
+    discovered: true,
+    compatible: true,
+    operator_approved: true,
+    pricing_verified: false,
+    paid_authorized: false,
+    transfer_authorized: true,
+  },
+  pricing: {
+    status: "gateway_governed",
+    input_usd_per_million: null,
+    output_usd_per_million: null,
+  },
+  limits: {
+    max_input_tokens: 16_000,
+    max_output_tokens: 2048,
+    requests_per_minute: 5,
+    timeout_seconds: 40,
+  },
+  notices: ["ARTICLE_SENT_TO_MODEL_PROVIDER"],
+})
+const catalogWithBackup = {
+  schema_version: "2",
+  default_model_id: "gw-main",
+  default_fallback_model_id: "gw-backup",
+  task_fallback: true,
+  profile_version: "summary-profile-v1",
+  default_profile: {},
+  discovery: { status: "OK" },
+  policy: { status: "KEY_AUTHORITY" },
+  models: [
+    serverModel("gw-main", "Main model", "main-provider"),
+    serverModel("gw-backup", "Backup model", "backup-provider"),
+  ],
+}
+const askedModels = ({ model_id, fallback_model_id = null }) => [model_id, fallback_model_id]
+
+// One part of three; `backupAnswers` says which model wrote it.
+const answerPart = (route, backupAnswers) => {
+  const request = route.request().postDataJSON()
+  const number = request.chunk_index + 1
+  return json(route, 200, {
+    schema_version: "4",
+    task: "translate",
+    request_id: request.request_id,
+    entry_id: 1,
+    status: "partial",
+    target_language: request.target_language,
+    chunk_index: request.chunk_index,
+    chunk_count: 3,
+    blocks: [block(`b${number}`, "paragraph", `Synthetic translated part ${number}.`)],
+    limitations: [],
+    provenance: {
+      ...provenance(request, "article-translation-v1-litellm"),
+      fallback_used: backupAnswers,
+    },
+  })
+}
+
+test("AI_TASKS_TRANSLATE_BACKUP: when the main model is down its backup translates, is asked first from then on, and is named", async ({
+  openApp,
+}) => {
+  const { page, errors } = await openApp({
+    path: "/all/entry/1",
+    ...COMPACT,
+    provisionedApiKey: true,
+    settings: { markReadBy: "manually" },
+  })
+  await expect(page.getByRole("heading", { name: "Subtítulo" })).toBeVisible(COLD_START)
+  await page.route("**/api/ai/v1/models", (route) => json(route, 200, catalogWithBackup))
+  const requests = []
+  await page.route("**/api/ai/v1/entries/1/summary", (route) => {
+    const request = route.request().postDataJSON()
+    requests.push(request)
+    // The main model never answers here: only a request that asks it first needs the backup.
+    return answerPart(route, request.model_id === "gw-main")
+  })
+  const rail = page.getByTestId("reader-rail")
+  await openRailMore(page, rail)
+  const sheet = page.getByRole("dialog", { name: "More", exact: true })
+  await sheet.getByRole("button", { name: "Translate with AI" }).click()
+
+  const banner = page.getByTestId("article-translation-banner")
+  await expect(banner.getByText("Translated by AI", { exact: true })).toBeVisible()
+  await expect(page.getByText("Synthetic translated part 3.")).toBeVisible()
+  await expect(banner.getByText(/^Model: Backup model ·/u)).toBeVisible()
+  expect(requests.map((request) => askedModels(request))).toEqual([
+    ["gw-main", "gw-backup"],
+    ["gw-backup", "gw-main"],
+    ["gw-backup", "gw-main"],
+  ])
+  expect(requests[0].fallback_consent).toEqual({ paid: false, cross_provider: true })
+  expect(errors).toEqual([])
+})
+
+test("AI_TASKS_BRIEFING_BACKUP: the briefing names the model that wrote it, and a server from before this is never sent a backup", async ({
+  openApp,
+}) => {
+  const { page, errors } = await openApp({
+    path: "/",
+    ...COMPACT,
+    provisionedApiKey: true,
+    settings: { markReadBy: "manually" },
+  })
+  let answeredCatalog = { ...catalogWithBackup, task_fallback: undefined }
+  await page.route("**/api/ai/v1/models", (route) => json(route, 200, answeredCatalog))
+  const requests = []
+  await page.route("**/api/ai/v1/entries/*/summary", (route) => {
+    const request = route.request().postDataJSON()
+    requests.push(request)
+    if (!request.fallback_model_id) {
+      return answerBriefing("unavailable")(route)
+    }
+    const [first] = request.entry_ids
+    return json(route, 200, {
+      schema_version: "4",
+      task: "briefing",
+      request_id: request.request_id,
+      entry_id: first,
+      entry_ids: request.entry_ids,
+      status: "partial",
+      language: request.language,
+      bullets: [{ text: "Synthetic point of the backup.", entry_ids: [first] }],
+      limitations: [],
+      provenance: {
+        ...provenance(request, "essentials-briefing-v1-litellm"),
+        fallback_used: true,
+      },
+    })
+  })
+  const start = page.getByRole("button", { name: "Brief me" })
+  await expect(start).toBeVisible(COLD_START)
+  await start.click()
+  const panel = page.getByRole("region", { name: "AI briefing" })
+  await expect(panel.getByRole("status")).toHaveText("A briefing is not available right now.")
+  expect(Object.keys(requests[0])).not.toContain("fallback_consent")
+
+  answeredCatalog = catalogWithBackup
+  await panel.getByRole("button", { name: "Try again" }).click()
+  await expect(panel.getByText("Synthetic point of the backup.")).toBeVisible()
+  await expect(panel.getByText(/Written by AI \(Backup model\)/u)).toBeVisible()
+  expect(requests.map((request) => askedModels(request))).toEqual([
+    ["gw-main", null],
+    ["gw-main", "gw-backup"],
+  ])
+  expect(errors).toEqual([])
+})

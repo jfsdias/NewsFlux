@@ -140,6 +140,15 @@ export const resolveSummaryModel = (preference, catalog) => {
 
 export const SUMMARY_FALLBACK_NONE = "none"
 
+// The settings that decide which models may answer: part of the key of every kept AI result.
+export const MODEL_SETTING_KEYS = [
+  "aiSummaryModel",
+  "aiSummaryFallbackEnabled",
+  "aiSummaryFallbackModel",
+  "aiSummaryFallbackAllowPaid",
+  "aiSummaryFallbackAllowCrossProvider",
+]
+
 // "Automatic" is the operator's pair: the default model and, when the server has one, its backup.
 // The reader's own fallback setting, once on, replaces the backup ("No fallback" included).
 export const operatorFallbackModelId = (settings = {}, catalog) =>
@@ -178,5 +187,43 @@ export const resolveSummaryRouting = (settings = {}, catalog) => {
       paid: settings.aiSummaryFallbackAllowPaid === true,
       cross_provider: settings.aiSummaryFallbackAllowCrossProvider === true,
     },
+  }
+}
+
+// An on-tap task (briefing, translation) has the same main model and backup as a summary. A server
+// from before tasks took a backup refuses the request that names one, so there it is left out.
+export const resolveTaskRouting = (settings, catalog) => {
+  const routing = resolveSummaryRouting(settings, catalog)
+  return catalog?.taskFallback === true ? routing : { ...routing, fallbackModelId: null }
+}
+
+// The name of the model that wrote this answer, main or backup.
+export const answeringModelLabel = (routing, result, catalog) => {
+  if (!result.provenance.fallback_used) {
+    return routing.entry.label
+  }
+  const id = routing.fallbackModelId
+  return catalog.models.find((model) => model.id === id)?.label ?? id
+}
+
+// The next part of a long task goes first to the model that just answered, so a main model that is
+// down is not waited for at every part. The server sizes the parts for both, in either order.
+// The two were just used together, and the main model is the reader's own choice: both may answer.
+// A paid backup stays the backup: it is asked again only after the main model failed again.
+export const routingAfterAnswer = (routing, result, catalog) => {
+  if (!result.provenance.fallback_used) {
+    return routing
+  }
+  const modelId = routing.fallbackModelId
+  const entry = catalog.models.find((model) => model.id === modelId)
+  if (!entry || entry.requiresPaidAuthorization) {
+    return routing
+  }
+  return {
+    ...routing,
+    modelId,
+    entry,
+    fallbackModelId: routing.modelId,
+    consent: { paid: true, cross_provider: true },
   }
 }

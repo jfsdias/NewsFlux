@@ -30,6 +30,7 @@ from services.article_intel_summary.supervision import OperationBusy, OperationD
 from services.article_intel_summary.tasks import (
     TASK_BRIEFING,
     AiTaskService,
+    TaskBackup,
     TaskRequestInvalid,
     briefing_fingerprint,
     resolve_translation_snapshot,
@@ -190,7 +191,8 @@ def create_app(
             request_id = document["request_id"]
             is_v2 = document["schema_version"] == "2"
             is_v3 = document["schema_version"] == "3"
-            # v4: an on-tap task (Essentials briefing or translation) with one selected catalog model.
+            # v4: an on-tap task (Essentials briefing or translation) with one selected catalog model and,
+            # when the request names one, its backup.
             is_v4 = document["schema_version"] == "4"
             # V1's startup-configured adapter cannot see a managed key change.
             # Fail closed instead of continuing to dispatch using the retired key.
@@ -201,14 +203,16 @@ def create_app(
                 except ManagedSettingsError:
                     raise _ApiError("MODEL_NOT_AVAILABLE", 503, request_id) from None
             profile = parse_profile(document["profile"]) if (is_v2 or is_v3) else None
-            if is_v3 and document["fallback_model_id"] == document["primary_model_id"]:
+            if (is_v3 and document["fallback_model_id"] == document["primary_model_id"]) or (
+                is_v4 and document.get("fallback_model_id") == document["model_id"]
+            ):
                 raise _ApiError("INVALID_REQUEST", 422, request_id)
             if is_v4 and document["task"] == TASK_BRIEFING and document["entry_ids"][0] != parsed_entry_id:
                 # The route entry leads the briefing, so the existing route authorization covers it.
                 raise _ApiError("INVALID_REQUEST", 422, request_id)
             if is_v2 or is_v3 or is_v4:
                 # Refuse unauthorized or unavailable models before any Miniflux or model access.
-                # (v3: only the primary is required here; the fallback is revalidated at its attempt.)
+                # (Only the primary is required here; a v3 or v4 fallback is revalidated at its attempt.)
                 try:
                     if summary_service.router is None:
                         raise ModelNotAvailable("MODEL_NOT_AVAILABLE")
@@ -308,7 +312,20 @@ def create_app(
                         deadline=deadline,
                     )
 
+                backup = None
+                if "fallback_model_id" in document:
+                    consent = document["fallback_consent"]
+                    backup = TaskBackup(document["fallback_model_id"], consent["paid"], consent["cross_provider"])
+
+                # Before a backup attempt and after an answer: same user, same stories, same content.
                 if document["task"] == TASK_BRIEFING:
+
+                    def revalidate(expected_fingerprint):
+                        current = [authorize(entry_id) for entry_id in document["entry_ids"]]
+                        fingerprint = briefing_fingerprint([summary_service.resolver.resolve(entry) for entry in current])
+                        if any(entry.user_id != authorized_entry.user_id for entry in current) or fingerprint != expected_fingerprint:
+                            raise _ApiError("STALE_SNAPSHOT", 409, request_id)
+
                     # Every cited entry is authorized for this user with the request's own key.
                     entries = [authorized_entry, *(authorize(entry_id) for entry_id in document["entry_ids"][1:])]
                     outcome = task_service.briefing(
@@ -318,16 +335,19 @@ def create_app(
                         language=document["language"],
                         deadline=deadline,
                         reserve_seconds=revalidation_reserve_seconds,
+                        backup=backup,
+                        revalidate=revalidate,
                     )
-                    if outcome.http_status == 200:
-                        current = [authorize(entry_id) for entry_id in document["entry_ids"]]
-                        fingerprint = briefing_fingerprint([summary_service.resolver.resolve(entry) for entry in current])
+                else:
+
+                    def revalidate(expected_fingerprint):
+                        current = authorize(parsed_entry_id)
                         if (
-                            any(entry.user_id != authorized_entry.user_id for entry in current)
-                            or fingerprint != outcome.payload["provenance"]["content_fingerprint"]
+                            current.user_id != authorized_entry.user_id
+                            or resolve_translation_snapshot(current).content_fingerprint != expected_fingerprint
                         ):
                             raise _ApiError("STALE_SNAPSHOT", 409, request_id)
-                else:
+
                     outcome = task_service.translate(
                         authorized_entry,
                         request_id=request_id,
@@ -336,15 +356,11 @@ def create_app(
                         chunk_index=document["chunk_index"],
                         deadline=deadline,
                         reserve_seconds=revalidation_reserve_seconds,
+                        backup=backup,
+                        revalidate=revalidate,
                     )
-                    if outcome.http_status == 200:
-                        current = authorize(parsed_entry_id)
-                        if (
-                            current.user_id != authorized_entry.user_id
-                            or resolve_translation_snapshot(current).content_fingerprint
-                            != outcome.payload["provenance"]["content_fingerprint"]
-                        ):
-                            raise _ApiError("STALE_SNAPSHOT", 409, request_id)
+                if outcome.http_status == 200:
+                    revalidate(outcome.payload["provenance"]["content_fingerprint"])
                 deadline.remaining()
                 return outcome
 

@@ -3,6 +3,7 @@
 // briefing may cite and caches a finished briefing per Essentials snapshot, in memory only: a
 // reload, sign-out or a new snapshot starts empty. Nothing is written to storage.
 import { MAX_BRIEFING_ENTRIES, MIN_BRIEFING_ENTRIES } from "./ai-task-contract.js" // eslint-disable-line import/extensions -- Node ESM tests require the explicit extension.
+import { MODEL_SETTING_KEYS } from "./article-intelligence-profile.js" // eslint-disable-line import/extensions -- Node ESM tests require the explicit extension.
 
 const MAX_CACHED = 10
 const cache = new Map()
@@ -34,7 +35,7 @@ export const briefingSnapshotKey = ({ authSessionKey, sessionRevision, entries, 
     authSessionKey,
     sessionRevision,
     entries.map((entry) => [Number(entry.id), entry.hash ?? ""]),
-    settings?.aiSummaryModel ?? null,
+    MODEL_SETTING_KEYS.map((name) => settings?.[name] ?? null),
     settings?.aiSummaryLanguage ?? null,
   ])
 }

@@ -283,30 +283,16 @@ class SummaryService:
         import time
 
         from services.article_intel_summary.catalog import ModelNotAvailable
-        from services.article_intel_summary.litellm_adapter import TransientLiteLLMFailure
 
         if self.router is None:
             raise ModelNotAvailable("MODEL_NOT_AVAILABLE")
         primary = self.router.adapter_for(primary_model_id)  # refuses before any content access
         # Provider identities as verified when the request started; the fallback decision demands
         # the very same identities at the attempt (drift fails closed).
-        identities = tuple(
-            getattr(self.router.entry_for(model_id), "provider_identity", None) if model_id else None
-            for model_id in (primary_model_id, fallback_model_id)
-        )
+        identities = self.provider_identities(primary_model_id, fallback_model_id)
         snapshot = self.resolver.resolve(entry)
         allowed = {paragraph.id for paragraph in snapshot.paragraphs}
-        trace = {
-            "primary": primary_model_id,
-            "fallback": fallback_model_id,
-            "effective": None,
-            "alias": None,
-            "used": False,
-            "reason": None,
-            "outcome": "NOT_NEEDED",
-            "attempts": 0,
-            "pricing": None,
-        }
+        trace = self.new_trace(primary_model_id, fallback_model_id)
         if not snapshot.is_sufficient:
             payload = self._v3_payload(
                 snapshot, request_id=request_id, status="insufficient", profile=profile, output=None,
@@ -317,56 +303,13 @@ class SummaryService:
             return SummaryOutcome(payload=payload, http_status=422)
 
         model_input = build_model_input(snapshot, profile)
-        # Each model gets the full time per call. When the request cannot hold both, the primary gets
-        # the larger share and the fallback still gets a useful one.
-        seconds = self.begin_model_calls(deadline, revalidation_reserve_seconds, calls=2 if fallback_model_id else 1)
         started = time.monotonic()
-        ends_at = started + seconds
-        primary_timeout = seconds
-        if fallback_model_id:
-            primary_timeout = min(self.timeout_seconds, seconds * self.PRIMARY_SHARE_WITH_FALLBACK)
-        inference = None
-        try:
-            trace["attempts"] = 1
-            primary_failure = None
-            try:
-                inference = self._call(primary, model_input, primary_timeout, deadline)
-                trace["effective"] = primary_model_id
-            except TransientLiteLLMFailure as failure:
-                primary_failure = failure
-            except Exception as failure:  # noqa: BLE001 - non-transient primary failure: never eligible
-                trace["outcome"] = "NOT_ELIGIBLE" if fallback_model_id else "NOT_CONFIGURED"
-                # Class name only: never the message, which may carry gateway or article text.
-                _logger.warning("PRIMARY_FAILED_%s", type(failure).__name__)
-            if primary_failure is not None:
-                # Outside any exception handler: a stale session/content raised by `revalidate`
-                # must abort the request, never be mistaken for a model failure.
-                trace["reason"] = f"PRIMARY_{primary_failure.kind}"
-                _logger.warning("%s seconds=%.1f", trace["reason"], time.monotonic() - started)
-                decide = lambda: self._fallback_decision(  # noqa: E731
-                    trace, primary_model_id, fallback_model_id, consent_paid, consent_cross_provider, ends_at,
-                    deadline, identities,
-                )
-                fallback = decide()
-                if fallback is not None and revalidate is not None:
-                    revalidate(snapshot.content_fingerprint)
-                    # Model, price, consent and provider identity again, immediately before the attempt.
-                    fallback = decide()
-                if fallback is not None:
-                    remaining = min(self.timeout_seconds, ends_at - time.monotonic())
-                    if deadline is not None:
-                        remaining = min(remaining, deadline.remaining())
-                    trace["attempts"] = 2
-                    try:
-                        inference = self._call(fallback, model_input, remaining, deadline)
-                        trace["effective"], trace["used"], trace["outcome"] = fallback_model_id, True, "USED"
-                    except Exception as failure:  # noqa: BLE001 - the fallback result is final, no third attempt
-                        trace["outcome"] = "FAILED"
-                        _logger.warning("FALLBACK_FAILED_%s", getattr(failure, "kind", type(failure).__name__))
-        finally:
-            if deadline is not None:
-                deadline.end_inference()
-
+        inference = self.infer_with_fallback(
+            trace, primary, model_input, identities=identities, consent_paid=consent_paid,
+            consent_cross_provider=consent_cross_provider, deadline=deadline,
+            reserve_seconds=revalidation_reserve_seconds,
+            revalidate=(lambda: revalidate(snapshot.content_fingerprint)) if revalidate is not None else None,
+        )
         if inference is None:
             _logger.warning(
                 "SUMMARY_UNAVAILABLE reason=%s outcome=%s attempts=%s seconds=%.1f",
@@ -414,6 +357,91 @@ class SummaryService:
         except ValidationError as error:
             _invalid_output(_validation_code(error))
         return SummaryOutcome(payload=payload, http_status=200)
+
+    @staticmethod
+    def new_trace(primary_model_id, fallback_model_id) -> dict[str, object]:
+        return {
+            "primary": primary_model_id,
+            "fallback": fallback_model_id,
+            "effective": None,
+            "alias": None,
+            "used": False,
+            "reason": None,
+            "outcome": "NOT_NEEDED",
+            "attempts": 0,
+            "pricing": None,
+        }
+
+    def provider_identities(self, primary_model_id, fallback_model_id) -> tuple[str | None, str | None]:
+        return tuple(
+            getattr(self.router.entry_for(model_id), "provider_identity", None) if model_id else None
+            for model_id in (primary_model_id, fallback_model_id)
+        )
+
+    def infer_with_fallback(
+        self, trace, primary, model_input, *, identities, consent_paid, consent_cross_provider, deadline,
+        reserve_seconds, revalidate=None,
+    ) -> InferenceResult | None:
+        """The primary attempt and, only after a transient failure, at most one of ``trace["fallback"]``.
+
+        Summaries (v3) and tasks (v4) share these rules. ``trace`` says what happened; None is no result.
+        ``revalidate`` raises when the session or the content is no longer the one the request started with.
+        """
+        import time
+
+        from services.article_intel_summary.litellm_adapter import TransientLiteLLMFailure
+
+        primary_model_id, fallback_model_id = trace["primary"], trace["fallback"]
+        # Each model gets the full time per call. When the request cannot hold both, the primary gets
+        # the larger share and the fallback still gets a useful one.
+        seconds = self.begin_model_calls(deadline, reserve_seconds, calls=2 if fallback_model_id else 1)
+        started = time.monotonic()
+        ends_at = started + seconds
+        primary_timeout = seconds
+        if fallback_model_id:
+            primary_timeout = min(self.timeout_seconds, seconds * self.PRIMARY_SHARE_WITH_FALLBACK)
+        inference = None
+        try:
+            trace["attempts"] = 1
+            primary_failure = None
+            try:
+                inference = self._call(primary, model_input, primary_timeout, deadline)
+                trace["effective"] = primary_model_id
+            except TransientLiteLLMFailure as failure:
+                primary_failure = failure
+            except Exception as failure:  # noqa: BLE001 - non-transient primary failure: never eligible
+                trace["outcome"] = "NOT_ELIGIBLE" if fallback_model_id else "NOT_CONFIGURED"
+                # Class name only: never the message, which may carry gateway or article text.
+                _logger.warning("PRIMARY_FAILED_%s", type(failure).__name__)
+            if primary_failure is not None:
+                # Outside any exception handler: a stale session/content raised by `revalidate`
+                # must abort the request, never be mistaken for a model failure.
+                trace["reason"] = f"PRIMARY_{primary_failure.kind}"
+                _logger.warning("%s seconds=%.1f", trace["reason"], time.monotonic() - started)
+                decide = lambda: self._fallback_decision(  # noqa: E731
+                    trace, primary_model_id, fallback_model_id, consent_paid, consent_cross_provider, ends_at,
+                    deadline, identities,
+                )
+                fallback = decide()
+                if fallback is not None and revalidate is not None:
+                    revalidate()
+                    # Model, price, consent and provider identity again, immediately before the attempt.
+                    fallback = decide()
+                if fallback is not None:
+                    remaining = min(self.timeout_seconds, ends_at - time.monotonic())
+                    if deadline is not None:
+                        remaining = min(remaining, deadline.remaining())
+                    trace["attempts"] = 2
+                    try:
+                        inference = self._call(fallback, model_input, remaining, deadline)
+                        trace["effective"], trace["used"], trace["outcome"] = fallback_model_id, True, "USED"
+                    except Exception as failure:  # noqa: BLE001 - the fallback result is final, no third attempt
+                        trace["outcome"] = "FAILED"
+                        _logger.warning("FALLBACK_FAILED_%s", getattr(failure, "kind", type(failure).__name__))
+        finally:
+            if deadline is not None:
+                deadline.end_inference()
+        return inference
 
     @staticmethod
     def _call(adapter, model_input, timeout_seconds, deadline):

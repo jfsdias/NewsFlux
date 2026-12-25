@@ -1,7 +1,7 @@
 """Contract v4 on-tap tasks: Essentials briefing and article translation.
 
 Gates: CLOSED_IDENTIFIERS_ONLY, MODEL_ALLOWLIST, ONE_DISPATCH_PER_ACTION, NO_SILENT_FALLBACK,
-GROUNDED_CITATIONS, STRUCTURE_PRESERVED, CODE_AND_LINKS_NEVER_TRANSLATED, BUDGET_ACCOUNTED,
+BACKUP_ONLY_WHEN_NAMED, GROUNDED_CITATIONS, STRUCTURE_PRESERVED, CODE_AND_LINKS_NEVER_TRANSLATED, BUDGET_ACCOUNTED,
 OLD_CONTRACTS_UNCHANGED. Synthetic content only; no network."""
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from services.article_intel_summary.app import create_app
 from services.article_intel_summary.catalog import CatalogEntry, ModelRouter
 from services.article_intel_summary.contracts import validate_request, validate_task_response
 from services.article_intel_summary.inference import InferenceResult, InferenceUnavailable
-from services.article_intel_summary.litellm_adapter import LiteLLMInferenceAdapter, _build_messages
+from services.article_intel_summary.litellm_adapter import LiteLLMInferenceAdapter, TransientLiteLLMFailure, _build_messages
 from services.article_intel_summary.service import SummaryService
 from services.article_intel_summary.tasks import (
     TASK_SYSTEM_INSTRUCTIONS,
@@ -79,7 +79,7 @@ class MultiEntryMiniflux(FakeMinifluxHTTP):
         entry_id = int(url.rsplit("/", 1)[1])
         if entry_id not in self.contents:
             return HTTPResponse(404, {"content-type": "application/json"}, b"{}", url)
-        payload = miniflux_entry(content=self.contents[entry_id])
+        payload = miniflux_entry(user_id=self.entry_user_id, content=self.contents[entry_id])
         payload.update(id=entry_id, title=f"Synthetic story {entry_id}")
         return HTTPResponse(200, {"content-type": "application/json"}, json.dumps(payload).encode(), url)
 
@@ -203,6 +203,22 @@ class RequestContractTests(unittest.TestCase):
             with self.assertRaises(ValidationError):
                 validate_request(document)
 
+    def test_a_backup_comes_with_its_consent_or_not_at_all(self) -> None:
+        consent = {"paid": False, "cross_provider": True}
+        for build in (briefing_request, translation_request):
+            validate_request(build(fallback_model_id="backup", fallback_consent=consent))
+            for changes in (
+                {"fallback_model_id": "backup"},
+                {"fallback_consent": consent},
+                {"fallback_model_id": None, "fallback_consent": consent},
+                {"fallback_model_id": "auto", "fallback_consent": consent},
+                {"fallback_model_id": "backup", "fallback_consent": {"paid": False}},
+                {"fallback_model_id": "backup", "fallback_consent": {**consent, "any": True}},
+                {"fallback_model_id": "backup", "fallback_consent": {"paid": 1, "cross_provider": True}},
+            ):
+                with self.subTest(task=build()["task"], changes=changes), self.assertRaises(ValidationError):
+                    validate_request(build(**changes))
+
     def test_response_grounding_is_enforced(self) -> None:
         provenance = {
             "content_origin": "ORIGINAL_MINIFLUX",
@@ -227,12 +243,13 @@ class RequestContractTests(unittest.TestCase):
             "provenance": provenance,
         }
         validate_task_response(copy.deepcopy(document))
+        validate_task_response({**copy.deepcopy(document), "provenance": {**provenance, "fallback_used": True}})
         for mutate in (
             lambda d: d["bullets"][0].update(entry_ids=[3]),
             lambda d: d.update(bullets=[]),
             lambda d: d.update(status="unavailable"),
             lambda d: d.update(entry_id=2),
-            lambda d: d["provenance"].update(fallback_used=True),
+            lambda d: d["provenance"].update(fallback_used="yes"),
         ):
             changed = copy.deepcopy(document)
             mutate(changed)
@@ -298,7 +315,7 @@ class BriefingApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 502)
         self.assertEqual(response.json()["error"]["code"], "MODEL_OUTPUT_INVALID")
 
-    def test_model_failure_is_unavailable_and_never_falls_back(self) -> None:
+    def test_model_failure_without_a_named_backup_never_asks_another_model(self) -> None:
         primary = TaskAdapter(error=InferenceUnavailable("synthetic"))
         other = TaskAdapter(GOOD_BULLETS)
         client, _ = make_client(primary, mistral=other)
@@ -540,6 +557,200 @@ class LiteLLMTaskMessageTests(unittest.TestCase):
             self.assertEqual(body["max_tokens"], 512)
             self.assertIs(body["disable_fallbacks"], True)
             self.assertGreater(adapter.ledger.current_month_spend(), Decimal("0"))
+
+
+class LimitedAdapter(TaskAdapter):
+    """A model with its own limits, like a real one: the part sizes are read from its settings."""
+
+    def __init__(self, output=None, *, error=None, max_input=8192, max_output=2048) -> None:
+        super().__init__(output, error=error)
+        self.settings = make_settings("unused.sqlite", max_input_tokens=max_input, max_output_tokens=max_output)
+
+    def summarize(self, request, *, timeout_seconds, deadline=None):
+        return super().summarize(request, timeout_seconds=timeout_seconds)
+
+
+def backup_client(primary, backup, *, contents=None, identities=("provider-a", "provider-b"), paid=False, available=True):
+    settings = AuthSettings(
+        miniflux_base_url=MINIFLUX_BASE,
+        allowed_web_origins=frozenset({WEB_ORIGIN}),
+        admin_user_ids=frozenset(),
+        admin_allowlist_state="empty",
+    )
+    miniflux = MultiEntryMiniflux(contents)
+
+    def entry(model_id, adapter, identity, **changes):
+        return CatalogEntry(
+            model_id, changes.pop("available", True), changes.pop("reason", None), getattr(adapter, "settings", None),
+            provider_identity=identity, **changes,
+        )
+
+    router = ModelRouter(
+        {
+            "s5-free": entry("s5-free", primary, identities[0], paid=False),
+            "backup": entry(
+                "backup", backup, identities[1], paid=paid, available=available, reason=None if available else "GATEWAY_UNAVAILABLE"
+            ),
+        },
+        {"s5-free": primary, **({"backup": backup} if available else {})},
+        "s5-free",
+    )
+    service = SummaryService(TaskAdapter(), router=router)
+    app = create_app(auth_service=MinifluxAuthService(settings, http=miniflux), summary_service=service)
+    return SyncASGIClient(app), miniflux
+
+
+def failed(kind):
+    return TransientLiteLLMFailure("synthetic", kind=kind)
+
+
+def with_backup(document, *, paid=False, cross_provider=True):
+    return {**document, "fallback_model_id": "backup", "fallback_consent": {"paid": paid, "cross_provider": cross_provider}}
+
+
+class TaskBackupTests(unittest.TestCase):
+    """The backup of a task follows the rules of a summary's: one attempt, transient failures only, with consent."""
+
+    TASKS = ((briefing_request, GOOD_BULLETS), (translation_request, echo_translation))
+
+    def test_the_backup_answers_after_a_transient_failure(self) -> None:
+        for build, output in self.TASKS:
+            for kind in ("TIMEOUT", "RATE_LIMITED", "UPSTREAM_UNAVAILABLE"):
+                with self.subTest(task=build()["task"], kind=kind):
+                    primary, backup = TaskAdapter(error=failed(kind)), TaskAdapter(output)
+                    client, _ = backup_client(primary, backup)
+                    response = post(client, with_backup(build()))
+                    self.assertEqual(response.status_code, 200, response.text)
+                    provenance = response.json()["provenance"]
+                    self.assertIs(provenance["fallback_used"], True)
+                    # The model asked for stays in the answer; `fallback_used` says the other one wrote it.
+                    self.assertEqual(provenance["model_id"], "s5-free")
+                    self.assertEqual((len(primary.calls), len(backup.calls)), (1, 1))
+                    self.assertEqual(primary.calls[0], backup.calls[0])
+
+    def test_the_backup_is_not_asked_when_the_main_model_answers(self) -> None:
+        for build, output in self.TASKS:
+            primary, backup = TaskAdapter(output), TaskAdapter(output)
+            client, _ = backup_client(primary, backup)
+            response = post(client, with_backup(build()))
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertIs(response.json()["provenance"]["fallback_used"], False)
+            self.assertEqual((len(primary.calls), len(backup.calls)), (1, 0))
+
+    def test_when_both_fail_the_task_is_unavailable_after_two_attempts(self) -> None:
+        for build, _output in self.TASKS:
+            primary = TaskAdapter(error=failed("UPSTREAM_UNAVAILABLE"))
+            backup = TaskAdapter(error=failed("RATE_LIMITED"))
+            client, _ = backup_client(primary, backup)
+            response = post(client, with_backup(build()))
+            self.assertEqual(response.status_code, 503, response.text)
+            self.assertEqual(response.json()["status"], "unavailable")
+            self.assertIs(response.json()["provenance"]["fallback_used"], False)
+            self.assertEqual((len(primary.calls), len(backup.calls)), (1, 1))
+
+    def test_no_backup_attempt_without_the_right_to_make_it(self) -> None:
+        transient = failed("UPSTREAM_UNAVAILABLE")
+        cases = {
+            "not transient": ({}, {}, InferenceUnavailable("refused")),
+            "paid without consent": ({"paid": True}, {}, transient),
+            "other provider without consent": ({}, {"cross_provider": False}, transient),
+            "provider unknown": ({"identities": ("provider-a", None)}, {}, transient),
+            "not available": ({"available": False}, {}, transient),
+        }
+        for build, output in self.TASKS:
+            for name, (catalog, consent, error) in cases.items():
+                with self.subTest(task=build()["task"], case=name):
+                    primary, backup = TaskAdapter(error=error), TaskAdapter(output)
+                    client, _ = backup_client(primary, backup, **catalog)
+                    response = post(client, with_backup(build(), **consent))
+                    self.assertEqual(response.status_code, 503, response.text)
+                    self.assertEqual((len(primary.calls), len(backup.calls)), (1, 0))
+
+    def test_a_paid_backup_or_one_of_the_same_provider_needs_only_its_own_consent(self) -> None:
+        for catalog, consent in (
+            ({"paid": True}, {"paid": True}),
+            ({"identities": ("provider-a", "provider-a")}, {"cross_provider": False}),
+        ):
+            backup = TaskAdapter(GOOD_BULLETS)
+            client, _ = backup_client(TaskAdapter(error=failed("TIMEOUT")), backup, **catalog)
+            self.assertEqual(post(client, with_backup(briefing_request(), **consent)).status_code, 200)
+            self.assertEqual(len(backup.calls), 1)
+
+    def test_the_same_model_twice_is_refused_before_any_access(self) -> None:
+        for build, output in self.TASKS:
+            adapter = TaskAdapter(output)
+            client, miniflux = backup_client(adapter, TaskAdapter(output))
+            response = post(client, {**with_backup(build()), "fallback_model_id": "s5-free"})
+            self.assertEqual(response.status_code, 422)
+            self.assertEqual(response.json()["error"]["code"], "INVALID_REQUEST")
+            self.assertEqual((miniflux.calls, adapter.calls), ([], []))
+
+    def test_a_story_changed_after_the_failure_is_never_sent_to_the_backup(self) -> None:
+        for build, output in self.TASKS:
+            holder = {}
+
+            def change_then_fail(_request, holder=holder):
+                holder["miniflux"].contents[ENTRY_IDS[0]] = "<p>Texto atualizado depois do pedido.</p>"
+                raise failed("UPSTREAM_UNAVAILABLE")
+
+            backup = TaskAdapter(output)
+            client, holder["miniflux"] = backup_client(TaskAdapter(change_then_fail), backup)
+            response = post(client, with_backup(build()))
+            self.assertEqual(response.status_code, 409, response.text)
+            self.assertEqual(response.json()["error"]["code"], "STALE_SNAPSHOT")
+            self.assertEqual(backup.calls, [])
+
+    def test_another_user_behind_the_same_request_is_never_answered_by_the_backup(self) -> None:
+        for build, output in self.TASKS:
+            holder = {}
+
+            def switch_user_then_fail(_request, holder=holder):
+                miniflux = holder["miniflux"]
+                miniflux.identity_user_id = miniflux.entry_user_id = miniflux.feed_user_id = USER_ID + 1
+                raise failed("UPSTREAM_UNAVAILABLE")
+
+            backup = TaskAdapter(output)
+            client, holder["miniflux"] = backup_client(TaskAdapter(switch_user_then_fail), backup)
+            response = post(client, with_backup(build()))
+            self.assertEqual(response.status_code, 409, response.text)
+            self.assertEqual(response.json()["error"]["code"], "STALE_SNAPSHOT")
+            self.assertEqual(backup.calls, [])
+
+    def test_the_excerpts_of_a_briefing_fit_both_models(self) -> None:
+        contents = {entry_id: f"<p>{'palavra ' * 200}</p>" for entry_id in ENTRY_IDS}
+
+        def sent(primary, document):
+            client, _ = backup_client(primary, LimitedAdapter(GOOD_BULLETS, max_input=3000), contents=contents)
+            response = post(client, document)
+            self.assertEqual(response.status_code, 200, response.text)
+            return primary.calls[0].article_data_json
+
+        alone = sent(LimitedAdapter(GOOD_BULLETS), briefing_request())
+        both = sent(LimitedAdapter(GOOD_BULLETS), with_backup(briefing_request()))
+        small = sent(LimitedAdapter(GOOD_BULLETS, max_input=3000), briefing_request())
+        self.assertEqual(both, small)
+        self.assertLess(len(both), len(alone))
+
+    def test_the_parts_of_a_translation_do_not_depend_on_which_of_the_two_answers(self) -> None:
+        content = "".join(f"<p>{'palavra ' * 90}{number}.</p>" for number in range(40))
+        contents = {ENTRY_IDS[0]: content}
+        large = {"max_input": 16_000, "max_output": 4096}
+        small = {"max_input": 6000, "max_output": 900}
+
+        def parts(primary, backup, document):
+            client, _ = backup_client(primary, backup, contents=contents)
+            response = post(client, document)
+            self.assertEqual(response.status_code, 200, response.text)
+            body = response.json()
+            return body["chunk_count"], [block["id"] for block in body["blocks"]]
+
+        failure = failed("UPSTREAM_UNAVAILABLE")
+        first = parts(LimitedAdapter(error=failure, **large), LimitedAdapter(echo_translation, **small), with_backup(translation_request()))
+        # The page asks the one that answered first from then on: the same parts, in the other order.
+        swapped = parts(LimitedAdapter(echo_translation, **small), LimitedAdapter(error=failure, **large), with_backup(translation_request()))
+        self.assertEqual(first, swapped)
+        alone = parts(LimitedAdapter(echo_translation, **large), LimitedAdapter(**small), translation_request())
+        self.assertGreater(first[0], alone[0])
 
 
 if __name__ == "__main__":
