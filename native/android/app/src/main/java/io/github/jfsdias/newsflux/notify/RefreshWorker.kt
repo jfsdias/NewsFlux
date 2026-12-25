@@ -1,21 +1,25 @@
 package io.github.jfsdias.newsflux.notify
 
 import android.content.Context
+import android.net.ConnectivityManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import io.github.jfsdias.newsflux.core.Refresher
 import io.github.jfsdias.newsflux.core.Store
+import io.github.jfsdias.newsflux.core.Story
 import io.github.jfsdias.newsflux.widget.Widgets
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
 /**
  * Background refresh: network connected, about every 30 minutes, the system
- * decides. The requests of one run share 25 seconds (Refresher), so does the rest here.
+ * decides. The requests of one run share 25 seconds (Refresher), so does the rest here. The pictures
+ * of the kept stories come after it, with a time of their own.
  */
 class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
 
     override fun doWork(): Result = try {
+        var fresh: Refresher.Outcome.Ok? = null
         kotlinx.coroutines.runBlocking {
         withTimeout(HARD_LIMIT_MS) {
             val context = applicationContext
@@ -26,6 +30,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
                     Notifier(context).announce(outcome)
                     Widgets.refreshAll(context)
                     DigestScheduler.scheduleAll(context)
+                    fresh = outcome
                 }
                 is Refresher.Outcome.AuthStopped -> {
                     // Stops refreshing until the next setSession; no retry storm.
@@ -34,14 +39,27 @@ class RefreshWorker(context: Context, params: WorkerParameters) : Worker(context
                 else -> Result.success() // keep old snapshot, system retries later
             }
         }
-        Result.success()
         }
+        fresh?.let { keepPictures(it.entries) }
+        Result.success()
     } catch (_: Exception) {
         Result.success() // transient; WorkManager retries on its own schedule
     }
 
+    /** One picture per story, and only over a connection that does not cost by the megabyte. */
+    private fun keepPictures(stories: List<Story>) {
+        val store = Store.of(applicationContext)
+        val network = applicationContext.getSystemService(ConnectivityManager::class.java)
+        val deadline = System.nanoTime() + PICTURES_LIMIT_MS * 1_000_000
+        if (!store.isKeepArticles()) return
+        store.offlinePictures()?.keep(stories.map { it.image }, allowed = store::isKeepArticles) {
+            !isStopped && System.nanoTime() < deadline && !network.isActiveNetworkMetered
+        }
+    }
+
     companion object {
         const val HARD_LIMIT_MS = 25_000L
+        private const val PICTURES_LIMIT_MS = 120_000L
         const val UNIQUE = "newsflux_refresh"
         const val TAG = "newsflux"
 

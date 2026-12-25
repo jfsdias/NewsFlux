@@ -289,7 +289,7 @@ class Store(
      */
     fun setKeepArticles(on: Boolean) = synchronized(LOCK) {
         kv.put(K_KEEP_ARTICLES, if (on) "1" else null)
-        if (!on) articlesFile()?.delete()
+        if (!on) deleteArticles()
     }
 
     /**
@@ -326,6 +326,16 @@ class Store(
     }
 
     private fun articlesFile(): File? = noBackupDir?.let { File(it, "articles.json") }
+
+    /** The pictures of the kept articles, or null where nothing can be kept. */
+    fun offlinePictures(): OfflinePictures? = picturesFolder()?.let { OfflinePictures(it) }
+
+    private fun picturesFolder(): File? = noBackupDir?.let { File(it, "article-pictures") }
+
+    private fun deleteArticles() {
+        articlesFile()?.delete()
+        picturesFolder()?.deleteRecursively()
+    }
 
     // ---------------------------------------------------------------- session
 
@@ -373,14 +383,14 @@ class Store(
         kv.put(K_ICON_MENU, null)
         kv.put(K_SOURCE_ANSWERS, null)
         kv.put(K_KEEP_ARTICLES, null)
-        articlesFile()?.delete()
+        deleteArticles()
         if (includingSettings) kv.put(K_SETTINGS, null)
         deleteAccountCaches()
     }
 
     fun clearAll() = synchronized(LOCK) {
         kv.clear()
-        articlesFile()?.delete()
+        deleteArticles()
         deleteAccountCaches()
     }
 

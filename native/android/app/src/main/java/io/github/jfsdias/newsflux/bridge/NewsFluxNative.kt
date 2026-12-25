@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Base64
 import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import androidx.core.app.ActivityCompat
@@ -353,6 +354,27 @@ class NewsFluxNative : Plugin() {
             result.put("receivedAt", kept?.first ?: "")
             result.put("body", kept?.let { String(it.second, Charsets.UTF_8) } ?: "")
             call.resolve(result)
+        }
+    }
+
+    /**
+     * A picture of a story for the offline copy: the one the refresh kept, else from its site. With
+     * `kept` only the first, and it stays kept.
+     */
+    @PluginMethod
+    fun fetchImage(call: PluginCall) {
+        val url = call.getString("url", "") ?: ""
+        val onlyKept = call.getBoolean("kept", false) ?: false
+        executor.execute {
+            val pictures = store().offlinePictures()
+            val picture = pictures?.kept(url) ?: if (onlyKept) null else pictures?.load(url)
+            if (picture == null) {
+                call.reject("UNAVAILABLE: no picture", "UNAVAILABLE")
+                return@execute
+            }
+            if (!onlyKept && store().isKeepArticles()) pictures?.handedOver(url)
+            val data = Base64.encodeToString(picture.bytes, Base64.NO_WRAP)
+            call.resolve(JSObject().put("type", picture.type).put("data", data))
         }
     }
 

@@ -70,6 +70,7 @@ final class SharedStore: @unchecked Sendable {
             remove(file)
         }
         for name in ["images", "icons"] { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
+        pictures.clear()
     }
 
     // MARK: Snapshot
@@ -171,6 +172,9 @@ final class SharedStore: @unchecked Sendable {
     }
 
     // MARK: Full texts for reading without internet
+
+    /// The pictures that go with them.
+    var pictures: OfflinePictures { OfflinePictures(folder: folder.appendingPathComponent("article-pictures", isDirectory: true)) }
 
     /// The body exactly as the server sent it; its date is when it arrived.
     func keepArticles(_ body: Data) {
