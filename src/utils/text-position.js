@@ -2,7 +2,7 @@ import { findTextAnchor, getTextAnchoredScrollTop } from "@/utils/scroll-anchor"
 
 // Parts of a rendered article that are not its text. A code block counts line numbers and controls
 // that only appear once its full version loads, so nothing inside one is counted.
-const NOT_TEXT = "button, .code-block-container, .deferred-code-block, .plyr"
+export const NOT_ARTICLE_TEXT = "button, .code-block-container, .deferred-code-block, .plyr"
 
 /**
  * The text of the article, in reading order.
@@ -18,7 +18,7 @@ function* readText(body) {
       if (node.nodeType === Node.TEXT_NODE) {
         return NodeFilter.FILTER_ACCEPT
       }
-      return /** @type {Element} */ (node).matches(NOT_TEXT)
+      return /** @type {Element} */ (node).matches(NOT_ARTICLE_TEXT)
         ? NodeFilter.FILTER_REJECT
         : NodeFilter.FILTER_SKIP
     },
@@ -35,7 +35,7 @@ function* readText(body) {
  * @param {{node: Text, offset: number}} spot
  * @returns {number | null}
  */
-const getTextPosition = (body, { node, offset }) => {
+export const getTextPosition = (body, { node, offset }) => {
   let before = 0
   for (const text of readText(body)) {
     if (text === node) {

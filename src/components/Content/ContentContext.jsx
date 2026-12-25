@@ -50,13 +50,12 @@ export const ContextProvider = ({ children }) => {
     setActiveContent(null)
 
     const currentPath = location.pathname
-    const basePath = extractBasePath(currentPath)
 
     if (isEntryDetailPath(currentPath)) {
-      navigate(basePath)
+      navigate(location.state?.returnTo ?? extractBasePath(currentPath))
     }
     restoreEntryListFocus(activeEntryId)
-  }, [location.pathname, navigate, restoreEntryListFocus])
+  }, [location.pathname, location.state, navigate, restoreEntryListFocus])
 
   // Back in the same instant as the tap that opened a story: React never renders the story's route,
   // so nothing that follows the route closes the reader, and it would stay over the list.
@@ -81,13 +80,14 @@ export const ContextProvider = ({ children }) => {
     (error, isCurrentRequest) =>
       handleUnavailableEntry({
         pathname: location.pathname,
+        returnTo: location.state?.returnTo,
         error,
         isCurrentRequest,
         clearActiveContent: () => setActiveContent(null),
         navigate,
         notify: () => Message.warning(polyglot.t("content.entry_unavailable")),
       }),
-    [location.pathname, navigate, polyglot],
+    [location.pathname, location.state, navigate, polyglot],
   )
 
   const handleEntryClick = useCallback(

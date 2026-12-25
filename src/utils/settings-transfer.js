@@ -1,3 +1,4 @@
+import { exportHighlights, importHighlights, keepHighlights } from "@/store/highlightsState"
 import { hotkeysState, replaceHotkeys } from "@/store/hotkeysState"
 import { muteState, replaceMutes } from "@/store/muteState"
 import { replaceSettings, settingsState, withoutViewOverrides } from "@/store/settingsState"
@@ -19,11 +20,14 @@ const HOTKEYS_REPRESENTATION_SCHEMA_VERSION = 3
 const HOTKEYS_REPRESENTATION = "physical"
 const SUPPORTED_SETTINGS_BACKUP_SCHEMA_VERSIONS = new Set([1, 2, SETTINGS_BACKUP_SCHEMA_VERSION])
 
-export const MAX_SETTINGS_BACKUP_FILE_SIZE = 1024 * 1024
+// Highlights alone may hold MAX_HIGHLIGHTS_SIZE characters, some of two or three bytes.
+export const MAX_SETTINGS_BACKUP_FILE_SIZE = 6 * 1024 * 1024
 
 export const SETTINGS_IMPORT_ERROR_CODES = {
   INVALID_FILE: "invalid-file",
   UNSUPPORTED_VERSION: "unsupported-version",
+  // The highlights of the backup do not fit beside the ones here: nothing was imported.
+  HIGHLIGHTS_FULL: "highlights-full",
 }
 
 class SettingsImportError extends Error {
@@ -120,6 +124,7 @@ export const buildSettingsBackup = () => {
       hotkeysRepresentation: HOTKEYS_REPRESENTATION,
       sidebar: { expandedCategories },
       mutes,
+      highlights: exportHighlights(),
     },
   }
 
@@ -156,7 +161,7 @@ export const parseSettingsBackup = (value) => {
     throw new SettingsImportError(SETTINGS_IMPORT_ERROR_CODES.INVALID_FILE)
   }
 
-  return sanitizeSnapshot(
+  const snapshot = sanitizeSnapshot(
     {
       settings: Object.hasOwn(data.settings, "articleListLayout")
         ? { ...data.settings, articleListLayoutChosen: true }
@@ -167,15 +172,30 @@ export const parseSettingsBackup = (value) => {
     },
     backup.schemaVersion,
   )
+  return Array.isArray(data.highlights) ? { ...snapshot, highlights: data.highlights } : snapshot
 }
 
 export const applySettingsBackup = (snapshot) => {
   const sanitizedSnapshot = sanitizeSnapshot(snapshot)
   const previousSnapshot = getCurrentSnapshot()
 
+  // Added to the ones here, never in their place, and first: when they do not fit nothing changes.
+  const putHighlightsBack = keepHighlights()
+  const highlightsStatus = importHighlights(snapshot.highlights)
+  if (highlightsStatus !== "saved") {
+    throw highlightsStatus === "full"
+      ? new SettingsImportError(SETTINGS_IMPORT_ERROR_CODES.HIGHLIGHTS_FULL)
+      : new Error("The highlights were not saved")
+  }
+
   try {
     replaceSnapshot(sanitizedSnapshot)
   } catch (error) {
+    try {
+      putHighlightsBack()
+    } catch (highlightsError) {
+      console.error("The highlights were not put back:", highlightsError)
+    }
     try {
       replaceSnapshot(previousSnapshot)
     } catch (rollbackError) {

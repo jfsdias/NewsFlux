@@ -1,0 +1,347 @@
+/*
+ * Highlights and notes (docs/HIGHLIGHTS_STORAGE.md): the marks in the story, the buttons for a
+ * selected passage, the sheet of one highlight and the page with all of them. Amber is the colour of
+ * what the reader keeps, as the Saved star; a note adds a line under the words, so the two are told
+ * apart without colour.
+ */
+::highlight(nf-highlight) {
+  background-color: color-mix(in srgb, var(--nf-favorite) 30%, transparent);
+}
+
+::highlight(nf-highlight-note) {
+  background-color: color-mix(in srgb, var(--nf-favorite) 30%, transparent);
+  text-decoration: underline 2px dotted var(--nf-favorite);
+}
+
+/* Above the reader's own bar, away from the menu that the system opens beside the selection. */
+.highlight-bar {
+  position: absolute;
+  right: 8px;
+  bottom: calc(var(--nf-floating-bar-clearance) + 8px);
+  left: 8px;
+  z-index: 495;
+  display: flex;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  margin-inline: auto;
+  border: 1px solid var(--nf-glass-border, var(--color-border-2));
+  border-radius: 999px;
+  background-color: var(--nf-surface-elevated, var(--color-bg-2));
+  padding: 4px;
+  box-shadow: var(--nf-glass-shadow, 0 2px 12px rgb(0 0 0 / 12%));
+  color: var(--nf-text-primary, var(--color-text-1));
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.highlight-bar__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  padding: 0 18px;
+  color: inherit;
+  font: var(--nf-type-label);
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.highlight-bar__button .arco-icon {
+  font-size: 20px;
+}
+
+.highlight-bar__button:first-of-type .arco-icon {
+  color: var(--nf-favorite);
+}
+
+.highlight-bar__button:active {
+  background-color: var(--color-fill-2);
+}
+
+@media (hover: hover) {
+  .highlight-bar__button:hover {
+    background-color: var(--color-fill-2);
+  }
+}
+
+.highlight-bar__button:focus-visible {
+  outline: 2px solid var(--nf-accent-focus, var(--nf-focus-ring));
+  outline-offset: -2px;
+}
+
+.highlight-sheet__title:focus {
+  outline: none;
+}
+
+.highlight-sheet__quote {
+  max-height: 30dvh;
+  margin: 0 0 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-inline-start: 3px solid var(--nf-favorite);
+  padding-inline-start: 12px;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-body);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.highlight-sheet__label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-label);
+}
+
+/* 16px or more, or iPhones zoom the page when the field is touched. */
+.highlight-sheet__note.arco-textarea {
+  border-radius: var(--nf-radius-control);
+  padding: 10px 12px;
+  color: var(--nf-text-primary);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.highlight-sheet__problem {
+  margin: 8px 0 0;
+  color: var(--nf-danger, rgb(var(--danger-6)));
+  font: var(--nf-type-meta);
+}
+
+.highlight-sheet__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 12px;
+}
+
+.highlight-sheet__action {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--nf-radius-control);
+  background-color: var(--nf-surface-raised);
+  padding: 8px 12px;
+  color: var(--nf-text-primary);
+}
+
+.highlight-sheet__action .arco-icon {
+  flex: none;
+  color: var(--nf-text-secondary);
+  font-size: 18px;
+}
+
+.highlight-sheet__action--delete,
+.highlight-sheet__action--delete .arco-icon {
+  color: var(--nf-danger, rgb(var(--danger-6)));
+}
+
+.highlight-sheet__action:focus-visible,
+.highlight-list__item:focus-visible,
+.highlight-list__all:focus-visible {
+  outline: 2px solid var(--nf-focus-ring);
+  outline-offset: 2px;
+}
+
+.highlight-sheet__done.arco-btn {
+  height: 48px;
+  border-radius: var(--nf-radius-control);
+}
+
+.highlight-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.highlight-list__item {
+  display: grid;
+  box-sizing: border-box;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: var(--nf-radius-control);
+  background-color: var(--nf-surface-raised);
+  padding: 12px;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-body);
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.highlight-list__quote {
+  display: -webkit-box;
+  overflow: hidden;
+  border-inline-start: 3px solid var(--nf-favorite);
+  padding-inline-start: 10px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+
+.highlight-list__note {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-meta);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.highlight-list__note > span {
+  min-width: 0;
+}
+
+.highlight-list__status {
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-meta);
+}
+
+.highlight-list__all {
+  width: 100%;
+  min-height: 48px;
+  margin: 8px 0 0;
+  border: 0;
+  border-radius: var(--nf-radius-control);
+  background: transparent;
+  color: var(--nf-accent);
+  font: var(--nf-type-label);
+  font-weight: 600;
+}
+
+.highlights-page {
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  background-color: var(--nf-canvas);
+  padding-bottom: calc(
+    var(--nf-floating-bar-height) + var(--nf-floating-bar-inset) * 2 +
+      env(safe-area-inset-bottom, 0px)
+  );
+  color: var(--nf-text-primary);
+}
+
+.highlights-header,
+.highlights-main {
+  box-sizing: border-box;
+  max-width: 760px;
+  margin: 0 auto;
+  padding-inline: 16px;
+}
+
+.highlights-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+}
+
+.highlights-title {
+  min-width: 0;
+  margin: 0;
+  color: var(--nf-text-primary);
+  font: var(--nf-type-title-xl);
+}
+
+.highlights-header .arco-btn {
+  flex: none;
+  height: 44px;
+}
+
+.highlights-search {
+  height: 44px;
+  margin-top: 12px;
+}
+
+.highlights-story {
+  margin-top: 24px;
+}
+
+.highlights-story__title {
+  margin: 0;
+  font: var(--nf-type-card-title);
+  overflow-wrap: anywhere;
+}
+
+.highlights-story__title a {
+  display: block;
+  padding-block: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.highlights-story__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin: 0 0 8px;
+  color: var(--nf-text-secondary);
+  font: var(--nf-type-meta);
+}
+
+.highlights-story__meta a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--nf-accent);
+}
+
+.highlights-note {
+  margin: 24px 0 0;
+  color: var(--nf-text-tertiary);
+  font: var(--nf-type-meta);
+}
+
+/*
+ * The open book (a vertical fold): nothing to tap sits on the crease. A story that fills both pages
+ * has the buttons of a selected passage on the right page; the list of all highlights is two
+ * columns, one per page, with the crease between them.
+ */
+.app[data-book-fold] .article-container:not(.article-container-docked) .highlight-bar {
+  left: calc(var(--nf-fold-right) + 8px);
+}
+
+.app[data-book-fold] .highlights-page {
+  --highlights-left: calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px) - 12px);
+}
+
+.app[data-book-fold] .highlights-header {
+  max-width: var(--highlights-left);
+  margin-inline: 0;
+}
+
+.app[data-book-fold] .highlights-main {
+  display: grid;
+  grid-template-columns: minmax(0, calc(var(--highlights-left) - 16px)) minmax(0, 1fr);
+  align-items: start;
+  column-gap: calc(var(--nf-fold-right) - var(--nf-fold-left) + 40px);
+  max-width: none;
+  margin-inline: 0;
+}
+
+.app[data-book-fold] .highlights-main > :not(.highlights-story) {
+  grid-column: 1;
+}

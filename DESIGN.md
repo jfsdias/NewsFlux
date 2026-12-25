@@ -190,6 +190,17 @@ The immersive reader (`docs/design/immersive-reader.md`) is the default way a st
 - **Fold:** on the Duo open, list and story sit on opposite sides of the hinge; on a horizontal fold,
   the headline stays above the hinge (as today).
 
+### Highlights and notes
+
+- **Device only** [owner, 2026-12-25]. Highlights stay on the device, with no new service; the
+  rules are in `docs/HIGHLIGHTS_STORAGE.md`.
+- **Colour** [lead]. A mark is the amber of Saved (`--nf-favorite`) at about 30% over the text. A
+  passage with a note has a dotted underline. Never the accent.
+- **Selection buttons** [lead]. A pill bar at the bottom reads "Highlight | Note", with 48 px
+  targets.
+- **Fold** [lead]. On the Duo open, the selection buttons and sheets stay on the right page;
+  `/highlights` is two columns with the crease between them.
+
 ## 5. Browse mode: feeds
 
 ### 5.1 Rhythm

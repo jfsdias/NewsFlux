@@ -828,9 +828,13 @@ button.sources-category-chevron:focus-visible {
   align-items: start;
   max-width: none;
 }
-/* Views is two rows tall: the page beside it holds two categories, not one and a hole. */
+/* Views is two rows tall: the page beside it holds two categories, not one and a hole. With a
+   third view it is three rows tall, and the page beside it holds three. */
 .app[data-book-fold] .sources-body > [aria-busy] > .sources-views {
   grid-row: span 2;
+}
+.app[data-book-fold] .sources-body > [aria-busy] > .sources-views:has(li:nth-child(3)) {
+  grid-row: span 3;
 }
 .app[data-book-fold] .sources-chip {
   min-height: 44px;

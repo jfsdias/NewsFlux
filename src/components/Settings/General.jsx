@@ -70,7 +70,7 @@ const General = () => {
       Message.success(polyglot.t("settings.settings_import_success"))
       globalThis.setTimeout(() => globalThis.location.reload(), 600)
     } catch (error) {
-      Message.error(polyglot.t("settings.settings_import_error"))
+      Message.error(getSettingsImportErrorMessage(error))
       return Promise.reject(error)
     }
   }
@@ -78,6 +78,10 @@ const General = () => {
   const getSettingsImportErrorMessage = (error) => {
     if (error?.code === SETTINGS_IMPORT_ERROR_CODES.UNSUPPORTED_VERSION) {
       return polyglot.t("settings.settings_import_unsupported_version")
+    }
+
+    if (error?.code === SETTINGS_IMPORT_ERROR_CODES.HIGHLIGHTS_FULL) {
+      return polyglot.t("highlights.full")
     }
 
     if (error?.code === SETTINGS_IMPORT_ERROR_CODES.INVALID_FILE) {
