@@ -24,6 +24,8 @@ import "@/components/Mutes/Mutes.css"
 
 // No feed has this id.
 const ALL_SOURCES = 0
+// Every row of the sources is rendered: the windowed list of Arco takes them all for the same height.
+const WHOLE_LIST = { threshold: null }
 
 // Settings > Reading > Mutes: add a word or phrase, for every source or one, see the active mutes
 // with their remaining time and unmute. Whole sources are muted from the entry and reader menus.
@@ -79,11 +81,10 @@ const Mutes = () => {
             aria-label={polyglot.t("mutes.where_label")}
             className="mute-add-form__source"
             disabled={!scope}
-            triggerProps={{ className: "mute-source-select-popup" }}
             renderFormat={() => feed?.title ?? polyglot.t("mutes.where_all")}
+            triggerProps={{ className: "mute-source-select-popup" }}
             value={feed?.id ?? ALL_SOURCES}
-            // Every row is there: the windowed list of Arco takes them all for the same height.
-            virtualListProps={{ threshold: null }}
+            virtualListProps={WHOLE_LIST}
             filterOption={(inputValue, option) =>
               includesIgnoreCase(option.props.children, inputValue)
             }
