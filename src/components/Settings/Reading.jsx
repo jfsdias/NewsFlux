@@ -379,7 +379,12 @@ const Reading = () => {
           description={polyglot.t("settings.app_tour_description")}
           title={polyglot.t("settings.app_tour_label")}
         >
-          <Button data-testid="setting-app-tour" size="small" onClick={showTourAgain}>
+          <Button
+            className="settings-touch-target"
+            data-testid="setting-app-tour"
+            size="small"
+            onClick={showTourAgain}
+          >
             {polyglot.t("settings.app_tour_action")}
           </Button>
         </SettingItem>

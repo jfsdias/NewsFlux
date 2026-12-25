@@ -387,4 +387,9 @@
     min-height: var(--mobile-form-control-size);
     touch-action: manipulation;
   }
+
+  /* "Go to page" under the list of sources. */
+  .settings-modal .arco-pagination-jumper-input {
+    width: var(--mobile-form-control-size);
+  }
 }
