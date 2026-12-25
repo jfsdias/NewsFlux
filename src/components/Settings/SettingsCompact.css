@@ -354,16 +354,10 @@
 
   .settings-compact .setting-row > .setting-control:has(> .input-select) {
     flex: none;
-    width: min(9.25rem, calc(100% - 132px));
-  }
-}
-
-/* From 600px up there is room for the longest value, a font's name. */
-@media (min-width: 600px) {
-  .settings-compact .setting-row > .setting-control:has(> .input-select) {
     width: min(11.5rem, calc(100% - 132px));
   }
 
+  /* The whole control is the select: the longest value, a font's name, needs it. */
   .settings-compact .setting-control > .input-select {
     margin-left: 0;
     width: 100%;
