@@ -8,7 +8,12 @@ import { dataState } from "@/store/dataState"
 import { settingsState } from "@/store/settingsState"
 import { buildBriefingBody, validateBriefingResponse } from "@/utils/ai-task-contract"
 import { settleTaskState } from "@/utils/ai-task-state"
-import { buildSummaryProfile, resolveSummaryModel } from "@/utils/article-intelligence-profile"
+import {
+  answeringModelLabel,
+  buildSummaryProfile,
+  MODEL_SETTING_KEYS,
+  resolveTaskRouting,
+} from "@/utils/article-intelligence-profile"
 import { requestErrorCode } from "@/utils/article-summary-errors"
 import { getAuthSessionKey } from "@/utils/auth"
 import {
@@ -22,7 +27,7 @@ import {
 const idleFor = (key) => ({ key, visible: false, status: "idle" })
 
 const SETTING_KEYS = [
-  "aiSummaryModel",
+  ...MODEL_SETTING_KEYS,
   "aiSummaryLanguage",
   "aiSummaryLength",
   "aiSummaryFocus",
@@ -91,9 +96,9 @@ const useEssentialsBriefing = (items) => {
       if (!isCurrent()) {
         return
       }
-      // The saved summary model; an unavailable choice is an error, never another model.
-      const selection = resolveSummaryModel(settings.aiSummaryModel, catalog)
-      if (!selection.modelId) {
+      // The saved summary model and its backup; an unavailable choice is an error, never replaced.
+      const routing = resolveTaskRouting(settings, catalog)
+      if (!routing.modelId) {
         finish({ status: "model_unavailable" })
         return
       }
@@ -103,10 +108,9 @@ const useEssentialsBriefing = (items) => {
       const result = await requestArticleTask({
         entryId: entryIds[0],
         signal: controller.signal,
-        buildBody: (requestId) =>
-          buildBriefingBody({ requestId, modelId: selection.modelId, entryIds, language }),
+        buildBody: (requestId) => buildBriefingBody({ requestId, routing, entryIds, language }),
         validate: validateBriefingResponse,
-        options: { entryIds, modelId: selection.modelId, language },
+        options: { entryIds, routing, language },
       })
       if (!result) {
         cancel()
@@ -130,7 +134,7 @@ const useEssentialsBriefing = (items) => {
       const finished = {
         status: result.result.status,
         briefing: result.result,
-        modelLabel: selection.entry.label,
+        modelLabel: answeringModelLabel(routing, result.result, catalog),
       }
       storeCachedBriefing(key, { ...finished })
       finish(finished)

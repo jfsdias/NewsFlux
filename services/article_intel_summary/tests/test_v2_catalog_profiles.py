@@ -278,6 +278,8 @@ class SummaryV2HTTPTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["summary_languages"], ["pt-BR", "original", "en", "es"])
         self.assertEqual(response.json()["summary_languages"], list(LANGUAGES))
+        # Tasks take a backup: the page names one only when the server says so.
+        self.assertIs(response.json()["task_fallback"], True)
 
     def test_english_and_spanish_are_dispatched_per_request_and_never_shared(self) -> None:
         s5 = RecordingAdapter("s5")

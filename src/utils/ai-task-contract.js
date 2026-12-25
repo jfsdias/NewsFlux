@@ -38,32 +38,43 @@ const hasExactKeys = (value, keys) =>
   Object.keys(value).length === keys.length &&
   keys.every((key) => key in value)
 
-export const buildBriefingBody = ({ requestId, modelId, entryIds, language }) => ({
+// The model asked, and the one other model that may answer in its place (named with its consent).
+const modelFields = ({ modelId, fallbackModelId, consent }) => ({
+  model_id: modelId,
+  ...(fallbackModelId && {
+    fallback_model_id: fallbackModelId,
+    fallback_consent: { paid: consent.paid, cross_provider: consent.cross_provider },
+  }),
+})
+
+export const buildBriefingBody = ({ requestId, routing, entryIds, language }) => ({
   schema_version: "4",
   request_id: requestId,
   task: "briefing",
-  model_id: modelId,
+  ...modelFields(routing),
   entry_ids: entryIds,
   language,
 })
 
-export const buildTranslationBody = ({ requestId, modelId, targetLanguage, chunkIndex }) => ({
+export const buildTranslationBody = ({ requestId, routing, targetLanguage, chunkIndex }) => ({
   schema_version: "4",
   request_id: requestId,
   task: "translate",
-  model_id: modelId,
+  ...modelFields(routing),
   target_language: targetLanguage,
   chunk_index: chunkIndex,
 })
 
-const validProvenance = (provenance, modelId) =>
+const validProvenance = (provenance, { modelId, fallbackModelId }) =>
   hasExactKeys(provenance, PROVENANCE_KEYS) &&
   // The backend reads only its own authorized Miniflux snapshot.
   provenance.content_origin === "ORIGINAL_MINIFLUX" &&
   FINGERPRINT_PATTERN.test(provenance.content_fingerprint ?? "") &&
   provenance.model_id === modelId &&
   provenance.task_version === "ai-task-v1" &&
-  provenance.fallback_used === false &&
+  // Another model answers only where the request named it.
+  (provenance.fallback_used === false ||
+    (provenance.fallback_used === true && Boolean(fallbackModelId))) &&
   ["provider_id", "effective_model_id", "prompt_version"].every(
     (key) => provenance[key] === null || isText(provenance[key], 128),
   )
@@ -71,7 +82,7 @@ const validProvenance = (provenance, modelId) =>
 const validLimitations = (value) =>
   Array.isArray(value) && value.length <= 8 && value.every((item) => isText(item, 500))
 
-export const validateBriefingResponse = (payload, { requestId, entryIds, modelId, language }) => {
+export const validateBriefingResponse = (payload, { requestId, entryIds, routing, language }) => {
   if (
     !hasExactKeys(payload, [
       "schema_version",
@@ -99,7 +110,7 @@ export const validateBriefingResponse = (payload, { requestId, entryIds, modelId
     !Array.isArray(payload.bullets) ||
     payload.bullets.length > 5 ||
     !validLimitations(payload.limitations) ||
-    !validProvenance(payload.provenance, modelId)
+    !validProvenance(payload.provenance, routing)
   ) {
     return null
   }
@@ -139,7 +150,7 @@ const validBlock = (block) =>
 
 export const validateTranslationResponse = (
   payload,
-  { requestId, entryId, modelId, targetLanguage, chunkIndex },
+  { requestId, entryId, routing, targetLanguage, chunkIndex },
 ) => {
   if (
     !hasExactKeys(payload, [
@@ -171,7 +182,7 @@ export const validateTranslationResponse = (
     !payload.blocks.every((block) => validBlock(block)) ||
     new Set(payload.blocks.map((block) => block.id)).size !== payload.blocks.length ||
     !validLimitations(payload.limitations) ||
-    !validProvenance(payload.provenance, modelId)
+    !validProvenance(payload.provenance, routing)
   ) {
     return null
   }

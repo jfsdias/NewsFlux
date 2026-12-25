@@ -134,7 +134,7 @@
         "effective_model_id": { "type": ["string", "null"], "maxLength": 128 },
         "prompt_version": { "type": ["string", "null"], "maxLength": 128 },
         "task_version": { "const": "ai-task-v1" },
-        "fallback_used": { "const": false }
+        "fallback_used": { "type": "boolean" }
       }
     }
   }

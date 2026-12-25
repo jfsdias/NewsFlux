@@ -39,7 +39,12 @@ const briefing = (changes = {}) => ({
   provenance: provenance(),
   ...changes,
 })
-const briefingOptions = { requestId, entryIds: [11, 12, 13], modelId: "s5-free", language: "pt-BR" }
+const briefingOptions = {
+  requestId,
+  entryIds: [11, 12, 13],
+  routing: { modelId: "s5-free" },
+  language: "pt-BR",
+}
 const block = (changes = {}) => ({
   id: "b1",
   kind: "paragraph",
@@ -71,7 +76,7 @@ const translation = (changes = {}) => ({
 const translationOptions = {
   requestId,
   entryId: 42,
-  modelId: "s5-free",
+  routing: { modelId: "s5-free" },
   targetLanguage: "en",
   chunkIndex: 0,
 }
@@ -79,7 +84,7 @@ const translationOptions = {
 test("request bodies carry closed identifiers only", () => {
   const brief = buildBriefingBody({
     requestId,
-    modelId: "s5-free",
+    routing: { modelId: "s5-free" },
     entryIds: [11, 12],
     language: "original",
   })
@@ -94,7 +99,7 @@ test("request bodies carry closed identifiers only", () => {
   assert.equal(brief.schema_version, "4")
   const translate = buildTranslationBody({
     requestId,
-    modelId: "s5-free",
+    routing: { modelId: "s5-free" },
     targetLanguage: "de",
     chunkIndex: 3,
   })
@@ -107,6 +112,47 @@ test("request bodies carry closed identifiers only", () => {
     chunk_index: 3,
   })
   assert.doesNotMatch(JSON.stringify([brief, translate]), /title|text|content|url|prompt/u)
+})
+
+test("a backup is named with its consent, and only then may it have answered", () => {
+  const routing = {
+    modelId: "s5-free",
+    entry: { label: "S5" },
+    fallbackModelId: "backup",
+    consent: { paid: false, cross_provider: true },
+  }
+  const named = {
+    fallback_model_id: "backup",
+    fallback_consent: { paid: false, cross_provider: true },
+  }
+  const { fallback_model_id: briefingBackup, fallback_consent: briefingConsent } =
+    buildBriefingBody({ requestId, routing, entryIds: [11, 12], language: "original" })
+  assert.deepEqual({ fallback_model_id: briefingBackup, fallback_consent: briefingConsent }, named)
+  assert.deepEqual(
+    buildTranslationBody({ requestId, routing, targetLanguage: "en", chunkIndex: 0 }),
+    {
+      schema_version: "4",
+      request_id: requestId,
+      task: "translate",
+      model_id: "s5-free",
+      ...named,
+      target_language: "en",
+      chunk_index: 0,
+    },
+  )
+
+  const byBackup = provenance({ fallback_used: true })
+  const cases = [
+    [validateBriefingResponse, briefing, briefingOptions],
+    [validateTranslationResponse, translation, translationOptions],
+  ]
+  for (const [validate, document, options] of cases) {
+    assert.ok(validate(document({ provenance: byBackup }), { ...options, routing }))
+    assert.ok(validate(document(), { ...options, routing }))
+    assert.equal(validate(document({ provenance: byBackup }), options), null)
+    const unclear = provenance({ fallback_used: "yes" })
+    assert.equal(validate(document({ provenance: unclear }), { ...options, routing }), null)
+  }
 })
 
 test("a briefing must describe exactly the request and cite only its entries", () => {

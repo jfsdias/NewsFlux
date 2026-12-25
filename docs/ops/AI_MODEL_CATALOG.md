@@ -139,6 +139,9 @@ categories, read and starred.
 - Without a fallback, the Reader keeps using the unchanged v2 contract, which never falls back.
 - With a fallback, it sends v3: `primary_model_id`, `fallback_model_id`, `fallback_consent`
   (`paid`, `cross_provider`), and the profile.
+- The on-tap tasks (v4: Essentials briefing, translation) take the same pair as optional fields, when the
+  catalog says `task_fallback: true`. The policy below is the same code for summaries and tasks. For a long
+  translation, once the fallback answered one part, the Reader asks it first for the remaining ones.
 
 ### Policy (server-enforced)
 

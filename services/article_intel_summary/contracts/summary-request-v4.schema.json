@@ -2,17 +2,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://newsflux.example/schemas/article-summary-request-v4.json",
   "title": "NewsFlux on-tap AI task request v4 (Essentials briefing, article translation)",
-  "description": "Closed identifiers only: one catalog model, the task and its closed options. Never prompts, aliases, article text or URLs. The route entry is the briefing's first entry or the entry to translate.",
+  "description": "Closed identifiers only: one catalog model with an optional backup (same rules as v3), the task and its closed options. Never prompts, aliases, article text or URLs. The route entry is the briefing's first entry or the entry to translate.",
   "oneOf": [
     {
       "type": "object",
       "additionalProperties": false,
       "required": ["schema_version", "request_id", "task", "model_id", "entry_ids", "language"],
+      "dependentRequired": {
+        "fallback_model_id": ["fallback_consent"],
+        "fallback_consent": ["fallback_model_id"]
+      },
       "properties": {
         "schema_version": { "const": "4" },
         "request_id": { "type": "string", "format": "uuid" },
         "task": { "const": "briefing" },
         "model_id": { "$ref": "#/$defs/modelId" },
+        "fallback_model_id": { "$ref": "#/$defs/modelId" },
+        "fallback_consent": { "$ref": "#/$defs/fallbackConsent" },
         "entry_ids": {
           "type": "array",
           "minItems": 2,
@@ -34,11 +40,17 @@
         "target_language",
         "chunk_index"
       ],
+      "dependentRequired": {
+        "fallback_model_id": ["fallback_consent"],
+        "fallback_consent": ["fallback_model_id"]
+      },
       "properties": {
         "schema_version": { "const": "4" },
         "request_id": { "type": "string", "format": "uuid" },
         "task": { "const": "translate" },
         "model_id": { "$ref": "#/$defs/modelId" },
+        "fallback_model_id": { "$ref": "#/$defs/modelId" },
+        "fallback_consent": { "$ref": "#/$defs/fallbackConsent" },
         "target_language": { "enum": ["en", "pt-BR", "es", "fr", "de", "it"] },
         "chunk_index": { "type": "integer", "minimum": 0, "maximum": 63 }
       }
@@ -48,6 +60,15 @@
     "modelId": {
       "type": "string",
       "pattern": "^(?!(?:auto|none)$)[a-z0-9][a-z0-9._-]{0,63}$"
+    },
+    "fallbackConsent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["paid", "cross_provider"],
+      "properties": {
+        "paid": { "type": "boolean" },
+        "cross_provider": { "type": "boolean" }
+      }
     }
   }
 }

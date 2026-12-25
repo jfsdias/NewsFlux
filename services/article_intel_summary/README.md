@@ -134,10 +134,18 @@ only its own authorized Miniflux snapshot, never text recovered in the browser. 
 
 `POST /api/ai/v1/entries/{entry_id}/summary` also accepts `schema_version: "4"` with a `task`
 (`contracts/summary-request-v4.schema.json`, response `contracts/summary-response-v4.schema.json`). It reuses
-the same route, Caddy matcher, Miniflux authorization, model catalog (`model_id`, one selected model, never a
-fallback), budget ledger, rate limits, error schema and stale-snapshot checks. The browser still sends closed
-identifiers only; `tasks.py` owns every instruction. No new environment variable, service or persistent
-storage is needed, and nothing runs unless the reader taps.
+the same route, Caddy matcher, Miniflux authorization, model catalog (`model_id`), budget ledger, rate limits,
+error schema and stale-snapshot checks. The browser still sends closed identifiers only; `tasks.py` owns every
+instruction. No new environment variable, service or persistent storage is needed, and nothing runs unless the
+reader taps.
+
+A task uses the selected model only, unless the request also names a backup: `fallback_model_id` with
+`fallback_consent` (`paid`, `cross_provider`), both or neither. The backup follows every rule of the v3 fallback
+(one attempt, transient failures only, verified providers, consent, content re-read before the attempt; see
+`docs/ops/AI_MODEL_CATALOG.md`), and `provenance.fallback_used` says that it wrote the answer. The catalog
+announces this with `task_fallback: true`; a server without that field answers `422 INVALID_REQUEST` to the two
+fields, so a Reader must not send them to it. The text sent, and the number of parts of a translation, fit both
+models: a Reader may send the same pair in the other order for the remaining parts.
 
 - `task: "briefing"` with `entry_ids` (2 to 8, the route entry first) and the summary `language`
   (`pt-BR` or `original`). Each entry is authorized with the request's own key; the model sees only each
@@ -151,8 +159,8 @@ storage is needed, and nothing runs unless the reader taps.
   chunks that fit the selected model's input and output limits. Code blocks are returned verbatim and never
   sent to the model; URLs (and literal `[[L1]]`-like text) are replaced by `[[L1]]`-style placeholders and
   restored afterwards. A URL the model writes itself and a placeholder outside the source's range are removed,
-  so the output carries no link that is not in the source. Each chunk is one request and one model call; the
-  response must translate exactly the chunk's blocks. An article above 64 chunks is `insufficient`. The Reader
+  so the output carries no link that is not in the source. Each chunk is one request and one model call (two when
+  the backup is asked); the response must translate exactly the chunk's blocks. An article above 64 chunks is `insufficient`. The Reader
   asks for chunks one at a time after a tap, at most 24 per tap (a longer article pauses with "Continue", so
   one tap cannot drain the shared rate and token limits), and keeps what was translated when a chunk fails.
 
