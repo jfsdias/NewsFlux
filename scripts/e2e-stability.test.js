@@ -358,7 +358,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("MORNING-DESK-")).length, 8)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HIGHLIGHT-")).length, 13)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-CHIPS-")).length, 10)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FLICK-TAP-")).length, 3)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("FLICK-TAP-")).length, 4)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-HOLD-")).length, 17)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("READER-SUMMARIZE-")).length, 8)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("CATCH-UP-")).length, 1)

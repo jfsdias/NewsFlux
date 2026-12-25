@@ -16,7 +16,8 @@ const setRef = (ref, node) => {
  *
  * It answers `null` itself instead of returning a cleanup: Arco's Trigger wraps the ref of a list
  * row in a new function on every render and ignores what the ref returns, so a cleanup would never
- * run and each render would add its own listeners.
+ * run and each render would add its own listeners. A row also renders while it is being swiped, so
+ * the touch under way outlives the listeners.
  *
  * @param {object} [options]
  * @param {(target: EventTarget, touch: Touch) => boolean} [options.canClaim]
@@ -30,6 +31,7 @@ const useSidewaysTouchClaim = ({ canClaim, enabled = true, ref: outerRef } = {})
   }, [canClaim])
 
   const releaseRef = useRef(/** @type {(() => void) | null} */ (null))
+  const touchRef = useRef(null)
   return useCallback(
     (node) => {
       releaseRef.current?.()
@@ -37,6 +39,7 @@ const useSidewaysTouchClaim = ({ canClaim, enabled = true, ref: outerRef } = {})
         node && enabled && dropsTapAfterFlick()
           ? claimSidewaysTouches(node, {
               canClaim: (target, touch) => canClaimRef.current?.(target, touch) ?? true,
+              touchRef,
             })
           : null
       setRef(outerRef, node)

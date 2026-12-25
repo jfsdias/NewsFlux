@@ -72,6 +72,39 @@ test("FLICK-TAP-1-420: a list row cancels a sideways touch, never a scroll or an
   ).toBe(false)
 })
 
+test("FLICK-TAP-4-420: a row cancels every move of a real swipe, though it renders at each one", async ({
+  openApp,
+}) => {
+  const { page } = await openApp({
+    path: "/all",
+    ...PHONE,
+    touch: true,
+    settings: { showStatus: "all" },
+  })
+  const row = page.locator(".article-entry-card-shell.entry-swipe-enabled").first()
+  await expect(row).toBeVisible()
+  await page.evaluate(() => {
+    globalThis.nfMoves = []
+    globalThis.addEventListener("touchmove", (event) =>
+      globalThis.nfMoves.push(event.defaultPrevented), {passive: true},
+    )
+  })
+  const { x, y, width, height } = await row.boundingBox()
+  const client = await page.context().newCDPSession(page)
+  const at = (offset) => [{ id: 1, x: x + width - 40 - offset, y: y + height / 2 }]
+  await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) })
+  for (const offset of [16, 28, 40, 52, 60]) {
+    await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(offset) })
+    await page.waitForTimeout(40)
+  }
+  // The row follows the finger: it did render under it.
+  await expect(row).toHaveAttribute("data-swipe-action", /.*/)
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  const moves = await page.evaluate(() => globalThis.nfMoves)
+  expect(moves.length).toBeGreaterThanOrEqual(4)
+  expect(moves).not.toContain(false)
+})
+
 const WIDE = `<pre>${"a line of invented code that is much wider than a phone ".repeat(6)}</pre>`
 const TEXT = "<p>One more line of an invented story, long enough to have to scroll.</p>".repeat(12)
 

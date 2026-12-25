@@ -723,6 +723,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "FLICK-TAP-1-420", state: "PASSED" },
   { id: "FLICK-TAP-2-420", state: "PASSED" },
   { id: "FLICK-TAP-3-420", state: "PASSED" },
+  { id: "FLICK-TAP-4-420", state: "PASSED" },
   { id: "READER-STYLE-1-420", state: "PASSED" },
   { id: "READER-STYLE-2-416", state: "PASSED" },
   { id: "READER-STYLE-3-951", state: "PASSED" },

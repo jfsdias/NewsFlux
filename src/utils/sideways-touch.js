@@ -47,23 +47,27 @@ export const isSidewaysMove = ({ dx, dy }) => Math.abs(dx) > Math.abs(dy)
  * @param {(target: EventTarget, touch: Touch) => boolean} [options.canClaim] - Called as a finger
  *   goes down; false leaves the whole touch to the browser.
  * @param {boolean} [options.everyDirection] - For `touch-action: none`: vertical moves too.
+ * @param {{ current: { claimed: boolean | null, x: number, y: number } | null }} [options.touchRef]
+ *   The touch under way. A caller that removes and adds the listeners while a finger is down passes
+ *   the same one each time, and the decision holds.
  * @returns {() => void} Removes the listeners.
  */
-export const claimSidewaysTouches = (element, { canClaim, everyDirection = false } = {}) => {
-  /** @type {{ claimed: boolean | null, x: number, y: number } | null} */
-  let touch = null
-
+export const claimSidewaysTouches = (
+  element,
+  { canClaim, everyDirection = false, touchRef = { current: null } } = {},
+) => {
   const handleStart = (event) => {
     const [first] = event.touches
-    touch =
+    touchRef.current =
       event.touches.length === 1 && (canClaim?.(event.target, first) ?? true)
         ? { claimed: null, x: first.clientX, y: first.clientY }
         : null
   }
 
   const handleMove = (event) => {
+    const touch = touchRef.current
     if (!touch || event.touches.length !== 1) {
-      touch = null
+      touchRef.current = null
       return
     }
     if (touch.claimed === null) {
@@ -78,7 +82,7 @@ export const claimSidewaysTouches = (element, { canClaim, everyDirection = false
   }
 
   const handleEnd = () => {
-    touch = null
+    touchRef.current = null
   }
 
   element.addEventListener("touchstart", handleStart, { passive: true })

@@ -68,3 +68,26 @@ test("a row under Arco's Dropdown keeps one set of listeners however often it re
   assert.equal(counts.touchmove, 0)
   assert.equal(shown, null)
 })
+
+test("a row that renders while it is being swiped keeps cancelling that touch", async () => {
+  const view = await render(createElement(Row, { enabled: true, label: "0" }))
+  const row = view.container.querySelector("[data-row]")
+  const send = (type, x, y) => {
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    event.touches = [{ clientX: x, clientY: y }]
+    row.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  send("touchstart", 200, 100)
+  assert.equal(send("touchmove", 188, 101), true)
+  for (let turn = 1; turn <= 3; turn += 1) {
+    await act(() => view.rerender(createElement(Row, { enabled: true, label: `${turn}` })))
+    assert.equal(send("touchmove", 188 - turn * 20, 101), true)
+  }
+  // The next touch is decided afresh.
+  send("touchstart", 200, 100)
+  assert.equal(send("touchmove", 201, 120), false)
+  await act(() => view.rerender(createElement(Row, { enabled: true, label: "4" })))
+  assert.equal(send("touchmove", 120, 121), false)
+  await view.unmount()
+})
