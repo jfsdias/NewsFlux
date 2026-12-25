@@ -591,6 +591,8 @@ const validateModelCatalogV2 = (payload) => {
       fallback.id !== payload.default_model_id
         ? fallback.id
         : null,
+    // Tasks (briefing, translation) take a backup too. Absent on an older server, which refuses one.
+    taskFallback: payload.task_fallback === true,
     discoveryStatus: payload.discovery.status,
     // Absent on a server from before "en" and "es": see serverSummaryLanguages.
     summaryLanguages: Array.isArray(payload.summary_languages)

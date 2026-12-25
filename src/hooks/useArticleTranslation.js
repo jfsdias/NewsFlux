@@ -13,7 +13,12 @@ import { settingsState } from "@/store/settingsState"
 import { setTranslationLanguage, translationLanguageState } from "@/store/translationLanguageState"
 import { buildTranslationBody, validateTranslationResponse } from "@/utils/ai-task-contract"
 import { advanceTranslationRun, isRunVersionStale, settleTaskState } from "@/utils/ai-task-state"
-import { resolveSummaryModel } from "@/utils/article-intelligence-profile"
+import {
+  answeringModelLabel,
+  MODEL_SETTING_KEYS,
+  resolveTaskRouting,
+  routingAfterAnswer,
+} from "@/utils/article-intelligence-profile"
 import { requestErrorCode } from "@/utils/article-summary-errors"
 import {
   buildTranslationView,
@@ -34,6 +39,7 @@ import {
 import { SUMMARY_ENGINE_DEVICE } from "@/utils/shortcut-summary"
 
 const IDLE = { key: null, view: "original", status: "idle" }
+const SETTING_KEYS = ["aiSummaryEngine", ...MODEL_SETTING_KEYS]
 
 /**
  * On-tap AI translation of the open article. Nothing is sent until the reader chooses Translate;
@@ -46,9 +52,7 @@ const IDLE = { key: null, view: "original", status: "idle" }
  */
 const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision }) => {
   const auth = useStore(authState)
-  const { aiSummaryEngine, aiSummaryModel } = useStore(settingsState, {
-    keys: ["aiSummaryEngine", "aiSummaryModel"],
-  })
+  const settings = useStore(settingsState, { keys: SETTING_KEYS })
   const targetLanguage = useStore(translationLanguageState)
   const authSessionKey = getAuthSessionKey(auth)
   const entryId = Number(activeContent?.id)
@@ -63,7 +67,7 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
   // The other engine, asked for one article only: `{ entryId, device }`.
   const [asked, setAsked] = useState(null)
   const prefersDevice =
-    asked?.entryId === entryId ? asked.device : aiSummaryEngine === SUMMARY_ENGINE_DEVICE
+    asked?.entryId === entryId ? asked.device : settings.aiSummaryEngine === SUMMARY_ENGINE_DEVICE
   const onDevice = deviceReady && (prefersDevice || !serverReady)
   const canTranslate =
     (serverReady || onDevice) &&
@@ -78,9 +82,11 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
         entryId,
         entryVersion,
         targetLanguage: language,
-        modelPreference: device ? SUMMARY_ENGINE_DEVICE : aiSummaryModel,
+        modelPreference: device
+          ? SUMMARY_ENGINE_DEVICE
+          : MODEL_SETTING_KEYS.map((name) => settings[name] ?? null),
       }),
-    [aiSummaryModel, authSessionKey, contentVersion, entryId, onDevice, sessionRevision],
+    [authSessionKey, contentVersion, entryId, onDevice, sessionRevision, settings],
   )
   const key = keyFor(targetLanguage)
   // The feed's short version Miniflux holds while unsaved fetched content is on screen.
@@ -226,9 +232,9 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
         if (!isCurrent()) {
           return
         }
-        // The saved summary model; an unavailable choice is an error, never another model.
-        const selection = resolveSummaryModel(aiSummaryModel, catalog)
-        if (!selection.modelId) {
+        // The saved summary model and its backup; an unavailable choice is an error, never replaced.
+        let routing = resolveTaskRouting(settings, catalog)
+        if (!routing.modelId) {
           stop({ status: "model_unavailable" })
           return
         }
@@ -259,6 +265,7 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
             return
           }
           const chunkIndex = index
+          const pair = routing
           sent += 1
           const result = await requestArticleTask({
             entryId,
@@ -266,12 +273,12 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
             buildBody: (requestId) =>
               buildTranslationBody({
                 requestId,
-                modelId: selection.modelId,
+                routing: pair,
                 targetLanguage: language,
                 chunkIndex,
               }),
             validate: validateTranslationResponse,
-            options: { entryId, modelId: selection.modelId, targetLanguage: language, chunkIndex },
+            options: { entryId, routing: pair, targetLanguage: language, chunkIndex },
           })
           if (!result) {
             cancel()
@@ -308,7 +315,13 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
             stale()
             return
           }
-          progress = { ...merged, modelLabel: selection.entry.label }
+          // Every model that wrote a part is named under the translation.
+          const labels = new Set([
+            ...(progress?.modelLabels ?? []),
+            answeringModelLabel(pair, result.result, catalog),
+          ])
+          progress = { ...merged, modelLabels: [...labels], modelLabel: [...labels].join(" + ") }
+          routing = routingAfterAnswer(pair, result.result, catalog)
           storeCachedTranslation(runKey, progress)
           index = nextMissingChunk(progress)
           if (index === null) {
@@ -323,7 +336,7 @@ const useArticleTranslation = ({ activeContent, routeEntryId, sessionRevision })
         }
       }
     },
-    [aiSummaryModel, canTranslate, contentVersion, entryId, keyFor, onDevice],
+    [canTranslate, contentVersion, entryId, keyFor, onDevice, settings],
   )
 
   const showCached = useCallback((nextKey, fromShortVersion = false) => {

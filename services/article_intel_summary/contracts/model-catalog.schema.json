@@ -21,6 +21,7 @@
     "default_fallback_model_id": {
       "anyOf": [{ "$ref": "#/$defs/modelId" }, { "type": "null" }]
     },
+    "task_fallback": { "const": true },
     "profile_version": { "const": "summary-profile-v1" },
     "default_profile": { "type": "object" },
     "summary_languages": {

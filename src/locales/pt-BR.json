@@ -711,7 +711,7 @@
     "price_gateway_only": "Preço publicado apenas pelo gateway: US$ %{input} / %{output} por milhão de tokens (não aprovado)",
     "price_mismatch": "Preço não pôde ser confirmado (operador e gateway diferem)",
     "fallback_label": "Modelo de contingência",
-    "fallback_description": "Opcional. Usado no máximo uma vez, somente se o modelo principal estiver temporariamente indisponível (tempo esgotado, limite de requisições, erro do gateway). Nunca usado para requisições recusadas, inválidas ou pagas que você não autorizou.",
+    "fallback_description": "Opcional, para resumos, o resumo do Início e traduções. Consultado no máximo uma vez por pedido, somente se o modelo principal estiver temporariamente indisponível (tempo esgotado, limite de requisições, erro do gateway). Nunca usado para requisições recusadas, inválidas ou pagas que você não autorizou.",
     "fallback_none": "Sem contingência",
     "fallback_allow_paid": "Permitir uma contingência paga (conta no orçamento de IA)",
     "fallback_allow_cross_provider": "Permitir uma contingência de outro provedor (%{primary} → %{fallback}); o texto do artigo seria enviado a esse provedor",

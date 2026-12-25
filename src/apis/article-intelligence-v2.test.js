@@ -529,7 +529,8 @@ test("v2 summary provenance accepts a dynamic model id only when it matches the 
 
 // --- Primary / fallback (request + response v3) ------------------------------------------------
 
-const { resolveSummaryRouting } = await import("@/utils/article-intelligence-profile")
+const { answeringModelLabel, resolveSummaryRouting, resolveTaskRouting, routingAfterAnswer } =
+  await import("@/utils/article-intelligence-profile")
 
 const v3Response = (requestId, provenance = {}, changes = {}) => {
   const base = v2Response(requestId)
@@ -630,6 +631,58 @@ test("routing: Automatic follows the operator's default and backup, a chosen mod
     resolveSummaryRouting({ ...own, aiSummaryFallbackModel: "none" }, catalog).fallbackModelId,
     null,
   )
+})
+
+test("routing: a task has the summary's pair, but only where the server takes a backup for it", () => {
+  const catalog = {
+    default_model_id: "free-a",
+    default_fallback_model_id: "free-b",
+    taskFallback: true,
+    models: ["free-a", "free-b"].map((id) => ({ id, label: `Model ${id}`, available: true })),
+  }
+  const settings = { aiSummaryModel: "auto" }
+  const routing = resolveTaskRouting(settings, catalog)
+  assert.deepEqual(routing, resolveSummaryRouting(settings, catalog))
+  assert.equal(routing.fallbackModelId, "free-b")
+  const older = resolveTaskRouting(settings, { ...catalog, taskFallback: false })
+  assert.equal(older.modelId, "free-a")
+  assert.equal(older.fallbackModelId, null)
+  assert.equal(resolveTaskRouting({ aiSummaryModel: "gone" }, catalog).modelId, null)
+
+  const byMain = { provenance: { fallback_used: false } }
+  const byBackup = { provenance: { fallback_used: true } }
+  assert.equal(answeringModelLabel(routing, byMain, catalog), "Model free-a")
+  assert.equal(answeringModelLabel(routing, byBackup, catalog), "Model free-b")
+
+  // The one that answered is asked first for the next part, with the other behind it; and back.
+  assert.equal(routingAfterAnswer(routing, byMain, catalog), routing)
+  const next = routingAfterAnswer(routing, byBackup, catalog)
+  assert.deepEqual([next.modelId, next.fallbackModelId], ["free-b", "free-a"])
+  assert.deepEqual(next.consent, { paid: true, cross_provider: true })
+  assert.equal(answeringModelLabel(next, byMain, catalog), "Model free-b")
+  assert.equal(answeringModelLabel(next, byBackup, catalog), "Model free-a")
+  assert.equal(routingAfterAnswer(next, byBackup, catalog).modelId, "free-a")
+  // A paid backup is never asked first, however often it had to answer.
+  const [main, backup] = catalog.models
+  const paid = { ...catalog, models: [main, { ...backup, requiresPaidAuthorization: true }] }
+  assert.equal(routingAfterAnswer(routing, byBackup, paid), routing)
+})
+
+test("v2 catalog: tasks take a backup only when the server says so", async () => {
+  installFetchDispatcher()
+  try {
+    for (const [served, expected] of [
+      [{}, false],
+      [{ task_fallback: true }, true],
+      [{ task_fallback: "yes" }, false],
+    ]) {
+      fetchImplementation = async () => Response.json(catalogV2(served))
+      const catalog = await fetchModelCatalog()
+      assert.equal(catalog.taskFallback, expected)
+    }
+  } finally {
+    fetchImplementation = null
+  }
 })
 
 const servedFallback = async (changes) => {

@@ -643,7 +643,16 @@ class TaskOutcome:
     http_status: int
 
 
-def _provenance(fingerprint, model_id, inference: InferenceResult | None):
+@dataclass(frozen=True)
+class TaskBackup:
+    """The one other model a task may use, under the same rules as a summary's fallback."""
+
+    model_id: str
+    consent_paid: bool
+    consent_cross_provider: bool
+
+
+def _provenance(fingerprint, model_id, inference: InferenceResult | None, fallback_used: bool = False):
     return {
         "content_origin": "ORIGINAL_MINIFLUX",
         "content_fingerprint": fingerprint,
@@ -652,7 +661,7 @@ def _provenance(fingerprint, model_id, inference: InferenceResult | None):
         "effective_model_id": _safe_metadata(inference.effective_model_id) if inference else None,
         "prompt_version": _safe_metadata(inference.prompt_version) if inference else None,
         "task_version": TASK_VERSION,
-        "fallback_used": False,
+        "fallback_used": fallback_used,
     }
 
 
@@ -668,7 +677,7 @@ def briefing_fingerprint(snapshots) -> str:
 
 
 class AiTaskService:
-    """Runs one v4 task with exactly one call to the selected catalog model; never another model."""
+    """Runs one v4 task with one call to the selected catalog model, and one to its backup when the request names it."""
 
     def __init__(self, summary_service) -> None:
         self.summary_service = summary_service
@@ -685,18 +694,26 @@ class AiTaskService:
             raise ModelNotAvailable("MODEL_NOT_AVAILABLE")
         return self.router.adapter_for(model_id)
 
-    def _infer(self, adapter, model_input, deadline, reserve):
-        timeout = self.summary_service.begin_model_calls(deadline, reserve)
-        try:
-            if hasattr(adapter, "settings"):
-                return adapter.summarize(model_input, timeout_seconds=timeout, deadline=deadline)
-            return adapter.summarize(model_input, timeout_seconds=timeout)
-        except Exception as failure:  # noqa: BLE001 - one attempt only; the class name is logged, never the text
-            _logger.warning("TASK_INFERENCE_FAILED_%s", type(failure).__name__)
-            return None
-        finally:
-            if deadline is not None:
-                deadline.end_inference()
+    def _budget(self, measure, adapter, backup: TaskBackup | None) -> int:
+        """What fits both models: the text sent, and the number of parts, never depend on which one answers."""
+        entry = self.router.entry_for(backup.model_id) if backup else None
+        return min(measure(adapter), measure(entry)) if entry is not None else measure(adapter)
+
+    def _identities(self, model_id, backup: TaskBackup | None):
+        return self.summary_service.provider_identities(model_id, backup.model_id if backup else None)
+
+    def _infer(self, adapter, model_input, *, model_id, backup: TaskBackup | None, identities, deadline, reserve, revalidate):
+        """(result or None, whether the backup answered)."""
+        trace = self.summary_service.new_trace(model_id, backup.model_id if backup else None)
+        inference = self.summary_service.infer_with_fallback(
+            trace, adapter, model_input, identities=identities,
+            consent_paid=bool(backup and backup.consent_paid),
+            consent_cross_provider=bool(backup and backup.consent_cross_provider),
+            deadline=deadline, reserve_seconds=reserve, revalidate=revalidate,
+        )
+        if inference is None:
+            _logger.warning("TASK_UNAVAILABLE reason=%s outcome=%s attempts=%s", trace["reason"], trace["outcome"], trace["attempts"])
+        return inference, bool(trace["used"])
 
     @staticmethod
     def _checked_output(inference: InferenceResult | None):
@@ -716,10 +733,13 @@ class AiTaskService:
 
     # -- briefing -------------------------------------------------------------------------------
 
-    def briefing(self, entries, *, request_id, model_id, language, deadline=None, reserve_seconds=0) -> TaskOutcome:
+    def briefing(
+        self, entries, *, request_id, model_id, language, deadline=None, reserve_seconds=0, backup=None, revalidate=None
+    ) -> TaskOutcome:
         from services.article_intel_summary.service import ModelOutputInvalid
 
         adapter = self._adapter(model_id)
+        identities = self._identities(model_id, backup)
         snapshots = [self.resolver.resolve(entry) for entry in entries]
         fingerprint = briefing_fingerprint(snapshots)
         entry_ids = [entry.entry_id for entry in entries]
@@ -728,7 +748,7 @@ class AiTaskService:
             for entry, snapshot in zip(entries, snapshots)
         ]
 
-        def payload(status, bullets, limitations, inference=None):
+        def payload(status, bullets, limitations, inference=None, fallback_used=False):
             return {
                 "schema_version": "4",
                 "task": TASK_BRIEFING,
@@ -739,12 +759,14 @@ class AiTaskService:
                 "language": language,
                 "bullets": bullets,
                 "limitations": limitations,
-                "provenance": _provenance(fingerprint, model_id, inference),
+                "provenance": _provenance(fingerprint, model_id, inference, fallback_used),
             }
 
         usable = [index for index, (title, text) in enumerate(sources) if title.strip() or text.strip()]
         articles = (
-            build_briefing_articles(sources, briefing_input_budget(adapter, language, len(sources)))
+            build_briefing_articles(
+                sources, self._budget(lambda model: briefing_input_budget(model, language, len(sources)), adapter, backup)
+            )
             if len(usable) >= MIN_BRIEFING_ENTRIES
             else None
         )
@@ -755,7 +777,10 @@ class AiTaskService:
 
         ids = tuple(article["id"] for article in articles)
         model_input = build_task_input(TASK_BRIEFING, language, {"articles": articles}, ids)
-        inference = self._infer(adapter, model_input, deadline, reserve_seconds)
+        inference, fallback_used = self._infer(
+            adapter, model_input, model_id=model_id, backup=backup, identities=identities, deadline=deadline,
+            reserve=reserve_seconds, revalidate=revalidate and (lambda: revalidate(fingerprint)),
+        )
         output = self._checked_output(inference)
         if output is None:
             document = payload("unavailable", [], ["No model result is available; no briefing was generated."])
@@ -772,6 +797,7 @@ class AiTaskService:
             [{"text": bullet["text"], "entry_ids": [by_article[value] for value in bullet["article_ids"]]} for bullet in bullets],
             ["Built only from each story's title and a short excerpt of its Miniflux text; open a story for the full account."],
             inference,
+            fallback_used,
         )
         try:
             validate_task_response(document)
@@ -781,23 +807,27 @@ class AiTaskService:
 
     # -- translation ----------------------------------------------------------------------------
 
-    def translation_plan(self, entry, *, model_id, target_language):
+    def translation_plan(self, entry, *, model_id, target_language, backup=None):
         adapter = self._adapter(model_id)
         snapshot = resolve_translation_snapshot(entry)
-        budget = translation_chunk_budget(adapter, target_language)
+        budget = self._budget(lambda model: translation_chunk_budget(model, target_language), adapter, backup)
         if not snapshot.is_sufficient or budget < TRANSLATION_PIECE_MAX_BYTES + _BLOCK_OVERHEAD_BYTES:
             return adapter, snapshot, []
         chunks = chunk_translation(snapshot, budget)
         return adapter, snapshot, chunks if len(chunks) <= TRANSLATION_MAX_CHUNKS else []
 
     def translate(
-        self, entry, *, request_id, model_id, target_language, chunk_index, deadline=None, reserve_seconds=0
+        self, entry, *, request_id, model_id, target_language, chunk_index, deadline=None, reserve_seconds=0,
+        backup=None, revalidate=None,
     ) -> TaskOutcome:
         from services.article_intel_summary.service import ModelOutputInvalid
 
-        adapter, snapshot, chunks = self.translation_plan(entry, model_id=model_id, target_language=target_language)
+        adapter, snapshot, chunks = self.translation_plan(
+            entry, model_id=model_id, target_language=target_language, backup=backup
+        )
+        identities = self._identities(model_id, backup)
 
-        def payload(status, blocks, limitations, inference=None):
+        def payload(status, blocks, limitations, inference=None, fallback_used=False):
             return {
                 "schema_version": "4",
                 "task": TASK_TRANSLATE,
@@ -809,7 +839,7 @@ class AiTaskService:
                 "chunk_count": len(chunks),
                 "blocks": blocks,
                 "limitations": limitations,
-                "provenance": _provenance(snapshot.content_fingerprint, model_id, inference),
+                "provenance": _provenance(snapshot.content_fingerprint, model_id, inference, fallback_used),
             }
 
         if not chunks:
@@ -854,7 +884,10 @@ class AiTaskService:
         ids = tuple(block.id for block, _sent in sources)
         data = {"blocks": [{"id": block.id, "text": sent} for block, sent in sources]}
         model_input = build_task_input(TASK_TRANSLATE, target_language, data, ids)
-        inference = self._infer(adapter, model_input, deadline, reserve_seconds)
+        inference, fallback_used = self._infer(
+            adapter, model_input, model_id=model_id, backup=backup, identities=identities, deadline=deadline,
+            reserve=reserve_seconds, revalidate=revalidate and (lambda: revalidate(snapshot.content_fingerprint)),
+        )
         output = self._checked_output(inference)
         if output is None:
             document = payload("unavailable", [], ["No model result is available; this part was not translated."])
@@ -876,6 +909,7 @@ class AiTaskService:
             rendered(translated),
             ["Machine translation of the Miniflux text; links and code are kept as in the source."],
             inference,
+            fallback_used,
         )
         try:
             validate_task_response(document)

@@ -40,8 +40,8 @@ android {
         applicationId "io.github.jfsdias.newsflux"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 15
-        versionName "1.5.8"
+        versionCode 16
+        versionName "1.5.9"
         ndk {
             // Every phone this app is for; the translation library is large in each ABI.
             abiFilters 'arm64-v8a'
