@@ -17,6 +17,7 @@ import httpx
 
 from services.article_intel_summary.catalog import (
     MAX_CATALOG_MODELS,
+    MAX_DISCOVERY_RESPONSE_BYTES,
     GatewayDiscovery,
     ModelNotAvailable,
     create_model_router,
@@ -496,12 +497,19 @@ class GatewayGetterTests(unittest.TestCase):
         self.assertEqual(seen[0].headers["authorization"], f"Bearer {KEY}")
         self.assertEqual(seen[0].url.path, "/v1/models")
 
-        big = httpx.Client(transport=self.transport(lambda r: httpx.Response(200, content=b"[" + b"0," * 200_000 + b"0]")))
+        body = b"[" + b"0," * (MAX_DISCOVERY_RESPONSE_BYTES // 2) + b"0]"
+        big = httpx.Client(transport=self.transport(lambda r: httpx.Response(200, content=body)))
         with self.assertRaises(RuntimeError):
             gateway_getter("https://litellm.example", None, KEY, client=big)("/v1/models")
         redirect = httpx.Client(transport=self.transport(lambda r: httpx.Response(302, headers={"location": "https://evil.example/"})))
         with self.assertRaises(RuntimeError):
             gateway_getter("https://litellm.example", None, KEY, client=redirect)("/v1/models")
+
+    def test_the_details_of_a_long_gateway_are_accepted(self) -> None:
+        details = {"data": [{"model_name": f"model-{n}", "model_info": {"notes": "x" * 6_000}} for n in range(50)]}
+        self.assertGreater(len(json.dumps(details)), 256 * 1024)
+        client = httpx.Client(transport=self.transport(lambda r: httpx.Response(200, json=details)))
+        self.assertEqual(gateway_getter("https://litellm.example", None, KEY, client=client)("/model/info"), details)
 
     def test_http_gateway_is_refused(self) -> None:
         with self.assertRaises(ValueError):

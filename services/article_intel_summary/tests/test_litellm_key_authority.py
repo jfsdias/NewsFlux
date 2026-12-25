@@ -131,6 +131,22 @@ class KeyAuthorityCatalogTests(unittest.TestCase):
         self.assertFalse(models["mystery"]["available"])
         self.assertTrue(models["acme-7b"]["available"])
 
+    def test_a_long_listing_keeps_the_default_and_the_chat_models(self) -> None:
+        extra = [f"embed-{n}" for n in range(40)]
+        chat = [f"chat-{n}" for n in range(30)]
+        infos = [model_info(a, mode="embedding") for a in extra] + [model_info(a) for a in chat]
+        gateway = FakeGateway(listed=(*extra, *chat), infos=infos)
+        default = discovered_model_id("chat-29")
+        document, models = self.models(self.router(gateway, NEWSFLUX_AI_DEFAULT_MODEL_ID=default))
+        self.assertEqual(len(models), 32)
+        self.assertEqual(document["default_model_id"], default)
+        self.assertEqual(list(models)[:3], ["chat-29", "chat-0", "chat-1"])
+        self.assertTrue(set(chat) <= set(models))
+
+    def test_a_short_listing_keeps_the_order_of_the_key(self) -> None:
+        gateway = FakeGateway(listed=("embed-1", "acme-7b"), infos=[model_info("embed-1", mode="embedding"), model_info("acme-7b")])
+        self.assertEqual(list(self.models(self.router(gateway))[1]), ["embed-1", "acme-7b"])
+
     # --- cost authority must be declared: missing is not unlimited ------------------------------
 
     def test_missing_or_unknown_cost_authority_declaration_fails_closed(self) -> None:

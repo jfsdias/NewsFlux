@@ -12,7 +12,8 @@ const isSameSession = (revision, sessionKey) =>
   getDataSessionRevision() === revision && getAuthSessionKey(authState.get()) === sessionKey
 
 const MODEL_CATALOG_PATH = "/api/ai/v1/models"
-const MAX_CATALOG_BYTES = 16 * 1024
+// The contract allows 32 models, about 600 bytes each.
+const MAX_CATALOG_BYTES = 64 * 1024
 
 const authHeaders = (auth) => ({
   "X-Miniflux-API-Key": auth.token,
