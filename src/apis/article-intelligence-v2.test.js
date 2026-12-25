@@ -662,6 +662,10 @@ test("routing: a task has the summary's pair, but only where the server takes a 
   assert.equal(answeringModelLabel(next, byMain, catalog), "Model free-b")
   assert.equal(answeringModelLabel(next, byBackup, catalog), "Model free-a")
   assert.equal(routingAfterAnswer(next, byBackup, catalog).modelId, "free-a")
+  // A paid backup is never asked first, however often it had to answer.
+  const [main, backup] = catalog.models
+  const paid = { ...catalog, models: [main, { ...backup, requiresPaidAuthorization: true }] }
+  assert.equal(routingAfterAnswer(routing, byBackup, paid), routing)
 })
 
 test("v2 catalog: tasks take a backup only when the server says so", async () => {

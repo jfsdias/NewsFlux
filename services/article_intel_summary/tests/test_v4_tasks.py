@@ -79,7 +79,7 @@ class MultiEntryMiniflux(FakeMinifluxHTTP):
         entry_id = int(url.rsplit("/", 1)[1])
         if entry_id not in self.contents:
             return HTTPResponse(404, {"content-type": "application/json"}, b"{}", url)
-        payload = miniflux_entry(content=self.contents[entry_id])
+        payload = miniflux_entry(user_id=self.entry_user_id, content=self.contents[entry_id])
         payload.update(id=entry_id, title=f"Synthetic story {entry_id}")
         return HTTPResponse(200, {"content-type": "application/json"}, json.dumps(payload).encode(), url)
 
@@ -699,6 +699,37 @@ class TaskBackupTests(unittest.TestCase):
             self.assertEqual(response.status_code, 409, response.text)
             self.assertEqual(response.json()["error"]["code"], "STALE_SNAPSHOT")
             self.assertEqual(backup.calls, [])
+
+    def test_another_user_behind_the_same_request_is_never_answered_by_the_backup(self) -> None:
+        for build, output in self.TASKS:
+            holder = {}
+
+            def switch_user_then_fail(_request, holder=holder):
+                miniflux = holder["miniflux"]
+                miniflux.identity_user_id = miniflux.entry_user_id = miniflux.feed_user_id = USER_ID + 1
+                raise failed("UPSTREAM_UNAVAILABLE")
+
+            backup = TaskAdapter(output)
+            client, holder["miniflux"] = backup_client(TaskAdapter(switch_user_then_fail), backup)
+            response = post(client, with_backup(build()))
+            self.assertEqual(response.status_code, 409, response.text)
+            self.assertEqual(response.json()["error"]["code"], "STALE_SNAPSHOT")
+            self.assertEqual(backup.calls, [])
+
+    def test_the_excerpts_of_a_briefing_fit_both_models(self) -> None:
+        contents = {entry_id: f"<p>{'palavra ' * 200}</p>" for entry_id in ENTRY_IDS}
+
+        def sent(primary, document):
+            client, _ = backup_client(primary, LimitedAdapter(GOOD_BULLETS, max_input=3000), contents=contents)
+            response = post(client, document)
+            self.assertEqual(response.status_code, 200, response.text)
+            return primary.calls[0].article_data_json
+
+        alone = sent(LimitedAdapter(GOOD_BULLETS), briefing_request())
+        both = sent(LimitedAdapter(GOOD_BULLETS), with_backup(briefing_request()))
+        small = sent(LimitedAdapter(GOOD_BULLETS, max_input=3000), briefing_request())
+        self.assertEqual(both, small)
+        self.assertLess(len(both), len(alone))
 
     def test_the_parts_of_a_translation_do_not_depend_on_which_of_the_two_answers(self) -> None:
         content = "".join(f"<p>{'palavra ' * 90}{number}.</p>" for number in range(40))

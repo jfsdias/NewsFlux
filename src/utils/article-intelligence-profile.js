@@ -209,15 +209,20 @@ export const answeringModelLabel = (routing, result, catalog) => {
 // The next part of a long task goes first to the model that just answered, so a main model that is
 // down is not waited for at every part. The server sizes the parts for both, in either order.
 // The two were just used together, and the main model is the reader's own choice: both may answer.
+// A paid backup stays the backup: it is asked again only after the main model failed again.
 export const routingAfterAnswer = (routing, result, catalog) => {
   if (!result.provenance.fallback_used) {
     return routing
   }
   const modelId = routing.fallbackModelId
+  const entry = catalog.models.find((model) => model.id === modelId)
+  if (!entry || entry.requiresPaidAuthorization) {
+    return routing
+  }
   return {
     ...routing,
     modelId,
-    entry: catalog.models.find((model) => model.id === modelId) ?? { id: modelId, label: modelId },
+    entry,
     fallbackModelId: routing.modelId,
     consent: { paid: true, cross_provider: true },
   }

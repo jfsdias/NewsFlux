@@ -140,8 +140,10 @@ categories, read and starred.
 - With a fallback, it sends v3: `primary_model_id`, `fallback_model_id`, `fallback_consent`
   (`paid`, `cross_provider`), and the profile.
 - The on-tap tasks (v4: Essentials briefing, translation) take the same pair as optional fields, when the
-  catalog says `task_fallback: true`. The policy below is the same code for summaries and tasks. For a long
-  translation, once the fallback answered one part, the Reader asks it first for the remaining ones.
+  catalog says `task_fallback: true`. The policy below is the same code for summaries and tasks. In a long
+  translation, once the fallback answered one part, the Reader asks it first for the next ones, with the
+  primary behind it, so a primary that is down is not waited for at every part. "Continue" and "Try again"
+  start with the primary again, and a paid fallback is never asked first.
 
 ### Policy (server-enforced)
 
