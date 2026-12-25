@@ -144,10 +144,11 @@ test("FLICK-TAP-2-420: the reader cancels a sideways touch, never a scroll or a 
   expect(await firstMoveCancelled(paragraph, SIDEWAYS)).toBe(true)
   expect(await firstMoveCancelled(paragraph, UP)).toBe(false)
 
-  // A block wider than the page scrolls sideways by itself: its touches are its own.
+  // A block wider than the page scrolls sideways by itself: its touches are its own. The reader
+  // builds code blocks after the text, so the block takes a moment to get its width.
   const block = page.locator(".article-body pre").first()
   await block.scrollIntoViewIfNeeded()
-  expect(await block.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
+  await expect.poll(() => block.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
   expect(await firstMoveCancelled(block, SIDEWAYS)).toBe(false)
 })
 
