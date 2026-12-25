@@ -28,6 +28,7 @@ const Home = () => {
       getEntries={getHomeEntries}
       info={{ from: "home", id: "" }}
       listContent={HomeEditorial}
+      listContentSplit="book"
     />
   )
 }

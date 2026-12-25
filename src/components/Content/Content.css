@@ -104,6 +104,12 @@
   flex: 0 0 calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px));
 }
 
+/* Under a full screen reader the rail is gone, but the list stays exactly where it was. */
+.app[data-book-fold][data-window-class="MEDIUM"]:not([data-narrow-book]) .entry-col-covered {
+  --medium-navigation-width: 80px;
+  margin-inline-start: var(--medium-navigation-width);
+}
+
 .app[data-book-fold][data-window-class="MEDIUM"] .article-container-docked {
   flex: 1 1 0;
   margin: 0 0 0 calc(var(--nf-fold-right) - var(--nf-fold-left));

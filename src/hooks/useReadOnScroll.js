@@ -8,6 +8,9 @@ const useReadOnScroll = (rootRef) => {
   const observerRef = useRef(null)
   const suspendedRef = useRef(false)
   const observerRootRef = useRef(null)
+  // The width the stories were last seen at. A page that changes width (a story opens beside it, the
+  // phone turns) moves its stories without a scroll: the ones that end up above were not read.
+  const rootWidthRef = useRef(0)
   const entryByElementRef = useRef(new WeakMap())
   const wasVisibleRef = useRef(new WeakSet())
   const pendingEntriesRef = useRef(new Map())
@@ -45,15 +48,22 @@ const useReadOnScroll = (rootRef) => {
     entryByElementRef.current = new WeakMap()
     wasVisibleRef.current = new WeakSet()
     observerRootRef.current = root
+    rootWidthRef.current = root.clientWidth
     observerRef.current = new IntersectionObserver(
       (observerEntries, observer) => {
         if (suspendedRef.current) {
           return
         }
+        const isMovedByLayout = root.clientWidth !== rootWidthRef.current
+        rootWidthRef.current = root.clientWidth
         for (const observerEntry of observerEntries) {
           const element = observerEntry.target
           if (observerEntry.isIntersecting) {
             wasVisibleRef.current.add(element)
+            continue
+          }
+          if (isMovedByLayout) {
+            wasVisibleRef.current.delete(element)
             continue
           }
 
@@ -95,6 +105,7 @@ const useReadOnScroll = (rootRef) => {
           wasVisibleRef.current.has(element) &&
           element.isConnected &&
           root?.isConnected &&
+          root.clientWidth === rootWidthRef.current &&
           element.getBoundingClientRect().top < root.getBoundingClientRect().top
 
         observer.unobserve(element)

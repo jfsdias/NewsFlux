@@ -22,7 +22,7 @@ onMount(windowWidthState, () => {
 })
 
 // The list and the reader fit side by side at the current width, or a MEDIUM window opens as a
-// book (a vertical fold). Home stays single-pane regardless.
+// book (a vertical fold). Home splits only on the book: elsewhere it stays single-pane.
 export const splitViewState = computed(
   [windowWidthState, windowClassState, desktopSidebarCollapsedState, bookFoldState],
   (width, windowClass, sidebarCollapsed, bookFold) =>
@@ -38,3 +38,9 @@ export const narrowBookState = computed(
 
 // Set by the content page while its reader sits beside the list instead of covering it.
 export const readerDockedState = atom(false)
+
+// The open book has a page for the reader: its Full screen button is offered. Set by the content page.
+export const readerFullScreenOfferedState = atom(false)
+
+// The story takes both pages of the open book, chosen with that button, until it is closed.
+export const readerFullScreenState = atom(false)
