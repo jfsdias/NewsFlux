@@ -1,0 +1,92 @@
+name: Native tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "native/**"
+      - ".github/workflows/native-tests.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: native/package-lock.json
+
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Install the Android SDK packages
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+
+      # The tests are of the phone's own code: an empty page stands in for the reader.
+      - name: Generate the Capacitor project files
+        working-directory: native
+        run: |
+          npm ci --ignore-scripts
+          mkdir -p www && touch www/index.html
+          npx cap sync android
+
+      - name: Run the unit tests
+        working-directory: native/android
+        run: ./gradlew :app:testDebugUnitTest --console=plain
+
+  iphone:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: native/package-lock.json
+
+      - name: Generate the Capacitor project files
+        working-directory: native
+        run: |
+          npm ci --ignore-scripts
+          mkdir -p www && touch www/index.html
+          npx cap sync ios
+
+      - name: Run the unit tests
+        run: >-
+          xcodebuild test -quiet
+          -project native/ios/App/App.xcodeproj -scheme App
+          -destination "platform=iOS Simulator,name=iPhone Air"
+          -only-testing:NewsFluxTests
+          -resultBundlePath "$RUNNER_TEMP/iphone.xcresult"
+
+      - name: Count the tests
+        if: always()
+        run: xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/iphone.xcresult" --compact | head -c 600
