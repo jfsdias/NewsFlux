@@ -102,6 +102,24 @@ const swipeLeft = async (page) => {
   await client.detach()
 }
 
+// The finger leaves at speed, as a thumb does between photos.
+const flickLeft = async (page) => {
+  const { width, height } = page.viewportSize()
+  const client = await page.context().newCDPSession(page)
+  const y = height * 0.3
+  const at = (x) => [{ id: 1, x, y }]
+  await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(width - 80) })
+  for (let step = 1; step <= 6; step += 1) {
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: at(width - 80 - ((width - 160) * step) / 6),
+    })
+    await page.waitForTimeout(12)
+  }
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  await client.detach()
+}
+
 for (const { width, height } of [
   { width: 420, height: 912 },
   { width: 951, height: 669 },
@@ -160,6 +178,29 @@ for (const { width, height } of [
     expect(back.left).toBeCloseTo(whole.left, 0)
   })
 }
+
+// Chromium takes the tap after a flick as the one that stops a fling, where nothing was scrolling:
+// the touch arrives and no click follows (Chrome on Android and Chromium on Linux; not on macOS).
+// The viewer cancels the touch's moves, and the tap is a tap.
+test("READER-PHOTO-7-951: a tap right after a flick to the next photo is a tap", async ({
+  openApp,
+}) => {
+  const page = await openStory(openApp, { width: 951, height: 669 })
+  await openPhoto(page, "second")
+  await expect(counter(page)).toHaveText("2 / 3")
+  await boxAtRest(page)
+
+  await flickLeft(page)
+  await control(page, "Previous image").tap()
+  await expect(counter(page)).toHaveText("2 / 3")
+  await expect(shownPhoto(page)).toHaveAttribute("src", /second/)
+
+  // And again the other way, with the button that follows the flick back.
+  await flickLeft(page)
+  await expect(counter(page)).toHaveText("3 / 3")
+  await control(page, "Close").tap()
+  await expect(viewer(page)).toHaveCount(0)
+})
 
 const onPhotoEntry = (page) => page.evaluate(() => history.state?.nfPhotoViewer ?? false)
 
