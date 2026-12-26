@@ -552,9 +552,15 @@ export const createOfflineRuntime = ({
     // This tab's changes were sent or settled before the lists were requested; none came since.
     const store = await getStore()
     // What the server took meanwhile may be missing from them.
+    const listed = new Map([...unread, ...starred].map((entry) => [entry.id, entry]))
     const nextEntries = new Map(
-      [...unread, ...starred].map((entry) => [entry.id, takenChanges.applyToListed(entry)]),
+      [...listed].map(([id, entry]) => [id, takenChanges.applyToListed(entry)]),
     )
+    const moves = [...listed.values()].map((entry) => ({
+      feedId: entry.feed_id ?? entry.feed?.id ?? null,
+      from: entry.status,
+      to: nextEntries.get(entry.id).status,
+    }))
     const current = await loadEntries()
     const removed = [...current.keys()].filter((id) => !nextEntries.has(id))
     await writeEntries(store, [...nextEntries.values()], removed)
@@ -573,6 +579,7 @@ export const createOfflineRuntime = ({
         })),
       ],
     })
+    await recount(store, moves)
     account.meta = meta
     takenChanges.listsKept()
     publish.setAvailable(true)
