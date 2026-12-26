@@ -641,10 +641,10 @@ test("LIST-WIDE-466: a list opened and closed with the Duo keeps the story that 
     const target = [...node.querySelectorAll("a.article-entry")].find(
       ({ dataset }) => dataset.entryId === wanted,
     )
-    node.scrollTop += target.getBoundingClientRect().top - node.getBoundingClientRect().top
+    // A little past its top, so that not a fraction of the story before it is left on screen.
+    node.scrollTop += target.getBoundingClientRect().top - node.getBoundingClientRect().top + 4
   }, id)
-  await expect.poll(place).toBeLessThan(20)
-  const start = await place()
+  await expect.poll(place).toBeLessThan(0)
 
   for (let turn = 0; turn < 2; turn += 1) {
     await page.setViewportSize(LANDSCAPE)
@@ -655,7 +655,7 @@ test("LIST-WIDE-466: a list opened and closed with the Duo keeps the story that 
     await expect
       .poll(async () => {
         const top = await place()
-        return top !== null && top >= 0 && top <= start + 24
+        return top !== null && top >= 0 && top <= 24
       })
       .toBe(true)
   }
