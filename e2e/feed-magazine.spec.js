@@ -443,6 +443,42 @@ test("FEED-MAG-repeated: a repeated story opens beside the first one, in the ord
   await expect.poll(shown).toEqual(ids)
 })
 
+const largePhoto = (origin) =>
+  `<figure><img src="${origin}/img/1.svg?w=1200&h=800" width="1200" height="800" alt=""></figure>`
+
+test("FEED-MAG-repeated-phone: a repeated story opens between two tiles, and leaves no copy behind", async ({
+  mock,
+  openApp,
+}) => {
+  const items = Array.from({ length: 12 }, () => ({ photo: largePhoto }))
+  const twice = {
+    photo: largePhoto,
+    title: "The same story twice",
+    url: "https://example.invalid/twice",
+  }
+  items[3] = twice
+  items[4] = twice
+  const { page } = await openStories({ mock, openApp }, AIR, items, { removeDuplicates: "title" })
+  // The one shown shares its row with the story after its copy, which will open between them.
+  const mates = page.locator(".feedmag-pair", {
+    has: page.locator(`a.article-entry[data-entry-id="${FIRST_ID + 3}"]`),
+  })
+  await expect(mates.locator(`a.article-entry[data-entry-id="${FIRST_ID + 5}"]`)).toBeAttached()
+  // A script's click: the glass bar may stand over the button at this scroll position.
+  await page
+    .locator(".article-duplicates-toggle")
+    .first()
+    .evaluate((element) => element.click())
+  await expect(page.locator(`a.article-entry[data-entry-id="${FIRST_ID + 4}"]`)).toBeAttached()
+  for (const top of [700, 1100, 1900, 1100, 0, 1900, 0]) {
+    await scrollTo(page, top)
+    await page.waitForTimeout(120)
+    const stories = await readStories(page)
+    const ids = stories.map(({ id }) => id)
+    expect(new Set(ids).size, `at ${top}`).toBe(ids.length)
+  }
+})
+
 /** The common WordPress markup: a small slot, a large file. */
 const smallSlotPhoto = (origin) =>
   `<figure><img src="${origin}/img/1.svg?w=200&h=133" width="200" height="133" srcset="${origin}/img/1.svg?w=1200&h=800 1200w" sizes="(max-width: 200px) 100vw, 200px" alt=""></figure>`

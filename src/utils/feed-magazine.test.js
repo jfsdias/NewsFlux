@@ -210,11 +210,16 @@ test("pages keep the order when stories leave, come back or open among the other
   }
   for (let round = 0; round < 300; round += 1) {
     const session = createMagazineSession()
+    const phone = createMagazineSession()
     const all = many(8 + random(40))
     for (let step = 0; step < 4; step += 1) {
       const chance = random(4)
       const rows = all.filter(() => random(4) >= chance)
       const items = paged(session, rows)
+      const blockKeys = items.flatMap(({ columns }) => columns.flat()).map(({ key }) => key)
+      assert.equal(new Set(blockKeys).size, blockKeys.length)
+      const narrow = phone(rows, { cover: true, scopeKey: "feed-1", tiles: true }).items
+      assert.equal(new Set(narrow.map(({ key }) => key)).size, narrow.length)
       assert.deepEqual(
         idsOf(items),
         rows.map(({ entry }) => entry.id),
@@ -270,4 +275,19 @@ test("a page and a pair keep their keys when their first story leaves", () => {
   assert.deepEqual(shapes(alone), [["wide", 2]])
   assert.equal(alone.blocks[0].key, pair.blocks[0].key)
   assert.equal(alone.blocks[0].paired, true)
+})
+
+test("a story between two mates, or a first mate that returns, leaves every block its own key", () => {
+  const pair = composeMagazine([row(1), row(2)])
+  const opened = composeMagazine([row(1), row(9), row(2)], { previous: pair.decisions })
+  assert.deepEqual(
+    opened.blocks.map(({ key }) => key),
+    ["story-1", "story-9", "story-2"],
+  )
+  const alone = composeMagazine([row(2)], { previous: pair.decisions })
+  const back = composeMagazine([row(1), row(2)], { previous: alone.decisions })
+  assert.deepEqual(
+    back.blocks.map(({ key }) => key),
+    ["story-1", "story-2"],
+  )
 })

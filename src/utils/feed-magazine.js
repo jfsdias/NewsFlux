@@ -159,6 +159,7 @@ export const composeMagazine = (
   decideShapes(rows, { cover: cover && !previous?.size, decisions, rules, tiles })
 
   const blocks = []
+  const framesInUse = new Set()
   let isFirst = true
   // A tile whose partner is gone keeps the key and the frame of the pair, so its card stays mounted.
   const push = (type, cells, pair = null) => {
@@ -184,7 +185,12 @@ export const composeMagazine = (
         push(MAGAZINE_PAIR, [row, next], pair)
         index += 1
       } else {
-        push(MAGAZINE_SHAPES.WIDE, [row], pair)
+        // The key is the first story's: another one only takes it while the first is away, and one
+        // at a time, since that story may have had more than one partner.
+        const isFrameFree =
+          pair === row.entry.id || (!decisions.has(pair) && !framesInUse.has(pair))
+        framesInUse.add(pair)
+        push(MAGAZINE_SHAPES.WIDE, [row], isFrameFree ? pair : null)
       }
     } else if (shape === MAGAZINE_SHAPES.COVER && !isFirst) {
       push(MAGAZINE_SHAPES.POSTER, [row])

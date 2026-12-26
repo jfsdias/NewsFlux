@@ -113,7 +113,7 @@ export const getLoadedFileWidth = (image) => {
     )
     if (loaded) {
       const { type, value } = loaded.descriptor
-      return Math.max(naturalWidth, type === "w" ? value : naturalWidth * value)
+      return type === "w" ? value : naturalWidth * value
     }
   }
   return naturalWidth

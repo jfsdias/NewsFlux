@@ -704,6 +704,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "FEED-MAG-select", state: "PASSED" },
   { id: "FEED-MAG-one-story", state: "PASSED" },
   { id: "FEED-MAG-repeated", state: "PASSED" },
+  { id: "FEED-MAG-repeated-phone", state: "PASSED" },
   { id: "FEED-MAG-srcset", state: "PASSED" },
   { id: "FEED-MAG-large-text", state: "PASSED" },
   { id: "FEED-MAG-elsewhere", state: "PASSED" },
