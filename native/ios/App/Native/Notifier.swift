@@ -152,11 +152,12 @@ enum Notifier {
         center.removePendingNotificationRequests(withIdentifiers: old)
         let now = settings
         guard now.enabled, now.digest, QuietFocus.current != .none else { return }
+        let hideCounts = SharedStore.shared.hidesCounts
         let dates = digestDates(now.times, from: Date(), days: 7)
         for (index, date) in dates.enumerated() {
             let content = UNMutableNotificationContent()
             content.title = "Stories to catch up on"
-            content.body = index == 0 ? digestBody(snapshot) : "Open NewsFlux to see what is new."
+            content.body = index == 0 ? DigestText.body(snapshot, hideCounts: hideCounts) : DigestText.fallback
             content.sound = .default
             content.threadIdentifier = "digest"
             content.userInfo = ["route": Launch.catchUp.route]
@@ -175,12 +176,6 @@ enum Notifier {
                 return date > now ? date : nil
             }
         }.sorted()
-    }
-
-    static func digestBody(_ snapshot: Snapshot?) -> String {
-        let titles = (snapshot?.upNext ?? []).prefix(3).map(\.title)
-        guard let snapshot, snapshot.unread > 0, !titles.isEmpty else { return "Open NewsFlux to see what is new." }
-        return (["\(snapshot.unread) unread"] + titles).joined(separator: "\n")
     }
 
     // MARK: Answers

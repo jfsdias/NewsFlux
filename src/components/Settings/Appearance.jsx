@@ -10,6 +10,7 @@ import SettingSection from "./SettingSection"
 import { polyglotState } from "@/hooks/useLanguage"
 import useScreenWidth from "@/hooks/useScreenWidth"
 import { useDarkMode } from "@/hooks/useTheme"
+import { nativeBridge } from "@/platform/bridge"
 import { replayReaderCoach } from "@/store/readerCoachState"
 import { settingsState, updateSettings } from "@/store/settingsState"
 import { applyColor, colors, getDisplayColorValue } from "@/utils/colors"
@@ -250,8 +251,12 @@ const Appearance = () => {
         )}
 
         <SettingItem
-          description={polyglot.t("appearance.hide_counts_description")}
           title={polyglot.t("appearance.hide_counts_label")}
+          description={polyglot.t(
+            nativeBridge()
+              ? "appearance.hide_counts_description_app"
+              : "appearance.hide_counts_description",
+          )}
         >
           <Switch
             checked={hideCounts}

@@ -1453,6 +1453,7 @@
     "show_estimated_reading_time_description": "Show estimated reading time in article card",
     "hide_counts_label": "Hide unread numbers",
     "hide_counts_description": "Hide totals in lists, navigation and Catch up. A dot in the bar and rail shows where stories are waiting.",
+    "hide_counts_description_app": "Hide totals in lists, navigation, Catch up and widgets. A dot in the bar and rail shows where stories are waiting.",
     "show_feed_icon_label": "Show source icon",
     "show_feed_icon_description": "Show source icons in source navigation, article cards, and the reader",
     "summary_lines_label": "Summary lines",

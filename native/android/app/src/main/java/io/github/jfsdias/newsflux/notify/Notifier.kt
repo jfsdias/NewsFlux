@@ -53,6 +53,13 @@ class Notifier(private val context: Context) {
             val oldest = unread.minOrNull()
             return shown.filter { it !in unread && (complete || (oldest != null && it > oldest)) }
         }
+
+        /** Content text and expanded titles for the digest notification. */
+        fun digestText(snapshot: Snapshot, hideCounts: Boolean): Pair<String, String> {
+            val content = if (hideCounts) "Open NewsFlux to see what is new." else "${snapshot.unread} unread"
+            val titles = snapshot.essentials.filter { !it.read }.take(3).joinToString("\n") { it.title }
+            return content to titles.ifEmpty { "Nothing new" }
+        }
     }
 
     fun ensureChannels() {
@@ -171,12 +178,12 @@ class Notifier(private val context: Context) {
     fun notifyDigest(snapshot: Snapshot) {
         if (!canPost()) return
         val nm = NotificationManagerCompat.from(context)
-        val titles = snapshot.essentials.filter { !it.read }.take(3).joinToString("\n") { it.title }
+        val (contentText, bigText) = digestText(snapshot, Store.of(context).isHideCounts())
         val b = NotificationCompat.Builder(context, CH_DIGEST)
             .setSmallIcon(R.drawable.ic_stat_newsflux)
             .setContentTitle("Stories to catch up on")
-            .setContentText("${snapshot.unread} unread")
-            .setStyle(NotificationCompat.BigTextStyle().bigText(titles.ifEmpty { "Nothing new" }))
+            .setContentText(contentText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setContentIntent(contentIntent("/catch-up", ""))
             .setAutoCancel(true)
         nm.notify(99_998, b.build())

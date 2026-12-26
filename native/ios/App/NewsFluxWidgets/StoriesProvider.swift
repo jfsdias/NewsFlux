@@ -30,6 +30,7 @@ struct StoriesEntry: TimelineEntry {
     var icon: UIImage?
     var stories: [Story] = []
     var unread = 0
+    var hideCounts = false
     var pictures: [Int: UIImage] = [:]
     var status = Status.ready
 
@@ -52,20 +53,23 @@ struct StoriesEntry: TimelineEntry {
         return copy
     }
 
-    static let sample = StoriesEntry(
-        heading: "Essentials",
-        stories: [
-            Story(
-                id: 1, title: "The stories that matter most, chosen from your own sources", source: "NewsFlux",
-                feedId: 0, publishedAt: "", url: "", excerpt: "", image: "", starred: false, read: false),
-            Story(
-                id: 2, title: "Save one for later, or mark it as read", source: "NewsFlux", feedId: 0,
-                publishedAt: "", url: "", excerpt: "", image: "", starred: true, read: false),
-            Story(
-                id: 3, title: "Listen without opening the app", source: "NewsFlux", feedId: 0, publishedAt: "",
-                url: "", excerpt: "", image: "", starred: false, read: false),
-        ],
-        unread: 12)
+    /// The gallery shows what the reader would get, numbers hidden or not.
+    static var sample: StoriesEntry {
+        StoriesEntry(
+            heading: "Essentials",
+            stories: [
+                Story(
+                    id: 1, title: "The stories that matter most, chosen from your own sources", source: "NewsFlux",
+                    feedId: 0, publishedAt: "", url: "", excerpt: "", image: "", starred: false, read: false),
+                Story(
+                    id: 2, title: "Save one for later, or mark it as read", source: "NewsFlux", feedId: 0,
+                    publishedAt: "", url: "", excerpt: "", image: "", starred: true, read: false),
+                Story(
+                    id: 3, title: "Listen without opening the app", source: "NewsFlux", feedId: 0, publishedAt: "",
+                    url: "", excerpt: "", image: "", starred: false, read: false),
+            ],
+            unread: 12, hideCounts: SharedStore.shared.hidesCounts)
+    }
 }
 
 struct StoriesProvider: AppIntentTimelineProvider {
@@ -89,11 +93,14 @@ struct StoriesProvider: AppIntentTimelineProvider {
 
     private func entry(_ configuration: StoriesConfiguration, _ context: Context) async -> StoriesEntry {
         let heading = configuration.list == .essentials ? "Essentials" : "Latest"
+        let hideCounts = SharedStore.shared.hidesCounts
         guard let snapshot = SharedStore.shared.snapshot else {
-            return StoriesEntry(heading: heading, status: SessionVault.load() == nil ? .signedOut : .ready)
+            return StoriesEntry(
+                heading: heading, hideCounts: hideCounts, status: SessionVault.load() == nil ? .signedOut : .ready)
         }
         let stories = configuration.list == .essentials ? snapshot.upNext : snapshot.latest.filter { !$0.read }
-        return await StoriesEntry(heading: heading, stories: Array(stories.prefix(8)), unread: snapshot.unread)
-            .illustrated(for: context.family)
+        return await StoriesEntry(
+            heading: heading, stories: Array(stories.prefix(8)), unread: snapshot.unread, hideCounts: hideCounts
+        ).illustrated(for: context.family)
     }
 }

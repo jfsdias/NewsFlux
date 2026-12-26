@@ -72,6 +72,17 @@ struct Snapshot: Codable, Hashable, Sendable {
     }
 }
 
+enum DigestText {
+    static let fallback = "Open NewsFlux to see what is new."
+
+    static func body(_ snapshot: Snapshot?, hideCounts: Bool) -> String {
+        let titles = (snapshot?.upNext ?? []).prefix(3).map(\.title)
+        guard let snapshot, snapshot.unread > 0, !titles.isEmpty else { return fallback }
+        let lines = hideCounts ? titles : ["\(snapshot.unread) unread"] + titles
+        return lines.joined(separator: "\n")
+    }
+}
+
 /// A source the reader can open.
 struct Source: Codable, Hashable, Identifiable, Sendable {
     static let maxCount = 2000

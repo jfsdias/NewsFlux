@@ -43,6 +43,13 @@ final class Hub {
         setMenu()
     }
 
+    func setHideCounts(_ on: Bool) {
+        guard SharedStore.shared.setHidesCounts(on) else { return }
+        WidgetCenter.shared.reloadAllTimelines()
+        let snapshot = SharedStore.shared.snapshot
+        Task { await Notifier.scheduleDigests(snapshot) }
+    }
+
     private func setMenu() {
         let store = SharedStore.shared
         let items = MenuItem.dynamic(

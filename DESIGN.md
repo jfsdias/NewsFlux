@@ -274,7 +274,9 @@ Uniform lists are the main cause of a tiring feed. Every list uses a small vocab
 - **Hide unread numbers** in Appearance (item 3, F4.2, off by default) hides list, navigation
   and Catch up totals, including Saved. Only the bottom bar and rail keep an accent dot for unread stories [lead].
   Search results, selections, actions, briefing, statistics, how many sources there are or fail, and
-  the app icon badge keep their numbers.
+  the app icon badge keep their numbers. On phones it also hides unread totals in widgets and the
+  digest notification (a dot replaces the count in the circular Lock Screen widget), while the
+  Android Unread count widget, new-story group count and Shortcuts count action keep theirs.
 - Nothing is ever marked read silently; filters that hide old items are view-only [owner].
 
 ### 5.3 Item actions

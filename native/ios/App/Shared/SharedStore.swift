@@ -14,7 +14,7 @@ final class SharedStore: @unchecked Sendable {
     static let maxQuick = 3
 
     enum File: String, CaseIterable {
-        case snapshot, queue, outbox, notifications, seen, launch, status, focus, sources, answers, keep, articles, summary, quick, search
+        case snapshot, queue, outbox, notifications, seen, launch, status, focus, sources, answers, keep, articles, summary, quick, search, hideCounts
     }
 
     struct Seen: Codable {
@@ -216,6 +216,18 @@ final class SharedStore: @unchecked Sendable {
 
     /// The pictures that go with them.
     var pictures: OfflinePictures { OfflinePictures(folder: folder.appendingPathComponent("article-pictures", isDirectory: true)) }
+
+    var hidesCounts: Bool { read(.hideCounts, as: Bool.self) == true }
+
+    /// Stores whether unread numbers are hidden; returns true when the value changed.
+    @discardableResult
+    func setHidesCounts(_ on: Bool) -> Bool {
+        exclusively {
+            guard hidesCounts != on else { return false }
+            write(.hideCounts, on)
+            return true
+        }
+    }
 
     var keepsArticles: Bool { read(.keep, as: Bool.self) == true }
 

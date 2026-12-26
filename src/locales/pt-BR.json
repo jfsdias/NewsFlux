@@ -1453,6 +1453,7 @@
     "show_estimated_reading_time_description": "Mostrar o tempo estimado de leitura no card do artigo",
     "hide_counts_label": "Ocultar números de não lidos",
     "hide_counts_description": "Oculta os totais nas listas, na navegação e em Colocar em dia. Um ponto nas barras mostra onde há notícias.",
+    "hide_counts_description_app": "Oculta os totais nas listas, na navegação, em Colocar em dia e nos widgets. Um ponto nas barras mostra onde há notícias.",
     "show_feed_icon_label": "Mostrar ícone da fonte",
     "show_feed_icon_description": "Mostrar os ícones das fontes na navegação de fontes, nos cards de artigos e no leitor",
     "summary_lines_label": "Linhas de resumo",

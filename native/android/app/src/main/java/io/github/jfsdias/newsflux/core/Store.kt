@@ -66,6 +66,7 @@ class Store(
         private const val K_ICON_MENU = "icon_menu"
         private const val K_SOURCE_ANSWERS = "source_answers"
         private const val K_KEEP_ARTICLES = "keep_articles"
+        private const val K_HIDE_COUNTS = "hide_counts"
 
         /** Cache folders that go with the account. */
         val ACCOUNT_CACHE_DIRS = listOf("source-icons", "widget-pictures")
@@ -320,6 +321,19 @@ class Store(
         if (!on) deleteArticles()
     }
 
+    /** Whether widgets and the digest notification hide unread numbers. */
+    fun isHideCounts(): Boolean = kv.get(K_HIDE_COUNTS) == "1"
+
+    /**
+     * hideCounts of the contract: false before the first call. Returns true when
+     * the stored value changed.
+     */
+    fun setHideCounts(on: Boolean): Boolean = synchronized(LOCK) {
+        if (isHideCounts() == on) return@synchronized false
+        kv.put(K_HIDE_COUNTS, if (on) "1" else null)
+        true
+    }
+
     /**
      * Keeps the body of GET /v1/entries byte for byte, replacing the previous
      * one, but only when keeping is on. In a private file under noBackupFilesDir,
@@ -415,6 +429,7 @@ class Store(
         kv.put(K_ICON_MENU, null)
         kv.put(K_SOURCE_ANSWERS, null)
         kv.put(K_KEEP_ARTICLES, null)
+        kv.put(K_HIDE_COUNTS, null)
         deleteArticles()
         if (includingSettings) kv.put(K_SETTINGS, null)
         deleteAccountCaches()
