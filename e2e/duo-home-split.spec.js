@@ -374,7 +374,9 @@ for (const { id, path, list, rows } of [
     await page.waitForTimeout(500)
     expect(await mock.mutations()).toEqual(before)
 
-    // Scrolling still reads.
+    // Scrolling still reads: at once under a finger, and without one, as here, when the list has
+    // been still for half a second after the app put it back in its place.
+    await page.waitForTimeout(600)
     await scrollable.evaluate((node) => {
       node.scrollTop += 500
     })

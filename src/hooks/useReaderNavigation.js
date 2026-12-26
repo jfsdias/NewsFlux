@@ -28,6 +28,7 @@ import buildArticleListRequestKey from "@/utils/article-list-request-key"
 import { get24HoursAgoTimestamp } from "@/utils/date"
 import prepareEntry from "@/utils/entry-presentation"
 import { getHomePaginationBoundary } from "@/utils/home-editorial-session"
+import { announcePageScroll } from "@/utils/page-scroll"
 import {
   appendReaderPageEntries,
   buildReaderPageRequest,
@@ -224,6 +225,7 @@ const useReaderNavigation = ({ source, sourceId, getEntries, homeProjection }) =
         const selectedCard = [...elements].find((element) =>
           idsEqual(element.dataset.entryId, entryId),
         )
+        announcePageScroll(selectedCard)
         selectedCard?.scrollIntoView({ behavior: "smooth", block: "center" })
       }, 250)
     },
