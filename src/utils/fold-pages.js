@@ -14,8 +14,6 @@ const HEIGHTS = Object.freeze({
   [EDITORIAL_MODULES.ROW]: 112,
 })
 const TEXT_LEAD_HEIGHT = 200
-// How far the right page may run past the left one.
-const OVERRUN = 40
 // A story this much taller than the one before it goes under it, not beside it.
 const MUCH_TALLER = 150
 
@@ -26,6 +24,14 @@ const getHeight = ({ image, type }) =>
     : HEIGHTS[type]
 
 /** @typedef {{ type: string, image?: string }} EditorialRow */
+
+/**
+ * Whether one more row on the right page leaves the two pages closer in height than they are.
+ *
+ * @param {number[]} heights
+ * @param {number} height
+ */
+const isCloser = ([left, right], height) => Math.abs(right + height - left) < Math.abs(left - right)
 
 /**
  * A story that waited under another for the right page to fill, when nothing came to fill it: the two
@@ -71,7 +77,7 @@ const layOutFoldPages = (rows) => {
       } else if (isFirstPageOpen) {
         spread.push([row])
         heights.push(height)
-      } else if (spread.length === 2 && heights[1] + height <= heights[0] + OVERRUN) {
+      } else if (spread.length === 2 && isCloser(heights, height)) {
         spread[1].push(row)
         heights[1] += height
       } else {

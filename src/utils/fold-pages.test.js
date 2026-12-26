@@ -24,6 +24,16 @@ test("a lead has rows beside it until its height is filled", () => {
   )
 })
 
+test("a row goes on the right page when it leaves the two pages closer in height", () => {
+  assert.deepEqual(layOut(row("lead", 1), row("medium", 2), row("row", 3), row("medium", 4)), [
+    [[1], [2, 3, 4]],
+  ])
+  assert.deepEqual(layOut(row("lead", 1), row("medium", 2), row("medium", 3), row("medium", 4)), [
+    [[1], [2, 3]],
+    [[4]],
+  ])
+})
+
 test("rows of about the same height stand side by side, and briefs fill what is left", () => {
   assert.deepEqual(layOut(row("row", 1), row("row", 2), row("medium", 3), row("medium", 4)), [
     [[1], [2]],
