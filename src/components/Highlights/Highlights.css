@@ -321,11 +321,14 @@
  * columns, one per page, with the crease between them.
  */
 .app[data-book-fold] .article-container:not(.article-container-docked) .highlight-bar {
-  left: calc(var(--nf-fold-right) + 8px);
+  left: calc(var(--nf-fold-right) + 8px - env(safe-area-inset-left, 0px));
 }
 
 .app[data-book-fold] .highlights-page {
-  --highlights-left: calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px) - 12px);
+  --highlights-left: calc(
+    var(--nf-fold-left) - var(--medium-navigation-width, 0px) - env(safe-area-inset-left, 0px) -
+      12px
+  );
 }
 
 .app[data-book-fold] .highlights-header {

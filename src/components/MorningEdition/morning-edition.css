@@ -1155,9 +1155,10 @@ body[arco-theme="dark"] {
   overflow: hidden;
 }
 
+/* The row scrolls to the page's outer edge, and stops before the crease at the other one. */
 .mag-spread-chips .morning-chips {
-  margin-inline: -20px;
-  padding-inline: 20px;
+  margin-inline: -20px -12px;
+  padding-inline: 20px 12px;
 }
 
 .morning-edition--spread > .mag-stage {

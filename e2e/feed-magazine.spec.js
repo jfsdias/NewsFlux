@@ -37,7 +37,7 @@ const FIRST_ID = 9001
 const IDS = STORIES.map((_, index) => FIRST_ID + index)
 const PHOTO_SIZES = { large: [1200, 800], small: [150, 100] }
 
-const withStories = (context) =>
+const withStories = (context, stories) =>
   context.route(/\/v1\/((feeds|categories)\/\d+\/)?entries(\?|$)/, async (route) => {
     if (route.request().method() !== "GET") {
       await route.fallback()
@@ -52,7 +52,7 @@ const withStories = (context) =>
     }
     const { origin } = new URL(route.request().url())
     const now = Date.now()
-    const entries = STORIES.map(([title, photo], index) => {
+    const entries = stories.map(([title, photo], index) => {
       const [width, height] = PHOTO_SIZES[photo] ?? []
       const figure = width
         ? `<figure><img src="${origin}/img/${index + 1}.svg?w=${width}&h=${height}" width="${width}" height="${height}" alt=""></figure>`
@@ -93,8 +93,8 @@ const withFold = (context) =>
 
 const openMagazine = async (
   { mock, openApp },
-  { height, top, width } = AIR,
-  { path = "/feed/21", prepare, settings } = {},
+  { bottom = 24, height, right = 0, top, width } = AIR,
+  { path = "/feed/21", prepare, settings, stories = STORIES } = {},
 ) => {
   await mock.dataset("lists")
   const { context, page } = await openApp({
@@ -104,10 +104,10 @@ const openMagazine = async (
     touch: true,
     settings: { markReadBy: "manually", themeMode: "dark", ...settings },
   })
-  await withStories(context)
+  await withStories(context, stories)
   await prepare?.(context)
   const cdp = await context.newCDPSession(page)
-  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, bottom: 24 } })
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom, right, top } })
   await page.goto(path)
   await expect(page.locator(".entry-list a.article-entry").first()).toBeVisible()
   return { cdp, page }
@@ -411,6 +411,73 @@ const openStories = (fixtures, size, items, settings) =>
       await onlyStories(items)(context)
     },
   })
+
+// Measured on iOS 27.3: the clock's strip takes 84px of the right page.
+const DUO_REAL = { bottom: 34, height: 669, right: 84, top: 0, width: 951 }
+
+test("FEED-MAG-duo-cover: beside a tall right page the cover is one screen high and stays in view", async ({
+  mock,
+  openApp,
+}) => {
+  // Headlines too long for tiles: every story of the right page takes its whole width.
+  const stories = STORIES.map(([title], index) => [
+    index === 0
+      ? title
+      : `${title}, and what ten years of patient measuring say about the next ten`,
+    "large",
+  ])
+  const { page } = await openMagazine({ mock, openApp }, DUO_REAL, { prepare: withFold, stories })
+  const cover = page.locator(".feedmag-cell-cover")
+  const boxOf = (locator) => locator.evaluate((node) => node.getBoundingClientRect().toJSON())
+  await expect(cover).toBeVisible()
+  await expect
+    .poll(async () => {
+      const { bottom } = await boxOf(cover.locator(".article-entry-title"))
+      return bottom
+    })
+    .toBeLessThan(DUO_REAL.height - DUO_REAL.bottom)
+  const { height } = await boxOf(page.locator(".feedmag-page-cover"))
+  expect(height).toBeGreaterThan(DUO_REAL.height + 40)
+  await scrollTo(page, 40)
+  await expect
+    .poll(async () => {
+      const { top } = await boxOf(cover)
+      return Math.round(top)
+    })
+    .toBe(0)
+})
+
+test("FEED-MAG-beside: a story opened from two columns stays in view, marked, in the one beside it", async ({
+  mock,
+  openApp,
+}) => {
+  const { page } = await openMagazine({ mock, openApp }, DUO_REAL, { prepare: withFold })
+  const [id] = IDS.slice(9)
+  const card = page.locator(`.feedmag-cell:has(a.article-entry[data-entry-id="${id}"])`)
+  await scrollTo(page, 714)
+  await expect(card).toBeInViewport()
+  await card.locator("a.article-entry").tap()
+  await expect(page.locator(".article-container")).toHaveClass(/article-container-docked/)
+  await expect(page.locator(".feedmag-page")).toHaveCount(0)
+  await expect(card.locator("a.article-entry")).toHaveAttribute("aria-current", "true")
+  const isWhole = () =>
+    card.evaluate((node, bottom) => {
+      const box = node.getBoundingClientRect()
+      const pills = document.querySelector(".entry-col .list-pill-bar").getBoundingClientRect()
+      return box.top >= pills.bottom && box.bottom <= bottom
+    }, DUO_REAL.height)
+  await expect.poll(isWhole).toBe(true)
+  await page.waitForTimeout(600)
+  expect(await isWhole()).toBe(true)
+
+  await page
+    .locator(".article-container")
+    .getByRole("button", { name: "Back to list" })
+    .first()
+    .tap()
+  await expect(page.locator(".feedmag-page").first()).toBeVisible()
+  await expect(card).toBeInViewport()
+})
 
 test("FEED-MAG-one-story: a single story on an open Duo keeps to one side of the crease", async ({
   mock,

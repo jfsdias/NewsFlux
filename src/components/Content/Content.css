@@ -101,7 +101,8 @@
  * crease itself. Each page is a phone screen; nothing crosses the fold.
  */
 .app[data-book-fold][data-window-class="MEDIUM"] .entry-col-split {
-  flex: 0 0 calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px));
+  flex: 0 0
+    calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px) - env(safe-area-inset-left, 0px));
 }
 
 /* Under a full screen reader the rail is gone, but the list stays exactly where it was. */

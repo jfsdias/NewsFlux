@@ -39,5 +39,5 @@
 .app[data-book-fold] .listen-bar {
   right: auto;
   left: max(8px, env(safe-area-inset-left, 0px));
-  max-width: calc(var(--nf-fold-left) - 24px);
+  max-width: calc(var(--nf-fold-left) - 16px - max(8px, env(safe-area-inset-left, 0px)));
 }

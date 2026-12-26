@@ -269,5 +269,6 @@
   }
 }
 body:has(.app[data-book-fold]) .reader-coach-wrap {
+  padding-right: calc(24px + env(safe-area-inset-right, 0px));
   padding-left: calc(var(--nf-fold-right) + 24px);
 }

@@ -275,7 +275,10 @@
 }
 .app[data-book-fold] .article-list-stale-state {
   box-sizing: border-box;
-  max-width: calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px) - 12px);
+  max-width: calc(
+    var(--nf-fold-left) - var(--medium-navigation-width, 0px) - env(safe-area-inset-left, 0px) -
+      12px
+  );
 }
 .app[data-book-fold] .article-list-stale-state button {
   min-height: 44px;

@@ -54,7 +54,8 @@ than 20.5rem has no tiles, so large text gets the whole width.
 
 From 720px of list, or across a vertical fold, the blocks are laid out in pages of two columns
 (`paginateMagazine`). The columns of a page end together: photos take up the difference. The first
-page is about one screen high, with the cover at the left. The gap between the columns lies on the
+page is about one screen high, with the cover at the left. Beside a taller column a cover alone in its own is one screen high
+and stays in view. A story opened there keeps its place when the list becomes one column. The gap between the columns lies on the
 crease; nothing textual or interactive stands there. The header stands on the cover alone and
 scrolls with it; the status pills stay pinned.
 

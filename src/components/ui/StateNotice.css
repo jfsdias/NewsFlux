@@ -68,5 +68,8 @@
 
 /* The open book: the notice stays on the left page, clear of the crease. */
 .app[data-book-fold] .state-notice {
-  max-width: calc(var(--nf-fold-left) - var(--medium-navigation-width, 0px) - 12px);
+  max-width: calc(
+    var(--nf-fold-left) - var(--medium-navigation-width, 0px) - env(safe-area-inset-left, 0px) -
+      12px
+  );
 }

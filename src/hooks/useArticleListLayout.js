@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import useProminence from "./useProminence"
 
 import { getProminenceWindow } from "@/apis/entries"
+import { contentState } from "@/store/contentState"
 import { feedMarkCountsState, ownerMarkByIdState } from "@/store/ownerMarksState"
 import { learnFromReadingState } from "@/store/readingSignalsState"
 import { resolveAnchorRestoreOffset } from "@/utils/anchor-restore"
@@ -28,6 +29,7 @@ const EDITORIAL_MAX_COLUMNS = 3
 // The magazine (one source or folder in the editorial layout): two columns from this width, and a
 // pair of tiles only where a column holds two readable headlines, whatever the size of the text.
 const MAGAZINE = "magazine"
+const OPENED_GAP = 8
 const MAGAZINE_ROUTES = new Set(["category", "feed"])
 const MAGAZINE_TWO_COLUMNS_MIN_WIDTH = 720
 const MAGAZINE_TILES_MIN_REM = 20.5
@@ -54,6 +56,19 @@ const setRefValue = (ref, value) => {
 }
 
 const getLayoutElement = (scrollRoot) => scrollRoot?.closest?.(".entry-list") ?? scrollRoot
+
+// The story just opened beside the list, which its page took a column from: it stays where it was
+// tapped, below the pinned header and high enough to be seen whole.
+const getOpenedAnchor = (scrollRoot, offsets) => {
+  const entryId = Number(contentState.get().activeContent?.id)
+  const offset = offsets.get(entryId)
+  if (offset === undefined) {
+    return null
+  }
+  const header = scrollRoot.closest(".entry-col")?.querySelector(".list-pill-bar")
+  const top = (header?.offsetHeight ?? 0) + OPENED_GAP
+  return { entryId, offset: Math.max(top, Math.min(offset, scrollRoot.clientHeight / 3)) }
+}
 
 // A vertical hinge (two side-by-side segments, real or the synthetic open book) the list's content
 // crosses: { left, gap } puts a two-up grid's gap over it, or null. Only when the list itself crosses
@@ -255,6 +270,8 @@ const useArticleListLayout = ({
   const scrollRootElementRef = useRef(null)
   const virtualizerRef = useRef(null)
   const visibleAnchorRef = useRef(null)
+  // Where every story on screen stood at the last capture, by its id.
+  const visibleOffsetsRef = useRef(new Map())
   const pendingAnchorRef = useRef(null)
   const captureFrameRef = useRef(null)
   const restoreFrameRef = useRef(null)
@@ -276,19 +293,20 @@ const useArticleListLayout = ({
     }
 
     const rootRect = scrollRoot.getBoundingClientRect()
-    const entryElements = scrollRoot.querySelectorAll("[data-entry-id]")
-
-    for (const element of entryElements) {
+    const offsets = new Map()
+    for (const element of scrollRoot.querySelectorAll("[data-entry-id]")) {
       const elementRect = element.getBoundingClientRect()
-      const isVisible = elementRect.bottom > rootRect.top && elementRect.top < rootRect.bottom
-      if (isVisible) {
-        const anchor = {
-          entryId: Number(element.dataset.entryId),
-          offset: elementRect.top - rootRect.top,
+      if (elementRect.bottom > rootRect.top && elementRect.top < rootRect.bottom) {
+        const entryId = Number(element.dataset.entryId)
+        if (!offsets.has(entryId)) {
+          offsets.set(entryId, elementRect.top - rootRect.top)
         }
-        visibleAnchorRef.current = anchor
-        return anchor
       }
+    }
+    if (offsets.size > 0) {
+      const [[entryId, offset]] = offsets
+      visibleAnchorRef.current = { entryId, offset }
+      visibleOffsetsRef.current = offsets
     }
 
     return visibleAnchorRef.current
@@ -339,7 +357,10 @@ const useArticleListLayout = ({
         current?.left === fold?.left && current?.gap === fold?.gap ? current : fold,
       )
       if (nextColumnCount !== cardColumnCountRef.current) {
-        pendingAnchorRef.current = visibleAnchorRef.current ?? captureVisibleAnchor()
+        pendingAnchorRef.current =
+          getOpenedAnchor(scrollRoot, visibleOffsetsRef.current) ??
+          visibleAnchorRef.current ??
+          captureVisibleAnchor()
         cardColumnCountRef.current = nextColumnCount
         setCardColumnCount(nextColumnCount)
       }

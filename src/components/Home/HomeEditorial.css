@@ -449,8 +449,8 @@
   --home-fold-inset: 12px;
   --home-fold-gap: calc(var(--nf-fold-right) - var(--nf-fold-left) + var(--home-fold-inset) * 2);
   --home-fold-col: calc(
-    var(--nf-fold-left) - var(--medium-navigation-width, 0px) - var(--home-gutter) -
-      var(--home-fold-inset)
+    var(--nf-fold-left) - var(--medium-navigation-width, 0px) - env(safe-area-inset-left, 0px) -
+      var(--home-gutter) - var(--home-fold-inset)
   );
 }
 
