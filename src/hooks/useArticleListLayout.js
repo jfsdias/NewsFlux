@@ -278,6 +278,7 @@ const useArticleListLayout = ({
   const visibleAnchorRef = useRef(null)
   // Where every story on screen stood at the last capture, by its id.
   const visibleOffsetsRef = useRef(new Map())
+  // The places to restore, the best one first; the first whose story is still in the list is used.
   const pendingAnchorRef = useRef(null)
   const captureFrameRef = useRef(null)
   const restoreFrameRef = useRef(null)
@@ -333,7 +334,7 @@ const useArticleListLayout = ({
         return
       }
 
-      pendingAnchorRef.current = visibleAnchorRef.current
+      pendingAnchorRef.current = [visibleAnchorRef.current].filter(Boolean)
       scrollRootElementRef.current = element
       setScrollRootRevision((revision) => revision + 1)
     },
@@ -378,20 +379,32 @@ const useArticleListLayout = ({
         const opened = getOpenedAnchor(scrollRoot, visibleOffsetsRef.current)
         const visible = visibleAnchorRef.current ?? captureVisibleAnchor()
         const left = placeLeftRef.current
-        const isTwoUp = previous !== ONE_BY_ONE
-        if (opened && isTwoUp) {
-          placeLeftRef.current = { arrangement: previous, openedId: opened.entryId, visible }
+        if (opened && previous !== ONE_BY_ONE) {
+          placeLeftRef.current = {
+            arrangement: previous,
+            layout,
+            openedId: opened.entryId,
+            visible,
+            widthBeside: width,
+          }
         }
         // Closing the story brings the list back exactly where it was, unless the reader left that
-        // place: scrolled away from the story beside it, or went on to others.
+        // place: scrolled away from the story beside it, went on to others, or closed it on a
+        // window of another shape.
         const isBack =
           !opened &&
-          left?.arrangement === arrangement &&
-          left.visible &&
+          left?.visible &&
+          left.arrangement === arrangement &&
+          left.layout === layout &&
+          left.widthBeside === layoutWidthRef.current &&
           visibleOffsetsRef.current.has(left.openedId)
-        pendingAnchorRef.current = isBack
-          ? { entryId: left.visible.entryId, exact: true, offset: left.visible.itemOffset }
-          : (opened ?? visible)
+        pendingAnchorRef.current = [
+          isBack && { entryId: left.visible.entryId, exact: true, offset: left.visible.itemOffset },
+          opened,
+          visible,
+          // The story it would go by may be gone by now, muted or read: any other on screen does.
+          ...[...visibleOffsetsRef.current].map(([entryId, offset]) => ({ entryId, offset })),
+        ].filter(Boolean)
         if (!opened) {
           placeLeftRef.current = null
         }
@@ -450,18 +463,16 @@ const useArticleListLayout = ({
       return
     }
 
-    const anchor = pendingAnchorRef.current ?? visibleAnchorRef.current
+    const indexById = new Map(entries.map((entry, index) => [Number(entry.id), index]))
+    const anchor = [...(pendingAnchorRef.current ?? []), visibleAnchorRef.current].find(
+      (candidate) => candidate && indexById.has(candidate.entryId),
+    )
     pendingAnchorRef.current = null
-    if (!anchor || !Number.isFinite(anchor.entryId)) {
+    if (!anchor) {
       scheduleAnchorCapture()
       return
     }
-
-    const entryIndex = entries.findIndex((entry) => Number(entry.id) === anchor.entryId)
-    if (entryIndex === -1) {
-      scheduleAnchorCapture()
-      return
-    }
+    const entryIndex = indexById.get(anchor.entryId)
 
     const virtualIndex = toVirtualIndex(entryIndex)
     // Never target above the scroller's top: a partially visible anchor is restored to the top,
