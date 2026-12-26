@@ -652,7 +652,11 @@ test("LIST-WIDE-466: a list opened and closed with the Duo keeps the story that 
     await expect(story).toBeInViewport({ ratio: 1 })
     await page.setViewportSize(closed)
     await expect(page.locator(".article-fold-pair")).toHaveCount(0)
-    await expect.poll(place).toBeLessThanOrEqual(start + 24)
-    expect(await place()).toBeGreaterThanOrEqual(0)
+    await expect
+      .poll(async () => {
+        const top = await place()
+        return top !== null && top >= 0 && top <= start + 24
+      })
+      .toBe(true)
   }
 })

@@ -140,6 +140,9 @@ const getLayoutMetrics = (layoutElement, layout) => {
 // List across a fold: its entries pair up, one per page, in the two-up fold grid the Card and Column
 // layouts use, so nothing sits on the crease. Editorial fills the two pages (layOutFoldPages).
 const FOLD_PAIR = 2
+// How far a held story may stand from where the new arrangement put it (a font or a photo that came
+// late) before the reader is taken to have moved the list.
+const HELD_SLACK = 8
 
 const groupEntriesIntoRows = (entries, columnCount) => {
   const rows = []
@@ -295,10 +298,11 @@ const useArticleListLayout = ({
     if (offsets.size > 0) {
       const held = heldAnchorRef.current
       const heldOffset = offsets.get(held?.entryId)
-      if (heldOffset === undefined || Math.abs(heldOffset - (held.offset ?? heldOffset)) > 1) {
-        heldAnchorRef.current = null
-      } else {
-        held.offset = heldOffset
+      if (held) {
+        held.offset ??= heldOffset
+        if (heldOffset === undefined || Math.abs(heldOffset - held.offset) > HELD_SLACK) {
+          heldAnchorRef.current = null
+        }
       }
       const [entryId, offset] = heldAnchorRef.current
         ? [held.entryId, heldOffset]
