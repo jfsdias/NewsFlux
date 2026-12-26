@@ -990,6 +990,106 @@ test("changes sent from the device stay counted without a sync after them", asyn
   assert.deepEqual(await readCopy(runtime), { starred: false, status: "unread", unread: 2 })
 })
 
+// A widget or a notification of the phone keeps its own choices until the phone can send them. A
+// newer one of the reader takes the place of an older one there.
+const createPhone = (server) => {
+  const waiting = new Map()
+  return {
+    choose: (id, updates) => waiting.set(id, updates),
+    overrule: (id, updates) => waiting.has(id) && waiting.set(id, updates),
+    send: async () => {
+      for (const [id, updates] of waiting) {
+        await server.put("/v1/entries", { entry_ids: [id], ...updates })
+      }
+      waiting.clear()
+    },
+  }
+}
+
+for (const first of ["phone", "reader"]) {
+  const sendAll = async (phone, runtime) => {
+    const senders = [phone.send, runtime.replay]
+    for (const send of first === "phone" ? senders : senders.toReversed()) {
+      await send()
+    }
+  }
+
+  test(`read in a widget, then unread in the app, it is unread (${first} first)`, async () => {
+    const { published, runtime, server } = setup()
+    await runtime.sync()
+    const phone = createPhone(server)
+    phone.choose(1, { status: "read" })
+    await runtime.keepOutsideChange([1], { status: "read" })
+    // The phone sends it: nothing waits here, and the copy shows it.
+    assert.equal(published.pending.size, 0)
+    assert.deepEqual(await readCopy(runtime), { starred: false, status: "read", unread: 2 })
+
+    phone.overrule(1, { status: "unread" })
+    await runtime.enqueueEntryUpdates([1], { status: "unread" })
+    await sendAll(phone, runtime)
+    assert.equal(server.entries.get(1).status, "unread")
+    assert.deepEqual(await readCopy(runtime), { starred: false, status: "unread", unread: 3 })
+  })
+
+  test(`unsaved in the app, then saved in a widget, it is saved (${first} first)`, async () => {
+    const { published, runtime, server } = setup({ entries: [makeEntry(1, { starred: true })] })
+    await runtime.sync()
+    const phone = createPhone(server)
+    await runtime.enqueueEntryUpdates([1], { status: "read" })
+    await runtime.enqueueEntryUpdates([1], { starred: false })
+    phone.choose(1, { starred: true })
+    await runtime.keepOutsideChange([1], { starred: true })
+    // Only the saved state is replaced.
+    assert.deepEqual([...published.pending], [[1, { status: "read" }]])
+
+    await sendAll(phone, runtime)
+    assert.equal(server.entries.get(1).starred, true)
+    assert.equal(server.entries.get(1).status, "read")
+    assert.deepEqual(await readCopy(runtime), { starred: true, status: "read", unread: 0 })
+  })
+}
+
+test("a change that the phone sent by itself can still be undone in the app", async () => {
+  const { runtime, server } = setup()
+  await runtime.sync()
+  const phone = createPhone(server)
+  phone.choose(1, { status: "read" })
+  await runtime.keepOutsideChange([1], { status: "read" })
+  phone.overrule(1, { status: "unread" })
+  await runtime.enqueueEntryUpdates([1], { status: "unread" })
+  await runtime.enqueueEntryUpdates([1], { status: "unread" }, { mayBeTaken: true })
+  await phone.send()
+
+  await runtime.enqueueEntryUpdates([1], { status: "read" })
+  await runtime.replay()
+  assert.equal(server.entries.get(1).status, "read")
+  assert.deepEqual(await readCopy(runtime), { starred: false, status: "read", unread: 2 })
+})
+
+test("a choice made in a widget follows an older one that is on its way to the server", async () => {
+  const { published, runtime, server } = setup()
+  await runtime.sync()
+  await runtime.enqueueEntryUpdates([1, 2], { status: "read" })
+  const asked = holdNext(server, "put", { isTaken: true })
+  const replaying = runtime.replay()
+  await asked
+
+  // It does not wait for that answer, and what may have been taken is sent again as it is now.
+  await soon(runtime.keepOutsideChange([1, 3], { status: "unread" }))
+  assert.deepEqual(await replaying, { sent: 0, conflicts: 0, stopped: true, answered: false })
+  assert.deepEqual(
+    [...published.pending],
+    [
+      [1, { status: "unread" }],
+      [2, { status: "read" }],
+    ],
+  )
+  // The server has the second one already.
+  assert.deepEqual(await runtime.replay(), { sent: 1, conflicts: 0, answered: true })
+  assert.equal(server.entries.get(1).status, "unread")
+  assert.equal(server.entries.get(2).status, "read")
+})
+
 test("an answer in one tab leaves a later change of another tab waiting", async () => {
   const first = setup()
   await first.runtime.sync()

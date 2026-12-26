@@ -9,7 +9,7 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
     let identifier = "NewsFluxNative"
     let jsName = "NewsFluxNative"
     let pluginMethods: [CAPPluginMethod] = [
-        "setSession", "clearSession", "publishSnapshot", "getSnapshot", "publishSources", "setQuickSources", "keepArticles", "takeArticles",
+        "setSession", "clearSession", "publishSnapshot", "getSnapshot", "overruleChanges", "publishSources", "setQuickSources", "keepArticles", "takeArticles",
         "fetchImage", "request", "speechStart", "speechPause",
         "speechResume", "speechStop", "speechSkip", "speechSetRate", "speechState", "share", "saveFile", "haptic",
         "keepAwake", "setReading", "setAppearance", "notificationStatus", "requestNotifications", "setNotifications",
@@ -84,6 +84,17 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
 
     @objc func getSnapshot(_ call: CAPPluginCall) {
         call.resolve(["snapshot": SharedStore.shared.snapshot.flatMap(json) ?? NSNull()])
+    }
+
+    @objc func overruleChanges(_ call: CAPPluginCall) {
+        struct Request: Decodable {
+            var ids: [Int]
+            var read: Bool?
+            var starred: Bool?
+        }
+        guard let request: Request = decode(call) else { return invalid(call) }
+        let ids = SharedStore.shared.overrule(Set(request.ids), read: request.read, starred: request.starred)
+        call.resolve(["ids": ids])
     }
 
     @objc func publishSources(_ call: CAPPluginCall) {

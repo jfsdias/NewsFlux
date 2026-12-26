@@ -139,6 +139,27 @@ final class SharedStore: @unchecked Sendable {
         }
     }
 
+    /// The reader chose for these stories: its choice takes the place of an older, opposite one that
+    /// waits here, which may be on its way to the server. Returns the stories that had one.
+    func overrule(_ ids: Set<Int>, read: Bool?, starred: Bool?) -> [Int] {
+        guard let queue: [StoryChange] = self.read(.queue), queue.contains(where: { ids.contains($0.id) }) else { return [] }
+        return update(.queue, [StoryChange]()) { queue in
+            let newer = queue.filter { ids.contains($0.id) }.compactMap { item -> StoryChange? in
+                let change = StoryChange(
+                    id: item.id, read: item.read == nil || item.read == read ? nil : read,
+                    starred: item.starred == nil || item.starred == starred ? nil : starred)
+                return change.values.isEmpty ? nil : change
+            }
+            queue = Self.merge(queue, newer)
+            return newer.map(\.id)
+        }
+    }
+
+    /// The next value to send, one at a time and as it is by now; nil when all were `tried`.
+    func nextToSend(except tried: Set<StoryChange>) -> StoryChange? {
+        (read(.queue, as: [StoryChange].self) ?? []).flatMap(\.values).first { !tried.contains($0) }
+    }
+
     func takeOutbox() -> [StoryChange] {
         guard let waiting: [StoryChange] = read(.outbox), !waiting.isEmpty else { return [] }
         return update(.outbox, [StoryChange]()) { box in

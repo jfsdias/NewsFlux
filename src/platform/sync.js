@@ -10,11 +10,11 @@ import {
 import { publishedSnapshot, rememberSnapshot } from "./home-stories"
 import { describePlace, placeToResume, resumePlace } from "./last-place"
 import { safeLaunchAction, safeLaunchRoute } from "./launch"
+import applyOutsideChanges from "./outside-changes"
 import { openedSource, quickSources, withOpened } from "./recent-sources"
 import { patchSnapshot } from "./snapshot"
 import buildSources from "./sources"
 
-import { acceptEntriesStatus } from "@/hooks/useEntryActions"
 import { closeModals } from "@/hooks/useModalToggle"
 import router from "@/routes"
 import { authState } from "@/store/authState"
@@ -22,7 +22,6 @@ import {
   contentState,
   invalidateArticleList,
   setActiveContent,
-  setEntries,
   setFilterString,
 } from "@/store/contentState"
 import {
@@ -43,7 +42,6 @@ import {
 import { settingsState, updateSettings } from "@/store/settingsState"
 import isValidAuth from "@/utils/auth"
 import { subscribeEntryStatusMutationEvents } from "@/utils/entry-status-mutation-events"
-import { patchEntries } from "@/utils/fetched-content"
 import { SUMMARY_ENGINE_DEVICE } from "@/utils/shortcut-summary"
 
 const PATCH_DELAY_MS = 800
@@ -197,45 +195,6 @@ const syncChanges = () => {
       flush()
     }
   })
-}
-
-// The story as the reader knows it: from the open list, else from what the phone was given.
-const knownEntry = (id) => {
-  const { activeContent, entries } = contentState.get()
-  const entry =
-    entries.find((item) => item.id === id) ?? (activeContent?.id === id && activeContent)
-  if (entry) {
-    return entry
-  }
-  const { essentials = [], latest = [] } = publishedSnapshot() ?? {}
-  const story = [...essentials, ...latest].find((item) => item.id === id)
-  return (
-    story && {
-      id,
-      feed: { id: story.feedId },
-      published_at: story.publishedAt,
-      starred: story.starred,
-      status: story.read ? "read" : "unread",
-    }
-  )
-}
-
-// A widget, notification or voice request already changed these stories on the server.
-const applyOutsideChanges = ({ ids, read, starred }) => {
-  if (typeof read === "boolean") {
-    acceptEntriesStatus(ids.map((id) => knownEntry(id)).filter(Boolean), read ? "read" : "unread")
-  }
-  if (typeof starred === "boolean") {
-    const byId = new Map(ids.map((id) => [id, { starred }]))
-    const { activeContent } = contentState.get()
-    if (byId.has(activeContent?.id)) {
-      setActiveContent({ ...activeContent, starred })
-    }
-    setEntries((entries) => patchEntries(entries, byId))
-  }
-  if (!contentState.get().activeContent) {
-    invalidateArticleList()
-  }
 }
 
 const openLaunch = async (launch) => {

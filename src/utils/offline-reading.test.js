@@ -51,6 +51,9 @@ const runtime = {
   keepTakenChange: async (entryIds, updates) => {
     calls.push(["taken", entryIds, updates])
   },
+  keepOutsideChange: async (entryIds, updates) => {
+    calls.push(["outside", entryIds, updates])
+  },
   discardChanges: async (entryIds, updates) => {
     calls.push(["discard", entryIds, updates])
   },
@@ -118,6 +121,7 @@ const {
   withOfflineQueue,
   checkServerOrOpenOffline,
   clearOfflineData,
+  keepOutsideChange,
   sendChangesBeforeOpening,
   startOfflineReading,
   syncOfflineCopy,
@@ -129,6 +133,7 @@ const { offlineState, resetOfflineState, setPendingEntryChanges } = await import
   new URL("../store/offlineState.js", import.meta.url)
 )
 
+const { connectBridge } = await import(new URL("../platform/bridge.js", import.meta.url))
 const { mayHaveWaitingChanges, rememberWaitingChanges } = await import(
   new URL("offline/waiting-hint.js", import.meta.url)
 )
@@ -310,6 +315,140 @@ test("with offline reading off, a change the server took is not kept", async () 
   globalThis.__offlineSettings.offlineArticleLimit = 0
   await withOfflineQueue(async () => ({ ok: true }), [1], { status: "read" })
   assert.deepEqual(calls, [])
+})
+
+test("the phone hears of a change before it is sent, or saved for later", async () => {
+  connectBridge({
+    overruleChanges: async (choice) => {
+      calls.push(["overrule", choice])
+    },
+  })
+  try {
+    const send = async () => {
+      calls.push(["send"])
+      return "done"
+    }
+    await withOfflineQueue(send, [1, 2], { status: "unread" })
+    await breathe()
+    assert.deepEqual(calls, [
+      ["overrule", { ids: [1, 2], read: false }],
+      ["send"],
+      ["taken", [1, 2], { status: "unread" }],
+    ])
+
+    calls.length = 0
+    offlineState.setKey("available", true)
+    globalThis.navigator.onLine = false
+    await withOfflineQueue(() => assert.fail("sent"), [3], { starred: false })
+    assert.deepEqual(calls, [
+      ["overrule", { ids: [3], starred: false }],
+      ["enqueue", [3], { starred: false }, { mayBeTaken: false }],
+    ])
+  } finally {
+    connectBridge(null)
+  }
+})
+
+test("without a connection, what the phone also holds may reach the server from there", async () => {
+  const answers = []
+  connectBridge({
+    overruleChanges: () => {
+      const { promise, resolve } = Promise.withResolvers()
+      answers.push(resolve)
+      return promise
+    },
+  })
+  try {
+    offlineState.setKey("available", true)
+    globalThis.navigator.onLine = false
+    const older = withOfflineQueue(() => assert.fail("sent"), [1, 2, 3], { status: "unread" })
+    const newer = withOfflineQueue(() => assert.fail("sent"), [3], { status: "read" })
+    await breathe()
+    // On the device at once, however long the phone takes.
+    assert.deepEqual(calls, [
+      ["enqueue", [1, 2, 3], { status: "unread" }, { mayBeTaken: false }],
+      ["enqueue", [3], { status: "read" }, { mayBeTaken: false }],
+    ])
+
+    // Whatever the phone answers first, the older change does not follow the newer one.
+    calls.length = 0
+    answers[1]({ ids: [3] })
+    await newer
+    answers[0]({ ids: [1, 3] })
+    await older
+    assert.deepEqual(calls, [
+      ["enqueue", [3], { status: "read" }, { mayBeTaken: true }],
+      ["enqueue", [1], { status: "unread" }, { mayBeTaken: true }],
+    ])
+  } finally {
+    connectBridge(null)
+  }
+})
+
+test("a refused change gives the phone back the choice that it had replaced there", async () => {
+  connectBridge({
+    // Only the first of these stories waits on the phone, with the opposite value.
+    overruleChanges: async (choice) => {
+      calls.push(["overrule", choice])
+      return { ids: [1] }
+    },
+  })
+  try {
+    const refused = Object.assign(new Error("Request failed"), { status: 500 })
+    for (const [updates, sent, back] of [
+      [{ status: "unread" }, { read: false }, { read: true }],
+      [{ starred: true }, { starred: true }, { starred: false }],
+    ]) {
+      calls.length = 0
+      await assert.rejects(
+        withOfflineQueue(() => Promise.reject(refused), [1, 2], updates),
+        (error) => error === refused,
+      )
+      await breathe()
+      assert.deepEqual(calls, [
+        ["overrule", { ids: [1, 2], ...sent }],
+        ["overrule", { ids: [1], ...back }],
+      ])
+    }
+
+    // One that waits for the connection was not refused.
+    calls.length = 0
+    await withOfflineQueue(() => Promise.reject(noConnection()), [1], { status: "unread" })
+    await breathe()
+    assert.deepEqual(
+      calls.map(([name]) => name),
+      ["overrule", "enqueue"],
+    )
+  } finally {
+    connectBridge(null)
+  }
+})
+
+test("with offline reading off, a choice from outside matters only to one that may still wait", async () => {
+  globalThis.__offlineSettings.offlineArticleLimit = 0
+  await keepOutsideChange([1], { starred: true })
+  assert.deepEqual(calls, [])
+
+  // Known before anything opened the copy.
+  rememberWaitingChanges(true)
+  await keepOutsideChange([1], { starred: true })
+  assert.deepEqual(calls, [["outside", [1], { starred: true }]])
+})
+
+test("what a choice from outside held up goes right after it", async () => {
+  const stop = startOfflineReading({ ready: unanswered(), onReconnected: () => {} })
+  try {
+    offlineState.setKey("available", true)
+    setPendingEntryChanges(new Map([[2, { status: "read" }]]))
+    await keepOutsideChange([1], { status: "read" })
+    await breathe()
+    assert.deepEqual(
+      calls.map(([name]) => name),
+      ["outside", "replay", "sync"],
+    )
+  } finally {
+    stop()
+  }
 })
 
 test("clearing resets the visible state and the stored copy", async () => {
@@ -1001,6 +1140,22 @@ test("with the server away, a change goes straight to the device and the server 
   } finally {
     stop()
   }
+})
+
+test("a choice made outside the reader replaces an earlier one that is on its way", async (t) => {
+  stopClock(t)
+  signOfLife = noSign
+  const older = follow(withOfflineQueue(unanswered, [1, 2], { status: "unread" }))
+  await pass(t, 3000)
+  const taken = keepOutsideChange([1], { status: "read" })
+  await breathe()
+  await taken
+  assert.deepEqual(calls, [["outside", [1], { status: "read" }]])
+
+  calls.length = 0
+  await pass(t, 1000)
+  assert.equal(older.state, "answered")
+  assert.deepEqual(calls, [["enqueue", [2], { status: "unread" }, { mayBeTaken: true }]])
 })
 
 test("a change left unanswered does not replace a later one on the device", async (t) => {

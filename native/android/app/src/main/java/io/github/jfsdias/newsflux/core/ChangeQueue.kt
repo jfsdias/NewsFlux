@@ -79,5 +79,23 @@ class ChangeQueue private constructor(private val entries: MutableList<Change>) 
         return ChangeQueue(result.toMutableList())
     }
 
+    /**
+     * The reader chose for these stories: the changes that take the place of the older,
+     * opposite ones that wait here, which may be on their way to the server.
+     */
+    fun overruledBy(ids: Set<Long>, read: Boolean?, starred: Boolean?): List<Change> =
+        entries.filter { it.id in ids }.map { item ->
+            Change(
+                item.id,
+                read.takeIf { item.read != null && item.read != it },
+                starred.takeIf { item.starred != null && item.starred != it },
+            )
+        }.filter { it.read != null || it.starred != null }
+
+    /** Each value on its own. */
+    fun values(): List<Change> = entries.flatMap { item ->
+        listOfNotNull(item.read?.let { Change(item.id, read = it) }, item.starred?.let { Change(item.id, starred = it) })
+    }
+
     fun toJson(): JSONArray = JSONArray().also { a -> entries.forEach { a.put(it.toJson()) } }
 }

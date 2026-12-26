@@ -262,6 +262,23 @@ class NewsFluxNative : Plugin() {
         }
     }
 
+    /**
+     * The reader changed these stories: its choice takes the place of an older, opposite
+     * one made outside it that still waits for the server. Answers which stories had one.
+     */
+    @PluginMethod
+    fun overruleChanges(call: PluginCall) {
+        val ids = call.getArray("ids")
+        if (ids == null) {
+            call.reject("INVALID_ARGUMENT: ids must be an array", "INVALID_ARGUMENT")
+            return
+        }
+        // On the thread that the calls arrive on, one after the other: the last one must win.
+        val stories = (0 until ids.length()).map { ids.optLong(it) }.toSet()
+        val overruled = store().overrule(stories, call.getBoolean("read"), call.getBoolean("starred"))
+        call.resolve(JSObject().put("ids", JSArray(overruled)))
+    }
+
     // --------------------------------------------------------------- sources
 
     /**

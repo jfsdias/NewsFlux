@@ -1,3 +1,4 @@
+import { callNative } from "@/platform/bridge"
 import { isNative } from "@/platform/runtime"
 // Offline reading entry points used by the API layer and the app shell. Everything that touches
 // IndexedDB or Cache Storage lives in ./offline/browser-runtime.js, loaded only when it is first needed.
@@ -205,10 +206,63 @@ const sendChange = async (send, change, updates, { isOnDevice }) => {
   }
 }
 
+// The phone keeps the choices made in its widgets and notifications until it can send them. This one
+// takes the place of older ones that still wait there. Resolves to the stories that had one, whose
+// value was the opposite.
+const overruleOnPhone = async (entryIds, { status, starred }) => {
+  const result = await callNative("overruleChanges", {
+    ids: entryIds,
+    ...(status === undefined ? {} : { read: status === "read" }),
+    ...(starred === undefined ? {} : { starred }),
+  })
+  return result?.ids ?? []
+}
+
+// The server refused a change of these stories and the reader goes back: so does the phone.
+const giveBackToPhone = async (refusedIds, overruled, { status, starred }) => {
+  const ids = new Set(await overruled)
+  const entryIds = refusedIds.filter((entryId) => ids.has(entryId))
+  if (entryIds.length > 0) {
+    await overruleOnPhone(entryIds, {
+      status: status && (status === "read" ? "unread" : "read"),
+      starred: starred === undefined ? undefined : !starred,
+    })
+  }
+}
+
+// Saves a change that is made without a connection. Where it took the place of an older one on the
+// phone, the phone sends it by itself, and the server may have it before the reader sends it.
+const saveForLater = async (entryIds, updates, { change, overruled }) => {
+  if (!(await saveOnDevice(entryIds, updates, { mayBeTaken: false }))) {
+    return false
+  }
+  const onPhone = new Set(await overruled)
+  const maybeSent = change.getCurrent().filter((entryId) => onPhone.has(entryId))
+  if (maybeSent.length > 0) {
+    await saveOnDevice(maybeSent, updates, { mayBeTaken: true })
+  }
+  return true
+}
+
+/**
+ * Takes in a choice made outside the reader, in a widget or a notification. The phone sends it. Here
+ * it takes the place of an earlier one of the same story, and the copy shows it.
+ */
+export const keepOutsideChange = async (entryIds, updates) => {
+  trackChange(entryIds, updates).end()
+  if (canKeepOfflineCopy() || mayHaveWaitingChanges()) {
+    await readOffline((runtime) => runtime.keepOutsideChange(entryIds, updates))
+    if (offlineState.get().pendingCount > 0) {
+      sendWaitingSoon()
+    }
+  }
+}
+
 // A read, unread or star change. Without a connection, or without an answer, it is saved and
 // applied as if it succeeded; it is sent when the server is reachable again (see
 // startOfflineReading). `send` receives the signal that ends the request.
 export const withOfflineQueue = async (send, entryIds, updates) => {
+  const overruled = overruleOnPhone(entryIds, updates)
   const change = trackChange(entryIds, updates)
   try {
     const { available, pendingCount, unreachable } = offlineState.get()
@@ -218,7 +272,9 @@ export const withOfflineQueue = async (send, entryIds, updates) => {
     const isOnDevice =
       available &&
       (isAway || pendingCount > 0) &&
-      (await saveOnDevice(entryIds, updates, { mayBeTaken: !isAway }))
+      (await (isAway
+        ? saveForLater(entryIds, updates, { change, overruled })
+        : saveOnDevice(entryIds, updates, { mayBeTaken: true })))
     if (isOnDevice && isAway) {
       markServerUnreachable()
       sendWaitingSoon()
@@ -228,6 +284,9 @@ export const withOfflineQueue = async (send, entryIds, updates) => {
       await discardOnDevice(entryIds, updates)
     }
     return await sendChange(send, change, updates, { isOnDevice })
+  } catch (error) {
+    void giveBackToPhone(change.getCurrent(), overruled, updates)
+    throw error
   } finally {
     change.end()
   }

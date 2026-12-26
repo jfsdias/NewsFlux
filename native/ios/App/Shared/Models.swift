@@ -116,6 +116,11 @@ struct StoryChange: Codable, Hashable, Sendable {
     var read: Bool?
     var starred: Bool?
 
+    /// Each value on its own.
+    var values: [StoryChange] {
+        (read == nil ? [] : [StoryChange(id: id, read: read)]) + (starred == nil ? [] : [StoryChange(id: id, starred: starred)])
+    }
+
     static func between(_ before: [Story], _ after: [Story]) -> [StoryChange] {
         let old = Dictionary(before.map { ($0.id, $0) }) { first, _ in first }
         return after.compactMap { now in

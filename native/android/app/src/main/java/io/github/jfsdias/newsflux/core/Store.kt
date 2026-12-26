@@ -201,6 +201,17 @@ class Store(
         saveQueueLocked(getQueue().sent(changes))
     }
 
+    /** A choice made in the reader takes the place of older, opposite ones that wait here. Returns the stories that had one. */
+    fun overrule(ids: Set<Long>, read: Boolean?, starred: Boolean?): List<Long> = synchronized(LOCK) {
+        val queue = getQueue()
+        val newer = queue.overruledBy(ids, read, starred)
+        if (newer.isNotEmpty()) saveQueueLocked(queue.merge(newer))
+        newer.map { it.id }
+    }
+
+    /** The next value to send, one at a time and as it is by now; null when all were [tried]. */
+    fun nextToSend(tried: Set<Change>): Change? = getQueue().values().firstOrNull { it !in tried }
+
     private fun seenList(): List<Long> {
         val raw = kv.get(K_SEEN) ?: return emptyList()
         return raw.split(',').mapNotNull { it.toLongOrNull() }
