@@ -118,10 +118,11 @@
   outline-offset: 2px;
 }
 
+/* The window's right edge is on the other pane's side. */
 .settings-compact--two-pane
   .settings-compact-pane--list
-  :is(.settings-compact-search-wrap, .settings-compact-list) {
-  margin-left: calc(16px + env(safe-area-inset-left, 0px));
+  :is(.settings-compact-search-wrap, .settings-compact-search-status, .settings-compact-list) {
+  margin-right: 16px;
 }
 
 .settings-compact-nav-row[aria-selected="true"] {
@@ -136,7 +137,8 @@
 
 /* ---------- compact search ---------- */
 .settings-compact-search-wrap {
-  margin: 0 16px 12px;
+  margin: 0 calc(16px + env(safe-area-inset-right, 0px)) 12px
+    calc(16px + env(safe-area-inset-left, 0px));
 }
 
 .settings-compact-search {
@@ -200,7 +202,8 @@
 }
 
 .settings-compact-search-status {
-  margin: 0 16px 8px;
+  margin: 0 calc(16px + env(safe-area-inset-right, 0px)) 8px
+    calc(16px + env(safe-area-inset-left, 0px));
   color: var(--nf-text-secondary);
   font: var(--nf-type-meta);
 }
@@ -228,7 +231,8 @@
 
 /* ---------- category list ---------- */
 .settings-compact-list {
-  margin: 0 16px 24px;
+  margin: 0 calc(16px + env(safe-area-inset-right, 0px)) 24px
+    calc(16px + env(safe-area-inset-left, 0px));
   border: 1px solid var(--nf-card-border);
   border-radius: var(--nf-radius-group);
   background-color: var(--nf-surface-card);

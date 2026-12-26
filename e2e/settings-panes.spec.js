@@ -119,6 +119,23 @@ test("SETTINGS-PANES-turn: turning the Fold keeps the open page, or goes to the 
   await page.setViewportSize(FOLD_SIDEWAYS)
   await expect(dialog.getByRole("tab", { selected: true })).toHaveText("Appearance")
 
+  // The page stays where it was read, with the focus on its title, not on its first control.
+  const pageScroller = dialog.locator(".settings-compact-pane--page .settings-compact-scroll")
+  const scrollTop = () => pageScroller.evaluate((node) => node.scrollTop)
+  await page.setViewportSize(FOLD_UPRIGHT)
+  await row(dialog, "general").waitFor({ state: "detached" })
+  await dialog.getByRole("button", { name: "Back to Settings" }).tap()
+  await row(dialog, "appearance").tap()
+  await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeFocused()
+  await pageScroller.evaluate((node) => (node.scrollTop = 500))
+  await page.setViewportSize(FOLD_SIDEWAYS)
+  await expect(dialog.getByRole("heading", { name: "Appearance", level: 2 })).toBeFocused()
+  expect(await scrollTop()).toBeGreaterThan(300)
+  await page.setViewportSize(FOLD_UPRIGHT)
+  await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeFocused()
+  expect(await scrollTop()).toBeGreaterThan(300)
+  await page.setViewportSize(FOLD_SIDEWAYS)
+
   // The page is the same one, with the text half typed in it and the cursor there.
   await row(dialog, "reading").tap()
   const word = dialog.getByRole("textbox", { name: "Word or phrase" })
@@ -205,6 +222,16 @@ test("SETTINGS-PANES-insets: both panes keep clear of the clock, the camera and 
   await scroller.evaluate((node) => (node.scrollTop = node.scrollHeight))
   const last = await dialog.locator(".setting-section-items").last().boundingBox()
   expect(last.y + last.height).toBeLessThanOrEqual(FOLD_SIDEWAYS.height - insets.bottom)
+
+  // One pane, between two side cutouts.
+  const small = { width: 812, height: 375 }
+  await page.setViewportSize(small)
+  await dialog.getByRole("button", { name: "Back to Settings" }).tap()
+  for (const part of [dialog.locator(".settings-compact-search"), row(dialog, "general")]) {
+    const box = await part.boundingBox()
+    expect(box.x).toBeGreaterThanOrEqual(insets.left)
+    expect(box.x + box.width).toBeLessThanOrEqual(small.width - insets.right)
+  }
 })
 
 test("SETTINGS-PANES-half-open: a Fold held as a book gives each page its own pane", async ({

@@ -1,7 +1,7 @@
 import { IconClose, IconLeft, IconRight, IconSearch } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
 import classNames from "classnames"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import TAB_CONTENT from "./SettingsTabContent"
 
@@ -63,6 +63,7 @@ const SettingsCompact = ({
   const titleRef = useRef(null)
   const rowRefs = useRef(new Map())
   const previousPageRef = useRef(page)
+  const wasTwoPaneRef = useRef(isTwoPane)
   const scrollRef = useRef(null)
   const panelRef = useRef(null)
   const searchInputRef = useRef(null)
@@ -143,6 +144,17 @@ const SettingsCompact = ({
       : (rowRefs.current.get(previous) ?? titleRef.current)
     target?.focus({ preventScroll: true })
   }, [isTwoPane, resolvedPage])
+
+  // A turn swaps the title and the back button. Where one of them had the focus, the title in place
+  // takes it before the dialog's focus lock sends it to the page's first control, which would scroll
+  // the page back to its top.
+  useLayoutEffect(() => {
+    const turned = wasTwoPaneRef.current !== isTwoPane
+    wasTwoPaneRef.current = isTwoPane
+    if (turned && document.activeElement === document.body) {
+      titleRef.current?.focus({ preventScroll: true })
+    }
+  }, [isTwoPane])
 
   const handleSelectSearchResult = (result) => {
     pendingTargetRef.current = result
