@@ -1,8 +1,8 @@
 // Every identifier comes from this one value. To sign with your own Apple account, create a
 // Local.xcconfig beside this file (it is not committed) with your NF_BUNDLE_ID and DEVELOPMENT_TEAM.
 NF_BUNDLE_ID = io.github.jfsdias.newsflux
-MARKETING_VERSION = 1.5.10
-CURRENT_PROJECT_VERSION = 17
+MARKETING_VERSION = 1.5.11
+CURRENT_PROJECT_VERSION = 18
 
 #include? "Local.xcconfig"
 
