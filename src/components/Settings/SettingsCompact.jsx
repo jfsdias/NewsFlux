@@ -1,6 +1,7 @@
 import { IconClose, IconLeft, IconRight, IconSearch } from "@arco-design/web-react/icon"
 import { useStore } from "@nanostores/react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import classNames from "classnames"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import TAB_CONTENT from "./SettingsTabContent"
 
@@ -11,6 +12,7 @@ import { settingsState } from "@/store/settingsState"
 import { isAiSummariesTabAvailable } from "@/utils/ai-summaries-tab"
 import { isDiscoverBuildEnabled } from "@/utils/discover-api"
 import {
+  DEFAULT_SETTINGS_TAB,
   getVisibleSettingsTabs,
   resolveSettingsCompactPage,
   SETTINGS_TAB_KEYS,
@@ -43,16 +45,25 @@ const useCategoryValues = (polyglot) => {
   }
 }
 
-// Settings on compact widths (R6): a list of categories, each opening a subpage with a back
-// button and a large title. The same setting components render inside the subpage; only the
+// Settings under the desktop width (R6): a list of categories, each opening a page. In one pane the
+// page takes the list's place, with a back button and a large title; in two it opens beside the list,
+// which starts on the first category. The same setting components render inside the page; only the
 // presentation differs (see SettingsCompact.css).
-const SettingsCompact = ({ page, onClose, onPageChange }) => {
+const SettingsCompact = ({
+  bookFold,
+  isBelowMedium,
+  isTwoPane = false,
+  page,
+  onClose,
+  onPageChange,
+}) => {
   const { polyglot } = useStore(polyglotState)
   const auth = useStore(authState)
   const values = useCategoryValues(polyglot)
   const titleRef = useRef(null)
   const rowRefs = useRef(new Map())
   const previousPageRef = useRef(page)
+  const wasTwoPaneRef = useRef(isTwoPane)
   const scrollRef = useRef(null)
   const panelRef = useRef(null)
   const searchInputRef = useRef(null)
@@ -61,18 +72,24 @@ const SettingsCompact = ({ page, onClose, onPageChange }) => {
 
   // The AI & Summaries page exists only with the AI build and a provisioned key.
   const aiSummariesAvailable = isAiSummariesTabAvailable(auth)
-  const categories = getVisibleSettingsTabs(true, isDiscoverBuildEnabled(), aiSummariesAvailable)
+  const categories = getVisibleSettingsTabs(
+    isBelowMedium,
+    isDiscoverBuildEnabled(),
+    aiSummariesAvailable,
+  )
   const settingsLabel = polyglot.t("sidebar.settings")
   // A page that is no longer available (the AI & Summaries page once the API key is gone)
   // resolves to the list; the effect below clears the stale selection through the controller.
   const resolvedPage = resolveSettingsCompactPage(
     page,
-    true,
+    isBelowMedium,
     isDiscoverBuildEnabled(),
     aiSummariesAvailable,
   )
-  const activeCategory = categories.find(({ key }) => key === resolvedPage) ?? null
-  const title = activeCategory ? polyglot.t(activeCategory.labelKey) : settingsLabel
+  // Two panes never leave the second one empty.
+  const shownPage = resolvedPage ?? (isTwoPane ? DEFAULT_SETTINGS_TAB : null)
+  const activeCategory = categories.find(({ key }) => key === shownPage) ?? null
+  const pageTitle = activeCategory ? polyglot.t(activeCategory.labelKey) : null
   const trimmedSearchQuery = searchQuery.trim()
   const hasSearchQuery = trimmedSearchQuery.length > 0
   const searchResults = useMemo(
@@ -80,10 +97,10 @@ const SettingsCompact = ({ page, onClose, onPageChange }) => {
       searchSettingsCatalog({
         query: trimmedSearchQuery,
         polyglot,
-        isBelowMedium: true,
+        isBelowMedium,
         aiSummariesAvailable: isAiSummariesTabAvailable(auth),
       }),
-    [auth, polyglot, trimmedSearchQuery],
+    [auth, isBelowMedium, polyglot, trimmedSearchQuery],
   )
 
   // A page that stopped being available (AI & Summaries after the API key was removed) must
@@ -95,8 +112,19 @@ const SettingsCompact = ({ page, onClose, onPageChange }) => {
     }
   }, [page, resolvedPage, onPageChange])
 
-  // Navigation moves focus: into a subpage it goes to the title (or matched setting from search),
-  // back to the list it returns to the row that opened the subpage.
+  const focusPendingTarget = () => {
+    const pendingTarget = pendingTargetRef.current
+    pendingTargetRef.current = null
+    return globalThis.requestAnimationFrame(() => {
+      if (!focusSettingTarget(panelRef.current, pendingTarget)) {
+        titleRef.current?.focus({ preventScroll: true })
+      }
+    })
+  }
+
+  // Navigation moves focus: into a page it goes to the title (or matched setting from search), back
+  // to the list it returns to the row that opened the page. In two panes the list stays, and so does
+  // the focus on it.
   useEffect(() => {
     const previous = previousPageRef.current
     previousPageRef.current = resolvedPage
@@ -105,173 +133,240 @@ const SettingsCompact = ({ page, onClose, onPageChange }) => {
     }
     scrollRef.current?.scrollTo({ top: 0 })
     if (resolvedPage && pendingTargetRef.current?.tabKey === resolvedPage) {
-      const pendingTarget = pendingTargetRef.current
-      pendingTargetRef.current = null
-      const frameId = globalThis.requestAnimationFrame(() => {
-        if (!focusSettingTarget(panelRef.current, pendingTarget)) {
-          titleRef.current?.focus({ preventScroll: true })
-        }
-      })
+      const frameId = focusPendingTarget()
       return () => globalThis.cancelAnimationFrame(frameId)
+    }
+    if (isTwoPane) {
+      return
     }
     const target = resolvedPage
       ? titleRef.current
       : (rowRefs.current.get(previous) ?? titleRef.current)
     target?.focus({ preventScroll: true })
-  }, [resolvedPage])
+  }, [isTwoPane, resolvedPage])
+
+  // A turn swaps the title and the back button. Where one of them had the focus, the title in place
+  // takes it before the dialog's focus lock sends it to the page's first control, which would scroll
+  // the page back to its top.
+  useLayoutEffect(() => {
+    const turned = wasTwoPaneRef.current !== isTwoPane
+    wasTwoPaneRef.current = isTwoPane
+    if (turned && document.activeElement === document.body) {
+      titleRef.current?.focus({ preventScroll: true })
+    }
+  }, [isTwoPane])
 
   const handleSelectSearchResult = (result) => {
     pendingTargetRef.current = result
-    setSearchQuery("")
-    onPageChange(result.tabKey)
+    if (!isTwoPane) {
+      setSearchQuery("")
+    }
+    if (result.tabKey === resolvedPage) {
+      focusPendingTarget()
+    } else {
+      onPageChange(result.tabKey)
+    }
   }
 
   const Content = activeCategory ? TAB_CONTENT[activeCategory.key].Component : null
 
-  return (
-    <div className="settings-compact" data-settings-page={resolvedPage ?? "list"}>
-      <div className="settings-compact-bar">
-        {activeCategory ? (
-          <button
-            aria-label={polyglot.t("settings.back_to", { name: settingsLabel })}
-            className="settings-compact-back"
-            type="button"
-            onClick={() => onPageChange(null)}
-          >
-            <IconLeft aria-hidden="true" />
-            <span>{settingsLabel}</span>
-          </button>
-        ) : (
-          <button
-            aria-label={polyglot.t("actions.close_dialog", { name: settingsLabel })}
-            className="settings-compact-back"
-            type="button"
-            onClick={onClose}
-          >
-            <IconLeft aria-hidden="true" />
-            <span>{polyglot.t("actions.close")}</span>
-          </button>
-        )}
+  const closeButton = (
+    <button
+      aria-label={polyglot.t("actions.close_dialog", { name: settingsLabel })}
+      className="settings-compact-back"
+      type="button"
+      onClick={onClose}
+    >
+      <IconLeft aria-hidden="true" />
+      <span>{polyglot.t("actions.close")}</span>
+    </button>
+  )
+
+  const list = (
+    <>
+      <div className="settings-compact-search-wrap">
+        <label className="settings-compact-search">
+          <IconSearch aria-hidden="true" className="settings-compact-search-icon" />
+          <input
+            ref={searchInputRef}
+            aria-label={polyglot.t("settings.search_label")}
+            autoComplete="off"
+            data-testid="settings-compact-search"
+            placeholder={polyglot.t("settings.search_placeholder")}
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && searchQuery) {
+                event.preventDefault()
+                event.stopPropagation()
+                setSearchQuery("")
+              }
+            }}
+          />
+          {searchQuery && (
+            <button
+              aria-label={polyglot.t("settings.search_clear")}
+              className="settings-compact-search-clear"
+              type="button"
+              onClick={() => {
+                setSearchQuery("")
+                searchInputRef.current?.focus()
+              }}
+            >
+              <IconClose aria-hidden="true" />
+            </button>
+          )}
+        </label>
       </div>
-      <div ref={scrollRef} className="settings-compact-scroll">
-        <h1 ref={titleRef} className="settings-compact-title" tabIndex={-1}>
-          {title}
-        </h1>
-        {Content ? (
-          <div
-            ref={panelRef}
-            className="settings-compact-panel"
-            data-settings-panel-key={activeCategory.key}
-          >
-            <Content />
+      {hasSearchQuery ? (
+        <section
+          aria-label={polyglot.t("settings.search_results_label")}
+          className="settings-compact-search-section"
+        >
+          <div className="settings-compact-search-status" role="status">
+            {searchResults.length === 0
+              ? polyglot.t("settings.search_no_results")
+              : polyglot.t("settings.search_result_count", {
+                  smart_count: searchResults.length,
+                })}
           </div>
-        ) : (
-          <>
-            <div className="settings-compact-search-wrap">
-              <label className="settings-compact-search">
-                <IconSearch aria-hidden="true" className="settings-compact-search-icon" />
-                <input
-                  ref={searchInputRef}
-                  aria-label={polyglot.t("settings.search_label")}
-                  autoComplete="off"
-                  data-testid="settings-compact-search"
-                  placeholder={polyglot.t("settings.search_placeholder")}
-                  type="search"
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape" && searchQuery) {
-                      event.preventDefault()
-                      event.stopPropagation()
-                      setSearchQuery("")
+          {searchResults.length > 0 && (
+            <ul className="settings-compact-list settings-compact-search-results">
+              {searchResults.map((result) => (
+                <li key={result.id}>
+                  <button
+                    className="settings-compact-nav-row settings-compact-search-row"
+                    type="button"
+                    onClick={() => handleSelectSearchResult(result)}
+                  >
+                    <span className="settings-compact-search-copy">
+                      <span className="settings-compact-nav-label">{result.title}</span>
+                      <span className="settings-compact-search-path">
+                        {result.tabLabel} · {result.sectionTitle}
+                      </span>
+                    </span>
+                    <IconRight aria-hidden="true" className="settings-compact-nav-chevron" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : (
+        <ul
+          aria-label={settingsLabel}
+          aria-orientation={isTwoPane ? "vertical" : undefined}
+          className="settings-compact-list"
+          role={isTwoPane ? "tablist" : undefined}
+        >
+          {categories.map(({ key, labelKey }) => {
+            const { Icon } = TAB_CONTENT[key]
+            const value = isTwoPane ? null : values[key]
+
+            return (
+              <li key={key} role={isTwoPane ? "presentation" : undefined}>
+                <button
+                  ref={(node) => {
+                    if (node) {
+                      rowRefs.current.set(key, node)
+                    } else {
+                      rowRefs.current.delete(key)
                     }
                   }}
-                />
-                {searchQuery && (
-                  <button
-                    aria-label={polyglot.t("settings.search_clear")}
-                    className="settings-compact-search-clear"
-                    type="button"
-                    onClick={() => {
-                      setSearchQuery("")
-                      searchInputRef.current?.focus()
-                    }}
-                  >
-                    <IconClose aria-hidden="true" />
-                  </button>
-                )}
-              </label>
-            </div>
-            {hasSearchQuery ? (
-              <section
-                aria-label={polyglot.t("settings.search_results_label")}
-                className="settings-compact-search-section"
-              >
-                <div className="settings-compact-search-status" role="status">
-                  {searchResults.length === 0
-                    ? polyglot.t("settings.search_no_results")
-                    : polyglot.t("settings.search_result_count", {
-                        smart_count: searchResults.length,
-                      })}
-                </div>
-                {searchResults.length > 0 && (
-                  <ul className="settings-compact-list settings-compact-search-results">
-                    {searchResults.map((result) => (
-                      <li key={result.id}>
-                        <button
-                          className="settings-compact-nav-row settings-compact-search-row"
-                          type="button"
-                          onClick={() => handleSelectSearchResult(result)}
-                        >
-                          <span className="settings-compact-search-copy">
-                            <span className="settings-compact-nav-label">{result.title}</span>
-                            <span className="settings-compact-search-path">
-                              {result.tabLabel} · {result.sectionTitle}
-                            </span>
-                          </span>
-                          <IconRight aria-hidden="true" className="settings-compact-nav-chevron" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            ) : (
-              <ul aria-label={settingsLabel} className="settings-compact-list">
-                {categories.map(({ key, labelKey }) => {
-                  const { Icon } = TAB_CONTENT[key]
-                  const value = values[key]
+                  aria-selected={isTwoPane ? key === shownPage : undefined}
+                  className="settings-compact-nav-row"
+                  data-settings-tab-key={key}
+                  role={isTwoPane ? "tab" : undefined}
+                  type="button"
+                  onClick={() => onPageChange(key)}
+                >
+                  <span aria-hidden="true" className="settings-compact-nav-icon">
+                    <Icon />
+                  </span>
+                  <span className="settings-compact-nav-label">{polyglot.t(labelKey)}</span>
+                  {value && <span className="settings-compact-nav-value">{value}</span>}
+                  {!isTwoPane && (
+                    <IconRight aria-hidden="true" className="settings-compact-nav-chevron" />
+                  )}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </>
+  )
 
-                  return (
-                    <li key={key}>
-                      <button
-                        ref={(node) => {
-                          if (node) {
-                            rowRefs.current.set(key, node)
-                          } else {
-                            rowRefs.current.delete(key)
-                          }
-                        }}
-                        className="settings-compact-nav-row"
-                        data-settings-tab-key={key}
-                        type="button"
-                        onClick={() => onPageChange(key)}
-                      >
-                        <span aria-hidden="true" className="settings-compact-nav-icon">
-                          <Icon />
-                        </span>
-                        <span className="settings-compact-nav-label">{polyglot.t(labelKey)}</span>
-                        {value && <span className="settings-compact-nav-value">{value}</span>}
-                        <IconRight aria-hidden="true" className="settings-compact-nav-chevron" />
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
+  const panel = Content && (
+    <div
+      ref={panelRef}
+      aria-label={isTwoPane ? pageTitle : undefined}
+      className="settings-compact-panel"
+      data-settings-panel-key={activeCategory.key}
+      role={isTwoPane ? "tabpanel" : undefined}
+    >
+      <Content />
+    </div>
+  )
+
+  // One tree for one and two panes: turning the device keeps the page mounted, with what is typed,
+  // focused and scrolled in it.
+  return (
+    <div
+      className={classNames("settings-compact", { "settings-compact--two-pane": isTwoPane })}
+      data-settings-page={shownPage ?? "list"}
+      style={
+        bookFold && {
+          "--settings-list-width": `${bookFold.leftWidth}px`,
+          "--settings-fold-gap": `${bookFold.rightLeft - bookFold.leftWidth}px`,
+        }
+      }
+    >
+      {(isTwoPane || !activeCategory) && (
+        <div key="list" className="settings-compact-pane settings-compact-pane--list">
+          <div className="settings-compact-bar">{closeButton}</div>
+          <div className="settings-compact-scroll">
+            <h1
+              ref={isTwoPane ? undefined : titleRef}
+              className="settings-compact-title"
+              tabIndex={isTwoPane ? undefined : -1}
+            >
+              {settingsLabel}
+            </h1>
+            {list}
+          </div>
+        </div>
+      )}
+      {activeCategory && (
+        <div key="page" className="settings-compact-pane settings-compact-pane--page">
+          <div className="settings-compact-bar">
+            {isTwoPane ? (
+              <h2 ref={titleRef} className="settings-compact-page-title" tabIndex={-1}>
+                {pageTitle}
+              </h2>
+            ) : (
+              <button
+                aria-label={polyglot.t("settings.back_to", { name: settingsLabel })}
+                className="settings-compact-back"
+                type="button"
+                onClick={() => onPageChange(null)}
+              >
+                <IconLeft aria-hidden="true" />
+                <span>{settingsLabel}</span>
+              </button>
             )}
-          </>
-        )}
-      </div>
+          </div>
+          <div ref={scrollRef} className="settings-compact-scroll">
+            {!isTwoPane && (
+              <h1 ref={titleRef} className="settings-compact-title" tabIndex={-1}>
+                {pageTitle}
+              </h1>
+            )}
+            {panel}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -56,7 +56,7 @@ const openSettings = async (page, { compact }) => {
 }
 
 const openSettingsCategory = async (page, { compact }, { key, tabName }) => {
-  // Compact Settings is a list of categories; wider layouts keep the tabs.
+  // Compact Settings is a list of categories; from 820px up the list stays beside the page, as tabs.
   await (
     compact
       ? page.locator(`[data-settings-tab-key="${key}"]`)
@@ -156,7 +156,7 @@ test.describe("NF-VISUAL off-state switches", () => {
 
         // The Reading split moved four toggles into Reading & gestures (six there with the
         // feed-triage pair): the same validation runs on that panel, so the off switches
-        // inspected total 7 at 390px and 8 at 884px.
+        // inspected total 7.
         if (compact) {
           await page.getByRole("button", { name: "Back to Settings" }).click()
           await expect(page.locator('[data-settings-tab-key="reading"]')).toBeVisible()
@@ -184,19 +184,15 @@ test.describe("NF-VISUAL off-state switches", () => {
           )
         }
 
-        // Every off switch in the DOM — both visited panels at 884 — uses the visible track.
+        // Every off switch in the DOM uses the visible track.
         for (const background of await offSwitches.evaluateAll((elements) =>
           elements.map((el) => getComputedStyle(el).backgroundColor),
         )) {
           expect(parseRgb(background).rgb).toEqual(track.rgb)
         }
 
-        // Totals restored: 7 off switches at 390px (Offline & data + Reading & gestures), 8 at
-        // 884px, where the General pane stays mounted next to both visited panels.
-        const totalOff = compact
-          ? offlineOffCount + (await readingOff.count())
-          : await offSwitches.count()
-        expect(totalOff).toBe(compact ? 7 : 8)
+        // 7 off switches at either width (Offline & data + Reading & gestures).
+        expect(offlineOffCount + (await readingOff.count())).toBe(7)
       })
     }
   }

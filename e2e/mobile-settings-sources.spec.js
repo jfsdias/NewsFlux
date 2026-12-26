@@ -426,7 +426,7 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
     await expect(page.getByRole("menuitem", { name: /Reset/ })).toHaveCount(0)
   })
 
-  test("MOBILE-SETTINGS-6: the Fold open width keeps the Settings tabs and splits the old Reading tab", async ({
+  test("MOBILE-SETTINGS-6: the Fold open width keeps the categories beside the page and splits the old Reading tab", async ({
     openApp,
   }) => {
     const { page } = await openApp({ path: "/all", ...FOLD_OPEN })
@@ -437,7 +437,7 @@ test.describe("MOBILE-SETTINGS compact Settings list", () => {
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
     const dialog = page.getByRole("dialog", { name: "Settings" })
     await expect(dialog.getByRole("tab", { name: "General", exact: true })).toBeVisible()
-    await expect(dialog.locator(".settings-compact")).toHaveCount(0)
+    await expect(dialog.locator(".settings-compact--two-pane")).toBeVisible()
     await dialog.getByRole("tab", { name: "Reading & gestures", exact: true }).click()
     await expect(dialog.getByText("Group duplicate stories")).toBeVisible()
     await expect(dialog.getByRole("button", { name: "Reset all settings" })).toHaveCount(0)
@@ -985,7 +985,7 @@ const shoot = async (page, name) => {
   }
 }
 
-const openDesktopSettingsTab = async (page, tabName) => {
+const openWideSettingsPage = async (page, tabName) => {
   const userMenu = page.getByRole("button", { name: "User menu" })
   if (!(await userMenu.isVisible())) {
     await page.getByTestId("medium-nav-sources").click()
@@ -993,18 +993,7 @@ const openDesktopSettingsTab = async (page, tabName) => {
   await userMenu.click()
   await page.getByRole("menuitem", { name: "Settings", exact: true }).click()
   await page.getByRole("tab", { name: tabName, exact: true }).click()
-  // The tab panes slide; measure once the active pane has stopped moving.
-  const pane = page.locator(".settings-modal .arco-tabs-content-item-active")
-  let previous = Number.NaN
-  await expect
-    .poll(async () => {
-      const paneBox = await pane.boundingBox()
-      const left = paneBox?.x
-      const settled = left === previous
-      previous = left
-      return settled
-    })
-    .toBe(true)
+  await expect(page.getByRole("tabpanel", { name: tabName, exact: true })).toBeVisible()
 }
 
 const tabGeometry = (page, scopeSelector) =>
@@ -1069,7 +1058,7 @@ test.describe("MOBILE-RESTYLE-2 Categories and Hotkeys", () => {
       expect(paint.cardLift).toBeGreaterThanOrEqual(1.08)
     })
 
-    test(`MOBILE-RESTYLE-2-hotkeys-951-${scheme}: Hotkeys rows show non-empty key caps or Not set in the 951x669 dialog`, async ({
+    test(`MOBILE-RESTYLE-2-hotkeys-951-${scheme}: Hotkeys rows show non-empty key caps or Not set at 951x669`, async ({
       openApp,
     }) => {
       const { page } = await openApp({
@@ -1079,11 +1068,11 @@ test.describe("MOBILE-RESTYLE-2 Categories and Hotkeys", () => {
         settings: { showStatus: "all", themeMode: scheme },
       })
       await expect(cards(page).first()).toBeVisible()
-      await openDesktopSettingsTab(page, "Hotkeys")
+      await openWideSettingsPage(page, "Hotkeys")
       await expect(page.locator(".hotkey-caps").first()).toBeVisible()
       await shoot(page, `after-hotkeys-951-${scheme}`)
 
-      const geometry = await tabGeometry(page, ".settings-modal .arco-tabs-content-item-active")
+      const geometry = await tabGeometry(page, ".settings-compact-panel")
       expect(geometry.docOverflow).toBe(false)
       expect(geometry.scrollerOverflow).toBe(false)
       expect(geometry.cardOverflow).toBe(false)
@@ -1114,7 +1103,7 @@ test.describe("MOBILE-RESTYLE-2 Categories and Hotkeys", () => {
       settings: { showStatus: "all" },
     })
     await expect(cards(page).first()).toBeVisible()
-    await openDesktopSettingsTab(page, "Hotkeys")
+    await openWideSettingsPage(page, "Hotkeys")
     const row = page.locator(".setting-row").filter({ hasText: "Navigate to the next category" })
     await expect(row.locator(".hotkey-caps")).toHaveText("Not set")
 
@@ -1126,17 +1115,13 @@ test.describe("MOBILE-RESTYLE-2 Categories and Hotkeys", () => {
     await shoot(page, "after-hotkeys-951-editing")
 
     // Leaving edit mode shows the key as a cap.
-    await page
-      .locator(".settings-modal .arco-tabs-content-item-active .setting-section-title")
-      .click()
+    await page.locator(".settings-compact-panel .setting-section-title").click()
     await expect(row.locator(".hotkey-cap")).toHaveText("G")
 
     // Remove it again: the row is unassigned.
     await row.getByRole("button", { name: /Edit keys for/ }).click()
     await row.locator(".hotkey-tag .arco-tag-close-btn").click()
-    await page
-      .locator(".settings-modal .arco-tabs-content-item-active .setting-section-title")
-      .click()
+    await page.locator(".settings-compact-panel .setting-section-title").click()
     await expect(row.locator(".hotkey-caps")).toHaveText("Not set")
   })
 })

@@ -534,20 +534,30 @@ test.describe("DUO-BOOK the iPhone Duo open flat in landscape (WebKit)", () => {
       await expect(sheet).toBeVisible()
       await expect(sheet.getByRole("tab", { name: /General/ })).toBeVisible()
       const box = await settledBoxOf(sheet)
-      expect(box.left).toBeGreaterThanOrEqual(FOLD)
-      expect(box.right).toBeLessThanOrEqual(BOOK.width)
-      expect(await textAcrossFold(page, ".settings-modal")).toEqual([])
-      // The sheet's own controls: its tabs (and their scroll arrows) and Close.
-      const sheetTargets = await sheet
-        .locator(".arco-tabs-header-title, .arco-tabs-header-scroll-arrow, .arco-modal-close-icon")
-        .evaluateAll((nodes) =>
-          nodes
-            .map((node) => node.getBoundingClientRect())
-            .filter((box) => box.width > 0 && box.height > 0)
-            .map((box) => Math.min(box.width, box.height)),
-        )
-      expect(sheetTargets.length).toBeGreaterThan(0)
-      expect(sheetTargets.every((size) => size >= MIN_TARGET - 0.5)).toBe(true)
+      expect([box.left, box.right]).toEqual([0, BOOK.width])
+      // The categories fill the left page and the open one the right page, whichever it is.
+      const rows = sheet.getByRole("tab")
+      const count = await rows.count()
+      expect(count).toBeGreaterThanOrEqual(6)
+      for (let index = 0; index < count; index += 1) {
+        const row = rows.nth(index)
+        const name = await row.textContent()
+        await row.tap()
+        const panel = sheet.getByRole("tabpanel", { name, exact: true })
+        await expect(panel).toBeVisible()
+        const listBox = await boxOf(row)
+        const pageBox = await boxOf(panel)
+        expect(listBox.right, name).toBeLessThanOrEqual(467)
+        expect(pageBox.left, name).toBeGreaterThanOrEqual(FOLD)
+        expect(await textAcrossFold(page, ".settings-modal"), name).toEqual([])
+        expect(await targetsInBand(page), name).toEqual([])
+      }
+      await sheet.getByRole("tab", { name: "Appearance", exact: true }).tap()
+      const colours = await sheet
+        .locator(".theme-color-swatch")
+        .evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().top)))
+      expect(colours).toHaveLength(6)
+      expect(new Set(colours).size).toBe(1)
       expect(pageErrors(errors)).toEqual([])
     })
   })
@@ -742,7 +752,7 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
   }) => {
     const { page, errors } = await openApp({ path: "/", ...BOOK, settings: SETTINGS })
     const sheet = page.locator(".settings-modal")
-    const closeButton = sheet.locator(".accessible-modal-close-button").first()
+    const closeButton = sheet.getByRole("button", { name: "Close Settings" })
     // The sheet's mark and its visibility agree: the marked entry is the open sheet's, and only it.
     const expectCoherent = async (pathname, open) => {
       await expect.poll(() => new URL(page.url()).pathname).toBe(pathname)
@@ -841,7 +851,7 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
   }) => {
     const { page, errors } = await openApp({ path: "/", ...BOOK, settings: SETTINGS })
     const { expectCoherent, historyIndex, openAll, openSheet, sheet } = sheetHistory(page)
-    const closeButton = sheet.locator(".accessible-modal-close-button").first()
+    const closeButton = sheet.getByRole("button", { name: "Close Settings" })
     const firstSource = () => sheet.locator('a[href^="/feed/"]').first()
 
     // Home, All, then a source followed from Settings › Sources (it takes the sheet's place).
@@ -878,7 +888,7 @@ test.describe("DUO-BOOK Home, Settings and Back (WebKit)", () => {
   }) => {
     const { page, errors } = await openApp({ path: "/", ...BOOK, settings: SETTINGS })
     const { expectCoherent, historyIndex, openAll, openSheet, sheet } = sheetHistory(page)
-    const closeButton = sheet.locator(".accessible-modal-close-button").first()
+    const closeButton = sheet.getByRole("button", { name: "Close Settings" })
     const firstSource = () => sheet.locator('a[href^="/feed/"]').first()
     await page.route("**/feeds/*", (route) =>
       route.request().method() === "DELETE"

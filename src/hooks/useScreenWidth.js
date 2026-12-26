@@ -30,6 +30,9 @@ const createMediaQueryState = (query) => {
 // Undo slot, so the rail does not mount it there and the notice falls back to the snackbar.
 export const isShortWindowState = createMediaQueryState("(max-height: 519.98px)")
 
+// Two panes side by side (DESIGN.md, section 7).
+export const isTwoPaneWidthState = createMediaQueryState("(min-width: 820px)")
+
 const isBelowCompactState = createMediaQueryState(`(max-width: ${COMPACT_THRESHOLD}px)`)
 const isBelowMediumState = createMediaQueryState(`(max-width: ${MEDIUM_THRESHOLD}px)`)
 const isBelowLargeState = createMediaQueryState(`(max-width: ${LARGE_THRESHOLD}px)`)
