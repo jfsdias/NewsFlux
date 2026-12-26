@@ -1,3 +1,4 @@
+import { IPHONE_UA } from "./support/duo.js"
 import { expect, test } from "./support/fixtures.js"
 
 /*
@@ -142,6 +143,50 @@ test("BAR-PICK-2-344: at 344x882 a stored pick renders in canonical order, not p
   expect(box.height).toBeGreaterThanOrEqual(44)
 })
 
+const checkHiddenCounts = async (openApp, viewport) => {
+  const page = await openPhone(openApp, { viewport })
+  const today = page.getByTestId("compact-nav-today")
+  await expect(today.locator(".compact-nav-badge")).toBeVisible()
+  const { dialog } = await openBottomBarPicker(page)
+  await dialog.getByRole("switch", { name: "Hide unread numbers" }).click()
+  await closeSettings(page, dialog)
+  await expect(today).toHaveAccessibleName("Today, unread stories")
+  await page.reload()
+  await expect(today).toHaveAccessibleName("Today, unread stories")
+  await expect(today.locator(".navigation-unread-dot")).toBeVisible()
+  await expect(page.locator(NAV)).not.toContainText(/\d/)
+  await expect(
+    page.getByTestId("compact-nav-starred").locator(".navigation-unread-dot"),
+  ).toHaveCount(0)
+  await today.click()
+  await expect(page.locator(".entry-list a.article-entry").first()).toBeVisible()
+  await expect(page.locator(".list-header-overlay")).not.toContainText(/\d/)
+  await expect(page.locator(".list-header-count")).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath(`hidden-list-${viewport.width}.png`) })
+  await openTitlePicker(page)
+  await expect(page.locator(".list-title-picker-item").first()).toBeVisible()
+  await expect(page.locator(PICKER_SHEET)).not.toContainText(/\d/)
+  await expect(page.locator(".list-title-picker-count")).toHaveCount(0)
+  await page.screenshot({
+    path: test.info().outputPath(`hidden-picker-${viewport.width}.png`),
+  })
+  await page.keyboard.press("Escape")
+  await page.getByTestId("compact-nav-sources").click()
+  await expect(page.locator(".sources-category-name").first()).toBeVisible()
+  // How many sources there are is not an unread number, and stays.
+  await expect(page.locator(".sources-category-meta").first()).toHaveText(/^\d+ sources?$/)
+  await expect(page.getByTestId("mode-all")).toContainText(/\d/)
+  await expect(page.getByTestId("filter-error")).toContainText(/\d/)
+  await expect(page.getByTestId("mode-unread")).not.toContainText(/\d/)
+  await expect(page.locator(".sources-page .count-badge")).toHaveCount(0)
+  await page.screenshot({
+    path: test.info().outputPath(`hidden-sources-${viewport.width}.png`),
+  })
+  await page.locator(".sources-page").getByText("Catch up", { exact: true }).click()
+  await expect(page.locator(".morning-title")).toBeVisible()
+  await expect(page.locator(".morning-heading")).not.toContainText(/\d/)
+}
+
 test("BAR-PICK-3: toggling a row in the Bottom bar picker changes the bar and survives a reload", async ({
   openApp,
 }) => {
@@ -170,6 +215,33 @@ test("BAR-PICK-3: toggling a row in the Bottom bar picker changes the bar and su
   await expect(page.locator(NAV)).toBeVisible()
   await settle(page)
   expect(await navKeys(page)).toEqual(["home", "starred", "sources"])
+
+  for (const viewport of [
+    { width: 420, height: 912 },
+    { width: 475, height: 751 },
+  ]) {
+    await checkHiddenCounts(openApp, viewport)
+  }
+  for (const [width, height] of [
+    [933, 704],
+    [951, 669],
+  ]) {
+    const { page: wide } = await openApp({
+      path: "/today",
+      width,
+      height,
+      touch: true,
+      userAgent: width === 951 ? IPHONE_UA : undefined,
+      settings: { hideCounts: true },
+    })
+    const rail = wide.getByTestId("medium-navigation-rail")
+    await expect(wide.getByTestId("medium-nav-today")).toHaveAccessibleName("Today, unread stories")
+    await expect(rail.locator(".navigation-unread-dot").first()).toHaveCSS("width", "8px")
+    await expect(rail).not.toContainText(/\d/)
+    await expect(wide.locator(".entry-list a.article-entry").first()).toBeVisible()
+    await expect(wide.locator(".list-title-count")).toHaveCount(0)
+    await wide.screenshot({ path: test.info().outputPath(`hidden-rail-${width}.png`) })
+  }
 })
 
 test("BAR-PICK-4-limit: with 4 picks on, the unchecked rows are disabled with the max hint, rows >= 44px", async ({

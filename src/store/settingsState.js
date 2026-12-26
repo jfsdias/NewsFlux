@@ -69,11 +69,18 @@ export const articleCardSettingsState = selectShallowSettings(
 )
 
 export const articleGridCardSettingsState = selectShallowSettings(
-  ({ showCardSummary, showDetailedRelativeTime, showEstimatedReadingTime, showFeedIcon }) => ({
+  ({
     showCardSummary,
     showDetailedRelativeTime,
     showEstimatedReadingTime,
     showFeedIcon,
+    summaryLines,
+  }) => ({
+    showCardSummary,
+    showDetailedRelativeTime,
+    showEstimatedReadingTime,
+    showFeedIcon,
+    summaryLines,
   }),
 )
 
@@ -113,8 +120,15 @@ export const panoramaScopesState = selectStore(
 // The sources pinned to the top of the list title picker. Same identity rule.
 export const pinnedSourcesState = selectStore(settingsState, ({ pinnedSources }) => pinnedSources)
 
-// The colours the reader chose for sources. Same identity rule.
+export const showCountsState = selectStore(settingsState, ({ hideCounts }) => !hideCounts)
+
+// The colours and the excerpt lines the reader chose for sources. Same identity rule.
 export const sourceTintsState = selectStore(settingsState, ({ sourceTints }) => sourceTints)
+
+export const excerptLinesBySourceState = selectStore(
+  settingsState,
+  ({ excerptLinesBySource }) => excerptLinesBySource,
+)
 
 // Card, list and editorial lists fill the content area; the reader opens over them.
 export const isFullWidthArticleListLayoutState = selectStore(

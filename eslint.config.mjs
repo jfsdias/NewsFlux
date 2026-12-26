@@ -139,7 +139,7 @@ export default [
   {
     files: ["src/utils/entry-presentation.js"],
     rules: {
-      "max-lines": ["error", { max: 1389 }],
+      "max-lines": ["error", { max: 1391 }],
     },
   },
   {
@@ -157,7 +157,7 @@ export default [
   {
     files: ["src/utils/settings-search-catalog.js"],
     rules: {
-      "max-lines": ["error", { max: 777 }],
+      "max-lines": ["error", { max: 786 }],
     },
   },
   {
@@ -169,7 +169,7 @@ export default [
   {
     files: ["src/components/MorningEdition/MorningEdition.jsx"],
     rules: {
-      "max-lines": ["error", { max: 835 }],
+      "max-lines": ["error", { max: 836 }],
     },
   },
   {
@@ -193,7 +193,7 @@ export default [
   {
     files: ["src/components/Article/ArticleEntry.jsx"],
     rules: {
-      "max-lines": ["error", { max: 717 }],
+      "max-lines": ["error", { max: 679 }],
     },
   },
   {

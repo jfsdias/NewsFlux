@@ -30,6 +30,7 @@ import {
   sanitizeDiscoverWorldEditions,
 } from "@/utils/discover"
 import { DEFAULT_SWIPE_LEFT_ACTION, SWIPE_LEFT_ACTIONS } from "@/utils/entry-swipe"
+import { sanitizeExcerptLines } from "@/utils/excerpt-lines"
 import { createDefaultHomePages, sanitizeHomePages } from "@/utils/home-page"
 import { DEFAULT_WIDE_SCREEN_MODE, WIDE_SCREEN_MODES } from "@/utils/immersive-reader"
 import { DEFAULT_LIST_RAIL_BUTTONS, sanitizeListRailButtons } from "@/utils/list-rail-buttons"
@@ -223,6 +224,8 @@ const SETTINGS_SCHEMA = {
     sanitize: (value, fallback) =>
       value === null || (typeof value === "string" && value.trim()) ? value : fallback,
   },
+  // Unread and item totals in lists and navigation (DESIGN.md §5.2).
+  hideCounts: booleanSetting(false),
   // The unread total on the installed app's icon (Badging API). Opt-in.
   appIconBadge: booleanSetting(false),
   articleListLayout: enumSetting("editorial", ARTICLE_LIST_LAYOUTS),
@@ -247,6 +250,8 @@ const SETTINGS_SCHEMA = {
   edgeToEdgeImages: booleanSetting(false),
   enableContextMenu: booleanSetting(true),
   enableSwipeGesture: booleanSetting(true),
+  // Source ids with the excerpt lines the reader chose; the others follow each layout.
+  excerptLinesBySource: { defaultValue: {}, sanitize: sanitizeExcerptLines },
   // Feed triage (repeated articles + SEO clickbait): groups and marks only, never hides without
   // an explicit action. Kill switch on, "hide clickbait" off by default.
   feedTriage: booleanSetting(true),

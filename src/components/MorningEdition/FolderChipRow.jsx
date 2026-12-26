@@ -1,5 +1,8 @@
+import { useStore } from "@nanostores/react"
 import classNames from "classnames"
 import { useEffect, useRef } from "react"
+
+import { showCountsState } from "@/store/settingsState"
 
 /**
  * The magazine's table of contents: one chip per section (a Miniflux folder with stories in this
@@ -46,6 +49,7 @@ export const FolderChips = ({
   selected,
   className = "morning-chips",
 }) => {
+  const showCounts = useStore(showCountsState)
   const rowRef = useRef(null)
   useOverflowCue(rowRef)
   return (
@@ -64,14 +68,16 @@ export const FolderChips = ({
             className={classNames("morning-chip", { "morning-chip--active": isActive })}
             type="button"
             aria-label={
-              count === undefined
+              !showCounts || count === undefined
                 ? undefined
                 : polyglot.t("sidebar.unread_count_aria", { label: name, count })
             }
             onClick={() => onSelect(id)}
           >
             <span className="morning-chip-name">{name}</span>
-            {count !== undefined && <span className="morning-chip-count">{count}</span>}
+            {showCounts && count !== undefined && (
+              <span className="morning-chip-count">{count}</span>
+            )}
           </button>
         )
       })}
@@ -79,15 +85,18 @@ export const FolderChips = ({
   )
 }
 
-export const FolderPill = ({ folders, onSelect, polyglot, selected }) => (
-  <label className="morning-folder-pill">
-    <span className="a11y-visually-hidden">{polyglot.t("morning_edition.section")}</span>
-    <select value={selected} onChange={(event) => onSelect(event.target.value)}>
-      {folders.map(({ count, id, name }) => (
-        <option key={id} value={id}>
-          {polyglot.t("morning_edition.folder_option", { name, count })}
-        </option>
-      ))}
-    </select>
-  </label>
-)
+export const FolderPill = ({ folders, onSelect, polyglot, selected }) => {
+  const showCounts = useStore(showCountsState)
+  return (
+    <label className="morning-folder-pill">
+      <span className="a11y-visually-hidden">{polyglot.t("morning_edition.section")}</span>
+      <select value={selected} onChange={(event) => onSelect(event.target.value)}>
+        {folders.map(({ count, id, name }) => (
+          <option key={id} value={id}>
+            {showCounts ? polyglot.t("morning_edition.folder_option", { name, count }) : name}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}

@@ -34,7 +34,12 @@ import {
 import { catalogCategoriesState, catalogFeedsState } from "@/store/dataState"
 import { duplicateHotkeysState, hotkeysState } from "@/store/hotkeysState"
 import { searchRequestState } from "@/store/searchRequestState"
-import { listRailButtonsState, settingsState, updateSettings } from "@/store/settingsState"
+import {
+  listRailButtonsState,
+  settingsState,
+  showCountsState,
+  updateSettings,
+} from "@/store/settingsState"
 import { isArticleListDateFilterVisible } from "@/utils/article-list-filter-scope"
 import {
   createArticleListSearchScopeKey,
@@ -95,7 +100,8 @@ const SearchAndSortBar = ({
   const { polyglot } = useStore(polyglotState)
   const feeds = useStore(catalogFeedsState)
   const categories = useStore(catalogCategoriesState)
-  const dynamicCount = useStore(dynamicCountState)
+  const total = useStore(dynamicCountState)
+  const dynamicCount = useStore(showCountsState) || filterString ? total : -1
   const listEntries = useStore(filteredEntriesState)
   const duplicateHotkeys = useStore(duplicateHotkeysState)
   const hotkeys = useStore(hotkeysState)

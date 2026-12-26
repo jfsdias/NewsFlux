@@ -22,6 +22,7 @@ import ArticleSelectionCheckbox from "./ArticleSelectionCheckbox"
 import ReaderActionSheet from "./ReaderActionSheet"
 
 import useEntryActions from "@/hooks/useEntryActions"
+import useEntryExcerpt from "@/hooks/useEntryExcerpt"
 import useEntrySwipe from "@/hooks/useEntrySwipe"
 import { polyglotState } from "@/hooks/useLanguage"
 import useLongPressContextMenu from "@/hooks/useLongPressContextMenu"
@@ -67,32 +68,6 @@ const ENTRY_CLASS_NAMES = {
   card: "grid-card-wrapper",
   column: "card-wrapper",
   list: "list-entry-wrapper",
-}
-
-const NAMED_HTML_ENTITIES = {
-  amp: "&",
-  apos: "'",
-  gt: ">",
-  lt: "<",
-  quot: '"',
-}
-
-const extractTextFromHtml = (html) => {
-  if (!html) {
-    return ""
-  }
-
-  return html
-    .replaceAll(/<[^>]*>/g, "")
-    .replaceAll("&nbsp;", " ")
-    .replaceAll(/&#(\d+);/g, (match, digits) => {
-      const codePoint = Number(digits)
-      return Number.isInteger(codePoint) && codePoint >= 0 && codePoint <= 0x10_ff_ff
-        ? String.fromCodePoint(codePoint)
-        : match
-    })
-    .replaceAll(/&([a-z]+);/g, (_match, entity) => NAMED_HTML_ENTITIES[entity] ?? "")
-    .trim()
 }
 
 // One pending swipe Undo at a time, like Mark all as read: a new swipe replaces the previous offer.
@@ -233,13 +208,7 @@ const ArticleEntry = ({
     return observeRead(entryRef.current, entry)
   }, [entry, infoFrom, isUnread, markReadOnScroll, observeRead])
 
-  const previewContent = useMemo(
-    () =>
-      typeof entry.previewText === "string"
-        ? entry.previewText
-        : extractTextFromHtml(entry.content),
-    [entry.content, entry.previewText],
-  )
+  const previewContent = useEntryExcerpt(entry)
   const { getPrimaryLinkProps, openInReactFlux, opensSourceOnCardClick } = articleActivation
   const primaryLinkProps = getPrimaryLinkProps(entry)
   const describedBy = [primaryLinkProps["aria-describedby"], sourceDescriptionId]

@@ -44,6 +44,7 @@ const Appearance = () => {
     edgeToEdgeImages,
     fontFamily,
     fontSize,
+    hideCounts,
     immersiveReader,
     language,
     lightboxSlideAnimation,
@@ -69,6 +70,7 @@ const Appearance = () => {
       "edgeToEdgeImages",
       "fontFamily",
       "fontSize",
+      "hideCounts",
       "immersiveReader",
       "language",
       "lightboxSlideAnimation",
@@ -246,6 +248,16 @@ const Appearance = () => {
             </Select>
           </SettingItem>
         )}
+
+        <SettingItem
+          description={polyglot.t("appearance.hide_counts_description")}
+          title={polyglot.t("appearance.hide_counts_label")}
+        >
+          <Switch
+            checked={hideCounts}
+            onChange={(value) => handleConfigChange({ hideCounts: value })}
+          />
+        </SettingItem>
 
         <SettingItem
           description={polyglot.t("appearance.show_feed_icon_description")}

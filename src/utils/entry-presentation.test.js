@@ -252,6 +252,21 @@ test("prepareEntry avoids DOM clones across <br> paragraphs, semantic blocks, an
     "Heavy rain hit the northern coast and crews restored power across three coastal towns before noon.",
   )
 
+  assert.equal(brParagraph.previewLongText, brParagraph.previewText)
+
+  const [first, second] = [
+    "Engineers closed the old bridge on Monday after finding three cracked beams under its deck.",
+    "Traffic now goes through the northern tunnel, where the wait reached forty minutes at noon.",
+  ]
+  const longParagraph = prepareEntry({
+    id: 5,
+    title: "Bridge closed",
+    content: `<p>${first} ${second} ${"The repair needs steel from two mills that are on strike and ".repeat(3)}a crane.</p>`,
+    enclosures: [],
+  })
+  assert.equal(longParagraph.previewText, first)
+  assert.equal(longParagraph.previewLongText, `${first} ${second}`)
+
   const semanticBlock = prepareEntry({
     id: 3,
     title: "Court ruling",

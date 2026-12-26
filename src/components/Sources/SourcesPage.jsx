@@ -41,7 +41,7 @@ import {
   visibleFeedsState,
 } from "@/store/dataState"
 import { accountHighlightsState } from "@/store/highlightsState"
-import { settingsState, updateSettings } from "@/store/settingsState"
+import { settingsState, showCountsState, updateSettings } from "@/store/settingsState"
 import { expandedCategoriesState, setExpandedCategories } from "@/store/sidebarState"
 import sourceHealthByFeedIdState from "@/store/sourceHealthState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
@@ -106,7 +106,7 @@ const FilterChip = ({ count, label, pressed, statusIcon, testId, tone, onClick }
     <span>
       <SourceStatusIcon status={statusIcon} />
       <span>
-        {label} <b>{count}</b>
+        {label} {count !== undefined && <b>{count}</b>}
       </span>
     </span>
   </button>
@@ -337,6 +337,7 @@ const SourcesPage = () => {
   const feedsGroupedById = useStore(feedsGroupedByIdState)
   const expandedCategories = useStore(expandedCategoriesState)
   const { showUnreadFeedsOnly } = useStore(settingsState, { keys: ["showUnreadFeedsOnly"] })
+  const showCounts = useStore(showCountsState)
   const { setAddFeedModalVisible } = useModalToggle()
   const { refreshFeedData } = useAppData()
   const discoverAvailable = useDiscoverAvailable()
@@ -511,7 +512,7 @@ const SourcesPage = () => {
             onClick={() => selectFilter(SOURCE_HEALTH_FILTERS.ALL)}
           />
           <FilterChip
-            count={counts.unread}
+            count={showCounts ? counts.unread : undefined}
             label={polyglot.t("sources.filter_unread")}
             pressed={activeFilter === "unread"}
             testId="mode-unread"

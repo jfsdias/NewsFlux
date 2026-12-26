@@ -107,7 +107,11 @@
   overflow: hidden;
 }
 
-/* Only a card with a wide text column (>= 560px) has room for the excerpt. */
+/* Beside a photo, only a wide text column (>= 560px) has room for the excerpt. */
+.row-card-no-image .row-card-excerpt {
+  display: -webkit-box;
+}
+
 @container row-text (min-width: 560px) {
   .row-card-excerpt {
     display: -webkit-box;

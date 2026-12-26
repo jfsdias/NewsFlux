@@ -59,8 +59,6 @@ body:not([arco-theme="dark"]) .tile-card {
   color: var(--nf-text-secondary, var(--color-text-2));
   font: 400 14px/20px var(--nf-font-ui);
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
   overflow: hidden;
 }
 
@@ -78,11 +76,6 @@ body:not([arco-theme="dark"]) .tile-card {
 
 .tile-card-no-image .list-card-headline {
   --list-card-dot-top: 10px;
-}
-
-.tile-card-no-image .tile-card-excerpt {
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
 }
 
 /* On the deep tint the meta line uses the secondary step (tertiary is for the plain surface). */

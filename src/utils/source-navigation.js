@@ -124,7 +124,7 @@ export const getCurrentZeroUnreadSource = (
 // One visual rule for every unread badge: the exact number up to a cap, then "<cap>+". Every bar and
 // the sidebar cap at 99, so a badge stays compact and inside its own tab/rail even on phone widths.
 // The Sources page is where sources are compared, and its rows have the room: there the cap is 999.
-// The accessible name always carries the exact count.
+// With numbers enabled the accessible name carries the exact count.
 const NAVIGATION_BADGE_MAX = 99
 export const RAIL_NAVIGATION_BADGE_MAX = 99
 export const SOURCES_BADGE_MAX = 999
@@ -137,17 +137,31 @@ export const formatNavigationBadge = (count, { max = NAVIGATION_BADGE_MAX } = {}
   return numericCount > max ? `${max}+` : String(numericCount)
 }
 
+// Only the bar and rail replace a hidden count, and only for unread destinations.
+export const navigationIndicator = (count, countType, showCounts, max = NAVIGATION_BADGE_MAX) => {
+  const badge = formatNavigationBadge(count, { max })
+  return {
+    badge: showCounts ? badge : null,
+    dot: !showCounts && countType === "unread" && badge !== null,
+  }
+}
+
 /**
  * @param {string} label
  * @param {number} count
- * @param {{ countType?: string, polyglot?: import("@/app-types").Polyglot, showZero?: boolean }} [options]
+ * @param {{ countType?: string, dot?: boolean, polyglot?: import("@/app-types").Polyglot, showZero?: boolean }} [options]
  */
 export const formatNavigationCountLabel = (
   label,
   count,
-  { countType = "unread", polyglot, showZero = false } = {},
+  { countType = "unread", dot = false, polyglot, showZero = false } = {},
 ) => {
   const safeLabel = typeof label === "string" ? label : ""
+  if (dot) {
+    return (
+      polyglot?.t("sidebar.unread_dot_aria", { label: safeLabel }) ?? `${safeLabel}, unread stories`
+    )
+  }
   const numericCount = Number(count)
   const hasVisibleCount =
     Number.isFinite(numericCount) && (numericCount > 0 || (showZero && numericCount === 0))

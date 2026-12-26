@@ -23,6 +23,7 @@ import {
   compactNavDestinationsState,
   pinnedSourcesState,
   settingsState,
+  showCountsState,
   updateSettings,
 } from "@/store/settingsState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
@@ -76,32 +77,37 @@ const NAV_DESTINATION_ROWS = {
   },
 }
 
-const DestinationButton = ({ option, onSelect }) => (
-  <button
-    aria-current={option.selected ? "page" : undefined}
-    className="list-title-picker-item"
-    data-testid={option.navKey ? `list-title-pick-${option.navKey}` : undefined}
-    type="button"
-    aria-label={
-      option.navKey
-        ? formatNavigationCountLabel(option.label, option.count, {
-            countType: option.countType,
-            polyglot: option.polyglot,
-          })
-        : option.ariaLabel
-    }
-    onClick={() => onSelect(option)}
-  >
-    {option.icon}
-    <span className="list-title-picker-name">{option.label}</span>
-    {option.showCount !== false && (
-      <span className="list-title-picker-count">({formatCount(option.count)})</span>
-    )}
-    <span className="list-title-picker-check">
-      {option.selected && <IconCheck aria-hidden="true" />}
-    </span>
-  </button>
-)
+const DestinationButton = ({ option, onSelect }) => {
+  const showCounts = useStore(showCountsState)
+  return (
+    <button
+      aria-current={option.selected ? "page" : undefined}
+      className="list-title-picker-item"
+      data-testid={option.navKey ? `list-title-pick-${option.navKey}` : undefined}
+      type="button"
+      aria-label={
+        showCounts
+          ? option.navKey
+            ? formatNavigationCountLabel(option.label, option.count, {
+                countType: option.countType,
+                polyglot: option.polyglot,
+              })
+            : option.ariaLabel
+          : option.label
+      }
+      onClick={() => onSelect(option)}
+    >
+      {option.icon}
+      <span className="list-title-picker-name">{option.label}</span>
+      {showCounts && option.showCount !== false && (
+        <span className="list-title-picker-count">({formatCount(option.count)})</span>
+      )}
+      <span className="list-title-picker-check">
+        {option.selected && <IconCheck aria-hidden="true" />}
+      </span>
+    </button>
+  )
+}
 
 const SourceRow = ({
   feed,
@@ -112,6 +118,8 @@ const SourceRow = ({
   onSelect,
   onTogglePin,
 }) => {
+  const showCounts = useStore(showCountsState)
+  const name = folderLabel ? [feed.title, folderLabel].join(", ") : feed.title
   const count = feed.unreadCount ?? 0
   const pinLabel = polyglot.t(
     isPinned ? "article_list.view_picker_unpin" : "article_list.view_picker_pin",
@@ -124,10 +132,9 @@ const SourceRow = ({
         aria-current={selected ? "page" : undefined}
         className="list-title-picker-item list-title-picker-source-action"
         type="button"
-        aria-label={polyglot.t("article_list.view_picker_option", {
-          name: folderLabel ? `${feed.title}, ${folderLabel}` : feed.title,
-          count,
-        })}
+        aria-label={
+          showCounts ? polyglot.t("article_list.view_picker_option", { name, count }) : name
+        }
         onClick={() => onSelect({ path: `/feed/${feed.id}`, selected })}
       >
         <FeedSourceMark className="list-title-picker-source-mark" feed={feed} size={18} />
@@ -135,7 +142,7 @@ const SourceRow = ({
           <span className="list-title-picker-name">{feed.title}</span>
           {folderLabel && <span className="list-title-picker-folder">{folderLabel}</span>}
         </span>
-        <span className="list-title-picker-count">({formatCount(count)})</span>
+        {showCounts && <span className="list-title-picker-count">({formatCount(count)})</span>}
         <span className="list-title-picker-check">
           {selected && <IconCheck aria-hidden="true" />}
         </span>

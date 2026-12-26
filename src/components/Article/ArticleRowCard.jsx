@@ -10,6 +10,7 @@ import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import TimeLabel from "@/components/ui/TimeLabel"
 import useDateLabels from "@/hooks/useDateLabels"
 import useEntryCover from "@/hooks/useEntryCover"
+import useExcerptLines from "@/hooks/useExcerptLines"
 import useWindowClass from "@/hooks/useWindowClass"
 import { articleCardSettingsState } from "@/store/settingsState"
 import { getRowThumbnailSize } from "@/utils/list-views"
@@ -45,12 +46,20 @@ const ArticleRowCard = ({
   const { cover, hasCandidates, onError, onLoad } = useEntryCover(entry)
   const showThumbnail = coverDisplayMode !== "none" && hasCandidates
   const thumbnailSize = getRowThumbnailSize(isCompact)
-  const excerptLines = Math.min(2, summaryLines)
+  // Beside a photo there is room for two lines.
+  const excerptLines = useExcerptLines(entry, {
+    hasImage: hasCandidates,
+    lines: summaryLines,
+    max: hasCandidates ? 2 : undefined,
+  })
 
   return (
     <div
-      className={classNames("row-card", { "row-card-no-thumb": !showThumbnail })}
       style={{ "--row-thumb-size": `${thumbnailSize}px` }}
+      className={classNames("row-card", {
+        "row-card-no-image": !hasCandidates,
+        "row-card-no-thumb": !showThumbnail,
+      })}
     >
       <div className="row-card-text">
         <MediaLabel entry={entry} />

@@ -9,6 +9,7 @@ import FeedSourceMark from "@/components/ui/FeedSourceMark"
 import TimeLabel from "@/components/ui/TimeLabel"
 import useDateLabels from "@/hooks/useDateLabels"
 import useEntryCover from "@/hooks/useEntryCover"
+import useExcerptLines from "@/hooks/useExcerptLines"
 import useWindowClass from "@/hooks/useWindowClass"
 import { articleCardSettingsState } from "@/store/settingsState"
 import getArticleCardCoverGeometry from "@/utils/article-card-cover-geometry"
@@ -87,6 +88,7 @@ const ArticleCard = ({
   const { generateReadingTime } = useDateLabels()
   const { isCompact } = useWindowClass()
   const { candidates, cover, hasCandidates, onError, onLoad } = useEntryCover(entry)
+  const excerptLines = useExcerptLines(entry, { hasImage: hasCandidates, lines: summaryLines })
   const coverEntry = {
     ...entry,
     coverSource: cover?.src,
@@ -211,10 +213,10 @@ const ArticleCard = ({
               <span>{generateReadingTime(entry.reading_time)}</span>
             </div>
           )}
-          {summaryLines > 0 && (
+          {excerptLines > 0 && (
             <p
               className="card-preview"
-              style={{ lineClamp: summaryLines, WebkitLineClamp: summaryLines }}
+              style={{ lineClamp: excerptLines, WebkitLineClamp: excerptLines }}
             >
               {previewContent}
             </p>

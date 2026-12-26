@@ -11,6 +11,7 @@ import TimeLabel from "@/components/ui/TimeLabel"
 import useCardTint from "@/hooks/useCardTint"
 import useDateLabels from "@/hooks/useDateLabels"
 import useEntryCover from "@/hooks/useEntryCover"
+import useExcerptLines from "@/hooks/useExcerptLines"
 import { articleGridCardSettingsState } from "@/store/settingsState"
 
 import "./ArticleTileCard.css"
@@ -34,6 +35,11 @@ const ArticleTileCard = ({
   const { showCardSummary, showDetailedRelativeTime, showEstimatedReadingTime, showFeedIcon } =
     useStore(articleGridCardSettingsState)
   const { cover, hasCandidates, onError, onLoad } = useEntryCover(entry)
+  const excerptLines = useExcerptLines(entry, {
+    hasImage: hasCandidates,
+    lines: showCardSummary ? 2 : 0,
+    max: hasCandidates ? 2 : undefined,
+  })
   const tint = useCardTint(entry)
   const { generateReadingTime } = useDateLabels()
 
@@ -68,7 +74,14 @@ const ArticleTileCard = ({
         <div className="list-card-headline">
           <h3 className="article-entry-title tile-card-title">{displayTitle}</h3>
         </div>
-        {showCardSummary && previewContent && <p className="tile-card-excerpt">{previewContent}</p>}
+        {excerptLines > 0 && previewContent && (
+          <p
+            className="tile-card-excerpt"
+            style={{ lineClamp: excerptLines, WebkitLineClamp: excerptLines }}
+          >
+            {previewContent}
+          </p>
+        )}
         <div className="tile-card-meta">
           {metaBadge}
           {showFeedIcon && !hideSource && (

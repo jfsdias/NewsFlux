@@ -42,7 +42,12 @@ import {
   visibleCategoriesState,
   visibleFeedsState,
 } from "@/store/dataState"
-import { pinnedSourcesState, settingsState, updateSettings } from "@/store/settingsState"
+import {
+  pinnedSourcesState,
+  settingsState,
+  showCountsState,
+  updateSettings,
+} from "@/store/settingsState"
 import { expandedCategoriesState, setExpandedCategories } from "@/store/sidebarState"
 import formatCategoryDisplayName from "@/utils/category-display-name"
 import { PRODUCT_NAME } from "@/utils/constants"
@@ -62,6 +67,13 @@ import "./Sidebar.css"
 const LOGO_URL = `${import.meta.env.BASE_URL}logo192.png`
 const MenuItem = Menu.Item
 
+const useSidebarLabel = () => {
+  const showCounts = useStore(showCountsState)
+  const { polyglot } = useStore(polyglotState)
+  return (label, count, options) =>
+    showCounts ? formatNavigationCountLabel(label, count, { polyglot, ...options }) : label
+}
+
 const CategoryTitle = ({
   category,
   path,
@@ -73,17 +85,13 @@ const CategoryTitle = ({
   onRefreshCategory,
   onSetHomePage,
 }) => {
-  const feedsGroupedById = useStore(feedsGroupedByIdState)
-  const unreadCount = feedsGroupedById[category.id]?.reduce(
-    (acc, feed) => acc + feed.unreadCount,
-    0,
-  )
-
+  const countLabel = useSidebarLabel()
+  const feeds = useStore(feedsGroupedByIdState)[category.id] ?? []
+  const unreadCount = feeds.reduce((acc, feed) => acc + feed.unreadCount, 0)
   const { polyglot } = useStore(polyglotState)
-
   const { dropdownProps, longPressProps } = useLongPressContextMenu()
 
-  const canDelete = !feedsGroupedById[category.id] || feedsGroupedById[category.id].length === 0
+  const canDelete = feeds.length === 0
   const categoryTarget = createEntityHomeTarget("category", category.id)
   const displayCategoryTitle = formatCategoryDisplayName(category)
   const isHomePage = isSameHomeTarget(homeTarget, categoryTarget)
@@ -115,15 +123,12 @@ const CategoryTitle = ({
       <Link
         {...longPressProps}
         aria-current={isCategoryActive ? "page" : undefined}
+        aria-label={countLabel(displayCategoryTitle, unreadCount)}
         className={categoryClassName}
         data-category-edit-id={category.id}
         id={`category-link-${category.id}`}
         style={{ cursor: "pointer" }}
         to={categoryPath}
-        aria-label={formatNavigationCountLabel(displayCategoryTitle, unreadCount, {
-          countType: "unread",
-          polyglot,
-        })}
         onClick={() => setActiveContent(null)}
       >
         <span style={{ fontWeight: 500 }}>{displayCategoryTitle}</span>
@@ -132,8 +137,6 @@ const CategoryTitle = ({
     </Dropdown>
   )
 }
-
-const CountDisplay = ({ count }) => <CountBadge className="item-count" count={count} />
 
 const SourceNavigationControls = ({ polyglot, query, setQuery, showUnreadFeedsOnly }) => {
   return (
@@ -219,15 +222,15 @@ const SourceNavigationControls = ({ polyglot, query, setQuery, showUnreadFeedsOn
   )
 }
 
-const CustomMenuItem = ({ path, Icon, label, count, countType = "unread" }) => {
+const CustomMenuItem = ({ path, Icon, label, count = 0, countType = "unread" }) => {
   const location = useLocation()
-  const { polyglot } = useStore(polyglotState)
+  const countLabel = useSidebarLabel()
   const isSelected = location.pathname === path || location.pathname.startsWith(`${path}/`)
 
   return (
     <Link
       aria-current={isSelected ? "page" : undefined}
-      aria-label={formatNavigationCountLabel(label, count, { countType, polyglot })}
+      aria-label={countLabel(label, count, { countType })}
       to={path}
       className={classNames("arco-menu-item custom-menu-link", {
         "arco-menu-selected": isSelected,
@@ -239,7 +242,7 @@ const CustomMenuItem = ({ path, Icon, label, count, countType = "unread" }) => {
           <Icon aria-hidden="true" />
           {label}
         </span>
-        <CountDisplay count={count} />
+        <CountBadge className="item-count" count={count} />
       </div>
     </Link>
   )
@@ -270,14 +273,12 @@ const SidebarMenuItems = () => {
       />
       <CustomMenuItem
         Icon={IconCheckCircle}
-        count={0}
         label={polyglot.t("sidebar.morning")}
         path="/catch-up"
       />
       {discoverAvailable && (
         <CustomMenuItem
           Icon={IconCompass}
-          count={0}
           label={polyglot.t("sidebar.discover")}
           path="/discover"
         />
@@ -314,6 +315,7 @@ const FeedMenuItem = ({
   showZeroCount = false,
   className,
 }) => {
+  const countLabel = useSidebarLabel()
   const { showFeedIcon } = useStore(settingsState, { keys: ["showFeedIcon"] })
   const pinnedSources = useStore(pinnedSourcesState)
   const { polyglot } = useStore(polyglotState)
@@ -380,13 +382,9 @@ const FeedMenuItem = ({
           ref={navigationRef}
           {...longPressProps}
           aria-current={isSelected ? "page" : undefined}
+          aria-label={countLabel(feed.title, feed.unreadCount, { showZero: showZeroCount })}
           data-feed-edit-id={feed.id}
           to={`/feed/${feed.id}`}
-          aria-label={formatNavigationCountLabel(feed.title, feed.unreadCount, {
-            countType: "unread",
-            polyglot,
-            showZero: showZeroCount,
-          })}
           className={classNames("arco-menu-item feed-menu-item", className, {
             "arco-menu-selected": isSelected,
           })}
