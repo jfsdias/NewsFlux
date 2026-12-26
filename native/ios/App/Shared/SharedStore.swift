@@ -217,9 +217,17 @@ final class SharedStore: @unchecked Sendable {
     /// The pictures that go with them.
     var pictures: OfflinePictures { OfflinePictures(folder: folder.appendingPathComponent("article-pictures", isDirectory: true)) }
 
+    var keepsArticles: Bool { read(.keep, as: Bool.self) == true }
+
+    /// Read the full answer without taking it from the reader. After handover only the snapshot remains.
+    var keptStories: [Story]? {
+        guard let body = try? Data(contentsOf: url(.articles)) else { return snapshot?.stories }
+        return try? MinifluxClient.parse(body).stories
+    }
+
     /// The body exactly as the server sent it; its date is when it arrived.
     func keepArticles(_ body: Data) {
-        guard read(.keep, as: Bool.self) == true else { return }
+        guard keepsArticles else { return }
         exclusively {
             var target = url(.articles)
             try? body.write(to: target, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

@@ -128,6 +128,7 @@ final class NewsFluxNative: CAPPlugin, CAPBridgedPlugin {
         guard let on = call.getBool("on") else { return invalid(call) }
         SharedStore.shared.save(.keep, on)
         if !on {
+            Background.cancelPictures()
             SharedStore.shared.remove(.articles)
             SharedStore.shared.pictures.clear()
         }

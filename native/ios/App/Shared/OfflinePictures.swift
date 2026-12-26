@@ -55,7 +55,7 @@ struct OfflinePictures: Sendable {
         do {
             for try await byte in bytes {
                 body.append(byte)
-                if body.count > maxBytes {
+                if Task.isCancelled || body.count > maxBytes {
                     bytes.task.cancel()
                     return nil
                 }
@@ -77,23 +77,27 @@ struct OfflinePictures: Sendable {
     /// Keeps the pictures of the newest stories, in this order, and lets go of all others. Once past
     /// `maxTotal` or cancelled it asks for no more: the next refresh goes on from there. Once they are
     /// not `allowed` any more, not even those on their way stay.
+    @discardableResult
     func keep(
-        _ addresses: [String], maxTotal: Int = 40 * 1024 * 1024, atOnce: Int = 4,
+        _ addresses: [String], maxTotal: Int = 40 * 1024 * 1024, atOnce: Int = 4, prune: Bool = true,
         allowed: @Sendable () -> Bool,
         load: @escaping @Sendable (String) async -> Picture? = { await Self.load($0, free: true) }
-    ) async {
+    ) async -> Bool {
+        guard !Task.isCancelled, allowed() else { return false }
         var seen = Set<String>()
         let wanted = addresses.filter { !$0.isEmpty }.map(Self.spelled).filter { seen.insert($0).inserted }
         let names = Set(wanted.map { file($0).lastPathComponent })
         var total = 0
         for file in files() {
-            if names.contains(file.lastPathComponent) {
+            guard !Task.isCancelled else { return false }
+            if !prune || names.contains(file.lastPathComponent) {
                 total += (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
             } else {
                 try? FileManager.default.removeItem(at: file)
             }
         }
         var missing = wanted.filter { !FileManager.default.fileExists(atPath: file($0).path) }[...]
+        var complete = true
         await withTaskGroup(of: (String, Picture?).self) { group in
             func askForNext() {
                 guard total < maxTotal, !Task.isCancelled, allowed(), let address = missing.popFirst() else { return }
@@ -101,15 +105,21 @@ struct OfflinePictures: Sendable {
             }
             for _ in 0..<atOnce { askForNext() }
             for await (address, picture) in group {
+                guard !Task.isCancelled, allowed() else {
+                    group.cancelAll()
+                    return
+                }
                 if let picture {
-                    write(address, Data(picture.type.utf8) + [Self.lineBreak] + picture.data)
+                    let data = Data(picture.type.utf8) + [Self.lineBreak] + picture.data
+                    if !write(address, data) { complete = false }
                     total += picture.data.count
                     // Signing out first forbids them, then deletes them: this one may have come in between.
                     if !allowed() { try? FileManager.default.removeItem(at: file(address)) }
-                }
+                } else { complete = false }
                 askForNext()
             }
         }
+        return complete && missing.isEmpty && !Task.isCancelled && allowed()
     }
 
     /// One spelling for the site's and the page's: the host in small letters, and percent-encoded where
@@ -126,7 +136,8 @@ struct OfflinePictures: Sendable {
         (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
     }
 
-    private func write(_ address: String, _ data: Data) {
+    @discardableResult
+    private func write(_ address: String, _ data: Data) -> Bool {
         if !FileManager.default.fileExists(atPath: folder.path) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             var target = folder
@@ -134,7 +145,7 @@ struct OfflinePictures: Sendable {
             values.isExcludedFromBackup = true
             try? target.setResourceValues(values)
         }
-        try? data.write(to: file(address), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        return (try? data.write(to: file(address), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil
     }
 
     private func file(_ address: String) -> URL {

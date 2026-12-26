@@ -53,14 +53,18 @@
 	<string>$(NF_APP_GROUP)</string>
 	<key>NFRefreshTask</key>
 	<string>$(NF_BUNDLE_ID).refresh</string>
+	<key>NFPicturesTask</key>
+	<string>$(NF_BUNDLE_ID).pictures</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>$(NF_BUNDLE_ID).refresh</string>
+		<string>$(NF_BUNDLE_ID).pictures</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
 		<string>fetch</string>
+		<string>processing</string>
 	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
