@@ -668,6 +668,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "LIST-DATE-4-420", state: "PASSED" },
   { id: "LIST-DATE-5-420", state: "PASSED" },
   { id: "LIST-DATE-6-884", state: "PASSED" },
+  { id: "LIST-DATE-7-884", state: "PASSED" },
   { id: "PANORAMA-SCOPE-1-420", state: "PASSED" },
   { id: "PANORAMA-SCOPE-2-416", state: "PASSED" },
   { id: "PANORAMA-SCOPE-3-951", state: "PASSED" },

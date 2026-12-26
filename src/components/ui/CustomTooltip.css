@@ -1,0 +1,6 @@
+/* A hint often covers the next button, and Arco keeps it open while the mouse is on it: a mouse that got there before
+   the hint left could never reach that button. The hint only says what its own button does, with nothing to
+   tap, so the mouse goes through it. Arco writes "auto" on the element itself, hence the !important. */
+.custom-tooltip {
+  pointer-events: none !important;
+}

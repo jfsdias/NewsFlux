@@ -447,7 +447,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   ]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-DATE-")).length, 6)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-DATE-")).length, 7)
   for (const id of [
     "LIST-DATE-1-420",
     "LIST-DATE-2-420",
@@ -455,6 +455,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
     "LIST-DATE-4-420",
     "LIST-DATE-5-420",
     "LIST-DATE-6-884",
+    "LIST-DATE-7-884",
   ]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }
