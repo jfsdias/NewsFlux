@@ -708,6 +708,7 @@ export const EXPECTED_SCENARIOS = [
   { id: "LIST-EXCERPT-475", state: "PASSED" },
   { id: "LIST-WIDE-951", state: "PASSED" },
   { id: "LIST-WIDE-933", state: "PASSED" },
+  { id: "LIST-WIDE-466", state: "PASSED" },
   { id: "FEED-MAG-420", state: "PASSED" },
   { id: "FEED-MAG-475", state: "PASSED" },
   { id: "FEED-MAG-466", state: "PASSED" },

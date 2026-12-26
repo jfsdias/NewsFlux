@@ -28,9 +28,21 @@ const getHeight = ({ image, type }) =>
 /** @typedef {{ type: string, image?: string }} EditorialRow */
 
 /**
+ * A story that waited under another for the right page to fill, when nothing came to fill it: the two
+ * stand side by side.
+ *
+ * @param {EditorialRow[][]} spread
+ */
+const closeSpread = (spread) => {
+  if (spread.length === 1 && spread[0].length > 1) {
+    spread.push(spread[0].splice(-1))
+  }
+}
+
+/**
  * Groups editorial rows into spreads: one or two pages, each a list of rows. A day label stands
  * alone, and what follows it starts a new spread. Rows that arrive later (the next page of the list)
- * only ever fill the last spread or start another: the ones before it stay as they are.
+ * only ever change the last spread or start another: the ones before it stay as they are.
  *
  * @param {EditorialRow[]} rows
  * @returns {{ items: EditorialRow[][][], indices: number[] }} `indices`: each row's spread.
@@ -47,6 +59,7 @@ const layOutFoldPages = (rows) => {
 
   for (const row of rows) {
     if (row.type === EDITORIAL_MODULES.SECTION) {
+      closeSpread(spread)
       items.push([[row]])
       spread = []
     } else {
@@ -69,6 +82,7 @@ const layOutFoldPages = (rows) => {
     }
     indices.push(items.length - 1)
   }
+  closeSpread(spread)
   return { items, indices }
 }
 

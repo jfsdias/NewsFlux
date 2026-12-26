@@ -55,6 +55,14 @@ test("a lead after a short row goes under it, and the right page fills beside bo
   )
 })
 
+test("a lead after a short row stands beside it when nothing follows to fill the right page", () => {
+  assert.deepEqual(layOut(row("row", 1), row("lead", 2)), [[[1], [2]]])
+  assert.deepEqual(layOut(row("row", 1), row("lead", 2), row("section", "yesterday")), [
+    [[1], [2]],
+    [["yesterday"]],
+  ])
+})
+
 test("a lead without a photo is not tall: one row beside it is enough", () => {
   assert.deepEqual(layOut(row("lead", 1, "none"), row("medium", 2), row("row", 3)), [
     [[1], [2]],
@@ -74,7 +82,7 @@ test("a day label stands alone and what follows starts on the left page", () => 
   assert.deepEqual(indices, [0, 1, 2, 3, 3])
 })
 
-test("order is kept, and more rows never move the ones already placed", () => {
+test("order is kept, and more rows never move the ones before the last spread", () => {
   const types = ["section", "lead", "row", "brief", "medium", "row", "lead", "row", "brief", "row"]
   const rows = Array.from({ length: 60 }, (_, index) =>
     row(types[(index * 7 + (index >> 2)) % types.length], index),
@@ -87,13 +95,6 @@ test("order is kept, and more rows never move the ones already placed", () => {
   for (let count = 1; count < rows.length; count += 1) {
     const part = layOutFoldPages(rows.slice(0, count))
     assert.deepEqual(part.indices, all.indices.slice(0, count))
-    for (const [index, spread] of part.items.entries()) {
-      for (const [page, placed] of spread.entries()) {
-        assert.deepEqual(
-          all.items[index][page].slice(0, placed.length).map(({ key }) => key),
-          placed.map(({ key }) => key),
-        )
-      }
-    }
+    assert.deepEqual(part.items.slice(0, -1), all.items.slice(0, part.items.length - 1))
   }
 })

@@ -259,6 +259,9 @@ const useArticleListLayout = ({
   const visibleOffsetsRef = useRef(new Map())
   // The places to restore, the best one first; the first whose story is still in the list is used.
   const pendingAnchorRef = useRef(null)
+  // The story a new arrangement was built around, until the reader moves the list: it may stand
+  // beside or below another story of its item now, and that one must not take its place.
+  const heldAnchorRef = useRef(null)
   const captureFrameRef = useRef(null)
   const restoreFrameRef = useRef(null)
 
@@ -290,7 +293,16 @@ const useArticleListLayout = ({
       }
     }
     if (offsets.size > 0) {
-      const [[entryId, offset]] = offsets
+      const held = heldAnchorRef.current
+      const heldOffset = offsets.get(held?.entryId)
+      if (heldOffset === undefined || Math.abs(heldOffset - (held.offset ?? heldOffset)) > 1) {
+        heldAnchorRef.current = null
+      } else {
+        held.offset = heldOffset
+      }
+      const [entryId, offset] = heldAnchorRef.current
+        ? [held.entryId, heldOffset]
+        : offsets.entries().next().value
       const item = scrollRoot
         .querySelector(`[data-entry-id="${CSS.escape(entryId)}"]`)
         ?.closest(VIRTUAL_ITEM)
@@ -457,7 +469,10 @@ const useArticleListLayout = ({
     // Never target above the scroller's top: a partially visible anchor is restored to the top,
     // where it stays mounted and on screen at the new width (see anchor-restore.js). Only a list
     // that takes back the very layout it had may start in the middle of an item.
-    const offset = anchor.exact ? -anchor.offset : resolveAnchorRestoreOffset(anchor.offset)
+    const offset = anchor.exact
+      ? -anchor.offset
+      : resolveAnchorRestoreOffset(anchor.itemOffset ?? anchor.offset)
+    heldAnchorRef.current = { entryId: anchor.entryId, offset: null }
 
     if (restoreFrameRef.current !== null) {
       restoreFrameRef.current.cancelled = true

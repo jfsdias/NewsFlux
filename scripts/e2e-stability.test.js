@@ -497,7 +497,7 @@ test("BULK-01C increments the scenario contract with all approved scenarios pass
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HOME-SKEL-")).length, 3)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("HOME-LEAD-")).length, 7)
   assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-EXCERPT-")).length, 2)
-  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-WIDE-")).length, 2)
+  assert.equal(EXPECTED_SCENARIOS.filter(({ id }) => id.startsWith("LIST-WIDE-")).length, 3)
   for (const id of ["HOME-SKEL-1-420", "HOME-SKEL-2-951", "HOME-SKEL-3-616"]) {
     assert.equal(EXPECTED_SCENARIOS.find((scenario) => scenario.id === id)?.state, "PASSED")
   }

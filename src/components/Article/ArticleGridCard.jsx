@@ -252,7 +252,7 @@ const ArticleGridCard = ({
     const measureAndSelectDeck = () => {
       measurementProbe.style.width = `${copyElement.clientWidth}px`
       const isBeside = getComputedStyle(copyElement.parentElement).flexDirection === "row"
-      const maxLines = isBeside ? deckBeside : MAX_CARD_DECK_LINES
+      const maxLines = Math.max(isBeside ? deckLines : 0, MAX_CARD_DECK_LINES)
       const candidates = [...cardDeckCandidates, entry.cardDeckFallback].filter(Boolean)
       const fittedDeck = candidates
         .map((candidate) => ({
@@ -288,7 +288,7 @@ const ArticleGridCard = ({
     }
   }, [
     cardDeckCandidates,
-    deckBeside,
+    deckLines,
     entry.cardDeckFallback,
     hasCardDeckCandidates,
     showCardSummary,
