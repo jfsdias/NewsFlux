@@ -64,6 +64,7 @@ const SettingsCompact = ({
   const rowRefs = useRef(new Map())
   const previousPageRef = useRef(page)
   const wasTwoPaneRef = useRef(isTwoPane)
+  const placeRef = useRef(null)
   const scrollRef = useRef(null)
   const panelRef = useRef(null)
   const searchInputRef = useRef(null)
@@ -145,14 +146,32 @@ const SettingsCompact = ({
     target?.focus({ preventScroll: true })
   }, [isTwoPane, resolvedPage])
 
+  // The setting at the top of what is being read, to find it again after a turn.
+  const rememberPlace = () => {
+    const { top } = scrollRef.current.getBoundingClientRect()
+    const row = [...scrollRef.current.querySelectorAll(".setting-row")].find(
+      (node) => node.getBoundingClientRect().bottom > top,
+    )
+    placeRef.current =
+      row && scrollRef.current.scrollTop > 0
+        ? { row, offset: row.getBoundingClientRect().top - top }
+        : null
+  }
+
   // A turn swaps the title and the back button. Where one of them had the focus, the title in place
   // takes it before the dialog's focus lock sends it to the page's first control, which would scroll
-  // the page back to its top.
+  // the page back to its top. The page then goes back to the setting it was at: its lines wrap
+  // elsewhere now.
   useLayoutEffect(() => {
     const turned = wasTwoPaneRef.current !== isTwoPane
     wasTwoPaneRef.current = isTwoPane
     if (turned && document.activeElement === document.body) {
       titleRef.current?.focus({ preventScroll: true })
+    }
+    const place = placeRef.current
+    if (turned && place?.row.isConnected && scrollRef.current) {
+      const { top } = scrollRef.current.getBoundingClientRect()
+      scrollRef.current.scrollTop += place.row.getBoundingClientRect().top - top - place.offset
     }
   }, [isTwoPane])
 
@@ -357,7 +376,7 @@ const SettingsCompact = ({
               </button>
             )}
           </div>
-          <div ref={scrollRef} className="settings-compact-scroll">
+          <div ref={scrollRef} className="settings-compact-scroll" onScroll={rememberPlace}>
             {!isTwoPane && (
               <h1 ref={titleRef} className="settings-compact-title" tabIndex={-1}>
                 {pageTitle}

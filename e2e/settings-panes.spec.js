@@ -37,6 +37,19 @@ const sidewaysOverflow = (dialog) =>
       .map((element) => element.textContent),
   ])
 
+/** The setting at the top of a page and where it stands. */
+const placeOf = (scroller) =>
+  scroller.evaluate((node) => {
+    const { top } = node.getBoundingClientRect()
+    const first = [...node.querySelectorAll(".setting-row")].find(
+      (item) => item.getBoundingClientRect().bottom > top,
+    )
+    return [
+      first.querySelector("h6").textContent,
+      Math.round(first.getBoundingClientRect().top - top),
+    ]
+  })
+
 /** Selected values that do not fit their select. */
 const cutValues = (dialog) =>
   dialog
@@ -128,12 +141,16 @@ test("SETTINGS-PANES-turn: turning the Fold keeps the open page, or goes to the 
   await row(dialog, "appearance").tap()
   await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeFocused()
   await pageScroller.evaluate((node) => (node.scrollTop = 500))
-  await page.setViewportSize(FOLD_SIDEWAYS)
-  await expect(dialog.getByRole("heading", { name: "Appearance", level: 2 })).toBeFocused()
-  expect(await scrollTop()).toBeGreaterThan(300)
-  await page.setViewportSize(FOLD_UPRIGHT)
-  await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeFocused()
-  expect(await scrollTop()).toBeGreaterThan(300)
+  await expect.poll(scrollTop).toBe(500)
+  const start = await placeOf(pageScroller)
+  for (let turn = 0; turn < 3; turn += 1) {
+    await page.setViewportSize(FOLD_SIDEWAYS)
+    await expect(dialog.getByRole("heading", { name: "Appearance", level: 2 })).toBeFocused()
+    await expect.poll(() => placeOf(pageScroller)).toEqual(start)
+    await page.setViewportSize(FOLD_UPRIGHT)
+    await expect(dialog.getByRole("heading", { name: "Appearance", level: 1 })).toBeFocused()
+    await expect.poll(() => placeOf(pageScroller)).toEqual(start)
+  }
   await page.setViewportSize(FOLD_SIDEWAYS)
 
   // The page is the same one, with the text half typed in it and the cursor there.
@@ -195,6 +212,42 @@ test("SETTINGS-PANES-search: a result opens beside the results, which stay", asy
 
   await dialog.getByRole("button", { name: "Clear settings search" }).tap()
   await expect(dialog.getByRole("tab", { selected: true })).toHaveText("Appearance")
+  expect(errors).toEqual([])
+})
+
+test("SETTINGS-PANES-layouts: the list layouts are pictures, two by two or in a line, and one touch changes the lists", async ({
+  openApp,
+}) => {
+  const { page, dialog, errors } = await openSettings(openApp, { width: 475, height: 751 })
+  await row(dialog, "appearance").tap()
+  const group = dialog.getByRole("group", { name: "Article list layout" })
+  const radios = group.getByRole("radio")
+  await expect(radios).toHaveCount(4)
+  await expect(group.getByRole("radio", { name: "Editorial" })).toBeChecked()
+  const lines = () =>
+    group
+      .locator(".layout-thumb")
+      .evaluateAll(
+        (nodes) => new Set(nodes.map((node) => Math.round(node.getBoundingClientRect().top))).size,
+      )
+  expect(await lines()).toBe(2)
+  expect(await sidewaysOverflow(dialog)).toEqual([])
+
+  await page.setViewportSize(FOLD_SIDEWAYS)
+  await expect.poll(lines).toBe(1)
+  // The picture is part of the target.
+  await group.locator(".layout-thumb").nth(2).tap()
+  await expect(group.getByRole("radio", { name: "Card" })).toBeChecked()
+
+  // The search lands on the layout in force, not on the first one.
+  await dialog.getByRole("searchbox", { name: "Search settings" }).fill("list layout")
+  await dialog.locator(".settings-compact-search-row").first().tap()
+  await expect(group.getByRole("radio", { name: "Card" })).toBeFocused()
+
+  await dialog.getByRole("button", { name: "Close Settings" }).tap()
+  await expect(dialog).toBeHidden()
+  await page.locator('a[href$="/all"]').first().tap()
+  await expect(page.locator(".entry-list-layout-card")).toBeVisible()
   expect(errors).toEqual([])
 })
 

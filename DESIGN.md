@@ -329,6 +329,10 @@ upright) the list of categories opens one page at a time. From 820 px up (the Fo
 list stays beside the open page, and on an open book each has a page of its own, clear of the crease.
 The selected category shows by its fill and its weight. The desktop keeps the dialog with tabs.
 
+A choice of appearance is shown, not only named [lead, 2026-12-25]: the list layouts are small
+pictures in the theme's greys (never the accent, a source's colour or a real story), each with its name
+and a radio under it.
+
 ## 7. Fold and screen geometry
 
 | Screen                                                    | Layout                                                                                                                                                        |

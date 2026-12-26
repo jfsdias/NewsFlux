@@ -2,6 +2,7 @@ import { Button, InputNumber, Message, Select, Slider, Switch } from "@arco-desi
 import { useStore } from "@nanostores/react"
 
 import BottomBarPicker from "./BottomBarPicker"
+import LayoutPicker from "./LayoutPicker"
 import ListButtonsPicker from "./ListButtonsPicker"
 import SettingItem from "./SettingItem"
 import SettingSection from "./SettingSection"
@@ -15,7 +16,6 @@ import { applyColor, colors, getDisplayColorValue } from "@/utils/colors"
 import { WIDE_SCREEN_MODES } from "@/utils/immersive-reader"
 import { READER_LINE_HEIGHT_OPTIONS, READER_THEME_OPTIONS } from "@/utils/reader-themes"
 import {
-  ARTICLE_LIST_LAYOUT_OPTIONS,
   createFontFamilyOptions,
   MAX_ARTICLE_FONT_SIZE,
   MAX_ARTICLE_WIDTH,
@@ -212,19 +212,13 @@ const Appearance = () => {
           description={polyglot.t("appearance.article_list_layout_description")}
           title={polyglot.t("appearance.article_list_layout_label")}
         >
-          <Select
-            className="input-select"
+          <LayoutPicker
+            label={polyglot.t("appearance.article_list_layout_label")}
             value={articleListLayout}
             onChange={(value) =>
               handleConfigChange({ articleListLayout: value, articleListLayoutChosen: true })
             }
-          >
-            {ARTICLE_LIST_LAYOUT_OPTIONS.map(({ labelKey, value }) => (
-              <Select.Option key={value} value={value}>
-                {polyglot.t(labelKey)}
-              </Select.Option>
-            ))}
-          </Select>
+          />
         </SettingItem>
 
         {articleListLayout === "column" && (
